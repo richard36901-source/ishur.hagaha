@@ -2392,23 +2392,19 @@
   /* the ⓘ on each round: what happened so far (Richard 12/10). A round that
      has not started yet has nothing to report. */
   var openInfo = {};
+  /* 28/11 Richard: the client sees only answers per round (מגיעים · לא מגיעים · אולי) — never how many were sent, delivered or dialled */
   function sendInfo(s) {
     var t = s.stats;
     if (!t) return '';
-    /* 23/11: every call round of a three-round plan has its own row and its own result */
-    if (s.key === 'calls' || /^calls_r\d$/.test(s.key) || (s.key === 'calls2' && t.dialed != null)) {
-      if (!t.dialed && !t.waiting && !t.moved) return '';
-      return 'חויגו ' + t.dialed + ' · ענו בשיחה ' + t.answered + ' (מגיעים ' + t.confirmed + ' · לא מגיעים ' + t.declined +
-             (t.undecided ? ' · אולי ' + t.undecided : '') + ')' +
-             (t.later ? ' · ענו אחר כך בוואטסאפ ' + t.later + ' (מגיעים ' + (t.later_confirmed || 0) + ' · לא מגיעים ' + (t.later_declined || 0) +
-               (t.later_undecided ? ' · אולי ' + t.later_undecided : '') + ')' : '') +
-             ' · לא ענו ' + t.no_answer +
-             (t.waiting ? ' · עוד לא חויגו ' + t.waiting : '');   /* 24/11 Shalev: a finished round says nothing about who it did not dial; they are counted on the next round */
-    }
-    if (s.status !== 'sent' && s.status !== 'running') return '';
-    return 'ענו בסבב הזה ' + t.answered + ' · מגיעים ' + t.confirmed + ' · לא מגיעים ' + t.declined +
-           (t.undecided ? ' · אולי ' + t.undecided : '');
+    var isCall = s.key === 'calls' || /^calls_r\d$/.test(s.key) || (s.key === 'calls2' && t.dialed != null);
+    if (!isCall && s.status !== 'sent' && s.status !== 'running') return '';
+    var c = (t.confirmed || 0) + (isCall ? (t.later_confirmed || 0) : 0),
+        n = (t.declined || 0) + (isCall ? (t.later_declined || 0) : 0),
+        u = (t.undecided || 0) + (isCall ? (t.later_undecided || 0) : 0);
+    if (!c && !n && !u) return '';
+    return 'מגיעים ' + c + ' · לא מגיעים ' + n + (u ? ' · אולי ' + u : '');
   }
+  function stateOf(s) { return String(s.state_he || '').replace(/\s*·\s*[\d,]+\s*(נמסרו|נשלחו|חויגו)[^·]*$/, '').replace(/\s*·\s*(חויגו|ענו)\s*[\d,]+/g, ''); }
 
   function renderSends() {
     var sends = data.sends || [];
@@ -2451,7 +2447,7 @@
              '<span class="send-d"></span>' +
              '<span class="send-b"><span class="send-t">' + esc(s.label) + '</span>' +
              /* 25/11 track-board: the exact state from the worker ("נשלח ב-25/11 10:12 · 412 נמסרו", "מתוזמן ל-26/11 · מ-09:00") */
-             '<span class="send-w">' + esc(s.state_he || IshurDate.pretty(s.date) || s.date || 'עוד לא נקבע תאריך') + '</span></span>' +
+             '<span class="send-w">' + esc(stateOf(s) || IshurDate.pretty(s.date) || s.date || 'עוד לא נקבע תאריך') + '</span></span>' +
              (info ? '<button type="button" class="send-i" data-info="' + esc(s.key) + '" aria-expanded="' + (shown ? 'true' : 'false') + '" aria-label="תוצאות הסבב">i</button>' : '') +
              '<span class="send-a">' + act + '</span>' +
              (shown ? '<div class="send-x">' + esc(info) + '</div>' : '') + '</div>';
