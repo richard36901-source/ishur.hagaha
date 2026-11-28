@@ -78,5 +78,7 @@
   }
   addCss();
   if (document.body) addSprite(); else document.addEventListener('DOMContentLoaded', addSprite);
-  window.IshurIcons = { svg: svg, names: Object.keys(P) };
+  /* 29/11 the ONE chevron of the design language (assets/controls.css .ic-chev): chev() down, chev('up' | 'go' | 'back') */
+  function chev(mod) { return '<svg class="ic-chev' + (mod ? ' ic-chev-' + mod : '') + '" aria-hidden="true" focusable="false"><use href="#ic-chevron"/></svg>'; }
+  window.IshurIcons = { svg: svg, chev: chev, names: Object.keys(P) };
 })();
