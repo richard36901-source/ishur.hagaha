@@ -480,7 +480,7 @@
     var root = document.documentElement;
     var st = document.createElement('style');
     st.textContent =
-      '@media screen{html.ish-priv #main .ish-num{filter:blur(6px)!important;user-select:none}}' +
+      '@media screen{html.ish-priv #main .ish-num,html.ish-priv #main input:is([type=number],[type=text],:not([type])):not(:focus){filter:blur(6px)!important;user-select:none}}' +
       '#main .ish-num{transition:filter .15s}' +
       '.ish-eye.fl{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;z-index:9000;background:var(--card,#fff);color:var(--ink,#111)}';
     document.head.appendChild(st);
@@ -492,6 +492,8 @@
         var p = n.parentElement;
         if (!p || !NUM.test(n.nodeValue) || p.classList.contains('ish-num')) continue;
         if (p.closest('svg,canvas,script,style,button,select,option,input,textarea')) continue;   /* charts and controls stay sharp */
+        /* a number next to a chart inside one element: blur just the number, not the chart beside it */
+        if (p.querySelector('svg,canvas')) { var sp = document.createElement('span'); sp.className = 'ish-num'; p.insertBefore(sp, n); sp.appendChild(n); continue; }
         p.classList.add('ish-num');
       }
     }
