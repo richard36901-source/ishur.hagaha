@@ -118,7 +118,7 @@ test('food options: the client\'s own list, WhatsApp limits, buttons up to three
 test('own question: optional answer buttons beside "דילוג"; without them it stays free text', () => {
   const s = { questions: { custom: { on: true, q: 'תצטרכו חניה?', buttons: ['כן', 'לא', 'שלישי'] } } };
   const m = questionMessage('custom', s);
-  assert.deepEqual(m.buttons.map(b => b.title), ['כן', 'לא', 'דילוג']); assert.equal(m.text, 'תצטרכו חניה?');
+  assert.deepEqual(m.buttons.map(b => b.title), ['כן', 'לא', 'שלישי']); assert.equal(m.text, 'תצטרכו חניה?');   /* 29/11: up to six answers, no "דילוג" beside them */
   assert.deepEqual(parseFollowupAnswer('custom', '', 'fq:custom:1', { customButtons: ['כן', 'לא'] }), { answer: 'לא' });
   assert.deepEqual(parseFollowupAnswer('custom', '', 'fq:custom:skip', {}), { answer: '' });
   assert.match(questionMessage('custom', { questions: { custom: { on: true, q: 'חניה?' } } }).text, /אפשר לענות כאן בהודעה/);
@@ -202,7 +202,7 @@ test('status: the modules and every answer ride in the board data; the legacy ev
   assert.equal(st.body.legacy_shuttle.q, BUS.q);
   const before = env.RATE.peek('evsettings:' + TOK);
   const pv = await post(env, '/api/event-settings', { token: TOK, preview: { questions: { food: { on: true, options: ['בשרי', 'דגים'] }, custom: { on: true, q: 'חניה?', buttons: ['כן', 'לא'] } } } });
-  assert.equal(pv.body.preview, true); assert.deepEqual(pv.body.journey.food.buttons, ['בשרי', 'דגים']); assert.deepEqual(pv.body.journey.custom.buttons, ['כן', 'לא', 'דילוג']);
+  assert.equal(pv.body.preview, true); assert.deepEqual(pv.body.journey.food.buttons, ['בשרי', 'דגים']); assert.deepEqual(pv.body.journey.custom.buttons, ['כן', 'לא']);
   assert.equal(env.RATE.peek('evsettings:' + TOK), before, 'a preview saves nothing');
   const sv = await post(env, '/api/event-settings', { token: TOK, settings: { questions: { shuttle: { on: true, details: 'x' }, food: { on: true } } } });
   assert.equal(sv.body.settings.questions.shuttle.on, false, 'the new shuttle switch can not be turned on beside the older question');
@@ -355,4 +355,46 @@ test('own buttons: the status menu sets the answer and the button in one call; a
   assert.deepEqual(st.body.parts.buttons, ['כותל', 'מסעדה', 'לא מגיע/ה'], 'the real button texts, for the chat preview');
   const plain = await post(env0({}), '/api/guest-rsvp', { token: TOK, guest_id: 'G9', outcome: 'מגיע', party: 2 });
   assert.equal('choice' in plain.body, false, 'an event without own buttons answers as before');
+});
+
+test('"כמה תהיו?" off: needs the ticked approval, is kept as evidence in the consent chain, and the yes then takes the record\'s number', async () => {
+  const env = env0({});
+  const st0 = await post(env, '/api/event-settings', { token: TOK });
+  assert.equal(st0.body.settings.ask_seats, true); assert.match(st0.body.seats_off.approve, /מאשר\/ת להפסיק לשאול כמה יגיעו/);
+  assert.equal((await post(env, '/api/event-settings', { token: TOK, settings: { ask_seats: false } })).status, 422, 'not without the approval');
+  assert.equal((await post(env, '/api/event-settings', { token: TOK, settings: { ask_seats: false }, seats_off: { ticked: true, text: 'something else' } })).status, 422, 'nor with other words');
+  const off = await post(env, '/api/event-settings', { token: TOK, settings: { ask_seats: false }, seats_off: { ticked: true, text: st0.body.seats_off.approve } });
+  assert.equal(off.status, 200); assert.equal(off.body.settings.ask_seats, false);
+  const idx = JSON.parse(env.RATE.peek('consentidx:' + TOK));
+  const rec = JSON.parse(env.RATE.peek(idx.at(-1)));
+  assert.equal(rec.kind, 'seats_off'); assert.equal(rec.ticked, true); assert.equal(rec.sentence.text, st0.body.seats_off.approve);
+  assert.match(rec.sentence.shown, /לא מומלץ/); assert.ok(rec.hash && rec.at && rec.where && rec.actor, 'who, when, from where, sealed into the chain');
+  /* the webhook: a yes is confirmed with the number on the record, and nobody is asked how many */
+  sent = []; sheetWrites = []; guestRsvp = '';
+  await inbound(env, yes());
+  assert.ok(!toGuest().some(s => /כמה תהיו/.test(bodyText(s))), 'the question is not asked');
+  assert.ok(toGuest().some(s => /נרשם, 1 מגיעים/.test(bodyText(s))), 'the confirmation names the record\'s number');
+  assert.equal(env.RATE.peek('awaitparty:G9'), null, 'and no reminder about the count is armed');
+  assert.equal(shirFollowupVars(await (await import('../event-settings.js')).getSettings(env, TOK)).ask_seats, '', 'Shir is told not to ask either');
+  /* back on: no approval needed, recorded too */
+  const on = await post(env, '/api/event-settings', { token: TOK, settings: { ask_seats: true } });
+  assert.equal(on.status, 200); assert.equal(JSON.parse(env.RATE.peek(JSON.parse(env.RATE.peek('consentidx:' + TOK)).at(-1))).kind, 'seats_on');
+  sent = []; guestRsvp = '';
+  await inbound(env, yes());
+  assert.ok(toGuest().some(s => /כמה תהיו/.test(bodyText(s))), 'asked again');
+});
+test('shuttle: from / to / estimated time / note build the question and Shir\'s line; the older single line still reads', () => {
+  const s = { questions: { shuttle: { on: true, from: 'באר שבע, תחנה מרכזית', to: 'אולם הגן', time: '18:00', note: 'חזרה ב-01:00' } } };
+  assert.equal(questionMessage('shuttle', s).text, '🚌 יש הסעה לאירוע: מבאר שבע, תחנה מרכזית לאולם הגן, יציאה משוערת 18:00. חזרה ב-01:00\nתרצו להצטרף?');
+  assert.match(shirFollowupVars(s).shuttle_details, /מבאר שבע, תחנה מרכזית לאולם הגן, יציאה משוערת 18:00/);
+  assert.equal(normQuestions({ shuttle: { on: true, time: '25:99', from: '<b>x</b>' } }).shuttle.time, '');
+  assert.equal(questionMessage('shuttle', { questions: { shuttle: { on: true, details: 'מחיפה ב-17:00' } } }).text, '🚌 יש הסעה לאירוע: מחיפה ב-17:00\nתרצו להצטרף?');
+});
+test('own question: up to six answers — two or three as reply buttons, four to six as a list, one alone means free text', () => {
+  const q = b => ({ questions: { custom: { on: true, q: 'איזו מנה?', buttons: b } } });
+  assert.deepEqual(questionMessage('custom', q(['בשר', 'דג', 'צמחוני'])).buttons.map(x => x.title), ['בשר', 'דג', 'צמחוני']);
+  const l = questionMessage('custom', q(['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז']));
+  assert.equal(l.kind, 'list'); assert.equal(l.rows.length, 6);
+  assert.match(questionMessage('custom', q(['רק אחד'])).text, /אפשר לענות כאן בהודעה/);
+  assert.deepEqual(parseFollowupAnswer('custom', '', 'fq:custom:4', { customButtons: ['א', 'ב', 'ג', 'ד', 'ה'] }), { answer: 'ה' });
 });

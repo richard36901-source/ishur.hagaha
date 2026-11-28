@@ -276,7 +276,7 @@ ok(await p.evaluate(() => { const d = document.querySelector('.jr-detail[data-de
 await p.fill('#jrCustomTxt', 'תצטרכו חניה?'); await p.fill('[data-f="custom.b0"]', 'כן'); await p.fill('[data-f="custom.b1"]', 'לא');
 await p.waitForFunction(() => /תצטרכו חניה\?/.test((document.querySelector('.jr-detail[data-det="custom"] .jr-pv') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
 const livePv = await p.evaluate(() => Array.from(document.querySelectorAll('.jr-detail[data-det="custom"] .jr-pv .wa-btns span')).map(e => e.textContent));
-ok(JSON.stringify(livePv) === JSON.stringify(['כן', 'לא', 'דילוג']), 'the live preview is the worker\'s message for the unsaved draft', livePv.join(','));
+ok(JSON.stringify(livePv) === JSON.stringify(['כן', 'לא']),   /* 29/11: the own question's answers go out without a "דילוג" beside them */ 'the live preview is the worker\'s message for the unsaved draft', livePv.join(','));
 ok((await ES.getSettings(env, EV)).questions.custom.on === false, 'and nothing was saved by previewing');
 /* food options: remove one, add our own, move it up */
 await p.click('.jr-detail[data-det="food"] [data-fo="del"][data-i="4"]');
