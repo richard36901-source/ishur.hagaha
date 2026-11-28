@@ -42,7 +42,7 @@
   var BASE = SRC.replace(/board-guide\.js(\?.*)?$/, '');
   /* the stamp on board-guide.css and on the video files. The page stamps this script by its content (scripts/stamp-assets.py);
      this file's own assets are not in the page, so bump BUILD whenever the css or a file under assets/guide/ changes. */
-  var BUILD = '20261129a', VER = BUILD;
+  var BUILD = '20261129b', VER = BUILD;
   var MEDIA = BASE + 'guide/';
   var PAD = 6, GAP = 12, EDGE = 8, RADIUS = 8;
 
@@ -78,7 +78,7 @@
   var CH = { see: 'מה רואים בלוח', guests: 'המוזמנים שלכם', invite: 'ההזמנה', sends: 'מתי ההודעות יוצאות', self: 'עושים לבד', help: 'עזרה' };
   var STEPS = [
     { id: 'status', ch: 'see', sel: ['[data-tour="status"]', '#kpis', '#statusCard', '[data-section="status"]'],
-      title: 'המצב במבט אחד', text: 'כמה אישרו, כמה לא מגיעים וכמה עדיין לא ענו. המספרים מתעדכנים לבד, בכל רגע.' },
+      title: 'המצב במבט אחד', text: 'כמה אישרו, כמה לא מגיעים וכמה עדיין לא ענו. המספרים מתעדכנים לבד, ולחיצה על קובייה מסננת את הרשימה.' },
     { id: 'filters', ch: 'guests', sel: ['[data-tour="filters"]', '#filters'],
       title: 'סינון הרשימה', text: 'לחצו על קבוצה כדי לראות רק אותה: מי אישר, מי לא מגיע ומי עוד לא ענה.' },
     { id: 'search', ch: 'guests', sel: ['[data-tour="search"]', '.gsearch-w', '#gsearch'],
@@ -106,7 +106,9 @@
     { id: 'modules', ch: 'self', sel: ['[data-tour="modules"]', '[data-section="modules-shuttle"]', '[data-section="modules-food"]', '[data-section="modules-choices"]', '[data-section="modules-custom"]', '[data-section^="modules-"] > .card-h', '[data-mod] > .card-h', '#extraCard'],
       title: 'הסעות ומנות', text: 'כאן רואים מי ביקש הסעה ואיזו מנה כל אחד בחר, כדי להעביר לאולם ולחברת ההסעות.' },
     { id: 'gifts', ch: 'self', sel: ['[data-tour="gifts"]', '#giftBox', '#giftsCard', '[data-section="gifts"] > .card-h'],
-      title: 'מתנות', text: 'מדביקים קישור ביט או פייבוקס ושומרים. מי שמאשר הגעה מקבל את הקישור יחד עם האישור.' },
+      title: 'מתנות', text: 'מדביקים קישור ביט או פייבוקס ושומרים. מי שמאשר הגעה מקבל את הקישור יחד עם האישור.',
+      /* the section that also holds the navigation link and the group link */
+      alt: [{ when: '#giftsCard #navIn, #giftsCard #shareTxt', title: 'מתנות וקישורים', text: 'קישור למתנה, קישור ניווט וקישור לקבוצת הוואטסאפ, במקום אחד. מדביקים, שומרים, והאורחים מקבלים אותם בהודעות.' }] },
     { id: 'links', ch: 'self', sel: ['[data-tour="links"]', '#shareTxt', '#shareCard .card-h', '[data-section="links"] > .card-h'],
       title: 'קישור לקבוצה', text: 'שלחו את ההודעה הזו לקבוצת הוואטסאפ של המשפחה. מי שנרשם דרכה נכנס לרשימה לבד.' },
     { id: 'addons', ch: 'self', sel: ['[data-tour="addons"]', '#addonsHead', '#addonsCard .card-h', '[data-section="addons"] > .card-h'],
@@ -114,7 +116,9 @@
     { id: 'stop', ch: 'self', sel: ['[data-tour="stop"]', '#stopCard', '#stopCard .card-h', '[data-section="account"] > .card-h'],
       title: 'עצירה או ביטול', text: 'האירוע נדחה או בוטל? כאן עוצרים את כל השליחות בלחיצה אחת, ואפשר להודיע למוזמנים.' },
     { id: 'account', ch: 'help', sel: ['[data-tour="account"]', '#acctBtn'],
-      title: 'האירועים שלי', text: 'מכאן עוברים לאזור האישי, מחליפים בין אירועים ופותחים את ההגדרות.' },
+      title: 'האירועים שלי וההגדרות', text: 'הכפתור הזה פותח את האזור האישי ואת ההגדרות: מכאן מחליפים אירוע ומשנים את שפת הלוח.',
+      /* the settings window that also holds the invoices and the stop button */
+      alt: [{ when: '#settingsDlg, [data-set="stop"], #set-stop', title: 'האירועים שלי וההגדרות', text: 'הכפתור הזה פותח את ההגדרות: כאן מחליפים אירוע, משנים את שפת הלוח, מוצאים את החשבוניות ועוצרים את השליחות.' }] },
     { id: 'help', ch: 'help', sel: ['#igHelp', '[data-tour="help"]', '#wa'],
       title: 'צריכים עזרה?', text: 'הכפתור הזה פותח שוב את הסיור ואת סרטון ההכרות. ולכל שאלה אנחנו זמינים בוואטסאפ.' }
   ];
@@ -284,12 +288,17 @@
       requestAnimationFrame(loop);
     })();
   }
+  /* a step may carry other words for a board that is built differently: the first alt whose `when` is on the page wins */
+  function words(step) {
+    for (var k = 0; k < (step.alt || []).length; k++) { try { if (document.querySelector(step.alt[k].when)) return step.alt[k]; } catch (e) {} }
+    return step;
+  }
   function paint(step) {
-    var c = S.card, n = S.list.length, i = S.i;
+    var c = S.card, n = S.list.length, i = S.i, w = words(step);
     c.querySelector('.ig-ch').textContent = T(CH[step.ch] || '');
     c.querySelector('.ig-n').textContent = 'שלב ' + (i + 1) + ' מתוך ' + n;
-    c.querySelector('.ig-t').textContent = T(step.title);
-    c.querySelector('.ig-p').textContent = T(step.text);
+    c.querySelector('.ig-t').textContent = T(w.title);
+    c.querySelector('.ig-p').textContent = T(w.text);
     var d = c.querySelector('.ig-dots'); d.textContent = '';
     for (var k = 0; k < n; k++) d.appendChild(h('i', k === i ? 'on' : (k < i ? 'was' : '')));
     c.querySelector('[data-g="prev"]').hidden = i === 0;

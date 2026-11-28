@@ -1,6 +1,8 @@
 /* ishur.io · board-guide.css · the first-run video and the guided tour of the client board (assets/board-guide.js).
    Everything here is position:fixed and sits above the page: it never takes part in the page's layout.
-   Colours come from the board's own tokens (light and dark); radius is 8px or less everywhere. */
+   Colours come from the board's own tokens (light and dark); radius is 8px or less everywhere.
+   The card and the video window look like the board's own centred dialogs (.guide in dashboard.html): card background,
+   1px --bdr border, 8px radius, the page's font for titles, the same backdrop. */
 
 .ig-probe{position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 
@@ -9,12 +11,12 @@
 .ig-dim{position:absolute;top:0;left:0;width:100%;height:100%;display:block}
 .ig-dim path{fill:rgba(8,26,19,.62)}
 .ig-ring{position:absolute;top:0;left:0;border-radius:8px;box-shadow:0 0 0 2px #C7AE7A,0 0 0 6px rgba(199,174,122,.22);pointer-events:none;will-change:transform}
-.ig-card{position:absolute;top:0;left:0;box-sizing:border-box;width:min(340px,calc(100vw - 16px));background:var(--card,#fff);color:var(--ink,#111827);border:1px solid rgba(168,133,60,.45);border-radius:8px;padding:.85rem 1rem .9rem;box-shadow:0 14px 40px rgba(8,26,19,.32);text-align:start;opacity:0;transition:opacity .16s ease-out;will-change:transform;outline:none}
+.ig-card{position:absolute;top:0;left:0;box-sizing:border-box;width:min(340px,calc(100vw - 16px));background:var(--card,#fff);color:var(--ink,#111827);border:1px solid var(--bdr,#e5e7eb);border-radius:8px;padding:.85rem 1rem .9rem;box-shadow:0 14px 40px rgba(8,26,19,.32);text-align:start;opacity:0;transition:opacity .16s ease-out;will-change:transform;outline:none}
 .ig-root.ig-on .ig-card{opacity:1}
 .ig-root:not(.ig-on) .ig-ring{opacity:.0}
 .ig-eye{display:flex;justify-content:space-between;align-items:baseline;gap:.6rem;margin:0 0 .3rem;padding-inline-end:1.7rem;font-size:.72rem;font-weight:600;color:var(--gold,#8A6D2F)}
 .ig-n{font-weight:500;color:var(--ink3,#6b7280);white-space:nowrap}
-.ig-t{font-family:"Frank Ruhl Libre",Georgia,serif;font-size:1.12rem;font-weight:700;line-height:1.3;margin:0 0 .3rem;color:var(--ink,#111827)}
+.ig-t{font-family:inherit;font-size:1.05rem;font-weight:700;line-height:1.3;margin:0 0 .3rem;color:var(--ink,#111827)}
 .ig-p{font-size:.92rem;line-height:1.55;margin:0 0 .7rem;color:var(--ink2,#374151)}
 .ig-dots{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 .75rem}
 .ig-dots i{width:6px;height:6px;border-radius:3px;background:var(--bdr,#e5e7eb);transition:width .16s ease-out,background-color .16s ease-out}
@@ -31,12 +33,12 @@
 [hidden].ig-btn,[hidden].ig-skip{display:none}
 
 /* ── the intro video ── */
-.ig-m{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:max(12px,env(safe-area-inset-top,0px)) 12px max(12px,env(safe-area-inset-bottom,0px));background:rgba(8,26,19,.66);opacity:0;transition:opacity .18s ease-out;font-family:Heebo,system-ui,sans-serif}
+.ig-m{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:max(12px,env(safe-area-inset-top,0px)) 12px max(12px,env(safe-area-inset-bottom,0px));background:rgba(10,33,25,.5);opacity:0;transition:opacity .18s ease-out;font-family:Heebo,system-ui,sans-serif}
 .ig-m.ig-on{opacity:1}
 html.in-app .ig-m{padding-bottom:110px}
-.ig-mbox{position:relative;box-sizing:border-box;width:min(400px,100%);max-height:100%;overflow:auto;background:var(--card,#fff);color:var(--ink,#111827);border:1px solid rgba(168,133,60,.45);border-radius:8px;padding:1rem 1rem .6rem;box-shadow:0 18px 50px rgba(8,26,19,.4);text-align:center;outline:none}
+.ig-mbox{position:relative;box-sizing:border-box;width:min(400px,100%);max-height:100%;overflow:auto;background:var(--card,#fff);color:var(--ink,#111827);border:1px solid var(--bdr,#e5e7eb);border-radius:8px;padding:1rem 1rem .6rem;box-shadow:0 18px 50px rgba(8,26,19,.4);text-align:center;outline:none}
 .ig-mbox.wide{width:min(760px,100%)}
-.ig-mt{font-family:"Frank Ruhl Libre",Georgia,serif;font-size:1.25rem;font-weight:700;line-height:1.3;margin:0 1.8rem .2rem;color:var(--ink,#111827)}
+.ig-mt{font-family:inherit;font-size:1.1rem;font-weight:700;line-height:1.3;margin:0 1.8rem .2rem;color:var(--ink,#111827)}
 .ig-ms{font-size:.9rem;line-height:1.5;margin:0 0 .75rem;color:var(--ink2,#374151)}
 .ig-stage{position:relative;margin:0 auto .8rem;border-radius:8px;overflow:hidden;background:#0A2119;line-height:0}
 .ig-mbox.tall .ig-stage{aspect-ratio:390/844;height:min(56vh,520px);max-width:100%}
@@ -66,7 +68,7 @@ html.in-app .ig-m{padding-bottom:110px}
 .ig-menu [role=menuitem]:hover{background:var(--green4,#F3F8F5)}
 
 /* ── dark ── */
-html[data-theme=dark] .ig-card,html[data-theme=dark] .ig-mbox{background:var(--card,#1A201C);border-color:rgba(199,174,122,.4)}
+html[data-theme=dark] .ig-card,html[data-theme=dark] .ig-mbox{background:var(--card,#1A201C);border-color:var(--bdr,#2A322C)}
 html[data-theme=dark] .ig-eye{color:#C7AE7A}
 html[data-theme=dark] .ig-btn.ig-go{background:#4CAF82;border-color:#4CAF82;color:#08170F}
 html[data-theme=dark] .ig-dots i.on{background:#C7AE7A}

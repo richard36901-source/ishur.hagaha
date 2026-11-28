@@ -1,6 +1,6 @@
 // PW_PATH=…/playwright/index.mjs node <repo>/scripts/board-guide-check.mjs [shots-dir] [--quick]
 // The client board's first-run video + guided tour (assets/board-guide.js) in a real browser.
-//   A  the sample board (?demo=1&sample=1) at 390x844 and 1440x900, light and dark, Hebrew and English:
+//   A  the sample board (?demo=1&sample=1) at 390x844 and 1440x900, light and dark, Hebrew and English (+ Arabic, Portuguese):
 //      first visit → video modal (nothing of the video fetched yet) → skip → the tour starts; on every step
 //        · the cut-out = the step's element + 6px (clipped to the screen), within 2px
 //        · the card is fully inside the screen and does not cover the cut-out
@@ -74,7 +74,7 @@ function checkStep(tag, c, y0, sh0, o = {}) {
     if (moved && was) console.log(`      note ${tag}: the element was on screen but there was no room for the card beside it → scrolled`);
   }
   if (sh0 != null && !o.layout) ok(c.sh === sh0, `${tag} page height unchanged`, `${sh0} → ${c.sh}`);
-  if (o.lang && o.lang !== 'he') ok(!HEB.test(c.text) && c.dir === 'ltr', `${tag} card is in ${o.lang}`, c.text.replace(/\s+/g, ' ').slice(0, 90));
+  if (o.lang && o.lang !== 'he') ok(!HEB.test(c.text) && c.dir === (o.lang === 'ar' ? 'rtl' : 'ltr'), `${tag} card is in ${o.lang}`, c.text.replace(/\s+/g, ' ').slice(0, 90));
   ok(c.focusIn, `${tag} focus is inside the card`);
 }
 async function walk(p, tag, o = {}) {
@@ -104,6 +104,7 @@ const gone = p => p.evaluate(() => !document.querySelector('.ig-root') && !docum
 /* ── A · the sample board, every size / theme / language ── */
 const MATRIX = [];
 for (const vp of ['phone', 'desk']) for (const theme of ['light', 'dark']) for (const lang of ['he', 'en']) MATRIX.push({ vp, theme, lang });
+MATRIX.push({ vp: 'phone', theme: 'light', lang: 'ar' }, { vp: 'desk', theme: 'light', lang: 'pt' });   /* a right-to-left language, and one that lives only in a dictionary file */
 for (const m of quick ? MATRIX.filter((x, i) => i === 0 || i === 7) : MATRIX) {
   const tag = `A ${m.vp} ${m.theme} ${m.lang}`; console.log('\n' + tag);
   const s = await open(URLS.demo, m), p = s.p;
