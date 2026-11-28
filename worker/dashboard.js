@@ -266,6 +266,7 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
   const sends = [];
   /* a send is editable while it has not gone out and its date is still ahead */
   const todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
+  const ilHourNow = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
   /* 12/11: a wave is "sent" when it went out to (nearly) everybody it was for — the KV flag alone is not
      enough, the engine clears it to retry a single undelivered guest. count = wsent: keys per wave. */
   const cnt = n => Number((sent.count || {})[n]) || 0;
@@ -276,6 +277,9 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
     /* 26/11 Richard (שוהם, Sunday's extra send read "בתהליך"): a round whose day has not come is scheduled, whatever marks exist
        (guests kept out of it in advance carry a send mark) — "בתהליך" only on its day, "בוצע" when done */
     if (d && d > todayIso) return 'scheduled';
+    /* 29/11 Richard (שוהם, 00:30 on the day read "בשליחה עכשיו · נשלחו 139" from the pre-set marks): on its own day a round is
+       still scheduled until the sending window opens (09:00 Israel); "בשליחה" only once it can really have started */
+    if (d && d === todayIso && ilHourNow < 9) return 'scheduled';
     if (cnt(n) > 0) return (cnt(n) >= 0.9 * eligible(n) || (n > 1 && d && d < todayIso)) ? 'sent' : 'running';
     return d && d < todayIso ? 'passed' : 'scheduled';
   };
