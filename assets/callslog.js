@@ -91,7 +91,7 @@
     '.clx .x-empty{color:var(--x-mute);text-align:center;padding:1.2rem 0}' +
     '.xsk{display:block;height:.85rem;border-radius:4px;background:linear-gradient(90deg,rgba(127,127,127,.12) 25%,rgba(127,127,127,.24) 37%,rgba(127,127,127,.12) 63%);background-size:400% 100%;animation:xsk 1.3s ease infinite}@keyframes xsk{0%{background-position:100% 50%}100%{background-position:0 50%}}@media (prefers-reduced-motion:reduce){.xsk{animation:none}}' +
     /* narrower desktops (the sidebar takes its share): the attempts column goes into the open row */
-    '@media (max-width:1180px){.clx .x-hd,.clx .x-row{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 8.2rem 3.8rem 4.4rem 6.2rem 5.9rem}.clx .c-try{display:none}}' +
+    '@media (max-width:1180px){.clx .x-hd,.clx .x-row{grid-template-columns:minmax(0,1.3fr) minmax(0,1.2fr) 6.4rem 3rem 3.9rem 5.8rem 5.6rem;column-gap:.6rem}.clx .c-try{display:none}}' +
     /* phones: a compact list — name + event, the result, ▶; a tap opens the row */
     '@media (max-width:768px){.clx .x-tot{grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}.clx .x-t{padding:.55rem .65rem}.clx .x-t b{font-size:1.25rem}' +
     '.clx .x-hd{display:none}.clx .x-row{grid-template-columns:minmax(0,1fr) auto 44px;column-gap:.5rem;padding:0 .2rem 0 .6rem;min-height:60px}' +
@@ -232,7 +232,7 @@
     var sub = (p.phone ? '<span class="ph">' + esc(ph(p.phone)) + '</span>' : (p.kind === 'inbound' ? 'מספר לא נשמר' : '')) + ' · ' + esc(p.agent) + ' · ' + esc(KIND_HE[p.kind] || '');
     return '<div class="x-row" role="row" tabindex="0" data-i="' + i + '" aria-expanded="' + (p.key === openKey) + '">' +
       '<div class="c-who" role="cell">' + gcName(p) + '<small>' + sub.replace(/^ · /, '') + '</small><small class="ev">' + esc(evTxt) + (c ? ' · ' + esc(when(c.ts)) : '') + '</small></div>' +
-      '<div class="c-ev" role="cell"><span>' + esc(evTxt) + '</span>' + (evDate ? '<small>' + esc(evDate) + '</small>' : '') + '</div>' +
+      '<div class="c-ev" role="cell"><span title="' + esc(evTxt) + '">' + esc(evTxt) + '</span>' + (evDate ? '<small>' + esc(evDate) + '</small>' : '') + '</div>' +
       '<div class="c-res" role="cell">' + res + '</div>' +
       '<div class="c-dur c-num' + (v && v.dur ? '' : ' none') + '" role="cell">' + (v && v.dur ? v.dur : '—') + '</div>' +
       '<div class="c-cost c-num' + (v && v.cost != null ? '' : ' none') + '" role="cell">' + (v && v.cost != null ? ils(v.cost) : '—') + '</div>' +
@@ -279,7 +279,9 @@
     } else h += '<p class="x-res" style="color:var(--x-mute)">אין הקלטה לשיחה הזו.</p>';
     var heb = unsure(c.answer || '');
     if (heb && heb !== v.he) h += '<div class="x-sec">מה נרשם</div><p class="x-res">' + esc(heb) + '</p>';
-    h += '<div class="x-sec">תמלול</div><div data-chat>' + chatHtml(c, c.transcript) + '</div>';
+    /* a call with no transcript keeps Retell's summary in that field (index.js): it belongs under "סיכום (מקור)" only */
+    var tr = String(c.transcript || ''), sameAsSum = c.summary && !/^\s*(Agent|User)\s*:/im.test(tr) && tr.slice(0, 200) === String(c.summary).slice(0, 200);
+    h += '<div class="x-sec">תמלול</div><div data-chat>' + chatHtml(c, sameAsSum ? '' : tr) + '</div>';
     if (c.summary) h += '<div class="x-sec">סיכום (מקור)</div><p class="x-orig" dir="auto">' + esc(c.summary) + '</p>';
     return h + '</div>';
   }
@@ -338,7 +340,8 @@
     }
     function armPlayer() { if (window.IshurRec && !S.recArmed) { S.recArmed = true; window.IshurRec.addLoader('clx', recBlob); window.IshurRec.bind(el); } }
     withPlayer().then(armPlayer);
-    if (!window.IshurIcons) loadScript('/assets/icons.js?v=2').then(function () { paintIcons(); paint(); }).catch(function () {});
+    /* the icon set may arrive after the first paint: the rows are drawn again only if a page of calls is already there (never over the loading rows) */
+    if (!window.IshurIcons) loadScript('/assets/icons.js?v=2').then(function () { paintIcons(); if (S.loaded) paint(); }).catch(function () {});
     function paintIcons() { var a = el.querySelector('[data-act=filters]'), b = el.querySelector('[data-act=csv]'); if (a && !a.querySelector('svg')) a.insertAdjacentHTML('afterbegin', ic('filter')); if (b && !b.querySelector('svg')) b.insertAdjacentHTML('afterbegin', ic('download')); }
 
     /* ── the totals: all calls, from the Worker ── */
@@ -449,7 +452,7 @@
       S.open = '';
     }
     function reload() {
-      var gen = ++S.gen; S.calls = []; S.cursor = null; S.queue = null; S.counts = null; closeRow();
+      var gen = ++S.gen; S.calls = []; S.cursor = null; S.queue = null; S.counts = null; S.loaded = false; closeRow();
       /* 16/11: rows shimmer while the log loads */
       $('xB').innerHTML = Array(7).join('<div class="x-row" aria-hidden="true"><div class="c-who"><span class="xsk"></span></div><div class="c-ev"><span class="xsk"></span></div><div class="c-res"><span class="xsk"></span></div></div>'); $('xM').innerHTML = '';
       paintHead({ calls: '…', review: '…' }, 0);
@@ -460,7 +463,7 @@
       return fetchPage(cursor).then(function (d) {
         if (gen !== S.gen) return;
         if (!d) { $('xB').innerHTML = '<div class="x-empty">לא נטען. נסו לרענן.</div>'; return; }
-        S.lastPage = d;
+        S.lastPage = d; S.loaded = true;
         if (d.queue) S.queue = d.queue;
         if (d.window) S.window = d.window;
         S.calls = S.calls.concat(d.rows || []); S.cursor = d.cursor || null;

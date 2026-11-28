@@ -2,8 +2,9 @@
 // Synthetic data only: no real names or phones (public repo).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { callView, aggregateDay, periodsOf, sumPeriods, buildTotals, handleCallsTotals, handleCallLink, aggKey, mmss, MAX_BUILD, _resetMem } from '../calls-totals.js';
+import { callView, aggregateDay, periodsOf, sumPeriods, buildTotals, handleCallsTotals, handleCallLink, DAYS_KEY, mmss, MAX_BUILD, _resetMem } from '../calls-totals.js';
 import { rowFromAudit, toCsv, handleCallsLog } from '../calls-log.js';
+import { quietRead } from '../team-log.js';
 
 const at = (day, hh, mm = 0) => Date.parse(`${day}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00+02:00`);
 let seq = 0;
@@ -50,6 +51,11 @@ test('aggregateDay: calls, answered, seconds, ₪; the QA notes (area בקרה) 
   const recs = [answered('2026-11-20', 10, 60, 0.5), answered('2026-11-20', 11, 90, 0.7), rec('2026-11-20', 12),
     { kind: 'call', ts: at('2026-11-20', 13), area: 'בקרה', data: { call_id: 'call_x', agent: 'שיר' } }, answered('2026-11-19', 10, 600, 9)];
   assert.deepEqual(aggregateDay(recs, '2026-11-20'), { calls: 3, answered: 2, sec: 150, cost: 1.2 });
+  assert.deepEqual(aggregateDay([...recs, recs[0]], '2026-11-20'), { calls: 3, answered: 2, sec: 150, cost: 1.2 }, 'the same call id twice is one call');
+});
+test('the two new routes are reads: not written to the team action log, and they do not drop the overview copies', () => {
+  assert.equal(quietRead('/api/calls-totals', { admin_key: 'k' }), true);
+  assert.equal(quietRead('/api/call-link', { admin_key: 'k', id: 'call_abcdef123456' }), true);
 });
 test('periods: today, the last 7 days, the calendar month, since the log began — clamped to the start', () => {
   assert.deepEqual(periodsOf('2026-11-28'), { today: ['2026-11-28', '2026-11-28'], week: ['2026-11-22', '2026-11-28'], month: ['2026-11-01', '2026-11-28'], all: ['2026-10-22', '2026-11-28'] });
@@ -89,7 +95,9 @@ test('buildTotals: seals only days that are over by two days and were read whole
   const env = { RATE: kvMock() };
   const out = await buildTotals(env, deps, { maxBuild: 10 });   /* the bound has its own test below */
   assert.equal(reads.length, 9, '22/10…30/10, each once');
-  assert.deepEqual(env.RATE.log.put.sort(), ['2026-10-22', '2026-10-23', '2026-10-24', '2026-10-26', '2026-10-27', '2026-10-28'].map(aggKey), 'not today, not yesterday, not the day whose read was cut');
+  assert.deepEqual(env.RATE.log.put, [DAYS_KEY], 'one key holds every sealed day');
+  assert.deepEqual(Object.keys(JSON.parse(env.RATE.m.get(DAYS_KEY))).sort(), ['2026-10-22', '2026-10-23', '2026-10-24', '2026-10-26', '2026-10-27', '2026-10-28'], 'not today, not yesterday, not the day whose read was cut');
+  assert.equal(env.RATE.log.get, 1, 'one KV get for all the sealed days');
   assert.equal(out.partial, true); assert.equal(out.pending, 1);
   assert.equal(out.periods.all.complete, false);
   assert.deepEqual([out.periods.today.calls, out.periods.today.seconds, out.periods.today.cost_ils, out.periods.today.cost_rows_ils], [1, 120, 3.7, 0.9]);
@@ -167,4 +175,38 @@ test('/api/calls-log rows carry result / cost_ils / duration through deps.decora
   assert.equal(lines[2].split(',')[cost], '"0.74"'); assert.equal(lines[1].split(',')[cost], '""', 'no stored cost: empty, not 0');
   assert.deepEqual(lines[2].split(',').slice(-3), ['"1:05"', '"מגיע 2"', '"2"']);
   assert.equal(toCsv([{ ts: 0, duration_s: 0 }]).split('\r\n')[1].split(',').slice(-3).join(), '"0:00","",""');
+});
+
+/* ── the wiring in index.js, through the real fetch handler ── */
+test('index.js: /api/calls-totals and /api/call-link answer through worker.fetch (403 without the key, 200 with it)', async () => {
+  _resetMem();
+  const { default: worker } = await import('../index.js');
+  const m = new Map();
+  const RATE = { m, get: async k => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, String(v)); }, delete: async k => { m.delete(k); },
+    list: async ({ prefix = '' } = {}) => ({ keys: [...m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })), list_complete: true }), getWithMetadata: async () => ({ value: null }) };
+  const env = { ADMIN_KEY: 'k', RATE }, ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
+  const post = (p, body) => worker.fetch(new Request('https://go.ishur.io' + p, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://ishur.io' }, body: JSON.stringify(body) }), env, ctx);
+  assert.equal((await post('/api/calls-totals', { admin_key: 'no' })).status, 403);
+  assert.equal((await post('/api/call-link', { admin_key: 'no', id: 'call_abcdef123456' })).status, 403);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
+  m.set('shircost:' + today, '200');
+  const r = await post('/api/calls-totals', { admin_key: 'k' });
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.ok, true); assert.equal(j.today, today);
+  assert.deepEqual(Object.keys(j.periods), ['today', 'week', 'month', 'all']);
+  assert.equal(j.periods.today.calls, 0); assert.equal(j.periods.today.cost_ils, 7.4, 'the real kvPrefix feeds shircost:<day> (USD cents) into ₪');
+  assert.ok(!m.has('swr:bust'), 'reading the totals is not "an admin change"');
+  assert.equal((await post('/api/call-link', { admin_key: 'k', id: 'call_abcdef123456' })).status, 404, 'no recording kept → no link');
+  m.set('recmeta:call_abcdef123456', JSON.stringify({ bytes: 9000, token: '' }));
+  const l = await (await post('/api/call-link', { admin_key: 'k', id: 'call_abcdef123456' })).json();
+  assert.match(l.url, /^https:\/\/go\.ishur\.io\/rec\/call_abcdef123456\?e=\d+&s=[0-9a-f]{32}$/);
+  /* and the link the route hands out is one the recording route accepts without a key */
+  m.set('rec:call_abcdef123456', 'x');
+  RATE.get = async (k, type) => (m.has(k) ? (type === 'arrayBuffer' ? new TextEncoder().encode(m.get(k)).buffer : m.get(k)) : null);
+  const g = await worker.fetch(new Request(l.url), env, ctx);
+  assert.equal(g.status, 200);
+  const bad = await worker.fetch(new Request(l.url.replace(/s=[0-9a-f]{4}/, 's=0000')), env, ctx);
+  assert.equal(bad.status, 403, 'a changed signature is refused');
+  _resetMem();
 });

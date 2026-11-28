@@ -19,11 +19,12 @@
      Periods are IL calendar days: today · the last 7 days (the same "week" the ops call
      centre and this page's default range use) · this calendar month · since AUDIT_START.
 
-   KV: callagg:<day> = {calls, answered, sec, cost} for a day that is OVER BY TWO DAYS and
-   whose audit read was complete (not truncated, nothing failed) — written once, never for
-   today or yesterday (late webhooks, the QA pass). A request builds at most MAX_BUILD
-   missing days (newest first) and says partial:true with what is still pending; the page
-   asks again. A complete answer is kept for ANSWER_TTL_S (callagg:answer) and in this isolate.
+   KV: callagg:days = { day → {calls, answered, sec, cost} } — ONE key for every day that is OVER BY TWO DAYS and
+   whose audit read was complete (not truncated, nothing failed); a day is added once, never today or yesterday
+   (late webhooks, the QA pass). A request builds at most MAX_BUILD missing days (newest first) and says
+   partial:true with what is still pending; the page asks again. A complete answer is kept for ANSWER_TTL_S
+   (callagg:answer) and in this isolate. An uncached rebuild therefore costs: 1 get (the sealed days), 2 audit
+   day reads (today, yesterday), the shircost: prefix read, and 1 put only when a day was sealed.
 
    POST /api/call-link { admin_key, id, days? } → { ok, url, expires }
      the link a client can open without signing in: audit.recordingLink — /rec/<id>?e=&s=,
@@ -42,7 +43,7 @@ export const SEAL_AFTER_DAYS = 2;
 export const LINK_DAYS = 7;
 const AGG_TTL = 400 * 86400;
 const ANSWER_KEY = 'callagg:answer';
-export const aggKey = day => 'callagg:' + day;
+export const DAYS_KEY = 'callagg:days';
 const addDays = (iso, n) => new Date(Date.parse(iso + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
 let mem = null;   /* { at, today, text } */
@@ -68,12 +69,14 @@ export function callView(row) {
 export const isCallRecord = r => !!r && r.kind !== 'note' && String(r.area || '') !== 'בקרה';
 
 /* audit records of ONE day → the day's aggregate */
+/* (the end-of-call webhook writes one row per call id — seenOnce 'shirdone:end:' in index.js — the id guard is a second belt) */
 export function aggregateDay(records, day) {
-  const a = { calls: 0, answered: 0, sec: 0, cost: 0 };
+  const a = { calls: 0, answered: 0, sec: 0, cost: 0 }, seen = new Set();
   for (const rec of records || []) {
     if (!isCallRecord(rec)) continue;
     const row = rowFromAudit(rec);
     if (day && row.day !== day) continue;
+    if (row.id) { if (seen.has(row.id)) continue; seen.add(row.id); }   /* one call id is one call, however many rows carry it */
     a.calls++; a.sec += Math.max(0, Number(row.duration_s) || 0); a.cost += Number(row.cost) || 0;
     if (row.state === 'done') a.answered++;
   }
@@ -113,9 +116,9 @@ export async function buildTotals(env, deps, { maxBuild = MAX_BUILD, start = AUD
   const sealBefore = addDays(today, -(SEAL_AFTER_DAYS - 1));   /* a day < this may be sealed */
   const aggs = {};
   const kv = env && env.RATE;
-  await Promise.all(days.filter(d => d < sealBefore).map(async d => {
-    try { const v = kv ? await kv.get(aggKey(d)) : null; const o = v ? JSON.parse(v) : null; if (o && typeof o.calls === 'number') aggs[d] = o; } catch {}
-  }));
+  try { const v = kv ? await kv.get(DAYS_KEY) : null; const o = v ? JSON.parse(v) : null;
+    if (o && typeof o === 'object') for (const d of days) if (d < sealBefore && o[d] && typeof o[d].calls === 'number') aggs[d] = o[d]; } catch {}
+  const sealed = { ...aggs }; let dirty = false;
   let built = 0, pending = 0, cut = 0;
   for (const d of days) {
     if (aggs[d]) continue;
@@ -130,8 +133,9 @@ export async function buildTotals(env, deps, { maxBuild = MAX_BUILD, start = AUD
     if (!whole && !live) { cut++; continue; }   /* an under-read past day is not a number: try again next time */
     if (!whole) cut++;
     aggs[d] = aggregateDay(res.items, d);
-    if (!live && kv) { try { await kv.put(aggKey(d), JSON.stringify(aggs[d]), { expirationTtl: AGG_TTL }); } catch {} }
+    if (!live) { sealed[d] = aggs[d]; dirty = true; }
   }
+  if (dirty && kv) { try { await kv.put(DAYS_KEY, JSON.stringify(sealed), { expirationTtl: AGG_TTL }); } catch {} }
   let usdCents = {};
   try { const all = await deps.kvPrefix(env, 'shircost:'); for (const [d, v] of Object.entries(all || {})) if (d >= start && d <= today) usdCents[d] = Number(v) || 0; } catch { usdCents = {}; }
   const periods = sumPeriods(aggs, usdCents, today, start);
