@@ -194,8 +194,22 @@
       var j = JSON.parse(o.text); if (!j || j.ok !== true || !j.event || j.limited) { boardDrop(k); return null; } return o; } catch (e) { boardDrop(k); return null; }
   }
   function boardDrop(k) { ls(function (s) { s.removeItem(k); s.removeItem(k + ':ci'); }); }
+  /* what is kept is only what the first paint needs: the event, the counts, the plan and the client's own settings,
+     and the first screen of the guest list (8 rows) with the phones masked. The full list, the bus list and the guests'
+     answers are never written to the device. `partial` tells the page the list is not whole (it shows blocks under the
+     8 rows and keeps the list's controls still until the real answer lands). */
+  var BOARD_ROWS = 8;
+  function boardSlim(text) {
+    var j = JSON.parse(text), o = {}, k;
+    for (k in j) if (Object.prototype.hasOwnProperty.call(j, k) && k !== 'guests' && k !== 'extra' && k !== 'followups' && k !== 'parts') o[k] = j[k];
+    var all = j.guests || [];
+    o.guests = all.slice(0, BOARD_ROWS).map(function (g) { var c = {}; for (var f in g) if (Object.prototype.hasOwnProperty.call(g, f)) c[f] = g[f]; var d = String(g.phone || '').replace(/\D/g, ''); c.phone = d ? d.slice(0, 2) + '•••••' + d.slice(-2) : ''; return c; });
+    o.partial = { guests: all.length };
+    return JSON.stringify(o);
+  }
   function boardSave(k, text) {
     if (!boardCopyOn() || consentAsking()) return;
+    try { text = boardSlim(text); } catch (e) { boardDrop(k); return; }
     if (text.length > BOARD_MAX_CHARS) { boardDrop(k); return; }
     ls(function (s) {
       var all = []; for (var i = 0; i < s.length; i++) { var n = s.key(i); if (n && n.indexOf('ishur_board:') === 0 && n !== k) { var at = 0; try { at = JSON.parse(s.getItem(n)).at || 0; } catch (e) {} all.push([at, n]); } }
@@ -232,7 +246,7 @@
         if (good) boardSave(k, t);
         if (good && !b.board_session) ls(function (s) { s.removeItem('ishur_board_lock:' + b.token); });   /* opened by the link alone: the lock is off again */
         var shown = boardServed[k];
-        if (shown) { boardServed[k] = null; clearTimeout(boardChipT); boardChip(0); if (good && shown.text !== t) { boardHand = { k: k, text: t, at: Date.now() }; dirty = true; } }
+        if (shown) { boardServed[k] = null; clearTimeout(boardChipT); boardChip(0); if (good) {   /* the copy is a partial one: the real answer always replaces it */ boardHand = { k: k, text: t, at: Date.now() }; dirty = true; } }
         return r;
       });
     });
@@ -241,7 +255,7 @@
     p.then(done, function () { var shown = boardServed[k]; if (shown) { clearTimeout(boardChipT); boardChip(shown.at, true); } done(); });
     return p;
   }
-  var boardFirst = {}, boardEarlyP = {};
+  var boardFirst = {}, boardEarlyP = {}, boardEarlyOk = {};
   var boardTouch = 0;
   if (BOARD_PAGE) ['keydown', 'input', 'pointerdown', 'touchstart', 'wheel'].forEach(function (ev) { try { window.addEventListener(ev, function () { boardTouch = Date.now(); }, { capture: true, passive: true }); } catch (e) {} });
   function boardBusy() {
@@ -258,7 +272,7 @@
     if (boardHand && boardHand.k === k && Date.now() - boardHand.at < 60000) { var t = boardHand.text; boardHand = null; return Promise.resolve(new Response(t, { status: 200, headers: { 'Content-Type': 'application/json' } })); }
     boardHand = null;
     var first = !boardFirst[k]; boardFirst[k] = 1;
-    var copy = first ? boardRead(k, b.token) : null;
+    var copy = first && !boardEarlyOk[k] ? boardRead(k, b.token) : null;   /* the real answer is already here: no copy is shown before it */
     /* the call that left from the <head> may already have been answered: that answer is this page's first answer */
     var early = first ? boardEarlyP[k] : null; boardEarlyP[k] = null;
     var net = early ? early.then(function (r) { return r; }, function () { return boardNet(url, opts, b, k); }) : boardNet(url, opts, b, k);
@@ -303,7 +317,7 @@
       var k = boardKey(b); if (boardFly[k] || boardFirst[k] || boardEarlyP[k]) return;
       /* through window.fetch, so whatever wraps the page's calls wraps this one too (consent-gate.js: the terms sheet holds
          it until the tick, the team's session header rides on it) */
-      boardEarlyP[k] = window.fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(G.stamp(b)), __early: 1 }); boardEarlyP[k].catch(function () {});
+      boardEarlyP[k] = window.fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(G.stamp(b)), __early: 1 }); boardEarlyP[k].then(function (r) { if (r && r.ok) boardEarlyOk[k] = 1; }, function () {});
     } catch (e) {}
   }
   window.fetch = function (url, opts) {

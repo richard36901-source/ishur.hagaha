@@ -89,7 +89,10 @@ test('sw: the board\'s data (a POST) and other hosts are never touched; the shel
 
 /* ── assets/ux.js: the board's last answer ─────────────────────────────── */
 const TOK = '11111111-2222-3333-4444-555555555555', TOK2 = '99999999-2222-3333-4444-555555555555', URLS = 'https://go.ishur.io/api/status';
-const answer = (n, extra = {}) => JSON.stringify({ ok: true, event: { name1: 'נועה' }, totals: { invitations: n }, guests: [], ...extra });
+const answer = (n, extra = {}) => JSON.stringify({ ok: true, event: { name1: 'נועה' }, totals: { invitations: n }, guests: Array.from({ length: 20 }, (_, i) => ({ id: 'g' + i, name: 'אורח ' + i, phone: '05012345' + String(i).padStart(2, '0'), status: 'pending' })), extra: { yes: [{ name: 'x', phone: '0501111111' }] }, followups: { answers: { g1: { a: 1 } } }, parts: { answers: {} }, gifts: { on: true }, ...extra });
+/* what may be on the device for that answer: no full list, no phone in full, no bus list, no answers */
+const slimOf = t => { const j = JSON.parse(t), o = {}; for (const k of Object.keys(j)) if (!['guests', 'extra', 'followups', 'parts'].includes(k)) o[k] = j[k];
+  o.guests = j.guests.slice(0, 8).map(g => ({ ...g, phone: g.phone.slice(0, 2) + '•••••' + g.phone.slice(-2) })); o.partial = { guests: j.guests.length }; return JSON.stringify(o); };
 function page(ls, netImpl, { path = '/dashboard.html', search = '?t=' + TOK, copyOn = true, consent = '' } = {}) {
   const events = [], net = [], ss = new Map();
   const node = () => new Proxy(function () {}, { get: (t, k) => (k === 'classList' ? { add() {}, remove() {}, toggle() {}, contains: () => false } : k === 'style' ? {} : k === 'querySelectorAll' ? () => [] : k === 'querySelector' || k === 'getElementById' || k === 'closest' ? () => null : k === Symbol.toPrimitive ? () => '' : node()), set: () => true, apply: () => node() });
@@ -115,20 +118,22 @@ test('board copy: the first open asks the network and keeps the answer; the next
   const a = page(ls, async () => ok200(answer(100)));
   assert.equal(await (await a.ask()).text(), answer(100)); await sleep(350);
   assert.deepEqual(a.events, [], 'nothing was shown before it: no reload');
-  assert.equal(JSON.parse(ls.get('ishur_board:' + TOK)).text, answer(100));
+  assert.equal(JSON.parse(ls.get('ishur_board:' + TOK)).text, slimOf(answer(100)));
+  { const kept = ls.get('ishur_board:' + TOK); assert.ok(!/0501234500|0501111111|followups|"extra"|אורח 8/.test(kept), 'no full phone, no bus list, no answers, no ninth guest on the device'); assert.match(kept, /05•••••00/); }
   /* a new open (new tab / the home-screen app): the server now says 101 */
   let release; const b = page(ls, () => new Promise(r => { release = () => r(ok200(answer(101))); }));
-  const t = Date.now(); assert.equal(await (await b.ask()).text(), answer(100), 'the copy'); assert.ok(Date.now() - t < 30);
+  const t = Date.now(); assert.equal(await (await b.ask()).text(), slimOf(answer(100)), 'the copy'); assert.ok(Date.now() - t < 30);
   assert.deepEqual(b.events, []); release(); await sleep(350);
   assert.deepEqual(b.events, ['ishur:fresh']);
   assert.equal(await (await b.ask()).text(), answer(101), 'the page reloads and gets the new answer');
   assert.equal(b.net.length, 1, 'one network call for the whole open');
-  assert.equal(JSON.parse(ls.get('ishur_board:' + TOK)).text, answer(101));
+  assert.equal(JSON.parse(ls.get('ishur_board:' + TOK)).text, slimOf(answer(101)));
 });
-test('board copy: an unchanged answer tells the page nothing; every later call of the same open goes to the network', async () => {
+test('board copy: the real answer always replaces the partial copy (one repaint, no second call); every later call of the same open goes to the network', async () => {
   const ls = new Map(); await (await page(ls, async () => ok200(answer(100))).ask()).text(); await sleep(20);
   let n = 100; const b = page(ls, async () => ok200(answer(n)));
-  await (await b.ask()).text(); await sleep(350); assert.deepEqual(b.events, []);
+  assert.equal(await (await b.ask()).text(), slimOf(answer(100))); await sleep(350); assert.deepEqual(b.events, ['ishur:fresh']);
+  assert.equal(await (await b.ask()).text(), answer(100), 'the whole list, handed over'); assert.equal(b.net.length, 1);
   n = 102; assert.equal(await (await b.ask()).text(), answer(102), 'after an action the board reads the server, never the copy');
   assert.equal(b.net.length, 2);
 });
@@ -145,7 +150,7 @@ test('board copy: a refused link (401/403/404) drops the copy at once; an event 
     const ls = new Map(); await (await page(ls, async () => ok200(answer(100))).ask()).text(); await sleep(20);
     assert.ok(ls.has('ishur_board:' + TOK));
     const b = page(ls, async () => new Response(JSON.stringify({ ok: false, error: 'pin-required' }), { status: st }));
-    assert.equal(await (await b.ask()).text(), answer(100)); await sleep(350);
+    assert.equal(await (await b.ask()).text(), slimOf(answer(100))); await sleep(350);
     assert.ok(!ls.has('ishur_board:' + TOK), st + ': copy dropped');
     assert.deepEqual(b.events, ['ishur:fresh'], st + ': the page is told to load again');
     assert.equal((await b.ask()).status, st, 'and that load gets the refusal itself');

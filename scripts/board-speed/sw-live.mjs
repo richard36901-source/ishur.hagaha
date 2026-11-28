@@ -28,7 +28,7 @@ let pass = 0, fail = 0; const ok = (c, m, d = '') => { c ? pass++ : fail++; cons
 const browser = await chromium.launch({ channel: 'chrome', args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost'] });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
 const body = JSON.stringify(statusFixture(40));
-await ctx.addInitScript(([B]) => { const f0 = window.fetch; window.fetch = function (u) { const s = String((u && u.url) || u); if (/\/api\//.test(s) && !/^http:\/\/localhost/.test(s)) return localStorage.getItem('bs_api_down') ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(new Response(/\/api\/status(\?|$)/.test(s) ? B : '{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json' } })); return f0.apply(this, arguments); };
+await ctx.addInitScript(([B]) => { const f0 = window.fetch; window.fetch = function (u) { const s = String((u && u.url) || u); if (/\/api\//.test(s) && !/^http:\/\/localhost/.test(s)) return localStorage.getItem('bs_api_down') ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(new Response(/\/api\/status(\?|$)/.test(s) ? B : (/\/api\/consent/.test(s) ? '{"ok":true}' : '{"ok":false}'), { status: 200, headers: { 'Content-Type': 'application/json' } })); return f0.apply(this, arguments); };
   try { localStorage.setItem('ishur_tour_dashboard', '1'); } catch (e) {} }, [body]);
 const revOf = p => p.evaluate(() => (document.querySelector('meta[name="bs-rev"]') || {}).content || '');
 const open = async () => { const p = await ctx.newPage(); let loads = 0; p.on('load', () => loads++); const t = Date.now(); await p.goto(URL1, { waitUntil: 'domcontentloaded' }); return { p, ms: Date.now() - t, loads: () => loads }; };

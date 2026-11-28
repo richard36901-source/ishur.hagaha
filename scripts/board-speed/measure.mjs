@@ -49,7 +49,7 @@ const INIT = ([API_MS, BODY]) => {
   window.fetch = function (u, o) { const s = String((u && u.url) || u); const st = /\/api\/status(\?|$)/.test(s);
     if (st && !M.apiAsk) M.apiAsk = performance.now();
     const api = /\/api\//.test(s) && !/^http:\/\/localhost/.test(s);
-    const p = api ? new Promise(r => setTimeout(() => r(new Response(st ? BODY : '{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json' } })), st ? API_MS : 150)) : f0.apply(this, arguments); if (st) p.then(() => { if (!M.apiGot) M.apiGot = performance.now(); }, () => {}); return p; };
+    const p = api ? new Promise(r => setTimeout(() => r(new Response(st ? BODY : (/\/api\/consent/.test(s) ? '{"ok":true}' : '{"ok":false}'), { status: 200, headers: { 'Content-Type': 'application/json' } })), st ? API_MS : 150)) : f0.apply(this, arguments); if (st) p.then(() => { if (!M.apiGot) M.apiGot = performance.now(); }, () => {}); return p; };
   const tick = () => { const r = document.getElementById('rows'), m = document.getElementById('main');
     if (m && !m.hidden && !M.main) M.main = performance.now();
     if (r && r.querySelector('.row') && !M.rows) { M.rows = performance.now(); return; } requestAnimationFrame(tick); };   /* a real guest row, not a skeleton block */

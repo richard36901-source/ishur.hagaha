@@ -1874,6 +1874,7 @@
     renderAfterParty();
     renderReferral();
     paintSwitcher();
+    try { paintPartial(); } catch (eP) {}
     try { if (window.IshurSkeleton) IshurSkeleton.done(secTok()); } catch (eSk) {}   /* 28/11 board-speed: real data is on screen */
     /* 12/11 (Richard): first visit on this device → a short spotlight tour, step counter, skip-all */
     if (window.IshurTour) setTimeout(function () { IshurTour.start('dashboard', DASH_TOUR.map(function (st) { return Object.assign({}, st, { text: TT(st.text) }); })); }, 500);
@@ -2056,12 +2057,21 @@
            (s ? '<div class="kpi-s">' + s + '</div>' : '') + '</div>';
   }
 
+  /* 28/11 board-speed: a first paint from the device copy carries the first rows only (data.partial). The list shows
+     blocks under them and its controls wait; the counts come from the totals. The real answer follows within seconds. */
+  function paintPartial() {
+    var p = !!(data && data.partial), c = $('guestsCard'); if (c) c.classList.toggle('is-partial', p);
+    var gs = $('gsearch'); if (gs) gs.disabled = p;
+    if (!p) return;
+    var r = $('rows'); if (r && window.IshurSkeleton && r.querySelector('.row')) r.insertAdjacentHTML('beforeend', IshurSkeleton.rows(4));
+    var sm = $('listSum'); if (sm) sm.textContent = '';
+  }
   function renderFilters() {
     /* the chip numbers count the list itself, so a chip never promises
        rows the list does not have */
     var list = data.guests || [];
     var t = data.totals || {};
-    var useList = list.length > 0;
+    var useList = list.length > 0 && !data.partial;
     /* a chip filters rows, so a chip counts rows. The people behind them are
        spelled out in the line under the search. */
     var recs = function (k, fallback) {

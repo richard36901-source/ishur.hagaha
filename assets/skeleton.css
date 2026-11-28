@@ -105,3 +105,7 @@
   .sk-wait [data-section]::after { animation: none; display: none; }
   .sk-in { animation: none; }
 }
+
+/* a first paint from the device copy: the list's controls wait for the whole list */
+.is-partial #rows, .is-partial #filters, .is-partial .gl-acts, .is-partial .rows-h { pointer-events: none; }
+.is-partial .gsearch { opacity: .6; }
