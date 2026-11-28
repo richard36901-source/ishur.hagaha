@@ -184,7 +184,7 @@
   :root{--wash:#E7F0EB;--warnbg:#FBF1E2;--warnink:#8A5A12;--critbg:#FBEAE6;--critink:#A8402F;--infobg:#EAF0F4;--infoink:#36586E;--hover:#F6F5F0;--track:#E9E8E1;--zebra:#FCFCFA}
   html[data-theme=dark]{--wash:#1C2E25;--warnbg:#2C2617;--warnink:#E0A860;--critbg:#3A2320;--critink:#F08A8A;--infobg:#1D262D;--infoink:#A9C4D6;--hover:#20271F;--track:#2A322C;--zebra:#1C221E}
   .cr-list{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-  .cr-hd,.cr{display:grid;grid-template-columns:76px minmax(130px,1.5fr) 156px minmax(110px,1fr) 84px minmax(96px,.9fr) 96px 72px 88px;gap:12px;align-items:center;padding:0 14px}
+  .cr-hd,.cr{display:grid;grid-template-columns:114px minmax(110px,1.5fr) 156px minmax(100px,1fr) 84px minmax(96px,.9fr) 88px 72px 80px;gap:12px;align-items:center;padding:0 14px}
   .cr-hd{height:40px;background:var(--rail);border-bottom:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--ink2);white-space:nowrap}
   .cr{min-height:58px;padding-block:8px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer;transition:background .12s}
   .cr:nth-child(odd){background:var(--zebra)}
@@ -232,7 +232,7 @@
   @media (min-width:601px){.cr-scrim{background:transparent}}
   /* the widths come from what is left beside the 224px side bar: all nine columns from 1330px, seven down to 1024px, the short rows under that */
   @media (max-width:1329px){
-    .cr-hd,.cr{grid-template-columns:76px minmax(130px,1.5fr) 68px minmax(110px,1fr) 84px minmax(96px,.9fr) 70px}
+    .cr-hd,.cr{grid-template-columns:114px minmax(110px,1.5fr) 68px minmax(100px,1fr) 84px minmax(88px,.9fr) 70px}
     .cr-ph .num{display:none}   /* the two icons column took the room of the number; it is in the sheet's header */
     .cr-hd .h-pk,.cr-hd .h-ad,.cr .c-pk,.cr .c-ad{display:none}
   }
@@ -245,8 +245,8 @@
   .cr-mr:empty{display:none}
   .cr-mr{margin-top:6px}
   .cr-mr .repcall-btn{width:44px;height:44px;border-radius:8px}
-  @media (min-width:1330px){html.repcall-on .cr-hd,html.repcall-on .cr:not(.sub){grid-template-columns:76px minmax(130px,1.5fr) 190px minmax(110px,1fr) 84px minmax(96px,.9fr) 96px 72px 88px}}   /* room for the recorded-dial icon */
-  @media (min-width:1024px) and (max-width:1329px){html.repcall-on .cr-hd,html.repcall-on .cr:not(.sub){grid-template-columns:76px minmax(130px,1.5fr) 100px minmax(110px,1fr) 84px minmax(96px,.9fr) 70px}}
+  @media (min-width:1330px){html.repcall-on .cr-hd,html.repcall-on .cr:not(.sub){grid-template-columns:114px minmax(110px,1.5fr) 190px minmax(100px,1fr) 84px minmax(96px,.9fr) 88px 72px 80px}}   /* room for the recorded-dial icon */
+  @media (min-width:1024px) and (max-width:1329px){html.repcall-on .cr-hd,html.repcall-on .cr:not(.sub){grid-template-columns:114px minmax(110px,1.5fr) 100px minmax(100px,1fr) 84px minmax(88px,.9fr) 70px}}
   .flt{display:contents}
   .ux-toast{pointer-events:none}
   .sends .im-date{height:36px;padding:0 .45rem;font-size:.8rem;border-radius:6px;gap:8px}
@@ -304,6 +304,7 @@
   .mg-acts+.mg-help,.mg-row+.mg-help{margin:0 16px 14px}
   .mg-btn,.mg-nav button{-webkit-touch-callout:none}
   /* 28/11 "מסמכים ותיעוד" */
+  .mg-g.mg-top .mg-acts{padding-top:16px}
   .mg-docl{padding:0 0 4px}
   .mg-docl>.mg-note,.mg-pad{padding:0 16px 12px!important;margin:0}
   .mg-doc{display:grid;grid-template-columns:132px minmax(0,1fr) auto;align-items:center;gap:12px;min-height:56px;padding:8px 16px;border-top:1px solid var(--line)}
@@ -653,6 +654,7 @@
     call: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
     board: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
     manage: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    file: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 12h8M8 16h5"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
     image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
@@ -730,7 +732,8 @@
     var g = Number(e.guests) || 0, c = Number(e.confirmed) || 0, dc = Number(e.declined) || 0, pc = g ? Math.min(100, Math.round(100 * (c + dc) / g)) : 0;
     var ad = [fl.video ? ['video', 'וידאו'] : null, fl.addon ? ['addp', '+' + fl.addon + ' מוזמנים'] : null, fl.extrasend ? ['repeat', 'שליחה נוספת'] : null, fl.calls ? ['call', 'סבב שיחות'] : null].filter(Boolean);
     return '<div class="cr' + (fl.active ? '' : ' off') + '" data-t="' + esc(t) + '" tabindex="0" aria-haspopup="dialog" aria-label="' + esc((e.client || e.name || '') + ' · פתיחה') + '">' +
-      '<div class="c-go"><a class="cr-go" data-go="dash" href="/dashboard.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener" title="הדשבורד של הלקוח" aria-label="הדשבורד של הלקוח">' + IC('board', 18) + '</a><button type="button" class="cr-go" data-go="manage" title="ניהול לקוח" aria-label="ניהול לקוח">' + IC('manage', 18) + '</button></div>' +
+      '<div class="c-go"><a class="cr-go" data-go="dash" href="/dashboard.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener" title="הדשבורד של הלקוח" aria-label="הדשבורד של הלקוח">' + IC('board', 18) + '</a><button type="button" class="cr-go" data-go="manage" title="ניהול לקוח" aria-label="ניהול לקוח">' + IC('manage', 18) + '</button>' +
+        '<a class="cr-go" data-go="file" href="client-file.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener" title="תיק לקוח · ציר זמן מלא: כל ההודעות, השיחות, התשלומים והפעולות של הלקוח בלוח, עם מי ביצע כל פעולה, ואפשרות להוריד מסמך תיעוד" aria-label="תיק לקוח · ציר זמן מלא">' + IC('file', 18) + '</a></div>' +
       '<div class="c-n"><b dir="auto">' + esc(e.client || e.name || '—') + '</b><span class="cr-s fx" dir="auto">' + esc(e.name || e.occasion || '') + '</span><span class="cr-s ms" dir="auto">' + esc([e.occasion || e.name || '', e.date ? dmy(e.date) : '', g ? c + '/' + g : 'אין רשימה'].filter(Boolean).join(' · ')) + '</span></div>' +
       '<div class="c-ph">' + phoneCell(e.phone, e) + '</div>' +
       '<div class="c-st"><span class="cr-b ' + st[0] + '">' + esc(st[1]) + '</span>' + (st[2] ? '<span class="cr-s" title="' + esc(st[2]) + '">' + esc(st[2]) + '</span>' : '') + '</div>' +
@@ -893,6 +896,7 @@
     if (d.doc === 'invoice') return 'פותח את החשבונית בלשונית חדשה, באתר חברת החשבוניות. לא נשלח כלום ללקוח.';
     if (d.doc === 'proof') return 'פותח את עמוד האסמכתא של האירוע: כל אישור תקנון עם מועד, כתובת IP, מכשיר, גרסת התקנון וחתימת הרשומה. משם מורידים קובץ אחד לשמירה. הורדת הקובץ שם נרשמת ביומן.';
     if (d.doc === 'terms') return 'פותח בלשונית חדשה את נוסח התקנון השמור, בדיוק הגרסה שחלה על האירוע הזה.';
+    if (el.id === 'popFile') return 'כל ההודעות, השיחות, התשלומים והפעולות של הלקוח בלוח, עם מי ביצע כל פעולה, ואפשרות להוריד מסמך תיעוד. נפתח בלשונית חדשה.';
     if (el.id === 'popCallsAll') return 'פותח בלשונית חדשה את יומן השיחות מסונן לאירוע הזה: כל השיחות, כולל לאורחים.';
     if (el.closest && el.closest('#popCalls')) {   /* the calls log's own buttons (assets/callslog.js) */
       var cl = (el.getAttribute('aria-label') || el.getAttribute('title') || (el.textContent || '').trim());
@@ -1093,6 +1097,7 @@
         G('סבב שיחות', A(mgB('data-ops="round-start"', 'play', 'הפעלת סבב שיחות') + mgB('data-ops="round-stop"', 'stop', 'עצירת סבב שיחות')), 'כל כפתור שואל לפני שהוא מבצע.')) +
       /* 28/11 Richard: "שבניהול לקוח יהיה קישור לחשבונית שלו, וגם לתקנון המאושר על ידו, וגם את הנתונים המשפטיים… וכמובן הקלטות שיחה מול המספר הזה" */
       P('docs',
+        G('', A('<a class="mg-btn p" id="popFile" href="client-file.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener">' + IC('file') + '<span>תיק לקוח · ציר זמן מלא</span></a>'), '', 'mg-top') +
         G('חשבוניות', '<div class="mg-docl" id="popInv"><p class="mg-note">טוען…</p></div>' + A(mgB('data-ops="invoice_resend"', 'doc', 'שליחת חשבונית מחדש'))) +
         G('אישור תקנון', '<div class="mg-docl" id="popCons"><p class="mg-note">טוען…</p></div>', '', '', 'popConsG') +
         G('הקלטות שיחה מול הלקוח', '<p class="mg-note mg-pad">' + (d972(e.phone) ? 'שיחות של שיר, נועה והנציגות מול ' + esc(phoneShow(e.phone)) + ' בלבד, החדשה למעלה. שיחות לאורחי האירוע נמצאות ביומן השיחות.' : 'אין ללקוח מספר טלפון תקין, אין מה לחפש.') + '</p><div id="popCalls"></div>' +
@@ -1294,7 +1299,8 @@
   document.body.insertAdjacentHTML('beforeend', '<div class="cr-scrim" id="crScrim" hidden></div><div class="cr-menu" id="crMenu" role="menu" aria-labelledby="crMenuN" hidden>' +
     '<div class="cr-mh"><b id="crMenuN" dir="auto"></b><span class="cr-s" id="crMenuS" dir="auto"></span><span class="cr-mx" id="crMenuX" dir="auto"></span><div id="crMenuF"></div><div class="cr-mr" id="crMenuR"></div></div>' +
     '<a class="cr-mi" data-cr="dash" role="menuitem" target="_blank" rel="noopener" href="#"><span class="ii">' + IC('board', 19) + '</span><b>דשבורד</b><small>הלוח של הלקוח, בלשונית חדשה</small></a>' +
-    '<button type="button" class="cr-mi" data-cr="manage" role="menuitem"><span class="ii">' + IC('manage', 19) + '</span><b>ניהול לקוח</b><small>פרטים, קישורים, תוספות ופעולות</small></button></div>');
+    '<button type="button" class="cr-mi" data-cr="manage" role="menuitem"><span class="ii">' + IC('manage', 19) + '</span><b>ניהול לקוח</b><small>פרטים, קישורים, תוספות ופעולות</small></button>' +
+    '<a class="cr-mi" data-cr="file" role="menuitem" target="_blank" rel="noopener" href="#" title="כל ההודעות, השיחות, התשלומים והפעולות של הלקוח בלוח, עם מי ביצע כל פעולה, ואפשרות להוריד מסמך תיעוד"><span class="ii">' + IC('file', 19) + '</span><b>תיק לקוח · ציר זמן מלא</b><small>הודעות, שיחות, תשלומים ופעולות, עם מסמך תיעוד</small></a></div>');
   var menu = $('crMenu'), scrim = $('crScrim');
   function closeMenu() {
     if (!menuT) return; menuT = null; menu.classList.remove('in'); menu.hidden = true; scrim.hidden = true;
@@ -1310,6 +1316,7 @@
     $('crMenuF').innerHTML = fbLine(t);
     $('crMenuR').innerHTML = shortRows() ? repCall(e) : '';   /* the recorded dial, which the short row leaves out */
     menu.querySelector('[data-cr=dash]').setAttribute('href', '/dashboard.html?t=' + encodeURIComponent(t));
+    menu.querySelector('[data-cr=file]').setAttribute('href', 'client-file.html?t=' + encodeURIComponent(t));
     menu.hidden = false; scrim.hidden = false;
     if (window.innerWidth > 600) {
       var r = row.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight, vw = document.documentElement.clientWidth;
