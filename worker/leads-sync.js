@@ -44,6 +44,7 @@
 import { mondayGql, digitsIl } from './monday.js';
 import { safeEqual } from './lib.js';
 import { LEAD_STATUSES, LEAD_OWNERS } from './leads.js';
+import { callbackOfLead } from './tried-reach.js';   /* a cycle by design: only functions cross it, at call time */
 
 export const BOARD = '18432553641';
 export const MCOL = {
@@ -379,7 +380,7 @@ async function withCrm(store, leads) {
   return leads.map(l => {
     const c = l.phone ? by.get(l.phone) : null, o = pub(l);
     o.touch_at = [o.m_at, c && c.last_inbound_at, c && c.last_outbound_at].filter(Boolean).sort((a, b) => ms(a) - ms(b)).pop() || '';
-    if (c) { o.crm_id = c.id; o.client_token = c.client_token || ''; o.next_text = c.next_action_text || ''; }
+    if (c) { o.crm_id = c.id; o.client_token = c.client_token || ''; o.next_text = c.next_action_text || ''; const cb = callbackOfLead(c); if (cb) o.callback = cb; }   /* 28/11 callback: when the lead asked to be called (tried-reach.js) */
     return o;
   });
 }

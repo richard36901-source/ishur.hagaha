@@ -118,7 +118,7 @@ import { cleanItems, itemsToKeep } from './seatplan-items.js';   /* 22/11 the ha
 import { precomputePlans } from './ops-plan.js';   /* 04/11 the סקירה plan, precomputed every tick into plan:<period> */
 import { handleRaffle } from './raffle.js';
 import { handleMondayWebhook, reconcileLeads } from './leads-sync.js';   /* 16/11 leads screen ⇄ monday */
-import { triedReach, leadForId, drainTriedReach, handleMondayReach } from './tried-reach.js';   /* 25/11 "ניסינו להשיג" button (screen + monday) */
+import { triedReach, leadForId, drainTriedReach, handleMondayReach, handleReachReply, remindCallbacks } from './tried-reach.js';   /* 25/11 "ניסינו להשיג" button (screen + monday) */
 import { makeStore as makeCrmStore } from './store.js';
 import { handleCrm, crmOnPaid, crmTouch, mondayNewLeads } from './crm.js';   /* 03/11 CRM (docs/CRM-API-2026-11-03.md) */
 const crmStoreOrNull = env => { try { return (env && (env.RATE || env.OPS_DB)) ? makeCrmStore(env) : null; } catch { return null; } };
@@ -4211,6 +4211,15 @@ async function handleWaWebhook(request, env, url) {
        gate for the whole client channel: off switch, a human in the chat,
        or a blocked number means nothing automatic leaves. Logged above, so
        the inbox still shows what came in. Guests' line is untouched. */
+    /* 28/11 "ניסינו להשיג" with callback windows (tried-reach.js): the lead tapped 10:00–13:00 / 13:00–17:00 / 17:00–20:00 →
+       recorded on the lead + monday + Slack, and one fixed line back. Before the gate below on purpose: it is the answer to
+       a button we sent, not Noa's AI, so it works while Noa is off. Typed words are only kept and flagged; they go on as usual. */
+    if (ch === 'client' && !echo && env.RATE && !(await phoneBlocked(env, normPhone(from)).catch(() => false))) {
+      try {
+        const rr = await handleReachReply(env, opsDeps(), { from, msg, name: profileName || '', kind: parsed ? parsed.kind : '' }, { store: crmStoreOrNull(env) });
+        if (rr && rr.handled) continue;
+      } catch (e) { await logEvent(env, { area: 'לידים', action: 'ניסינו להשיג · טיפול בתשובת הליד נכשל', ok: false, review: true, phone: from, detail: String(e && e.message).slice(0, 200) }).catch(() => {}); }
+    }
     if (ch === 'client' && env.RATE) {
       const p9 = normPhone(from);
       const off = await env.RATE.get('noa:off').catch(() => null);
@@ -11618,6 +11627,7 @@ function opsDeps() {
     parsePaidDesc: (x) => parsePaidDesc(x), sendBoardData: (e, b) => sendBoardData(e, sendBoardDeps(), b),
     /* brain.js playbooks (every messaging one is non-auto and re-checks paused/windows itself) */
     slackSend: (e, t, o) => slackSend(e, t, o), resolveSlack: (e, k) => slackResolve(e, k), sendText: (e, to, text, ch, c) => sendText(e, to, text, ch, c),
+    sendReplyButtons: (e, to, text, buttons, ch, c) => sendReplyButtons(e, to, text, buttons, ch, c),   /* 28/11 tried-reach: the three callback windows inside the 24h window */
     mondayFindLead: (e, p) => mondayFindLead(e, p), mondayUpsertLead: (e, p, r) => mondayUpsertLead(e, p, r),
     runEventDayBlasts: (e, o) => runEventDayBlasts(e, o), inboxData: (e, b) => inboxData(e, b), getBrain: (e) => getBrain(e), EVENT_FLAGS,
     /* 03/11 phase 4c (ops-money.js) */
@@ -11854,7 +11864,8 @@ const WORKER = {
       ctx.waitUntil(opsJob(env, 'adsHealthWatch', () => adsHealthWatch(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainLeadPings', () => drainLeadPings(env)).catch(() => {}));
       ctx.waitUntil(reconcileLeads(env).catch(() => {}));
-      ctx.waitUntil(drainTriedReach(env, opsDeps(), { store: crmStoreOrNull(env) }).catch(() => {}));   /* 25/11 "ניסינו להשיג" pressed after hours → sent at 10:00 */   /* 16/11 the monday leads board against its mirror: a missed webhook heals here (read-only) */
+      ctx.waitUntil(drainTriedReach(env, opsDeps(), { store: crmStoreOrNull(env) }).catch(() => {}));
+      ctx.waitUntil(remindCallbacks(env, opsDeps()).catch(() => {}));   /* 28/11 a lead picked a callback window → Slack about ten minutes before it starts */   /* 25/11 "ניסינו להשיג" pressed after hours → sent at 10:00 */   /* 16/11 the monday leads board against its mirror: a missed webhook heals here (read-only) */
       ctx.waitUntil(opsJob(env, 'pullMetaFormLeads', () => pullMetaFormLeads(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainPartyNudges', () => drainPartyNudges(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'runEventDayBlasts', () => runEventDayBlasts(env)).catch(() => {}));

@@ -5,7 +5,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../index.js';
-import { reachOpen, nextReachAt, firstName, decide, isRepeat, triedReach, drainTriedReach, TEMPLATE, PROPOSED, FAIL_HE, textFor, COOLDOWN_MS, MONDAY_CAP } from '../tried-reach.js';
+import { reachOpen, nextReachAt, firstName, decide, isRepeat, triedReach, drainTriedReach, TEMPLATE, TEMPLATE_SLOTS, SLOTS, bodyFor, PROPOSED, FAIL_HE, textFor, COOLDOWN_MS, MONDAY_CAP } from '../tried-reach.js';
 import { MCOL, BOARD } from '../leads-sync.js';
 import { createSession } from '../auth.js';
 
@@ -62,6 +62,7 @@ function deps(o = {}) {
   return { sent, slack,
     sendClient: async (env, phone, name, params, ctx) => { sent.push({ kind: 'template', phone, name, params, ctx }); return o.fail ? { ok: false, error: o.fail } : { ok: true, id: 'wamid.T' }; },
     sendText: async (env, phone, text, ch, ctx) => { sent.push({ kind: 'text', phone, text, ch }); return o.fail ? { ok: false, error: o.fail } : { ok: true, id: 'wamid.X' }; },
+    sendReplyButtons: async (env, phone, text, buttons, ch, ctx) => { sent.push({ kind: 'buttons', phone, text, buttons, ch }); return o.fail ? { ok: false, error: o.fail } : { ok: true, id: 'wamid.B' }; },
     sendingPaused: async () => !!o.paused,
     slackSend: async (env, text, opts) => { slack.push({ text, opts }); } };
 }
@@ -75,17 +76,19 @@ test('inside hours, no open window → the template from 4499, history + journal
   const env = { RATE: kv() }, d = deps(), st = store();
   const r = await triedReach(env, d, { lead: L, who: 'שלו' }, { now: IL(25, '12:00'), store: st });
   assert.deepEqual([r.status, r.body.ok, r.body.state, r.body.via], [200, true, 'sent', 'template']);
-  assert.deepEqual(d.sent.map(s => [s.kind, s.phone, s.name, s.params]), [['template', '972521234567', TEMPLATE, ['דנה']]]);
+  assert.equal(TEMPLATE, 'noa_tried_reach');
+  assert.deepEqual(d.sent.map(s => [s.kind, s.phone, s.name, s.params]), [['template', '972521234567', TEMPLATE_SLOTS, ['דנה']]]);   /* 28/11: the template with the three callback windows replaces noa_tried_reach */
   assert.equal(st.acts.length, 1); assert.equal(st.acts[0].entity_id, 'L972521234567'); assert.equal(st.acts[0].kind, 'reach'); assert.equal(st.acts[0].meta.who, 'שלו');
   assert.ok([...env.RATE.m.keys()].some(k => k.startsWith('evlog:')), 'a journal line');
   const again = await triedReach(env, d, { lead: L, who: 'שלו' }, { now: IL(25, '12:03'), store: st });
   assert.equal(again.body.state, 'repeat'); assert.equal(d.sent.length, 1, 'nothing new went out');
 });
-test('inside the 24h window → the same words as free text on the client channel', async () => {
+/* 28/11: inside the window the message is now an interactive one with the three windows (was: the 25/11 words as plain text) */
+test('inside the 24h window → the words with three reply buttons on the client channel (no template)', async () => {
   const env = { RATE: kv({ 'conv:972521234567': JSON.stringify({ last_in_ts: IL(25, '09:00') }) }) }, d = deps();
   const r = await triedReach(env, d, { lead: L }, { now: IL(25, '12:00'), store: store() });
-  assert.equal(r.body.via, 'text');
-  assert.deepEqual(d.sent.map(s => [s.kind, s.ch, s.text]), [['text', 'client', textFor('דנה')]]);
+  assert.equal(r.body.via, 'buttons');
+  assert.deepEqual(d.sent.map(s => [s.kind, s.ch, s.text, s.buttons]), [['buttons', 'client', bodyFor('דנה'), SLOTS.map(s => ({ id: s.id, title: s.title }))]]);
 });
 test('after 20:00 → queued for 10:00 (nothing sent); the cron sends it at 10:00, once', async () => {
   const env = { RATE: kv() }, d = deps(), st = store();
@@ -149,7 +152,7 @@ const post = (e, path, body, key = 'k') => worker.fetch(new Request('https://go.
 const hook = (e, body, k = 'whsecret') => worker.fetch(new Request('https://go.ishur.io/webhooks/monday-tried-reach' + (k ? '?k=' + k : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), e, ctx);
 const metaSends = () => calls.filter(c => /graph\.facebook\.com\/.*\/messages$/.test(c.u)).map(c => ({ u: c.u, b: JSON.parse(c.body) }));
 
-test('POST /api/crm/leads/m<id>/tried-reach: admin only; the template payload Meta gets is noa_tried_reach, Hebrew, {{1}} = first name, from 4499', async () => {
+test('POST /api/crm/leads/m<id>/tried-reach: admin only; the template payload Meta gets is noa_tried_reach_slots, Hebrew, {{1}} = first name, from 4499', async () => {
   Date.now = () => IL(25, '12:00');
   const e = env();
   assert.equal((await post(e, '/api/crm/leads/m101/tried-reach', {}, 'bad')).status, 403);
@@ -159,7 +162,7 @@ test('POST /api/crm/leads/m<id>/tried-reach: admin only; the template payload Me
   const s = metaSends();
   assert.equal(s.length, 1);
   assert.match(s[0].u, /\/4499ID\/messages$/, 'Noa\'s number, not a guests number');
-  assert.deepEqual({ to: s[0].b.to, type: s[0].b.type, name: s[0].b.template.name, lang: s[0].b.template.language.code }, { to: '972521234567', type: 'template', name: 'noa_tried_reach', lang: 'he' });
+  assert.deepEqual({ to: s[0].b.to, type: s[0].b.type, name: s[0].b.template.name, lang: s[0].b.template.language.code }, { to: '972521234567', type: 'template', name: 'noa_tried_reach_slots', lang: 'he' });
   const bodyComp = s[0].b.template.components.find(c => c.type === 'body');
   assert.deepEqual(bodyComp.parameters, [{ type: 'text', text: 'דנה' }]);
   /* the drawer's timeline shows the press */
