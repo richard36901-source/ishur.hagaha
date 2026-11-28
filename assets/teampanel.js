@@ -47,6 +47,7 @@
       if (as && !op && s === 'in_progress') out.push(['open', 'החזרה לפתוח']);
       if (op && (s === 'done' || s === 'closed' || s === 'in_progress')) out.push(['open', s === 'closed' ? 'פתיחה מחדש' : 'החזרה לטיפול']);
       if (op && s !== 'closed') out.push(['closed', 'סגירה']);
+      else if (!op && s !== 'closed' && S.me && (S.me.roles || []).indexOf('admin') > -1) out.push(['closed', 'סגירה (מנהל)']);
       return out;
     }
 

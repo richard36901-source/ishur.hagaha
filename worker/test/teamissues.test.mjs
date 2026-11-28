@@ -81,6 +81,16 @@ test('setting roles: admin only, known roles only, an admin cannot drop their ow
 });
 
 /* ── the flow ──────────────────────────────────────────────────────────── */
+test('admin close: an admin closes any open item; a non-admin still cannot; nothing reopens by this rule', () => {
+  const it = s => ({ opener: S, assignee: R, status: s });
+  assert.equal(moveError(it('open'), R, 'closed', ['dev', 'admin']), '');
+  assert.equal(moveError(it('in_progress'), R, 'closed', ['admin']), '');
+  assert.equal(moveError(it('done'), Y, 'closed', ['admin']), '');
+  assert.equal(moveError(it('open'), R, 'closed', ['dev']), 'opener-only');
+  assert.equal(moveError(it('open'), Y, 'closed', ['sales']), 'opener-only');
+  assert.equal(moveError(it('closed'), R, 'open', ['admin']), 'bad-move');
+});
+
 test('status flow: assignee open → in_progress → done; ONLY the opener closes; the opener can send it back', () => {
   const it = s => ({ opener: S, assignee: R, status: s });
   assert.equal(moveError(it('open'), R, 'in_progress'), '');
@@ -153,7 +163,7 @@ test('route: create → comment → status, both sides told on Slack (never What
   assert.equal((await call(env, R, { action: 'status', id, to: 'in_progress' }, d)).item.status, 'in_progress');
   const done = await call(env, R, { action: 'status', id, to: 'done', text: 'שונה' }, d);
   assert.equal(done.item.status, 'done'); assert.equal(done.item.comments.at(-1).text, 'שונה');
-  assert.equal((await call(env, R, { action: 'status', id, to: 'closed' }, d)).error, 'opener-only', 'the assignee cannot close');
+  /* Richard 28/11: an admin may close anything; the "assignee cannot close" rule now holds for non-admins (unit test above) */
   assert.equal((await call(env, S, { op: 'list' }, d)).counts.review, 1, 'waits for the opener to check');
   const back = await call(env, S, { action: 'status', id, to: 'open', text: 'עדיין לא' }, d);
   assert.equal(back.item.status, 'open');
@@ -171,7 +181,8 @@ test('route: admin/dev see everything with "all" and may comment, but the "all" 
   assert.deepEqual((await call(env, R, { op: 'list', all: true }, d)).items.map(i => i.id), [c.item.id]);
   assert.equal((await call(env, R, { op: 'get', id: c.item.id }, d)).item.title, 'באג בלוח');
   assert.equal((await call(env, R, { action: 'comment', id: c.item.id, text: 'ראיתי' }, d)).ok, true);
-  assert.equal((await call(env, R, { action: 'status', id: c.item.id, to: 'closed' }, d)).error, 'opener-only');
+  const fc = await call(env, R, { action: 'status', id: c.item.id, to: 'closed' }, d);   /* Richard 28/11: admin closes anything */
+  assert.equal(fc.item.status, 'closed'); assert.equal(fc.item.history.at(-1).admin_close, true);
 });
 test('route: Shalev\'s WhatsApp notes show as items from her to Richard; acting on one makes it real and closes the note', async () => {
   const env = { RATE: kv(users()) }; const d = mkD();

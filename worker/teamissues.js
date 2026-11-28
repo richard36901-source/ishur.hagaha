@@ -52,13 +52,14 @@ const pj = v => { try { return JSON.parse(v); } catch { return null; } };
 
 /* ── pure: the flow ─────────────────────────────────────────────────────── */
 /* who may move `item` to `to`. → '' when allowed, else the reason */
-export function moveError(item, who, to) {
+export function moveError(item, who, to, roles) {
   if (!item) return 'no-item';
   if (!STATUSES.includes(to)) return 'bad-status';
   const from = item.status, me = normEmail(who);
   if (from === to) return 'same-status';
   const assignee = me && me === item.assignee, opener = me && me === item.opener;
-  if (to === 'closed') return opener ? '' : 'opener-only';
+  /* an admin may close anything, anytime (Richard 28/11) — logged in history as admin_close */
+  if (to === 'closed') return opener || (from !== 'closed' && cleanRoles(roles).includes('admin')) ? '' : 'opener-only';
   if (to === 'open') {
     if (opener && (from === 'done' || from === 'closed' || from === 'in_progress')) return '';
     if (assignee && from === 'in_progress') return '';   /* the assignee can put back what they picked up */
@@ -292,11 +293,12 @@ export async function handleTeam(request, env, origin, d) {
       it.comments = [...(it.comments || []), { by: who, at, text, ...(r.files.length ? { files: r.files } : {}) }].slice(-MAX_COMMENTS);
       extra = [text, r.files.length ? `${r.files.length === 1 ? 'קובץ מצורף: ' + clean(r.files[0].name, 80) : r.files.length + ' קבצים מצורפים'}` : ''].filter(Boolean).join('\n');
     } else {
-      const to = String(b.to || ''); const err = moveError(it, who, to);
+      const to = String(b.to || ''); const err = moveError(it, who, to, roles);
       if (err) return d.okJson({ ok: false, error: err, item: it }, origin);
       const rf = await resolveFiles(env, it, who, b.files);
       if (rf.error) return d.okJson({ ok: false, error: rf.error }, origin);
-      it.history = [...(it.history || []), { at, by: who, from: it.status, to }].slice(-100);
+      const forced = to === 'closed' && normEmail(it.opener) !== who;
+      it.history = [...(it.history || []), { at, by: who, from: it.status, to, ...(forced ? { admin_close: true } : {}) }].slice(-100);
       it.status = to;
       const t = clean(b.text, 2000);
       if (t || rf.files.length) { it.comments = [...(it.comments || []), { by: who, at, text: t, ...(rf.files.length ? { files: rf.files } : {}) }].slice(-MAX_COMMENTS); extra = t || `${rf.files.length} קבצים מצורפים`; }
