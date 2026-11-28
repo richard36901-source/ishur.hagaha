@@ -65,9 +65,11 @@ export function listRows(raw, token, { filter = 'all', q = '' } = {}) {
   return { rows: out, counts };
 }
 
-/* the part ('kotel'…) and its label on each confirmed row; a declined/undecided row never carries one */
-export function addParts(rows, answers, labels) {
-  for (const r of rows || []) { const p = r.rsvp === 'מגיע' ? String((answers || {})[r.id] || '') : ''; r.part = p; r.part_he = p ? String((labels || {})[p] || p) : ''; }
+/* the choice made with the event's own buttons, on each row whose answer still matches it (labels = {id: label},
+   means = {id: 'yes'|'no'|'maybe'}, absent = 'yes' for the first record) */
+const MEAN_RSVP = { yes: 'מגיע', no: 'לא מגיע', maybe: 'מתלבט' };
+export function addParts(rows, answers, labels, means = {}) {
+  for (const r of rows || []) { const id = String((answers || {})[r.id] || ''); const ok = id && r.rsvp && MEAN_RSVP[means[id] || 'yes'] === r.rsvp; r.part = ok ? id : ''; r.part_he = ok ? String((labels || {})[id] || id) : ''; }
   return rows;
 }
 
@@ -140,6 +142,6 @@ export async function handleAnswersLog(request, env, origin, d) {
   const { rows, counts } = listRows(raw, token, { filter: String(b.filter || 'all'), q: b.q });
   /* 28/11 btn-map.js: an event with its own buttons shows the part each confirmed guest chose */
   let parts = null;
-  try { const bm = await btnMapOf(env, token); if (bm) { const ans = await listParts(env, token); parts = bm.labels; addParts(rows, ans, bm.labels); } } catch {}
+  try { const bm = await btnMapOf(env, token); if (bm) { const ans = await listParts(env, token); parts = bm.labels; addParts(rows, ans, bm.labels, Object.fromEntries((bm.choices || []).map(c => [c.id, c.mean]))); } } catch {}
   return d.okJson({ ok: true, event: ev, counts, parts, rows: rows.slice(0, 1500) }, origin);
 }

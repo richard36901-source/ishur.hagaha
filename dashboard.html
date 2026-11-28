@@ -21,6 +21,9 @@
 
 <script src="config.js?v=97"></script>
 <script src="assets/icons.js?v=1"></script>
+<script src="assets/custom-buttons.js?v=1"></script>
+<script>window.ISHUR_MENU_OPTIN = true;   /* 28/11: menu.js styles only the selects that ask for it (data-im) */</script>
+<script src="assets/menu.js?v=1" defer></script>
 <script src="assets/ux.js?v=10"></script>
 <script src="assets/tracking.js?v=25"></script>
 <script src="assets/app-track.js?v=3" defer></script>
@@ -1633,7 +1636,7 @@
     pb.addEventListener('click', function () {
       var md = (data && data.media) || {}, txt0 = ($('ctText') || {}).textContent || '';
       var mode = window.__ishurGuestName === false ? 'neutral' : 'name';
-      var inviteBtns = ['מגיע', 'לא מגיע', 'עדיין לא ידוע'];
+      var inviteBtns = (window.IshurCustomButtons && IshurCustomButtons.previewTexts(data)) || ['מגיע', 'לא מגיע', 'עדיין לא ידוע'];
       var firstOf = function (m) { var txt = nameText(txt0, m); return [
         { title: 'ההזמנה', when: 'ההודעה הראשונה, לכל הרשימה', text: txt, buttons: inviteBtns, footer: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"', image: md.video_url ? '' : (md.image_url || md.url || ''), video: md.video_url || '' },
         { title: TT('תזכורת למתלבטים'), when: TT('אותה הודעה שוב, רק למתלבטים ולמי שענה אולי'), text: txt, buttons: inviteBtns, footer: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"' }
@@ -1692,26 +1695,30 @@
       box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:90;padding:1rem';
       box.innerHTML = '<div class="dpop" style="background:var(--card,#fff);border-radius:14px;padding:1.1rem;width:100%;max-width:440px">' +
         '<h3 style="margin:0 0 .3rem">נוסח ההזמנה שלכם</h3>' +
-        '<p style="margin:0 0 .6rem;font-size:.84rem;color:var(--ink2)">כתבו את ההודעה כמו שתרצו שהמוזמנים יקבלו. כפתורי "מגיע / לא מגיע / עדיין לא ידוע" מתווספים אוטומטית. בלי שם האורח (אי אפשר להכניס שדות).</p>' +
+        '<p style="margin:0 0 .6rem;font-size:.84rem;color:var(--ink2)">כתבו את ההודעה כמו שתרצו שהמוזמנים יקבלו. את כפתורי התשובה בוחרים למטה. בלי שם האורח (אי אפשר להכניס שדות).</p>' +
         '<p style="margin:0 0 .6rem;font-size:.82rem;color:#9A5B00;background:rgba(154,91,0,.08);border-radius:8px;padding:.5rem .65rem"><b>חשוב:</b> נוסח אישי עובר אישור של וואטסאפ. בדרך כלל זה לוקח עד שעה, ולפעמים עד 24 שעות. השאירו מספיק זמן לפני מועד השליחה, ובדקו כאן לפני יום השליחה שהנוסח אושר. אם הוא לא יאושר עד אז, ההזמנה תצא בנוסח הרגיל.</p>' +
         '<textarea id="ctArea" rows="9" style="width:100%;font:inherit;font-size:.9rem;padding:.6rem;border:1px solid var(--bdr);border-radius:10px;resize:vertical"></textarea>' +
+        '<div id="cbHost"></div>' +   /* 28/11: the answer buttons (assets/custom-buttons.js) */
         '<p id="ctErr" style="margin:.3rem 0 .6rem;font-size:.8rem;color:var(--warn,#a3321f);min-height:1.2em"></p>' +
         '<button type="button" class="buy" id="ctSend" style="width:100%;margin-bottom:.5rem">הגשה לאישור וואטסאפ</button>' +
         '<button type="button" class="btn" id="ctX" style="width:100%">ביטול</button></div>';
       document.body.appendChild(box);
       box.querySelector('#ctArea').value = ct && ct.text ? ct.text : '';
+      if (window.IshurCustomButtons) { box.querySelector('.dpop').style.maxHeight = '90vh'; box.querySelector('.dpop').style.overflow = 'auto'; IshurCustomButtons.mount(box.querySelector('#cbHost'), ct && ct.buttons); }
       box.querySelector('#ctX').addEventListener('click', function () { box.remove(); });
       box.addEventListener('click', function (e) { if (e.target === box) box.remove(); });
       box.querySelector('#ctSend').addEventListener('click', function () {
         var text = box.querySelector('#ctArea').value.trim(), err = box.querySelector('#ctErr'), sb = box.querySelector('#ctSend');
         if (text.length < 20) { err.textContent = 'קצר מדי'; return; }
         if (/\{\{|\}\}/.test(text)) { err.textContent = 'בלי סוגריים מסולסלים'; return; }
+        var cbv = window.IshurCustomButtons ? IshurCustomButtons.value() : undefined;
+        if (cbv && cbv.error) { err.textContent = cbv.msg; return; }
         sb.disabled = true; sb.textContent = 'מגישים…';
         IshurLead.track('custom_template_submit', {});
-        fetch(CFG.endpoint('custom-template'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, action: 'set', text: text }) })
+        fetch(CFG.endpoint('custom-template'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cbv && cbv.buttons ? { token: token, action: 'set', text: text, buttons: cbv.buttons } : { token: token, action: 'set', text: text }) })
           .then(function (r) { return r.json(); }).then(function (j) {
-            if (!j || !j.ok) { sb.disabled = false; sb.textContent = 'הגשה לאישור וואטסאפ'; err.textContent = j && j.error === 'already-sent' ? 'ההזמנות כבר יצאו' : (j && j.custom && j.custom.reason) || 'לא הצלחנו להגיש, נסו שוב'; return; }
-            data.custom_template = { status: j.custom.status, text: j.custom.text, reason: j.custom.reason || '', at: j.custom.at, id: j.custom.id || '' };
+            if (!j || !j.ok) { sb.disabled = false; sb.textContent = 'הגשה לאישור וואטסאפ'; err.textContent = j && j.error === 'already-sent' ? 'ההזמנות כבר יצאו' : j && j.error === 'buttons' && window.IshurCustomButtons ? IshurCustomButtons.errText(j.code, j.at) : (j && j.custom && j.custom.reason) || 'לא הצלחנו להגיש, נסו שוב'; return; }
+            data.custom_template = { status: j.custom.status, text: j.custom.text, reason: j.custom.reason || '', at: j.custom.at, id: j.custom.id || '', buttons: j.custom.buttons || null };
             box.remove(); renderCustomText(); IshurUX.toast('הוגש לאישור וואטסאפ');
             var invIdx = (data.sends || []).map(function (x) { return x.key; }).indexOf('invite'), inv = invIdx >= 0 ? data.sends[invIdx] : null;
             if (inv && inv.status === 'scheduled') ctWarnIfSoon(isoDay(inv.date), function (safe) { editSend(invIdx); var di = $('dpopIn'); if (di) di.value = safe; }, function (acked) { if (acked) ctAckRecord(inv.key, isoDay(inv.date)); });
@@ -2038,14 +2045,13 @@
       { k: 'failed', l: 'נכשלו', n: recs('failed', 0) }
     ];
     /* 25/11 הגדרות מתקדמות: one chip per follow-up question that is on */
-    if (bpOn()) BP_KEYS.concat(['none']).forEach(function (k) {
-      opts.push({ k: 'bp-' + k, l: IshurIcons.svg('pin') + (k === 'none' ? 'בלי חלק' : escH(bpLabel(k))), n: list.filter(function (g) { return bpMatch(g, 'bp-' + k); }).length });
-    });
+    if (bpOn()) CH().chips(data, list).forEach(function (o) { opts.push(o); });
     fqSteps().forEach(function (st) {
       opts.push({ k: 'fq-' + st.key, l: FQ_CHIP[st.key] || st.label, n: list.filter(function (g) { return fqMatch(g, 'fq-' + st.key); }).length });
     });
 
-    $('filters').innerHTML = bpSummary() + opts.map(function (o) {
+    if (CH()) CH().mountSummary($('filters'), data);   /* 28/11: own-button tiles, a block of their own above the chips */
+    $('filters').innerHTML = opts.map(function (o) {
       return '<button type="button" class="filt' + (filter === o.k ? ' on' : '') +
              '" data-f="' + o.k + '">' + o.l + (o.n != null ? ' · ' + o.n : '') + '</button>';
     }).join('');
@@ -2081,33 +2087,23 @@
   /* 28/11 btn-map.js: the event's own invitation buttons (כותל / מסעדה / שניהם). data.parts = {labels, answers:{guest id: part}}.
      A part counts only for a guest who is confirmed now. */
   /* BPARTS-START */
-  var BP_KEYS = ['kotel', 'restaurant', 'both'];
-  function bpOn() { return !!(data && data.parts && data.parts.labels); }
-  function bpLabel(k) { var l = data && data.parts && data.parts.labels; return (l && l[k]) || k; }
-  function bpOf(g) { var a = data && data.parts && data.parts.answers; return (g && g.status === 'confirmed' && a && g.id && BP_KEYS.indexOf(a[g.id]) > -1) ? a[g.id] : ''; }
-  function bpCounts() {
-    var c = { kotel: { n: 0, seats: 0 }, restaurant: { n: 0, seats: 0 }, both: { n: 0, seats: 0 }, none: { n: 0, seats: 0 } };
-    (data.guests || []).forEach(function (g) { if (g.status !== 'confirmed') return; var b = c[bpOf(g) || 'none']; b.n++; b.seats += Number(g.seats) || 1; });
-    return c;
-  }
-  function bpMatch(g, k) { return k === 'bp-none' ? (g.status === 'confirmed' && !bpOf(g)) : bpOf(g) === k.slice(3); }
-  function bpLine(g) { var p = bpOf(g); return p ? '<div class="row-fq">' + IshurIcons.svg('pin') + escH(bpLabel(p)) + '</div>' : ''; }
-  function bpSummary() {
-    if (!bpOn()) return '';
-    var c = bpCounts();
-    return '<div class="bp-sum" id="bpSum" style="display:flex;flex-wrap:wrap;gap:.4rem .9rem;font-size:.86rem;margin:.2rem 0 .5rem">' +
-      BP_KEYS.map(function (k) { return '<span data-bp="' + k + '"><b>' + escH(bpLabel(k)) + '</b> · ' + c[k].n + ' רשומות (' + c[k].seats + ' אנשים)</span>'; }).join('') +
-      (c.none.n ? '<span data-bp="none" style="color:var(--ink3)">אישרו בלי לבחור · ' + c.none.n + ' (' + c.none.seats + ')</span>' : '') + '</div>';
-  }
+  /* 28/11: the event's own answer buttons (assets/custom-buttons.js IshurChoices) — thin hooks only */
+  function CH() { return window.IshurChoices || null; }
+  function bpOn() { return !!(CH() && CH().on(data)); }
+  function bpOf(g) { return CH() ? CH().of(data, g) : ''; }
+  function bpLabel(k) { return CH() ? CH().label(data, k) : k; }
+  function bpMatch(g, k) { return CH() ? CH().match(data, g, k) : false; }
+  function bpLine(g) { return CH() ? CH().line(data, g) : ''; }
+  function bpSummary() { return CH() ? CH().summary(data) : ''; }
   /* BPARTS-END */
   /* the whole list to a file Excel opens in Hebrew (UTF-8 with BOM) */
   function exportCsv() {
     var steps = fqSteps();
-    var head = ['שם', 'טלפון', 'סטטוס', 'כמות', 'שולחן'].concat(steps.map(function (st) { return st.key === 'custom' && st.q ? st.q : st.label; })); if (bpOn()) head.push('חלק באירוע');
+    var head = ['שם', 'טלפון', 'סטטוס', 'כמות', 'שולחן'].concat(steps.map(function (st) { return st.key === 'custom' && st.q ? st.q : st.label; })); if (bpOn()) head.push('בחירה בכפתורים');
     var cell = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var rows = (data.guests || []).map(function (g) {
       var a = fqOf(g) || {};
-      return [g.name || '', g.phone || '', (STATUS[g.status] || STATUS.pending).label, g.seats || '', g.table || ''].concat(steps.map(function (st) { return a[st.key] || ''; })).concat(bpOn() ? [bpOf(g) ? bpLabel(bpOf(g)) : ''] : []);
+      return [g.name || '', g.phone || '', (STATUS[g.status] || STATUS.pending).label, g.seats || '', g.table || ''].concat(steps.map(function (st) { return a[st.key] || ''; })).concat(bpOn() ? [CH().csv(data, g)] : []);
     });
     var csv = '\ufeff' + [head].concat(rows).map(function (r) { return r.map(cell).join(','); }).join('\r\n');
     var a = document.createElement('a');
@@ -2285,6 +2281,7 @@
         '<label style="display:block;font-size:.82rem;margin-bottom:.3rem">שם</label><input id="geName" style="width:100%;padding:.55rem;border:1px solid var(--bdr);border-radius:8px;font:inherit;margin-bottom:.7rem">' +
         '<label style="display:block;font-size:.82rem;margin-bottom:.3rem">טלפון</label><input id="gePhone" inputmode="tel" style="width:100%;padding:.55rem;border:1px solid var(--bdr);border-radius:8px;font:inherit;margin-bottom:.7rem">' +
         '<label style="display:block;font-size:.82rem;margin-bottom:.3rem">כמה מגיעים</label><input id="geSeats" inputmode="numeric" pattern="[0-9]*" style="width:100%;padding:.55rem;border:1px solid var(--bdr);border-radius:8px;font:inherit;margin-bottom:.9rem">' +
+        (CH() ? CH().editField(data, g) : '') +   /* 28/11: the guest's own-button choice */
         '<button type="button" class="buy" id="geSave" style="width:100%;margin-bottom:.5rem">שמירה</button>' +
         '<button type="button" class="btn" id="geX" style="width:100%">ביטול</button></div>';
       document.body.appendChild(box);
@@ -2300,6 +2297,8 @@
         if (phone.replace(/\D/g, '').length < 9) { IshurUX.toast('הטלפון לא נראה תקין'); return; }
         var seatsChanged = seatsRaw !== '' && parseInt(seatsRaw, 10) !== Number(g.seats || 0);
         var same = name === (g.name || '') && phone.replace(/\D/g, '').replace(/^0/, '972') === String(g.phone || '').replace(/\D/g, '') && !seatsChanged;
+        var chP = CH() ? CH().saveFrom(box, data, g, token, CFG.endpoint('guest-choice')) : null;   /* 28/11 */
+        if (same && chP) { chP.then(function (ok) { box.remove(); render(); IshurUX.toast(ok ? 'נשמר ✓' : 'לא נשמר, נסו שוב'); }); return; }
         if (same) { box.remove(); return; }
         /* Richard 26/10: no second "are you sure" — Tomer could not save (the
            confirm resolved as cancel on his phone). One tap on שמירה saves. */
