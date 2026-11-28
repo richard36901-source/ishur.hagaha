@@ -1961,7 +1961,7 @@
   var venueEdit = false;
   function venueTile(v) {
     v = v || {};
-    var rec = v.recommended != null ? 'מומלץ: ' + v.recommended : 'המלצה תופיע כשרוב המוזמנים יענו';
+    var rec = v.recommended != null ? 'מומלץ: ' + v.recommended : '';   /* 28/11: the recommendation is invited × 0.7 and shows as soon as there is a list; with no list the line stays empty */
     var top, sub;
     if (venueEdit) {
       top = '<form id="venueForm"><input id="venueIn" type="number" inputmode="numeric" min="0" max="5000" step="1" value="' + (v.commit || '') + '" aria-label="כמה מנות התחייבתם לאולם"><button type="submit" id="venueSave">שמירה</button></form>';
