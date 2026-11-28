@@ -169,15 +169,19 @@ for (const m of [{ vp: 'phone', theme: 'light', lang: 'he' }, { vp: 'desk', them
   await s.close();
 }
 {
-  /* the board folds its sections (class sec-closed) and remembers the choice per event in ishur_board_secs:<token>.
-     Here every section starts folded. At each step the folded set must be: the starting set minus the section the
+  /* the board folds its sections (class sec-closed) and remembers the choice per event (assets/boardprefs.js).
+     Here every section is folded first, through window.IshurBoard. At each step the folded set must be: the starting set minus the section the
      step's element lives in — and after the tour everything is as it was, the saved choice included. */
   const tag = 'B folded'; console.log('\n' + tag);
-  const TOK = 'aaaaaaaa-1111-4222-8333-444444444444', IDS = ['statusCard', 'guestsCard', 'gaddCard', 'sendsCard', 'mediaCard', 'journeyCard', 'giftsCard', 'shareCard', 'addonsCard', 'stopCard', 'extraCard', 'modShuttle', 'modFood', 'modCustom', 'modChoices'];
-  const saved = JSON.stringify(Object.fromEntries(IDS.map(id => [id, 0])));
-  const s = await open(URLS.board, { vp: 'phone', ls: { ['ishur_board_secs:' + TOK]: saved, ishur_board_closed: JSON.stringify(IDS), ['ishur_guide:' + TOK]: '1' } }), p = s.p;
-  await p.waitForSelector('#igHelp'); await p.waitForFunction(() => document.querySelector('#sendsCard.sec-closed') && document.querySelector('#rows > *'), null, { timeout: 8000 }).catch(() => {});
+  const TOK = 'aaaaaaaa-1111-4222-8333-444444444444';
+  const s = await open(URLS.board, { vp: 'phone', ls: { ['ishur_guide:' + TOK]: '1' } }), p = s.p;
+  await p.waitForSelector('#igHelp'); await p.waitForFunction(() => window.IshurBoard && document.querySelector('#rows > *'), null, { timeout: 8000 }).catch(() => {});
   await p.waitForTimeout(800);
+  /* fold everything through the board's own API (it also saves the choice, under whatever key the board uses) */
+  await p.evaluate(() => IshurBoard.keys().forEach(k => IshurBoard.close(k)));
+  await p.waitForTimeout(300);
+  const memory = () => p.evaluate(() => JSON.stringify(Object.keys(localStorage).filter(k => /^ishur_board_(secs|closed)/.test(k)).sort().map(k => [k, localStorage.getItem(k)])));
+  const saved = await memory();
   const closedNow = () => p.evaluate(() => [...document.querySelectorAll('#main > section.card.sec-closed')].filter(x => !x.hidden).map(x => x.id));
   const start = await closedNow();
   ok(['statusCard', 'guestsCard', 'sendsCard'].every(id => start.includes(id)), `${tag} the sections start folded`, start.join(','));
@@ -200,7 +204,7 @@ for (const m of [{ vp: 'phone', theme: 'light', lang: 'he' }, { vp: 'desk', them
   await p.keyboard.press('Escape'); await p.waitForTimeout(150);
   const end = await closedNow();
   ok(end.length === start.length && start.every(id => end.includes(id)), `${tag} after the tour the sections are folded again`, end.join(','));
-  ok(await p.evaluate(([k, v]) => localStorage.getItem(k) === v, ['ishur_board_secs:' + TOK, saved]), `${tag} the saved open/folded choice is untouched`);
+  ok(saved.length > 10 && await memory() === saved, `${tag} the saved open/folded choice is untouched`, saved.slice(0, 80));
   ok(!s.errs.length, `${tag} no script errors`, s.errs.join(' | '));
   await s.close();
 }

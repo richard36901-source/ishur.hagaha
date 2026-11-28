@@ -36,10 +36,10 @@ body{padding-bottom:200px!important}
 `;
 /* the chapters: what is said on screen. The same lines are the base of the narration script. */
 export const SCRIPT = [
-  { ch: 'מה רואים בלוח', lines: ['כל חלק בלוח הוא שורה. לוחצים עליה, והיא נפתחת.', 'כל המספרים במקום אחד: כמה אישרו, כמה לא מגיעים ומי עוד לא ענה.', 'הכל מתעדכן לבד, בכל רגע.'] },
+  { ch: 'מה רואים בלוח', lines: ['כל המספרים במקום אחד: כמה אישרו, כמה לא מגיעים ומי עוד לא ענה.', 'הכל מתעדכן לבד, בכל רגע.'] },
   { ch: 'המוזמנים שלכם', lines: ['לוחצים על קבוצה ורואים רק אותה.', 'מחפשים מוזמן לפי שם, טלפון או שולחן.', 'מישהו ענה לכם בטלפון? מעדכנים את התשובה שלו בעצמכם.'] },
   { ch: 'ההזמנה', lines: ['זו ההזמנה שהמוזמנים מקבלים. אפשר להחליף תמונה או סרטון.', 'בוחרים נוסח, ומחליטים אם לפנות לכל מוזמן בשמו.'] },
-  { ch: 'מתי ההודעות יוצאות', lines: ['לוח השליחות: כל סבב והתאריך שלו. מתוזמן, בתהליך או בוצע.', 'רוצים יום אחר? לוחצים על "שינוי תאריך" ובוחרים.'] },
+  { ch: 'מתי ההודעות יוצאות', lines: ['כל חלק בלוח הוא שורה. לוחצים עליה, והיא נפתחת.', 'לוח השליחות: כל סבב והתאריך שלו. מתוזמן, בתהליך או בוצע.', 'רוצים יום אחר? לוחצים על "שינוי תאריך" ובוחרים.'] },
   { ch: 'עושים לבד', lines: ['שכחתם מישהו? מוסיפים מוזמן והוא מקבל הזמנה.', 'קישור למתנות, ושאלות לאורחים על הסעה ומנה.', 'והאירוע נדחה? עוצרים את כל השליחות בלחיצה.'] },
   { ch: 'עזרה', lines: ['סימן השאלה למעלה פותח סיור מודרך על כל הלוח.', 'ולכל שאלה אנחנו בוואטסאפ.'] },
 ];
@@ -106,10 +106,9 @@ async function record(name) {
   /* 1 · what you see */
   let S = SCRIPT[0]; mark(S.ch);
   await card('1 / 6', S.ch, '', 1050); await cap(S.ch, S.lines[0]); await uncard();
-  await openSec('status', true);
-  await cap(S.ch, S.lines[1]);
+  await openSec('status');
   await focus('#kpis', { hold: 2600 });
-  await cap(S.ch, S.lines[2]); await sleep(1500);
+  await cap(S.ch, S.lines[1]); await sleep(1700);
 
   /* 2 · your guests */
   S = SCRIPT[1]; mark(S.ch); await unring();
@@ -137,9 +136,10 @@ async function record(name) {
   /* 4 · when messages go out */
   S = SCRIPT[3]; mark(S.ch); await unring();
   await card('4 / 6', S.ch, '', 1050); await cap(S.ch, S.lines[0]); await uncard();
-  await openSec('sends');
-  await focus('#sends', { at: 0.15, hold: 2900 });
-  await cap(S.ch, S.lines[1]); await unring();
+  await openSec('sends', true);
+  await cap(S.ch, S.lines[1]);
+  await focus('#sends', { at: 0.15, hold: 2700 });
+  await cap(S.ch, S.lines[2]); await unring();
   await tap('#sends .send-edit'); await hideCur(); await sleep(1600);
   await p.locator('.dpop button:has-text("ביטול"), .dpop .btn').first().click().catch(() => p.keyboard.press('Escape')); await sleep(500);
 
