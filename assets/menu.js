@@ -13,6 +13,7 @@
        status block that already shows the label).
      · <option data-pill="background:…;color:…">: the option is drawn as a pill.
      · data-im="off" leaves a control native.
+     · window.ISHUR_MENU_OPTIN = true before this script: only <select data-im …> are taken over.
    The menu sits over the page's sheets and dialogs (z-index 9500) and under the toast.
    Desktop: a popover under the trigger, flips up near the bottom. Phones
    (≤ 768px): a bottom sheet with 44px rows. Keyboard: arrows, Home/End,
@@ -108,6 +109,8 @@
     }
   }
   function take(el) {
+    /* 28/11: a page that opts in (window.ISHUR_MENU_OPTIN, e.g. the board while it has native selects of its own) gets only <select data-im> */
+    if (window.ISHUR_MENU_OPTIN && !el.hasAttribute('data-im')) return;
     if (el.__im || el.getAttribute('data-im') === 'off' || el.multiple || el.hasAttribute('data-idate') || el.dataset.enhanced) return;   /* data-idate: assets/datepicker.js already owns that field */
     var b, host = el.getAttribute('data-im') === 'parent';
     if (host) { b = el.parentNode; b.setAttribute('data-im-host', ''); b.setAttribute('role', 'button'); el.__imHost = true; }
