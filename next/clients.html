@@ -115,6 +115,10 @@
   .mg-main .opsEdit input{height:44px;border-radius:8px;background:var(--card)}
   .mg-main .opsEdit .btn{min-height:44px}
   .mg-main .sends .st{border-radius:6px}
+  /* the shared send board inside the sheet follows the sheet's corners (≤ 8px); its own page keeps its look */
+  .mg-main #popSb .sb-note,.mg-main #popSb .sb-ev,.mg-main #popSb .sb-cap,.mg-main #popSb .sb-num,.mg-main #popSb .sb-sh{border-radius:8px}
+  .mg-main #popSb .sb-bar{border-radius:3px}
+  .mg-main #popSb .sb-c,.mg-main #popSb .sb-tabs button,.mg-main #popSb .sb-i{border-radius:6px}
   .mg-main .sends input[type=date]{height:36px;border-radius:6px;background:var(--card);color:var(--ink)}
   @media (max-width:600px){
     .pop-bg{padding:0;align-items:stretch}
@@ -192,7 +196,7 @@
   .cr-b{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border-radius:6px;font-size:12.5px;font-weight:600;background:var(--rail);color:var(--ink2);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
   .cr-b.good{background:var(--wash);color:var(--good)} .cr-b.warn{background:var(--warnbg);color:var(--warnink)}
   .cr-b.crit{background:var(--critbg);color:var(--critink)} .cr-b.info{background:var(--infobg);color:var(--infoink)}
-  .c-st .cr-s{margin-top:3px}
+  .c-st .cr-s{margin-top:3px;white-space:normal;overflow:visible;line-height:1.35}
   .cr-m{height:5px;border-radius:3px;background:var(--track);overflow:hidden;margin-top:5px;max-width:140px}
   .cr-m i{display:block;height:100%;background:var(--good);border-radius:3px}
   .c-ad{display:flex;gap:3px;flex-wrap:wrap}
@@ -218,23 +222,25 @@
   .cr-scrim{position:fixed;inset:0;z-index:149;background:rgba(15,20,17,.36)}
   .cr-scrim[hidden]{display:none}
   @media (min-width:601px){.cr-scrim{background:transparent}}
-  @media (max-width:1000px){
+  @media (max-width:1100px){
     .cr-hd,.cr{grid-template-columns:minmax(140px,1.5fr) 150px minmax(110px,1fr) 84px minmax(96px,.9fr) 70px}
     .cr-hd .h-pk,.cr-hd .h-ad,.cr .c-pk,.cr .c-ad{display:none}
   }
-  @media (max-width:600px){
+  @media (max-width:820px){
     .cr-hd{display:none}
     .cr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n st" "ph dt" "rs pd" "pk ad";gap:6px 12px;padding:12px 14px}
     .cr .c-n{grid-area:n}.cr .c-st{grid-area:st;text-align:end}.cr .c-ph{grid-area:ph}.cr .c-dt{grid-area:dt;text-align:end}
     .cr .c-rs{grid-area:rs}.cr .c-pd{grid-area:pd;text-align:end}.cr .c-pk{grid-area:pk;display:block}.cr .c-ad{grid-area:ad;display:flex;justify-content:flex-end}
     .cr .c-ad.none{display:none}
-    .cr .c-st .cr-s{display:none}
-    .cr-ic{width:44px;height:44px}
-    .cr-ph .num{margin-inline-end:0}
     .cr-fb{grid-column:1/-1}
     .cr.sub{grid-template-columns:minmax(0,1fr);grid-template-areas:none;padding-inline-start:20px}
     .cr.sub>div{grid-area:auto;text-align:start}
     .c-sa{justify-content:flex-start}
+    .c-st .cr-s{text-align:end}
+  }
+  @media (max-width:600px){
+    .cr-ic{width:44px;height:44px}
+    .cr-ph .num{margin-inline-end:0}
     .cr-lk{min-height:44px}
     .cr-menu{left:0!important;right:0!important;top:auto!important;bottom:0!important;width:auto;border-radius:8px 8px 0 0;padding:8px 8px calc(12px + env(safe-area-inset-bottom));transform:translateY(16px);transform-origin:bottom center}
     .cr-menu.in{transform:none}
@@ -627,7 +633,7 @@
     }
     if (fl.hold) return ['warn', fl.hold_till ? 'נדחה עד ' + String(fl.hold_till).slice(8, 10) + '/' + String(fl.hold_till).slice(5, 7) : 'מוחזק', 'אין שליחות'];
     if (s && s < today) return ['', 'עבר', list];
-    if (fl.active === false) return ['', 'לא פעיל', list + ' · ' + sends];
+    if (!fl.active) return ['', 'לא פעיל', list + ' · ' + sends];
     if (s && s === today) return ['good', 'היום', sends];
     if (fl.sending) return ['info', 'הזמנות יוצאות', list];
     if (fl.sent) return ['good', 'הזמנות יצאו', list];
@@ -647,10 +653,10 @@
     var fl = flags[e.token] || { active: true }, t = e.token, st = rowState(e, fl);
     var g = Number(e.guests) || 0, c = Number(e.confirmed) || 0, dc = Number(e.declined) || 0, pc = g ? Math.min(100, Math.round(100 * (c + dc) / g)) : 0;
     var ad = [fl.video ? ['video', 'וידאו'] : null, fl.addon ? ['addp', '+' + fl.addon + ' מוזמנים'] : null, fl.extrasend ? ['repeat', 'שליחה נוספת'] : null, fl.calls ? ['call', 'סבב שיחות'] : null].filter(Boolean);
-    return '<div class="cr' + (fl.active === false ? ' off' : '') + '" data-t="' + esc(t) + '" tabindex="0" aria-haspopup="menu" aria-label="' + esc((e.client || e.name || '') + ' · פתיחה') + '">' +
+    return '<div class="cr' + (fl.active ? '' : ' off') + '" data-t="' + esc(t) + '" tabindex="0" aria-haspopup="menu" aria-label="' + esc((e.client || e.name || '') + ' · פתיחה') + '">' +
       '<div class="c-n"><b dir="auto">' + esc(e.client || e.name || '—') + '</b><span class="cr-s" dir="auto">' + esc(e.name || e.occasion || '') + '</span></div>' +
       '<div class="c-ph">' + phoneCell(e.phone) + '</div>' +
-      '<div class="c-st"><span class="cr-b ' + st[0] + '">' + esc(st[1]) + '</span>' + (st[2] ? '<span class="cr-s">' + esc(st[2]) + '</span>' : '') + '</div>' +
+      '<div class="c-st"><span class="cr-b ' + st[0] + '">' + esc(st[1]) + '</span>' + (st[2] ? '<span class="cr-s" title="' + esc(st[2]) + '">' + esc(st[2]) + '</span>' : '') + '</div>' +
       '<div class="c-dt"><span class="num">' + esc(e.date ? dmy(e.date) : '—') + '</span><span class="cr-s">' + esc(relDay(e.date)) + '</span></div>' +
       '<div class="c-rs">' + (g ? '<span class="num"><b>' + c + '</b><span class="muted" style="color:var(--ink3)"> / ' + g + '</span></span><div class="cr-m" aria-hidden="true"><i style="width:' + pc + '%"></i></div>' : '<span class="cr-s">אין רשימה עדיין</span>') + '</div>' +
       '<div class="c-pk">' + esc(e.plan || '—') + (e.tier ? '<span class="cr-s num">עד ' + esc(e.tier) + '</span>' : '') + '</div>' +

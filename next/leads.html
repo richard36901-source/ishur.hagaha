@@ -143,10 +143,14 @@
   :root{--hover:#F6F5F0;--zebra:#FCFCFA}
   html[data-theme=dark]{--hover:#20271F;--zebra:#1C221E}
   .list{border-radius:8px}
-  .hd,.lead{grid-template-columns:minmax(120px,1.4fr) 150px 1fr .7fr 1.05fr .8fr .95fr 1.25fr 14.5rem;gap:12px;padding:0 14px}
-  .hd{height:40px;font-size:12.5px;color:var(--ink2);letter-spacing:0}
-  .lead{min-height:58px;padding-block:8px;font-size:14px;border-bottom:1px solid var(--line)}
-  .gbody .lead:nth-child(odd){background:var(--zebra)}
+  @media (min-width:981px){
+    .hd,.lead{grid-template-columns:minmax(120px,1.4fr) 150px 1fr .7fr 1.05fr .8fr .95fr 1.25fr 14.5rem;gap:12px;padding:0 14px}
+    .hd{height:40px}
+    .lead{min-height:58px;padding-block:8px}
+  }
+  .hd{font-size:12.5px;color:var(--ink2);letter-spacing:0}
+  .lead{font-size:14px;border-bottom:1px solid var(--line)}
+  .gbody .lead:nth-child(4n+1){background:var(--zebra)}   /* each lead is followed by its .more */
   .gbody .lead:hover{background:var(--hover)}
   .lead .n small,.ev small{font-size:12.5px}
   .lph{display:inline-flex;align-items:center;white-space:nowrap}

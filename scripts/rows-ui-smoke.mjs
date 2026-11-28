@@ -52,12 +52,13 @@ const LEADS = [
   { phone: '972524444444', name: '', occasion: 'ברית', guests: '60', stage: 'התחיל טופס', source: '', sourceKind: 'ישיר', plan: '', date: '2026-11-08', firstAt: '2026-11-08', seen: 1, status: 'לא ענה', followup: day(2), notes: [{ at: '2026-11-08T15:40:00Z', text: 'לא ענתה, לנסות שוב' }], won: false, token: '', eventDate: '' },
 ];
 const calls = [];
+const SB = JSON.parse(fs.readFileSync(path.join(root, 'send-board.fixture.json'), 'utf8'));
 function answer(p, b) {
   const name = p.split('?')[0].replace(/^\/api\//, '');
   calls.push({ name, b });
   if (name === 'status') {
     if (b && b.view === 'biz') return { events: EVENTS, subevents: SUBS, funnel: {} };
-    if (b && b.view === 'dashboard') return { guests: [{ status: 'confirmed', party: 2 }, { status: 'declined' }, { status: 'pending' }], sends: [{ key: 'invite', label: 'הזמנה', date: day(1), status: 'scheduled' }, { key: 'event_day', label: 'יום האירוע', date: day(12), status: 'scheduled' }] };
+    if (b && b.view === 'dashboard') return { guests: [{ status: 'confirmed', party: 2 }, { status: 'declined' }, { status: 'pending' }], sends: [{ key: 'invite', label: 'הזמנה', date: day(-6), status: 'sent', sent_n: 448, stats: { answered: 329, confirmed: 289, declined: 40 } }, { key: 'reminder', label: 'תזכורת', date: day(-2), status: 'sent', sent_n: 119, stats: { answered: 60, confirmed: 41, declined: 9 } }, { key: 'calls', label: 'סבב שיחות', date: day(3), status: 'running', stats: { dialed: 58, answered: 31 } }, { key: 'event_day', label: 'יום האירוע', date: day(12), status: 'scheduled' }, { key: 'day_after', label: 'הודעת תודה', date: day(13), status: 'scheduled' }] };
   }
   if (name === 'client-flags') return { flags: FLAGS };
   if (name === 'feedback-list') return { feedback: FEEDBACK };
@@ -67,7 +68,7 @@ function answer(p, b) {
   if (name === 'client-contact') return { ok: true, email: 'dana@example.com' };
   if (name === 'client-pin') return { ok: true, pin: '4821' };
   if (name === 'invite-style') return { ok: true, styles: [{ key: 'classic', he: 'קלאסי', ready: true }, { key: 'warm', he: 'חם', ready: true }], style: 'classic', sent: false };
-  if (name === 'send-board') return { ok: true, items: [], events: [] };
+  if (name === 'send-board') { const ev = SB.events.find(e => e.types && e.types.length); return { ...SB, fixture: undefined, events: [{ ...ev, token: T(1), short: T(1).slice(0, 8) }] }; }   /* the popup reads the shared board and keeps its own event */
   if (name === 'leads') return { ok: true, leads: LEADS, sheetOk: true };
   if (name === 'inbox') return { ok: true, conversations: [{ phone: '972541112233', name: 'משפחת כהן', last_ts: Date.now() - 3600e3, last_text: 'תודה!', last_dir: 'in' }], messages: [{ ts: Date.now() - 3600e3, dir: 'in', text: 'תודה!' }], counts: {} };
   if (name === 'callers') return { ok: true, owners: {}, callers: [] };
@@ -184,21 +185,21 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   ok(cats.length >= 5, 'category navigation: ' + cats.join(' · '));
   const emoji = await page.$eval('#pop .pop', p => /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(p.innerText));
   ok(!emoji, 'no emoji icons in the popup');
-  ok(await noHScroll(page), 'no horizontal page scroll with the popup open');
-  const ph = await page.evaluate(() => { const m = document.querySelector('#pop .mg-main'); return m ? m.scrollWidth <= m.clientWidth + 1 : false; });
-  ok(ph, 'popup body has no sideways overflow');
-  const [prad, pwho] = await maxRadius(page, '#pop');
-  ok(prad <= 8, 'radius ≤ 8px in the popup', prad + 'px ' + pwho);
-  const small = await page.evaluate(() => [...document.querySelectorAll('#pop .mg-main button, #pop .mg-main a.mg-btn, #pop .mg-main label.mg-btn, #pop [data-mgcat], #pop .mg-x')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 36).map(b => b.textContent.trim().slice(0, 20)));
-  ok(!small.length, 'popup targets ≥ 36px tall (44 on phones)', small.join(', '));
-  if (vw < 600) { const s44 = await page.evaluate(() => [...document.querySelectorAll('#pop .mg-main button, #pop .mg-main a.mg-btn, #pop .mg-main label.mg-btn')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).length); ok(s44 === 0, '44px targets on the phone', s44); }
-  if (shots) await page.screenshot({ path: path.join(shots, 'popup-details-' + tag + '.png') });
-  for (const cat of ['state', 'links', 'actions']) {
+  for (const cat of ['details', 'state', 'invite', 'links', 'addons', 'actions']) {
     const b = await page.$('#pop [data-mgcat="' + cat + '"]'); if (!b) { ok(false, 'category ' + cat + ' exists'); continue; }
-    await b.click(); await page.waitForTimeout(150);
-    ok(await page.$eval('#pop [data-mgp="' + cat + '"]', p => !p.hidden), 'category ' + cat + ' shows its panel');
+    await b.click(); await page.waitForTimeout(cat === 'state' ? 400 : 150);
+    ok(await page.$eval('#pop [data-mgp="' + cat + '"]', p => !p.hidden) && await page.$$eval('#pop [data-mgp]:not([hidden])', ps => ps.length) === 1, cat + ': only its panel shows');
+    ok(await noHScroll(page), cat + ': no horizontal page scroll');
+    const ov = await page.evaluate(() => { const m = document.querySelector('#pop .mg-main'), r = m.getBoundingClientRect(); const bad = [...m.querySelectorAll('*')].filter(el => { if (!el.offsetParent) return false; const q = el.getBoundingClientRect(); return q.width && (q.left < r.left - 1 || q.right > r.right + 1); }).map(el => el.tagName + '.' + el.className); return { sw: m.scrollWidth <= m.clientWidth + 1, bad: bad.slice(0, 3) }; });
+    ok(ov.sw && !ov.bad.length, cat + ': nothing sticks out sideways', ov.bad.join(', '));
+    const [prad, pwho] = await maxRadius(page, '#pop');
+    ok(prad <= 8, cat + ': radius ≤ 8px', prad + 'px ' + pwho);
+    const min = vw < 600 ? 44 : 36;
+    const small = await page.evaluate((min) => [...document.querySelectorAll('#pop .mg-main button, #pop .mg-main a.mg-btn, #pop .mg-main label.mg-btn, #pop .mg-main select.mg-in, #pop .mg-main input.mg-in')].filter(b => b.offsetParent && !b.closest('.opsEdit') && !b.closest('#popSb') && !b.closest('#popSum') && b.getBoundingClientRect().height < min).map(b => (b.textContent || b.id).trim().slice(0, 20)), min);
+    ok(!small.length, cat + ': targets ≥ ' + min + 'px', small.join(', '));
     if (shots) await page.screenshot({ path: path.join(shots, 'popup-' + cat + '-' + tag + '.png') });
   }
+  ok((await page.$eval('#popSum', b => b.textContent)).includes('סבב שיחות') && (await page.$eval('#popSb', b => b.textContent)).length > 40, 'state: sends table + send board filled');
   // the old handlers still fire: a click on "שלח קישור ללוח" posts client-link for this token
   page.once('dialog', d => d.accept());
   await page.click('#pop [data-mgcat="links"]');
@@ -249,6 +250,21 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   await cx.close();
 }
 
+/* ════ in-between widths: every cell stays inside its list (no clipped columns) ════ */
+for (const [vw, vh] of [[768, 1024], [1024, 768], [1100, 800], [820, 1180], [601, 900]]) {
+  console.log('\nרוחב ' + vw);
+  for (const [url, rowSel, listSel] of [['/next/clients.html', '#list .cr', '#list .cr-list'], ['/next/leads.html', '#rows .lead', '#rows']]) {
+    const { page, cx, errs } = await open(url, { width: vw, height: vh }, 'light');
+    await page.waitForSelector(rowSel); await page.waitForTimeout(400);
+    const out = await page.evaluate(([rowSel, listSel]) => { const L = document.querySelector(listSel).getBoundingClientRect(); const bad = []; document.querySelectorAll(rowSel).forEach(r => [...r.children].forEach(c => { if (!c.offsetParent) return; const q = c.getBoundingClientRect(); if (q.width && (q.left < L.left - 1 || q.right > L.right + 1)) bad.push(c.className + ' ' + Math.round(q.left) + '..' + Math.round(q.right)); })); return bad; }, [rowSel, listSel]);
+    ok(!out.length, url.split('/').pop() + ' ' + vw + 'px: every cell inside the list', out.slice(0, 3).join(' | '));
+    ok(await noHScroll(page), url.split('/').pop() + ' ' + vw + 'px: no horizontal scroll');
+    if (shots && (vw === 768 || vw === 1024)) await page.screenshot({ path: path.join(shots, url.split('/').pop().replace('.html', '') + '-' + vw + 'x' + vh + '-light.png') });
+    ok(!errs.length, 'no page errors', errs.join(' | '));
+    await cx.close();
+  }
+}
+
 /* ════ inbox deep link ════ */
 {
   console.log('\nאינבוקס');
@@ -262,6 +278,16 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   ok(!errs.length, 'no page errors', errs.join(' | '));
   await cx.close();
 }
+{
+  const { page, cx, errs } = await open('/next/inbox.html#p=0507654321', { width: 390, height: 844 }, 'dark');
+  await page.waitForTimeout(1500);
+  ok(calls.some(c => c.name === 'inbox' && c.b && c.b.phone === '972507654321'), 'a phone that is not in the list (05… form) still opens, as 972…');
+  ok(await page.$eval('#composer', c => !c.hidden) && (await page.$eval('#pPhone', e => e.textContent)).replace(/\D/g, '').endsWith('507654321'), 'its header shows the number (name: לא מזוהה until the list knows it)');
+  if (shots) await page.screenshot({ path: path.join(shots, 'inbox-deeplink-unknown-390-dark.png') });
+  ok(!errs.length, 'no page errors', errs.join(' | '));
+  await cx.close();
+}
+
 
 await browser.close(); server.close();
 console.log('\n' + (n - fail) + ' passed, ' + fail + ' failed' + (blocked.length ? ' · blocked: ' + [...new Set(blocked)].slice(0, 5).join(', ') : ''));
