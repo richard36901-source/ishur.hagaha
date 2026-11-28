@@ -1,0 +1,49 @@
+{
+ "_": "The structure of the monday leads board 18432553641 (לידים - אישור הגעה), read 28/11/2026 with get_board_info. Structure only: no lead is in this file. next/leads.html must show these columns in this order, and these labels in these colours.",
+ "board": "18432553641",
+ "groups": ["לידים"],
+ "columns": [
+  {"id": "name", "title": "Name", "type": "name", "page": "שם"},
+  {"id": "status", "title": "סטטוס", "type": "status"},
+  {"id": "phone_mm7g3mjv", "title": "טלפון", "type": "phone"},
+  {"id": "numeric_mm7g6kn3", "title": "כמות", "type": "numbers"},
+  {"id": "numeric_mm7gax8x", "title": "כניסות", "type": "numbers"},
+  {"id": "text_mm7g5b2h", "title": "אירוע", "type": "text"},
+  {"id": "text_mm7gqfce", "title": "חבילה", "type": "text"},
+  {"id": "text_mm7gtpc5", "title": "שלב", "type": "text"},
+  {"id": "color_mm7g6y7g", "title": "טיפול", "type": "status"},
+  {"id": "text_mm7gk14c", "title": "מקור", "type": "text"},
+  {"id": "long_text_mm7gh65j", "title": "הערות", "type": "long_text"},
+  {"id": "email_mm7gj1rb", "title": "מייל", "type": "email"},
+  {"id": "pulse_updated_mm7g6wky", "title": "פעולה אחרונה", "type": "last_updated"},
+  {"id": "pulse_log_mm7gx4at", "title": "נוצר", "type": "creation_log"},
+  {"id": "date_mm7gdy6v", "title": "נכנס לראשונה", "type": "date"},
+  {"id": "date_mm8970h", "title": "מתי לחייג", "type": "date"},
+  {"id": "subtasks_mm89fveb", "title": "Subitems", "type": "subtasks", "page": null},
+  {"id": "numeric_mm8asmzg", "title": "מחיר", "type": "numbers"},
+  {"id": "text_mm8a3mbn", "title": "עדכונים", "type": "text"},
+  {"id": "boolean_mm945ymc", "title": "נועה תחייג", "type": "checkbox"},
+  {"id": "dropdown_mm94r0td", "title": "מודעה", "type": "dropdown"},
+  {"id": "button_mm9hewj3", "title": "ניסינו להשיג", "type": "button"}
+ ],
+ "status": [
+  {"label": "חדש", "hex": "#c4c4c4", "index": 0},
+  {"label": "לא ענה", "hex": "#df2f4a", "index": 1},
+  {"label": "שיחה חוזרת", "hex": "#9d50dd", "index": 2},
+  {"label": "נשלח פרטים", "hex": "#fdab3d", "index": 3},
+  {"label": "לחייג שבוע הבא", "hex": "#4eccc6", "index": 4},
+  {"label": "נשלח פרטים- לא לחייג", "hex": "#333333", "index": 5},
+  {"label": "חודש /חודשיים", "hex": "#563e3e", "index": 6},
+  {"label": "סגר", "hex": "#00c875", "index": 7},
+  {"label": "דיילת", "hex": "#ff5ac4", "index": 8},
+  {"label": "לא רלוונטי", "hex": "#007eb5", "index": 9},
+  {"label": "סגר במקום אחר", "hex": "#401694", "index": 10},
+  {"label": "כפילות", "hex": "#ffcb00", "index": 11}
+ ],
+ "owner": [
+  {"label": "נועה", "hex": "#00c875", "index": 0},
+  {"label": "שלו", "hex": "#c4c4c4", "index": 1},
+  {"label": "ריצארד", "hex": "#df2f4a", "index": 2}
+ ],
+ "writable_from_the_page": ["status", "color_mm7g6y7g", "date_mm8970h", "numeric_mm8asmzg", "long_text_mm7gh65j"]
+}
