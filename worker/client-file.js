@@ -53,6 +53,7 @@ export const AUDIT_START = '20261022';          /* the first day the audit strea
 export const SEAL_AFTER_DAYS = 2;               /* a day is archived once it is over by two days (late webhooks) */
 export const ARCHIVE_PREFIX = 'clientfile/';
 export const ARCH_MARK = 'cfarch:';             /* KV cfarch:<YYYYMMDD> = {at, subjects, records}: this day is in R2 */
+export const BLIND_MAX = 300;                    /* more records than this without list() metadata on one day: left to the archive pass */
 export const MEDIA_MAX_BYTES = 25 * 1024 * 1024;
 const BULK = new Set(['wa_out', 'wa_status', 'call']);         /* sends and calls to the guests: counted, not listed */
 const SKIP_KINDS = new Set(['cron', 'slack', 'system', 'meta']);
@@ -148,10 +149,14 @@ const TEAM = (name, id = '') => ({ type: 'team', name: name || 'צוות', id, v
 
 /* ── §3 one source row → one entry ───────────────────────────────────────── */
 const entry = (o) => ({ change: null, refs: {}, media: [], detail: '', dispute: false, evidence_strength: 'recorded', ...o, at: new Date(o.ts).toISOString() });
-function bodyLine(body) {
+/* the request's fields in words a client can read (a field with no name here keeps its own) */
+const FIELD_HE = { send: 'שליחה', date: 'תאריך', time: 'שעה', name: 'שם', phone: 'טלפון', seats: 'מקומות', party: 'מספר מגיעים', gid: 'מזהה אורח', guest_id: 'מזהה אורח', action: 'פעולה', text: 'נוסח', body: 'נוסח', reason: 'סיבה', note: 'הערה', mode: 'מצב', rsvp: 'תשובה', outcome: 'תשובה', table: 'שולחן', group: 'קבוצה', new_date: 'תאריך חדש', kind: 'סוג', addon: 'תוספת', amount: 'כמות', query: 'בדיקה' };
+const VALUE_HE = { invite: 'הזמנה', reminder: 'תזכורת', dayof: 'יום האירוע', thanks: 'תודה', postpone: 'דחייה', cancel: 'ביטול', restore: 'החזרה', yes: 'מגיע', no: 'לא מגיע', maybe: 'אולי', true: 'כן', false: 'לא' };
+export function bodyLine(body) {
   if (!body || typeof body !== 'object') return '';
   const skip = /^(token|sig|nonce|stamp_ts|app|ph|t|admin_key|board_session|view|lang)$/;
-  return Object.keys(body).filter(k => !skip.test(k) && body[k] !== '' && body[k] != null).map(k => `${k}: ${typeof body[k] === 'object' ? JSON.stringify(body[k]) : body[k]}`).join(' · ');
+  const val = v => (typeof v === 'object' ? JSON.stringify(v) : (VALUE_HE[String(v)] || String(v)));
+  return Object.keys(body).filter(k => !skip.test(k) && body[k] !== '' && body[k] != null).map(k => `${FIELD_HE[k] || k}: ${val(body[k])}`).join(' · ');
 }
 /* "old → new" inside a journal line */
 export function recordedChange(detail) {
@@ -393,8 +398,13 @@ export async function readLiveDay(env, day, ctx, budget) {
   if (day < AUDIT_START) return res;   /* the audit stream begins on AUDIT_START; an older day has only its chat lines */
   const l = await listAll(env, `stream:${day}:`, budget);
   if (!l.complete) res.complete = false;
-  const { pick, counts } = pickKeys(l.keys, ctx.tok8, ctx.forms);
+  const { pick: picked, counts, blind } = pickKeys(l.keys, ctx.tok8, ctx.forms);
   res.counts = counts;
+  /* a day written before the records carried list() metadata (until 02/11/2026) can only be judged by reading every
+     record of it: thousands of reads for one client's handful. The file does not do that; the archive pass does, once,
+     and from then on the day is read from R2. Until then the day is named as not fully read. */
+  let pick = picked;
+  if (blind > BLIND_MAX) { const has = new Set(l.keys.filter(k => k.metadata && typeof k.metadata === 'object').map(k => k.name)); pick = picked.filter(n => has.has(n)); res.complete = false; res.unindexed = true; }
   const g = await getMany(env, pick, budget);
   if (!g.complete) res.complete = false;
   for (const [name, v] of g.rows) {
@@ -644,8 +654,9 @@ export async function buildTimeline(env, input, d = {}) {
       budget.take(Math.min(r.used, budget.left));
       if (stop) continue;
       if (!r.complete) {
-        /* a day that did not fit: answered later with a fresh budget. A day that does not fit a WHOLE budget is given as it is and named. */
-        if (done.length || rawEntries.length) { next = r.day; stop = true; continue; }
+        /* a day that did not fit: answered later with a fresh budget. A day that does not fit a WHOLE budget (or that
+           only the archive pass can read) is given as it is and named. */
+        if (!r.raw.unindexed && (done.length || rawEntries.length)) { next = r.day; stop = true; continue; }
         incomplete.push(r.day);
       }
       const de = dayEntries(r.day, r.raw, ctx);

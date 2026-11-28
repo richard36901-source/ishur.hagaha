@@ -336,3 +336,16 @@ test('the route is wired into the worker and refuses a wrong key', async () => {
   const m = await worker.fetch(new Request('https://go.ishur.io/api/client-file/media?id=123456&e=1&s=x', { headers: { Origin: 'https://ishur.io' } }), env, ctx);
   assert.equal(m.status, 403);
 });
+
+test('a day from before the records carried list metadata is not read record by record: it is named and left to the archive pass', async () => {
+  const s = world();
+  for (let i = 0; i < 400; i++) putStream(s, at('20261030', '06:00') + i * 100, { kind: 'event', area: 'לוח', action: 'ישן ' + i, token: i === 7 ? TOK : '' }, { meta: false });
+  const before = s.gets;
+  const r = await buildTimeline(envOf(s), { token: TOK, before: '20261030', days: 1, budget: 4000 }, deps());
+  assert.deepEqual(r.incomplete_days, ['20261030']); assert.ok(s.gets - before < 60, 'not 400 reads');
+  /* the archive pass reads the whole day once; after it the file shows the record */
+  const bucket = r2(); _clearMemo();
+  assert.equal((await archiveDay(envOf(s, bucket), '20261030', { now: () => NOW, clientPhones: [PHONE] })).ok, true);
+  const a = await buildTimeline(envOf(s, bucket), { token: TOK, before: '20261030', days: 1, budget: 4000 }, deps());
+  assert.deepEqual(a.incomplete_days, []); assert.ok(a.entries.some(e => e.title_he === 'ישן 7')); assert.equal(a.sealed_days, 1);
+});
