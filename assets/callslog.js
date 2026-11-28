@@ -48,7 +48,7 @@
 
   var STATE_HE = { waiting: 'בתור', capped: 'מיצה', past: 'אירוע עבר', done: 'בוצע', noanswer: 'לא ענה', failed: 'נכשל', review: 'לבדיקה' };
   var STATE_CLS = { waiting: 'waiting', capped: '', past: '', done: 'done', noanswer: '', failed: 'failed', review: 'review' };
-  var KIND_HE = { guest: 'אורח', lead: 'ליד', inbound: 'נכנסת' };
+  var KIND_HE = { guest: 'אורח', lead: 'ליד', inbound: 'נכנסת', rep: 'נציג/ה' };   /* 28/11 rep: a human rep's recorded call (worker/rep-calls.js) */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function ph(p) { var d = String(p || '').replace(/\D/g, ''); if (d.indexOf('972') === 0) { var l = '0' + d.slice(3); return l.length === 10 ? l.slice(0, 3) + '-' + l.slice(3, 6) + '-' + l.slice(6) : l; } return d; }
   function when(ts) { return ts ? new Date(ts).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }) : '—'; }
@@ -90,7 +90,7 @@
   /* calls + queue → one row per person */
   function people(calls, queue, f) {
     var byKey = {}, list = [];
-    function keyOf(x) { return x.kind === 'inbound' ? 'in:' + x.id : (x.guest_id || x.phone) + '|' + (x.kind === 'lead' ? 'lead' : String(x.token || '').slice(0, 8)); }
+    function keyOf(x) { return x.kind === 'inbound' ? 'in:' + x.id : x.kind === 'rep' ? 'rep:' + x.agent + '|' + x.phone : (x.guest_id || x.phone) + '|' + (x.kind === 'lead' ? 'lead' : String(x.token || '').slice(0, 8)); }
     (queue || []).forEach(function (q) {
       if (f.agent && q.agent !== f.agent) return; if (f.kind && q.kind !== f.kind) return;
       var k = keyOf(q); if (byKey[k]) return;
@@ -125,7 +125,7 @@
     var tries = q && q.max_tries != null ? (q.tries || 0) + '/' + q.max_tries : (p.calls.length === 1 ? 'שיחה אחת' : p.calls.length ? p.calls.length + ' שיחות' : '—');
     var outc = c ? String(c.outcome || c.answer || (c.voicemail ? 'תא קולי' : STATE_HE[c.state]) || '').replace(/(^|- )מתלבט(?= -|$)/, '$1אולי') : '';   /* 26/11: an unsure answer reads 'אולי' */
     var lc = c ? '<div class="lc">' + when(c.ts) + ' · ' + sec(c.duration_s) + (outc ? ' · ' + esc(outc) : '') +
-      (c.recording ? '<button type="button" data-play="' + i + '">▶</button>' : '') + ((c.transcript || c.summary) ? '<button type="button" data-tr="' + i + '">תמלול</button>' : '') +
+      (c.recording ? '<button type="button" data-play="' + i + '">▶</button><button type="button" data-dl="' + i + '" title="הורדת ההקלטה">הורדה</button>' : '') + ((c.transcript || c.summary) ? '<button type="button" data-tr="' + i + '">תמלול</button>' : '') +
       (p.calls.length > 1 ? '<small>' + p.calls.length + ' שיחות בטווח</small>' : '') + '</div>' : '<span class="lc">—</span>';
     var note = String((c && c.summary) || (q && q.last_answer) || (c && c.disconnection) || '').replace(/(^|- )מתלבט(?= -|$)/, '$1אולי');
     var next = q ? (q.next_he || (q.next_at ? when(q.next_at) : '—')) : '—';
@@ -153,7 +153,7 @@
       '<div class="x-head"><h2 id="xH">— שיחות · — לבדיקה</h2><small id="xHs"></small></div>' +
       '<div class="x-f">' +
       '<span class="x-seg" data-f="agent" role="group" aria-label="סוכנת"><button type="button" data-v="" aria-pressed="true">הכל</button><button type="button" data-v="שיר" aria-pressed="false">שיר</button><button type="button" data-v="נועה" aria-pressed="false">נועה</button></span>' +
-      '<span class="x-seg" data-f="kind" role="group" aria-label="סוג"><button type="button" data-v="" aria-pressed="true">הכל</button><button type="button" data-v="guest" aria-pressed="false">אורחים</button><button type="button" data-v="lead" aria-pressed="false">לידים</button><button type="button" data-v="inbound" aria-pressed="false">נכנסות</button></span>' +
+      '<span class="x-seg" data-f="kind" role="group" aria-label="סוג"><button type="button" data-v="" aria-pressed="true">הכל</button><button type="button" data-v="guest" aria-pressed="false">אורחים</button><button type="button" data-v="lead" aria-pressed="false">לידים</button><button type="button" data-v="inbound" aria-pressed="false">נכנסות</button><button type="button" data-v="rep" aria-pressed="false">נציגות</button></span>' +
       '<select aria-label="מצב" data-f="state"><option value="">כל המצבים</option><option value="waiting">בתור</option><option value="done">בוצע</option><option value="noanswer">לא ענה</option><option value="failed">נכשל</option><option value="review">לבדיקה</option><option value="capped">מיצה</option><option value="past">אירוע עבר</option></select>' +
       '<input type="date" aria-label="מתאריך" data-f="from" value="' + f.from + '"><input type="date" aria-label="עד תאריך" data-f="to" value="' + f.to + '" max="' + today + '">' +
       '<label class="x-chk"><input type="checkbox" data-f="review"> רק לבדיקה</label>' +
@@ -270,6 +270,16 @@
       var act = e.target.closest('[data-act]');
       if (act && act.dataset.act === 'more') { act.disabled = true; load(S.cursor, S.gen).then(paint); return; }
       if (act && act.dataset.act === 'csv') { csv(); return; }
+      /* 28/11: the kept recording as a file (same header-keyed fetch as the player) */
+      var dl = e.target.closest('[data-dl]');
+      if (dl) {
+        var dc = S.list[Number(dl.dataset.dl)].last; dl.disabled = true;
+        fetch((opt.base || 'https://go.ishur.io') + dc.recording, { headers: { 'X-Admin-Key': opt.adminKey || '' } })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); })
+          .then(function (b) { var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = dc.recording_name || (dc.id + '.mp3'); document.body.appendChild(a); a.click(); a.remove(); dl.disabled = false; })
+          .catch(function () { dl.textContent = 'אין הקלטה'; });
+        return;
+      }
       var pl = e.target.closest('[data-play]');
       if (pl) {
         var c = S.list[Number(pl.dataset.play)].last;

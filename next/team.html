@@ -13,6 +13,7 @@
 <script src="/next/assets/batch.js?v=6"></script>
 <script src="/assets/ux.js?v=10"></script>
 <script src="/next/assets/adminbar.js?v=25" defer></script>
+<script src="/assets/repcall.js?v=1"></script>
 <script src="/assets/guard.js?v=22"></script>
 <script src="/next/assets/lite.js?v=4"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
@@ -44,8 +45,10 @@
 <div class="gate" id="gate" hidden><p class="empty">נדרשת כניסה. <a href="/next/login.html">לכניסה</a></p></div>
 <main class="wrap" id="main" hidden>
   <h1>מוקד <button class="ibtn" id="iBtn" aria-label="איך זה עובד" aria-expanded="false">i</button></h1>
-  <p class="info" id="info" hidden>כל מוקדנית מזוהה לפי הטלפון שלה ולפי חשבון הגוגל שאיתו היא נכנסת. היא מדווחת כניסה ויציאה ממשמרת והשעון סופר. שיחת וואטסאפ משויכת למוקדנית מתוך האינבוקס. חיוג מוקלט מהמערכת עוד לא מופעל.</p>
+  <p class="info" id="info" hidden>כל מוקדנית מזוהה לפי הטלפון שלה ולפי חשבון הגוגל שאיתו היא נכנסת. היא מדווחת כניסה ויציאה ממשמרת והשעון סופר. שיחת וואטסאפ משויכת למוקדנית מתוך האינבוקס. חיוג מוקלט: הכפתור "חיוג מוקלט" בלידים ובלקוחות מצלצל קודם לנייד שרשום כאן ואז ללקוח, והשיחה נשמרת ביומן השיחות. מנהל מפעיל ומכבה כאן למטה.</p>
   <section class="hs" id="meBox" hidden><div class="hc me"><div><h3 id="meName"></h3><div id="meState" class="m"></div></div><button class="hbtn p" id="meBtn"></button></div></section>
+  <section class="hs" id="rcBox" hidden><h2>חיוג מוקלט</h2>
+    <div class="hc"><div><h3 id="rcState"></h3><div class="m" id="rcWhy"></div><div class="m" id="rcKeep"></div></div><button class="hbtn" id="rcBtn" hidden></button></div></section>
   <section class="hs"><h2>המוקדניות · <span id="mon"></span></h2><div class="hcards" id="cards"><p class="empty">טוען…</p></div></section>
   <section class="hs"><h2>הוספת מוקדנית</h2>
     <div class="hadd"><input id="cName" placeholder="שם" maxlength="40"><input id="cPhone" placeholder="הנייד שממנו היא מחייגת" dir="ltr" inputmode="tel"><input id="cMail" placeholder="חשבון הגוגל שלה (מייל)" dir="ltr" type="email"><button class="hbtn p" id="cAdd">הוספה</button></div>
@@ -62,8 +65,27 @@
   function hm(ts) { return new Date(ts).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }); }
   function dm(ts) { return new Date(ts).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Jerusalem' }); }
   function api(body) { body = body || {}; body.admin_key = key; return fetch(CFG.endpoint('callers'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { if (r.status === 403) { $('gate').hidden = false; $('main').hidden = true; return null; } return r.json(); }).catch(function () { return null; }); }
+  /* 28/11 the recorded dial (worker/rep-calls.js): its state for everybody who may dial, the switch for an admin */
+  function rcPaint(j) {
+    if (!j || !j.ok || j.reason === 'role' || j.reason === 'sign-in-required') { $('rcBox').hidden = true; return; }
+    $('rcBox').hidden = false;
+    $('rcState').textContent = j.enabled ? 'מופעל' : 'כבוי';
+    $('rcWhy').textContent = j.enabled && j.reason ? j.he : j.my_phone ? 'הנייד שלך: ' + j.my_phone : '';
+    $('rcKeep').textContent = 'הקלטות נשמרות ' + j.retention_months + ' חודשים' + (j.admin && j.missing && j.missing.length ? ' · חסר בהגדרות: ' + j.missing.join(', ') : '');
+    $('rcBtn').hidden = !j.admin; $('rcBtn').textContent = j.enabled ? 'כיבוי' : 'הפעלה'; $('rcBtn').dataset.on = j.enabled ? '0' : '1';
+  }
+  function rcLoad() { if (window.IshurRepCall) IshurRepCall.api({ action: 'status' }).then(rcPaint); }
+  document.addEventListener('DOMContentLoaded', function () {
+    rcLoad();
+    $('rcBtn').addEventListener('click', function () {
+      var on = this.dataset.on === '1';
+      (window.askConfirm ? askConfirm(on ? 'להפעיל חיוג מוקלט? מי שמורשה יוכל לחייג דרך המערכת.' : 'לכבות את החיוג המוקלט?', { ok: on ? 'הפעלה' : 'כיבוי' }) : Promise.resolve(confirm(on ? 'להפעיל?' : 'לכבות?'))).then(function (yes) {
+        if (yes) IshurRepCall.api({ action: 'switch', on: on }).then(rcLoad);
+      });
+    });
+  });
   function paint(d) {
-    if (!d || !d.ok) { if (d && d.error === 'bad-input') alert('צריך שם ונייד ישראלי תקין'); else if (d && d.error === 'not-a-caller') alert('המספר הזה לא רשום כמוקדנית'); return; }
+    if (!d || !d.ok) { if (d && d.error === 'bad-input') alert('צריך שם ונייד ישראלי תקין'); else if (d && d.error === 'admin-only') alert('רק מנהל מוסיף או מסיר מוקדנית'); else if (d && d.error === 'not-a-caller') alert('המספר הזה לא רשום כמוקדנית'); return; }
     D = d; $('mon').textContent = HE[Number(d.month.slice(5, 7)) - 1] + ' ' + d.month.slice(0, 4);
     var me = d.me && d.callers.filter(function (c) { return c.phone === d.me.phone; })[0];
     $('meBox').hidden = !me; if (me) { $('meName').textContent = me.name; $('meState').textContent = me.on_shift ? 'במשמרת מ-' + hm(me.since) : 'לא במשמרת'; $('meBtn').textContent = me.on_shift ? 'יציאה מהמשמרת' : 'כניסה למשמרת'; $('meBtn').dataset.on = me.on_shift ? '0' : '1'; }

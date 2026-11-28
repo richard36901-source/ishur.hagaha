@@ -42,6 +42,9 @@ export const SETTINGS = {
   sales_flow: { he: 'זרימת מכירה ללידים בנועה (4499) · עונה רק להודעה נכנסת', node: 'sales_flow', type: 'onoff', default: 'off', env: 'SALES_FLOW' },
   /* the flow's own follow-ups: step nudges, the no-reply fallback offer, the two post-offer check-ins */
   sales_followups: { he: 'זרימת מכירה · תזכורות והצעת ברירת מחדל (יוזמה שלנו)', node: 'sales_flow', type: 'onoff', default: 'off', env: 'SALES_FOLLOWUPS' },
+  /* 28/11 recorded outbound calls of the human reps (rep-calls.js). Default OFF: nothing dials until Richard switches it on. */
+  rep_calls: { he: 'חיוג מוקלט לנציגות (Telnyx)', node: 'rep_calls', type: 'onoff', default: 'off' },
+  rep_calls_retention: { he: 'שמירת הקלטות נציגות (חודשים)', node: 'rep_calls', type: 'int', default: 12, validate: intIn(1, 84) },
   event_hold: { he: 'עצירת אירוע (hold)', node: 'd_engine', type: 'bool', per: 'token' },
 };
 

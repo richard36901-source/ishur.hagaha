@@ -12,7 +12,7 @@
        read of the Make hook, no KV) and Noa's lead queue (lq:, KV list/get)
 
    Body: { admin_key, from, to (YYYY-MM-DD, IL), cursor, limit (≤100; csv ≤2000),
-           agent ('שיר'|'נועה'), kind ('guest'|'lead'|'inbound'), state
+           agent ('שיר'|'נועה'), kind ('guest'|'lead'|'inbound'|'rep' = a human rep's recorded call, rep-calls.js), state
            ('done'|'noanswer'|'failed'|'review'), review (true), event, outcome,
            q (free text), format ('json'|'csv'), queue (true → people waiting),
            count_day ('YYYY-MM-DD' → {calls, review} for that one day only),
@@ -48,7 +48,9 @@ export function rowFromAudit(r) {
   /* the webhook stores to_number as the phone (index.js:2165), so an inbound
      call records OUR line, not the caller's — mark it inbound, caller unknown */
   const inbound = !!OUR_LINES[phone];
-  const kind = inbound ? 'inbound' : agent === 'נועה' ? 'lead' : 'guest';
+  /* 28/11 rep-calls.js: a human rep's recorded call (data.kind 'rep'); the phone is the customer's, never our line */
+  const rep = d.kind === 'rep';
+  const kind = rep ? 'rep' : inbound ? 'inbound' : agent === 'נועה' ? 'lead' : 'guest';
   const outcome = d.outcome === '__keep__' ? '' : String(d.outcome || '');
   const dur = Number(d.duration_s) || 0;
   const disc = String(d.disconnection || '');
@@ -60,7 +62,8 @@ export function rowFromAudit(r) {
     outcome, answer: String(d.answer || ''), duration_s: dur, disconnection: disc,
     cost: Number(r.cost) || 0, recording: String(d.recording || ''), recording_name: String(d.recording_name || ''),
     summary: String(d.summary || ''), sentiment: String(d.sentiment || ''), transcript: String(r.detail || ''),
-    ...classifyCall({ outcome, answer: String(d.answer || ''), dur, disc, sentiment: String(d.sentiment || '') }),
+    ...(rep ? classifyRep({ dur, disc }) : classifyCall({ outcome, answer: String(d.answer || ''), dur, disc, sentiment: String(d.sentiment || '') })),
+    ...(rep ? { rep_email: String(d.rep_email || ''), customer_kind: String(d.customer_kind || '') } : {}),
   };
 }
 
@@ -95,6 +98,12 @@ export function classifyCall({ outcome, answer, dur, disc, sentiment }) {
   const definite = /^(מגיע|לא מגיע|מתלבט)$/.test(outcome) || /לחייג שוב|לא להתקשר|לא ענה/.test(answer);
   const review = state === 'failed' || (state === 'done' && !definite) || /negative/i.test(sentiment || '');
   return { state, review, voicemail: disc === 'voicemail_reached' };
+}
+
+/* a rep's call has no AI outcome: connected = done; "לבדיקה" only when the carrier refused it or the notice / recording failed */
+export function classifyRep({ dur, disc }) {
+  const failed = /^rep:(carrier-refused|notice-failed|stale)/.test(disc);
+  return { state: failed ? 'failed' : dur > 0 ? 'done' : 'noanswer', review: failed, voicemail: false };
 }
 
 export function matches(row, f = {}) {
@@ -152,7 +161,7 @@ export async function paginate({ days, readDay, cursor, limit = 100, filter = {}
 const CSV_COLS = [['day', 'תאריך'], ['ts', 'שעה'], ['agent', 'סוכנת'], ['kind', 'סוג'], ['name', 'שם'], ['phone', 'טלפון'], ['event', 'אירוע'],
   ['state', 'מצב'], ['review', 'לבדיקה'], ['outcome', 'תוצאה'], ['answer', 'תשובה'], ['duration_s', 'משך (שנ\')'], ['cost', 'עלות ₪'],
   ['disconnection', 'סיבת ניתוק'], ['summary', 'סיכום'], ['id', 'מזהה שיחה'], ['src', 'מקור']];
-const KIND_HE = { guest: 'אורח', lead: 'ליד', inbound: 'נכנסת' }, STATE_HE = { done: 'בוצע', noanswer: 'לא ענה', failed: 'נכשל' };
+const KIND_HE = { guest: 'אורח', lead: 'ליד', inbound: 'נכנסת', rep: 'נציג/ה' }, STATE_HE = { done: 'בוצע', noanswer: 'לא ענה', failed: 'נכשל' };
 export function toCsv(rows, header = true) {
   const esc = v => '"' + String(v == null ? '' : v).replace(/"/g, '""').replace(/^([=+\-@])/, "'$1") + '"';
   const lines = header ? [CSV_COLS.map(c => esc(c[1])).join(',')] : [];

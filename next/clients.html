@@ -16,6 +16,7 @@
 <script src="/assets/guard.js?v=22"></script>
 <script src="/next/assets/lite.js?v=4"></script>
 <script src="/assets/sendboard.js?v=5"></script>
+<script src="/assets/repcall.js?v=1"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
   :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--gold:#B4884A;--warn:#A8402F;--good:#2E7D5B;--rail:#F0EFE9}
@@ -177,6 +178,9 @@
   html[data-theme=dark]{--wash:#1C2E25;--warnbg:#2C2617;--warnink:#E0A860;--critbg:#3A2320;--critink:#F08A8A;--infobg:#1D262D;--infoink:#A9C4D6;--hover:#20271F;--track:#2A322C;--zebra:#1C221E}
   .cr-list{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
   .cr-hd,.cr{display:grid;grid-template-columns:minmax(140px,1.5fr) 156px minmax(120px,1fr) 88px minmax(104px,.9fr) 104px 76px 92px;gap:12px;align-items:center;padding:0 14px}
+  /* 28/11 the recorded-dial button (assets/repcall.js) is a third icon by the phone: the column grows by its width */
+  @media (min-width:1101px){html.repcall-on .cr-hd,html.repcall-on .cr:not(.sub){grid-template-columns:minmax(140px,1.5fr) 192px minmax(120px,1fr) 88px minmax(104px,.9fr) 104px 76px 92px}}
+  @media (min-width:821px) and (max-width:1100px){html.repcall-on .cr-hd,html.repcall-on .cr:not(.sub){grid-template-columns:minmax(140px,1.5fr) 186px minmax(110px,1fr) 84px minmax(96px,.9fr) 70px}}
   .cr-hd{height:40px;background:var(--rail);border-bottom:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--ink2);white-space:nowrap}
   .cr{min-height:58px;padding-block:8px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer;transition:background .12s}
   .cr:nth-child(odd){background:var(--zebra)}
@@ -608,11 +612,11 @@
   /* a sheet phone (05…, 972…, with dashes) → 972 digits, '' when it is not a phone */
   function d972(p) { var d = String(p || '').replace(/\D/g, ''); if (/^0\d{8,9}$/.test(d)) d = '972' + d.slice(1); return /^972\d{8,9}$/.test(d) ? d : ''; }
   function phoneShow(p) { var d = d972(p); if (!d) return esc(p || '—'); var l = '0' + d.slice(3); return l.length === 10 ? l.slice(0, 3) + '-' + l.slice(3) : l; }
-  function phoneCell(p) {
+  function phoneCell(p, ref) {
     var d = d972(p); if (!d) return '<span class="cr-s">' + esc(p || '—') + '</span>';
     return '<span class="cr-ph"><span class="num">' + phoneShow(p) + '</span>' +
       '<a class="cr-ic" data-chat href="inbox.html#p=' + d + '" title="פתיחת השיחה באינבוקס" aria-label="השיחה באינבוקס">' + IC('chat', 17) + '</a>' +
-      '<a class="cr-ic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC('call', 17) + '</a></span>';
+      '<a class="cr-ic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC('call', 17) + '</a>' + (window.IshurRepCall ? IshurRepCall.btn(d, ref) : '') + '</span>';   /* 28/11 the recorded dial (assets/repcall.js) */
   }
   function dmy(d) { var s = String(d || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(2, 4) : String(d || ''); }
   function todayIL() { return new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); }
@@ -655,7 +659,7 @@
     var ad = [fl.video ? ['video', 'וידאו'] : null, fl.addon ? ['addp', '+' + fl.addon + ' מוזמנים'] : null, fl.extrasend ? ['repeat', 'שליחה נוספת'] : null, fl.calls ? ['call', 'סבב שיחות'] : null].filter(Boolean);
     return '<div class="cr' + (fl.active ? '' : ' off') + '" data-t="' + esc(t) + '" tabindex="0" aria-haspopup="menu" aria-label="' + esc((e.client || e.name || '') + ' · פתיחה') + '">' +
       '<div class="c-n"><b dir="auto">' + esc(e.client || e.name || '—') + '</b><span class="cr-s" dir="auto">' + esc(e.name || e.occasion || '') + '</span></div>' +
-      '<div class="c-ph">' + phoneCell(e.phone) + '</div>' +
+      '<div class="c-ph">' + phoneCell(e.phone, { type: 'client', id: e.token, token: e.token, name: e.client || e.name, event: e.name }) + '</div>' +
       '<div class="c-st"><span class="cr-b ' + st[0] + '">' + esc(st[1]) + '</span>' + (st[2] ? '<span class="cr-s" title="' + esc(st[2]) + '">' + esc(st[2]) + '</span>' : '') + '</div>' +
       '<div class="c-dt"><span class="num">' + esc(e.date ? dmy(e.date) : '—') + '</span><span class="cr-s">' + esc(relDay(e.date)) + '</span></div>' +
       '<div class="c-rs">' + (g ? '<span class="num"><b>' + c + '</b><span class="muted" style="color:var(--ink3)"> / ' + g + '</span></span><div class="cr-m" aria-hidden="true"><i style="width:' + pc + '%"></i></div>' : '<span class="cr-s">אין רשימה עדיין</span>') + '</div>' +

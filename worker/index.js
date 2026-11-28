@@ -62,6 +62,8 @@ import { alertDateSet, hostessReminders, arrivalOf } from './hostess-alerts.js';
 import { swrHook, swrBust, OVERVIEW } from './swr.js';
 import { clientFlags } from './speed.js';   /* 26/11 track-speed: + the overview reads, swrBust on an admin change */
 import { handleCallers } from './callers.js';
+import { handleRepCall, handleTelnyxVoice, repCallsDaily } from './rep-calls.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
+import { rolesOf as staffRolesOf } from './roles.js';
 import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment } from './teamissues.js';
 import { handleTeamUpload, handleTeamFile } from './teamfiles.js';   /* 26/11 files on team items (R2 team/…) */   /* 25/11 team issues panel + roles (teamissues.js, roles.js) */
 import { inboundExtras } from './wa-extras.js';
@@ -11206,6 +11208,8 @@ async function handleShirCalls(request, env, origin) {
    so every message goes out through code we control and can log.
    modes: text | image | template | invite (build the invitation body for us)
    ─────────────────────────────────────────────────────────────────────────── */
+/* 28/11 rep-calls.js: what the reps' recorded dial needs from here (the Shabbat rule, the event record, Slack, the journal) */
+const repCallDeps = () => ({ shabbatHold: now => shabbatHold(now), tokenRecord: (e, t) => tokenRecord(e, t), slackPost: (e, t, o) => slackPost(e, t, o), logEvent: (e, r) => logEvent(e, r), getUser: (e, m) => getUser(e, m) });
 /* Friday 14:00 → Sunday 06:00, Israel time: no message we start goes out */
 export function shabbatHold(now = Date.now()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', weekday: 'short', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now)).map(x => [x.type, x.value]));
@@ -11777,6 +11781,7 @@ const WORKER = {
        slot now carries the heartbeat: if the engine has not run in 30 hours,
        say so, because a silent engine is the failure nobody notices. */
     if (String(event.cron || '').startsWith('0 4 ')) {
+      ctx.waitUntil(repCallsDaily(env, repCallDeps()).catch(() => {}));   /* 28/11 rep-calls: stuck calls closed, recordings past the retention setting removed */
       ctx.waitUntil(withRun(env, 'heartbeat', async () => {
         await checkTelnyx(env).catch(() => {});
         /* 25/11 the KV bill: yesterday's KV calls, summed from every isolate's meter, into the one key kvmeter:<day> */
@@ -12037,6 +12042,8 @@ const WORKER = {
     /* 25/11 the future log (planned sends + calls, live calls) and the guest card — read-mostly admin routes */
     if (url.pathname === '/api/future-log' && request.method === 'POST') return handleFutureLog(request, env, origin, futureDeps());
     if (url.pathname === '/api/guest-card' && request.method === 'POST') return handleGuestCard(request, env, origin, { ...futureDeps(), readSnapshot: e => readSnapshot(e, 'ops'), logEvent, logRow: (e, t, r) => logRow(e, t, r) });
+    /* 28/11 Telnyx Call Control webhooks for the reps' recorded calls: signed (Ed25519), read as raw text, so before the body-parsing block */
+    if (url.pathname === '/api/telnyx-voice' && request.method === 'POST') return handleTelnyxVoice(request, env, origin, repCallDeps());
     /* 26/11 team item files: before the block below, which clones and JSON-parses every /api POST body (a 25MB video) */
     if (url.pathname === '/api/team-upload' && request.method === 'POST') return handleTeamUpload(request, env, origin, { okJson, deny, isAdmin, cors, loadItem: teamLoadItem, canComment: teamCanComment });
     if (url.pathname === '/api/team-file' && request.method === 'GET') return handleTeamFile(request, env, origin, { okJson, deny, isAdmin, cors });
@@ -15459,7 +15466,9 @@ const WORKER = {
       return okJson({ ok: true, style: cur, sent, custom: custom ? { status: custom.status, text: String(custom.text || '').slice(0, 1024) } : null,
         styles: Object.entries(INV_STYLES).map(([k2, v2]) => ({ key: k2, he: v2.he, note: v2.note, body: v2.body || '', ready: !OWN_TEMPLATE(k2) || (!!ok2[styleTmplName(k2, 'text')] && !!ok2[styleTmplName(k2, 'img')]) })) }, origin); }
     if (url.pathname === '/api/leads-monday' && request.method === 'POST') return handleLeadsMonday(request, env, origin, { okJson, deny, isAdmin, gql: mondayGql, findLead: mondayFindLead });
-    if (url.pathname === '/api/callers' && request.method === 'POST') return handleCallers(request, env, origin, { okJson, deny, isAdmin, normPhone, kvPrefix });
+    if (url.pathname === '/api/callers' && request.method === 'POST') return handleCallers(request, env, origin, { okJson, deny, isAdmin, normPhone, kvPrefix, rolesOf: staffRolesOf });
+    /* 28/11 recorded outbound calls of the human reps: the switch cfg:rep_calls is OFF by default (rep-calls.js) */
+    if (url.pathname === '/api/rep-call' && request.method === 'POST') return handleRepCall(request, env, origin, repCallDeps());
     if (url.pathname === '/api/team' && request.method === 'POST') return handleTeam(request, env, origin, { okJson, deny, isAdmin, slackSend, logEvent, listEvents: teamEvents });
     if (url.pathname === '/api/hostess-pay' && request.method === 'POST') return handleHostessPay(request, env, origin, { okJson, deny, isAdmin, kvPrefix });
     if (url.pathname === '/api/hostess-receipt' && request.method === 'POST') return handleReceiptUpload(request, env, origin, { okJson, deny, adminKeyOk });
