@@ -17,7 +17,7 @@
 <script src="/config.js?v=97"></script>
 <script src="/next/assets/batch.js?v=6"></script>
 <script src="/assets/ux.js?v=10"></script>
-<script src="/assets/menu.js?v=1"></script>
+<script src="/assets/menu.js?v=2"></script>
 <script src="/next/assets/adminbar.js?v=26" defer></script>
 <script src="/assets/guard.js?v=22"></script>
 <script src="/assets/repcall.js?v=2"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
@@ -266,6 +266,8 @@
   .act.saved{color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,var(--line))}
   .act.saving{color:var(--gold)}.act.failed{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,var(--line))}
   .act:disabled{opacity:.6;cursor:default}
+  /* the board has hundreds of rows: a row far outside the window is not laid out or painted until it comes near */
+  .gbody .lead{content-visibility:auto;contain-intrinsic-size:auto 60px}
   .lead.flash{animation:lflash 1.6s ease-out}
   @keyframes lflash{from{background:var(--pine-s)}}
   .gin{display:inline-flex;align-items:center;gap:.5rem}
@@ -506,8 +508,18 @@
   function subLine(l) { return [l.event || 'ללא סוג', entered(l) ? 'נכנס ' + heDate(entered(l)) : '', L.sourceKind(l.source)].filter(Boolean).join(' · '); }
   function factsOf(l) { return [l.stage, l.guests != null ? l.guests + ' רשומות' : '', l.package].filter(Boolean).join(' · '); }
   function withCur(list, cur) { var a = list.slice(); if (cur && a.indexOf(cur) < 0) a.push(cur); return a; }
-  function stHtml(l) { return '<span class="stc" style="' + stStyle(l.status) + '">' + esc(l.status || 'ללא') + '<select class="st" data-im="parent" data-f="status" aria-label="סטטוס" data-p="' + esc(l.id) + '">' + (l.status ? '' : '<option value="" selected disabled>ללא</option>') + withCur(STATUSES, l.status).map(function (s) { return '<option data-pill="' + stStyle(s) + '"' + (s === l.status ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></span>'; }
-  function owHtml(l) { return '<select class="ow' + (l.owner ? '' : ' none') + '" data-f="owner" aria-label="טיפול" data-p="' + esc(l.id) + '"><option value="">ללא</option>' + withCur(OWNERS, l.owner).map(function (o) { return '<option' + (OW_COLOR[o] ? ' data-pill="background:' + OW_COLOR[o] + ';color:' + inkOn(OW_COLOR[o]) + '"' : '') + (o === l.owner ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>'; }
+  /* a row's select carries only its current option; the full list is written when its menu opens ("im:open", assets/menu.js).
+     With 200 rows and 12 statuses that is most of the table's HTML. */
+  function stOpts(cur) { return (cur ? '' : '<option value="" selected disabled>ללא</option>') + withCur(STATUSES, cur).map(function (s) { return '<option data-pill="' + stStyle(s) + '"' + (s === cur ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join(''); }
+  function owOpts(cur) { return '<option value="">ללא</option>' + withCur(OWNERS, cur).map(function (o) { return '<option' + (OW_COLOR[o] ? ' data-pill="background:' + OW_COLOR[o] + ';color:' + inkOn(OW_COLOR[o]) + '"' : '') + (o === cur ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join(''); }
+  var LAZY = !!(window.IshurMenu && IshurMenu.lazy);   /* an older cached menu.js does not ask for the options: then every row carries them */
+  function stHtml(l) { return '<span class="stc" style="' + stStyle(l.status) + '">' + esc(l.status || 'ללא') + '<select class="st" data-im="parent" data-f="status"' + (LAZY ? ' data-lazy' : '') + ' aria-label="סטטוס" data-p="' + esc(l.id) + '">' + (LAZY ? '<option selected>' + esc(l.status || '') + '</option>' : stOpts(l.status)) + '</select></span>'; }
+  function owHtml(l) { return '<select class="ow' + (l.owner ? '' : ' none') + '" data-f="owner"' + (LAZY ? ' data-lazy' : '') + ' aria-label="טיפול" data-p="' + esc(l.id) + '">' + (LAZY ? '<option value="' + esc(l.owner || '') + '" selected>' + esc(l.owner || 'ללא') + '</option>' : owOpts(l.owner)) + '</select>'; }
+  document.addEventListener('im:open', function (e) {
+    var t = e.target; if (!t || !t.hasAttribute || !t.hasAttribute('data-lazy')) return;
+    var l = by(t.getAttribute('data-p')); if (!l) return;
+    t.removeAttribute('data-lazy'); t.innerHTML = t.classList.contains('st') ? stOpts(l.status) : owOpts(l.owner);
+  });
   function fuHtml(l) { return '<input type="date" class="fu' + (isDue(l) ? ' due' : '') + '" data-f="next" aria-label="מתי לחייג" data-placeholder="ללא" data-p="' + esc(l.id) + '" value="' + esc(l.next || '') + '">'; }
   function prHtml(l) { return '<input class="pr" data-f="price" inputmode="numeric" autocomplete="off" aria-label="מחיר" placeholder="₪" data-p="' + esc(l.id) + '" value="' + (l.price == null ? '' : esc(l.price)) + '">'; }
   function stateHtml(id) { var s = rowState[id]; return s ? '<span class="ss ' + esc(s) + '" role="status">' + esc(L.STATE_HE[s] || '') + '</span>' : ''; }

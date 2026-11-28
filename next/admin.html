@@ -28,7 +28,7 @@
 <script src="/assets/playbook.js?v=5"></script>
 <script src="/assets/sendboard.js?v=5"></script>
 <script src="/assets/callboard.js?v=2"></script>
-<script src="/assets/callslog.js?v=8"></script>
+<script src="/assets/callslog.js?v=9"></script>
 <script src="/assets/week.js?v=24"></script>
 <style>
   :root{
@@ -1411,7 +1411,9 @@
     if (UNIFIED && VIEW === 'calls' && !unifiedMounted && window.IshurCallsLog) {
       unifiedMounted = true;
       var rawApi = function (p, b) { return fetch(CFG.endpoint(p), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ admin_key: adminKey }, b || {})) }); };
-      IshurCallsLog.mount($('callsUnified'), { adminKey: adminKey, raw: rawApi, api: function (p, b) { return rawApi(p, b).then(function (r) { return r.ok ? r.json() : null; }); } });
+      /* 28/11: "כל השיחות של האירוע" in a client's ניהול לקוח opens this log on one event (?view=calls&ev=<first 8 of the token>), from the first day of the log */
+      var evq = (new URLSearchParams(location.search).get('ev') || '').replace(/[^0-9a-f]/gi, '').slice(0, 8);
+      IshurCallsLog.mount($('callsUnified'), { preset: evq.length === 8 ? { event: evq, from: '2026-10-22' } : null, adminKey: adminKey, raw: rawApi, api: function (p, b) { return rawApi(p, b).then(function (r) { return r.ok ? r.json() : null; }); } });
     }
     loadBrain();
     loadPause();
