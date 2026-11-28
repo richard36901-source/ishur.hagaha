@@ -14,7 +14,7 @@
 
 <script src="config.js?v=1126c395"></script>
 <script src="assets/icons.js?v=e97ccc58"></script>
-<script src="assets/i18n.js?v=91ac5491" defer></script>
+<script src="assets/i18n.js?v=f6b157e1" defer></script>
 <script src="assets/ux.js?v=a80d29b8"></script>
 <script src="assets/tracking.js?v=b8a32330"></script>
 <script src="assets/app-track.js?v=ff6dc481" defer></script>
@@ -68,6 +68,9 @@
 
   .brand{display:flex;align-items:center;justify-content:center;gap:.5rem}
   .lux-head{margin:0 -1.5rem 1.4rem}
+  /* 29/11 the language globe: in the letterhead's corner, in its own room beside the centred brand */
+  .lux-head{position:relative}.hd-tools{position:absolute;top:50%;left:.6rem;transform:translateY(-50%);display:flex;align-items:center;color:#F8F4EA;direction:ltr}
+  html.in-app .hd-tools{display:none}
   .brand img{width:32px;height:32px;object-fit:contain}
   .brand-t{font-family:'Rubik',sans-serif;font-size:.92rem;font-weight:600}
   .brand-t span{color:var(--green)}
@@ -421,6 +424,7 @@
 
 <main class="card">
   <div class="lux-head">
+    <div class="hd-tools" data-lang-slot></div>
     <div class="brand">
       <img src="assets/logo-gold.png" alt="">
       <span class="brand-t">אישורי <span>הגעה</span></span>
