@@ -673,6 +673,75 @@ ok(await noScroll(p), 'no horizontal scroll');
 ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
 await o.close(); STOP = {};
 
+/* ═══ G. the guest list on a phone: header and rows are one grid (29/11 round 4, Richard's screenshot) ═══ */
+for (const [w, h] of [[320, 700], [375, 812], [390, 844], [430, 932], [1440, 900]]) {
+  console.log(`\nG. guest list columns · ${w}x${h}`);
+  PARTS = w === 320 || w === 430;   /* long status phrases ("מגיעים · בלי בחירה") at the narrowest and one more width */
+  o = await open(EV, { w, h }); p = o.p;
+  await p.evaluate(() => IshurBoard.open('guests'));
+  await p.waitForTimeout(300);
+  const gl = await p.evaluate(() => {
+    const R = document.getElementById('rows'), H = R.querySelector('.rows-h'), cx = e => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
+    const col = (hs, cs) => { const hd = H.querySelector(hs); if (!hd || !hd.offsetWidth) return null; const tr = document.createRange(); tr.selectNodeContents(hd); const hx = cx(tr); return Math.max(...Array.from(R.querySelectorAll('.row ' + cs)).filter(e => e.offsetWidth).map(e => Math.abs(cx(e) - hx))); };
+    const inCell = Array.from(R.querySelectorAll('.row-st .ic-chip')).every(c => { const a = c.getBoundingClientRect(), b = c.parentNode.getBoundingClientRect(); return a.left >= b.left - 0.5 && a.right <= b.right + 0.5; });
+    const tin = Array.from(R.querySelectorAll('.tbl-in')), sb = document.getElementById('seatBar'), sv = document.getElementById('seatSave'), sr = sv.getBoundingClientRect(), lh = parseFloat(getComputedStyle(sv).lineHeight) || 20;
+    return { status: col('.b', '.row-st'), n: col('.c', '.row-s'), table: col('.d', '.row-t'), sameGrid: new Set([H, ...R.querySelectorAll('.row')].map(e => getComputedStyle(e).gridTemplateColumns)).size, inScroller: H.parentNode === R && getComputedStyle(H).position === 'sticky',
+      tick: Array.from(R.querySelectorAll('.sendst')).every(e => e.parentNode.classList.contains('row-st')), wrapped: Array.from(R.querySelectorAll('.row-st .ic-chip')).filter(c => c.getBoundingClientRect().height > 32).length, inCell,
+      tnum: getComputedStyle(R.querySelector('.row-s')).fontVariantNumeric.includes('tabular-nums') && (!tin.length || getComputedStyle(tin[0]).fontVariantNumeric.includes('tabular-nums')), tw: [...new Set(tin.map(e => Math.round(e.getBoundingClientRect().width)))], tins: tin.length,
+      seat: { shown: !sb.hidden, h: Math.round(sr.height), share: Math.round(100 * sr.width / sb.getBoundingClientRect().width), oneLine: sv.scrollHeight <= sr.height + 1 && sv.getClientRects().length === 1, afterMsg: !!(document.getElementById('seatMsg').compareDocumentPosition(sv) & Node.DOCUMENT_POSITION_FOLLOWING) } };
+  });
+  ok(gl.sameGrid === 1 && gl.inScroller, 'the header and every row use one grid template, and the header scrolls with the rows (sticky inside the list)', JSON.stringify([gl.sameGrid, gl.inScroller]));
+  ok(gl.status !== null && gl.status <= 2 && gl.n !== null && gl.n <= 2 && gl.table !== null && gl.table <= 2, 'סטטוס · מוזמנים · שולחן sit over their columns (|header centre − cell centre| ≤ 2px in every row)', JSON.stringify({ status: gl.status, n: gl.n, table: gl.table }));
+  ok(gl.tick && gl.inCell && (!PARTS || gl.wrapped >= 1), 'the status chip and the delivery tick share the status column; a long phrase wraps inside it', JSON.stringify({ wrapped: gl.wrapped, inCell: gl.inCell }));
+  ok(gl.tnum && gl.tins >= 2 && gl.tw.length === 1 && gl.tw[0] <= 60, 'tabular numbers; the table field is one fixed narrow width', JSON.stringify(gl.tw));
+  ok(gl.seat.shown && gl.seat.h <= 44 && gl.seat.share <= 45 && gl.seat.oneLine && gl.seat.afterMsg, '"שמירת שיבוץ שולחנות" is a compact single-line button at the end of its row (≤ 44px high, ≤ 45% of the row)', JSON.stringify(gl.seat));
+  ok(await noScroll(p), 'no horizontal scroll');
+  if (shots) await p.locator('#guestsCard').screenshot({ path: path.join(shots, `G-guest-list-${w}.png`) });
+  ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
+  await o.close(); PARTS = false;
+}
+
+/* ═══ H. the header never collides; the app (app=1&nav=1) ═══ */
+for (const w of [320, 360, 390]) {
+  console.log(`\nH. header · ${w}px`);
+  o = await open(EV, { w, h: 740 }); p = o.p;
+  const hd = await p.evaluate(async () => { const r = id => document.getElementById(id).getBoundingClientRect(), a = r('acctBtn'), t = r('themeTog'); const hit = (x, y) => !(x.right <= y.left || y.right <= x.left || x.bottom <= y.top || y.bottom <= x.top);
+    const tx = e => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
+    const fake = document.createElement('div'); fake.id = 'langPick'; fake.className = 'lng'; fake.textContent = 'EN'; document.querySelector('.top').appendChild(fake); await new Promise(z => setTimeout(z, 80));
+    return { overlap: hit(a, t), gap: Math.round(Math.abs(a.left - t.right) < Math.abs(t.left - a.right) ? a.left - t.right : t.left - a.right), inside: [a, t].every(x => x.left >= 0 && x.right <= innerWidth && x.top >= 0), size: [Math.round(a.width), Math.round(a.height), Math.round(t.width), Math.round(t.height)].join('/'),
+      title: hit(a, tx(document.getElementById('title'))) || hit(t, tx(document.getElementById('title'))), brand: hit(a, tx(document.querySelector('.brand'))) || hit(t, tx(document.querySelector('.brand'))) || hit(a, document.querySelector('.brand img').getBoundingClientRect()),
+      lang: !!document.getElementById('langPick'), has: !!document.getElementById('boardLang') }; });
+  ok(!hd.overlap && hd.gap >= 4 && hd.inside && hd.size === '36/36/36/36', 'the account button and the theme button: same size, a fixed gap, never on each other', JSON.stringify(hd));
+  ok(!hd.title && !hd.brand, 'and neither sits on the event title or the brand');
+  ok(hd.has && !hd.lang, 'a #langPick mounted in the header is removed (the language lives in the settings dialog)');
+  await p.click('#acctBtn');
+  ok(await p.evaluate(() => { const m = document.getElementById('acctMenu').getBoundingClientRect(); return m.width > 0 && m.left >= 0 && m.right <= innerWidth; }), 'the account menu opens inside the screen');
+  await p.keyboard.press('Escape');
+  ok(await noScroll(p), 'no horizontal scroll');
+  await o.close();
+}
+console.log('\nH2. inside the app (app=1&nav=1)');
+o = await open(EV, { w: 390, h: 844, q: '&app=1&nav=1&view=home' }); p = o.p;
+{ const a = await p.evaluate(() => ({ inApp: document.documentElement.classList.contains('in-app'), acct: document.getElementById('acctBtn').offsetWidth, theme: document.getElementById('themeTog').offsetWidth,
+    shown: Array.from(document.querySelectorAll('#main > section.card[id]')).filter(s => !s.hidden && getComputedStyle(s).display !== 'none').map(s => s.id), folded: Array.from(document.querySelectorAll('#main > section.card.sec-closed')).filter(s => !s.hidden && getComputedStyle(s).display !== 'none').length, set: IshurBoard.settingsOpen() }));
+  ok(a.inApp && a.acct === 0 && a.theme === 0 && !a.set, 'app mode: the header buttons are not drawn (the app has its own account tab); nothing opens by itself in the home tab', JSON.stringify(a));
+  ok(a.shown.includes('statusCard') && a.shown.includes('guestsCard') && !a.shown.includes('giftsCard') && !a.shown.includes('appSetCard') && a.folded === 0, 'home tab: the status and the guests\' actions, nothing folded', a.shown.join(' ')); }
+await p.click('#kpis .kpi[data-f="declined"]');
+await p.waitForTimeout(250);
+ok(await p.evaluate(() => document.querySelector('#kpis .kpi[data-f="declined"]').getAttribute('aria-pressed') === 'true' && (document.querySelector('#filters .filt.on') || {}).getAttribute('data-f') === 'declined' && Array.from(document.querySelectorAll('#rows .row')).length === 1), 'a status tile is a filter in the app too (pressed tile, the chip follows, the list is filtered)');
+await o.close();
+o = await open(EV, { w: 390, h: 844, q: '&app=1&nav=1&view=account' }); p = o.p;
+await p.waitForFunction(() => window.IshurBoard && IshurBoard.settingsOpen(), null, { timeout: 5000 }).catch(() => {});
+{ const a = await p.evaluate(() => { const d = document.getElementById('settingsDlg'), s = document.getElementById('set-stop'), b = d.querySelector('.ic-dlg-b'); return { open: IshurBoard.settingsOpen(), stop: !s.hidden && !!document.getElementById('stopOpen') && s.getBoundingClientRect().top < b.getBoundingClientRect().bottom && document.getElementById('stopOpen').getBoundingClientRect().bottom <= innerHeight, focus: document.activeElement.id, x: !!d.querySelector('.ic-dlg-x') }; });
+  ok(a.open && a.stop && a.focus === 'stopOpen' && a.x, 'the app\'s "עצירת שליחות או ביטול האירוע" (…&app=1&nav=1&view=account) opens the settings dialog at the stop block', JSON.stringify(a)); }
+await p.click('#settingsDlg .ic-dlg-x');
+{ const a = await p.evaluate(() => ({ closed: !IshurBoard.settingsOpen(), shown: Array.from(document.querySelectorAll('#main > section.card[id]')).filter(s => !s.hidden && getComputedStyle(s).display !== 'none').map(s => s.id) }));
+  ok(a.closed && a.shown.includes('appSetCard') && a.shown.includes('refCard') && !a.shown.includes('statusCard'), 'behind it the account tab: הזמן חבר and a "הגדרות" row', a.shown.join(' ')); }
+await p.click('#appSetOpen');
+ok(await p.evaluate(() => IshurBoard.settingsOpen() && !document.getElementById('set-invoices').hidden && !!document.querySelector('#settingsDlg #boardLang')), 'the row reopens the settings dialog (language, my events, invoices, stop)');
+ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
+await o.close();
+
 await browser.close(); server.close();
 console.log(`\n${n - fail} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

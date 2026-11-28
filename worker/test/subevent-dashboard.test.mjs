@@ -17,7 +17,7 @@ const st = (o = {}) => ({ filter: 'all', sort: 'status', query: '', ...o });
 
 test('same components as the normal board: kpis, filt chips, gsearch, rows-h, row + brand pills; no bare <table>', () => {
   const h = subeventHtml(sv, st());
-  for (const cls of ['class="kpis"', 'class="kpi hi"', 'class="filters"', 'class="filt on"', 'class="gsearch"', 'class="rows-h"', 'class="row"', 'class="pill yes"', 'class="pill no"', 'class="pill wait"', 'class="row-p"', 'class="row-s"'])
+  for (const cls of ['class="kpis"', 'class="kpi hi"', 'class="filters"', 'class="ic-chip filt is-on on"', 'class="gsearch"', 'class="rows-h"', 'class="row"', 'class="ic-chip ic-chip-yes pill yes"', 'class="ic-chip ic-chip-no pill no"', 'class="ic-chip ic-chip-wait pill wait"',   /* 29/11 round 4: chips are the shared .ic-chip */ 'class="row-p"', 'class="row-s"'])
     assert.ok(h.includes(cls), cls);
   assert.ok(!/<table/.test(h));
   for (const l of ['מגיעים עם לינה', 'מגיעים בלי לינה', 'לא מגיעים', 'אולי', 'מתלבטים']) assert.ok(h.includes('<div class="kpi-l">' + l + '</div>'), l);

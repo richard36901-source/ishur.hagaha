@@ -246,8 +246,8 @@
   
   
   
-  .rows{max-height:330px;overflow-y:auto}
-  .row{display:flex;align-items:center;gap:.7rem;padding:.6rem 1rem;border-bottom:1px solid var(--bdr)}
+  
+  
   .row:last-child{border-bottom:none}
   /* 24/11 Shalev (יעל כהן: long names were cut with …): a name is shown in full and wraps to a second line */
   .row-n{flex:1;min-width:0;font-size:.88rem;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
@@ -310,7 +310,7 @@
   .gmenu .gm-row{display:flex;gap:.3rem;align-items:center;padding:.1rem .3rem .2rem}
   .gmenu .gm-n{width:3rem;font:inherit;font-size:.85rem;text-align:center;padding:.2rem;border:1px solid var(--bdr);border-radius:8px;background:var(--card);color:var(--ink)}
   
-  .sendst{flex-shrink:0;font-size:.64rem;color:var(--ink3);white-space:nowrap;margin-inline-start:.3rem;min-width:3.4rem;display:inline-flex;align-items:center;justify-content:center}
+  
   .sendst.sent{color:var(--green2)}
   .sendst.sent.one{color:var(--ink3)}
   .sendst.sent.read{color:#1D6FD8}
@@ -326,12 +326,12 @@
   .whypop p{margin:.1rem 0 0}
   
   html[data-theme=dark] .pill.maybe{background:#3A3120;color:#E2C98A}
-  .row-s{flex-shrink:0;font-family:'Rubik',sans-serif;font-size:.85rem;color:var(--ink2);min-width:1.4rem;text-align:center}
-  .tbl-in{flex-shrink:0;width:4.4rem;font:inherit;font-size:.78rem;padding:.25rem .4rem;border:1px solid var(--bdr);border-radius:8px;text-align:center;background:var(--card);color:var(--ink)}
-  .tbl-sp{flex-shrink:0;width:4.4rem}
   
   
-  .seat-bar{display:flex;align-items:center;gap:.7rem;padding:.55rem 1rem;background:rgba(15,76,53,.06);border-bottom:1px solid var(--bdr);font-size:.8rem}
+  
+  
+  
+  
   
   
   .empty{padding:1.6rem 1rem;text-align:center;font-size:.85rem;color:var(--ink3)}
@@ -468,13 +468,13 @@
   body.preview #cookie-bar{display:none!important}
   body.preview .rows{max-height:none;overflow:visible}
   /* only the first few rows fit, and the rest would just be cut mid-line */
-  body.preview .rows .row:nth-child(n+4){display:none}
+  body.preview .rows .row:nth-child(n+5){display:none}
   body.preview .row{padding:.45rem .8rem;gap:.45rem}
   body.preview .row-n{font-size:.78rem}
   body.preview .row-p{font-size:.66rem}
   
   body.preview .rows-h{padding:.4rem .8rem .3rem;font-size:.6rem}
-  body.preview .rows-h .b{width:62px}
+  
 
   /* ── one customer, several events: pick one, and switch later ── */
   #picker{max-width:460px;margin:1.6rem auto 0}
@@ -551,7 +551,7 @@
     background:var(--cream);border-color:rgba(168,133,60,.35);color:var(--ink2);
   }
   .note.over .ic{flex-shrink:0;color:#A8853C;margin-top:.12rem;display:flex}
-  .tbl-in:disabled,.seat-bar button:disabled{opacity:.55;cursor:default}
+  
 
   /* ── the small date popup behind "שינוי תאריך" ── */
   
@@ -604,13 +604,10 @@
   }
   .gsearch:focus{outline:none;border-color:var(--green);background:var(--card)}
   .list-sum{padding:.5rem 1rem 0;font-size:.76rem;color:var(--ink3)}
-  .rows-h{
-    display:flex;align-items:center;gap:.7rem;padding:.5rem 1rem .4rem;margin-top:.4rem;
-    font-size:.66rem;letter-spacing:.08em;color:var(--ink3);border-bottom:1px solid var(--bdr);
-  }
-  .rows-h .a{flex:1}.rows-h .b{width:92px;text-align:center}.rows-h .c{width:3rem;text-align:center}.rows-h .d{width:4.4rem;text-align:center}
   
-  .row-s{width:3rem;min-width:0}
+  
+  
+  
 
   /* ── add-ons fold behind their header ── */
   /* 29/11: the add-ons card's own accordion (gold ▼) is gone; it folds with the one header every section has */
@@ -631,13 +628,13 @@
     .filters{padding:.6rem .75rem;gap:.3rem;-webkit-overflow-scrolling:touch}
     
     .gsearch-w{padding:.6rem .75rem 0}
-    .rows{max-height:60vh}
-    .row{padding:.55rem .75rem;gap:.5rem}
-    .rows-h{padding:.45rem .75rem .35rem}
     
-    .rows-h .b{width:74px}
-    .row-s{width:2.1rem}
-    .rows-h .c{width:2.1rem}
+    
+    
+    
+    
+    
+    
     /* a send or an add-on folds to two lines instead of squeezing */
     .send{flex-wrap:wrap;padding:.6rem .75rem}
     .send-a{margin-inline-start:auto}
@@ -744,7 +741,7 @@
   .guide-t{margin:0 0 .6rem;padding-inline-end:2.5rem;font-size:1.05rem;color:var(--ink)}
   .dpop .ic-btn-block+.ic-btn-block{margin-top:.5rem}
   .send-edit.pick{font-weight:700}
-  .chk{margin-inline-end:.5rem;min-width:3.2rem}.chk.on{background:var(--green4);font-weight:700}
+  .chk{min-width:3.2rem}.chk.on{background:var(--green4);font-weight:700}
   .kpi.venue .ic-btn{margin:0 auto}
   .ux-toast{border-radius:8px!important}
   /* the header's two buttons: one row at the physical left of the dark header (as before), fixed gap, never overlapping at any width */
@@ -762,6 +759,56 @@
   #settingsDlg .ic-block{padding:1rem 0}#settingsDlg .ic-block:first-child{padding-top:0}#settingsDlg .ic-block:last-child{padding-bottom:0}
   #settingsBg[hidden]{display:none}
   #appSetCard .ic-go{font-weight:600}
+  .card-h.sec-h>#tierChip{flex:0 0 auto;order:50}
+  #shareTxt{min-height:9rem}
+  /* ── 29/11 round 4: the guest list. The header and every row are ONE grid template, so a label always sits over its
+     column: (arrival) | name + phone | status chip with the delivery tick under it | מוזמנים | שולחן | ⋯ .
+     The header lives inside the scroller (sticky), so a scrollbar moves both alike. A column that is not in use is 0 wide. ── */
+  .rows{max-height:330px;overflow-y:auto;scrollbar-gutter:stable}
+  .rows.has-ck{--gl-ck:4.2rem}.rows.has-tbl{--gl-t:3.6rem}.rows.has-more{--gl-m:40px}
+  .rows-h,.row{display:grid;grid-template-columns:var(--gl-ck,0px) minmax(0,1fr) var(--gl-st,96px) var(--gl-n,3.6rem) var(--gl-t,0px) var(--gl-m,0px);align-items:center;padding:.5rem 1rem;border-bottom:1px solid var(--bdr)}
+  .row{min-height:48px}.row:last-child{border-bottom:none}
+  .rows-h>*,.row>*{min-width:0;box-sizing:border-box}
+  .rows-h>.k,.row>.row-ck{grid-column:1}.rows-h>.a,.row>.row-n{grid-column:2}
+  .rows-h>.b,.row>.row-st,.row>.pill{grid-column:3}.rows-h>.c,.row>.row-s{grid-column:4}.rows-h>.d,.row>.row-t{grid-column:5}.rows-h>.e,.row>.row-m{grid-column:6}
+  .rows:not(.has-ck) .row-ck,.rows:not(.has-ck) .rows-h>.k,.rows:not(.has-tbl) .row-t,.rows:not(.has-tbl) .rows-h>.d,.rows:not(.has-more) .row-m,.rows:not(.has-more) .rows-h>.e{display:none}
+  .rows-h{position:sticky;top:0;z-index:2;background:var(--card);padding-block:.4rem;font-size:.66rem;letter-spacing:.06em;color:var(--ink3);line-height:1.3}
+  .rows-h>.b,.rows-h>.c,.rows-h>.d{text-align:center;white-space:nowrap}
+  .card>.rows-h{position:static;margin-top:.4rem}   /* the sub-event card keeps its header above its list */
+  .row>.row-n{padding-inline-end:.4rem}
+  .row-st{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15rem;padding-inline:.15rem;text-align:center}
+  .row-st>.ic-chip,.row>.pill{max-width:100%;justify-self:center}
+  .row-st>.ic-chip{padding-inline:.35rem;overflow-wrap:break-word}
+  .gl-acts .ic-btn{flex:0 0 auto}
+  .sendst{display:inline-flex;align-items:center;justify-content:center;max-width:100%;font-size:.62rem;line-height:1.2;color:var(--ink3);white-space:nowrap}
+  .sendst:empty{display:none}
+  .sendst .ic-help{width:22px;height:22px;font-size:.7rem;font-style:italic}
+  .row-s{font-family:'Rubik',sans-serif;font-size:.86rem;color:var(--ink2);text-align:center;font-variant-numeric:tabular-nums}
+  .row-t{text-align:center;padding-inline:.15rem}
+  .tbl-in{display:block;width:100%;height:32px;box-sizing:border-box;margin:0;padding:0 .15rem;border:1.5px solid var(--bdr);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:.84rem;text-align:center;font-variant-numeric:tabular-nums}
+  .tbl-in:focus{outline:none;border-color:var(--green)}
+  .tbl-in::placeholder{font-size:.66rem;color:var(--ink3)}
+  .tbl-in:disabled{opacity:.55;cursor:default}
+  .tbl-chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+  .row-m{display:flex;justify-content:flex-end}
+  /* the seating bar: the sentence wraps, the save button is one compact line at its end */
+  .seat-bar{display:flex;align-items:center;gap:.6rem;padding:.45rem 1rem;background:var(--green4);border-bottom:1px solid var(--bdr);font-size:.8rem;line-height:1.4}
+  .seat-bar>#seatMsg{flex:1 1 0;min-width:0}
+  .seat-bar>.ic-btn{flex:none;max-width:45%}
+  .sb-short{display:none}   /* a narrow phone shows the short label; the full one stays the button's name (aria-label) */
+  @media (max-width:640px){
+    .rows{max-height:60vh}
+    .rows-h,.row{padding-inline:.6rem;--gl-st:78px;--gl-n:3.3rem}
+    .rows.has-tbl{--gl-t:3.3rem}.rows.has-more{--gl-m:36px}
+    .rows-h{letter-spacing:0;font-size:.64rem}
+    .tbl-in{font-size:16px}
+    .seat-bar{padding-inline:.6rem;gap:.5rem}
+  }
+  @media (max-width:400px){
+    .rows-h,.row{padding-inline:.5rem;--gl-st:72px}
+    .sb-full{display:none}.sb-short{display:inline}
+  }
+  body.preview .rows-h,body.preview .row{--gl-st:66px;--gl-n:2.2rem}
 </style>
 <link rel="stylesheet" href="assets/lux.css?v=80c13496">
 <link rel="stylesheet" href="assets/picker.css?v=e7da5ef8">
@@ -912,10 +959,9 @@
     <div class="gsearch-w"><input class="gsearch" id="gsearch" type="search" placeholder="חיפוש לפי שם, טלפון או שולחן"></div>
     <p class="list-sum" id="listSum"></p>
     <div class="seat-bar" id="seatBar" hidden>
-      <button type="button" class="ic-btn ic-btn-primary ic-btn-sm" id="seatSave">שמירת שיבוץ שולחנות</button>
       <span id="seatMsg">מי שאישרו הגעה יקבלו ביום האירוע הודעה עם מספר השולחן</span>
+      <button type="button" class="ic-btn ic-btn-primary ic-btn-sm" id="seatSave" aria-label="שמירת שיבוץ שולחנות"><span class="sb-full">שמירת שיבוץ שולחנות</span><span class="sb-short">שמירת שיבוץ</span></button>
     </div>
-    <div class="rows-h"><span class="a">רשומה</span><span class="b">סטטוס</span><span class="c">מוזמנים</span><span class="d" id="rowsHTbl" hidden>שולחן</span></div>
     <div class="rows" id="rows"></div>
     <!-- Richard 21/10: seats the package still covers, added one by one
          right under the list; disappears when the package is full -->
@@ -1954,10 +2000,10 @@
     fetch(CFG.endpoint('referral'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, mode: mode }) })
       .then(function (r) { return r.json(); })
       .then(function (j) {
-        if (!j || !j.ok) { alert(j && j.error === 'locked' ? 'הבחירה ננעלה אחרי ההפניה הראשונה' : 'לא הצלחנו לשמור, נסו שוב'); paintRef(data.referral || {}); return; }
+        if (!j || !j.ok) { IshurDialog.toast(j && j.error === 'locked' ? 'הבחירה ננעלה אחרי ההפניה הראשונה' : 'לא הצלחנו לשמור, נסו שוב'); paintRef(data.referral || {}); return; }
         data.referral = j; paintRef(j);
       })
-      .catch(function () { alert('לא הצלחנו לשמור, נסו שוב'); paintRef(data.referral || {}); });
+      .catch(function () { IshurDialog.toast('לא הצלחנו לשמור, נסו שוב'); paintRef(data.referral || {}); });
   });
   $('refCopy').addEventListener('click', function () {
     var v = $('refLinkIn').value;
@@ -2208,28 +2254,31 @@
       var ckSum = $('listSum');
       if (ckSum) ckSum.insertAdjacentHTML('afterbegin', '<b style="color:var(--green2)">הגיעו ' + (data.checkin.arrived_total || 0) + ' אנשים (' + (data.checkin.arrived_people || 0) + ' רשומות)</b> · ');
     }
-    if ($('rowsHTbl')) $('rowsHTbl').hidden = !anyConfirmedNow;
-    $('rows').innerHTML = list.map(function (g) {
+    var RW = $('rows');
+    RW.classList.toggle('has-tbl', !!anyConfirmedNow);
+    RW.classList.toggle('has-more', !over && list.some(function (g) { return !!g.id; }));
+    RW.classList.toggle('has-ck', !!(data.checkin && data.checkin.enabled));
+    /* 29/11 round 4: the header is the first line of the scroller and shares the rows' grid (one template for both) */
+    RW.innerHTML = '<div class="rows-h"><span class="k"></span><span class="a">רשומה</span><span class="b">סטטוס</span><span class="c">מוזמנים</span><span class="d" id="rowsHTbl">שולחן</span><span class="e"></span></div>' + list.map(function (g) {
       var st = STATUS[g.status] || STATUS.pending;
       var own = statusWord(g); if (own) st = { pill: st.pill, label: escH(own.t), own: !own.raw };   /* 29/11: the chosen button is the status */
       /* in the "נכשלו" tab the pill says why the invitation did not reach this guest */
       if (filter === 'failed') st = { pill: 'no', label: notReached(g) || st.label };
       /* confirmed guests get a table box; the rest keep the layout aligned */
       var esc = function (s) { return String(s || '').replace(/[&<>"]/g, ''); };
-      var tbl = g.status === 'confirmed' && g.id
-        ? '<input class="tbl-in" data-id="' + esc(g.id) + '" value="' + esc(seatDirty[g.id] != null ? seatDirty[g.id] : g.table) + '" placeholder="שולחן" maxlength="12"' +
-          (over ? ' disabled title="' + OVER_HINT + '"' : '') + '>' +
-          /* 25/11 Richard: a guest who confirmed can still be changed by hand (not coming / undecided / another count) */
-          (over ? '' : '<button type="button" class="ic-btn ic-btn-ghost ic-btn-sm ic-btn-icon more more-c" data-id="' + esc(g.id) + '" aria-label="שינוי סטטוס">⋯</button>')
-        : (g.id && !over ? '<span class="tbl-sp">' + (g.table ? '<span class="tbl-chip">' + esc(g.table) + '</span>' : '') + '</span><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm ic-btn-icon more more-c" data-id="' + esc(g.id) + '" aria-label="עדכון ידני">⋯</button>' : (anyConfirmedNow ? '<span class="tbl-sp">' + (g.table ? '<span class="tbl-chip">' + esc(g.table) + '</span>' : '') + '</span>' : ''));
+      var tbl = '<span class="row-t">' + (g.status === 'confirmed' && g.id
+        ? '<input class="tbl-in" data-id="' + esc(g.id) + '" value="' + esc(seatDirty[g.id] != null ? seatDirty[g.id] : g.table) + '" placeholder="שולחן" aria-label="שולחן" inputmode="text" maxlength="12"' + (over ? ' disabled title="' + OVER_HINT + '"' : '') + '>'
+        : (g.table ? '<span class="tbl-chip">' + esc(g.table) + '</span>' : '')) + '</span>' +
+        /* 25/11 Richard: a guest who confirmed can still be changed by hand (not coming / undecided / another count) */
+        '<span class="row-m">' + (g.id && !over ? '<button type="button" class="ic-btn ic-btn-ghost ic-btn-sm ic-btn-icon more more-c" data-id="' + esc(g.id) + '" aria-label="' + (g.status === 'confirmed' ? 'שינוי סטטוס' : 'עדכון ידני') + '">⋯</button>' : '') + '</span>';
       var ck = data.checkin && data.checkin.enabled && g.id
-        ? '<button type="button" class="ic-btn ic-btn-secondary ic-btn-sm chk' + (g.arrived ? ' on' : '') + '" data-ck="' + esc(g.id) + '" aria-label="סימון הגעה">' + (g.arrived ? '✓ ' + escH(g.arrived) : 'הגיע?') + '</button>'
+        ? '<span class="row-ck"><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm chk' + (g.arrived ? ' on' : '') + '" data-ck="' + esc(g.id) + '" aria-label="סימון הגעה">' + (g.arrived ? '✓ ' + escH(g.arrived) : 'הגיע?') + '</button></span>'
         : '';
       var fq = bpLine(g) + fqLine(g);   /* 28/11: the part chosen with the event's own button; 25/11: the follow-up answers on their own full-width line under the row */
       return '<div class="row' + (g.self ? ' self' : '') + (fq ? ' has-fq' : '') + '">' + ck +
              '<span class="row-n' + (g.id && !over ? ' editable' : '') + '"' + (g.id ? ' data-gid="' + esc(g.id) + '" title="לחיצה לעריכת שם וטלפון"' : '') + '>' + (g.name ? escH(g.name) : '<span style="color:var(--ink3)">ללא שם</span>') + (g.self ? ' <span class="self-tag" title="נרשם דרך הקישור לקבוצה. הודעות ותזכורות אליו נפתחות בתוספת">מהקישור</span>' : '') + '<br><span class="row-p">' + escH(g.phone || '') + '</span></span>' +
-             '<span class="ic-chip ic-chip-' + st.pill + ' pill ' + st.pill + '"' + (st.own ? ' data-noi18n' : '') + '>' + st.label + '</span>' +
-             sendBadge(g) +
+             '<span class="row-st"><span class="ic-chip ic-chip-' + st.pill + ' pill ' + st.pill + '"' + (st.own ? ' data-noi18n' : '') + '>' + st.label + '</span>' +
+             sendBadge(g) + '</span>' +
              '<span class="row-s">' + (g.seats ? escH(g.seats) : '—') + '</span>' + tbl + '</div>' + fq;
     }).join('');
     var anyConfirmed = (data.guests || []).some(function (g) { return g.status === 'confirmed' && g.id; });
@@ -3192,12 +3241,15 @@
           'כדי לחדש את השליחות <a href="' + wa + '" target="_blank" rel="noopener">כתבו לנו בוואטסאפ</a> ונחזיר הכל לפי התכנון.') + '</div>' + nHtml;
       var nc = $('noticeCancel'); if (nc) nc.addEventListener('click', cancelNotice);
       var no = $('noticeOpen'); if (no) no.addEventListener('click', function () { openStop({ noticeOnly: true }); });
-      return;
+      stopFocus(); return;
     }
     $('stopBody').innerHTML = '<div class="stop-row"><p>משהו השתנה? אפשר לעצור מכאן מיד את כל ההודעות והשיחות לאורחים. רק הצוות שלנו יכול לחדש אותן.</p>' +
       '<button type="button" class="ic-btn ic-btn-danger" id="stopOpen">עצירת כל השליחות</button></div>';
     $('stopOpen').addEventListener('click', function () { openStop({}); });
+    stopFocus();
   }
+  /* the block was redrawn while the settings dialog is open on it: the keyboard stays inside the dialog */
+  function stopFocus() { var d = $('settingsDlg'); if (!d || !d.offsetWidth || d.contains(document.activeElement) || (window.IshurDialog && IshurDialog.top() !== d)) return; var f = $('stopOpen') || $('noticeCancel') || $('noticeOpen') || d.querySelector('.ic-dlg-x'); try { f.focus({ preventScroll: true }); } catch (e) {} }
   function cancelNotice() {
     var b = $('noticeCancel'); if (!b) return;
     if (!cancelNotice.sure) { askSure('לבטל את ההודעה המתוזמנת לאורחים? השליחות יישארו עצורות.', 'כן, לבטל את ההודעה', 'לא, להשאיר', function () { cancelNotice.sure = 1; cancelNotice(); }); return; }
@@ -4003,6 +4055,14 @@
 
   /* ── appearance: by device / light / dark (assets/theme3.js, shared with the site and the personal area) ── */
   (function () { if (window.IshurTheme) IshurTheme.bind($('themeTog'), false); })();
+  /* 29/11 round 4: the board's language is chosen in the settings dialog (#boardLang). If anything ever mounts the
+     site's header language button (#langPick) on this page, it is taken out again, so the header keeps its two buttons. */
+  (function () {
+    if (!$('boardLang')) return;
+    var drop = function () { var x = document.getElementById('langPick'); if (x) x.remove(); };
+    drop();
+    try { new MutationObserver(drop).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+  })();
 
   /* 17/11 Richard: the board link asks for the client's fixed code once per device. An admin's browser passes with its own sign-in. */
   var pinFor = null;

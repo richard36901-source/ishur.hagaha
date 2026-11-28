@@ -78,6 +78,13 @@
     <div class="ic-block"><h4 class="ic-block-t">תת-אזור שני</h4><div class="ic-row"><span class="ic-row-l">לשלוח את הקישור לאורחים</span><label class="ic-switch"><input type="checkbox" aria-label="לשלוח את הקישור לאורחים"><i></i></label></div></div>
   </div></section>
 
+  <section class="ic-card" id="c-menu"><div class="ic-sec-h">תפריט, בחירה מבין אפשרויות, כפתור על כותרת כהה · Menu, option cards, inverse</div><div class="ic-card-b">
+    <div class="ic-menu" style="max-width:18rem"><a class="ic-menu-i" href="#c-menu"><svg class="ic" aria-hidden="true"><use href="#ic-calendar"/></svg><span><span>האירועים שלי</span><small>האזור האישי</small></span></a><button type="button" class="ic-menu-i" aria-current="true"><svg class="ic" aria-hidden="true"><use href="#ic-sliders"/></svg><span>הגדרות</span></button><button type="button" class="ic-menu-i"><svg class="ic" aria-hidden="true"><use href="#ic-help"/></svg><span>עזרה</span></button></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.8rem"><button type="button" class="ic-opt" aria-pressed="true"><b>20% הנחה לחברים</b><span>החברים מקבלים הנחה על החבילה</span></button><button type="button" class="ic-opt" aria-pressed="false"><b>20% עמלה לי</b><span>מכל חבילה שחבר סוגר דרככם</span></button></div>
+    <div class="demo" style="margin-top:.8rem;padding:.6rem;border-radius:8px;background:#0F2E22"><button type="button" class="ic-btn ic-btn-inverse ic-btn-sm ic-btn-icon" aria-label="חשבון"><svg class="ic" aria-hidden="true"><use href="#ic-user"/></svg></button><button type="button" class="ic-btn ic-btn-inverse ic-btn-sm">כפתור על כהה</button></div>
+    <p class="cap"><code>.ic-menu &gt; .ic-menu-i</code> · <code>button.ic-opt[aria-pressed]</code> · <code>.ic-btn-inverse</code></p>
+  </div></section>
+
   <section class="ic-card" id="c-dlg"><div class="ic-sec-h">חלון · Dialog, toast</div><div class="ic-card-b">
     <div class="demo"><button type="button" class="ic-btn ic-btn-secondary" id="dlgBtn">פתיחת חלון</button><button type="button" class="ic-btn ic-btn-ghost" id="toastBtn2">הודעה קצרה</button></div>
     <p class="cap">ממורכז בכל גודל מסך, ✕ בפינה, Esc, לחיצה על הרקע, גלילה פנימית · <code>IshurDialog.open({ title, html, foot })</code></p>

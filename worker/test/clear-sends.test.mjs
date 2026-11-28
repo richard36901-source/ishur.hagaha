@@ -49,6 +49,7 @@ test('25/11 the host can mark a guest undecided by hand, like coming / not comin
 
 test('25/11 a confirmed guest still has the manual-change button on the board', () => {
   const h = fs.readFileSync(new URL('../../dashboard.html', import.meta.url), 'utf8');
-  const a = h.indexOf("var tbl = g.status === 'confirmed' && g.id"), b = h.slice(a, a + 900);
-  assert.ok(a > 0 && b.includes('class="more more-c"') && b.includes("(over ? '' :"), 'the button sits next to the table box, not after the event');
+  /* 29/11 round 4: the row is a grid — the table box is the cell .row-t, the ⋯ button the cell .row-m right after it (the button is the shared .ic-btn) */
+  const a = h.indexOf("var tbl = '<span class=\"row-t\">' + (g.status === 'confirmed' && g.id"), b = h.slice(a, a + 1100);
+  assert.ok(a > 0 && /class="[^"]*\bmore more-c"/.test(b) && b.includes('<span class="row-m">') && b.includes("(g.id && !over ?") && b.includes("g.status === 'confirmed' ? 'שינוי סטטוס'"), 'the button sits next to the table box, also for a confirmed guest, not after the event');
 });
