@@ -45,7 +45,7 @@ const phoneOf = i => '9725000000' + String(10 + i);
 const evRow = tok => { const r = Array(47).fill(''); r[1] = tok; r[2] = 'שוהם'; r[3] = '0521234567'; r[4] = 'אולם הגן'; r[5] = 'חתונה'; r[6] = day(30); r[7] = 'כן'; r[31] = 'הכל כלול'; r[34] = 'החתונה של שוהם ודניאל'; r[39] = day(12); r[40] = day(20); return r; };
 const gRow = (tok, i) => { const r = Array(47).fill(''); r[2] = 'G' + i; r[3] = G[i][0]; r[4] = '0' + phoneOf(i).slice(3); r[5] = '1'; r[13] = G[i][2] ? String(G[i][2]) : ''; r[15] = G[i][1]; r[28] = tok; return r; };
 const raw = tok => ({ events: { values: [evRow(tok)] }, guests: { values: G.map((_, i) => gRow(tok, i)) } });
-let env, added, calls, PARTS = false;
+let env, added, calls, PARTS = false, HIDE = false;
 function reset() {
   env = { RATE: kv({
     ['evsettings:' + EV]: JSON.stringify({ questions: { shuttle: { on: true, details: 'מחיפה, מרכז חורב, 18:00' }, food: { on: true } } }),
@@ -78,7 +78,8 @@ async function statusOf(tok) {
     s.followups = { steps: defs.map(d => ({ key: d.key, label: d.legacy ? d.label : ES.Q_LABEL[d.key], q: d.q, kind: d.kind, options: d.options, ...(d.legacy ? { legacy: true } : {}) })), answers: ans };
   }
   try { s.gifts = JSON.parse((await env.RATE.get('giftlinks:' + tok)) || 'null') || { bit: '', paybox: '', on: false }; } catch { s.gifts = { on: false }; }
-  if (PARTS) s.parts = { choices: [{ id: 'b1', label: 'כותל', mean: 'yes' }, { id: 'b2', label: 'מסעדה', mean: 'yes' }, { id: 'b3', label: 'לא מגיע', mean: 'no' }], labels: { b1: 'כותל', b2: 'מסעדה', b3: 'לא מגיע' }, answers: { G0: 'b1', G1: 'b2' } };
+  if (PARTS) s.parts = { choices: [{ id: 'b1', label: 'כותל', mean: 'yes' }, { id: 'b2', label: 'מסעדה', mean: 'yes' }, { id: 'b3', label: 'לא מגיע', mean: 'no' }], labels: { b1: 'כותל', b2: 'מסעדה', b3: 'לא מגיע' }, answers: { G0: 'b1', G1: 'b2' }, ...(HIDE ? { hide_unchosen: true } : {}) };
+  if (PARTS) s.venue = { commit: 0, recommended: 8 };
   s.media = { image_url: '', video_url: '', first_send: day(12), editable: true };
   if (tok === OLD) s.terms = 'legacy';
   return s;
@@ -107,6 +108,7 @@ async function answer(pathname, body) {
     return { status: 200, json: { ok: true, mode: body.mode || 'free', sent: false, why: 'with-wave', guest_id: g.id, answers } };
   }
   if (pathname === '/api/giftlinks') { let cur = {}; try { cur = JSON.parse((await env.RATE.get('giftlinks:' + body.token)) || '{}'); } catch {} return { status: 200, json: { ok: true, bit: '', paybox: '', on: false, ...cur, stats: { open: 0, bit: 0, paybox: 0 } } }; }
+  if (pathname === '/api/guest-choice') return { status: 200, json: { ok: true } };
   if (pathname === '/api/guest-lang') return { status: 200, json: { ok: true, enabled: false } };
   if (pathname === '/api/addon-quote') return { status: 200, json: { ok: true, token: body.token, total: G.length, unanswered: 3, free_guests: 10, items: {} } };
   return { status: 200, json: { ok: false, error: 'not-in-this-check' } };
@@ -352,7 +354,26 @@ await p.click('#rows .row-n[data-gid="G0"]');
 const both = await p.evaluate(() => ({ choice: !!document.querySelector('.dpop #geChoice'), mods: document.querySelectorAll('.dpop .mod-ctl').length, nativeSel: Array.from(document.querySelectorAll('.dpop select')).filter(e => e.offsetWidth || e.offsetHeight).length, im: document.querySelectorAll('.dpop .im-btn').length }));
 ok(both.choice && both.mods >= 2 && both.nativeSel === 0 && both.im >= 3, 'the guest sheet carries the own-button choice AND the module controls, all as our own dropdowns', JSON.stringify(both));
 await p.click('#geX');
-ok(await p.evaluate(() => /כותל/.test(document.getElementById('guestsCard').textContent)), 'the own-button counters still show in the guests section');
+const chs = await p.evaluate(() => { const st = Array.from(document.querySelectorAll('#main > section.card[id]')).map(x => x.id); IshurBoard.open('modules-choices'); const m = document.getElementById('modChoices');
+  return { after: st.indexOf('modChoices') > st.indexOf('guestsCard') && st.indexOf('modChoices') < st.indexOf('sendsCard'), key: m && m.getAttribute('data-section'), sum: m && m.querySelector('.sec-sum').textContent, tiles: m ? Array.from(m.querySelectorAll('.mod-chip')).map(e => e.textContent.replace(/\s+/g, ' ').trim()) : [], rows: m ? Array.from(m.querySelectorAll('.mod-row')).map(e => e.querySelector('.n').childNodes[0].textContent + ':' + e.querySelector('[data-mc]').value) : [], lines: !!document.getElementById('bpSumWrap') || !!document.getElementById('bpSum'), chips: Array.from(document.querySelectorAll('#filters .filt')).map(e => e.textContent.trim()), badge: !!Array.from(document.querySelectorAll('#rows .row-ch')).find(e => /כותל/.test(e.textContent)) }; });
+ok(chs.after && chs.key === 'modules-choices' && chs.sum === '2 בחרו', 'the own answer buttons have their own section (modules-choices) with the other modules', JSON.stringify([chs.after, chs.key, chs.sum]));
+ok(chs.tiles.some(t => /^כותל\s*1\s*רשומות\s*·\s*2\s*אנשים$/.test(t)) && chs.tiles.some(t => /^מסעדה\s*1\s*רשומות\s*·\s*3\s*אנשים$/.test(t)) && chs.tiles.some(t => /^אישר\/ה, בלי בחירה\s*1\s*רשומות\s*·\s*1\s*אנשים$/.test(t)), 'a tile per button with records + people, and "no choice" while somebody is in it', chs.tiles.join(' | '));
+ok(JSON.stringify(chs.rows) === JSON.stringify(['דנה אישרה:b1', 'יוסי אישר:b2']), 'the list of who chose what', chs.rows.join(','));
+ok(!chs.lines && chs.chips.some(c => /כותל/.test(c)) && chs.badge, 'the plain lines above the list are gone; the per-button chips and the row badge stay', chs.chips.join(' | '));
+await setSel(p, '#modChoices .mod-row[data-gid="G0"] [data-mc]', 'b2');
+await p.waitForFunction(() => document.querySelector('#modChoices .mod-row[data-gid="G0"] [data-mc]').getAttribute('data-cur') === 'b2', null, { timeout: 5000 }).catch(() => {});
+c = lastCall('/api/guest-choice');
+ok(c && c.body.guest_id === 'G0' && c.body.choice === 'b2' && c.body.token === EV, 'manual set in the section posts to the own-buttons route', JSON.stringify(c && c.body));
+await o.close();
+HIDE = true; o = await open(EV); p = o.p;
+ok(await p.evaluate(() => { IshurBoard.open('modules-choices'); return !document.querySelector('#modChoices [data-none]') && !/בלי בחירה/.test(document.getElementById('filters').textContent) && !Array.from(document.querySelectorAll('#rows .row-ch')).some(e => /בלי בחירה/.test(e.textContent)); }), 'an event that hides it (parts.hide_unchosen): no "no choice" tile, chip or row line');
+HIDE = false;
+/* the actions row of the guests section, in the order asked */
+const acts = await p.evaluate(() => Array.from(document.querySelectorAll('#guestsCard .gl-acts > a, #guestsCard .gl-acts > button')).map(e => e.id));
+ok(JSON.stringify(acts) === JSON.stringify(['seatingLink', 'budgetLink', 'lineupLink', 'qrLink', 'checklistLink', 'exportCsv', 'replaceLink']), 'guests actions: seating · budget · schedule · table QR · print list · export · replace list', acts.join(' '));
+/* the venue tile note */
+const vn = await p.evaluate(() => { IshurBoard.open('status'); const n = document.getElementById('venueNote'), t = n && n.closest('.kpi'); return { text: n ? n.textContent : '', links: t ? t.querySelectorAll('a').length : -1, terms: /תקנון/.test(t ? t.textContent : '') }; });
+ok(vn.text === 'ההמלצה היא המלצה בלבד, ההחלטה באחריותכם.' && vn.links === 0 && !vn.terms, 'venue tile: exactly the sentence asked, no link, no mention of the terms', JSON.stringify(vn));
 await p.evaluate(() => IshurBoard.open('sends'));
 ok(await p.evaluate(() => Array.from(document.querySelectorAll('select,input[type=date]')).filter(e => e.offsetWidth || e.offsetHeight).length === 0), 'no native dropdown or date field on screen with the send schedule open');
 ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
@@ -379,6 +400,8 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
   ok(st.some(s => s.id === 'modShuttle') && st.some(s => s.id === 'modFood'), 'module sections present');
   ok(await p.evaluate(() => document.querySelectorAll('input[name=ctGn]').length === 2 && !document.getElementById('advGuestName')), 'the guest-name control exists once');
   ok(await noScroll(p), 'no horizontal scroll (folded)');
+  { const ga = await p.evaluate(() => { const e = document.querySelector('#guestsCard .gl-acts'), cs = getComputedStyle(e); return { wrap: cs.flexWrap, ox: cs.overflowX, mask: (cs.maskImage || cs.webkitMaskImage || 'none') !== 'none' }; });
+    ok(w <= 640 ? (ga.wrap === 'nowrap' && ga.ox === 'auto' && ga.mask) : ga.wrap === 'wrap', w <= 640 ? 'guests actions: one scrolling row with a fading edge' : 'guests actions wrap on a wide screen', JSON.stringify(ga)); }
   if (shots) await p.screenshot({ path: path.join(shots, `D-folded-${tag}.png`), fullPage: true });
   await p.evaluate(() => IshurBoard.keys().forEach(k => IshurBoard.open(k)));
   await p.waitForTimeout(lang === 'he' ? 150 : 500);

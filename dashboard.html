@@ -569,6 +569,10 @@
   /* 12/11 Richard: the guest-list actions sit on one line; on a narrow screen the line scrolls sideways */
   .gl-acts{display:flex;gap:.35rem;align-items:center;flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none;padding-bottom:2px}.gl-acts::-webkit-scrollbar{display:none}
   .gl-acts .buy{white-space:nowrap;flex:0 0 auto;font-size:.8rem;padding:.4rem .7rem}
+  /* 28/11 (Richard): the actions row — a scroller with a fading edge on phones, wrapping on wide screens */
+  @media (max-width:640px){#guestsCard .card-h .gl-acts{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 28px),transparent);padding-inline-end:28px}
+    html[dir=ltr] #guestsCard .card-h .gl-acts{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}}
+  @media (min-width:641px){#guestsCard .card-h .gl-acts{flex-wrap:wrap;overflow:visible;justify-content:flex-end}}
   /* 12/11 Richard: the guide buttons sit at the far (left) end of the label line */
   .guide-row{display:flex;align-items:center;gap:.5rem;font-size:.86rem;font-weight:600;margin-bottom:.3rem}
   .guide-end{margin-inline-start:auto;display:inline-flex;gap:.3rem;flex:0 0 auto}
@@ -841,7 +845,7 @@
 
   <!-- guests -->
   <section class="card" id="guestsCard">
-    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap"><span>המוזמנים</span><span class="gl-acts"><a class="buy" id="seatingLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-chair"/></svg>סידור הושבה</a><a class="buy" id="checklistLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)" title="רשימת מוזמנים לפי שולחן, עם ריבוע סימון למי שהגיע — להדפסה או PDF"><svg class="ic" aria-hidden="true"><use href="#ic-printer"/></svg>רשימה להדפסה</a><a class="buy" id="qrLink" href="#" target="_blank" rel="noopener" style="text-decoration:none;background:var(--green4);color:var(--green2)" title="ברקוד לכניסה: האורח סורק, מקליד שם או טלפון ורואה את השולחן שלו"><svg class="ic" aria-hidden="true"><use href="#ic-qr"/></svg>ברקוד שולחנות</a><a class="buy" id="budgetLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-wallet"/></svg>תקציב</a><a class="buy" id="lineupLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-calendar"/></svg>לוז אירוע</a><input type="file" id="listFile" accept=".csv,.xlsx,.xls" hidden><button type="button" class="buy" id="replaceLink" style="background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-refresh"/></svg>החלפת הרשימה</button><button type="button" class="buy" id="exportCsv" style="background:var(--green4);color:var(--green2)" title="כל המוזמנים, הסטטוס והתשובות לשאלות, לקובץ שנפתח באקסל"><svg class="ic" aria-hidden="true"><use href="#ic-download"/></svg>ייצוא לאקסל</button> <span id="listMsg" style="font-size:.78rem;color:var(--ink3)"></span></span></div>
+    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap"><span>המוזמנים</span><span class="gl-acts"><a class="buy" id="seatingLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-chair"/></svg>סידור הושבה</a><a class="buy" id="budgetLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-wallet"/></svg>תקציב</a><a class="buy" id="lineupLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-calendar"/></svg>לוז אירוע</a><a class="buy" id="qrLink" href="#" target="_blank" rel="noopener" style="text-decoration:none;background:var(--green4);color:var(--green2)" title="ברקוד לכניסה: האורח סורק, מקליד שם או טלפון ורואה את השולחן שלו"><svg class="ic" aria-hidden="true"><use href="#ic-qr"/></svg>ברקוד שולחנות</a><a class="buy" id="checklistLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)" title="רשימת מוזמנים לפי שולחן, עם ריבוע סימון למי שהגיע — להדפסה או PDF"><svg class="ic" aria-hidden="true"><use href="#ic-printer"/></svg>רשימה להדפסה</a><button type="button" class="buy" id="exportCsv" style="background:var(--green4);color:var(--green2)" title="כל המוזמנים, הסטטוס והתשובות לשאלות, לקובץ שנפתח באקסל"><svg class="ic" aria-hidden="true"><use href="#ic-download"/></svg>ייצוא לאקסל</button><input type="file" id="listFile" accept=".csv,.xlsx,.xls" hidden><button type="button" class="buy" id="replaceLink" style="background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-refresh"/></svg>החלפת הרשימה</button> <span id="listMsg" style="font-size:.78rem;color:var(--ink3)"></span></span></div>
     <div class="filters" id="filters"></div>
     <div class="gsearch-w"><input class="gsearch" id="gsearch" type="search" placeholder="חיפוש לפי שם, טלפון או שולחן"></div>
     <p class="list-sum" id="listSum"></p>
@@ -1999,7 +2003,7 @@
   var venueEdit = false;
   function venueTile(v) {
     v = v || {};
-    var rec = v.recommended != null ? '<a href="terms.html#venue-recommendation" target="_blank" rel="noopener" title="הערכה כללית בלבד, ההחלטה באחריותכם. לפרטים בתקנון" style="color:inherit;text-decoration:underline dotted">מומלץ: ' + v.recommended + '</a>' : '';   /* 28/11: the recommendation is invited × 0.7 and shows as soon as there is a list; with no list the line stays empty */
+    var rec = v.recommended != null ? 'מומלץ: ' + v.recommended : '';   /* 28/11: invited × 0.7, shown as soon as there is a list; plain text (Richard, evening: no link, no mention of the terms on the tile) */
     var top, sub;
     if (venueEdit) {
       top = '<form id="venueForm"><input id="venueIn" type="number" inputmode="numeric" min="0" max="5000" step="1" value="' + (v.commit || '') + '" aria-label="כמה מנות התחייבתם לאולם"><button type="submit" id="venueSave">שמירה</button></form>';
@@ -2012,8 +2016,8 @@
         : v.ok ? '<span class="ven-ok">✓ מתאים להמלצה (' + v.recommended + ')</span>'
         : '<span class="ven-off">' + (v.diff > 0 ? 'גבוה ב-' + v.diff : 'נמוך ב-' + (-v.diff)) + ' מההמלצה (' + v.recommended + ')</span>';
     }
-    /* 28/11 Richard: say on the tile itself that the recommendation is only an estimate and that the terms cover it */
-    var note = v.recommended != null ? '<div class="kpi-s" style="font-size:.68rem;opacity:.8;margin-top:.15rem">ההמלצה היא הערכה כללית בלבד, ההחלטה באחריותכם · <a href="terms.html#venue-recommendation" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">כמפורט בתקנון</a></div>' : '';
+    /* 28/11 Richard (evening): exactly this sentence, no link and no mention of the terms (the clause itself stays in terms.html#venue-recommendation) */
+    var note = v.recommended != null ? '<div class="kpi-s" id="venueNote" style="font-size:.68rem;opacity:.8;margin-top:.15rem">ההמלצה היא המלצה בלבד, ההחלטה באחריותכם.</div>' : '';
     return '<div class="kpi venue" id="venueTile"><div class="kpi-v">' + top + '</div><div class="kpi-l">התחייבות לאולם</div><div class="kpi-s">' + sub + '</div>' + note + '</div>';
   }
   function venuePaint() { var el = $('venueTile'); if (el && data) el.outerHTML = venueTile(data.venue); }   /* this cell only, not the whole board */
@@ -2075,7 +2079,8 @@
       opts.push({ k: 'fq-' + st.key, l: FQ_CHIP[st.key] || st.label, n: list.filter(function (g) { return fqMatch(g, 'fq-' + st.key); }).length });
     });
 
-    if (CH()) CH().mountSummary($('filters'), data);   /* 28/11: own-button tiles, a block of their own above the chips */
+    /* 28/11 (Richard, evening): the own-button counts are their own section now (modules-choices, assets/board-modules.js), like the shuttle; the plain lines above the chips are gone */
+    (function () { var w = $('bpSumWrap'); if (w) w.remove(); })();
     $('filters').innerHTML = opts.map(function (o) {
       return '<button type="button" class="filt' + (filter === o.k ? ' on' : '') +
              '" data-f="' + o.k + '">' + o.l + (o.n != null ? ' · ' + o.n : '') + '</button>';
@@ -2933,7 +2938,7 @@
     mediaCard: ['invite', 'image', 1], designCard: ['design', 'palette'], guestLangCard: ['guest-lang', 'globe'], journeyCard: ['journey', 'chat'],
     giftsCard: ['gifts', 'gift'], shareCard: ['links', 'link'], pwaCard: ['install', 'install'], afterCard: ['after', 'heart'], refCard: ['referral', 'star'],
     addonsCard: ['addons', 'sparkle'], invoiceCard: ['invoice', 'file'], stopCard: ['account', 'alert'],
-    modShuttle: ['modules-shuttle', 'bus'], modFood: ['modules-food', 'utensils'], modCustom: ['modules-custom', 'help']
+    modShuttle: ['modules-shuttle', 'bus'], modFood: ['modules-food', 'utensils'], modCustom: ['modules-custom', 'help'], modChoices: ['modules-choices', 'pin']
   };
   var IN_APP = document.documentElement.classList.contains('in-app');   /* the app shows a few cards per tab: nothing starts folded there */
   function secTok() { return token || 'demo'; }

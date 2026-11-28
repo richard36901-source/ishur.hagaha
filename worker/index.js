@@ -23,7 +23,7 @@
 
 import { sheetHookFetch } from './sheetsdirect.js';
 import { handleTmplCreate } from './tmpl-create.js';
-import { applyBtnMap, listParts as btnListParts, btnMapOf, handleBtnMap, validateButtons, buttonsComponent, onCustomTemplateStatus, handleGuestChoice } from './btn-map.js';
+import { applyBtnMap, listParts as btnListParts, btnMapOf, hideUnchosen as btnHideUnchosen, handleBtnMap, validateButtons, buttonsComponent, onCustomTemplateStatus, handleGuestChoice } from './btn-map.js';
 import { handleD1Mirror, reconcile as d1Reconcile } from './d1mirror.js';   /* 26/11 D1 phase 1: sheet mirror (staging only, DB binding) */
 import * as audit from './audit.js';
 import { parseGuestFile, guestsFromRows, nextGuestSeq } from './parse.js';
@@ -16116,7 +16116,7 @@ const WORKER = {
         }
       } catch {}
       /* 28/11 btn-map.js: the event's own buttons → the part each guest chose (counted on the board for confirmed only) */
-      try { const bm = await btnMapOf(env, token); if (bm) snapshot.parts = { labels: bm.labels, choices: bm.choices, answers: await btnListParts(env, token) }; } catch {}
+      try { const bm = await btnMapOf(env, token); if (bm) snapshot.parts = { labels: bm.labels, choices: bm.choices, answers: await btnListParts(env, token), ...(await btnHideUnchosen(env, token) ? { hide_unchosen: true } : {}) }; } catch {}
       snapshot.referral = referral;
       /* 25/11: 'extra' (the bus list, names + phones) and 'followups' are guest data too */
       if (limitedView) { for (const k of ['guests', 'changes', 'checkin', 'gifts', 'invoice', 'invoices', 'referral', 'referral_code', 'media', 'extra', 'followups']) delete snapshot[k]; snapshot.limited = true; }

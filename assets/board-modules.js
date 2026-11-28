@@ -121,7 +121,7 @@
   }
   function notePatch(gid, k, v) { if (!patch[gid]) patch[gid] = {}; patch[gid][k] = { v: v, at: Date.now() }; applyPatch(); }
   function ansOf(g, k) { var a = answers()[g.id]; return (a && a[k]) || ''; }
-  function title(s) { return s.key === 'custom' ? 'שאלה נוספת' : (s.label || 'הסעה'); }
+  function title(s) { return s.key === 'custom' ? 'שאלה נוספת' : (s.label || 'הסעה'); }   /* for the own-buttons section: its label */
   function seats(g) { return Number(g.seats) || 1; }
   function guests() { return (D().guests || []).filter(function (g) { return g.id; }); }
   function locked() { return !live || B.over(); }
@@ -134,6 +134,7 @@
   function summary(id) {
     var k = Object.keys(MOD_ID).filter(function (x) { return MOD_ID[x] === id; })[0]; var s = k && stepOf(k);
     if (id === 'journeyCard') { var n = steps().length; return n ? n + ' שאלות פעילות' : ''; }
+    if (id === 'modChoices') return chOn() ? chRows().length + ' בחרו' : '';
     if (!s) return '';
     var c = counts(s);
     if (s.key === 'shuttle') { var y = c.by['כן'] || { n: 0, seats: 0 }; return y.seats + ' מקומות'; }
@@ -201,7 +202,51 @@
       sec.querySelector('.card-b').innerHTML = bodyHtml(s);
     });
     Object.keys(MOD_ID).forEach(function (k) { var el = $(MOD_ID[k]); if (el && !on[MOD_ID[k]]) el.remove(); });
+    renderChoices(main, anchor);
   }
+  /* 28/11 (Richard, evening): the client's own answer buttons (assets/custom-buttons.js) get the same kind of section as
+     the shuttle — a tile per button, who chose what, set by hand, export — instead of plain lines above the list. */
+  function CHX() { return window.IshurChoices || null; }
+  function chOn() { return !!(CHX() && CHX().on(D())); }
+  function chRows() { var d = D(), C = CHX(); return guests().filter(function (g) { return C.of(d, g); }); }
+  function chCtl(g) {
+    var d = D(), C = CHX(), cur = C.of(d, g), want = { confirmed: 'yes', declined: 'no', undecided: 'maybe' }[g.status];
+    var cs = C.choices(d).filter(function (x) { return x.mean === want; });
+    return '<select class="mod-sel" data-mc data-gid="' + esc(g.id) + '" data-cur="' + esc(cur) + '" aria-label="בחירה בכפתורים"' + (locked() ? ' disabled' : '') + '><option value="">בלי בחירה</option>' +
+      cs.map(function (x) { return '<option data-noi18n value="' + esc(x.id) + '"' + (x.id === cur ? ' selected' : '') + '>' + esc(x.label) + '</option>'; }).join('') + '</select>';
+  }
+  function chBody() {
+    var d = D(), C = CHX(), c = C.counts(d), list = chRows();
+    var tile = function (lab, x, people, raw) { return '<span class="mod-chip"' + (raw ? ' data-none' : '') + '><span' + (raw ? '' : ' data-noi18n') + '>' + esc(lab) + '</span><b>' + x.n + '</b><span>רשומות</span>' + (people ? '<span>·</span><b>' + x.seats + '</b><span>אנשים</span>' : '') + '</span>'; };
+    var tiles = C.choices(d).map(function (x) { return tile(x.label, c[x.id], x.mean === 'yes'); });
+    if (c.none.n && !C.hideNone(d)) tiles.push(tile('אישר/ה, בלי בחירה', c.none, true, true));
+    return '<div class="mod-counts">' + tiles.join('') + '</div>' +
+      (list.length ? '<div class="mod-tools"><button type="button" class="btn" data-mx="csv">' + IC('download') + 'ייצוא לאקסל</button><button type="button" class="btn" data-mx="print">' + IC('printer') + 'הדפסה</button></div>' : '') +
+      '<div class="mod-list">' + list.map(function (g) { return '<div class="mod-row" data-gid="' + esc(g.id) + '"><span class="n" data-noi18n>' + (g.name ? esc(g.name) : '—') + '<span class="p">' + esc(g.phone || '') + '</span></span><span class="s"><span>' + seats(g) + '</span> <span>אנשים</span></span><span class="c">' + chCtl(g) + '</span></div>'; }).join('') + '</div>';
+  }
+  function renderChoices(main, anchor) {
+    var sec = $('modChoices');
+    if (!chOn()) { if (sec) sec.remove(); return; }
+    if (!sec) {
+      sec = document.createElement('section'); sec.className = 'card mod-sec'; sec.id = 'modChoices'; sec.setAttribute('data-mod', 'choices');
+      if (document.documentElement.classList.contains('in-app')) sec.setAttribute('data-v', 'guests');
+      sec.innerHTML = '<div class="card-h">' + IC('pin') + '<span>בחירה בכפתורים</span></div><div class="card-b"></div>';
+      main.insertBefore(sec, anchor);
+    }
+    sec.setAttribute('data-title', 'בחירה בכפתורים');
+    sec.querySelector('.card-b').innerHTML = chBody();
+  }
+  function chSave(el) {
+    var gid = el.getAttribute('data-gid'), v = el.value || '', was = el.getAttribute('data-cur') || ''; if (v === was) return;
+    el.disabled = true;
+    call('guest-choice', { token: tok, guest_id: gid, choice: v }).then(function (j) {
+      el.disabled = false;
+      if (!j || !j.ok) { el.value = was; if (window.IshurMenu) { try { IshurMenu.refresh(el); } catch (e) {} } toast('לא נשמר, נסו שוב'); return; }
+      var d = D(); d.parts.answers = d.parts.answers || {}; if (v) d.parts.answers[gid] = v; else delete d.parts.answers[gid];
+      toast('נשמר ✓'); setTimeout(B.render, 0);
+    }, function () { el.disabled = false; el.value = was; toast('לא נשמר, נסו שוב'); });
+  }
+  function chExport() { var d = D(), C = CHX(); return chRows().map(function (g) { return [g.name || '', g.phone || '', seats(g), C.label(d, C.of(d, g)), B.status(g)]; }); }
   function saveAnswer(el) {
     var gid = el.getAttribute('data-gid'), key = el.getAttribute('data-ma'), val = String(el.value || '').trim(), was = el.getAttribute('data-cur') || '';
     if (val === was) return;
@@ -241,7 +286,7 @@
       var m2 = $(MOD_ID[s.key]) && $(MOD_ID[s.key]).querySelector('[data-madd-msg]'); if (m2) m2.textContent = j.sent ? 'נוסף וההזמנה נשלחה ✓' : 'נוסף ✓ ההזמנה תישלח עם כולם';
     }).catch(function () { btn.disabled = false; msg.textContent = 'לא הצלחנו להוסיף, נסו שוב'; });
   }
-  function exportRows(s) { return guests().filter(function (g) { return ansOf(g, s.key); }).map(function (g) { return [g.name || '', g.phone || '', seats(g), ansOf(g, s.key), B.status(g)]; }); }
+  function exportRows(s) { if (s.key === 'choices') return chExport(); return guests().filter(function (g) { return ansOf(g, s.key); }).map(function (g) { return [g.name || '', g.phone || '', seats(g), ansOf(g, s.key), B.status(g)]; }); }
   var HEAD = ['שם', 'טלפון', 'כמות', 'תשובה', 'סטטוס'];
   function exportCsv(s) {
     var cell = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
@@ -261,6 +306,7 @@
   document.addEventListener('change', function (e) {
     var el = e.target; if (!el || !el.getAttribute) return;
     if (el.hasAttribute('data-ma')) { if (!locked()) saveAnswer(el); return; }
+    if (el.hasAttribute('data-mc')) { if (!locked()) chSave(el); return; }
   });
   document.addEventListener('input', function (e) {
     var el = e.target, sec = el && el.closest ? el.closest('.mod-sec') : null; if (!sec) return;
@@ -275,7 +321,7 @@
     var t = e.target; if (!t || !t.closest) return;
     var sec = t.closest('.mod-sec');
     if (sec) {
-      var s = stepOf(sec.getAttribute('data-mod')); if (!s) return;
+      var s = sec.getAttribute('data-mod') === 'choices' ? { key: 'choices', label: 'בחירה בכפתורים', q: '' } : stepOf(sec.getAttribute('data-mod')); if (!s) return;
       if (t.closest('[data-madd]')) { addGuest(sec, s); return; }
       var x = t.closest('[data-mx]'); if (x) { if (x.getAttribute('data-mx') === 'csv') exportCsv(s); else printList(s); return; }
     }

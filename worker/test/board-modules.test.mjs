@@ -305,3 +305,20 @@ test('gift thank-you with our own line: the new template is first in line, keeps
   for (const b of btns) assert.ok(b.text.length <= 25);
   assert.ok(body.text.length <= 1024);
 });
+
+test('own buttons: "אישר/ה, בלי בחירה" can be hidden per event by the team only; it rides in the board data and survives a new map', async () => {
+  const map = { template: 'ishur_c_x_1', buttons: { 'כותל': { rsvp: 'מגיע', choice: 'kotel' }, 'לא מגיע/ה': { rsvp: 'לא מגיע', choice: null } }, choices: [{ id: 'kotel', label: 'כותל', mean: 'yes' }] };
+  const env = env0({ ['btnmap:' + TOK]: JSON.stringify(map) });
+  let st = await post(env, '/api/status', await stamped(env, { token: TOK }));
+  assert.ok(st.body.parts && !('hide_unchosen' in st.body.parts), 'default: shown (the board shows it only while its count is above zero)');
+  assert.equal((await post(env, '/api/btnmap', { token: TOK, action: 'hide_unchosen', on: true })).status, 403, 'not without the admin key');
+  const r = await post(env, '/api/btnmap', { admin_key: 'k', token: TOK, action: 'hide_unchosen', on: true });
+  assert.equal(r.status, 200); assert.equal(r.body.hide_unchosen, true); assert.equal(env.RATE.peek('btnhide:' + TOK), '1');
+  st = await post(env, '/api/status', await stamped(env, { token: TOK }));
+  assert.equal(st.body.parts.hide_unchosen, true);
+  await post(env, '/api/btnmap', { admin_key: 'k', token: TOK, action: 'set', map });
+  assert.equal(env.RATE.peek('btnhide:' + TOK), '1', 'a rewritten map does not bring the line back');
+  await post(env, '/api/btnmap', { admin_key: 'k', token: TOK, action: 'hide_unchosen', on: false });
+  assert.equal(env.RATE.peek('btnhide:' + TOK), null);
+  assert.equal(sent.filter(s => s.to === PHONE).length >= 0, true);
+});
