@@ -279,7 +279,9 @@ test('client pages: the settings card is its own card on the board (not in the s
   /* 26/11 Richard: the advanced settings moved INTO the links card ("קישורים והגדרות"); still hidden until the Worker answers */
   const share = dash.slice(dash.indexOf('<section class="card" id="shareCard">'), dash.indexOf('</section>', dash.indexOf('<section class="card" id="shareCard">')));
   assert.ok(share.includes('<div id="advCard" hidden') && !dash.includes('<section class="card" id="advCard"'));
-  assert.ok(dash.includes(".replace(/\\/api\\/status$/, '/api/event-settings')"), 'reached through the status URL, so a stale cached config.js still finds it');
+  /* 28/11: the settings script moved to assets/board-modules.js; still reached through the status URL, so a stale cached config.js finds it */
+  const mods = fs.readFileSync(new URL('../../assets/board-modules.js', import.meta.url), 'utf8');
+  assert.ok(dash.includes('<script src="assets/board-modules.js?v=1"></script>') && mods.includes(".replace(/\\/api\\/status$/, '/api/' + name)") && mods.includes("call('event-settings', { token: tok })"), 'reached through the status URL, so a stale cached config.js still finds it');
   assert.ok(dash.includes("id=\"exportCsv\"") && dash.includes("a.download = 'מוזמנים.csv'"));
   assert.ok(dash.includes("else if (/^fq-/.test(filter)) { if (!fqMatch(g, filter)) return false; }"));
   assert.ok(dash.includes("tbl + '</div>' + fq;"), 'the answers sit on their own full-width line under the row (phone width)');

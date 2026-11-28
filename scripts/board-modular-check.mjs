@@ -1,0 +1,352 @@
+// PW_PATH=…/playwright/index.mjs node <repo>/scripts/board-modular-check.mjs [shots-dir]
+// The client board (dashboard.html) after the 28/11 restructure, in a real browser. Every /api/ call is answered here
+// and every other host is refused, so nothing leaves this machine. The settings and answers routes are the WORKER'S OWN
+// handlers (event-settings.js, board-modules.js) over an in-memory KV, so the texts in the "איך זה עובד" chat and the
+// stored answers are compared with what the worker really produces. /api/guest-add and /api/preview-messages are stubs
+// (the real ones live inside worker/index.js; they are covered by worker/test/board-modules.test.mjs).
+//   · every section but the list and the invitation starts folded; open/closed is kept per event across a reload
+//   · a module section exists only when its question is on, and lists the answers
+//   · a manual answer from the module section and from a guest's ⋯ menu posts the right request; add-a-guest-here too
+//   · the guest-name choice exists exactly once; turning a question on opens its details under the switch;
+//     the food options round-trip; the chat popup plays to the end with the worker's texts
+//   · the older bus question (Shoham) shows as the shuttle module, ON and locked, with its answers
+//   · no horizontal scroll, radius ≤ 8px on the new parts; 390×844 and 1440×900, light + dark, Hebrew + English
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+const root = new URL('..', import.meta.url).pathname;
+const shots = process.argv[2] || '';
+if (shots) fs.mkdirSync(shots, { recursive: true });
+const PW = process.env.PW_PATH || path.join(os.homedir(), '.ship-studio/playwright-env/node_modules/playwright/index.mjs');
+const { chromium } = await import(PW);
+const { buildDashboard } = await import(path.join(root, 'worker/dashboard.js'));
+const ES = await import(path.join(root, 'worker/event-settings.js'));
+const BM = await import(path.join(root, 'worker/board-modules.js'));
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+const server = http.createServer((q, r) => { const p = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (!p.startsWith(root) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream' }); r.end(fs.readFileSync(p)); });
+await new Promise(res => server.listen(0, '127.0.0.1', res));
+const base = 'http://127.0.0.1:' + server.address().port;
+let fail = 0, n = 0;
+const ok = (c, name, extra = '') => { n++; if (!c) fail++; console.log((c ? '  ✓ ' : '  ✗ ') + name + (extra ? '  [' + extra + ']' : '')); };
+
+/* ── the world: three events over one in-memory KV ── */
+const EV = 'aaaaaaaa-2222-3333-4444-555555555555', OLD = '41630865-537d-446c-abf0-a8bb24cd7019', OFF = 'bbbbbbbb-2222-3333-4444-555555555555';
+const BUS = { id: 'bus', label: 'הסעה מבאר שבע', q: 'במידה ותהיה הסעה מבאר שבע, תרצו להצטרף?', yes: 'כן 🚌', no: 'לא' };
+function kv(init = {}) {
+  const m = new Map(Object.entries(init).map(([k, v]) => [k, { v: String(v) }]));
+  return { m, get: async k => (m.has(k) ? m.get(k).v : null), put: async (k, v, o = {}) => { m.set(k, { v: String(v), meta: o.metadata }); }, delete: async k => { m.delete(k); },
+    list: async ({ prefix = '' } = {}) => ({ keys: [...m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name, metadata: m.get(name).meta })), list_complete: true }) };
+}
+const day = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(Date.now() + d * 864e5));
+const G = [['דנה אישרה', 'מגיע', 2], ['יוסי אישר', 'מגיע', 3], ['רות אישרה', 'מגיע', 1], ['אבי סירב', 'לא מגיע', 0], ['נועה ספק', 'מתלבט', 0], ['שירה שקטה', '', 0], ['איתי שקט', '', 0], ['ליאור שקט', '', 0]];
+const phoneOf = i => '9725000000' + String(10 + i);
+const evRow = tok => { const r = Array(47).fill(''); r[1] = tok; r[2] = 'שוהם'; r[3] = '0521234567'; r[4] = 'אולם הגן'; r[5] = 'חתונה'; r[6] = day(30); r[7] = 'כן'; r[31] = 'הכל כלול'; r[34] = 'החתונה של שוהם ודניאל'; r[39] = day(12); r[40] = day(20); return r; };
+const gRow = (tok, i) => { const r = Array(47).fill(''); r[2] = 'G' + i; r[3] = G[i][0]; r[4] = '0' + phoneOf(i).slice(3); r[5] = '1'; r[13] = G[i][2] ? String(G[i][2]) : ''; r[15] = G[i][1]; r[28] = tok; return r; };
+const raw = tok => ({ events: { values: [evRow(tok)] }, guests: { values: G.map((_, i) => gRow(tok, i)) } });
+let env, added, calls;
+function reset() {
+  env = { RATE: kv({
+    ['evsettings:' + EV]: JSON.stringify({ questions: { shuttle: { on: true, details: 'מחיפה, מרכז חורב, 18:00' }, food: { on: true } } }),
+    ['giftlinks:' + EV]: JSON.stringify({ on: true, bit: 'https://www.bitpay.co.il/app/me/ABC', paybox: '' }),
+    ['extraq:' + OLD]: JSON.stringify(BUS),
+  }) };
+  added = {}; calls = [];
+}
+reset();
+const seed = async () => {
+  const [sh, fo] = BM.moduleDefs(await ES.getSettings(env, EV), null);
+  await BM.setModuleAnswer(env, EV, { guest_id: 'G0', phone: phoneOf(0), name: G[0][0] }, sh, 'כן', 'whatsapp');
+  await BM.setModuleAnswer(env, EV, { guest_id: 'G1', phone: phoneOf(1), name: G[1][0] }, sh, 'כן', 'whatsapp');
+  await BM.setModuleAnswer(env, EV, { guest_id: 'G2', phone: phoneOf(2), name: G[2][0] }, sh, 'לא', 'whatsapp');
+  await BM.setModuleAnswer(env, EV, { guest_id: 'G0', phone: phoneOf(0), name: G[0][0] }, fo, 'טבעוני', 'whatsapp');
+  await env.RATE.put(`xqa:${OLD}:${phoneOf(1)}`, '{}', { metadata: { a: 'כן', name: G[1][0] } });
+  await env.RATE.put(`xqa:${OLD}:${phoneOf(2)}`, '{}', { metadata: { a: 'לא', name: G[2][0] } });
+};
+await seed();
+const extraQOf = async (e, tok) => { try { const q = JSON.parse((await e.RATE.get('extraq:' + tok)) || 'null'); return q && q.id && q.q ? q : null; } catch { return null; } };
+const normPhone = p => String(p || '').replace(/\D/g, '').replace(/^0/, '972');
+/* the same lines as worker/index.js (/api/status → snapshot.followups) */
+async function statusOf(tok) {
+  const s = buildDashboard(tok, raw(tok), 0, { 1: 0, 2: 0 });
+  for (const g of added[tok] || []) s.guests.push(g);
+  const defs = await BM.modulesOf(env, tok, extraQOf);
+  if (defs.length) {
+    const ans = await ES.listAnswers(env, tok);
+    if (defs.some(d => d.legacy)) { for (const a of Object.values(ans)) a.shuttle = ''; for (const [gid, a] of Object.entries(await BM.legacyAnswersById(env, tok, s.guests, normPhone))) ans[gid] = { food: '', custom: '', via: '', ...(ans[gid] || {}), shuttle: a }; }
+    s.followups = { steps: defs.map(d => ({ key: d.key, label: d.legacy ? d.label : ES.Q_LABEL[d.key], q: d.q, kind: d.kind, options: d.options, ...(d.legacy ? { legacy: true } : {}) })), answers: ans };
+  }
+  try { s.gifts = JSON.parse((await env.RATE.get('giftlinks:' + tok)) || 'null') || { bit: '', paybox: '', on: false }; } catch { s.gifts = { on: false }; }
+  s.media = { image_url: '', video_url: '', first_send: day(12), editable: true };
+  if (tok === OLD) s.terms = 'legacy';
+  return s;
+}
+const REPLIES = { ask_party: 'איזה כיף! כמה תהיו בסך הכל?', counted: 'נרשם, 2 מגיעים 🎉 נתראה!', yes_only: 'נרשם, תודה!', declined: 'חבל שלא תהיו, תודה שעדכנתם 🙏', maybe: 'אין לחץ', decline_gift: 'תודה שעדכנתם 🙏 אם תרצו לתת מתנה לבעלי השמחה, אפשר כאן:\nhttps://go.ishur.io/gift/aaaaaaaa', gift_active: true };
+const PVMSG = [{ key: 'daybefore', title: 'יום לפני האירוע', when: '', text: 'היי דנה, מחר החתונה של שוהם ודניאל', buttons: ['ניווט למקום'], footer: '' }, { key: 'thanks', title: 'תודה אחרי האירוע', when: '', text: 'היי דנה, תודה שהייתם איתנו', buttons: ['פרטי המתנה'], footer: '' }];
+const deps = {
+  okJson: j => ({ status: 200, json: j }), deny: (st, error) => ({ status: st, json: { ok: false, error } }),
+  tokenRecord: async (e, t) => ([EV, OLD, OFF].includes(t) ? { name: 'x' } : null), overBudget: async () => false, logEvent: async () => {}, extraQOf,
+  guestOf: async (e, tok, gid) => { const i = G.findIndex((_, k) => 'G' + k === gid); if (i >= 0) return { guest_id: gid, phone: phoneOf(i), name: G[i][0] }; const a = (added[tok] || []).find(x => x.id === gid); return a ? { guest_id: gid, phone: a.phone, name: a.name } : null; },
+  actor: async () => ({ label: 'הלקוח (מהקישור)', staff: false }),
+};
+async function answer(pathname, body) {
+  const req = { json: async () => body };
+  if (pathname === '/api/status') return { status: 200, json: await statusOf(body.token) };
+  if (pathname === '/api/event-settings') return ES.handleEventSettings(req, env, '', deps);
+  if (pathname === '/api/guest-answer') return BM.handleGuestAnswer(req, env, '', deps);
+  if (pathname === '/api/preview-messages') return { status: 200, json: { ok: true, guest: 'דנה', guest_name: true, name_mode: 'name', messages: PVMSG, thanks: { plan: true, gift: true }, replies: REPLIES } };
+  if (pathname === '/api/guest-add') {
+    if (body.query) return { status: 200, json: { ok: true, used: 0, left: 10, limit: 10, tier: { cap: 100, used: G.length, left: 100 - G.length } } };
+    const chk = body.answer ? BM.checkAnswer(await BM.modulesOf(env, body.token, extraQOf), body.answer) : null;
+    if (chk && chk.error) return { status: 422, json: { ok: false, error: chk.error } };
+    const g = { id: 'G-new-' + ((added[body.token] || []).length + 1), name: body.name, phone: normPhone(body.phone), seats: Number(body.party) || 1, status: 'pending' };
+    (added[body.token] = added[body.token] || []).push(g);
+    const answers = chk ? await BM.setModuleAnswer(env, body.token, { guest_id: g.id, phone: g.phone, name: g.name }, chk.def, chk.value, 'manual') : null;
+    return { status: 200, json: { ok: true, mode: body.mode || 'free', sent: false, why: 'with-wave', guest_id: g.id, answers } };
+  }
+  if (pathname === '/api/giftlinks') { let cur = {}; try { cur = JSON.parse((await env.RATE.get('giftlinks:' + body.token)) || '{}'); } catch {} return { status: 200, json: { ok: true, bit: '', paybox: '', on: false, ...cur, stats: { open: 0, bit: 0, paybox: 0 } } }; }
+  if (pathname === '/api/guest-lang') return { status: 200, json: { ok: true, enabled: false } };
+  if (pathname === '/api/addon-quote') return { status: 200, json: { ok: true, token: body.token, total: G.length, unanswered: 3, free_guests: 10, items: {} } };
+  return { status: 200, json: { ok: false, error: 'not-in-this-check' } };
+}
+
+const browser = await chromium.launch({ channel: 'chrome' });
+async function open(tok, { w = 1440, h = 900, theme = 'light', lang = 'he', reduce = false, storage = null } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme, reducedMotion: reduce ? 'reduce' : 'no-preference', acceptDownloads: true, ...(storage ? { storageState: storage } : {}) });
+  await ctx.addInitScript(([l, th, fresh]) => { try { if (fresh) { localStorage.setItem('ishur_lang', l); localStorage.setItem('ishur_theme', th); localStorage.setItem('ishur_tour_dashboard', '1'); localStorage.setItem('ishur_consent_v1', JSON.stringify({ choice: 'no', until: Date.now() + 864e5 })); /* the cookie bar: non-essential declined, so it is not in the way */ } } catch (e) {} }, [lang, theme, !storage]);
+  const p = await ctx.newPage(); const errs = []; const outside = [];
+  p.on('pageerror', e => errs.push(String(e)));
+  await p.route('**/*', async route => {
+    const rq = route.request(), u = new URL(rq.url());
+    if (u.origin === base) return route.continue();
+    if (!u.pathname.startsWith('/api/')) { outside.push(u.host); return route.abort(); }
+    let body = {}; try { body = JSON.parse(rq.postData() || '{}'); } catch {}
+    calls.push({ path: u.pathname, body });
+    const r = await answer(u.pathname, body);
+    return route.fulfill({ status: r.status, json: r.json, headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
+  await p.goto(`${base}/dashboard.html?t=${tok}`);
+  await p.waitForSelector('#kpis .kpi', { state: 'attached' });
+  await p.waitForFunction(() => !!document.querySelector('#journeyBody .jr-step') && !!document.querySelector('#main > section.card .sec-tog'), null, { timeout: 8000 }).catch(() => {});
+  await p.waitForTimeout(lang === 'he' ? 250 : 900);
+  return { p, ctx, errs, outside, close: () => ctx.close() };
+}
+const state = p => p.evaluate(() => Array.from(document.querySelectorAll('#main > section.card[id]')).filter(s => !s.hidden && getComputedStyle(s).display !== 'none').map(s => ({ id: s.id, key: s.getAttribute('data-section'), open: !s.classList.contains('sec-closed') })));
+const lastCall = pathname => [...calls].reverse().find(c => c.path === pathname);
+const noScroll = p => p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
+const maxRadius = p => p.evaluate(() => { let m = 0, who = ''; document.querySelectorAll('.mod-sec .card-b *, #journeyBody *, .wa-pop, .wa-pop *').forEach(e => { const cs = getComputedStyle(e); if (cs.borderRadius.includes('%')) return; if (e.matches('.jr-sw i') || e.closest('.jr-sw')) return; const r = Math.max(...cs.borderRadius.split(/[ /]+/).map(x => parseFloat(x) || 0)); if (r > m) { m = r; who = e.className || e.tagName; } }); return { m, who }; });
+
+/* ═══ 0. the dictionaries: every new board text in all 8 languages, site and app ═══ */
+console.log('\n0. dictionaries');
+{
+  const keys = JSON.parse(fs.readFileSync(path.join(root, 'scripts/board-modular-i18n-keys.json'), 'utf8')), miss = [];
+  for (const dir of ['assets/i18n', 'app/www/i18n']) for (const l of ['en', 'fr', 'es', 'yi', 'ar', 'ru', 'am', 'pt']) {
+    const d = JSON.parse(fs.readFileSync(path.join(root, dir, l + '.json'), 'utf8'));
+    for (const k of keys) { if (typeof d[k] !== 'string' || !d[k].trim()) miss.push(dir + '/' + l + ': ' + k); else if ((k.match(/\{n\}/g) || []).length !== (d[k].match(/\{n\}/g) || []).length) miss.push(dir + '/' + l + ' {n}: ' + k); }
+  }
+  ok(keys.length >= 80 && miss.length === 0, keys.length + ' new texts × 8 languages × 2 dictionaries, placeholders kept', miss.slice(0, 5).join(' | '));
+}
+
+/* ═══ A. the full flow, 1440×900 light Hebrew ═══ */
+console.log('\nA. event with shuttle + food on · 1440×900 · light · Hebrew');
+let o = await open(EV), p = o.p;
+let st = await state(p);
+const openIds = st.filter(s => s.open).map(s => s.id).sort();
+ok(JSON.stringify(openIds) === JSON.stringify(['guestsCard', 'mediaCard']), 'only the list and the invitation start open', st.map(s => s.id + (s.open ? '+' : '-')).join(' '));
+ok(st.length >= 9, 'the other sections are there, folded to a header row', String(st.length));
+const order = st.map(s => s.id);
+const want = ['statusCard', 'guestsCard', 'modShuttle', 'modFood', 'sendsCard', 'mediaCard', 'journeyCard', 'giftsCard', 'shareCard'];
+ok(JSON.stringify(order.filter(x => want.includes(x))) === JSON.stringify(want), 'order: status → guests → modules → sends → invitation → journey → gifts → links', order.join(' '));
+const keys = st.map(s => s.key);
+ok(['status', 'guests', 'invite', 'sends', 'modules-shuttle', 'modules-food', 'journey', 'gifts', 'links'].every(k => keys.includes(k)), 'stable data-section keys', keys.join(' '));
+ok(!order.includes('modCustom'), 'no section for the question that is off');
+const heads = await p.evaluate(() => Array.from(document.querySelectorAll('#main > section.card.sec-closed:not([hidden]) > .card-h')).filter(h => getComputedStyle(h.parentNode).display !== 'none').map(h => ({ id: h.parentNode.id, ic: !!h.querySelector('.sec-title svg'), tog: !!h.querySelector('.sec-tog'), h: Math.round(h.getBoundingClientRect().height), x: Math.round(h.querySelector('.sec-tog').getBoundingClientRect().left) })));
+ok(heads.every(h => h.ic && h.tog), 'every folded header: icon + title + arrow', heads.filter(h => !h.ic || !h.tog).map(h => h.id).join(','));
+ok(new Set(heads.map(h => h.x)).size === 1 && new Set(heads.map(h => h.h)).size === 1, 'headers are aligned: one height, the arrows in one column', JSON.stringify([...new Set(heads.map(h => h.h + '/' + h.x))]));
+const sums = await p.evaluate(() => Object.fromEntries(['statusCard', 'modShuttle', 'giftsCard', 'sendsCard', 'journeyCard'].map(id => [id, (document.querySelector('#' + id + ' .sec-sum') || {}).textContent || ''])));
+ok(/^6 /.test(sums.statusCard) && sums.modShuttle === '5 מקומות' && sums.giftsCard === 'פעיל' && /^הבא: \d\d\/\d\d$/.test(sums.sendsCard) && /2/.test(sums.journeyCard), 'live summaries on the folded headers', JSON.stringify(sums));
+/* the API for other scripts */
+ok(await p.evaluate(() => !IshurBoard.isOpen('modules-shuttle') && IshurBoard.open('modules-shuttle') && IshurBoard.isOpen('modules-shuttle') && IshurBoard.close('modules-shuttle') && !IshurBoard.isOpen('modules-shuttle') && IshurBoard.isOpen('guests')), 'window.IshurBoard open / close / isOpen by key');
+/* the module lists the answers */
+await p.evaluate(() => IshurBoard.open('modules-shuttle'));
+let rows = await p.$$eval('#modShuttle .mod-list .mod-row', els => els.map(e => [e.querySelector('.n').childNodes[0].textContent, e.querySelector('[data-ma]').value]));
+ok(JSON.stringify(rows) === JSON.stringify([['דנה אישרה', 'כן'], ['יוסי אישר', 'כן'], ['רות אישרה', 'לא']]), 'the shuttle section lists who answered what', JSON.stringify(rows));
+const chips = await p.$$eval('#modShuttle .mod-chip', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+ok(chips.some(c => /^כן\s*2\s*רשומות\s*·\s*5\s*מקומות$/.test(c)), 'counts with seats', chips.join(' | '));
+if (shots) await p.screenshot({ path: path.join(shots, 'A-module-shuttle-1440-light-he.png') });
+/* manual set from the module */
+await p.selectOption('#modShuttle .mod-row[data-gid="G2"] [data-ma]', 'כן');
+await p.waitForFunction(() => document.querySelector('#modShuttle .mod-row[data-gid="G2"] [data-ma]').getAttribute('data-cur') === 'כן');
+let c = lastCall('/api/guest-answer');
+ok(c && c.body.token === EV && c.body.guest_id === 'G2' && c.body.key === 'shuttle' && c.body.value === 'כן', 'manual set in the module posts {token, guest_id, key, value}', JSON.stringify(c && c.body));
+ok(JSON.parse(await env.RATE.get(`fqa:${EV}:G2`)).shuttle === 'כן' && JSON.parse(await env.RATE.get(`fqa:${EV}:G2`)).via === 'manual', 'and the worker stored it as a manual answer');
+/* clear */
+await p.selectOption('#modShuttle .mod-row[data-gid="G2"] [data-ma]', '');
+await p.waitForFunction(() => !document.querySelector('#modShuttle .mod-list .mod-row[data-gid="G2"]'));
+ok((await env.RATE.get(`fqa:${EV}:G2`)) === null, 'clearing removes the answer (and the row leaves the list)');
+/* from the guest's ⋯ menu in the main list */
+await p.click('#rows .more[data-id="G5"]');
+ok(await p.$$eval('.gmenu .mod-ctl', els => els.length) === 2, 'the ⋯ menu of a guest offers the two modules that are on');
+await p.selectOption('.gmenu [data-ma="food"]', 'צמחוני');
+await p.waitForFunction(() => /צמחוני/.test((document.querySelector('#rows') || {}).textContent || ''));
+c = lastCall('/api/guest-answer');
+ok(c.body.guest_id === 'G5' && c.body.key === 'food' && c.body.value === 'צמחוני', 'manual set from the guest menu posts the right request', JSON.stringify(c.body));
+ok(await p.evaluate(() => { const r = Array.from(document.querySelectorAll('#rows .row')).find(e => e.textContent.includes('שירה שקטה')); return !!r && !!r.nextElementSibling && r.nextElementSibling.classList.contains('row-fq') && /צמחוני/.test(r.nextElementSibling.textContent); }), 'and the row shows the compact indicator');
+await p.keyboard.press('Escape'); await p.mouse.click(5, 5);
+/* the edit sheet too */
+await p.click('#rows .row-n[data-gid="G6"]');
+ok(await p.$$eval('.dpop .mod-ctl', els => els.length) === 2, 'the guest edit sheet offers them too');
+await p.click('#geX');
+/* add a guest only here */
+await p.fill('#modShuttle [data-madd-name]', 'מיכל חדשה'); await p.fill('#modShuttle [data-madd-phone]', '0507778899'); await p.fill('#modShuttle [data-madd-party]', '4');
+await p.click('#modShuttle [data-madd]');
+await p.waitForFunction(() => /מיכל חדשה/.test(document.querySelector('#modShuttle .mod-list').textContent), null, { timeout: 5000 }).catch(() => {});
+c = [...calls].reverse().find(x => x.path === '/api/guest-add' && !x.body.query);
+ok(c && c.body.name === 'מיכל חדשה' && c.body.party === 4 && c.body.mode === 'tier' && c.body.answer && c.body.answer.key === 'shuttle' && c.body.answer.value === 'כן', 'add-a-guest-here posts the normal add + the answer (package seats first)', JSON.stringify(c && c.body));
+ok(await p.evaluate(() => /מיכל חדשה/.test(document.querySelector('#modShuttle .mod-list').textContent) && /מיכל חדשה/.test(document.querySelector('#rows').textContent)), 'the new guest is in the module list and in the main list');
+ok(sumsOk(await p.evaluate(() => { IshurBoard.close('modules-shuttle'); return document.querySelector('#modShuttle .sec-sum').textContent; }), '9 מקומות'), 'the folded header follows: 9 seats');
+function sumsOk(a, b) { return a === b; }
+/* exactly one guest-name control */
+const gn = await p.evaluate(() => ({ radios: document.querySelectorAll('input[name=ctGn]').length, groups: document.querySelectorAll('[role=radiogroup][aria-label="שם האורח בהודעה"]').length, old: !!document.getElementById('advGuestName'), adv: document.querySelectorAll('#advCard input[type=checkbox]').length, advNow: (document.getElementById('advGnNow') || {}).textContent }));
+ok(gn.radios === 2 && gn.groups === 1 && !gn.old && gn.adv === 1 && gn.advNow === 'עם שם האורח', 'the guest-name choice exists once (under the wording); the advanced card only says where', JSON.stringify(gn));
+await p.evaluate(() => IshurBoard.open('invite'));
+await p.check('input[name=ctGn][value="0"]');
+await p.waitForFunction(() => document.getElementById('ctGnMsg').textContent === 'נשמר ✓');
+c = lastCall('/api/event-settings');
+ok(JSON.stringify(c.body.settings) === JSON.stringify({ guest_name: false }) && (await ES.getSettings(env, EV)).guest_name === false && (await ES.getSettings(env, EV)).questions.shuttle.on === true, 'it saves only that setting, and the questions stay as they were', JSON.stringify(c.body.settings));
+ok(await p.evaluate(() => document.getElementById('advGnNow').textContent === 'הודעה כללית בלי שם' && document.getElementById('jrGn').textContent === 'הודעה כללית בלי שם'), 'the read-only lines follow');
+/* gifts moved out of the links card */
+ok(await p.evaluate(() => !!document.querySelector('#giftsCard #giftBox') && !document.querySelector('#shareCard #giftBox') && !document.getElementById('advGift')), 'the gift link has its own section; no gift switch left in the advanced card');
+
+/* the journey */
+await p.evaluate(() => IshurBoard.open('journey'));
+const steps = await p.$$eval('#journeyBody .jr-step', els => els.map(e => ({ k: e.dataset.step, sw: !!e.querySelector('[data-sw]'), lock: !!e.querySelector('.jr-lock'), help: !!e.querySelector('[data-help]') })));
+ok(JSON.stringify(steps.map(s => s.k)) === JSON.stringify(['invite', 'remind', 'count', 'shuttle', 'food', 'custom', 'gift_yes', 'gift_no', 'day', 'thanks']), 'the journey: ten steps in the order a guest meets them', steps.map(s => s.k).join(' '));
+ok(steps.every(s => s.sw || s.lock), 'every step has a switch or a lock');
+ok(await p.evaluate(() => ['shuttle', 'food'].every(k => document.querySelector('[data-sw="' + k + '"]').checked) && !document.querySelector('[data-sw="custom"]').checked && !document.querySelector('.jr-detail[data-det="shuttle"]').hidden && document.querySelector('.jr-detail[data-det="custom"]').hidden), 'switches show what is saved; details are open only under a switch that is on');
+/* turn the own question on → details right under it */
+await p.check('[data-sw="custom"]', { force: true });
+ok(await p.evaluate(() => { const d = document.querySelector('.jr-detail[data-det="custom"]'); return !d.hidden && d.parentNode.getAttribute('data-step') === 'custom' && !!d.querySelector('#jrCustomTxt'); }), 'turning a question on opens its details inline');
+await p.fill('#jrCustomTxt', 'תצטרכו חניה?'); await p.fill('[data-f="custom.b0"]', 'כן'); await p.fill('[data-f="custom.b1"]', 'לא');
+await p.waitForFunction(() => /תצטרכו חניה\?/.test((document.querySelector('.jr-detail[data-det="custom"] .jr-pv') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+const livePv = await p.evaluate(() => Array.from(document.querySelectorAll('.jr-detail[data-det="custom"] .jr-pv .wa-btns span')).map(e => e.textContent));
+ok(JSON.stringify(livePv) === JSON.stringify(['כן', 'לא', 'דילוג']), 'the live preview is the worker\'s message for the unsaved draft', livePv.join(','));
+ok((await ES.getSettings(env, EV)).questions.custom.on === false, 'and nothing was saved by previewing');
+/* food options: remove one, add our own, move it up */
+await p.click('.jr-detail[data-det="food"] [data-fo="del"][data-i="4"]');
+await p.fill('#jrFoodNew', 'כשר למהדרין'); await p.click('.jr-detail[data-det="food"] [data-fo="new"]');
+await p.click('.jr-detail[data-det="food"] [data-fo="up"][data-i="4"]');
+await p.click('#jrSave');
+await p.waitForFunction(() => document.getElementById('jrMsg').textContent === 'נשמר ✓', null, { timeout: 5000 }).catch(() => {});
+const saved = await ES.getSettings(env, EV);
+ok(JSON.stringify(saved.questions.food.options) === JSON.stringify(['רגיל', 'צמחוני', 'טבעוני', 'כשר למהדרין', 'ללא גלוטן']) && saved.questions.custom.on && saved.questions.custom.q === 'תצטרכו חניה?' && JSON.stringify(saved.questions.custom.buttons) === JSON.stringify(['כן', 'לא']), 'שמירה stores the food options in the chosen order and the own question', JSON.stringify(saved.questions));
+ok(saved.guest_name === false && saved.gift_on_yes === true, 'and leaves the other settings alone');
+ok(await p.evaluate(() => !!document.getElementById('modCustom') && document.getElementById('modCustom').getAttribute('data-section') === 'modules-custom'), 'the new module section appears without a reload');
+await p.evaluate(() => IshurBoard.open('modules-food'));
+const foodOpts = await p.$$eval('#modFood [data-madd-ans] option', els => els.map(e => e.value));
+ok(JSON.stringify(foodOpts) === JSON.stringify(saved.questions.food.options), 'the module offers exactly the saved options', foodOpts.join(','));
+/* the chat popup: plays to the end, with the worker's texts */
+await p.click('.jr-step[data-step="shuttle"] [data-help]');
+await p.waitForSelector('#waHelp');
+ok(await p.evaluate(() => !document.getElementById('waHelp').hasAttribute('data-done') && document.querySelectorAll('#waChat .wa-b').length < 4), 'the chat starts empty and plays');
+await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 15000 }).catch(() => {});
+const serverShuttle = ES.questionMessage('shuttle', saved);
+const chat = await p.evaluate(() => ({ done: document.getElementById('waHelp').getAttribute('data-done'), b: Array.from(document.querySelectorAll('#waChat .wa-b')).map(e => ({ out: e.classList.contains('out'), t: e.childNodes[0].textContent, btns: Array.from(e.querySelectorAll('.wa-btns span')).map(x => x.textContent), tap: Array.from(e.querySelectorAll('.wa-btns span.tap')).map(x => x.textContent) })), shir: document.getElementById('waShir').textContent }));
+const qb = chat.b.find(b => b.t === serverShuttle.text);
+ok(chat.done === '1' && chat.b.length === 8, 'the popup plays to the end: invitation → מגיע → כמה תהיו → 2 → נרשם → the question → the tap → תודה', chat.b.map(b => (b.out ? '> ' : '< ') + b.t.slice(0, 18)).join(' | '));
+ok(!!qb && JSON.stringify(qb.btns) === JSON.stringify(serverShuttle.buttons.map(b => b.title)) && qb.tap[0] === serverShuttle.buttons[0].title, 'the question bubble and its buttons equal questionMessage() in the worker; the tapped button is marked', qb ? qb.t : 'missing');
+ok(chat.b.some(b => b.t === REPLIES.ask_party) && chat.b.some(b => b.t === REPLIES.counted) && chat.b.at(-1).t === ES.FOLLOWUP_DONE, 'the replies are the ones the server gave');
+ok(chat.shir.includes(ES.shirFollowupVars(saved).followup_questions.split(' | ')[0]), 'and the line for Shir\'s call is the real instruction', chat.shir);
+if (shots) await p.screenshot({ path: path.join(shots, 'A-chat-popup-1440-light-he.png') });
+await p.click('#waHelp [data-wr]');
+ok(await p.evaluate(() => !document.getElementById('waHelp').hasAttribute('data-done')), 'replay starts it again');
+await p.click('#waHelp .wa-foot [data-wx]');
+ok(!(await p.$('#waHelp')), 'and it closes');
+let r = await maxRadius(p);
+ok(r.m <= 8, 'new parts: radius ≤ 8px', r.m + ' ' + r.who);
+ok(await noScroll(p), 'no horizontal scroll');
+ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
+/* persistence across a reload, per event */
+const before = (await state(p)).filter(s => s.open).map(s => s.id).sort();
+const storage = await o.ctx.storageState(); await o.close();
+o = await open(EV, { storage }); p = o.p;
+const after = (await state(p)).filter(s => s.open).map(s => s.id).sort();
+ok(JSON.stringify(after) === JSON.stringify(before) && after.includes('journeyCard') && after.includes('modFood') && !after.includes('statusCard'), 'what was opened or closed is kept across a reload', after.join(' '));
+ok(await p.evaluate(() => document.querySelector('input[name=ctGn][value="0"]').checked), 'the saved guest-name choice is shown after the reload');
+await o.close();
+o = await open(OFF, { storage }); p = o.p;
+st = await state(p);
+ok(JSON.stringify(st.filter(s => s.open).map(s => s.id).sort()) === JSON.stringify(['guestsCard', 'mediaCard']), 'another event on the same device has its own state (defaults)');
+ok(!st.some(s => /^mod/.test(s.id)), 'an event with no question on has no module section');
+ok(await p.evaluate(() => document.querySelectorAll('#rows .row-fq').length === 0), 'and no indicators on its rows');
+await o.close();
+
+/* ═══ B. the older bus question (Shoham) ═══ */
+console.log('\nB. legacy event: the older bus question is the shuttle module');
+o = await open(OLD); p = o.p;
+st = await state(p);
+ok(st.some(s => s.id === 'modShuttle' && s.key === 'modules-shuttle'), 'the shuttle section is there');
+await p.evaluate(() => { IshurBoard.open('modules-shuttle'); IshurBoard.open('journey'); });
+ok(await p.evaluate(() => document.getElementById('modShuttle').getAttribute('data-title') === 'הסעה מבאר שבע' && /במידה ותהיה הסעה מבאר שבע/.test(document.querySelector('#modShuttle .mod-q').textContent)), 'with her own title and question text');
+rows = await p.$$eval('#modShuttle .mod-list .mod-row', els => els.map(e => [e.querySelector('.n').childNodes[0].textContent, e.querySelector('[data-ma]').value]));
+ok(JSON.stringify(rows) === JSON.stringify([['יוסי אישר', 'כן'], ['רות אישרה', 'לא']]), 'it lists the answers the older question already collected', JSON.stringify(rows));
+ok(await p.evaluate(() => { const s = document.querySelector('[data-sw="shuttle"]'); return s.checked && s.disabled && /במידה ותהיה הסעה מבאר שבע/.test(document.querySelector('.jr-detail[data-det="shuttle-legacy"]').textContent); }), 'in the journey the shuttle switch is ON and locked, with her question');
+await p.fill('#modShuttle [data-mfind]', 'דנה');
+await p.selectOption('#modShuttle [data-mres] [data-ma]', 'כן');
+await p.waitForFunction(() => /דנה אישרה/.test(document.querySelector('#modShuttle .mod-list').textContent));
+ok(JSON.parse(await env.RATE.get(`xqa:${OLD}:${phoneOf(0)}`)).a === 'כן' && (await env.RATE.get(`fqa:${OLD}:G0`)) === null, 'a manual answer is written to the same older store (so she is not asked again)');
+ok(calls.filter(x => x.path === '/api/guest-add' && !x.body.query && x.body.token === OLD).length === 0, 'nothing else was posted for her event');
+ok(await p.evaluate(() => document.documentElement.getAttribute('data-terms') === 'legacy'), 'the event keeps its own wording (terms: legacy)');
+if (shots) await p.screenshot({ path: path.join(shots, 'B-legacy-shuttle-1440-light-he.png'), fullPage: true });
+ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
+await o.close();
+
+/* ═══ C. reduced motion: the chat shows everything at once ═══ */
+console.log('\nC. reduced motion');
+o = await open(EV, { reduce: true }); p = o.p;
+await p.evaluate(() => IshurBoard.open('journey'));
+await p.click('.jr-step[data-step="food"] [data-help]');
+await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 3000 }).catch(() => {});
+ok(await p.evaluate(() => document.getElementById('waHelp') && document.getElementById('waHelp').getAttribute('data-done') === '1' && document.querySelectorAll('#waChat .wa-b').length === 8 && !document.querySelector('#waChat [data-dots]')), 'all the bubbles at once, no typing dots');
+await o.close();
+
+/* ═══ D. every size, theme and language ═══ */
+for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) for (const lang of ['he', 'en']) {
+  const tag = `${w}x${h}-${theme}-${lang}`;
+  console.log('\nD. ' + tag);
+  o = await open(EV, { w, h, theme, lang }); p = o.p;
+  st = await state(p);
+  ok(JSON.stringify(st.filter(s => s.open).map(s => s.id).sort()) === JSON.stringify(['guestsCard', 'mediaCard']), 'folded by default, the list and the invitation open');
+  ok(st.some(s => s.id === 'modShuttle') && st.some(s => s.id === 'modFood'), 'module sections present');
+  ok(await p.evaluate(() => document.querySelectorAll('input[name=ctGn]').length === 2 && !document.getElementById('advGuestName')), 'the guest-name control exists once');
+  ok(await noScroll(p), 'no horizontal scroll (folded)');
+  if (shots) await p.screenshot({ path: path.join(shots, `D-folded-${tag}.png`), fullPage: true });
+  await p.evaluate(() => IshurBoard.keys().forEach(k => IshurBoard.open(k)));
+  await p.waitForTimeout(lang === 'he' ? 150 : 500);
+  ok(await noScroll(p), 'no horizontal scroll (everything open)');
+  const dark = await p.evaluate(() => document.documentElement.getAttribute('data-theme'));
+  ok((dark === 'dark') === (theme === 'dark'), 'theme applied', String(dark));
+  if (lang === 'en') {
+    const tx = await p.evaluate(() => ({ dir: document.documentElement.getAttribute('dir'), j: document.querySelector('#journeyCard .sec-title').textContent.trim(), g: document.querySelector('#giftsCard .sec-title').textContent.trim(), s: document.querySelector('#modShuttle .sec-title').textContent.trim(),
+      heb: Array.from(document.querySelectorAll('#journeyBody .jr-main b, #journeyBody .jr-when, #journeyBody .jr-lock, #journeyBody .jr-note, #journeyBody label, .mod-sec .mod-box > b, .mod-sec .btn, .mod-sec .buy, #advElsewhere')).filter(e => !e.closest('[data-noi18n]')).map(e => Array.from(e.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('')).filter(t => /[֐-׿]/.test(t)) }));
+    ok(tx.dir === 'ltr' && !/[֐-׿]/.test(tx.j + tx.g + tx.s), 'English: the section titles are translated', [tx.j, tx.g, tx.s].join(' | '));
+    ok(tx.heb.length === 0, 'English: no Hebrew left in the new parts (labels, notes, buttons)', tx.heb.slice(0, 4).join(' | '));
+  }
+  await p.click('.jr-step[data-step="gift_yes"] [data-help]');
+  await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 15000 }).catch(() => {});
+  const pop = await p.evaluate(() => { const e = document.querySelector('.wa-pop').getBoundingClientRect(); return { done: document.getElementById('waHelp').getAttribute('data-done'), bottom: Math.round(window.innerHeight - e.bottom), wide: Math.round(e.width), vw: window.innerWidth, gift: /go\.ishur\.io\/gift\/aaaaaaaa/.test(document.getElementById('waChat').textContent) }; });
+  ok(pop.done === '1' && pop.gift, 'the chat popup plays and carries the gift line the worker builds');
+  ok(w > 600 ? pop.wide <= 400 : (pop.bottom === 0 && pop.wide === pop.vw), w > 600 ? 'a centred dialog on a wide screen' : 'a bottom sheet on a phone', JSON.stringify(pop));
+  if (shots) await p.screenshot({ path: path.join(shots, `D-open-chat-${tag}.png`) });
+  await p.click('#waHelp .wa-foot [data-wx]');
+  if (shots) await p.screenshot({ path: path.join(shots, `D-open-${tag}.png`), fullPage: true });
+  r = await maxRadius(p);
+  ok(r.m <= 8, 'radius ≤ 8px on the new parts', r.m + ' ' + r.who);
+  ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
+  await o.close();
+}
+
+await browser.close(); server.close();
+console.log(`\n${n - fail} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

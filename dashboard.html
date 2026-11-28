@@ -62,7 +62,7 @@
       window.addEventListener('message', function (e) { if (e.source === window.parent && e.data && e.data.ishurView) setView(String(e.data.ishurView)); });
       document.addEventListener('DOMContentLoaded', function () {
         var MAP = { statusCard: 'home', shareCard: 'sends', afterCard: 'home', guestsCard: 'home guests', gaddCard: 'guests',
-          mediaCard: 'sends', designCard: 'sends', guestLangCard: 'sends', extraCard: 'sends', sendsCard: 'sends', changeNote: 'sends', refCard: 'account', invoiceCard: 'account', addonsCard: 'none', pwaCard: 'none', advCard: 'sends', stopCard: 'account' };   /* 26/11 Richard: in the app the stop / cancel lives in the account tab */   /* 25/11: the advanced settings sit with the other event settings (share, language) */
+          mediaCard: 'sends', designCard: 'sends', guestLangCard: 'sends', journeyCard: 'sends', giftsCard: 'sends', sendsCard: 'sends', changeNote: 'sends', refCard: 'account', invoiceCard: 'account', addonsCard: 'none', pwaCard: 'none', advCard: 'sends', stopCard: 'account' };   /* 26/11 Richard: in the app the stop / cancel lives in the account tab */   /* 25/11: the advanced settings sit with the other event settings (share, language) */
         Object.keys(MAP).forEach(function (id) { var el = document.getElementById(id); if (el) el.setAttribute('data-v', MAP[id]); });
       });
       var m = /(?:^#|&)s=(acct\.[0-9a-zA-Z._-]{20,200})(?:&|$)/.exec(location.hash || '');
@@ -679,6 +679,17 @@
   .card.sec-closed>:not(.card-h){display:none!important}
   .card.sec-closed>.card-h{border-bottom:none}
   .card.sec-closed .sec-tog svg{transform:rotate(90deg)}
+  /* 28/11: one aligned header row for every section — icon, title, live summary, arrow at the end */
+  .card-h.sec-h{display:flex;align-items:center;gap:.5rem;cursor:pointer;min-height:46px;flex-wrap:nowrap}
+  .card-h.sec-h .sec-title{display:inline-flex;align-items:center;gap:.4rem;min-width:0;flex:1 1 auto}
+  .card-h.sec-h .sec-title .ic{flex:none}
+  .card-h.sec-h .sec-tog{margin-inline-end:0;margin-inline-start:auto;order:99}
+  .sec-sum{font-weight:400;letter-spacing:0;text-transform:none;color:var(--ink3);font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .sec-sum:not(:empty)::before{content:"· "}
+  .card:not(.sec-closed)>.card-h .sec-sum{display:none}
+  .card.sec-closed>.card-h.sec-h>:not(.sec-title):not(.sec-tog){display:none}
+  .card:not(.sec-closed)>.card-h.sec-h{flex-wrap:wrap}
+  html[dir=ltr] .card.sec-closed .sec-tog svg{transform:rotate(-90deg)}
   /* the date the client still has to pick: a gentle pulse until it is set */
   @keyframes pickPulse{0%,100%{box-shadow:0 0 0 0 rgba(15,76,53,.35)}50%{box-shadow:0 0 0 6px rgba(15,76,53,0)}}
   @keyframes pickPulseD{0%,100%{box-shadow:0 0 0 0 rgba(123,201,164,.55)}50%{box-shadow:0 0 0 6px rgba(123,201,164,0)}}
@@ -801,6 +812,76 @@
     <span>האירוע הסתיים. הנתונים נשמרים לצפייה.</span>
   </p>
 
+  <!-- 28/11 Richard: one order for the whole board — מצב → מוזמנים → מודולים → הוספה → לוח שליחות → ההזמנה → מה נשלח →
+       מתנות → קישורים והגדרות → חשבון. Everything but the list and the invitation starts folded (remembered per event). -->
+  <section class="card" id="statusCard">
+    <div class="card-h">המצב</div>
+    <div class="kpis" id="kpis"></div>
+    <div class="prog" id="prog" hidden>
+      <div class="prog-h"><span>אחוז מענה</span><span id="progTxt"></span></div>
+      <div class="prog-b"><i class="yes" id="pYes" style="width:0"></i><i class="no" id="pNo" style="width:0"></i></div>
+    </div>
+  </section>
+
+  <!-- guests -->
+  <section class="card" id="guestsCard">
+    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap"><span>המוזמנים</span><span class="gl-acts"><a class="buy" id="seatingLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-chair"/></svg>סידור הושבה</a><a class="buy" id="checklistLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)" title="רשימת מוזמנים לפי שולחן, עם ריבוע סימון למי שהגיע — להדפסה או PDF"><svg class="ic" aria-hidden="true"><use href="#ic-printer"/></svg>רשימה להדפסה</a><a class="buy" id="qrLink" href="#" target="_blank" rel="noopener" style="text-decoration:none;background:var(--green4);color:var(--green2)" title="ברקוד לכניסה: האורח סורק, מקליד שם או טלפון ורואה את השולחן שלו"><svg class="ic" aria-hidden="true"><use href="#ic-qr"/></svg>ברקוד שולחנות</a><a class="buy" id="budgetLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-wallet"/></svg>תקציב</a><a class="buy" id="lineupLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-calendar"/></svg>לוז אירוע</a><input type="file" id="listFile" accept=".csv,.xlsx,.xls" hidden><button type="button" class="buy" id="replaceLink" style="background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-refresh"/></svg>החלפת הרשימה</button><button type="button" class="buy" id="exportCsv" style="background:var(--green4);color:var(--green2)" title="כל המוזמנים, הסטטוס והתשובות לשאלות, לקובץ שנפתח באקסל"><svg class="ic" aria-hidden="true"><use href="#ic-download"/></svg>ייצוא לאקסל</button> <span id="listMsg" style="font-size:.78rem;color:var(--ink3)"></span></span></div>
+    <div class="filters" id="filters"></div>
+    <div class="gsearch-w"><input class="gsearch" id="gsearch" type="search" placeholder="חיפוש לפי שם, טלפון או שולחן"></div>
+    <p class="list-sum" id="listSum"></p>
+    <div class="seat-bar" id="seatBar" hidden>
+      <button type="button" id="seatSave">שמירת שיבוץ שולחנות</button>
+      <span id="seatMsg">מי שאישרו הגעה יקבלו ביום האירוע הודעה עם מספר השולחן</span>
+    </div>
+    <div class="rows-h"><span class="a">רשומה</span><span class="b">סטטוס</span><span class="c">מוזמנים</span><span class="d" id="rowsHTbl" hidden>שולחן</span></div>
+    <div class="rows" id="rows"></div>
+    <!-- Richard 21/10: seats the package still covers, added one by one
+         right under the list; disappears when the package is full -->
+    <div id="tierAdd" hidden style="margin-top:.8rem;padding:.8rem;border:1.5px dashed var(--bdr);border-radius:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.5rem">
+        <b style="font-size:.9rem">הוספת מוזמן</b>
+        <span id="tierAddCount" style="font-size:.8rem;color:var(--ink3)"></span>
+      </div>
+      <div class="gadd">
+        <input id="taName" placeholder="שם" autocomplete="off">
+        <input id="taPhone" placeholder="טלפון" inputmode="tel" autocomplete="off">
+        <input id="taParty" type="number" min="1" max="20" value="1" placeholder="כמות" inputmode="numeric">
+        <button type="button" class="buy" id="taSend">הוספה</button>
+      </div>
+      <p id="taMsg" style="font-size:.82rem;margin:.5rem 0 0;min-height:1.2em;color:var(--ink2)"></p>
+    </div>
+  </section>
+
+  <!-- 28/11 Richard: a section per question that is ON for the event (shuttle / food / the client's own), drawn by
+       assets/board-modules.js right here. Off = no section. -->
+  <div id="modAnchor" hidden></div>
+
+  <!-- add guests, one at a time, up to 10 free (Richard 11/09) -->
+  <section class="card" id="gaddCard">
+    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center"><span>הוספת מוזמנים <span class="gift-tag">במתנה</span></span><span id="gaddCount" style="font-size:.8rem;color:var(--ink3);font-weight:400">–</span></div>
+    <div class="card-b">
+      <p style="font-size:.85rem;color:var(--ink2);margin:0 0 .7rem">שכחתם מישהו? עד 10 מוזמנים נוספים בחינם. ממלאים שם, טלפון וכמה מגיעים, ולוחצים שליחה. אם ההזמנות כבר יצאו, ההזמנה נשלחת אליהם מיד.</p>
+      <div class="gadd">
+        <input id="gaName" placeholder="שם" autocomplete="off">
+        <input id="gaPhone" placeholder="טלפון" inputmode="tel" autocomplete="off">
+        <input id="gaParty" type="number" min="1" max="20" value="1" placeholder="כמות" inputmode="numeric">
+        <button type="button" class="buy" id="gaSend">שליחה</button>
+      </div>
+      <p id="gaMsg" style="font-size:.82rem;margin:.5rem 0 0;min-height:1.2em;color:var(--ink2)"></p>
+      <div id="gaList" style="font-size:.82rem;color:var(--ink2);margin-top:.3rem"></div>
+    </div>
+  </section>
+
+  <!-- schedule -->
+  <section class="card" id="sendsCard">
+    <div class="card-h">לוח השליחות</div>
+    <div id="sends"></div>
+    <p class="note" id="changeNote" style="margin:0;padding:.7rem 1rem">
+    אפשר להזיז תאריך שליחה בעצמכם, כל עוד לא עברה השעה <b>06:00</b> ביום שהוא נקבע.
+    אחרי זה השליחה כבר יצאה לדרך.
+  </p>
+  </section>
+
   <!-- numbers -->
   <!-- Richard, 10/09: the client must always see what will go out with the
        invitation, and may swap it until 48h before the first send -->
@@ -843,10 +924,9 @@
     </div>
   </section>
 
-  <!-- 03/11: "add to home screen" explainer (assets/pwa.js); hidden once installed -->
-  <section class="card" id="pwaCard" hidden>
-    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center"><span><svg class="ic" aria-hidden="true"><use href="#ic-install"/></svg>הוסיפו למסך הבית</span><button type="button" data-pwa-x aria-label="סגירה" style="border:none;background:none;font-size:1.1rem;cursor:pointer;color:var(--ink3)">×</button></div>
-    <div class="card-b" data-pwa-body style="font-size:.9rem;color:var(--ink2)"></div>
+  <section class="card" id="designCard" hidden>
+    <div class="card-h"><svg class="ic" aria-hidden="true"><use href="#ic-palette"/></svg>עיצוב ההזמנה</div>
+    <div class="card-b" data-dz-body></div>
   </section>
 
   <!-- 03/11: invitation design flow, only when design is paid (assets/design-card.js) -->
@@ -866,64 +946,93 @@
       <div style="display:flex;gap:.5rem;align-items:center;margin-top:.7rem"><button type="button" class="buy" id="glSave">שמירה</button><span id="glNote" style="font-size:.8rem;color:var(--ink3)"></span></div>
     </div>
   </section>
-  <section class="card" id="designCard" hidden>
-    <div class="card-h"><svg class="ic" aria-hidden="true"><use href="#ic-palette"/></svg>עיצוב ההזמנה</div>
-    <div class="card-b" data-dz-body></div>
+
+  <!-- 28/11 Richard: "שללקוח תהיה אפשרות ממש לעשות קסטום על כל התהליך ומה נשלח לאורחים שלו" — the whole guest journey in one
+       place, a switch where the client may choose, a lock (and why) where not. Drawn by assets/board-modules.js. -->
+  <section class="card" id="journeyCard" hidden>
+    <div class="card-h"><svg class="ic" aria-hidden="true"><use href="#ic-chat"/></svg>מה נשלח לאורחים</div>
+    <div class="card-b" id="journeyBody"></div>
   </section>
 
-  <section class="card" id="statusCard">
-    <div class="card-h">המצב</div>
-    <div class="kpis" id="kpis"></div>
-    <div class="prog" id="prog" hidden>
-      <div class="prog-h"><span>אחוז מענה</span><span id="progTxt"></span></div>
-      <div class="prog-b"><i class="yes" id="pYes" style="width:0"></i><i class="no" id="pNo" style="width:0"></i></div>
-    </div>
-  </section>
-
-  <!-- 09/11: the event's extra question (bus) — who said yes -->
-  <section class="card" id="extraCard" hidden>
-    <div class="card-h" id="extraH"><svg class="ic" aria-hidden="true"><use href="#ic-bus"/></svg>הסעה</div>
-    <div class="card-b" id="extraB" style="font-size:.92rem"></div>
-  </section>
-
-  <!-- guests -->
-  <section class="card" id="guestsCard">
-    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap"><span>המוזמנים</span><span class="gl-acts"><a class="buy" id="seatingLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-chair"/></svg>סידור הושבה</a><a class="buy" id="checklistLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)" title="רשימת מוזמנים לפי שולחן, עם ריבוע סימון למי שהגיע — להדפסה או PDF"><svg class="ic" aria-hidden="true"><use href="#ic-printer"/></svg>רשימה להדפסה</a><a class="buy" id="qrLink" href="#" target="_blank" rel="noopener" style="text-decoration:none;background:var(--green4);color:var(--green2)" title="ברקוד לכניסה: האורח סורק, מקליד שם או טלפון ורואה את השולחן שלו"><svg class="ic" aria-hidden="true"><use href="#ic-qr"/></svg>ברקוד שולחנות</a><a class="buy" id="budgetLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-wallet"/></svg>תקציב</a><a class="buy" id="lineupLink" href="#" style="text-decoration:none;background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-calendar"/></svg>לוז אירוע</a><input type="file" id="listFile" accept=".csv,.xlsx,.xls" hidden><button type="button" class="buy" id="replaceLink" style="background:var(--green4);color:var(--green2)"><svg class="ic" aria-hidden="true"><use href="#ic-refresh"/></svg>החלפת הרשימה</button><button type="button" class="buy" id="exportCsv" style="background:var(--green4);color:var(--green2)" title="כל המוזמנים, הסטטוס והתשובות לשאלות, לקובץ שנפתח באקסל"><svg class="ic" aria-hidden="true"><use href="#ic-download"/></svg>ייצוא לאקסל</button> <span id="listMsg" style="font-size:.78rem;color:var(--ink3)"></span></span></div>
-    <div class="filters" id="filters"></div>
-    <div class="gsearch-w"><input class="gsearch" id="gsearch" type="search" placeholder="חיפוש לפי שם, טלפון או שולחן"></div>
-    <p class="list-sum" id="listSum"></p>
-    <div class="seat-bar" id="seatBar" hidden>
-      <button type="button" id="seatSave">שמירת שיבוץ שולחנות</button>
-      <span id="seatMsg">מי שאישרו הגעה יקבלו ביום האירוע הודעה עם מספר השולחן</span>
-    </div>
-    <div class="rows-h"><span class="a">רשומה</span><span class="b">סטטוס</span><span class="c">מוזמנים</span><span class="d" id="rowsHTbl" hidden>שולחן</span></div>
-    <div class="rows" id="rows"></div>
-    <!-- Richard 21/10: seats the package still covers, added one by one
-         right under the list; disappears when the package is full -->
-    <div id="tierAdd" hidden style="margin-top:.8rem;padding:.8rem;border:1.5px dashed var(--bdr);border-radius:12px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.5rem">
-        <b style="font-size:.9rem">הוספת מוזמן</b>
-        <span id="tierAddCount" style="font-size:.8rem;color:var(--ink3)"></span>
+  <!-- 28/11: the gift link has its own section (it lived inside "קישורים והגדרות") -->
+  <section class="card" id="giftsCard">
+    <div class="card-h"><svg class="ic" aria-hidden="true"><use href="#ic-gift"/></svg>מתנות</div>
+    <div class="card-b">
+      <div id="giftBox">
+        <label class="guide-row"><span>קישור למתנה (ביט / פייבוקס) · חינם, לא חובה</span><span class="guide-end"><button type="button" class="guide-b" data-guide="bit">הסבר לביט</button><button type="button" class="guide-b" data-guide="paybox">הסבר לפייבוקס</button></span></label>
+        <p style="font-size:.78rem;color:var(--ink3);margin:0 0 .5rem">כשהקישור פעיל הוא מצורף להודעות לאורחים. כבוי כברירת מחדל. <span>באילו הודעות בדיוק:</span> <a href="#journeyCard" data-jump="gift">מה נשלח לאורחים</a></p>
+        <div style="display:flex;gap:.45rem;margin-bottom:.4rem">
+          <input id="giftBit" placeholder="קישור ביט (bit.co.il)" style="flex:1;font:inherit;font-size:.9rem;padding:.5rem .7rem;border:1.5px solid var(--bdr);border-radius:10px">
+        </div>
+        <div style="display:flex;gap:.45rem;margin-bottom:.5rem">
+          <input id="giftPaybox" placeholder="קישור פייבוקס (payboxapp.com)" style="flex:1;font:inherit;font-size:.9rem;padding:.5rem .7rem;border:1.5px solid var(--bdr);border-radius:10px">
+        </div>
+        <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">
+          <span style="font-size:.74rem;color:var(--ink3);white-space:nowrap">בקרוב: מתנה באשראי דרכנו <button type="button" class="buy" id="giftInterest" style="font-size:.74rem;padding:.25rem .7rem;margin-inline-start:.3rem;background:var(--green4);color:var(--green2)">מעניין אותי</button></span>
+          <span style="margin-inline-start:auto;display:inline-flex;gap:.6rem;align-items:center;flex-wrap:wrap">
+          <label style="display:flex;align-items:center;gap:.4rem;font-size:.86rem;cursor:pointer"><input type="checkbox" id="giftOn" style="width:1.1rem;height:1.1rem"> לשלוח את הקישור לאורחים</label>
+          <button type="button" class="buy" id="giftSave">שמירה</button>
+          <span id="giftMsg" style="font-size:.78rem;color:var(--ink3)"></span>
+          </span>
+        </div>
       </div>
-      <div class="gadd">
-        <input id="taName" placeholder="שם" autocomplete="off">
-        <input id="taPhone" placeholder="טלפון" inputmode="tel" autocomplete="off">
-        <input id="taParty" type="number" min="1" max="20" value="1" placeholder="כמות" inputmode="numeric">
-        <button type="button" class="buy" id="taSend">הוספה</button>
-      </div>
-      <p id="taMsg" style="font-size:.82rem;margin:.5rem 0 0;min-height:1.2em;color:var(--ink2)"></p>
     </div>
   </section>
 
-  <!-- schedule -->
-  <section class="card" id="sendsCard">
-    <div class="card-h">לוח השליחות</div>
-    <div id="sends"></div>
+  <!-- the public RSVP link for group chats + the navigation link (Richard 17/09) -->
+  <section class="card" id="shareCard">
+    <div class="card-h">קישורים והגדרות</div>
+    <div class="card-b">
+      <p style="font-size:.85rem;color:var(--ink2);margin:0 0 .6rem">שלחו לקבוצת הוואטסאפ של המשפחה. מי שלוחץ "מגיע/ה" נכנס לרשימה ולסידור ההושבה. הודעות ותזכורות אליהם נפתחות בתוספת אחת קטנה.</p>
+      <textarea id="shareTxt" readonly style="width:100%;min-height:7.5rem;font:inherit;font-size:.9rem;padding:.6rem .7rem;border:1.5px solid var(--bdr);border-radius:10px;background:var(--bg2);color:var(--ink);resize:vertical"></textarea>
+      <!-- 12/11 Richard: WhatsApp first, copy second, both at the left end -->
+      <div style="display:flex;gap:.5rem;margin-top:.5rem;flex-wrap:wrap;align-items:center;justify-content:flex-end">
+        <span id="shareMsg" style="font-size:.8rem;color:var(--ink3)"></span>
+        <a class="buy" id="waShare" href="#" target="_blank" rel="noopener" style="text-decoration:none;background:var(--green4);color:var(--green2)">פתיחה בוואטסאפ</a>
+        <button type="button" class="buy" id="copyShare">העתקת ההודעה</button>
+      </div>
+      <div style="margin-top:1rem;padding-top:.8rem;border-top:1px solid var(--bdr)">
+        <label for="navIn" class="guide-row"><span>קישור ניווט (Waze / Google Maps) · לא חובה</span><span class="guide-end"><button type="button" class="guide-b" data-guide="waze">איך מוציאים קישור?</button></span></label>
+        <div style="display:flex;gap:.45rem">
+          <input id="navIn" placeholder="הדביקו כאן קישור מוויז או גוגל מפות" style="flex:1;font:inherit;font-size:.9rem;padding:.5rem .7rem;border:1.5px solid var(--bdr);border-radius:10px;background:#fff;color:var(--ink);min-width:0;direction:ltr;text-align:left">
+          <button type="button" class="buy" id="navSave">שמירה</button>
+        </div>
+        <p id="navMsg" style="font-size:.78rem;color:var(--ink3);margin:.35rem 0 0">יצורף להזמנה בקישור ולתזכורת של יום לפני האירוע.</p>
+      </div>
+      <!-- 26/11 Richard: advanced settings live inside the links card -->
+      <div id="advCard" hidden style="margin-top:1rem;padding-top:.8rem;border-top:1px solid var(--bdr)">
+        <p class="adv-t" style="font-size:.95rem;margin:0 0 .6rem"><svg class="ic" aria-hidden="true"><use href="#ic-sliders"/></svg>הגדרות מתקדמות</p>
+      <div class="adv-g">
+        <p class="adv-t">שמות ההורים</p>
+        <p class="adv-n">לא מופיע בהודעות. אם אורח שואל של מי האירוע, שיר (בטלפון) והתשובה בוואטסאפ יזכירו גם את ההורים.</p>
+        <div id="advCouple">
+          <input class="adv-in" id="advBride" maxlength="55" placeholder="הורי הכלה, למשל משה ורחל כהן" aria-label="הורי הכלה">
+          <input class="adv-in" id="advGroom" maxlength="55" placeholder="הורי החתן, למשל דוד ושרה לוי" aria-label="הורי החתן">
+        </div>
+        <input class="adv-in" id="advHosts" maxlength="110" placeholder="משפחת בעלי השמחה, למשל משפחת לוי" aria-label="משפחת בעלי השמחה" hidden>
+        <p class="adv-n" id="advIntroNow" hidden></p>
+      </div>
+      <div class="adv-g">
+        <p class="adv-t">שעות לשיחות של שיר</p>
+        <p class="adv-n" id="advWinNote">ימים א׳–ה׳, בתוך השעות המותרות.</p>
+        <div class="adv-row"><span>מ-</span><select class="adv-sel" id="advStart" aria-label="שעת התחלה"></select><span>עד</span><select class="adv-sel" id="advEnd" aria-label="שעת סיום"></select></div>
+        <label class="adv-ck"><input type="checkbox" id="advFri"> גם ביום שישי, עד <select class="adv-sel" id="advFriEnd" aria-label="סיום ביום שישי"></select></label>
+      </div>
+      <!-- 28/11 Richard: one place per setting. The guest's name is chosen under the invitation wording; the questions and
+           the gift line in "מה נשלח לאורחים". Here only where to find them. -->
+      <div class="adv-g" id="advElsewhere">
+        <p class="adv-n" style="margin:0">שם האורח בהודעות: <b id="advGnNow"></b> · <a href="#ctGn" data-jump="name">לשינוי, מתחת לנוסח ההזמנה</a><br>שאלות אחרי אישור הגעה ומתנה: <a href="#journeyCard" data-jump="q">מה נשלח לאורחים</a></p>
+      </div>
+      <div class="adv-row" style="justify-content:flex-end"><span id="advMsg" style="font-size:.8rem;color:var(--ink3)"></span><button type="button" class="buy" id="advSave">שמירה</button></div>
+      </div>
+    </div>
   </section>
-  <p class="note" id="changeNote">
-    אפשר להזיז תאריך שליחה בעצמכם, כל עוד לא עברה השעה <b>06:00</b> ביום שהוא נקבע.
-    אחרי זה השליחה כבר יצאה לדרך.
-  </p>
+
+  <!-- 03/11: "add to home screen" explainer (assets/pwa.js); hidden once installed -->
+  <section class="card" id="pwaCard" hidden>
+    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center"><span><svg class="ic" aria-hidden="true"><use href="#ic-install"/></svg>הוסיפו למסך הבית</span><button type="button" data-pwa-x aria-label="סגירה" style="border:none;background:none;font-size:1.1rem;cursor:pointer;color:var(--ink3)">×</button></div>
+    <div class="card-b" data-pwa-body style="font-size:.9rem;color:var(--ink2)"></div>
+  </section>
 
   <!-- after the event: review + testimonial, stays here for good -->
   <section class="card" id="afterCard" hidden>
@@ -991,110 +1100,10 @@
     </div>
   </div>
 
-  <!-- the public RSVP link for group chats + the navigation link (Richard 17/09) -->
-  <section class="card" id="shareCard">
-    <div class="card-h">קישורים והגדרות</div>
-    <div class="card-b">
-      <p style="font-size:.85rem;color:var(--ink2);margin:0 0 .6rem">שלחו לקבוצת הוואטסאפ של המשפחה. מי שלוחץ "מגיע/ה" נכנס לרשימה ולסידור ההושבה. הודעות ותזכורות אליהם נפתחות בתוספת אחת קטנה.</p>
-      <textarea id="shareTxt" readonly style="width:100%;min-height:7.5rem;font:inherit;font-size:.9rem;padding:.6rem .7rem;border:1.5px solid var(--bdr);border-radius:10px;background:var(--bg2);color:var(--ink);resize:vertical"></textarea>
-      <!-- 12/11 Richard: WhatsApp first, copy second, both at the left end -->
-      <div style="display:flex;gap:.5rem;margin-top:.5rem;flex-wrap:wrap;align-items:center;justify-content:flex-end">
-        <span id="shareMsg" style="font-size:.8rem;color:var(--ink3)"></span>
-        <a class="buy" id="waShare" href="#" target="_blank" rel="noopener" style="text-decoration:none;background:var(--green4);color:var(--green2)">פתיחה בוואטסאפ</a>
-        <button type="button" class="buy" id="copyShare">העתקת ההודעה</button>
-      </div>
-      <div style="margin-top:1rem;padding-top:.8rem;border-top:1px solid var(--bdr)">
-        <label for="navIn" class="guide-row"><span>קישור ניווט (Waze / Google Maps) · לא חובה</span><span class="guide-end"><button type="button" class="guide-b" data-guide="waze">איך מוציאים קישור?</button></span></label>
-        <div style="display:flex;gap:.45rem">
-          <input id="navIn" placeholder="הדביקו כאן קישור מוויז או גוגל מפות" style="flex:1;font:inherit;font-size:.9rem;padding:.5rem .7rem;border:1.5px solid var(--bdr);border-radius:10px;background:#fff;color:var(--ink);min-width:0;direction:ltr;text-align:left">
-          <button type="button" class="buy" id="navSave">שמירה</button>
-        </div>
-        <p id="navMsg" style="font-size:.78rem;color:var(--ink3);margin:.35rem 0 0">יצורף להזמנה בקישור ולתזכורת של יום לפני האירוע.</p>
-      </div>
-      <div style="margin-top:1rem;padding-top:.8rem;border-top:1px solid var(--bdr)" id="giftBox">
-        <label class="guide-row"><span>קישור למתנה (ביט / פייבוקס) · חינם, לא חובה</span><span class="guide-end"><button type="button" class="guide-b" data-guide="bit">הסבר לביט</button><button type="button" class="guide-b" data-guide="paybox">הסבר לפייבוקס</button></span></label>
-        <p style="font-size:.78rem;color:var(--ink3);margin:0 0 .5rem">אורח ששואל איך לתת מתנה יקבל את הקישור אוטומטית. כבוי כברירת מחדל.</p>
-        <div style="display:flex;gap:.45rem;margin-bottom:.4rem">
-          <input id="giftBit" placeholder="קישור ביט (bit.co.il)" style="flex:1;font:inherit;font-size:.9rem;padding:.5rem .7rem;border:1.5px solid var(--bdr);border-radius:10px">
-        </div>
-        <div style="display:flex;gap:.45rem;margin-bottom:.5rem">
-          <input id="giftPaybox" placeholder="קישור פייבוקס (payboxapp.com)" style="flex:1;font:inherit;font-size:.9rem;padding:.5rem .7rem;border:1.5px solid var(--bdr);border-radius:10px">
-        </div>
-        <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">
-          <span style="font-size:.74rem;color:var(--ink3);white-space:nowrap">בקרוב: מתנה באשראי דרכנו <button type="button" class="buy" id="giftInterest" style="font-size:.74rem;padding:.25rem .7rem;margin-inline-start:.3rem;background:var(--green4);color:var(--green2)">מעניין אותי</button></span>
-          <span style="margin-inline-start:auto;display:inline-flex;gap:.6rem;align-items:center;flex-wrap:wrap">
-          <label style="display:flex;align-items:center;gap:.4rem;font-size:.86rem;cursor:pointer"><input type="checkbox" id="giftOn" style="width:1.1rem;height:1.1rem"> לשלוח את הקישור לאורחים</label>
-          <button type="button" class="buy" id="giftSave">שמירה</button>
-          <span id="giftMsg" style="font-size:.78rem;color:var(--ink3)"></span>
-          </span>
-        </div>
-      </div>
-
-      <!-- 26/11 Richard: advanced settings live inside the links card -->
-      <div id="advCard" hidden style="margin-top:1rem;padding-top:.8rem;border-top:1px solid var(--bdr)">
-        <p class="adv-t" style="font-size:.95rem;margin:0 0 .6rem"><svg class="ic" aria-hidden="true"><use href="#ic-sliders"/></svg>הגדרות מתקדמות</p>
-      <!-- 26/11 Richard: per event, for EVERY message to the guests (guest-name.js decides inside the Worker) -->
-      <div class="adv-g">
-        <p class="adv-t">שם האורח בהודעות</p>
-        <label class="adv-ck"><input type="checkbox" id="advGuestName"> לשלוח עם שם האורח</label>
-        <p class="adv-n" id="advGuestNameNote">ההזמנה, התזכורות, הודעת יום לפני, הודעת יום האירוע, התודה והמתנה פונות לכל אורח בשם שלו כמו שהוא שמור ברשימה.</p>
-      </div>
-      <div class="adv-g">
-        <p class="adv-t">שמות ההורים</p>
-        <p class="adv-n">לא מופיע בהודעות. אם אורח שואל של מי האירוע, שיר (בטלפון) והתשובה בוואטסאפ יזכירו גם את ההורים.</p>
-        <div id="advCouple">
-          <input class="adv-in" id="advBride" maxlength="55" placeholder="הורי הכלה, למשל משה ורחל כהן" aria-label="הורי הכלה">
-          <input class="adv-in" id="advGroom" maxlength="55" placeholder="הורי החתן, למשל דוד ושרה לוי" aria-label="הורי החתן">
-        </div>
-        <input class="adv-in" id="advHosts" maxlength="110" placeholder="משפחת בעלי השמחה, למשל משפחת לוי" aria-label="משפחת בעלי השמחה" hidden>
-        <p class="adv-n" id="advIntroNow" hidden></p>
-      </div>
-      <div class="adv-g">
-        <p class="adv-t">שאלות אחרי אישור הגעה</p>
-        <p class="adv-n">מי שעונה "מגיע" יקבל את השאלות באותה שיחה בוואטסאפ, ושיר תשאל אותן בטלפון. התשובות יופיעו ברשימת המוזמנים.</p>
-        <label class="adv-ck"><input type="checkbox" id="advShuttle"> הסעה</label>
-        <div class="adv-sub" id="advShuttleSub" hidden><input class="adv-in" id="advShuttleTxt" maxlength="120" placeholder="מאיפה ומתי, למשל מבאר שבע, תחנה מרכזית, 18:00"></div>
-        <label class="adv-ck"><input type="checkbox" id="advFood"> העדפות אוכל</label>
-        <div class="adv-sub adv-n" id="advFoodSub" hidden></div>
-        <label class="adv-ck"><input type="checkbox" id="advCustom"> שאלה משלכם</label>
-        <div class="adv-sub" id="advCustomSub" hidden><input class="adv-in" id="advCustomTxt" maxlength="140" placeholder="למשל: תצטרכו חניה?"></div>
-      </div>
-      <div class="adv-g">
-        <p class="adv-t">שעות לשיחות של שיר</p>
-        <p class="adv-n" id="advWinNote">ימים א׳–ה׳, בתוך השעות המותרות.</p>
-        <div class="adv-row"><span>מ-</span><select class="adv-sel" id="advStart" aria-label="שעת התחלה"></select><span>עד</span><select class="adv-sel" id="advEnd" aria-label="שעת סיום"></select></div>
-        <label class="adv-ck"><input type="checkbox" id="advFri"> גם ביום שישי, עד <select class="adv-sel" id="advFriEnd" aria-label="סיום ביום שישי"></select></label>
-      </div>
-      <div class="adv-g">
-        <p class="adv-t">מתנה</p>
-        <label class="adv-ck"><input type="checkbox" id="advGift"> לצרף את קישור המתנה להודעת התודה למי שאישר הגעה</label>
-        <p class="adv-n">רק כשיש קישור מתנה פעיל (למעלה, ב"קישור למתנה"). פעם אחת לכל אורח.</p>
-      </div>
-      <div class="adv-row" style="justify-content:flex-end"><span id="advMsg" style="font-size:.8rem;color:var(--ink3)"></span><button type="button" class="buy" id="advSave">שמירה</button></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- add guests, one at a time, up to 10 free (Richard 11/09) -->
-  <section class="card" id="gaddCard">
-    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center"><span>הוספת מוזמנים <span class="gift-tag">במתנה</span></span><span id="gaddCount" style="font-size:.8rem;color:var(--ink3);font-weight:400">–</span></div>
-    <div class="card-b">
-      <p style="font-size:.85rem;color:var(--ink2);margin:0 0 .7rem">שכחתם מישהו? עד 10 מוזמנים נוספים בחינם. ממלאים שם, טלפון וכמה מגיעים, ולוחצים שליחה. אם ההזמנות כבר יצאו, ההזמנה נשלחת אליהם מיד.</p>
-      <div class="gadd">
-        <input id="gaName" placeholder="שם" autocomplete="off">
-        <input id="gaPhone" placeholder="טלפון" inputmode="tel" autocomplete="off">
-        <input id="gaParty" type="number" min="1" max="20" value="1" placeholder="כמות" inputmode="numeric">
-        <button type="button" class="buy" id="gaSend">שליחה</button>
-      </div>
-      <p id="gaMsg" style="font-size:.82rem;margin:.5rem 0 0;min-height:1.2em;color:var(--ink2)"></p>
-      <div id="gaList" style="font-size:.82rem;color:var(--ink2);margin-top:.3rem"></div>
-    </div>
-  </section>
-
   <!-- add-ons -->
   <section class="card" id="addonsCard">
-    <div class="card-h acc" id="addonsHead"><span>שדרוגים ותוספות</span><span class="arr">▼</span></div>
-    <div class="acc-body" id="addonsBody"><div id="addons"></div></div>
+    <div class="card-h" id="addonsHead"><span>שדרוגים ותוספות</span></div>
+    <div class="acc-body open" id="addonsBody"><div id="addons"></div></div>
   </section>
 
   <!-- Richard 21/10: the Morning (חשבונית ירוקה) invoice, downloadable here -->
@@ -1118,7 +1127,7 @@
 
 <script src="assets/select.js?v=19"></script>
 <script src="assets/datepicker.js?v=19"></script>
-<script src="assets/boardprefs.js?v=1"></script>
+<script src="assets/boardprefs.js?v=2"></script>
 <script src="assets/terms.js?v=1"></script>
 <script src="assets/i18n.js?v=11" defer></script>
 <script>
@@ -1638,7 +1647,7 @@
         { title: 'ההזמנה', when: 'ההודעה הראשונה, לכל הרשימה', text: txt, buttons: inviteBtns, footer: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"', image: md.video_url ? '' : (md.image_url || md.url || ''), video: md.video_url || '' },
         { title: TT('תזכורת למתלבטים'), when: TT('אותה הודעה שוב, רק למתלבטים ולמי שענה אולי'), text: txt, buttons: inviteBtns, footer: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"' }
       ]; };
-      var who = function (m) { return m === 'name' ? 'הדמיה עם פרטי האירוע שלכם ואורחת לדוגמה בשם דנה. שום דבר לא נשלח מכאן.' : 'הדמיה עם פרטי האירוע שלכם. ההודעות יוצאות בלי שם האורח, כמו שבחרתם בהגדרות המתקדמות. שום דבר לא נשלח מכאן.'; };
+      var who = function (m) { return m === 'name' ? 'הדמיה עם פרטי האירוע שלכם ואורחת לדוגמה בשם דנה. שום דבר לא נשלח מכאן.' : 'הדמיה עם פרטי האירוע שלכם. ההודעות יוצאות בלי שם האורח, כמו שבחרתם מתחת לנוסח ההזמנה. שום דבר לא נשלח מכאן.'; };
       var first = firstOf(mode);
       var box = document.createElement('div');
       box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:90;padding:1rem';
@@ -1725,7 +1734,7 @@
     document.querySelectorAll('#main section.card').forEach(function (sec, i) {
       if (sec.hidden) return;
       var h = sec.querySelector('.card-h'); if (!h) return;
-      var label = (h.querySelector('span') ? h.querySelector('span').textContent : h.textContent).trim().split('\n')[0].slice(0, 28);
+      var label = (sec.getAttribute('data-title') || (h.querySelector('span') ? h.querySelector('span').textContent : h.textContent)).trim().split('\n')[0].slice(0, 28);
       if (!label) return;
       if (!sec.id) sec.id = 'sec-' + i;
       items.push({ id: sec.id, label: label });
@@ -1756,14 +1765,6 @@
     /* 25/11: the advanced-settings card (its own script below) needs the occasion */
     window.__ishurEv = ev; try { document.dispatchEvent(new CustomEvent('ishur:event', { detail: ev })); } catch (e) {}
 
-    (function () {
-      var x = data.extra, c = $('extraCard'); if (!c) return;
-      c.hidden = !x; if (!x) return;
-      var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); };
-      $('extraH').innerHTML = IshurIcons.svg('bus') + esc((x.label || 'הסעה') + ' · ' + (x.yes || []).length + ' אמרו כן' + (x.yes_seats ? ' (' + x.yes_seats + ' אנשים)' : ''));
-      var rows = (x.yes || []).map(function (g) { return '<div style="display:flex;justify-content:space-between;gap:.6rem;padding:.45rem 0;border-bottom:1px solid var(--bdr,#e5e7eb)"><span>' + esc(g.name || g.phone) + '</span><span style="color:#6b7280;direction:ltr">' + (g.seats ? g.seats + ' · ' : '') + esc(g.phone) + '</span></div>'; }).join('');
-      $('extraB').innerHTML = '<div style="color:#6b7280;margin-bottom:.4rem">' + esc(x.q) + '</div>' + (rows || '<div style="color:#6b7280">עוד אין תשובות. השאלה נשלחת לכל מי שמאשר הגעה ומוסר כמות.</div>') + (x.no ? '<div style="margin-top:.5rem;color:#6b7280">לא צריכים הסעה: ' + x.no + '</div>' : '');
-    })();
     var names = [ev.name1, ev.name2].filter(Boolean).join(' ו');
     $('title').textContent = names || 'האירוע שלכם';
     $('title').classList.remove('skel');
@@ -1833,6 +1834,7 @@
     renderInvoice();
     renderStop();
     renderViewer();
+    if (window.IshurMods) IshurMods.render();   /* 28/11: a section per question that is on (assets/board-modules.js) */
     decorateSections();
     pickPrompt();
     gaLoad();
@@ -1843,10 +1845,14 @@
     /* 12/11 (Richard): first visit on this device → a short spotlight tour, step counter, skip-all */
     if (window.IshurTour) setTimeout(function () { IshurTour.start('dashboard', DASH_TOUR.map(function (st) { return Object.assign({}, st, { text: TT(st.text) }); })); }, 500);
   }
+  /* 28/11: what assets/board-modules.js needs from this page */
+  window.__ishurBoard = { data: function () { return data; }, token: token, demo: demo, render: function () { if (data) render(); }, over: function () { return eventIsOver(); },
+    reload: function () { reloadData(); },
+    post: function (name, payload) { return postJson(name, payload); }, status: function (g) { return (STATUS[g.status] || STATUS.pending).label; }, open: function (el) { openSection(el); }, TT: TT };
   var DASH_TOUR = [
-    { el: '#kpis', title: 'המצב', text: 'המספרים האלה מתעדכנים בזמן אמת: כמה אישרו, כמה מגיעים בפועל, כמה סירבו ומי עדיין מתלבט.' },
+    { el: '#statusCard', title: 'המצב', text: 'המספרים האלה מתעדכנים בזמן אמת: כמה אישרו, כמה מגיעים בפועל, כמה סירבו ומי עדיין מתלבט.' },
     { el: '#sendsCard', title: 'לוח השליחות', text: 'כאן רואים מה יצא ומה מתוכנן: ההזמנה, התזכורות והודעת יום האירוע. אפשר להזיז תאריכים לפני שהגל יוצא.' },
-    { el: '#rows', title: 'המוזמנים', text: 'הרשימה המלאה, עם סטטוס לכל אחד. לוחצים על שם כדי לערוך, ומסננים לפי מי שאישר או מי שעדיין מתלבט.' },
+    { el: '#guestsCard', title: 'המוזמנים', text: 'הרשימה המלאה, עם סטטוס לכל אחד. לוחצים על שם כדי לערוך, ומסננים לפי מי שאישר או מי שעדיין מתלבט.' },
     { el: '#gaddCard', title: 'הוספת מוזמן', text: 'נזכרתם במישהו? מוסיפים אותו כאן והוא יקבל הזמנה בגל הבא.' },
     { el: '#refCard', title: 'הזמן חבר', text: 'שתפו את ishur עם זוג שמתכנן אירוע. כל חבר שסוגר דרככם מקדם אתכם בדרגה ומזכה אתכם.' },
     { el: '#acctLink', title: 'האזור האישי', text: 'כל האירועים שלכם, הביקורות והזיכוי שצברתם, במקום אחד. נכנסים עם הטלפון וקוד.' },
@@ -2214,6 +2220,7 @@
     function open(btn) {
       cur = btn.dataset.id;
       menu.innerHTML = '<button type="button" data-do="yes">✓ מגיעים</button><button type="button" data-do="maybe">' + TT('? אולי') + '</button><button type="button" data-do="no">✕ לא מגיעים</button>';   /* 25/11: undecided too */
+      if (window.IshurMods) menu.insertAdjacentHTML('beforeend', IshurMods.controlsHtml(cur, 'gm'));   /* 28/11: the questions that are on (shuttle / food / own) */
       menu.hidden = false; place(btn);
     }
     function askCount(btn) {
@@ -2285,6 +2292,7 @@
         '<label style="display:block;font-size:.82rem;margin-bottom:.3rem">שם</label><input id="geName" style="width:100%;padding:.55rem;border:1px solid var(--bdr);border-radius:8px;font:inherit;margin-bottom:.7rem">' +
         '<label style="display:block;font-size:.82rem;margin-bottom:.3rem">טלפון</label><input id="gePhone" inputmode="tel" style="width:100%;padding:.55rem;border:1px solid var(--bdr);border-radius:8px;font:inherit;margin-bottom:.7rem">' +
         '<label style="display:block;font-size:.82rem;margin-bottom:.3rem">כמה מגיעים</label><input id="geSeats" inputmode="numeric" pattern="[0-9]*" style="width:100%;padding:.55rem;border:1px solid var(--bdr);border-radius:8px;font:inherit;margin-bottom:.9rem">' +
+        (window.IshurMods ? IshurMods.controlsHtml(gid, 'ge') : '') +
         '<button type="button" class="buy" id="geSave" style="width:100%;margin-bottom:.5rem">שמירה</button>' +
         '<button type="button" class="btn" id="geX" style="width:100%">ביטול</button></div>';
       document.body.appendChild(box);
@@ -2762,7 +2770,9 @@
       fetch(CFG.endpoint('giftlinks'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, bit: bit, paybox: pb, on: on }) })
         .then(function (r) { return r.json(); }).then(function (j) {
           $('giftSave').disabled = false; paint(j);
-          if (j && j.ok) $('giftMsg').textContent = j.on ? 'נשמר ✓ הקישור יישלח לאורחים ששואלים על מתנה' : 'נשמר ✓ (כבוי, לא נשלח לאורחים)';
+          if (j && j.ok) { $('giftMsg').textContent = j.on ? 'נשמר ✓ הקישור פעיל ומצורף להודעות שבחרתם' : 'נשמר ✓ (כבוי, לא נשלח לאורחים)';
+            /* 28/11: the gift switches in "מה נשלח לאורחים" and this card's header follow at once */
+            if (data) { data.gifts = { bit: j.bit || '', paybox: j.paybox || '', on: !!j.on }; decorateSections(); } try { document.dispatchEvent(new CustomEvent('ishur:gifts')); } catch (x) {} }
           else $('giftMsg').textContent = j && j.error === 'not-a-gift-link' ? 'זה לא קישור של ביט או פייבוקס' : 'לא נשמר, נסו שוב';
         }).catch(function () { $('giftSave').disabled = false; $('giftMsg').textContent = 'לא נשמר, נסו שוב'; });
     });
@@ -2895,49 +2905,95 @@
       .then(function (r) { return r.json()['catch'](function () { return null; }).then(function (j) { return { status: r.status, body: j }; }); });
   }
 
-  /* (2) folding sections */
-  function closedList() { return BP ? BP.closedList() : []; }
-  function setClosed(id, on) { if (BP) BP.setClosed(id, on); }
+  /* (2) folding sections.
+     28/11 Richard: everything but the list and the invitation starts folded to one aligned header row (icon, title, a
+     short live summary, arrow) and the board remembers, per event and per device, what was opened or closed.
+     Stable names for other scripts (the tour, the first-run video): every section has data-section="<key>", and
+     window.IshurBoard = { open(key), close(key), isOpen(key), keys() }. */
+  var SEC = {   /* id → [key, icon, starts open] */
+    statusCard: ['status', 'clipboard'], guestsCard: ['guests', 'user', 1], gaddCard: ['add-guests', 'user'], sendsCard: ['sends', 'calendar'],
+    mediaCard: ['invite', 'image', 1], designCard: ['design', 'palette'], guestLangCard: ['guest-lang', 'globe'], journeyCard: ['journey', 'chat'],
+    giftsCard: ['gifts', 'gift'], shareCard: ['links', 'link'], pwaCard: ['install', 'install'], afterCard: ['after', 'heart'], refCard: ['referral', 'star'],
+    addonsCard: ['addons', 'sparkle'], invoiceCard: ['invoice', 'file'], stopCard: ['account', 'alert'],
+    modShuttle: ['modules-shuttle', 'bus'], modFood: ['modules-food', 'utensils'], modCustom: ['modules-custom', 'help']
+  };
+  var IN_APP = document.documentElement.classList.contains('in-app');   /* the app shows a few cards per tab: nothing starts folded there */
+  function secTok() { return token || 'demo'; }
+  function secIsOpen(id) { var def = IN_APP || !!(SEC[id] && SEC[id][2]); return BP && BP.secOpen ? BP.secOpen(secTok(), id, def) : def; }
+  function secSummary(id) {
+    try {
+      var t = (data && data.totals) || {};
+      if (id === 'statusCard') { var tp = t.total_people != null ? t.total_people : t.invitations; return tp ? (t.confirmed_seats || 0) + ' אישרו מתוך ' + tp : ''; }
+      if (id === 'sendsCard') { var nx = (data.sends || []).filter(function (x) { return x.status === 'scheduled' && x.date; }).map(function (x) { return x.date; }).sort()[0]; return nx ? 'הבא: ' + nx.slice(8, 10) + '/' + nx.slice(5, 7) : ''; }
+      if (id === 'giftsCard') { var g = data.gifts || {}; return g.on ? 'פעיל' : 'כבוי'; }
+      if (id === 'gaddCard') { return ($('gaddCount') && /\d/.test($('gaddCount').textContent)) ? $('gaddCount').textContent : ''; }
+      if (id === 'invoiceCard') { var n = (data.invoices || []).length; return n ? n + ' מסמכים' : ''; }
+      if (window.IshurMods && IshurMods.summary) return IshurMods.summary(id) || '';
+    } catch (e) {}
+    return '';
+  }
   function paintTog(sec, closed) {
-    var tb = sec.querySelector('.sec-tog'); if (!tb) return;
-    var host = tb.parentNode;   /* the title span (or the header itself), never the header's buttons */
+    var tb = sec.querySelector('.card-h .sec-tog'); if (!tb) return;
     tb.setAttribute('aria-expanded', closed ? 'false' : 'true');
-    tb.setAttribute('aria-label', (closed ? 'פתיחת ' : 'קיפול ') + String(host ? host.textContent : '').replace(/\s+/g, ' ').trim().slice(0, 30));
+    tb.setAttribute('aria-label', closed ? 'פתיחה' : 'קיפול');   /* the title is the text right beside it; one short label translates in every language */
   }
   function decorateSections() {
-    var closed = closedList();
     Array.prototype.forEach.call(document.querySelectorAll('#main > section.card[id]'), function (sec) {
-      if (sec.id === 'addonsCard') return;   /* it folds already */
       var h = null; for (var c = sec.firstElementChild; c; c = c.nextElementSibling) if (c.classList.contains('card-h')) { h = c; break; }
       if (!h) return;
+      var meta = SEC[sec.id] || [sec.id, ''];
+      sec.setAttribute('data-section', meta[0]);
       if (!h.querySelector('.sec-tog')) {
+        var first = h.firstElementChild;
+        var host = first && first.tagName === 'SPAN' && !first.querySelector('button,a,input') ? first : null;
+        if (!host) {   /* a bare header (text, or icon + text): its title becomes one span so every header is laid out the same */
+          host = document.createElement('span');
+          while (h.firstChild && !(h.firstChild.nodeType === 1 && /^(BUTTON|A|SPAN)$/.test(h.firstChild.tagName) && h.firstChild !== h.firstElementChild && !h.firstChild.classList.contains('ic'))) host.appendChild(h.firstChild);
+          h.insertBefore(host, h.firstChild);
+        }
+        host.classList.add('sec-title');
+        if (!sec.getAttribute('data-title')) sec.setAttribute('data-title', host.textContent.replace(/\s+/g, ' ').trim());
+        if (meta[1] && !host.querySelector('svg') && window.IshurIcons) host.insertAdjacentHTML('afterbegin', IshurIcons.svg(meta[1]));
+        var sum = document.createElement('span'); sum.className = 'sec-sum'; host.appendChild(sum);
         var b = document.createElement('button'); b.type = 'button'; b.className = 'sec-tog'; b.setAttribute('aria-controls', sec.id);
         b.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-        var first = h.firstElementChild;
-        var host = first && first.tagName === 'SPAN' && !first.querySelector('button,a,input') ? first : h;
-        host.insertBefore(b, host.firstChild);
+        h.appendChild(b); h.classList.add('sec-h');
       }
-      var on = closed.indexOf(sec.id) >= 0;
+      var sm = h.querySelector('.sec-sum'); if (sm) { var tx = secSummary(sec.id); if (sm.textContent !== tx) sm.textContent = tx; }
+      var on = !secIsOpen(sec.id);
       sec.classList.toggle('sec-closed', on); paintTog(sec, on);
     });
+  }
+  function setSection(sec, open) {
+    if (!sec) return;
+    sec.classList.toggle('sec-closed', !open); paintTog(sec, !open);
+    if (BP && BP.setSecOpen) BP.setSecOpen(secTok(), sec.id, open);
+    try { document.dispatchEvent(new CustomEvent('ishur:section', { detail: { id: sec.id, key: sec.getAttribute('data-section'), open: open } })); } catch (e) {}
   }
   function openSection(el) {
     var sec = el && el.closest ? el.closest('section.card') : null;
     if (!sec || !sec.classList.contains('sec-closed')) return;
-    sec.classList.remove('sec-closed'); paintTog(sec, false); setClosed(sec.id, false);
+    setSection(sec, true);
   }
+  function secByKey(k) { return document.querySelector('#main > section.card[data-section="' + String(k).replace(/[^a-z0-9-]/gi, '') + '"]') || (/^[A-Za-z]\w*$/.test(String(k)) ? document.querySelector('#main > section.card#' + k) : null); }
+  window.IshurBoard = {
+    open: function (k) { var s2 = secByKey(k); if (s2) setSection(s2, true); return !!s2; },
+    close: function (k) { var s2 = secByKey(k); if (s2) setSection(s2, false); return !!s2; },
+    isOpen: function (k) { var s2 = secByKey(k); return !!s2 && !s2.hidden && !s2.classList.contains('sec-closed'); },
+    keys: function () { return Array.prototype.map.call(document.querySelectorAll('#main > section.card[data-section]'), function (x) { return x.getAttribute('data-section'); }); }
+  };
   document.addEventListener('click', function (e) {
     if (!e.target.closest) return;
-    var b = e.target.closest('.sec-tog');
-    if (b) {
-      e.preventDefault(); e.stopPropagation();
-      var sec = b.closest('section.card'); var on = !sec.classList.contains('sec-closed');
-      sec.classList.toggle('sec-closed', on); paintTog(sec, on); setClosed(sec.id, on);
+    var h = e.target.closest('.card-h.sec-h');
+    /* the whole header row folds; its own buttons and links keep doing what they do */
+    if (h && h.parentNode && h.parentNode.parentNode === $('main') && (e.target.closest('.sec-tog') || !e.target.closest('a,button,input,select,label'))) {
+      if (e.target.closest('.sec-tog')) { e.preventDefault(); e.stopPropagation(); }
+      var sec = h.parentNode; setSection(sec, sec.classList.contains('sec-closed'));
       return;
     }
-    /* a link to a section (the side list) opens it first */
+    /* a link to a section (the side list, "לשינוי…") opens it first */
     var a = e.target.closest('a[href^="#"]');
-    if (a && a.getAttribute('href').length > 1) { var t = document.getElementById(a.getAttribute('href').slice(1)); if (t) openSection(t); }
+    if (a && a.getAttribute('href').length > 1) { var t = document.getElementById(a.getAttribute('href').slice(1)); if (t) { openSection(t); if (a.hasAttribute('data-jump')) { e.preventDefault(); setTimeout(function () { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 30); } } }
   }, true);
 
   /* (4) a date the client has to pick */
@@ -3581,10 +3637,7 @@
   /* ── wiring: search and the add-ons fold ── */
 
   $('gsearch').addEventListener('input', function () { query = this.value; renderRows(); });
-  $('addonsHead').addEventListener('click', function () {
-    this.classList.toggle('open');
-    $('addonsBody').classList.toggle('open');
-  });
+  /* 28/11: this card folds like every other section now (decorateSections); its own arrow and handler are gone */
 
   /* ── the gate ──
      Every customer signs in with their phone and the personal code we send
@@ -4058,104 +4111,8 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
-/* 25/11 הגדרות מתקדמות (Worker POST /api/event-settings, event-settings.js): the parents' names, the questions after a
-   "yes", Shir's calling hours for this event, the gift line after a "yes". Separate from the setup flow. */
-(function () {
-  var qs = new URLSearchParams(location.search), tok = (qs.get('t') || '').trim(), CFG = window.ISHUR_CONFIG;
-  if (!/^[0-9a-f-]{36}$/.test(tok) || !CFG || qs.get('demo') === '1' || location.hash === '#demo') return;
-  var url = CFG.endpoint('status').replace(/\/api\/status$/, '/api/event-settings'), $ = function (id) { return document.getElementById(id); };
-  var LEGAL = { start: '10:00', end: '20:30', fri_start: '09:30', fri_end: '13:00' };
-  function call(body) { return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json().then(function (j) { j = j || {}; j._s = r.status; return j; }); }); }
-  function times(sel, from, to, val) {
-    var m = function (t) { var p = t.split(':'); return +p[0] * 60 + +p[1]; }, out = [];
-    for (var x = m(from); x <= m(to); x += 30) out.push(String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'));
-    if (out[out.length - 1] !== to) out.push(to);
-    sel.innerHTML = out.map(function (t) { return '<option value="' + t + '">' + t + '</option>'; }).join('');
-    sel.value = out.indexOf(val) > -1 ? val : (val === undefined ? out[0] : out[out.length - 1]);
-  }
-  function occasion() { var e = window.__ishurEv || {}; return String(e.occasion || ''); }
-  function paintOcc() {
-    var wed = /wedding|חתונה/.test(occasion());
-    $('advCouple').hidden = !wed; $('advHosts').hidden = wed;
-  }
-  function subs() {
-    $('advShuttleSub').hidden = !$('advShuttle').checked;
-    $('advFoodSub').hidden = !$('advFood').checked;
-    $('advCustomSub').hidden = !$('advCustom').checked;
-    $('advFriEnd').disabled = !$('advFri').checked;
-  }
-  function paint(d) {
-    var s = d.settings || {}, p = s.parents || {}, q = s.questions || {}, w = s.call_window, L = d.legal || LEGAL;
-    LEGAL = L;
-    $('advBride').value = p.bride || ''; $('advGroom').value = p.groom || ''; $('advHosts').value = p.hosts || '';
-    var mine = p.bride || p.groom || p.hosts;
-    $('advIntroNow').hidden = !(d.intro && !mine);
-    if (d.intro && !mine) $('advIntroNow').textContent = 'כרגע שיר אומרת, אם שואלים: "' + d.intro + '". מה שתכתבו כאן יחליף את זה.';
-    $('advShuttle').checked = !!(q.shuttle && q.shuttle.on); $('advShuttleTxt').value = (q.shuttle && q.shuttle.details) || '';
-    $('advFood').checked = !!(q.food && q.food.on);
-    $('advFoodSub').textContent = 'האפשרויות: ' + (d.food_options || []).join(' · ');
-    $('advCustom').checked = !!(q.custom && q.custom.on); $('advCustomTxt').value = (q.custom && q.custom.q) || '';
-    times($('advStart'), L.start, L.end, w ? w.start : L.start);
-    times($('advEnd'), L.start, L.end, w ? w.end : L.end);
-    times($('advFriEnd'), '10:00', L.fri_end, w ? w.fri_end : L.fri_end);
-    $('advFri').checked = !w || w.fri !== false;
-    $('advWinNote').textContent = 'ימים א׳–ה׳ בין ' + L.start + ' ל-' + L.end + ', ושישי עד ' + L.fri_end + '. אפשר לצמצם, לא להרחיב.';
-    $('advGift').checked = s.gift_on_yes !== false;
-    $('advGuestName').checked = s.guest_name !== false;
-    window.__ishurGuestName = s.guest_name !== false;
-    gnNote();
-    (function () { var box = $('ctGn'); if (!box) return; box.hidden = false; var on = s.guest_name !== false;
-      box.querySelectorAll('input').forEach(function (r) { r.checked = (r.value === '1') === on; }); })();
-    subs();
-  }
-  function gnNote() {
-    $('advGuestNameNote').textContent = $('advGuestName').checked
-      ? 'ההזמנה, התזכורות, הודעת יום לפני, הודעת יום האירוע, התודה והמתנה פונות לכל אורח בשם שלו כמו שהוא שמור ברשימה.'
-      : 'ההודעות יפנו בלי השם, למשל "שלום אורח יקר" במקום "שלום דנה". מתאים כשחלק מהשמות ברשימה הם כינויים כמו "דודה של הכלה".';
-  }
-  function collect() {
-    var wed = !$('advCouple').hidden;
-    return {
-      parents: wed ? { bride: $('advBride').value.trim(), groom: $('advGroom').value.trim(), hosts: '' } : { bride: '', groom: '', hosts: $('advHosts').value.trim() },
-      questions: {
-        shuttle: { on: $('advShuttle').checked, details: $('advShuttleTxt').value.trim() },
-        food: { on: $('advFood').checked },
-        custom: { on: $('advCustom').checked, q: $('advCustomTxt').value.trim() }
-      },
-      call_window: { start: $('advStart').value, end: $('advEnd').value, fri: $('advFri').checked, fri_end: $('advFriEnd').value },
-      gift_on_yes: $('advGift').checked,
-      guest_name: $('advGuestName').checked
-    };
-  }
-  function start() {
-    var card = $('advCard'); if (!card) return;
-    paintOcc(); document.addEventListener('ishur:event', paintOcc);
-    ['advShuttle', 'advFood', 'advCustom', 'advFri'].forEach(function (id) { $(id).addEventListener('change', function () { subs(); $('advMsg').textContent = ''; }); });
-    $('advGuestName').addEventListener('change', function () { gnNote(); $('advMsg').textContent = ''; });
-    /* 28/11: the same switch under the invitation wording — saves at once */
-    if ($('ctGn')) $('ctGn').addEventListener('change', function (e) {
-      if (!e.target || e.target.name !== 'ctGn') return;
-      $('advGuestName').checked = e.target.value === '1'; gnNote();
-      $('ctGnMsg').textContent = 'שומר…';
-      call({ token: tok, settings: collect() }).then(function (d) {
-        if (d && d.ok) { paint(d); $('ctGnMsg').textContent = 'נשמר ✓'; try { document.dispatchEvent(new CustomEvent('ishur:guestname')); } catch (x) {} }
-        else $('ctGnMsg').textContent = 'לא נשמר, נסו שוב';
-      }).catch(function () { $('ctGnMsg').textContent = 'לא נשמר, נסו שוב'; });
-    });
-    call({ token: tok }).then(function (d) { if (!d || !d.ok) return; card.hidden = false; paint(d); }).catch(function () {});
-    $('advSave').addEventListener('click', function () {
-      var body = collect();
-      if (body.questions.custom.on && !body.questions.custom.q) { $('advMsg').textContent = 'כתבו את השאלה, או בטלו את הסימון'; $('advCustomTxt').focus(); return; }
-      $('advSave').disabled = true; $('advMsg').textContent = 'שומר…';
-      call({ token: tok, settings: body }).then(function (d) {
-        $('advSave').disabled = false;
-        if (d && d.ok) { paint(d); $('advMsg').textContent = 'נשמר ✓'; }
-        else $('advMsg').textContent = d && d.error === 'window-too-short' ? 'חלון השיחות צריך להיות לפחות שעה' : 'לא נשמר, נסו שוב';
-      }).catch(function () { $('advSave').disabled = false; $('advMsg').textContent = 'לא נשמר, נסו שוב'; });
-    });
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
-})();
 </script>
+<!-- 28/11: the module sections, "מה נשלח לאורחים", the advanced settings and the "איך זה עובד" chat preview -->
+<script src="assets/board-modules.js?v=1"></script>
 </body>
 </html>

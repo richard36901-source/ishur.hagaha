@@ -517,6 +517,12 @@ export async function handleEventSettings(request, env, origin, deps) {
       detail: `הורים ${parentsText(s.parents) ? 'כן' : 'לא'} · שאלות ${enabledSteps(s).map(k => Q_LABEL[k]).join(', ') || 'אין'} · חלון שיחות ${s.call_window ? s.call_window.start + '–' + s.call_window.end : 'ברירת מחדל'} · שם האורח בהודעות ${s.guest_name === false ? 'לא' : 'כן'} · מתנה: אחרי אישור ${s.gift_on_yes === false ? 'לא' : 'כן'}, אחרי סירוב ${s.gift_on_no === false ? 'לא' : 'כן'}, בתודה ${s.gift_on_thanks === false ? 'לא' : 'כן'}` }).catch(() => {});
   }
   const settings = normalizeSettings({}, s || {});
+  /* 28/11: {token, preview:{questions…}} → the exact messages those (unsaved) choices would produce. Saves nothing. */
+  if (b.preview && typeof b.preview === 'object' && !b.settings) {
+    const pv = normalizeSettings(b.preview, s || {});
+    if (pv.error) return deps.deny(422, pv.error, origin);
+    return deps.okJson({ ok: true, preview: true, questions: pv.questions, journey: journeyTexts(pv, tok) }, origin);
+  }
   return deps.okJson({
     ok: true, settings,
     intro: await introNow(env, tok),

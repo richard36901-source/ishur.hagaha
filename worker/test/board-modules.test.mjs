@@ -199,6 +199,10 @@ test('status: the modules and every answer ride in the board data; the legacy ev
   assert.equal(r.body.extra.yes.length, 1, 'the older board data is still there for the app');
   const st = await post(env, '/api/event-settings', { token: TOK });
   assert.equal(st.body.legacy_shuttle.q, BUS.q);
+  const before = env.RATE.peek('evsettings:' + TOK);
+  const pv = await post(env, '/api/event-settings', { token: TOK, preview: { questions: { food: { on: true, options: ['בשרי', 'דגים'] }, custom: { on: true, q: 'חניה?', buttons: ['כן', 'לא'] } } } });
+  assert.equal(pv.body.preview, true); assert.deepEqual(pv.body.journey.food.buttons, ['בשרי', 'דגים']); assert.deepEqual(pv.body.journey.custom.buttons, ['כן', 'לא', 'דילוג']);
+  assert.equal(env.RATE.peek('evsettings:' + TOK), before, 'a preview saves nothing');
   const sv = await post(env, '/api/event-settings', { token: TOK, settings: { questions: { shuttle: { on: true, details: 'x' }, food: { on: true } } } });
   assert.equal(sv.body.settings.questions.shuttle.on, false, 'the new shuttle switch can not be turned on beside the older question');
 });
