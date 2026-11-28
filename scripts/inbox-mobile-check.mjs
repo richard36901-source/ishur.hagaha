@@ -35,6 +35,8 @@ const convs = Array.from({ length: 14 }, (_, i) => ({ phone: '9725000001' + Stri
 convs[1].phone = P;
 const messages = Array.from({ length: 60 }, (_, i) => ({ ts: now - (60 - i) * 300e3, dir: i % 3 ? 'in' : 'out', type: 'text', ch: 'client', text: i % 5 ? 'הודעה ' + i : 'הודעה ארוכה ' + i + ' עם קישור https://ishur.io/rsvp.html?t=abcdefghijklmnop וטקסט שממשיך הלאה', ok: true, status: 'read', id: 'wamid.' + i, ...(i === 59 ? { dir: 'out', phone_app: true, who: 'ריצ׳רד (מהטלפון)' } : {}) }));
 const list = { ok: true, conversations: convs, total: convs.length, counts: { all: 14, client: 12, guests: 2 } };
+/* next/inbox.html asks /api/inbox/state for the line, the 24h window and quiet hours before it lets anyone type */
+const state = { ok: true, phone: P, line: { channel: 'client', kind: 'client', label: 'נועה · 4499' }, window: { open: true, last_in_ts: now - 600e3, closes_at: now + 20 * 3600e3 }, quiet: { quiet: false, rule: 'clients', until: '09:00' }, who: { name: 'בדיקה' }, limits: { text: 4096, caption: 1024, media: {} } };
 const thread = { ok: true, phone: P, wa_name: 'וואטסאפ 1', nonrelevant: false, ai_off: true, ai_off_perm: false, human: true, messages };
 
 let browser;
@@ -50,13 +52,14 @@ for (const scheme of ['light', 'dark']) {
   await ctx.addInitScript(() => { try { localStorage.setItem('ishur_calls_key', 'test-key'); } catch (e) {} });
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (rt) => {
     const u = rt.request().url();
+    if (/\/api\/inbox\/state/.test(u)) return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(state) });
     if (/\/api\/inbox/.test(u)) { const b = JSON.parse(rt.request().postData() || '{}'); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(b.phone ? thread : list) }); }
     if (/fonts\.(googleapis|gstatic)/.test(u)) return rt.fulfill({ status: 200, body: '' });
     return rt.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   });
   const pg = await ctx.newPage();
   const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
-  await pg.goto(base + '/inbox.html');
+  await pg.goto(base + '/next/inbox.html');   /* 28/11: the root page only redirects here now */
   await pg.waitForSelector('#convList .conv', { timeout: 8000 });
   const w0 = await noSideScroll(pg);
   ok(w0[0] <= w0[2] && w0[1] <= w0[2], scheme + ': list has no sideways scroll', w0.join('/'));
@@ -81,7 +84,7 @@ for (const scheme of ['light', 'dark']) {
   await pg.screenshot({ path: join(SHOTS, 'inbox-390-thread-' + scheme + '.png') });
   /* reading older messages: the 10 s refresh must not jump back to the bottom */
   await pg.$eval('#thread', (t) => { t.scrollTop = 200; });
-  await pg.click('#refresh').catch(() => {}); await pg.waitForTimeout(400);
+  await pg.evaluate(() => document.getElementById('refresh').click()); await pg.waitForTimeout(400);   /* the page's own refresh; its button sits in the header the admin bar replaces */
   const top = await pg.$eval('#thread', (t) => t.scrollTop);
   ok(Math.abs(top - 200) < 5, scheme + ': refresh keeps the reading position', String(top));
   await pg.click('#backBtn');
@@ -94,9 +97,10 @@ console.log('inbox.html @ 1440x900 (desktop unchanged)');
 {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem' });
   await ctx.addInitScript(() => { try { localStorage.setItem('ishur_calls_key', 'test-key'); } catch (e) {} });
-  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (rt) => { const u = rt.request().url(); if (/\/api\/inbox/.test(u)) { const b = JSON.parse(rt.request().postData() || '{}'); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(b.phone ? thread : list) }); } return rt.fulfill({ status: 200, body: '' }); });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (rt) => { const u = rt.request().url(); if (/\/api\/inbox\/state/.test(u)) return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(state) });
+    if (/\/api\/inbox/.test(u)) { const b = JSON.parse(rt.request().postData() || '{}'); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(b.phone ? thread : list) }); } return rt.fulfill({ status: 200, body: '' }); });
   const pg = await ctx.newPage();
-  await pg.goto(base + '/inbox.html'); await pg.waitForSelector('#convList .conv'); await pg.click('#convList .conv:nth-child(2)'); await pg.waitForSelector('#thread .msg');
+  await pg.goto(base + '/next/inbox.html'); await pg.waitForSelector('#convList .conv'); await pg.click('#convList .conv:nth-child(2)'); await pg.waitForSelector('#thread .msg');
   const d = await pg.evaluate(() => ({ list: getComputedStyle(document.getElementById('listCol')).display !== 'none', h: document.getElementById('txt').getBoundingClientRect().height, fs: getComputedStyle(document.getElementById('txt')).fontSize }));
   ok(d.list && d.h > 30 && d.h < 60, 'desktop: list and thread side by side, composer one line', JSON.stringify(d));
   await pg.fill('#txt', 'שורה\nשנייה\nשלישית'); await pg.dispatchEvent('#txt', 'input');

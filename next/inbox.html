@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="facebook-domain-verification" content="sit2y0wo8hge473jshdqoh2czat1xb">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- 12/11 אדמין אחד · the duplicate (ishur.io/next/). Built from the live page; the live page is untouched. -->
 <meta name="robots" content="noindex, nofollow">
 <title>אינבוקס · ishur.io</title>
@@ -38,7 +38,7 @@
   }
   *{margin:0;padding:0;box-sizing:border-box}
   [hidden]{display:none !important}   /* our flex rules would otherwise beat the attribute */
-  body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--ink);direction:rtl;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--ink);direction:rtl;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
   .head{background:radial-gradient(130% 140% at 50% -30%,#17402F 0%,var(--pine) 60%,var(--pine-deep) 100%);color:var(--paper);padding:.8rem 1rem;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(199,174,122,.3);flex-shrink:0}
   .head h1{font-family:'Frank Ruhl Libre',serif;font-size:1.1rem}
   .head h1 i{font-style:normal;color:var(--gold-soft)}
@@ -159,7 +159,7 @@
   .att .info small{color:var(--ink3)}
   .att .info .err{color:var(--warn);font-weight:600}
   .att .x{background:none;border:1px solid var(--line);border-radius:8px;color:var(--ink2);font:inherit;font-size:.74rem;padding:.25rem .6rem;cursor:pointer}
-  .composer{display:flex;gap:.45rem;align-items:flex-end;padding:.6rem 1rem;border-top:1px solid var(--line);background:var(--card);flex-shrink:0}
+  .composer{display:flex;gap:.45rem;align-items:flex-end;padding:.6rem 1rem;padding-bottom:calc(.6rem + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card);flex-shrink:0}
   .composer textarea{flex:1;font:inherit;font-size:.86rem;border:1px solid var(--line);border-radius:8px;padding:.5rem .7rem;resize:none;min-height:2.6rem;max-height:9rem;background:var(--bg);color:var(--ink)}
   .composer textarea:disabled{opacity:.7}
   .composer button{font:inherit;font-size:.85rem;font-weight:600;border:none;border-radius:8px;min-height:2.6rem;padding:0 1rem;cursor:pointer}
@@ -172,9 +172,10 @@
   #tmplBtn.prime{background:var(--ok);border-color:var(--ok);color:var(--on-ok)}
 
   /* popups */
-  .pop-bg{position:fixed;inset:0;background:rgba(15,46,34,.4);display:none;z-index:30}
+  .pop-bg{position:fixed;inset:0;background:rgba(15,46,34,.55);display:none;z-index:1000}
   .pop-bg.on{display:block}
-  .pop{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(460px,94vw);max-height:88vh;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:1rem;z-index:31;display:none}
+  .pop{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(460px,94vw);max-height:88vh;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:1rem;z-index:1001;display:none}
+  @supports (height:1dvh){.pop{max-height:88dvh}}
   .pop.on{display:block}
   .pop h3{font-size:.95rem;margin-bottom:.6rem}
   .pop p{font-size:.82rem;color:var(--ink2);line-height:1.55;margin-bottom:.5rem}
@@ -187,6 +188,16 @@
   .pop-btns button{font:inherit;font-size:.82rem;border-radius:8px;padding:.45rem .95rem;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink)}
   .pop-btns .go{background:var(--ok);color:var(--on-ok);border-color:var(--ok)}
   .pop-btns .go:disabled{opacity:.5}
+  #qpop .pop-btns button{min-height:44px}
+  @media (max-width:640px){#qpop .pop-btns button{flex:1}}
+  /* 28/11 a message the server has not accepted never looks sent: its own bubble, its own words */
+  .msg.local{opacity:.82}
+  .msg.notsent{opacity:1;background:var(--card);border:1.5px dashed var(--warn);box-shadow:none}
+  .msg.notsent::before{display:none}
+  .msg .pend{display:block;color:var(--ink3);font-size:.68rem;font-weight:600;margin-top:.2rem}
+  .msg .lact{display:inline-block;margin:.3rem 0 0 .35rem;font:inherit;font-size:.74rem;font-weight:600;min-height:32px;padding:.2rem .7rem;border-radius:8px;border:1px solid var(--ok);background:var(--card);color:var(--ok);cursor:pointer}
+  .msg .lact.drop{border-color:var(--line);color:var(--ink2)}
+  @media (max-width:640px){.msg .lact{min-height:40px}}
 
   .gate{max-width:340px;margin:4rem auto;text-align:center;padding:0 1rem}
   .gate input{width:100%;border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;font:inherit;margin:.8rem 0 .5rem;text-align:center;direction:ltr;background:var(--card);color:var(--ink)}
@@ -201,7 +212,23 @@
     .tab{padding:.32rem .42rem}
     .tab-t{font-size:.74rem}
     .tab-s{font-size:.56rem}
+    /* 28/11 Richard: "שמהטלפון גם אפשר יהיה לכתוב באינבוקס" (ported from the old root page, which now redirects here).
+       Under 16px iOS zooms the page on focus and the composer slides off; an open thread takes the whole screen:
+       the admin tab bar is hidden while it is open, so nothing sits on the composer or under the keyboard. */
+    .composer{padding:.55rem .6rem;padding-bottom:calc(.55rem + env(safe-area-inset-bottom));gap:.4rem}
+    .composer textarea,.csearch input,.pop select,.pop input,.gate input{font-size:16px}
+    .composer textarea{min-width:0;min-height:2.75rem;max-height:7.5rem;padding:.55rem .7rem}
+    .composer button{min-height:2.75rem;padding:0 .8rem;flex-shrink:0}
+    .pane{min-height:0}
+    .pane-h{padding:.5rem .6rem}
+    .thread{padding:.75rem .6rem}
+    .cbar,.att{padding-inline:.6rem}
+    .msg{max-width:86%}
+    body.open .ibar{display:none !important}
+    html body.open{padding-bottom:0 !important}
   }
+  /* ux.js's fixed "עודכן" pill would sit on the composer (a tap there refreshes instead of focusing) */
+  body.open #ux-stamp{display:none !important}
   button:not(:disabled):active{transform:scale(.97)}
   @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
   .aisw{font-size:.72rem;font-weight:500;color:var(--ink2);margin-inline-start:.5rem;white-space:nowrap;cursor:pointer}
@@ -282,7 +309,7 @@
     <div class="composer" id="composer" hidden>
       <button type="button" id="attBtn" title="צירוף קובץ" aria-label="צירוף קובץ: תמונה, סרטון, שמע או מסמך"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.1l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button>
       <input type="file" id="attIn" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,audio/aac,audio/amr,audio/mpeg,audio/mp4,audio/ogg,.m4a,.mp3,.ogg,.aac,.amr,application/pdf,text/plain,.doc,.docx,.xls,.xlsx,.ppt,.pptx">
-      <textarea id="txt" placeholder="כתבו תשובה…" aria-label="הודעה"></textarea>
+      <textarea id="txt" placeholder="כתבו תשובה…" aria-label="הודעה" rows="1" dir="auto" enterkeyhint="send"></textarea>
       <button type="button" id="tmplBtn" title="שליחת תבנית מאושרת">תבנית</button>
       <button type="button" id="send">שליחה</button>
     </div>
@@ -599,24 +626,46 @@
   function loadThread() {
     if (!current) return;
     var want = current;
-    var paint = function (d) {
+    var paint = function (d) { paintThread(want, d); };
+    api({ phone: want }, paint).then(paint);
+  }
+  var lastThread = null;
+  /* what the server last said, plus what is still only here (outbox) */
+  function repaint() { if (current) paintThread(current, lastThread && lastThread.phone === current ? lastThread.d : { ok: true, messages: [], localOnly: true }); }
+  function paintThread(want, d) {
       if (!d || !d.ok || current !== want) return;
+      if (!d.localOnly) lastThread = { phone: want, d: d };
       /* the thread endpoint knows the freshest wa_name and nr: tag state */
-      if ($('aiSw')) { $('aiSw').checked = !d.ai_off; $('aiSw').disabled = false; }
-      if (currentConv && ((typeof d.wa_name === 'string' && d.wa_name) || currentConv.nonrelevant !== !!d.nonrelevant)) {
+      if (d.localOnly) {} else if ($('aiSw')) { $('aiSw').checked = !d.ai_off; $('aiSw').disabled = false; }
+      if (!d.localOnly && currentConv && ((typeof d.wa_name === 'string' && d.wa_name) || currentConv.nonrelevant !== !!d.nonrelevant)) {
         if (d.wa_name) currentConv.wa_name = d.wa_name;
         currentConv.nonrelevant = !!d.nonrelevant;
         paintHeader(currentConv);
       }
       var host = $('thread');
       var msgs = (d.messages || []).slice();
+      /* An answer lost on the way back (no network, no reply in time) can hide a send that did go out. When the server's
+         own list shows the same text in a message that was NOT there when send was pressed, the local "לא נשלח" copy
+         goes, so "שליחה חוזרת" can not send it twice. An older message with the same words never counts. */
+      if (!d.localOnly) {
+        var nOb = outbox.length;
+        outbox = outbox.filter(function (o) { return !(o.to === want && o.local === 'failed' && o.unsure && o.type === 'text' && o.seen && msgs.some(function (sm) { return sm.dir === 'out' && sm.ok !== false && !o.seen[msgKey(sm)] && sm.ts >= o.t0 - 120000 && String(sm.text || '').trim() === String(o.text || '').trim().slice(0, 1000); })); });
+        if (outbox.length !== nOb) obSave();
+      }
       /* what we just sent, until the server's list catches up (KV lists lag their own writes by up to a minute) */
       pendingOut = pendingOut.filter(function (pm) { return !msgs.some(function (sm) { return sm.id && sm.id === pm.id; }); });
       pendingOut.forEach(function (pm) { if (pm.to === want) msgs.push(pm); });
       msgs.sort(function (a, b) { return a.ts - b.ts; });
+      /* pressed here, not accepted by the server yet (or refused): always last, never with a tick */
+      outbox.forEach(function (o) { if (o.to === want) msgs.push({ dir: 'out', type: o.type, text: o.text, caption: o.caption, media: o.media, tmpl: o.tmpl, ts: o.ts, local: o.local, reason: o.reason, lid: o.lid, canRetry: !!o.body, unknown: o.error === 'timeout' }); });
       /* nothing new since the last paint: leave the thread alone (a voice note that is playing keeps playing) */
-      var sig = want + '|' + msgs.map(function (m) { return m.ts + (m.status || '') + (m.ok === false ? 'x' : '') + (m.react ? m.react.emoji : ''); }).join(',');
+      var sig = want + '|' + msgs.map(function (m) { return m.ts + (m.status || '') + (m.ok === false ? 'x' : '') + (m.react ? m.react.emoji : '') + (m.local ? '~' + m.lid + m.local + (m.reason || '') : ''); }).join(',');
       if (sig === host.dataset.sig && host.children.length) return;
+      /* 28/11: the 10-second refresh used to throw the reader back to the bottom. Stay where they are unless they were
+         already at the bottom, or this is a different conversation (or they just pressed send). */
+      var stick = host.dataset.phone !== want || host.scrollHeight - host.scrollTop - host.clientHeight < 80;
+      var keepTop = host.scrollTop;
+      host.dataset.phone = want;
       host.dataset.sig = sig; host.innerHTML = '';
       if (!msgs.length) { host.innerHTML = '<div class="empty">אין הודעות בשיחה הזאת עדיין.</div>'; return; }
       var lastDay = '';
@@ -635,7 +684,8 @@
           host.appendChild(chip);
         }
         var el = document.createElement('div');
-        el.className = 'msg ' + (m.dir === 'out' ? 'out' : 'in');
+        el.className = 'msg ' + (m.dir === 'out' ? 'out' : 'in') + (m.local ? ' local' + (m.local === 'failed' ? ' notsent' : '') : '');
+        if (m.local) { el.dataset.local = m.local; el.dataset.lid = m.lid; }
         var text = m.text || (m.type === 'template' ? 'תבנית' + (m.tmpl ? ' · ' + m.tmpl : '') : (m.type || ''));
         var linkBtns = [];
         text = String(text);
@@ -666,7 +716,7 @@
         var rx = reacts[m.id] || reacts[m.wid] || '';
         var hdr = (m.media && m.media.kind === 'text' && m.media.text) ? '<span class="hdr">' + esc(m.media.text) + '</span>' : '';
         var tick = '';
-        if (m.dir === 'out' && m.ok !== false) {
+        if (m.dir === 'out' && m.ok !== false && !m.local) {
           var ST = { sent: ['✓', 'נשלחה'], delivered: ['✓✓', 'נמסרה'], read: ['✓✓', 'נקראה'], failed: ['✕', 'לא נמסרה'] };
           var st = ST[m.status] || (m.id ? ST.sent : null);
           if (st) tick = '<span class="tick ' + esc(m.status || 'sent') + '" title="' + st[1] + (m.error ? ': ' + esc(m.error) : '') + '">' + st[0] + '</span>';
@@ -676,10 +726,18 @@
           (!m.media ? media : '') +   /* a message with media shows it once, above the text */
           (m.footer ? '<span class="foot">' + esc(m.footer) + '</span>' : '') +
           (m.status === 'failed' || m.ok === false ? '<span class="fail">ⓘ ' + esc(explainErr(m.error)) + '</span>' + (canResend(m) ? '<button type="button" class="resend" data-ts="' + m.ts + '">↻ שלח שוב</button>' : '') : '') +
-          (m.who && m.dir === 'out' ? '<small class="who">' + esc(m.who) + '</small>' : '') +
+          (m.local === 'sending' ? '<span class="pend">🕓 שולח… עוד לא נשלח</span>' : '') +
+          (m.local === 'confirm' ? '<span class="pend">⏸ עוד לא נשלח: מחכה לאישור שלכם (שעות שקט)</span>' : '') +
+          (m.local === 'failed' ? '<span class="fail" role="alert">' + (m.unknown ? '⚠ לא ברור אם נשלח. ' : '✕ לא נשלח. ') + esc(m.reason || 'סיבה לא ידועה.') + '</span>' + (m.canRetry ? '<button type="button" class="lact retry">↻ שליחה חוזרת</button>' : '') + '<button type="button" class="lact drop">הסרה</button>' : '') +
+          (m.phone_app && !m.app_auto ? '<small class="who">מהטלפון (וואטסאפ)</small>' : m.who && m.dir === 'out' ? '<small class="who">' + esc(m.who) + '</small>' : '') +
           '<span class="meta"><time>' + esc(hhmm(new Date(m.ts))) + '</time>' + tick + '</span>' + (rx ? '<span class="rx" title="תגובה">' + esc(rx) + '</span>' : '');
         if (rx) el.classList.add('has-rx');
         el.querySelectorAll('.resend').forEach(function (b) { b.addEventListener('click', function () { resend(m, b); }); });
+        if (m.local === 'failed') {
+          var lr = el.querySelector('.lact.retry'), ld = el.querySelector('.lact.drop');
+          if (lr) lr.addEventListener('click', function () { var o = obGet(m.lid); if (o && o.local === 'failed') sendLocal(o); });
+          if (ld) ld.addEventListener('click', function () { var o = obGet(m.lid); if (o) { obDrop(o); repaint(); } });
+        }
         host.appendChild(el);
         var allBtns = (m.buttons || []).concat(linkBtns);
         if (allBtns.length) {
@@ -691,10 +749,8 @@
           host.appendChild(bx);
         }
       });
-      host.scrollTop = host.scrollHeight;
+      host.scrollTop = stick ? host.scrollHeight : keepTop;
       lazyMedia(host);
-    };
-    api({ phone: want }, paint).then(paint);
   }
 
   /* media a customer sent, shown in place. Fetched once per id through the worker and kept for this tab. */
@@ -821,22 +877,28 @@
   /* ══ 25/11 composer: every send goes through /api/inbox/send, which picks the line the person wrote to,
      holds the 24h window and quiet hours, and records who sent it. ══ */
   function inboxApi(sub) { return CFG.endpoint('inbox') + '/' + sub; }
-  function postJson(sub, body) {
+  function postJson(sub, body, ms) {
     body.admin_key = adminKey;
-    return fetch(inboxApi(sub), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function (r) { if (r.status === 403) return { ok: false, error: 'auth' }; return r.json().catch(function () { return { ok: false, error: 'bad-response' }; }); })
-      .catch(function () { return { ok: false, error: 'offline' }; });
+    var ac = ms && window.AbortController ? new AbortController() : null, tm = ac ? setTimeout(function () { ac.abort(); }, ms) : null;
+    return fetch(inboxApi(sub), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac ? ac.signal : undefined })
+      .then(function (r) { if (r.status === 403) return { ok: false, error: 'auth' }; return r.json().catch(function () { return { ok: false, error: 'bad-response', http: r.status }; }); })
+      .catch(function (e) { return { ok: false, error: e && e.name === 'AbortError' ? 'timeout' : 'offline' }; })
+      .then(function (d) { clearTimeout(tm); return d && typeof d === 'object' ? d : { ok: false, error: 'bad-response' }; });
   }
+  var SEND_WAIT = 45000;
   var ST = null;            /* /api/inbox/state for the open conversation */
-  var stTimer = null;
+  var stTimer = null, stTries = 0, stRetry = null;
+  var SENDING = false;      /* one message from the box at a time */
   function toast(t) { if (window.IshurUX && IshurUX.toast) IshurUX.toast(t); else $('live').textContent = t; }
   function loadState() {
     if (!current) return;
     var want = current; ST = null; paintBar();
-    postJson('state', { phone: want }).then(function (d) {
+    /* `live` keeps this off ux.js's read cache: an earlier answer for the same person (window, quiet hours) must never be shown as now */
+    postJson('state', { phone: want, live: 1 }).then(function (d) {
       if (current !== want) return;
-      if (d && d.ok) { ST = d; paintBar(); }
-      else { $('cbar').hidden = false; $('cbLine').textContent = 'לא נטען'; }
+      clearTimeout(stRetry);
+      if (d && d.ok) { ST = d; stTries = 0; paintBar(); }
+      else { $('cbar').hidden = false; $('cbLine').textContent = 'מצב השיחה לא נטען, מנסה שוב…'; if (++stTries <= 6) stRetry = setTimeout(function () { if (current === want && !ST) loadState(); }, 3000); else $('cbLine').textContent = 'מצב השיחה לא נטען. לוחצים על רענון למעלה.'; }
     });
   }
   function hoursLeft(ms) { var h = Math.floor(ms / 3600e3), m = Math.floor((ms % 3600e3) / 60000); return h ? h + ':' + (m < 10 ? '0' : '') + m + ' שעות' : m + ' דקות'; }
@@ -856,15 +918,17 @@
     $('txt').disabled = !open; $('attBtn').disabled = !open;
     $('txt').placeholder = open ? (ATT ? 'כיתוב לקובץ (לא חובה)…' : 'כתבו תשובה…') : 'עברו 24 שעות. וואטסאפ מאפשרת רק תבנית מאושרת';
     $('tmplBtn').classList.toggle('prime', !open);
-    $('send').disabled = !open || !!(ST.line && ST.line.error);
+    $('send').disabled = !open || !!(ST.line && ST.line.error) || SENDING;
     if (!open && ATT) clearAtt();
     clearTimeout(stTimer); if (open) stTimer = setTimeout(paintBar, 60000);
   }
 
   /* quiet hours: the server says needs-confirm; the person says "שלח בכל זאת" or not */
   var qResolve = null;
-  function askQuiet(q) {
-    $('qTxt').textContent = (q && q.rule === 'guests'
+  function askQuiet(q, to) {
+    if (qResolve) { var prev = qResolve; qResolve = null; prev(false); }   /* a second ask never leaves the first send hanging */
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}   /* a phone keyboard would cover the buttons */
+    $('qTxt').textContent = (to ? 'ההודעה אל ' + fmtPhone(to) + ' עוד לא נשלחה. ' : '') + (q && q.rule === 'guests'
       ? 'עכשיו שעות שקט לאורחים (19:00–09:00).'
       : 'עכשיו שעות שקט ללקוחות ולידים (21:00–09:00).') + ' אם הם כתבו עכשיו ומחכים לתשובה, אפשר לשלוח. לשלוח בכל זאת?';
     $('popBg').classList.add('on'); $('qpop').classList.add('on'); $('qYes').focus();
@@ -874,41 +938,102 @@
   $('qYes').addEventListener('click', function () { closeQuiet(true); });
   $('qNo').addEventListener('click', function () { closeQuiet(false); });
 
-  /* one send, with the quiet-hours confirm and the window answer handled the same way for every kind */
-  function sendVia(body) {
-    var to = current;
+  /* one send, with the quiet-hours confirm and the window answer handled the same way for every kind.
+     o = the outbox entry behind it (its bubble follows: sending → waiting for the confirm → sent / not sent) */
+  function sendVia(body, o) {
+    var to = (o && o.to) || current;
     body.phone = to;
-    return postJson('send', body).then(function (d) {
+    return postJson('send', body, SEND_WAIT).then(function (d) {
       if (d && d.error === 'needs-confirm') {
-        return askQuiet(d.quiet).then(function (yes) { if (!yes) return { ok: false, error: 'cancelled' }; body.confirm_quiet = true; return postJson('send', body); });
+        if (o) { o.local = 'confirm'; repaint(); }
+        return askQuiet(d.quiet, to).then(function (yes) {
+          if (!yes) return { ok: false, error: 'cancelled' };
+          if (o) { o.local = 'sending'; repaint(); }
+          body.confirm_quiet = true; return postJson('send', body, SEND_WAIT);
+        });
       }
       return d;
     }).then(function (d) {
-      if (d && d.error === 'window-closed') { if (ST) { ST.window = d.window || { open: false }; ST.window.open = false; } paintBar(); }
-      if (d && d.ok) claimIfMine();
+      if (!d || typeof d !== 'object') d = { ok: false, error: 'bad-response' };
+      if (d.ok !== true) d.ok = false;   /* only the server's own yes counts as sent */
+      if (d.error === 'window-closed' && to === current) { if (ST) { ST.window = d.window || { open: false }; ST.window.open = false; } paintBar(); }
+      if (d.ok && to === current) claimIfMine();
       return d;
     });
   }
   var SEND_ERR = {
     'window-closed': 'עברו 24 שעות מההודעה האחרונה שלהם. שולחים תבנית.',
     'guests-number-not-connected': 'מספר האורחים לא מחובר כרגע.',
+    'guests-daily-budget': 'תקציב השליחה היומי של מספר האורחים נוצל.',
     'media-line-mismatch': 'הקובץ הועלה למספר אחר. מצרפים אותו שוב.',
     'wrong-channel': 'התבנית הזאת לא יוצאת מהמספר הזה.',
     'staging-blocked': 'בסביבת הבדיקות שולחים רק למספרים המאושרים.',
     'auth': 'צריך להתחבר מחדש.',
-    'offline': 'אין חיבור. ההודעה לא נשלחה.'
+    'login-required': 'צריך להתחבר מחדש.',
+    'offline': 'אין חיבור לשרת.',
+    'timeout': 'השרת לא ענה בזמן. בודקים בשיחה אם ההודעה יצאה לפני ששולחים שוב.',
+    'bad-response': 'השרת החזיר תשובה לא תקינה.',
+    'cancelled': 'שעות שקט: השליחה בוטלה.',
+    'unreachable': 'השרת לא הצליח להגיע לוואטסאפ.',
+    'send-failed': 'וואטסאפ לא קיבלה את ההודעה.'
   };
-  function sendErr(d) { var e = d && d.error || ''; return SEND_ERR[e] || explainErr(e); }
+  /* why it did not go out, in words (no "לא נמסרה": it never left) */
+  function notSentWhy(d) {
+    if (d && d.he) return String(d.he);
+    var e = String(d && d.error || ''); if (SEND_ERR[e]) return SEND_ERR[e];
+    var code = (e.match(/\d{3,6}/) || [''])[0];
+    return ERR[code] || (e ? e : 'סיבה לא ידועה.');
+  }
+  function sendErr(d) { return 'לא נשלח. ' + notSentWhy(d); }
+
+  /* ══ 28/11 outbox: what was pressed here and the server has not accepted. Shown in the thread from the moment of the press,
+     so nothing that did not go out can look sent. A refused text/template stays for this tab (sessionStorage) until sent or removed. ══ */
+  var outbox = [], lseq = 0, OB_KEY = 'ishur_inbox_unsent';
+  function obSave() { try { sessionStorage.setItem(OB_KEY, JSON.stringify(outbox.filter(function (o) { return o.local === 'failed' && o.body && o.body.kind !== 'media'; }).map(function (o) { return { to: o.to, body: o.body, ts: o.ts, t0: o.t0 || o.ts, error: o.error, unsure: o.unsure, seen: o.seen, type: o.type, text: o.text, tmpl: o.tmpl, params: o.params, lang: o.lang, reason: o.reason }; }))); } catch (e) {} }
+  (function () { try { var a = JSON.parse(sessionStorage.getItem(OB_KEY) || '[]'); if (Array.isArray(a)) a.forEach(function (o) { if (o && o.to && o.body) { o.lid = 'l' + (++lseq); o.local = 'failed'; outbox.push(o); } }); } catch (e) {} })();
+  function msgKey(m) { return m.id ? 'i' + m.id : 't' + m.ts; }
+  /* every outbound message already known for this person at the moment of the press (server list + our own just-sent) */
+  function seenNow(to) { var s = {}; if (lastThread && lastThread.phone === to) (lastThread.d.messages || []).forEach(function (m) { if (m.dir === 'out') s[msgKey(m)] = 1; }); pendingOut.forEach(function (m) { if (m.to === to) s[msgKey(m)] = 1; }); return s; }
+  function obGet(lid) { for (var i = 0; i < outbox.length; i++) if (outbox[i].lid === lid) return outbox[i]; return null; }
+  function obAdd(to, body, view) {
+    var o = { lid: 'l' + (++lseq) + '-' + Date.now(), to: to, body: body, ts: Date.now(), t0: Date.now(), local: 'sending', reason: '', type: view.type, text: view.text || '' };
+    outbox.push(o); if (to === current) $('thread').dataset.phone = '';   /* their own message: the thread goes to the bottom */
+    repaint(); return o;
+  }
+  function obDrop(o) { outbox = outbox.filter(function (x) { return x !== o; }); obSave(); }
+  function obFail(o, d) {
+    o.local = 'failed'; o.reason = notSentWhy(d); o.error = String(d && d.error || '');
+    o.unsure = /^(timeout|offline|bad-response)$/.test(o.error);   /* the request may have arrived although no answer came back */
+    obSave(); repaint();
+    if (o.unsure && o.to === current) setTimeout(function () { if (current === o.to) loadThread(); }, 4000);
+    toast(o.error === 'timeout' ? 'לא ברור אם ההודעה נשלחה. ' + o.reason : ((o.to === current ? 'ההודעה לא נשלחה. ' : 'ההודעה אל ' + fmtPhone(o.to) + ' לא נשלחה. ') + o.reason));
+  }
+  function sendLocal(o) {
+    o.local = 'sending'; o.reason = ''; o.ts = Date.now(); o.t0 = o.ts; o.seen = seenNow(o.to); obSave(); repaint();
+    return sendVia(JSON.parse(JSON.stringify(o.body)), o).then(function (d) {
+      if (d.ok) {
+        obDrop(o);
+        pendingOut.push({ dir: 'out', type: o.type, text: o.text, caption: o.caption, media: o.media, tmpl: o.tmpl, params: o.params, lang: o.lang, ts: Date.now(), ok: true, status: 'sent', id: d.id || ('local-' + Date.now()), who: d.who, to: o.to, ch: d.channel });
+        if (o.after) o.after();
+        repaint(); if (current === o.to) loadThread();
+      } else obFail(o, d);
+      return d;
+    }).catch(function (e) {   /* a slip in our own code is also a message that did not visibly go out */
+      if (outbox.indexOf(o) >= 0 && o.local !== 'failed') obFail(o, { error: 'bad-response' });
+      return { ok: false, error: 'bad-response' };
+    });
+  }
 
   function resend(m, btn) {
     if (!current) return;
     btn.disabled = true; btn.textContent = 'שולח…';
     var body = m.type === 'template' ? { kind: 'template', template: { name: m.tmpl, params: m.params || [], lang: m.lang || 'he' } } : { kind: 'text', text: m.text };
-    sendVia(body).then(function (d) {
-      if (d && d.ok) {
-        pendingOut.push({ dir: 'out', type: m.type, text: m.text, tmpl: m.tmpl, params: m.params, media: m.media, buttons: m.buttons, footer: m.footer, ts: Date.now(), ok: true, status: 'sent', id: d.id || ('local-' + Date.now()), who: d.who, to: current, ch: d.channel });
+    var to = current;
+    sendVia(body, { to: to }).then(function (d) {
+      if (d.ok) {
+        pendingOut.push({ dir: 'out', type: m.type, text: m.text, tmpl: m.tmpl, params: m.params, media: m.media, buttons: m.buttons, footer: m.footer, ts: Date.now(), ok: true, status: 'sent', id: d.id || ('local-' + Date.now()), who: d.who, to: to, ch: d.channel });
         loadThread();
-      } else { btn.disabled = false; btn.textContent = '↻ שלח שוב'; if (!d || d.error !== 'cancelled') toast(sendErr(d)); }
+      } else { btn.disabled = false; btn.textContent = '↻ שלח שוב'; toast(sendErr(d)); }
     });
   }
   var pendingOut = [];
@@ -961,38 +1086,61 @@
       .catch(function () { return { ok: false, error: 'offline' }; });
   }
 
+  function whyNoSend() {
+    if (SENDING) return 'ההודעה הקודמת עוד בדרך. ההודעה הזאת לא נשלחה, שולחים אותה מיד אחריה.';
+    if (!ST) return 'מצב השיחה עוד לא נטען, אז ההודעה לא נשלחה. מנסים שוב בעוד רגע.';
+    if (ST.line && ST.line.error) return 'לא נשלח. ' + notSentWhy({ error: ST.line.error });
+    if (!winOpen()) return 'לא נשלח. ' + SEND_ERR['window-closed'];
+    return 'ההודעה לא נשלחה.';
+  }
+  function busy(on, label) { SENDING = on; $('send').textContent = on ? (label || 'שולח…') : 'שליחה'; if (on) $('send').disabled = true; else paintBar(); }
   function doSend() {
-    if (!current || $('send').disabled) return;
+    if (!current) return;
     var t = $('txt').value.trim(), to = current;
+    /* Enter while the button is off used to do nothing at all: now it says why nothing went out */
+    if ($('send').disabled) { if (t || ATT) toast(whyNoSend()); return; }
     if (ATT && ATT.err) { toast(ATT.err); return; }
     if (!ATT && !t) return;
-    $('send').disabled = true; $('send').textContent = ATT ? 'מעלה…' : 'שולח…';
-    var done = function () { $('send').textContent = 'שליחה'; paintBar(); };
     if (!ATT) {
-      sendVia({ kind: 'text', text: t }).then(function (d) {
-        done();
-        if (d && d.ok) { pendingOut.push({ dir: 'out', type: 'text', text: t, ts: Date.now(), ok: true, status: 'sent', id: d.id || ('local-' + Date.now()), who: d.who, to: to, ch: d.channel }); if (current === to) $('txt').value = ''; loadThread(); }
-        else if (!d || d.error !== 'cancelled') toast(sendErr(d));
-      });
+      /* the bubble is in the thread before the request leaves, marked "עוד לא נשלח" until the server says yes */
+      var o = obAdd(to, { kind: 'text', text: t }, { type: 'text', text: t });
+      $('txt').value = ''; $('txt').style.height = '';
+      busy(true);
+      sendLocal(o).then(function () { busy(false); }, function () { busy(false); });
       return;
     }
-    var a = ATT;
+    var a = ATT, cap = a.kind === 'audio' ? '' : t;
+    var om = obAdd(to, null, { type: 'text', text: '📎 ' + a.file.name + (cap ? '\n' + cap : '') });
+    busy(true, 'מעלה…');
     uploadFile(a.file, to).then(function (u) {
-      if (!u || !u.ok) { done(); toast(u && u.he ? u.he : u && u.error === 'upload-failed' ? 'וואטסאפ לא קיבלה את הקובץ. נסו שוב או קובץ אחר.' : sendErr(u)); return; }
+      if (!u || !u.ok) {
+        busy(false);
+        obFail(om, { he: (u && u.he ? u.he : u && u.error === 'upload-failed' ? 'וואטסאפ לא קיבלה את הקובץ.' : notSentWhy(u)) + ' הקובץ נשאר מצורף למטה, אפשר לשלוח שוב.' });
+        return;
+      }
       $('send').textContent = 'שולח…';
-      return sendVia({ kind: 'media', media: u.media, caption: a.kind === 'audio' ? '' : t }).then(function (d) {
-        done();
-        if (d && d.ok) {
-          pendingOut.push({ dir: 'out', type: u.media.kind, text: a.kind === 'audio' ? '' : t, caption: t, media: { kind: u.media.kind, id: u.media.id, mime: u.media.mime, name: u.media.name }, ts: Date.now(), ok: true, status: 'sent', id: d.id || ('local-' + Date.now()), who: d.who, to: to, ch: d.channel });
-          if (u.media.kind !== 'document') MEDIA[u.media.id] = a.url;   /* shown from the local copy, no download */
-          ATT = null; $('att').hidden = true; $('attPv').innerHTML = ''; $('attIn').value = '';
-          if (current === to) $('txt').value = '';
-          loadThread();
-        } else if (!d || d.error !== 'cancelled') toast(sendErr(d));
-      });
-    });
+      om.body = { kind: 'media', media: u.media, caption: cap };
+      om.type = u.media.kind; om.text = cap; om.caption = t;
+      om.media = { kind: u.media.kind, id: u.media.id, mime: u.media.mime, name: u.media.name };
+      if (u.media.kind !== 'document') MEDIA[u.media.id] = a.url;   /* shown from the local copy, no download */
+      om.after = function () { if (ATT === a) { ATT = null; $('att').hidden = true; $('attPv').innerHTML = ''; $('attIn').value = ''; if (current === to) $('txt').value = ''; } };
+      return sendLocal(om).then(function () { busy(false); });
+    }).catch(function () { busy(false); if (om.local !== 'failed') obFail(om, { error: 'bad-response' }); });
   }
   $('send').addEventListener('click', doSend);
+  /* 28/11 phone: 100dvh does not shrink for the on-screen keyboard on iOS, so the composer hid under it. While the
+     visual viewport is shorter than the layout one (keyboard up), the page is sized to what is actually visible. */
+  if (window.visualViewport) {
+    var vv = window.visualViewport;
+    var fit = function () {
+      var kb = window.innerHeight - vv.height > 80;
+      document.body.style.height = kb ? vv.height + 'px' : '';
+      if (kb) { window.scrollTo(0, 0); var th = $('thread'); if (document.activeElement === $('txt')) th.scrollTop = th.scrollHeight; }
+    };
+    vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit);
+  }
+  /* the box grows with what is typed, up to a few lines */
+  $('txt').addEventListener('input', function () { this.style.height = ''; this.style.height = Math.min(this.scrollHeight + 2, 160) + 'px'; });
   $('txt').addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); doSend(); }
   });
@@ -1049,9 +1197,10 @@
     $('popBg').classList.add('on'); $('pop').classList.add('on');
     loadTemplates(); sel.focus();
   });
-  function closePop() { $('pop').classList.remove('on'); $('popBg').classList.remove('on'); }
+  function closePop() { $('pop').classList.remove('on'); if (!$('qpop').classList.contains('on')) $('popBg').classList.remove('on'); }
   $('popCancel').addEventListener('click', closePop);
-  $('popBg').addEventListener('click', function () { if ($('qpop').classList.contains('on')) closeQuiet(false); else closePop(); });
+  /* the quiet-hours question needs an answer: a tap beside it (a second tap on "שליחה" lands there) does not cancel the send without a word */
+  $('popBg').addEventListener('click', function () { if ($('qpop').classList.contains('on')) { $('qYes').focus(); return; } closePop(); });
   document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; if ($('qpop').classList.contains('on')) closeQuiet(false); else if ($('pop').classList.contains('on')) closePop(); });
   $('popSend').addEventListener('click', function () {
     var t = curTpl(), to = current;
@@ -1067,13 +1216,13 @@
       var tpl = { name: t.name, lang: t.lang, params: params };
       if (hdr) tpl.header_media = { id: hdr.id, kind: hdr.kind };
       if (btnTxt) tpl.button_param = { index: t.button_param.index, text: btnTxt };
-      return sendVia({ kind: 'template', template: tpl }).then(function (d) {
+      return sendVia({ kind: 'template', template: tpl }, { to: to }).then(function (d) {
         $('popSend').disabled = false;
-        if (d && d.ok) {
+        if (d.ok) {
           closePop();
           pendingOut.push({ dir: 'out', type: 'template', tmpl: t.name, params: params, lang: t.lang, text: t.body.replace(/\{\{(\d+)\}\}/g, function (_, n) { return params[Number(n) - 1] || ''; }), ts: Date.now(), ok: true, status: 'sent', id: d.id || ('local-' + Date.now()), who: d.who, to: to, ch: d.channel });
           loadThread();
-        } else if (!d || d.error !== 'cancelled') $('tmplMsg').textContent = sendErr(d);
+        } else $('tmplMsg').textContent = sendErr(d);
       });
     };
     if (!needHdr) { go(null); return; }
