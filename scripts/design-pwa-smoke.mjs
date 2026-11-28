@@ -61,10 +61,10 @@ const st = (k, patch = {}) => Object.assign(DC.mockState(k), patch);
 const cases = [
   ['brief form', st('brief'), ['מה תרצו בהזמנה', 'שליחה', '0/5']],
   ['brief sent', st('sent'), ['נשלח, נחזור עם עיצוב ראשון', 'עריכת הבקשה']],
-  ['v1 awaiting', st('v1'), ['מאשר/ת ✅', 'יש לי הערות ✍️', 'סבבי תיקונים: 0 מתוך 2']   /* 12/11 Richard: two included rounds, no purchase button while one is left */],
-  ['rounds used up', st('limit'), ['מאשר/ת ✅', 'סבבי תיקונים: 2 מתוך 2', 'רכישת סבב נוסף · ₪49', 'היסטוריה (2 גרסאות)', 'ירוק כהה יותר']],
+  ['v1 awaiting', st('v1'), ['מאשר/ת</button>', 'יש לי הערות</button>', 'סבבי תיקונים: 0 מתוך 2']   /* 12/11 Richard: two included rounds, no purchase button while one is left */],
+  ['rounds used up', st('limit'), ['מאשר/ת</button>', 'סבבי תיקונים: 2 מתוך 2', 'רכישת סבב נוסף · ₪49', 'היסטוריה (2 גרסאות)', 'ירוק כהה יותר']],
   ['changes requested', st('v1', { status: 'changes_requested' }), ['קיבלנו את ההערות']],
-  ['approved', st('approved'), ['אישרתם ✅']],
+  ['approved', st('approved'), ['אישרתם. אנחנו מכינים']],
   ['done', st('approved', { status: 'done' }), ['העיצוב מוכן']],
   ['pdf version', st('v1', { versions: [{ n: 1, url: 'https://x/y', mime: 'application/pdf', at: '' }] }), ['PDF']],
 ];
