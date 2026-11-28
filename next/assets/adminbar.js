@@ -56,8 +56,7 @@
     { href: 'admin.html?view=week', label: 'שליחות ושיחות', short: 'שליחות', icon: ic.calls, sub: [
       { href: 'admin.html?view=week', label: 'השבוע' },
       { href: 'inbox.html', label: 'אינבוקס' },
-      { href: 'admin.html?view=calls', label: 'יומן שיחות' },
-      { href: 'floor.html', label: 'מוקד חי' } ] },
+      { href: 'admin.html?view=calls', label: 'יומן שיחות' } ] },   /* 28/11 Richard: 'מוקד חי' removed from the menu (the page file stays) */
     /* 16/11 Richard: ONE journal with layers (sends, costs and profit, hostesses) and filters, instead of a calendar per subject */
     /* 16/11 evening, Richard: this screen is only hostesses now (events with and without a hostess, assignment, availability); sends live under שליחות ושיחות */
     { href: 'calendar.html', label: 'דיילות', icon: ic.host },
@@ -255,7 +254,7 @@
     inner.className = 'ibar-in';
 
     var brand = document.createElement('a');
-    brand.href = 'admin.html';
+    brand.href = 'https://ishur.io/'; brand.target = '_blank'; brand.rel = 'noopener'; brand.title = 'לאתר ishur.io';   /* 28/11 Richard: the logo opens the main site */
     brand.className = 'ibar-brand';
     brand.innerHTML = '<span class="bl" dir="ltr">ishur<em>.io</em></span><span class="bs" dir="ltr">i<em>.</em></span>';
     brand.setAttribute('aria-label', 'ishur.io');

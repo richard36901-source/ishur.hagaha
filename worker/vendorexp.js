@@ -6,7 +6,9 @@
 
    KV vexp:<YYYY-MM> = [{ref, day, vendor, amount, currency, desc, org?, source}]
      one row per receipt, keyed by the receipt number (a second copy of the same receipt is a no-op).
-   KV cfg:vexp_share  = {make: 0.91, ...}   the part of a shared vendor that is ishur's (default below)
+   KV cfg:vexp_share  = {make: 0.91, ..., from: {anthropic: '2026-10'}}
+                        the part of a shared vendor that is ishur's (default below); `from` (28/11) = the first month a
+                        vendor is counted at all: its charges before that month cost 0 everywhere (the row stays in the ledger)
    KV cfg:vexp_ingest = "<key>"             the key Make's receipt scan sends in x-ingest-key
 
    How a month is costed (one rule everywhere — the money page, the finance view, the daily table):
@@ -46,7 +48,10 @@ export function normRow(x) {
   return { ref: String(x.ref || `${key}:${day}:${amount}`).slice(0, 80), day, vendor: key, amount: r2(amount), currency: RATES[currency] ? currency : 'USD',
     desc: String(x.desc || '').slice(0, 140), org: org || undefined, source: String(x.source || 'mail').slice(0, 20) };
 }
-export const rowIls = (r, share = DEFAULT_SHARE) => r2(r.amount * (RATES[r.currency] || RATES.USD) * (share[r.vendor] ?? 1));
+/* 28/11 (Richard: Anthropic "החל מאוקטובר בלבד"): share.from = {vendor: 'YYYY-MM'} — a charge before that month is not ishur's */
+export const countedFrom = (share, vendor) => { const m = share && share.from && share.from[vendor]; return /^\d{4}-\d{2}$/.test(String(m || '')) ? m : ''; };
+export const rowCounted = (r, share = DEFAULT_SHARE) => { const m = countedFrom(share, r.vendor); return !m || String(r.day || '').slice(0, 7) >= m; };
+export const rowIls = (r, share = DEFAULT_SHARE) => (rowCounted(r, share) ? r2(r.amount * (RATES[r.currency] || RATES.USD) * (share[r.vendor] ?? 1)) : 0);
 
 /* merge rows into the months they belong to; returns {month: rows[]} of only the months that changed */
 export function mergeRows(byMonth, rows) {
@@ -133,6 +138,12 @@ export async function vendorExpenseAction(env, b) {
   if (b.action === 'share' && b.share && typeof b.share === 'object') {
     const cur = await loadShare(env);
     for (const [k, v] of Object.entries(b.share)) if (DEFAULT_SHARE[k] != null && Number(v) >= 0 && Number(v) <= 1) cur[k] = Number(v);
+    /* {share: {from: {anthropic: '2026-10'}}} sets the first counted month of a vendor; '' or null clears it */
+    if (b.share.from && typeof b.share.from === 'object') {
+      const from = { ...(cur.from || {}) };
+      for (const [k, v] of Object.entries(b.share.from)) { if (DEFAULT_SHARE[k] == null) continue; if (/^\d{4}-\d{2}$/.test(String(v || ''))) from[k] = String(v); else if (!v) delete from[k]; }
+      if (Object.keys(from).length) cur.from = from; else delete cur.from;
+    }
     await env.RATE.put('cfg:vexp_share', JSON.stringify(cur)); await env.RATE.delete('incdays').catch(() => {});
     return { ok: true, share: cur };
   }
@@ -192,7 +203,7 @@ export function ledgerRows(values) {
 }
 
 /* the daily check (cron): a recurring vendor whose charge day passed by 5+ days with no charge this month → one Slack line a month */
-export function missingCharges(recurring, rows, today) {
+export function missingCharges(recurring, rows, today, share = DEFAULT_SHARE) {
   const day = Number(today.slice(8, 10)), have = new Set((rows || []).map((r) => r.vendor));
-  return (recurring || []).filter((x) => { const k = vendorKey(x.name); return k && !isCallVendor(k) && !have.has(k) && day >= (x.day || 10) + 5; }).map((x) => x.name);
+  return (recurring || []).filter((x) => { const k = vendorKey(x.name); return k && !isCallVendor(k) && !have.has(k) && day >= (x.day || 10) + 5 && !(countedFrom(share, k) > today.slice(0, 7)); }).map((x) => x.name);
 }

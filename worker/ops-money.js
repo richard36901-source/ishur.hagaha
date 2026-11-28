@@ -49,7 +49,7 @@ export function classifyPay(row, { parsePaidDesc = () => null } = {}) {
   const ref = String(f.asmachta || f.transactionId || f.transactionCode || row.id || '');
   const phone = String(f.payerPhone || f.phone || row.phone || '').replace(/\D/g, '').replace(/^0/, '972');
   const tokM = desc.match(/·\s*([0-9a-f]{8})\s*$/);
-  const base = { day: ilDay(row.ts), ref, phone, method: String(f.paymentType || f.paymentMethod || f.transactionType || ''), name: String(f.fullName || f.payerName || f.name || ''), desc: desc.slice(0, 80), sum, tok8: tokM ? tokM[1] : String(row.token || '').slice(0, 8) };
+  const base = { day: ilDay(row.ts), at: Number(row.ts) || undefined, ref, phone, method: String(f.paymentType || f.paymentMethod || f.transactionType || ''), name: String(f.fullName || f.payerName || f.name || ''), desc: desc.slice(0, 80), sum, tok8: tokM ? tokM[1] : String(row.token || '').slice(0, 8) };
   const pkg = parsePaidDesc(desc);
   const lines = [];
   if (pkg && /\d{2,4}\s*(?:מוזמנים|רשומות)/.test(desc) && !/תוספת|שדרוג|הרחב/.test(desc)) {
@@ -73,6 +73,8 @@ export function revenueEntries(payRows, events = [], { parsePaidDesc } = {}) {
   }
   for (const e of events) {
     if (!e.paid || e.cancelled || !e.paid_day || !e.sum) continue;
+    /* 28/11: a demo event ("דמו …") marked paid by hand is not money; a real payment for it would be a Grow row above */
+    if (/^\s*דמו(?:\s|$)/.test(String(e.client || '')) || /^\s*דמו(?:\s|$)/.test(String(e.name || ''))) continue;
     if (e.phone && byPhone[String(e.phone).replace(/\D/g, '').slice(-9)]) continue;
     /* 16/11: the payer's phone can differ from the event's (שרון, 03/11: ₪178 counted and her ₪99 row again) — the sheet keeps the Grow ref */
     if (e.ref && seen.has(e.ref)) continue;
@@ -438,7 +440,10 @@ export function incomeDays(entries, { cfg, actual } = {}) {
     d.revenue = r2(d.revenue + e.sum); d.vat = r2(d.vat + vatOf(e.sum)); d.fees = r2(d.fees + f.ils); d.payments++;
     const viaGrow = e.source === 'grow' || !!e.grow_ref;
     if (viaGrow && !f.actual) d.fee_estimated = true;
-    d.deals.push({ name: e.name || '', desc: e.desc || '', sum: e.sum, fee: f.ils, method: viaGrow ? methodKey(e.method, e.source === 'grow' ? e.ref : e.grow_ref) : 'direct' });
+    /* 28/11 ledger.js: ref / tok8 / source / grow_ref / kind / at / fee_actual identify the payment for the "תנועות" tab. The sums above are untouched. */
+    const est = (e.lines || []).filter((l, i) => i > 0 && l.estimated).map((l) => `${({ hostess: 'דיילות', design: 'עיצוב' })[l.kind] || l.kind} ₪${l.ils}`).join(', ');
+    d.deals.push({ name: e.name || '', desc: e.desc || '', sum: e.sum, fee: f.ils, method: viaGrow ? methodKey(e.method, e.source === 'grow' ? e.ref : e.grow_ref) : 'direct',
+      ref: String(e.ref || ''), tok8: e.tok8 || '', source: e.source || '', grow_ref: e.grow_ref || '', kind: (e.lines && e.lines[0] && e.lines[0].kind) || '', at: e.from_screen ? undefined : e.at, fee_actual: !!f.actual, split: est ? est + ' (חלוקה משוערת)' : '' });
   }
   return out;
 }
