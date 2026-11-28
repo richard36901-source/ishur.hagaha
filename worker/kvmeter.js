@@ -27,6 +27,11 @@ export const FLUSH_MS = 120000;
 const ISO_TTL = 4 * 86400;
 const DAY_TTL = 400 * 86400;
 const RAW = Symbol('kvmeter-raw');
+const WARM = Symbol('kvmeter-warm');
+export const WARM_MS = 1000;
+const listKey = o => 'l:' + JSON.stringify({ prefix: (o && o.prefix) || '', limit: (o && o.limit) || 0, cursor: (o && o.cursor) || '' });
+/* start these reads now (through the meter); later identical reads within WARM_MS reuse them. Unmetered env → nothing. */
+export function warmKv(env, gets, lists) { try { const f = env && env.RATE && env.RATE[WARM]; if (f) f(gets, lists); } catch {} }
 
 const ilDay = (t = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(t));
 /* 'wsent:<uuid>:1:9725…' → 'wsent'; 'cfg:x' → 'cfg' */
@@ -49,13 +54,26 @@ function makeMeter(raw) {
     add(st.tot); for (const f of st.frames) add(f);
     st.dirty = true;
   };
+  /* 28/11 board-speed (status-warm.js): reads the board's data route is about to make one after another are started
+     together and their promises kept here while they run and for WARM_MS after they answer. A later get/list for the
+     very same key is handed that promise instead of a second KV call. Only keys somebody warmed are ever answered from here; a put or delete through this
+     wrapper drops the key (and any warmed listing it would appear in) at once. No call is made that the route would
+     not have made itself, and a warmed read is counted exactly once. */
+  const warm = new Map();
+  const live = k => { const e = warm.get(k); if (!e) return null; if (e.done && Date.now() - e.done > WARM_MS) { warm.delete(k); return null; } return e.p; };
+  const keep = (k, p) => { if (warm.size > 4000) warm.clear(); const e = { p, done: 0 }; warm.set(k, e); const end = () => { e.done = Date.now(); }; p.then(end, end); return p; };
+  const drop = k => { if (!warm.size) return; warm.delete('g:' + k); for (const w of warm.keys()) if (w[0] === 'l' && String(k).startsWith(JSON.parse(w.slice(2)).prefix || '')) warm.delete(w); };
   const proxy = {
     [RAW]: raw,
-    get(k, o) { bump('get', k); return raw.get(k, o); },
+    get(k, o) { if (o === undefined) { const w = live('g:' + k); if (w) return w; } bump('get', k); return raw.get(k, o); },
     getWithMetadata(k, o) { bump('get', k); return raw.getWithMetadata(k, o); },
-    list(o) { bump('list', o && o.prefix); return raw.list(o); },
-    put(k, v, o) { bump('put', k); return raw.put(k, v, o); },
-    delete(k) { bump('del', k); return raw.delete(k); },
+    list(o) { const w = warm.size ? live(listKey(o)) : null; if (w) return w; bump('list', o && o.prefix); return raw.list(o); },
+    put(k, v, o) { drop(k); bump('put', k); return raw.put(k, v, o); },
+    delete(k) { drop(k); bump('del', k); return raw.delete(k); },
+    [WARM](gets, lists) {
+      for (const k of gets || []) if (!live('g:' + k)) { bump('get', k); keep('g:' + k, Promise.resolve().then(() => raw.get(k))); }
+      for (const o of lists || []) { const lk = listKey(o); if (!live(lk)) { bump('list', o && o.prefix); keep(lk, Promise.resolve().then(() => raw.list(o))); } }
+    },
   };
   return { st, proxy };
 }

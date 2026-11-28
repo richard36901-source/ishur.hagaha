@@ -31,6 +31,7 @@ import { buildDashboard, buildCallQueue, callOutcome, buildBizStats, planKeyOf, 
 import { logRow, logUpdate, flushSheetLogs, readTabTail, readTabAll, upsertClientRow, ilTime } from './sheetlogs.js';
 import { proxy as evProxy, appendTab, sheetId } from './evlog.js';
 import { installStagingGuard, wrapEmail, isStaging, isAllowedPhone } from './staging-guard.js';
+import { warmStatus, boardFast, timed } from './status-warm.js';   /* 28/11 board-speed: the board's KV reads start together */
 import { meterEnv, beginInvocation, endInvocation, dailyRollup } from './kvmeter.js';   /* 25/11 the KV bill: every KV call counted by prefix, no extra reads */   /* dev-staging 12/11: staging never reaches a real guest */
 import { createInvoice, token as morningToken, invoiceTerms, HOSTESS_TERMS } from './invoice.js';
 import { safeCallParty, invitedFromCall } from './shir.js';   /* 23/11 headcount guard */
@@ -12100,7 +12101,7 @@ const WORKER = {
               const botUa = /curl|python|node|wget/i.test(String(request.headers.get('user-agent') || ''));
               if (botUa) ctx.waitUntil(stream(env, { kind: 'admin', area: 'אדמין', action: 'Claude · בדיקת סטטוס אירוע', ok: true, token: String(peek.token), req: request }));
               else if (!(await env.RATE.get(ipk).catch(() => null))) {
-                await env.RATE.put(ipk, '1', { expirationTtl: 60 }).catch(() => {});
+                ctx.waitUntil(env.RATE.put(ipk, '1', { expirationTtl: 60 }).catch(() => {}));   /* 28/11 board-speed: the marker is written behind the answer */
                 /* 25/11 track-board: which staff member viewed, or how the client got in */
                 const va = await actorOf(env, request, peek, actorDeps()).catch(() => null);
                 const vStaff = va && va.kind === 'staff';
@@ -15710,6 +15711,7 @@ const WORKER = {
        secret on /api/status, so a bad stamp there only costs the stamp's
        replay protection, which the per-IP budget below still covers. */
     const tokenRead = url.pathname === '/api/status' && /^[0-9a-f-]{36}$/.test(String(stampFields.token || ''));
+    const statusT0 = Date.now();   /* 28/11 board-speed (status-warm.js) */
     if (stampError && !tokenRead) return deny(403, stampError, origin);
     if (stampError) await logEvent(env, { area: 'לוח', action: 'חותמת דפדפן נכשלה, הטוקן תקין — הוגש בכל זאת', ok: true, token: String(stampFields.token).slice(0, 8), detail: stampError + ' · ' + (request.headers.get('User-Agent') || '').slice(0, 80) }).catch(() => {});
 
@@ -15817,7 +15819,9 @@ const WORKER = {
         return okJson({ ok: true, events: evs, board_session: await mintAcctSession(env, phone).catch(() => '') }, origin);
       }
       if (!(await tokenRecord(env, token))) return deny(404, 'unknown-token', origin);
+      const statusT1 = Date.now();
       const raw = await withDemo(env, await readSnapshot(env, 'dashboard'));   /* the review demo event, for showing only */
+      const statusT2 = Date.now(); if (raw) warmStatus(env, token);   /* 28/11 board-speed: the reads below start together now */
       if (!raw) return deny(502, 'reader-failed', origin);
       /* 17/11 Richard ("תנעל"): the link alone no longer opens the board — see boardLockOn in account.js. Off: delete cfg:board_pin */
       /* 18/11 Richard: only the board asks for the code. The guest-list upload page keeps working from its link, but
@@ -15920,10 +15924,13 @@ const WORKER = {
           try { let cursor; do { const l = await env.RATE.list({ prefix: `${kind}:${token}:${w}:`, limit: 1000, cursor }); for (const k of l.keys || []) set.add(k.name.split(':')[3]); cursor = l.list_complete ? undefined : l.cursor; } while (cursor); haveKey[kind + w] = set; }
           catch { haveKey[kind + w] = null; }
         })));
-        const readKey = (kind, w, ph) => { const set = haveKey[kind + w]; return set && !set.has(ph) ? Promise.resolve(null) : env.RATE.get(`${kind}:${token}:${w}:${ph}`).catch(() => null); };
+        const fastRead = boardFast(env);   /* 28/11 board-speed: wsent: is only ever asked "is there a key", which the listing already answered */
+        const readKey = (kind, w, ph) => { const set = haveKey[kind + w]; return set && !set.has(ph) ? Promise.resolve(null) : (fastRead && set && kind === 'wsent') ? Promise.resolve('1') : env.RATE.get(`${kind}:${token}:${w}:${ph}`).catch(() => null); };
         const states = await Promise.all(snapshot.guests.map(async g => {
           const ph = normPhone(g.phone || '');
           if (!ph) return 'none';
+          /* 28/11 board-speed: a guest who answered is 'sent' + 'read' whatever the keys say (see below), so none is read */
+          if (fastRead && (g.status === 'confirmed' || g.status === 'declined' || g.status === 'undecided')) return { st: 'sent', code: '', delivery: 'read' };
           const readWave = async w => {
             const [ok, dead, fail, code, dlv] = await Promise.all(KINDS.map(kind => readKey(kind, w, ph)));
             return { ok, dead, fail, code, dlv };
@@ -16061,7 +16068,7 @@ const WORKER = {
       if (limitedView) { for (const k of ['guests', 'changes', 'checkin', 'gifts', 'invoice', 'invoices', 'referral', 'referral_code', 'media', 'extra', 'followups']) delete snapshot[k]; snapshot.limited = true; }
       if (limitedView) delete snapshot.parts;   /* 28/11 btn-map.js: who chose which part is guest data too */
       applyTerms(snapshot, await termsOf(env, token));   /* 28/11 terms.js: the last step, so every label above is mapped once */
-      return okJson(snapshot, origin);
+      return timed(okJson(snapshot, origin), statusT0, { gate: statusT1 - statusT0, sheet: statusT2 - statusT1, kv: Date.now() - statusT2 });
     }
 
     /* a call outcome from the calls page: admin key instead of a token, and
