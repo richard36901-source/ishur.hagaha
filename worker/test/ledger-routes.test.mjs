@@ -62,7 +62,10 @@ test('/api/ledger: admin only; preview is built by the worker from its own cost 
   assert.equal(pv.ok, true, JSON.stringify(pv).slice(0, 300));
   const by = Object.fromEntries(pv.rows.map(r => [r.id, r]));
   assert.equal(by['pay:sheet:a1b2c3d4'].amount, 449);                                  /* the paid event of the sheet */
-  assert.deepEqual(pv.excluded.map(x => [x.name, x.sum, x.why]), [['דמו נועה ויונתן', 199, 'demo']]);
+  /* 28/11: the money page itself now drops demo income (ops-money revenueEntries), so the demo never reaches the ledger;
+     the ledger's own demo rule is still covered by the unit test in ledger.test.mjs */
+  assert.deepEqual(pv.excluded, []);
+  assert.ok(!pv.rows.some(r => /דמו נועה/.test(JSON.stringify(r))), 'no demo row in the ledger');
   assert.equal(by['wa:' + day(3)].amount, -2.57);
   assert.equal(by['calls:' + day(3)].amount, -5.55);                                   /* 150 cents × 3.7 */
   assert.equal(by['ads:' + day(3)].amount, -71.5);                                     /* two campaigns of one day, summed */
