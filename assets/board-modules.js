@@ -28,7 +28,12 @@
   var B = window.__ishurBoard, CFG = window.ISHUR_CONFIG;
   if (!B || !CFG) return;
   var $ = function (id) { return document.getElementById(id); };
+  /* the open event can change without a reload (the switcher, the home-screen icon): the token is read from the page */
   var tok = B.token, live = /^[0-9a-f-]{36}$/.test(tok || '') && !B.demo;
+  function syncTok() {
+    var t = B.tokenNow ? B.tokenNow() : B.token; if (t === tok) return false;
+    tok = t; live = /^[0-9a-f-]{36}$/.test(tok || '') && !B.demo; return true;
+  }
   var IC = function (n) { return window.IshurIcons ? IshurIcons.svg(n) : ''; };
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function api(name) { return String(CFG.endpoint('status') || '').replace(/\/api\/status$/, '/api/' + name); }
@@ -137,8 +142,11 @@
     if (id === 'modChoices') return chOn() ? chRows().length + ' בחרו' : '';
     if (!s) return '';
     var c = counts(s);
-    if (s.key === 'shuttle') { var y = c.by['כן'] || { n: 0, seats: 0 }; return y.seats + ' מקומות'; }
-    return c.n + ' ענו';
+    /* 29/11 Richard: the overall number on the header — shuttle: seats and records that asked for it; food / own question:
+       how many records answered and how many people they cover */
+    if (s.key === 'shuttle') { var y = c.by['כן'] || { n: 0, seats: 0 }; return y.seats + ' מקומות · ' + y.n + ' רשומות'; }
+    var ppl = 0; Object.keys(c.by).forEach(function (v) { ppl += c.by[v].seats; });
+    return c.n + ' רשומות · ' + ppl + ' אנשים';
   }
   /* one control for one guest and one module: a select of the offered answers, or free text for an open question */
   function ctl(g, s) {
@@ -165,14 +173,21 @@
   }
   function bodyHtml(s) {
     var c = counts(s), u = ui[s.key] || (ui[s.key] = { q: '', name: '', phone: '', party: '1', ans: '' });
-    var chips = Object.keys(c.by).map(function (v) { return '<span class="mod-chip"><span data-noi18n>' + esc(v) + '</span><b>' + c.by[v].n + '</b><span>רשומות</span>' + (s.key === 'shuttle' ? '<span>·</span><b>' + c.by[v].seats + '</b><span>מקומות</span>' : '') + '</span>'; }).join('');
+    /* 29/11 Richard: a tile per variation, also at zero — every option the client offers (food), כן / לא (shuttle), then
+       any older answer that is no longer offered, then who confirmed and has not answered yet. An answer belongs to the
+       record (the question is asked once per invitation), so "אנשים" is how many that record confirmed. */
+    var keysT = (s.options || []).slice(); Object.keys(c.by).forEach(function (v) { if (keysT.indexOf(v) < 0) keysT.push(v); });
+    var wait = { n: 0, seats: 0 }; guests().forEach(function (g) { if (g.status === 'confirmed' && !ansOf(g, s.key)) { wait.n++; wait.seats += seats(g); } });
+    var tile = function (lab, x, raw) { return '<span class="mod-chip"' + (raw ? ' data-wait' : ' data-opt="' + esc(lab) + '"') + '><span' + (raw ? '' : ' data-noi18n') + '>' + esc(lab) + '</span><b>' + x.n + '</b><span>רשומות</span><span>·</span><b>' + x.seats + '</b><span>' + (s.key === 'shuttle' ? 'מקומות' : 'אנשים') + '</span></span>'; };
+    var chips = keysT.map(function (v) { return tile(v, c.by[v] || { n: 0, seats: 0 }); }).join('') + (keysT.length || wait.n ? tile('טרם ענו', wait, true) : '') +
+      (c.n && s.key !== 'shuttle' ? '<p class="jr-note" style="flex-basis:100%;margin:.2rem 0 0">לפי רשומה: התשובה היא של הרשומה כולה, ו"אנשים" הוא מספר המאשרים בה.</p>' : '');
     var list = guests().filter(function (g) { return ansOf(g, s.key); });
     var opts = s.options || [];
     var addAns = opts.length
       ? '<select class="mod-sel" data-madd-ans aria-label="' + esc(title(s)) + '">' + opts.map(function (o) { return '<option data-noi18n value="' + esc(o) + '"' + (o === u.ans ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>'
       : '<input class="mod-txt" data-madd-ans maxlength="300" placeholder="תשובה" value="' + esc(u.ans) + '">';
     return (s.q ? '<p class="mod-q" data-noi18n>' + esc(s.q) + '</p>' : '') +
-      '<div class="mod-counts">' + (chips || '<span class="mod-empty">עוד אין תשובות. השאלה נשלחת למי שמאשר הגעה.</span>') + '</div>' +
+      '<div class="mod-counts">' + chips + '</div>' + (c.n ? '' : '<p class="mod-empty" data-empty>עוד אין תשובות. השאלה נשלחת למי שמאשר הגעה.</p>') +
       (list.length ? '<div class="mod-tools"><button type="button" class="btn" data-mx="csv">' + IC('download') + 'ייצוא לאקסל</button><button type="button" class="btn" data-mx="print">' + IC('printer') + 'הדפסה</button></div>' : '') +
       '<div class="mod-list">' + list.map(function (g) { return rowHtml(g, s); }).join('') + '</div>' +
       (locked() ? '' :
@@ -185,6 +200,7 @@
   }
   function render() {
     var main = $('main'), anchor = $('modAnchor'); if (!main || !anchor) return;
+    if (syncTok()) { S = null; draft = null; PV = null; patch = {}; ui = {}; var jc = $('journeyCard'); if (jc) jc.hidden = true; loadSettings(); }
     applyPatch();
     var on = {};
     steps().forEach(function (s) {
@@ -334,7 +350,6 @@
   var JP = null;      /* the Worker's texts for the draft (a preview call; nothing is saved by it) */
   var openDetail = {};
   var dirty = false, pvTimer = null;
-  var LEGAL = { start: '10:00', end: '20:30', fri_start: '09:30', fri_end: '13:00' };
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function mkDraft() {
     var s = S.settings || {}, q = s.questions || {};
@@ -469,29 +484,6 @@
     else if (f === 'custom.b0' || f === 'custom.b1') { var b0 = f === 'custom.b0' ? v : (q.custom.buttons[0] || ''), b1 = f === 'custom.b1' ? v : (q.custom.buttons[1] || ''); q.custom.buttons = [b0, b1]; }
     touch(false);
   }
-  /* the advanced card: parents + Shir's hours */
-  function times(sel, from, to, val) {
-    var m = function (t) { var p = t.split(':'); return +p[0] * 60 + +p[1]; }, out = [];
-    for (var x = m(from); x <= m(to); x += 30) out.push(String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'));
-    if (out[out.length - 1] !== to) out.push(to);
-    sel.innerHTML = out.map(function (t) { return '<option value="' + t + '">' + t + '</option>'; }).join('');
-    sel.value = out.indexOf(val) > -1 ? val : (val === undefined ? out[0] : out[out.length - 1]);
-  }
-  function paintOcc() { var e = window.__ishurEv || {}; var wed = /wedding|חתונה/.test(String(e.occasion || '')); if ($('advCouple')) { $('advCouple').hidden = !wed; $('advHosts').hidden = wed; } }
-  function paintAdv() {
-    var s = S.settings || {}, p = s.parents || {}, w = s.call_window, L = S.legal || LEGAL; LEGAL = L;
-    $('advBride').value = p.bride || ''; $('advGroom').value = p.groom || ''; $('advHosts').value = p.hosts || '';
-    var mine = p.bride || p.groom || p.hosts;
-    $('advIntroNow').hidden = !(S.intro && !mine);
-    if (S.intro && !mine) $('advIntroNow').textContent = 'כרגע שיר אומרת, אם שואלים: "' + S.intro + '". מה שתכתבו כאן יחליף את זה.';
-    times($('advStart'), L.start, L.end, w ? w.start : L.start);
-    times($('advEnd'), L.start, L.end, w ? w.end : L.end);
-    times($('advFriEnd'), '10:00', L.fri_end, w ? w.fri_end : L.fri_end);
-    $('advFri').checked = !w || w.fri !== false; $('advFriRow').hidden = !$('advFri').checked;
-    $('advWinTip').setAttribute('data-tip', 'ימים א׳–ה׳ בין ' + L.start + ' ל-' + L.end + ', ושישי עד ' + L.fri_end + '. אפשר לצמצם, לא להרחיב.');
-    if (window.IshurMenu) ['advStart', 'advEnd', 'advFriEnd'].forEach(function (id) { try { IshurMenu.refresh($(id)); } catch (e) {} });
-    paintGn();
-  }
   function paintGn() {
     var on = gnOn(); window.__ishurGuestName = on;
     var box = $('ctGn'); if (box) { box.hidden = false; box.querySelectorAll('input').forEach(function (r) { r.checked = (r.value === '1') === on; }); }
@@ -499,11 +491,9 @@
     var j = $('jrGn'); if (j) j.textContent = on ? 'עם שם האורח' : 'הודעה כללית בלי שם';
   }
   function startSettings() {
-    if (!live || !$('advCard')) return;
-    paintOcc(); document.addEventListener('ishur:event', paintOcc);
+    if (!$('journeyBody')) return;
     var jb = $('journeyBody');
     jb.addEventListener('click', onJourneyClick); jb.addEventListener('change', onJourneyChange); jb.addEventListener('input', onJourneyInput);
-    $('advFri').addEventListener('change', function () { $('advFriRow').hidden = !$('advFri').checked; $('advMsg').textContent = ''; });   /* the Friday hour opens under its switch */
     /* the ONE guest-name control, under the invitation wording: saves at once, and only this setting */
     if ($('ctGn')) $('ctGn').addEventListener('change', function (e) {
       if (!e.target || e.target.name !== 'ctGn') return;
@@ -513,26 +503,15 @@
         else { paintGn(); $('ctGnMsg').textContent = 'לא נשמר, נסו שוב'; }
       }).catch(function () { paintGn(); $('ctGnMsg').textContent = 'לא נשמר, נסו שוב'; });
     });
-    /* a save per area: Shir's hours, and the family details */
-    function saveAdv(btn, msg, body) {
-      btn.disabled = true; msg.textContent = 'שומר…';
-      call('event-settings', { token: tok, settings: body }).then(function (d) {
-        btn.disabled = false;
-        if (d && d.ok) { S.settings = d.settings; S.intro = d.intro; paintAdv(); msg.textContent = 'נשמר ✓'; }
-        else msg.textContent = d && d.error === 'window-too-short' ? 'חלון השיחות צריך להיות לפחות שעה' : 'לא נשמר, נסו שוב';
-      }).catch(function () { btn.disabled = false; msg.textContent = 'לא נשמר, נסו שוב'; });
-    }
-    $('advSave').addEventListener('click', function () {
-      saveAdv($('advSave'), $('advMsg'), { call_window: { start: $('advStart').value, end: $('advEnd').value, fri: $('advFri').checked, fri_end: $('advFriEnd').value } });
-    });
-    $('advSaveFam').addEventListener('click', function () {
-      var wed = !$('advCouple').hidden;
-      saveAdv($('advSaveFam'), $('advMsgFam'), { parents: wed ? { bride: $('advBride').value.trim(), groom: $('advGroom').value.trim(), hosts: '' } : { bride: '', groom: '', hosts: $('advHosts').value.trim() } });
-    });
     document.addEventListener('ishur:gifts', function () { if (S && draft) paintJourney(); });
+    loadSettings();
+  }
+  function loadSettings() {
+    if (!live) return;
+    var t0 = tok;
     call('event-settings', { token: tok }).then(function (d) {
-      if (!d || !d.ok) return;
-      S = d; mkDraft(); $('advCard').hidden = false; paintAdv(); paintJourney(); B.render();
+      if (!d || !d.ok || t0 !== tok) return;
+      S = d; mkDraft(); paintGn(); paintJourney(); B.render();
     }).catch(function () {});
   }
 

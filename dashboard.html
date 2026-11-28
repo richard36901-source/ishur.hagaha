@@ -64,7 +64,7 @@
       window.addEventListener('message', function (e) { if (e.source === window.parent && e.data && e.data.ishurView) setView(String(e.data.ishurView)); });
       document.addEventListener('DOMContentLoaded', function () {
         var MAP = { statusCard: 'home', shareCard: 'sends', afterCard: 'home', guestsCard: 'home guests', gaddCard: 'guests',
-          mediaCard: 'sends', designCard: 'sends', guestLangCard: 'sends', journeyCard: 'sends', giftsCard: 'sends', sendsCard: 'sends', changeNote: 'sends', refCard: 'account', invoiceCard: 'account', addonsCard: 'none', pwaCard: 'none', advCard: 'sends', stopCard: 'account' };   /* 26/11 Richard: in the app the stop / cancel lives in the account tab */   /* 25/11: the advanced settings sit with the other event settings (share, language) */
+          mediaCard: 'sends', designCard: 'sends', guestLangCard: 'sends', journeyCard: 'sends', giftsCard: 'sends', sendsCard: 'sends', changeNote: 'sends', refCard: 'account', invoiceCard: 'account', addonsCard: 'none', pwaCard: 'none', stopCard: 'account' };   /* 26/11 Richard: in the app the stop / cancel lives in the account tab */   /* 25/11: the advanced settings sit with the other event settings (share, language) */
         Object.keys(MAP).forEach(function (id) { var el = document.getElementById(id); if (el) el.setAttribute('data-v', MAP[id]); });
       });
       var m = /(?:^#|&)s=(acct\.[0-9a-zA-Z._-]{20,200})(?:&|$)/.exec(location.hash || '');
@@ -128,6 +128,18 @@
     background:rgba(248,244,234,.08);border:1px solid rgba(199,174,122,.35);color:#F8F4EA;
   }
   .theme-tog:active{transform:scale(.92)}
+  .acct-btn{position:absolute;top:.85rem;left:calc(.85rem + 34px + .5rem);z-index:6;width:34px;height:34px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;
+    background:rgba(248,244,234,.08);border:1px solid rgba(199,174,122,.35);color:#F8F4EA}
+  .acct-btn .ic{margin:0}.acct-btn:focus-visible{outline:2px solid #C7AE7A;outline-offset:2px}
+  .acct-menu{position:absolute;top:calc(.85rem + 40px);left:.85rem;z-index:60;width:min(18rem,calc(100vw - 1.7rem));padding:.35rem;background:var(--card);color:var(--ink);border:1px solid var(--bdr);border-radius:8px;box-shadow:0 10px 30px rgba(15,46,34,.18);text-align:start}
+  .acct-menu[hidden]{display:none}
+  .acct-menu .am-h{font-size:.7rem;letter-spacing:.06em;color:var(--ink3);font-weight:700;padding:.45rem .6rem .2rem}
+  .acct-menu .am-i{display:flex;align-items:center;gap:.5rem;width:100%;min-height:44px;font:inherit;font-size:.9rem;padding:.3rem .6rem;border:0;border-radius:6px;background:none;color:var(--ink);cursor:pointer;text-decoration:none;text-align:start}
+  .acct-menu .am-i:hover,.acct-menu .am-i:focus-visible{background:var(--green4);outline:none}
+  .acct-menu .am-i small{display:block;font-size:.74rem;color:var(--ink3)}
+  .acct-menu .am-i[aria-current=true]{font-weight:600;color:var(--green2)}
+  .acct-menu hr{border:0;border-top:1px solid var(--bdr);margin:.3rem 0}
+  html.in-app .acct-btn,html.in-app .acct-menu{display:none!important}
   .gate-send{
     display:block;margin:.35rem 0 .9rem;background:none;border:none;cursor:pointer;
     font:inherit;font-size:.82rem;color:var(--green);font-weight:600;text-decoration:underline;
@@ -762,6 +774,9 @@
 <body class="ic-scope">
 
 <header class="top">
+  <!-- 29/11 Richard: "צריך שתהיה לו דרך להיכנס לאזור של כל האירועים שלי" — always there, on the web and from the home-screen icon -->
+  <button type="button" class="acct-btn" id="acctBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" aria-label="האירועים שלי והגדרות"><svg class="ic" aria-hidden="true"><use href="#ic-user"/></svg></button>
+  <div class="acct-menu" id="acctMenu" role="menu" hidden></div>
   <button type="button" class="theme-tog" id="themeTog" aria-label="מצב תצוגה"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.6 6.6 0 0 0 9.7 9.7z"/></svg></button>
   <div class="wrap">
     <div class="brand">
@@ -1013,7 +1028,9 @@
   <section class="card" id="shareCard">
     <div class="card-h">קישורים והגדרות</div>
     <!-- 28/11 Richard: "כל אזור הקישורים וההגדרות מגושם ומבולגן" — four short areas, one row pattern (label · ? · control),
-         the explanations behind the "?" (IshurMods.tip), a save per area. Ids of the controls are unchanged. -->
+         the explanations behind the "?" (IshurMods.tip). 29/11 Richard: only the links stay here (the group message, the
+         navigation link), my events and the board's language as a last row. The parents' names moved to the setup step;
+         Shir's hours are no longer a client control; the questions and gifts are in "התאמה אישית". -->
     <div class="card-b set">
       <div class="set-area" data-area="share">
         <h4 class="set-t">קישורים לשיתוף</h4>
@@ -1025,36 +1042,11 @@
         <div class="set-line"><input id="navIn" class="set-in" placeholder="הדביקו כאן קישור מוויז או גוגל מפות" style="direction:ltr;text-align:left"><button type="button" class="buy" id="navSave">שמירה</button></div>
         <p id="navMsg" class="set-m" style="margin:.3rem 0 0"></p>
       </div>
-      <!-- 26/11 Richard: advanced settings live inside the links card -->
-      <div id="advCard" hidden>
-      <div class="set-area" data-area="sent">
-        <h4 class="set-t">התאמה אישית</h4>
-        <!-- 28/11 Richard: one place per setting. The guest's name is chosen under the invitation wording; the questions and
-             the gift line in "מה נשלח לאורחים". Here only where to find them. -->
-        <div id="advElsewhere">
-          <div class="set-row"><span class="set-l">שם האורח בהודעות</span><span class="set-c"><b id="advGnNow" class="set-v"></b><a class="btn" href="#ctGn" data-jump="name" style="text-decoration:none">שינוי</a></span></div>
-          <div class="set-row"><span class="set-l">שאלות אחרי אישור הגעה ומתנה</span><span class="set-c"><a class="btn" href="#journeyCard" data-jump="q" style="text-decoration:none">התאמה אישית</a></span></div>
-        </div>
-      </div>
-      <div class="set-area" data-area="hours">
-        <h4 class="set-t">שעות שיחה</h4>
-        <div class="set-row"><span class="set-l">שיר מתקשרת בימים א׳–ה׳</span><button type="button" class="jr-help" id="advWinTip" data-tip="" aria-label="הסבר" title="הסבר">?</button>
-          <span class="set-c"><span>מ-</span><select class="adv-sel" id="advStart" aria-label="שעת התחלה"></select><span>עד</span><select class="adv-sel" id="advEnd" aria-label="שעת סיום"></select></span></div>
-        <div class="set-row"><span class="set-l">גם ביום שישי</span><span class="set-c"><label class="ic-switch"><input type="checkbox" id="advFri" aria-label="גם ביום שישי"><i></i></label></span></div>
-        <div class="set-row" id="advFriRow"><span class="set-l">ביום שישי עד</span><span class="set-c"><select class="adv-sel" id="advFriEnd" aria-label="סיום ביום שישי"></select></span></div>
-        <div class="set-foot"><span id="advMsg" class="set-m"></span><button type="button" class="buy" id="advSave">שמירה</button></div>
-      </div>
-      <div class="set-area" data-area="family">
-        <h4 class="set-t">פרטי משפחה</h4>
-        <div class="set-row"><span class="set-l">שמות ההורים</span><button type="button" class="jr-help" data-tip="לא מופיע בהודעות. אם אורח שואל של מי האירוע, שיר (בטלפון) והתשובה בוואטסאפ יזכירו גם את ההורים." aria-label="הסבר" title="הסבר">?</button><span class="set-c"></span></div>
-        <div id="advCouple">
-          <input class="adv-in" id="advBride" maxlength="55" placeholder="הורי הכלה, למשל משה ורחל כהן" aria-label="הורי הכלה">
-          <input class="adv-in" id="advGroom" maxlength="55" placeholder="הורי החתן, למשל דוד ושרה לוי" aria-label="הורי החתן">
-        </div>
-        <input class="adv-in" id="advHosts" maxlength="110" placeholder="משפחת בעלי השמחה, למשל משפחת לוי" aria-label="משפחת בעלי השמחה" hidden>
-        <p class="set-m" id="advIntroNow" hidden></p>
-        <div class="set-foot"><span id="advMsgFam" class="set-m"></span><button type="button" class="buy" id="advSaveFam">שמירה</button></div>
-      </div>
+      <div class="set-area" data-area="me">
+        <h4 class="set-t">האירועים שלי והלוח</h4>
+        <div class="set-row"><span class="set-l">האירועים שלי</span><button type="button" class="jr-help" data-tip="האזור האישי: כל האירועים שלכם, הביקורות והזיכוי שצברתם. נכנסים עם הטלפון וקוד." aria-label="הסבר" title="הסבר">?</button><span class="set-c"><a class="btn" id="myEventsLink" href="account.html" style="text-decoration:none">לאזור האישי</a></span></div>
+        <!-- 29/11 Richard: the board's language moved here from the top of the header (assets/i18n.js fills and follows it) -->
+        <div class="set-row"><label class="set-l" for="boardLang">שפת הלוח</label><span class="set-c"><select id="boardLang" class="adv-sel" aria-label="שפת הלוח"></select></span></div>
       </div>
     </div>
   </section>
@@ -1870,6 +1862,7 @@
     pickPrompt();
     gaLoad();
     if (window.__paintShare) window.__paintShare();
+    (function () { var l = $('myEventsLink'); if (l) l.href = 'account.html' + (token ? '?t=' + encodeURIComponent(token) : ''); })();
     renderAfterParty();
     renderReferral();
     paintSwitcher();
@@ -1877,7 +1870,7 @@
     if (window.IshurTour) setTimeout(function () { IshurTour.start('dashboard', DASH_TOUR.map(function (st) { return Object.assign({}, st, { text: TT(st.text) }); })); }, 500);
   }
   /* 28/11: what assets/board-modules.js needs from this page */
-  window.__ishurBoard = { data: function () { return data; }, token: token, demo: demo, render: function () { if (data) render(); }, over: function () { return eventIsOver(); },
+  window.__ishurBoard = { data: function () { return data; }, token: token, tokenNow: function () { return token; }, demo: demo, render: function () { if (data) render(); }, over: function () { return eventIsOver(); },
     reload: function () { reloadData(); },
     post: function (name, payload) { return postJson(name, payload); }, status: function (g) { return (STATUS[g.status] || STATUS.pending).label; }, open: function (el) { openSection(el); }, TT: TT };
   var DASH_TOUR = [
@@ -2935,15 +2928,17 @@
      Stable names for other scripts (the tour, the first-run video): every section has data-section="<key>", and
      window.IshurBoard = { open(key), close(key), isOpen(key), keys() }. */
   var SEC = {   /* id → [key, icon, starts open] */
+    /* 29/11 Richard: open on a first visit = the invitation, the home-screen card, status, guests, refer a friend; the rest folded */
     statusCard: ['status', 'clipboard', 1], guestsCard: ['guests', 'user', 1], gaddCard: ['add-guests', 'user'], sendsCard: ['sends', 'calendar'],
     mediaCard: ['invite', 'image', 1], designCard: ['design', 'palette'], guestLangCard: ['guest-lang', 'globe'], journeyCard: ['journey', 'chat'],
-    giftsCard: ['gifts', 'gift'], shareCard: ['links', 'link'], pwaCard: ['install', 'install', 1], afterCard: ['after', 'heart'], refCard: ['referral', 'star', 1],
+    giftsCard: ['gifts', 'gift'], shareCard: ['links', 'link'], pwaCard: ['install', 'install'], afterCard: ['after', 'heart'], refCard: ['referral', 'star', 1],
     addonsCard: ['addons', 'sparkle'], invoiceCard: ['invoice', 'file'], stopCard: ['account', 'alert'],
     modShuttle: ['modules-shuttle', 'bus'], modFood: ['modules-food', 'utensils'], modCustom: ['modules-custom', 'help'], modChoices: ['modules-choices', 'pin']
   };
+  var PLAIN = { pwaCard: 1 };   /* 29/11 Richard: the home-screen card is a plain card with its own ✕ (as before): not part of the folding; open() / close() on 'install' do nothing */
   var IN_APP = document.documentElement.classList.contains('in-app');   /* the app shows a few cards per tab: nothing starts folded there */
   function secTok() { return token || 'demo'; }
-  function secIsOpen(id) { var def = IN_APP || !!(SEC[id] && SEC[id][2]); return BP && BP.secOpen ? BP.secOpen(secTok(), id, def) : def; }
+  function secIsOpen(id) { if (PLAIN[id]) return true; var def = IN_APP || !!(SEC[id] && SEC[id][2]); return BP && BP.secOpen ? BP.secOpen(secTok(), id, def) : def; }
   function secSummary(id) {
     try {
       var t = (data && data.totals) || {};
@@ -2963,9 +2958,10 @@
   }
   function decorateSections() {
     Array.prototype.forEach.call(document.querySelectorAll('#main > section.card[id]'), function (sec) {
+      var meta = SEC[sec.id] || [sec.id, ''];
+      if (PLAIN[sec.id]) { sec.setAttribute('data-section', meta[0]); sec.classList.remove('sec-closed'); return; }   /* 29/11: no folding header on it */
       var h = null; for (var c = sec.firstElementChild; c; c = c.nextElementSibling) if (c.classList.contains('card-h')) { h = c; break; }
       if (!h) return;
-      var meta = SEC[sec.id] || [sec.id, ''];
       sec.setAttribute('data-section', meta[0]);
       if (!h.querySelector('.sec-tog')) {
         var first = h.firstElementChild;
@@ -2994,7 +2990,7 @@
      section's own box is animated, what is under it follows. */
   var REDUCE = false; try { REDUCE = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
   function setSection(sec, open) {
-    if (!sec) return;
+    if (!sec || PLAIN[sec.id]) return;
     var was = secIsOpen(sec.id), h0 = 0, can = !REDUCE && sec.animate && was !== open && !sec.hidden && sec.offsetParent;
     if (can) { h0 = sec.getBoundingClientRect().height; if (sec._fold) { try { sec._fold.cancel(); } catch (e) {} } }
     sec.classList.toggle('sec-closed', !open); paintTog(sec, !open);
@@ -3843,6 +3839,63 @@
     IshurLead.track('dashboard_event_picker', { count: myEvents.length });
   }
 
+  /* ── 29/11: the account button in the header, and the client's own events from the personal area ── */
+  var acctAsked = false;
+  function acctSession() { try { return localStorage.getItem('ishur_acct_session') || ''; } catch (e) { return ''; } }
+  /* fills myEvents from /api/account/me when this device holds a personal-area session. then(list|null) once. */
+  function acctEvents(then) {
+    var s = acctSession();
+    if (!s || demo || acctAsked) { if (then) then(myEvents && myEvents.length ? myEvents : null); return; }
+    acctAsked = true;
+    var u = String(CFG.endpoint('status') || '').replace(/\/api\/status$/, '/api/account/me');
+    fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: s }) })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        var evs = j && j.ok && Array.isArray(j.events) ? j.events : null;
+        if (evs && evs.length) {
+          var have = {}; (myEvents || []).forEach(function (e) { have[e.token] = 1; });
+          evs.forEach(function (e) { if (e && e.token && !have[e.token]) myEvents.push({ token: e.token, title: e.name || '', occasion: e.occasion || '', event_date: e.date || '', venue_name: e.venue || '' }); });
+          try { localStorage.setItem('ishur_dash_list', JSON.stringify(myEvents)); } catch (e2) {}
+          if (!$('main').hidden) paintSwitcher();
+        }
+        if (then) then(evs && evs.length ? myEvents : null);
+      })['catch'](function () { if (then) then(null); });
+  }
+  (function () {
+    var btn = $('acctBtn'), menu = $('acctMenu'); if (!btn || !menu) return;
+    function close(focus) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); if (focus) btn.focus(); }
+    function paint() {
+      var acct = 'account.html' + (token ? '?t=' + encodeURIComponent(token) : '');
+      var many = (myEvents || []).length > 1, g = eventsByTime(), rows = g.ahead.concat(g.done);
+      var h = '<a class="am-i" role="menuitem" id="amEvents" href="' + acct + '">' + IshurIcons.svg('calendar') + '<span><span>האירועים שלי</span><small>האזור האישי</small></span></a>';
+      if (many) h += '<hr><div class="am-h">מעבר לאירוע אחר</div>' + rows.map(function (r) {
+        var d = isoDay(r.e.event_date);
+        return '<button type="button" class="am-i" role="menuitem" data-ev="' + r.i + '"' + (isOpenEvent(r.e) ? ' aria-current="true"' : '') + '><span><span data-noi18n>' + esc(eventTitle(r.e)) + '</span><small>' + esc(d ? (IshurDate.pretty(d) || d) : '') + (d && d < ilToday() ? ' · <span>הסתיים</span>' : '') + '</small></span></button>';
+      }).join('');
+      h += '<hr><button type="button" class="am-i" role="menuitem" data-go="settings">' + IshurIcons.svg('sliders') + '<span>הגדרות</span></button>' +
+        '<a class="am-i" role="menuitem" id="amHelp" target="_blank" rel="noopener" href="' + esc(($('wa') && $('wa').getAttribute('href')) || '#') + '">' + IshurIcons.svg('help') + '<span>עזרה</span></a>';
+      menu.innerHTML = h;
+    }
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (!menu.hidden) { close(false); return; }
+      paint(); menu.hidden = false; btn.setAttribute('aria-expanded', 'true');
+      var f = menu.querySelector('.am-i'); if (f) f.focus();
+    });
+    menu.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-ev]');
+      if (b) { close(false); var ev = myEvents[+b.dataset.ev]; if (ev && !isOpenEvent(ev)) openEvent(ev); return; }
+      if (e.target.closest('[data-go="settings"]')) { close(false); if (window.IshurBoard) IshurBoard.open('links'); var sc = $('shareCard'); if (sc) setTimeout(function () { sc.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); return; }
+      if (e.target.closest('a')) close(false);
+    });
+    menu.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault();
+      var os = [].slice.call(menu.querySelectorAll('.am-i')), i = os.indexOf(document.activeElement);
+      os[(i + (e.key === 'ArrowDown' ? 1 : os.length - 1)) % os.length].focus();
+    });
+    document.addEventListener('click', function (e) { if (!menu.hidden && !menu.contains(e.target) && e.target !== btn) close(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !menu.hidden) close(true); });
+  })();
+
   /* an event carries its own token, so opening one is the ordinary path */
   function openEvent(ev) {
     if (!ev) return;
@@ -3980,7 +4033,9 @@
         }
 
         if (window.IshurTerms) IshurTerms.set(j.terms);   /* 28/11: this event's wording, before anything is drawn */
-        data = j; showApp(); render();
+        /* 29/11: the home-screen icon opens without a link; remember the board this device opened last */
+        if (payload.token) { try { localStorage.setItem('ishur_dash_ev', payload.token); } catch (e1) {} }
+        data = j; showApp(); render(); acctEvents();
         IshurLead.track('dashboard_view', {});
       })
       ['catch'](function (e) {
@@ -4114,7 +4169,21 @@
       if (last && myEvents.length > 1) loadData({ token: last }, false);
       else loadData(saved, true);
     }
-    else showGate();
+    else {
+      /* 29/11 Richard: the home-screen icon (dashboard.html?pwa=1, no link). A device signed in to the personal area
+         gets its own events from there (one → that board, several → the last one opened, or the list); a device that
+         only ever opened a link reopens that board. Nobody else's events can come up: the list is the worker's answer
+         to this device's own personal-area session. */
+      var lastT = null; try { lastT = localStorage.getItem('ishur_dash_ev'); } catch (e) {}
+      acctEvents(function (list) {
+        if (list && list.length) {
+          var hit = lastT && list.filter(function (x) { return x.token === lastT; })[0];
+          if (list.length === 1) openEvent(list[0]); else if (hit) loadData({ token: hit.token }, false); else showPicker();
+        }
+        else if (/^[0-9a-f-]{36}$/.test(lastT || '')) { token = lastT; loadData({ token: lastT }, false); }
+        else showGate();
+      });
+    }
   }
 })();
 </script>

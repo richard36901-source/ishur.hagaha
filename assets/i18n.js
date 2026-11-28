@@ -518,6 +518,8 @@
   function picker() {
     var anchor = document.getElementById('themeTog');
     if (document.getElementById('langPick') || !document.body) return;
+    /* 29/11 Richard: on the board the language is chosen in "קישורים והגדרות" (#boardLang), not at the top of the header */
+    if (document.getElementById('boardLang')) { boardPick(); return; }
     var floating = !anchor || !!document.querySelector('[data-i18n-float]') || !/dashboard/.test(location.pathname);
     var st = document.createElement('style'); st.textContent = CSS + (floating ? '.lng.flt{position:fixed;top:.6rem;left:.6rem;z-index:8000}.lng.flt .lng-b{background:var(--card,#fff);color:var(--ink,#111827);border-color:var(--bdr,#e5e7eb);box-shadow:0 2px 10px rgba(15,46,34,.12)}html[data-theme=dark] .lng.flt .lng-b{background:#141D19;color:#F3F4F6;border-color:#2B3440}@media print{.lng{display:none}}' : ''); document.head.appendChild(st);
     var w = document.createElement('div'); w.id = 'langPick'; w.className = 'lng'; w.setAttribute('data-noi18n', '');
@@ -545,12 +547,20 @@
     paintPicker();
   }
 
+  function boardPick() {
+    var sel = document.getElementById('boardLang'); if (!sel || sel.__i18n) return; sel.__i18n = 1;
+    sel.innerHTML = LANGS.map(function (l) { return '<option value="' + l.c + '">' + l.n + '</option>'; }).join('');
+    sel.value = lang; sel.setAttribute('data-noi18n', '');
+    sel.addEventListener('change', function () { set(sel.value); });
+    if (window.IshurMenu) { try { IshurMenu.refresh(sel); } catch (e) {} }
+  }
   function set(c) {
     lang = IDX[c] || FILE_ONLY[c] || c === 'he' ? c : 'he';
     if (window.IshurTerms) IshurTerms.sync();   /* a legacy event: the old translations of the new language */
     loadFile(lang, function () { if (lang === c) applyAll(); });
     try { localStorage.setItem('ishur_lang', lang); } catch (e) {}
     paintPicker();
+    var bl = document.getElementById('boardLang'); if (bl && bl.value !== lang) { bl.value = lang; if (window.IshurMenu) { try { IshurMenu.refresh(bl); } catch (e) {} } }
     applyAll();
   }
 

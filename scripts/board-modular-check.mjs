@@ -42,10 +42,10 @@ function kv(init = {}) {
 const day = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(Date.now() + d * 864e5));
 const G = [['דנה אישרה', 'מגיע', 2], ['יוסי אישר', 'מגיע', 3], ['רות אישרה', 'מגיע', 1], ['אבי סירב', 'לא מגיע', 0], ['נועה ספק', 'מתלבט', 0], ['שירה שקטה', '', 0], ['איתי שקט', '', 0], ['ליאור שקט', '', 0]];
 const phoneOf = i => '9725000000' + String(10 + i);
-const evRow = tok => { const r = Array(47).fill(''); r[1] = tok; r[2] = 'שוהם'; r[3] = '0521234567'; r[4] = 'אולם הגן'; r[5] = 'חתונה'; r[6] = day(30); r[7] = 'כן'; r[31] = 'הכל כלול'; r[34] = 'החתונה של שוהם ודניאל'; r[39] = day(12); r[40] = day(20); return r; };
+const evRow = tok => { const r = Array(47).fill(''); if (tok === OFF) { r[1] = tok; r[2] = 'כהן'; r[3] = '0521234567'; r[5] = 'בר מצווה'; r[6] = day(60); r[7] = 'כן'; r[31] = 'הכל כלול'; r[34] = 'בר המצווה של יונתן'; r[39] = day(40); return r; } r[1] = tok; r[2] = 'שוהם'; r[3] = '0521234567'; r[4] = 'אולם הגן'; r[5] = 'חתונה'; r[6] = day(30); r[7] = 'כן'; r[31] = 'הכל כלול'; r[34] = 'החתונה של שוהם ודניאל'; r[39] = day(12); r[40] = day(20); return r; };
 const gRow = (tok, i) => { const r = Array(47).fill(''); r[2] = 'G' + i; r[3] = G[i][0]; r[4] = '0' + phoneOf(i).slice(3); r[5] = '1'; r[13] = G[i][2] ? String(G[i][2]) : ''; r[15] = G[i][1]; r[28] = tok; return r; };
 const raw = tok => ({ events: { values: [evRow(tok)] }, guests: { values: G.map((_, i) => gRow(tok, i)) } });
-let env, added, calls, PARTS = false, HIDE = false;
+let env, added, calls, PARTS = false, HIDE = false, ME = [];
 function reset() {
   env = { RATE: kv({
     ['evsettings:' + EV]: JSON.stringify({ questions: { shuttle: { on: true, details: 'מחיפה, מרכז חורב, 18:00' }, food: { on: true } } }),
@@ -108,6 +108,8 @@ async function answer(pathname, body) {
     return { status: 200, json: { ok: true, mode: body.mode || 'free', sent: false, why: 'with-wave', guest_id: g.id, answers } };
   }
   if (pathname === '/api/giftlinks') { let cur = {}; try { cur = JSON.parse((await env.RATE.get('giftlinks:' + body.token)) || '{}'); } catch {} return { status: 200, json: { ok: true, bit: '', paybox: '', on: false, ...cur, stats: { open: 0, bit: 0, paybox: 0 } } }; }
+  if (pathname === '/api/account/me') { if (body.session !== 'acct.test') return { status: 401, json: { ok: false, error: 'bad-session' } };
+    return { status: 200, json: { ok: true, phone: '972521234567', today: day(0), events: ME.map(t => ({ token: t, name: t === OFF ? 'בר המצווה של יונתן' : 'החתונה של שוהם ודניאל', occasion: t === OFF ? 'בר מצווה' : 'חתונה', date: day(t === OFF ? 60 : 30), venue: 'אולם הגן', past: false })) } }; }
   if (pathname === '/api/guest-choice') return { status: 200, json: { ok: true } };
   if (pathname === '/api/guest-lang') return { status: 200, json: { ok: true, enabled: false } };
   if (pathname === '/api/addon-quote') return { status: 200, json: { ok: true, token: body.token, total: G.length, unanswered: 3, free_guests: 10, items: {} } };
@@ -115,9 +117,9 @@ async function answer(pathname, body) {
 }
 
 const browser = await chromium.launch({ channel: 'chrome' });
-async function open(tok, { w = 1440, h = 900, theme = 'light', lang = 'he', reduce = false, storage = null } = {}) {
+async function open(tok, { w = 1440, h = 900, theme = 'light', lang = 'he', reduce = false, storage = null, session = '', pwa = false, last = '' } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme, reducedMotion: reduce ? 'reduce' : 'no-preference', acceptDownloads: true, ...(storage ? { storageState: storage } : {}) });
-  await ctx.addInitScript(([l, th, fresh]) => { try { if (fresh) { localStorage.setItem('ishur_lang', l); localStorage.setItem('ishur_theme', th); localStorage.setItem('ishur_tour_dashboard', '1'); localStorage.setItem('ishur_consent_v1', JSON.stringify({ choice: 'no', until: Date.now() + 864e5 })); /* the cookie bar: non-essential declined, so it is not in the way */ } } catch (e) {} }, [lang, theme, !storage]);
+  await ctx.addInitScript(([l, th, fresh, sess, lastT]) => { try { if (fresh) { localStorage.setItem('ishur_lang', l); localStorage.setItem('ishur_theme', th); localStorage.setItem('ishur_tour_dashboard', '1'); localStorage.setItem('ishur_consent_v1', JSON.stringify({ choice: 'no', until: Date.now() + 864e5 })); /* the cookie bar: non-essential declined, so it is not in the way */ } } catch (e) {}   try { if (fresh && sess) localStorage.setItem('ishur_acct_session', sess); if (fresh && lastT) localStorage.setItem('ishur_dash_ev', lastT); } catch (e) {} }, [lang, theme, !storage, session, last]);
   const p = await ctx.newPage(); const errs = []; const outside = [];
   p.on('pageerror', e => errs.push(String(e)));
   await p.route('**/*', async route => {
@@ -129,7 +131,8 @@ async function open(tok, { w = 1440, h = 900, theme = 'light', lang = 'he', redu
     const r = await answer(u.pathname, body);
     return route.fulfill({ status: r.status, json: r.json, headers: { 'Access-Control-Allow-Origin': '*' } });
   });
-  await p.goto(`${base}/dashboard.html?t=${tok}`);
+  await p.goto(pwa ? `${base}/dashboard.html?pwa=1` : `${base}/dashboard.html?t=${tok}`);
+  if (pwa) { await p.waitForTimeout(1500); return { p, ctx, errs, outside, close: () => ctx.close() }; }
   await p.waitForSelector('#kpis .kpi', { state: 'attached' });
   await p.waitForFunction(() => !!document.querySelector('#journeyBody .jr-step') && !!document.querySelector('#main > section.card .sec-tog'), null, { timeout: 8000 }).catch(() => {});
   await p.waitForTimeout(lang === 'he' ? 250 : 900);
@@ -172,7 +175,7 @@ const heads = await p.evaluate(() => Array.from(document.querySelectorAll('#main
 ok(heads.every(h => h.ic && h.tog), 'every folded header: icon + title + arrow', heads.filter(h => !h.ic || !h.tog).map(h => h.id).join(','));
 ok(new Set(heads.map(h => h.x)).size === 1 && new Set(heads.map(h => h.h)).size === 1, 'headers are aligned: one height, the arrows in one column', JSON.stringify([...new Set(heads.map(h => h.h + '/' + h.x))]));
 const sums = await p.evaluate(() => Object.fromEntries(['statusCard', 'modShuttle', 'giftsCard', 'sendsCard', 'journeyCard'].map(id => [id, (document.querySelector('#' + id + ' .sec-sum') || {}).textContent || ''])));
-ok(/^6 /.test(sums.statusCard) && sums.modShuttle === '5 מקומות' && sums.giftsCard === 'פעיל' && /^הבא: \d\d\/\d\d$/.test(sums.sendsCard) && /2/.test(sums.journeyCard), 'live summaries on the folded headers', JSON.stringify(sums));
+ok(/^6 /.test(sums.statusCard) && sums.modShuttle === '5 מקומות · 2 רשומות' && sums.giftsCard === 'פעיל' && /^הבא: \d\d\/\d\d$/.test(sums.sendsCard) && /2/.test(sums.journeyCard), 'live summaries on the folded headers', JSON.stringify(sums));
 /* the API for other scripts */
 ok(await p.evaluate(() => !IshurBoard.isOpen('modules-shuttle') && IshurBoard.open('modules-shuttle') && IshurBoard.isOpen('modules-shuttle') && IshurBoard.close('modules-shuttle') && !IshurBoard.isOpen('modules-shuttle') && IshurBoard.isOpen('guests')), 'window.IshurBoard open / close / isOpen by key');
 await p.evaluate(() => IshurBoard.open('invite'));
@@ -181,7 +184,9 @@ await p.evaluate(() => IshurBoard.open('modules-shuttle'));
 let rows = await p.$$eval('#modShuttle .mod-list .mod-row', els => els.map(e => [e.querySelector('.n').childNodes[0].textContent, e.querySelector('[data-ma]').value]));
 ok(JSON.stringify(rows) === JSON.stringify([['דנה אישרה', 'כן'], ['יוסי אישר', 'כן'], ['רות אישרה', 'לא']]), 'the shuttle section lists who answered what', JSON.stringify(rows));
 const chips = await p.$$eval('#modShuttle .mod-chip', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
-ok(chips.some(c => /^כן\s*2\s*רשומות\s*·\s*5\s*מקומות$/.test(c)), 'counts with seats', chips.join(' | '));
+ok(chips.some(c => /^כן\s*2\s*רשומות\s*·\s*5\s*מקומות$/.test(c)) && chips.some(c => /^לא\s*1\s*רשומות\s*·\s*1\s*מקומות$/.test(c)) && chips.some(c => /^טרם ענו\s*0\s*רשומות/.test(c)), 'shuttle tiles: כן / לא / טרם ענו, records and seats each', chips.join(' | '));
+{ const fd = await p.evaluate(() => { IshurBoard.open('modules-food'); const m = document.getElementById('modFood'); return { sum: m.querySelector('.sec-sum').textContent, tiles: Array.from(m.querySelectorAll('.mod-chip')).map(e => e.textContent.replace(/\s+/g, ' ').trim()), note: /לפי רשומה/.test(m.textContent) }; });
+  ok(fd.sum === '1 רשומות · 2 אנשים' && fd.tiles.length === 6 && fd.tiles.some(t => /^טבעוני\s*1\s*רשומות\s*·\s*2\s*אנשים$/.test(t)) && fd.tiles.some(t => /^צמחוני\s*0\s*רשומות\s*·\s*0\s*אנשים$/.test(t)) && fd.tiles.some(t => /^טרם ענו\s*2\s*רשומות\s*·\s*4\s*אנשים$/.test(t)) && fd.note, 'food: the total on the header, a tile per offered option (also at zero) + not answered yet, and it says the count is per record', JSON.stringify(fd)); }
 if (shots) await p.screenshot({ path: path.join(shots, 'A-module-shuttle-1440-light-he.png') });
 /* manual set from the module */
 await setSel(p, '#modShuttle .mod-row[data-gid="G2"] [data-ma]', 'כן');
@@ -213,17 +218,17 @@ await p.waitForFunction(() => /מיכל חדשה/.test(document.querySelector('#
 c = [...calls].reverse().find(x => x.path === '/api/guest-add' && !x.body.query);
 ok(c && c.body.name === 'מיכל חדשה' && c.body.party === 4 && c.body.mode === 'tier' && c.body.answer && c.body.answer.key === 'shuttle' && c.body.answer.value === 'כן', 'add-a-guest-here posts the normal add + the answer (package seats first)', JSON.stringify(c && c.body));
 ok(await p.evaluate(() => /מיכל חדשה/.test(document.querySelector('#modShuttle .mod-list').textContent) && /מיכל חדשה/.test(document.querySelector('#rows').textContent)), 'the new guest is in the module list and in the main list');
-ok(sumsOk(await p.evaluate(() => { IshurBoard.close('modules-shuttle'); return document.querySelector('#modShuttle .sec-sum').textContent; }), '9 מקומות'), 'the folded header follows: 9 seats');
+ok(sumsOk(await p.evaluate(() => { IshurBoard.close('modules-shuttle'); return document.querySelector('#modShuttle .sec-sum').textContent; }), '9 מקומות · 3 רשומות'), 'the folded header follows: 9 seats, 3 records');
 function sumsOk(a, b) { return a === b; }
 /* exactly one guest-name control */
 const gn = await p.evaluate(() => ({ radios: document.querySelectorAll('input[name=ctGn]').length, groups: document.querySelectorAll('[role=radiogroup][aria-label="שם האורח בהודעה"]').length, old: !!document.getElementById('advGuestName'), adv: document.querySelectorAll('#advCard input[type=checkbox]').length, advNow: (document.getElementById('advGnNow') || {}).textContent }));
-ok(gn.radios === 2 && gn.groups === 1 && !gn.old && gn.adv === 1 && gn.advNow === 'עם שם האורח', 'the guest-name choice exists once (under the wording); the advanced card only says where', JSON.stringify(gn));
+ok(gn.radios === 2 && gn.groups === 1 && !gn.old, 'the guest-name choice exists once (under the wording)', JSON.stringify(gn));
 await p.evaluate(() => IshurBoard.open('invite'));
 await p.check('input[name=ctGn][value="0"]');
 await p.waitForFunction(() => document.getElementById('ctGnMsg').textContent === 'נשמר ✓');
 c = lastCall('/api/event-settings');
 ok(JSON.stringify(c.body.settings) === JSON.stringify({ guest_name: false }) && (await ES.getSettings(env, EV)).guest_name === false && (await ES.getSettings(env, EV)).questions.shuttle.on === true, 'it saves only that setting, and the questions stay as they were', JSON.stringify(c.body.settings));
-ok(await p.evaluate(() => document.getElementById('advGnNow').textContent === 'הודעה כללית בלי שם' && document.getElementById('jrGn').textContent === 'הודעה כללית בלי שם'), 'the read-only lines follow');
+ok(await p.evaluate(() => document.getElementById('jrGn').textContent === 'הודעה כללית בלי שם'), 'the read-only line in התאמה אישית follows');
 /* gifts moved out of the links card */
 ok(await p.evaluate(() => !!document.querySelector('#giftsCard #giftBox') && !document.querySelector('#shareCard #giftBox') && !document.getElementById('advGift')), 'the gift link has its own section; no gift switch left in the advanced card');
 
@@ -245,21 +250,12 @@ await p.waitForFunction(() => document.querySelector('#modShuttle .mod-row[data-
 await p.click('#modFood .ic-step [data-step="1"]'); await p.click('#modFood .ic-step [data-step="1"]'); await p.click('#modFood .ic-step [data-step="-1"]');
 ok(await p.evaluate(() => document.querySelector('#modFood [data-madd-party]').value === '2'), 'the count stepper works (+ + −)');
 /* "קישורים והגדרות": short areas, one row pattern, explanations behind "?", a save per area */
-const set = await p.evaluate(() => ({ areas: Array.from(document.querySelectorAll('#shareCard .set-area')).map(a => a.getAttribute('data-area') + ':' + a.querySelector('.set-t').textContent.trim()), paras: Array.from(document.querySelectorAll('#shareCard p')).filter(e => (e.offsetWidth || e.offsetHeight) && e.textContent.trim().length > 60).length, tips: document.querySelectorAll('#shareCard [data-tip]').length, saves: ['navSave', 'advSave', 'advSaveFam'].every(id => !!document.getElementById(id)), fri: document.getElementById('advFriRow').hidden }));
-ok(set.areas.length === 4 && set.paras === 0 && set.tips >= 3 && set.saves, 'links & settings: four titled areas, no long paragraph on the page, a "?" per explanation, a save per area', JSON.stringify(set));
-await p.click('#shareCard .set-area[data-area="family"] [data-tip]');
-ok(await p.evaluate(() => /שיר \(בטלפון\)/.test((document.querySelector('#tipPop p') || {}).textContent || '')), 'the "?" opens the explanation');
+const set = await p.evaluate(() => ({ areas: Array.from(document.querySelectorAll('#shareCard .set-area')).map(a => a.getAttribute('data-area')), paras: Array.from(document.querySelectorAll('#shareCard p')).filter(e => (e.offsetWidth || e.offsetHeight) && e.textContent.trim().length > 60).length, tips: document.querySelectorAll('#shareCard [data-tip]').length,
+  has: ['shareTxt', 'waShare', 'copyShare', 'navIn', 'navSave', 'myEventsLink', 'boardLang'].every(id => !!document.querySelector('#shareCard #' + id)), gone: ['advCard', 'advBride', 'advGroom', 'advHosts', 'advStart', 'advEnd', 'advFri', 'advSave', 'advSaveFam', 'advElsewhere'].filter(id => document.getElementById(id)), words: /שעות שיחה|שמות ההורים|שאלות אחרי אישור|מתנה/.test(document.getElementById('shareCard').textContent) }));
+ok(JSON.stringify(set.areas) === '["share","me"]' && set.has && set.gone.length === 0 && !set.words && set.paras === 0 && set.tips >= 2, 'links & settings keeps only: the group message, the navigation link, my events and the board language — no parents, no calling hours, nothing about questions or gifts', JSON.stringify(set));
+await p.click('#shareCard .set-area[data-area="share"] [data-tip]');
+ok(await p.evaluate(() => /קבוצת הוואטסאפ/.test((document.querySelector('#tipPop p') || {}).textContent || '')), 'the "?" opens the explanation');
 await p.click('#tipPop .wa-acts [data-wx]');
-await p.fill('#advBride', 'משה ורחל כהן'); await p.click('#advSaveFam');
-await p.waitForFunction(() => document.getElementById('advMsgFam').textContent === 'נשמר ✓');
-c = lastCall('/api/event-settings');
-ok(JSON.stringify(Object.keys(c.body.settings)) === '["parents"]' && (await ES.getSettings(env, EV)).parents.bride === 'משה ורחל כהן', 'the family area saves only the parents', JSON.stringify(c.body.settings));
-await p.uncheck('#advFri', { force: true });
-ok(await p.evaluate(() => document.getElementById('advFriRow').hidden), 'the Friday hour shows only under its switch');
-await p.click('#advSave');
-await p.waitForFunction(() => document.getElementById('advMsg').textContent === 'נשמר ✓');
-c = lastCall('/api/event-settings');
-ok(JSON.stringify(Object.keys(c.body.settings)) === '["call_window"]' && (await ES.getSettings(env, EV)).call_window.fri === false && (await ES.getSettings(env, EV)).parents.bride === 'משה ורחל כהן', 'the hours area saves only the calling window', JSON.stringify(c.body.settings));
 /* folding animates, and can be turned around */
 const fold = await p.evaluate(async () => { IshurBoard.close('links'); const s = document.getElementById('shareCard'); const running = s.getAnimations().length; IshurBoard.open('links'); const again = s.getAnimations().length; await new Promise(r => setTimeout(r, 500)); return { running, again, after: s.getAnimations().length, open: IshurBoard.isOpen('links') && !s.classList.contains('sec-closed') }; });
 /* reversed right after it began there is nothing left to travel, so no second transition is needed (again 0 or 1) */
@@ -329,6 +325,55 @@ st = await state(p);
 ok(defOk(st), 'another event on the same device has its own state (defaults)');
 ok(!st.some(s => /^mod/.test(s.id)), 'an event with no question on has no module section');
 ok(await p.evaluate(() => document.querySelectorAll('#rows .row-fq').length === 0), 'and no indicators on its rows');
+await o.close();
+
+/* ═══ A2. the board language in the settings card; the account button; several events ═══ */
+console.log('\nA2. language in settings · account button · several events');
+o = await open(EV); p = o.p;
+await p.evaluate(() => IshurBoard.open('links'));
+await setSel(p, '#boardLang', 'en');
+await p.waitForFunction(() => document.documentElement.getAttribute('dir') === 'ltr' && !/[\u0590-\u05FF]/.test(document.querySelector('#journeyCard .sec-title').textContent), null, { timeout: 6000 }).catch(() => {});
+ok(await p.evaluate(() => document.documentElement.getAttribute('dir') === 'ltr' && localStorage.getItem('ishur_lang') === 'en' && document.getElementById('boardLang').value === 'en'), 'choosing a language in the settings card translates the board and is remembered');
+await setSel(p, '#boardLang', 'he');
+await p.waitForFunction(() => document.documentElement.getAttribute('dir') === 'rtl');
+await p.click('#acctBtn');
+let am = await p.evaluate(() => ({ open: !document.getElementById('acctMenu').hidden, href: document.getElementById('amEvents').getAttribute('href'), sw: document.querySelectorAll('#acctMenu [data-ev]').length, items: Array.from(document.querySelectorAll('#acctMenu .am-i')).map(e => e.textContent.trim()), wrap: document.getElementById('evSwitchWrap').hidden }));
+ok(am.open && am.href === 'account.html?t=' + EV && am.sw === 0 && am.wrap && am.items.length === 3, 'one event: the menu has האירועים שלי (→ the personal area, which signs in by phone + code), הגדרות, עזרה — and no switcher', JSON.stringify(am));
+await p.click('#acctMenu [data-go="settings"]');
+ok(await p.evaluate(() => document.getElementById('acctMenu').hidden && IshurBoard.isOpen('links')), 'הגדרות opens the settings section');
+ok(await p.evaluate(() => document.getElementById('myEventsLink').getAttribute('href') === 'account.html?t=' + new URLSearchParams(location.search).get('t')), 'the settings card has its own האירועים שלי row');
+ok(!calls.some(x => x.path === '/api/account/me'), 'without a personal-area session the board never asks for a list of events');
+await o.close();
+/* a device signed in to the personal area, two events */
+ME = [EV, OFF]; o = await open(EV, { session: 'acct.test' }); p = o.p;
+await p.waitForFunction(() => !document.getElementById('evSwitchWrap').hidden, null, { timeout: 5000 }).catch(() => {});
+await p.click('#acctBtn');
+am = await p.evaluate(() => ({ sw: Array.from(document.querySelectorAll('#acctMenu [data-ev]')).map(e => e.textContent.trim().slice(0, 12) + (e.getAttribute('aria-current') ? '*' : '')), wrap: !document.getElementById('evSwitchWrap').hidden }));
+ok(am.sw.length === 2 && am.sw.filter(x => x.endsWith('*')).length === 1 && am.wrap, 'two events: the menu lists both (the open one marked) and the header switcher shows', JSON.stringify(am));
+calls.length = 0;
+await p.click('#acctMenu [data-ev]:not([aria-current])');
+await p.waitForFunction(() => /בר המצווה/.test(document.getElementById('title').textContent), null, { timeout: 6000 }).catch(() => {});
+ok(calls.some(x => x.path === '/api/status' && x.body.token === OFF) && await p.evaluate(() => /בר המצווה/.test(document.getElementById('title').textContent)), 'tapping the other event opens its board');
+await p.waitForFunction(() => !document.getElementById('modShuttle'), null, { timeout: 5000 }).catch(() => {});
+ok(calls.some(x => x.path === '/api/event-settings' && x.body.token === OFF) && await p.evaluate(() => !document.getElementById('modShuttle') && !document.getElementById('modFood')), 'and the modules and settings follow the event that is open now (no section of the previous one)');
+ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
+await o.close();
+ok((await answer('/api/account/me', { session: 'someone-else' })).status === 401, '(fixture) the list is given only to the right session');
+/* the home-screen icon: dashboard.html?pwa=1, no link */
+o = await open('', { session: 'acct.test', pwa: true }); p = o.p;
+ok(await p.evaluate(() => !document.getElementById('picker').hidden && document.querySelectorAll('#evList .ev-btn').length === 2 && document.getElementById('gate').hidden), 'home-screen icon, two events, nothing opened before → the list of my events (not a sign-in wall)');
+await o.close();
+o = await open('', { session: 'acct.test', pwa: true, last: OFF }); p = o.p;
+ok(await p.evaluate(() => !document.getElementById('main').hidden && /בר המצווה/.test(document.getElementById('title').textContent) && !document.getElementById('evSwitchWrap').hidden), 'home-screen icon, two events → the board opened last, with the switcher showing');
+await o.close();
+ME = [EV]; o = await open('', { session: 'acct.test', pwa: true }); p = o.p;
+ok(await p.evaluate(() => !document.getElementById('main').hidden && document.getElementById('picker').hidden && document.getElementById('evSwitchWrap').hidden), 'home-screen icon, one event → straight to that board, no switcher');
+await o.close();
+ME = []; o = await open('', { pwa: true, last: EV }); p = o.p;
+ok(await p.evaluate(() => !document.getElementById('main').hidden && document.getElementById('gate').hidden) && !calls.slice(-30).some(x => x.path === '/api/account/me' && !x.body.session), 'home-screen icon on a device that only ever opened a link → that board again');
+await o.close();
+o = await open('', { pwa: true }); p = o.p;
+ok(await p.evaluate(() => !document.getElementById('gate').hidden && document.getElementById('main').hidden), 'home-screen icon on a device that knows nothing → the sign-in screen');
 await o.close();
 
 /* ═══ B. the older bus question (Shoham) ═══ */
@@ -401,10 +446,12 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
   o = await open(EV, { w, h, theme, lang }); p = o.p;
   st = await state(p);
   ok(defOk(st), 'the first-visit open set; the rest folded');
-  { const hd = await p.evaluate(() => Array.from(document.querySelectorAll('#main > section.card[id]')).filter(x => !x.hidden && getComputedStyle(x).display !== 'none').map(x => { const t = x.querySelector(':scope > .card-h .sec-tog'), h = x.querySelector(':scope > .card-h'); if (!t) return { id: x.id, none: 1 }; const r = t.getBoundingClientRect(), c = x.getBoundingClientRect(), hr = h.getBoundingClientRect(), cs = getComputedStyle(t), ti = getComputedStyle(h.querySelector('.sec-title')); return { id: x.id, w: Math.round(r.width), h: Math.round(r.height), dx: Math.round(r.left - c.left), dy: Math.round(r.top - hr.top), border: cs.borderTopColor + cs.borderTopWidth, svg: t.querySelector('svg').outerHTML.length, font: ti.fontSize + ti.fontWeight + ti.color + ti.letterSpacing, closedH: x.classList.contains('sec-closed') ? Math.round(hr.height) : 0 }; }));
+  { const hd = await p.evaluate(() => Array.from(document.querySelectorAll('#main > section.card[id]')).filter(x => !x.hidden && getComputedStyle(x).display !== 'none').map(x => { const t = x.querySelector(':scope > .card-h .sec-tog'), h = x.querySelector(':scope > .card-h'); if (x.id === 'pwaCard') return null; if (!t) return { id: x.id, none: 1 }; const r = t.getBoundingClientRect(), c = x.getBoundingClientRect(), hr = h.getBoundingClientRect(), cs = getComputedStyle(t), ti = getComputedStyle(h.querySelector('.sec-title')); return { id: x.id, w: Math.round(r.width), h: Math.round(r.height), dx: Math.round(r.left - c.left), dy: Math.round(r.top - hr.top), border: cs.borderTopColor + cs.borderTopWidth, svg: t.querySelector('svg').outerHTML.length, font: ti.fontSize + ti.fontWeight + ti.color + ti.letterSpacing, closedH: x.classList.contains('sec-closed') ? Math.round(hr.height) : 0 }; }).filter(Boolean));
+    ok(await p.evaluate(() => { const c = document.getElementById('pwaCard'); if (!c || c.hidden) return true; IshurBoard.close('install'); return !c.querySelector('.sec-tog') && !c.classList.contains('sec-closed') && !!c.querySelector('[data-pwa-x]') && c.previousElementSibling.id === 'mediaCard'; }), 'the home-screen card is a plain card with its own ✕ right after the invitation: no folding header, close(\'install\') does nothing');
     const uniq = k => [...new Set(hd.map(x => String(x[k])))];
     const KS = ['w', 'h', 'dx', 'dy', 'border', 'svg', 'font'];
     ok(hd.length >= 10 && !hd.some(x => x.none) && KS.every(k => uniq(k).length === 1) && [...new Set(hd.filter(x => x.closedH).map(x => x.closedH))].length === 1, 'every section header is the same component: one arrow (size, place from the card edge), one title style, one folded height', hd.length + ' headers · ' + KS.filter(k => uniq(k).length > 1).map(k => k + ':' + hd.map(x => x.id + '=' + x[k]).join(',')).join(' ').slice(0, 500) + ' ' + hd.filter(x => x.none).map(x => x.id).join(',')); }
+  ok(await p.evaluate(() => !document.getElementById('langPick') && !document.querySelector('.top .lng') && !!document.querySelector('#shareCard #boardLang') && !!document.getElementById('acctBtn') && !!document.getElementById('themeTog')), 'the header has the account button and the theme button, no language switch; the language is in the settings card');
   ok(st.some(s => s.id === 'modShuttle') && st.some(s => s.id === 'modFood'), 'module sections present');
   ok(await p.evaluate(() => document.querySelectorAll('input[name=ctGn]').length === 2 && !document.getElementById('advGuestName')), 'the guest-name control exists once');
   ok(await noScroll(p), 'no horizontal scroll (folded)');
@@ -418,7 +465,7 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
   ok((dark === 'dark') === (theme === 'dark'), 'theme applied', String(dark));
   if (lang === 'en') {
     const tx = await p.evaluate(() => ({ dir: document.documentElement.getAttribute('dir'), j: document.querySelector('#journeyCard .sec-title').textContent.trim(), g: document.querySelector('#giftsCard .sec-title').textContent.trim(), s: document.querySelector('#modShuttle .sec-title').textContent.trim(),
-      heb: Array.from(document.querySelectorAll('#journeyBody .jr-main b, #journeyBody .jr-when, #journeyBody .jr-lock, #journeyBody .jr-note, #journeyBody label, .mod-sec .mod-box > b, .mod-sec .btn, .mod-sec .buy, #advElsewhere, #shareCard .set-t, #shareCard .set-l, #ctGn span')).filter(e => !e.closest('[data-noi18n]')).map(e => Array.from(e.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('')).filter(t => /[֐-׿]/.test(t)) }));
+      heb: Array.from(document.querySelectorAll('#journeyBody .jr-main b, #journeyBody .jr-when, #journeyBody .jr-lock, #journeyBody .jr-note, #journeyBody label, .mod-sec .mod-box > b, .mod-sec .btn, .mod-sec .buy, #shareCard .set-t, #shareCard .set-l, #ctGn span')).filter(e => !e.closest('[data-noi18n]')).map(e => Array.from(e.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('')).filter(t => /[֐-׿]/.test(t)) }));
     ok(tx.dir === 'ltr' && !/[֐-׿]/.test(tx.j + tx.g + tx.s), 'English: the section titles are translated', [tx.j, tx.g, tx.s].join(' | '));
     ok(tx.heb.length === 0, 'English: no Hebrew left in the new parts (labels, notes, buttons)', tx.heb.slice(0, 4).join(' | '));
   }
