@@ -258,6 +258,8 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
     ok(go.at === 'הדשבורד של הלקוח' && go.aa === go.at && go.mt === 'ניהול לקוח' && go.ma === go.mt, 'row: both icons have a title and an aria-label');
     ok(go.text === '' && go.svg && [go.a, go.m].every(b => b.w >= 36 && b.w <= 40 && b.h >= 36 && b.h <= 40), 'row: icon only, 36–40px', go.a.w + 'x' + go.a.h);
     ok(go.a.right > go.nameRight && go.m.right > go.nameRight, 'row: the two icons sit before the client name (the right edge)');
+    const fl = await page.$eval(RS + ' a[data-go=file]', a => { const q = a.getBoundingClientRect(), m = a.previousElementSibling; return { href: a.getAttribute('href'), target: a.target, title: a.title, aria: a.getAttribute('aria-label'), w: q.width, h: q.height, third: m && m.dataset.go === 'manage' && a.parentNode.children.length === 3, text: a.textContent.trim() }; });
+    ok(fl.href === 'client-file.html?t=' + EVENTS[0].token && fl.target === '_blank' && fl.third && fl.text === '' && fl.w >= 36 && fl.w <= 40 && fl.h >= 36 && /ציר זמן מלא/.test(fl.title) && /מסמך תיעוד/.test(fl.title) && fl.aria === 'תיק לקוח · ציר זמן מלא', 'row: a third icon, the client file (client-file.html?t=<token>), in a new tab, with its tooltip', JSON.stringify(fl).slice(0, 160));
     await page.click(RS + ' .c-dt'); await page.waitForSelector('#pop .pop');
     ok(await shown(page, '#crMenu') === 0 && await shown(page, '#crScrim') === 0, 'a click on the row opens "ניהול לקוח", no chooser popup');
     ok(await page.$eval('#pop .pop', p => p.dataset.t) === EVENTS[0].token, 'the row click opened this client');
@@ -274,6 +276,7 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
     const dash = await page.$eval('#crMenu [data-cr=dash]', a => a.getAttribute('href'));
     ok(dash === '/dashboard.html?t=' + EVENTS[0].token, 'chooser: דשבורד → the client board', dash);
     ok((await page.$eval('#crMenu', m => m.textContent)).includes('ניהול לקוח'), 'chooser: ניהול לקוח button');
+    ok(await page.$eval('#crMenu [data-cr=file]', a => a.getAttribute('href')) === 'client-file.html?t=' + EVENTS[0].token && await page.$eval('#crMenu [data-cr=file]', a => a.target === '_blank' && a.getBoundingClientRect().height >= 44 && a.textContent.includes('תיק לקוח · ציר זמן מלא')), 'chooser: "תיק לקוח · ציר זמן מלא" opens the client file of this event in a new tab');
     const mx = await page.$eval('#crMenu', m => m.innerText);
     ok(/052-1234567/.test(mx) && mx.includes('₪379') && mx.includes('פרו') && mx.includes('היה מעולה'), 'chooser: what the short row leaves out (phone, plan, paid, feedback) is in its header', mx.replace(/\s+/g, ' ').slice(0, 120));
     ok(await noHScroll(page), 'no horizontal scroll with the chooser open');
@@ -330,6 +333,8 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
     await page.click('#popCalls .x-row[data-i]'); await page.waitForSelector('#popCalls .x-exp'); await page.waitForTimeout(300);
     const ex = await page.$eval('#popCalls .x-exp', x => x.innerText.replace(/\s+/g, ' '));
     ok(/הורדת הקלטה/.test(ex) && /העתק קישור/.test(ex) && /שלום דנה/.test(ex), 'docs: a call opens in place with the log\'s player row: download, copy link, transcript', ex.slice(0, 140));
+    const pf = await page.$eval('#popFile', a => ({ href: a.getAttribute('href'), target: a.target, tip: a.dataset.tip, first: a.closest('.mg-g') === document.querySelector('#pop [data-mgp="docs"] .mg-g'), primary: a.classList.contains('p'), t: a.textContent.trim() }));
+    ok(pf.href === 'client-file.html?t=' + EVENTS[0].token && pf.target === '_blank' && pf.first && pf.primary && pf.t === 'תיק לקוח · ציר זמן מלא' && pf.tip.startsWith('כל ההודעות, השיחות, התשלומים והפעולות של הלקוח בלוח, עם מי ביצע כל פעולה, ואפשרות להוריד מסמך תיעוד'), 'docs: "תיק לקוח · ציר זמן מלא" on top of the category, the primary button, new tab, with the tooltip', JSON.stringify(pf).slice(0, 200));
     ok(await page.$eval('#popCallsAll', a => a.getAttribute('href')) === 'admin.html?view=calls&ev=' + EVENTS[0].token.slice(0, 8) && await page.$eval('#popCallsAll', a => a.target === '_blank'), 'docs: "כל השיחות של האירוע" opens the calls log on this event (first 8 of the token)');
     ok(await noHScroll(page) && await page.$eval('#pop .mg-main', m => m.scrollWidth <= m.clientWidth + 1), 'docs: nothing wider than the sheet');
     if (shots) await page.screenshot({ path: path.join(shots, 'popup-docs-calls-' + tag + '.png') });
@@ -543,6 +548,7 @@ if (want('phone')) for (const scheme of ['light', 'dark']) {
   ok(sh.st === 'שיחה חוזרת' && sh.ow === 'שלו' && sh.fu && sh.pr && sh.reach === 'ניסינו להשיג', 'sheet: status, owner, when to call, price, "ניסינו להשיג"', [sh.st, sh.ow, sh.fu, sh.pr, sh.reach].join(' · '));
   ok(sh.notes.includes('לחזור אחרי 18:00') && sh.add, 'sheet: the notes and "add a note"', sh.notes);
   ok(sh.chat === 'inbox.html#p=' + P && sh.tel === 'tel:+' + P && sh.wa === 'https://wa.me/' + P, 'sheet: inbox, call and WhatsApp', [sh.chat, sh.tel, sh.wa].join(' '));
+  ok(await page.$eval('#lsheet .ls-q a[data-file]', (a, P) => a.getAttribute('href') === 'client-file.html?p=' + P && a.target === '_blank' && a.textContent.trim() === 'תיק' && /ציר|מסמך תיעוד/.test(a.title) && a.getBoundingClientRect().height >= 44, P), 'sheet: "תיק" opens the client file by the lead\'s phone (client-file.html?p=<972…>) in a new tab');
   ok(sh.text.includes('dana@example.com') && sh.text.includes('fb / paid / AS04') && sh.text.includes('שלח טופס'), 'sheet: the lead\'s mail, raw source and stage');
   await page.waitForTimeout(300);
   ok((await page.$eval('#lsheet [data-mup]', m => m.textContent)).includes('עדכון ממאנדיי') && (await page.$eval('#lsheet [data-tl]', m => m.textContent)).includes('חדש → שיחה חוזרת'), 'sheet: the monday updates and the lead\'s history load into it');
@@ -597,7 +603,7 @@ if (want('phone')) for (const scheme of ['light', 'dark']) {
   await page.click(R + ' .n'); await page.waitForSelector('#lsheet.in'); await page.keyboard.press('Escape'); await page.waitForTimeout(450);
   ok(await shown(page, '#lsheet') === 0, 'Esc closes the sheet');
   await page.click('#rows .lead[data-p="m12345"] .n'); await page.waitForSelector('#lsheet.in'); await page.waitForTimeout(350);
-  ok(await page.$('#lsheet .ls-q a[data-chat]') === null && await page.$('#lsheet .ls-q a[href^="https://wa.me/"]') === null && await page.$eval('#lsheet [data-reach]', b => b.disabled), 'a lead without a real phone: no inbox / call / WhatsApp, and "ניסינו להשיג" is off');
+  ok(await page.$('#lsheet .ls-q a[data-chat]') === null && await page.$('#lsheet .ls-q a[href^="https://wa.me/"]') === null && await page.$('#lsheet .ls-q a[data-file]') === null && await page.$eval('#lsheet [data-reach]', b => b.disabled), 'a lead without a real phone: no inbox / call / WhatsApp, and "ניסינו להשיג" is off');
   await page.mouse.click(195, 8); await page.waitForTimeout(450);
   ok(await shown(page, '#lsheet') === 0, 'a tap on the dark area closes the sheet');
   ok(await page.evaluate(() => history.length) < 12, 'closing does not pile up history entries');
