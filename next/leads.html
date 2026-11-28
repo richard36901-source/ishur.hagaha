@@ -12,7 +12,7 @@
 <script src="/config.js?v=97"></script>
 <script src="/next/assets/batch.js?v=6"></script>
 <script src="/assets/ux.js?v=10"></script>
-<script src="/assets/menu.js?v=1"></script>
+<script src="/assets/menu.js?v=2"></script>
 <script src="/next/assets/adminbar.js?v=26" defer></script>
 <script src="/assets/guard.js?v=22"></script>
 <script src="/assets/repcall.js?v=1"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
@@ -507,8 +507,9 @@
      With 200 rows and 12 statuses that is most of the table's HTML. */
   function stOpts(cur) { return (cur ? '' : '<option value="" selected disabled>ללא</option>') + withCur(STATUSES, cur).map(function (s) { return '<option data-pill="' + stStyle(s) + '"' + (s === cur ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join(''); }
   function owOpts(cur) { return '<option value="">ללא</option>' + withCur(OWNERS, cur).map(function (o) { return '<option' + (OW_COLOR[o] ? ' data-pill="background:' + OW_COLOR[o] + ';color:' + inkOn(OW_COLOR[o]) + '"' : '') + (o === cur ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join(''); }
-  function stHtml(l) { return '<span class="stc" style="' + stStyle(l.status) + '">' + esc(l.status || 'ללא') + '<select class="st" data-im="parent" data-f="status" data-lazy aria-label="סטטוס" data-p="' + esc(l.id) + '"><option selected>' + esc(l.status || '') + '</option></select></span>'; }
-  function owHtml(l) { return '<select class="ow' + (l.owner ? '' : ' none') + '" data-f="owner" data-lazy aria-label="טיפול" data-p="' + esc(l.id) + '"><option value="' + esc(l.owner || '') + '" selected>' + esc(l.owner || 'ללא') + '</option></select>'; }
+  var LAZY = !!(window.IshurMenu && IshurMenu.lazy);   /* an older cached menu.js does not ask for the options: then every row carries them */
+  function stHtml(l) { return '<span class="stc" style="' + stStyle(l.status) + '">' + esc(l.status || 'ללא') + '<select class="st" data-im="parent" data-f="status"' + (LAZY ? ' data-lazy' : '') + ' aria-label="סטטוס" data-p="' + esc(l.id) + '">' + (LAZY ? '<option selected>' + esc(l.status || '') + '</option>' : stOpts(l.status)) + '</select></span>'; }
+  function owHtml(l) { return '<select class="ow' + (l.owner ? '' : ' none') + '" data-f="owner"' + (LAZY ? ' data-lazy' : '') + ' aria-label="טיפול" data-p="' + esc(l.id) + '">' + (LAZY ? '<option value="' + esc(l.owner || '') + '" selected>' + esc(l.owner || 'ללא') + '</option>' : owOpts(l.owner)) + '</select>'; }
   document.addEventListener('im:open', function (e) {
     var t = e.target; if (!t || !t.hasAttribute || !t.hasAttribute('data-lazy')) return;
     var l = by(t.getAttribute('data-p')); if (!l) return;

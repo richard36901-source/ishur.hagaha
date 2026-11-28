@@ -11,7 +11,7 @@
 <script src="/config.js?v=97"></script>
 <script src="/next/assets/batch.js?v=6"></script>
 <script src="/assets/ux.js?v=10"></script>
-<script src="/assets/menu.js?v=1"></script>
+<script src="/assets/menu.js?v=2"></script>
 <script src="/assets/addround.js?v=2"></script>
 <script src="/next/assets/adminbar.js?v=26" defer></script>
 <script src="/assets/guard.js?v=22"></script>
@@ -805,7 +805,7 @@
         }).join('') + '</table>' +
           '<div class="meta" style="margin-top:.3rem">שינוי תאריך נשמר מיד (גלים, סבב שיחות, תודה). תזכורת הכתובת = תאריך האירוע, משתנה בהגדרות.</div>';
         box.innerHTML = '<h3>מצב האירוע</h3>' + html;
-        docsCache[t] = docsCache[t] || {}; docsCache[t].inv = d.invoices || (d.invoice ? [d.invoice] : []); paintInvoices(t);
+        docsCache[t] = docsCache[t] || {}; if (d && d.ok === false) { docsCache[t].invFail = true; docsCache[t].inv = null; } else { docsCache[t].invFail = false; docsCache[t].inv = d.invoices || (d.invoice ? [d.invoice] : []); } paintInvoices(t);
         box.querySelectorAll('[data-move]').forEach(function (inp) {
           inp.addEventListener('change', async function () {
             var tok8 = t.slice(0, 8), type = inp.dataset.move, date = inp.value; if (!date) return;
@@ -814,7 +814,7 @@
             api('board-move', { tok8: tok8, type: type, date: date }).then(function (r) { return r.json(); }).then(function (j) { toast(j.ok ? 'התאריך עודכן' : 'לא עודכן: ' + (j.error || j.why || '')); loadSummary(t); });
           });
         });
-      }).catch(function () { box.innerHTML = '<h3>מצב האירוע</h3><div class="meta">לא נטען</div>'; });
+      }).catch(function () { box.innerHTML = '<h3>מצב האירוע</h3><div class="meta">לא נטען</div>'; docsCache[t] = docsCache[t] || {}; docsCache[t].inv = null; docsCache[t].invFail = true; paintInvoices(t); });
   }
   document.addEventListener('click', async function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-phone="save"]'); if (!b) return;
@@ -886,12 +886,12 @@
     if (el.id === 'popStyleBtn') return 'מחליף את נוסח ההזמנה. אם ההזמנה כבר יצאה, השינוי חל רק על מה שיישלח מעכשיו. נוסח אישי של הלקוח מוחלף.' + ASK;
     if (el.classList.contains('im-date')) return el.closest('.opsEdit') ? 'בוחרים תאריך חדש לאירוע. נשמר רק בלחיצה על "שמירה".' : 'משנה את התאריך של השליחה או הסבב הזה. נשמר מיד אחרי שמאשרים.';
     if (d.doc === 'invoice') return 'פותח את החשבונית בלשונית חדשה, באתר חברת החשבוניות. לא נשלח כלום ללקוח.';
-    if (d.doc === 'proof') return 'פותח את עמוד האסמכתא של האירוע: כל אישור תקנון עם מועד, כתובת IP, מכשיר, גרסת התקנון וחתימת הרשומה. משם מורידים קובץ אחד לשמירה. הפתיחה נרשמת ביומן.';
+    if (d.doc === 'proof') return 'פותח את עמוד האסמכתא של האירוע: כל אישור תקנון עם מועד, כתובת IP, מכשיר, גרסת התקנון וחתימת הרשומה. משם מורידים קובץ אחד לשמירה. הורדת הקובץ שם נרשמת ביומן.';
     if (d.doc === 'terms') return 'פותח בלשונית חדשה את נוסח התקנון השמור, בדיוק הגרסה שחלה על האירוע הזה.';
     if (el.id === 'popCallsAll') return 'פותח בלשונית חדשה את יומן השיחות מסונן לאירוע הזה: כל השיחות, כולל לאורחים.';
     if (el.closest && el.closest('#popCalls')) {   /* the calls log's own buttons (assets/callslog.js) */
       var cl = (el.getAttribute('aria-label') || el.getAttribute('title') || (el.textContent || '').trim());
-      return { 'ניגון ההקלטה': 'מנגן את הקלטת השיחה כאן, מהעותק השמור אצלנו.', 'אין הקלטה': 'לשיחה הזו לא נשמרה הקלטה (לא נענתה או קצרה מדי).', 'פרטי השיחה': 'פותח את השיחה כאן: נגן, הורדת ההקלטה, קישור לשיתוף והתמלול.', 'הורדת הקלטה': 'מוריד את קובץ ההקלטה למחשב, בשם של האירוע, האדם והתאריך.', 'העתק קישור': 'מעתיק קישור חתום להקלטה, שפג אחרי זמן קצוב. מי שמקבל אותו יכול להאזין בלי להתחבר.' }[cl] || (cl ? cl + ' · פעולה של יומן השיחות, על השיחה הזו בלבד.' : 'פעולה של יומן השיחות.');
+      return { 'ניגון ההקלטה': 'מנגן את הקלטת השיחה כאן, מהעותק השמור אצלנו.', 'אין הקלטה': 'לשיחה הזו אין הקלטה שמורה.', 'פרטי השיחה': 'פותח את השיחה כאן: נגן, הורדת ההקלטה, קישור לשיתוף והתמלול.', 'הורדת הקלטה': 'מוריד את קובץ ההקלטה למחשב, בשם של האירוע, האדם והתאריך.', 'העתק קישור': 'מעתיק קישור חתום להקלטה, שפג אחרי זמן קצוב. מי שמקבל אותו יכול להאזין בלי להתחבר.' }[cl] || (cl ? cl + ' · פעולה של יומן השיחות, על השיחה הזו בלבד.' : 'פעולה של יומן השיחות.');
     }
     if (el.classList.contains('sb-i')) return 'פותח את הפירוט של השליחה הזו: מי בכל קבוצה. לא שולח כלום.';
     if (el.tagName === 'A' && /^\/dashboard\.html/.test(el.getAttribute('href') || '')) return 'פותח בלשונית חדשה את לוח הבקרה של הלקוח, כמו שהוא רואה אותו.';
@@ -930,7 +930,9 @@
   function popOf(t) { var p = document.querySelector('#pop .pop'); return p && p.dataset.t === t ? p : null; }
   function ilWhen(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'Asia/Jerusalem' }) + ' ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }); }
   function paintInvoices(t) {
-    var box = document.getElementById('popInv'), c = docsCache[t]; if (!box || !popOf(t) || !c || !c.inv) return;
+    var box = document.getElementById('popInv'), c = docsCache[t]; if (!box || !popOf(t) || !c) return;
+    if (c.invFail && !c.inv) { box.innerHTML = '<p class="mg-note" data-doc-fail>החשבוניות לא נטענו כרגע. לסגור ולפתוח שוב את הלקוח.</p>'; return; }
+    if (!c.inv) return;
     var okUrl = function (u) { return /^https:\/\//.test(String(u || '')); }, list = c.inv.filter(function (i) { return i && okUrl(i.url); });
     box.innerHTML = list.length ? list.map(function (i) {
       return '<div class="mg-doc"><span class="l">' + esc(i.kind || 'חשבונית') + (i.number ? ' · <span class="num">' + esc(i.number) + '</span>' : '') + '</span><span class="v mg-note">' + esc([i.at ? ilWhen(i.at) : '', i.sum ? '₪' + i.sum : ''].filter(Boolean).join(' · ')) + '</span>' +
@@ -965,16 +967,20 @@
     /* the proof of the terms acceptance (worker/consent.js, POST /api/consent-proof). Until that route exists the block stays hidden. */
     if (c.cons !== undefined) paintConsent(t);
     else fetch(CFG.endpoint('status').replace(/\/api\/status$/, '/api/consent-proof'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, token: t }) })
-      .then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { c.cons = j && j.ok && (j.records || j.label) ? j : null; paintConsent(t); }).catch(function () { c.cons = null; paintConsent(t); });
+      .then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { c.cons = j && j.ok && Array.isArray(j.records) ? j : null; paintConsent(t); }).catch(function () { c.cons = null; paintConsent(t); });
     /* the calls with the client's own number: the calls log's own rows (assets/callslog.js, lean), from two weeks before the purchase */
     var host = document.getElementById('popCalls'), e = events.filter(function (x) { return x.token === t; })[0] || {}, ph = d972(e.phone);
+    /* one log per client for as long as the page lives: a redraw of the sheet puts the same node back (a recording keeps playing, nothing is read twice) */
+    if (host && c.callsEl && c.callsEl !== host) { host.parentNode.replaceChild(c.callsEl, host); host = c.callsEl; }
     if (host && !host.dataset.on && ph && window.IshurCallsLog) {
-      host.dataset.on = '1';
+      host.dataset.on = '1'; c.callsEl = host;
       var paid = Date.parse(e.paid_ts || e.paid_at || ''), from = new Date((isNaN(paid) ? Date.now() - 60 * 864e5 : paid) - 14 * 864e5).toISOString().slice(0, 10); if (from < '2026-10-22') from = '2026-10-22';
-      IshurCallsLog.mount(host, { lean: true, preset: { q: ph, from: from }, emptyText: 'אין שיחות מוקלטות מול המספר הזה.', adminKey: adminKey, base: CFG.endpoint('status').replace(/\/api\/status$/, ''),
+      IshurCallsLog.mount(host, { lean: true, alive: function () { return !!popOf(t); }, preset: { q: ph.slice(3) /* the nine digits: matches 972… and 05… alike */, from: from }, emptyText: 'אין שיחות מוקלטות מול המספר הזה.', adminKey: adminKey, base: CFG.endpoint('status').replace(/\/api\/status$/, ''),
         raw: function (p, b) { return api(p, b); }, api: function (p, b) { return api(p, b).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); } });
     }
   }
+  /* the sheet closed: whatever recording was playing in a client's calls stops */
+  new MutationObserver(function () { if (document.getElementById('pop') || !window.IshurRec) return; for (var k in docsCache) if (docsCache[k].callsEl) { try { IshurRec.pauseAll(docsCache[k].callsEl); } catch (e) {} } }).observe(document.getElementById('list'), { childList: true });
   function mgTips(bg, fl) {
     var put = function () {
       bg.querySelectorAll('button, a.mg-btn, label.mg-btn').forEach(function (el) {

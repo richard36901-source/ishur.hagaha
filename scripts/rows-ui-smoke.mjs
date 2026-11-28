@@ -68,6 +68,7 @@ const toItem = (l) => { const p = patch[lid(l)] || { f: {}, notes: [] }, real = 
   return { id: lid(l), item_id: l.phone, name: l.name, phone: real ? l.phone : '', phone_text: real ? '' : l.phone, event: l.occasion, guests: Number(l.guests) || null, visits: l.seen, stage: l.stage, package: l.plan, price: null, source: l.source, ad: '',
     status: l.status, owner: l.owner || '', dial: false, notes: (l.notes || []).map(n => n.text).concat(p.notes).join('\n'), next: l.followup || '', touch_text: '', group: l.group || 'פעילים', created_at: l.date + 'T08:00:00Z', first_at: l.firstAt,
     m_at: '2026-11-27T08:00:00Z', touch_at: '2026-11-27T08:00:00Z', email: l.email || '', client_token: l.won ? l.token : '', ...(l.callback ? { callback: l.callback } : {}), ...p.f }; };
+let statusDown = false;   /* the event-state read is refused */
 let consentOn = false;   /* the terms-consent route is deployed */
 let boardDown = false, sideDeny = false;   /* boardDown: the mirror has nothing and monday cannot be read; sideDeny: the side reads answer 403 */
 let remote = [], editAnswer = null, reachAnswer = { ok: true, state: 'sent', via: 'template', he: 'נשלח' };   /* remote: what "changed in monday", served by the next /changes; editAnswer: the next save's answer (a conflict, a failure) */
@@ -79,6 +80,7 @@ function answer(p, b, method = 'POST') {
   calls.push({ name, b, method, search: p.split('?')[1] || '' });
   if (name === 'status') {
     if (b && b.view === 'biz') return { events: eventsFx, subevents: eventsFx === EVENTS ? SUBS : [], funnel: {} };
+    if (b && b.view === 'dashboard' && statusDown) return { __status: 401, ok: false, error: 'pin-required' };
     if (b && b.view === 'dashboard') return { invoices: [{ url: 'https://www.greeninvoice.co.il/d/10231', number: '10231', at: '2026-11-20T10:00:00Z', kind: 'רכישה', sum: 379 }, { url: 'https://www.greeninvoice.co.il/d/10240', number: '10240', at: '2026-11-24T09:00:00Z', kind: 'תוספת', sum: 120 }, { url: 'javascript:alert(1)', number: 'x', kind: 'רכישה' }], guests: [{ status: 'confirmed', party: 2 }, { status: 'declined' }, { status: 'pending' }], sends: [{ key: 'invite', label: 'הזמנה', date: day(-6), status: 'sent', sent_n: 448, stats: { answered: 329, confirmed: 289, declined: 40 } }, { key: 'reminder', label: 'תזכורת', date: day(-2), status: 'sent', sent_n: 119, stats: { answered: 60, confirmed: 41, declined: 9 } }, { key: 'calls', label: 'סבב שיחות', date: day(3), status: 'running', stats: { dialed: 58, answered: 31 } }, { key: 'event_day', label: 'יום האירוע', date: day(12), status: 'scheduled' }, { key: 'day_after', label: 'הודעת תודה', date: day(13), status: 'scheduled' }] };
   }
   if (name === 'rep-call') return b && b.action === 'status' ? { ok: true, can_dial: repOn } : { ok: false };
@@ -322,7 +324,7 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
     ok(await shown(page, '#pop [data-mgp="docs"] [data-ops="invoice_resend"]') === 1 && await page.$$eval('#pop [data-ops="invoice_resend"]', b => b.length) === 1, 'docs: "שליחת חשבונית מחדש" sits beside the invoices (once in the sheet)');
     ok(await page.$eval('#popConsG', g => g.hidden), 'docs: while the terms-proof route is not deployed (404) the block is not shown');
     const cl = calls.slice(d0).filter(c => c.name === 'calls-log');
-    ok(cl.length >= 2 && cl.length % 2 === 0 && cl.every(c => c.b.q === '972521234567' && c.b.queue === false) && cl[1].b.cursor === 'c1' && !calls.slice(d0).some(c => c.name === 'calls-totals'), 'docs: the calls are read from the calls log by the client\'s number only (no queue, no totals), walking every page of the range', JSON.stringify(cl.map(c => [c.b.q, c.b.cursor, c.b.from])));
+    ok(cl.length === 2 && cl.every(c => c.b.q === '521234567' && c.b.queue === false) && cl[1].b.cursor === 'c1' && !calls.slice(d0).some(c => c.name === 'calls-totals'), 'docs: the calls are read once per client (redraws of the sheet do not read again) by the client\'s number only, no queue, no totals, walking every page of the range', JSON.stringify(cl.map(c => [c.b.q, c.b.cursor, c.b.from])));
     const rows = await page.$$eval('#popCalls .x-row[data-i]', rs => rs.map(r => r.innerText.replace(/\s+/g, ' ')));
     ok(rows.length >= 1 && rows.join(' ').includes('דנה ואבי') && await shown(page, '#popCalls .x-tot, #popCalls .x-bar, #popCalls .x-kpis') === 0, 'docs: the calls log\'s own rows, without its totals and filter bar', rows.join(' | ').slice(0, 160));
     await page.click('#popCalls .x-row[data-i]'); await page.waitForSelector('#popCalls .x-exp'); await page.waitForTimeout(300);
@@ -770,6 +772,35 @@ if (want('docs')) for (const [vw, vh, scheme] of [[1440, 900, 'light'], [390, 84
   if (shots) await page.screenshot({ path: path.join(shots, 'popup-docs-consent-' + vw + '-' + scheme + '.png') });
   ok(!errs.length, 'no page errors', errs.join(' | '));
   await cx.close(); consentOn = false;
+}
+
+/* ════ "כל השיחות של האירוע": the calls log opened on one event; and the documents block when its read is refused ════ */
+if (want('docs')) {
+  console.log('\nיומן שיחות לאירוע אחד');
+  const tok8 = EVENTS[0].token.slice(0, 8), a0 = calls.length;
+  const { page, cx, errs } = await open('/next/admin.html?view=calls&ev=' + tok8, { width: 1440, height: 900 }, 'light');
+  const c0 = 0; await page.waitForSelector('#callsUnified .x-row[data-i]', { timeout: 20000 }); await page.waitForTimeout(1500);
+  const cl = calls.slice(a0).filter(c => c.name === 'calls-log');
+  ok(cl.length >= 1 && cl.filter(c => !c.b.count_day).every(c => c.b.event === tok8 && c.b.from === '2026-10-22'), 'the log asks for this event only, from the first day of the log', JSON.stringify(cl.slice(0, 2).map(c => [c.b.event, c.b.from, c.b.cursor])));
+  ok(cl.filter(c => c.b.count_day).length === 0, 'opened on one event it does not send a request per day of the range for the header count', cl.filter(c => c.b.count_day).length);
+  ok(await page.$eval('#callsUnified [data-noevent]', b => b.textContent.includes(b.ownerDocument.location.search.slice(-8))) && /שיחות/.test(await page.$eval('#callsUnified #xH', h => h.textContent)), 'a chip says the log shows one event; the header counts what was loaded', await page.$eval('#callsUnified #xH', h => h.textContent));
+  const n0 = calls.length; await page.click('#callsUnified [data-noevent]'); await page.waitForTimeout(800);
+  const after = calls.slice(n0).filter(c => c.name === 'calls-log' && !c.b.count_day);
+  ok(after.length >= 1 && after.every(c => !c.b.event) && await page.$('#callsUnified [data-noevent]') === null, 'the chip drops the event filter and the log reads all calls again');
+  ok(!errs.length, 'no page errors on the calls page', errs.join(' | ').slice(0, 300));
+  await cx.close();
+  /* the event-state read refused: the invoices block says so instead of staying on "טוען…" */
+  statusDown = true;
+  const o = await open('/next/clients.html', { width: 1440, height: 900 }, 'light');
+  await o.page.waitForSelector('#list .cr[data-t]'); await o.page.waitForTimeout(500);
+  await o.page.click('#list .cr[data-t="' + EVENTS[0].token + '"] [data-go=manage]'); await o.page.waitForSelector('#pop .pop');
+  await o.page.click('#pop [data-mgcat="docs"]'); await o.page.waitForTimeout(900);
+  ok(await o.page.$('#popInv [data-doc-fail]') !== null && !/טוען/.test(await o.page.$eval('#popInv', b => b.textContent)), 'invoices: when the event read is refused the block says it was not loaded');
+  /* closing the sheet: the calls log stops reading */
+  const w0 = calls.filter(c => c.name === 'calls-log').length;
+  await o.page.click('#pop .mg-x'); await o.page.waitForTimeout(700);
+  ok(calls.filter(c => c.name === 'calls-log').length - w0 <= 1, 'after the sheet closes the calls log does not go on reading');
+  ok(!o.errs.length, 'no page errors', o.errs.join(' | ')); await o.cx.close(); statusDown = false;
 }
 
 /* ════ 28/11 phase 2: the leads page IS the monday leads board (structure parity, live sync both ways, "ניסינו להשיג") ════ */

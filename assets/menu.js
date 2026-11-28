@@ -308,5 +308,5 @@
   }
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 
-  window.IshurMenu = { scan: function (root) { scan(root || document.body); }, refresh: refresh, close: function () { close(false); }, isOpen: function () { return !!cur; } };
+  window.IshurMenu = { lazy: true /* fires "im:open" */, scan: function (root) { scan(root || document.body); }, refresh: refresh, close: function () { close(false); }, isOpen: function () { return !!cur; } };
 })();

@@ -11,7 +11,7 @@
    Data: POST /api/calls-log (worker/calls-log.js) — 100 calls per page with a cursor, filters applied on the server,
    header counts one day per request. Without that route: calls-log.fixture.json (scrubbed), filtered here.
    IshurCallsLog.mount(el, { api(path, body) → Promise<json|null>, raw(path, body) → Promise<Response>, adminKey, base,
-                             preset, lean, emptyText })
+                             preset, lean, alive, emptyText })
      · preset {q, event, from, to, kind, agent}: the filters the log opens with (event = an event name or the first 8 of its token)
      · lean: true — the same rows, player, download and link inside another screen (the client's "ניהול לקוח"): no totals,
        no filter bar, no queue, no per-day count; every page of the range is read on its own until the range ends */
@@ -468,7 +468,12 @@
       /* 16/11: rows shimmer while the log loads */
       $('xB').innerHTML = Array(7).join('<div class="x-row" aria-hidden="true"><div class="c-who"><span class="xsk"></span></div><div class="c-ev"><span class="xsk"></span></div><div class="c-res"><span class="xsk"></span></div></div>'); $('xM').innerHTML = '';
       paintHead({ calls: '…', review: '…' }, 0);
-      return load(null, gen).then(function () { if (gen === S.gen && !opt.lean) return counts(gen).then(function (tot) { if (gen === S.gen) paintHead(tot, 0); }); });
+      return load(null, gen).then(function () {
+        if (gen !== S.gen || opt.lean) return;
+        /* opened on one event from the first day of the log: no request per day; the header counts what was loaded */
+        if (f.event) { paintHead({ calls: S.calls.length + (S.cursor ? '+' : ''), review: S.calls.filter(function (r) { return r.review; }).length, done: 0 }, 0); return; }
+        return counts(gen).then(function (tot) { if (gen === S.gen) paintHead(tot, 0); });
+      });
     }
     function load(cursor, gen, hops) {
       hops = hops || 0;
@@ -484,7 +489,7 @@
         /* a server page can come back empty with a cursor (filters emptied the days it read) — keep walking, bounded */
         if (!(d.rows || []).length && d.cursor && hops < 12) return load(d.cursor, gen, hops + 1);
         /* lean: a few calls spread over weeks. The server reads a few days per request, so walk the whole range (bounded) */
-        S.walking = !!(opt.lean && d.cursor && hops < 45);
+        S.walking = !!(opt.lean && d.cursor && hops < 45 && (!opt.alive || opt.alive()));   /* alive(): the screen that holds this log is still open */
         paint();
         if (S.walking) return load(d.cursor, gen, hops + 1);
       });
