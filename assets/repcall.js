@@ -12,12 +12,14 @@
      her own phone on file). A failed or refused status leaves every button hidden. Rows painted later need nothing more.
    · dial(target) → Promise<json|null>: the same confirm + dial without a button (a menu item, a card action). Resolves null
      when this person may not dial or said no.
+   · The first time a rep presses it she is asked ONCE to confirm "ידוע לי שהשיחות שאני מבצע/ת דרך המערכת מוקלטות ונשמרות" (the server
+     stores who / when: action 'ack'); until then the server refuses to dial. Pages need to do nothing for it.
    · can() → true once the server allowed it; ready → the Promise of the first status answer; state.status holds it.
    · html.repcall-on is set while dialling is allowed, for a page that wants to make room for the icon.
    The plain tel: icon is the unrecorded phone dialler and is not ours. target = { phone, type: 'lead'|'client'|'guest', id, token, name, event }. */
 (function () {
   'use strict';
-  var S = { can: false, status: null, live: null, timer: 0 };
+  var S = { can: false, needsAck: false, ackText: '', status: null, live: null, timer: 0 };
   /* the size of the icons it sits next to (32px, 44px on phones): a handset with a red "recording" dot */
   var CSS = '.repcall-btn{display:none;position:relative;place-items:center;flex:none;width:32px;height:32px;padding:0;border-radius:6px;border:1px solid var(--line,#E3E1D8);background:var(--card,#fff);color:var(--ink,#1B2420);cursor:pointer}' +
     'html.repcall-on .repcall-btn{display:inline-grid}.repcall-btn:disabled{opacity:.55;cursor:wait}.repcall-btn .dot{position:absolute;top:4px;inset-inline-end:4px;width:7px;height:7px;border-radius:50%;background:#C0392B}' +
@@ -33,6 +35,15 @@
   }
   function toast(m) { if (window.IshurUX && IshurUX.toast) IshurUX.toast(m, 5000); else if (window.console) console.log(m); }
   function ask(text) { return window.askConfirm ? window.askConfirm(text, { title: 'חיוג מוקלט', ok: 'חייג' }) : Promise.resolve(window.confirm(text)); }
+  /* the one-time recording statement: asked on her first press, stored by the server with her account and the time */
+  function ensureAck() {
+    if (!S.needsAck) return Promise.resolve(true);
+    var text = (S.ackText || 'ידוע לי שהשיחות שאני מבצע/ת דרך המערכת מוקלטות ונשמרות') + '.';
+    return (window.askConfirm ? window.askConfirm(text, { title: 'אישור חד-פעמי', ok: 'מאשר/ת' }) : Promise.resolve(window.confirm(text))).then(function (yes) {
+      if (!yes) return false;
+      return api({ action: 'ack', agree: true }).then(function (j) { if (j && j.ok) { S.needsAck = false; return true; } toast('האישור לא נשמר. לנסות שוב.'); return false; });
+    });
+  }
   function css() { if (document.getElementById('repcall-css')) return; var s = document.createElement('style'); s.id = 'repcall-css'; s.textContent = CSS; document.head.appendChild(s); }
 
   function btn(phone, ref) {
@@ -63,7 +74,7 @@
   function dialTarget(t) {
     t = t || {}; var d = norm(t.phone);
     if (!S.can || !d) return Promise.resolve(null);
-    return ask('הטלפון שלך יצלצל. אחרי שתעני, ' + (t.name || '0' + d.slice(3)) + ' יצלצל, והשיחה תוקלט.').then(function (yes) {
+    return ensureAck().then(function (okd) { return okd ? ask('הטלפון שלך יצלצל. אחרי שתעני, ' + (t.name || '0' + d.slice(3)) + ' יצלצל, והשיחה תוקלט.') : false; }).then(function (yes) {
       if (!yes) return null;
       return api({ action: 'dial', phone: d, ref: { type: t.type || '', id: t.id || '', token: t.token || '', name: t.name || '', event: t.event || '' } }).then(function (j) {
         if (j && j.ok && j.call) { S.live = j.call; bar(j.call); watch(j.call.id); } else toast((j && j.he) || 'החיוג לא יצא. לנסות שוב.');
@@ -73,7 +84,7 @@
   }
   function dial(b) {
     var name = b.getAttribute('data-rc-name') || '', d = b.getAttribute('data-repcall');
-    ask('הטלפון שלך יצלצל. אחרי שתעני, ' + (name || '0' + d.slice(3)) + ' יצלצל, והשיחה תוקלט.').then(function (yes) {
+    ensureAck().then(function (okd) { return okd ? ask('הטלפון שלך יצלצל. אחרי שתעני, ' + (name || '0' + d.slice(3)) + ' יצלצל, והשיחה תוקלט.') : false; }).then(function (yes) {
       if (!yes) return;
       b.disabled = true;
       api({ action: 'dial', phone: d, ref: { type: b.getAttribute('data-rc-type'), id: b.getAttribute('data-rc-id'), token: b.getAttribute('data-rc-token'), name: name, event: b.getAttribute('data-rc-event') } }).then(function (j) {
@@ -96,7 +107,9 @@
     css();
     if (!key()) return Promise.resolve(null);
     return api({ action: 'status' }).then(function (j) {
-      S.status = j; S.can = !!(j && j.ok && j.can_dial === true);
+      /* needs_ack: everything is in place except her one-time confirmation → the button shows, and the first press asks for it */
+      S.status = j; S.needsAck = !!(j && j.ok && j.needs_ack === true); S.ackText = (j && j.ack_text) || '';
+      S.can = !!(j && j.ok && (j.can_dial === true || S.needsAck));
       document.documentElement.classList.toggle('repcall-on', S.can);
       if (S.can && j.live) { S.live = j.live; bar(j.live); watch(j.live.id); }
       return j;
