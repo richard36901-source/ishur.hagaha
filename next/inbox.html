@@ -340,8 +340,12 @@
   })();
 
   /* ── the same admin key the control room uses ── */
+  /* 28/11: inbox.html#p=972… (the chat bubble on the לקוחות / לידים rows) opens that person's conversation.
+     A hash, not a query, so the phone never reaches a server log. Read before the ?key= cleanup below rewrites the URL. */
+  function hashPhone() { var m = String(location.hash || '').match(/(?:^#|&)p=(\d{9,15})/); if (!m) return ''; var d = m[1]; if (/^0\d{8,9}$/.test(d)) d = '972' + d.slice(1); return d; }
+  var deepPhone = hashPhone();
   var qk = new URLSearchParams(location.search).get('key');
-  if (qk) { try { localStorage.setItem('ishur_calls_key', qk); } catch (e) {} history.replaceState(null, '', location.pathname); }
+  if (qk) { try { localStorage.setItem('ishur_calls_key', qk); } catch (e) {} history.replaceState(null, '', location.pathname + location.hash); }
   try { adminKey = localStorage.getItem('ishur_calls_key') || ''; } catch (e) { adminKey = ''; }
 
   function gate(msg) {
@@ -1089,10 +1093,12 @@
     /* 16/11: the screen is there at once; rows shimmer until the list arrives */
     shown(); var cl = $('convList'); if (cl && !cl.children.length) cl.innerHTML = Array(9).join('<div style="padding:.85rem 1rem;border-bottom:1px solid var(--line)" aria-hidden="true"><span class="sk" style="height:.9rem;width:42%;margin-bottom:.5rem"></span><span class="sk" style="height:.75rem;width:78%"></span></div>');
     loadConvs();
+    if (deepPhone) openConv({ phone: deepPhone });
     clearInterval(timer);
     var tick = 0;
     timer = setInterval(function () { tick++; loadThread(); if (tick % 3 === 0) loadConvs(); }, 10000);
   }
+  window.addEventListener('hashchange', function () { var p = hashPhone(); if (p && p !== current && adminKey) openConv({ phone: p }); });
   boot();
 })();
 </script>
