@@ -94,8 +94,8 @@
     '.jr-detail .ic-btn-icon .ic{width:16px;height:16px}.jr-detail .jr-chips .ic-chip{cursor:pointer}' +
     '.jr-warn-t{margin:0 0 .5rem;font-size:.95rem}.jr-warn-b{margin:0 0 .7rem;font-size:.88rem;line-height:1.55;color:var(--ink2)}' +
     '#giftSwitches{margin-top:.9rem;padding-top:.9rem;border-top:1px solid var(--bdr)}#giftSwitches .ic-row{padding:.2rem 0}' +
-    '.send-b[data-send-pv]{cursor:pointer;border-radius:8px}.send-b[data-send-pv]:focus-visible{outline:2px solid var(--green2);outline-offset:3px}.send-b[data-send-pv] .send-t{display:inline-flex;align-items:center;gap:.3rem}.send-b[data-send-pv] .ic-chev{color:var(--ink3);width:14px;height:14px}' +
-    '@media (hover:hover){.send-b[data-send-pv]:hover .send-t{color:var(--green2)}}' +
+    '.send-b.ic-go{width:auto;padding:0;gap:.6rem}.send-b.ic-go .send-bt{flex:1;min-width:0}' +
+    '@media (hover:hover){.send-b.ic-go:hover .send-t{color:var(--green2)}}' +
     '.wa-body{display:flex;flex-direction:column;gap:.6rem;padding:.7rem}.wa-body .wa-chat{border-radius:8px}.wa-under{display:flex;flex-direction:column;gap:.4rem}' +
     '.wa-media{display:block;width:100%;max-height:13rem;object-fit:cover;border-radius:6px;margin:0 0 .35rem;background:#000}.wa-hdr{display:block;margin:0 0 .2rem}.wa-t{display:block}' +
     '.wa-btns span[data-kind=link]{display:flex;align-items:center;justify-content:center;gap:.3rem}.wa-btns span .ic{width:14px;height:14px}' +
@@ -117,7 +117,6 @@
     'html[data-theme=dark] .wa-btns span{color:#53BDEB;border-top-color:rgba(255,255,255,.12)}html[data-theme=dark] .wa-ft{color:#8696A0}html[data-theme=dark] .wa-cap{background:rgba(32,44,51,.9);color:#AEBAC1}' +
     '.wa-foot{padding:.6rem .9rem;border-top:1px solid var(--bdr);display:flex;flex-direction:column;gap:.5rem}.wa-shir{font-size:.8rem;color:var(--ink2);margin:0;line-height:1.5}' +
     '.wa-acts{display:flex;gap:.5rem}.wa-acts button{flex:1}' +
-    '@media (max-width:600px){.wa-bg{align-items:flex-end;padding:0}.wa-pop{max-width:none;border-radius:8px 8px 0 0;max-height:92vh;border-bottom:0}}' +
     '@media (prefers-reduced-motion:reduce){.wa-dots i{animation:none}}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
@@ -614,7 +613,7 @@
     if ($('ctGn')) $('ctGn').addEventListener('change', function (e) {
       if (!e.target || e.target.name !== 'ctGn') return;
       $('ctGnMsg').textContent = 'שומר…';
-      call('event-settings', { token: tok, settings: { guest_name: e.target.value === '1' } }).then(function (d) {
+      call('event-settings', { token: tok, settings: { guest_name: e.target.type === 'checkbox' ? e.target.checked : e.target.value === '1' } }).then(function (d) {
         if (d && d.ok) { S.settings.guest_name = d.settings.guest_name; forget(); paintGn(); $('ctGnMsg').textContent = 'נשמר ✓'; try { document.dispatchEvent(new CustomEvent('ishur:guestname')); } catch (x) {} }
         else { paintGn(); $('ctGnMsg').textContent = 'לא נשמר, נסו שוב'; }
       }).catch(function () { paintGn(); $('ctGnMsg').textContent = 'לא נשמר, נסו שוב'; });

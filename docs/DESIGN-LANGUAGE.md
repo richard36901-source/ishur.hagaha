@@ -13,7 +13,7 @@ Rules for everything: radius 8px (`--ic-r`; only the switch, a radio dot are rou
 | Checkbox / radio | `<label class="ic-check"><input type="checkbox"> <span>…</span></label>` · `.ic-radio` · or `<body class="ic-scope">` | Checkbox = agreeing / multi-select. Radio = one of 3+. |
 | Segmented | `.ic-seg` | Only for 3+ exclusive choices on one line. Never for on/off. |
 | Stepper | `.ic-step` | Counts. |
-| **Button** | `<button class="ic-btn ic-btn-primary">` | Kinds: `ic-btn-primary` (filled green) · `ic-btn-secondary` (outlined) · `ic-btn-ghost` (text) · `ic-btn-danger`. Size: default 44 · `ic-btn-sm` 36. `ic-btn-icon` square, icon only (needs `aria-label`). `ic-btn-block` full width. Icon + label: put `<svg class="ic">` first; the gap is the button's. Works on `<a>`. Group: `.ic-acts`. |
+| **Button** | `<button class="ic-btn ic-btn-primary">` | Kinds: `ic-btn-primary` (filled green) · `ic-btn-secondary` (outlined) · `ic-btn-ghost` (text) · `ic-btn-danger`. Size: default 44 · `ic-btn-sm` 36. `ic-btn-icon` square, icon only (needs `aria-label`). `ic-btn-inverse` = the same button on the dark page header. `ic-btn-block` full width. Icon + label: put `<svg class="ic">` first; the gap is the button's. Works on `<a>`. Group: `.ic-acts`. |
 | **Chevron** | `<svg class="ic-chev" aria-hidden="true"><use href="#ic-chevron"/></svg>` or `IshurIcons.chev()` | Points down. `ic-chev-up`, `ic-chev-go` (forward; flips with dir), `ic-chev-back`. Inside `[aria-expanded=true]` it turns up by itself. Folding, go-to rows (`.ic-go`), select / menu triggers, back. |
 | Text input / textarea | `.ic-input` · `.ic-textarea` | 16px text (no iOS zoom). Label `.ic-label`, hint `.ic-hint`, wrapper `.ic-field`. |
 | Select trigger | a plain `<select>` + `assets/menu.js` → `.im-btn` (same look) · hand-made trigger: `<button class="ic-select">text ${chev}</button>` | Never a native grey menu. |
@@ -24,6 +24,8 @@ Rules for everything: radius 8px (`--ic-r`; only the switch, a radio dot are rou
 | Tile | `.ic-tiles > .ic-tile > .ic-tile-v + .ic-tile-l` | A filtering tile is `<button class="ic-tile" aria-pressed>`. |
 | Card + section header | `.ic-card > .ic-sec-h + .ic-card-b` · sub-block `.ic-block > .ic-block-t` | Folding header: whole row is the trigger, chevron at the end, summary `.ic-sec-sum`. |
 | **Dialog** | `IshurDialog.open({ id, title, html, foot })` → `.ic-dlg-bg > .ic-dlg > .ic-dlg-h + .ic-dlg-b (+ .ic-dlg-f)` + `.ic-dlg-x` | Centred on every screen, ✕ in the corner, backdrop click, Esc closes the top one only, focus trap, internal scroll, safe areas. Older popup: `IshurDialog.adopt(box, close)`. `ic-dlg-wide` = 34rem. |
+| Menu | `.ic-menu > .ic-menu-i` (button or link, 44px rows) | A popover list of actions: the account menu, a guest's ⋯ menu, the event switcher. |
+| Option card | `<button class="ic-opt" aria-pressed="true"><b>title</b><span>line</span></button>` | One of a few exclusive options that each need a sentence. |
 | Toast | `IshurDialog.toast('נשמר ✓')` → `.ic-toast` | One line, no action. |
 | Help "?" | `<button class="ic-help" aria-label="הסבר">?</button>` | Opens a dialog with the explanation. |
 
@@ -43,4 +45,6 @@ phone install qr globe palette bus chair printer wallet calendar refresh downloa
 
 ## Temporary aliases (same look, older names; new code must not use them)
 
-Emitted by files other agents own and mapped in `controls.css` under "aliases": `.btn` → secondary sm · `.buy` → primary sm · `.jr-help` → `.ic-help` · `.jr-mini` → icon button · `.wa-bg/.wa-pop` → the dialog (centred, also on phones).
+Written only by `assets/board-modules.js` and mapped in `controls.css` under "TEMPORARY ALIASES" (prefix `body.ic-scope`): `.btn` → secondary sm · `.buy` → primary sm · `.jr-help` → `.ic-help` · `.jr-mini` → secondary icon sm · `.wa-bg/.wa-pop` → the dialog (centred, also on phones). `assets/menu.js` keeps its own `.im-btn` / `.im-pop`; on a page with `body.ic-scope` the trigger takes the select look and the list opens centred on phones.
+
+The regression net: `scripts/board-modular-check.mjs` section E fails when a visible button on the board is not one of these components, when a component has two computed looks, when a native control shows, when an arrow glyph is in the text, or when a dialog is not the centred one.

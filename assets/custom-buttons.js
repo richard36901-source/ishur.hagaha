@@ -70,9 +70,9 @@
         '<select data-im="" class="cb-mean" aria-label="מה המשמעות">' + '<option value="">מה המשמעות?</option>' + MEANS.map(function (m) { return '<option value="' + m[0] + '"' + (b.mean === m[0] ? ' selected' : '') + '>' + esc(T(m[1])) + '</option>'; }).join('') + '</select>' +
         '<input class="cb-label" maxlength="' + LABEL + '" value="' + esc(b.label || '') + '" aria-label="שם קצר לתצוגה בלוח" placeholder="שם קצר לתצוגה בלוח (לא חובה)" style="flex:1;min-width:8rem;padding:.45rem;border:1px solid var(--bdr);border-radius:8px;font:inherit;font-size:.84rem">' +
         '<span style="display:inline-flex;gap:.2rem">' +
-          '<button type="button" class="btn cb-up" aria-label="למעלה"' + (i === 0 ? ' disabled' : '') + ' style="min-width:44px;min-height:44px;padding:0">' + ic('up') + '</button>' +
-          '<button type="button" class="btn cb-down" aria-label="למטה"' + (i === n - 1 ? ' disabled' : '') + ' style="min-width:44px;min-height:44px;padding:0">' + ic('down') + '</button>' +
-          '<button type="button" class="btn cb-del" aria-label="מחיקת הכפתור"' + (n <= 1 ? ' disabled' : '') + ' style="min-width:44px;min-height:44px;padding:0">' + ic('trash') + '</button>' +
+          '<button type="button" class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon cb-up" aria-label="למעלה"' + (i === 0 ? ' disabled' : '') + '>' + ic('up') + '</button>' +
+          '<button type="button" class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon cb-down" aria-label="למטה"' + (i === n - 1 ? ' disabled' : '') + '>' + ic('down') + '</button>' +
+          '<button type="button" class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon cb-del" aria-label="מחיקת הכפתור"' + (n <= 1 ? ' disabled' : '') + '>' + ic('trash') + '</button>' +
         '</span>' +
       '</div></div>';
   }
@@ -97,7 +97,7 @@
       '<div style="font-weight:700;font-size:.9rem;margin:0 0 .2rem">כפתורי התשובה</div>' +
       '<p style="margin:0 0 .45rem;font-size:.8rem;color:var(--ink2)"><span>לכל כפתור בוחרים מה המשמעות: מגיע, לא מגיע או אולי. כך הספירה, שאלת הכמות, התזכורות והשיחות ממשיכים לעבוד.</span> <span>מי שלא עונה נשאר תמיד:</span> <b class="cb-pend">' + esc(T('מתלבטים')) + '</b></p>' +
       '<div class="cb-list"></div>' +
-      '<div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" class="btn cb-add">' + ic('plus') + 'הוסף כפתור</button><button type="button" class="btn cb-pv">' + ic('phone') + 'תצוגה מקדימה</button><span class="cb-cap" style="font-size:.76rem;color:var(--ink3)"></span></div>' +
+      '<div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm cb-add">' + ic('plus') + 'הוסף כפתור</button><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm cb-pv">' + ic('phone') + 'תצוגה מקדימה</button><span class="cb-cap" style="font-size:.76rem;color:var(--ink3)"></span></div>' +
       '<p class="cb-err" role="alert" style="margin:.35rem 0 0;font-size:.8rem;color:var(--warn,#a3321f);min-height:1.1em"></p></div>';
     var box = host.querySelector('.cb');
     box.addEventListener('input', function (e) {
