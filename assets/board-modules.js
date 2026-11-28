@@ -133,7 +133,7 @@
   /* the short line on a folded header */
   function summary(id) {
     var k = Object.keys(MOD_ID).filter(function (x) { return MOD_ID[x] === id; })[0]; var s = k && stepOf(k);
-    if (id === 'journeyCard') { var n = steps().length; return n ? n + ' שאלות פעילות' : ''; }
+    if (id === 'journeyCard') { var n = steps().length; return n ? n + ' תוספות פעילות' : ''; }   /* 29/11 Richard: the section is "התאמה אישית" — where the client turns things on; the send schedule is its own section, as it always was */
     if (id === 'modChoices') return chOn() ? chRows().length + ' בחרו' : '';
     if (!s) return '';
     var c = counts(s);

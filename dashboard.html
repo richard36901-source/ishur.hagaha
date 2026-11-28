@@ -634,12 +634,7 @@
   .row-s{width:3rem;min-width:0}
 
   /* ── add-ons fold behind their header ── */
-  .card-h.acc{cursor:pointer;display:flex;align-items:center;justify-content:space-between;user-select:none;transition:background .2s}
-  .card-h.acc:hover{background:var(--green4)}
-  .card-h.acc .arr{transition:transform .25s var(--ease);color:#A8853C;font-size:.6rem}
-  .card-h.acc.open .arr{transform:rotate(180deg)}
-  .acc-body{display:none}
-  .acc-body.open{display:block}
+  /* 29/11: the add-ons card's own accordion (gold ▼) is gone; it folds with the one header every section has */
 
   /* ── the phone is the main screen this page lives on ── */
   @media(max-width:640px){
@@ -694,7 +689,9 @@
   /* 25/11 track-board: every section folds from its header arrow (remembered per device) */
   .sec-tog{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-inline-end:.35rem;padding:0;vertical-align:middle;
     background:none;border:1px solid transparent;border-radius:6px;color:var(--ink3);cursor:pointer;flex-shrink:0}
-  .sec-tog:hover,.sec-tog:focus-visible{border-color:var(--bdr);color:var(--green2)}
+  /* 29/11: no border on hover — on a phone the hover sticks to the last arrow tapped, and one header looked different from the rest */
+  .sec-tog:focus-visible{outline:2px solid var(--green2);outline-offset:1px}
+  @media (hover:hover){.sec-tog:hover{color:var(--green2)}}
   .sec-tog svg{transition:transform .2s var(--ease)}
   .card.sec-closed>:not(.card-h){display:none!important}
   .card.sec-closed>.card-h{border-bottom:none}
@@ -710,7 +707,9 @@
   .card.sec-closed>.card-h.sec-h>:not(.sec-title):not(.sec-tog){display:none}
   .card:not(.sec-closed)>.card-h.sec-h{flex-wrap:wrap}
   html[dir=ltr] .card.sec-closed .sec-tog svg{transform:rotate(-90deg)}
-  @media (max-width:640px){.card:not(.sec-closed)>.card-h.sec-h>:not(.sec-title):not(.sec-tog){order:100;flex-basis:100%}}
+  /* 29/11: at every width the arrow stays on the title's row; a header's own buttons (the guests' actions) take the row under it */
+  .card:not(.sec-closed)>.card-h.sec-h>:not(.sec-title):not(.sec-tog){order:100;flex-basis:100%}
+  .card-h.sec-h .sec-title{flex:1 1 0}
   /* the date the client still has to pick: a gentle pulse until it is set */
   @keyframes pickPulse{0%,100%{box-shadow:0 0 0 0 rgba(15,76,53,.35)}50%{box-shadow:0 0 0 6px rgba(15,76,53,0)}}
   @keyframes pickPulseD{0%,100%{box-shadow:0 0 0 0 rgba(123,201,164,.55)}50%{box-shadow:0 0 0 6px rgba(123,201,164,0)}}
@@ -833,8 +832,60 @@
     <span>האירוע הסתיים. הנתונים נשמרים לצפייה.</span>
   </p>
 
-  <!-- 28/11 Richard: one order for the whole board — מצב → מוזמנים → מודולים → הוספה → לוח שליחות → ההזמנה → מה נשלח →
-       מתנות → קישורים והגדרות → חשבון. Everything but the list and the invitation starts folded (remembered per event). -->
+  <!-- 28/11 Richard: one order for the whole board — ההזמנה → (הוספה למסך הבית) → מצב → מוזמנים → מודולים → הוספה → לוח שליחות → מה נשלח →
+       מתנות → קישורים והגדרות → חשבון. 29/11 Richard: the invitation is first, then the status, then the guests; these three, the home-screen card and "הזמן חבר" start
+       open, everything else starts folded (remembered per event). -->
+  <!-- numbers -->
+  <!-- Richard, 10/09: the client must always see what will go out with the
+       invitation, and may swap it until 48h before the first send -->
+  <section class="card" id="mediaCard">
+    <div class="card-h">ההזמנה שלכם</div>
+    <div class="card-b" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+      <div id="mediaPrev" style="width:160px;max-width:40%;min-height:120px;border-radius:12px;background:var(--bg2,#f2f2ee);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0"></div>
+      <div style="flex:1;min-width:200px">
+        <p id="mediaTxt" style="margin:0 0 .4rem"></p>
+        <p id="mediaNote" style="margin:0 0 .6rem;font-size:.8rem;color:var(--ink3)"></p>
+        <input type="file" id="mediaFile" accept="image/jpeg,image/png,image/webp,video/mp4" hidden>
+        <button type="button" class="buy" id="mediaBtn" hidden>החלפת התמונה / הווידאו</button>
+        <span id="mediaMsg" style="font-size:.8rem;margin-inline-start:.5rem"></span>
+      </div>
+    </div>
+    <!-- Richard 21/10: the client's own wording, submitted to Meta for approval -->
+    <div class="card-b" id="ctBlock" style="border-top:1px solid var(--bdr)">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;flex-wrap:wrap">
+        <b style="font-size:.9rem">נוסח ההזמנה</b>
+        <!-- 18/11 Richard: "שנה נוסח" sits on the left, under the name of the current wording -->
+        <span style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:.35rem">
+          <span id="ctStatus" style="font-size:.78rem"></span>
+          <button type="button" class="btn" id="stChange" hidden>שנה נוסח</button>
+        </span>
+      </div>
+      <!-- 17/11 Richard: until the first invitation goes out, the client picks one of our wordings here, or writes their own below -->
+      <!-- 18/11 Richard: first a "שנה נוסח" button; the wordings (ours and "נוסח אישי") show only after it is pressed -->
+      <div class="stypick" id="stPick" hidden role="group" aria-label="סגנון הנוסח"></div>
+      <pre id="ctText" style="white-space:pre-wrap;font:inherit;font-size:.86rem;background:var(--bg2,#f2f2ee);border-radius:10px;padding:.6rem .8rem;margin:.5rem 0;color:var(--ink2)"></pre>
+      <p id="ctNote" style="margin:0 0 .5rem;font-size:.78rem;color:var(--ink3)"></p>
+      <!-- 28/11 Richard: right under the wording — with the guest's name or a general message without a name (same setting as in הגדרות מתקדמות) -->
+      <div id="ctGnRow" style="display:flex;flex-wrap:wrap;gap:.4rem .7rem;align-items:center;margin:0 0 .6rem">
+        <div id="ctGn" class="ic-seg" role="radiogroup" aria-label="שם האורח בהודעה" hidden>
+          <label><input type="radio" name="ctGn" value="1"><span>עם שם האורח</span></label>
+          <label><input type="radio" name="ctGn" value="0"><span>הודעה כללית בלי שם</span></label>
+        </div>
+        <button type="button" class="jr-help" data-help="invite" aria-label="איך זה עובד" title="איך זה עובד">?</button>
+        <span id="ctGnMsg" style="font-size:.78rem;color:var(--ink3)"></span>
+      </div>
+      <button type="button" class="buy" id="ctBtn" style="background:var(--green4);color:var(--green2)">נוסח בהתאמה אישית</button>
+      <!-- 18/11 Richard: opens a popup that shows the messages as the guests will see them, with this event's details -->
+      <button type="button" class="btn" id="pvBtn" style="margin-top:.4rem"><svg class="ic" aria-hidden="true"><use href="#ic-phone"/></svg>איך זה נראה למוזמנים</button>
+    </div>
+  </section>
+
+  <!-- 03/11: "add to home screen" explainer (assets/pwa.js); hidden once installed -->
+  <section class="card" id="pwaCard" hidden>
+    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center"><span><svg class="ic" aria-hidden="true"><use href="#ic-install"/></svg>הוסיפו למסך הבית</span><button type="button" data-pwa-x aria-label="סגירה" style="border:none;background:none;font-size:1.1rem;cursor:pointer;color:var(--ink3)">×</button></div>
+    <div class="card-b" data-pwa-body style="font-size:.9rem;color:var(--ink2)"></div>
+  </section>
+
   <section class="card" id="statusCard">
     <div class="card-h">המצב</div>
     <div class="kpis" id="kpis"></div>
@@ -903,51 +954,6 @@
   </p>
   </section>
 
-  <!-- numbers -->
-  <!-- Richard, 10/09: the client must always see what will go out with the
-       invitation, and may swap it until 48h before the first send -->
-  <section class="card" id="mediaCard">
-    <div class="card-h">ההזמנה שלכם</div>
-    <div class="card-b" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
-      <div id="mediaPrev" style="width:160px;max-width:40%;min-height:120px;border-radius:12px;background:var(--bg2,#f2f2ee);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0"></div>
-      <div style="flex:1;min-width:200px">
-        <p id="mediaTxt" style="margin:0 0 .4rem"></p>
-        <p id="mediaNote" style="margin:0 0 .6rem;font-size:.8rem;color:var(--ink3)"></p>
-        <input type="file" id="mediaFile" accept="image/jpeg,image/png,image/webp,video/mp4" hidden>
-        <button type="button" class="buy" id="mediaBtn" hidden>החלפת התמונה / הווידאו</button>
-        <span id="mediaMsg" style="font-size:.8rem;margin-inline-start:.5rem"></span>
-      </div>
-    </div>
-    <!-- Richard 21/10: the client's own wording, submitted to Meta for approval -->
-    <div class="card-b" id="ctBlock" style="border-top:1px solid var(--bdr)">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;flex-wrap:wrap">
-        <b style="font-size:.9rem">נוסח ההזמנה</b>
-        <!-- 18/11 Richard: "שנה נוסח" sits on the left, under the name of the current wording -->
-        <span style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:.35rem">
-          <span id="ctStatus" style="font-size:.78rem"></span>
-          <button type="button" class="btn" id="stChange" hidden>שנה נוסח</button>
-        </span>
-      </div>
-      <!-- 17/11 Richard: until the first invitation goes out, the client picks one of our wordings here, or writes their own below -->
-      <!-- 18/11 Richard: first a "שנה נוסח" button; the wordings (ours and "נוסח אישי") show only after it is pressed -->
-      <div class="stypick" id="stPick" hidden role="group" aria-label="סגנון הנוסח"></div>
-      <pre id="ctText" style="white-space:pre-wrap;font:inherit;font-size:.86rem;background:var(--bg2,#f2f2ee);border-radius:10px;padding:.6rem .8rem;margin:.5rem 0;color:var(--ink2)"></pre>
-      <p id="ctNote" style="margin:0 0 .5rem;font-size:.78rem;color:var(--ink3)"></p>
-      <!-- 28/11 Richard: right under the wording — with the guest's name or a general message without a name (same setting as in הגדרות מתקדמות) -->
-      <div id="ctGnRow" style="display:flex;flex-wrap:wrap;gap:.4rem .7rem;align-items:center;margin:0 0 .6rem">
-        <div id="ctGn" class="ic-seg" role="radiogroup" aria-label="שם האורח בהודעה" hidden>
-          <label><input type="radio" name="ctGn" value="1"><span>עם שם האורח</span></label>
-          <label><input type="radio" name="ctGn" value="0"><span>הודעה כללית בלי שם</span></label>
-        </div>
-        <button type="button" class="jr-help" data-help="invite" aria-label="איך זה עובד" title="איך זה עובד">?</button>
-        <span id="ctGnMsg" style="font-size:.78rem;color:var(--ink3)"></span>
-      </div>
-      <button type="button" class="buy" id="ctBtn" style="background:var(--green4);color:var(--green2)">נוסח בהתאמה אישית</button>
-      <!-- 18/11 Richard: opens a popup that shows the messages as the guests will see them, with this event's details -->
-      <button type="button" class="btn" id="pvBtn" style="margin-top:.4rem"><svg class="ic" aria-hidden="true"><use href="#ic-phone"/></svg>איך זה נראה למוזמנים</button>
-    </div>
-  </section>
-
   <section class="card" id="designCard" hidden>
     <div class="card-h"><svg class="ic" aria-hidden="true"><use href="#ic-palette"/></svg>עיצוב ההזמנה</div>
     <div class="card-b" data-dz-body></div>
@@ -974,7 +980,7 @@
   <!-- 28/11 Richard: "שללקוח תהיה אפשרות ממש לעשות קסטום על כל התהליך ומה נשלח לאורחים שלו" — the whole guest journey in one
        place, a switch where the client may choose, a lock (and why) where not. Drawn by assets/board-modules.js. -->
   <section class="card" id="journeyCard" hidden>
-    <div class="card-h"><svg class="ic" aria-hidden="true"><use href="#ic-chat"/></svg>מה נשלח לאורחים</div>
+    <div class="card-h"><svg class="ic" aria-hidden="true"><use href="#ic-sliders"/></svg>התאמה אישית</div>
     <div class="card-b" id="journeyBody"></div>
   </section>
 
@@ -984,7 +990,7 @@
     <div class="card-b">
       <div id="giftBox">
         <label class="guide-row"><span>קישור למתנה (ביט / פייבוקס) · חינם, לא חובה</span><span class="guide-end"><button type="button" class="guide-b" data-guide="bit">הסבר לביט</button><button type="button" class="guide-b" data-guide="paybox">הסבר לפייבוקס</button></span></label>
-        <p style="font-size:.78rem;color:var(--ink3);margin:0 0 .5rem">כשהקישור פעיל הוא מצורף להודעות לאורחים. כבוי כברירת מחדל. <span>באילו הודעות בדיוק:</span> <a href="#journeyCard" data-jump="gift">מה נשלח לאורחים</a></p>
+        <p style="font-size:.78rem;color:var(--ink3);margin:0 0 .5rem">כשהקישור פעיל הוא מצורף להודעות לאורחים. כבוי כברירת מחדל. <span>באילו הודעות בדיוק:</span> <a href="#journeyCard" data-jump="gift">התאמה אישית</a></p>
         <div style="display:flex;gap:.45rem;margin-bottom:.4rem">
           <input id="giftBit" placeholder="קישור ביט (bit.co.il)" style="flex:1;font:inherit;font-size:.9rem;padding:.5rem .7rem;border:1.5px solid var(--bdr);border-radius:10px">
         </div>
@@ -1022,12 +1028,12 @@
       <!-- 26/11 Richard: advanced settings live inside the links card -->
       <div id="advCard" hidden>
       <div class="set-area" data-area="sent">
-        <h4 class="set-t">מה נשלח לאורחים</h4>
+        <h4 class="set-t">התאמה אישית</h4>
         <!-- 28/11 Richard: one place per setting. The guest's name is chosen under the invitation wording; the questions and
              the gift line in "מה נשלח לאורחים". Here only where to find them. -->
         <div id="advElsewhere">
           <div class="set-row"><span class="set-l">שם האורח בהודעות</span><span class="set-c"><b id="advGnNow" class="set-v"></b><a class="btn" href="#ctGn" data-jump="name" style="text-decoration:none">שינוי</a></span></div>
-          <div class="set-row"><span class="set-l">שאלות אחרי אישור הגעה ומתנה</span><span class="set-c"><a class="btn" href="#journeyCard" data-jump="q" style="text-decoration:none">מה נשלח לאורחים</a></span></div>
+          <div class="set-row"><span class="set-l">שאלות אחרי אישור הגעה ומתנה</span><span class="set-c"><a class="btn" href="#journeyCard" data-jump="q" style="text-decoration:none">התאמה אישית</a></span></div>
         </div>
       </div>
       <div class="set-area" data-area="hours">
@@ -1051,12 +1057,6 @@
       </div>
       </div>
     </div>
-  </section>
-
-  <!-- 03/11: "add to home screen" explainer (assets/pwa.js); hidden once installed -->
-  <section class="card" id="pwaCard" hidden>
-    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center"><span><svg class="ic" aria-hidden="true"><use href="#ic-install"/></svg>הוסיפו למסך הבית</span><button type="button" data-pwa-x aria-label="סגירה" style="border:none;background:none;font-size:1.1rem;cursor:pointer;color:var(--ink3)">×</button></div>
-    <div class="card-b" data-pwa-body style="font-size:.9rem;color:var(--ink2)"></div>
   </section>
 
   <!-- after the event: review + testimonial, stays here for good -->
@@ -1128,7 +1128,7 @@
   <!-- add-ons -->
   <section class="card" id="addonsCard">
     <div class="card-h" id="addonsHead"><span>שדרוגים ותוספות</span></div>
-    <div class="acc-body open" id="addonsBody"><div id="addons"></div></div>
+    <div id="addonsBody"><div id="addons"></div></div>
   </section>
 
   <!-- Richard 21/10: the Morning (חשבונית ירוקה) invoice, downloadable here -->
@@ -1152,7 +1152,7 @@
 
 <script src="assets/select.js?v=19"></script>
 <script src="assets/datepicker.js?v=19"></script>
-<script src="assets/boardprefs.js?v=2"></script>
+<script src="assets/boardprefs.js?v=3"></script>
 <!-- 28/11 Richard: no browser-native dropdown or tick anywhere on the board: assets/menu.js takes every <select>, assets/controls.css every checkbox / radio / number field -->
 <script src="assets/menu.js?v=1"></script>
 <script src="assets/terms.js?v=1"></script>
@@ -2935,9 +2935,9 @@
      Stable names for other scripts (the tour, the first-run video): every section has data-section="<key>", and
      window.IshurBoard = { open(key), close(key), isOpen(key), keys() }. */
   var SEC = {   /* id → [key, icon, starts open] */
-    statusCard: ['status', 'clipboard'], guestsCard: ['guests', 'user', 1], gaddCard: ['add-guests', 'user'], sendsCard: ['sends', 'calendar'],
+    statusCard: ['status', 'clipboard', 1], guestsCard: ['guests', 'user', 1], gaddCard: ['add-guests', 'user'], sendsCard: ['sends', 'calendar'],
     mediaCard: ['invite', 'image', 1], designCard: ['design', 'palette'], guestLangCard: ['guest-lang', 'globe'], journeyCard: ['journey', 'chat'],
-    giftsCard: ['gifts', 'gift'], shareCard: ['links', 'link'], pwaCard: ['install', 'install'], afterCard: ['after', 'heart'], refCard: ['referral', 'star'],
+    giftsCard: ['gifts', 'gift'], shareCard: ['links', 'link'], pwaCard: ['install', 'install', 1], afterCard: ['after', 'heart'], refCard: ['referral', 'star', 1],
     addonsCard: ['addons', 'sparkle'], invoiceCard: ['invoice', 'file'], stopCard: ['account', 'alert'],
     modShuttle: ['modules-shuttle', 'bus'], modFood: ['modules-food', 'utensils'], modCustom: ['modules-custom', 'help'], modChoices: ['modules-choices', 'pin']
   };

@@ -54,7 +54,7 @@ async function open(url, { mode, lang = 'he', tour = false, sub = false } = {}) 
   await ctx.addInitScript(([l, t, toks]) => { try { localStorage.setItem('ishur_lang', l); if (!t) { localStorage.setItem('ishur_tour_dashboard', '1'); localStorage.setItem('ishur_tour_account', '1'); } localStorage.setItem('ishur_acct_session', 'acct.972521234567.x.y');
     /* 28/11 board-modular: every section but the list and the invitation starts folded now; this check reads the tiles, the
        send schedule and the add-ons, so it opens them the way a client would (the per-event memory the board keeps) */
-    for (const tk of toks) localStorage.setItem('ishur_board_secs:' + tk, JSON.stringify({ statusCard: 1, sendsCard: 1, addonsCard: 1, gaddCard: 1, shareCard: 1, journeyCard: 1, giftsCard: 1 })); } catch (e) {} }, [lang, tour, [OLD, NEW, SUB]]);
+    for (const tk of toks) localStorage.setItem('ishur_board_secs3:' + tk, JSON.stringify({ statusCard: 1, sendsCard: 1, addonsCard: 1, gaddCard: 1, shareCard: 1, journeyCard: 1, giftsCard: 1 })); } catch (e) {} }, [lang, tour, [OLD, NEW, SUB]]);
   const p = await ctx.newPage(); const errs = [];
   p.on('pageerror', e => errs.push(String(e)));
   await p.route('**/*', route => {

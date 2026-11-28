@@ -137,6 +137,8 @@ async function open(tok, { w = 1440, h = 900, theme = 'light', lang = 'he', redu
 }
 const state = p => p.evaluate(() => Array.from(document.querySelectorAll('#main > section.card[id]')).filter(s => !s.hidden && getComputedStyle(s).display !== 'none').map(s => ({ id: s.id, key: s.getAttribute('data-section'), open: !s.classList.contains('sec-closed') })));
 const setSel = (p, sel, v) => p.evaluate(([q, x]) => { const e = document.querySelector(q); e.value = x; e.dispatchEvent(new Event('change', { bubbles: true })); }, [sel, v]);   /* what assets/menu.js does when an option is picked */
+const DEF_OPEN = ['mediaCard', 'pwaCard', 'statusCard', 'guestsCard', 'refCard'];   /* 29/11 Richard: open on a first visit; everything else folded */
+const defOk = st => { const vis = st.map(s => s.id); return JSON.stringify(st.filter(s => s.open).map(s => s.id).sort()) === JSON.stringify(DEF_OPEN.filter(id => vis.includes(id)).sort()) && st.some(s => !s.open); };
 const lastCall = pathname => [...calls].reverse().find(c => c.path === pathname);
 const noScroll = p => p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
 const maxRadius = p => p.evaluate(() => { let m = 0, who = ''; document.querySelectorAll('.mod-sec .card-b *, #journeyBody *, .wa-pop, .wa-pop *').forEach(e => { const cs = getComputedStyle(e); if (cs.borderRadius.includes('%')) return; if (e.closest('.ic-switch')) return; const r = Math.max(...cs.borderRadius.split(/[ /]+/).map(x => parseFloat(x) || 0)); if (r > m) { m = r; who = e.className || e.tagName; } }); return { m, who }; });
@@ -156,12 +158,13 @@ console.log('\n0. dictionaries');
 console.log('\nA. event with shuttle + food on · 1440×900 · light · Hebrew');
 let o = await open(EV), p = o.p;
 let st = await state(p);
-const openIds = st.filter(s => s.open).map(s => s.id).sort();
-ok(JSON.stringify(openIds) === JSON.stringify(['guestsCard', 'mediaCard']), 'only the list and the invitation start open', st.map(s => s.id + (s.open ? '+' : '-')).join(' '));
+ok(defOk(st) && ['mediaCard', 'pwaCard', 'statusCard', 'guestsCard'].every(id => st.find(s => s.id === id && s.open)), 'first visit: the invitation, the home-screen card, the status and the guests are open; the rest folded', st.map(s => s.id + (s.open ? '+' : '-')).join(' '));
+ok(await p.evaluate(() => document.getElementById('journeyCard').getAttribute('data-title') === 'התאמה אישית' && document.getElementById('journeyCard').getAttribute('data-section') === 'journey' && document.getElementById('sendsCard').getAttribute('data-title') === 'לוח השליחות' && !document.querySelector('#sendsCard [data-sw], #sendsCard .jr-step') && !!document.querySelector('#sendsCard #sends')), '"לוח השליחות" is its own section with only the schedule; the switches live in "התאמה אישית" (key journey)');
+ok(await p.evaluate(() => { const n = document.getElementById('changeNote'); return !!n && n.parentNode.id === 'sendsCard' && n.getBoundingClientRect().height === 0 && !document.querySelector('details, summary') && !document.querySelector('.card-h .arr, .card-h.acc'); }), 'the send-date note lives inside the (folded) send schedule; no <details> and no second kind of arrow anywhere');
 ok(st.length >= 9, 'the other sections are there, folded to a header row', String(st.length));
 const order = st.map(s => s.id);
-const want = ['statusCard', 'guestsCard', 'modShuttle', 'modFood', 'sendsCard', 'mediaCard', 'journeyCard', 'giftsCard', 'shareCard'];
-ok(JSON.stringify(order.filter(x => want.includes(x))) === JSON.stringify(want), 'order: status → guests → modules → sends → invitation → journey → gifts → links', order.join(' '));
+const want = ['mediaCard', 'pwaCard', 'statusCard', 'guestsCard', 'modShuttle', 'modFood', 'sendsCard', 'journeyCard', 'giftsCard', 'shareCard'];
+ok(JSON.stringify(order.filter(x => want.includes(x))) === JSON.stringify(want), 'order: invitation → home-screen card → status → guests → modules → sends → journey → gifts → links', order.join(' '));
 const keys = st.map(s => s.key);
 ok(['status', 'guests', 'invite', 'sends', 'modules-shuttle', 'modules-food', 'journey', 'gifts', 'links'].every(k => keys.includes(k)), 'stable data-section keys', keys.join(' '));
 ok(!order.includes('modCustom'), 'no section for the question that is off');
@@ -172,6 +175,7 @@ const sums = await p.evaluate(() => Object.fromEntries(['statusCard', 'modShuttl
 ok(/^6 /.test(sums.statusCard) && sums.modShuttle === '5 מקומות' && sums.giftsCard === 'פעיל' && /^הבא: \d\d\/\d\d$/.test(sums.sendsCard) && /2/.test(sums.journeyCard), 'live summaries on the folded headers', JSON.stringify(sums));
 /* the API for other scripts */
 ok(await p.evaluate(() => !IshurBoard.isOpen('modules-shuttle') && IshurBoard.open('modules-shuttle') && IshurBoard.isOpen('modules-shuttle') && IshurBoard.close('modules-shuttle') && !IshurBoard.isOpen('modules-shuttle') && IshurBoard.isOpen('guests')), 'window.IshurBoard open / close / isOpen by key');
+await p.evaluate(() => IshurBoard.open('invite'));
 /* the module lists the answers */
 await p.evaluate(() => IshurBoard.open('modules-shuttle'));
 let rows = await p.$$eval('#modShuttle .mod-list .mod-row', els => els.map(e => [e.querySelector('.n').childNodes[0].textContent, e.querySelector('[data-ma]').value]));
@@ -322,7 +326,7 @@ ok(await p.evaluate(() => document.querySelector('input[name=ctGn][value="0"]').
 await o.close();
 o = await open(OFF, { storage }); p = o.p;
 st = await state(p);
-ok(JSON.stringify(st.filter(s => s.open).map(s => s.id).sort()) === JSON.stringify(['guestsCard', 'mediaCard']), 'another event on the same device has its own state (defaults)');
+ok(defOk(st), 'another event on the same device has its own state (defaults)');
 ok(!st.some(s => /^mod/.test(s.id)), 'an event with no question on has no module section');
 ok(await p.evaluate(() => document.querySelectorAll('#rows .row-fq').length === 0), 'and no indicators on its rows');
 await o.close();
@@ -396,7 +400,11 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
   console.log('\nD. ' + tag);
   o = await open(EV, { w, h, theme, lang }); p = o.p;
   st = await state(p);
-  ok(JSON.stringify(st.filter(s => s.open).map(s => s.id).sort()) === JSON.stringify(['guestsCard', 'mediaCard']), 'folded by default, the list and the invitation open');
+  ok(defOk(st), 'the first-visit open set; the rest folded');
+  { const hd = await p.evaluate(() => Array.from(document.querySelectorAll('#main > section.card[id]')).filter(x => !x.hidden && getComputedStyle(x).display !== 'none').map(x => { const t = x.querySelector(':scope > .card-h .sec-tog'), h = x.querySelector(':scope > .card-h'); if (!t) return { id: x.id, none: 1 }; const r = t.getBoundingClientRect(), c = x.getBoundingClientRect(), hr = h.getBoundingClientRect(), cs = getComputedStyle(t), ti = getComputedStyle(h.querySelector('.sec-title')); return { id: x.id, w: Math.round(r.width), h: Math.round(r.height), dx: Math.round(r.left - c.left), dy: Math.round(r.top - hr.top), border: cs.borderTopColor + cs.borderTopWidth, svg: t.querySelector('svg').outerHTML.length, font: ti.fontSize + ti.fontWeight + ti.color + ti.letterSpacing, closedH: x.classList.contains('sec-closed') ? Math.round(hr.height) : 0 }; }));
+    const uniq = k => [...new Set(hd.map(x => String(x[k])))];
+    const KS = ['w', 'h', 'dx', 'dy', 'border', 'svg', 'font'];
+    ok(hd.length >= 10 && !hd.some(x => x.none) && KS.every(k => uniq(k).length === 1) && [...new Set(hd.filter(x => x.closedH).map(x => x.closedH))].length === 1, 'every section header is the same component: one arrow (size, place from the card edge), one title style, one folded height', hd.length + ' headers · ' + KS.filter(k => uniq(k).length > 1).map(k => k + ':' + hd.map(x => x.id + '=' + x[k]).join(',')).join(' ').slice(0, 500) + ' ' + hd.filter(x => x.none).map(x => x.id).join(',')); }
   ok(st.some(s => s.id === 'modShuttle') && st.some(s => s.id === 'modFood'), 'module sections present');
   ok(await p.evaluate(() => document.querySelectorAll('input[name=ctGn]').length === 2 && !document.getElementById('advGuestName')), 'the guest-name control exists once');
   ok(await noScroll(p), 'no horizontal scroll (folded)');
