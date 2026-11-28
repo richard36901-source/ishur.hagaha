@@ -17,18 +17,21 @@
 <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- 28/11 board-speed: the font sheet no longer holds the first paint (a second host: three round trips on a phone). The text shows in the system font and swaps, as display=swap already did once the sheet arrived. -->
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 
 <script src="config.js?v=97"></script>
 <script src="assets/icons.js?v=1"></script>
-<script src="assets/ux.js?v=10"></script>
+<script src="assets/ux.js?v=11"></script>
 <script src="assets/tracking.js?v=25"></script>
 <script src="assets/app-track.js?v=3" defer></script>
 <script src="assets/guard.js?v=22"></script>
+<script>try { IshurUX.boardEarly(); } catch (e) {}</script><!-- 28/11 board-speed: the data call leaves now, before the rest of the page is parsed -->
 <script src="assets/lead.js?v=24"></script>
 <script src="assets/design-card.js?v=3"></script>
 <script src="assets/theme3.js?v=1"></script>
-<script src="assets/pwa.js?v=3"></script>
+<script src="assets/pwa.js?v=4"></script>
 <script src="assets/tour.js?v=3"></script>
 <script>IshurLead.init({ variant: 'v1' });</script>
 <script>

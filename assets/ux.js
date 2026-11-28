@@ -154,11 +154,111 @@
       setTimeout(function () { fresh = false; }, 4000);
     }, 250);
   }
+  /* ── 28/11 board-speed: the client board opens on its last answer ──
+     The board's data call (/api/status with the event's token) takes seconds on the server. Its last good answer is
+     kept on this device (localStorage, per event, 7 days, three events at most). The FIRST data call of a page load is
+     answered from that copy at once while the real call runs; when the real answer differs the page hears
+     'ishur:fresh' (it already reloads on it) and is handed that same answer, with no second call. Every later call
+     (after an action on the board) goes to the network. A copy is dropped the moment the server refuses the link
+     (401/403/404), and an event that ever asked for the code on this device is never opened from a copy.
+     IshurUX.boardEarly() starts the real call from the <head>, before the page's own script has even been parsed; the
+     page's call joins it. While a copy older than the real answer is on screen for more than 2.5 s, or the network is
+     gone, a small "מעודכן ל-HH:MM" chip says so. */
+  var BOARD_PAGE = /\/dashboard(\.html)?$/.test(location.pathname);
+  if (BOARD_PAGE) { try { var c0 = window.CFG || window.ISHUR_CONFIG, ep = c0 && c0.endpoint && c0.endpoint('status'), og = ep && /^https:\/\/[^/]+/.exec(ep);
+    if (og && og[0] !== location.origin) { var pl = document.createElement('link'); pl.rel = 'preconnect'; pl.href = og[0]; pl.crossOrigin = 'anonymous'; document.head.appendChild(pl); } } catch (e) {} }
+  var BOARD_TTL = 7 * 86400e3, BOARD_MAX = 3, BOARD_MAX_CHARS = 1500000;
+  var boardFly = {}, boardServed = {}, boardHand = null, boardChipT = null;
+  function ls(fn) { try { return fn(window.localStorage); } catch (e) { return null; } }
+  function boardBody(body) {
+    try { var b = JSON.parse(body); if (!b || typeof b.token !== 'string' || !/^[0-9a-f-]{36}$/.test(b.token) || b.admin_key || b.phone || b.view) return null; return b; } catch (e) { return null; }
+  }
+  function boardKey(b) { return 'ishur_board:' + b.token + (b.preview_checkin ? ':ci' : ''); }
+  function boardRead(k, token) {
+    if (ls(function (s) { return s.getItem('ishur_board_lock:' + token); })) return null;
+    var raw = ls(function (s) { return s.getItem(k); }); if (!raw) return null;
+    try { var o = JSON.parse(raw); if (!o || typeof o.text !== 'string' || !(Date.now() - o.at < BOARD_TTL)) { boardDrop(k); return null; }
+      var j = JSON.parse(o.text); if (!j || j.ok !== true || !j.event || j.limited) { boardDrop(k); return null; } return o; } catch (e) { boardDrop(k); return null; }
+  }
+  function boardDrop(k) { ls(function (s) { s.removeItem(k); s.removeItem(k + ':ci'); }); }
+  function boardSave(k, text) {
+    if (text.length > BOARD_MAX_CHARS) { boardDrop(k); return; }
+    ls(function (s) {
+      var all = []; for (var i = 0; i < s.length; i++) { var n = s.key(i); if (n && n.indexOf('ishur_board:') === 0 && n !== k) { var at = 0; try { at = JSON.parse(s.getItem(n)).at || 0; } catch (e) {} all.push([at, n]); } }
+      all.sort(function (a, b) { return b[0] - a[0]; }).slice(BOARD_MAX - 1).forEach(function (x) { s.removeItem(x[1]); });
+      try { s.setItem(k, JSON.stringify({ at: Date.now(), text: text })); } catch (e) { try { s.removeItem(k); } catch (e2) {} }
+    });
+  }
+  function boardChip(at, offline) {
+    try {
+      var el = document.getElementById('ishurAsOf');
+      if (!at) { if (el) el.remove(); return; }
+      if (!document.body) return;
+      if (!el) { el = document.createElement('div'); el.id = 'ishurAsOf'; el.setAttribute('role', 'status'); el.dir = 'rtl';
+        el.style.cssText = 'position:fixed;inset-inline-start:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:60;padding:6px 10px;border-radius:8px;font:500 12.5px/1.2 Heebo,system-ui,sans-serif;background:rgba(20,28,24,.86);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.18);pointer-events:none';
+        document.body.appendChild(el); }
+      var d = new Date(at), hh = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+      var sameDay = new Date().toDateString() === d.toDateString();
+      el.textContent = 'מעודכן ל-' + (sameDay ? '' : ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + ' ') + hh + (offline ? ' · אין חיבור כרגע' : ' · מתעדכן…');
+    } catch (e) {}
+  }
+  function boardNet(url, opts, b, k) {
+    if (boardFly[k]) return boardFly[k];
+    inflight++;
+    var p = origFetch(url, opts).then(function (r) {
+      if (r.status === 401 || r.status === 403 || r.status === 404) {
+        boardDrop(boardKey({ token: b.token }));
+        if (r.status === 401) ls(function (s) { s.setItem('ishur_board_lock:' + b.token, '1'); });
+        if (boardServed[k]) { boardServed[k] = null; boardChip(0); dirty = true; }   /* the page is showing a copy it may no longer see: it reloads and gets this refusal itself */
+        return r;
+      }
+      if (!r.ok) return r;
+      return r.clone().text().then(function (t) {
+        var good = false; try { var j = JSON.parse(t); good = !!(j && j.ok === true && j.event && !j.limited && !j.events); } catch (e) {}
+        if (good) boardSave(k, t);
+        var shown = boardServed[k];
+        if (shown) { boardServed[k] = null; clearTimeout(boardChipT); boardChip(0); if (good && shown.text !== t) { boardHand = { k: k, text: t, at: Date.now() }; dirty = true; } }
+        return r;
+      });
+    });
+    boardFly[k] = p;
+    var done = function () { inflight--; if (boardFly[k] === p) delete boardFly[k]; settle(); };
+    p.then(done, function () { var shown = boardServed[k]; if (shown) { clearTimeout(boardChipT); boardChip(shown.at, true); } done(); });
+    return p;
+  }
+  var boardFirst = {};
+  function boardFetch(url, opts, b) {
+    var k = boardKey(b);
+    if (boardHand && boardHand.k === k && Date.now() - boardHand.at < 5000) { var t = boardHand.text; boardHand = null; return Promise.resolve(new Response(t, { status: 200, headers: { 'Content-Type': 'application/json' } })); }
+    boardHand = null;
+    var first = !boardFirst[k]; boardFirst[k] = 1;
+    var copy = first ? boardRead(k, b.token) : null;
+    var net = boardNet(url, opts, b, k);
+    if (!copy) return net.then(function (r) { return r.clone(); });
+    boardServed[k] = copy; net.catch(function () {});
+    boardChipT = setTimeout(function () { if (boardServed[k]) boardChip(copy.at, false); }, 2500);
+    return Promise.resolve(new Response(copy.text, { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  }
+  /* from the <head>, right after config.js and guard.js: the board's data call leaves now, not after the whole page is parsed */
+  function boardEarly() {
+    try {
+      if (!BOARD_PAGE) return;
+      var q = new URLSearchParams(location.search), token = (q.get('t') || '').trim();
+      if (!/^[0-9a-f-]{36}$/.test(token) || q.get('demo') === '1' || q.get('preview') === '1') return;
+      var C = window.CFG || window.ISHUR_CONFIG, G = window.IshurGuard;
+      if (!C || !C.endpoint || !G || !G.stamp) return;
+      var url = C.endpoint('status'); if (!url || (C.isSet && !C.isSet(url))) return;
+      var b = { token: token }; if (q.get('checkin') === '1') b.preview_checkin = 1;
+      var k = boardKey(b); if (boardFly[k]) return;
+      boardNet(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(G.stamp(b)) }, b, k).catch(function () {});
+    } catch (e) {}
+  }
   window.fetch = function (url, opts) {
     try {
       opts = opts || {};
       var u = String(url);
       var isApi = /\/api\//.test(u) && opts.method === 'POST' && typeof opts.body === 'string';
+      if (isApi && BOARD_PAGE && /\/api\/status$/.test(u)) { var bb = boardBody(opts.body); if (bb) return boardFetch(url, opts, bb); }
       if (!isApi || fresh) return origFetch(url, opts);
       var b = JSON.parse(opts.body);
       if (!b || !isReadBody(b)) return origFetch(url, opts);
@@ -251,5 +351,5 @@
     if (saved) { var hit = document.querySelector('.rng[data-d="' + saved + '"]'); if (hit) setTimeout(function () { hit.click(); }, 400); }
   })();
 
-  window.IshurUX = { toast: toast, confirm: askConfirm, refresh: refreshPage, clear: function () { try { Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf('ishur_swr:') === 0) sessionStorage.removeItem(k); }); } catch (e) {} } };
+  window.IshurUX = { boardEarly: boardEarly, toast: toast, confirm: askConfirm, refresh: refreshPage, clear: function () { try { Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf('ishur_swr:') === 0) sessionStorage.removeItem(k); }); } catch (e) {} } };
 })();

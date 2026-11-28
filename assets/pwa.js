@@ -16,6 +16,24 @@
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js', { scope: 'dashboard.html' })['catch'](function () {}); });
+    /* 28/11 board-speed: the page now opens from the copy on the device while sw.js fetches the current one behind it.
+       When that one differs, sw.js says so. A board nobody has touched yet (no tap, no key, open for under 10 seconds)
+       loads once more and is the current one; a board in use is left alone and is current on the next open. At most one
+       such reload a minute, so two fixes in a row can never loop a client's screen. */
+    try {
+      var touched = false, t0 = Date.now();
+      ['pointerdown', 'keydown', 'touchstart', 'input'].forEach(function (ev) { window.addEventListener(ev, function () { touched = true; }, { capture: true, passive: true }); });
+      navigator.serviceWorker.addEventListener('message', function (e) {
+        if (!e.data || e.data.type !== 'ishur-shell-update') return;
+        try {
+          var last = Number(sessionStorage.getItem('ishur_shell_rl')) || 0;
+          if (touched || Date.now() - t0 > 10000 || Date.now() - last < 60000 || document.visibilityState !== 'visible') return;
+          sessionStorage.setItem('ishur_shell_rl', String(Date.now()));
+        } catch (x) { return; }
+        location.reload();
+      });
+      if (navigator.serviceWorker.startMessages) navigator.serviceWorker.startMessages();
+    } catch (e) {}
   }
 
   var deferred = null;

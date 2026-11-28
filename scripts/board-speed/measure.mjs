@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* board-speed: measure the client board (dashboard.html) in a real Chromium, served locally the way GitHub Pages serves
    it (gzip, max-age=600), with the board's data call answered by an invented fixture after a fixed server delay.
-     PW_PATH=…/playwright/index.mjs node scripts/board-speed/measure.mjs [--json out.json] [--api-ms 3000] [--guests 195] [--only name]
+     PW_PATH=…/playwright/index.mjs node scripts/board-speed/measure.mjs [--json out.json] [--api-ms 3000] [--guests 195] [--only name] [--runs 3]
    Third-party hosts (analytics) do not resolve, so runs repeat; Google Fonts is let through. The data call is answered
    inside the page (a Playwright route would switch the browser's HTTP cache off and spoil the repeat-visit numbers).
    Prints one row per scenario: TTFB, FCP, LCP, data asked/answered, guest rows drawn, TBT, CLS, bytes, requests. */
@@ -12,9 +12,10 @@ import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { statusFixture, TOKEN } from './fixture.mjs';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const ROOT0 = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
-const API_MS = Number(arg('api-ms', 3000)), GUESTS = Number(arg('guests', 195)), ONLY = arg('only', ''), OUT = arg('json', '');
+const API_MS = Number(arg('api-ms', 3000)), GUESTS = Number(arg('guests', 195)), ONLY = arg('only', ''), OUT = arg('json', ''), RUNS = Number(arg('runs', 1));
+const ROOT = arg('root', ROOT0);   /* --root <dir>: measure another checkout (e.g. staging) with this same harness */
 const { chromium } = await import(process.env.PW_PATH || 'playwright');
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
@@ -67,7 +68,8 @@ const SCENARIOS = [
 const body = JSON.stringify(statusFixture(GUESTS));
 const browser = await chromium.launch({ channel: 'chrome', args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE fonts.googleapis.com, EXCLUDE fonts.gstatic.com'] });
 const results = [];
-for (const sc of SCENARIOS) {
+const all = {};
+for (let run = 0; run < RUNS; run++) for (const sc of SCENARIOS) {
   const P = PROFILES[sc.profile];
   const ctx = await browser.newContext({ viewport: P.viewport, deviceScaleFactor: P.deviceScaleFactor || 1, isMobile: !!P.isMobile, hasTouch: !!P.hasTouch, locale: 'he-IL', serviceWorkers: sc.sw ? 'allow' : 'block' });
   await ctx.addInitScript(INIT, [API_MS, body]);
@@ -101,9 +103,16 @@ for (const sc of SCENARIOS) {
   const r1 = x => Math.round(x);
   const row = { scenario: sc.name, guests: GUESTS, api_ms: API_MS, ttfb: r1(m.ttfb), fcp: r1(m.fcp), lcp: r1(m.lcp), dcl: r1(m.dcl), data_asked: r1(m.apiAsk), data_answered: r1(m.apiGot), board_shown: r1(m.main), guest_rows: r1(m.rows), tbt: r1(m.tbt), cls: +m.cls.toFixed(3), search_ms: r1(search),
     requests: net.n, kb_total: +(net.total / 1024).toFixed(1), kb: Object.fromEntries(Object.entries(net.bytes).map(([k, v]) => [k, +(v / 1024).toFixed(1)])), blocking: m.blocking, dom_nodes: m.domNodes, rows_n: m.rowsN, sw: m.controlled, shifts: m.shifts.slice(0, 8) };
-  results.push(row);
-  console.log(`${sc.name.padEnd(30)} ttfb ${row.ttfb} fcp ${row.fcp} lcp ${row.lcp} | data asked ${row.data_asked} answered ${row.data_answered} rows ${row.guest_rows} | tbt ${row.tbt} cls ${row.cls} search ${row.search_ms} | ${row.requests} req ${row.kb_total}KB sw=${row.sw}`);
+  (all[sc.name] = all[sc.name] || []).push(row);
+  if (RUNS === 1) console.log(`${sc.name.padEnd(30)} ttfb ${row.ttfb} fcp ${row.fcp} lcp ${row.lcp} | data asked ${row.data_asked} answered ${row.data_answered} rows ${row.guest_rows} | tbt ${row.tbt} cls ${row.cls} search ${row.search_ms} | ${row.requests} req ${row.kb_total}KB sw=${row.sw}`);
   await ctx.close();
 }
 await browser.close(); server.close();
+/* the median of every number over the runs (the machine's own noise is large under 4x CPU throttling) */
+const med = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+for (const [name, rows] of Object.entries(all)) {
+  const row = { ...rows[0] }; for (const k of Object.keys(row)) if (typeof row[k] === 'number') row[k] = med(rows.map(r => r[k]));
+  row.runs = rows.length; results.push(row);
+  if (RUNS > 1) console.log(`${name.padEnd(30)} ttfb ${row.ttfb} fcp ${row.fcp} lcp ${row.lcp} | data asked ${row.data_asked} answered ${row.data_answered} rows ${row.guest_rows} | tbt ${row.tbt} cls ${row.cls} search ${row.search_ms} | ${row.requests} req ${row.kb_total}KB sw=${row.sw} (median of ${rows.length})`);
+}
 if (OUT) writeFileSync(OUT, JSON.stringify(results, null, 1));
