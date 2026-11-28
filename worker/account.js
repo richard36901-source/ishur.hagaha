@@ -24,6 +24,7 @@
    (KV is eventually consistent); the KV row only revokes. Never in a URL.
    ========================================================================== */
 import { verifyIdToken, linkIdentity, phoneForIdentity, linkedTo, unlinkAll, PROVIDERS } from './identity.js';
+import { termsOf } from './terms.js';
 
 /* 21/11 Richard: no credit for a Google review. Google's policy ("Rating Manipulation") forbids incentives and asking
    only satisfied customers, so a Google review is asked of everyone and earns nothing. The video testimonial is our
@@ -459,6 +460,8 @@ export async function handleAccount(request, env, origin, url, d) {
     await Promise.all(evs.map(async e => { fbs[e.token] = await kvJson(env, 'fb:' + e.token); }));
     const [ledger, contact] = await Promise.all([readLedger(env, phone), readContact(env, phone)]);
     const balance = ledgerBalance(ledger);
+    /* 28/11 terms.js: an event kept on the old wording says so, the page owns the words */
+    const termsBy = {}; await Promise.all(evs.map(async e => { termsBy[e.token] = await termsOf(env, e.token); }));
     return d.okJson({
       ok: true, phone, today: d.today(), pin: await pinFor(env, phone),   /* 17/11: shown in the personal area, so a client who came in from the board link knows it */
       /* 12/11 Richard: each event card shows its numbers (invited / coming / not yet answered) */
@@ -470,7 +473,7 @@ export async function handleAccount(request, env, origin, url, d) {
           const r = String(g[15] || '').trim();
           s.total++; if (r === 'מגיע') s.yes++; else if (r === 'לא מגיע') s.no++; else s.pending++;
         }
-        return eventsView(evs, fbs, d.today()).map(e => ({ ...e, stats: st[e.token] || { total: 0, yes: 0, no: 0, pending: 0 } }));
+        return eventsView(evs, fbs, d.today()).map(e => ({ ...e, stats: st[e.token] || { total: 0, yes: 0, no: 0, pending: 0 }, ...(termsBy[e.token] ? { terms: termsBy[e.token] } : {}) }));
       })(),
       credit: { balance_ils: balance, entries: (ledger.entries || []).slice(-50).reverse().map(e => ({ kind: e.kind, kind_he: KIND_HE[e.kind] || e.kind, ils: e.ils, at: e.at, token8: String(e.token || '').slice(0, 8) })), redeem_url: `https://wa.me/${WA_NOA}?text=${encodeURIComponent(`היי נועה, יש לי ₪${balance} זיכוי באזור האישי ואני רוצה לממש`)}` },
       contact: { email: contact.email || '', phone_alt: contact.phone_alt || '', marketing: contact.marketing === true },
