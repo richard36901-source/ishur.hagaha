@@ -19,6 +19,8 @@
 <script src="assets/tracking.js?v=25"></script>
 <script src="assets/app-track.js?v=3" defer></script>
 <script src="assets/guard.js?v=22"></script>
+<script src="assets/consent-text.js?v=1"></script>
+<script src="assets/consent-gate.js?v=1" data-mode="setup"></script>
 <script src="assets/lead.js?v=24"></script>
 <script src="assets/messages.js?v=19"></script>
 <script>IshurLead.init({ variant: 'v1' });</script>
@@ -809,7 +811,10 @@
       <p class="tmpl" style="margin-top:.6rem">שינויים ותוספות אחרות אפשר לעשות בלוח הבקרה, אחרי שההגדרות נשמרות.</p>
     </div>
 
+    <!-- 28/11 terms consent: the client ticks before the setup can be finished (assets/consent-gate.js, worker/consent.js) -->
+    <div id="consentBox"></div>
     <button class="btn" id="saveBtn">שמירה והפעלת השליחה</button>
+    <p class="hint-s" id="consentHint" style="text-align:center;margin-top:.5rem" data-noi18n hidden></p>
     <p class="hint-s" id="saveHint" style="text-align:center;margin-top:.5rem"></p>
     <div class="bar" id="bar2"><i></i></div>
     <p class="tmpl">אפשר לשנות תאריכים עתידיים בוואטסאפ, עד 06:00 ביום המשלוח.</p>
@@ -1830,7 +1835,18 @@
     $('imgChip').hidden = true; $('imgBtn').hidden = false;
   });
 
+  /* 28/11 terms consent: the box above the button. Unticked, the button waits and says why; the server refuses too
+     (428 consent-required). The team sees a note instead of a box and saves without one. */
+  var CG = null;
+  function syncConsent() {
+    var wait = !!(CG && CG.ready && CG.need && !CG.checked);
+    $('saveBtn').disabled = wait;
+    $('consentHint').hidden = !wait; $('consentHint').textContent = wait ? (CG.hint || '') : '';
+  }
+  if (token && window.IshurConsent && IshurConsent.inline) CG = IshurConsent.inline($('consentBox'), token, function (c) { CG = c; syncConsent(); });
+
   $('saveBtn').addEventListener('click', function () {
+    if (CG && CG.ready && CG.need && !CG.checked) { syncConsent(); CG.focus(); return; }
     if (!validate()) {
       var bad = document.querySelector('#setupView .bad');
       if (bad) bad.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -1922,6 +1938,7 @@
       fd.append(k, (v && typeof v === 'object') ? JSON.stringify(v) : v);
     });
     if (imgFile) fd.append(/mp4/i.test(imgFile.type + imgFile.name) ? 'video' : 'image', imgFile, imgFile.name);
+    if (CG && CG.checked) fd.append('consent', CG.payload());   /* 28/11: the terms tick, with what was shown and when */
 
     fetch(endpoint, { method: 'POST', body: fd })
       .then(function (res) {
@@ -1951,6 +1968,10 @@
           return;
         } else if (res.status === 403 || res.status === 404) {
           show('deadView');
+        } else if (res.status === 428) {
+          /* the terms box was not ticked (or this page was open from before it existed): back to the box, nothing lost */
+          if (CG) { CG.need = true; CG.ready = true; }
+          setTimeout(function () { syncConsent(); if (CG) CG.focus(); if (!document.getElementById('consentChk')) location.reload(); }, 0);
         } else {
           returnTo = 'setupView';
           fail('השרת החזיר שגיאה (' + res.status + '). נסו שוב בעוד רגע.');
@@ -1964,6 +1985,7 @@
         btn.disabled = false;
         btn.textContent = extraSend ? 'שמירה ומעבר לתשלום' : 'שמירה והפעלת השליחה';
         $('bar2').classList.remove('on');
+        syncConsent();
       });
   });
 })();

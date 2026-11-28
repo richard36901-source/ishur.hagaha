@@ -556,6 +556,34 @@ window.IshurPopup = (function () {
 
     IshurLead.submitted(fields);
 
+    /* 28/11 terms consent: the tick is kept on the server as an evidence record (worker/consent.js) before the payment
+       page opens. The design path sends it with its own request (quote-from-site), which the server also enforces. */
+    var cinfo = consentInfo(); S.consentInfo = cinfo;
+    if (S.guests !== 'custom' && !(!S.hostess && S.design)) { recordPurchase(fields, cinfo, function () { submitPay(fields); }); return; }
+    submitPay(fields);
+  }
+
+  /* what the buyer saw and did at the terms box (the browser's own clock; the server keeps its time beside it) */
+  var TC = { id: Math.random().toString(36).slice(2, 12), opened: '', opens: 0, tick: '' };
+  function consentInfo() {
+    var read = null; try { read = JSON.parse(localStorage.getItem('ishur_terms_read:' + TC.id) || 'null'); } catch (e) {}
+    var txt = ''; try { txt = document.querySelector('label[for="f-terms"] .consent-txt').textContent.replace(/\s+/g, ' ').trim(); } catch (e) {}
+    return { ticked: true, sentence: txt, lang: 'he', page: location.href, via: 'inline', screen: (window.innerWidth || 0) + 'x' + (window.innerHeight || 0) + '@' + (window.devicePixelRatio || 1),
+      opened: (read && read.opened) || TC.opened, opens: TC.opens, end: (read && read.end) || '', tick: TC.tick, go: new Date().toISOString() };
+  }
+  /* to the Worker, then go on (at most ~2.5s, never a dead end) */
+  function recordPurchase(fields, cinfo, next) {
+    var done = false, go = function () { if (!done) { done = true; next(); } };
+    try {
+      var body = { action: 'purchase', phone: fields.phone || S.phone || '', name: fields.name || '', email: fields.email || '', consent: cinfo,
+        order: { plan: S.plan, guests: String(S.guests), occasion: S.occasion || '', hostess: fields.hostess || 0, design: !!S.design, src: S.src || 'site', ref: 'site:' + S.plan + ':' + S.guests } };
+      if (window.IshurGuard && IshurGuard.stamp) body = IshurGuard.stamp(body);
+      fetch(CFG.endpoint('consent'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).then(go, go);
+      setTimeout(go, 2500);
+    } catch (e) { go(); }
+  }
+
+  function submitPay(fields) {
     /* over 900: no self-serve payment. The details already went out through
        submitted() above; here we only confirm and stop. */
     if (S.guests === 'custom') {
@@ -648,7 +676,8 @@ window.IshurPopup = (function () {
     var btn = $('pop-submit');
     if (btn) { btn.disabled = true; btn.textContent = 'מכינים את התשלום…'; }
     var body = { plan: S.plan, records: Number(S.guests), hostesses: 0, design: opt.design != null ? !!opt.design : true, ref: opt.ref || '', name: fields.name || '', phone: fields.phone || '', email: fields.email || '',
-      occasion: S.occasion || '', event_date: S.hDate || (($('f-hdate') && $('f-hdate').dataset.iso) || ''), src: S.src || 'site' };
+      occasion: S.occasion || '', event_date: S.hDate || (($('f-hdate') && $('f-hdate').dataset.iso) || ''), src: S.src || 'site',
+      consent: !!($('f-terms') && $('f-terms').checked), consent_gate: 1, consent_info: S.consentInfo || null };   /* 28/11: the terms tick, enforced and recorded by the server */
     try { if (window.IshurGuard && IshurGuard.stamp) body = IshurGuard.stamp(body); } catch (e) {}
     var wa = function () {
       IshurLead.track('quote_link_whatsapp', { guests: S.guests, plan: S.plan });
@@ -953,7 +982,13 @@ window.IshurPopup = (function () {
       var te = $('e-terms');
       if (terms.checked && te) { te.textContent = ''; te.classList.remove('on'); }
       IshurLead.track('terms_checkbox', { checked: terms.checked });
+      TC.tick = terms.checked ? new Date().toISOString() : '';
     });
+    /* 28/11: the terms link of the box — when it was opened (terms.html reports reaching its end through ?c=) */
+    try {
+      var tl = document.querySelector('label[for="f-terms"] a');
+      if (tl) { tl.href = tl.getAttribute('href').split('?')[0] + '?c=' + TC.id; tl.addEventListener('click', function () { TC.opens++; if (!TC.opened) TC.opened = new Date().toISOString(); }); }
+    } catch (e) {}
 
     /* returning visitor: the details they typed last time come back by
        themselves; every keystroke keeps the stored copy fresh */

@@ -4,6 +4,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../index.js';
 import * as A from '../account.js';
+import { withAccepted } from '../consent.js';   /* 28/11: these events' clients have accepted the terms on the board (consent.js gates /api/status) */
 
 function kv(init = {}) {
   const m = new Map(Object.entries(init)), ttl = new Map();
@@ -36,7 +37,7 @@ before(() => {
 after(() => { globalThis.fetch = realFetch; });
 beforeEach(() => { calls = []; metaMode = 'ok'; });
 const emailSent = [];
-const env = (init = {}, extra = {}) => ({ ADMIN_KEY: 'k', APP_KEY: 'app', HOOK_STATUS: 'https://hook.test/status', WA_TOKEN: 't', WA_PHONE_ID_CLIENT: 'NOA', WA_PHONE_ID_GUESTS: 'SHIR', WA_TOKEN_GUESTS: 'tg', RAFFLE: JSON.stringify({ on: false }), RATE: kv(init),
+const env = (init = {}, extra = {}) => ({ ADMIN_KEY: 'k', APP_KEY: 'app', HOOK_STATUS: 'https://hook.test/status', WA_TOKEN: 't', WA_PHONE_ID_CLIENT: 'NOA', WA_PHONE_ID_GUESTS: 'SHIR', WA_TOKEN_GUESTS: 'tg', RAFFLE: JSON.stringify({ on: false }), RATE: kv(withAccepted(init)),
   EMAIL: { send: async msg => { emailSent.push(msg); return { messageId: 'em1' }; } }, ...extra });
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
 const post = (e, path, body) => worker.fetch(new Request('https://go.ishur.io' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '1.2.3.4' }, body: JSON.stringify(body) }), e, ctx).then(r => r.json().then(j => ({ status: r.status, ...j })));
