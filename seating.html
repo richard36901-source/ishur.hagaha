@@ -9,7 +9,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="config.js?v=97"></script>
-<script src="assets/i18n.js?v=9" defer></script>
+<script src="assets/icons.js?v=1"></script>
+<script src="assets/i18n.js?v=10" defer></script>
 <script src="assets/ux.js?v=10"></script>
 <script src="assets/guard.js?v=22"></script>
 <style>
@@ -530,7 +531,7 @@
     var gc = e.target.closest('.grp');
     if (gc && !gc.classList.contains('add')) {
       drag = { kind: 'group', name: gc.dataset.g, el: gc, moved: false }; gc.classList.add('dragging');
-      ghost = document.createElement('div'); ghost.className = 'ghost'; ghost.textContent = '📁 ' + gc.dataset.g; document.body.appendChild(ghost);
+      ghost = document.createElement('div'); ghost.className = 'ghost'; ghost.innerHTML = IshurIcons.svg('folder'); ghost.appendChild(document.createTextNode(gc.dataset.g)); document.body.appendChild(ghost);
       ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
       e.preventDefault(); return;
     }

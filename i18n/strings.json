@@ -708,7 +708,7 @@
    "dashboard"
   ]
  },
- "📱 ברקוד שולחנות": {
+ "ברקוד שולחנות": {
   "n": 14,
   "where": [
    "dashboard.html",
@@ -1376,21 +1376,21 @@
    "dashboard"
   ]
  },
- "📱 איך זה נראה למוזמנים": {
+ "איך זה נראה למוזמנים": {
   "n": 11,
   "where": [
    "dashboard.html",
    "dashboard"
   ]
  },
- "📲 הוסיפו למסך הבית": {
+ "הוסיפו למסך הבית": {
   "n": 11,
   "where": [
    "dashboard.html",
    "dashboard"
   ]
  },
- "🎨 עיצוב ההזמנה": {
+ "עיצוב ההזמנה": {
   "n": 11,
   "where": [
    "dashboard.html",
@@ -1404,42 +1404,42 @@
    "dashboard"
   ]
  },
- "🚌 הסעה": {
+ "הסעה": {
   "n": 11,
   "where": [
    "dashboard.html",
    "dashboard"
   ]
  },
- "🪑 סידור הושבה": {
+ "סידור הושבה": {
   "n": 11,
   "where": [
    "dashboard.html",
    "dashboard"
   ]
  },
- "🖨 רשימה להדפסה": {
+ "רשימה להדפסה": {
   "n": 11,
   "where": [
    "dashboard.html",
    "dashboard"
   ]
  },
- "💰 תקציב": {
+ "תקציב": {
   "n": 11,
   "where": [
    "dashboard.html",
    "dashboard"
   ]
  },
- "🗓 לוז אירוע": {
+ "לוז אירוע": {
   "n": 11,
   "where": [
    "dashboard.html",
    "dashboard"
   ]
  },
- "⟳ החלפת הרשימה": {
+ "החלפת הרשימה": {
   "n": 11,
   "where": [
    "dashboard.html",
@@ -1467,7 +1467,7 @@
    "dashboard"
   ]
  },
- "תודה שחגגתם איתנו 💚": {
+ "תודה שחגגתם איתנו": {
   "n": 11,
   "where": [
    "dashboard.html",
@@ -1481,7 +1481,7 @@
    "dashboard"
   ]
  },
- "🎥 המלצה קצרה בווידאו או באודיו": {
+ "המלצה קצרה בווידאו או באודיו": {
   "n": 11,
   "where": [
    "dashboard.html",
@@ -1530,7 +1530,7 @@
    "dashboard"
   ]
  },
- "🎁 צברתם הטבה: סבב שליחה נוסף מתנה. היא רשומה על שמכם ומחכה לכם כאן בלוח.": {
+ "צברתם הטבה: סבב שליחה נוסף מתנה. היא רשומה על שמכם ומחכה לכם כאן בלוח.": {
   "n": 11,
   "where": [
    "dashboard.html",
@@ -2262,7 +2262,7 @@
    "checklist.html"
   ]
  },
- "🖨 הדפסה / שמירה כ-PDF": {
+ "הדפסה / שמירה כ-PDF": {
   "n": 6,
   "where": [
    "checklist.html",
@@ -2294,7 +2294,7 @@
    "feedback.html"
   ]
  },
- "⭐ ביקורת בגוגל": {
+ "ביקורת בגוגל": {
   "n": 6,
   "where": [
    "feedback.html"
@@ -2611,7 +2611,7 @@
    "upload.html"
   ]
  },
- "⚙ / שיתוף ← \"ייצוא vCard\".": {
+ "/ שיתוף ← \"ייצוא vCard\".": {
   "n": 5,
   "where": [
    "upload.html"
@@ -3871,7 +3871,7 @@
    "schedule.html"
   ]
  },
- "🚗 בדיקת זמן הנסיעה בוויז": {
+ "בדיקת זמן הנסיעה בוויז": {
   "n": 3,
   "where": [
    "schedule.html"
@@ -3901,13 +3901,13 @@
    "schedule.html"
   ]
  },
- "📅 הוספה ליומן של אפל": {
+ "הוספה ליומן של אפל": {
   "n": 3,
   "where": [
    "schedule.html"
   ]
  },
- "📅 הוספה ליומן גוגל": {
+ "הוספה ליומן גוגל": {
   "n": 3,
   "where": [
    "schedule.html"
@@ -4123,12 +4123,6 @@
    "seating.html"
   ]
  },
- "סידור הושבה": {
-  "n": 3,
-  "where": [
-   "seating.html"
-  ]
- },
  "טוען…": {
   "n": 3,
   "where": [
@@ -4275,7 +4269,7 @@
    "feedback.html"
   ]
  },
- "איך היה? 🙂": {
+ "איך היה?": {
   "n": 3,
   "where": [
    "feedback.html"
@@ -4377,7 +4371,7 @@
    "feedback.html"
   ]
  },
- "🎥 העלאת סרטון": {
+ "העלאת סרטון": {
   "n": 3,
   "where": [
    "feedback.html"
@@ -4461,7 +4455,7 @@
    "feedback.html"
   ]
  },
- "🎥 המלצת וידאו": {
+ "המלצת וידאו": {
   "n": 3,
   "where": [
    "feedback.html"
@@ -6010,12 +6004,6 @@
    "dashboard.html"
   ]
  },
- "הסעה": {
-  "n": 1,
-  "where": [
-   "dashboard.html"
-  ]
- },
  "אמרו כן": {
   "n": 1,
   "where": [
@@ -7096,7 +7084,7 @@
    "dashboard.html"
   ]
  },
- "במצב הדגמה כל קוד עובד 🙂": {
+ "במצב הדגמה כל קוד עובד": {
   "n": 1,
   "where": [
    "dashboard.html"
@@ -7108,7 +7096,7 @@
    "dashboard.html"
   ]
  },
- "הקוד בדרך אליכם בוואטסאפ 🙂": {
+ "הקוד בדרך אליכם בוואטסאפ": {
   "n": 1,
   "where": [
    "dashboard.html"
@@ -7180,7 +7168,7 @@
    "dashboard.html"
   ]
  },
- "⏳ הנוסח עדיין בבדיקה": {
+ "הנוסח עדיין בבדיקה": {
   "n": 1,
   "where": [
    "dashboard.html"
@@ -7342,7 +7330,7 @@
    "dashboard.html"
   ]
  },
- "⏳ ממתין לאישור וואטסאפ": {
+ "ממתין לאישור וואטסאפ": {
   "n": 1,
   "where": [
    "dashboard.html"
@@ -7366,7 +7354,7 @@
    "dashboard.html"
   ]
  },
- "⚠ ההזמנה מתוזמנת ל-' + esc(IshurDate.pretty(inv.date) || inv.date) + ', לפני המועד המומלץ. אם הנוסח לא יאושר עד אז, תצא ההזמנה הרגילה.": {
+ "ההזמנה מתוזמנת ל-' + esc(IshurDate.pretty(inv.date) || inv.date) + ', לפני המועד המומלץ. אם הנוסח לא יאושר עד אז, תצא ההזמנה הרגילה.": {
   "n": 1,
   "where": [
    "dashboard.html"
@@ -7402,7 +7390,7 @@
    "dashboard.html"
   ]
  },
- "': '&gt;', '\"': '&quot;' }[ch]; }); }; $('extraH').textContent = '🚌 ' + (x.label || 'הסעה') + ' · ' + (x.yes || []).length + ' אמרו כן' + (x.yes_seats ? ' (' + x.yes_seats + ' אנשים)' : ''); var rows = (x.yes || []).map(function (g) { return '": {
+ "': '&gt;', '\"': '&quot;' }[ch]; }); }; $('extraH').textContent = ' ' + (x.label || 'הסעה') + ' · ' + (x.yes || []).length + ' אמרו כן' + (x.yes_seats ? ' (' + x.yes_seats + ' אנשים)' : ''); var rows = (x.yes || []).map(function (g) { return '": {
   "n": 1,
   "where": [
    "dashboard.html"
@@ -8026,7 +8014,7 @@
    "upload.html"
   ]
  },
- "⚠ שורה": {
+ "שורה": {
   "n": 1,
   "where": [
    "upload.html"
@@ -8441,12 +8429,6 @@
   ]
  },
  "לוז ·": {
-  "n": 1,
-  "where": [
-   "schedule.html"
-  ]
- },
- "לוז אירוע": {
   "n": 1,
   "where": [
    "schedule.html"
@@ -8986,7 +8968,7 @@
    "table.html"
   ]
  },
- "לא מצאנו \"' + esc(v) + '\". נסו שם משפחה בלבד, או את מספר הטלפון שאליו הגיעה ההזמנה. אפשר גם לפנות לדיילת בכניסה 🙂": {
+ "לא מצאנו \"' + esc(v) + '\". נסו שם משפחה בלבד, או את מספר הטלפון שאליו הגיעה ההזמנה. אפשר גם לפנות לדיילת בכניסה": {
   "n": 1,
   "where": [
    "table.html"
@@ -9077,12 +9059,6 @@
   ]
  },
  "להקלטת ההמלצה": {
-  "n": 1,
-  "where": [
-   "feedback.html"
-  ]
- },
- "ביקורת בגוגל": {
   "n": 1,
   "where": [
    "feedback.html"
@@ -9298,7 +9274,7 @@
    "assets/design-card.js"
   ]
  },
- "📄 פתיחת גרסה ' + v.n + ' (PDF)": {
+ "פתיחת גרסה ' + v.n + ' (PDF)": {
   "n": 1,
   "where": [
    "assets/design-card.js"
@@ -9310,7 +9286,7 @@
    "assets/design-card.js"
   ]
  },
- "נשלח, נחזור עם עיצוב ראשון ✨": {
+ "נשלח, נחזור עם עיצוב ראשון": {
   "n": 1,
   "where": [
    "assets/design-card.js"
@@ -9358,13 +9334,13 @@
    "assets/design-card.js"
   ]
  },
- "מאשר/ת ✅": {
+ "מאשר/ת": {
   "n": 1,
   "where": [
    "assets/design-card.js"
   ]
  },
- "יש לי הערות ✍️": {
+ "יש לי הערות": {
   "n": 1,
   "where": [
    "assets/design-card.js"
@@ -9382,19 +9358,19 @@
    "assets/design-card.js"
   ]
  },
- "קיבלנו את ההערות, נחזור עם גרסה מתוקנת 🙌": {
+ "קיבלנו את ההערות, נחזור עם גרסה מתוקנת": {
   "n": 1,
   "where": [
    "assets/design-card.js"
   ]
  },
- "אישרתם ✅ אנחנו מכינים את הקבצים הסופיים.": {
+ "אישרתם. אנחנו מכינים את הקבצים הסופיים.": {
   "n": 1,
   "where": [
    "assets/design-card.js"
   ]
  },
- "העיצוב מוכן 🎉": {
+ "העיצוב מוכן": {
   "n": 1,
   "where": [
    "assets/design-card.js"

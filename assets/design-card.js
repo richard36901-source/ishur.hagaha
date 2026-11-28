@@ -4,11 +4,13 @@
 (function (root) {
   'use strict';
   var MAX_REFS = 5;
+  /* 28/11: line icons from assets/icons.js instead of emoji; nothing (label only) when the set is not loaded, e.g. in node */
+  function ic(n) { return root.IshurIcons ? root.IshurIcons.svg(n) : ''; }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function day(iso) { try { return new Date(iso).toLocaleDateString('he-IL', { day: 'numeric', month: 'short' }); } catch (e) { return ''; } }
   function preview(v) {
     if (!v) return '';
-    if (/pdf/.test(v.mime || '')) return '<a class="dz-pdf" href="' + esc(v.url) + '" target="_blank" rel="noopener">📄 פתיחת גרסה ' + v.n + ' (PDF)</a>';
+    if (/pdf/.test(v.mime || '')) return '<a class="dz-pdf" href="' + esc(v.url) + '" target="_blank" rel="noopener">' + ic('file') + 'פתיחת גרסה ' + v.n + ' (PDF)</a>';
     return '<a href="' + esc(v.url) + '" target="_blank" rel="noopener"><img class="dz-img" src="' + esc(v.url) + '" alt="עיצוב ההזמנה, גרסה ' + v.n + '"></a>';
   }
   var CSS = '.dz-p{margin:0 0 .6rem;font-size:.88rem;color:var(--ink2)}.dz-ok{background:var(--green4);color:var(--green2);border-radius:10px;padding:.6rem .8rem;font-size:.88rem;margin:0 0 .6rem}' +
@@ -29,7 +31,7 @@
     if (!vs.length) {
       var hasBrief = !!(s.brief && s.brief.text);
       if (hasBrief && !ui.editing) {
-        h += '<p class="dz-ok" data-dz="sent">נשלח, נחזור עם עיצוב ראשון ✨</p>' +
+        h += '<p class="dz-ok" data-dz="sent">' + ic('sparkle') + 'נשלח, נחזור עם עיצוב ראשון</p>' +
           '<p class="dz-p" style="white-space:pre-wrap">' + esc(s.brief.text) + '</p>' +
           ((s.brief.refs || []).length ? '<div class="dz-refs">' + s.brief.refs.map(function (r) { return '<span class="dz-ref"><img src="' + esc(r.url) + '" alt="תמונת השראה"></span>'; }).join('') + '</div>' : '') +
           (s.brief_editable ? '<div class="dz-row"><button type="button" class="buy dz-sec" data-act="edit">עריכת הבקשה</button></div>' : '');
@@ -42,30 +44,30 @@
           '<button type="button" class="buy" data-act="send"' + (ui.busy ? ' disabled' : '') + '>' + (hasBrief ? 'שמירת השינויים' : 'שליחה') + '</button></div>';
       }
     } else {
-      h += preview(last) + (last.note ? '<p class="dz-p" style="margin-top:.5rem">💬 ' + esc(last.note) + '</p>' : '');
+      h += preview(last) + (last.note ? '<p class="dz-p" style="margin-top:.5rem">' + ic('chat') + esc(last.note) + '</p>' : '');
       if (s.status === 'awaiting_client') {
         h += '<p class="dz-p" style="margin-top:.6rem">גרסה ' + last.n + ' מחכה לכם. מה דעתכם?</p>';
         if (ui.changing) {
           h += '<textarea class="dz-ta" id="dzComment" maxlength="2000" placeholder="מה לשנות? כמה שיותר מדויק, כך נדייק בסבב אחד">' + esc(ui.comment || '') + '</textarea>' +
             '<div class="dz-row"><button type="button" class="buy" data-act="changes-send"' + (ui.busy ? ' disabled' : '') + '>שליחת ההערות</button><button type="button" class="buy dz-sec" data-act="changes-cancel">ביטול</button>' + counter + '</div>';
         } else {
-          h += '<div class="dz-row"><button type="button" class="buy" data-act="approve"' + (ui.busy ? ' disabled' : '') + '>מאשר/ת ✅</button>' +
-            (s.can_request_changes ? '<button type="button" class="buy dz-sec" data-act="changes">יש לי הערות ✍️</button>' : '') + counter + '</div>';
+          h += '<div class="dz-row"><button type="button" class="buy" data-act="approve"' + (ui.busy ? ' disabled' : '') + '>' + ic('check') + 'מאשר/ת</button>' +
+            (s.can_request_changes ? '<button type="button" class="buy dz-sec" data-act="changes">' + ic('pen') + 'יש לי הערות</button>' : '') + counter + '</div>';
           /* 12/11 Richard: while a round is left the client writes notes; the purchase shows only when they are used up */
           if (!s.can_request_changes) h += '<p class="dz-p" style="margin-top:.6rem">סבבי התיקונים הכלולים נוצלו. אפשר לרכוש סבב תיקונים נוסף.</p>' +
             '<div class="dz-row"><button type="button" class="buy dz-sec" data-act="buy"' + (ui.busy ? ' disabled' : '') + '>רכישת סבב נוסף · ₪' + esc(s.round_price || 49) + '</button></div>';
         }
       } else if (s.status === 'changes_requested') {
-        h += '<p class="dz-ok" style="margin-top:.6rem">קיבלנו את ההערות, נחזור עם גרסה מתוקנת 🙌</p><div class="dz-row">' + counter + '</div>';
+        h += '<p class="dz-ok" style="margin-top:.6rem">' + ic('pen') + 'קיבלנו את ההערות, נחזור עם גרסה מתוקנת</p><div class="dz-row">' + counter + '</div>';
       } else if (s.status === 'approved') {
-        h += '<p class="dz-ok" style="margin-top:.6rem" data-dz="approved">אישרתם ✅ אנחנו מכינים את הקבצים הסופיים.</p>';
+        h += '<p class="dz-ok" style="margin-top:.6rem" data-dz="approved">' + ic('check') + 'אישרתם. אנחנו מכינים את הקבצים הסופיים.</p>';
       } else if (s.status === 'done') {
-        h += '<p class="dz-ok" style="margin-top:.6rem">העיצוב מוכן 🎉</p>';
+        h += '<p class="dz-ok" style="margin-top:.6rem">' + ic('sparkle') + 'העיצוב מוכן</p>';
       }
       if (vs.length > 1 || (s.comments || []).length) {
         h += '<details class="dz-hist"><summary>היסטוריה (' + vs.length + ' גרסאות)</summary><ul>' +
           vs.slice().reverse().map(function (v) {
-            var c = (s.comments || []).filter(function (x) { return x.v === v.n; }).map(function (x) { return '<br>✍️ ' + esc(x.text); }).join('');
+            var c = (s.comments || []).filter(function (x) { return x.v === v.n; }).map(function (x) { return '<br>' + ic('pen') + esc(x.text); }).join('');
             return '<li><a href="' + esc(v.url) + '" target="_blank" rel="noopener">גרסה ' + v.n + '</a> · ' + esc(day(v.at)) + (v.note ? ' · ' + esc(v.note) : '') + c + '</li>';
           }).join('') + '</ul></details>';
       }
