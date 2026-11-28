@@ -255,3 +255,6 @@ body.ic-scope .im-btn .im-ch{color:var(--ink3,#6b7280)}
 @media (max-width:768px){
   body.ic-scope .im-pop{left:50%!important;right:auto!important;top:50%!important;bottom:auto!important;width:min(340px,calc(100vw - 2rem))!important;max-height:72vh;transform:translate(-50%,-50%)!important;border-width:1px;border-radius:var(--ic-r);padding:6px 8px}
 }
+/* a go-to row with a second line under its label */
+.ic-go .ic-row-l{flex:1 1 auto;min-width:0;font-weight:600}
+.ic-go small{display:block;font-size:.78rem;font-weight:400;line-height:1.45;color:var(--ink3,#6b7280)}
