@@ -68,6 +68,7 @@ const toItem = (l) => { const p = patch[lid(l)] || { f: {}, notes: [] }, real = 
   return { id: lid(l), item_id: l.phone, name: l.name, phone: real ? l.phone : '', phone_text: real ? '' : l.phone, event: l.occasion, guests: Number(l.guests) || null, visits: l.seen, stage: l.stage, package: l.plan, price: null, source: l.source, ad: '',
     status: l.status, owner: l.owner || '', dial: false, notes: (l.notes || []).map(n => n.text).concat(p.notes).join('\n'), next: l.followup || '', touch_text: '', group: l.group || 'פעילים', created_at: l.date + 'T08:00:00Z', first_at: l.firstAt,
     m_at: '2026-11-27T08:00:00Z', touch_at: '2026-11-27T08:00:00Z', email: l.email || '', client_token: l.won ? l.token : '', ...(l.callback ? { callback: l.callback } : {}), ...p.f }; };
+let consentOn = false;   /* the terms-consent route is deployed */
 let boardDown = false, sideDeny = false;   /* boardDown: the mirror has nothing and monday cannot be read; sideDeny: the side reads answer 403 */
 let remote = [], editAnswer = null, reachAnswer = { ok: true, state: 'sent', via: 'template', he: 'נשלח' };   /* remote: what "changed in monday", served by the next /changes; editAnswer: the next save's answer (a conflict, a failure) */
 const lastEdit = (from) => { const c = calls.slice(from).filter(c => c.method === 'POST' && /^crm\/leads\/m\d+$/.test(c.name)).pop(); return c ? { id: c.name.split('/').pop(), f: (c.b && c.b.fields) || {}, base: (c.b && c.b.base) || {} } : null; };
@@ -78,10 +79,18 @@ function answer(p, b, method = 'POST') {
   calls.push({ name, b, method, search: p.split('?')[1] || '' });
   if (name === 'status') {
     if (b && b.view === 'biz') return { events: eventsFx, subevents: eventsFx === EVENTS ? SUBS : [], funnel: {} };
-    if (b && b.view === 'dashboard') return { guests: [{ status: 'confirmed', party: 2 }, { status: 'declined' }, { status: 'pending' }], sends: [{ key: 'invite', label: 'הזמנה', date: day(-6), status: 'sent', sent_n: 448, stats: { answered: 329, confirmed: 289, declined: 40 } }, { key: 'reminder', label: 'תזכורת', date: day(-2), status: 'sent', sent_n: 119, stats: { answered: 60, confirmed: 41, declined: 9 } }, { key: 'calls', label: 'סבב שיחות', date: day(3), status: 'running', stats: { dialed: 58, answered: 31 } }, { key: 'event_day', label: 'יום האירוע', date: day(12), status: 'scheduled' }, { key: 'day_after', label: 'הודעת תודה', date: day(13), status: 'scheduled' }] };
+    if (b && b.view === 'dashboard') return { invoices: [{ url: 'https://www.greeninvoice.co.il/d/10231', number: '10231', at: '2026-11-20T10:00:00Z', kind: 'רכישה', sum: 379 }, { url: 'https://www.greeninvoice.co.il/d/10240', number: '10240', at: '2026-11-24T09:00:00Z', kind: 'תוספת', sum: 120 }, { url: 'javascript:alert(1)', number: 'x', kind: 'רכישה' }], guests: [{ status: 'confirmed', party: 2 }, { status: 'declined' }, { status: 'pending' }], sends: [{ key: 'invite', label: 'הזמנה', date: day(-6), status: 'sent', sent_n: 448, stats: { answered: 329, confirmed: 289, declined: 40 } }, { key: 'reminder', label: 'תזכורת', date: day(-2), status: 'sent', sent_n: 119, stats: { answered: 60, confirmed: 41, declined: 9 } }, { key: 'calls', label: 'סבב שיחות', date: day(3), status: 'running', stats: { dialed: 58, answered: 31 } }, { key: 'event_day', label: 'יום האירוע', date: day(12), status: 'scheduled' }, { key: 'day_after', label: 'הודעת תודה', date: day(13), status: 'scheduled' }] };
   }
   if (name === 'rep-call') return b && b.action === 'status' ? { ok: true, can_dial: repOn } : { ok: false };
   if (name === 'client-flags') return { flags: FLAGS };
+  /* 28/11 "מסמכים ותיעוד" in ניהול לקוח: the proof of the terms acceptance (worker/consent.js; the route may not be deployed yet) and the client's own calls */
+  if (name === 'consent-proof') return consentOn ? { ok: true, client: { name: 'דנה ואבי', phone: '972521234567' }, token: b.token, chain_ok: true, purchase: true, setup: true, board: false, status: 'ok', label: 'יש אישור תקנון',
+    governing: { hash: 'ab12'.repeat(16), updated: '26.11.2026', url: 'https://go.ishur.io/terms/v/' + 'ab12'.repeat(16), current: true }, terms_now: { hash: 'ab12'.repeat(16), updated: '26.11.2026' },
+    records: [{ id: 'r1', kind: 'purchase', at: '2026-11-20T08:00:05Z', at_il: '20.11.2026 10:00:05', ticked: true, verified: true, actor: { label: 'הלקוח' }, where: { ip: '203.0.113.7', country: 'IL', city: 'Tel Aviv', ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1' }, terms: { hash: 'ab12'.repeat(16), updated: '26.11.2026' } },
+      { id: 'r2', kind: 'setup', at: '2026-11-21T17:30:00Z', at_il: '21.11.2026 19:30:00', ticked: true, verified: true, actor: { label: 'הלקוח' }, where: { ip: '198.51.100.24', country: 'IL', city: '', ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36' }, terms: { hash: 'ab12'.repeat(16), updated: '26.11.2026' } },
+      { id: 'r3', kind: 'board_entry', at: '2026-11-22T06:10:00Z', at_il: '22.11.2026 08:10:00', ticked: null, verified: true, note: 'אישור קיים', actor: { label: 'הלקוח' }, where: { ip: '198.51.100.24', ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Safari/537.36' } }] } : { __status: 404, ok: false, error: 'not-found' };
+  if (name === 'calls-log') { const row = (id, ts, agent, kind, o) => ({ id, ts, day: new Date(ts).toISOString().slice(0, 10), src: 'audit', agent, kind, name: 'דנה ואבי', phone: '972521234567', event: 'החתונה של דנה ואבי', event_date: '', token: EVENTS[0].token, guest_id: '', outcome: '', answer: o.answer || '', duration_s: o.dur, disconnection: 'agent_hangup', cost: o.cost, recording: o.rec ? '/rec/' + id : '', recording_name: '', summary: '', sentiment: 'Neutral', transcript: o.tx || '', state: o.dur ? 'done' : 'noanswer', review: false, voicemail: false });
+    return b && b.cursor ? { ok: true, rows: [row('call_b2', Date.now() - 5 * 864e5, 'שיר', 'guest', { dur: 0, cost: 0 })], cursor: null } : { ok: true, rows: [row('call_a1', Date.now() - 864e5, 'נועה', 'lead', { dur: 95, cost: 0.42, rec: true, answer: 'ביקשה לחזור מחר', tx: 'Agent: שלום דנה\nUser: היי' })], cursor: 'c1' }; }
   if (name === 'feedback-list') return { feedback: FEEDBACK };
   if (name === 'referrals') return REFS;
   if (name === 'partner/list') return { ok: true, partners: [] };
@@ -178,7 +187,7 @@ const BASE = JSON.parse(fs.readFileSync(BASE_FILE, 'utf8'));
 /* ════ clients ════ */
 if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light', 'dark']) {
   const tag = vw + 'x' + vh + '-' + scheme, desk = vw > 1023;
-  console.log('\nלקוחות ' + tag);
+  console.log('\nלקוחות ' + tag); const pg0 = calls.length;
   const { page, cx, errs } = await open('/next/clients.html', { width: vw, height: vh }, scheme);
   await page.waitForSelector('#list .cr[data-t]');
   await page.waitForTimeout(500);
@@ -284,9 +293,9 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
   ok(cats.length >= 5, 'category navigation: ' + cats.join(' · '));
   const emoji = await page.$eval('#pop .pop', p => /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(p.innerText));
   ok(!emoji, 'no emoji icons in the popup');
-  for (const cat of ['details', 'state', 'invite', 'links', 'addons', 'actions']) {
+  for (const cat of ['details', 'state', 'invite', 'links', 'addons', 'docs', 'actions']) {
     const b = await page.$('#pop [data-mgcat="' + cat + '"]'); if (!b) { ok(false, 'category ' + cat + ' exists'); continue; }
-    await b.click(); await page.waitForTimeout(cat === 'state' ? 400 : 150);
+    await b.click(); await page.waitForTimeout(cat === 'state' ? 400 : cat === 'docs' ? 1200 : 150);
     ok(await page.$eval('#pop [data-mgp="' + cat + '"]', p => !p.hidden) && await page.$$eval('#pop [data-mgp]:not([hidden])', ps => ps.length) === 1, cat + ': only its panel shows');
     ok(await noHScroll(page), cat + ': no horizontal page scroll');
     const ov = await page.evaluate(() => { const m = document.querySelector('#pop .mg-main'), r = m.getBoundingClientRect(); const bad = [...m.querySelectorAll('*')].filter(el => { if (!el.offsetParent) return false; const q = el.getBoundingClientRect(); return q.width && (q.left < r.left - 1 || q.right > r.right + 1); }).map(el => el.tagName + '.' + el.className); return { sw: m.scrollWidth <= m.clientWidth + 1, bad: bad.slice(0, 3) }; });
@@ -294,7 +303,7 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
     const [prad, pwho] = await maxRadius(page, '#pop');
     ok(prad <= 8, cat + ': radius ≤ 8px', prad + 'px ' + pwho);
     const min = vw < 600 ? 44 : 36;
-    const small = await page.evaluate((min) => [...document.querySelectorAll('#pop .mg-main button, #pop .mg-main a.mg-btn, #pop .mg-main label.mg-btn, #pop .mg-main select.mg-in, #pop .mg-main input.mg-in')].filter(b => b.offsetParent && !b.closest('.opsEdit') && !b.closest('#popSb') && !b.closest('#popSum') && b.getBoundingClientRect().height < min).map(b => (b.textContent || b.id).trim().slice(0, 20)), min);
+    const small = await page.evaluate((min) => [...document.querySelectorAll('#pop .mg-main button, #pop .mg-main a.mg-btn, #pop .mg-main label.mg-btn, #pop .mg-main select.mg-in, #pop .mg-main input.mg-in')].filter(b => b.offsetParent && !b.closest('.opsEdit') && !b.closest('#popSb') && !b.closest('#popSum') && !b.closest('#popCalls') && b.getBoundingClientRect().height < min).map(b => (b.textContent || b.id).trim().slice(0, 20)), min);
     ok(!small.length, cat + ': targets ≥ ' + min + 'px', small.join(', '));
     /* 28/11: every button says what it does and what follows */
     const tips = await page.evaluate(() => [...document.querySelectorAll('#pop button, #pop a.mg-btn, #pop label.mg-btn')].filter(b => b.getClientRects().length).map(b => ({ n: (b.textContent || b.getAttribute('aria-label') || b.className).trim().slice(0, 24), tip: b.dataset.tip || '', title: b.title })));
@@ -304,6 +313,25 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
     if (shots) await page.screenshot({ path: path.join(shots, 'popup-' + cat + '-' + tag + '.png') });
   }
   ok((await page.$eval('#popSum', b => b.textContent)).includes('סבב שיחות') && (await page.$eval('#popSb', b => b.textContent)).length > 40, 'state: sends table + send board filled');
+  {
+    /* 28/11 "מסמכים ותיעוד": the client's invoices, and the calls with the client's own number (the terms proof has its own run below) */
+    const d0 = pg0;
+    await page.click('#pop [data-mgcat="docs"]'); await page.waitForSelector('#popCalls .x-row[data-i]'); await page.waitForTimeout(500);
+    const inv = await page.$$eval('#popInv .mg-doc', ds => ds.map(d => ({ t: d.innerText.replace(/\s+/g, ' '), href: d.querySelector('a').getAttribute('href'), target: d.querySelector('a').target })));
+    ok(inv.length === 2 && inv[0].href === 'https://www.greeninvoice.co.il/d/10231' && inv[1].href === 'https://www.greeninvoice.co.il/d/10240' && inv.every(i => i.target === '_blank') && /רכישה · 10231/.test(inv[0].t) && /₪379/.test(inv[0].t) && /תוספת · 10240/.test(inv[1].t), 'docs: a link to each invoice of the event (purchase + add-on), with number, date and sum; a link that is not https is left out', inv.map(i => i.t).join(' | '));
+    ok(await shown(page, '#pop [data-mgp="docs"] [data-ops="invoice_resend"]') === 1 && await page.$$eval('#pop [data-ops="invoice_resend"]', b => b.length) === 1, 'docs: "שליחת חשבונית מחדש" sits beside the invoices (once in the sheet)');
+    ok(await page.$eval('#popConsG', g => g.hidden), 'docs: while the terms-proof route is not deployed (404) the block is not shown');
+    const cl = calls.slice(d0).filter(c => c.name === 'calls-log');
+    ok(cl.length >= 2 && cl.length % 2 === 0 && cl.every(c => c.b.q === '972521234567' && c.b.queue === false) && cl[1].b.cursor === 'c1' && !calls.slice(d0).some(c => c.name === 'calls-totals'), 'docs: the calls are read from the calls log by the client\'s number only (no queue, no totals), walking every page of the range', JSON.stringify(cl.map(c => [c.b.q, c.b.cursor, c.b.from])));
+    const rows = await page.$$eval('#popCalls .x-row[data-i]', rs => rs.map(r => r.innerText.replace(/\s+/g, ' ')));
+    ok(rows.length >= 1 && rows.join(' ').includes('דנה ואבי') && await shown(page, '#popCalls .x-tot, #popCalls .x-bar, #popCalls .x-kpis') === 0, 'docs: the calls log\'s own rows, without its totals and filter bar', rows.join(' | ').slice(0, 160));
+    await page.click('#popCalls .x-row[data-i]'); await page.waitForSelector('#popCalls .x-exp'); await page.waitForTimeout(300);
+    const ex = await page.$eval('#popCalls .x-exp', x => x.innerText.replace(/\s+/g, ' '));
+    ok(/הורדת הקלטה/.test(ex) && /העתק קישור/.test(ex) && /שלום דנה/.test(ex), 'docs: a call opens in place with the log\'s player row: download, copy link, transcript', ex.slice(0, 140));
+    ok(await page.$eval('#popCallsAll', a => a.getAttribute('href')) === 'admin.html?view=calls&ev=' + EVENTS[0].token.slice(0, 8) && await page.$eval('#popCallsAll', a => a.target === '_blank'), 'docs: "כל השיחות של האירוע" opens the calls log on this event (first 8 of the token)');
+    ok(await noHScroll(page) && await page.$eval('#pop .mg-main', m => m.scrollWidth <= m.clientWidth + 1), 'docs: nothing wider than the sheet');
+    if (shots) await page.screenshot({ path: path.join(shots, 'popup-docs-calls-' + tag + '.png') });
+  }
   {
     /* what the tooltips say is the code path: spot checks against the handlers */
     const T = await page.evaluate(() => { const o = {}; document.querySelectorAll('#pop [data-tip]').forEach(b => { const k = b.dataset.act || b.dataset.ops || b.dataset.pin || b.dataset.mgcat || ''; if (k) o[k] = b.dataset.tip; }); return o; });
@@ -717,6 +745,33 @@ if (want('more')) {
   }
 }
 
+/* ════ ניהול לקוח · מסמכים ותיעוד: the proof that the client accepted the terms (contract of worker/consent.js, POST /api/consent-proof) ════ */
+if (want('docs')) for (const [vw, vh, scheme] of [[1440, 900, 'light'], [390, 844, 'dark']]) {
+  console.log('\nאישור תקנון ' + vw + '-' + scheme);
+  consentOn = true;
+  const { page, cx, errs } = await open('/next/clients.html', { width: vw, height: vh }, scheme);
+  await page.waitForSelector('#list .cr[data-t]'); await page.waitForTimeout(500);
+  if (vw > 1023) await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] [data-go=manage]');
+  else { await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] .c-n'); await page.waitForSelector('#crMenu:not([hidden])'); await page.click('#crMenu [data-cr=manage]'); }
+  await page.waitForSelector('#pop .pop'); const c0 = calls.length;
+  await page.click('#pop [data-mgcat="docs"]'); await page.waitForSelector('#popCons [data-cons="status"]'); await page.waitForTimeout(400);
+  const cp = calls.slice(c0).filter(c => c.name === 'consent-proof');
+  ok(cp.length === 1 && cp[0].b.token === EVENTS[0].token && cp[0].b.admin_key === 'test-key' && !cp[0].b.format, 'the block asks the admin proof route once, for this event, as data (not the downloadable file)');
+  const st = await page.$eval('#popCons [data-cons="status"]', e => ({ t: e.textContent, good: e.classList.contains('good') }));
+  ok(st.t === 'יש אישור תקנון' && st.good && await page.$eval('#popConsG', g => !g.hidden), 'status: "יש אישור תקנון"', st.t);
+  const recs = await page.$$eval('#popCons .mg-doc[data-cons]', ds => ds.map(d => [d.dataset.cons, d.innerText.replace(/\s+/g, ' ')]));
+  ok(recs.length === 3 && recs[0][0] === 'purchase' && /ברכישה/.test(recs[0][1]) && /20\.11\.2026 10:00:05/.test(recs[0][1]) && /203\.0\.113\.7/.test(recs[0][1]) && /IL Tel Aviv/.test(recs[0][1]) && /iPhone · Safari/.test(recs[0][1]) && /עודכנה 26\.11\.2026/.test(recs[0][1]) && /abab?12ab12ab|ab12ab12ab12/.test(recs[0][1]), 'each consent: where it was given, date-time, IP, place, device, terms version', recs[0][1]);
+  ok(recs[1][0] === 'setup' && /בסיום הגדרת האירוע/.test(recs[1][1]) && /198\.51\.100\.24/.test(recs[1][1]) && /Windows · Chrome/.test(recs[1][1]) && recs[2][0] === 'board_entry', 'the setup consent and the board entry are listed too', recs[1][1]);
+  const links = await page.$$eval('#popCons a[data-doc]', as => as.map(a => [a.dataset.doc, a.getAttribute('href'), a.target, a.dataset.tip || '']));
+  ok(links.length === 2 && links[0][0] === 'proof' && links[0][1] === 'consent.html?t=' + EVENTS[0].token && links[1][0] === 'terms' && links[1][1] === 'https://go.ishur.io/terms/v/' + 'ab12'.repeat(16) && links.every(l => l[2] === '_blank' && l[3].length > 20), '"הורדת אסמכתא" → the proof page of this event; "התקנון שאישר" → the kept version; both with a tooltip', JSON.stringify(links.map(l => l.slice(0, 2))));
+  const small = await page.evaluate((min) => [...document.querySelectorAll('#pop [data-mgp="docs"] .mg-btn')].filter(b => b.getClientRects().length && b.getBoundingClientRect().height < min).length, vw < 600 ? 44 : 36);
+  ok(!small && await noHScroll(page) && await page.$eval('#pop .mg-main', m => m.scrollWidth <= m.clientWidth + 1), 'targets and width hold on this screen');
+  const [prad, pwho] = await maxRadius(page, '#pop'); ok(prad <= 8, 'radius ≤ 8px', prad + 'px ' + pwho);
+  if (shots) await page.screenshot({ path: path.join(shots, 'popup-docs-consent-' + vw + '-' + scheme + '.png') });
+  ok(!errs.length, 'no page errors', errs.join(' | '));
+  await cx.close(); consentOn = false;
+}
+
 /* ════ 28/11 phase 2: the leads page IS the monday leads board (structure parity, live sync both ways, "ניסינו להשיג") ════ */
 if (want('board')) {
   console.log('\nלידים = הלוח במאנדיי');
@@ -837,7 +892,8 @@ if (want('board')) {
     await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(700);
     ok(await page.$$eval('#rows .lead', r => r.length) === 203 && (await page.$eval('#meta', m => m.textContent)) === '203 לידים', vw + 'x' + vh + ': 203 rows');
     if (vw > 1240) {
-      const box = await page.evaluate(() => { const L = document.getElementById('list'), R = L.getBoundingClientRect(); L.scrollTop = L.scrollHeight; L.scrollLeft = -(L.scrollWidth - L.clientWidth) / 2; const rs = document.querySelectorAll('#rows .lead'), last = rs[rs.length - 1], n = last.querySelector('.n'), q = n.getBoundingClientRect(), h = document.getElementById('hd').getBoundingClientRect(); const o = { bottom: Math.round(R.bottom), vh: innerHeight, pageScroll: document.documentElement.scrollHeight - innerHeight, lastHit: n.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)), lastBottom: Math.round(last.getBoundingClientRect().bottom), headTop: Math.abs(h.top - R.top) < 3, headOn: document.getElementById('hd').contains(document.elementFromPoint(R.left + 200, R.top + 12)), bar: L.offsetHeight - L.clientHeight }; L.scrollTop = 0; L.scrollLeft = 0; return o; });
+      await page.evaluate(() => { const L = document.getElementById('list'); L.scrollTop = L.scrollHeight; L.scrollLeft = -(L.scrollWidth - L.clientWidth) / 2; }); await page.waitForTimeout(150);   /* rows outside the window are drawn when they come near (content-visibility): look one frame after the scroll, as a person does */
+      const box = await page.evaluate(() => { const L = document.getElementById('list'), R = L.getBoundingClientRect(); const rs = document.querySelectorAll('#rows .lead'), last = rs[rs.length - 1], n = last.querySelector('.n'), q = n.getBoundingClientRect(), h = document.getElementById('hd').getBoundingClientRect(); const o = { bottom: Math.round(R.bottom), vh: innerHeight, pageScroll: document.documentElement.scrollHeight - innerHeight, lastHit: n.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)), lastBottom: Math.round(last.getBoundingClientRect().bottom), headTop: Math.abs(h.top - R.top) < 3, headOn: document.getElementById('hd').contains(document.elementFromPoint(R.left + 200, R.top + 12)), bar: L.offsetHeight - L.clientHeight }; L.scrollTop = 0; L.scrollLeft = 0; return o; });
       ok(box.bottom <= box.vh && box.lastHit && box.lastBottom <= box.bottom && box.headTop && box.headOn && box.pageScroll < 80, vw + 'x' + vh + ': the whole list (its last row, its sideways scrollbar) is inside the window; scrolled to the end the header row is still on top', JSON.stringify(box));
     } else {
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(200);

@@ -13,6 +13,8 @@
        status block that already shows the label).
      · <option data-pill="background:…;color:…">: the option is drawn as a pill.
      · data-im="off" leaves a control native.
+     · "im:open" is fired on the native control just before its menu opens (a page with hundreds of rows fills the
+       option list then, instead of writing it into every row).
    The menu sits over the page's sheets and dialogs (z-index 9500) and under the toast.
    Desktop: a popover under the trigger, flips up near the bottom. Phones
    (≤ 768px): a bottom sheet with 44px rows. Keyboard: arrows, Home/End,
@@ -197,7 +199,7 @@
     function step(d) { var i = act; for (var k = 0; k < opts.length; k++) { i = (i + d + opts.length) % opts.length; if (!opts[i].disabled) break; } mark(i, true); }
     function pick(i) {
       if (opts[i].disabled) return;
-      var t = live(); if (!t) return; if (t.options.length !== opts.length) { close(); return; }
+      var t = live(); if (!t) return; if (t.options.length !== opts.length) ask(t); if (t.options.length !== opts.length) { close(); return; }
       var changed = t.selectedIndex !== i; close();
       if (changed) { t.selectedIndex = i; sync(t); t.dispatchEvent(new Event('change', { bubbles: true })); }
     }
@@ -265,10 +267,13 @@
     var b = pop.querySelector('.im-d[tabindex="0"]'); (b && !b.disabled ? b : pop).focus({ preventScroll: true });
   }
 
+  /* a long list may draw each select with its current option only and fill the rest when its menu is about to open:
+     the page listens for "im:open" (it bubbles) and writes the full option list into the select */
+  function ask(el) { try { el.dispatchEvent(new CustomEvent('im:open', { bubbles: true })); } catch (e) {} }
   function openFor(trigger) {
     var el = trigger.__imEl; if (!el || el.disabled || !el.isConnected) return;
     if (cur && cur.trigger === trigger) { close(); return; }
-    sync(el);
+    ask(el); sync(el);
     if (el.tagName === 'SELECT') openSelect(trigger, el); else openDate(trigger, el);
   }
   function triggerOf(t) { var b = t && t.closest ? t.closest('.im-btn,[data-im-host]') : null; return b && b.__imEl ? b : null; }

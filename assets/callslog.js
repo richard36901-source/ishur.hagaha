@@ -10,13 +10,18 @@
        bubbles, and Retell's own English summary under "סיכום (מקור)" — never in the list
    Data: POST /api/calls-log (worker/calls-log.js) — 100 calls per page with a cursor, filters applied on the server,
    header counts one day per request. Without that route: calls-log.fixture.json (scrubbed), filtered here.
-   IshurCallsLog.mount(el, { api(path, body) → Promise<json|null>, raw(path, body) → Promise<Response>, adminKey, base }) */
+   IshurCallsLog.mount(el, { api(path, body) → Promise<json|null>, raw(path, body) → Promise<Response>, adminKey, base,
+                             preset, lean, emptyText })
+     · preset {q, event, from, to, kind, agent}: the filters the log opens with (event = an event name or the first 8 of its token)
+     · lean: true — the same rows, player, download and link inside another screen (the client's "ניהול לקוח"): no totals,
+       no filter bar, no queue, no per-day count; every page of the range is read on its own until the range ends */
 (function () {
   'use strict';
   var CSS = '' +
     '.clx{--x-ok:var(--good,var(--ok,#2E7D5B));--x-bad:var(--warn,#A8402F);--x-gold:#7A5A12;--x-mute:var(--ink3,#7A847C);--x-rail:var(--rail,#F0EFE9);--x-bg:var(--bg,#FAF8F1);--x-card:var(--card,#fff);--x-line:var(--line,#E3E1D8);--x-ink:var(--ink,#1B2420);--x-ink2:var(--ink2,#4A554E);font-size:.86rem;color:var(--x-ink)}' +
     'html[data-theme=dark] .clx{--x-ok:#7BC9A4;--x-bad:#F08A8A;--x-gold:#E3AA4C;--x-rail:#232A25}' +
     '.clx *{box-sizing:border-box}' +
+    '.clx.clx-lean .x-tot,.clx.clx-lean .x-src,.clx.clx-lean .x-kpis,.clx.clx-lean .x-bar{display:none}' +
     '.clx .ic{margin-inline-end:0}' +
     /* the four totals */
     '.clx .x-tot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem;margin:0 0 .6rem}' +
@@ -292,7 +297,9 @@
     if (!document.documentElement.getAttribute('data-theme')) { var t = null; try { t = localStorage.getItem('ishur_theme'); } catch (e) {} if (!t && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark'; if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); }
     el.classList.add('clx');
     var today = ilDay(Date.now());
-    var f = { agent: '', kind: '', state: '', pstate: '', review: false, q: '', from: shift(today, -6), to: today };
+    var f = { agent: '', kind: '', state: '', pstate: '', review: false, q: '', event: '', from: shift(today, -6), to: today };
+    if (opt.preset) for (var pk in opt.preset) if (opt.preset[pk] != null && pk in f) f[pk] = opt.preset[pk];
+    if (opt.lean) el.classList.add('clx-lean');
     var S = { calls: [], queue: null, cursor: null, fixture: null, window: null, gen: 0, counts: null, list: [], open: '', openCall: 0, totals: undefined, blobs: {} };
     var HD = ['שם וטלפון', 'אירוע / ליד', 'תוצאה', 'משך', 'עלות', 'ניסיונות', 'שיחה אחרונה', ''];
     var HDC = ['c-who', 'c-ev', 'c-res', 'c-dur', 'c-cost', 'c-try', 'c-when', 'c-act'];
@@ -315,6 +322,11 @@
       '<div class="x-list" role="table" aria-label="יומן שיחות"><div class="x-hd" role="row">' + HD.map(function (h, i) { return '<div class="' + HDC[i] + '" role="columnheader">' + h + '</div>'; }).join('') + '</div><div id="xB" role="rowgroup"></div></div>' +
       '<div class="x-more" id="xM"></div>';
     var $ = function (id) { return el.querySelector('#' + id); };
+    /* opened on one event (preset.event): say so, and let the filter be dropped */
+    if (f.event && !opt.lean) {
+      el.querySelector('.x-head .sp').insertAdjacentHTML('beforebegin', '<button type="button" class="x-btn" data-noevent title="מוצגות רק השיחות של אירוע אחד. לחיצה מציגה את כל השיחות.">אירוע ' + esc(f.event) + ' בלבד ✕</button>');
+      el.querySelector('[data-noevent]').addEventListener('click', function (e) { e.stopPropagation(); f.event = ''; e.currentTarget.remove(); reload(); });
+    }
 
     /* the filters stay under the page's own top bar (next/assets/adminbar.js), whatever its height */
     function setTop() {
@@ -367,14 +379,14 @@
 
     function serverFilter() {
       var callState = /^(done|noanswer|failed|review)$/.test(f.state) ? f.state : '';
-      return { agent: f.agent, kind: f.kind, state: callState, review: f.review, q: f.q, from: f.from, to: f.to };
+      return { agent: f.agent, kind: f.kind, state: callState, review: f.review, q: f.q, event: f.event || undefined, from: f.from, to: f.to };
     }
     function fixture() {
       if (S.fixture) return Promise.resolve(S.fixture);
       return fetch((opt.fixtureUrl || 'calls-log.fixture.json') + '?v=1', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { S.fixture = d; return d; });
     }
     function fetchPage(cursor) {
-      var body = Object.assign({ cursor: cursor || undefined, queue: !cursor }, serverFilter());
+      var body = Object.assign({ cursor: cursor || undefined, queue: !cursor && !opt.lean }, serverFilter());
       return Promise.resolve(opt.api('calls-log', body)).catch(function () { return null; }).then(function (d) {
         if (d && d.ok && d.rows) return d;
         return fixture().then(function (fx) {
@@ -421,7 +433,7 @@
       /* the open row's panel is kept as it is (a recording may be playing) and put back under its row */
       var keep = el.querySelector('.x-exp'), oi = findOpen();
       if (keep && keep.parentNode) keep.parentNode.removeChild(keep);
-      $('xB').innerHTML = S.list.length ? S.list.map(function (p, i) { return rowHtml(p, i, S.open); }).join('') : '<div class="x-empty">אין שיחות לפי הסינון.</div>';
+      $('xB').innerHTML = S.list.length ? S.list.map(function (p, i) { return rowHtml(p, i, S.open); }).join('') : '<div class="x-empty">' + (S.walking ? 'קורא את יומן השיחות…' : esc(opt.emptyText || 'אין שיחות לפי הסינון.')) + '</div>';
       if (oi < 0) { S.open = ''; if (keep && window.IshurRec) window.IshurRec.pauseAll(keep); }
       else if (keep && keep.getAttribute('data-key') === S.open) { var row = $('xB').querySelector('.x-row[data-i="' + oi + '"]'); row.parentNode.insertBefore(keep, row.nextSibling); }
       $('xM').innerHTML = S.cursor ? '<span>' + S.calls.length + ' שיחות נטענו</span><button type="button" class="x-btn" data-act="more">טען עוד 100</button>' : (S.calls.length ? '<span>כל ' + S.calls.length + ' השיחות בטווח נטענו</span>' : '');
@@ -456,7 +468,7 @@
       /* 16/11: rows shimmer while the log loads */
       $('xB').innerHTML = Array(7).join('<div class="x-row" aria-hidden="true"><div class="c-who"><span class="xsk"></span></div><div class="c-ev"><span class="xsk"></span></div><div class="c-res"><span class="xsk"></span></div></div>'); $('xM').innerHTML = '';
       paintHead({ calls: '…', review: '…' }, 0);
-      return load(null, gen).then(function () { if (gen === S.gen) return counts(gen).then(function (tot) { if (gen === S.gen) paintHead(tot, 0); }); });
+      return load(null, gen).then(function () { if (gen === S.gen && !opt.lean) return counts(gen).then(function (tot) { if (gen === S.gen) paintHead(tot, 0); }); });
     }
     function load(cursor, gen, hops) {
       hops = hops || 0;
@@ -471,7 +483,10 @@
         if (d.__fixture) $('xN').innerHTML = '<b>נתוני דוגמה</b> · /api/calls-log עוד לא פרוס; מוצג קובץ מנותק-זהות שנבנה מנתונים אמיתיים (' + esc((d.fixture && d.fixture.built_at || '').slice(0, 16).replace('T', ' ')) + '). שמות, טלפונים ותמלולים הוחלפו.';
         /* a server page can come back empty with a cursor (filters emptied the days it read) — keep walking, bounded */
         if (!(d.rows || []).length && d.cursor && hops < 12) return load(d.cursor, gen, hops + 1);
+        /* lean: a few calls spread over weeks. The server reads a few days per request, so walk the whole range (bounded) */
+        S.walking = !!(opt.lean && d.cursor && hops < 45);
         paint();
+        if (S.walking) return load(d.cursor, gen, hops + 1);
       });
     }
     function csv() {
@@ -560,7 +575,7 @@
       reload();
     });
     el.addEventListener('input', function (e) { if (e.target.dataset && e.target.dataset.f === 'q') { clearTimeout(tq); tq = setTimeout(function () { f.q = e.target.value.trim(); reload(); }, 350); } });
-    paintTotals(); loadTotals(0);
+    if (!opt.lean) { paintTotals(); loadTotals(0); }
     reload();
     return { reload: reload };
   }
