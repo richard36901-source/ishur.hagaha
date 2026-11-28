@@ -1,0 +1,83 @@
+/* ishur.io · board-guide.css · the first-run video and the guided tour of the client board (assets/board-guide.js).
+   Everything here is position:fixed and sits above the page: it never takes part in the page's layout.
+   Colours come from the board's own tokens (light and dark); radius is 8px or less everywhere.
+   The card and the video window look like the board's own centred dialogs (.guide in dashboard.html): card background,
+   1px --bdr border, 8px radius, the page's font for titles, the same backdrop. */
+
+.ig-probe{position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+
+/* ── the tour ── */
+.ig-root{position:fixed;inset:0;z-index:2147483000;pointer-events:auto;overflow:hidden;contain:layout style;font-family:Heebo,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+.ig-dim{position:absolute;top:0;left:0;width:100%;height:100%;display:block}
+.ig-dim path{fill:rgba(8,26,19,.62)}
+.ig-ring{position:absolute;top:0;left:0;border-radius:8px;box-shadow:0 0 0 2px #C7AE7A,0 0 0 6px rgba(199,174,122,.22);pointer-events:none;will-change:transform}
+.ig-card{position:absolute;top:0;left:0;box-sizing:border-box;width:min(340px,calc(100vw - 16px));background:var(--card,#fff);color:var(--ink,#111827);border:1px solid var(--bdr,#e5e7eb);border-radius:8px;padding:.85rem 1rem .9rem;box-shadow:0 14px 40px rgba(8,26,19,.32);text-align:start;opacity:0;transition:opacity .16s ease-out;will-change:transform;outline:none}
+.ig-root.ig-on .ig-card{opacity:1}
+.ig-root:not(.ig-on) .ig-ring{opacity:.0}
+.ig-eye{display:flex;justify-content:space-between;align-items:baseline;gap:.6rem;margin:0 0 .3rem;padding-inline-end:1.7rem;font-size:.72rem;font-weight:600;color:var(--gold,#8A6D2F)}
+.ig-n{font-weight:500;color:var(--ink3,#6b7280);white-space:nowrap}
+.ig-t{font-family:inherit;font-size:1.05rem;font-weight:700;line-height:1.3;margin:0 0 .3rem;color:var(--ink,#111827)}
+.ig-p{font-size:.92rem;line-height:1.55;margin:0 0 .7rem;color:var(--ink2,#374151)}
+.ig-dots{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 .75rem}
+.ig-dots i{width:6px;height:6px;border-radius:3px;background:var(--bdr,#e5e7eb);transition:width .16s ease-out,background-color .16s ease-out}
+.ig-dots i.was{background:rgba(168,133,60,.45)}
+.ig-dots i.on{width:16px;background:var(--gold,#A8853C)}
+.ig-b,.ig-mb{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap}
+.ig-btn{font:inherit;font-size:.9rem;font-weight:600;min-height:42px;padding:0 1rem;border-radius:8px;border:1.5px solid var(--bdr,#e5e7eb);background:var(--card,#fff);color:var(--ink2,#374151);cursor:pointer}
+.ig-btn.ig-go{background:#0F4C35;border-color:#0F4C35;color:#fff}
+.ig-btn:active{transform:scale(.98)}
+.ig-skip{font:inherit;font-size:.84rem;font-weight:500;min-height:42px;padding:0 .35rem;border:0;background:none;color:var(--ink3,#6b7280);cursor:pointer;margin-inline-start:auto;text-decoration:underline;text-underline-offset:3px}
+.ig-x{position:absolute;top:.35rem;inset-inline-end:.35rem;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:none;color:var(--ink3,#6b7280);cursor:pointer}
+.ig-x:hover,.ig-skip:hover{color:var(--ink,#111827)}
+.ig-btn:focus-visible,.ig-skip:focus-visible,.ig-x:focus-visible,.ig-hb:focus-visible,.ig-menu [role=menuitem]:focus-visible,.ig-play:focus-visible{outline:2px solid #C7AE7A;outline-offset:2px}
+[hidden].ig-btn,[hidden].ig-skip{display:none}
+
+/* ── the intro video ── */
+.ig-m{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:max(12px,env(safe-area-inset-top,0px)) 12px max(12px,env(safe-area-inset-bottom,0px));background:rgba(10,33,25,.5);opacity:0;transition:opacity .18s ease-out;font-family:Heebo,system-ui,sans-serif}
+.ig-m.ig-on{opacity:1}
+html.in-app .ig-m{padding-bottom:110px}
+.ig-mbox{position:relative;box-sizing:border-box;width:min(400px,100%);max-height:100%;overflow:auto;background:var(--card,#fff);color:var(--ink,#111827);border:1px solid var(--bdr,#e5e7eb);border-radius:8px;padding:1rem 1rem .6rem;box-shadow:0 18px 50px rgba(8,26,19,.4);text-align:center;outline:none}
+.ig-mbox.wide{width:min(760px,100%)}
+.ig-mt{font-family:inherit;font-size:1.1rem;font-weight:700;line-height:1.3;margin:0 1.8rem .2rem;color:var(--ink,#111827)}
+.ig-ms{font-size:.9rem;line-height:1.5;margin:0 0 .75rem;color:var(--ink2,#374151)}
+.ig-stage{position:relative;margin:0 auto .8rem;border-radius:8px;overflow:hidden;background:#0A2119;line-height:0}
+.ig-mbox.tall .ig-stage{aspect-ratio:390/844;height:min(56vh,520px);max-width:100%}
+.ig-mbox.wide .ig-stage{aspect-ratio:16/9;width:100%}
+.ig-play{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:none;cursor:pointer;border-radius:8px;overflow:hidden}
+.ig-poster,.ig-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:#0A2119}
+.ig-pb{position:absolute;top:50%;left:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:rgba(15,76,53,.92);color:#F8F4EA;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #C7AE7A,0 8px 24px rgba(0,0,0,.35);transition:transform .16s ease-out}
+.ig-pb svg{margin-inline-start:0;transform:translateX(2px)}
+.ig-play:hover .ig-pb{transform:scale(1.05)}
+.ig-play:active .ig-pb{transform:scale(.97)}
+.ig-mb{justify-content:center}
+.ig-mb .ig-btn{flex:1 1 9rem}
+.ig-never{display:block;margin:.15rem auto 0}
+
+/* ── the "?" button in the header ── */
+.ig-help{position:absolute;top:.85rem;right:.85rem;z-index:6;font-family:Heebo,system-ui,sans-serif}
+.ig-help.ig-float{position:fixed;top:auto;right:auto;bottom:calc(.9rem + env(safe-area-inset-bottom,0px));inset-inline-end:.9rem;z-index:45}
+.ig-hb{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;font:inherit;font-size:1rem;font-weight:600;line-height:1;border:1px solid rgba(199,174,122,.35);border-radius:8px;background:rgba(248,244,234,.06);color:#EDE6D3;cursor:pointer}
+.ig-hb:hover{border-color:rgba(199,174,122,.8)}
+.ig-hb:active{transform:scale(.97)}
+.ig-float .ig-hb{width:44px;height:44px;background:#0F4C35;border-color:#C7AE7A;box-shadow:0 4px 14px rgba(8,26,19,.3)}
+.ig-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:60;min-width:12.5rem;padding:.3rem;background:var(--card,#fff);border:1px solid var(--bdr,#e5e7eb);border-radius:8px;box-shadow:0 10px 30px rgba(8,26,19,.22);text-align:start}
+.ig-float .ig-menu{top:auto;bottom:calc(100% + 6px)}
+.ig-menu[hidden]{display:none}
+.ig-menu [role=menuitem]{display:block;box-sizing:border-box;width:100%;font:inherit;font-size:.9rem;font-weight:500;line-height:1.3;padding:.65rem .7rem;border:0;border-radius:6px;background:transparent;color:var(--ink,#111827);text-align:start;text-decoration:none;cursor:pointer}
+.ig-menu [role=menuitem][hidden]{display:none}
+.ig-menu [role=menuitem]:hover{background:var(--green4,#F3F8F5)}
+
+/* ── dark ── */
+html[data-theme=dark] .ig-card,html[data-theme=dark] .ig-mbox{background:var(--card,#1A201C);border-color:var(--bdr,#2A322C)}
+html[data-theme=dark] .ig-eye{color:#C7AE7A}
+html[data-theme=dark] .ig-btn.ig-go{background:#4CAF82;border-color:#4CAF82;color:#08170F}
+html[data-theme=dark] .ig-dots i.on{background:#C7AE7A}
+html[data-theme=dark] .ig-menu{box-shadow:0 10px 30px rgba(0,0,0,.5)}
+html[data-theme=dark] .ig-menu [role=menuitem]:hover{background:rgba(255,255,255,.07)}
+html[data-theme=dark] .ig-dim path{fill:rgba(0,0,0,.68)}
+
+@media (prefers-reduced-motion:reduce){
+  .ig-card,.ig-m,.ig-dots i,.ig-pb{transition:none}
+  .ig-btn:active,.ig-hb:active,.ig-play:hover .ig-pb,.ig-play:active .ig-pb{transform:none}
+}
+@media print{.ig-root,.ig-m,.ig-help{display:none!important}}

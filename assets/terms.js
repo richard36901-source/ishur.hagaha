@@ -30,6 +30,7 @@
     /* board: tiles, filters, row chips, CSV export (STATUS) */
     'אולי': 'לא בטוחים',
     'מתלבטים': 'לא ענו',
+    'כמה אישרו, כמה לא מגיעים וכמה עדיין מתלבטים. המספרים מתעדכנים לבד, ולחיצה על קובייה מסננת את הרשימה.': 'כמה אישרו, כמה לא מגיעים וכמה עדיין לא ענו. המספרים מתעדכנים לבד, ולחיצה על קובייה מסננת את הרשימה.',   /* the guided tour, step 1 (assets/board-guide.js) */
     /* board: sub-event card (tiles, filters) */
     'אולי@sub': 'מתלבטים',
     /* board: message preview */

@@ -34,7 +34,7 @@
 <script src="assets/design-card.js?v=1021acb1"></script>
 <script src="assets/theme3.js?v=02608264"></script>
 <script src="assets/pwa.js?v=abda1d85"></script>
-<script src="assets/tour.js?v=765ef59f"></script>
+<script src="assets/board-guide.js?v=c512b01c"></script>
 <script>IshurLead.init({ variant: 'v1' });</script>
 <script>
   /* apply the saved (or system) theme before first paint — no flash */
@@ -1161,8 +1161,8 @@
 <script src="assets/boardprefs.js?v=defc136c"></script>
 <!-- 28/11 Richard: no browser-native dropdown or tick anywhere on the board: assets/menu.js takes every <select>, assets/controls.css every checkbox / radio / number field -->
 <script src="assets/menu.js?v=6bab0234"></script>
-<script src="assets/terms.js?v=1a3d80a5"></script>
-<script src="assets/i18n.js?v=91ac5491" defer></script>
+<script src="assets/terms.js?v=e1978e27"></script>
+<script src="assets/i18n.js?v=616ce7f4" defer></script>
 <script>
 (function () {
   var CFG = window.ISHUR_CONFIG;
@@ -1885,6 +1885,8 @@
     renderViewer();
     if (window.IshurMods) IshurMods.render();   /* 28/11: a section per question that is on (assets/board-modules.js) */
     decorateSections();
+    /* 28/11 first-run video + guided tour (assets/board-guide.js); before pickPrompt, which asks whether it was seen */
+    if (window.IshurGuide) IshurGuide.boardReady({ token: token, demo: demo, staff: !!(data.viewer && data.viewer.staff), over: eventIsOver() });
     pickPrompt();
     gaLoad();
     if (window.__paintShare) window.__paintShare();
@@ -1894,23 +1896,11 @@
     paintSwitcher();
     try { paintPartial(); } catch (eP) {}
     try { if (window.IshurSkeleton) IshurSkeleton.done(secTok()); } catch (eSk) {}   /* 28/11 board-speed: real data is on screen */
-    /* 12/11 (Richard): first visit on this device → a short spotlight tour, step counter, skip-all */
-    if (window.IshurTour) setTimeout(function () { IshurTour.start('dashboard', DASH_TOUR.map(function (st) { return Object.assign({}, st, { text: TT(st.text) }); })); }, 500);
   }
   /* 28/11: what assets/board-modules.js needs from this page */
   window.__ishurBoard = { data: function () { return data; }, token: token, tokenNow: function () { return token; }, demo: demo, render: function () { if (data) render(); }, over: function () { return eventIsOver(); },
     reload: function () { reloadData(); },
     post: function (name, payload) { return postJson(name, payload); }, status: function (g) { return statusLabel(g); }, open: function (el) { openSection(el); }, TT: TT };
-  var DASH_TOUR = [
-    { el: '#statusCard', title: 'המצב', text: 'המספרים האלה מתעדכנים בזמן אמת: כמה אישרו, כמה מגיעים בפועל, כמה סירבו ומי עדיין מתלבט.' },
-    { el: '#sendsCard', title: 'לוח השליחות', text: 'כאן רואים מה יצא ומה מתוכנן: ההזמנה, התזכורות והודעת יום האירוע. אפשר להזיז תאריכים לפני שהגל יוצא.' },
-    { el: '#guestsCard', title: 'המוזמנים', text: 'הרשימה המלאה, עם סטטוס לכל אחד. לוחצים על שם כדי לערוך, ומסננים לפי מי שאישר או מי שעדיין מתלבט.' },
-    { el: '#gaddCard', title: 'הוספת מוזמן', text: 'נזכרתם במישהו? מוסיפים אותו כאן והוא יקבל הזמנה בגל הבא.' },
-    { el: '#refCard', title: 'הזמן חבר', text: 'שתפו את ishur עם זוג שמתכנן אירוע. כל חבר שסוגר דרככם מקדם אתכם בדרגה ומזכה אתכם.' },
-    { el: '#acctLink', title: 'האזור האישי', text: 'כל האירועים שלכם, הביקורות והזיכוי שצברתם, במקום אחד. נכנסים עם הטלפון וקוד.' },
-    { el: '#pwaCard', title: 'כמו אפליקציה', text: 'הוסיפו את הלוח למסך הבית וייפתח בלחיצה אחת.' },
-    { el: '#themeTog', title: 'מצב לילה', text: 'מחליף בין תצוגה בהירה לכהה. ברירת המחדל לפי הטלפון שלכם.' }
-  ];
 
   function renderReferral() {
     var code = data.referral_code;

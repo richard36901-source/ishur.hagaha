@@ -135,9 +135,12 @@ for (const [name, mode] of [['legacy', 'legacy'], ['current', '']]) {
 
   /* the first-visit tour */
   o = await open(`/dashboard.html?t=${mode ? OLD : NEW}`, { mode, tour: true }); p = o.p;
-  await p.waitForSelector('.tour-x', { timeout: 8000 }).catch(() => {});
-  const tourTxt = (await texts(p, '.tour-x'))[0] || '';
-  ok(tourTxt.endsWith(name === 'legacy' ? 'ומי עוד לא ענה.' : 'ומי עדיין מתלבט.'), 'tour, step 1', tourTxt.slice(-30));
+  /* 29/11: the old tour (.tour-x) was replaced by assets/board-guide.js — the video window comes first, "דילוג על הסרטון"
+     starts the tour, and step 1's text (.ig-p) names the no-answer status in the event's wording */
+  await p.waitForSelector('.ig-mbox [data-m="skip"]', { timeout: 10000 }).then(b => b.click()).catch(() => {});
+  await p.waitForSelector('.ig-root.ig-on .ig-p', { timeout: 8000 }).catch(() => {});
+  const tourTxt = (await texts(p, '.ig-p'))[0] || '';
+  ok(tourTxt.includes(name === 'legacy' ? 'וכמה עדיין לא ענו.' : 'וכמה עדיין מתלבטים.'), 'tour, step 1', tourTxt.slice(0, 60));
   await o.close();
 
   /* ── the board, English and Russian ── */

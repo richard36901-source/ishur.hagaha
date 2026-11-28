@@ -10,10 +10,10 @@
        an address never seen (a new ?v=) always comes from the network
      · /api/* GETs: network first, cache as the fallback
      · POSTs (the board's data) and cross-origin requests are never touched */
-const VERSION = 'ishur-dash-v43';
+const VERSION = 'ishur-dash-v44';
 const SHELL = [
   'dashboard.html', 'config.js', 'manifest.webmanifest',
-  'assets/ux.js', 'assets/tracking.js', 'assets/guard.js', 'assets/consent-gate.js', 'assets/lead.js', 'assets/design-card.js', 'assets/pwa.js', 'assets/tour.js',
+  'assets/ux.js', 'assets/tracking.js', 'assets/guard.js', 'assets/consent-gate.js', 'assets/lead.js', 'assets/design-card.js', 'assets/pwa.js', 'assets/board-guide.js', 'assets/board-guide.css',
   'assets/datepicker.js', 'assets/select.js', 'assets/icons.js', 'assets/controls.css', 'assets/skeleton.css', 'assets/skeleton.js', 'assets/motion.css', 'assets/motion.js', 'assets/menu.js', 'assets/boardprefs.js', 'assets/terms.js', 'assets/custom-buttons.js', 'assets/board-modules.js', 'assets/i18n.js', 'assets/theme3.js', 'assets/app-track.js', 'assets/lux.css', 'assets/picker.css',
   'assets/favicon.png', 'assets/logo-gold.png', 'assets/icons/icon-192.png', 'assets/icons/icon-512.png',
 ];
@@ -97,6 +97,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.pathname.startsWith('/api/')) { e.respondWith(networkFirst(req)); return; }
   if (url.origin !== self.location.origin) return;
+  /* 28/11 the board's intro video: the browser asks for it in ranges; left to the network, never cached here */
+  if (/\.(mp4|webm)$/.test(url.pathname)) return;
   if (req.mode === 'navigate' || CORE.test(url.pathname)) { e.respondWith(core(req, url, e)); return; }
   e.respondWith(cacheFirst(req));
 });
