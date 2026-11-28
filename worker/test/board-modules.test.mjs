@@ -2,6 +2,7 @@
    pure rules, the real routes (worker.fetch, no network), and the WhatsApp flow end to end with a stubbed Graph API.
    Nothing here sends a real message or writes to a real sheet. */
 import { test, before, after } from 'node:test';
+import { withAccepted } from '../consent.js';   /* 28/11: the client of these events has accepted the terms on the board (consent.js gates the board routes) — same as the other board fixtures */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import worker, { sayDeclined, GIFT_VARIANTS } from '../index.js';
@@ -46,7 +47,7 @@ before(() => {
 after(() => { globalThis.fetch = realFetch; });
 
 const env0 = (store = {}) => ({ ADMIN_KEY: 'k', APP_KEY: 'app', WA_PHONE_ID_GUESTS: N6673, WA_TOKEN_GUESTS: 't', WA_VERIFY: 'v', HOOK_STATUS: 'https://hook.test/status', HOOK_EVENTS: 'https://hook.test/events',
-  RATE: kv({ 'wa:cap': tiers, [`gsend:${N6673}:${day}`]: '3', ['token:' + TOK]: JSON.stringify({ phone: '972521234567', name: 'לקוח', clientId: 'c1' }), ...store }) });
+  RATE: kv(withAccepted({ 'wa:cap': tiers, [`gsend:${N6673}:${day}`]: '3', ['token:' + TOK]: JSON.stringify({ phone: '972521234567', name: 'לקוח', clientId: 'c1' }), ...store })) });
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
 let n = 0;
 async function inbound(env, m) {
