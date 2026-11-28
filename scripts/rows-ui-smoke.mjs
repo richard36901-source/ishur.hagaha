@@ -68,6 +68,7 @@ const toItem = (l) => { const p = patch[lid(l)] || { f: {}, notes: [] }, real = 
   return { id: lid(l), item_id: l.phone, name: l.name, phone: real ? l.phone : '', phone_text: real ? '' : l.phone, event: l.occasion, guests: Number(l.guests) || null, visits: l.seen, stage: l.stage, package: l.plan, price: null, source: l.source, ad: '',
     status: l.status, owner: l.owner || '', dial: false, notes: (l.notes || []).map(n => n.text).concat(p.notes).join('\n'), next: l.followup || '', touch_text: '', group: l.group || 'פעילים', created_at: l.date + 'T08:00:00Z', first_at: l.firstAt,
     m_at: '2026-11-27T08:00:00Z', touch_at: '2026-11-27T08:00:00Z', email: l.email || '', client_token: l.won ? l.token : '', ...(l.callback ? { callback: l.callback } : {}), ...p.f }; };
+let boardDown = false, sideDeny = false;   /* boardDown: the mirror has nothing and monday cannot be read; sideDeny: the side reads answer 403 */
 let remote = [], editAnswer = null, reachAnswer = { ok: true, state: 'sent', via: 'template', he: 'נשלח' };   /* remote: what "changed in monday", served by the next /changes; editAnswer: the next save's answer (a conflict, a failure) */
 const lastEdit = (from) => { const c = calls.slice(from).filter(c => c.method === 'POST' && /^crm\/leads\/m\d+$/.test(c.name)).pop(); return c ? { id: c.name.split('/').pop(), f: (c.b && c.b.fields) || {}, base: (c.b && c.b.base) || {} } : null; };
 const calls = [];
@@ -89,8 +90,8 @@ function answer(p, b, method = 'POST') {
   if (name === 'client-pin') return { ok: true, pin: '4821' };
   if (name === 'invite-style') return { ok: true, styles: [{ key: 'classic', he: 'קלאסי', ready: true }, { key: 'warm', he: 'חם', ready: true }], style: 'classic', sent: false };
   if (name === 'send-board') { const ev = SB.events.find(e => e.types && e.types.length); return { ...SB, fixture: undefined, events: [{ ...ev, token: T(1), short: T(1).slice(0, 8) }] }; }   /* the popup reads the shared board and keeps its own event */
-  if (name === 'leads') return { ok: true, sheetOk: true, leads: [{ phone: '972521111111', name: 'ליד ישן מהגיליון', notes: [{ at: '2026-10-30T10:00:00Z', text: 'הערה מהמסך הישן' }] }] };   /* the OLD route (the sheet + our own KV): only its notes are still read */
-  if (name === 'crm/leads/board') return { ok: true, monday: 'ok', items: leadsFx.map(toItem), cursor: Date.now(), synced_at: new Date(Date.now() - 40e3).toISOString(), statuses: BOARD_FX.status.map(x => x.label), owners: BOARD_FX.owner.map(x => x.label),
+  if (name === 'leads') return { ok: true, sheetOk: true, leads: [{ phone: '972521111111', name: 'ליד ישן מהגיליון', status: 'לא רלוונטי', owner: 'ריצארד', followup: '2026-12-01', group: 'ארכיון', notes: [{ at: '2026-10-30T10:00:00Z', text: 'הערה מהמסך הישן' }] }] };   /* the OLD route (the sheet + our own KV): only its notes are still read */
+  if (name === 'crm/leads/board') return boardDown ? { ok: true, monday: 'no-token', items: [], cursor: Date.now(), synced_at: '', statuses: [], owners: [], colors: { status: {}, owner: {} } } : { ok: true, monday: 'ok', items: leadsFx.map(toItem), cursor: Date.now(), synced_at: new Date(Date.now() - 40e3).toISOString(), statuses: BOARD_FX.status.map(x => x.label), owners: BOARD_FX.owner.map(x => x.label),
     colors: { status: Object.fromEntries(BOARD_FX.status.map(x => [x.label, x.hex])), owner: Object.fromEntries(BOARD_FX.owner.map(x => [x.label, x.hex])) } };
   if (name === 'crm/leads/changes') return { ok: true, monday: 'ok', cursor: Date.now(), synced_at: new Date().toISOString(), items: remote.splice(0), deleted: [] };
   { const mm = /^crm\/leads\/(m\d+)(\/tried-reach)?$/.exec(name);
@@ -104,6 +105,7 @@ function answer(p, b, method = 'POST') {
       if (b.fields.note) p.notes.push('28.11 · ' + b.fields.note);
       return { ok: true, lead: toItem(l), saved_at: new Date().toISOString() };
     } }
+  if (sideDeny && (name === 'leads-monday' || name === 'leads')) return { __status: 403, ok: false, error: 'bad-admin-key' };
   if (name === 'leads-monday') return { ok: true, updates: [{ text: 'עדכון ממאנדיי', who: 'נועה', at: '2026-11-21T09:00:00Z' }] };
   if (name === 'inbox') return { ok: true, conversations: [{ phone: '972541112233', name: 'משפחת כהן', last_ts: Date.now() - 3600e3, last_text: 'תודה!', last_dir: 'in' }], messages: [{ ts: Date.now() - 3600e3, dir: 'in', text: 'תודה!' }], counts: {} };
   if (name === 'callers') return { ok: true, owners: {}, callers: [] };
@@ -671,7 +673,7 @@ if (want('more')) {
       let o = await open('/next/leads.html', { width: vw, height: 900 }, 'light');
       await o.page.waitForSelector('#rows .lead[data-p]'); await o.page.waitForFunction(() => document.documentElement.classList.contains('repcall-on')); await o.page.waitForTimeout(300);
       const lb = await o.page.$eval('#rows .lead[data-p="m972521111111"] .repcall-btn', b => ({ vis: b.getClientRects().length > 0, d: b.dataset.repcall, type: b.dataset.rcType, id: b.dataset.rcId, name: b.dataset.rcName, afterTel: !!b.previousElementSibling && /^tel:/.test(b.previousElementSibling.getAttribute('href') || '') }));
-      ok(lb.vis && lb.d === '972521111111' && lb.type === 'lead' && lb.id === 'm972521111111' && lb.name === 'דנה לוי' && lb.afterTel, vw + ' leads row: the recorded-dial button beside chat + call, with the lead as its target', JSON.stringify(lb));
+      ok(lb.vis && lb.d === '972521111111' && lb.type === 'lead' && lb.id === '972521111111' && lb.name === 'דנה לוי' && lb.afterTel, vw + ' leads row: the recorded-dial button beside chat + call, with the lead as its target', JSON.stringify(lb));
       ok(await o.page.evaluate(() => [...document.querySelectorAll('#rows .lead .c-ph')].every(c => { const C = c.getBoundingClientRect(); return [...c.querySelectorAll('.lph > *')].every(x => { if (!x.getClientRects().length) return true; const q = x.getBoundingClientRect(); return q.left >= C.left - 1 && q.right <= C.right + 1; }); })) && await noHScroll(o.page), vw + ' leads: with the button the phone cell still holds its number and icons, no page scroll');
       if (shots && vw === 1440) await o.page.screenshot({ path: path.join(shots, 'leads-repcall-1440.png') });
       ok(!o.errs.length, 'no page errors', o.errs.join(' | ')); await o.cx.close();
@@ -797,7 +799,7 @@ if (want('board')) {
   /* inside the lead: monday\'s updates, the notes column, the old screen\'s notes, the history; a new note goes to monday */
   await page.click(R1 + ' .acts [data-tog]'); await page.waitForTimeout(500);
   const more = await page.$eval('#more-m972521111111', m => ({ w: Math.round(m.getBoundingClientRect().width), lw: document.getElementById('list').clientWidth, text: m.innerText }));
-  ok(more.text.includes('עדכון ממאנדיי') && more.text.includes('לחזור אחרי 18:00') && more.text.includes('הערה מהמסך הישן') && more.text.includes('חדש → שיחה חוזרת'), 'the open lead: monday\'s updates, the הערות column, the notes of the old screen (read only), the history');
+  ok(more.text.includes('עדכון ממאנדיי') && more.text.includes('לחזור אחרי 18:00') && more.text.includes('הערה מהמסך הישן') && more.text.includes('חדש → שיחה חוזרת') && /סטטוס: לא רלוונטי · טיפול: ריצארד · מעקב: 01\.12\.26 · קבוצה: ארכיון/.test(more.text), 'the open lead: monday\'s updates, the הערות column, what the old screen held for this phone (its status, owner, follow-up, group and notes, read only), the history');
   ok(Math.abs(more.w - more.lw) <= 2, 'the open lead is as wide as the list, not as the 21 columns', more.w + ' vs ' + more.lw);
   const far = await page.evaluate(() => { const L = document.getElementById('list'), R = L.getBoundingClientRect(); L.scrollLeft = -(L.scrollWidth - L.clientWidth); const m = document.getElementById('more-m972521111111').getBoundingClientRect(), g = document.querySelector('#rows .grp').getBoundingClientRect(); const o = { more: [Math.round(m.left - R.left), Math.round(R.right - m.right)], grp: [Math.round(g.left - R.left), Math.round(R.right - g.right)] }; L.scrollLeft = 0; return o; });
   ok(far.more.every(d => d >= 0 && d <= 3) && far.grp.every(d => d >= 0 && d <= 3), 'with the table scrolled to its end, the open lead and the group header are still inside the list', JSON.stringify(far));
@@ -810,6 +812,43 @@ if (want('board')) {
   ok(posts.every(n => ['crm/leads/m<id>', 'crm/leads/m<id>/tried-reach', 'leads', 'leads-monday'].includes(n)) && !calls.some(c => c.name === 'lead-update'), 'the page writes only through crm/leads/<id> and tried-reach; the old lead-update route is not called', posts.join(' · '));
   ok(!errs.length, 'no page errors', errs.join(' | '));
   await cx.close();
+  /* the board cannot be read and there is no copy: the page says so, it does not say "no leads" */
+  {
+    boardDown = true;
+    const { page, cx, errs } = await open('/next/leads.html', { width: 1440, height: 900 }, 'light');
+    await page.waitForSelector('#rows .empty'); await page.waitForTimeout(200);
+    ok(/הלוח במאנדיי לא נקרא/.test(await page.$eval('#rows .empty', e => e.textContent)) && /אין חיבור למאנדיי/.test(await page.$eval('#syncT', e => e.textContent)) && await page.$eval('#sync', e => e.classList.contains('bad')), 'monday cannot be read and nothing is stored: the page says the board was not read, the stamp turns to a warning', await page.$eval('#rows .empty', e => e.textContent));
+    ok(!errs.length, 'no page errors', errs.join(' | ')); await cx.close(); boardDown = false;
+  }
+  /* a 403 on a side read (monday's updates of one lead, the old store) does not throw the user out to the key gate */
+  {
+    sideDeny = true;
+    const { page, cx, errs } = await open('/next/leads.html', { width: 1440, height: 900 }, 'light');
+    await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(500);
+    await page.click(R1 + ' .acts [data-tog]'); await page.waitForTimeout(500);
+    ok(await shown(page, '#gate') === 0 && await page.$$eval('#rows .lead', r => r.length) === 4 && (await page.$eval('#more-m972521111111', m => m.innerText)).includes('אין עדכונים במאנדיי'), 'refused side reads: the list stays, the lead opens, its updates block is simply empty');
+    ok(!errs.length, 'no page errors', errs.join(' | ')); await cx.close(); sideDeny = false;
+  }
+  /* the board at its real size (203 leads on 28/11): everything in reach, and a redraw is quick */
+  for (const [vw, vh] of [[1440, 900], [1366, 768], [390, 844]]) {
+    const many = Array.from({ length: 203 }, (_, i) => ({ ...LEADS12[i % 12], phone: '9725' + String(30000000 + i * 7919).slice(0, 8), name: N12[i % 12] + ' ' + (i + 1), group: 'לידים', date: '2026-' + String(6 + (i % 6)).padStart(2, '0') + '-' + String(1 + (i % 27)).padStart(2, '0'), won: false, token: '' }));
+    leadsFx = many;
+    const { page, cx, errs } = await open('/next/leads.html', { width: vw, height: vh }, 'light');
+    await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(700);
+    ok(await page.$$eval('#rows .lead', r => r.length) === 203 && (await page.$eval('#meta', m => m.textContent)) === '203 לידים', vw + 'x' + vh + ': 203 rows');
+    if (vw > 1240) {
+      const box = await page.evaluate(() => { const L = document.getElementById('list'), R = L.getBoundingClientRect(); L.scrollTop = L.scrollHeight; L.scrollLeft = -(L.scrollWidth - L.clientWidth) / 2; const rs = document.querySelectorAll('#rows .lead'), last = rs[rs.length - 1], n = last.querySelector('.n'), q = n.getBoundingClientRect(), h = document.getElementById('hd').getBoundingClientRect(); const o = { bottom: Math.round(R.bottom), vh: innerHeight, pageScroll: document.documentElement.scrollHeight - innerHeight, lastHit: n.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)), lastBottom: Math.round(last.getBoundingClientRect().bottom), headTop: Math.abs(h.top - R.top) < 3, headOn: document.getElementById('hd').contains(document.elementFromPoint(R.left + 200, R.top + 12)), bar: L.offsetHeight - L.clientHeight }; L.scrollTop = 0; L.scrollLeft = 0; return o; });
+      ok(box.bottom <= box.vh && box.lastHit && box.lastBottom <= box.bottom && box.headTop && box.headOn && box.pageScroll < 80, vw + 'x' + vh + ': the whole list (its last row, its sideways scrollbar) is inside the window; scrolled to the end the header row is still on top', JSON.stringify(box));
+    } else {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(200);
+      ok(await page.evaluate(() => { const rs = document.querySelectorAll('#rows .lead'), l = rs[rs.length - 1].getBoundingClientRect(), b = document.querySelector('.ibar').getBoundingClientRect(); return l.bottom <= b.top + 0.5; }), vw + 'x' + vh + ': the last of 203 rows is above the tab bar');
+      await page.evaluate(() => window.scrollTo(0, 0));
+    }
+    const t = await page.evaluate(async () => { const q = document.getElementById('q'), run = (v) => { const t0 = performance.now(); q.value = v; q.dispatchEvent(new Event('input', { bubbles: true })); void document.getElementById('rows').offsetHeight; return performance.now() - t0; }; const a = run('א'), b = run(''); await new Promise(r => setTimeout(r, 50)); return { narrow: Math.round(a), full: Math.round(b), menus: document.querySelectorAll('#rows .im-btn').length }; });
+    ok(t.full < 250 && t.narrow < 250, vw + 'x' + vh + ': a search keystroke redraws 203 rows in under a quarter of a second', JSON.stringify(t));
+    if (shots && vw !== 1366) await page.screenshot({ path: path.join(shots, 'leads-board-203-' + vw + '.png') });
+    ok(!errs.length, 'no page errors', errs.join(' | ')); await cx.close(); leadsFx = LEADS;
+  }
   /* the same on a phone: the callback in the row and on top of the sheet; a change from monday reaches an open sheet */
   {
     const { page, cx, errs } = await open('/next/leads.html', { width: 390, height: 844 }, 'dark');

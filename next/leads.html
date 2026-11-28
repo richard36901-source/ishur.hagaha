@@ -139,7 +139,7 @@
   .list{--cols:210px 132px 196px 56px 56px 110px 104px 150px 112px 130px 220px 180px 104px 78px 96px 150px 88px 170px 84px 130px 148px 224px}
   html.repcall-on .list{--cols:210px 132px 232px 56px 56px 110px 104px 150px 112px 130px 220px 180px 104px 78px 96px 150px 88px 170px 84px 130px 148px 224px}
   @media (min-width:1241px){
-    .list{overflow:auto;max-height:calc(100vh - 150px);overscroll-behavior:contain}
+    .list{overflow:auto;max-height:calc(100vh - var(--lt,260px) - 14px);min-height:260px}
     .hd,.lead{grid-template-columns:var(--cols);gap:12px;padding:0 14px;width:max-content;min-width:100%}
     .hd{height:40px;position:sticky;top:0;z-index:4}
     .lead{min-height:58px;padding-block:8px;background:var(--card)}
@@ -271,6 +271,8 @@
   .lsh .thr li{background:var(--paper)}
   .thr .who{display:block;font-size:11.5px;color:var(--ink3);margin-bottom:.1rem;white-space:normal}
   .thr .who b{color:var(--ink2);font-weight:600}
+  .empty.bad{color:var(--warn)}
+  .oldwas{margin:0 0 6px;font-size:13px;color:var(--ink2)}
   .nl.old li,.nl.tl li{color:var(--ink2);font-size:13px}
   .nl li.failed{color:var(--warn)}
   .lsh .pr{height:44px;font-size:16px;border:1px solid var(--line);background:var(--paper);padding:0 10px;text-align:start}
@@ -398,6 +400,9 @@
       .then(function (r) { if (denied(r)) return { status: 403, j: null }; return r.json().catch(function () { return { ok: false }; }).then(function (j) { return { status: r.status, j: j }; }); }, function () { return { status: 0, j: { ok: false, error: 'offline' } }; });
   }
 
+  /* the side reads (monday's updates of one lead, the old screen's own store): a refusal there is no reason to close the page */
+  function quietPost(path, body) { body.admin_key = adminKey; return fetch(BASE + '/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
+
   /* ── demo: sample rows, edits stay in memory ── */
   var DEMO_LEADS = [
     { id: 'm1', name: 'דנה לוי', phone: '972521111111', event: 'חתונה', guests: 200, visits: 3, stage: 'InitiateCheckout · 600', package: 'עד 300', price: 1790, source: 'fb / paid', ad: 'מתחתנים בקרוב', status: 'שיחה חוזרת', owner: 'שלו', next: today, notes: '15.11 שלו · דיברנו, רוצה לראות דוגמה של ההזמנה', dial: false, group: 'לידים', created_at: '2026-11-14T08:00:00Z', first_at: '2026-11-13', touch_at: '2026-11-16T07:12:00Z', touch_text: '', email: 'dana@example.com', callback: { he: 'ביקש/ה שנחזור: מחר 13:00–17:00', state: 'upcoming' } },
@@ -427,10 +432,11 @@
     }, function () { $('refresh').classList.remove('spin'); toast('אין חיבור'); });
   }
   function show() { $('gate').hidden = true; $('main').hidden = false; paint(); }
-  /* the notes that were written on the old screen (our own store, by phone; never in monday). Read once, shown read-only in the lead. */
+  /* what was set on the old screen (status, טיפול, מעקב, קבוצה, notes): it lived in our own store by phone and never reached monday.
+     Read once and shown read-only inside the lead, so nothing that was written there is lost from sight. */
   function loadLegacy() {
     if (legacy || DEMO) return; legacy = {};
-    postJ('leads', {}).then(function (r) { var j = r.j; if (!j || !j.ok) return; (j.leads || []).forEach(function (o) { if (o.phone && o.notes && o.notes.length) legacy[o.phone] = o.notes; }); if (sheetP) paintSheet(); for (var id in open) if (open[id] && by(id) && $('more-' + id)) $('more-' + id).innerHTML = detailHtml(by(id), 'more'); });
+    quietPost('leads', {}).then(function (j) { if (!j || !j.ok) return; (j.leads || []).forEach(function (o) { if (o.phone) legacy[o.phone] = { notes: o.notes || [], status: o.status || '', owner: o.owner || '', followup: o.followup || '', group: o.group || '' }; }); if (sheetP) paintSheet(); for (var id in open) if (open[id] && by(id) && $('more-' + id)) $('more-' + id).innerHTML = detailHtml(by(id), 'more'); });
   }
 
   function by(id) { for (var i = 0; i < leads.length; i++) if (leads[i].id === id) return leads[i]; return null; }
@@ -482,7 +488,7 @@
   var IC_PAY = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10.5h18M7 15h4"/></svg>';
   var CHEV = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
   function p972(p) { var d = String(p || '').replace(/\D/g, ''); if (/^0\d{8,9}$/.test(d)) d = '972' + d.slice(1); return /^972\d{8,9}$/.test(d) ? d : ''; }
-  function repCall(l) { return window.IshurRepCall ? IshurRepCall.button({ phone: l.phone, type: 'lead', id: l.id, name: l.name || '' }) : ''; }
+  function repCall(l) { return window.IshurRepCall ? IshurRepCall.button({ phone: l.phone, type: 'lead', id: l.phone || l.id, name: l.name || '' }) : ''; }
   function phoneCell(l) {
     var d = p972(l.phone);
     if (!d) return '<span class="ph">' + esc(l.phone_text || '') + '</span>';
@@ -547,11 +553,13 @@
     return rows.length ? rows.slice(0, 60).map(function (x) { return '<li' + (x.state === 'failed' ? ' class="failed"' : '') + '>' + esc(x.text) + '<time>' + esc(heTime(x.at)) + (x.who ? ' · ' + esc(x.who) : '') + '</time></li>'; }).join('') : '<li class="e">אין פעילות רשומה</li>';
   }
   function detailHtml(l, where) {
-    var id = esc(l.id), notes = noteLines(l), old = (legacy && l.phone && legacy[l.phone]) || [], cb = l.callback && l.callback.he ? l.callback : null;
+    var id = esc(l.id), notes = noteLines(l), lg = (legacy && l.phone && legacy[l.phone]) || null, old = (lg && lg.notes) || [], cb = l.callback && l.callback.he ? l.callback : null;
+    var was = !lg ? '' : [lg.status && lg.status !== l.status ? 'סטטוס: ' + lg.status : '', lg.owner && lg.owner !== l.owner ? 'טיפול: ' + lg.owner : '', lg.followup && lg.followup !== l.next ? 'מעקב: ' + heDate(lg.followup) : '', lg.group && lg.group !== 'פעילים' ? 'קבוצה: ' + lg.group : ''].filter(Boolean).join(' · ');
     return (where === 'more' && cb ? '<p class="cbline' + (cb.state === 'past' ? ' past' : '') + '">' + esc(cb.he) + '</p>' : '') +
       '<h3>עדכונים במאנדיי</h3><div class="mup" data-mup="' + id + '">' + (MUP[l.id] ? mupHtml(MUP[l.id]) : '<p class="e" style="margin:0 0 .4rem">טוען</p>') + '</div>' +
       '<h3>הערות' + (notes.length ? ' · ' + notes.length : '') + '</h3><ul class="nl">' + (notes.length ? notes.slice().reverse().map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') : '<li class="e">עדיין אין הערות</li>') + '</ul>' +
       '<div class="add"><input type="text" placeholder="הערה חדשה (נשמרת בעמודת הערות במאנדיי)" aria-label="הערה חדשה" maxlength="600" data-f="note" data-p="' + id + '"><button type="button" data-add="' + id + '">הוספה</button></div>' +
+      (was ? '<h3>במסך הישן (לא במאנדיי)</h3><p class="oldwas" data-f="oldwas">' + esc(was) + '</p>' : '') +
       (old.length ? '<h3>הערות מהמסך הישן</h3><ul class="nl old">' + old.slice().reverse().map(function (n) { return '<li>' + esc(n.text) + '<time>' + esc(heTime(n.at)) + '</time></li>'; }).join('') + '</ul>' : '') +
       '<h3>היסטוריה</h3><ul class="nl tl" data-tl="' + id + '">' + historyHtml(l.id) + '</ul>';
   }
@@ -559,7 +567,7 @@
   function loadMup(id) {
     var l = by(id); if (!l) return;
     if (DEMO) { MUP[id] = id === 'm1' ? [{ who: 'שלו', at: '2026-11-15T07:10:00Z', text: 'דיברנו, רוצה לראות דוגמה של ההזמנה' }] : []; timeline[id] = timeline[id] || DEMO_TL(id); paintDetail(id); return; }
-    postJ('leads-monday', { updates_of: l.item_id || id.slice(1) }).then(function (r) { MUP[id] = (r.j && r.j.ok && r.j.updates) || []; paintDetail(id); });
+    quietPost('leads-monday', { updates_of: l.item_id || id.slice(1) }).then(function (j) { MUP[id] = (j && j.ok && j.updates) || []; paintDetail(id); });
     getJ('crm/leads/' + encodeURIComponent(id)).then(function (j) { if (!j || !j.ok) return; timeline[id] = { notes: j.notes || [], activities: j.activities || [] }; paintDetail(id); });
   }
   function paintDetail(id) {
@@ -645,7 +653,7 @@
     $('meta').textContent = leads.length + ' לידים';
     var list = visible();
     $('shown').textContent = list.length === leads.length ? '' : list.length + ' מוצגים';
-    if (!list.length) { $('rows').innerHTML = '<p class="empty">אין לידים' + (q || st !== 'all' || src !== 'הכל' || ow ? ' לפי הסינון' : '') + '</p>'; return; }
+    if (!list.length) { $('rows').innerHTML = !leads.length && !mondayOk ? '<p class="empty bad" role="alert">הלוח במאנדיי לא נקרא כרגע, ואין עותק שמור להציג. הלידים עצמם במאנדיי. אפשר לנסות "רענון".</p>' : '<p class="empty">אין לידים' + (q || st !== 'all' || src !== 'הכל' || ow ? ' לפי הסינון' : '') + '</p>'; return; }
     /* the board's groups, in the order they first appear; empty groups stay out */
     var order = []; leads.forEach(function (l) { var g = l.group || 'לידים'; if (order.indexOf(g) < 0) order.push(g); });   /* the same order whatever the sort is */
     /* a redraw (a change from monday lands every few seconds) keeps the keyboard focus on the same control of the same lead */
@@ -661,7 +669,7 @@
     if (window.IshurMenu) IshurMenu.scan($('rows'));
     if (fs) { var again = null; try { again = $('rows').querySelector('.lead[data-p="' + fp + '"] ' + fs); } catch (e) {} if (again) again.focus({ preventScroll: true }); }
   }
-  function fit() { var w = $('list').clientWidth; if (w) $('list').style.setProperty('--lw', w + 'px'); }   /* the width a group header and an open lead take inside the wide table */
+  function fit() { var L = $('list'), w = L.clientWidth; if (!w) return; L.style.setProperty('--lw', w + 'px'); L.style.setProperty('--lt', Math.round(L.getBoundingClientRect().top + window.scrollY) + 'px'); }   /* the width a group header and an open lead take inside the wide table */
   window.addEventListener('resize', fit); fit();
   if (window.ResizeObserver) new ResizeObserver(fit).observe($('list'));   /* also when the list's own scrollbar appears */
 
