@@ -49,6 +49,8 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
   .sf-in{gap:1.4rem 1rem}
   .sf-t{margin-bottom:.1rem}
   footer.sf .sf-col a{display:flex;min-height:44px}
+  footer.sf .sf-apps a{display:flex;align-items:center;min-height:44px}
+  .sf-soon{height:44px}
   .sf-bar{margin-top:1.4rem}
 }
 </style>`;
@@ -60,7 +62,7 @@ const col = (title, items) => `    <nav class="sf-col" aria-label="${title}">
         ${items.join('\n        ')}
       </ul>
     </nav>`;
-const logo = `<div class="sf-logo"><img src="assets/logo-gold.png" alt="לוגו" width="30" height="30" loading="lazy">אישורי&nbsp;<b>הגעה</b></div>`;
+const logo = `<div class="sf-logo"><img src="assets/logo-gold.png" alt="לוגו" width="30" height="30" loading="lazy"><span>אישורי <b>הגעה</b></span></div>`;
 const frame = (cls, n, brand, cols, bar) => `<!-- FOOTER:START (scripts/build-footer.mjs) -->
 <footer class="${cls}">
   <div class="sf-in" style="--sf-n:${n}">
