@@ -49,7 +49,7 @@ import { isAppAutoReply, chaseStopReason, leadAlertHeader, lastInboundTs, msgTim
 import { isTableQuestion, tableFor, tableReply } from './seating.js';
 import { guestLangApi } from './guest-lang.js';
 import { handleGuestName, handleGuestNameTwins, guestNameOn, anonTwin, decideGuestName, previewMode } from './guest-name.js';   /* 26/11 "לשלוח עם שם האורח" */
-import { startFollowups, handleFollowupReply, yesGift, introNow, whoIsText, callWindowGate, getSettings as evSettings, saveSettings as evSettingsSave, shirFollowupVars, legacyShuttleSettings, saveRetellFollowups, rsvpishText, listAnswers as fqList, enabledSteps as fqSteps, handleEventSettings, Q_LABEL as FQ_LABEL, questionMessage, FOOD_OPTIONS, GIFT_YES_LINE } from './event-settings.js';   /* 25/11 הגדרות מתקדמות */
+import { startFollowups, handleFollowupReply, yesGift, introNow, whoIsText, callWindowGate, getSettings as evSettings, saveSettings as evSettingsSave, shirFollowupVars, legacyShuttleSettings, saveRetellFollowups, rsvpishText, giftSwitchOn, listAnswers as fqList, enabledSteps as fqSteps, handleEventSettings, Q_LABEL as FQ_LABEL, questionMessage, FOOD_OPTIONS, GIFT_YES_LINE } from './event-settings.js';   /* 25/11 הגדרות מתקדמות */
 import { promoCheck, promoGo, promoBurn, promoAdmin, normCode } from './promo.js';
 import { logEvent, flushEventLog, readLogTail, OWNER_PHONE, stream } from './evlog.js';
 import { recordHit, recordPurchase, trafficReport } from './traffic.js';
@@ -132,6 +132,7 @@ import { JOB_TO_ID, AUTOMATIONS } from './automations-registry.js';
 import { readSnapshot, snapInfo, snapWhy, sheetWrite, drainSheetQueue, noteSheetWrite, noteHookWrite, markSnapDirty, makeStatus } from './snapshot.js';   /* 04/11 Make burn */
 import { handleClientStop, handleClientStopLift, clientStopOf, publicStop } from './client-stop.js';
 import { handleNoticePreview, handleNoticeSchedule, handleNoticeCancel, runGuestNotices, NOTICE_TEMPLATES, publicNotice, isPending } from './guest-notice.js';   /* 26/11 track-cancel */
+import { handleGuestAnswer, modulesOf, checkAnswer, setModuleAnswer, legacyAnswersById } from './board-modules.js';   /* 28/11: the board's module sections (manual answers, add a guest with an answer) */
 import { actorOf, actorLabel, boardActor } from './actor.js';   /* 25/11 track-board: who did it on the client board (team vs client, PIN vs link) */   /* 25/11 track-board: the client's red stop button */
 import { normAudience, audienceIncludes, parseAddon, dateGuard, ilHM, addonDialOk, addonDayReady, handleCallsAddonDate, deliveredCount, bumpDelivered, firstSentAt } from './send-plan.js';   /* 25/11 track-board: audience + day of an added round, the board's state line */
 
@@ -163,7 +164,7 @@ const TMPL_CATEGORY = {
   ishur_toda_orach: 'marketing', ishur_toda_orach_v2: 'marketing', ishur_syum: 'marketing', ishur_toda_orach_f: 'marketing', ishur_syum_v3_f: 'marketing', ishur_hazmana_shuv_f: 'marketing',
   ishur_shidrug: 'marketing', ishur_shidrug_sichot: 'marketing',
   /* 02/11 gift templates — submitted UTILITY; the thank-you ones costed as marketing (Meta may re-categorise) */
-  ishur_shulchan_matana: 'utility', ishur_yom_haerua_matana: 'utility', ishur_toda_matana: 'marketing', ishur_matana: 'marketing', ishur_toda_matana2: 'utility', ishur_matana2: 'utility',
+  ishur_shulchan_matana: 'utility', ishur_yom_haerua_matana: 'utility', ishur_toda_matana: 'marketing', ishur_toda_matana_v3: 'marketing', ishur_matana: 'marketing', ishur_toda_matana2: 'utility', ishur_matana2: 'utility',
   /* 03/11 the one event-day message (eventday.js) */
   ishur_yom_combo_t: 'utility', ishur_yom_combo_g: 'utility', ishur_yom_combo_tg: 'utility',
   /* 26/11 track-cancel: the client's cancel / postpone notice (guest-notice.js), drafted UTILITY — not yet submitted */
@@ -4407,6 +4408,7 @@ async function handleWaWebhook(request, env, url) {
           await env.RATE.put(`xqa:${guest.token}:${normPhone(from)}`, JSON.stringify({ a: ans, name: guest.name || '', at: new Date().toISOString() }), { metadata: { a: ans, name: String(guest.name || '').slice(0, 60) } });
           await env.RATE.delete('awaitxq:' + guest.guest_id).catch(() => {});
           await say(ans === 'כן' ? 'מעולה, רשמנו אתכם להסעה 🚌' : 'קיבלנו, תודה 🙏');
+          await startFollowups(env, guest, from, sendCh, FQ_DEPS).catch(() => false);   /* 28/11: the event's newer questions, if it added any */
           await logEvent(env, { area: 'ווצאפ', action: `שאלה נוספת (${xqWait === 'btn' ? 'כפתור' : 'טקסט'}): ${ans}`, ok: true, phone: from, token: guest.token }).catch(() => {});
           continue;
         }
@@ -4567,6 +4569,7 @@ export async function sayDeclined(env, guest, from, say, plain) {
   const txt = declineGiftText(gl, guest.token);   /* 22/11: the one gift link, not the raw Bit / PayBox links */
   const k = giftKey(guest.token, normPhone(from));
   if (!txt || !env.RATE || await env.RATE.get(k).catch(() => null)) return say(plain);
+  if (!(await giftSwitchOn(env, guest.token, 'gift_on_no'))) return say(plain);   /* 28/11: the client turned the gift link after a "לא מגיע" off */
   const r = await say(txt);
   if (r && r.ok) {
     await env.RATE.put(k, JSON.stringify({ at: new Date().toISOString(), via: 'decline' }), { expirationTtl: 120 * 86400 }).catch(() => {});
@@ -5517,7 +5520,10 @@ async function runTemplateGuard(env) {
 /* 03/11 (Richard): two variants of each gift template are at Meta (the
    MARKETING originals and UTILITY "…2" copies). Whichever Meta approves first
    is the one that goes out. Exported for tests. */
-export const GIFT_VARIANTS = { thanks: ['ishur_toda_matana', 'ishur_toda_matana2'], declined: ['ishur_matana', 'ishur_matana2'] };
+/* 28/11 (Richard): the gift thank-you must also carry our own line + site button, like ishur_toda_orach_v2.
+   ishur_toda_matana_v3 (worker/templates/, not submitted yet) is first in line: it goes out from the moment Meta
+   approves it, and until then the two older ones keep going exactly as before. */
+export const GIFT_VARIANTS = { thanks: ['ishur_toda_matana_v3', 'ishur_toda_matana', 'ishur_toda_matana2'], declined: ['ishur_matana', 'ishur_matana2'] };
 async function giftTemplateFor(env, kind) {
   for (const name of GIFT_VARIANTS[kind] || []) {
     if (await giftVariantUsable(env, name, { allowMarketing: true })) return name;
@@ -6213,10 +6219,11 @@ async function askExtraQ(env, guest, from, sendCh) {
   try {
     /* 25/11 הגדרות מתקדמות: an event with its own questions (evsettings) asks those; the old single question
        (extraq:<token>, Shoham) runs only for an event that set none */
-    if (await startFollowups(env, guest, from, sendCh, FQ_DEPS)) return true;
+    /* 28/11 (Shoham): the older question is that event's shuttle module and stays on beside new questions: it is asked
+       first (once: answered or already asked → never again), and the new ones follow its answer */
     const q = await extraQOf(env, guest && guest.token);
-    if (!q) return false;
-    if (await env.RATE.get(`xqa:${guest.token}:${normPhone(from)}`)) return false;
+    if (!q) return startFollowups(env, guest, from, sendCh, FQ_DEPS);
+    if (await env.RATE.get(`xqa:${guest.token}:${normPhone(from)}`)) return startFollowups(env, guest, from, sendCh, FQ_DEPS);   /* answered (by the guest, or marked on the board) */
     if (await env.RATE.get('awaitxq:' + guest.guest_id)) return false;   /* asked already, no answer yet — never ask twice */
     await env.RATE.put('awaitxq:' + guest.guest_id, q.id, { expirationTtl: 7 * 86400 });
     await sendReplyButtons(env, from, q.q, [{ id: `xq:${q.id}:yes`, title: q.yes || 'כן 🚌' }, { id: `xq:${q.id}:no`, title: q.no || 'לא' }], sendCh, { who: 'שיר (מענה אוטומטי)' });
@@ -7203,7 +7210,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
         const todaTmpl = await templateApproved(env, 'ishur_toda_orach_v2') ? 'ishur_toda_orach_v2' : 'ishur_toda_orach';
         /* 02/11 (Richard): gift links on → the thank-you IS the gift message
            (ishur_toda_matana, once approved); one message, no A/B swap */
-        const todaGiftTmpl = giftActive(await giftLinksOf(env, token)) ? await giftTemplateFor(env, 'thanks') : '';
+        const todaGiftTmpl = giftActive(await giftLinksOf(env, token)) && await giftSwitchOn(env, token, 'gift_on_thanks') ? await giftTemplateFor(env, 'thanks') : '';   /* 28/11: the client can keep the gift button off the thank-you */
         const todaGift = !!todaGiftTmpl;
         for (const g of gRows) {
           if (String(g[28] || '').trim() !== token || String(g[15] || '').trim() !== 'מגיע') continue;
@@ -13187,9 +13194,22 @@ const WORKER = {
         const ed = await eventDayMessage(env, ev, guest);
         if (ed && ed.kind === 'combo') await add('eventday', 'יום האירוע', 'יוצאת בבוקר האירוע רק למי שלא קיבל את הפרטים יום לפני, או כשנוסף שולחן, ניווט או מתנה', ed.template, ed.params, false);
       } catch {}
+      /* 28/11 "מה נשלח לאורחים": the day-after thank-you exactly as the engine picks it (stage 3), and the automatic
+         replies a guest gets in the chat, from the same constants the inbound handler sends */
+      const glPv = await giftLinksOf(env, tok).catch(() => null);
+      const thanksInfo = { plan: planKeyOf(ev) !== 'basic', gift: false };
+      try {
+        if (thanksInfo.plan) {
+          const giftT = giftActive(glPv) && await giftSwitchOn(env, tok, 'gift_on_thanks') ? await giftTemplateFor(env, 'thanks') : '';
+          thanksInfo.gift = !!giftT;
+          await add('thanks', 'תודה אחרי האירוע', 'יוצאת יום אחרי האירוע, למי שאישר הגעה', giftT || (await templateApproved(env, 'ishur_toda_orach_v2') ? 'ishur_toda_orach_v2' : 'ishur_toda_orach'), ['דנה', guestEventName(ev, { article: true })], false);
+        }
+      } catch {}
+      const replies = { ask_party: GUEST_REPLY.askParty, counted: GUEST_REPLY.counted(2), yes_only: GUEST_REPLY.yesOnly, declined: GUEST_REPLY.declined, maybe: GUEST_REPLY.maybe,
+        decline_gift: giftActive(glPv) ? declineGiftText(glPv, tok) : '', gift_active: giftActive(glPv) };
       const liveInvite = (env.RATE && await env.RATE.get('invitetmpl').catch(() => null)) || 'hazmana_ishur';
       const nameMode = previewMode(gnOn, !gnOn && !!(await anonTwin(env, liveInvite)));
-      return okJson({ ok: true, guest: gnOn ? 'דנה' : '', guest_name: gnOn, name_mode: nameMode, neutral: 'אורח יקר', seated, messages: out }, origin);
+      return okJson({ ok: true, guest: gnOn ? 'דנה' : '', guest_name: gnOn, name_mode: nameMode, neutral: 'אורח יקר', seated, messages: out, thanks: thanksInfo, replies }, origin);
     }
     /* 18/11 Richard: a written price quote in Morning (חשבונית ירוקה) with the order's special terms in its remarks.
        POST {admin_key, action: 'types' | 'preview' | 'create', type, name, phone, email?, price (incl. VAT), description, remarks}.
@@ -14476,7 +14496,7 @@ const WORKER = {
        gifts (our own) come later and will sit in the same record. */
     /* 25/11 הגדרות מתקדמות (event-settings.js): parents, follow-up questions, call hours, gift line after a yes */
     if (url.pathname === '/api/event-settings' && request.method === 'POST') {
-      return handleEventSettings(request, env, origin, { okJson, deny, tokenRecord, overBudget, logEvent });
+      return handleEventSettings(request, env, origin, { okJson, deny, tokenRecord, overBudget, logEvent, extraQOf });
     }
     /* 26/11 "לשלוח עם שם האורח" (guest-name.js): the team's client card, and the no-name copies' status */
     if (url.pathname === '/api/guest-name' && request.method === 'POST') return handleGuestName(request, env, origin, { okJson, deny, isAdmin, tokenRecord, logEvent, saveSettings: evSettingsSave });
@@ -15055,6 +15075,18 @@ const WORKER = {
       if (saved) await logRow(env, 'removals', { kind: 'אישור ידני מהלוח', channel: 'לוח הלקוח', phone: guest.phone, token: tok.slice(0, 8), scope: 'האירוע הזה', said: '', detail: `${outcome}${party ? ' · ' + party : ''}` }).catch(() => {});
       return okJson({ ok: saved, outcome, party }, origin);
     }
+    /* 28/11 board modules: the client (or the team, from the client's board) sets / clears one guest's answer to a
+       question that is on for the event. Token-gated like /api/guest-rsvp; logged with who did it. */
+    if (url.pathname === '/api/guest-answer' && request.method === 'POST') {
+      return handleGuestAnswer(request, env, origin, { okJson, deny, tokenRecord, overBudget, logEvent, extraQOf,
+        guestOf: async (e, tok, gid) => {
+          if (!gid) return null;
+          const raw = await readSnapshot(e, 'guest');
+          const row = ((raw && raw.guests && raw.guests.values) || []).find(r => String(r[2] || '').trim() === gid && String(r[28] || '').trim() === tok);
+          return row ? { guest_id: gid, phone: normPhone(row[4] || ''), name: String(row[3] || '').trim() } : null;
+        },
+        actor: async (rq, body) => { const a = await actorOf(env, rq, body, actorDeps()); return { label: actorLabel(a), staff: !!(a && a.kind === 'staff') }; } });
+    }
     if (url.pathname === '/api/guest-add' && request.method === 'POST') {
       let b = {};
       try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -15062,6 +15094,13 @@ const WORKER = {
       const rec = /^[0-9a-f-]{36}$/.test(tok) ? await tokenRecord(env, tok) : null;
       if (!rec) return deny(404, 'unknown-token', origin);
       if (await overBudget(env, 'rl:gadd:' + tok, 90, 3600)) return deny(429, 'slow-down', origin);
+      /* 28/11 board modules: "add a guest only here" = the same add, plus the guest's answer to that module. The answer
+         is checked BEFORE anything is written, so a bad one never leaves a guest behind. */
+      let modAns = null;
+      if (b.answer && typeof b.answer === 'object' && !b.query) {
+        modAns = checkAnswer(await modulesOf(env, tok, extraQOf), b.answer);
+        if (modAns.error) return deny(422, modAns.error, origin);
+      }
       const LIMIT = await freeGuestLimit(env, tok);
       const cntKey = 'gadd:' + tok;
       const used = parseInt(await env.RATE.get(cntKey), 10) || 0;
@@ -15106,7 +15145,13 @@ const WORKER = {
       }
       await logEvent(env, { area: 'העלאה', action: `הלקוח הוסיף מוזמן מהדשבורד (${used + 1}/${LIMIT})${sent ? ' — ההזמנה נשלחה' : ''}`, ok: true, token: tok, phone, detail: name + ' · ' + party }).catch(() => {});
       const usedNow = mode === 'free' ? used + 1 : used;
-      return okJson({ ok: true, used: usedNow, left: LIMIT - usedNow, limit: LIMIT, tier, mode, sent, why }, origin);
+      let answers = null;
+      if (modAns && modAns.value) {
+        answers = await setModuleAnswer(env, tok, { guest_id: row[2], phone, name }, modAns.def, modAns.value, 'manual').catch(() => null);
+        const addActor = await actorOf(env, request, b, actorDeps()).catch(() => null);
+        await logEvent(env, { area: 'לוח לקוח', action: `${actorLabel(addActor)}: מוזמן נוסף דרך ${modAns.def.label}`, ok: !!answers, token: tok, phone, detail: `${name}: ${modAns.value}` }).catch(() => {});
+      }
+      return okJson({ ok: true, used: usedNow, left: LIMIT - usedNow, limit: LIMIT, tier, mode, sent, why, guest_id: row[2], ...(modAns ? { answer: { key: modAns.def.key, value: modAns.value }, answers } : {}) }, origin);
     }
     if (url.pathname === '/api/addon-pay' && request.method === 'POST') {
       let b = {};
@@ -16046,9 +16091,17 @@ const WORKER = {
       } catch {}
       /* 25/11 הגדרות מתקדמות: the follow-up questions that are on, and every guest's answers (by guest id) */
       try {
-        const fs0 = await evSettings(env, token);
-        const steps0 = fqSteps(fs0);
-        if (steps0.length && env.RATE) snapshot.followups = { steps: steps0.map(k => ({ key: k, label: FQ_LABEL[k], q: k === 'custom' ? fs0.questions.custom.q : '' })), answers: await fqList(env, token) };
+        /* 28/11: one list of modules for the board (board-modules.js). The older bus question is the shuttle module
+           of its event: its answers (kept by phone) are laid over the others by guest id. */
+        const defs0 = await modulesOf(env, token, extraQOf);
+        if (defs0.length && env.RATE) {
+          const ans0 = await fqList(env, token);
+          if (defs0.some(d => d.legacy)) {
+            for (const a0 of Object.values(ans0)) a0.shuttle = '';
+            for (const [gid, a0] of Object.entries(await legacyAnswersById(env, token, snapshot.guests || [], normPhone))) ans0[gid] = { food: '', custom: '', via: '', ...(ans0[gid] || {}), shuttle: a0 };
+          }
+          snapshot.followups = { steps: defs0.map(d => ({ key: d.key, label: d.legacy ? d.label : FQ_LABEL[d.key], q: d.q, kind: d.kind, options: d.options, ...(d.legacy ? { legacy: true } : {}) })), answers: ans0 };
+        }
       } catch {}
       /* 28/11 btn-map.js: the event's own buttons → the part each guest chose (counted on the board for confirmed only) */
       try { const bm = await btnMapOf(env, token); if (bm) snapshot.parts = { labels: bm.labels, answers: await btnListParts(env, token) }; } catch {}
