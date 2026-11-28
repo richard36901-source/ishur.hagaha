@@ -31,7 +31,8 @@
      IshurGuide.video()           open the intro video      [data-guide-open="video"]
      IshurGuide.close()
      IshurGuide.current()         { id, i, n, el, ready, scrolled, cut:{x,y,w,h}, pad, folds } | null   (folds: sections opened for this step)
-     IshurGuide.STEPS             the step list (ids + selectors) — add selectors here when a section is renamed
+     IshurGuide.STEPS             the step list (ids + selectors) — add selectors here when a section is renamed.
+                                  A page element can also name its step itself: data-tour="<step id>" wins over every selector.
    ========================================================================== */
 (function () {
   'use strict';
@@ -74,45 +75,45 @@
   /* ── the steps. sel: first match that is on the page and fits the screen wins. ── */
   var CH = { see: 'מה רואים בלוח', guests: 'המוזמנים שלכם', invite: 'ההזמנה', sends: 'מתי ההודעות יוצאות', self: 'עושים לבד', help: 'עזרה' };
   var STEPS = [
-    { id: 'status', ch: 'see', sel: ['[data-guide="status"]', '#kpis', '#statusCard', '[data-section="status"]'],
+    { id: 'status', ch: 'see', sel: ['[data-tour="status"]', '#kpis', '#statusCard', '[data-section="status"]'],
       title: 'המצב במבט אחד', text: 'כמה אישרו, כמה לא מגיעים וכמה עדיין לא ענו. המספרים מתעדכנים לבד, בכל רגע.' },
-    { id: 'filters', ch: 'guests', sel: ['[data-guide="filters"]', '#filters'],
+    { id: 'filters', ch: 'guests', sel: ['[data-tour="filters"]', '#filters'],
       title: 'סינון הרשימה', text: 'לחצו על קבוצה כדי לראות רק אותה: מי אישר, מי לא מגיע ומי עוד לא ענה.' },
-    { id: 'search', ch: 'guests', sel: ['[data-guide="search"]', '.gsearch-w', '#gsearch'],
+    { id: 'search', ch: 'guests', sel: ['[data-tour="search"]', '.gsearch-w', '#gsearch'],
       title: 'חיפוש מוזמן', text: 'הקלידו שם, טלפון או מספר שולחן. הרשימה מצטמצמת תוך כדי הקלדה.' },
-    { id: 'row', ch: 'guests', sel: ['[data-guide="row"]', '#rows > :first-child', '.rows-h'],
+    { id: 'row', ch: 'guests', sel: ['[data-tour="row"]', '#rows > :first-child', '.rows-h'],
       title: 'עדכון תשובה בעצמכם', text: 'מישהו ענה לכם בטלפון? לחצו על שלוש הנקודות בסוף השורה שלו ובחרו תשובה. לחיצה על השם פותחת עריכה של השם והטלפון.' },
-    { id: 'export', ch: 'guests', sel: ['[data-guide="export"]', '#guestsCard .gl-acts', '#exportCsv'],
+    { id: 'export', ch: 'guests', sel: ['[data-tour="export"]', '#guestsCard .gl-acts', '#exportCsv'],
       title: 'ייצוא, הדפסה והושבה', text: 'מכאן מורידים את הרשימה לאקסל, מדפיסים אותה ומסדרים את השולחנות.' },
-    { id: 'add', ch: 'guests', sel: ['[data-guide="add"]', '#gaddCard .gadd', '#tierAdd .gadd', '#gaddCard', '#tierAdd', '[data-section="add-guests"] > .card-h'],
+    { id: 'add', ch: 'guests', sel: ['[data-tour="add"]', '#gaddCard .gadd', '#tierAdd .gadd', '#gaddCard', '#tierAdd', '[data-section="add-guests"] > .card-h'],
       title: 'הוספת מוזמן', text: 'שכחתם מישהו? ממלאים שם, טלפון וכמה מגיעים, ולוחצים שליחה. אם ההזמנות כבר יצאו, הוא מקבל הזמנה מיד.' },
-    { id: 'invite', ch: 'invite', sel: ['[data-guide="invite"]', '#mediaCard > .card-b', '#mediaPrev', '#mediaCard', '[data-section="invite"] > .card-h'],
+    { id: 'invite', ch: 'invite', sel: ['[data-tour="invite"]', '#mediaCard > .card-b', '#mediaPrev', '#mediaCard', '[data-section="invite"] > .card-h'],
       title: 'ההזמנה שלכם', text: 'זו התמונה או הסרטון שהמוזמנים מקבלים. אפשר להחליף אותם בעצמכם עד 48 שעות לפני השליחה הראשונה.' },
-    { id: 'wording', ch: 'invite', sel: ['[data-guide="wording"]', '#ctBlock', '#pvBtn'],
+    { id: 'wording', ch: 'invite', sel: ['[data-tour="wording"]', '#ctBlock', '#pvBtn'],
       title: 'נוסח ההזמנה', text: 'בוחרים נוסח אחר או כותבים נוסח אישי. הכפתור "איך זה נראה למוזמנים" מראה את ההודעה בדיוק כמו בוואטסאפ.' },
-    { id: 'names', ch: 'invite', sel: ['[data-guide="names"]', '#ctGn'],
+    { id: 'names', ch: 'invite', sel: ['[data-tour="names"]', '#ctGn'],
       title: 'עם שם או בלי שם', text: 'כאן מחליטים אם ההודעות פונות לכל מוזמן בשמו, או נשלחות בלי שם.' },
-    { id: 'sends', ch: 'sends', sel: ['[data-guide="sends"]', '#sends', '#sendsCard', '[data-section="sends"] > .card-h'],
+    { id: 'sends', ch: 'sends', sel: ['[data-tour="sends"]', '#sends', '#sendsCard', '[data-section="sends"] > .card-h'],
       title: 'לוח השליחות', text: 'כל שורה היא סבב: ההזמנה, התזכורות, השיחות והודעת יום האירוע. ליד כל סבב רשום מתי הוא יוצא.' },
-    { id: 'state', ch: 'sends', sel: ['[data-guide="send-state"]', '#sends .send.sent', '#sends .send:first-child', '#sends > :first-child'],
+    { id: 'state', ch: 'sends', sel: ['[data-tour="send-state"]', '#sends .send.sent', '#sends .send:first-child', '#sends > :first-child'],
       title: 'מתוזמן, בתהליך, בוצע', text: 'מתוזמן: הסבב ייצא בתאריך שלו. בתהליך: ההודעות יוצאות עכשיו. בוצע: הסבב הסתיים, והאות i מראה את התוצאות.' },
-    { id: 'date', ch: 'sends', sel: ['[data-guide="send-date"]', '#sends .send-edit', '#changeNote'],
+    { id: 'date', ch: 'sends', sel: ['[data-tour="send-date"]', '#sends .send-edit', '#changeNote'],
       title: 'שינוי תאריך', text: 'רוצים להזיז סבב? לוחצים על "שינוי תאריך" ובוחרים יום אחר. אפשר עד 06:00 בבוקר של יום השליחה.' },
-    { id: 'journey', ch: 'sends', sel: ['[data-guide="journey"]', '#journeyCard', '#journeyBody > :first-child', '[data-section="journey"] > .card-h'],
-      title: 'מה נשלח לאורחים', text: 'כל ההודעות שהאורחים מקבלים, לפי הסדר, כמו שהן נראות אצלם בוואטסאפ.' },
-    { id: 'modules', ch: 'self', sel: ['[data-guide="modules"]', '[data-section="modules-shuttle"]', '[data-section="modules-food"]', '[data-section="modules-choices"]', '[data-section="modules-custom"]', '[data-section^="modules-"] > .card-h', '[data-mod] > .card-h', '#extraCard'],
+    { id: 'journey', ch: 'self', sel: ['[data-tour="journey"]', '#journeyCard', '#journeyBody > :first-child', '[data-section="journey"] > .card-h'],
+      title: 'התאמה אישית', text: 'כאן מחליטים מה האורחים נשאלים אחרי שהם מאשרים הגעה: הסעה, מנה או שאלה משלכם. מפעילים, שומרים, וזה נכנס לתוקף.' },
+    { id: 'modules', ch: 'self', sel: ['[data-tour="modules"]', '[data-section="modules-shuttle"]', '[data-section="modules-food"]', '[data-section="modules-choices"]', '[data-section="modules-custom"]', '[data-section^="modules-"] > .card-h', '[data-mod] > .card-h', '#extraCard'],
       title: 'הסעות ומנות', text: 'כאן רואים מי ביקש הסעה ואיזו מנה כל אחד בחר, כדי להעביר לאולם ולחברת ההסעות.' },
-    { id: 'gifts', ch: 'self', sel: ['[data-guide="gifts"]', '#giftBox', '#giftsCard', '[data-section="gifts"] > .card-h'],
+    { id: 'gifts', ch: 'self', sel: ['[data-tour="gifts"]', '#giftBox', '#giftsCard', '[data-section="gifts"] > .card-h'],
       title: 'מתנות', text: 'מדביקים קישור ביט או פייבוקס ושומרים. מי שמאשר הגעה מקבל את הקישור יחד עם האישור.' },
-    { id: 'links', ch: 'self', sel: ['[data-guide="links"]', '#shareTxt', '#shareCard .card-h', '[data-section="links"] > .card-h'],
+    { id: 'links', ch: 'self', sel: ['[data-tour="links"]', '#shareTxt', '#shareCard .card-h', '[data-section="links"] > .card-h'],
       title: 'קישור לקבוצה', text: 'שלחו את ההודעה הזו לקבוצת הוואטסאפ של המשפחה. מי שנרשם דרכה נכנס לרשימה לבד.' },
-    { id: 'advanced', ch: 'self', sel: ['[data-guide="advanced"]', '#advCard', '#advCard > :first-child'],
-      title: 'הגדרות מתקדמות', text: 'שמות ההורים, שאלות על הסעה ומנה ושעות השיחות. משנים, שומרים, וזה נכנס לתוקף בלי לפנות אלינו.' },
-    { id: 'addons', ch: 'self', sel: ['[data-guide="addons"]', '#addonsHead', '#addonsCard .card-h', '[data-section="addons"] > .card-h'],
+    { id: 'addons', ch: 'self', sel: ['[data-tour="addons"]', '#addonsHead', '#addonsCard .card-h', '[data-section="addons"] > .card-h'],
       title: 'שדרוגים ותוספות', text: 'צריכים סבב שיחות, שליחה נוספת או עוד מוזמנים? מזמינים כאן ומשלמים בקישור מאובטח.' },
-    { id: 'stop', ch: 'self', sel: ['[data-guide="stop"]', '#stopCard', '#stopCard .card-h', '[data-section="account"] > .card-h'],
+    { id: 'stop', ch: 'self', sel: ['[data-tour="stop"]', '#stopCard', '#stopCard .card-h', '[data-section="account"] > .card-h'],
       title: 'עצירה או ביטול', text: 'האירוע נדחה או בוטל? כאן עוצרים את כל השליחות בלחיצה אחת, ואפשר להודיע למוזמנים.' },
-    { id: 'help', ch: 'help', sel: ['#igHelp', '[data-guide="help"]', '#wa'],
+    { id: 'account', ch: 'help', sel: ['[data-tour="account"]', '#acctBtn'],
+      title: 'האירועים שלי', text: 'מכאן עוברים לאזור האישי, מחליפים בין אירועים ופותחים את ההגדרות.' },
+    { id: 'help', ch: 'help', sel: ['#igHelp', '[data-tour="help"]', '#wa'],
       title: 'צריכים עזרה?', text: 'הכפתור הזה פותח שוב את הסיור ואת סרטון ההכרות. ולכל שאלה אנחנו זמינים בוואטסאפ.' }
   ];
 

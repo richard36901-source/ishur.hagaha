@@ -633,6 +633,14 @@
           </div>
           <input type="text" id="f-last2" class="lastn" autocomplete="off" placeholder="שם משפחה" aria-label="שם משפחה" hidden>
         </div>
+        <!-- 29/11 Richard: the parents' names live here only (they left the board). Not in any message; said only when a guest asks whose event it is. -->
+        <div class="frow full" id="parentsRow">
+          <label for="f-pbride" id="parentsLbl">שמות ההורים · לא חובה</label>
+          <input type="text" id="f-pbride" maxlength="55" autocomplete="off" placeholder="הורי הכלה, למשל משה ורחל כהן" aria-label="הורי הכלה">
+          <input type="text" id="f-pgroom" maxlength="55" autocomplete="off" placeholder="הורי החתן, למשל דוד ושרה לוי" aria-label="הורי החתן" style="margin-top:.4rem">
+          <input type="text" id="f-phosts" maxlength="110" autocomplete="off" placeholder="משפחת בעלי השמחה, למשל משפחת לוי" aria-label="משפחת בעלי השמחה" hidden>
+          <p class="fhint" style="font-size:.78rem;opacity:.75;margin:.3rem 0 0">לא מופיע בהודעות. אם אורח שואל של מי האירוע, נזכיר גם את ההורים.</p>
+        </div>
         <div class="frow full">
           <label for="f-edate">תאריך האירוע <span class="req">*</span></label>
           <input type="text" id="f-edate" data-idate="event" data-placeholder="בחרו תאריך">
@@ -884,6 +892,7 @@
 
   var qs = new URLSearchParams(location.search);
   var token = (qs.get('t') || '').trim();
+  var parentsAsked = false;
   var eventName = (qs.get('n') || '').trim();
   var occasionHint = (qs.get('e') || '').trim();
 
@@ -1200,6 +1209,12 @@
     var wed = S.occasion === 'wedding';
     $('f-last1').hidden = !wed; $('f-last2').hidden = !wed || !two;
     if (!wed) { $('f-last1').value = ''; $('f-last2').value = ''; }
+    $('f-pbride').hidden = !wed; $('f-pgroom').hidden = !wed; $('f-phosts').hidden = wed;   /* 29/11: a wedding has two sets of parents, any other event one family */
+    if (!parentsAsked && /^[0-9a-f-]{36}$/.test(token)) {   /* filled again from what was saved, once */
+      parentsAsked = true;
+      fetch(String(CFG.endpoint('status') || '').replace(/\/api\/status$/, '/api/event-settings'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token }) })
+        .then(function (r) { return r.json(); }).then(function (j) { var p = j && j.ok && j.settings && j.settings.parents; if (!p) return; [['f-pbride', p.bride], ['f-pgroom', p.groom], ['f-phosts', p.hosts]].forEach(function (x) { if (x[1] && !$(x[0]).value) $(x[0]).value = x[1]; }); })['catch'](function () {});
+    }
 
     var on = rolesOn();
     $('role1Wrap').hidden = !on;
@@ -1886,6 +1901,7 @@
       /* 25/11: kept by the Worker (evsettings) so the form can be filled again; the title above already carries them */
       last1: ($('f-last1').hidden ? '' : $('f-last1').value || '').trim(),
       last2: ($('f-last2').hidden ? '' : $('f-last2').value || '').trim(),
+      parents_bride: ($('f-pbride').hidden ? '' : $('f-pbride').value || '').trim(), parents_groom: ($('f-pgroom').hidden ? '' : $('f-pgroom').value || '').trim(), parents_hosts: ($('f-phosts').hidden ? '' : $('f-phosts').value || '').trim(),
       /* column 34 (event title) is the only host field the sender reads, and
          Make prefers event_title over name1 — so both hosts must be joined
          here or every wedding invitation goes out with one name */
