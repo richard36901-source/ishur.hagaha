@@ -1,6 +1,6 @@
 /* ==========================================================================
-   The management rail: one slim bar on top of every back-office page
-   (next/ copy · five sections + the ☰ corner), so Richard moves between everything in one
+   The management rail (next/ copy): since 28/11 a sidebar on the right with the five sections, and a strip on
+   top of the content with the section's parts + the ☰ corner, so Richard moves between everything in one
    click — including the master sheet and Make. Injected from one file so
    adding a page later is a single script tag.
    ========================================================================== */
@@ -120,29 +120,47 @@
     { href: 'https://search.google.com/search-console', label: 'Google Search Console' },
   ];
 
+  /* 28/11 Richard: "את זה תעביר לסייד בר בצד ימין" — the five sections live in a rail on the right (collapsible to icons,
+     remembered per browser); the section's parts stay as a row of pills at the top of the content, with the corner icons
+     (hide numbers, dark/light, ☰) at its far end. The rail keeps the pine brand colour in both themes, gold marks where you are. */
+  var W = 224, WC = 64;
   var css = '' +
-    /* translucent chrome: content scrolls under the rail, iOS-material style */
-    '.ibar{position:sticky;top:0;z-index:60;background:rgba(10,33,25,.85);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border-bottom:1px solid rgba(199,174,122,.32);flex-shrink:0}' +
-    '@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.ibar{background:#0A2119}}' +
-    '@media (prefers-reduced-transparency:reduce){.ibar{background:#0A2119;-webkit-backdrop-filter:none;backdrop-filter:none}}' +
-    '.ibar-in{max-width:1360px;margin:0 auto;padding:0 .9rem;display:flex;align-items:stretch;gap:.25rem;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}' +
+    ':root{--ibar-w:' + W + 'px}html.ibar-c{--ibar-w:' + WC + 'px}' +
+    '.ibar{position:fixed;top:0;right:0;bottom:0;width:var(--ibar-w);z-index:60;background:#0A2119;border-left:1px solid rgba(199,174,122,.28);display:flex;flex-direction:column;font-family:Heebo,system-ui,sans-serif;direction:rtl;transition:width .18s ease}' +
+    '@media (prefers-reduced-motion:reduce){.ibar{transition:none}}' +
+    '.ibar-in{flex:1;display:flex;flex-direction:column;gap:2px;padding:.6rem .55rem;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}' +
     '.ibar-in::-webkit-scrollbar{display:none}' +
-    '.ibar a{display:flex;align-items:center;gap:.4rem;padding:.55rem .7rem;font-size:.78rem;color:rgba(248,244,234,.78);text-decoration:none;white-space:nowrap;border-bottom:2px solid transparent;transition:color .15s,border-color .15s}' +
-    '.ibar a svg{width:14px;height:14px;flex-shrink:0}' +
-    '.ibar a:hover{color:#F8F4EA}' +
-    '.ibar a:focus-visible{outline:2px solid #C7AE7A;outline-offset:-2px;border-radius:6px}' +
-    '.ibar a.on{color:#C7AE7A;border-bottom-color:#A8853C;font-weight:600}' +
-    '.ibar-brand{font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:.9rem!important;color:#F8F4EA!important;letter-spacing:.01em}' +
-    '.ibar-brand span{color:#C7AE7A}' +
-    '.ibar-sep{width:1px;background:rgba(199,174,122,.25);margin:.55rem .35rem;flex-shrink:0}' +
-    '.ibar .ext svg.arrow{width:10px;height:10px;opacity:.55;margin-inline-start:-.15rem}' +
-    '.ibar-more{display:none}.ibar a .ls{display:none}' +
-    '.ibar-sub{max-width:1360px;margin:0 auto;padding:.55rem .9rem .45rem;display:flex;gap:.4rem;border-top:1px solid rgba(199,174,122,.18);overflow-x:auto;scrollbar-width:none}' +
-    '.ibar .ibar-sub a{padding:.4rem .95rem;min-height:34px;font-size:.8rem;font-weight:600;border:1px solid rgba(199,174,122,.35);border-radius:8px;color:rgba(248,244,234,.85);background:rgba(248,244,234,.04)}' +
-    '.ibar a{position:relative}.ibar-dot{position:absolute;top:-5px;inset-inline-end:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:#D8402F;color:#fff;font:700 10.5px/17px system-ui,sans-serif;font-style:normal;text-align:center;box-shadow:0 0 0 2px #0A2119}.ibar-in > a .ibar-dot{top:6px;inset-inline-end:2px}' +
-    '.ibar .ibar-sub a:hover{background:rgba(248,244,234,.1)}' +
-    '.ibar .ibar-sub a.on{background:#C7AE7A;border-color:#C7AE7A;color:#0A2119}' +
-    /* 16/11: one chooser per section — the page's own tab strip and fold are replaced by the row under the bar */
+    '.ibar a{position:relative;display:flex;align-items:center;gap:.7rem;min-height:44px;padding:0 .75rem;font-size:.9rem;color:rgba(248,244,234,.8);text-decoration:none;white-space:nowrap;border-radius:8px;transition:color .15s,background .15s}' +
+    '.ibar a svg{width:20px;height:20px;flex-shrink:0}' +
+    '.ibar a:hover{color:#F8F4EA;background:rgba(248,244,234,.07)}' +
+    '.ibar a:focus-visible,.ibar-col:focus-visible{outline:2px solid #C7AE7A;outline-offset:-2px}' +
+    '.ibar-in > a.on{color:#E2C98A;background:rgba(199,174,122,.14);font-weight:600}' +
+    '.ibar-in > a.on::before{content:"";position:absolute;right:-.55rem;top:10px;bottom:10px;width:3px;border-radius:3px 0 0 3px;background:#C7AE7A}' +
+    '.ibar a.ibar-brand{font-family:"Frank Ruhl Libre",serif;font-weight:700;font-size:1.15rem;color:#F8F4EA;letter-spacing:.01em;margin-bottom:.5rem;min-height:48px}' +
+    '.ibar-brand em{font-style:normal;color:#C7AE7A}.ibar-brand .bs{display:none}' +
+    '.ibar a .ls{display:none}' +
+    '.ibar-more{display:none}' +
+    '.ibar-col{display:flex;align-items:center;gap:.7rem;min-height:44px;margin:.4rem .55rem calc(.6rem + env(safe-area-inset-bottom));padding:0 .75rem;background:none;border:0;border-radius:8px;color:rgba(248,244,234,.6);font:inherit;font-size:.82rem;cursor:pointer;white-space:nowrap}' +
+    '.ibar-col:hover{color:#F8F4EA;background:rgba(248,244,234,.07)}.ibar-col svg{width:20px;height:20px;flex-shrink:0;transition:transform .18s}' +
+    'html.ibar-c .ibar .lf,html.ibar-c .ibar-col span,html.ibar-c .ibar-brand .bl{display:none}html.ibar-c .ibar-brand .bs{display:inline}' +
+    'html.ibar-c .ibar-in > a,html.ibar-c .ibar-col{justify-content:center;padding:0}html.ibar-c .ibar-col svg{transform:scaleX(-1)}' +
+    'html.ibar-c .ibar-in > a .ibar-dot{top:4px;inset-inline-end:4px}' +
+    '.ibar-dot{position:absolute;top:50%;margin-top:-8.5px;inset-inline-end:.6rem;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:#D8402F;color:#fff;font:700 10.5px/17px system-ui,sans-serif;font-style:normal;text-align:center;box-shadow:0 0 0 2px #0A2119}' +
+    '.ibar-sub .ibar-dot{top:-5px;margin-top:0;inset-inline-end:-5px}' +
+    /* the top strip: the section parts (pills) + the corner icons */
+    '.ibar-top{position:sticky;top:0;z-index:59;display:flex;align-items:center;gap:.5rem;min-height:52px;padding:0 .9rem;background:rgba(10,33,25,.9);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border-bottom:1px solid rgba(199,174,122,.25);flex-shrink:0;direction:rtl;font-family:Heebo,system-ui,sans-serif}' +
+    '@media (prefers-reduced-transparency:reduce){.ibar-top{background:#0A2119;-webkit-backdrop-filter:none;backdrop-filter:none}}' +
+    '.ibar-sub{flex:1 1 auto;min-width:0;display:flex;gap:.4rem;padding:.5rem 0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.ibar-sub::-webkit-scrollbar{display:none}' +
+    '.ibar-sub a{flex:0 0 auto;position:relative;display:inline-flex;align-items:center;min-height:36px;padding:0 .95rem;font-size:.82rem;font-weight:600;border:1px solid rgba(199,174,122,.35);border-radius:8px;color:rgba(248,244,234,.85);background:rgba(248,244,234,.04);text-decoration:none;white-space:nowrap}' +
+    '.ibar-sub a:hover{background:rgba(248,244,234,.1)}.ibar-sub a:focus-visible{outline:2px solid #C7AE7A;outline-offset:1px}' +
+    '.ibar-sub a.on{background:#C7AE7A;border-color:#C7AE7A;color:#0A2119}' +
+    '.ibar-corner{margin-inline-start:auto;display:flex;align-items:center;gap:.15rem;flex-shrink:0}' +
+    '.ibar-ico{display:grid;place-items:center;width:44px;height:44px;background:none;border:1px solid transparent;border-radius:8px;color:rgba(248,244,234,.85);cursor:pointer;padding:0}' +
+    '.ibar-ico:hover,.ibar-ico[aria-expanded=true]{background:rgba(248,244,234,.1);color:#F8F4EA}.ibar-ico:focus-visible{outline:2px solid #C7AE7A}.ibar-ico svg{width:19px;height:19px}' +
+    '.ibar-ico[aria-pressed=false]{color:#E2C98A}' +
+    '@media screen and (min-width:769px){body{padding-right:var(--ibar-w)!important;transition:padding-right .18s ease}}' +
+    '@media (prefers-reduced-motion:reduce){body{transition:none!important}}' +
+    /* 16/11: one chooser per section — the page's own tab strip and fold are replaced by the row on top */
     'body[data-page="clients.html"] .tabs{display:none}' +
     'body[data-page="leads.html"][data-sub="main"] #pbfold{display:none}' +
     'body[data-page="leads.html"][data-sub="script"] #main>:not(#pbfold),body[data-page="leads.html"][data-sub="paylink"] #main>:not(#pbfold){display:none}' +
@@ -151,46 +169,36 @@
     'body[data-page="leads.html"][data-sub="paylink"] #sales>:not(.plg-card):not(h2:has(+ .plg-card)){display:none}' +
     /* 16/11 Richard: the big green banner repeats the bar on every page; it stays for print (the PDF report carries the brand) */
     '@media screen{header.head{display:none!important}}' +
-    '.ibar-corner{margin-inline-start:auto;display:flex;align-items:center;gap:.15rem;flex-shrink:0}' +
-    '.ibar-ico{display:grid;place-items:center;width:36px;height:36px;background:none;border:1px solid transparent;border-radius:8px;color:rgba(248,244,234,.85);cursor:pointer}' +
-    '.ibar-ico:hover,.ibar-ico[aria-expanded=true]{background:rgba(248,244,234,.1);color:#F8F4EA}.ibar-ico:focus-visible{outline:2px solid #C7AE7A}.ibar-ico svg{width:18px;height:18px}' +
-    '.ibar-tools{display:flex;align-items:center;gap:.35rem;background:none;border:none;border-bottom:2px solid transparent;font:inherit;font-size:.78rem;color:rgba(248,244,234,.78);padding:.55rem .7rem;cursor:pointer;white-space:nowrap}' +
-    '.ibar-tools:hover,.ibar-tools[aria-expanded=true]{color:#F8F4EA}' +
-    '.ibar-tools svg{width:14px;height:14px}' +
-    '.ibar-tmenu{display:none;position:fixed;z-index:61;background:#0F2E22;border:1px solid rgba(199,174,122,.4);border-radius:8px;padding:.35rem;box-shadow:0 8px 30px rgba(0,0,0,.35);min-width:15rem;max-height:75vh;overflow:auto}' +
+    '@media print{.ibar,.ibar-top,.ibar-menu,.ibar-tmenu{display:none!important}body{padding-right:0!important}}' +
+    '.ibar-tmenu{display:none;position:fixed;z-index:61;background:#0F2E22;border:1px solid rgba(199,174,122,.4);border-radius:8px;padding:.35rem;box-shadow:0 8px 30px rgba(0,0,0,.35);min-width:15rem;max-height:75vh;overflow:auto;direction:rtl;font-family:Heebo,system-ui,sans-serif}' +
     '.ibar-tmenu.on{display:block}' +
-    '.ibar-tmenu .g{font-size:.66rem;letter-spacing:.06em;color:#C7AE7A;padding:.55rem .8rem .2rem}' +
+    '.ibar-tmenu .g,.ibar-menu .g{font-size:.66rem;letter-spacing:.06em;color:#C7AE7A;padding:.55rem .8rem .2rem}' +
     '.ibar-tmenu a,.ibar-menu .tl{display:block;padding:.5rem .8rem;font-size:.82rem;color:rgba(248,244,234,.85);text-decoration:none;border-radius:6px}' +
     '.ibar-tmenu a:hover{background:rgba(199,174,122,.12);color:#F8F4EA}' +
-    '.ibar-menu{display:none;position:fixed;z-index:61;left:.6rem;bottom:calc(60px + env(safe-area-inset-bottom));background:#0F2E22;border:1px solid rgba(199,174,122,.4);border-radius:8px;padding:.3rem;box-shadow:0 8px 30px rgba(0,0,0,.35);min-width:11rem}' +
+    '.ibar-menu{display:none;position:fixed;z-index:61;left:0;right:0;bottom:calc(56px + env(safe-area-inset-bottom));background:#0F2E22;border:1px solid rgba(199,174,122,.4);border-radius:8px 8px 0 0;padding:.3rem;box-shadow:0 8px 30px rgba(0,0,0,.35);max-height:70vh;overflow:auto;direction:rtl;font-family:Heebo,system-ui,sans-serif}' +
     '.ibar-menu.on{display:block}' +
-    '.ibar-menu a{display:flex;align-items:center;gap:.5rem;padding:.6rem .8rem;font-size:.82rem;color:rgba(248,244,234,.85);text-decoration:none;border-radius:6px}' +
+    '.ibar-menu a{display:flex;align-items:center;gap:.5rem;min-height:44px;padding:0 .8rem;font-size:.86rem;color:rgba(248,244,234,.85);text-decoration:none;border-radius:6px}' +
     '.ibar-menu a:active,.ibar-menu a:hover{background:rgba(199,174,122,.12);color:#F8F4EA}' +
-    '.ibar-menu a svg{width:15px;height:15px}' +
-    /* phone: the rail becomes an iOS-style bottom tab bar, trimmed to what a
-       phone session actually needs; sheet/Make live behind "עוד" */
-    /* 16/11 Richard: on a phone this is an app. A tab bar at the bottom with equal tabs (icon over a short label, the
-       current one tinted), the parts of the section as a row of pills at the top, both clear of the notch and the home bar. */
-    '@media (max-width:640px){' +
-      '.ibar{position:fixed;top:auto;bottom:0;left:0;right:0;border-bottom:none;border-top:1px solid rgba(199,174,122,.28);padding-bottom:env(safe-area-inset-bottom);background:rgba(10,33,25,.94)}' +
-      '.ibar-in{justify-content:stretch;gap:0;padding:0;overflow:visible}' +
-      '.ibar a.ibar-brand,.ibar-sep,.ibar a.ext,.ibar-tools,.ibar-corner{display:none}' +
+    /* phone (≤768): an iOS-style bottom tab bar with the five sections (icon over a short label), "עוד" holds the rest;
+       the pills stay on top, clear of the notch; the rail's collapse does not apply */
+    '@media (max-width:768px){' +
+      '.ibar{top:auto;left:0;width:auto;height:auto;flex-direction:row;border-left:0;border-top:1px solid rgba(199,174,122,.28);padding-bottom:env(safe-area-inset-bottom);background:rgba(10,33,25,.96);transition:none}' +
+      '.ibar-in{flex-direction:row;gap:0;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);overflow:visible}' +
+      '.ibar a.ibar-brand,.ibar-col,.ibar-corner>:not(.ish-eye){display:none!important}' +
       '.ibar-more{display:flex;background:none;border:none;font:inherit;cursor:pointer}' +
-      '.ibar-in > a,.ibar-more{flex:1 1 0;min-width:0;min-height:54px;justify-content:center;flex-direction:column;gap:.2rem;align-items:center;font-size:.66rem;font-weight:500;color:rgba(248,244,234,.6);padding:.4rem .1rem .3rem;border:0;-webkit-tap-highlight-color:transparent}' +
+      '.ibar-in > a,.ibar-more,html.ibar-c .ibar-in > a{flex:1 1 0;min-width:0;min-height:54px;justify-content:center;flex-direction:column;gap:.2rem;align-items:center;font-size:.66rem;font-weight:500;color:rgba(248,244,234,.6);padding:.4rem .1rem .3rem;border:0;border-radius:0;background:none;-webkit-tap-highlight-color:transparent}' +
       '.ibar-in > a span,.ibar-more span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
       '.ibar-in > a svg,.ibar-more svg{width:23px;height:23px}' +
-      '.ibar-in > a.on{color:#E2C98A;border:0}' +
+      '.ibar-in > a.on{color:#E2C98A;background:none}.ibar-in > a.on::before{display:none}' +
       '.ibar-in > a:active,.ibar-more:active{opacity:.6}' +
-      '.ibar-in > a .lf{display:none}.ibar-in > a .ls{display:inline}' +
-      '.ibar .arrow{display:none}' +
-      '.ibar-in > a .ibar-dot{top:4px;inset-inline-end:calc(50% - 22px)}' +
-      '.ibar-subm{position:fixed;top:0;left:0;right:0;z-index:60;display:flex;max-width:none;margin:0;padding:calc(.5rem + env(safe-area-inset-top)) .75rem .5rem;gap:.4rem;background:#0A2119;border-top:none;border-bottom:1px solid rgba(199,174,122,.22);overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;font-family:Heebo,sans-serif}' +
-      '.ibar-subm a{flex:0 0 auto;display:inline-flex;align-items:center;position:relative;min-height:36px;font-size:.82rem;font-weight:600;padding:0 .9rem;border:1px solid rgba(199,174,122,.35);border-radius:8px;white-space:nowrap;text-decoration:none;color:rgba(248,244,234,.85);background:rgba(248,244,234,.04)}' +
-      '.ibar-subm a.on{background:#C7AE7A;border-color:#C7AE7A;color:#0A2119}' +
+      '.ibar .lf,html.ibar-c .ibar .lf{display:none}.ibar-in > a .ls,html.ibar-c .ibar-in > a .ls{display:inline}' +
+      '.ibar-in > a .ibar-dot,html.ibar-c .ibar-in > a .ibar-dot{top:4px;margin-top:0;inset-inline-end:calc(50% - 22px)}' +
+      '.ibar-top{position:fixed;top:0;left:0;right:0;min-height:0;padding:calc(.15rem + env(safe-area-inset-top)) calc(.75rem + env(safe-area-inset-right)) .15rem calc(.5rem + env(safe-area-inset-left));background:#0A2119;-webkit-backdrop-filter:none;backdrop-filter:none;border-bottom:1px solid rgba(199,174,122,.22)}' +
+      'body:not(.has-sub) .ibar-top{display:none}' +
+      '.ibar-sub{padding:.35rem 0}' +
       'body{padding-bottom:calc(58px + env(safe-area-inset-bottom))!important}' +
       'body.has-sub{padding-top:calc(54px + env(safe-area-inset-top))!important}' +
       '.ux-toast,.wk-toast,[aria-live=polite][style*="position:fixed"]{bottom:calc(70px + env(safe-area-inset-bottom))!important}' +
-      '.ibar-menu{left:0!important;right:0!important;bottom:calc(56px + env(safe-area-inset-bottom))!important;top:auto!important;width:auto!important;max-height:70vh;border-radius:8px 8px 0 0}' +
     '}';
 
   function link(item, current) {
@@ -225,6 +233,12 @@
     }
   }
 
+  var chev = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l6 6-6 6"/><path d="M4 5v14"/></svg>';
+  var CK = 'ishur_sb_collapsed';
+  function collapsed() { try { return localStorage.getItem(CK) === '1'; } catch (e) { return false; } }
+  /* before the first paint, so the content does not jump */
+  if (!/[?&]embed=1/.test(location.search) && collapsed()) document.documentElement.classList.add('ibar-c');
+
   function mount() {
     /* 09/11: inside center.html every page is a tab — the shell has the bar, the frame must not repeat it */
     if (/[?&]embed=1/.test(location.search)) return;
@@ -243,11 +257,14 @@
     var brand = document.createElement('a');
     brand.href = 'admin.html';
     brand.className = 'ibar-brand';
-    brand.innerHTML = 'ishur<span>.io</span>';
+    brand.innerHTML = '<span class="bl" dir="ltr">ishur<em>.io</em></span><span class="bs" dir="ltr">i<em>.</em></span>';
+    brand.setAttribute('aria-label', 'ishur.io');
     inner.appendChild(brand);
 
-    INTERNAL.forEach(function (i) { inner.appendChild(link(i, current)); });
-    /* the left corner: ☰ (control, system pages, sheet, Make, outside tools) and the dark/light switch */
+    INTERNAL.forEach(function (i) { var a = link(i, current); a.title = i.label; inner.appendChild(a); });
+
+    /* the top strip: section parts on the right, the corner icons on the left */
+    var top = document.createElement('div'); top.className = 'ibar-top';
     var corner = document.createElement('div'); corner.className = 'ibar-corner';
     var theme = document.createElement('button');
     theme.type = 'button'; theme.className = 'ibar-ico';
@@ -266,9 +283,10 @@
     tools.setAttribute('aria-haspopup', 'true');
     tools.setAttribute('aria-expanded', 'false');
     tools.setAttribute('aria-label', 'שליטה וכלים');
+    tools.title = 'שליטה וכלים';
     tools.innerHTML = bars;
     corner.appendChild(theme); corner.appendChild(tools);
-    inner.appendChild(corner);
+    top.appendChild(corner);
     var tmenu = document.createElement('div');
     tmenu.className = 'ibar-tmenu';
     var fill = function (box) {
@@ -284,15 +302,13 @@
     fill(tmenu);
     tools.addEventListener('click', function (e) {
       e.stopPropagation();
-      var r = tools.getBoundingClientRect();
-      tmenu.style.top = (r.bottom + 4) + 'px';
-      tmenu.style.left = Math.max(8, r.left) + 'px';
       var on = tmenu.classList.toggle('on');
+      if (on) { var r = tools.getBoundingClientRect(); tmenu.style.top = (r.bottom + 4) + 'px'; tmenu.style.left = Math.max(8, Math.min(r.left, innerWidth - tmenu.offsetWidth - 8)) + 'px'; }
       tools.setAttribute('aria-expanded', on ? 'true' : 'false');
     });
     document.addEventListener('click', function () { tmenu.classList.remove('on'); tools.setAttribute('aria-expanded', 'false'); });
 
-    /* phone-only "עוד": the external links live behind it */
+    /* phone-only "עוד": the corner tools live behind it */
     var more = document.createElement('button');
     more.type = 'button';
     more.className = 'ibar-more';
@@ -303,7 +319,6 @@
     var menu = document.createElement('div');
     menu.className = 'ibar-menu';
     var mt = document.createElement('a'); mt.href = '#'; mt.className = 'tl'; mt.textContent = 'תצוגה כהה / בהירה'; mt.addEventListener('click', function (e) { e.preventDefault(); flipTheme(); }); menu.appendChild(mt);
-    menu.style.maxHeight = '70vh'; menu.style.overflow = 'auto';
     fill(menu);
 
     more.addEventListener('click', function (e) {
@@ -313,24 +328,30 @@
     document.addEventListener('click', function () { menu.classList.remove('on'); });
 
     nav.appendChild(inner);
+    /* collapse the rail to icons only (desktop), remembered in this browser */
+    var col = document.createElement('button');
+    col.type = 'button'; col.className = 'ibar-col';
+    var paintCol = function () { var c = document.documentElement.classList.contains('ibar-c'); col.innerHTML = chev + '<span>' + (c ? 'הרחבה' : 'כיווץ') + '</span>'; col.setAttribute('aria-label', c ? 'הרחבת התפריט' : 'כיווץ התפריט'); col.title = c ? 'הרחבת התפריט' : 'כיווץ התפריט'; col.setAttribute('aria-expanded', c ? 'false' : 'true'); };
+    col.addEventListener('click', function () { var c = document.documentElement.classList.toggle('ibar-c'); try { if (c) localStorage.setItem(CK, '1'); else localStorage.removeItem(CK); } catch (e) {} paintCol(); });
+    paintCol(); nav.appendChild(col);
+
     var sec = INTERNAL.filter(function (i) { return i.sub && isOn(i); })[0];
-    var PHONE = window.matchMedia ? matchMedia('(max-width:640px)') : { matches: false };
     var DOTS = {};   /* part of a page -> how many things wait there (a red dot on its button and on its section) */
     var paintDots = function () {
-      [].forEach.call(nav.querySelectorAll('.ibar-dot'), function (d) { d.remove(); });
+      [].forEach.call(document.querySelectorAll('.ibar-dot'), function (d) { d.remove(); });
       var dot = function (a, n) { var d = document.createElement('i'); d.className = 'ibar-dot'; d.textContent = n > 9 ? '9+' : String(n); d.setAttribute('aria-label', n + ' ממתינים'); a.appendChild(d); };
       var tops = inner.querySelectorAll(':scope > a:not(.ibar-brand)');
       INTERNAL.forEach(function (i, ix) { var sum = 0; (i.sub || []).forEach(function (x) { sum += DOTS[fullKey(x.href)] || 0; }); if (sum && tops[ix]) dot(tops[ix], sum); });
       [].forEach.call(document.querySelectorAll('.ibar-sub a'), function (a) { var n = DOTS[a.dataset.k] || 0; if (n) dot(a, n); });
     };
     var buildRow = function () {
-      var old = document.querySelector('.ibar-sub'); if (old) old.remove();
+      var old = top.querySelector('.ibar-sub'); if (old) old.remove();
       document.body.classList.toggle('has-sub', !!sec);
       if (!sec) return;
       var row = document.createElement('div'); row.className = 'ibar-sub';
+      row.setAttribute('aria-label', sec.label);
       sec.sub.forEach(function (x) { var a = document.createElement('a'); a.href = x.href; a.textContent = x.label; a.dataset.k = fullKey(x.href); row.appendChild(a); });
-      /* on a phone the row lives outside the bar: the bar's blur makes it the anchor of anything fixed inside it, and the row belongs at the top of the screen */
-      if (PHONE.matches) { row.className = 'ibar-sub ibar-subm'; document.body.appendChild(row); } else nav.appendChild(row);
+      top.insertBefore(row, corner);
     };
     buildRow();
     /* which part of the page is showing: body[data-sub] drives the page CSS below, and the chooser follows the #part */
@@ -349,9 +370,11 @@
       if (page === 'leads.html') { var f = document.getElementById('pbfold'); if (f && (h === 'script' || h === 'paylink')) f.open = true; }
     };
     window.addEventListener('hashchange', syncSub);
-    if (PHONE.addEventListener) PHONE.addEventListener('change', function () { buildRow(); syncSub(); });
     /* the notch and the home bar: without viewport-fit=cover the safe-area insets are always 0 */
     try { var vp = document.querySelector('meta[name=viewport]'); if (vp && !/viewport-fit/.test(vp.content)) vp.content += ', viewport-fit=cover'; } catch (e) {}
+    /* in the page before the first sync, so the current pill is found and marked */
+    document.body.insertBefore(top, document.body.firstChild);
+    document.body.insertBefore(nav, document.body.firstChild);
     syncSub();
     /* what waits for us: designs a client asked for and nobody sent yet (asked at most once every two minutes) */
     (function () {
@@ -363,9 +386,9 @@
         if (!d || !d.ok) return; try { sessionStorage.setItem('ishur_dots', JSON.stringify({ t: Date.now(), dz: d.waiting || 0 })); } catch (e) {} show(d.waiting || 0);
       }).catch(function () {});
     })();
-    document.body.insertBefore(nav, document.body.firstChild);
     document.body.appendChild(menu);
     document.body.appendChild(tmenu);
+    try { document.dispatchEvent(new CustomEvent('ishur:bar')); } catch (e) {}
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
@@ -443,7 +466,9 @@
 })();
 
 /* 28/11 Richard: "הסתרת נתונים" — on the data pages (סקירה, כספים, קמפיינים, דוחות) numbers start hidden on every entry,
-   so the page can be opened in public. One eye button reveals them for this tab only (sessionStorage); a new tab starts hidden again. */
+   so the page can be opened in public. One quiet eye icon in the top corner (next to dark/light) reveals them for this tab only
+   (sessionStorage); a new tab starts hidden again. Only NUMBERS are hidden (Richard: not the charts): every element inside
+   #main whose own text has a digit, ₪ or % gets .ish-num, re-marked when the page re-renders (MutationObserver, before paint). */
 (function () {
   try {
     var page = location.pathname.split('/').pop() || 'admin.html';
@@ -455,18 +480,49 @@
     var root = document.documentElement;
     var st = document.createElement('style');
     st.textContent =
-      'html.ish-priv #main :is(.kpi,.kpis,td,canvas,svg:not(.fold-chev),.fnum,[class*="num"],[class*="amt"],[class*="money"],[class*="val"],[class*="spark"],[class*="chart"]){filter:blur(7px)!important;transition:filter .15s}' +
-      'html.ish-priv #main :is(.kpi,.kpis,td,[class*="money"]) *{user-select:none}' +
-      '.ish-priv-btn{position:fixed;inset-inline-start:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:9000;display:flex;align-items:center;gap:6px;' +
-      'padding:10px 14px;min-height:44px;border-radius:8px;border:1px solid var(--line,rgba(127,127,127,.35));background:var(--card,#fff);color:var(--ink,#111);' +
-      'font:600 14px/1 system-ui,-apple-system,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.12);cursor:pointer}' +
-      '@media (prefers-color-scheme:dark){.ish-priv-btn{background:var(--card,#1c1f1d);color:var(--ink,#eee)}}';
+      '@media screen{html.ish-priv #main .ish-num,html.ish-priv #main input:is([type=number],[type=text],:not([type])):not(:focus){filter:blur(6px)!important;user-select:none}}' +
+      '#main .ish-num{transition:filter .15s}' +
+      '.ish-eye.fl{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;z-index:9000;background:var(--card,#fff);color:var(--ink,#111)}';
     document.head.appendChild(st);
-    function apply() { root.classList.toggle('ish-priv', !shown); btn.textContent = shown ? '🙈 הסתר נתונים' : '👁 הצג נתונים'; btn.setAttribute('aria-pressed', String(!shown)); }
-    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ish-priv-btn'; btn.id = 'ishPrivBtn';
+    var NUM = /[\d₪%]/;
+    function mark(scope) {
+      var main = document.getElementById('main'); if (!main) return;
+      var w = document.createTreeWalker(scope && main.contains(scope) ? scope : main, NodeFilter.SHOW_TEXT, null), n;
+      while ((n = w.nextNode())) {
+        var p = n.parentElement;
+        if (!p || !NUM.test(n.nodeValue) || p.classList.contains('ish-num')) continue;
+        if (p.closest('svg,canvas,script,style,button,select,option,input,textarea')) continue;   /* charts and controls stay sharp */
+        /* a number next to a chart inside one element: blur just the number, not the chart beside it */
+        if (p.querySelector('svg,canvas')) { var sp = document.createElement('span'); sp.className = 'ish-num'; p.insertBefore(sp, n); sp.appendChild(n); continue; }
+        p.classList.add('ish-num');
+      }
+    }
+    var mo = new MutationObserver(function (list) { for (var i = 0; i < list.length; i++) { var t = list[i].target; mark(t.nodeType === 1 ? t : t.parentElement); } });
+    var ICON = {
+      eye: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+      off: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 5.7A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16.5 16.5 0 0 1-2.6 3.4M6.6 6.6C3.9 8.3 2.5 12 2.5 12S6 18.5 12 18.5c1.9 0 3.5-.6 4.9-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>'
+    };
+    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ibar-ico ish-eye'; btn.id = 'ishPrivBtn';
+    function apply() {
+      root.classList.toggle('ish-priv', !shown);
+      btn.innerHTML = shown ? ICON.eye : ICON.off;
+      var t = shown ? 'הסתרת המספרים' : 'הצגת המספרים';
+      btn.setAttribute('aria-label', t); btn.title = t; btn.setAttribute('aria-pressed', String(shown));
+    }
     btn.addEventListener('click', function () { shown = !shown; try { shown ? sessionStorage.setItem(SK, '1') : sessionStorage.removeItem(SK); } catch (e) {} apply(); });
     root.classList.toggle('ish-priv', !shown);   /* before paint: no flash of numbers */
-    function mount() { if (!document.getElementById('ishPrivBtn')) document.body.appendChild(btn); apply(); }
-    if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
+    function place() {
+      var c = document.querySelector('.ibar-corner');
+      if (c) { btn.classList.remove('fl'); c.insertBefore(btn, c.firstChild); }
+      else if (!btn.parentNode) { btn.classList.add('fl'); document.body.appendChild(btn); }
+    }
+    function start() {
+      place(); apply(); mark();
+      var main = document.getElementById('main');
+      mo.observe(main || document.body, { childList: true, characterData: true, subtree: true });
+      if (!main) { var w = new MutationObserver(function () { var m = document.getElementById('main'); if (m) { w.disconnect(); mo.disconnect(); mo.observe(m, { childList: true, characterData: true, subtree: true }); mark(); } }); w.observe(document.body, { childList: true, subtree: true }); }
+    }
+    document.addEventListener('ishur:bar', place);
+    if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
   } catch (e) {}
 })();
