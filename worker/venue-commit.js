@@ -2,10 +2,9 @@
    The client types what they promised the hall; next to it the board shows how many we would recommend, and a tick
    when the two agree. KV: venuecommit:<token> = the number.
 
-   The recommendation is people, not records: everyone who confirmed, half of the undecided, and three in ten of
-   those who have not answered. It is shown only once at least half of the invited people answered; before that it
-   would be a guess. These three numbers are a first setting, to be tuned against real events. */
-export const RATE_UNDECIDED = 0.5, RATE_PENDING = 0.3, MIN_ANSWERED = 0.5, MAX_COMMIT = 5000;
+   28/11 Richard: the recommendation is simply 30% fewer than everyone invited (people, not records): round(invited × 0.7).
+   It is shown as soon as there is a guest list. */
+export const RECOMMEND_SHARE = 0.7, MAX_COMMIT = 5000;
 
 export function recommend(t = {}) {
   const num = v => Math.max(0, Number(v) || 0);
@@ -14,8 +13,8 @@ export function recommend(t = {}) {
   const wait = num(t.pending_seats != null ? t.pending_seats : t.pending);
   const no = num(t.declined_seats != null ? t.declined_seats : t.declined);
   const all = yes + maybe + wait + no;
-  const ready = all > 0 && (yes + no + maybe) / all >= MIN_ANSWERED;
-  return { ready, n: ready ? Math.round(yes + maybe * RATE_UNDECIDED + wait * RATE_PENDING) : null };
+  const ready = all > 0;
+  return { ready, n: ready ? Math.round(all * RECOMMEND_SHARE) : null };
 }
 /* agrees = within 5 people or 5%, whichever is larger */
 export function fits(commit, rec) {

@@ -7,11 +7,11 @@ function kv() { const m = new Map(); return { m, get: async k => (m.has(k) ? m.g
 const TOK = '11111111-2222-3333-4444-555555555555';
 
 test('recommendation: confirmed + half the undecided + 30% of the silent, in people', () => {
-  assert.deepEqual(V.recommend({ confirmed_seats: 70, undecided_seats: 20, pending_seats: 30, declined_seats: 30 }), { ready: true, n: 89 });
-  assert.deepEqual(V.recommend({ confirmed: 10, undecided: 0, pending: 0, declined: 0 }), { ready: true, n: 10 });
+  assert.deepEqual(V.recommend({ confirmed_seats: 70, undecided_seats: 20, pending_seats: 30, declined_seats: 30 }), { ready: true, n: 105 });   /* 28/11 Richard: invited × 0.7 */
+  assert.deepEqual(V.recommend({ confirmed: 10, undecided: 0, pending: 0, declined: 0 }), { ready: true, n: 7 });
 });
 test('no recommendation before half of the invited people answered', () => {
-  assert.deepEqual(V.recommend({ confirmed_seats: 10, undecided_seats: 0, pending_seats: 90, declined_seats: 0 }), { ready: false, n: null });
+  assert.deepEqual(V.recommend({ confirmed_seats: 10, undecided_seats: 0, pending_seats: 90, declined_seats: 0 }), { ready: true, n: 70 }, 'shown from the start now');
   assert.deepEqual(V.recommend({}), { ready: false, n: null });
   assert.equal(V.recommend({ confirmed_seats: 50, pending_seats: 50 }).ready, true);
 });
@@ -27,12 +27,12 @@ test('only a whole number from 0 to 5000 is accepted; empty clears', () => {
 });
 test('saved, read back with the status, cleared', async () => {
   const env = { RATE: kv() }, totals = { confirmed_seats: 70, undecided_seats: 20, pending_seats: 30, declined_seats: 30 };
-  assert.deepEqual(await V.venueFor(env, TOK, totals), { commit: null, recommended: 89, ready: true, ok: null, diff: null });
+  assert.deepEqual(await V.venueFor(env, TOK, totals), { commit: null, recommended: 105, ready: true, ok: null, diff: null });
   await V.writeCommit(env, TOK, 90);
-  assert.deepEqual(await V.venueFor(env, TOK, totals), { commit: 90, recommended: 89, ready: true, ok: true, diff: 1 });
+  assert.deepEqual(await V.venueFor(env, TOK, totals), { commit: 90, recommended: 105, ready: true, ok: false, diff: -15 });
   await V.writeCommit(env, TOK, 120);
-  assert.deepEqual(await V.venueFor(env, TOK, totals), { commit: 120, recommended: 89, ready: true, ok: false, diff: 31 });
-  assert.deepEqual(await V.venueFor(env, TOK, { confirmed_seats: 5, pending_seats: 95 }), { commit: 120, recommended: null, ready: false, ok: null, diff: null });
+  assert.deepEqual(await V.venueFor(env, TOK, totals), { commit: 120, recommended: 105, ready: true, ok: false, diff: 15 });
+  assert.deepEqual(await V.venueFor(env, TOK, { confirmed_seats: 5, pending_seats: 95 }), { commit: 120, recommended: 70, ready: true, ok: false, diff: 50 });
   await V.writeCommit(env, TOK, 0);
   assert.equal(env.RATE.m.size, 0);
 });
