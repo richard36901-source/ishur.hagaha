@@ -94,6 +94,8 @@ import { handleOutreach, handleOutreachTrack } from './outreach.js';   /* 02/11 
 import { noaChaseTick, noaChaseCallEnded, memoryBlock, getMemory } from './noa.js';
 import { reviewCall, applyReview, callFromRetell, transcriptAnswer } from './callqa.js';
 import { handleApp, answerHook as appAnswerHook, morningRun as appMorningRun } from './app-push.js';
+/* 28/11 per-event old wording (terms.js): one event keeps the words it had before 26/11 */
+import { termsOf, applyTerms, termsQuote, handleEventTerms } from './terms.js';
 import { venueFor, parseCommit, writeCommit } from './venue-commit.js';
 import { packageFor } from './package.js';
 import { reviewOn, demoGate, withDemo, rekey as reviewRekey } from './review-demo.js';   /* 21/11 App Store review demo */
@@ -1886,7 +1888,7 @@ async function addonQuote(env, token) {
     cancel:               { label: 'הודעת ביטול',          n: total,      price: total ? up(R.msg * total + R.base) : 0 },
     selfreg:              { label: 'הפעלת הודעות לנרשמים מהקישור', n: selfCount, price: selfCount ? up(R.msg * selfCount * 3 + R.base) : 0 },
   };
-  return { ok: true, token, total, unanswered, free_guests: R.freeGuests, items };
+  return termsQuote({ ok: true, token, total, unanswered, free_guests: R.freeGuests, items }, await termsOf(env, token));   /* 28/11 terms.js */
 }
 
 function parsePaidDesc_isAddon(d) { return /תוספת|הרחב|הוספת|add-?on|extra/i.test(d); }
@@ -14478,6 +14480,8 @@ const WORKER = {
     if (url.pathname === '/api/event-settings' && request.method === 'POST') {
       return handleEventSettings(request, env, origin, { okJson, deny, tokenRecord, overBudget, logEvent });
     }
+    /* 28/11 terms.js: the team keeps one event on the wording it had before 26/11 (or puts it back on the current one) */
+    if (url.pathname === '/api/event-terms' && request.method === 'POST') return handleEventTerms(request, env, origin, { okJson, deny, isAdmin, tokenRecord, logEvent });
     /* 26/11 "לשלוח עם שם האורח" (guest-name.js): the team's client card, and the no-name copies' status */
     if (url.pathname === '/api/guest-name' && request.method === 'POST') return handleGuestName(request, env, origin, { okJson, deny, isAdmin, tokenRecord, logEvent, saveSettings: evSettingsSave });
     if (url.pathname === '/api/guest-name-twins' && request.method === 'POST') return handleGuestNameTwins(request, env, origin, { okJson, deny, isAdmin, logEvent });
@@ -16056,6 +16060,7 @@ const WORKER = {
       /* 25/11: 'extra' (the bus list, names + phones) and 'followups' are guest data too */
       if (limitedView) { for (const k of ['guests', 'changes', 'checkin', 'gifts', 'invoice', 'invoices', 'referral', 'referral_code', 'media', 'extra', 'followups']) delete snapshot[k]; snapshot.limited = true; }
       if (limitedView) delete snapshot.parts;   /* 28/11 btn-map.js: who chose which part is guest data too */
+      applyTerms(snapshot, await termsOf(env, token));   /* 28/11 terms.js: the last step, so every label above is mapped once */
       return okJson(snapshot, origin);
     }
 

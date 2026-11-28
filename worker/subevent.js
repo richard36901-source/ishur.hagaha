@@ -19,6 +19,7 @@
    §1 pure (unit-tested) · §2 routes (I/O via deps, so this file never imports index.js)
    ========================================================================== */
 import { partyFromText, isQuestion } from './whatsapp.js';
+import { termsOf, termsSubevent } from './terms.js';
 
 export const SUBEVENT_KINDS = { shabbat: { he: 'שבת חתן', type_he: 'שבת חתן · הודעה אחת' } };
 export const SHABBAT_BUTTONS = ['מגיע/ה עם לינה', 'מגיע/ה בלי לינה', 'לא מגיע/ה'];
@@ -438,7 +439,8 @@ export async function handleSubeventSummary(request, env, origin, d) {
   const sentN = Object.keys(await d.kvPrefix(env, `shsent:${sub.token}:`)).length;
   const remN = Object.keys(await d.kvPrefix(env, `shrem:${sub.token}:`).catch(() => ({}))).length;
   const reminder = { at: sub.reminder_cancelled_at ? '' : (sub.reminder_at || ''), started_at: sub.reminder_started_at || '', completed_at: sub.reminder_completed_at || '', sent: remN };
-  return d.okJson({ ok: true, subevent: { token: sub.token, kind: sub.kind, kind_he: SUBEVENT_KINDS[sub.kind].he, name: sub.name, parent: sub.parent, hosts: String(ev[34] || '').trim(), sent: sentN, reminder, ...sum } }, origin);
+  /* 28/11 terms.js: the words follow the parent event's flag */
+  return d.okJson({ ok: true, subevent: termsSubevent({ token: sub.token, kind: sub.kind, kind_he: SUBEVENT_KINDS[sub.kind].he, name: sub.name, parent: sub.parent, hosts: String(ev[34] || '').trim(), sent: sentN, reminder, ...sum }, await termsOf(env, sub.parent)) }, origin);
 }
 
 /* the inbound hook: returns true when the message was handled here */
