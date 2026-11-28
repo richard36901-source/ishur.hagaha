@@ -126,7 +126,7 @@
   var W = 224, WC = 64;
   var css = '' +
     ':root{--ibar-w:' + W + 'px}html.ibar-c{--ibar-w:' + WC + 'px}' +
-    '.ibar{position:fixed;top:0;right:0;bottom:0;width:var(--ibar-w);z-index:60;background:#0A2119;border-left:1px solid rgba(199,174,122,.28);display:flex;flex-direction:column;font-family:Heebo,system-ui,sans-serif;direction:rtl;transition:width .18s ease}' +
+    '.ibar{position:fixed;top:0;right:0;bottom:0;width:var(--ibar-w);z-index:60;background:radial-gradient(120% 80% at 100% 0,#17402F,#0F2E22 55%,#0A2119);border-left:1px solid rgba(199,174,122,.28);display:flex;flex-direction:column;font-family:Heebo,system-ui,sans-serif;direction:rtl;transition:width .18s ease}' +
     '@media (prefers-reduced-motion:reduce){.ibar{transition:none}}' +
     '.ibar-in{flex:1;display:flex;flex-direction:column;gap:2px;padding:.6rem .55rem;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}' +
     '.ibar-in::-webkit-scrollbar{display:none}' +
