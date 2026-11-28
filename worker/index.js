@@ -49,7 +49,7 @@ import { isAppAutoReply, chaseStopReason, leadAlertHeader, lastInboundTs, msgTim
 import { isTableQuestion, tableFor, tableReply } from './seating.js';
 import { guestLangApi } from './guest-lang.js';
 import { handleGuestName, handleGuestNameTwins, guestNameOn, anonTwin, decideGuestName, previewMode } from './guest-name.js';   /* 26/11 "לשלוח עם שם האורח" */
-import { startFollowups, handleFollowupReply, yesGift, introNow, whoIsText, callWindowGate, getSettings as evSettings, saveSettings as evSettingsSave, shirFollowupVars, legacyShuttleSettings, saveRetellFollowups, rsvpishText, giftSwitchOn, listAnswers as fqList, enabledSteps as fqSteps, handleEventSettings, Q_LABEL as FQ_LABEL, questionMessage, FOOD_OPTIONS, GIFT_YES_LINE } from './event-settings.js';   /* 25/11 הגדרות מתקדמות */
+import { startFollowups, handleFollowupReply, yesGift, introNow, whoIsText, callWindowGate, getSettings as evSettings, saveSettings as evSettingsSave, shirFollowupVars, legacyShuttleSettings, saveRetellFollowups, rsvpishText, giftSwitchOn, seatsAsked, listAnswers as fqList, enabledSteps as fqSteps, handleEventSettings, Q_LABEL as FQ_LABEL, questionMessage, FOOD_OPTIONS, GIFT_YES_LINE } from './event-settings.js';   /* 25/11 הגדרות מתקדמות */
 import { promoCheck, promoGo, promoBurn, promoAdmin, normCode } from './promo.js';
 import { logEvent, flushEventLog, readLogTail, OWNER_PHONE, stream } from './evlog.js';
 import { recordHit, recordPurchase, trafficReport } from './traffic.js';
@@ -98,7 +98,7 @@ import { handleApp, answerHook as appAnswerHook, morningRun as appMorningRun } f
 /* 28/11 per-event old wording (terms.js): one event keeps the words it had before 26/11 */
 import { termsOf, applyTerms, termsQuote, handleEventTerms } from './terms.js';
 /* 28/11 consent.js: proof that the client accepted the terms — at purchase and on entering the board */
-import { handleConsent, handleConsentProof, waiting as consentWaiting, refusal as consentRefusal, purchaseTick, linkPurchase, noteList, setupGate, serveTermsVersion } from './consent.js';
+import { appendRecord as consentAppend, whereOf as consentWhere, cleanClient as consentClean, handleConsent, handleConsentProof, waiting as consentWaiting, refusal as consentRefusal, purchaseTick, linkPurchase, noteList, setupGate, serveTermsVersion } from './consent.js';
 import { venueFor, parseCommit, writeCommit } from './venue-commit.js';
 import { packageFor } from './package.js';
 import { reviewOn, demoGate, withDemo, rekey as reviewRekey } from './review-demo.js';   /* 21/11 App Store review demo */
@@ -4459,14 +4459,19 @@ async function handleWaWebhook(request, env, url) {
       if (parsed.outcome === 'מגיע' && !parsed.party) {
         /* Richard 20/10: count them as 1 right away (the host sees a number,
            not a blank), ask once now, nudge twice more inside the 24h window */
-        const saved = await writeGuestReply(env, guest, 'מגיע', 1);
+        /* 29/11 Richard: an event that turned "כמה תהיו?" off (evsettings ask_seats:false, approved by the client) takes
+           the number written on the record (at least 1) and is done, exactly like the yes/no event below */
+        const yesNo0 = !!(env.RATE && await env.RATE.get('yesno:' + guest.token).catch(() => null));
+        const seatsOff = !yesNo0 && !(await seatsAsked(env, guest.token));
+        const seatsN = seatsOff ? Math.max(1, Number(guest.invited) || 1) : 1;
+        const saved = await writeGuestReply(env, guest, 'מגיע', seatsN);
         /* 19/11 Richard (אריאל ודיקלה): a yes/no event (yesno:<token>) never asks how many — "מגיע" is one place, and that is the end of it */
-        const yesNoOnly = !!(env.RATE && await env.RATE.get('yesno:' + guest.token).catch(() => null));
+        const yesNoOnly = yesNo0 || seatsOff;
         if (saved && env.RATE && !yesNoOnly) await armPartyNudge(env, guest, from, ch);
         /* 25/11: a yes/no event is done at this point: the gift line rides on the confirmation, then the questions */
         const gyY = saved && yesNoOnly ? await giftForYes(env, guest, from) : null;
         const rY = await say(saved
-          ? (yesNoOnly ? GUEST_REPLY.yesOnly : GUEST_REPLY.askParty) + (gyY ? gyY.text : '')
+          ? (seatsOff ? GUEST_REPLY.counted(seatsN) : yesNoOnly ? GUEST_REPLY.yesOnly : GUEST_REPLY.askParty) + (gyY ? gyY.text : '')
           : HOLD);
         if (gyY && gyY.text && rY && rY.ok) await gyY.mark();
         if (saved && yesNoOnly) await askExtraQ(env, guest, from, sendCh);
@@ -4655,11 +4660,14 @@ async function guestFreeText(env, raw, guest, from, text, say, sendCh = 'guests'
     await log(changed ? 'אורח תיקן כמות' : 'אורח מסר כמות בטקסט חופשי', `${guest.party || '?'} → ${n}`); return true;
   }
   if (saysYes) {
-    const saved = await writeGuestReply(env, guest, 'מגיע', 1);
-    const yesNoOnly2 = !!(env.RATE && await env.RATE.get('yesno:' + guest.token).catch(() => null));   /* 19/11: a yes/no event does not ask how many */
+    const yesNo2 = !!(env.RATE && await env.RATE.get('yesno:' + guest.token).catch(() => null));   /* 19/11: a yes/no event does not ask how many */
+    const seatsOff2 = !yesNo2 && !(await seatsAsked(env, guest.token));   /* 29/11: nor an event that turned the question off — the record's number is taken */
+    const seatsN2 = seatsOff2 ? Math.max(1, Number(guest.invited) || 1) : 1;
+    const saved = await writeGuestReply(env, guest, 'מגיע', seatsN2);
+    const yesNoOnly2 = yesNo2 || seatsOff2;
     if (saved && env.RATE && !yesNoOnly2) await armPartyNudge(env, guest, from, sendCh);   /* 02/11 audit: was an undefined `ch` → ReferenceError after the sheet write, the guest got no reply */
     const gyY2 = saved && yesNoOnly2 ? await giftForYes(env, guest, from) : null;   /* 25/11 */
-    const rY2 = await say(saved ? (yesNoOnly2 ? GUEST_REPLY.yesOnly : GUEST_REPLY.askParty) + (gyY2 ? gyY2.text : '') : 'קיבלנו, רגע רושמים 🙂');
+    const rY2 = await say(saved ? (seatsOff2 ? GUEST_REPLY.counted(seatsN2) : yesNoOnly2 ? GUEST_REPLY.yesOnly : GUEST_REPLY.askParty) + (gyY2 ? gyY2.text : '') : 'קיבלנו, רגע רושמים 🙂');
     if (gyY2 && gyY2.text && rY2 && rY2.ok) await gyY2.mark();
     if (saved && yesNoOnly2) await askExtraQ(env, guest, from, sendCh);
     await log('אורח שינה למגיע בטקסט חופשי'); return true;
@@ -14567,7 +14575,10 @@ const WORKER = {
        gifts (our own) come later and will sit in the same record. */
     /* 25/11 הגדרות מתקדמות (event-settings.js): parents, follow-up questions, call hours, gift line after a yes */
     if (url.pathname === '/api/event-settings' && request.method === 'POST') {
-      return handleEventSettings(request, env, origin, { okJson, deny, tokenRecord, overBudget, logEvent, extraQOf });
+      return handleEventSettings(request, env, origin, { okJson, deny, tokenRecord, overBudget, logEvent, extraQOf,
+        /* 29/11: the approval to stop asking "כמה תהיו?" (and turning it back on) joins the event's consent chain */
+        evidence: async (e, rq, body, rec) => { const a = await actorOf(e, rq, body, actorDeps()).catch(() => null);
+          return consentAppend(e, rec.token, { ...rec, actor: { kind: (a && a.kind) || 'client', label: actorLabel(a), via: (a && a.via) || '', session: (a && a.session) || '' }, where: consentWhere(rq, e), client: consentClean(body.client) }, { logEvent }); } });
     }
     /* 28/11 terms.js: the team keeps one event on the wording it had before 26/11 (or puts it back on the current one) */
     if (url.pathname === '/api/event-terms' && request.method === 'POST') return handleEventTerms(request, env, origin, { okJson, deny, isAdmin, tokenRecord, logEvent });
