@@ -1974,7 +1974,9 @@
         : v.ok ? '<span class="ven-ok">✓ מתאים להמלצה (' + v.recommended + ')</span>'
         : '<span class="ven-off">' + (v.diff > 0 ? 'גבוה ב-' + v.diff : 'נמוך ב-' + (-v.diff)) + ' מההמלצה (' + v.recommended + ')</span>';
     }
-    return '<div class="kpi venue" id="venueTile"><div class="kpi-v">' + top + '</div><div class="kpi-l">התחייבות לאולם</div><div class="kpi-s">' + sub + '</div></div>';
+    /* 28/11 Richard: say on the tile itself that the recommendation is only an estimate and that the terms cover it */
+    var note = v.recommended != null ? '<div class="kpi-s" style="font-size:.68rem;opacity:.8;margin-top:.15rem">ההמלצה היא הערכה כללית בלבד, ההחלטה באחריותכם · <a href="terms.html#venue-recommendation" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">כמפורט בתקנון</a></div>' : '';
+    return '<div class="kpi venue" id="venueTile"><div class="kpi-v">' + top + '</div><div class="kpi-l">התחייבות לאולם</div><div class="kpi-s">' + sub + '</div>' + note + '</div>';
   }
   function venuePaint() { var el = $('venueTile'); if (el && data) el.outerHTML = venueTile(data.venue); }   /* this cell only, not the whole board */
   function venueSave(n) {
