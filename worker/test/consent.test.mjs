@@ -10,6 +10,7 @@ import * as C from '../consent.js';
 import { TERMS, TEXT } from '../terms-version.js';
 import { build } from '../../scripts/build-terms-version.mjs';
 import { readFileSync } from 'node:fs';
+import { mintSession } from '../account.js';
 
 function kv(init = {}, opt = {}) {
   const m = new Map(Object.entries(init));
@@ -166,6 +167,20 @@ test('board: a client with no acceptance gets 428 from the board data and its ch
   assert.equal((await post(e, '/api/consent', { action: 'accept', token: TOK, consent: tick('board') })).status, 200, 'a second tick is not needed');
   assert.equal((await chainOf(e, TOK)).length, 1, 'and makes no second record');
   assert.equal((await statusOf(e, TOK2)).status, 428, 'another event of the same client is its own');
+  /* an id that is no event's key (a guest's public id): the gate keeps out of it, the route answers for itself */
+  for (const p of ['/api/navlink', '/api/giftlinks', '/api/guest-add']) assert.notEqual((await post(e, p, { token: 'cccccccc-1111-4222-8333-444444444444' })).status, 428, p);
+  /* the clients panel's summary read (view:'dashboard') is let through until that page sends the team session; a header a client makes up is not */
+  assert.equal((await post(e, '/api/status', { token: TOK2, view: 'dashboard' })).status, 200);
+  assert.equal((await statusOf(e, TOK2, { 'x-ishur-user': 'shalev@ishur.io' })).status, 428, 'x-ishur-user from outside is dropped by the sign-in gate');
+});
+
+test('a client signed in with phone + code: the record says so (a fingerprint of the session, never the session)', async () => {
+  const e = env();
+  const sess = await mintSession(e, '972521234567');
+  assert.equal((await post(e, '/api/consent', { action: 'accept', token: TOK, board_session: sess, consent: tick('board') })).status, 200);
+  const [r] = await chainOf(e, TOK);
+  assert.equal(r.actor.via, 'pin'); assert.match(r.actor.session, /^[0-9a-f]{10}$/); assert.match(r.actor.label, /כניסה בקוד/);
+  assert.ok(!JSON.stringify(r).includes(sess) && ![...e.AUDIT_R2.m.values()].some(x => x.v.includes(sess)), 'the session itself is nowhere in the record');
 });
 
 test('a client who ticked at the setup is not asked on the board; the first entry is kept once as "acceptance on file"', async () => {
@@ -216,6 +231,11 @@ test('through the real payment notice (/api/grow-ipn): the new event\'s chain st
   const ch = await chainOf(e, tok);
   assert.equal(ch.length, 1); assert.equal(ch[0].kind, 'purchase'); assert.equal(ch[0].ticked, true); assert.equal(ch[0].payment.ref, 'GROW-4411'); assert.equal(ch[0].payment.sum, 99); assert.equal(ch[0].client.phone, '972501234567');
   assert.equal(JSON.parse(e.RATE.m.get('consentgov:' + tok)).from, 'purchase');
+  /* one tick covers one payment: a second payment from the same phone (another event, e.g. a pay link from the team) has no tick of its own */
+  await post(e, '/api/grow-ipn?k=gk', { paymentDesc: '100 רשומות בסיס', paymentSum: '99', asmachta: 'GROW-4412', payerPhone: '0501234567', fullName: 'רון לוי' });
+  const tok2 = e.RATE.m.get('grow:GROW-4412'), ch2 = await chainOf(e, tok2);
+  assert.notEqual(tok2, tok); assert.equal(ch2.length, 1); assert.equal(ch2[0].ticked, false, 'the first payment\'s tick is not reused');
+  assert.equal((await statusOf(e, tok2)).status, 428, 'so that event\'s client is asked on the board');
 });
 
 test('a payment with no tick on record (a pay link sent by the team) is written as such, and the board asks the client', async () => {
@@ -321,6 +341,10 @@ test('proof route: admin only; every record verified against the chain and its R
   await setup(e, TOK, tick('setup'));
   assert.equal((await post(e, '/api/consent-proof', { admin_key: 'nope', token: TOK })).status, 403);
   assert.equal((await post(e, '/api/consent-proof', { token: TOK })).status, 403);
+  /* the way the team's pages really sign in: the Google session as the key */
+  const viaSession = await post(e, '/api/consent-proof', { admin_key: US, token: TOK });
+  assert.equal(viaSession.status, 200); assert.equal((await viaSession.json()).records.length, 2);
+  assert.equal((await post(e, '/api/consent-proof', { admin_key: 'us.' + 'f'.repeat(64), token: TOK })).status, 403, 'a session that does not exist');
   const p = await (await post(e, '/api/consent-proof', { admin_key: 'k', token: TOK })).json();
   assert.equal(p.ok, true); assert.deepEqual(p.records.map(r => r.kind), ['purchase', 'setup']); assert.equal(p.chain_ok, true);
   assert.ok(p.records.every(r => r.verified && r.r2 && r.r2_match)); assert.equal(p.purchase, true); assert.equal(p.setup, true); assert.equal(p.board, false);

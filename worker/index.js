@@ -6082,12 +6082,18 @@ const consentDeps = () => ({ okJson, deny, cors, isAdmin, checkStamp, overBudget
 /* The board's changes a client can make. Until the client accepted the terms on the board's sheet they are refused,
    like the board's data (/api/status), so the sheet can not be skipped. Pages guests or the setup wizard also use
    (rsvp, check-in, the upload, payments, the design brief) are not here. */
-const BOARD_CHANGES = new Set(['/api/guest-add', '/api/guest-edit', '/api/send-date', '/api/event-change', '/api/venue-commit', '/api/giftlinks', '/api/navlink', '/api/preview-messages', '/api/client-stop', '/api/calls-addon-date', '/api/media']);
+const BOARD_CHANGES = new Set(['/api/guest-add', '/api/guest-edit', '/api/send-date', '/api/event-change', '/api/venue-commit', '/api/giftlinks', '/api/navlink', '/api/preview-messages', '/api/client-stop', '/api/calls-addon-date']);
 /* → a 428 answer when this board call comes from a client who has not accepted yet; null for the team, an admin key,
    the review demo event, and an app build from before the sheet existed (it has no way to show it; ?cg=1 marks a build that has). */
 async function consentBlock(env, request, url, token, body, origin) {
   if (!(await consentWaiting(env, token))) return null;
   if (env.REVIEW_TOKEN && token === env.REVIEW_TOKEN) return null;
+  if (!(await tokenRecord(env, token))) return null;   /* not an event's key (a guest's public id, a typo): the route gives its own answer */
+  if (request.headers.get('x-ishur-user')) return null;   /* a signed-in team member (set only by the sign-in gate, auth.js) */
+  /* BRIDGE: the team's clients panel reads a client's summary with {token, view:'dashboard'} and nothing that says "team".
+     Until that call carries the team session (x-ishur-staff, one line in clients.html / next/clients.html) it is let
+     through by its view name; the board itself never sends a view. Remove this line once the panel sends the header. */
+  if (body && body.view === 'dashboard' && url.pathname === '/api/status') return null;
   if (body && body.admin_key && await adminKeyOk(env, body.admin_key)) return null;
   if (body && Number(body.app) === 1 && url.searchParams.get('cg') !== '1' && env.CONSENT_APP_ENFORCE !== 'on') return null;
   const a = await actorOf(env, request, body || {}, actorDeps()).catch(() => null);

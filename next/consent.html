@@ -19,8 +19,7 @@
   *{box-sizing:border-box;margin:0}
   body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55;padding-bottom:3rem}
   .wrap{max-width:900px;margin:0 auto;padding:1rem}
-  .gate{max-width:340px;margin:4rem auto;display:flex;flex-direction:column;gap:.6rem}
-  .gate[hidden],[hidden]{display:none!important}
+  [hidden]{display:none!important}
   input,button,.btn{font:inherit;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 .9rem}
   button,.btn{cursor:pointer;font-weight:600;display:inline-flex;align-items:center;text-decoration:none}
   .go{background:var(--ok);color:#fff;border-color:transparent}html[data-theme=dark] .go{color:#0A2119}
@@ -42,12 +41,6 @@
 </head>
 <body>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
-<div class="gate" id="gate" hidden>
-  <h2>כניסת ניהול</h2>
-  <input type="password" id="keyIn" placeholder="מפתח גישה" autocomplete="off">
-  <button id="keyGo">כניסה</button>
-  <p class="none" id="keyErr"></p>
-</div>
 <main class="wrap" id="main" hidden>
   <h1>אישורי תקנון</h1>
   <p class="sub" id="who"></p>
@@ -67,18 +60,19 @@
   var token = (new URLSearchParams(location.search).get('t') || '').trim();
   var html = '', fname = 'ishur-consent.html', gov = null;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function gate(msg) { $('gate').hidden = false; $('main').hidden = true; $('keyErr').textContent = msg || ''; }
+  /* the team's sign-in (the Google session next/login.html keeps); no key is typed here */
+  function gate() { location.replace('/next/login.html?back=' + encodeURIComponent(location.pathname + location.search)); }
   function post(body) {
     return fetch(CFG.endpoint('consent-proof'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ admin_key: key, token: token }, body || {})) })
-      .then(function (r) { if (r.status === 403) { gate('המפתח לא נכון'); return null; } return r.json().catch(function () { return null; }); }).catch(function () { return null; });
+      .then(function (r) { if (r.status === 403 || r.status === 401) { gate(); return null; } return r.json().catch(function () { return null; }); }).catch(function () { return null; });
   }
   function save(text, name) {
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/html;charset=utf-8' })); a.download = name;
     document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
   }
   function load() {
-    if (!key) return gate('');
-    $('gate').hidden = true; $('main').hidden = false;
+    if (!key) return gate();
+    $('main').hidden = false;
     if (!/^[0-9a-f-]{36}$/.test(token)) { $('who').textContent = 'חסר מזהה אירוע בכתובת (?t=…)'; return; }
     Promise.all([post({}), post({ format: 'html' })]).then(function (r) {
       var j = r[0], h = r[1];
@@ -100,7 +94,6 @@
     if (!gov) return;
     post({ terms_hash: gov.hash }).then(function (j) { if (j && j.ok) { var w = window.open('', '_blank'); if (w) { w.document.open(); w.document.write(j.html); w.document.close(); } else save(j.html, 'ishur-terms-' + gov.hash.slice(0, 12) + '.html'); } });
   });
-  $('keyGo').addEventListener('click', function () { key = $('keyIn').value.trim(); try { localStorage.setItem('ishur_calls_key', key); } catch (e) {} load(); });
   load();
 })();
 </script>

@@ -368,6 +368,8 @@ export async function linkPurchase(env, { token, phone, name, ref, sum, desc }, 
   const linked = await appendRecord(env, token, { ...base, ticked: true, ticked_record: { subject: pre.subject, id: pre.id, hash: pre.hash, at: pre.at, at_il: pre.at_il, r2: r2Key(pre.subject, pre.id) },
     actor: pre.actor, where: pre.where, terms: { ...pre.terms, governing: true }, sentence: pre.sentence, how: pre.how, order: pre.order || null }, d);
   await noteAccepted(env, token, linked, 'purchase');
+  /* one tick, one payment: a later payment from the same phone (another event, a pay link from the team) is not covered by it */
+  await env.RATE.delete('consentp:' + p).catch(() => {});
   return linked;
 }
 

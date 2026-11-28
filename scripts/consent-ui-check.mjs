@@ -6,6 +6,7 @@
 //      tick → accept is posted with the events, IshurConsent.ready / 'ishur:consent-ok'; a client with an acceptance and
 //      the team are not asked; a save that fails stays calm and never locks; the notice mode can be closed
 //   O  the purchase: the site popup posts the tick to the Worker before the payment page; the order page sends it with the order
+//   A  the app's shell (app/www): the Worker's 428 opens the same sheet; after the tick the event loads again
 //   P  the team's proof page (next/consent.html) renders a real proof and downloads it
 // at 390x844 and 1440x900, in Hebrew and English. Exit 0 = every check passed.
 import { createServer } from 'node:http';
@@ -58,7 +59,7 @@ async function open(path, vp, st, init = {}) {
   st.calls = []; st.accepted = !!st.accepted;
   await context.route(u => !String(u).startsWith(HOST + '/'), async route => {
     const rq = route.request(), u = new URL(rq.url());
-    if (!u.pathname.startsWith('/api/')) return route.fulfill({ status: 204, body: '' });
+    if (!u.pathname.startsWith('/api/')) { if (rq.isNavigationRequest()) { st.nav = st.nav || []; st.nav.push({ url: rq.url(), at: Date.now() }); return route.fulfill({ status: 200, contentType: 'text/html', body: '<title>payment page (stub)</title>' }); } return route.fulfill({ status: 204, body: '' }); }
     let body = null; try { body = rq.postDataJSON(); } catch (e) { body = null; }
     st.calls.push({ path: u.pathname, q: u.search, body, raw: rq.postData() || '', staff: rq.headers()['x-ishur-staff'] || '', at: Date.now() });
     const json = (o, s = 200) => route.fulfill({ status: s, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) });
@@ -74,6 +75,7 @@ async function open(path, vp, st, init = {}) {
       return json({ ok: true, token: TOK, event: { name: 'החתונה של דנה ויוסי', plan: 'הכל כלול', guests_tier: 300, event_date: day(40) }, totals: { invitations: 5, confirmed: 0 }, guests: [], sends: [] });
     }
     if (u.pathname === '/api/event') return json({ ok: true });
+    if (u.pathname === '/api/account/me') return json({ ok: true, phone: '972521234567', name: 'דנה כהן', events: [{ token: TOK, name: 'החתונה של דנה ויוסי', title: 'החתונה של דנה ויוסי', event_date: day(40), date: day(40) }] });
     if (u.pathname === '/api/consent-proof') return json(body && body.format === 'html' ? { ok: true, filename: 'ishur-consent-aaaaaaaa.html', html: PROOF.html } : PROOF.json);
     if (u.pathname === '/api/quote-from-site') return json({ ok: true, url: HOST + '/thanks.html?stub=1', sum: 458 });
     return json({ ok: true });
@@ -213,6 +215,20 @@ try {
     ok(await page.$eval('#icg-terms', el => el.href) === st.terms.url, "an event under an older terms version: the link opens the event's own version");
     await context.close(); }
 
+  console.log('A the app (app/www), signed in, with the Worker answering 428 until the tick');
+  { const st = { enforce: true }; const { page, context } = await open('/app/www/index.html', vp, st, { ishurapp_session: JSON.stringify('acct.972521234567.' + 'a'.repeat(32) + '.' + 'b'.repeat(32)), ishurapp_events: JSON.stringify([{ token: TOK, name: 'החתונה של דנה ויוסי', event_date: day(40) }]), ishurapp_current: JSON.stringify(TOK) });
+    await page.waitForSelector('.icg', { timeout: 10000 }).catch(() => {});
+    const s428 = st.calls.find(c => c.path === '/api/status');
+    ok(!!s428 && /cg=1/.test(s428.q) && s428.body.app === 1, 'the app asks for the board data and says it can show the sheet (cg=1)', JSON.stringify(st.calls.map(c => c.path)));
+    ok(await text(page, '#icg-t') === TEXT.he.title && await page.evaluate(() => document.documentElement.classList.contains('icg-on')), 'the same sheet opens over the app, the screens behind are blurred');
+    await page.check('#icg-box').catch(() => {}); await page.click('#icg-go').catch(() => {}); await page.waitForTimeout(1200);
+    const acc = st.calls.find(c => c.body && c.body.action === 'accept');
+    ok(!!acc && acc.body.token === TOK && /^acct\./.test(acc.body.board_session || '') && /^app/.test(acc.body.consent.app), "accept carries the event, the client's signed-in session and that it is the app", JSON.stringify(acc ? { t: acc.body.token, s: !!acc.body.board_session, app: acc.body.consent.app } : {}));
+    const again = st.calls.filter(c => c.path === '/api/status');
+    ok(!(await page.$('.icg')) && again.length >= 2 && again[again.length - 1].at > (acc ? acc.at : 0), 'after the tick the app loads the event again, without a restart');
+    await shot(page, 'app-390');
+    await context.close(); }
+
   console.log('O purchase');
   { const st = {}; const { page, context } = await open('/?plan=pro&guests=300&hostess=0&design=1&calls=1&occasion=wedding&date=2027-03-15&name=%D7%93%D7%A0%D7%94%20%D7%9B%D7%94%D7%9F&phone=0501234567&src=noa', { width: 1280, height: 900 }, st);
     await page.waitForSelector('#order-modal.open', { timeout: 6000 }).catch(() => {}); await page.waitForTimeout(400);
@@ -235,6 +251,9 @@ try {
     await page.$eval('#pop-submit', el => el.click()); await page.waitForTimeout(1500);
     const pc = st.calls.find(c => c.path === '/api/consent' && c.body && c.body.action === 'purchase');
     ok(!!pc && pc.body.phone === '0501234567' && pc.body.consent.ticked === true && /תקנון/.test(pc.body.consent.sentence) && pc.body.order.plan === 'pro' && !!pc.body.sig, 'a fixed payment page: the tick is posted to the Worker (stamped) before leaving', JSON.stringify(pc ? pc.body : {}).slice(0, 200));
+    await page.waitForTimeout(1500);
+    const nav = (st.nav || [])[0];
+    ok(!!nav && !nav.url.startsWith(HOST) && !!pc && nav.at >= pc.at, 'and then the buyer lands on the payment page', nav ? nav.url.slice(0, 80) : 'no navigation · ' + page.url());
     await context.close(); }
 
   console.log('P proof page');
@@ -253,7 +272,11 @@ try {
     await shot(page, 'proof-' + pv.width);
     await context.close();
   }
-  const real = errors.filter(e => !/dashboard\.html|seating\.html/.test(e));   /* the board pages get a stub's bare data; their own rendering is not this check's subject */
+  { const st = {}; const { page, context } = await open(`/next/consent.html?t=${TOK}`, vp, st);
+    await page.waitForURL(/\/next\/login\.html\?back=/, { timeout: 5000 }).catch(() => {});
+    ok(/\/next\/login\.html\?back=%2Fnext%2Fconsent\.html/.test(page.url()), 'the proof page without a team sign-in goes to the sign-in page', page.url());
+    await context.close(); }
+  const real = errors.filter(e => !/dashboard\.html|seating\.html|login\.html|app\/www/.test(e));   /* the board pages get a stub's bare data; their own rendering is not this check's subject */
   ok(!real.length, 'no page errors on the wizard, the site and the proof page', real.slice(0, 3).join(' | '));
 } finally { await browser.close(); srv.close(); }
 console.log(`\n${passes} passed, ${fails} failed`);

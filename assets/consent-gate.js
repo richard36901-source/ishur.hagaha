@@ -87,7 +87,11 @@
     };
     return hold ? hold.then(go, go) : go();
   };
+  /* the client's signed-in session (phone + code), when there is one: the record then says "entered with the code".
+     The worker keeps only a short fingerprint of it. */
+  function sessionNow() { var s = ls.get('ishur_acct_session') || ''; if (!s && ENV) { try { s = JSON.parse(ls.get('ishurapp_session') || '""') || ''; } catch (e) {} } return s; }
   function call(body) {
+    var bs = sessionNow(); if (bs) body.board_session = bs;
     var headers = { 'Content-Type': 'application/json' };
     if (STAFF) headers['x-ishur-staff'] = STAFF;
     return f0(BASE + '/api/consent', { method: 'POST', headers: headers, body: JSON.stringify(body) })
@@ -102,7 +106,10 @@
   var RTL = { he: 1, ar: 1, yi: 1 };
   function langNow() {
     var l = 'he';
-    try { var I = W.IshurI18n; l = (I && (typeof I.get === 'function' ? I.get() : I.lang)) || D.documentElement.getAttribute('lang') || 'he'; } catch (e) {}
+    try { var I = W.IshurI18n; l = (I && (typeof I.get === 'function' ? I.get() : I.lang)) || ''; } catch (e) {}
+    /* the page's language script may still be on its way: the same choice it will read (?lang=, then this device's) */
+    if (!l || l === 'he') { var q = qs.get('lang') || ls.get('ishur_lang') || ''; if (/^[a-z]{2}$/.test(q)) l = q; }
+    if (!l) l = D.documentElement.getAttribute('lang') || 'he';
     return String(l).slice(0, 2);
   }
   function texts(then) {
@@ -209,7 +216,7 @@
     /* shown and not accepted: told to the worker once (it keeps at most one an hour) */
     function notAccepted(outcome) {
       if (finished) return; finished = true;
-      try { f0(BASE + '/api/consent', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'shown', token: token, outcome: outcome, shown_at: shownAt, closed_at: new Date().toISOString(),
+      try { f0(BASE + '/api/consent', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'shown', token: token, board_session: sessionNow() || undefined, outcome: outcome, shown_at: shownAt, closed_at: new Date().toISOString(),
         consent: { sentence: S.span.textContent, lang: lang, page: location.href, app: appOf(), screen: screenOf(), opened: ev.opened, opens: ev.opens, tick: ev.tick } }) }).catch(function () {}); } catch (e) {}
     }
     W.addEventListener('pagehide', function () { if (open) notAccepted('left'); });
