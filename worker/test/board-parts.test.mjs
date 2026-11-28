@@ -20,8 +20,13 @@ test('fixture: counts per part (confirmed only), records and people, plus confir
 });
 test('row line and filter: the part shows on a confirmed row; a declined guest with a stale part shows none', () => {
   const g = id => FX.guests.find(x => x.id === id);
-  assert.equal(C.line(FX, g('g2')), '<div class="row-fq row-ch"><svg data-ic="pin"></svg><span data-noi18n>מסעדה</span></div>');
-  assert.equal(C.line(FX, g('g5')), '');
+  /* 29/11 (Richard): the chosen button is the row's STATUS chip now ("מגיעים " + label unless the map gives its own phrase), not a second line */
+  assert.equal(C.line(FX, g('g2')), '');
+  assert.equal(C.statusText(FX, g('g2')), 'מגיעים מסעדה');
+  assert.equal(C.statusText(FX, g('g5')), null, 'a declined guest with a stale part keeps the page\'s own word');
+  assert.equal(C.statusText(FX, g('g6')), 'מגיעים · בלי בחירה');
+  assert.equal(C.statusText({ ...FX, parts: { ...FX.parts, hide_unchosen: true } }, g('g6')), 'מגיעים');
+  assert.equal(C.statusText({ ...FX, parts: { ...FX.parts, choices: JSON.parse(JSON.stringify(C.choices(FX))).map(c => c.id === 'restaurant' ? { ...c, phrase: 'מגיעים למסעדה' } : c) } }, g('g2')), 'מגיעים למסעדה');
   assert.deepEqual(FX.guests.filter(x => C.match(FX, x, 'bp-both')).map(x => x.id), ['g3', 'g4']);
   assert.deepEqual(FX.guests.filter(x => C.match(FX, x, 'bp-none')).map(x => x.id), ['g6']);
 });
@@ -33,12 +38,13 @@ test('labels are escaped; an event without parts shows nothing', () => {
 });
 test('the board wires it in: script, summary above the chips, chips, filter, row line, CSV column, guest sheet, preview, editor', () => {
   assert.match(html, /<script src="assets\/custom-buttons\.js\?v=\d+"><\/script>/);
-  /* 28/11 (Richard, evening): the counts are their own section now (modules-choices), not lines above the chips */
-  assert.ok(!/CH\(\)\.mountSummary\(/.test(html), 'the plain count lines above the chips are gone');
+  /* 29/11 (Richard): no own-buttons section and no count lines — the buttons are the statuses: tiles, chips, row chips, the status menu */
+  assert.ok(!/CH\(\)\.mountSummary\(/.test(html) && !/modChoices/.test(html), 'no summary lines, no modules-choices section');
   const mods = readFileSync(new URL('../../assets/board-modules.js', import.meta.url), 'utf8');
-  assert.match(mods, /sec\.id = 'modChoices'/); assert.match(html, /modChoices: \['modules-choices', 'pin'\]/);
-  assert.match(mods, /if \(c\.none\.n && !C\.hideNone\(d\)\) tiles\.push/, 'the "no choice" tile only with a count, never on an event that hides it');
-  assert.match(html, /if \(bpOn\(\)\) CH\(\)\.chips\(data, list\)\.forEach/);
+  assert.ok(!/sec\.id = 'modChoices'/.test(mods));
+  assert.match(html, /var ct = bpOn\(\) \? CH\(\)\.tiles\(data\) : null/); assert.match(html, /var own = statusWord\(g\);/);
+  assert.match(html, /JSON\.stringify\(bpOn\(\) \? \{ token: token, guest_id: cur, outcome: outcome, party: n, choice: pick \}/);
+  assert.match(html, /if \(bpOn\(\)\) \{ CH\(\)\.chips\(data, list\)\.forEach/);
   assert.match(html, /else if \(\/\^bp-\/\.test\(filter\)\) \{ if \(!bpMatch\(g, filter\)\) return false; \}/);
   assert.match(html, /var fq = bpLine\(g\) \+ fqLine\(g\);/);
   assert.match(html, /if \(bpOn\(\)\) head\.push\('בחירה בכפתורים'\);/);

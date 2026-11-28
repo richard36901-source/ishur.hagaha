@@ -135,8 +135,10 @@ test('board module: group tiles, chips, row choice, "אישר/ה, בלי בחי�
     assert.match(s, new RegExp('>' + maybeW + '</span><span data-bp="c3"><b data-noi18n>מאוחר</b>'));
     assert.ok(!/data-bp-group="no"/.test(s), 'a group with no own buttons shows nothing');
     assert.equal(C.line(data, data.guests[3]), '', 'a guest who never answered shows no custom choice');
-    assert.match(C.line(data, data.guests[1]), /אישר\/ה, בלי בחירה/);
-    assert.deepEqual(JSON.parse(JSON.stringify(C.chips(data, data.guests).map(o => [o.k, o.n]))), [['bp-c1', 1], ['bp-c2', 0], ['bp-c3', 1], ['bp-none', 1]]);
+    /* 29/11 (Richard): the buttons are the statuses — the row chip, not a second line */
+    assert.equal(C.line(data, data.guests[1]), ''); assert.equal(C.statusText(data, data.guests[1]), 'מגיעים · בלי בחירה'); assert.equal(C.statusText(data, data.guests[0]), 'מגיעים חופה');
+    assert.equal(C.statusText(data, data.guests[3]), null, 'never answered: always the terms word, never a button');
+    assert.deepEqual(JSON.parse(JSON.stringify(C.chips(data, data.guests).map(o => [o.k, o.n]))), [['bp-c1', 1], ['bp-c2', 0], ['bp-none', 1]]);
     assert.equal(C.csv(data, data.guests[0]), 'חופה');
     assert.match(C.editField(data, data.guests[0]), /<option data-noi18n value="c1" selected>חופה<\/option><option data-noi18n value="c2">מגיע רק למסיבה<\/option><\/select>/);
     assert.equal(C.editField(data, data.guests[3]), '', 'nothing to choose for a guest with no answer');

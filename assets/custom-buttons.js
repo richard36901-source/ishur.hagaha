@@ -154,6 +154,28 @@
     var a = data && data.parts && data.parts.answers, c = g && g.id && a ? byId(data)[a[g.id]] : null;
     return c && STATUS_OF[c.mean] === g.status ? c.id : '';
   }
+  /* 29/11 (Richard): on an event with its own buttons the buttons ARE the statuses — no generic "אישרו" anywhere.
+     phrase(c) = how a guest who chose it reads on the board ("מגיעים לכותל"): the map's own phrase, or "מגיעים " + label
+     for a coming button and the label itself for the others. */
+  function phrase(c) { return c ? (c.phrase || (c.mean === 'yes' ? 'מגיעים ' + c.label : c.label)) : ''; }
+  function ofMean(data, m) { return choices(data).filter(function (c) { return c.mean === m; }); }
+  /* the words of one guest's status: the chosen button, "מגיעים · בלי בחירה" for a yes without one, else null (the page's own word) */
+  function statusText(data, g) {
+    if (!on(data) || !g) return null;
+    var id = of(data, g);
+    if (id) { var c = byId(data)[id]; if (c.mean === 'yes' || ofMean(data, c.mean).length > 1) return phrase(c); return null; }
+    if (g.status === 'confirmed') return hideNone(data) ? 'מגיעים' : 'מגיעים · בלי בחירה';
+    return null;
+  }
+  /* the status tiles: [{k (filter key), label, people, records, raw (label is ours, translate it)}] for coming, and for "not coming" when it has several buttons */
+  function tiles(data) {
+    var c = counts(data), out = { yes: [], no: [], maybe: ofMean(data, 'maybe').length > 0 };
+    ofMean(data, 'yes').forEach(function (x) { out.yes.push({ k: 'bp-' + x.id, label: x.label, people: c[x.id].seats, records: c[x.id].n }); });
+    if (c.none.n && !hideNone(data)) out.yes.push({ k: 'bp-none', label: 'מגיעים · בלי בחירה', people: c.none.seats, records: c.none.n, raw: true });
+    var nos = ofMean(data, 'no');
+    if (nos.length > 1) nos.forEach(function (x) { var seats = 0; (data.guests || []).forEach(function (g) { if (of(data, g) === x.id) seats += Number(g.seats) || 1; }); out.no.push({ k: 'bp-' + x.id, label: x.label, people: seats, records: c[x.id].n }); });
+    return out;
+  }
   function hideNone(data) { return !!(data && data.parts && data.parts.hide_unchosen); }
   function label(data, id) { var c = byId(data)[id]; return c ? c.label : id; }
   function counts(data) {
@@ -167,13 +189,7 @@
     return out;
   }
   function match(data, g, k) { return k === 'bp-none' ? (g.status === 'confirmed' && !of(data, g)) : of(data, g) === k.slice(3); }
-  function line(data, g) {
-    if (!on(data)) return '';
-    var id = of(data, g);
-    if (id) return '<div class="row-fq row-ch">' + ic('pin') + '<span data-noi18n>' + esc(label(data, id)) + '</span></div>';
-    if (g.status === 'confirmed' && !hideNone(data)) return '<div class="row-fq row-ch" style="color:var(--ink3)">' + ic('pin') + 'אישר/ה, בלי בחירה</div>';
-    return '';
-  }
+  function line() { return ''; }   /* 29/11: the chosen button is the row's status chip now (statusText), not a second line */
   /* tiles under each attendance group that has own buttons; a group without any shows nothing */
   function summary(data) {
     if (!on(data)) return '';
@@ -198,10 +214,11 @@
   }
   function chips(data, list) {
     if (!on(data)) return [];
-    var out = choices(data).map(function (x) { return { k: 'bp-' + x.id, l: ic('pin') + '<span data-noi18n>' + esc(x.label) + '</span>', n: list.filter(function (g) { return match(data, g, 'bp-' + x.id); }).length }; });
+    /* 29/11: a chip per button that is a status of its own (every coming button; the others only when there are several of that meaning) */
+    var out = choices(data).filter(function (x) { return x.mean === 'yes' || ofMean(data, x.mean).length > 1; }).map(function (x) { return { k: 'bp-' + x.id, l: '<span data-noi18n>' + esc(x.label) + '</span>', n: list.filter(function (g) { return match(data, g, 'bp-' + x.id); }).length }; });
     /* 28/11 (Richard): shown only while somebody is in it, and never on an event that hides it (parts.hide_unchosen) */
     var none = list.filter(function (g) { return match(data, g, 'bp-none'); }).length;
-    if (none && !hideNone(data)) out.push({ k: 'bp-none', l: ic('pin') + 'בלי בחירה', n: none });
+    if (none && !hideNone(data)) out.push({ k: 'bp-none', l: 'מגיעים · בלי בחירה', n: none });
     return out;
   }
   function csv(data, g) { var id = of(data, g); return id ? label(data, id) : ''; }
@@ -225,5 +242,5 @@
         return true;
       }).catch(function () { return false; });
   }
-  window.IshurChoices = { hideNone: hideNone, mountSummary: mountSummary, on: on, of: of, label: label, choices: choices, counts: counts, match: match, line: line, summary: summary, chips: chips, csv: csv, editField: editField, saveFrom: saveFrom };
+  window.IshurChoices = { phrase: phrase, ofMean: ofMean, statusText: statusText, tiles: tiles, byId: byId, hideNone: hideNone, mountSummary: mountSummary, on: on, of: of, label: label, choices: choices, counts: counts, match: match, line: line, summary: summary, chips: chips, csv: csv, editField: editField, saveFrom: saveFrom };
 })();

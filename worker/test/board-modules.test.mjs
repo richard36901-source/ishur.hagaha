@@ -323,3 +323,36 @@ test('own buttons: "אישר/ה, בלי בחירה" can be hidden per event by t
   assert.equal(env.RATE.peek('btnhide:' + TOK), null);
   assert.equal(sent.filter(s => s.to === PHONE).length >= 0, true);
 });
+
+test('with / without the guest\'s name: free before the first invitation, refused for the client after it; the team\'s route still works', async () => {
+  const env = env0({});
+  const r0 = await post(env, '/api/event-settings', { token: TOK, settings: { guest_name: false } });
+  assert.equal(r0.status, 200); assert.equal(r0.body.settings.guest_name, false); assert.equal(r0.body.name_locked, false);
+  await env.RATE.put('wave:' + TOK + ':1', '2026-11-29');
+  const r1 = await post(env, '/api/event-settings', { token: TOK, settings: { guest_name: true } });
+  assert.equal(r1.status, 409); assert.equal(r1.body.error, 'name-locked');
+  assert.equal(JSON.parse(env.RATE.peek('evsettings:' + TOK)).guest_name, false, 'nothing changed');
+  const same = await post(env, '/api/event-settings', { token: TOK, settings: { guest_name: false, questions: { food: { on: true } } } });
+  assert.equal(same.status, 200, 'sending the same value with other settings is not a change'); assert.equal(same.body.settings.questions.food.on, true);
+  assert.equal((await post(env, '/api/event-settings', { token: TOK })).body.name_locked, true);
+  const env2 = env0({ ['wlate:' + TOK + ':1']: '1' });
+  assert.equal((await post(env2, '/api/event-settings', { token: TOK, settings: { guest_name: false } })).status, 409, 'an abandoned first wave counts too');
+  const team = await post(env, '/api/guest-name', { admin_key: 'k', token: TOK, on: true });
+  assert.equal(team.status, 200); assert.equal(JSON.parse(env.RATE.peek('evsettings:' + TOK)).guest_name, true);
+});
+test('own buttons: the status menu sets the answer and the button in one call; a button of another meaning is not kept; a phrase rides in the map', async () => {
+  const map = { template: 'ishur_c_x_1', buttons: { 'כותל': { rsvp: 'מגיע', choice: 'kotel' }, 'מסעדה': { rsvp: 'מגיע', choice: 'rest' }, 'לא מגיע/ה': { rsvp: 'לא מגיע', choice: null } },
+    choices: [{ id: 'kotel', label: 'כותל', mean: 'yes', phrase: 'מגיעים לכותל' }, { id: 'rest', label: 'מסעדה', mean: 'yes' }] };
+  const env = env0({ ['btnmap:' + TOK]: JSON.stringify(map) });
+  sheetWrites = [];
+  const r = await post(env, '/api/guest-rsvp', { token: TOK, guest_id: 'G9', outcome: 'מגיע', party: 3, choice: 'rest' });
+  assert.equal(r.status, 200); assert.equal(r.body.ok, true); assert.equal(r.body.choice, 'rest');
+  assert.equal(JSON.parse(env.RATE.peek(`bpart:${TOK}:G9`)).part, 'rest');
+  const no = await post(env, '/api/guest-rsvp', { token: TOK, guest_id: 'G9', outcome: 'לא מגיע', choice: 'rest' });
+  assert.equal(no.body.choice, ''); assert.equal(env.RATE.peek(`bpart:${TOK}:G9`), null, 'a coming button does not stay on a guest who is not coming');
+  const st = await post(env, '/api/status', await stamped(env, { token: TOK }));
+  assert.equal(st.body.parts.choices.find(c => c.id === 'kotel').phrase, 'מגיעים לכותל');
+  assert.deepEqual(st.body.parts.buttons, ['כותל', 'מסעדה', 'לא מגיע/ה'], 'the real button texts, for the chat preview');
+  const plain = await post(env0({}), '/api/guest-rsvp', { token: TOK, guest_id: 'G9', outcome: 'מגיע', party: 2 });
+  assert.equal('choice' in plain.body, false, 'an event without own buttons answers as before');
+});

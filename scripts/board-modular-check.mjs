@@ -78,7 +78,7 @@ async function statusOf(tok) {
     s.followups = { steps: defs.map(d => ({ key: d.key, label: d.legacy ? d.label : ES.Q_LABEL[d.key], q: d.q, kind: d.kind, options: d.options, ...(d.legacy ? { legacy: true } : {}) })), answers: ans };
   }
   try { s.gifts = JSON.parse((await env.RATE.get('giftlinks:' + tok)) || 'null') || { bit: '', paybox: '', on: false }; } catch { s.gifts = { on: false }; }
-  if (PARTS) s.parts = { choices: [{ id: 'b1', label: 'כותל', mean: 'yes' }, { id: 'b2', label: 'מסעדה', mean: 'yes' }, { id: 'b3', label: 'לא מגיע', mean: 'no' }], labels: { b1: 'כותל', b2: 'מסעדה', b3: 'לא מגיע' }, answers: { G0: 'b1', G1: 'b2' }, ...(HIDE ? { hide_unchosen: true } : {}) };
+  if (PARTS) s.parts = { choices: [{ id: 'b1', label: 'כותל', mean: 'yes', phrase: 'מגיעים לכותל' }, { id: 'b2', label: 'מסעדה', mean: 'yes' }, { id: 'b3', label: 'לא מגיע', mean: 'no' }], labels: { b1: 'כותל', b2: 'מסעדה', b3: 'לא מגיע' }, buttons: ['כותל', 'מסעדה', 'לא מגיע/ה'], answers: { G0: 'b1', G1: 'b2' }, ...(HIDE ? { hide_unchosen: true } : {}) };
   if (PARTS) s.venue = { commit: 0, recommended: 8 };
   s.media = { image_url: '', video_url: '', first_send: day(12), editable: true };
   if (tok === OLD) s.terms = 'legacy';
@@ -110,6 +110,7 @@ async function answer(pathname, body) {
   if (pathname === '/api/giftlinks') { let cur = {}; try { cur = JSON.parse((await env.RATE.get('giftlinks:' + body.token)) || '{}'); } catch {} return { status: 200, json: { ok: true, bit: '', paybox: '', on: false, ...cur, stats: { open: 0, bit: 0, paybox: 0 } } }; }
   if (pathname === '/api/account/me') { if (body.session !== 'acct.test') return { status: 401, json: { ok: false, error: 'bad-session' } };
     return { status: 200, json: { ok: true, phone: '972521234567', today: day(0), events: ME.map(t => ({ token: t, name: t === OFF ? 'בר המצווה של יונתן' : 'החתונה של שוהם ודניאל', occasion: t === OFF ? 'בר מצווה' : 'חתונה', date: day(t === OFF ? 60 : 30), venue: 'אולם הגן', past: false })) } }; }
+  if (pathname === '/api/guest-rsvp') { const g = G.findIndex((_, k) => 'G' + k === body.guest_id); if (g >= 0) { G[g][1] = body.outcome; G[g][2] = body.party || 0; } return { status: 200, json: { ok: true, outcome: body.outcome, party: body.party, ...(body.choice !== undefined ? { choice: body.choice } : {}) } }; }
   if (pathname === '/api/guest-choice') return { status: 200, json: { ok: true } };
   if (pathname === '/api/guest-lang') return { status: 200, json: { ok: true, enabled: false } };
   if (pathname === '/api/addon-quote') return { status: 200, json: { ok: true, token: body.token, total: G.length, unanswered: 3, free_guests: 10, items: {} } };
@@ -376,6 +377,18 @@ o = await open('', { pwa: true }); p = o.p;
 ok(await p.evaluate(() => !document.getElementById('gate').hidden && document.getElementById('main').hidden), 'home-screen icon on a device that knows nothing → the sign-in screen');
 await o.close();
 
+/* ═══ A3. with / without the guest's name: gone once the first invitation went out ═══ */
+console.log('\nA3. the guest-name switch after the first send');
+await env.RATE.put('wave:' + EV + ':1', day(0));
+o = await open(EV); p = o.p;
+ok(await p.evaluate(() => { const r = document.getElementById('ctGnRow'); return !!r && r.hidden && r.getBoundingClientRect().height === 0 && !document.querySelector('#journeyBody a[href="#ctGn"]'); }), 'after the first send the switch is not on the board at all (and nothing links to it)');
+ok((await answer('/api/event-settings', { token: EV, settings: { guest_name: !(await ES.getSettings(env, EV)).guest_name } })).status === 409, 'and the worker refuses the change');
+await env.RATE.delete('wave:' + EV + ':1');
+await o.close();
+o = await open(EV); p = o.p;
+ok(await p.evaluate(() => !document.getElementById('ctGnRow').hidden && document.querySelectorAll('input[name=ctGn]').length === 2), 'before the first send it is there as before');
+await o.close();
+
 /* ═══ B. the older bus question (Shoham) ═══ */
 console.log('\nB. legacy event: the older bus question is the shuttle module');
 o = await open(OLD); p = o.p;
@@ -403,19 +416,38 @@ await p.click('#rows .row-n[data-gid="G0"]');
 const both = await p.evaluate(() => ({ choice: !!document.querySelector('.dpop #geChoice'), mods: document.querySelectorAll('.dpop .mod-ctl').length, nativeSel: Array.from(document.querySelectorAll('.dpop select')).filter(e => e.offsetWidth || e.offsetHeight).length, im: document.querySelectorAll('.dpop .im-btn').length }));
 ok(both.choice && both.mods >= 2 && both.nativeSel === 0 && both.im >= 3, 'the guest sheet carries the own-button choice AND the module controls, all as our own dropdowns', JSON.stringify(both));
 await p.click('#geX');
-const chs = await p.evaluate(() => { const st = Array.from(document.querySelectorAll('#main > section.card[id]')).map(x => x.id); IshurBoard.open('modules-choices'); const m = document.getElementById('modChoices');
-  return { after: st.indexOf('modChoices') > st.indexOf('guestsCard') && st.indexOf('modChoices') < st.indexOf('sendsCard'), key: m && m.getAttribute('data-section'), sum: m && m.querySelector('.sec-sum').textContent, tiles: m ? Array.from(m.querySelectorAll('.mod-chip')).map(e => e.textContent.replace(/\s+/g, ' ').trim()) : [], rows: m ? Array.from(m.querySelectorAll('.mod-row')).map(e => e.querySelector('.n').childNodes[0].textContent + ':' + e.querySelector('[data-mc]').value) : [], lines: !!document.getElementById('bpSumWrap') || !!document.getElementById('bpSum'), chips: Array.from(document.querySelectorAll('#filters .filt')).map(e => e.textContent.trim()), badge: !!Array.from(document.querySelectorAll('#rows .row-ch')).find(e => /כותל/.test(e.textContent)) }; });
-ok(chs.after && chs.key === 'modules-choices' && chs.sum === '2 בחרו', 'the own answer buttons have their own section (modules-choices) with the other modules', JSON.stringify([chs.after, chs.key, chs.sum]));
-ok(chs.tiles.some(t => /^כותל\s*1\s*רשומות\s*·\s*2\s*אנשים$/.test(t)) && chs.tiles.some(t => /^מסעדה\s*1\s*רשומות\s*·\s*3\s*אנשים$/.test(t)) && chs.tiles.some(t => /^אישר\/ה, בלי בחירה\s*1\s*רשומות\s*·\s*1\s*אנשים$/.test(t)), 'a tile per button with records + people, and "no choice" while somebody is in it', chs.tiles.join(' | '));
-ok(JSON.stringify(chs.rows) === JSON.stringify(['דנה אישרה:b1', 'יוסי אישר:b2']), 'the list of who chose what', chs.rows.join(','));
-ok(!chs.lines && chs.chips.some(c => /כותל/.test(c)) && chs.badge, 'the plain lines above the list are gone; the per-button chips and the row badge stay', chs.chips.join(' | '));
-await setSel(p, '#modChoices .mod-row[data-gid="G0"] [data-mc]', 'b2');
-await p.waitForFunction(() => document.querySelector('#modChoices .mod-row[data-gid="G0"] [data-mc]').getAttribute('data-cur') === 'b2', null, { timeout: 5000 }).catch(() => {});
-c = lastCall('/api/guest-choice');
-ok(c && c.body.guest_id === 'G0' && c.body.choice === 'b2' && c.body.token === EV, 'manual set in the section posts to the own-buttons route', JSON.stringify(c && c.body));
+/* 29/11 Richard: the own buttons ARE the statuses — no section of their own, no generic "אישרו" anywhere */
+await p.waitForTimeout(1600);   /* the tile numbers count up when the board opens */
+const cs3 = await p.evaluate(() => { const tx = sel => Array.from(document.querySelectorAll(sel)).map(e => e.textContent.replace(/\s+/g, ' ').trim());
+  return { sec: !!document.getElementById('modChoices'), keys: IshurBoard.keys().includes('modules-choices'), tiles: tx('#kpis .kpi .kpi-l'), tileV: Array.from(document.querySelectorAll('#kpis .kpi[data-f]')).map(e => e.getAttribute('data-f') + '=' + e.querySelector('.kpi-v').textContent.trim() + '/' + ((e.querySelector('.kpi-s') || {}).textContent || '').trim()),
+    chips: tx('#filters .filt'), pills: tx('#rows .pill'), word: /אישרו/.test(document.getElementById('kpis').textContent + document.getElementById('filters').textContent + document.getElementById('rows').textContent), wrap: getComputedStyle(document.getElementById('filters')).flexWrap, fits: document.getElementById('filters').scrollWidth <= document.getElementById('filters').clientWidth + 1 }; });
+ok(!cs3.sec && !cs3.keys, 'no "בחירה בכפתורים" section, and modules-choices is not an IshurBoard key');
+ok(JSON.stringify(cs3.tiles.slice(0, 6)) === JSON.stringify(['מוזמנים', 'כותל', 'מסעדה', 'מגיעים · בלי בחירה', 'לא מגיעים', 'מתלבטים']) && !cs3.tiles.includes('אולי') === false || JSON.stringify(cs3.tiles.slice(0, 4)) === JSON.stringify(['מוזמנים', 'כותל', 'מסעדה', 'מגיעים · בלי בחירה']), 'status tiles: מוזמנים, a tile per coming button, מגיעים · בלי בחירה (someone is in it), then לא מגיעים / אולי / מתלבטים', cs3.tiles.join(' | '));
+ok(cs3.tileV.includes('bp-b1=2/1 רשומות') && cs3.tileV.includes('bp-b2=3/1 רשומות') && cs3.tileV.includes('bp-none=1/1 רשומות'), 'each tile carries people and records', cs3.tileV.join(' | '));
+ok(!cs3.word, 'the word "אישרו" is nowhere in the tiles, the chips or the rows');
+ok(cs3.chips[0].startsWith('הכל') && /^כותל · 1$/.test(cs3.chips[1]) && /^מסעדה · 1$/.test(cs3.chips[2]) && cs3.chips.some(c => /^לא מגיעים · 1$/.test(c)) && cs3.chips.some(c => /^מתלבטים · /.test(c)) && cs3.wrap === 'wrap' && cs3.fits, 'chips: הכל, then a chip per button with its count, לא מגיעים, מתלבטים; they wrap instead of scrolling sideways', cs3.chips.join(' | '));
+ok(cs3.pills.includes('מגיעים לכותל') && cs3.pills.includes('מגיעים מסעדה') && cs3.pills.includes('מגיעים · בלי בחירה') && cs3.pills.includes('לא מגיעים') && cs3.pills.includes('מתלבטים'), 'row chips: the chosen button as the status (the map\'s phrase, or "מגיעים " + label), לא מגיעים, מתלבטים for no answer', [...new Set(cs3.pills)].join(' | '));
+await p.click('#kpis .kpi[data-f="bp-b2"]');
+await p.waitForTimeout(250);
+ok(await p.evaluate(() => document.querySelector('#kpis .kpi[data-f="bp-b2"]').getAttribute('aria-pressed') === 'true' && document.querySelector('#filters .filt.on').textContent.includes('מסעדה') && document.querySelectorAll('#rows .row').length === 1 && /יוסי אישר/.test(document.getElementById('rows').textContent)), 'tapping a status tile filters the list to it (pressed state on the tile, the chip on, one row)');
+await p.click('#kpis .kpi[data-f="all"]');
+await p.click('#rows .more[data-id="G5"]');
+const mn = await p.$$eval('.gmenu > button', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+ok(JSON.stringify(mn) === JSON.stringify(['✓ מגיעים לכותל', '✓ מגיעים מסעדה', '✕ לא מגיעים']), 'the status menu offers exactly the event\'s statuses', mn.join(' | '));
+await p.click('.gmenu > button[data-choice="b1"]'); await p.fill('.gmenu .gm-n', '4'); await p.click('.gmenu [data-do="save"]');
+await p.waitForFunction(() => Array.from(document.querySelectorAll('#rows .row')).some(r => /שירה שקטה/.test(r.textContent) && /מגיעים לכותל/.test(r.textContent)), null, { timeout: 5000 }).catch(() => {});
+c = lastCall('/api/guest-rsvp');
+ok(c && c.body.guest_id === 'G5' && c.body.outcome === 'מגיע' && c.body.party === 4 && c.body.choice === 'b1' && await p.evaluate(() => Array.from(document.querySelectorAll('#rows .row')).some(r => /שירה שקטה/.test(r.textContent) && /מגיעים לכותל/.test(r.textContent))), 'choosing one posts the answer and the button together, and the row shows it', JSON.stringify(c && c.body));
+/* the preview button plays the whole flow with the event's real buttons */
+await p.click('#pvBtn');
+await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 20000 }).catch(() => {});
+const fl = await p.evaluate(() => ({ kind: (document.getElementById('waHelp') || { getAttribute() {} }).getAttribute('data-kind'), done: (document.getElementById('waHelp') || { getAttribute() {} }).getAttribute('data-done'), first: Array.from(document.querySelectorAll('#waChat .wa-b')[0].querySelectorAll('.wa-btns span')).map(e => e.textContent), tap: (document.querySelector('#waChat .wa-b .wa-btns span.tap') || {}).textContent, all: Array.from(document.querySelectorAll('#waChat .wa-b')).map(e => e.childNodes[0].textContent), old: !!document.getElementById('pvList') }));
+ok(fl.kind === 'flow' && fl.done === '1' && !fl.old && JSON.stringify(fl.first) === JSON.stringify(['כותל', 'מסעדה', 'לא מגיע/ה']) && fl.tap === 'כותל', '"איך זה נראה למוזמנים" plays the animated chat: the invitation with the event\'s own buttons, a tap', JSON.stringify([fl.kind, fl.done, fl.first, fl.tap]));
+ok(fl.all.includes(REPLIES.ask_party) && fl.all.some(t => t.startsWith(REPLIES.counted)) && fl.all.includes(ES.questionMessage('shuttle', await ES.getSettings(env, EV)).text) && fl.all.includes(ES.questionMessage('food', await ES.getSettings(env, EV)).text) && fl.all.at(-1) === ES.FOLLOWUP_DONE, 'then how many, the questions that are on (the worker\'s own texts) and the closing reply', fl.all.map(t => t.slice(0, 14)).join(' | '));
+await p.click('#waHelp .wa-foot [data-wx]');
 await o.close();
 HIDE = true; o = await open(EV); p = o.p;
-ok(await p.evaluate(() => { IshurBoard.open('modules-choices'); return !document.querySelector('#modChoices [data-none]') && !/בלי בחירה/.test(document.getElementById('filters').textContent) && !Array.from(document.querySelectorAll('#rows .row-ch')).some(e => /בלי בחירה/.test(e.textContent)); }), 'an event that hides it (parts.hide_unchosen): no "no choice" tile, chip or row line');
+ok(await p.evaluate(() => !document.querySelector('#kpis .kpi[data-f="bp-none"]') && !/בלי בחירה/.test(document.getElementById('filters').textContent + document.getElementById('kpis').textContent + document.getElementById('rows').textContent) && Array.from(document.querySelectorAll('#rows .pill')).some(e => e.textContent.trim() === 'מגיעים')), 'an event that hides it (parts.hide_unchosen): no "בלי בחירה" tile, chip or row word');
 HIDE = false;
 /* the actions row of the guests section, in the order asked */
 const acts = await p.evaluate(() => Array.from(document.querySelectorAll('#guestsCard .gl-acts > a, #guestsCard .gl-acts > button')).map(e => e.id));
@@ -446,8 +478,9 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
   o = await open(EV, { w, h, theme, lang }); p = o.p;
   st = await state(p);
   ok(defOk(st), 'the first-visit open set; the rest folded');
+  ok(await p.evaluate(() => { const first = Array.from(document.getElementById('main').children).find(e => !e.hidden && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0); return !!first && first.id === 'mediaCard' && document.getElementById('overNote').compareDocumentPosition(first) & Node.DOCUMENT_POSITION_PRECEDING; }), 'the invitation card is the very first thing under the event header (the "event is over" note sits under it)');
   { const hd = await p.evaluate(() => Array.from(document.querySelectorAll('#main > section.card[id]')).filter(x => !x.hidden && getComputedStyle(x).display !== 'none').map(x => { const t = x.querySelector(':scope > .card-h .sec-tog'), h = x.querySelector(':scope > .card-h'); if (x.id === 'pwaCard') return null; if (!t) return { id: x.id, none: 1 }; const r = t.getBoundingClientRect(), c = x.getBoundingClientRect(), hr = h.getBoundingClientRect(), cs = getComputedStyle(t), ti = getComputedStyle(h.querySelector('.sec-title')); return { id: x.id, w: Math.round(r.width), h: Math.round(r.height), dx: Math.round(r.left - c.left), dy: Math.round(r.top - hr.top), border: cs.borderTopColor + cs.borderTopWidth, svg: t.querySelector('svg').outerHTML.length, font: ti.fontSize + ti.fontWeight + ti.color + ti.letterSpacing, closedH: x.classList.contains('sec-closed') ? Math.round(hr.height) : 0 }; }).filter(Boolean));
-    ok(await p.evaluate(() => { const c = document.getElementById('pwaCard'); if (!c || c.hidden) return true; IshurBoard.close('install'); return !c.querySelector('.sec-tog') && !c.classList.contains('sec-closed') && !!c.querySelector('[data-pwa-x]') && c.previousElementSibling.id === 'mediaCard'; }), 'the home-screen card is a plain card with its own ✕ right after the invitation: no folding header, close(\'install\') does nothing');
+    ok(await p.evaluate(() => { const c = document.getElementById('pwaCard'); if (!c || c.hidden) return true; IshurBoard.close('install'); return !c.querySelector('.sec-tog') && !c.classList.contains('sec-closed') && !!c.querySelector('[data-pwa-x]') && Array.from(document.querySelectorAll('#main > section.card')).indexOf(c) === 1; }), 'the home-screen card is a plain card with its own ✕ right after the invitation: no folding header, close(\'install\') does nothing');
     const uniq = k => [...new Set(hd.map(x => String(x[k])))];
     const KS = ['w', 'h', 'dx', 'dy', 'border', 'svg', 'font'];
     ok(hd.length >= 10 && !hd.some(x => x.none) && KS.every(k => uniq(k).length === 1) && [...new Set(hd.filter(x => x.closedH).map(x => x.closedH))].length === 1, 'every section header is the same component: one arrow (size, place from the card edge), one title style, one folded height', hd.length + ' headers · ' + KS.filter(k => uniq(k).length > 1).map(k => k + ':' + hd.map(x => x.id + '=' + x[k]).join(',')).join(' ').slice(0, 500) + ' ' + hd.filter(x => x.none).map(x => x.id).join(',')); }

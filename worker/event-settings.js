@@ -508,6 +508,11 @@ export async function handleEventSettings(request, env, origin, deps) {
      shuttle switch stays off for it, so the question is never asked twice */
   const xq = deps.extraQOf ? await deps.extraQOf(env, tok).catch(() => null) : null;
   const legacy = xq && xq.id === 'bus' ? { label: String(xq.label || 'הסעה'), q: String(xq.q || ''), buttons: [String(xq.yes || 'כן 🚌'), String(xq.no || 'לא')] } : null;
+  /* 29/11 (Richard): with or without the guest's name is chosen before the first invitation goes out. From the first
+     send on (wave:<token>:1, or the abandoned-wave mark wlate:) a client can no longer change it; the team's own route
+     (/api/guest-name) is not affected. */
+  const nameLocked = !!(env.RATE && (await env.RATE.get('wave:' + tok + ':1').catch(() => null) || await env.RATE.get('wlate:' + tok + ':1').catch(() => null)));
+  if (b.settings && typeof b.settings === 'object' && b.settings.guest_name !== undefined && nameLocked && (b.settings.guest_name !== false) !== (!s || s.guest_name !== false)) return deps.deny(409, 'name-locked', origin);
   if (b.settings && typeof b.settings === 'object') {
     if (legacy && b.settings.questions && b.settings.questions.shuttle) b.settings.questions = { ...b.settings.questions, shuttle: { ...b.settings.questions.shuttle, on: false } };
     const r = await saveSettings(env, tok, b.settings);
@@ -528,7 +533,7 @@ export async function handleEventSettings(request, env, origin, deps) {
     intro: await introNow(env, tok),
     legal: { start: toHm(LEGAL.start), end: toHm(LEGAL.end), fri_start: toHm(LEGAL.fri_start), fri_end: toHm(LEGAL.fri_end) },
     food_options: FOOD_OPTIONS,
-    journey: journeyTexts(settings, tok), legacy_shuttle: legacy,
+    journey: journeyTexts(settings, tok), legacy_shuttle: legacy, name_locked: nameLocked,
     limits: { option: OPTION_MAX, food: FOOD_MAX, custom_buttons: CUSTOM_BTN_MAX },
   }, origin);
 }
