@@ -134,9 +134,13 @@
     '@media (prefers-reduced-motion:no-preference){.icg{animation:icg-in .22s ease-out both}@keyframes icg-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}}';
 
   var open = false;
+  var watch = null;
   function cover(on) {
     var root = D.documentElement; root.classList.toggle('icg-on', on);
-    try { Array.prototype.forEach.call(D.body.children, function (el) { if (el.classList.contains('icg-bg')) return; if (on) { if (!el.hasAttribute('inert')) { el.setAttribute('inert', ''); el.setAttribute('data-icg-inert', ''); } } else if (el.hasAttribute('data-icg-inert')) { el.removeAttribute('inert'); el.removeAttribute('data-icg-inert'); } }); } catch (e) {}
+    var mark = function () { try { Array.prototype.forEach.call(D.body.children, function (el) { if (el.classList.contains('icg-bg')) return; if (on) { if (!el.hasAttribute('inert')) { el.setAttribute('inert', ''); el.setAttribute('data-icg-inert', ''); } } else if (el.hasAttribute('data-icg-inert')) { el.removeAttribute('inert'); el.removeAttribute('data-icg-inert'); } }); } catch (e) {} };
+    mark();
+    /* whatever the page adds to itself while the sheet is up (a toast, a guide, a late section) is behind it too */
+    try { if (watch) { watch.disconnect(); watch = null; } if (on && W.MutationObserver) { watch = new MutationObserver(mark); watch.observe(D.body, { childList: true }); } } catch (e) {}
   }
   function el(tag, cls, text) { var e = D.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
@@ -283,5 +287,5 @@
     ok(pageToken, false);
   }, function () { ok(pageToken, false); });               /* no answer: the page goes on, and the worker still decides */
   /* the page's own calls wait for that answer, so the board is not drawn and then covered — never longer than 4 seconds */
-  if (!cached) hold = Promise.race([first, new Promise(function (r) { setTimeout(r, 4000); })]).then(function () { hold = null; if (api.state === 'asking' && !settled) return api.ready; });
+  if (!cached) hold = Promise.race([first, new Promise(function (r) { setTimeout(r, 4000); })]).then(function () { if (api.state === 'asking' && !settled) return api.ready; }).then(function () { hold = null; }, function () { hold = null; });
 })();
