@@ -101,7 +101,6 @@
     'html[data-theme=dark] .wa-btns span{color:#53BDEB;border-top-color:rgba(255,255,255,.12)}html[data-theme=dark] .wa-ft{color:#8696A0}html[data-theme=dark] .wa-cap{background:rgba(32,44,51,.9);color:#AEBAC1}' +
     '.wa-foot{padding:.6rem .9rem;border-top:1px solid var(--bdr);display:flex;flex-direction:column;gap:.5rem}.wa-shir{font-size:.8rem;color:var(--ink2);margin:0;line-height:1.5}' +
     '.wa-acts{display:flex;gap:.5rem}.wa-acts button{flex:1}' +
-    '@media (max-width:600px){.wa-bg{align-items:flex-end;padding:0}.wa-pop{max-width:none;border-radius:8px 8px 0 0;max-height:92vh;border-bottom:0}}' +
     '@media (prefers-reduced-motion:reduce){.wa-dots i{animation:none}}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
@@ -341,7 +340,7 @@
     var q = draft.questions.food, max = lim('food', 10), ol = lim('option', 20);
     var rest = (S.food_options || []).filter(function (o) { return q.options.indexOf(o) < 0; });
     return '<div class="jr-detail" data-det="food"' + (q.on ? '' : ' hidden') + '><label>האפשרויות שהאורחים יקבלו, לפי הסדר</label>' +
-      q.options.map(function (o, i) { return '<div class="jr-opt"><span data-noi18n>' + esc(o) + '</span><button type="button" class="jr-mini" data-fo="up" data-i="' + i + '" aria-label="הזזה למעלה"' + (i ? '' : ' disabled') + '>↑</button><button type="button" class="jr-mini" data-fo="down" data-i="' + i + '" aria-label="הזזה למטה"' + (i < q.options.length - 1 ? '' : ' disabled') + '>↓</button><button type="button" class="jr-mini" data-fo="del" data-i="' + i + '" aria-label="הסרה"' + (q.options.length > 2 ? '' : ' disabled') + '>✕</button></div>'; }).join('') +
+      q.options.map(function (o, i) { return '<div class="jr-opt"><span data-noi18n>' + esc(o) + '</span><button type="button" class="jr-mini" data-fo="up" data-i="' + i + '" aria-label="הזזה למעלה"' + (i ? '' : ' disabled') + '>' + IC('up') + '</button><button type="button" class="jr-mini" data-fo="down" data-i="' + i + '" aria-label="הזזה למטה"' + (i < q.options.length - 1 ? '' : ' disabled') + '>' + IC('down') + '</button><button type="button" class="jr-mini" data-fo="del" data-i="' + i + '" aria-label="הסרה"' + (q.options.length > 2 ? '' : ' disabled') + '>✕</button></div>'; }).join('') +
       (rest.length ? '<div class="jr-chips">' + rest.map(function (o) { return '<button type="button" data-fo="add" data-v="' + esc(o) + '"><span>+</span> <span data-noi18n>' + esc(o) + '</span></button>'; }).join('') + '</div>' : '') +
       (q.options.length < max ? '<div class="jr-addrow"><input class="jr-in" id="jrFoodNew" maxlength="' + ol + '" placeholder="אפשרות משלכם"><button type="button" class="btn" data-fo="new">הוספה</button></div>' : '') +
       '<p class="jr-note">בין 2 ל-' + max + ' אפשרויות, עד ' + ol + ' תווים לכל אחת. עד שלוש אפשרויות נשלחות ככפתורים, יותר מזה כרשימה נפתחת.</p>' + miniPv('food') + '</div>';
@@ -455,7 +454,7 @@
     if ($('ctGn')) $('ctGn').addEventListener('change', function (e) {
       if (!e.target || e.target.name !== 'ctGn') return;
       $('ctGnMsg').textContent = 'שומר…';
-      call('event-settings', { token: tok, settings: { guest_name: e.target.value === '1' } }).then(function (d) {
+      call('event-settings', { token: tok, settings: { guest_name: e.target.type === 'checkbox' ? e.target.checked : e.target.value === '1' } }).then(function (d) {
         if (d && d.ok) { S.settings.guest_name = d.settings.guest_name; PV = null; paintGn(); $('ctGnMsg').textContent = 'נשמר ✓'; try { document.dispatchEvent(new CustomEvent('ishur:guestname')); } catch (x) {} }
         else { paintGn(); $('ctGnMsg').textContent = 'לא נשמר, נסו שוב'; }
       }).catch(function () { paintGn(); $('ctGnMsg').textContent = 'לא נשמר, נסו שוב'; });

@@ -37,7 +37,7 @@
   function push(el, close) {
     drop(el);
     var back = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
-    var d = { el: el, back: back, close: function () { drop(el); try { close(); } catch (e) {} if (d.back && d.back.isConnected && !el.isConnected) { try { d.back.focus({ preventScroll: true }); } catch (e2) {} } } };
+    var d = { el: el, back: back, close: function () { drop(el); try { close(); } catch (e) {} if (d.back && d.back.isConnected && (!el.isConnected || !vis(el))) { try { d.back.focus({ preventScroll: true }); } catch (e2) {} } } };
     stack.push(d); return d;
   }
   function adopt(box, close, o) {

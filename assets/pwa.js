@@ -42,7 +42,7 @@
         '<li>לוחצים על כפתור השיתוף ' + ic('share') + 'בתחתית ספארי</li><li>בוחרים <b>"הוספה למסך הבית"</b></li><li>לוחצים <b>"הוסף"</b></li></ol>');
       titles.push(['install', 'הוסיפו למסך הבית']);
     } else if (lastMode === 'android') {
-      slides.push('<p style="margin:0 0 .6rem">כך הלוח נפתח כמו אפליקציה, בלחיצה אחת מהמסך הראשי.</p><button type="button" class="buy" data-pwa-install>הוספה למסך הבית</button>');
+      slides.push('<p style="margin:0 0 .6rem">כך הלוח נפתח כמו אפליקציה, בלחיצה אחת מהמסך הראשי.</p><button type="button" class="ic-btn ic-btn-primary ic-btn-sm" data-pwa-install>הוספה למסך הבית</button>');
       titles.push(['install', 'הוסיפו למסך הבית']);
     }
     slides.push('<div class="pw-app"><p style="margin:0">האפליקציה של אישורי הגעה זמינה עכשיו באפסטור</p>' +

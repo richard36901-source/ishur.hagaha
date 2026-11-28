@@ -222,10 +222,10 @@ ok(await p.evaluate(() => /מיכל חדשה/.test(document.querySelector('#modS
 ok(sumsOk(await p.evaluate(() => { IshurBoard.close('modules-shuttle'); return document.querySelector('#modShuttle .sec-sum').textContent; }), '9 מקומות · 3 רשומות'), 'the folded header follows: 9 seats, 3 records');
 function sumsOk(a, b) { return a === b; }
 /* exactly one guest-name control */
-const gn = await p.evaluate(() => ({ radios: document.querySelectorAll('input[name=ctGn]').length, groups: document.querySelectorAll('[role=radiogroup][aria-label="שם האורח בהודעה"]').length, old: !!document.getElementById('advGuestName'), adv: document.querySelectorAll('#advCard input[type=checkbox]').length, advNow: (document.getElementById('advGnNow') || {}).textContent }));
-ok(gn.radios === 2 && gn.groups === 1 && !gn.old, 'the guest-name choice exists once (under the wording)', JSON.stringify(gn));
+const gn = await p.evaluate(() => ({ inputs: document.querySelectorAll('input[name=ctGn]').length, sw: document.querySelectorAll('#ctGnRow label.ic-switch > input[type=checkbox][name=ctGn]').length, label: (document.getElementById('ctGnL') || {}).textContent, radios: document.querySelectorAll('input[type=radio][name=ctGn]').length, groups: document.querySelectorAll('[role=radiogroup][aria-label="שם האורח בהודעה"]').length, old: !!document.getElementById('advGuestName'), adv: document.querySelectorAll('#advCard input[type=checkbox]').length, advNow: (document.getElementById('advGnNow') || {}).textContent }));
+ok(gn.inputs === 1 && gn.sw === 1 && gn.label === 'עם שם האורח' && gn.radios === 0 && gn.groups === 0 && !gn.old, 'the guest-name choice exists once (under the wording), as ONE switch "עם שם האורח" (29/11 round 4: no two-way segmented control)', JSON.stringify(gn));
 await p.evaluate(() => IshurBoard.open('invite'));
-await p.check('input[name=ctGn][value="0"]');
+await p.uncheck('input[name=ctGn]', { force: true });
 await p.waitForFunction(() => document.getElementById('ctGnMsg').textContent === 'נשמר ✓');
 c = lastCall('/api/event-settings');
 ok(JSON.stringify(c.body.settings) === JSON.stringify({ guest_name: false }) && (await ES.getSettings(env, EV)).guest_name === false && (await ES.getSettings(env, EV)).questions.shuttle.on === true, 'it saves only that setting, and the questions stay as they were', JSON.stringify(c.body.settings));
@@ -319,7 +319,7 @@ const storage = await o.ctx.storageState(); await o.close();
 o = await open(EV, { storage }); p = o.p;
 const after = (await state(p)).filter(s => s.open).map(s => s.id).sort();
 ok(JSON.stringify(after) === JSON.stringify(before) && after.includes('journeyCard') && after.includes('modFood') && !after.includes('statusCard'), 'what was opened or closed is kept across a reload', after.join(' '));
-ok(await p.evaluate(() => document.querySelector('input[name=ctGn][value="0"]').checked), 'the saved guest-name choice is shown after the reload');
+ok(await p.evaluate(() => document.querySelector('input[name=ctGn]').checked === false), 'the saved guest-name choice is shown after the reload (the switch is off)');
 await o.close();
 o = await open(OFF, { storage }); p = o.p;
 st = await state(p);
@@ -386,7 +386,7 @@ ok((await answer('/api/event-settings', { token: EV, settings: { guest_name: !(a
 await env.RATE.delete('wave:' + EV + ':1');
 await o.close();
 o = await open(EV); p = o.p;
-ok(await p.evaluate(() => !document.getElementById('ctGnRow').hidden && document.querySelectorAll('input[name=ctGn]').length === 2), 'before the first send it is there as before');
+ok(await p.evaluate(() => !document.getElementById('ctGnRow').hidden && document.querySelectorAll('input[name=ctGn]').length === 1), 'before the first send it is there as before');
 await o.close();
 
 /* ═══ B. the older bus question (Shoham) ═══ */
@@ -486,7 +486,7 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
     ok(hd.length >= 10 && !hd.some(x => x.none) && KS.every(k => uniq(k).length === 1) && [...new Set(hd.filter(x => x.closedH).map(x => x.closedH))].length === 1, 'every section header is the same component: one arrow (size, place from the card edge), one title style, one folded height', hd.length + ' headers · ' + KS.filter(k => uniq(k).length > 1).map(k => k + ':' + hd.map(x => x.id + '=' + x[k]).join(',')).join(' ').slice(0, 500) + ' ' + hd.filter(x => x.none).map(x => x.id).join(',')); }
   ok(await p.evaluate(() => !document.getElementById('langPick') && !document.querySelector('.top .lng') && !!document.querySelector('#shareCard #boardLang') && !!document.getElementById('acctBtn') && !!document.getElementById('themeTog')), 'the header has the account button and the theme button, no language switch; the language is in the settings card');
   ok(st.some(s => s.id === 'modShuttle') && st.some(s => s.id === 'modFood'), 'module sections present');
-  ok(await p.evaluate(() => document.querySelectorAll('input[name=ctGn]').length === 2 && !document.getElementById('advGuestName')), 'the guest-name control exists once');
+  ok(await p.evaluate(() => document.querySelectorAll('input[name=ctGn]').length === 1 && !document.getElementById('advGuestName')), 'the guest-name control exists once');
   ok(await noScroll(p), 'no horizontal scroll (folded)');
   { const ga = await p.evaluate(() => { const e = document.querySelector('#guestsCard .gl-acts'), cs = getComputedStyle(e); return { wrap: cs.flexWrap, ox: cs.overflowX, mask: (cs.maskImage || cs.webkitMaskImage || 'none') !== 'none' }; });
     ok(w <= 640 ? (ga.wrap === 'nowrap' && ga.ox === 'auto' && ga.mask) : ga.wrap === 'wrap', w <= 640 ? 'guests actions: one scrolling row with a fading edge' : 'guests actions wrap on a wide screen', JSON.stringify(ga)); }
@@ -498,20 +498,99 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
   ok((dark === 'dark') === (theme === 'dark'), 'theme applied', String(dark));
   if (lang === 'en') {
     const tx = await p.evaluate(() => ({ dir: document.documentElement.getAttribute('dir'), j: document.querySelector('#journeyCard .sec-title').textContent.trim(), g: document.querySelector('#giftsCard .sec-title').textContent.trim(), s: document.querySelector('#modShuttle .sec-title').textContent.trim(),
-      heb: Array.from(document.querySelectorAll('#journeyBody .jr-main b, #journeyBody .jr-when, #journeyBody .jr-lock, #journeyBody .jr-note, #journeyBody label, .mod-sec .mod-box > b, .mod-sec .btn, .mod-sec .buy, #shareCard .set-t, #shareCard .set-l, #ctGn span')).filter(e => !e.closest('[data-noi18n]')).map(e => Array.from(e.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('')).filter(t => /[֐-׿]/.test(t)) }));
+      heb: Array.from(document.querySelectorAll('#journeyBody .jr-main b, #journeyBody .jr-when, #journeyBody .jr-lock, #journeyBody .jr-note, #journeyBody label, .mod-sec .mod-box > b, .mod-sec .btn, .mod-sec .buy, #shareCard .set-t, #shareCard .set-l, #ctGnRow .ic-row-l')).filter(e => !e.closest('[data-noi18n]')).map(e => Array.from(e.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('')).filter(t => /[֐-׿]/.test(t)) }));
     ok(tx.dir === 'ltr' && !/[֐-׿]/.test(tx.j + tx.g + tx.s), 'English: the section titles are translated', [tx.j, tx.g, tx.s].join(' | '));
     ok(tx.heb.length === 0, 'English: no Hebrew left in the new parts (labels, notes, buttons)', tx.heb.slice(0, 4).join(' | '));
   }
   await p.click('.jr-step[data-step="gift_yes"] [data-help]');
   await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 15000 }).catch(() => {});
-  const pop = await p.evaluate(() => { const e = document.querySelector('.wa-pop').getBoundingClientRect(); return { done: document.getElementById('waHelp').getAttribute('data-done'), bottom: Math.round(window.innerHeight - e.bottom), wide: Math.round(e.width), vw: window.innerWidth, gift: /go\.ishur\.io\/gift\/aaaaaaaa/.test(document.getElementById('waChat').textContent) }; });
+  const pop = await p.evaluate(() => { const e = document.querySelector('.wa-pop').getBoundingClientRect(); return { dx: Math.round(e.left + e.width / 2 - innerWidth / 2), dy: Math.round(e.top + e.height / 2 - innerHeight / 2), done: document.getElementById('waHelp').getAttribute('data-done'), bottom: Math.round(window.innerHeight - e.bottom), wide: Math.round(e.width), vw: window.innerWidth, gift: /go\.ishur\.io\/gift\/aaaaaaaa/.test(document.getElementById('waChat').textContent) }; });
   ok(pop.done === '1' && pop.gift, 'the chat popup plays and carries the gift line the worker builds');
-  ok(w > 600 ? pop.wide <= 400 : (pop.bottom === 0 && pop.wide === pop.vw), w > 600 ? 'a centred dialog on a wide screen' : 'a bottom sheet on a phone', JSON.stringify(pop));
+  ok(pop.wide <= 416 && Math.abs(pop.dx) <= 2 && Math.abs(pop.dy) <= 2 && pop.bottom > 0, 'a centred dialog at every size (29/11 round 4: no bottom sheet on a phone)', JSON.stringify(pop));
   if (shots) await p.screenshot({ path: path.join(shots, `D-open-chat-${tag}.png`) });
   await p.click('#waHelp .wa-foot [data-wx]');
   if (shots) await p.screenshot({ path: path.join(shots, `D-open-${tag}.png`), fullPage: true });
   r = await maxRadius(p);
   ok(r.m <= 8, 'radius ≤ 8px on the new parts', r.m + ' ' + r.who);
+  ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
+  await o.close();
+}
+
+/* ═══ E. one design language (29/11 round 4): with everything open, every control is one of the components of
+   assets/controls.css and each component has ONE computed look ═══ */
+const KINDS = [   /* first match wins. [name, selector, alias-of] — the aliases are the older names assets/board-modules.js still writes */
+  ['btn/44', '.ic-btn:not(.ic-btn-sm)'], ['btn/36', '.ic-btn.ic-btn-sm'], ['btn/36', '.btn, .buy', 'alias'],
+  ['chip', '.ic-chip'], ['help', '.ic-help'], ['help', '.jr-help', 'alias'], ['mini', '.jr-mini', 'alias'], ['menu-item', '.ic-menu-i'], ['option', '.ic-opt'],
+  ['dialog-x', '.ic-dlg-x'], ['select', '.im-btn, .ic-select, .ic-date'], ['stepper', '.ic-step button'], ['tile', '.ic-tile, .kpi[data-f]'], ['go-row', '.ic-go'],
+  ['header-event-switcher', '.evsw'], ['keypad-key', '.kp-grid button'], ['pwa-dot', '.pw-dot'], ['suggestion', '.jr-chips button', 'alias'], ['host', '[data-im-host]'],
+];
+const lookAt = (p, scope) => p.evaluate(([KINDS, scope]) => {
+  const vis = e => !!(e.offsetWidth || e.offsetHeight) && getComputedStyle(e).visibility !== 'hidden';
+  const root = scope ? document.querySelector(scope) : document.body;
+  const out = { unknown: [], looks: {}, sw: [], native: [], onoff: [], chev: [], glyph: [] };
+  root.querySelectorAll('button, a[role=button], [role=button], a[class*="ic-btn"]').forEach(e => {
+    if (!vis(e) || e.closest('#cookie-bar, .tour-card, #gate, #pinGate, #picker')) return;
+    const k = KINDS.find(k => e.matches(k[1]));
+    if (!k) { out.unknown.push((e.id ? '#' + e.id : '') + '.' + String(e.className).replace(/\s+/g, '.') + ' "' + e.textContent.trim().slice(0, 14) + '"'); return; }
+    const cs = getComputedStyle(e);
+    const look = /^btn|^help$|^mini$|^dialog-x$|^stepper$/.test(k[0]) ? [Math.round(e.getBoundingClientRect().height), cs.borderTopLeftRadius, cs.fontSize, cs.fontWeight].join(' ')
+      : /^chip$|^menu-item$|^option$|^select$/.test(k[0]) ? [cs.minHeight, cs.borderTopLeftRadius, cs.fontSize].join(' ') : cs.borderTopLeftRadius;
+    (out.looks[k[0]] = out.looks[k[0]] || {})[look] = ((out.looks[k[0]] || {})[look] || 0) + 1;
+  });
+  /* a status chip and a filter chip: one geometry */
+  root.querySelectorAll('span.ic-chip').forEach(e => { if (!vis(e)) return; const cs = getComputedStyle(e), look = [cs.minHeight, cs.borderTopLeftRadius, cs.fontSize].join(' '); (out.looks.chip = out.looks.chip || {})[look] = ((out.looks.chip || {})[look] || 0) + 1; });
+  root.querySelectorAll('.ic-switch').forEach(e => { if (!vis(e)) return; const i = e.querySelector('i'), cs = getComputedStyle(i); out.sw.push([i.offsetWidth, i.offsetHeight, cs.borderTopLeftRadius].join('/')); });
+  root.querySelectorAll('select, input[type=date], input[type=time], input[type=checkbox], input[type=radio]').forEach(e => {
+    if (e.closest('.ic-switch, .ic-seg')) { if (!e.closest('.ic-switch, .ic-seg').offsetWidth) return; if (getComputedStyle(e).opacity !== '0') out.native.push('shown inside its switch: ' + (e.id || e.name)); return; }
+    if (!vis(e)) return;
+    if (e.matches('select, input[type=date], input[type=time]') || getComputedStyle(e).appearance !== 'none') out.native.push(e.id || e.name || e.className);
+  });
+  /* an on/off choice is a switch: no two-way segmented control, no lone checkbox that is a setting (a tick of agreement is .terms-ok) */
+  root.querySelectorAll('.ic-seg').forEach(e => { if (vis(e) && e.querySelectorAll('input').length < 3) out.onoff.push('two-way segmented: ' + (e.id || e.getAttribute('aria-label'))); });
+  root.querySelectorAll('input[type=checkbox]').forEach(e => { if (vis(e) && !e.closest('.ic-switch, .terms-ok, .ic-check')) out.onoff.push('checkbox: ' + (e.id || e.name)); });
+  /* the one chevron */
+  root.querySelectorAll('.sec-tog, .im-btn:not(.im-date), .ic-select, .ic-go, .evsw, .ev-go, #acctLink').forEach(e => { if (!vis(e)) return; const u = e.querySelector('svg.ic-chev use'); out.chev.push(u ? u.getAttribute('href') : 'none@' + (e.id || e.className)); });
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let nd;
+  while ((nd = w.nextNode())) { const pe = nd.parentElement; if (!pe || pe.closest('script, style, .wa-b, .wa-text, .wa-bubble, #ctText, textarea, [data-noi18n], #cookie-bar') || !vis(pe)) continue; if (/[▼▾▸▹►◄◂›»«‹▲△▽←→↓↑]/.test(nd.nodeValue)) out.glyph.push(nd.nodeValue.trim().slice(0, 24)); }
+  return out;
+}, [KINDS, scope || '']);
+const dlgAt = p => p.evaluate(() => { const ds = Array.from(document.querySelectorAll('[role=dialog][aria-modal=true]')).filter(e => e.offsetWidth && !e.closest('#cookie-bar')); const e = ds[ds.length - 1]; if (!e) return null; const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+  const x = Array.from(e.querySelectorAll('button')).find(b => /סגירה|Close/.test(b.getAttribute('aria-label') || '') && b.offsetWidth); const xr = x && x.getBoundingClientRect();
+  return { n: ds.length, id: e.id || e.className, dx: Math.round(r.left + r.width / 2 - innerWidth / 2), dy: Math.round(r.top + r.height / 2 - innerHeight / 2), fits: r.top >= 0 && r.bottom <= innerHeight + 1, style: [cs.borderTopLeftRadius, cs.borderTopWidth, cs.backgroundColor, cs.boxShadow !== 'none'].join(' '),
+    x: !!x && xr.top - r.top < 16 && Math.min(Math.abs(xr.left - r.left), Math.abs(r.right - xr.right)) < 16, bg: (() => { const b = e.parentElement; return !!b && getComputedStyle(b).position === 'fixed' && b.offsetWidth >= innerWidth - 1; })() }; });
+for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'dark']) {
+  console.log(`\nE. one design language · ${w}x${h} · ${theme}`);
+  o = await open(EV, { w, h, theme }); p = o.p;
+  await p.evaluate(() => IshurBoard.keys().forEach(k => IshurBoard.open(k)));
+  await p.waitForTimeout(600);
+  let L = await lookAt(p);
+  const multi = l => Object.entries(l.looks).filter(([, v]) => Object.keys(v).length > 1).map(([k, v]) => k + ': ' + Object.keys(v).join(' | '));
+  ok(L.sw.length >= 4 && new Set(L.sw).size === 1 && L.sw[0] === '44/26/13px', 'every switch is the same pill (44×26, round)', [...new Set(L.sw)].join(' , ') + ' ×' + L.sw.length);
+  ok(L.native.length === 0, 'no unstyled native checkbox, radio, select or date field on screen', L.native.join(', '));
+  ok(L.onoff.length === 0, 'every on/off choice is a switch (no two-way segmented control, no setting behind a checkbox)', L.onoff.join(', '));
+  ok(L.unknown.length === 0, 'every visible button belongs to a component of the design language', L.unknown.slice(0, 8).join(' , '));
+  ok(multi(L).length === 0, 'each component has one computed height / radius / font', multi(L).join(' ; '));
+  ok(L.looks['btn/44'] && L.looks['btn/36'] && Object.keys(L.looks['btn/44'])[0].startsWith('44 8px') && Object.keys(L.looks['btn/36'])[0].startsWith('36 8px'), 'buttons: 44 default, 36 compact, radius 8', JSON.stringify([L.looks['btn/44'], L.looks['btn/36']]));
+  ok(L.chev.length >= 10 && L.chev.every(c => c === '#ic-chevron'), 'folding headers and dropdown triggers all draw the one chevron (#ic-chevron)', [...new Set(L.chev)].join(' , ') + ' ×' + L.chev.length);
+  ok(L.glyph.length === 0, 'no arrow glyph (▼ ▾ › » ←) in the visible text', L.glyph.join(' , '));
+  /* dialogs: one container, centred, ✕ in the corner, on a backdrop */
+  const seen = [];
+  const shot = async (name, opener, closer) => { await opener(); await p.waitForTimeout(350); const d = await dlgAt(p); if (d) { d.name = name; seen.push(d); const l2 = await lookAt(p, '[role=dialog][aria-modal=true]'); d.bad = l2.unknown.concat(multi(l2), l2.native, l2.glyph); } else seen.push({ name, missing: true }); if (shots && theme === 'light') await p.screenshot({ path: path.join(shots, `E-dialog-${name}-${w}.png`) }); await closer(); await p.waitForTimeout(200); };
+  const esc = async () => { await p.keyboard.press('Escape'); };
+  await shot('help-chat', () => p.click('.jr-step[data-step="shuttle"] [data-help]'), () => p.click('#waHelp .wa-hd [data-wx]'));
+  await shot('tip', () => p.click('#shareCard [data-tip]'), esc);
+  await shot('guide', () => p.click('[data-guide="waze"]'), esc);
+  await shot('guest', () => p.click('#rows .row-n[data-gid="G6"]'), esc);
+  await shot('send-date', () => p.click('#sends .send-edit'), esc);
+  await shot('own-wording', () => p.evaluate(() => document.getElementById('ctBtn').click()), esc);
+  await shot('stop', () => p.click('#stopOpen'), esc);
+  ok(seen.every(d => !d.missing) && seen.length === 7, 'all seven popups opened', seen.filter(d => d.missing).map(d => d.name).join(','));
+  const okD = seen.filter(d => !d.missing);
+  ok(new Set(okD.map(d => d.style)).size === 1, 'all dialogs share one container style (radius, border, surface, shadow)', [...new Set(okD.map(d => d.name + ': ' + d.style))].join(' ; '));
+  ok(okD.every(d => Math.abs(d.dx) <= 2 && Math.abs(d.dy) <= 2 && d.fits && d.bg), 'every dialog is centred on its backdrop, at this size too (never docked to the bottom)', okD.map(d => d.name + ' ' + d.dx + ',' + d.dy + (d.fits ? '' : ' overflow')).join(' ; '));
+  ok(okD.every(d => d.x), 'every dialog has its ✕ in the top corner', okD.filter(d => !d.x).map(d => d.name).join(','));
+  ok(okD.every(d => !d.bad.length), 'inside the dialogs too: only components, one look each, nothing native', okD.filter(d => d.bad.length).map(d => d.name + ': ' + d.bad.slice(0, 3).join(' / ')).join(' ; '));
+  ok(await noScroll(p), 'no horizontal scroll');
   ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
   await o.close();
 }

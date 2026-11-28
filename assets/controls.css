@@ -98,6 +98,9 @@ html[data-theme=dark]{--ic-danger:#C05A48;--ic-on:#08170F;--ic-shadow:0 24px 60p
 .ic-btn-secondary{background:var(--card,#fff);border-color:var(--green,#0F4C35);color:var(--green2,#0A3826)}
 .ic-btn-ghost{padding-inline:.6rem;color:var(--green2,#0A3826)}
 .ic-btn-danger{background:var(--ic-danger);border-color:var(--ic-danger);color:#fff}
+/* on the dark header of a page: the same button, light on dark */
+.ic-btn-inverse{background:rgba(248,244,234,.08);border:1px solid rgba(199,174,122,.35);color:#F8F4EA}
+.ic-btn-inverse:focus-visible{outline-color:#C7AE7A}
 .ic-btn-icon{width:var(--ic-h);padding:0}.ic-btn-icon.ic-btn-sm{width:var(--ic-h-sm)}
 .ic-btn-block{display:flex;width:100%}
 .ic-btn:focus-visible{outline:2px solid var(--green2,#0A3826);outline-offset:2px}
@@ -143,7 +146,8 @@ html[dir=ltr] .ic-chev-go{transform:rotate(-90deg)}html[dir=ltr] .ic-chev-back{t
 /* ── chip: a status chip (span) and a filter chip (button) share the geometry ── */
 .ic-chip{display:inline-flex;align-items:center;justify-content:center;gap:.3rem;box-sizing:border-box;min-height:28px;max-width:100%;margin:0;padding:.15rem .6rem;border:1px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);
   background:var(--card,#fff);color:var(--ink2,#374151);font:inherit;font-size:.76rem;font-weight:500;line-height:1.25;text-align:center;text-decoration:none;white-space:normal;overflow-wrap:anywhere}
-button.ic-chip,a.ic-chip{cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .15s,border-color .15s,color .15s}
+button.ic-chip,a.ic-chip{position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .15s,border-color .15s,color .15s}
+button.ic-chip::after,a.ic-chip::after{content:"";position:absolute;inset:-8px 0}   /* 28px to the eye, 44px to the finger */
 button.ic-chip:focus-visible,a.ic-chip:focus-visible{outline:2px solid var(--green2,#0A3826);outline-offset:2px}
 .ic-chip.is-on,.ic-chip[aria-pressed=true]{background:var(--green,#0F4C35);border-color:var(--green,#0F4C35);color:var(--ic-on)}
 .ic-chip-yes{background:var(--green4,#F3F8F5);border-color:transparent;color:var(--green2,#0A3826)}
@@ -212,3 +216,42 @@ button.ic-tile{cursor:pointer}button.ic-tile:focus-visible{outline:2px solid var
 @media (prefers-reduced-motion:reduce){.ic-btn,.ic-chev,.ic-chip,.ic-toast,.ic-input,.ic-textarea{transition:none}.ic-dlg,.ic-dlg-bg{animation:none}.ic-btn:active{transform:none}}
 /* a disabled switch inside .ic-scope: the scope's "disabled tick" rule must not un-hide the real input */
 .ic-switch input[type=checkbox]:disabled{opacity:0}
+
+/* ── menu (a popover list of actions: the account menu, a guest's ⋯ menu, the event switcher) and an option card ── */
+.ic-menu{box-sizing:border-box;padding:4px;border:1px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--ink,#111827);box-shadow:0 10px 30px rgba(15,46,34,.18)}
+.ic-menu-i{display:flex;align-items:center;gap:.5rem;box-sizing:border-box;width:100%;min-height:var(--ic-h);margin:0;padding:.3rem .6rem;border:0;border-radius:6px;background:none;color:var(--ink,#111827);font:inherit;font-size:.9rem;font-weight:400;line-height:1.3;text-align:start;text-decoration:none;cursor:pointer}
+.ic-menu-i small{display:block;font-size:.74rem;color:var(--ink3,#6b7280)}
+.ic-menu-i:focus-visible{outline:none;background:var(--green4,#F3F8F5)}
+.ic-menu-i[aria-current=true]{font-weight:600;color:var(--green2,#0A3826)}
+.ic-menu-i:disabled{opacity:.5;cursor:default}
+@media (hover:hover){.ic-menu-i:hover{background:var(--green4,#F3F8F5)}}
+/* one of a few exclusive options, each with a title and a line under it: <button class="ic-opt" aria-pressed> <b>…</b><span>…</span> */
+.ic-opt{display:block;box-sizing:border-box;width:100%;min-height:var(--ic-h);margin:0;padding:.6rem .8rem;border:1.5px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--ink,#111827);font:inherit;text-align:start;cursor:pointer}
+.ic-opt>b{display:block;font-size:.9rem;font-weight:600}.ic-opt>span{display:block;font-size:.76rem;color:var(--ink3,#6b7280)}
+.ic-opt[aria-pressed=true]{border-color:var(--green,#0F4C35);background:var(--green4,#F3F8F5)}
+.ic-opt:disabled{opacity:.5;cursor:default}
+.ic-opt:focus-visible{outline:2px solid var(--green2,#0A3826);outline-offset:2px}
+
+/* ════ TEMPORARY ALIASES ════ older class names still written by assets/board-modules.js (another branch is rebuilding
+   it on the components above). Same look as the canonical component; new code must not use these names. ════ */
+body.ic-scope .btn,body.ic-scope .buy{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;box-sizing:border-box;height:var(--ic-h-sm);min-width:var(--ic-h-sm);max-width:100%;margin:0;padding:0 .75rem;
+  border:1.5px solid var(--green,#0F4C35);border-radius:var(--ic-r);font:inherit;font-size:.82rem;font-weight:600;line-height:1.2;letter-spacing:0;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background-color .15s,border-color .15s,color .15s,transform .15s}
+body.ic-scope .btn{background:var(--card,#fff);color:var(--green2,#0A3826)}
+body.ic-scope .buy{background:var(--green,#0F4C35);color:var(--ic-on)}
+body.ic-scope .btn .ic,body.ic-scope .buy .ic{margin:0}
+body.ic-scope .btn:disabled,body.ic-scope .buy:disabled{opacity:.5;cursor:default;pointer-events:none}
+body.ic-scope .jr-help{position:relative;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:28px;height:28px;padding:0;border:1px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--ink2,#374151);font-size:.85rem;font-weight:700;line-height:1}
+body.ic-scope .jr-mini{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:var(--ic-h-sm);height:var(--ic-h-sm);padding:0;border:1.5px solid var(--green,#0F4C35);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--green2,#0A3826);font-size:.82rem;font-weight:600}
+body.ic-scope .jr-mini .ic{margin:0}
+body.ic-scope .wa-hd .jr-mini{width:44px;height:44px;margin:-8px;margin-inline-start:0;border:0;background:none;color:var(--ink3,#6b7280);font-size:1.05rem;font-weight:400}
+body.ic-scope .wa-bg{z-index:60;align-items:center;padding:max(1rem,env(safe-area-inset-top)) 1rem max(1rem,env(safe-area-inset-bottom));background:rgba(10,33,25,.5)}
+body.ic-scope .wa-pop{max-width:26rem;max-height:min(88vh,calc(100dvh - 2rem));border:1px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);border-bottom:1px solid var(--bdr,#e5e7eb);box-shadow:var(--ic-shadow)}
+
+/* ── assets/menu.js on the client screens: its trigger is the select / date trigger of this file, and on a phone its
+      list / calendar opens CENTRED like every other popup (menu.js alone docks it to the bottom) ── */
+body.ic-scope .im-btn{min-height:var(--ic-h-sm);border:1.5px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--ink,#111827)}
+body.ic-scope .im-btn[aria-expanded=true]{border-color:var(--green,#0F4C35)}
+body.ic-scope .im-btn .im-ch{color:var(--ink3,#6b7280)}
+@media (max-width:768px){
+  body.ic-scope .im-pop{left:50%!important;right:auto!important;top:50%!important;bottom:auto!important;width:min(340px,calc(100vw - 2rem))!important;max-height:72vh;transform:translate(-50%,-50%)!important;border-width:1px;border-radius:var(--ic-r);padding:6px 8px}
+}
