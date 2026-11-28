@@ -81,6 +81,7 @@ import { staffOnMessage, handleStaff, handleCheckin, handleStaffPhoto, staffLink
 import * as REF from './referral.js';   /* 12/11 הזמן חבר: 20% הנחה / 20% עמלה (.sdlc/referral-program) */
 import { handleSendBoard, sendBoardData } from './send-board.js';
 import { handleCallsLog } from './calls-log.js';
+import { handleCallsTotals, handleCallLink, callView } from './calls-totals.js';
 import { handleFloor, handleFloorNote } from './floor.js';   /* 02/11 floor/dial routes */
 import { handleDial } from './dial.js';                       /* 02/11 floor/dial routes */
 /* 01/11 A/B on guest copy + template performance (docs/SPEC-ab-testing.md) */
@@ -3004,7 +3005,7 @@ async function processRetellEvent(env, body) {
     const who0 = (gName0 ? gName0 + ' · ' : '') + String(c0.to_number || '').replace('+', '').replace(/^972/, '0');
     const outcome0 = action.result ? (action.result.answer || action.result.rsvp || '') : '';
     const no0 = /dial_no_answer|dial_busy|voicemail/.test(String(c0.disconnection_reason || ''));
-    stream(env, { kind: 'call', area: meta0.kind === 'lead' ? 'נועה' : 'שיר', action: '📞 ' + (meta0.kind === 'lead' ? 'נועה' : 'שיר') + ' → ' + who0 + (evName0 ? ' · ' + evName0 : '') + (dur0 != null ? ' · ' + dur0 + ' שנ׳' : '') + ' · ' + (outcome0 && outcome0 !== '__keep__' ? String(outcome0).replace(/(^|- )מתלבט(?= -|$)/, '$1אולי') : no0 ? 'לא ענה' : 'ללא תוצאה'), ok: true, phone: String(c0.to_number || '').replace('+', ''), token: String(meta0.token || ''), detail: String(c0.transcript || ca0.call_summary || '').slice(0, 2000), data: { call_id: action.call_id, guest_name: gName0, guest_id: String(meta0.guest_id || ''), event_name: evName0, outcome: action.result ? action.result.rsvp : '', answer: action.result ? action.result.answer : '', sentiment: ca0.user_sentiment || '', summary: String(ca0.call_summary || '').slice(0, 400), duration_s: dur0, recording: kept && kept.has_recording ? '/rec/' + action.call_id : '', recording_name: kept ? kept.name : '', agent: meta0.kind === 'lead' ? 'נועה' : 'שיר', disconnection: c0.disconnection_reason || '' }, cost: action.cost_cents ? Math.round(action.cost_cents * 3.7) / 100 : 0 }).catch(() => {});
+    stream(env, { kind: 'call', area: meta0.kind === 'lead' ? 'נועה' : 'שיר', action: '📞 ' + (meta0.kind === 'lead' ? 'נועה' : 'שיר') + ' → ' + who0 + (evName0 ? ' · ' + evName0 : '') + (dur0 != null ? ' · ' + dur0 + ' שנ׳' : '') + ' · ' + (outcome0 && outcome0 !== '__keep__' ? String(outcome0).replace(/(^|- )מתלבט(?= -|$)/, '$1אולי') : no0 ? 'לא ענה' : 'ללא תוצאה'), ok: true, phone: String(c0.to_number || '').replace('+', ''), token: String(meta0.token || ''), detail: String(c0.transcript || ca0.call_summary || '').slice(0, 2000), data: { call_id: action.call_id, guest_name: gName0, guest_id: String(meta0.guest_id || ''), event_name: evName0, outcome: action.result ? action.result.rsvp : '', answer: action.result ? action.result.answer : '', party: Number(safeCallParty(action.party_size != null ? action.party_size : (ca0.custom_analysis_data || {}).party_size, invitedFromCall(body)).party) || 0, sentiment: ca0.user_sentiment || '', summary: String(ca0.call_summary || '').slice(0, 400), duration_s: dur0, recording: kept && kept.has_recording ? '/rec/' + action.call_id : '', recording_name: kept ? kept.name : '', agent: meta0.kind === 'lead' ? 'נועה' : 'שיר', disconnection: c0.disconnection_reason || '' }, cost: action.cost_cents ? Math.round(action.cost_cents * 3.7) / 100 : 0 }).catch(() => {});
     if ((meta0.kind === 'guest' || !meta0.kind) && !String(c0.direction || '').includes('inbound')) {
       const disc = String(c0.disconnection_reason || '');
       const notconn = /^telephony_provider_|^error_|concurrency/.test(disc), vm = disc === 'voicemail_reached', noans = /dial_no_answer|dial_busy|dial_failed/.test(disc);
@@ -13811,7 +13812,15 @@ const WORKER = {
         ilDate, callWindowState,
         fetchSnapshot: e => readSnapshot(e, 'ops'),
         buildCallQueue, kvPrefix, readTabAll,
+        decorate: r => ({ ...r, ...callView(r) }),   /* 28/11: the result pill, party size and ₪ per call */
       });
+    }
+    /* 28/11 Richard: total call minutes today / week / month / all time over ALL calls, and a client link to one recording */
+    if (url.pathname === '/api/calls-totals' && request.method === 'POST') {
+      return handleCallsTotals(request, env, origin, { isAdmin, okJson, deny, ilDate, kvPrefix, auditQueryEx: (e, q) => audit.queryEx(e, q) });
+    }
+    if (url.pathname === '/api/call-link' && request.method === 'POST') {
+      return handleCallLink(request, env, origin, { isAdmin, okJson, deny, logEvent, recordingLink: (e, id, days) => audit.recordingLink(e, id, days) });
     }
     if (url.pathname === '/api/ads-health' && request.method === 'POST') {
       let b = {};

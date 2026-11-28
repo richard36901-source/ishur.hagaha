@@ -19,7 +19,7 @@ import { logAction } from './auth.js';
 
 /* ── §1 reads ─────────────────────────────────────────────────────────────── */
 const READ_ACTIONS = new Set(['', 'proof', 'read', 'list', 'live', 'plan', 'calls', 'get']);
-const QUIET = new Set(['/api/stream', '/api/answers-log', '/api/future-log', '/api/guest-card', '/api/calls-log', '/api/delivery-report', '/api/audit', '/api/call-get', '/api/board-event', '/api/send-board', '/api/evlog', '/api/wave-audit', '/api/inbox/state', '/api/inbox/templates']);
+const QUIET = new Set(['/api/stream', '/api/answers-log', '/api/future-log', '/api/guest-card', '/api/calls-log', '/api/calls-totals', '/api/call-link', '/api/delivery-report', '/api/audit', '/api/call-get', '/api/board-event', '/api/send-board', '/api/evlog', '/api/wave-audit', '/api/inbox/state', '/api/inbox/templates']);
 export function quietRead(path, body) {
   const p = String(path || '').split('?')[0];
   if (!QUIET.has(p)) return false;
@@ -29,7 +29,7 @@ export function quietRead(path, body) {
   if (p === '/api/guest-card' && !READ_ACTIONS.has(a)) return false;
   if (p === '/api/future-log' && !READ_ACTIONS.has(a)) return false;
   if (p === '/api/inbox/state' || p === '/api/inbox/templates') return true;
-  if (p === '/api/audit' || p === '/api/stream' || p === '/api/calls-log' || p === '/api/delivery-report' || p === '/api/call-get' || p === '/api/evlog' || p === '/api/wave-audit') return true;
+  if (p === '/api/audit' || p === '/api/stream' || p === '/api/calls-log' || p === '/api/calls-totals' || p === '/api/call-link' || p === '/api/delivery-report' || p === '/api/call-get' || p === '/api/evlog' || p === '/api/wave-audit') return true;
   return READ_ACTIONS.has(a);
 }
 
