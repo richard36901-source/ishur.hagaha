@@ -109,6 +109,7 @@ import { cleanParam } from './whatsapp.js';   /* 02/11 audit: links that reach g
 import { withRun, isOff } from './ops-run.js';   /* 03/11 ops center: runs ledger + kill switches */
 import { recordChange, recordDeploy } from './changes.js';   /* 03/11 change log (שינויים) */
 import { fixedCostAction, buildIncomeDays, editEventCosts, loadFixed, fixedForMonth } from './ops-money.js';
+import { ledgerOnIpn, ledgerTick, ledgerAction, requestSweep, loadTopups } from './ledger.js';   /* 28/11 the "תנועות" tab */
 import { loadVexp, loadShare, applyToSeries, monthFixedItems, isCallVendor, vendorExpenseAction, vendorExpenseIngest, missingCharges } from './vendorexp.js';   /* 26/11 real vendor charges */   /* 03/11 recurring fixed costs */
 import BUILD_INFO from './build-info.json' with { type: 'json' };   /* written by scripts/build-info.mjs at deploy */
 import { handleOps, brainFns, buildCapacity, buildSendLive, planFns } from './ops.js';
@@ -789,6 +790,8 @@ async function handleGrowIpn(request, env, url) {
   const flat = { ...(typeof p.data === 'object' ? p.data : {}), ...p };
   /* 22/10: every payment notification, raw, before any matching happens */
   stream(env, { kind: 'pay', area: 'תשלום', action: '💳 Grow IPN · ' + String(flat.sum || flat.amount || flat.transactionSum || '') + ' ₪ · ' + String(flat.fullName || flat.payerName || flat.name || ''), ok: true, phone: String(flat.phone || flat.payerPhone || ''), req: request, detail: JSON.stringify(flat).slice(0, 1500), data: { ipn: flat } }).catch(() => {});
+  /* 28/11 the "תנועות" tab: one KV write when cfg:ledger_tab is on; never throws, never touches the sheet from here */
+  await ledgerOnIpn(env, flat, { parsePaidDesc }).catch(() => {});
 
   /* Richard clears OTHER businesses through the same Grow account, and the
      Grow webhook fires on every transaction. Only payments made on one of
@@ -8048,6 +8051,7 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
      lands in the sheet as a single Sheets call */
   try { out.journal = await flushEventLog(env); } catch (e) { out.journal = { ok: false, why: String(e && e.message) }; }
   try { out.sheetlogs = await flushSheetLogs(env); } catch (e) { out.sheetlogs = { ok: false, why: String(e && e.message) }; }
+  try { const lg = await ledgerTick(env, ledgerDeps(env)); if (lg && !lg.idle) out.ledger = lg; } catch (e) { out.ledger = { ok: false, why: String(e && e.message) }; }   /* 28/11 the "תנועות" tab (off unless cfg:ledger_tab is on) */
   try { out.invoices = await syncInvoices(env); } catch (e) { out.invoices = { ok: false, why: String(e && e.message) }; }
 
   /* the doctor: looks at what this tick produced, fixes what it can, and
@@ -8785,7 +8789,7 @@ async function handleAdspend(request, env, origin) {
   if (!isAdmin(env, body.admin_key)) return deny(403, 'bad-admin-key', origin);
   if (!env.RATE) return deny(503, 'kv-not-bound', origin);
   /* 03/11: recurring fixed costs (ops-money.js fixedCostAction); {month, items} below stays for the old board */
-  if (body.action) { const out = await fixedCostAction(env, body, ilDate().slice(0, 7)); if (out.ok && body.action !== 'list') await recordChange(env, { kind: 'edit', who: 'richard', summary_he: `עלות קבועה: ${({ add: 'נוספה', update: 'עודכנה', remove: 'הוסרה', telnyx: 'מספרי Telnyx עודכנו' })[body.action] || body.action}${body.item && body.item.name ? ' · ' + String(body.item.name).slice(0, 40) : body.id ? ' · ' + String(body.id).slice(0, 40) : ''}`, details: { route: '/api/fixedcost', action: body.action, id: body.id || (body.item && body.item.id) || null }, revert: { possible: false, how: 'none' } }).catch(() => {}); return okJson(out, origin); }
+  if (body.action) { const out = await fixedCostAction(env, body, ilDate().slice(0, 7)); if (out.ok && body.action !== 'list') await requestSweep(env); if (out.ok && body.action !== 'list') await recordChange(env, { kind: 'edit', who: 'richard', summary_he: `עלות קבועה: ${({ add: 'נוספה', update: 'עודכנה', remove: 'הוסרה', telnyx: 'מספרי Telnyx עודכנו' })[body.action] || body.action}${body.item && body.item.name ? ' · ' + String(body.item.name).slice(0, 40) : body.id ? ' · ' + String(body.id).slice(0, 40) : ''}`, details: { route: '/api/fixedcost', action: body.action, id: body.id || (body.item && body.item.id) || null }, revert: { possible: false, how: 'none' } }).catch(() => {}); return okJson(out, origin); }
   const m = String(body.month || '').slice(0, 7);
   if (/^\d{4}-\d{2}$/.test(m) && body.ils != null) {
     await env.RATE.put('adspend:' + m, String(Math.max(0, Number(body.ils) || 0)));
@@ -8827,6 +8831,10 @@ async function handleCostLog(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
   if (!isAdmin(env, body.admin_key)) return deny(403, 'bad-admin-key', origin);
+  return okJson(await costLogData(env, body), origin);
+}
+/* 28/11: the answer itself, apart from the route, so the "תנועות" tab is built from the very numbers the money page shows */
+async function costLogData(env, body = {}) {
 
   const [raw, waDays, shirDays, evCosts] = await Promise.all([
     readSnapshot(env, 'ops'),
@@ -8878,14 +8886,25 @@ async function handleCostLog(request, env, origin) {
      and the fixed subscriptions on the day they are charged, so the board can show profit per day and the journal */
   let inc = { income: {}, fixed: {}, vat_rate: 0.18, fee_cfg: null, truncated: true };
   try { inc = await buildIncomeDays(env, { ...opsDeps(), parsePaidDesc }, { raw, fresh: body.fresh === true }); } catch (e) { await logEvent(env, { area: 'כספים', action: 'חישוב הכנסות יומי נכשל', ok: false, review: true, detail: String(e && e.message).slice(0, 200) }).catch(() => {}); }
-  return okJson({
+  return {
     ok: true,
     days: Object.values(days).sort((a, b) => a.date < b.date ? -1 : 1),
     events,
     income: inc.income, fixed: inc.fixed, vat_rate: inc.vat_rate, fee_cfg: inc.fee_cfg, income_truncated: inc.truncated,
     extras: await (async () => { const out = []; try { const names = Object.fromEntries(events.map(e => [e.token8, e.name || e.client])); for (const [k, v] of Object.entries(await kvPrefix(env, 'evextra:'))) for (const x of JSON.parse(v) || []) out.push({ tok8: k, name: names[k] || '', ...x }); } catch {} return out; })(),
     generated_at: new Date().toISOString(),
-  }, origin);
+  };
+}
+/* 28/11 what the ledger tick reads: the cost log, Meta's spend per day (the query /api/campaign-stats sends) and the call top-ups */
+function ledgerDeps(env) {
+  return { alert, sweepData: async ({ from, today, fresh }) => {
+    const cost = await costLogData(env, { fresh: !!fresh });
+    const range = encodeURIComponent(JSON.stringify({ since: from, until: today }));
+    const r = await metaAds(env, `/${META_AD_ACCOUNT}/insights?level=campaign&time_increment=1&time_range=${range}&fields=campaign_id,spend,date_start&limit=1000`, 'GET').catch(() => null);
+    const adByDay = {}; for (const x of (r && r.data && r.data.data) || []) adByDay[x.date_start] = (adByDay[x.date_start] || 0) + (Number(x.spend) || 0);
+    return { cost, adByDay, ads_ok: !!(r && r.ok && r.data && Array.isArray(r.data.data) && !(r.data.paging && r.data.paging.next)),   /* a second page would mean days are missing: not a whole read */
+       topups: await loadTopups(env, lastMonths(today, 6)) };
+  } };
 }
 
 /* ══ AI kill-switch from the admin board ═════════════════════════════════════
@@ -14553,12 +14572,20 @@ const WORKER = {
     if (url.pathname === '/api/vendor-expense' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
-      return okJson(await vendorExpenseAction(env, b), origin);
+      const vr = await vendorExpenseAction(env, b); if (['add', 'remove', 'share'].includes(b.action)) await requestSweep(env);
+      return okJson(vr, origin);
     }
     if (url.pathname === '/api/vendor-expense/ingest' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       const r = await vendorExpenseIngest(env, request, b);
+      if (r.status === 200 && !b.dry) await requestSweep(env);   /* 28/11: a receipt came in → its row on the next tick */
       return new Response(JSON.stringify(r.body), { status: r.status, headers: { 'Content-Type': 'application/json' } });
+    }
+    /* 28/11 the "תנועות" tab: status / preview / backfill / flush / sweep (ledger.js) */
+    if (url.pathname === '/api/ledger' && request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      return okJson(await ledgerAction(env, b, ledgerDeps(env)), origin);
     }
     if (url.pathname === '/api/cost-log' && request.method === 'POST') {
       return handleCostLog(request, env, origin);
@@ -15428,7 +15455,7 @@ const WORKER = {
         let cur = []; try { cur = JSON.parse(await env.RATE.get('evextra:' + t8) || '[]') || []; } catch {}
         const out = editEventCosts(cur, b.action === 'remove' ? { remove: b.id } : b, ilDate());
         if (!out.ok) return deny(400, out.error || 'bad-input', origin);
-        if (out.list.length) await env.RATE.put('evextra:' + t8, JSON.stringify(out.list)); else await env.RATE.delete('evextra:' + t8);
+        if (out.list.length) await env.RATE.put('evextra:' + t8, JSON.stringify(out.list)); else await env.RATE.delete('evextra:' + t8); await requestSweep(env);
         await env.RATE.delete('incdays').catch(() => {});
       }
       const all = await kvPrefix(env, 'evextra:'), items = [];
