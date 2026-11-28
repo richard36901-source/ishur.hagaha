@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="facebook-domain-verification" content="sit2y0wo8hge473jshdqoh2czat1xb">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>אינבוקס · ishur.io</title>
 <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
@@ -35,7 +35,7 @@
   }
   *{margin:0;padding:0;box-sizing:border-box}
   [hidden]{display:none !important}   /* our flex rules would otherwise beat the attribute */
-  body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--ink);direction:rtl;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--ink);direction:rtl;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
   .head{background:radial-gradient(130% 140% at 50% -30%,#17402F 0%,var(--pine) 60%,var(--pine-deep) 100%);color:var(--paper);padding:.8rem 1rem;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(199,174,122,.3);flex-shrink:0}
   .head h1{font-family:'Frank Ruhl Libre',serif;font-size:1.1rem}
   .head h1 i{font-style:normal;color:var(--gold-soft)}
@@ -134,7 +134,7 @@
   .btns .btn.reply::before{content:"↩ ";opacity:.6}
   .empty{margin:auto;color:var(--ink3);font-size:.9rem;text-align:center;padding:2rem}
 
-  .composer{display:flex;gap:.5rem;padding:.7rem 1rem;border-top:1px solid var(--line);background:var(--card);flex-shrink:0}
+  .composer{display:flex;gap:.5rem;padding:.7rem 1rem;padding-bottom:calc(.7rem + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card);flex-shrink:0}
   .composer textarea{flex:1;font:inherit;font-size:.85rem;border:1px solid var(--line);border-radius:12px;padding:.5rem .8rem;resize:none;height:2.6rem;background:var(--bg);color:var(--ink)}
   .composer button{font:inherit;font-size:.85rem;font-weight:600;border:none;border-radius:12px;padding:0 1.1rem;cursor:pointer}
   .composer button:focus-visible,.composer textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
@@ -166,7 +166,21 @@
     .tab{padding:.32rem .42rem}
     .tab-t{font-size:.74rem}
     .tab-s{font-size:.56rem}
+    /* 28/11 Richard: "שמהטלפון גם אפשר יהיה לכתוב באינבוקס". Under 16px iOS zooms the page on focus and the
+       composer slides off; an open thread takes the whole screen (no admin tab bar under the keyboard). */
+    .composer{padding:.55rem .6rem;padding-bottom:calc(.55rem + env(safe-area-inset-bottom));gap:.4rem;align-items:flex-end}
+    .composer textarea,.csearch input,.pop select,.pop input,.gate input{font-size:16px}
+    .composer textarea{min-width:0;height:2.75rem;max-height:7.5rem;padding:.55rem .7rem}
+    .composer button{min-height:2.75rem;padding:0 .8rem;flex-shrink:0}
+    .pane{min-height:0}
+    .pane-h{padding:.5rem .6rem}
+    .thread{padding:.75rem .6rem}
+    .msg{max-width:86%}
+    body.open .ibar{display:none !important}
+    html body.open{padding-bottom:0 !important}
   }
+  /* ux.js's fixed "עודכן" pill sat on top of the composer (a tap there refreshed instead of focusing); the header has רענון */
+  body.open #ux-stamp{display:none !important}
   button:not(:disabled):active{transform:scale(.97)}
   @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
   .aisw{font-size:.72rem;font-weight:500;color:var(--ink2);margin-inline-start:.5rem;white-space:nowrap;cursor:pointer}
@@ -230,7 +244,7 @@
     <div class="thread" id="thread"><div class="empty">בוחרים שיחה מהרשימה ורואים כאן את כל ההיסטוריה</div></div>
     <p class="note24" id="note24" hidden>מענה חופשי עובר רק בתוך 24 שעות מההודעה האחרונה של הצד השני. מעבר לזה, שולחים תבנית.</p>
     <div class="composer" id="composer" hidden>
-      <textarea id="txt" placeholder="כתבו תשובה…"></textarea>
+      <textarea id="txt" placeholder="כתבו תשובה…" rows="1" dir="auto" enterkeyhint="send"></textarea>
       <button id="tmplBtn" title="שליחת תבנית">תבנית</button>
       <button id="send">שליחה</button>
     </div>
@@ -524,7 +538,13 @@
         currentConv.nonrelevant = !!d.nonrelevant;
         paintHeader(currentConv);
       }
-      var host = $('thread'); host.innerHTML = '';
+      var host = $('thread');
+      /* 28/11: the 10-second refresh used to throw the reader back to the bottom ("הקפיץ הודעות"). Stay where they are
+         unless they were already at the bottom, or this is a different conversation. */
+      var stick = host.dataset.phone !== want || host.scrollHeight - host.scrollTop - host.clientHeight < 80;
+      var keepTop = host.scrollTop;
+      host.dataset.phone = want;
+      host.innerHTML = '';
       var msgs = (d.messages || []).slice();
       /* what we just sent, until the server's list catches up (KV lists lag their own writes by up to a minute) */
       pendingOut = pendingOut.filter(function (pm) { return !msgs.some(function (sm) { return sm.id && sm.id === pm.id; }); });
@@ -571,7 +591,7 @@
           (m.media && m.media.kind === 'text' ? '' : (m.media && m.media.url ? '' : media)) +
           (m.footer ? '<span class="foot">' + esc(m.footer) + '</span>' : '') +
           (m.status === 'failed' || m.ok === false ? '<span class="fail">ⓘ ' + esc(explainErr(m.error)) + '</span>' + (canResend(m) ? '<button type="button" class="resend" data-ts="' + m.ts + '">↻ שלח שוב</button>' : '') : '') +
-          (m.who && !/ריצ|נשלח שוב/.test(m.who) ? '<small class="who">' + esc(m.who) + '</small>' : '') +
+          (m.phone_app && !m.app_auto ? '<small class="who">מהטלפון (וואטסאפ)</small>' : m.who && !/ריצ|נשלח שוב/.test(m.who) ? '<small class="who">' + esc(m.who) + '</small>' : '') +
           '<span class="meta"><time>' + esc(hhmm(new Date(m.ts))) + '</time>' + tick + '</span>';
         el.querySelectorAll('.resend').forEach(function (b) { b.addEventListener('click', function () { resend(m, b); }); });
         host.appendChild(el);
@@ -585,7 +605,7 @@
           host.appendChild(bx);
         }
       });
-      host.scrollTop = host.scrollHeight;
+      host.scrollTop = stick ? host.scrollHeight : keepTop;
     };
     api({ phone: want }, paint).then(paint);
   }
@@ -711,11 +731,24 @@
     }).then(function (r) { return r.status === 200 ? r.json() : null; })
       .then(function (d) {
         $('send').disabled = false;
-        if (d && d.ok) { pendingOut.push({ dir: 'out', type: 'text', text: t, ts: Date.now(), ok: true, status: 'sent', id: d.id || ('local-' + Date.now()), who: 'ריצ׳רד', to: current }); $('txt').value = ''; loadThread(); }
+        if (d && d.ok) { pendingOut.push({ dir: 'out', type: 'text', text: t, ts: Date.now(), ok: true, status: 'sent', id: d.id || ('local-' + Date.now()), who: 'ריצ׳רד', to: current }); $('txt').value = ''; $('txt').style.height = ''; $('thread').dataset.phone = ''; loadThread(); }
         else alert('השליחה נכשלה' + (d && d.error ? ': ' + d.error : '') + '. אם עברו 24 שעות, שלחו תבנית.');
       }).catch(function () { $('send').disabled = false; });
   }
   $('send').addEventListener('click', doSend);
+  /* 28/11 phone: 100dvh does not shrink for the on-screen keyboard on iOS, so the composer hid under it. While the
+     visual viewport is shorter than the layout one (keyboard up), the page is sized to what is actually visible. */
+  if (window.visualViewport) {
+    var vv = window.visualViewport;
+    var fit = function () {
+      var kb = window.innerHeight - vv.height > 80;
+      document.body.style.height = kb ? vv.height + 'px' : '';
+      if (kb) { window.scrollTo(0, 0); var th = $('thread'); if (document.activeElement === $('txt')) th.scrollTop = th.scrollHeight; }
+    };
+    vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit);
+  }
+  /* the box grows with what is typed, up to a few lines */
+  $('txt').addEventListener('input', function () { this.style.height = ''; this.style.height = Math.min(this.scrollHeight + 2, 160) + 'px'; });
   $('txt').addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
   });

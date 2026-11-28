@@ -23,6 +23,8 @@
 .bubbles{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:6px;background:var(--bg-2)}
 .bub{max-width:min(78%,520px);padding:8px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 1px rgba(0,0,0,.05)}
 .bub.in{align-self:flex-start;background:var(--surface);border:1px solid var(--line)}
+/* 28/11: an inbound bubble is also .in, the 44px input class in ops.css: long messages spilled out of a fixed-height box */
+.bub.in{height:auto;min-width:0;padding:8px 12px;border-radius:14px;border-width:1px;font-size:inherit}
 .bub.out{align-self:flex-end;background:var(--brand-soft);border:1px solid var(--line-2)}
 .bub .mt{display:block;font-size:.75em;color:var(--ink-3);margin-top:3px;text-align:end}
 .bub .tk.read{color:var(--s1)}.bub .tk.failed{color:var(--crit-ink)}
@@ -41,7 +43,13 @@
 @media (max-width:760px){
   .ibx{grid-template-columns:1fr;min-height:0}
   .ibx.open .ibx-list{display:none}.ibx:not(.open) .ibx-th{display:none}
-  .ibx-th{min-height:calc(100vh - var(--top-h) - 140px)}
+  .ibx-th{min-height:calc(100vh - var(--top-h) - 140px);min-height:calc(100dvh - var(--top-h) - 140px)}
+  /* 28/11 Richard: writing from the phone. An open thread is the whole screen between the top bar (56px) and the tab bar
+     (61px + safe area): the bubbles scroll inside it and the composer stays on screen however long the conversation is. */
+  .ibx.open .ibx-th{position:fixed;inset-inline:0;top:56px;bottom:calc(61px + env(safe-area-inset-bottom));min-height:0;z-index:4;border-radius:0;border-inline:0}
+  .ibx.open .bubbles{min-height:0;overscroll-behavior:contain}
+  .compose textarea,.compose .in,.tp-params .in{font-size:16px}
+  .compose textarea{min-height:48px;max-height:30dvh}
   .ibx-back{display:inline-flex}
   .bub{max-width:88%}
   .ctl-grid{grid-template-columns:1fr}
