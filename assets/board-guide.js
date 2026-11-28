@@ -40,7 +40,9 @@
 
   var SRC = (document.currentScript && document.currentScript.src) || 'assets/board-guide.js';
   var BASE = SRC.replace(/board-guide\.js(\?.*)?$/, '');
-  var VER = (/[?&]v=([\w.-]+)/.exec(SRC) || [])[1] || '1';
+  /* the stamp on board-guide.css and on the video files. The page stamps this script by its content (scripts/stamp-assets.py);
+     this file's own assets are not in the page, so bump BUILD whenever the css or a file under assets/guide/ changes. */
+  var BUILD = '20261129a', VER = BUILD;
   var MEDIA = BASE + 'guide/';
   var PAD = 6, GAP = 12, EDGE = 8, RADIUS = 8;
 
@@ -456,7 +458,8 @@
   /* another window is open over the board (a date to pick, a confirm, the code screen) → not now */
   function busy() {
     var main = document.getElementById('main'); if (main && main.hidden) return true;
-    return !!document.querySelector('.dpop,.kpad,.ux-dlg,[aria-modal="true"]:not(.ig-card):not(.ig-mbox)');
+    if (window.IshurConsent && IshurConsent.state === 'asking') return true;
+    return !!document.querySelector('.dpop,.kpad,.ux-dlg,.icg,[aria-modal="true"]:not(.ig-card):not(.ig-mbox)');
   }
   function boardReady(c) {
     c = c || {};
@@ -475,9 +478,12 @@
       set(k, new Date().toISOString().slice(0, 10));   /* shown once: from here on only the "?" button opens it */
       video({ auto: true });
     }
-    var c = window.IshurConsent;
-    if (c && c.state !== 'ok' && c.ready && c.ready.then) c.ready.then(function () { setTimeout(go, 500); }, function () {});
-    else setTimeout(go, 600);
+    var c = window.IshurConsent, started = false;
+    function begin(ms) { if (started) return; started = true; setTimeout(go, ms); }
+    if (c && c.state !== 'ok' && c.ready && c.ready.then) {
+      c.ready.then(function () { begin(500); }, function () { begin(500); });
+      setTimeout(function () { begin(0); }, 8000);   /* a gate that never answers must not hold the first run for good: go() still waits while its window is up */
+    } else begin(600);
   }
 
   window.IshurGuide = { boardReady: boardReady, tour: tour, video: video, STEPS: STEPS,
@@ -488,5 +494,9 @@
   /* the board asks IshurTour.seen('dashboard') before it opens its own "pick a date" window: keep answering.
      Whoever never gets the first-run flow (the team) counts as having seen it, so that window is not held back. */
   window.IshurTour = { start: function () { return false; }, close: window.IshurGuide.close,
-    seen: function (page) { return page && page !== 'dashboard' ? !!raw('ishur_tour_' + page) : (seen() || (ctx.ready && !inApp() && (staff() || preview() || ctx.over))); } };
+    seen: function (page) {
+      if (page && page !== 'dashboard') return !!raw('ishur_tour_' + page);
+      if (S || M) return false;   /* a guide window is open right now: the board keeps its own windows back */
+      return seen() || (ctx.ready && !inApp() && (staff() || preview() || ctx.over));
+    } };
 })();

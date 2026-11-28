@@ -19,19 +19,19 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
 
-<script src="config.js?v=97"></script>
-<script src="assets/icons.js?v=1"></script>
-<script src="assets/custom-buttons.js?v=1"></script>
-<script src="assets/ux.js?v=10"></script>
-<script src="assets/tracking.js?v=25"></script>
-<script src="assets/app-track.js?v=3" defer></script>
-<script src="assets/guard.js?v=22"></script>
-<script src="assets/consent-gate.js?v=1"></script>   <!-- 28/11 terms consent on entering the board: window.IshurConsent.ready / 'ishur:consent-ok' -->
-<script src="assets/lead.js?v=24"></script>
-<script src="assets/design-card.js?v=3"></script>
-<script src="assets/theme3.js?v=1"></script>
-<script src="assets/pwa.js?v=3"></script>
-<script src="assets/board-guide.js?v=1"></script>
+<script src="config.js?v=1126c395"></script>
+<script src="assets/icons.js?v=e97ccc58"></script>
+<script src="assets/custom-buttons.js?v=3400846d"></script>
+<script src="assets/ux.js?v=a80d29b8"></script>
+<script src="assets/tracking.js?v=b8a32330"></script>
+<script src="assets/app-track.js?v=ff6dc481" defer></script>
+<script src="assets/guard.js?v=3d3ebda2"></script>
+<script src="assets/consent-gate.js?v=3d85bcae"></script>   <!-- 28/11 terms consent on entering the board: window.IshurConsent.ready / 'ishur:consent-ok' -->
+<script src="assets/lead.js?v=234725bf"></script>
+<script src="assets/design-card.js?v=1021acb1"></script>
+<script src="assets/theme3.js?v=02608264"></script>
+<script src="assets/pwa.js?v=74c41e48"></script>
+<script src="assets/board-guide.js?v=e9ca4e0c"></script>
 <script>IshurLead.init({ variant: 'v1' });</script>
 <script>
   /* apply the saved (or system) theme before first paint — no flash */
@@ -72,7 +72,7 @@
     } catch (e) {}
   })();
 </script>
-<link rel="stylesheet" href="assets/controls.css?v=1">
+<link rel="stylesheet" href="assets/controls.css?v=c2d5eb0b">
 <style>
   html.in-app .top .brand,html.in-app .theme-tog,html.in-app #pwaCard,html.in-app #addonsCard,
   html.in-app [data-addon],html.in-app [data-scope],html.in-app #upGo,html.in-app .toc,html.in-app #tierPop,html.in-app #tierPopBg{display:none!important}
@@ -244,7 +244,12 @@
   .prog-b .no{background:var(--nobar)}
 
   /* guest list */
-  .filters{display:flex;gap:.35rem;padding:.7rem 1rem;border-bottom:1px solid var(--bdr);overflow-x:auto}
+  .filters{display:flex;flex-wrap:wrap;gap:.35rem;padding:.7rem 1rem;border-bottom:1px solid var(--bdr);position:relative}
+  .filters.clamp{overflow:hidden}.filters .filt-more{position:absolute;bottom:.5rem;inset-inline-end:.75rem;background:var(--green4);color:var(--green2);font-weight:600;box-shadow:0 0 0 6px var(--card)}
+  /* 29/11: a status tile is a button that filters the list */
+  .kpi[data-f]{cursor:pointer;position:relative}.kpi[data-f]:focus-visible{outline:2px solid var(--green2);outline-offset:-2px}
+  .kpi[data-f][aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--green2)}
+  @media (hover:hover){.kpi[data-f]:hover .kpi-l{text-decoration:underline}}
   .filt{
     flex-shrink:0;background:var(--card);border:1px solid var(--bdr);border-radius:99px;
     padding:.3rem .75rem;font-family:inherit;font-size:.78rem;color:var(--ink2);cursor:pointer;
@@ -768,8 +773,8 @@
   .notice-state.final{background:var(--err-bg);border-color:var(--err);color:var(--ink)}
   .notice-state .dpop-row button{padding:.5rem .8rem;border-radius:8px;font:inherit;font-size:.84rem;cursor:pointer}
 </style>
-<link rel="stylesheet" href="assets/lux.css?v=19">
-<link rel="stylesheet" href="assets/picker.css?v=20">
+<link rel="stylesheet" href="assets/lux.css?v=80c13496">
+<link rel="stylesheet" href="assets/picker.css?v=e7da5ef8">
 </head>
 <body class="ic-scope">
 
@@ -841,12 +846,6 @@
 <nav class="toc" id="toc" aria-label="תוכן הלוח" hidden></nav>
 <div class="wrap" id="main" hidden>
 
-  <!-- the event is behind them: the page turns into a record of it -->
-  <p class="note over" id="overNote" hidden>
-    <span class="ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5l3 2"/></svg></span>
-    <span>האירוע הסתיים. הנתונים נשמרים לצפייה.</span>
-  </p>
-
   <!-- 28/11 Richard: one order for the whole board — ההזמנה → (הוספה למסך הבית) → מצב → מוזמנים → מודולים → הוספה → לוח שליחות → מה נשלח →
        מתנות → קישורים והגדרות → חשבון. 29/11 Richard: the invitation is first, then the status, then the guests; these three, the home-screen card and "הזמן חבר" start
        open, everything else starts folded (remembered per event). -->
@@ -894,6 +893,13 @@
       <button type="button" class="btn" id="pvBtn" style="margin-top:.4rem"><svg class="ic" aria-hidden="true"><use href="#ic-phone"/></svg>איך זה נראה למוזמנים</button>
     </div>
   </section>
+
+  <!-- 29/11 Richard: "ההזמנה שלכם חייב להיות ראשון" — nothing renders above the invitation card, also not this note -->
+  <!-- the event is behind them: the page turns into a record of it -->
+  <p class="note over" id="overNote" hidden>
+    <span class="ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5l3 2"/></svg></span>
+    <span>האירוע הסתיים. הנתונים נשמרים לצפייה.</span>
+  </p>
 
   <!-- 03/11: "add to home screen" explainer (assets/pwa.js); hidden once installed -->
   <section class="card" id="pwaCard" hidden>
@@ -1142,13 +1148,13 @@
 
 <div aria-live="polite" class="hp" id="live"></div>
 
-<script src="assets/select.js?v=19"></script>
-<script src="assets/datepicker.js?v=19"></script>
-<script src="assets/boardprefs.js?v=3"></script>
+<script src="assets/select.js?v=8ebfbff4"></script>
+<script src="assets/datepicker.js?v=7bbb55fe"></script>
+<script src="assets/boardprefs.js?v=defc136c"></script>
 <!-- 28/11 Richard: no browser-native dropdown or tick anywhere on the board: assets/menu.js takes every <select>, assets/controls.css every checkbox / radio / number field -->
-<script src="assets/menu.js?v=1"></script>
-<script src="assets/terms.js?v=1"></script>
-<script src="assets/i18n.js?v=11" defer></script>
+<script src="assets/menu.js?v=6bab0234"></script>
+<script src="assets/terms.js?v=1a3d80a5"></script>
+<script src="assets/i18n.js?v=616ce7f4" defer></script>
 <script>
 (function () {
   var CFG = window.ISHUR_CONFIG;
@@ -1246,6 +1252,10 @@
   /* 28/11 assets/terms.js: one event keeps the wording it had before 26/11. Every text that names the two statuses is
      written here in the current words and passes through TT once; the worker's own labels arrive already mapped. */
   function TT(s, place) { return window.IshurTerms ? IshurTerms.t(s, place) : s; }
+  /* 29/11 Richard: on an event with its own answer buttons a guest's status reads as the button they chose
+     ("מגיעים לכותל"), never "אישרו". → { t, raw (our own words: translate) } | null (the page's own word). */
+  function statusWord(g) { var C = window.IshurChoices, t = C && data ? C.statusText(data, g) : null; return t ? { t: t, raw: /^מגיעים( · בלי בחירה)?$/.test(t) } : null; }
+  function statusLabel(g) { var w = statusWord(g); return w ? w.t : (STATUS[g.status] || STATUS.pending).label; }
   var STATUS = {
     confirmed: { label: 'אישרו', pill: 'yes' },
     declined:  { label: 'לא מגיעים', pill: 'no' },
@@ -1822,13 +1832,21 @@
        small line under it is records, so "17 didn't answer" is never read as
        17 rows when it is 11 rows covering 17 invited people */
     var rc = function (n) { return n != null ? n + ' רשומות' : ''; };
+    /* 29/11 Richard: a status tile is a button — it filters the list and scrolls to it (the way to find a status without
+       scrolling the chips). On an event with its own answer buttons the buttons ARE the statuses: a tile per coming
+       button instead of "אישרו" (people + records), a tile per "not coming" button when there are several. */
+    var ct = bpOn() ? CH().tiles(data) : null, tilesYes, tilesNo;
+    if (ct) {
+      tilesYes = ct.yes.map(function (x) { return kpi(x.people, x.raw ? x.label : '<span data-noi18n>' + escH(x.label) + '</span>', rc(x.records), true, x.k); }).join('');
+      tilesNo = ct.no.length ? ct.no.map(function (x) { return kpi(x.people, '<span data-noi18n>' + escH(x.label) + '</span>', rc(x.records), false, x.k); }).join('') : kpi(dv, 'לא מגיעים', rc(t.declined), false, 'declined');
+    }
     $('kpis').innerHTML =
-      kpi(totalPeople || recs, 'מוזמנים', totalPeople && totalPeople !== recs ? recs + ' רשומות' : '') +
-      kpi(t.confirmed_seats, 'אישרו', rc(t.confirmed), true) +
-      kpi(dv, 'לא מגיעים', rc(t.declined)) +
-      kpi(uv, TT('אולי'), rc(t.undecided)) +
-      kpi(pv, TT('מתלבטים'), rc(t.pending != null && t.awaiting_call != null ? t.pending + t.awaiting_call : t.pending)) +
+      kpi(totalPeople || recs, 'מוזמנים', totalPeople && totalPeople !== recs ? recs + ' רשומות' : '', false, 'all') +
+      (ct ? tilesYes + tilesNo : kpi(t.confirmed_seats, 'אישרו', rc(t.confirmed), true, 'confirmed') + kpi(dv, 'לא מגיעים', rc(t.declined), false, 'declined')) +
+      (!ct || ct.maybe || uv ? kpi(uv, TT('אולי'), rc(t.undecided), false, 'undecided') : '') +
+      kpi(pv, TT('מתלבטים'), rc(t.pending != null && t.awaiting_call != null ? t.pending + t.awaiting_call : t.pending), false, 'pending') +
       venueTile(data.venue);
+    paintTilePressed();
 
     if (totalPeople) {
       $('prog').hidden = false;
@@ -1872,7 +1890,7 @@
   /* 28/11: what assets/board-modules.js needs from this page */
   window.__ishurBoard = { data: function () { return data; }, token: token, tokenNow: function () { return token; }, demo: demo, render: function () { if (data) render(); }, over: function () { return eventIsOver(); },
     reload: function () { reloadData(); },
-    post: function (name, payload) { return postJson(name, payload); }, status: function (g) { return (STATUS[g.status] || STATUS.pending).label; }, open: function (el) { openSection(el); }, TT: TT };
+    post: function (name, payload) { return postJson(name, payload); }, status: function (g) { return statusLabel(g); }, open: function (el) { openSection(el); }, TT: TT };
 
   function renderReferral() {
     var code = data.referral_code;
@@ -2030,8 +2048,9 @@
     venueSave(n).then(function (ok) { if (ok) venueEdit = false; venuePaint(); });
   });
 
-  function kpi(v, l, s, hi) {
-    return '<div class="kpi' + (hi ? ' hi' : '') + '">' +
+  function paintTilePressed() { Array.prototype.forEach.call(document.querySelectorAll('#kpis .kpi[data-f]'), function (e) { e.setAttribute('aria-pressed', e.getAttribute('data-f') === filter && filter !== 'all' ? 'true' : 'false'); }); }
+  function kpi(v, l, s, hi, f) {
+    return '<div class="kpi' + (hi ? ' hi' : '') + '"' + (f ? ' data-f="' + f + '" role="button" tabindex="0" aria-pressed="false"' : '') + '>' +
            '<div class="kpi-v">' + (v == null ? '—' : v) + '</div>' +
            '<div class="kpi-l">' + l + '</div>' +
            (s ? '<div class="kpi-s">' + s + '</div>' : '') + '</div>';
@@ -2050,15 +2069,16 @@
       return list.filter(function (g) { return k === 'failed' ? !!notReached(g) : (k === 'all' || g.status === k); }).length;
     };
     var opts = [
-      { k: 'all', l: 'הכל', n: recs('all', t.records) },
-      { k: 'confirmed', l: 'אישרו', n: recs('confirmed', t.confirmed) },
-      { k: 'undecided', l: TT('אולי'), n: recs('undecided', t.undecided) },
-      { k: 'pending', l: TT('מתלבטים'), n: recs('pending', t.pending) },
-      { k: 'declined', l: 'לא מגיעים', n: recs('declined', t.declined) },
-      { k: 'failed', l: 'נכשלו', n: recs('failed', 0) }
+      { k: 'all', l: 'הכל', n: recs('all', t.records) }
     ];
+    /* 29/11 Richard: with own answer buttons the chips are הכל · a chip per button · לא מגיעים · אולי · מתלבטים — no "אישרו" */
+    if (bpOn()) { CH().chips(data, list).forEach(function (o) { opts.push(o); }); if (CH().ofMean(data, 'no').length < 2) opts.push({ k: 'declined', l: 'לא מגיעים', n: recs('declined', t.declined) }); }
+    else { opts.push({ k: 'confirmed', l: 'אישרו', n: recs('confirmed', t.confirmed) }); }
+    if (!bpOn() || CH().ofMean(data, 'maybe').length || recs('undecided', t.undecided)) opts.push({ k: 'undecided', l: TT('אולי'), n: recs('undecided', t.undecided) });
+    opts.push({ k: 'pending', l: TT('מתלבטים'), n: recs('pending', t.pending) });
+    if (!bpOn()) opts.push({ k: 'declined', l: 'לא מגיעים', n: recs('declined', t.declined) });
+    opts.push({ k: 'failed', l: 'נכשלו', n: recs('failed', 0) });
     /* 25/11 הגדרות מתקדמות: one chip per follow-up question that is on */
-    if (bpOn()) CH().chips(data, list).forEach(function (o) { opts.push(o); });
     fqSteps().forEach(function (st) {
       opts.push({ k: 'fq-' + st.key, l: FQ_CHIP[st.key] || st.label, n: list.filter(function (g) { return fqMatch(g, 'fq-' + st.key); }).length });
     });
@@ -2071,12 +2091,33 @@
     }).join('');
     $('filters').querySelectorAll('[data-f]').forEach(function (b) {
       b.addEventListener('click', function () {
-        filter = b.dataset.f; renderFilters(); renderRows();
+        filter = b.dataset.f; renderFilters(); renderRows(); paintTilePressed();
       });
     });
+    /* 29/11 Richard: the chips wrap (no long sideways scroll); past three lines the rest sits behind "עוד" */
+    (function () {
+      var f = $('filters'), first = f.querySelector('.filt'); if (!first) return;
+      f.classList.remove('clamp');
+      var line = first.offsetHeight + 6, max = line * 3;
+      if (!filtersOpen && f.scrollHeight > max + 4) {
+        f.classList.add('clamp'); f.style.maxHeight = max + 'px';
+        var m = document.createElement('button'); m.type = 'button'; m.className = 'filt filt-more'; m.id = 'filtMore'; m.textContent = 'עוד';
+        m.addEventListener('click', function () { filtersOpen = true; renderFilters(); });
+        f.appendChild(m);
+      } else f.style.maxHeight = '';
+    })();
   }
 
   var query = '';
+  document.addEventListener('click', function (e) { var k = e.target.closest && e.target.closest('#kpis .kpi[data-f]'); if (!k || e.target.closest('a,button,input,form')) return; tileFilter(k.getAttribute('data-f')); });
+  document.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('#kpis .kpi[data-f]')) { e.preventDefault(); tileFilter(e.target.getAttribute('data-f')); } });
+  function tileFilter(f) {
+    if (!data) return;
+    filter = f; filtersOpen = true; renderFilters(); renderRows(); paintTilePressed();
+    openSection($('guestsCard'));
+    var el = $('filters'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  var filtersOpen = false;
 
   /* 25/11 הגדרות מתקדמות: answers to the follow-up questions, by guest id (data.followups from /api/status) */
   var FQ_CHIP = { shuttle: IshurIcons.svg('bus') + 'הסעה', food: IshurIcons.svg('utensils') + 'העדפת אוכל', custom: IshurIcons.svg('help') + 'שאלה נוספת' };
@@ -2117,7 +2158,7 @@
     var cell = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var rows = (data.guests || []).map(function (g) {
       var a = fqOf(g) || {};
-      return [g.name || '', g.phone || '', (STATUS[g.status] || STATUS.pending).label, g.seats || '', g.table || ''].concat(steps.map(function (st) { return a[st.key] || ''; })).concat(bpOn() ? [CH().csv(data, g)] : []);
+      return [g.name || '', g.phone || '', statusLabel(g), g.seats || '', g.table || ''].concat(steps.map(function (st) { return a[st.key] || ''; })).concat(bpOn() ? [CH().csv(data, g)] : []);
     });
     var csv = '\ufeff' + [head].concat(rows).map(function (r) { return r.map(cell).join(','); }).join('\r\n');
     var a = document.createElement('a');
@@ -2179,6 +2220,7 @@
     if ($('rowsHTbl')) $('rowsHTbl').hidden = !anyConfirmedNow;
     $('rows').innerHTML = list.map(function (g) {
       var st = STATUS[g.status] || STATUS.pending;
+      var own = statusWord(g); if (own) st = { pill: st.pill, label: escH(own.t), own: !own.raw };   /* 29/11: the chosen button is the status */
       /* in the "נכשלו" tab the pill says why the invitation did not reach this guest */
       if (filter === 'failed') st = { pill: 'no', label: notReached(g) || st.label };
       /* confirmed guests get a table box; the rest keep the layout aligned */
@@ -2195,7 +2237,7 @@
       var fq = bpLine(g) + fqLine(g);   /* 28/11: the part chosen with the event's own button; 25/11: the follow-up answers on their own full-width line under the row */
       return '<div class="row' + (g.self ? ' self' : '') + (fq ? ' has-fq' : '') + '">' + ck +
              '<span class="row-n' + (g.id && !over ? ' editable' : '') + '"' + (g.id ? ' data-gid="' + esc(g.id) + '" title="לחיצה לעריכת שם וטלפון"' : '') + '>' + (g.name ? escH(g.name) : '<span style="color:var(--ink3)">ללא שם</span>') + (g.self ? ' <span class="self-tag" title="נרשם דרך הקישור לקבוצה. הודעות ותזכורות אליו נפתחות בתוספת">מהקישור</span>' : '') + '<br><span class="row-p">' + escH(g.phone || '') + '</span></span>' +
-             '<span class="pill ' + st.pill + '">' + st.label + '</span>' +
+             '<span class="pill ' + st.pill + '"' + (st.own ? ' data-noi18n' : '') + '>' + st.label + '</span>' +
              sendBadge(g) +
              '<span class="row-s">' + (g.seats ? escH(g.seats) : '—') + '</span>' + tbl + '</div>' + fq;
     }).join('');
@@ -2219,10 +2261,17 @@
   /* ⋯ in the table column: the host marks a guest coming (with a count) or not coming */
   (function () {
     var menu = document.createElement('div'); menu.className = 'gmenu'; menu.hidden = true; document.body.appendChild(menu);
-    var cur = null;
+    var cur = null, pick = '';
     function place(btn) { var r = btn.getBoundingClientRect(); menu.style.top = (window.scrollY + r.bottom + 6) + 'px'; menu.style.left = Math.max(12, Math.min(window.innerWidth - menu.offsetWidth - 12, r.left + r.width / 2 - menu.offsetWidth / 2)) + 'px'; }
     function open(btn) {
       cur = btn.dataset.id;
+      pick = '';
+      if (bpOn()) {   /* 29/11: exactly the event's statuses — a line per coming button, לא מגיעים (per button when several), אולי */
+        var C = CH(), nos = C.ofMean(data, 'no');
+        menu.innerHTML = C.ofMean(data, 'yes').map(function (c) { return '<button type="button" data-do="yes" data-choice="' + esc(c.id) + '"><span>✓</span> <span data-noi18n>' + escH(C.phrase(c)) + '</span></button>'; }).join('') +
+          (C.ofMean(data, 'maybe').length ? '<button type="button" data-do="maybe">' + TT('? אולי') + '</button>' : '') +
+          (nos.length > 1 ? nos.map(function (c) { return '<button type="button" data-do="no" data-choice="' + esc(c.id) + '"><span>✕</span> <span data-noi18n>' + escH(C.phrase(c)) + '</span></button>'; }).join('') : '<button type="button" data-do="no">✕ לא מגיעים</button>');
+      } else
       menu.innerHTML = '<button type="button" data-do="yes">✓ מגיעים</button><button type="button" data-do="maybe">' + TT('? אולי') + '</button><button type="button" data-do="no">✕ לא מגיעים</button>';   /* 25/11: undecided too */
       if (window.IshurMods) menu.insertAdjacentHTML('beforeend', IshurMods.controlsHtml(cur, 'gm'));   /* 28/11: the questions that are on (shuttle / food / own) */
       menu.hidden = false; place(btn);
@@ -2234,12 +2283,13 @@
     }
     function save(outcome, n, b) {
       b.disabled = true; b.textContent = 'שומר…';
-      fetch(CFG.endpoint('guest-rsvp'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, guest_id: cur, outcome: outcome, party: n }) })
+      fetch(CFG.endpoint('guest-rsvp'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bpOn() ? { token: token, guest_id: cur, outcome: outcome, party: n, choice: pick } : { token: token, guest_id: cur, outcome: outcome, party: n }) })
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (!j || !j.ok) { b.disabled = false; b.textContent = 'שמירה'; IshurUX.toast('לא נשמר, נסו שוב'); return; }
           menu.hidden = true;
           (data.guests || []).forEach(function (g) { if (g.id === cur) { g.status = outcome === 'מגיע' ? 'confirmed' : outcome === 'מתלבט' ? 'undecided' : 'declined'; g.seats = outcome === 'מגיע' ? n : g.seats; } });
+          if (j.choice !== undefined && data.parts) { data.parts.answers = data.parts.answers || {}; if (j.choice) data.parts.answers[cur] = j.choice; else delete data.parts.answers[cur]; }
           normalize(data); render();
           IshurUX.toast(outcome === 'מגיע' ? 'אושר, ' + n + ' מגיעים' : outcome === 'מתלבט' ? TT('סומן: אולי') : 'סומן: לא מגיעים');
         }).catch(function () { b.disabled = false; b.textContent = 'שמירה'; });
@@ -2338,6 +2388,7 @@
     });
     menu.addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.choice !== undefined && b.dataset.do !== 'save') pick = b.dataset.choice || '';
       if (b.dataset.do === 'yes') askCount(menu._btn);
       else if (b.dataset.do === 'no') save('לא מגיע', 0, b);
       else if (b.dataset.do === 'maybe') save('מתלבט', 0, b);
@@ -2923,7 +2974,7 @@
     mediaCard: ['invite', 'image', 1], designCard: ['design', 'palette'], guestLangCard: ['guest-lang', 'globe'], journeyCard: ['journey', 'chat'],
     giftsCard: ['gifts', 'gift'], shareCard: ['links', 'link'], pwaCard: ['install', 'install'], afterCard: ['after', 'heart'], refCard: ['referral', 'star', 1],
     addonsCard: ['addons', 'sparkle'], invoiceCard: ['invoice', 'file'], stopCard: ['account', 'alert'],
-    modShuttle: ['modules-shuttle', 'bus'], modFood: ['modules-food', 'utensils'], modCustom: ['modules-custom', 'help'], modChoices: ['modules-choices', 'pin']
+    modShuttle: ['modules-shuttle', 'bus'], modFood: ['modules-food', 'utensils'], modCustom: ['modules-custom', 'help']
   };
   var PLAIN = { pwaCard: 1 };   /* 29/11 Richard: the home-screen card is a plain card with its own ✕ (as before): not part of the folding; open() / close() on 'install' do nothing */
   var IN_APP = document.documentElement.classList.contains('in-app');   /* the app shows a few cards per tab: nothing starts folded there */
@@ -4212,6 +4263,6 @@
 })();
 </script>
 <!-- 28/11: the module sections, "מה נשלח לאורחים", the advanced settings and the "איך זה עובד" chat preview -->
-<script src="assets/board-modules.js?v=1"></script>
+<script src="assets/board-modules.js?v=19e9eb2e"></script>
 </body>
 </html>

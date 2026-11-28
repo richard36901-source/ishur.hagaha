@@ -94,7 +94,9 @@ export function normBtnMap(rec) {
   const byId = {};
   if (Array.isArray(rec.choices)) for (const c of rec.choices) {
     const id = String((c && c.id) || '').trim(); if (!/^[a-z0-9_]{1,20}$/.test(id) || byId[id] || !RSVP_OF[c.mean]) continue;
-    byId[id] = { id, label: String(c.label || id).slice(0, MAX_LABEL), mean: c.mean }; choices.push(byId[id]);
+    /* 29/11 (Richard): phrase = how the board names a guest who chose this button ("מגיעים לכותל"); optional, text only */
+    const phrase = String(c.phrase || '').replace(/[<>{}\[\]\\`|*_~#]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+    byId[id] = { id, label: String(c.label || id).slice(0, MAX_LABEL), mean: c.mean, ...(phrase ? { phrase } : {}) }; choices.push(byId[id]);
   }
   const buttons = {};
   for (const [text, v] of Object.entries(rec.buttons)) {
