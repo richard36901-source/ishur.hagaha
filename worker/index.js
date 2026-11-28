@@ -7933,8 +7933,8 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
     else await step('slack_digest', () => slackDigest(env, { post: t => slackSend(env, t, { oneoff: true, urgent: true, digest: true }), plan: () => digestPlan(env) })).catch(() => {});   /* oneoff: the one daily digest */
     /* 26/11 Richard "שהrecurring expenses תמיד מדוייק": a monthly vendor whose charge is 5+ days late and not in the ledger → one Slack line a month */
     await step('vexp_missing', async () => {
-      const m = today.slice(0, 7), [rec, vx] = await Promise.all([loadFixed(env, m), loadVexp(env, [m])]);
-      const miss = missingCharges(fixedForMonth(rec, m).items.filter((x) => !x.unknown), vx[m], today);
+      const m = today.slice(0, 7), [rec, vx, shareNow] = await Promise.all([loadFixed(env, m), loadVexp(env, [m]), loadShare(env)]);
+      const miss = missingCharges(fixedForMonth(rec, m).items.filter((x) => !x.unknown), vx[m], today, shareNow);
       if (miss.length && !(await seenOnce(env, 'vexpmiss:' + m + ':' + miss.join(',')))) await alert(env, 'הוצאות', `לא נמצא חיוב החודש: ${miss.join(', ')} — הסכום בדוחות הוא הערכה עד שתגיע קבלה`, m, { key: 'vexp_missing:' + m });
     }).catch(() => {});
   }

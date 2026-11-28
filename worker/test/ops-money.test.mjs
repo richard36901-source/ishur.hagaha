@@ -226,3 +226,10 @@ test('countMondayNew: only the monday status "חדש" counts (26/11)', async () 
   const it = s => ({ column_values: [{ id: 'status', text: s }] });
   assert.equal(countMondayNew([it('חדש'), it('לא ענה'), it('סגר'), it('חדש'), it('')]), 2);
 });
+
+/* 28/11: a demo event marked paid by hand (no Grow row) is not income */
+test('revenueEntries: the sheet fallback skips demo events; a real client and a Grow-paid demo still count', () => {
+  const ev = (o) => ({ paid: true, paid_day: '2026-10-27', sum: 199, tok8: '09806420', phone: '', ...o });
+  const e = revenueEntries([], [ev({ client: 'דמו נועה ויונתן', name: 'נועה ויונתן' }), ev({ client: 'דמואל כהן', name: 'דמואל', tok8: 'aaaaaaaa', sum: 99 }), ev({ client: 'תאיר', name: 'תאיר ואביב', tok8: 'f85d36d5', sum: 789 })], { parsePaidDesc });
+  assert.deepEqual(e.map((x) => x.sum).sort((a, b) => a - b), [99, 789]);
+});

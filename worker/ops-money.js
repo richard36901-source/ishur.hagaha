@@ -73,6 +73,8 @@ export function revenueEntries(payRows, events = [], { parsePaidDesc } = {}) {
   }
   for (const e of events) {
     if (!e.paid || e.cancelled || !e.paid_day || !e.sum) continue;
+    /* 28/11: a demo event ("דמו …") marked paid by hand is not money; a real payment for it would be a Grow row above */
+    if (/^\s*דמו(?:\s|$)/.test(String(e.client || '')) || /^\s*דמו(?:\s|$)/.test(String(e.name || ''))) continue;
     if (e.phone && byPhone[String(e.phone).replace(/\D/g, '').slice(-9)]) continue;
     /* 16/11: the payer's phone can differ from the event's (שרון, 03/11: ₪178 counted and her ₪99 row again) — the sheet keeps the Grow ref */
     if (e.ref && seen.has(e.ref)) continue;
