@@ -174,6 +174,33 @@ for (const [name, mode] of [['legacy', 'legacy'], ['current', '']]) {
   }
 }
 
+/* ── the print list and the seating page (both open from the board with the event token) ── */
+for (const [name, mode] of [['legacy', 'legacy'], ['current', '']]) {
+  console.log(`\n${name} event · print list + seating · Hebrew`);
+  const w = W[name].he, tok = mode ? OLD : NEW;
+  let o = await open(`/checklist.html?t=${tok}`, { mode }), p = o.p;
+  await p.waitForSelector('.tot', { timeout: 8000 }).catch(() => {});
+  const tot = ((await texts(p, '.tot'))[0] || '');
+  ok(tot.includes(`${w.silent} ${SILENT}`) && !tot.includes(name === 'legacy' ? 'מתלבטים' : 'לא ענו'), `print list totals: "${w.silent} ${SILENT}"`, tot);
+  const lbl = (await texts(p, '#withMaybeL'))[0];
+  ok(lbl === (name === 'legacy' ? 'גם מתלבטים' : 'גם אולי'), 'print list: the "also the unsure" switch', lbl);
+  await p.evaluate(() => { const c = document.getElementById('onlyComing'); if (c.checked) c.click(); }); await p.waitForTimeout(200);   /* the whole list, so unsure and silent rows are on it */
+  const tag = cls => p.$eval('tr.' + cls + ' td.name', e => getComputedStyle(e, '::after').content).catch(() => '');
+  const tm = await tag('maybe'), tn = await tag('none');
+  ok(tm.includes(name === 'legacy' ? 'מתלבט/ת' : 'אולי') && tn.includes(name === 'legacy' ? 'לא ענה' : 'מתלבט/ת'), 'print list: the tag after an unsure / a silent name', tm + ' / ' + tn);
+  ok(!o.errs.length, 'no script errors', o.errs.join(' | '));
+  if (shots) await p.screenshot({ path: path.join(shots, `checklist-${name}-he.png`) });
+  await o.close();
+  o = await open(`/seating.html?t=${tok}`, { mode }); p = o.p;
+  await p.waitForFunction(() => document.querySelectorAll('.g[data-id]').length > 0, null, { timeout: 8000 }).catch(() => {});
+  const fb = (await texts(p, '#flt [data-f="pending"]'))[0];
+  ok(fb === w.silent, `seating: the filter reads "${w.silent}"`, fb);
+  const side = (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ');
+  ok(name === 'legacy' ? !/מתלבטים/.test(side) : !/לא ענו/.test(side), 'seating: none of the other wording on the page', (side.match(/.{20}(מתלבטים|לא ענו).{10}/) || [''])[0]);
+  ok(!o.errs.length, 'no script errors', o.errs.join(' | '));
+  await o.close();
+}
+
 /* ── the sub-event board (its own link): old "מתלבטים" = unsure, and in English it must not read "No answer" ── */
 for (const [name, mode] of [['legacy', 'legacy'], ['current', '']]) for (const lang of ['he', 'en']) {
   console.log(`\n${name} event · sub-event board · ${lang}`);

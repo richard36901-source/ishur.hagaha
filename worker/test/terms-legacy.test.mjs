@@ -108,6 +108,11 @@ test('/api/addon-quote: old labels for the flagged event, current ones otherwise
   const nums = q => Object.fromEntries(Object.entries(q.items).map(([k, v]) => [k, [v.n, v.price]]));
   assert.deepEqual(nums(old), nums(now)); assert.equal(old.unanswered, 3);
   assert.equal(termsQuote({ ok: true }, 'legacy').ok, true, 'a quote without items passes through');
+  /* the payment description is built from these labels: a payment made under the old ones must still open the add-on */
+  const { _parseAddonDesc } = await import('../index.js');
+  assert.equal(_parseAddonDesc(`תוספת: ${old.items.calls.label} · 3 מוזמנים · ${OLD.slice(0, 8)}`).kind, 'calls');
+  const xs = _parseAddonDesc(`תוספת: ${old.items.extrasend_unanswered.label} · 3 מוזמנים · ${OLD.slice(0, 8)}`);
+  assert.equal(xs.kind, 'extrasend'); assert.equal(xs.scope, 'unanswered');
 });
 
 /* ── sub-event summary ── */

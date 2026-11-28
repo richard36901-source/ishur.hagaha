@@ -13,7 +13,8 @@
 /* 22/11 Richard: inside the app the language is chosen in חשבון, not by the button on each page */
 (function () { try { if (/[?&]app=1(&|$)/.test(location.search) || sessionStorage.getItem('ishur_in_app') === '1') { var s = document.createElement('style'); s.textContent = '#langPick{display:none!important}'; document.head.appendChild(s); } } catch (e) {} })();
 </script>
-<script src="assets/i18n.js?v=10" defer></script>
+<script src="assets/terms.js?v=1"></script>
+<script src="assets/i18n.js?v=11" defer></script>
 <script src="assets/guard.js?v=22"></script>
 <style>
   /* Richard 09/11: a check-list the hosts (or the venue's hostesses) print at the entrance — who is coming, how many, which table, a box to tick on arrival.
@@ -39,6 +40,9 @@
   .st{font-size:.74rem;color:var(--ink3)}
   tr.maybe td{color:var(--ink2)}tr.maybe td.name::after{content:" · אולי";font-size:.72rem;color:var(--gold)}
   tr.none td.name::after{content:" · מתלבט/ת";font-size:.72rem;color:var(--ink3)}
+  /* 28/11 assets/terms.js: an event kept on the wording from before 26/11 (the page sets data-terms from /api/status) */
+  html[data-terms="legacy"] tr.maybe td.name::after{content:" · מתלבט/ת"}
+  html[data-terms="legacy"] tr.none td.name::after{content:" · לא ענה"}
   .empty{padding:2rem;text-align:center;color:var(--ink3)}
   .foot{margin-top:1rem;font-size:.72rem;color:var(--ink3);display:flex;justify-content:space-between}
   @media print{
@@ -52,7 +56,7 @@
 <div class="bar">
   <b id="ttl">רשימת מוזמנים להדפסה</b>
   <label><input type="checkbox" id="onlyComing" checked> רק מגיעים</label>
-  <label><input type="checkbox" id="withMaybe"> גם אולי</label>
+  <label><input type="checkbox" id="withMaybe"> <span id="withMaybeL">גם אולי</span></label>
   <select id="group"><option value="table">לפי שולחן</option><option value="name">לפי א-ב</option></select>
   <a id="qr" href="#" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#ic-qr"/></svg>ברקוד שולחנות</a>
   <a id="back" href="#">‹ ללוח הבקרה</a>
@@ -85,7 +89,7 @@
     var title = (ev.occasion_label || ev.occasion || 'האירוע') + ' · ' + (ev.name1 || '') + (ev.name2 ? ' ו' + ev.name2 : '');
     $('ttl').textContent = title;
     var h = '<h1>' + esc(title) + '</h1><p class="sub">' + esc(heDate(ev.event_date)) + (ev.reception_time ? ' · קבלת פנים ' + esc(ev.reception_time) : '') + (ev.venue_name ? ' · ' + esc(ev.venue_name) : '') + (ev.venue_city ? ', ' + esc(ev.venue_city) : '') + '</p>';
-    h += '<div class="tot"><span>מגיעים <b>' + coming + '</b></span><span>סועדים <b>' + seats + '</b></span>' + (data.totals ? '<span>לא מגיעים <b>' + (data.totals.declined || 0) + '</b></span><span>מתלבטים <b>' + ((data.totals.pending || 0) + (data.totals.awaiting_call || 0)) + '</b></span>' : '') + '<span>הגיעו בפועל: ________</span></div>';
+    h += '<div class="tot"><span>מגיעים <b>' + coming + '</b></span><span>סועדים <b>' + seats + '</b></span>' + (data.totals ? '<span>לא מגיעים <b>' + (data.totals.declined || 0) + '</b></span><span>' + (window.IshurTerms ? IshurTerms.t('מתלבטים') : 'מתלבטים') + ' <b>' + ((data.totals.pending || 0) + (data.totals.awaiting_call || 0)) + '</b></span>' : '') + '<span>הגיעו בפועל: ________</span></div>';
     var row = function (g) {
       var cls = g.status === 'undecided' ? 'maybe' : g.status === 'confirmed' ? '' : 'none';
       return '<tr class="' + cls + '"><td class="c"><span class="box"></span></td><td class="name">' + esc(g.name || '') + '</td><td class="n">' + (g.status === 'confirmed' ? (Number(g.seats) || 1) : '') + '</td>' + (by === 'name' ? '<td class="n">' + esc(g.table || '') + '</td>' : '') + '<td class="c"><span class="box"></span></td></tr>';
@@ -111,7 +115,7 @@
   var body = { token: tok }; if (window.IshurGuard) body = IshurGuard.stamp(body);
   fetch(CFG.endpoint('status'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (d) { if (!d || !d.ok) { $('sheet').innerHTML = '<div class="empty">לא הצלחנו לטעון את הרשימה. נסו שוב בעוד רגע.</div>'; return; } data = d; render(); })
+    .then(function (d) { if (!d || !d.ok) { $('sheet').innerHTML = '<div class="empty">לא הצלחנו לטעון את הרשימה. נסו שוב בעוד רגע.</div>'; return; } if (window.IshurTerms) { IshurTerms.set(d.terms); $('withMaybeL').textContent = IshurTerms.t('גם אולי'); } data = d; render(); })
     .catch(function () { $('sheet').innerHTML = '<div class="empty">לא הצלחנו לטעון את הרשימה.</div>'; });
 })();
 </script>
