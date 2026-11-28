@@ -178,7 +178,7 @@ async function record(name) {
   fs.mkdirSync(out, { recursive: true });
   const vf = `fps=30,scale=${cut.out[0]}:${cut.out[1]}:flags=lanczos,format=yuv420p`;
   const ff = a => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...a], { stdio: ['ignore', 'inherit', 'inherit'] });
-  ff(['-f', 'concat', '-safe', '0', '-i', path.join(dir, 'frames.txt'), '-vf', vf, '-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', name === 'phone' ? '29' : '28', '-profile:v', 'high', '-movflags', '+faststart', '-metadata', 'title=ishur.io · הכירו את לוח הבקרה', stem + '.mp4']);
+  ff(['-f', 'concat', '-safe', '0', '-i', path.join(dir, 'frames.txt'), '-t', (total + 0.2).toFixed(1), '-vf', vf,   /* -t: frame timestamps can run past the real length */ '-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', name === 'phone' ? '29' : '28', '-profile:v', 'high', '-movflags', '+faststart', '-metadata', 'title=ishur.io · הכירו את לוח הבקרה', stem + '.mp4']);
   ff(['-i', stem + '.mp4', '-an', '-c:v', 'libvpx-vp9', '-crf', '49', '-b:v', '0', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '5', stem + '.webm']);
   ff(['-ss', '1.6', '-i', stem + '.mp4', '-frames:v', '1', '-q:v', '4', '-update', '1', stem + '.jpg']);
   fs.writeFileSync(path.join(work, name + '-chapters.json'), JSON.stringify({ total, frames: frames.length, marks }, null, 1));
