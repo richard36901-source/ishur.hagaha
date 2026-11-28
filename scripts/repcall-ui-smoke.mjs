@@ -25,7 +25,8 @@ let fail = 0, n = 0;
 const ok = (c, name, extra = '') => { n++; if (!c) fail++; console.log((c ? '  ✓ ' : '  ✗ ') + name + (extra ? '  [' + extra + ']' : '')); };
 let browser; try { browser = await chromium.launch(); } catch (e) { browser = await chromium.launch({ channel: 'chrome' }); }
 
-const ALLOWED = { ok: true, can_dial: true, reason: '', enabled: true, configured: true, admin: false, my_phone: '050•••••33', shabbat: false, open_now: { lead: true, client: true }, retention_months: 12, live: null };
+const ACK = 'ידוע לי שהשיחות שאני מבצע/ת דרך המערכת מוקלטות ונשמרות';
+const ALLOWED = { ok: true, can_dial: true, reason: '', enabled: true, configured: true, admin: false, my_phone: '050•••••33', shabbat: false, open_now: { lead: true, client: true }, retention_months: 12, live: null, needs_ack: false, ack: { at: '2026-11-29T08:00:00.000Z' }, ack_text: ACK, notice: 'off' };
 async function run(label, status, { key = 'us.test', statusCode = 200 } = {}) {
   const cx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'he-IL' });
   await cx.addInitScript(k => { try { if (k) localStorage.setItem('ishur_calls_key', k); } catch (e) {} }, key);
@@ -41,6 +42,7 @@ async function run(label, status, { key = 'us.test', statusCode = 200 } = {}) {
     if (u.pathname === '/api/rep-call') {
       reqs.push(body);
       if (body.action === 'status') return status === 'network-fail' ? route.abort() : json(status, statusCode);
+      if (body.action === 'ack') return json({ ok: true, ack: { at: new Date().toISOString() }, already: false });
       if (body.action === 'dial') return json({ ok: true, he: 'מצלצל אליך עכשיו', call: { id: 'rep_test00_0123456789ab', state: 'ringing_rep', to: '052•••••11', name: body.ref.name, kind: 'lead', created: Date.now(), ended_at: 0 } });
       if (body.action === 'get') return json({ ok: true, call: { id: body.id, state: 'ringing_customer', name: 'דנה לוי', to: '052•••••11', ended_at: 0 } });
       if (body.action === 'hangup') return json({ ok: true, call: { id: body.id, state: 'ended', name: 'דנה לוי', ended_at: Date.now(), end_he: 'בוטלה' } });
@@ -90,6 +92,36 @@ ok(md && md.phone === '972529876543' && md.ref.type === 'client' && md.ref.token
 ok(!r.errs.length, 'no page errors', r.errs.join(' | '));
 await r.cx.close();
 
+/* the first press of a rep who has not confirmed yet: the statement is asked once, stored, and only then the dial is offered */
+console.log('allowed, but the recording statement is not confirmed yet:');
+r = await run('needs-ack', { ...ALLOWED, can_dial: false, reason: 'ack-required', needs_ack: true, ack: null });
+ok(r.visible, 'the button is visible (only her confirmation is missing)');
+await r.page.locator('[data-repcall]').first().click();
+await r.page.waitForSelector('text=' + ACK, { timeout: 5000 });
+ok(!r.reqs.some(x => x.action === 'ack' || x.action === 'dial'), 'the statement is shown first; nothing is stored or dialled yet');
+await r.page.getByRole('button', { name: 'מאשר/ת', exact: true }).click();
+await r.page.getByRole('button', { name: 'חייג', exact: true }).click();
+await r.page.waitForSelector('#repcall-bar', { timeout: 5000 });
+const seq = r.reqs.map(x => x.action).filter(a => a === 'ack' || a === 'dial');
+ok(seq.join(',') === 'ack,dial' && r.reqs.find(x => x.action === 'ack').agree === true, 'confirm → action:ack agree:true, then the ordinary dial', seq.join(','));
+await r.page.locator('[data-repcall-end]').click();
+await r.page.waitForSelector('#repcall-bar', { state: 'detached', timeout: 5000 });
+r.reqs.length = 0;
+await r.page.locator('[data-repcall]').nth(1).click();
+await r.page.getByRole('button', { name: 'חייג', exact: true }).click();
+await r.page.waitForSelector('#repcall-bar', { timeout: 5000 });
+ok(!r.reqs.some(x => x.action === 'ack'), 'the second call does not ask again');
+ok(!r.errs.length, 'no page errors', r.errs.join(' | '));
+await r.cx.close();
+console.log('needs the statement, and she says no:');
+r = await run('needs-ack-no', { ...ALLOWED, can_dial: false, reason: 'ack-required', needs_ack: true, ack: null });
+await r.page.locator('[data-repcall]').first().click();
+await r.page.waitForSelector('text=' + ACK, { timeout: 5000 });
+await r.page.keyboard.press('Escape');
+await r.page.waitForTimeout(400);
+ok(!r.reqs.some(x => x.action === 'ack' || x.action === 'dial'), 'closing the statement stores nothing and dials nothing');
+await r.cx.close();
+
 for (const [label, status, opt] of [
   ['role not allowed', { ok: true, can_dial: false, reason: 'role' }],
   ['switch off', { ok: true, can_dial: false, reason: 'off', enabled: false }],
@@ -134,16 +166,30 @@ async function open(file, handler, key = 'us.test') {
 const CALLERS = { ok: true, month: '2026-11', me: null, callers: [], shifts: [], owners: {} };
 for (const [label, admin] of [['team · admin', true], ['team · rep (not admin)', false]]) {
   console.log(label + ':');
-  let enabled = false;
+  let enabled = false, acked = false, notice = 'off';
   const t = await open('/next/team.html', (p, b) => {
     if (p === '/api/callers') return CALLERS;
     if (p === '/api/rep-call' && b.action === 'switch') { enabled = !!b.on; return { ok: true, enabled }; }
-    if (p === '/api/rep-call') return { ...ALLOWED, enabled, can_dial: enabled, reason: enabled ? '' : 'off', he: enabled ? '' : 'החיוג המוקלט כבוי.', admin, ...(admin ? { missing: [] } : {}) };
+    if (p === '/api/rep-call' && b.action === 'ack') { acked = b.agree === true; return { ok: true, ack: { at: '2026-11-29T10:00:00.000Z' } }; }
+    if (p === '/api/rep-call' && b.action === 'notice') { notice = b.on ? 'on' : 'off'; return { ok: true, notice }; }
+    if (p === '/api/rep-call') return { ...ALLOWED, enabled, can_dial: enabled && acked, reason: enabled ? (acked ? '' : 'ack-required') : 'off', he: enabled ? '' : 'החיוג המוקלט כבוי.', admin, needs_ack: enabled && !acked, ack: acked ? { at: '2026-11-29T10:00:00.000Z' } : null, notice, ...(admin ? { missing: [], acks: [{ email: 'rep@example.com', name: 'דנה', at: '2026-11-29T08:00:00.000Z' }] } : {}) };
   });
   await t.page.waitForSelector('#rcBox:not([hidden])', { timeout: 10000 });
   ok((await t.page.locator('#rcState').innerText()) === 'כבוי', 'it shows "כבוי" (the default)');
   ok((await t.page.locator('#rcKeep').innerText()).includes('12 חודשים'), 'it shows the retention: 12 months');
   ok((await t.page.locator('#rcBtn').isVisible()) === admin, admin ? 'an admin sees the switch' : 'a rep does not see the switch');
+  ok((await t.page.locator('#rcAckMe').innerText()).includes(ACK) && /עוד לא אישרת/.test(await t.page.locator('#rcAckMe').innerText()), 'the statement is shown, with "עוד לא אישרת"');
+  ok((await t.page.locator('#rcAcks').innerText()).includes('דנה') === admin, admin ? 'an admin sees who confirmed and when' : 'a rep does not see the others');
+  ok((await t.page.locator('#rcNoticeBox').isVisible()) === admin, admin ? 'an admin sees the notice setting' : 'a rep does not see the notice setting');
+  await t.page.locator('#rcAckBtn').click();
+  await t.page.waitForFunction(() => /אישרת ב-/.test(document.getElementById('rcAckMe').textContent), null, { timeout: 5000 });
+  ok(t.reqs.some(x => x.body && x.body.action === 'ack' && x.body.agree === true) && !(await t.page.locator('#rcAckBtn').isVisible()), '"אישור" posts action:ack agree:true; the page shows the date and the button goes');
+  if (admin) {
+    ok(/כבויה/.test(await t.page.locator('#rcNotice').innerText()), 'the notice reads "כבויה" (the default)');
+    await t.page.locator('#rcNoticeBtn').click();
+    await t.page.waitForFunction(() => /מופעלת/.test(document.getElementById('rcNotice').textContent), null, { timeout: 5000 });
+    ok(t.reqs.some(x => x.body && x.body.action === 'notice' && x.body.on === true), 'the notice button posts action:notice on:true');
+  }
   if (admin) {
     await t.page.locator('#rcBtn').click();
     ok(!t.reqs.some(x => x.body && x.body.action === 'switch'), 'pressing "הפעלה" asks first');

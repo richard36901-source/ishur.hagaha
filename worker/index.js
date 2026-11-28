@@ -62,7 +62,7 @@ import { alertDateSet, hostessReminders, arrivalOf } from './hostess-alerts.js';
 import { swrHook, swrBust, OVERVIEW } from './swr.js';
 import { clientFlags } from './speed.js';   /* 26/11 track-speed: + the overview reads, swrBust on an admin change */
 import { handleCallers } from './callers.js';
-import { handleRepCall, handleTelnyxVoice, repCallsDaily } from './rep-calls.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
+import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from './rep-calls.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
 import { rolesOf as staffRolesOf } from './roles.js';
 import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment } from './teamissues.js';
 import { handleTeamUpload, handleTeamFile } from './teamfiles.js';   /* 26/11 files on team items (R2 team/…) */   /* 25/11 team issues panel + roles (teamissues.js, roles.js) */
@@ -12077,6 +12077,8 @@ const WORKER = {
     if (url.pathname === '/api/guest-card' && request.method === 'POST') return handleGuestCard(request, env, origin, { ...futureDeps(), readSnapshot: e => readSnapshot(e, 'ops'), logEvent, logRow: (e, t, r) => logRow(e, t, r) });
     /* 28/11 Telnyx Call Control webhooks for the reps' recorded calls: signed (Ed25519), read as raw text, so before the body-parsing block */
     if (url.pathname === '/api/telnyx-voice' && request.method === 'POST') return handleTelnyxVoice(request, env, origin, repCallDeps());
+    /* 29/11 the same door for any other telephony provider: /api/rep-voice/<provider id> (rep-calls.js PROVIDERS) */
+    if (url.pathname.startsWith('/api/rep-voice/') && request.method === 'POST') return handleRepVoice(request, env, origin, repCallDeps(), url.pathname.slice('/api/rep-voice/'.length).replace(/[^a-z0-9_-]/g, '').slice(0, 30));
     /* 26/11 team item files: before the block below, which clones and JSON-parses every /api POST body (a 25MB video) */
     if (url.pathname === '/api/team-upload' && request.method === 'POST') return handleTeamUpload(request, env, origin, { okJson, deny, isAdmin, cors, loadItem: teamLoadItem, canComment: teamCanComment });
     if (url.pathname === '/api/team-file' && request.method === 'GET') return handleTeamFile(request, env, origin, { okJson, deny, isAdmin, cors });

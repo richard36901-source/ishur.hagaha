@@ -172,7 +172,7 @@ export async function keepCall(env, call, meta = {}) {
   const stamp = `${g('year')}-${g('month')}-${g('day')}_${g('hour')}${g('minute')}`;
   if (call.recording_url) {
     try {
-      const r = await fetch(call.recording_url);
+      const r = await (typeof meta.fetch === 'function' ? meta.fetch(call.recording_url) : fetch(call.recording_url));   /* 29/11: a rep call's provider may need its own auth to hand the file over (rep-calls.js) */
       if (r.ok) {
         const buf = await r.arrayBuffer();
         if (buf.byteLength > 0 && buf.byteLength < (Number(meta.max_bytes) || 24 * 1024 * 1024)) {   /* 28/11: a rep's call may run 90 minutes (rep-calls.js passes max_bytes) */
