@@ -45,7 +45,7 @@ const phoneOf = i => '9725000000' + String(10 + i);
 const evRow = tok => { const r = Array(47).fill(''); r[1] = tok; r[2] = 'שוהם'; r[3] = '0521234567'; r[4] = 'אולם הגן'; r[5] = 'חתונה'; r[6] = day(30); r[7] = 'כן'; r[31] = 'הכל כלול'; r[34] = 'החתונה של שוהם ודניאל'; r[39] = day(12); r[40] = day(20); return r; };
 const gRow = (tok, i) => { const r = Array(47).fill(''); r[2] = 'G' + i; r[3] = G[i][0]; r[4] = '0' + phoneOf(i).slice(3); r[5] = '1'; r[13] = G[i][2] ? String(G[i][2]) : ''; r[15] = G[i][1]; r[28] = tok; return r; };
 const raw = tok => ({ events: { values: [evRow(tok)] }, guests: { values: G.map((_, i) => gRow(tok, i)) } });
-let env, added, calls;
+let env, added, calls, PARTS = false;
 function reset() {
   env = { RATE: kv({
     ['evsettings:' + EV]: JSON.stringify({ questions: { shuttle: { on: true, details: 'מחיפה, מרכז חורב, 18:00' }, food: { on: true } } }),
@@ -78,6 +78,7 @@ async function statusOf(tok) {
     s.followups = { steps: defs.map(d => ({ key: d.key, label: d.legacy ? d.label : ES.Q_LABEL[d.key], q: d.q, kind: d.kind, options: d.options, ...(d.legacy ? { legacy: true } : {}) })), answers: ans };
   }
   try { s.gifts = JSON.parse((await env.RATE.get('giftlinks:' + tok)) || 'null') || { bit: '', paybox: '', on: false }; } catch { s.gifts = { on: false }; }
+  if (PARTS) s.parts = { choices: [{ id: 'b1', label: 'כותל', mean: 'yes' }, { id: 'b2', label: 'מסעדה', mean: 'yes' }, { id: 'b3', label: 'לא מגיע', mean: 'no' }], labels: { b1: 'כותל', b2: 'מסעדה', b3: 'לא מגיע' }, answers: { G0: 'b1', G1: 'b2' } };
   s.media = { image_url: '', video_url: '', first_send: day(12), editable: true };
   if (tok === OLD) s.terms = 'legacy';
   return s;
@@ -343,6 +344,19 @@ ok(await p.evaluate(() => document.documentElement.getAttribute('data-terms') ==
 if (shots) await p.screenshot({ path: path.join(shots, 'B-legacy-shuttle-1440-light-he.png'), fullPage: true });
 ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
 await o.close();
+
+/* ═══ B2. beside the client's own answer buttons (assets/custom-buttons.js, merged from staging) ═══ */
+console.log('\nB2. with custom answer buttons');
+PARTS = true; o = await open(EV); p = o.p;
+await p.click('#rows .row-n[data-gid="G0"]');
+const both = await p.evaluate(() => ({ choice: !!document.querySelector('.dpop #geChoice'), mods: document.querySelectorAll('.dpop .mod-ctl').length, nativeSel: Array.from(document.querySelectorAll('.dpop select')).filter(e => e.offsetWidth || e.offsetHeight).length, im: document.querySelectorAll('.dpop .im-btn').length }));
+ok(both.choice && both.mods >= 2 && both.nativeSel === 0 && both.im >= 3, 'the guest sheet carries the own-button choice AND the module controls, all as our own dropdowns', JSON.stringify(both));
+await p.click('#geX');
+ok(await p.evaluate(() => /כותל/.test(document.getElementById('guestsCard').textContent)), 'the own-button counters still show in the guests section');
+await p.evaluate(() => IshurBoard.open('sends'));
+ok(await p.evaluate(() => Array.from(document.querySelectorAll('select,input[type=date]')).filter(e => e.offsetWidth || e.offsetHeight).length === 0), 'no native dropdown or date field on screen with the send schedule open');
+ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
+await o.close(); PARTS = false;
 
 /* ═══ C. reduced motion: the chat shows everything at once ═══ */
 console.log('\nC. reduced motion');

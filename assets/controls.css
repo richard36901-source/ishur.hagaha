@@ -44,8 +44,9 @@ html[data-theme=dark] .ic-scope input[type=checkbox]:not(.ic-raw):checked,html[d
 .ic-check input:focus-visible,.ic-radio input:focus-visible{outline:2px solid var(--green2,#0F4C35);outline-offset:2px}
 .ic-scope input[type=checkbox]:disabled,.ic-scope input[type=radio]:disabled,.ic-check input:disabled,.ic-radio input:disabled{opacity:.5;cursor:default}
 .ic-check,.ic-radio{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;cursor:pointer}
-/* number fields: no browser spinner */
-.ic-scope input[type=number],.ic-step input[type=number]{-moz-appearance:textfield;appearance:textfield}
+/* number fields: no browser spinner (one field outside a scope: class="ic-num") */
+input.ic-num::-webkit-outer-spin-button,input.ic-num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+input.ic-num,.ic-scope input[type=number],.ic-step input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .ic-scope input[type=number]::-webkit-outer-spin-button,.ic-scope input[type=number]::-webkit-inner-spin-button,
 .ic-step input[type=number]::-webkit-outer-spin-button,.ic-step input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 /* switch */
