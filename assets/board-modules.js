@@ -70,6 +70,7 @@
     '.jr-detail{margin:.55rem 0 0;padding:.65rem .7rem;border:1px solid var(--bdr);border-radius:8px;background:var(--bg2);margin-inline-start:2.1rem}' +
     '.jr-detail[hidden]{display:none}.jr-detail label{display:block;font-size:.78rem;color:var(--ink2);margin:0 0 .25rem}' +
     '.jr-in{width:100%;font:inherit;font-size:.9rem;padding:.5rem .65rem;border:1.5px solid var(--bdr);border-radius:8px;background:var(--card);color:var(--ink);min-width:0;margin-bottom:.45rem}' +
+    '.jr-when a,.jr-note a,.mod-sec .jr-note a,#giftBox p a{color:var(--green2);text-decoration:underline;font:inherit;display:inline;padding:0;margin:0;min-height:0;background:none;border:0;line-height:inherit;position:static}' +
     '.jr-note{font-size:.76rem;color:var(--ink3);line-height:1.5;margin:.2rem 0 .4rem}' +
     '.jr-opt{display:flex;gap:.35rem;align-items:center;margin-bottom:.3rem}.jr-opt span{flex:1;min-width:0;font-size:.88rem;border:1px solid var(--bdr);border-radius:8px;padding:.35rem .55rem;background:var(--card)}' +
     '.jr-mini{width:32px;height:32px;border-radius:8px;border:1px solid var(--bdr);background:var(--card);color:var(--ink2);font:inherit;cursor:pointer;flex:none}.jr-mini:disabled{opacity:.35;cursor:default}' +
@@ -78,7 +79,7 @@
     '.jr-pv{margin-top:.5rem}.jr-pv>small{display:block;font-size:.72rem;color:var(--ink3);margin-bottom:.25rem}' +
     '.jr-foot{display:flex;gap:.6rem;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-top:.8rem;padding-top:.7rem;border-top:1px solid var(--bdr)}' +
     '.jr-foot .jr-note{flex:1 1 16rem;margin:0}' +
-    '@media (max-width:480px){.jr-top{grid-template-columns:1.6rem minmax(0,1fr) auto}.jr-top .jr-lock{grid-column:2/-1;justify-self:start;white-space:normal}.jr-detail{margin-inline-start:0}.mod-row{grid-template-columns:minmax(0,1fr) auto}.mod-row .c{grid-column:1/-1}}' +
+    '@media (max-width:480px){.jr-top{gap:.4rem}.jr-top .jr-lock{white-space:normal;max-width:6.5rem;font-size:.7rem}.jr-detail{margin-inline-start:0}.mod-row{grid-template-columns:minmax(0,1fr) auto}.mod-row .c{grid-column:1/-1}}' +
     /* the chat */
     '.wa-bg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:95;display:flex;align-items:center;justify-content:center;padding:1rem}' +
     '.wa-pop{background:var(--card);color:var(--ink);border-radius:8px;width:100%;max-width:400px;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--bdr)}' +
@@ -176,8 +177,8 @@
       (locked() ? '' :
         '<div class="mod-box"><b>סימון ידני לאורח מהרשימה</b><input type="search" class="mod-find" data-mfind placeholder="חיפוש אורח לפי שם או טלפון" value="' + esc(u.q) + '"><div data-mres>' + findHtml(s) + '</div></div>' +
         '<div class="mod-box"><b>הוספת מוזמן רק לכאן</b>' +
+        '<div class="mod-addrow" style="margin:0 0 .45rem"><span style="font-size:.82rem">' + esc(title(s)) + '</span>' + addAns + '</div>' +
         '<div class="gadd"><input data-madd-name placeholder="שם" autocomplete="off" value="' + esc(u.name) + '"><input data-madd-phone placeholder="טלפון" inputmode="tel" autocomplete="off" value="' + esc(u.phone) + '"><span class="ic-step"><button type="button" data-step="-1" aria-label="פחות">−</button><input data-madd-party type="number" min="1" max="20" aria-label="כמות" inputmode="numeric" value="' + esc(u.party) + '"><button type="button" data-step="1" aria-label="עוד">+</button></span><button type="button" class="buy" data-madd>הוספה</button></div>' +
-        '<div class="mod-addrow"><span style="font-size:.82rem">' + esc(title(s)) + '</span>' + addAns + '</div>' +
         '<p class="jr-note" style="margin-top:.4rem">נוסף לרשימת המוזמנים הרגילה, מתוך המקומות שבחבילה, ומקבל הזמנה כמו כל מוזמן שמוסיפים.</p>' +
         '<p class="mod-msg" data-madd-msg></p></div>');
   }
