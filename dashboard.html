@@ -29,7 +29,7 @@
 <script src="assets/design-card.js?v=3"></script>
 <script src="assets/theme3.js?v=1"></script>
 <script src="assets/pwa.js?v=3"></script>
-<script src="assets/tour.js?v=3"></script>
+<script src="assets/board-guide.js?v=1"></script>
 <script>IshurLead.init({ variant: 'v1' });</script>
 <script>
   /* apply the saved (or system) theme before first paint — no flash */
@@ -1834,25 +1834,15 @@
     renderStop();
     renderViewer();
     decorateSections();
+    /* 28/11 first-run video + guided tour (assets/board-guide.js); before pickPrompt, which asks whether it was seen */
+    if (window.IshurGuide) IshurGuide.boardReady({ token: token, demo: demo, staff: !!(data.viewer && data.viewer.staff), over: eventIsOver() });
     pickPrompt();
     gaLoad();
     if (window.__paintShare) window.__paintShare();
     renderAfterParty();
     renderReferral();
     paintSwitcher();
-    /* 12/11 (Richard): first visit on this device → a short spotlight tour, step counter, skip-all */
-    if (window.IshurTour) setTimeout(function () { IshurTour.start('dashboard', DASH_TOUR.map(function (st) { return Object.assign({}, st, { text: TT(st.text) }); })); }, 500);
   }
-  var DASH_TOUR = [
-    { el: '#kpis', title: 'המצב', text: 'המספרים האלה מתעדכנים בזמן אמת: כמה אישרו, כמה מגיעים בפועל, כמה סירבו ומי עדיין מתלבט.' },
-    { el: '#sendsCard', title: 'לוח השליחות', text: 'כאן רואים מה יצא ומה מתוכנן: ההזמנה, התזכורות והודעת יום האירוע. אפשר להזיז תאריכים לפני שהגל יוצא.' },
-    { el: '#rows', title: 'המוזמנים', text: 'הרשימה המלאה, עם סטטוס לכל אחד. לוחצים על שם כדי לערוך, ומסננים לפי מי שאישר או מי שעדיין מתלבט.' },
-    { el: '#gaddCard', title: 'הוספת מוזמן', text: 'נזכרתם במישהו? מוסיפים אותו כאן והוא יקבל הזמנה בגל הבא.' },
-    { el: '#refCard', title: 'הזמן חבר', text: 'שתפו את ishur עם זוג שמתכנן אירוע. כל חבר שסוגר דרככם מקדם אתכם בדרגה ומזכה אתכם.' },
-    { el: '#acctLink', title: 'האזור האישי', text: 'כל האירועים שלכם, הביקורות והזיכוי שצברתם, במקום אחד. נכנסים עם הטלפון וקוד.' },
-    { el: '#pwaCard', title: 'כמו אפליקציה', text: 'הוסיפו את הלוח למסך הבית וייפתח בלחיצה אחת.' },
-    { el: '#themeTog', title: 'מצב לילה', text: 'מחליף בין תצוגה בהירה לכהה. ברירת המחדל לפי הטלפון שלכם.' }
-  ];
 
   function renderReferral() {
     var code = data.referral_code;
