@@ -957,6 +957,7 @@ export function findGuestByPhone(raw, phone, todayIso, opts = {}) {
       name: String(r[3] || '').trim(),
       rsvp: String(r[15] || '').trim(),
       party: Number(String(r[13] || '').trim()) || Number(String(r[5] || '').trim()) || 0,
+      invited: Number(String(r[5] || '').trim()) || 0,   /* 29/11: the number written on the record (used when the event does not ask "how many") */
     };
     cand.contacted = [8, 9, 10].some(c => String(r[c] || '').trim()) || !!cand.rsvp || cand.tries > 0 || !!(opts.sent && opts.sent.has(token));
     if (!cand.guest_id) continue;

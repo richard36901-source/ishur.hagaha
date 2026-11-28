@@ -110,7 +110,7 @@ export function parentsText(p) {
 
 /* 28/11: the client's own answer options. WhatsApp: a reply button's title ≤ 20 characters, a list row's ≤ 24, a list
    ≤ 10 rows. One cap for both (20), so the same option fits whichever message type the count picks. No doubles. */
-export const OPTION_MAX = 20, FOOD_MAX = 10, CUSTOM_BTN_MAX = 2;
+export const OPTION_MAX = 20, FOOD_MAX = 10, CUSTOM_BTN_MAX = 6;   /* 29/11: the client's own question takes up to six answers */
 export function cleanOptions(list, max) {
   const out = [];
   for (const v of Array.isArray(list) ? list : []) {
@@ -126,14 +126,27 @@ export function normQuestions(q) {
   const customQ = cleanText(cu.q, 140);   /* ≤ hostExtra's cap: it reaches Shir whole */
   const foodOpts = cleanOptions(fo.options, FOOD_MAX);
   return {
-    shuttle: { on: !!sh.on, details: cleanText(sh.details, 120) },
+    /* 29/11 (Richard): from / to / estimated time / note — built into the question (shuttleLine). details = the older
+       single free line; it is still read, so an event that filled only it keeps its wording. */
+    shuttle: { on: !!sh.on, details: cleanText(sh.details, 120), from: cleanText(sh.from, 60), to: cleanText(sh.to, 60), time: /^([01]?\d|2[0-3]):[0-5]\d$/.test(String(sh.time || '').trim()) ? String(sh.time).trim().padStart(5, '0') : '', note: cleanText(sh.note, 80) },
     /* options: what the guests are offered, in the client's order. None chosen (or fewer than two) = our defaults. */
     food: { on: !!fo.on, options: foodOpts.length >= 2 ? foodOpts : FOOD_OPTIONS.slice() },
-    /* buttons: up to two answer buttons beside "דילוג" (three reply buttons is WhatsApp's limit); none = free text */
-    custom: { on: !!cu.on && !!customQ, q: customQ, buttons: cleanOptions(cu.buttons, CUSTOM_BTN_MAX) },
+    /* buttons: the answers the client offers — two or three go out as reply buttons, four to six as a list; none (or
+       only one) = the guest answers in free text */
+    custom: { on: !!cu.on && !!customQ, q: customQ, buttons: (b => (b.length >= 2 ? b : []))(cleanOptions(cu.buttons, CUSTOM_BTN_MAX)) },
   };
 }
 /* the food options this event offers */
+/* the shuttle's details as one line for the question and for Shir: "מבאר שבע לאולם הגן, יציאה משוערת 18:00. הערה" */
+export function shuttleLine(sh) {
+  const x = sh || {};
+  const parts = [];
+  if (x.from || x.to) parts.push([x.from ? 'מ' + x.from : '', x.to ? 'ל' + x.to : ''].filter(Boolean).join(' '));
+  if (x.time) parts.push('יציאה משוערת ' + x.time);
+  let line = parts.join(', ');
+  if (x.note) line = line ? line + '. ' + x.note : x.note;
+  return line || String(x.details || '');
+}
 export function foodOptionsOf(s) { return normQuestions(s && s.questions).food.options; }
 
 /* the whole record, validated. prev = the stored record (fields not sent are kept). */
@@ -151,6 +164,8 @@ export function normalizeSettings(input, prev) {
     gift_on_yes: b.gift_on_yes !== undefined ? b.gift_on_yes !== false : p.gift_on_yes !== false,
     gift_on_no: b.gift_on_no !== undefined ? b.gift_on_no !== false : p.gift_on_no !== false,
     gift_on_thanks: b.gift_on_thanks !== undefined ? b.gift_on_thanks !== false : p.gift_on_thanks !== false,
+    /* 29/11 (Richard): false = a guest who says "מגיע" is not asked how many; the number on the record is taken */
+    ask_seats: b.ask_seats !== undefined ? b.ask_seats !== false : p.ask_seats !== false,
     guest_name: b.guest_name !== undefined ? b.guest_name !== false : p.guest_name !== false,
   };
   if (out.call_window && out.call_window.error) return { error: out.call_window.error };
@@ -167,7 +182,7 @@ export function enabledSteps(s) {
 export function questionMessage(step, s) {
   const q = normQuestions(s && s.questions);
   if (step === 'shuttle') {
-    const d = q.shuttle.details;
+    const d = shuttleLine(q.shuttle);
     return { kind: 'buttons', text: d ? `🚌 יש הסעה לאירוע: ${d}\nתרצו להצטרף?` : '🚌 תהיה הסעה לאירוע. תרצו להצטרף?',
       buttons: [{ id: 'fq:shuttle:yes', title: 'כן, נצטרף' }, { id: 'fq:shuttle:no', title: 'לא צריך' }] };
   }
@@ -180,7 +195,8 @@ export function questionMessage(step, s) {
   }
   if (step === 'custom') {
     const bs = q.custom.buttons;
-    if (bs.length) return { kind: 'buttons', text: q.custom.q, buttons: bs.map((t, i) => ({ id: 'fq:custom:' + i, title: t })).concat([{ id: 'fq:custom:skip', title: 'דילוג' }]) };
+    if (bs.length > 3) return { kind: 'list', text: q.custom.q, button: 'בחירה', rows: bs.map((t, i) => ({ id: 'fq:custom:' + i, title: t })) };
+    if (bs.length) return { kind: 'buttons', text: q.custom.q, buttons: bs.map((t, i) => ({ id: 'fq:custom:' + i, title: t })) };
     return { kind: 'buttons', text: q.custom.q + '\n(אפשר לענות כאן בהודעה)', buttons: [{ id: 'fq:custom:skip', title: 'דילוג' }] };
   }
   return null;
@@ -246,7 +262,7 @@ export function shirFollowupVars(s) {
   const q = normQuestions(s && s.questions);
   const v = {
     ask_shuttle: q.shuttle.on ? 'כן' : '',
-    shuttle_details: q.shuttle.on ? q.shuttle.details : '',
+    shuttle_details: q.shuttle.on ? shuttleLine(q.shuttle) : '',
     ask_food: q.food.on ? 'כן' : '',
     food_options: q.food.on ? q.food.options.join(', ') : '',
     custom_question: q.custom.on ? q.custom.q : '',
@@ -256,6 +272,7 @@ export function shirFollowupVars(s) {
   if (v.ask_food) lines.push('אוכל: לשאול אם יש העדפה (' + v.food_options + ').');
   if (v.custom_question) lines.push('שאלה של בעלי השמחה: ' + v.custom_question);
   v.followup_questions = lines.join(' | ');
+  v.ask_seats = s && s.ask_seats === false ? '' : 'כן';   /* 29/11: empty = Shir does not ask how many are coming (the record's number is taken) */
   return v;
 }
 
@@ -474,6 +491,18 @@ export function journeyTexts(s, token) {
     gift_yes: GIFT_YES_LINE + giftPageUrl(token), done: FOLLOWUP_DONE };
 }
 
+/* 29/11 (Richard): does this event ask "כמה תהיו?" after a "מגיע". On unless the client turned it off (with a recorded approval). */
+export async function seatsAsked(env, token) {
+  try { const s = await getSettings(env, token); return !(s && s.ask_seats === false); } catch { return true; }
+}
+/* the warning the client approves before the question is turned off — the exact words are kept with the approval */
+export const SEATS_OFF = {
+  title: 'להפסיק לשאול "כמה תהיו?"',
+  body: 'אורח שיאשר הגעה לא יישאל יותר כמה מגיעים. הכמות שתירשם היא המספר שכתוב ברשומה שלו ברשימה, גם אם בפועל יגיעו פחות או יותר. לא מומלץ: בלי השאלה אין לכם ספירה אמיתית לאולם.',
+  approve: 'מאשר/ת להפסיק לשאול כמה יגיעו',
+  done: 'בוצע: מעכשיו לא נשאל כמה יגיעו',
+};
+
 /* the "מי זה?" extra: callintro (written by this screen or by the team), as the dialer reads it */
 export async function introNow(env, token, day) {
   if (!env.RATE || !token) return '';
@@ -513,11 +542,22 @@ export async function handleEventSettings(request, env, origin, deps) {
      (/api/guest-name) is not affected. */
   const nameLocked = !!(env.RATE && (await env.RATE.get('wave:' + tok + ':1').catch(() => null) || await env.RATE.get('wlate:' + tok + ':1').catch(() => null)));
   if (b.settings && typeof b.settings === 'object' && b.settings.guest_name !== undefined && nameLocked && (b.settings.guest_name !== false) !== (!s || s.guest_name !== false)) return deps.deny(409, 'name-locked', origin);
+  /* 29/11 (Richard): turning "כמה תהיו?" off needs the client's ticked approval of the warning; the approval is kept as
+     evidence in the same chain as the terms consent (consent.js: who, when, from where, the exact words). Turning it
+     back on needs no approval and is recorded too. */
+  let seatsRec = null;
+  if (b.settings && typeof b.settings === 'object' && b.settings.ask_seats !== undefined) {
+    const was = !(s && s.ask_seats === false), want = b.settings.ask_seats !== false;
+    if (was && !want && !(b.seats_off && b.seats_off.ticked === true && String(b.seats_off.text || '') === SEATS_OFF.approve)) return deps.deny(422, 'approval-required', origin);
+    if (was !== want) seatsRec = { kind: want ? 'seats_on' : 'seats_off', token: tok, ticked: !want ? true : undefined,
+      sentence: want ? { text: 'השאלה "כמה תהיו?" הופעלה מחדש', lang: 'he' } : { text: SEATS_OFF.approve, lang: 'he', shown: SEATS_OFF.title + '\n' + SEATS_OFF.body } };
+  }
   if (b.settings && typeof b.settings === 'object') {
     if (legacy && b.settings.questions && b.settings.questions.shuttle) b.settings.questions = { ...b.settings.questions, shuttle: { ...b.settings.questions.shuttle, on: false } };
     const r = await saveSettings(env, tok, b.settings);
     if (r.error) return deps.deny(422, r.error, origin);
     s = r;
+    if (seatsRec && deps.evidence) await deps.evidence(env, request, b, seatsRec).catch(() => {});
     await deps.logEvent(env, { area: 'לוח', action: 'הגדרות מתקדמות עודכנו', ok: true, token: tok,
       detail: `הורים ${parentsText(s.parents) ? 'כן' : 'לא'} · שאלות ${enabledSteps(s).map(k => Q_LABEL[k]).join(', ') || 'אין'} · חלון שיחות ${s.call_window ? s.call_window.start + '–' + s.call_window.end : 'ברירת מחדל'} · שם האורח בהודעות ${s.guest_name === false ? 'לא' : 'כן'} · מתנה: אחרי אישור ${s.gift_on_yes === false ? 'לא' : 'כן'}, אחרי סירוב ${s.gift_on_no === false ? 'לא' : 'כן'}, בתודה ${s.gift_on_thanks === false ? 'לא' : 'כן'}` }).catch(() => {});
   }
@@ -533,7 +573,7 @@ export async function handleEventSettings(request, env, origin, deps) {
     intro: await introNow(env, tok),
     legal: { start: toHm(LEGAL.start), end: toHm(LEGAL.end), fri_start: toHm(LEGAL.fri_start), fri_end: toHm(LEGAL.fri_end) },
     food_options: FOOD_OPTIONS,
-    journey: journeyTexts(settings, tok), legacy_shuttle: legacy, name_locked: nameLocked,
+    journey: journeyTexts(settings, tok), seats_off: SEATS_OFF, legacy_shuttle: legacy, name_locked: nameLocked,
     limits: { option: OPTION_MAX, food: FOOD_MAX, custom_buttons: CUSTOM_BTN_MAX },
   }, origin);
 }
