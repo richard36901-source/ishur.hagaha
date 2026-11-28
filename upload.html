@@ -12,7 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
 
 <script src="config.js?v=97"></script>
-<script src="assets/i18n.js?v=9" defer></script>
+<script src="assets/icons.js?v=1"></script>
+<script src="assets/i18n.js?v=10" defer></script>
 <script src="assets/ux.js?v=10"></script>
 <script src="assets/tracking.js?v=25"></script>
 <script src="assets/app-track.js?v=3" defer></script>
@@ -519,7 +520,7 @@
         <ol>
           <li>נכנסים ל-iCloud.com ← אנשי קשר.</li>
           <li>מסמנים את המוזמנים (Cmd/Ctrl + קליק, או ⌘A לכל הרשימה).</li>
-          <li>⚙ / שיתוף ← "ייצוא vCard".</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#ic-gear"/></svg>/ שיתוף ← "ייצוא vCard".</li>
           <li>מעלים כאן את קובץ ה-vcf.</li>
         </ol>
         <h3>אנדרואיד</h3>
@@ -666,7 +667,7 @@
       <div class="sec-h">דיילות באירוע</div>
       <div class="addons">
         <div class="addon" id="hostessRow">
-          <div class="addon-m">👩‍💼</div>
+          <div class="addon-m" style="color:#0F4C35"><svg class="ic" aria-hidden="true"><use href="#ic-user"/></svg></div>
           <div class="addon-b">
             <div class="addon-t" id="hostessT">דיילות</div>
             <div class="addon-d" id="hostessD">מגיעות שעה לפני קבלת הפנים, עם הלוח שלנו ביד.</div>
@@ -1114,7 +1115,7 @@
     });
     (d.warnings || []).forEach(function (x) {
       var li = document.createElement('div');
-      li.textContent = '⚠ שורה ' + x.row + (x.name ? ' (' + x.name + ')' : '') + ': ' + x.why;
+      li.innerHTML = IshurIcons.svg('alert'); li.appendChild(document.createTextNode('שורה ' + x.row + (x.name ? ' (' + x.name + ')' : '') + ': ' + x.why));
       list.appendChild(li);
     });
     $('issuesSummary').textContent = 'ייקלטו ' + d.guests + ' אורחים' +

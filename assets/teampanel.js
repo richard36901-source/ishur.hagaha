@@ -195,9 +195,11 @@
       });
       tabsBox.hidden = S.view !== 'list';
     }
+    /* 28/11 Richard: closed tasks are hidden by default; "הצג הכל" brings them back */
+    function mineFor() { var me = S.me.email; return S.items.filter(function (r) { return S.tab === 'all' ? true : S.tab === 'opened' ? r.opener === me : r.assignee === me; }); }
     function rowsFor() {
-      var me = S.me.email, rank = { open: 0, in_progress: 1, done: 2, closed: 3 };
-      return S.items.filter(function (r) { return S.tab === 'all' ? true : S.tab === 'opened' ? r.opener === me : r.assignee === me; })
+      var rank = { open: 0, in_progress: 1, done: 2, closed: 3 };
+      return mineFor().filter(function (r) { return S.showClosed || r.status !== 'closed'; })
         .sort(function (a, b) { return (rank[a.status] - rank[b.status]) || String(b.updated_at).localeCompare(String(a.updated_at)); });
     }
     function render() {
@@ -206,7 +208,15 @@
       if (S.view === 'new') return renderNew();
       if (S.view === 'detail' && S.item) return renderDetail();
       var rows = rowsFor();
-      if (!rows.length) { body.appendChild(el('div', 'tp-empty', S.tab === 'opened' ? 'עוד לא פתחת משימות.' : 'אין משימות פתוחות אלייך.')); return; }
+      var closedN = mineFor().filter(function (r) { return r.status === 'closed'; }).length;
+      var moreBtn = function () {
+        if (!closedN) return;
+        var mb = el('button', 'tp-btn', S.showClosed ? 'הסתר סגורות' : 'הצג הכל (' + closedN + ' סגורות)'); mb.type = 'button';
+        mb.style.cssText = 'display:block;margin:10px auto;min-height:44px';
+        mb.addEventListener('click', function () { S.showClosed = !S.showClosed; render(); });
+        body.appendChild(mb);
+      };
+      if (!rows.length) { body.appendChild(el('div', 'tp-empty', S.tab === 'opened' ? 'אין משימות פתוחות שפתחת.' : 'אין משימות פתוחות אלייך.')); moreBtn(); return; }
       rows.forEach(function (r) {
         var b = el('button', 'tp-row' + (r.status === 'closed' ? ' closed' : '')); b.type = 'button';
         var top = el('div', 'tp-m');
@@ -218,6 +228,7 @@
         b.addEventListener('click', function () { openItem(r.id); });
         body.appendChild(b);
       });
+      moreBtn();
     }
     function openItem(id) {
       S.view = 'detail'; S.item = null; body.textContent = ''; body.appendChild(el('div', 'tp-empty', 'טוען…'));

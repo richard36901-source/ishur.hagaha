@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="assets/i18n-pages.js?v=1"></script>
+<script src="assets/icons.js?v=1"></script>
 <script src="config.js?v=97"></script>
 <script src="assets/tracking.js?v=23"></script>
 <style>
@@ -36,7 +37,8 @@
   .btn:active{transform:scale(.98)}
   .btn:disabled{opacity:.5;cursor:default}
   .btn.sec{background:var(--green4);color:var(--green2);border:1.5px solid var(--bdr2)}
-  .mark{width:64px;height:64px;margin:.4rem auto 1rem;border-radius:50%;background:var(--green4);border:1.5px solid var(--bdr2);display:flex;align-items:center;justify-content:center;font-size:1.8rem}
+  .mark{width:64px;height:64px;margin:.4rem auto 1rem;border-radius:50%;background:var(--green4);border:1.5px solid var(--bdr2);display:flex;align-items:center;justify-content:center;font-size:1.8rem;color:var(--green)}
+  .mark .mk{width:30px;height:30px;margin:0}
   .fine{font-size:.78rem;color:var(--ink3);margin-top:1rem}
   section{animation:rise .35s cubic-bezier(.22,.9,.24,1) both}
   .btn{min-height:44px}
@@ -66,7 +68,7 @@
   <div class="brand"><img src="assets/logo-gold.png" alt=""><span class="brand-t">אישורי <span>הגעה</span></span></div>
 
   <section id="s1">
-    <h1>איך היה? 🙂</h1>
+    <h1>איך היה?</h1>
     <p class="lede" id="lede">שתי שאלות, עשר שניות. זה עוזר לנו להשתפר.</p>
     <div class="q">
       <label>עד כמה תמליצו עלינו לחברים?</label>
@@ -83,7 +85,7 @@
   </section>
 
   <section id="s-text" hidden>
-    <div class="mark" id="tMark">💚</div>
+    <div class="mark" id="tMark"><svg class="ic mk" aria-hidden="true"><use href="#ic-heart"/></svg></div>
     <h1 id="tH">תודה! עוד רגע אחד</h1>
     <p class="lede" id="tLede">כמה מילים על החוויה? מה אהבתם, מה היה אפשר לעשות טוב יותר.</p>
     <div class="q"><textarea id="note" maxlength="1500" placeholder="כמה מילים…"></textarea></div>
@@ -94,7 +96,7 @@
 
   <!-- 21/11 Richard: Google review asked of everyone, after the text, with no credit and no raffle ticket (Google policy) -->
   <section id="s-google" hidden>
-    <div class="mark">⭐</div>
+    <div class="mark"><svg class="ic mk" aria-hidden="true"><use href="#ic-star"/></svg></div>
     <h1>נשמח גם לכמה מילים בגוגל</h1>
     <p class="lede">אם בא לכם, כתבו בגוגל איך היה, בדיוק כמו שזה היה. זה עוזר לזוגות הבאים להכיר אותנו.</p>
     <a class="btn" id="g2Go" href="#" target="_blank" rel="noopener">לכתיבת ביקורת בגוגל</a>
@@ -103,7 +105,7 @@
   </section>
 
   <section id="s-raffle" hidden>
-    <div class="mark">🎁</div>
+    <div class="mark"><svg class="ic mk" aria-hidden="true"><use href="#ic-gift"/></svg></div>
     <h1>מגישים = נכנסים להגרלה</h1>
     <p class="lede">מקליטים לנו המלצה קצרה ומקבלים כרטיסים להגרלה. ככה זה עובד:</p>
     <div class="prize"><span class="sub">הפרס</span><b id="rPrize"></b><span class="sub">ההגרלה ב-<span id="rDate"></span></span>
@@ -114,12 +116,12 @@
       <input class="inp" id="rPhone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="מספר נייד (לעדכון אם זכיתם)">
     </div>
     <div class="act" id="aVideo" hidden>
-      <span class="tag">2 כרטיסים</span><h3>🎥 העלאת סרטון</h3><p>המלצה קצרה בווידאו, עד דקה. נפתח בחלון חדש.</p>
+      <span class="tag">2 כרטיסים</span><h3><svg class="ic" aria-hidden="true"><use href="#ic-video"/></svg>העלאת סרטון</h3><p>המלצה קצרה בווידאו, עד דקה. נפתח בחלון חדש.</p>
       <a class="btn" id="vGo" href="#" target="_blank" rel="noopener">להקלטת הסרטון</a>
       <button class="btn sec" id="vDone" type="button" hidden>שלחתי את הסרטון ✓</button>
     </div>
     <div class="act" id="aGoogle" hidden>
-      <span class="tag">כרטיס 1</span><h3>⭐ ביקורת בגוגל</h3><p>כמה מילים בגוגל. נפתח בחלון חדש.</p>
+      <span class="tag">כרטיס 1</span><h3><svg class="ic" aria-hidden="true"><use href="#ic-star"/></svg>ביקורת בגוגל</h3><p>כמה מילים בגוגל. נפתח בחלון חדש.</p>
       <a class="btn" id="gGo" href="#" target="_blank" rel="noopener">לכתיבת ביקורת בגוגל</a>
       <button class="btn sec" id="gDone" type="button" hidden>סיימתי ✓</button>
     </div>
@@ -131,7 +133,7 @@
   </section>
 
   <section id="s-tix" hidden>
-    <div class="mark">🎟️</div>
+    <div class="mark"><svg class="ic mk" aria-hidden="true"><use href="#ic-ticket"/></svg></div>
     <h1>אתם בהגרלה!</h1>
     <p class="lede">מספרי הכרטיסים שלכם:</p>
     <div class="tix" id="tixList"></div>
@@ -142,16 +144,16 @@
 
   <!-- 12/11 (Richard): the credit flow — choose video OR Google, thank-you after each, the other one offered once more -->
   <section id="s-choice" hidden>
-    <div class="mark">💚</div>
+    <div class="mark"><svg class="ic mk" aria-hidden="true"><use href="#ic-heart"/></svg></div>
     <h1>איזה כיף לשמוע!</h1>
     <p class="lede">המלצת וידאו קצרה עוזרת לנו יותר מכל דבר אחר, ועליה נרשם לכם זיכוי לאירוע הבא:</p>
-    <div class="act" id="cVideo"><span class="tag">₪30 זיכוי</span><h3>🎥 המלצת וידאו</h3><p>30 שניות מהטלפון, בלי הכנה. נפתח בחלון חדש.</p><button class="btn" type="button" data-pick="video">להקליט המלצה</button></div>
-    <div class="act" id="cGoogle" hidden><h3>⭐ ביקורת בגוגל</h3><p>כמה מילים בדף של ishur.io בגוגל. נפתח בחלון חדש.</p><button class="btn sec" type="button" data-pick="google">לכתוב ביקורת</button></div>
+    <div class="act" id="cVideo"><span class="tag">₪30 זיכוי</span><h3><svg class="ic" aria-hidden="true"><use href="#ic-video"/></svg>המלצת וידאו</h3><p>30 שניות מהטלפון, בלי הכנה. נפתח בחלון חדש.</p><button class="btn" type="button" data-pick="video">להקליט המלצה</button></div>
+    <div class="act" id="cGoogle" hidden><h3><svg class="ic" aria-hidden="true"><use href="#ic-star"/></svg>ביקורת בגוגל</h3><p>כמה מילים בדף של ishur.io בגוגל. נפתח בחלון חדש.</p><button class="btn sec" type="button" data-pick="google">לכתוב ביקורת</button></div>
     <button class="btn sec" id="cSkip" type="button" style="margin-top:1rem">לא עכשיו</button>
     <p class="fine" id="cFine">הזיכוי נרשם על שמכם ומתממש בחבילות ובתוספות שלנו. רואים אותו <a href="account.html">באזור האישי</a>.</p>
   </section>
   <section id="s-step" hidden>
-    <div class="mark" id="stMark">🎥</div>
+    <div class="mark" id="stMark"><svg class="ic mk" aria-hidden="true"><use href="#ic-video"/></svg></div>
     <h1 id="stH"></h1>
     <p class="lede" id="stLede"></p>
     <a class="btn" id="stGo" href="#" target="_blank" rel="noopener"></a>
@@ -160,7 +162,7 @@
     <p class="err" id="err4"></p>
   </section>
   <section id="s-thanks" hidden>
-    <div class="mark">🎁</div>
+    <div class="mark"><svg class="ic mk" aria-hidden="true"><use href="#ic-gift"/></svg></div>
     <h1 id="thH">תודה!</h1>
     <p class="lede" id="thLede"></p>
     <div class="act" id="thOther" hidden><span class="tag" id="thTag"></span><h3 id="thOtherH"></h3><p id="thOtherP"></p><button class="btn" type="button" id="thOtherBtn"></button></div>
@@ -168,13 +170,13 @@
   </section>
 
   <section id="s-done" hidden>
-    <div class="mark">🙏</div>
+    <div class="mark"><svg class="ic mk" aria-hidden="true"><use href="#ic-heart"/></svg></div>
     <h1>תודה, קיבלנו</h1>
     <p class="lede">קראנו כל מילה. תודה שעזרתם לנו להשתפר.</p>
   </section>
 
   <section id="s-bad" hidden>
-    <div class="mark">🤔</div>
+    <div class="mark"><svg class="ic mk" aria-hidden="true"><use href="#ic-help"/></svg></div>
     <h1>הקישור לא תקין</h1>
     <p class="lede">כתבו לנו בוואטסאפ ונעזור: <a href="https://wa.me/972559504499">055-950-4499</a></p>
   </section>
@@ -223,7 +225,7 @@
       ph('feedback_scored', { nps: ans.nps, exp: ans.exp, route: j.route });
       try { if (window.posthog && posthog.identify) posthog.identify('event:' + token.slice(0, 8), { feedback_nps: ans.nps, feedback_exp: ans.exp, feedback_route: j.route, client_name: j.name || '' }); } catch (e) {}
       /* Richard 03/11: the free text opens right after the scores, for every score */
-      if (route !== 'high') { $('tMark').textContent = '🙏'; $('tH').textContent = 'תודה על הכנות'; $('tLede').textContent = 'כמה מילים על מה שהיה אפשר לעשות טוב יותר? כל הערה נקראת על ידי הצוות.'; }
+      if (route !== 'high') { $('tMark').innerHTML = IshurIcons.svg('heart', 'ic mk'); $('tH').textContent = 'תודה על הכנות'; $('tLede').textContent = 'כמה מילים על מה שהיה אפשר לעשות טוב יותר? כל הערה נקראת על ידי הצוות.'; }
       show('s-text'); $('note').focus();
     }).catch(function () { $('err').textContent = 'לא הצלחנו לשלוח, נסו שוב'; $('go').disabled = false; });
   });
@@ -304,8 +306,8 @@
   });
   /* ── the credit flow (raffle off) ── */
   var KIND = {
-    video: { ils: 30, mark: '🎥', h: 'המלצת וידאו · ₪30 זיכוי', lede: 'לוחצים, מקליטים 30 שניות מהטלפון וחוזרים לכאן ללחוץ "שלחתי". בלי הכנה, בלי עריכה.', go: 'להקלטת ההמלצה', doneTxt: 'שלחתי את הסרטון ✓', link: function () { return clip; }, click: 'clip', other: 'google', otherH: '', otherP: '', otherBtn: '' },
-    google: { ils: 0, mark: '⭐', h: 'ביקורת בגוגל', lede: 'נפתח דף הביקורות שלנו בגוגל. כותבים כמה מילים, מפרסמים, וחוזרים לכאן ללחוץ "סיימתי".', go: 'לכתיבת ביקורת בגוגל', doneTxt: 'סיימתי ✓', link: function () { return review; }, click: 'review', other: 'video', otherH: '', otherP: '', otherBtn: '' }
+    video: { ils: 30, mark: 'video', h: 'המלצת וידאו · ₪30 זיכוי', lede: 'לוחצים, מקליטים 30 שניות מהטלפון וחוזרים לכאן ללחוץ "שלחתי". בלי הכנה, בלי עריכה.', go: 'להקלטת ההמלצה', doneTxt: 'שלחתי את הסרטון ✓', link: function () { return clip; }, click: 'clip', other: 'google', otherH: '', otherP: '', otherBtn: '' },
+    google: { ils: 0, mark: 'star', h: 'ביקורת בגוגל', lede: 'נפתח דף הביקורות שלנו בגוגל. כותבים כמה מילים, מפרסמים, וחוזרים לכאן ללחוץ "סיימתי".', go: 'לכתיבת ביקורת בגוגל', doneTxt: 'סיימתי ✓', link: function () { return review; }, click: 'review', other: 'video', otherH: '', otherP: '', otherBtn: '' }
   };
   var cur = '';
   function showChoice() {
@@ -316,7 +318,7 @@
   function openStep(kind) {
     var k = KIND[kind]; if (!k || !k.link()) { showChoice(); return; }
     cur = kind;
-    $('stMark').textContent = k.mark; $('stH').textContent = k.h; $('stLede').textContent = k.lede;
+    $('stMark').innerHTML = IshurIcons.svg(k.mark, 'ic mk'); $('stH').textContent = k.h; $('stLede').textContent = k.lede;
     $('stGo').textContent = k.go; $('stGo').href = k.link(); $('stDone').textContent = k.doneTxt; $('stDone').hidden = true; $('stDone').disabled = false; $('err4').textContent = '';
     ph('review_step_opened', { kind: kind }); show('s-step');
   }

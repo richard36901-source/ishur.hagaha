@@ -30,6 +30,7 @@
     '.pw-app{display:flex;flex-direction:column;align-items:center;gap:.55rem;text-align:center}.pw-app img{height:46px;width:auto;display:block}' +
     '.pw-soon{font-size:.74rem;color:var(--ink3,#7F8C86);border:1px solid var(--bdr,#E1E4DE);border-radius:6px;padding:.15rem .55rem}';
   var lastMode = '';
+  function ic(n) { return window.IshurIcons ? IshurIcons.svg(n) : ''; }
   function paint(mode) {
     var c = card(); if (!c) return;
     if (mode !== undefined) lastMode = mode || '';
@@ -38,22 +39,25 @@
     var b = c.querySelector('[data-pwa-body]'), slides = [], titles = [];
     if (lastMode === 'ios') {
       slides.push('<p style="margin:0 0 .4rem">כך הלוח נפתח כמו אפליקציה, בלחיצה אחת:</p><ol style="margin:0;padding-inline-start:1.2rem;line-height:1.8">' +
-        '<li>לוחצים על כפתור השיתוף <span aria-hidden="true">⬆️</span> בתחתית ספארי</li><li>בוחרים <b>"הוספה למסך הבית"</b></li><li>לוחצים <b>"הוסף"</b></li></ol>');
-      titles.push('📲 הוסיפו למסך הבית');
+        '<li>לוחצים על כפתור השיתוף ' + ic('share') + 'בתחתית ספארי</li><li>בוחרים <b>"הוספה למסך הבית"</b></li><li>לוחצים <b>"הוסף"</b></li></ol>');
+      titles.push(['install', 'הוסיפו למסך הבית']);
     } else if (lastMode === 'android') {
       slides.push('<p style="margin:0 0 .6rem">כך הלוח נפתח כמו אפליקציה, בלחיצה אחת מהמסך הראשי.</p><button type="button" class="buy" data-pwa-install>הוספה למסך הבית</button>');
-      titles.push('📲 הוסיפו למסך הבית');
+      titles.push(['install', 'הוסיפו למסך הבית']);
     }
     slides.push('<div class="pw-app"><p style="margin:0">האפליקציה של אישורי הגעה זמינה עכשיו באפסטור</p>' +
       '<a href="' + APP_URL + '" target="_blank" rel="noopener" aria-label="הורדה מהאפסטור"><img src="' + BADGE + '" alt="Download on the App Store"></a>' +
       '<span class="pw-soon">אנדרואיד · בקרוב</span></div>');
-    titles.push('📱 הורידו את האפליקציה');
+    titles.push(['phone', 'הורידו את האפליקציה']);
     b.innerHTML = '<div class="pw-car">' + slides.map(function (h) { return '<div class="pw-sl">' + h + '</div>'; }).join('') + '</div>' +
       (slides.length > 1 ? '<div class="pw-dots">' + slides.map(function (_, i) { return '<button type="button" class="pw-dot' + (i ? '' : ' on') + '" aria-label="תיבה ' + (i + 1) + '"></button>'; }).join('') + '</div>' : '');
-    var head = c.querySelector('.card-h span'); if (head) head.textContent = titles[0];
+    var head = c.querySelector('.card-h span');
+    /* 28/11: a line icon + the title (no emoji), see assets/icons.js */
+    function title(t) { if (!head || !t) return; head.innerHTML = ic(t[0]); head.appendChild(document.createTextNode(t[1])); }
+    title(titles[0]);
     var car = b.querySelector('.pw-car'), dots = b.querySelectorAll('.pw-dot');
     function at() { return Math.round(Math.abs(car.scrollLeft) / Math.max(1, car.clientWidth)); }
-    car.addEventListener('scroll', function () { var i = at(); for (var j = 0; j < dots.length; j++) dots[j].classList.toggle('on', i === j); if (head) head.textContent = titles[i] || titles[0]; }, { passive: true });
+    car.addEventListener('scroll', function () { var i = at(); for (var j = 0; j < dots.length; j++) dots[j].classList.toggle('on', i === j); title(titles[i] || titles[0]); }, { passive: true });
     for (var k = 0; k < dots.length; k++) (function (i) { dots[i].addEventListener('click', function () { car.scrollTo({ left: -i * car.clientWidth, behavior: 'smooth' }); }); })(k);
     c.hidden = false;
   }
