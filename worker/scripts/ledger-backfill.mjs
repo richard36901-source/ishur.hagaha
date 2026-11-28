@@ -14,7 +14,8 @@
    (the tab's own id column is the index).
 
    usage: OPS_ADMIN_KEY=… node worker/scripts/ledger-backfill.mjs [--from 2026-08-30] [--to YYYY-MM-DD]
-            [--base https://go.ishur.io] [--rows] [--live]
+            [--base https://go.ishur.io] [--rows] [--server] [--live]
+   --server (after a deploy) prints the rows as the worker itself builds them (POST /api/ledger preview, read-only).
    exit 0 = printed and reconciled · 1 = the tab's totals do not reconcile with the page · 3 = auth / network
    ========================================================================== */
 import { readFileSync } from 'node:fs';
@@ -52,6 +53,15 @@ try {
     if (out.totals_closed_days) line('rows of the range (closed days)', out.totals_closed_days);
     console.log(JSON.stringify({ ok: out.ok, error: out.error, hint: out.hint, written: out.written, excluded: out.excluded }, null, 1));
     process.exit(out.ok ? 0 : 1);
+  }
+  if (has('server')) {   /* after a deploy: the rows as the WORKER builds them (its own read of Meta and of the receipts). Still writes nothing. */
+    const out = await post('/api/ledger', { action: 'preview', from, to });
+    if (!out.ok) throw new Error('/api/ledger preview: ' + out.error);
+    line('server preview = what the tab would hold', out.totals); line('  of them written now (closed days only)', out.totals_closed_days);
+    console.log(`excluded (demo): ${(out.excluded || []).map((x) => `${x.day} ${x.name} ₪${x.sum}`).join(' · ') || 'none'} · rows without a stable reference: ${out.weak_ids}`);
+    if (has('rows')) for (const r of out.rows) console.log([r.day, r.time, r.type, r.cat, r.desc, r.amount, r.vat, r.src, r.id, r.note].join(' | '));
+    console.log('Compare these four numbers with the dry run (no --server) of the same range: they must be equal before --live.');
+    process.exit(out.weak_ids ? 1 : 0);
   }
   const days = Math.min(180, Math.ceil((Date.parse(today) - Date.parse(from)) / 864e5) + 1);
   const [cost, camp] = await Promise.all([post('/api/cost-log', {}), post('/api/campaign-stats', { days })]);

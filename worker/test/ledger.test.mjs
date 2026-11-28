@@ -152,7 +152,7 @@ test('diffRows: a written id is never added again; a changed amount gets a corre
 });
 
 test('a sweep needs a whole read', () => {
-  const ok = { cost: { ok: true, income_truncated: false, days: [{}], income: { d: {} } }, ads_ok: true };
+  const ok = { cost: { ok: true, income_truncated: false, days: [{}], income: { d: {} } }, ads_ok: true, adByDay: { '2026-11-01': 5 } };
   assert.equal(sweepHealth(ok), '');
   assert.equal(sweepHealth(null), 'cost-log-failed');
   assert.equal(sweepHealth({ ...ok, cost: { ...ok.cost, income_truncated: true } }), 'income-truncated');
@@ -290,6 +290,7 @@ test('the daily sweep: yesterday\'s metered rows, a receipt that replaces its es
   assert.deepEqual([t3.ok, t3.why], [false, 'sweep:income-truncated']); assert.equal(s.rows.length, len); assert.equal(env.RATE.m.get('ledger:sweep'), '1');
   /* an income answer with no refs (cached before this build) is read again fresh; still none → nothing written */
   const stale = JSON.parse(JSON.stringify(cost2)); for (const d of Object.values(stale.income)) d.deals = d.deals.map(({ ref, tok8, source, grow_ref, ...x }) => x);
+  assert.equal(env.RATE.m.get('ledger:sweepwait'), '1'); env.RATE.m.delete('ledger:sweepwait');   /* the unhealthy read set an hour's wait; that hour has passed */
   const asked = []; const deps2 = depsOf(s, { hour: 9, sweepData: async (o) => { asked.push(o.fresh); return { cost: o.fresh ? cost2 : stale, adByDay: f.adByDay, ads_ok: true, topups: f.topups }; } });
   const t4 = await ledgerTick(env, deps2);
   assert.deepEqual(asked, [false, true]); assert.deepEqual([t4.ok, t4.appended], [true, 0]);
@@ -313,4 +314,58 @@ test('/api/ledger: preview writes nothing; backfill needs the switch and the typ
   const st = await ledgerAction(env, { action: 'status' }, mk(env));
   assert.deepEqual([st.on, st.queued, st.fails, st.tab], [true, 0, 0, LEDGER_TAB]);
   assert.equal((await ledgerAction(env, { action: 'nope' }, mk(env))).error, 'unknown-action');
+});
+
+test('a payment that aged out of the 45-day log: the sweep leaves old payment rows alone, and a sheet-only twin is not added twice', async () => {
+  /* written live under its Grow reference; two months later the page only knows the sheet row (no reference kept in the sheet) */
+  const have = parseHave([[daySerial('2026-09-10'), '10:00', 'הכנסה', 'חבילה', 'דנה', 449, 68.49, 'Grow', 'pay:530000111'], [daySerial('2026-09-10'), '', 'הוצאה', 'סליקה', '', -8.83, 0, 'Grow', 'fee:530000111']]);
+  const aged = dealRows('2026-09-10', { name: 'דנה ואבי', desc: 'פרמיום', sum: 449, fee: 0, method: 'direct', ref: 'sheet:feed0009', tok8: 'feed0009', source: 'sheet' });
+  assert.deepEqual(diffRows(aged, have, {}), []);                                        /* the backfill run again: same day, same sum → the same payment */
+  const other = dealRows('2026-09-10', { name: 'אחר', desc: 'בסיס', sum: 199, fee: 0, method: 'direct', ref: 'sheet:feed0010', tok8: 'feed0010', source: 'sheet' });
+  assert.deepEqual(diffRows([...aged, ...other], have, {}).map((r) => r.id), ['pay:sheet:feed0010']);
+  /* two real payments of the same day and sum, one already written: only one twin is swallowed */
+  const two = [...aged, ...dealRows('2026-09-10', { name: 'שני', sum: 449, fee: 0, method: 'direct', tok8: 'feed0011', source: 'sheet' })];
+  assert.deepEqual(diffRows(two, parseHave([[daySerial('2026-09-10'), '', 'הכנסה', 'חבילה', '', 449, 68.49, '', 'pay:530000111']]), {}).map((r) => r.id), ['pay:sheet:feed0011']);
+  /* the sweep: a payment row older than PAY_SWEEP_DAYS is neither added nor corrected */
+  const env = envOf(ON), s = sheet(), f = fixture();
+  const deps = depsOf(s, { hour: 9, today: '2026-12-15', sweepData: async () => ({ cost: f.cost, adByDay: { ...f.adByDay, '2026-12-01': 5 }, ads_ok: true, topups: [] }) });
+  const t = await ledgerTick(env, deps);
+  assert.equal(t.ok, true);
+  const ids = s.rows.map((r) => r[8].userEnteredValue.stringValue);
+  assert.ok(ids.includes('pay:530000001') && ids.includes('fee:530000001'));               /* 18/11: 27 days back, inside the log */
+  assert.equal(ids.some((x) => /^(pay|fee):(530000077|sheet:feed0002)/.test(x)), false);    /* 30-31/10: 45+ days back, left to the backfill */
+  assert.ok(ids.includes('vexp:2627-6242'));                                               /* receipts have stable ids: the whole window */
+});
+
+test('a sweep that wants a mass of corrections writes nothing and says so; Meta answering nothing is not "no spend"; an unhealthy sweep waits an hour', async () => {
+  const env = envOf(ON), s = sheet(), f = fixture();
+  const days = []; for (let i = 1; i <= 28; i++) for (const m of ['2026-10', '2026-11']) days.push({ date: `${m}-${String(i).padStart(2, '0')}`, wa_out: 5, wa_tmpl: 5, wa_cost_usd_cents: 100, shir_cost_usd_cents: 0 });
+  const cost = { ...f.cost, days };
+  let data = { cost, adByDay: f.adByDay, ads_ok: true, topups: [] };
+  const deps = depsOf(s, { hour: 9, today: '2026-11-29', sweepData: async () => data });
+  assert.equal((await ledgerTick(env, deps)).ok, true);
+  const n = s.rows.length; assert.ok(n > 56);
+  /* one KV prefix came back short: every WhatsApp day reads 0 */
+  data = { ...data, cost: { ...cost, days: days.map((d) => ({ ...d, wa_cost_usd_cents: 0 })) } };
+  await requestSweep(env);
+  const t = await ledgerTick(env, deps);
+  assert.deepEqual([t.ok, t.why, t.appended], [false, 'sweep:too-many-changes:56', 0]); assert.equal(s.rows.length, n);
+  assert.equal(deps.alerts.length, 1); assert.equal(deps.alerts[0].opts.key, 'ledger_tab_sweep'); assert.equal(env.RATE.m.get('ledger:sweep'), '1');
+  /* not tried again on the next tick (an hour's wait), and no read of the sheet */
+  let asked = 0; const deps2 = { ...deps, sweepData: async () => { asked++; return data; } };
+  const c = s.calls.length; assert.deepEqual(await ledgerTick(env, deps2), { ok: true, idle: 'empty' }); assert.equal(asked, 0); assert.equal(s.calls.length, c);
+  /* Richard confirms the change is real: the forced sweep writes the corrections */
+  const forced = await ledgerAction(env, { action: 'sweep', force: true }, deps2);
+  assert.equal(forced.appended, 56); assert.equal(asked, 1);
+  /* Meta ok but with no rows at all */
+  assert.equal(sweepHealth({ cost: f.cost, adByDay: {}, ads_ok: true }), 'meta-ads-empty');
+  const env2 = envOf(ON), s2 = sheet(), d3 = depsOf(s2, { hour: 9, sweepData: async () => ({ cost: f.cost, adByDay: {}, ads_ok: true, topups: [] }) });
+  const u = await ledgerTick(env2, d3);
+  assert.deepEqual([u.ok, u.why], [false, 'sweep:meta-ads-empty']); assert.equal(s2.rows.length, 0); assert.equal(env2.RATE.m.get('ledger:sweepwait'), '1');
+});
+
+test('a backfill that could not write (another tick holds the lock) is a failure, not a quiet success', async () => {
+  const f = fixture(), s = sheet(), env = envOf({ ...ON, 'ledger:lock': '1' });
+  const out = await ledgerAction(env, { action: 'backfill', confirm: 'ledger', from: '2026-08-30', to: '2026-11-20' }, depsOf(s, { sweepData: async () => ({ cost: f.cost, adByDay: f.adByDay, ads_ok: true, topups: f.topups }) }));
+  assert.deepEqual([out.ok, out.error], [false, 'not-written:locked']); assert.equal(s.rows.length, 0);
 });

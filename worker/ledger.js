@@ -35,8 +35,14 @@
      · The IPN only writes one KV key (ledgerq:*). It never talks to Google and never throws.
      · A failed read or write leaves the queue as it is (30 days); the next tick retries.
        After 3 failed ticks in a row, and then every 6 hours, Slack hears about it.
-     · A sweep over a partial read (income cut short, Meta not answering, an empty cost
-       log) writes nothing.
+     · A sweep over a partial read (income cut short, Meta not answering or answering
+       nothing, an empty cost log) writes nothing, and is not tried again for an hour.
+     · A sweep that wants more than MAX_SWEEP_CHANGES corrections + reversals writes
+       nothing and tells Slack: that is what one short read would look like.
+     · The payment log is read 45 days back (ops-money buildIncomeDays); older payments are
+       rebuilt from the sheet row and can lose their Grow reference. So the sweep leaves
+       payment and fee rows older than PAY_SWEEP_DAYS alone, and a sheet-only payment is
+       not added when the tab already holds a payment of the same day and sum.
    §1 pure (test/ledger.test.mjs) · §2 I/O
    ========================================================================== */
 import { vatOf, classifyPay, feeOf, loadFeeCfg, methodKey, USD_ILS } from './ops-money.js';
@@ -49,6 +55,8 @@ export const LEDGER_HEADER = ['תאריך', 'שעה', 'סוג', 'קטגוריה'
 export const FIRST_ROW = 5;                     /* rows 1-4 are the frozen top */
 export const DEMO_TOK8 = ['09806420'];
 export const REVERSIBLE = ['wa', 'calls', 'ads', 'fixed', 'vexp', 'evx'];   /* never pay / fee */
+export const MAX_SWEEP_CHANGES = 35;            /* a month of calls:<day> rows giving way to its first top-up is 31 */
+export const PAY_SWEEP_DAYS = 40;               /* inside the 45 days the payment log is read */
 const IN = 'הכנסה', OUT = 'הוצאה';
 const KIND_HE = { package: 'חבילה', addon: 'תוספת', hostess: 'דיילות', design: 'עיצוב' };
 const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
@@ -206,10 +214,12 @@ export function parseHave(values = []) {
      correct → an id whose amount changed gets a correction row with the difference
      reverse → {from, to}: a written id of a reversible kind inside those dates that is no longer wanted is reversed */
 export function diffRows(want, have, { correct = false, reverse = null } = {}) {
-  const out = [], wanted = new Set();
+  const out = [], wanted = new Set((want || []).map((w) => w.id)), used = new Set();
+  /* a payment known only from its sheet row: the same payment may already be in the tab under its Grow reference (written live, before it aged out of the payment log) */
+  const twin = (w) => { for (const [base, h] of have) if (/^pay:/.test(base) && !wanted.has(base) && !used.has(base) && h.day === w.day && Math.abs(h.sum - r2(w.amount)) < 0.005) { used.add(base); return true; } return false; };
   for (const w of want || []) {
-    wanted.add(w.id);
     const h = have.get(w.id);
+    if (!h && /^pay:(sheet:|~)/.test(w.id) && twin(w)) continue;
     if (!h) { const { weak, open, ...row } = w; out.push(row); have.set(w.id, { sum: r2(w.amount), vat: r2(w.vat), n: 1, day: w.day }); continue; }
     if (!correct || Math.abs(r2(w.amount) - h.sum) < 0.005) continue;
     const { weak, open, ...row } = w;
@@ -232,6 +242,7 @@ export function sweepHealth(data) {
   if (!Array.isArray(c.days) || !c.days.length) return 'cost-days-empty';
   if (!c.income || !Object.keys(c.income).length) return 'income-empty';
   if (!data.ads_ok) return 'meta-ads-failed';
+  if (!data.adByDay || !Object.keys(data.adByDay).length) return 'meta-ads-empty';   /* "no spend at all" and "Meta answered nothing" look the same; neither may reverse two months of ad rows */
   return '';
 }
 export const sweepWindow = (today) => { const [y, m] = today.slice(0, 7).split('-').map(Number); return { from: (m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`) + '-01', to: today }; };
@@ -335,7 +346,8 @@ export async function ledgerTick(env, deps = {}, opts = {}) {
     let sweep = null, sweepSkip = '';
     const flagged = !!(await env.RATE.get('ledger:sweep').catch(() => null));
     const daily = hour >= 6 && !(await env.RATE.get('ledger:swept:' + today).catch(() => null));
-    if ((opts.sweep || flagged || daily) && deps.sweepData) {
+    const waiting = !opts.sweep && !!(await env.RATE.get('ledger:sweepwait').catch(() => null));   /* an unhealthy read is not repeated every 10 minutes */
+    if ((opts.sweep || ((flagged || daily) && !waiting)) && deps.sweepData) {
       const win = sweepWindow(today);
       let data = await deps.sweepData({ from: win.from, today, fresh: false }).catch(() => null);
       sweepSkip = sweepHealth(data);
@@ -346,11 +358,13 @@ export async function ledgerTick(env, deps = {}, opts = {}) {
         built = sweepSkip ? null : buildLedgerRows(data.cost, data.adByDay, { from: win.from, to: today, today, topups: data.topups });
         if (built && built.rows.some((r) => r.weak)) { sweepSkip = 'income-without-refs'; built = null; }
       }
-      if (built) sweep = { mode: 'sync', rows: built.rows.filter((r) => !r.open), window: win };
+      const payFrom = shift(today, -PAY_SWEEP_DAYS);
+      if (built) sweep = { mode: 'sync', rows: built.rows.filter((r) => !r.open && !(/^(pay|fee):/.test(r.id) && r.day < payFrom)), window: win };
+      if (sweepSkip) await env.RATE.put('ledger:sweepwait', '1', { expirationTtl: 3600 }).catch(() => {});
     }
     if (!items.length && !sweep) {
       for (const k of bad) await env.RATE.delete(k).catch(() => {});
-      return sweepSkip ? fail(env, deps, 'sweep:' + sweepSkip, 0) : { ok: true, idle: 'empty' };
+      return sweepSkip ? fail(env, deps, 'sweep:' + sweepSkip, 0) : { ok: true, idle: 'empty' };   /* an unhealthy sweep counts as a failed tick: Slack hears on the third (they are an hour apart) */
     }
     const pending = items.reduce((n, i) => n + i.rows.length, 0) + (sweep ? sweep.rows.length : 0);
     const sid = await ensureLedgerTab(env, fetcher);
@@ -361,7 +375,14 @@ export async function ledgerTick(env, deps = {}, opts = {}) {
     const have = parseHave(got.valueRanges[0].values || []);
     let rows = [];
     for (const it of items) rows.push(...diffRows(it.rows, have, {}));
-    if (sweep) rows.push(...diffRows(sweep.rows, have, { correct: true, reverse: sweep.window }));
+    if (sweep) {
+      const sw = diffRows(sweep.rows, have, { correct: true, reverse: sweep.window }), changes = sw.filter((r) => /~\d+$/.test(r.id)).length;
+      if (changes > MAX_SWEEP_CHANGES && !opts.force) {   /* nothing of this sweep is written; the queue's own rows still are */
+        sweepSkip = `too-many-changes:${changes}`; sweep = null;
+        await env.RATE.put('ledger:sweepwait', '1', { expirationTtl: 3600 }).catch(() => {});
+        if (deps.alert) await deps.alert(env, 'גיליון תנועות', `הסריקה היומית רצתה לתקן או לבטל ${changes} שורות בלשונית "${LEDGER_TAB}" בבת אחת. זה נראה כמו קריאה חסרה, אז לא נכתב כלום.`, 'אם השינוי אמיתי: POST /api/ledger {action:"sweep", force:true}', { key: 'ledger_tab_sweep', sev: 'P2' }).catch(() => {});
+      } else rows.push(...sw);
+    }
     const CAP = 2000, capped = rows.length > CAP;
     if (capped) rows = rows.slice(0, CAP);
     if (rows.length) {
@@ -375,7 +396,7 @@ export async function ledgerTick(env, deps = {}, opts = {}) {
     await env.RATE.delete('ledger:fails').catch(() => {});
     const out = { ok: true, appended: rows.length, queued_items: items.length, swept: !!sweep, sweep_skipped: sweepSkip || undefined, capped: capped || undefined, at: new Date().toISOString() };
     await env.RATE.put('ledger:last', JSON.stringify(out), { expirationTtl: 30 * 86400 }).catch(() => {});
-    if (sweepSkip) return { ...(await fail(env, deps, 'sweep:' + sweepSkip, 0)), appended: rows.length };
+    if (sweepSkip) return { ok: false, why: 'sweep:' + sweepSkip, appended: rows.length };
     return out;
   } finally { await env.RATE.delete('ledger:lock').catch(() => {}); }
 }
@@ -392,7 +413,7 @@ export async function ledgerAction(env, b, deps = {}) {
     const page = env.RATE ? await env.RATE.list({ prefix: 'ledgerq:', limit: 200 }).catch(() => null) : null;
     return { ok: true, on: await ledgerOn(env), tab: LEDGER_TAB, queued: ((page && page.keys) || []).length, fails: Number(env.RATE && await env.RATE.get('ledger:fails').catch(() => 0)) || 0, last: jp(env.RATE && await env.RATE.get('ledger:last').catch(() => null)) };
   }
-  if (action === 'flush' || action === 'sweep') return ledgerTick(env, deps, { sweep: action === 'sweep' });
+  if (action === 'flush' || action === 'sweep') return ledgerTick(env, deps, { sweep: action === 'sweep', force: action === 'sweep' && b.force === true });
   if (action === 'preview' || action === 'backfill') {
     const from = /^\d{4}-\d{2}-\d{2}$/.test(String(b.from || '')) ? b.from : '2026-08-30', to = /^\d{4}-\d{2}-\d{2}$/.test(String(b.to || '')) ? b.to : today;
     if (!deps.sweepData) return { ok: false, error: 'no-data-source' };
@@ -405,7 +426,8 @@ export async function ledgerAction(env, b, deps = {}) {
     if (!(await ledgerOn(env))) return { ...out, ok: false, error: 'switch-off', hint: 'KV cfg:ledger_tab = {"value":"on"}' };
     if (String(b.confirm || '') !== 'ledger') return { ...out, ok: false, error: 'confirm-required', confirm: 'ledger' };
     if (out.weak_ids) return { ...out, ok: false, error: 'income-without-refs' };
-    return { ...out, written: await ledgerTick(env, deps, { extra: { mode: 'add', rows: closed } }) };
+    const written = await ledgerTick(env, deps, { extra: { mode: 'add', rows: closed } });
+    return { ...out, ok: !!(written && written.ok && !written.idle), error: written && written.idle ? 'not-written:' + written.idle : written && !written.ok ? written.why : undefined, written };
   }
   return { ok: false, error: 'unknown-action', actions: ['status', 'preview', 'backfill', 'flush', 'sweep'] };
 }
