@@ -16,6 +16,10 @@
                   window for this event only; it can never widen it.
      gift_on_yes  default true — a guest who confirms gets the gift line
                   on the confirmation message (only when gift links are on).
+     gift_on_no   default true — a guest who declines gets the gift link in
+                  the reply (28/11; sayDeclined in index.js).
+     gift_on_thanks default true — the day-after thank-you carries the gift
+                  button (28/11; false = the regular thank-you goes out).
      guest_name   default true — false = no guest template carries the guest's
                   name (26/11, guest-name.js decides inside sendTemplate).
 
@@ -104,16 +108,33 @@ export function parentsText(p) {
   return hosts;
 }
 
+/* 28/11: the client's own answer options. WhatsApp: a reply button's title ≤ 20 characters, a list row's ≤ 24, a list
+   ≤ 10 rows. One cap for both (20), so the same option fits whichever message type the count picks. No doubles. */
+export const OPTION_MAX = 20, FOOD_MAX = 10, CUSTOM_BTN_MAX = 2;
+export function cleanOptions(list, max) {
+  const out = [];
+  for (const v of Array.isArray(list) ? list : []) {
+    const t = cleanText(v, OPTION_MAX);
+    if (t && !out.includes(t)) out.push(t);
+    if (out.length >= max) break;
+  }
+  return out;
+}
 export function normQuestions(q) {
   const x = q || {};
   const sh = x.shuttle || {}, fo = x.food || {}, cu = x.custom || {};
   const customQ = cleanText(cu.q, 140);   /* ≤ hostExtra's cap: it reaches Shir whole */
+  const foodOpts = cleanOptions(fo.options, FOOD_MAX);
   return {
     shuttle: { on: !!sh.on, details: cleanText(sh.details, 120) },
-    food: { on: !!fo.on },
-    custom: { on: !!cu.on && !!customQ, q: customQ },
+    /* options: what the guests are offered, in the client's order. None chosen (or fewer than two) = our defaults. */
+    food: { on: !!fo.on, options: foodOpts.length >= 2 ? foodOpts : FOOD_OPTIONS.slice() },
+    /* buttons: up to two answer buttons beside "דילוג" (three reply buttons is WhatsApp's limit); none = free text */
+    custom: { on: !!cu.on && !!customQ, q: customQ, buttons: cleanOptions(cu.buttons, CUSTOM_BTN_MAX) },
   };
 }
+/* the food options this event offers */
+export function foodOptionsOf(s) { return normQuestions(s && s.questions).food.options; }
 
 /* the whole record, validated. prev = the stored record (fields not sent are kept). */
 export function normalizeSettings(input, prev) {
@@ -128,6 +149,8 @@ export function normalizeSettings(input, prev) {
     questions: b.questions !== undefined ? normQuestions(b.questions) : normQuestions(p.questions),
     call_window: b.call_window !== undefined ? normCallWindow(b.call_window) : (p.call_window || null),
     gift_on_yes: b.gift_on_yes !== undefined ? b.gift_on_yes !== false : p.gift_on_yes !== false,
+    gift_on_no: b.gift_on_no !== undefined ? b.gift_on_no !== false : p.gift_on_no !== false,
+    gift_on_thanks: b.gift_on_thanks !== undefined ? b.gift_on_thanks !== false : p.gift_on_thanks !== false,
     guest_name: b.guest_name !== undefined ? b.guest_name !== false : p.guest_name !== false,
   };
   if (out.call_window && out.call_window.error) return { error: out.call_window.error };
@@ -149,10 +172,15 @@ export function questionMessage(step, s) {
       buttons: [{ id: 'fq:shuttle:yes', title: 'כן, נצטרף' }, { id: 'fq:shuttle:no', title: 'לא צריך' }] };
   }
   if (step === 'food') {
+    /* up to three options fit reply buttons; more need a list */
+    const opts = q.food.options;
+    if (opts.length <= 3) return { kind: 'buttons', text: '🍽 יש לכם העדפה באוכל?', buttons: opts.map((t, i) => ({ id: 'fq:food:' + i, title: t })) };
     return { kind: 'list', text: '🍽 יש לכם העדפה באוכל?', button: 'בחירה',
-      rows: FOOD_OPTIONS.map((t, i) => ({ id: 'fq:food:' + i, title: t })) };
+      rows: opts.map((t, i) => ({ id: 'fq:food:' + i, title: t })) };
   }
   if (step === 'custom') {
+    const bs = q.custom.buttons;
+    if (bs.length) return { kind: 'buttons', text: q.custom.q, buttons: bs.map((t, i) => ({ id: 'fq:custom:' + i, title: t })).concat([{ id: 'fq:custom:skip', title: 'דילוג' }]) };
     return { kind: 'buttons', text: q.custom.q + '\n(אפשר לענות כאן בהודעה)', buttons: [{ id: 'fq:custom:skip', title: 'דילוג' }] };
   }
   return null;
@@ -172,18 +200,26 @@ export function parseFollowupAnswer(step, text, interactiveId, opts = {}) {
     return null;
   }
   if (step === 'food') {
+    /* opts.foodOptions = this event's options (28/11); the answer is always one of them, never a guess */
+    const FO = Array.isArray(opts.foodOptions) && opts.foodOptions.length ? opts.foodOptions : FOOD_OPTIONS;
     const m = /^fq:food:(\d)$/.exec(id);
-    if (m && FOOD_OPTIONS[Number(m[1])]) return { answer: FOOD_OPTIONS[Number(m[1])] };
+    if (m && FO[Number(m[1])]) return { answer: FO[Number(m[1])] };
+    if (m) return null;
     const c = t.replace(/[!.,🙏🙂]/gu, '').trim();
-    if (/^(רגיל|רגילה|הכל|אין|אין העדפה|בלי העדפה|לא|לא תודה)$/.test(c)) return { answer: 'רגיל' };
-    if (/^צמחוני(ת|ים|ות)?$/.test(c)) return { answer: 'צמחוני' };
-    if (/^טבעוני(ת|ים|ות)?$/.test(c)) return { answer: 'טבעוני' };
-    if (/^(ללא|בלי) ?גלוטן$/.test(c)) return { answer: 'ללא גלוטן' };
-    if (/^אחר$/.test(c)) return { answer: 'אחר' };
+    if (c && FO.includes(c)) return { answer: c };
+    const has = v => (FO.includes(v) ? { answer: v } : null);
+    if (/^(רגיל|רגילה|הכל|אין|אין העדפה|בלי העדפה|לא|לא תודה)$/.test(c)) return has('רגיל');
+    if (/^צמחוני(ת|ים|ות)?$/.test(c)) return has('צמחוני');
+    if (/^טבעוני(ת|ים|ות)?$/.test(c)) return has('טבעוני');
+    if (/^(ללא|בלי) ?גלוטן$/.test(c)) return has('ללא גלוטן');
+    if (/^אחר$/.test(c)) return has('אחר');
     return null;
   }
   if (step === 'custom') {
     if (id === 'fq:custom:skip') return { answer: '' };
+    const CB = Array.isArray(opts.customButtons) ? opts.customButtons : [];
+    const cm = /^fq:custom:(\d)$/.exec(id);
+    if (cm) return CB[Number(cm[1])] ? { answer: CB[Number(cm[1])] } : null;
     if (!t || opts.rsvpish || id) return null;
     return { answer: cleanText(t, 300) };
   }
@@ -212,7 +248,7 @@ export function shirFollowupVars(s) {
     ask_shuttle: q.shuttle.on ? 'כן' : '',
     shuttle_details: q.shuttle.on ? q.shuttle.details : '',
     ask_food: q.food.on ? 'כן' : '',
-    food_options: q.food.on ? FOOD_OPTIONS.join(', ') : '',
+    food_options: q.food.on ? q.food.options.join(', ') : '',
     custom_question: q.custom.on ? q.custom.q : '',
   };
   const lines = [];
@@ -227,18 +263,25 @@ export function shirFollowupVars(s) {
    gets the same question from Shir on the phone; WhatsApp keeps the exact wording the client approved. */
 /* 26/11 (guest-name): a record that has no question on (e.g. saved only for the guest-name switch) does not hide the
    older question, the same as WhatsApp (startFollowups → false → the old extraq question is asked there too). */
+/* 28/11 (Richard, Shoham): the older question is a first-class state of the shuttle module. It stays on beside any
+   new question the client adds (food, their own), and it is the event's shuttle question: the new shuttle switch is
+   never on at the same time (handleEventSettings keeps it off), so no guest is asked about a shuttle twice. */
 export function legacyShuttleSettings(settings, extraq) {
-  if (settings && enabledSteps(settings).length) return settings;
   const q = extraq && typeof extraq === 'object' ? extraq : null;
   if (!q || q.id !== 'bus') return settings;
   const details = String(q.label || '').replace(/^הסעה\s*/, '').trim().slice(0, 120);
-  return { questions: { shuttle: { on: true, details } } };
+  if (!settings || !enabledSteps(settings).length) return { questions: { shuttle: { on: true, details } } };
+  const cur = normQuestions(settings.questions);
+  if (cur.shuttle.on) return settings;
+  return { ...settings, questions: { ...cur, shuttle: { on: true, details } } };
 }
 
 /* Answers to the follow-up questions from a Retell webhook, read tolerantly: the mid-call tool's optional args
    (shuttle, food, custom_answer) or the post-call analysis fields (shuttle_answer, food_answer, custom_answer).
    null when the call carried none (which is every call until the Retell agent is updated). */
-export function followupsFromRetell(body) {
+export function followupsFromRetell(body, o = {}) {
+  /* o.foodOptions: the event's options; null = keep any short text (the caller checks it against the event) */
+  const FO = o.foodOptions === null ? null : (Array.isArray(o.foodOptions) && o.foodOptions.length ? o.foodOptions : FOOD_OPTIONS);
   if (!body) return null;
   let src = null, meta = {};
   if (body.name === 'record_rsvp_outcome') { src = body.args || {}; meta = (body.call && body.call.metadata) || {}; }
@@ -248,7 +291,7 @@ export function followupsFromRetell(body) {
   if (String(src.outcome || '').trim() !== 'מגיע') return null;
   /* unknown values are dropped, never guessed: an analysis field comes back as "לא צוין" more often than not */
   const yn = v => { const s = String(v == null ? '' : v).trim(); if (/^(כן|yes|true)$/i.test(s)) return 'כן'; if (/^(לא|no|false)$/i.test(s)) return 'לא'; return ''; };
-  const food = v => { const s = String(v == null ? '' : v).trim(); return FOOD_OPTIONS.includes(s) ? s : ''; };
+  const food = v => { const s = String(v == null ? '' : v).trim(); return FO ? (FO.includes(s) ? s : '') : cleanText(s, OPTION_MAX); };
   const out = {};
   const sh = yn(src.shuttle != null ? src.shuttle : src.shuttle_answer); if (sh) out.shuttle = sh;
   const fo = food(src.food != null ? src.food : src.food_answer); if (fo) out.food = fo;
@@ -259,10 +302,12 @@ export function followupsFromRetell(body) {
 
 /* The webhook side: only answers to questions the event has ON are kept. → the stored record, or null. */
 export async function saveRetellFollowups(env, body) {
-  const fu = followupsFromRetell(body);
+  const fu = followupsFromRetell(body, { foodOptions: null });
   if (!fu || !env || !env.RATE) return null;
-  const on = new Set(enabledSteps(await getSettings(env, fu.token)));
+  const st = await getSettings(env, fu.token);
+  const on = new Set(enabledSteps(st));
   const a = {}; for (const k of Object.keys(fu.answers)) if (on.has(k)) a[k] = fu.answers[k];
+  if (a.food !== undefined && !foodOptionsOf(st).includes(a.food)) delete a.food;   /* only an option this event offers */
   if (!Object.keys(a).length) return null;
   return putAnswer(env, fu.token, fu.guest_id, a, 'call');
 }
@@ -273,6 +318,7 @@ export function answerMeta(a) {
   return { s: String(x.shuttle || ''), f: String(x.food || ''), c: String(x.custom || '').slice(0, 150), v: String(x.via || '') };
 }
 
+export const FOLLOWUP_DONE = 'תודה, רשמנו 🙏';
 export const GIFT_YES_LINE = 'לנוחיותכם אפשר להעניק מתנה ישירות כאן: ';
 export function yesGiftLine(token) { return '\n\n' + GIFT_YES_LINE + giftPageUrl(token); }
 
@@ -384,17 +430,18 @@ export async function handleFollowupReply(env, guest, from, msg, sendCh, deps, o
   if (fromId) step = fromId[1];   /* a tap on an older question's button still counts for that question */
   if (!step) return false;
   const rawText = String((msg && msg.text && msg.text.body) || (i.button_reply && i.button_reply.title) || (i.list_reply && i.list_reply.title) || (msg && msg.button && (msg.button.text || msg.button.payload)) || '');
-  const got = parseFollowupAnswer(step, rawText, iid, { rsvpish: !!opts.rsvpish });
+  const s = await getSettings(env, guest.token);
+  const qn = normQuestions(s && s.questions);
+  const got = parseFollowupAnswer(step, rawText, iid, { rsvpish: !!opts.rsvpish, foodOptions: qn.food.options, customButtons: qn.custom.buttons });
   if (!got) return false;
   await putAnswer(env, guest.token, guest.guest_id, { [step]: got.answer }, 'whatsapp', guest.name || '');
   await env.RATE.delete('awaitfq:' + guest.guest_id).catch(() => {});
   if (deps.logEvent) await deps.logEvent(env, { area: 'ווצאפ', action: `שאלת המשך (${Q_LABEL[step]}): ${got.answer || 'דילוג'}`, ok: true, phone: from, token: guest.token }).catch(() => {});
-  const s = await getSettings(env, guest.token);
   const steps = enabledSteps(s);
   let done = {}; try { done = JSON.parse((await env.RATE.get(`fqa:${guest.token}:${guest.guest_id}`)) || '{}') || {}; } catch {}
   const next = steps.find(k => done[k] === undefined);
   if (next) await askStep(env, guest, from, sendCh, next, s, deps);
-  else await deps.sendText(env, from, 'תודה, רשמנו 🙏', sendCh, { who: 'שיר (מענה אוטומטי)' });
+  else await deps.sendText(env, from, FOLLOWUP_DONE, sendCh, { who: 'שיר (מענה אוטומטי)' });
   return true;
 }
 
@@ -410,6 +457,21 @@ export async function yesGift(env, token, phone, gl) {
     if (await env.RATE.get(k)) return none;
     return { text: yesGiftLine(token), mark: async () => { await env.RATE.put(k, JSON.stringify({ at: new Date().toISOString(), via: 'yes' }), { expirationTtl: 120 * 86400 }).catch(() => {}); } };
   } catch { return none; }
+}
+
+/* 28/11: one gift switch of the event ('gift_on_no' | 'gift_on_thanks' | 'gift_on_yes'). On unless the client turned it
+   off; a missing record or a failed read counts as on (the behaviour before the switch existed). */
+export async function giftSwitchOn(env, token, key) {
+  try { const s = await getSettings(env, token); return !(s && s[key] === false); } catch { return true; }
+}
+
+/* 28/11 "מה נשלח לאורחים" on the board: the exact texts of the automatic replies this module owns, for the preview. */
+export function journeyTexts(s, token) {
+  const q = normQuestions(s && s.questions);
+  const one = k => { const m = questionMessage(k, { questions: { ...q, custom: { ...q.custom, on: true, q: q.custom.q || 'השאלה שלכם' } } }); return { text: m.text, kind: m.kind, list_button: m.button || '', buttons: (m.buttons || m.rows || []).map(x => x.title) }; };
+  const shir = shirFollowupVars({ questions: { shuttle: { ...q.shuttle, on: true }, food: { ...q.food, on: true }, custom: { ...q.custom, on: true, q: q.custom.q || 'השאלה שלכם' } } }).followup_questions.split(' | ');
+  return { shuttle: { ...one('shuttle'), shir: shir[0] }, food: { ...one('food'), shir: shir[1] }, custom: { ...one('custom'), shir: shir[2] },
+    gift_yes: GIFT_YES_LINE + giftPageUrl(token), done: FOLLOWUP_DONE };
 }
 
 /* the "מי זה?" extra: callintro (written by this screen or by the team), as the dialer reads it */
@@ -442,18 +504,31 @@ export async function handleEventSettings(request, env, origin, deps) {
   if (!/^[0-9a-f-]{36}$/.test(tok) || !(await deps.tokenRecord(env, tok))) return deps.deny(404, 'unknown-token', origin);
   if (await deps.overBudget(env, 'rl:evset:' + tok, 60, 3600)) return deps.deny(429, 'slow-down', origin);
   let s = await getSettings(env, tok);
+  /* 28/11: an event whose shuttle question is the older one (extraq:<token>, set by the team) shows it as ON; the new
+     shuttle switch stays off for it, so the question is never asked twice */
+  const xq = deps.extraQOf ? await deps.extraQOf(env, tok).catch(() => null) : null;
+  const legacy = xq && xq.id === 'bus' ? { label: String(xq.label || 'הסעה'), q: String(xq.q || ''), buttons: [String(xq.yes || 'כן 🚌'), String(xq.no || 'לא')] } : null;
   if (b.settings && typeof b.settings === 'object') {
+    if (legacy && b.settings.questions && b.settings.questions.shuttle) b.settings.questions = { ...b.settings.questions, shuttle: { ...b.settings.questions.shuttle, on: false } };
     const r = await saveSettings(env, tok, b.settings);
     if (r.error) return deps.deny(422, r.error, origin);
     s = r;
     await deps.logEvent(env, { area: 'לוח', action: 'הגדרות מתקדמות עודכנו', ok: true, token: tok,
-      detail: `הורים ${parentsText(s.parents) ? 'כן' : 'לא'} · שאלות ${enabledSteps(s).map(k => Q_LABEL[k]).join(', ') || 'אין'} · חלון שיחות ${s.call_window ? s.call_window.start + '–' + s.call_window.end : 'ברירת מחדל'} · שם האורח בהודעות ${s.guest_name === false ? 'לא' : 'כן'}` }).catch(() => {});
+      detail: `הורים ${parentsText(s.parents) ? 'כן' : 'לא'} · שאלות ${enabledSteps(s).map(k => Q_LABEL[k]).join(', ') || 'אין'} · חלון שיחות ${s.call_window ? s.call_window.start + '–' + s.call_window.end : 'ברירת מחדל'} · שם האורח בהודעות ${s.guest_name === false ? 'לא' : 'כן'} · מתנה: אחרי אישור ${s.gift_on_yes === false ? 'לא' : 'כן'}, אחרי סירוב ${s.gift_on_no === false ? 'לא' : 'כן'}, בתודה ${s.gift_on_thanks === false ? 'לא' : 'כן'}` }).catch(() => {});
   }
   const settings = normalizeSettings({}, s || {});
+  /* 28/11: {token, preview:{questions…}} → the exact messages those (unsaved) choices would produce. Saves nothing. */
+  if (b.preview && typeof b.preview === 'object' && !b.settings) {
+    const pv = normalizeSettings(b.preview, s || {});
+    if (pv.error) return deps.deny(422, pv.error, origin);
+    return deps.okJson({ ok: true, preview: true, questions: pv.questions, journey: journeyTexts(pv, tok) }, origin);
+  }
   return deps.okJson({
     ok: true, settings,
     intro: await introNow(env, tok),
     legal: { start: toHm(LEGAL.start), end: toHm(LEGAL.end), fri_start: toHm(LEGAL.fri_start), fri_end: toHm(LEGAL.fri_end) },
     food_options: FOOD_OPTIONS,
+    journey: journeyTexts(settings, tok), legacy_shuttle: legacy,
+    limits: { option: OPTION_MAX, food: FOOD_MAX, custom_buttons: CUSTOM_BTN_MAX },
   }, origin);
 }

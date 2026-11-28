@@ -197,7 +197,7 @@ export const ANON_BASES = [
   ...['n', 'g', 'gb', 'gp', 't', 'tg', 'tgb', 'tgp'].map(k => 'ishur_yom_combo_' + k),
   ...['s', 'g', 'gb', 'gp', 't', 'tg', 'tgb', 'tgp'].map(k => 'ishur_yom_plain_' + k),
   'ishur_shulchan', 'ishur_shulchan_matana', 'ishur_bitul', 'ishur_dchiya',
-  'ishur_matana', 'ishur_matana2', 'ishur_toda_matana', 'ishur_toda_matana2', 'ishur_toda_orach', 'ishur_toda_orach_v2', 'ishur_toda_orach_u',
+  'ishur_matana', 'ishur_matana2', 'ishur_toda_matana', 'ishur_toda_matana_v3', 'ishur_toda_matana2', 'ishur_toda_orach', 'ishur_toda_orach_v2', 'ishur_toda_orach_u',
   'ishur_shabat_hatan_reminder',
 ];
 
