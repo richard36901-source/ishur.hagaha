@@ -13,14 +13,14 @@ test('fixture: counts per part (confirmed only), records and people, plus confir
   const c = JSON.parse(JSON.stringify(C.counts(FX)));
   assert.deepEqual(c, { none: { n: 1, seats: 2 }, kotel: { n: 1, seats: 2 }, restaurant: { n: 1, seats: 3 }, both: { n: 2, seats: 5 } });
   const s = C.summary(FX);
-  assert.match(s, /<b>כותל<\/b> <span class="bp-n">1 רשומות · 2 אנשים<\/span>/);
-  assert.match(s, /<b>מסעדה<\/b> <span class="bp-n">1 רשומות · 3 אנשים<\/span>/);
-  assert.match(s, /<b>כותל \+ מסעדה<\/b> <span class="bp-n">2 רשומות · 5 אנשים<\/span>/);
+  assert.match(s, /<b data-noi18n>כותל<\/b> <span class="bp-n">1 רשומות · 2 אנשים<\/span>/);
+  assert.match(s, /<b data-noi18n>מסעדה<\/b> <span class="bp-n">1 רשומות · 3 אנשים<\/span>/);
+  assert.match(s, /<b data-noi18n>כותל \+ מסעדה<\/b> <span class="bp-n">2 רשומות · 5 אנשים<\/span>/);
   assert.match(s, /אישר\/ה, בלי בחירה<\/span> <span class="bp-n">1 רשומות · 2 אנשים/);
 });
 test('row line and filter: the part shows on a confirmed row; a declined guest with a stale part shows none', () => {
   const g = id => FX.guests.find(x => x.id === id);
-  assert.equal(C.line(FX, g('g2')), '<div class="row-fq row-ch"><svg data-ic="pin"></svg>מסעדה</div>');
+  assert.equal(C.line(FX, g('g2')), '<div class="row-fq row-ch"><svg data-ic="pin"></svg><span data-noi18n>מסעדה</span></div>');
   assert.equal(C.line(FX, g('g5')), '');
   assert.deepEqual(FX.guests.filter(x => C.match(FX, x, 'bp-both')).map(x => x.id), ['g3', 'g4']);
   assert.deepEqual(FX.guests.filter(x => C.match(FX, x, 'bp-none')).map(x => x.id), ['g6']);

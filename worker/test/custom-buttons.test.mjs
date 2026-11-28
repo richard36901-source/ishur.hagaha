@@ -130,15 +130,15 @@ test('board module: group tiles, chips, row choice, "אישר/ה, בלי בחי�
     const C = w.IshurChoices, ch = mapFromButtons('t', OWN).choices;
     const data = { parts: { choices: ch, answers: { a: 'c1', c: 'c3', d: 'c2' } }, guests: [{ id: 'a', status: 'confirmed', seats: 3 }, { id: 'b', status: 'confirmed', seats: 1 }, { id: 'c', status: 'undecided' }, { id: 'd', status: 'pending' }] };
     const s = C.summary(data);
-    assert.match(s, /<b>חופה<\/b> <span class="bp-n">1 רשומות · 3 אנשים<\/span>/);
+    assert.match(s, /<b data-noi18n>חופה<\/b> <span class="bp-n">1 רשומות · 3 אנשים<\/span>/);
     assert.match(s, /<span>אישר\/ה, בלי בחירה<\/span> <span class="bp-n">1 רשומות · 1 אנשים<\/span>/);
-    assert.match(s, new RegExp('>' + maybeW + '</span><span data-bp="c3"><b>מאוחר</b>'));
+    assert.match(s, new RegExp('>' + maybeW + '</span><span data-bp="c3"><b data-noi18n>מאוחר</b>'));
     assert.ok(!/data-bp-group="no"/.test(s), 'a group with no own buttons shows nothing');
     assert.equal(C.line(data, data.guests[3]), '', 'a guest who never answered shows no custom choice');
     assert.match(C.line(data, data.guests[1]), /אישר\/ה, בלי בחירה/);
     assert.deepEqual(JSON.parse(JSON.stringify(C.chips(data, data.guests).map(o => [o.k, o.n]))), [['bp-c1', 1], ['bp-c2', 0], ['bp-c3', 1], ['bp-none', 1]]);
     assert.equal(C.csv(data, data.guests[0]), 'חופה');
-    assert.match(C.editField(data, data.guests[0]), /<option value="c1" selected>חופה<\/option><option value="c2">מגיע רק למסיבה<\/option><\/select>/);
+    assert.match(C.editField(data, data.guests[0]), /<option data-noi18n value="c1" selected>חופה<\/option><option data-noi18n value="c2">מגיע רק למסיבה<\/option><\/select>/);
     assert.equal(C.editField(data, data.guests[3]), '', 'nothing to choose for a guest with no answer');
     assert.equal(terms('מתלבטים'), pend);
   }
