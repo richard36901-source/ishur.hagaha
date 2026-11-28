@@ -33,7 +33,11 @@ test('labels are escaped; an event without parts shows nothing', () => {
 });
 test('the board wires it in: script, summary above the chips, chips, filter, row line, CSV column, guest sheet, preview, editor', () => {
   assert.match(html, /<script src="assets\/custom-buttons\.js\?v=\d+"><\/script>/);
-  assert.match(html, /if \(CH\(\)\) CH\(\)\.mountSummary\(\$\('filters'\), data\);/);
+  /* 28/11 (Richard, evening): the counts are their own section now (modules-choices), not lines above the chips */
+  assert.ok(!/CH\(\)\.mountSummary\(/.test(html), 'the plain count lines above the chips are gone');
+  const mods = readFileSync(new URL('../../assets/board-modules.js', import.meta.url), 'utf8');
+  assert.match(mods, /sec\.id = 'modChoices'/); assert.match(html, /modChoices: \['modules-choices', 'pin'\]/);
+  assert.match(mods, /if \(c\.none\.n && !C\.hideNone\(d\)\) tiles\.push/, 'the "no choice" tile only with a count, never on an event that hides it');
   assert.match(html, /if \(bpOn\(\)\) CH\(\)\.chips\(data, list\)\.forEach/);
   assert.match(html, /else if \(\/\^bp-\/\.test\(filter\)\) \{ if \(!bpMatch\(g, filter\)\) return false; \}/);
   assert.match(html, /var fq = bpLine\(g\) \+ fqLine\(g\);/);

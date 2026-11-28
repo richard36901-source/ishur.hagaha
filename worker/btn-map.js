@@ -159,6 +159,10 @@ export async function btnMapOf(env, token) {
   try { return normBtnMap(JSON.parse((await env.RATE.get('btnmap:' + token)) || 'null')); } catch { return null; }
 }
 
+export async function hideUnchosen(env, token) {
+  try { return !!(env && env.RATE && token && await env.RATE.get('btnhide:' + token)); } catch { return false; }
+}
+
 export async function putPart(env, token, guestId, hit, via = 'whatsapp') {
   if (!env.RATE || !token || !guestId || !hit) return null;
   const k = `bpart:${token}:${guestId}`;
@@ -214,6 +218,7 @@ export async function applyBtnMap(env, guest, msg, deps = {}) {
    POST /api/btnmap {admin_key, token, action}
      'get'                       → { map, sent }
      'set', map:{…}              → stores btnmap:<token> (validated)
+     'hide_unchosen', on?        → btnhide:<token>: the board hides "אישר/ה, בלי בחירה" (on:false shows it again)
      'send', guest_id, dry?      → sends the map's template to ONE guest of the event, once ever (bsent:), with the
                                    house hours, opt-out, wrong-number and approval checks. The script paces these.
    deps: { isAdmin, deny, okJson, readSnapshot, sendTemplate, templateApproved, normPhone, isIlMobile?, logEvent } */
@@ -228,6 +233,14 @@ export async function handleBtnMap(request, env, origin, d) {
     await env.RATE.put('btnmap:' + token, JSON.stringify(m));
     await d.logEvent(env, { area: 'תבניות', action: 'מפת כפתורים לאירוע נשמרה', ok: true, token, detail: m.template + ' · ' + Object.keys(m.buttons).join(' | ') }).catch(() => {});
     return d.okJson({ ok: true, map: m }, origin);
+  }
+  /* 28/11 (Richard, Esti): "אישר/ה, בלי בחירה" can be hidden on one event's board (guests who confirmed before the
+     buttons existed). Kept beside the map (btnhide:<token>), not inside it: the map is rewritten whenever the client's
+     wording is approved again, and this choice must survive that. Board only; nothing is sent, no answer changes. */
+  if (b.action === 'hide_unchosen') {
+    if (b.on === false) await env.RATE.delete('btnhide:' + token); else await env.RATE.put('btnhide:' + token, '1');
+    await d.logEvent(env, { area: 'לוח', action: `"אישר/ה, בלי בחירה" בלוח: ${b.on === false ? 'מוצג' : 'מוסתר'} (צוות)`, ok: true, token }).catch(() => {});
+    return d.okJson({ ok: true, hide_unchosen: b.on !== false }, origin);
   }
   const map = await btnMapOf(env, token);
   if (b.action === 'send') {

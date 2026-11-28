@@ -44,6 +44,8 @@ export const SETTINGS = {
   sales_followups: { he: 'זרימת מכירה · תזכורות והצעת ברירת מחדל (יוזמה שלנו)', node: 'sales_flow', type: 'onoff', default: 'off', env: 'SALES_FOLLOWUPS' },
   /* 28/11 recorded outbound calls of the human reps (rep-calls.js). Default OFF: nothing dials until Richard switches it on. */
   rep_calls: { he: 'חיוג מוקלט לנציגות (Telnyx)', node: 'rep_calls', type: 'onoff', default: 'off' },
+  /* 29/11 Richard: no friction — the "השיחה מוקלטת" file is played to the customer only when this is on (default off) */
+  rep_calls_notice: { he: 'הודעת "השיחה מוקלטת" ללקוח בשיחות נציגות', node: 'rep_calls', type: 'onoff', default: 'off' },
   rep_calls_retention: { he: 'שמירת הקלטות נציגות (חודשים)', node: 'rep_calls', type: 'int', default: 12, validate: intIn(1, 84) },
   event_hold: { he: 'עצירת אירוע (hold)', node: 'd_engine', type: 'bool', per: 'token' },
 };

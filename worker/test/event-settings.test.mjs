@@ -150,7 +150,8 @@ test('an event without new questions keeps the old single question (Shoham\'s ex
   const env = { RATE: kv() };
   assert.equal(await startFollowups(env, { token: TOK, guest_id: 'G-1' }, '0501234567', 'guests', {}), false);
   const src = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
-  assert.ok(src.includes('if (await startFollowups(env, guest, from, sendCh, FQ_DEPS)) return true;\n    const q = await extraQOf(env, guest && guest.token);'));
+  /* 28/11: the older question is the event's shuttle module — asked first, the new questions follow; an event without it goes straight to the new ones */
+  assert.ok(src.includes('const q = await extraQOf(env, guest && guest.token);\n    if (!q) return startFollowups(env, guest, from, sendCh, FQ_DEPS);'));
   assert.ok(src.includes("const ans = extraAnswerOf(String((msg.text && msg.text.body) || '').trim() || textOf(parsed), bid);"), 'the old question reads the typed words too');
   /* the yes/no events reach the questions as well */
   assert.ok(src.includes('if (saved && yesNoOnly) await askExtraQ(env, guest, from, sendCh);'));
@@ -263,7 +264,7 @@ test('route POST /api/event-settings: token-gated, saves, reads, refuses a too-s
 test('board data: answers ride in the status answer and are stripped from the limited (upload) view, with the bus list', () => {
   const src = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
   assert.ok(src.includes("'media', 'extra', 'followups']) delete snapshot[k]"));
-  assert.ok(src.includes('snapshot.followups = { steps: steps0.map('));
+  assert.ok(src.includes('snapshot.followups = { steps: defs0.map('));   /* 28/11: built from board-modules.js moduleDefs */
 });
 
 test('setup step: the surnames are kept (not sent to Make), and the Make field list is untouched', () => {
@@ -278,7 +279,9 @@ test('client pages: the settings card is its own card on the board (not in the s
   /* 26/11 Richard: the advanced settings moved INTO the links card ("קישורים והגדרות"); still hidden until the Worker answers */
   const share = dash.slice(dash.indexOf('<section class="card" id="shareCard">'), dash.indexOf('</section>', dash.indexOf('<section class="card" id="shareCard">')));
   assert.ok(share.includes('<div id="advCard" hidden') && !dash.includes('<section class="card" id="advCard"'));
-  assert.ok(dash.includes(".replace(/\\/api\\/status$/, '/api/event-settings')"), 'reached through the status URL, so a stale cached config.js still finds it');
+  /* 28/11: the settings script moved to assets/board-modules.js; still reached through the status URL, so a stale cached config.js finds it */
+  const mods = fs.readFileSync(new URL('../../assets/board-modules.js', import.meta.url), 'utf8');
+  assert.ok(dash.includes('<script src="assets/board-modules.js?v=1"></script>') && mods.includes(".replace(/\\/api\\/status$/, '/api/' + name)") && mods.includes("call('event-settings', { token: tok })"), 'reached through the status URL, so a stale cached config.js still finds it');
   assert.ok(dash.includes("id=\"exportCsv\"") && dash.includes("a.download = 'מוזמנים.csv'"));
   assert.ok(dash.includes("else if (/^fq-/.test(filter)) { if (!fqMatch(g, filter)) return false; }"));
   assert.ok(dash.includes("tbl + '</div>' + fq;"), 'the answers sit on their own full-width line under the row (phone width)');

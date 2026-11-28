@@ -154,6 +154,7 @@
     var a = data && data.parts && data.parts.answers, c = g && g.id && a ? byId(data)[a[g.id]] : null;
     return c && STATUS_OF[c.mean] === g.status ? c.id : '';
   }
+  function hideNone(data) { return !!(data && data.parts && data.parts.hide_unchosen); }
   function label(data, id) { var c = byId(data)[id]; return c ? c.label : id; }
   function counts(data) {
     var out = { none: { n: 0, seats: 0 } }, bi = byId(data);
@@ -170,7 +171,7 @@
     if (!on(data)) return '';
     var id = of(data, g);
     if (id) return '<div class="row-fq row-ch">' + ic('pin') + '<span data-noi18n>' + esc(label(data, id)) + '</span></div>';
-    if (g.status === 'confirmed') return '<div class="row-fq row-ch" style="color:var(--ink3)">' + ic('pin') + 'אישר/ה, בלי בחירה</div>';
+    if (g.status === 'confirmed' && !hideNone(data)) return '<div class="row-fq row-ch" style="color:var(--ink3)">' + ic('pin') + 'אישר/ה, בלי בחירה</div>';
     return '';
   }
   /* tiles under each attendance group that has own buttons; a group without any shows nothing */
@@ -198,7 +199,9 @@
   function chips(data, list) {
     if (!on(data)) return [];
     var out = choices(data).map(function (x) { return { k: 'bp-' + x.id, l: ic('pin') + '<span data-noi18n>' + esc(x.label) + '</span>', n: list.filter(function (g) { return match(data, g, 'bp-' + x.id); }).length }; });
-    out.push({ k: 'bp-none', l: ic('pin') + 'בלי בחירה', n: list.filter(function (g) { return match(data, g, 'bp-none'); }).length });
+    /* 28/11 (Richard): shown only while somebody is in it, and never on an event that hides it (parts.hide_unchosen) */
+    var none = list.filter(function (g) { return match(data, g, 'bp-none'); }).length;
+    if (none && !hideNone(data)) out.push({ k: 'bp-none', l: ic('pin') + 'בלי בחירה', n: none });
     return out;
   }
   function csv(data, g) { var id = of(data, g); return id ? label(data, id) : ''; }
@@ -222,5 +225,5 @@
         return true;
       }).catch(function () { return false; });
   }
-  window.IshurChoices = { mountSummary: mountSummary, on: on, of: of, label: label, choices: choices, counts: counts, match: match, line: line, summary: summary, chips: chips, csv: csv, editField: editField, saveFrom: saveFrom };
+  window.IshurChoices = { hideNone: hideNone, mountSummary: mountSummary, on: on, of: of, label: label, choices: choices, counts: counts, match: match, line: line, summary: summary, chips: chips, csv: csv, editField: editField, saveFrom: saveFrom };
 })();

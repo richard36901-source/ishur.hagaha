@@ -5,6 +5,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../index.js';
+import { withAccepted } from '../consent.js';   /* 28/11: these events' clients have accepted the terms on the board (consent.js gates /api/status) */
 import { LEGACY_TEXT, termsText, applyTerms, termsQuote, termsSubevent, pushWords, termsOf, setTerms, termsKey } from '../terms.js';
 import { buildDashboard } from '../dashboard.js';
 import { rowStateHe } from '../send-plan.js';
@@ -31,7 +32,7 @@ before(() => { realFetch = globalThis.fetch; globalThis.fetch = async url => new
 after(() => { globalThis.fetch = realFetch; });
 const tokenRec = JSON.stringify({ phone: '972521234567', name: 'שוהם', clientId: 'c1' });
 const env = (init = {}) => ({ ADMIN_KEY: 'k', APP_KEY: 'app', HOOK_STATUS: 'https://hook.test/status', RAFFLE: JSON.stringify({ on: false }),
-  RATE: kv({ ['token:' + OLD]: tokenRec, ['token:' + NEW]: tokenRec, [termsKey(OLD)]: 'legacy', ...init }) });
+  RATE: kv(withAccepted({ ['token:' + OLD]: tokenRec, ['token:' + NEW]: tokenRec, [termsKey(OLD)]: 'legacy', ...init })) });
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
 const post = (e, path, body) => worker.fetch(new Request('https://go.ishur.io' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '9.9.9.9' }, body: JSON.stringify(body) }), e, ctx).then(r => r.json().then(j => ({ status: r.status, ...j })));
 const stamped = async (e, body) => { const nonce = 'n' + Math.random(), ts = String(Date.now()); const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${e.APP_KEY}|${nonce}|${ts}`)); return { ...body, app: 'x', nonce, stamp_ts: ts, sig: [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('') }; };

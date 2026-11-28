@@ -7,6 +7,7 @@
 <meta name="robots" content="noindex">
 <title>הגדרת האירוע · אישורי הגעה</title>
 <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
@@ -18,6 +19,8 @@
 <script src="assets/tracking.js?v=25"></script>
 <script src="assets/app-track.js?v=3" defer></script>
 <script src="assets/guard.js?v=22"></script>
+<script src="assets/consent-text.js?v=1"></script>
+<script src="assets/consent-gate.js?v=1" data-mode="setup"></script>
 <script src="assets/lead.js?v=24"></script>
 <script src="assets/messages.js?v=19"></script>
 <script>IshurLead.init({ variant: 'v1' });</script>
@@ -413,6 +416,7 @@
 </style>
 <link rel="stylesheet" href="assets/lux.css?v=19">
 </head>
+<link rel="stylesheet" href="assets/controls.css?v=1">
 <body>
 
 <main class="card">
@@ -540,7 +544,7 @@
           </table>
         </div>
         <p class="gl-scroll" id="glScrollHint">גללו עד סוף הרשימה כדי להמשיך</p>
-        <label class="gl-chk"><input type="checkbox" id="glChk"> עברתי על כל הרשימה ומאשר/ת</label>
+        <label class="gl-chk ic-check"><input type="checkbox" id="glChk"> עברתי על כל הרשימה ומאשר/ת</label>
         <button type="button" class="btn" id="glConfirm" disabled>אישור והמשך</button>
         <div class="gl-row"><button type="button" class="gl-btn" id="glExcel">הורדה כאקסל</button></div>
       </div>
@@ -582,7 +586,7 @@
         <button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" data-n="4">4</button><button type="button" data-n="5">5</button><button type="button" data-n="6">6</button><button type="button" data-n="more">7+</button>
       </div>
       <div class="glm-more" id="glmFMore" hidden>
-        <input type="number" class="glm-f-n" id="glmFCount" min="7" max="99" inputmode="numeric" enterkeyhint="done" placeholder="כמה מוזמנים?" aria-label="כמות מוזמנים">
+        <input type="number" class="glm-f-n ic-num" id="glmFCount" min="7" max="99" inputmode="numeric" enterkeyhint="done" placeholder="כמה מוזמנים?" aria-label="כמות מוזמנים">
         <button type="button" class="glm-more-ok" id="glmFMoreOk">שמירה</button>
       </div>
       <button type="button" class="glm-f-del" id="glmFDel" hidden>הסרה מהרשימה</button>
@@ -808,7 +812,10 @@
       <p class="tmpl" style="margin-top:.6rem">שינויים ותוספות אחרות אפשר לעשות בלוח הבקרה, אחרי שההגדרות נשמרות.</p>
     </div>
 
+    <!-- 28/11 terms consent: the client ticks before the setup can be finished (assets/consent-gate.js, worker/consent.js) -->
+    <div id="consentBox"></div>
     <button class="btn" id="saveBtn">שמירה והפעלת השליחה</button>
+    <p class="hint-s" id="consentHint" style="text-align:center;margin-top:.5rem" data-noi18n hidden></p>
     <p class="hint-s" id="saveHint" style="text-align:center;margin-top:.5rem"></p>
     <div class="bar" id="bar2"><i></i></div>
     <p class="tmpl">אפשר לשנות תאריכים עתידיים בוואטסאפ, עד 06:00 ביום המשלוח.</p>
@@ -1457,7 +1464,7 @@
       tiers.map(function (t) { return '<option value="' + t + '"' + (t === fit ? ' selected' : '') + '>' + (t === 900 ? 'עד 899' : 'עד ' + t) + ' מוזמנים' + (t === curTier ? ' (היום)' : '') + '</option>'; }).join('') + '</select>' +
       '<div style="font-size:.82rem;margin-bottom:.3rem">מסלול</div>' +
       ['basic', 'pro', 'premium'].filter(function (p) { return RANK[p] >= RANK[curPlan]; }).map(function (p) {
-        return '<label style="display:flex;gap:.5rem;align-items:center;padding:.45rem 0;font-size:.88rem"><input type="radio" name="upP" value="' + p + '"' + (p === curPlan ? ' checked' : '') + '> ' + NAMES[p] + (p === curPlan ? ' (היום)' : '') + '</label>';
+        return '<label class="ic-radio" style="display:flex;gap:.5rem;align-items:center;padding:.45rem 0;font-size:.88rem"><input type="radio" name="upP" value="' + p + '"' + (p === curPlan ? ' checked' : '') + '> ' + NAMES[p] + (p === curPlan ? ' (היום)' : '') + '</label>';
       }).join('') +
       '<div id="upPrice" style="margin:.8rem 0;font-weight:600"></div>' +
       '<button type="button" class="btn" id="upGo" style="width:100%;margin-bottom:.5rem">לתשלום</button>' +
@@ -1829,7 +1836,18 @@
     $('imgChip').hidden = true; $('imgBtn').hidden = false;
   });
 
+  /* 28/11 terms consent: the box above the button. Unticked, the button waits and says why; the server refuses too
+     (428 consent-required). The team sees a note instead of a box and saves without one. */
+  var CG = null;
+  function syncConsent() {
+    var wait = !!(CG && CG.ready && CG.need && !CG.checked);
+    $('saveBtn').disabled = wait;
+    $('consentHint').hidden = !wait; $('consentHint').textContent = wait ? (CG.hint || '') : '';
+  }
+  if (token && window.IshurConsent && IshurConsent.inline) CG = IshurConsent.inline($('consentBox'), token, function (c) { CG = c; syncConsent(); });
+
   $('saveBtn').addEventListener('click', function () {
+    if (CG && CG.ready && CG.need && !CG.checked) { syncConsent(); CG.focus(); return; }
     if (!validate()) {
       var bad = document.querySelector('#setupView .bad');
       if (bad) bad.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -1921,6 +1939,7 @@
       fd.append(k, (v && typeof v === 'object') ? JSON.stringify(v) : v);
     });
     if (imgFile) fd.append(/mp4/i.test(imgFile.type + imgFile.name) ? 'video' : 'image', imgFile, imgFile.name);
+    if (CG && CG.checked) fd.append('consent', CG.payload());   /* 28/11: the terms tick, with what was shown and when */
 
     fetch(endpoint, { method: 'POST', body: fd })
       .then(function (res) {
@@ -1950,6 +1969,10 @@
           return;
         } else if (res.status === 403 || res.status === 404) {
           show('deadView');
+        } else if (res.status === 428) {
+          /* the terms box was not ticked (or this page was open from before it existed): back to the box, nothing lost */
+          if (CG) { CG.need = true; CG.ready = true; }
+          setTimeout(function () { syncConsent(); if (CG) CG.focus(); if (!document.getElementById('consentChk')) location.reload(); }, 0);
         } else {
           returnTo = 'setupView';
           fail('השרת החזיר שגיאה (' + res.status + '). נסו שוב בעוד רגע.');
@@ -1963,6 +1986,7 @@
         btn.disabled = false;
         btn.textContent = extraSend ? 'שמירה ומעבר לתשלום' : 'שמירה והפעלת השליחה';
         $('bar2').classList.remove('on');
+        syncConsent();
       });
   });
 })();
