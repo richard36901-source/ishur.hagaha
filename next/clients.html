@@ -12,7 +12,7 @@
 <script src="/next/assets/batch.js?v=6"></script>
 <script src="/assets/ux.js?v=10"></script>
 <script src="/assets/addround.js?v=2"></script>
-<script src="/next/assets/adminbar.js?v=21" defer></script>
+<script src="/next/assets/adminbar.js?v=22" defer></script>
 <script src="/assets/guard.js?v=22"></script>
 <script src="/next/assets/lite.js?v=4"></script>
 <script src="/assets/sendboard.js?v=5"></script>
@@ -443,6 +443,7 @@
     var hidden = 0;
     var rows = events.filter(function (e) {
       var fl = flags[e.token] || { active: true };
+      if (/^\s*דמו/.test(e.client || '') && !q) return false;   /* 28/11 Richard: demo events (client "דמו …") never in the list; search still finds them */
       var past = (e.date && String(e.date).slice(0, 10) < today) || e.cancelled || fl.hold;
       if (past && !showPast && !q) { hidden++; return false; }
       if (f === 'active' && !fl.active) return false;

@@ -441,3 +441,32 @@
     (document.head || document.documentElement).appendChild(s);
   } catch (e) {}
 })();
+
+/* 28/11 Richard: "הסתרת נתונים" — on the data pages (סקירה, כספים, קמפיינים, דוחות) numbers start hidden on every entry,
+   so the page can be opened in public. One eye button reveals them for this tab only (sessionStorage); a new tab starts hidden again. */
+(function () {
+  try {
+    var page = location.pathname.split('/').pop() || 'admin.html';
+    var view = (location.search.match(/[?&]view=([a-z]+)/) || [])[1] || '';
+    var isData = (page === 'admin.html' && (!view || view === 'money' || view === 'camp')) || page === 'ad-report.html' || page === 'report.html';
+    if (!isData || /[?&]embed=1/.test(location.search)) return;
+    var SK = 'ish_priv_show';
+    var shown = false; try { shown = sessionStorage.getItem(SK) === '1'; } catch (e) {}
+    var root = document.documentElement;
+    var st = document.createElement('style');
+    st.textContent =
+      'html.ish-priv #main :is(.kpi,.kpis,td,canvas,svg:not(.fold-chev),.fnum,[class*="num"],[class*="amt"],[class*="money"],[class*="val"],[class*="spark"],[class*="chart"]){filter:blur(7px)!important;transition:filter .15s}' +
+      'html.ish-priv #main :is(.kpi,.kpis,td,[class*="money"]) *{user-select:none}' +
+      '.ish-priv-btn{position:fixed;inset-inline-start:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:9000;display:flex;align-items:center;gap:6px;' +
+      'padding:10px 14px;min-height:44px;border-radius:8px;border:1px solid var(--line,rgba(127,127,127,.35));background:var(--card,#fff);color:var(--ink,#111);' +
+      'font:600 14px/1 system-ui,-apple-system,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.12);cursor:pointer}' +
+      '@media (prefers-color-scheme:dark){.ish-priv-btn{background:var(--card,#1c1f1d);color:var(--ink,#eee)}}';
+    document.head.appendChild(st);
+    function apply() { root.classList.toggle('ish-priv', !shown); btn.textContent = shown ? '🙈 הסתר נתונים' : '👁 הצג נתונים'; btn.setAttribute('aria-pressed', String(!shown)); }
+    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ish-priv-btn'; btn.id = 'ishPrivBtn';
+    btn.addEventListener('click', function () { shown = !shown; try { shown ? sessionStorage.setItem(SK, '1') : sessionStorage.removeItem(SK); } catch (e) {} apply(); });
+    root.classList.toggle('ish-priv', !shown);   /* before paint: no flash of numbers */
+    function mount() { if (!document.getElementById('ishPrivBtn')) document.body.appendChild(btn); apply(); }
+    if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
+  } catch (e) {}
+})();

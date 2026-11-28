@@ -428,6 +428,7 @@
     var hidden = 0;
     var rows = events.filter(function (e) {
       var fl = flags[e.token] || { active: true };
+      if (/^\s*דמו/.test(e.client || '') && !q) return false;   /* 28/11 Richard: demo events (client "דמו …") never in the list; search still finds them */
       var past = (e.date && String(e.date).slice(0, 10) < today) || e.cancelled || fl.hold;
       if (past && !showPast && !q) { hidden++; return false; }
       if (f === 'active' && !fl.active) return false;
