@@ -32,6 +32,7 @@ async function open(url, o = {}) {
   const vp = VP[o.vp || 'phone'];
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, hasTouch: o.vp !== 'desk', colorScheme: o.theme || 'light', reducedMotion: o.reduced ? 'reduce' : 'no-preference', serviceWorkers: o.sw ? 'allow' : 'block' });   /* the board's service worker would answer requests past the stubs below; D lets it run */
   await ctx.addInitScript(([l, th, ls]) => { try { if (!sessionStorage.getItem('__g')) { sessionStorage.setItem('__g', '1'); if (l) localStorage.setItem('ishur_lang', l); if (th) localStorage.setItem('ishur_theme', th); localStorage.setItem('ishur_cookie', 'ok'); for (const k in ls) localStorage.setItem(k, ls[k]); } } catch (e) {} }, [o.lang || 'he', o.theme || 'light', o.ls || {}]);
+  if (o.consentHold) await ctx.addInitScript(() => { window.IshurConsent = { state: 'asking', ready: new Promise(r => { window.__consentOk = r; }) }; });
   const p = await ctx.newPage(); const errs = [];
   p.on('pageerror', e => errs.push(String(e)));
   await route(p, base, o);
@@ -77,7 +78,7 @@ function checkStep(tag, c, y0, sh0, o = {}) {
   ok(c.focusIn, `${tag} focus is inside the card`);
 }
 async function walk(p, tag, o = {}) {
-  const sh0 = await p.evaluate(() => document.documentElement.scrollHeight);
+  const sh0 = o.sh0;   /* the page's height before the tour was started */
   let c = await ready(p, ''), y0 = o.y0, ids = [], k = 0, prevFolds = 0;
   if (!ok(!!c && c.ready, `${tag} the tour is running`)) return ids;
   for (;;) {
@@ -116,9 +117,9 @@ for (const m of quick ? MATRIX.filter((x, i) => i === 0 || i === 7) : MATRIX) {
   ok(mi.theme === m.theme, `${tag} theme is ${m.theme}`, mi.theme + ' ' + mi.bg);
   if (m.lang !== 'he') ok(!HEB.test(mi.text), `${tag} video window is in ${m.lang}`, mi.text.replace(/\s+/g, ' ').slice(0, 80));
   if (shots) await p.screenshot({ path: path.join(shots, `video-modal-${m.vp}-${m.theme}-${m.lang}.png`) });
-  const y0 = await p.evaluate(() => window.scrollY);
+  const y0 = await p.evaluate(() => window.scrollY), sh0 = await p.evaluate(() => document.documentElement.scrollHeight);
   await p.click('.ig-mbox [data-m="skip"]');
-  const ids = await walk(p, tag, { y0, lang: m.lang, shots: m.lang === 'he' || m.theme === 'dark' ? `tour-${m.vp}-${m.theme}-${m.lang}` : '' });
+  const ids = await walk(p, tag, { y0, sh0, lang: m.lang, shots: m.lang === 'he' || m.theme === 'dark' ? `tour-${m.vp}-${m.theme}-${m.lang}` : '' });
   ok(ids.length >= 8, `${tag} steps walked`, ids.join(' '));
   /* back, Tab trap, Esc */
   let c = await cur(p); const lastKey = c.id + ':' + c.i;
@@ -155,9 +156,9 @@ for (const m of [{ vp: 'phone', theme: 'light', lang: 'he' }, { vp: 'desk', them
   const s = await open(URLS.board, m), p = s.p;
   ok(!!await p.waitForSelector('.ig-m.ig-on .ig-mbox', { timeout: 8000 }).catch(() => null), `${tag} first visit opens the video window`);
   await p.waitForTimeout(600);
-  const y0 = await p.evaluate(() => window.scrollY);
+  const y0 = await p.evaluate(() => window.scrollY), sh0 = await p.evaluate(() => document.documentElement.scrollHeight);
   await p.click('.ig-mbox [data-m="tour"]');
-  const ids = await walk(p, tag, { y0, lang: m.lang, shots: `full-${m.vp}-${m.theme}-${m.lang}` });
+  const ids = await walk(p, tag, { y0, sh0, lang: m.lang, shots: `full-${m.vp}-${m.theme}-${m.lang}` });
   /* a step is expected when one of its selectors is in the page at all (a section this branch does not have is not) */
   const all = await p.evaluate(() => IshurGuide.STEPS.filter(x => x.sel.some(q => { try { const e = document.querySelector(q); return !!e && !e.closest('[hidden]'); } catch (e) { return false; } })).map(x => x.id));
   const absent = await p.evaluate(a => IshurGuide.STEPS.map(x => x.id).filter(x => !a.includes(x)), all);
@@ -168,18 +169,24 @@ for (const m of [{ vp: 'phone', theme: 'light', lang: 'he' }, { vp: 'desk', them
   await s.close();
 }
 {
+  /* the board folds its sections (class sec-closed) and remembers the choice per event in ishur_board_secs:<token>.
+     Here every section starts folded. At each step the folded set must be: the starting set minus the section the
+     step's element lives in — and after the tour everything is as it was, the saved choice included. */
   const tag = 'B folded'; console.log('\n' + tag);
-  const closed = JSON.stringify(['sendsCard', 'guestsCard', 'statusCard']);
-  const s = await open(URLS.board, { vp: 'phone', ls: { ishur_board_closed: closed, 'ishur_guide:aaaaaaaa-1111-4222-8333-444444444444': '1' } }), p = s.p;
+  const TOK = 'aaaaaaaa-1111-4222-8333-444444444444', IDS = ['statusCard', 'guestsCard', 'gaddCard', 'sendsCard', 'mediaCard', 'journeyCard', 'giftsCard', 'shareCard', 'addonsCard', 'stopCard', 'extraCard', 'modShuttle', 'modFood', 'modCustom', 'modChoices'];
+  const saved = JSON.stringify(Object.fromEntries(IDS.map(id => [id, 0])));
+  const s = await open(URLS.board, { vp: 'phone', ls: { ['ishur_board_secs:' + TOK]: saved, ishur_board_closed: JSON.stringify(IDS), ['ishur_guide:' + TOK]: '1' } }), p = s.p;
   await p.waitForSelector('#igHelp'); await p.waitForFunction(() => document.querySelector('#sendsCard.sec-closed') && document.querySelector('#rows > *'), null, { timeout: 8000 }).catch(() => {});
-  ok(await p.evaluate(() => ['sendsCard', 'guestsCard', 'statusCard'].every(id => document.getElementById(id).classList.contains('sec-closed'))), `${tag} three sections start folded`);
+  await p.waitForTimeout(800);
+  const closedNow = () => p.evaluate(() => [...document.querySelectorAll('#main > section.card.sec-closed')].filter(x => !x.hidden).map(x => x.id));
+  const start = await closedNow();
+  ok(['statusCard', 'guestsCard', 'sendsCard'].every(id => start.includes(id)), `${tag} the sections start folded`, start.join(','));
   await p.evaluate(() => { document.getElementById('filters').hidden = true; });
   await p.click('#igHelp'); await p.click('#igMenu [data-guide-open="tour"]');
-  const SEC = { status: 'statusCard', search: 'guestsCard', row: 'guestsCard', export: 'guestsCard', sends: 'sendsCard', state: 'sendsCard', date: 'sendsCard' };
   const ids = await walk(p, tag, { layout: true, each: async c => {
-    const st = await p.evaluate(() => ['sendsCard', 'guestsCard', 'statusCard'].filter(id => document.getElementById(id).classList.contains('sec-closed')));
-    const mine = SEC[c.id];
-    ok(mine ? !st.includes(mine) && st.length === 2 : st.length === 3, `${tag} ${c.id}: only its own section is open`, 'folded now: ' + st.join(','));
+    const st = await closedNow(), mine = await p.evaluate(() => { const sec = IshurGuide.current().el.closest('#main > section.card'); return sec ? sec.id : ''; });
+    const want = start.filter(id => id !== mine);
+    ok(st.length === want.length && want.every(id => st.includes(id)), `${tag} ${c.id}: only its own section (${mine || 'none'}) is open`, 'folded now: ' + st.join(','));
     if (c.id === 'state') {
       /* a redraw replaces the node, and a card lands late above it: the cut-out must follow both */
       await p.evaluate(() => { const el = document.getElementById('sends'); el.innerHTML = el.innerHTML; const d = document.createElement('div'); d.id = 'lateCard'; d.style.height = '70px'; document.getElementById('main').insertBefore(d, document.getElementById('main').firstChild); });
@@ -191,7 +198,9 @@ for (const m of [{ vp: 'phone', theme: 'light', lang: 'he' }, { vp: 'desk', them
   ok(!ids.includes('filters'), `${tag} a hidden element's step is skipped`, ids.join(' '));
   ok(['status', 'search', 'row', 'sends', 'state'].every(x => ids.includes(x)), `${tag} steps inside folded sections are shown`, ids.join(' '));
   await p.keyboard.press('Escape'); await p.waitForTimeout(150);
-  ok(await p.evaluate(c => ['sendsCard', 'guestsCard', 'statusCard'].every(id => document.getElementById(id).classList.contains('sec-closed')) && localStorage.getItem('ishur_board_closed') === c, closed), `${tag} after the tour the sections are folded again and the saved choice is untouched`);
+  const end = await closedNow();
+  ok(end.length === start.length && start.every(id => end.includes(id)), `${tag} after the tour the sections are folded again`, end.join(','));
+  ok(await p.evaluate(([k, v]) => localStorage.getItem(k) === v, ['ishur_board_secs:' + TOK, saved]), `${tag} the saved open/folded choice is untouched`);
   ok(!s.errs.length, `${tag} no script errors`, s.errs.join(' | '));
   await s.close();
 }
@@ -199,9 +208,9 @@ for (const m of [{ vp: 'phone', theme: 'light', lang: 'he' }, { vp: 'desk', them
   const tag = 'B reduced-motion'; console.log('\n' + tag);
   const s = await open(URLS.board, { vp: 'phone', reduced: true }), p = s.p;
   ok(!!await p.waitForSelector('.ig-m.ig-on .ig-mbox', { timeout: 8000 }).catch(() => null), `${tag} video window`);
-  await p.waitForTimeout(500); const y0 = await p.evaluate(() => window.scrollY);
+  await p.waitForTimeout(500); const y0 = await p.evaluate(() => window.scrollY), sh0 = await p.evaluate(() => document.documentElement.scrollHeight);
   await p.click('.ig-mbox [data-m="skip"]');
-  const ids = await walk(p, tag, { y0 });
+  const ids = await walk(p, tag, { y0, sh0 });
   ok(ids.length > 12, `${tag} walked`, ids.length + ' steps');
   await s.close();
 }
@@ -228,6 +237,17 @@ for (const [name, url, o, wantBtn] of [
     const c = await ready(p, ''); ok(!!c && c.ready, `C ${name}: the team can still open the tour by hand`);
   }
   ok(!s.errs.length, `C ${name}: no script errors`, s.errs.join(' | '));
+  await s.close();
+}
+
+{
+  /* the terms window (assets/consent-gate.js) is still asking: nothing opens until it lets the visitor in */
+  const s = await open(URLS.board, { vp: 'phone', consentHold: true }), p = s.p;
+  await p.waitForFunction(() => { const m = document.getElementById('main'); return m && !m.hidden && document.querySelector('#kpis *'); }, null, { timeout: 8000 }).catch(() => {});
+  await p.waitForTimeout(2500);
+  ok(await gone(p), 'C terms window still open: no video, no tour');
+  await p.evaluate(() => { window.IshurConsent.state = 'ok'; window.__consentOk({ accepted: true }); });
+  ok(!!await p.waitForSelector('.ig-m.ig-on .ig-mbox', { timeout: 5000 }).catch(() => null), 'C terms accepted → the video window opens');
   await s.close();
 }
 

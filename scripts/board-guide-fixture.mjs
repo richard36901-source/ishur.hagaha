@@ -42,6 +42,9 @@ export async function status(o = {}) {
   const s = buildDashboard(TOKEN, raw, 0, { 1: NAMES.length, 2: 0 });
   s.media = { image_url: '/__guide/invite.svg', editable: true, first_send: day(-9) };
   s.extra = { label: 'הסעה מתל אביב', q: 'צריכים הסעה מתל אביב?', yes: [{ name: 'משפחת כהן', seats: 4 }, { name: 'דנה לוי', seats: 2 }, { name: 'יעל שרון', seats: 2 }], yes_seats: 8, no: 9 };
+  /* the questions that are on, with a few answers: the board draws a section per question (assets/board-modules.js) */
+  s.followups = { steps: [{ key: 'shuttle', label: 'הסעה', q: 'צריכים הסעה מתל אביב?', options: ['כן', 'לא'] }, { key: 'food', label: 'מנה', q: 'איזו מנה תרצו?', options: ['רגיל', 'צמחוני', 'טבעוני', 'ללא גלוטן'] }],
+    answers: { G0: { shuttle: 'כן', food: 'רגיל' }, G1: { shuttle: 'כן', food: 'צמחוני' }, G2: { shuttle: 'לא', food: 'רגיל' }, G3: { food: 'טבעוני' }, G5: { shuttle: 'כן', food: 'רגיל' } } };
   if (o.staff) s.viewer = { staff: true, name: 'צוות לדוגמה' };
   return s;
 }

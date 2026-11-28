@@ -36,7 +36,7 @@ body{padding-bottom:200px!important}
 `;
 /* the chapters: what is said on screen. The same lines are the base of the narration script. */
 export const SCRIPT = [
-  { ch: 'מה רואים בלוח', lines: ['כל המספרים במקום אחד: כמה אישרו, כמה לא מגיעים ומי עוד לא ענה.', 'הכל מתעדכן לבד, בכל רגע.'] },
+  { ch: 'מה רואים בלוח', lines: ['כל חלק בלוח הוא שורה. לוחצים עליה, והיא נפתחת.', 'כל המספרים במקום אחד: כמה אישרו, כמה לא מגיעים ומי עוד לא ענה.', 'הכל מתעדכן לבד, בכל רגע.'] },
   { ch: 'המוזמנים שלכם', lines: ['לוחצים על קבוצה ורואים רק אותה.', 'מחפשים מוזמן לפי שם, טלפון או שולחן.', 'מישהו ענה לכם בטלפון? מעדכנים את התשובה שלו בעצמכם.'] },
   { ch: 'ההזמנה', lines: ['זו ההזמנה שהמוזמנים מקבלים. אפשר להחליף תמונה או סרטון.', 'בוחרים נוסח, ומחליטים אם לפנות לכל מוזמן בשמו.'] },
   { ch: 'מתי ההודעות יוצאות', lines: ['לוח השליחות: כל סבב והתאריך שלו. מתוזמן, בתהליך או בוצע.', 'רוצים יום אחר? לוחצים על "שינוי תאריך" ובוחרים.'] },
@@ -84,6 +84,14 @@ async function record(name) {
   const unring = () => p.evaluate(() => { document.getElementById('vg-ring').style.opacity = 0; });
   const point = async sel => { const b = await p.locator(sel).first().boundingBox(); if (!b) return null; await p.evaluate(([x, y]) => { const c = document.getElementById('vg-cur'); c.style.opacity = 1; c.style.transform = `translate(${x}px,${y}px)`; }, [b.x + b.width / 2, b.y + b.height / 2]); await sleep(800); return b; };
   const tap = async sel => { const b = await point(sel); if (!b) return false; await p.evaluate(() => { const c = document.getElementById('vg-cur'); c.classList.remove('tap'); void c.offsetWidth; c.classList.add('tap'); }); await sleep(180); await p.locator(sel).first().click({ force: true }).catch(() => {}); await sleep(650); return true; };
+  /* the board folds its sections to one row each (window.IshurBoard). show = tap the row's arrow on camera; else open it quietly */
+  const openSec = async (key, show) => {
+    const st = await p.evaluate(k => window.IshurBoard && IshurBoard.keys().includes(k) ? IshurBoard.isOpen(k) : null, key);
+    if (st !== false) return;
+    const head = `#main > section.card[data-section="${key}"] > .card-h`;
+    if (show) { await focus(head, { at: 0.25, hold: 900, pad: 2 }); await tap(head + ' .sec-tog'); await unring(); }
+    await p.evaluate(k => { if (!IshurBoard.isOpen(k)) IshurBoard.open(k); }, key); await sleep(show ? 500 : 150);
+  };
   const hideCur = () => p.evaluate(() => { document.getElementById('vg-cur').style.opacity = 0; });
 
   /* ── frames ── */
@@ -98,8 +106,10 @@ async function record(name) {
   /* 1 · what you see */
   let S = SCRIPT[0]; mark(S.ch);
   await card('1 / 6', S.ch, '', 1050); await cap(S.ch, S.lines[0]); await uncard();
-  await focus('#kpis', { hold: 2500 });
-  await cap(S.ch, S.lines[1]); await sleep(1700);
+  await openSec('status', true);
+  await cap(S.ch, S.lines[1]);
+  await focus('#kpis', { hold: 2600 });
+  await cap(S.ch, S.lines[2]); await sleep(1500);
 
   /* 2 · your guests */
   S = SCRIPT[1]; mark(S.ch); await unring();
@@ -108,24 +118,26 @@ async function record(name) {
   await tap('#filters [data-f="confirmed"]'); await unring(); await sleep(900);
   await tap('#filters [data-f="all"]'); await sleep(300);
   await cap(S.ch, S.lines[1]);
-  await tap('#gsearch'); await hideCur(); await p.locator('#gsearch').pressSequentially('כהן', { delay: 220 }); await sleep(1300);
+  await tap('#gsearch'); await hideCur(); await p.locator('#gsearch').pressSequentially('כהן', { delay: 200 }); await sleep(1100);
   await p.locator('#gsearch').fill(''); await p.locator('#gsearch').blur(); await sleep(500);
   if (await p.locator('#rows .more').count()) {
     await cap(S.ch, S.lines[2]);
-    await tap('#rows .row:nth-child(2) .more'); await sleep(1500); await hideCur();
+    await tap('#rows .row:nth-child(2) .more'); await sleep(1300); await hideCur();
     await p.keyboard.press('Escape'); await p.mouse.click(4, 4); await sleep(400);
   } else { await cap(S.ch, 'ומורידים את הרשימה לאקסל או מדפיסים אותה.'); await focus('#guestsCard .gl-acts', { at: 0.1, hold: 1900 }); }
 
   /* 3 · the invitation */
   S = SCRIPT[2]; mark(S.ch); await unring();
   await card('3 / 6', S.ch, '', 1050); await cap(S.ch, S.lines[0]); await uncard();
+  await openSec('invite');
   await focus('#mediaCard > .card-b', { hold: 2300 });
   await cap(S.ch, S.lines[1]);
-  await focus('#ctBlock', { at: 0.2, hold: 2500 });
+  await focus('#ctBlock', { at: 0.2, hold: 2200 });
 
   /* 4 · when messages go out */
   S = SCRIPT[3]; mark(S.ch); await unring();
   await card('4 / 6', S.ch, '', 1050); await cap(S.ch, S.lines[0]); await uncard();
+  await openSec('sends');
   await focus('#sends', { at: 0.15, hold: 2900 });
   await cap(S.ch, S.lines[1]); await unring();
   await tap('#sends .send-edit'); await hideCur(); await sleep(1600);
@@ -134,19 +146,23 @@ async function record(name) {
   /* 5 · doing things yourself */
   S = SCRIPT[4]; mark(S.ch);
   await card('5 / 6', S.ch, '', 1050); await cap(S.ch, S.lines[0]); await uncard();
+  await openSec('add-guests');
   if (await focus('#gaddCard .gadd', { hold: 500 })) { await tap('#gaName'); await hideCur(); await p.locator('#gaName').pressSequentially('דוד ורחל', { delay: 140 }); await sleep(900); await p.locator('#gaName').fill(''); await p.locator('#gaName').blur(); }
   await cap(S.ch, S.lines[1]);
+  await openSec('gifts');
   await focus('#giftBox', { at: 0.15, hold: 1200 });
+  await openSec('links');
   await focus('#advCard', { at: 0.05, hold: 1500 });
   await cap(S.ch, S.lines[2]);
+  await openSec('account');
   await focus('#stopCard', { hold: 2200 });
 
   /* 6 · help */
   S = SCRIPT[5]; mark(S.ch); await unring();
   await card('6 / 6', S.ch, '', 1050); await cap(S.ch, S.lines[0]);
   await p.evaluate(() => window.scrollTo(0, 0)); await uncard();
-  await tap('#igHelp'); await hideCur(); await sleep(1900);
-  await cap(S.ch, S.lines[1]); await sleep(1900);
+  await tap('#igHelp'); await hideCur(); await sleep(1700);
+  await cap(S.ch, S.lines[1]); await sleep(1700);
   mark('סיום');
   await card('', 'עכשיו תורכם', 'לחצו על "להתחיל סיור מודרך" ונעבור יחד על הלוח', 2600);
 
