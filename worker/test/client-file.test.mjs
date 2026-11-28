@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../index.js';
 import {
+  readHead, buildDownload, sealedIndex, inTopic, TOPICS, DOWNLOAD_BUDGET,
   isChangeRequest, outText, INTERNAL_KINDS, ARCHIVE_RUN_CAP,
   buildTimeline, handleClientFile, handleClientFileMedia, mergeTimeline, fromStream, fromLog, boardActor, actorBadge, maskText, maskPhone,
   buildExport, exportEntry, applyFilters, archiveDay, archiveTick, archiveKey, dayObjectKey, mediaKey, mediaLink, pickKeys, decodeCursor,
@@ -29,7 +30,8 @@ function kv(init = {}) {
 function r2() {
   const m = new Map();
   const o = k => (m.has(k) ? { key: k, httpMetadata: m.get(k).h, customMetadata: m.get(k).c, text: async () => (typeof m.get(k).v === 'string' ? m.get(k).v : ''), arrayBuffer: async () => (typeof m.get(k).v === 'string' ? new TextEncoder().encode(m.get(k).v).buffer : m.get(k).v) } : null);
-  return { m, ops: 0, puts: [], async put(k, v, x = {}) { this.ops++; this.puts.push(k); m.set(k, { v, h: x.httpMetadata, c: x.customMetadata }); }, async get(k) { this.ops++; return o(k); }, async head(k) { this.ops++; return o(k); }, async delete(k) { m.delete(k); } };
+  return { m, ops: 0, gets: 0, lists: 0, puts: [], async put(k, v, x = {}) { this.ops++; this.puts.push(k); m.set(k, { v, h: x.httpMetadata, c: x.customMetadata, at: Date.now() }); }, async get(k) { this.ops++; this.gets++; return o(k); }, async head(k) { this.ops++; return o(k); }, async delete(k) { m.delete(k); },
+    async list({ prefix = '' } = {}) { this.ops++; this.lists++; return { objects: [...m.keys()].filter(k => k.startsWith(prefix)).sort().map(key => ({ key, customMetadata: m.get(key).c })), truncated: false }; } };
 }
 
 const TOK = 'aaaaaaaa-1111-4222-8333-444444444444';
@@ -450,4 +452,117 @@ test('the archive run has one cap for all its days, and copies by phone only a p
   const t2 = await archiveTick(envOf(s2, b2), { now: () => NOW, start: '20261125', runCap: 2600 }, { maxDays: 2 });
   assert.ok(t2.ops <= 2600); assert.ok(t2.days.length >= 1);
   for (const x of t2.days) assert.equal(s2.m.has(ARCH_MARK + x.day), x.ok);
+});
+
+/* ── 29/11 on demand: the page opens on a cheap head; the whole timeline is a download ── */
+test('the head: identity and stamps in a handful of reads, and no day is opened', async () => {
+  const s = world(); const before = { g: s.gets, l: s.lists };
+  const h = await readHead(envOf(s), { token: TOK }, deps());
+  assert.equal(h.ok, true); assert.equal(h.identity.name, 'דנה ויואב'); assert.equal(h.stamps.paid.sum, 1790); assert.ok(h.stamps.list.at); assert.equal(h.stamps.terms, null);
+  assert.equal(s.lists - before.l, 0, 'no list at all: no stream day, no chat thread');
+  assert.ok(s.gets - before.g <= 8, `${s.gets - before.g} reads`);
+  let snaps = 0; const withSnap = { ...deps(), snapshot: async () => { snaps++; return { events: { values: [] } }; } };
+  await readHead(envOf(s), { token: TOK }, withSnap); assert.equal(snaps, 0, 'the sheet snapshot is not opened for the head when the client\'s own keys answer');
+  s.m.set('claimlink:' + PHONE, TOK); assert.equal((await readHead(envOf(s), { phone: PHONE }, withSnap)).identity.token, TOK); assert.equal(snaps, 0);
+  s.m.delete('claimlink:' + PHONE); await readHead(envOf(s), { phone: PHONE }, withSnap); assert.equal(snaps, 1, 'only a phone nothing else knows goes to the sheet');
+  assert.equal(h.entries, undefined); assert.ok(h.topics.send_date);
+  /* through the route: logged, and still no timeline */
+  const log = []; s.m.set('staffrole:cc@ishur.io', JSON.stringify({ roles: ['client_comms'] }));
+  const l0 = s.lists;
+  const j = await (await handleClientFile(reqOf({ admin_key: 'k', token: TOK, op: 'head' }, 'cc@ishur.io'), envOf(s), '', routeDeps(log))).json();
+  assert.equal(j.ok, true); assert.equal(j.entries, undefined); assert.equal(s.lists - l0, 0); assert.equal(log.length, 1); assert.equal(log[0].data.op, 'head');
+  assert.equal((await handleClientFile(reqOf({ admin_key: 'k', token: TOK, op: 'head' }, 'host@ishur.io'), envOf(s), '', routeDeps(log))).status, 403);
+});
+
+test('the download: the whole history as one document; the second download is served from the kept copy for almost nothing', async () => {
+  const s = world(); const bucket = r2(); const env = envOf(s, bucket);
+  const full = await all(env, { budget: 4000 });
+  const k0 = s.ops, r0 = bucket.ops;
+  const a = await buildDownload(env, { token: TOK }, deps(), { user: 'cc@ishur.io' });
+  const first = { kv: s.ops - k0, r2: bucket.ops - r0 };
+  assert.equal(a.ok, true); assert.equal(a.cached, false); assert.equal(a.count, full.entries.length, 'every entry of the on-screen timeline is in the document');
+  for (const e of full.entries) assert.ok(a.html.includes(e.id), e.id);
+  assert.ok(a.html.includes('ציר הזמן המלא של הלקוח') && a.html.includes('id="internal-note"') && a.html.includes(a.sha256));
+  assert.ok(!/052-?9999999|972529999999/.test(a.html) && !/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/.test(a.html), 'still no foreign phone and no e-mail');
+  assert.ok(first.kv <= DOWNLOAD_BUDGET);
+  const k1 = s.ops, r1 = bucket.ops, g1 = s.lists;
+  const b = await buildDownload(env, { token: TOK }, deps(), { user: 'cc@ishur.io' });
+  const second = { kv: s.ops - k1, r2: bucket.ops - r1 };
+  assert.equal(b.cached, true); assert.equal(b.sha256, a.sha256); assert.equal(b.html, a.html);
+  assert.ok(second.kv <= 6 && second.r2 <= 2, JSON.stringify({ first, second }));
+  assert.ok(s.lists - g1 <= 1, 'no day scan on the second download');
+  /* another range or filter is another document */
+  const c = await buildDownload(env, { token: TOK, only_client: true }, deps());
+  assert.equal(c.cached, false); assert.ok(c.count < a.count && c.count > 0); assert.ok(!c.html.includes('צוות: dana'));
+  const d2 = await buildDownload(env, { token: TOK, from: '20261126', to: '20261126' }, deps());
+  assert.ok(d2.count > 0 && d2.count < a.count); assert.ok(!d2.html.includes('2026-11-29 ·'));
+  assert.equal((await buildDownload(env, { token: TOK, from: '20261127', to: '20261120' }, deps())).error, 'bad-range');
+  /* after the slot the copy is not used (the open days may have changed) */
+  const later = await buildDownload(env, { token: TOK }, { ...deps(), now: () => NOW + 16 * 60e3 });
+  assert.equal(later.cached, false);
+});
+
+test('"all changes to X" as a filter of the download', async () => {
+  const s = world(); const env = envOf(s, r2());
+  const a = await buildDownload(env, { token: TOK, topic: 'send_date' }, deps());
+  assert.equal(a.count, 3, 'the three send-date changes'); assert.ok(a.html.includes('כל השינויים ב: מועדי השליחה')); assert.ok(!a.html.includes('עריכת פרטי אורח'));
+  const g = await buildDownload(env, { token: TOK, topic: 'guests' }, deps());
+  assert.ok(g.html.includes('עריכת פרטי אורח') && g.html.includes('רשימת המוזמנים הועלתה') && !g.html.includes('שינוי מועד שליחה'));
+  assert.equal(inTopic({ kind: 'payment' }, 'money'), true); assert.equal(inTopic({ kind: 'message' }, 'money'), false); assert.equal(inTopic({ kind: 'view', path: '/api/send-date' }, 'send_date'), false, 'a visit is not a change');
+  assert.equal(inTopic({ kind: 'action', title_he: 'הלקוח דחה את האירוע מהדשבורד' }, 'event'), true);
+  assert.deepEqual(Object.keys(TOPICS), ['send_date', 'wording', 'settings', 'event', 'guests', 'money']);
+});
+
+test('a hard budget: the download stops, says how far it got, and goes on from there with the cursor', async () => {
+  const s = world(); const bucket = r2(); const env = envOf(s, bucket);
+  for (let d = 0; d < 20; d++) for (let i = 0; i < 30; i++) putStream(s, at(addDays('20261101', d), '07:00') + i * 1000, { kind: 'event', area: 'לוח', action: 'שורה', token: TOK });
+  const whole = await buildDownload(envOf(s, r2()), { token: TOK }, deps());
+  let r, cursor, rounds = 0;
+  do {
+    const k0 = s.ops, r0 = bucket.ops;
+    r = await buildDownload(env, { token: TOK, budget: 300, cursor }, deps());
+    assert.ok((s.ops - k0) + (bucket.gets - 0) >= 0); assert.ok(s.ops - k0 <= 300, `round used ${s.ops - k0} KV operations of 300`); assert.ok(r.ops <= 300);
+    if (r.partial) { assert.equal(r.html, undefined); assert.ok(r.cursor); assert.ok(r.progress.reached && r.progress.resumable); cursor = r.cursor; }
+  } while (r.partial && ++rounds < 30);
+  assert.ok(rounds >= 2, 'it took several rounds'); assert.equal(r.partial, undefined);
+  assert.equal(r.count, whole.count, 'the pieces add up to the whole document'); assert.equal(r.sha256, whole.sha256);
+  assert.ok(![...bucket.m.keys()].some(k => k.endsWith('.part.json')), 'the kept piece is removed when the document is done');
+  /* with nowhere to keep the piece the answer says it can not go on by itself */
+  const p = await buildDownload(envOf(s), { token: TOK, budget: 300 }, deps());
+  assert.equal(p.partial, true); assert.equal(p.progress.resumable, false);
+});
+
+test('archived days are read from R2 by what exists (one list per subject), open days from KV', async () => {
+  const s = world(); const bucket = r2(); const env = envOf(s, bucket); _clearMemo();
+  s.m.set('client:' + PHONE, '1');
+  const live = await buildDownload(envOf(s, r2()), { token: TOK }, deps());
+  const t = await archiveTick(env, { now: () => NOW, start: '20261101', runCap: 200000 }, { maxDays: 40 });
+  assert.ok(t.days.length >= 20 && t.days.every(x => x.ok));
+  for (const k of [...s.m.keys()]) if (k.startsWith('stream:') && k.slice(7, 15) <= '20261126') { s.m.delete(k); s.md.delete(k); }
+  _clearMemo();
+  const idx = await sealedIndex(env, [TOK, 'p' + PHONE], { take: () => true });
+  assert.ok(idx.has(archiveKey(TOK, '20261126')) && !idx.has(archiveKey(TOK, '20261101')));
+  const g0 = bucket.gets, l0 = bucket.lists, k0 = s.gets;
+  const a = await buildDownload(env, { token: TOK, fresh: true }, deps());
+  assert.equal(a.count, live.count); 
+  const days = new Set([...idx].map(k => k.slice(-15))).size;
+  assert.ok(bucket.lists - l0 <= 3, 'one list per subject'); assert.ok(bucket.gets - g0 <= idx.size + 26 + 3, `R2 gets ${bucket.gets - g0}: the existing objects + one shared object per archived day`);
+  assert.ok(days > 0);
+});
+
+test('an inbound call is in the file when the record carries the caller; a "ניסינו להשיג" press is lead history with who pressed', async () => {
+  const s = world(); const env = { ...envOf(s), NOA_FROM: '+972555077733' };
+  putStream(s, at('20261127', '16:00'), { kind: 'call', area: 'נועה', action: '📞 נכנסת', phone: '972555077733', detail: 'תמלול', data: { call_id: 'call_inbound00000001', agent: 'נועה', duration_s: 40, from: PHONE, direction: 'inbound', recording: '/rec/call_inbound00000001' } });
+  putStream(s, at('20261127', '16:05'), { kind: 'call', area: 'נועה', action: '📞 נכנסת', phone: '972555077733', data: { call_id: 'call_inbound00000002', from: GUEST, direction: 'inbound' } });
+  putStream(s, at('20261127', '16:06'), { kind: 'call', area: 'נועה', action: '📞 נכנסת ישנה', phone: '972555077733', data: { call_id: 'call_inbound00000003' } });
+  putStream(s, at('20261119', '10:00'), { kind: 'event', area: 'לידים', action: 'ניסינו להשיג · נשלח', phone: PHONE, detail: 'היי, ניסינו להשיג אותך · מי: shalev@ishur.io · מאיפה: monday' });
+  putStream(s, at('20261119', '11:00'), { kind: 'event', area: 'לידים', action: 'ניסינו להשיג · הליד בחר מתי לחזור', phone: PHONE, detail: 'מחר בבוקר (2026-11-20)' });
+  const { entries } = await all(env);
+  const calls = entries.filter(e => e.kind === 'call' && e.ts >= at('20261127', '15:00'));
+  assert.equal(calls.length, 1, 'only the call from the client\'s own phone'); assert.equal(calls[0].inbound, true); assert.match(calls[0].title_he, /הלקוח התקשר/); assert.equal(calls[0].call.id, 'call_inbound00000001');
+  const tr = entries.filter(e => e.kind === 'lead' && /ניסינו להשיג/.test(e.title_he)).sort((a, b) => a.ts - b.ts);
+  assert.equal(tr.length, 2); assert.equal(tr[0].actor.type, 'team'); assert.equal(tr[0].actor.name, 'shalev'); assert.equal(tr[1].actor.type, 'client');
+  /* and the archive files the inbound call under the paying caller */
+  const bucket = r2(); await archiveDay({ ...env, AUDIT_R2: bucket }, '20261127', { now: () => NOW, clientPhones: [PHONE] });
+  assert.ok(JSON.parse(bucket.m.get(archiveKey('p' + PHONE, '20261127')).v).records.some(r => r.data && r.data.call_id === 'call_inbound00000001'));
 });

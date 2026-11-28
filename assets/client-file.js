@@ -43,7 +43,19 @@
       return;
     }
 
-    root.innerHTML = '<div id="cf-id"><div class="sk" style="height:150px"></div></div>' +
+    /* 29/11 Richard: nothing heavy loads by itself. The page opens on the head (a handful of reads); the timeline is
+       either downloaded whole as one document, or shown here after a deliberate click. */
+    root.innerHTML = '<div id="cf-id"><div class="sk" style="height:150px"></div></div><div id="cf-msg"></div>' +
+      '<div id="cf-start" hidden><div class="pick">' +
+        '<section class="pk"><h2>' + ic('download') + 'ציר הזמן המלא, כמסמך</h2><p>כל מה שתועד על הלקוח, מההתחלה ועד עכשיו, בקובץ אחד להורדה. אפשר לצמצם לפני ההפקה.</p>' +
+          '<div class="opts"><label>מתאריך<input type="date" id="cf-d-from"></label><label>עד תאריך<input type="date" id="cf-d-to"></label>' +
+          '<label>מה לכלול<select id="cf-d-topic"><option value="">הכול</option></select></label></div>' +
+          '<label class="chk"><input type="checkbox" id="cf-d-oc"> רק פעולות הלקוח</label>' +
+          '<div><button class="btn pri" id="cf-dl-go">' + ic('download') + 'הורדת ציר הזמן המלא</button></div><div id="cf-dl-st" aria-live="polite"></div></section>' +
+        '<section class="pk"><h2>' + ic('clock') + 'הצגה כאן, על המסך</h2><p id="cf-show-p">ציר הזמן נטען לדף, עם סינון, חיפוש ובחירת רשומות למסמך תיעוד.</p>' +
+          '<div><button class="btn" id="cf-show">הצגה כאן</button></div><p class="hint">טעינה מלאה, עשויה לקחת כמה שניות.</p></section>' +
+      '</div></div>' +
+      '<div id="cf-live" hidden>' +
       '<div class="fb" id="cf-fb"><div class="row">' +
         '<input type="search" id="cf-q" placeholder="חיפוש בתיק: מילה, שם, מספר" aria-label="חיפוש בתיק">' +
         '<select id="cf-kind" aria-label="סוג רשומה"><option value="">כל הסוגים</option></select>' +
@@ -60,7 +72,7 @@
             '<button role="menuitem" id="cf-x-all">כל הרשומות בטווח התאריכים</button>' +
           '</div></span>' +
       '</div><div class="cnt" id="cf-cnt" aria-live="polite"></div></div>' +
-      '<div id="cf-msg"></div><div id="cf-tl" aria-busy="true"></div><div id="cf-more"></div><div id="cf-ret"></div>';
+      '<div id="cf-tl" aria-busy="false"></div><div id="cf-more"></div></div><div id="cf-ret"></div>';
     var $ = function (id) { return root.querySelector('#' + id); };
     if (window.IshurRec) {
       IshurRec.bind(root);
@@ -254,8 +266,49 @@
     }, true);
     window.addEventListener('hashchange', function () { var m = /[#&]e=([A-Za-z0-9_]+)/.exec(location.hash || ''); if (!m) return; S.hit = m[1]; S.hitDone = false; var el = document.getElementById('e-' + S.hit); if (el) { render(true); } else { var ts = /^[a-z](\d{12,14})_/.exec(S.hit); if (ts) { S.before = dayKey(Number(ts[1])).replace(/-/g, ''); load(true); } } });
 
-    load(true);
-    return { state: S, reload: function () { load(true); } };
+    /* ── the opening: the head only ── */
+    function showLive() {
+      if (S.live) return; S.live = true;
+      $('cf-live').hidden = false; $('cf-show').disabled = true; $('cf-show').textContent = 'מוצג למטה'; fbh(); load(true);
+    }
+    $('cf-show').addEventListener('click', showLive);
+    function dlBody() { return { from: $('cf-d-from').value.replace(/-/g, '') || undefined, to: $('cf-d-to').value.replace(/-/g, '') || undefined, topic: $('cf-d-topic').value || undefined, only_client: $('cf-d-oc').checked || undefined }; }
+    function download(cursor) {
+      var st = $('cf-dl-st'), go = $('cf-dl-go'); go.disabled = true;
+      st.innerHTML = '<div class="prog" role="status"><div class="bar"><i></i></div><span>' + (cursor ? 'ממשיכים מהמקום שבו עצרנו…' : 'קוראים את התיעוד ומכינים את המסמך…') + '</span></div>';
+      var body = Object.assign({ op: 'download' }, S.dl || dlBody()); if (cursor) body.cursor = cursor; else S.dl = dlBody(), body = Object.assign({ op: 'download' }, S.dl);
+      api(body).then(function (r) {
+        go.disabled = false;
+        if (!r.ok) { st.innerHTML = '<div class="note warn" role="alert">' + (r.error === 'bad-range' ? 'טווח התאריכים הפוך: "מתאריך" מאוחר מ"עד תאריך".' : r.error === 'role-required' ? 'אין לך הרשאה להוריד את ציר הזמן.' : 'המסמך לא הופק. אפשר לנסות שוב.') + '</div>'; return; }
+        if (r.partial) {
+          var reached = String((r.progress || {}).reached || '').replace(/(\d{4})(\d\d)(\d\d)/, '$3/$2/$1');
+          st.innerHTML = '<div class="note" id="cf-dl-part">' + ic('hourglass') + 'הקריאה נעצרה בתקרת הקריאות לבקשה אחת. עד עכשיו נקראו ' + ((r.progress || {}).entries || 0) + ' רשומות, אחורה עד ' + esc(reached) + '. המסמך עוד לא מלא.' +
+            ((r.progress || {}).resumable ? ' <button class="btn pri" id="cf-dl-more">המשך</button>' : ' אפשר לצמצם את טווח התאריכים ולנסות שוב.') + '</div>';
+          var m = $('cf-dl-more'); if (m) m.addEventListener('click', function () { download(r.cursor); });
+          return;
+        }
+        var blob = new Blob([r.html], { type: 'text/html;charset=utf-8' }), url = URL.createObjectURL(blob);
+        st.innerHTML = '<div class="done" id="cf-dl-doc" data-doc="' + esc(r.doc_id) + '" data-sha="' + esc(r.sha256) + '" data-count="' + r.count + '" data-cached="' + (r.cached ? '1' : '0') + '"><b>' + ic('check') + 'המסמך מוכן: ' + r.count + ' רשומות</b>' +
+          '<div>מסמך מס׳ <span class="mono" style="display:inline">' + esc(r.doc_id) + '</span>' + (r.cached ? ' · מהעותק שהופק לפני כמה דקות' : '') + '</div>' +
+          (r.incomplete_days && r.incomplete_days.length ? '<div style="color:var(--warn)">' + r.incomplete_days.length + ' ימים ישנים עוד לא נקראו במלואם (הם ייכנסו אחרי שהארכיון היומי יגיע אליהם). זה כתוב גם בראש המסמך.</div>' : '') +
+          '<div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap"><a class="btn pri" id="cf-dl-file" href="' + url + '" download="' + esc(r.filename) + '">' + ic('download') + 'שמירת הקובץ</a><a class="btn" href="' + url + '" target="_blank" rel="noopener">' + ic('printer') + 'פתיחה להדפסה / PDF</a></div>' +
+          '<div style="color:var(--ink3);font-size:.76rem;margin-top:.3rem">מסמך פנימי, כולל רשומות עבודה של הצוות. לא נשלח ללקוח.</div></div>';
+        try { $('cf-dl-file').click(); } catch (e) {}
+      });
+    }
+    $('cf-dl-go').addEventListener('click', function () { S.dl = null; download(''); });
+    api({ op: 'head' }).then(function (r) {
+      if (!r.ok) {
+        var why = r.__status === 401 ? 'צריך להתחבר מחדש.' : r.error === 'role-required' ? 'אין לך הרשאה לפתוח תיק לקוח. ההרשאה ניתנת לתפקידים ניהול ותקשורת לקוחות.' : r.error === 'no-client' ? 'לא נמצא לקוח לפי הפרטים האלה.' : 'התיק לא נטען. אפשר לרענן את הדף.';
+        $('cf-id').innerHTML = ''; $('cf-msg').innerHTML = '<div class="note warn" role="alert">' + esc(why) + '</div>'; return;
+      }
+      S.identity = r.identity; S.kinds = r.kinds; S.consent = r.consent; renderIdentity(r);
+      var ts = $('cf-d-topic'); Object.keys(r.topics || {}).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = 'כל השינויים ב: ' + r.topics[k]; ts.appendChild(o); });
+      if (S.hit) { $('cf-show-p').textContent = 'הקישור מוביל לרשומה מסוימת בציר הזמן. היא תוצג ותסומן אחרי הטעינה.'; $('cf-show').textContent = 'הצג את הרשומה'; $('cf-show').classList.add('pri'); }
+      $('cf-start').hidden = false;
+      if (window.IshurMenu && IshurMenu.scan) try { IshurMenu.scan(root); } catch (e) {}
+    });
+    return { state: S, reload: function () { if (S.live) load(true); }, show: showLive };
   }
   window.IshurClientFile = { mount: mount };
 })();

@@ -226,10 +226,12 @@ export function fromStream(r, ctx) {
   if (kind === 'wa_status') return null;   /* folded into the message it belongs to (mergeTimeline) */
   if (kind === 'call') {
     const rep = d.kind === 'rep';
-    if (!mine && d.ref_token !== ctx.token) return null;
+    /* an inbound call's row carries OUR number as its phone; the caller is data.from (written since 29/11/2026) */
+    const inbound = !!d.from && ctx.phones.has(normPhone(d.from));
+    if (!mine && !inbound && d.ref_token !== ctx.token) return null;
     const cid = String(d.call_id || d.id || '');
     return entry({ id, ts: r.ts, kind: 'call', actor: rep ? TEAM(d.rep_name || d.rep_email || 'נציג', d.rep_email || '') : SYS(d.agent || 'שיר'),
-      title_he: rep ? 'שיחת נציג עם הלקוח' : 'שיחה עם הלקוח (' + (d.agent || 'סוכנת קולית') + ')', detail: cut(d.summary || r.detail, 800),
+      title_he: rep ? 'שיחת נציג עם הלקוח' : inbound ? 'הלקוח התקשר (' + (d.agent || 'סוכנת קולית') + ' ענתה)' : 'שיחה עם הלקוח (' + (d.agent || 'סוכנת קולית') + ')', detail: cut(d.summary || r.detail, 800), inbound,
       call: { id: cid, duration_s: Number(d.duration_s) || 0, outcome: String(d.outcome || ''), answer: String(d.answer || ''), agent: String(d.agent || ''), has_recording: !!d.recording, recording_name: String(d.recording_name || ''), summary: String(d.summary || ''), transcript: String(d.transcript || (rep ? '' : r.detail) || '') },
       refs: { ...refs, call: cid }, evidence_strength: d.recording ? 'hashed' : strength, source: 'audit' });
   }
@@ -250,6 +252,12 @@ export function fromStream(r, ctx) {
   }
   if (kind === 'event') {
     const area = String(r.area || ''), act = String(r.action || '');
+    if (area === 'לידים' && /^ניסינו להשיג/.test(act)) {
+      /* a press on "ניסינו להשיג" (tried-reach.js): who pressed is in the detail ("מי: …") */
+      const whoM = /מי: ([^·]+)/.exec(String(r.detail || ''));
+      const picked = /הליד (בחר|כתב)/.test(act);
+      return entry({ id, ts: r.ts, kind: 'lead', actor: picked ? { ...SYS(), type: 'client', name: 'הלקוח', verified: true } : whoM ? TEAM(whoM[1].trim().replace(/@.*$/, '')) : SYS(), title_he: cut(act, 160), detail: cut(r.detail, 600), refs, evidence_strength: strength, source: 'audit' });
+    }
     const byClient = /^(הלקוח|המארח)/.test(act);
     const byTeam = /צוות|תיקן\/ה|ע"י הצוות/.test(act);
     const actor = area === 'אזור אישי' ? { type: 'client', name: 'הלקוח', id: '', via: 'pin', session: '', verified: true, ...reqCtx(r) }
@@ -334,6 +342,22 @@ export function mergeTimeline(entries, statuses = []) {
   return merged.reverse();
 }
 
+/* "all changes to X": the board routes (and the journal words) that touch one subject */
+export const TOPICS = {
+  send_date: { he: 'מועדי השליחה', paths: ['/api/send-date'], text: /מועד שליחה/ },
+  wording: { he: 'נוסח וסגנון ההזמנה', paths: ['/api/custom-template', '/api/invite-style', '/api/media', '/api/design-flow'], text: /נוסח|תבנית בהתאמה|סגנון/ },
+  settings: { he: 'הגדרות האירוע', paths: ['/api/event-settings', '/api/guest-lang', '/api/giftlinks', '/api/venue-commit', '/api/account/board-pin'], text: /הגדרות מתקדמות/ },
+  event: { he: 'תאריך האירוע, דחייה, ביטול ועצירה', paths: ['/api/event-change', '/api/client-stop'], text: /דחה את האירוע|ביטל|החזיר|כפתור העצירה|עצירת הלקוח/ },
+  guests: { he: 'רשימת המוזמנים ותשובות', paths: ['/api/guest-add', '/api/guest-edit', '/api/guest-rsvp', '/api/seatplan'], kinds: ['upload'], text: /מוזמן|רשימת|אורח/ },
+  money: { he: 'תשלומים ותוספות', paths: ['/api/addon-pay'], kinds: ['payment', 'invoice'], text: /תשלום|תוספת|חשבונית/ },
+};
+export function inTopic(e, topic) {
+  const t = TOPICS[topic]; if (!t) return true;
+  if (t.kinds && t.kinds.includes(e.kind)) return true;
+  if (e.kind !== 'action') return false;
+  if (e.path) return t.paths.includes(e.path);
+  return t.text.test(e.title_he || '');
+}
 export function applyFilters(entries, f = {}) {
   const kinds = Array.isArray(f.kinds) && f.kinds.length ? new Set(f.kinds.map(String)) : null;
   const q = String(f.q || '').trim().toLowerCase();
@@ -342,6 +366,7 @@ export function applyFilters(entries, f = {}) {
     if (f.actor && e.actor.type !== f.actor) return false;
     if (f.only_client && e.actor.type !== 'client') return false;
     if (f.disputes && !e.dispute) return false;
+    if (f.topic && !inTopic(e, f.topic)) return false;
     if (q) {
       const hay = [e.title_he, e.detail, e.actor.name, e.message && e.message.text, e.call && e.call.transcript, e.change && e.change.before, e.change && e.change.after, KIND_HE[e.kind]].filter(Boolean).join('\n').toLowerCase();
       if (hay.indexOf(q) < 0) return false;
@@ -415,7 +440,7 @@ async function getJson(env, key, budget) { if (!budget.take(1)) return undefined
 
 /* which stream keys of a day belong to this client, by list() metadata {k, p, t}; and the day's counts of the
    guest-side records (sends, delivery reports, calls) of this event, which are counted and never fetched */
-export function pickKeys(keys, tok8, forms) {
+export function pickKeys(keys, tok8, forms, lines = new Set()) {
   const pick = [], counts = {}; let blind = 0;
   for (const k of keys) {
     const m = k.metadata;
@@ -427,6 +452,7 @@ export function pickKeys(keys, tok8, forms) {
       pick.push(k.name); continue;
     }
     if (mineP) pick.push(k.name);
+    else if (m.k === 'call' && !m.t && m.p && lines.has(normPhone(m.p))) pick.push(k.name);   /* a call INTO one of our lines: the caller is inside the record */
   }
   return { pick, counts, blind };
 }
@@ -437,7 +463,7 @@ export async function readLiveDay(env, day, ctx, budget) {
   if (day < AUDIT_START) return res;   /* the audit stream begins on AUDIT_START; an older day has only its chat lines */
   const l = await listAll(env, `stream:${day}:`, budget);
   if (!l.complete) res.complete = false;
-  const { pick: picked, counts, blind } = pickKeys(l.keys, ctx.tok8, ctx.forms);
+  const { pick: picked, counts, blind } = pickKeys(l.keys, ctx.tok8, ctx.forms, ctx.lines);
   res.counts = counts;
   /* a day written before the records carried list() metadata (until 02/11/2026) can only be judged by reading every
      record of it: thousands of reads for one client's handful. The file does not do that; the archive pass does, once,
@@ -451,7 +477,7 @@ export async function readLiveDay(env, day, ctx, budget) {
     if (!r.ts) r.ts = keyTs(name);
     if (!r.id) { const p = name.split(':'); r.id = `${p[1]}-${p[2]}-${p[3]}`; }
     const tokOk = ctx.token && r.token === ctx.token, phOk = r.phone && ctx.forms.has(String(r.phone));
-    if (!tokOk && !phOk && !(r.data && r.data.ref_token === ctx.token)) continue;   /* the full token decides, not its first 8 characters */
+    if (!tokOk && !phOk && !(r.data && r.data.ref_token === ctx.token) && !(r.data && r.data.from && ctx.phones.has(normPhone(r.data.from)))) continue;   /* the full token decides, not its first 8 characters */
     res.records.push(r);
   }
   /* what the team did for this event from the back office (metadata only) */
@@ -470,7 +496,8 @@ export async function readLiveDay(env, day, ctx, budget) {
 const DAYMEMO = new Map();
 export async function readSealedDay(env, day, ctx, budget) {
   const res = { records: [], counts: {}, acts: [], app: [], complete: true, sealed: true };
-  const subjects = [ctx.token, ...[...ctx.phones].map(p => 'p' + p)].filter(Boolean);
+  let subjects = [ctx.token, ...[...ctx.phones].map(p => 'p' + p)].filter(Boolean);
+  if (ctx.sealedIdx) subjects = subjects.filter(s => ctx.sealedIdx.has(archiveKey(s, day)));
   if (!budget.take(subjects.length + 1)) { res.complete = false; return res; }
   const seen = new Set();
   const objs = await Promise.all(subjects.map(s => env.AUDIT_R2.get(archiveKey(s, day)).then(o => (o ? o.text() : null)).catch(() => undefined)));
@@ -494,6 +521,23 @@ export async function readSealedDay(env, day, ctx, budget) {
   return res;
 }
 export function _clearMemo() { DAYMEMO.clear(); }
+
+/* what the archive holds for this client: one R2 list per subject (the event, each phone). → Set of object keys */
+export async function sealedIndex(env, subjects, budget) {
+  const have = new Set();
+  if (!env.AUDIT_R2 || !env.AUDIT_R2.list) return null;
+  for (const s of subjects) {
+    let cursor, pages = 0;
+    do {
+      if (!budget.take(1)) return null;
+      const page = await env.AUDIT_R2.list({ prefix: `${ARCHIVE_PREFIX}${s}/`, cursor, limit: 1000 }).catch(() => null);
+      if (!page) return null;
+      for (const o of page.objects || []) have.add(o.key);
+      cursor = page.truncated ? page.cursor : null; pages++;
+    } while (cursor && pages < 10);
+  }
+  return have;
+}
 
 /* a day's raw material → entries */
 export function dayEntries(day, raw, ctx) {
@@ -552,6 +596,26 @@ export async function resolveIdentity(env, input, d, budget) {
   id.event = token ? { token, name: (row && row.event) || (em && em.event) || '', occasion: (row && row.occasion) || (em && em.occasion) || '', date: (row && row.date) || (em && em.date) || '', venue: (row && row.venue) || (em && em.venue) || '', plan: (row && row.plan) || (em && em.plan) || '', tier: (row && row.tier) || (em && em.tier) || '', cancelled: !!((row && row.cancelled) || (em && em.cancelled)) } : null;
   id.events = rows.filter(e => phones.includes(e.phone) || (e.phone2 && phones.includes(e.phone2))).map(e => ({ token: e.token, name: e.event, date: e.date, occasion: e.occasion, paid: e.paid, cancelled: e.cancelled }));
   return id;
+}
+
+/* the page's first sight: who the client is and the four stamps. A handful of reads, no day is opened. */
+export async function readHead(env, input, d = {}) {
+  const budget = makeBudget(40);
+  /* the head never opens the sheet snapshot when the client's own keys answer (a snapshot read can start a sheet
+     refresh): token: + evmeta: name the client; by phone, claimlink: names the event, and only if it does not, the sheet */
+  let id = await resolveIdentity(env, input, { ...d, snapshot: null }, budget);
+  if (!id.token && d.snapshot) id = await resolveIdentity(env, input, d, budget);
+  if (!id.token && !id.phones.length) return { ok: false, error: 'no-client' };
+  const stamps = { terms: null, paid: null, list: null, event_date: (id.event && id.event.date) || '' };
+  let consent = { available: false };
+  if (id.token) {
+    const [p, u, fp, ok, idx] = await Promise.all([getJson(env, 'paid:' + id.token, budget), budget.take(1) ? env.RATE.get('uploaded:' + id.token).catch(() => null) : null, getJson(env, 'listfp:' + id.token, budget), getJson(env, 'consentok:' + id.token, budget), getJson(env, 'consentidx:' + id.token, budget)]);
+    if (p) stamps.paid = { at: p.at || '', sum: p.sum || '', plan: p.planText || p.plan || '', tier: p.tier || '' };
+    if (u && Date.parse(u)) stamps.list = { at: u, rows: fp ? fp.rows : null, hash: fp ? fp.hash : '' };
+    if (ok) stamps.terms = { at: ok.at || '', version: String(ok.hash || '').slice(0, 12), hash: String(ok.hash || ''), id: ok.id || '' };
+    consent = { available: !!(ok || (Array.isArray(idx) && idx.length)), records: Array.isArray(idx) ? idx.length : 0, proof: { route: '/api/consent-proof', page: '/next/consent.html?t=' + id.token } };
+  }
+  return { ok: true, identity: id, stamps, consent, kinds: KIND_HE, topics: Object.fromEntries(Object.entries(TOPICS).map(([k, v]) => [k, v.he])), retention: RETENTION, ops: budget.used };
 }
 
 /* → { entries[], stamps, sources{} }. A source that fails is named and skipped. */
@@ -646,25 +710,33 @@ export async function buildTimeline(env, input, d = {}) {
   const forms = new Set(id.phones.flatMap(phoneForms));
   const uids = [];
   for (const p of id.phones) { try { uids.push(await uidFor(env, p)); } catch {} }
-  const ctx = { token: id.token, tok8: id.token.slice(0, 8), phones: new Set(id.phones), forms, uids };
+  const lines = new Set([env.NOA_FROM, env.SHIR_FROM, env.REP_CALLS_FROM].map(normPhone).filter(Boolean));
+  const ctx = { token: id.token, tok8: id.token.slice(0, 8), phones: new Set(id.phones), forms, uids, lines, sealedIdx: input._sealedIdx || null };
   const cur = decodeCursor(input.cursor);
   const today = ilDay(now);
   const first = cur ? cur.b : (/^\d{8}$/.test(String(input.before || '')) ? String(input.before) : today);
   const span = Math.max(1, Math.min(MAX_DAYS, Number(input.days) || DEFAULT_DAYS));
   const strict = /^\d{8}$/.test(String(input.from || ''));   /* an export range: nothing from outside it */
-  const anchors = await readAnchors(env, id, budget);
+  const whole = !!input._whole;                                /* the full download: every dated fact belongs */
+  const memo = input._memo || {};   /* one download reads several windows: these are read once for all of them */
+  const anchors = memo.anchors || (memo.anchors = await readAnchors(env, id, budget));
 
   /* which days are archived (one list, metadata-free) */
-  let sealed = new Set();
-  if (env.AUDIT_R2) { const l = await listAll(env, ARCH_MARK, budget, 5); sealed = new Set(l.keys.map(k => k.name.slice(ARCH_MARK.length))); }
+  let sealed = memo.sealed || new Set();
+  if (!memo.sealed && env.AUDIT_R2) { const l = await listAll(env, ARCH_MARK, budget, 5); sealed = new Set(l.keys.map(k => k.name.slice(ARCH_MARK.length))); }
+  memo.sealed = sealed;
 
   /* the chat: one list per phone for the whole thread; only the rows of the days answered are fetched */
-  const chatKeys = [];
-  const sources = { ...anchors.sources };
-  for (const p of id.phones) {
-    const l = await listAll(env, `log:${p}:`, budget, 10);
-    sources['chat:' + p.slice(-4)] = { ok: l.complete, n: l.keys.length };
-    for (const k of l.keys) chatKeys.push({ name: k.name, phone: p, ts: keyTs(k.name) });
+  const chatKeys = memo.chatKeys || [];
+  const sources = { ...anchors.sources, ...(memo.chatSources || {}) };
+  if (!memo.chatKeys) {
+    memo.chatSources = {};
+    for (const p of id.phones) {
+      const l = await listAll(env, `log:${p}:`, budget, 10);
+      sources['chat:' + p.slice(-4)] = memo.chatSources['chat:' + p.slice(-4)] = { ok: l.complete, n: l.keys.length };
+      for (const k of l.keys) chatKeys.push({ name: k.name, phone: p, ts: keyTs(k.name) });
+    }
+    memo.chatKeys = chatKeys;
   }
 
   /* how far back there is anything at all: the stream's first day, or an older chat line / dated fact */
@@ -708,7 +780,7 @@ export async function buildTimeline(env, input, d = {}) {
   const from = done.length ? done[done.length - 1] : first, to = done.length ? done[0] : first;
   const inRange = e => { const dy = ilDay(e.ts); return dy >= from && dy <= to; };
   /* the dated facts under the client's own keys join the days they belong to (the oldest page also takes what is older) */
-  const anch = anchors.entries.filter(e => inRange(e) || (!strict && !next && ilDay(e.ts) < from) || (!strict && !cur && !input.before && ilDay(e.ts) > to));
+  const anch = anchors.entries.filter(e => inRange(e) || (!strict && !next && ilDay(e.ts) < from) || (!strict && !cur && (!input.before || whole) && ilDay(e.ts) > to));
   let entries = mergeTimeline([...rawEntries, ...anch], statuses);
   /* a payment known from two places is one entry */
   const pays = new Map();
@@ -759,6 +831,7 @@ export function exportEntry(e, own) {
 }
 export async function buildExport(identity, entries, meta = {}) {
   const own = new Set(identity.phones || []);
+  const TITLE = meta.title || 'תיעוד פעולות';
   const rows = entries.slice().sort((a, b) => a.ts - b.ts).map(e => exportEntry(e, own));
   const content = { client: { name: identity.name || '', phones: (identity.phones || []).map(localPhone) }, event: identity.event ? { name: identity.event.name, date: identity.event.date, occasion: identity.event.occasion, ref: String(identity.token || '').slice(0, 8) } : null, entries: rows };
   const sha256 = await sha256Hex(canon(content));
@@ -774,7 +847,7 @@ ${r.request ? '<p class="q">הרשומה היא הבקשה כפי שהתקבלה
 ${r.outcomes.map(o => `<p class="d"><span class="ol">נרשם ביומן המערכת: </span>${esc(o.title)}${o.detail ? ' · ' + esc(o.detail) : ''}</p>`).join('')}
 ${r.call ? `<p class="d">שיחה · מזהה ${esc(r.call.id)} · ${Math.floor(r.call.duration_s / 60)}:${String(r.call.duration_s % 60).padStart(2, '0')} דקות${r.call.has_recording ? ' · קיימת הקלטה' : ''}</p>` : ''}
 <p class="r">מזהה רשומה: <span class="mono">${esc(r.id)}</span>${r.refs.audit ? ' · יומן: <span class="mono">' + esc(r.refs.audit) + '</span>' : ''}${r.refs.hash ? ' · SHA-256: <span class="mono">' + esc(String(r.refs.hash).slice(0, 24)) + '…</span>' : ''}${r.refs.chain ? ' · שרשרת: <span class="mono">' + esc(String(r.refs.chain).slice(0, 16)) + '…</span>' : ''} · ${esc(STRENGTH_HE[r.evidence] || r.evidence)}</p></section>`;
-  const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>תיעוד פעולות · ${esc(doc_id)}</title>
+  const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(TITLE)} · ${esc(doc_id)}</title>
 <style>*{box-sizing:border-box}body{margin:0;background:#fff;color:#1B2620;font:14px/1.55 "Heebo","Arial Hebrew",Arial,sans-serif}main{max-width:820px;margin:0 auto;padding:28px 22px 40px}
 header{border-bottom:2px solid #0F4C35;padding-bottom:14px;margin-bottom:18px}.brand{color:#0F4C35;font-weight:700;letter-spacing:.02em}h1{font-size:22px;margin:6px 0 2px;color:#0F4C35}.meta{color:#4E5C55;font-size:13px}
 .idb{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 18px;margin-top:10px;font-size:13px}.idb span{color:#7F8C86}
@@ -786,14 +859,84 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}th{text-align:start;c
 .b{max-width:78%;border-radius:8px;padding:8px 11px;margin:10px 0 2px;white-space:pre-wrap;word-break:break-word}.b.in{background:#F0EFE9;margin-inline-end:auto}.b.out{background:#E3F1EA;margin-inline-start:auto}.bs{font-size:11px;color:#7F8C86;margin-top:4px}.att{font-size:12px;color:#4E5C55;margin-top:4px}
 footer{border-top:1px solid #E1E4DE;margin-top:22px;padding-top:12px;font-size:12px;color:#4E5C55}footer li{margin-bottom:3px}
 @media print{main{padding:0}.e{border-color:#bbb}@page{margin:16mm 14mm}}</style></head><body><main>
-<header><div class="brand">ishur.io</div><h1>תיעוד פעולות</h1><div class="meta">מסמך מס׳ <span class="mono">${esc(doc_id)}</span> · הופק ${esc(ilStamp(made.getTime()))} (שעון ישראל)</div>
+<header><div class="brand">ishur.io</div><h1>${esc(TITLE)}</h1>${meta.internal ? '<p class="w" id="internal-note">מסמך פנימי: כולל גם רשומות עבודה של הצוות (הערות, משימות, פעולות ניהול). לא לשליחה ללקוח כמו שהוא; למסמך ללקוח משתמשים ב"מסמך תיעוד".</p>' : ''}${meta.note ? `<p class="meta">${esc(meta.note)}</p>` : ''}<div class="meta">מסמך מס׳ <span class="mono">${esc(doc_id)}</span> · הופק ${esc(ilStamp(made.getTime()))} (שעון ישראל)</div>
 <div class="idb"><div><span>לקוח: </span>${esc(content.client.name || '—')}</div><div><span>טלפון: </span>${esc(content.client.phones.join(', ') || '—')}</div>${content.event ? `<div><span>אירוע: </span>${esc(content.event.name || '—')}${content.event.occasion ? ' · ' + esc(content.event.occasion) : ''}</div><div><span>תאריך האירוע: </span>${esc(content.event.date || '—')} · <span>מזהה: </span><span class="mono">${esc(content.event.ref)}</span></div>` : ''}<div><span>רשומות במסמך: </span>${rows.length}</div><div><span>טווח: </span>${rows.length ? esc(rows[0].at_israel.slice(0, 10)) + ' עד ' + esc(rows[rows.length - 1].at_israel.slice(0, 10)) : '—'}</div></div></header>
 ${rows.map(item).join('\n') || '<p>לא נבחרו רשומות.</p>'}
 <footer><b>מקור הרשומות</b><ul>${used.map(s => `<li>${esc(SOURCE_HE[s] || s)}</li>`).join('')}</ul>
 <p>כל הזמנים נרשמו בשעון השרת בזמן הפעולה. מספרי טלפון של אנשים אחרים (מוזמנים) מוסתרים במסמך זה. רשומה שמסומן בה "זיהוי המבצע לא נרשם" נכתבה לפני שהמערכת התחילה לרשום מי ביצע את הפעולה בלוח.</p>
 <p>טביעת האצבע של תוכן המסמך (SHA-256): <span class="mono" id="doc-hash">${sha256}</span><br>הטביעה מחושבת על נתוני הרשומות שבמסמך. עותק של רשימת הרשומות והטביעה נשמר אצלנו תחת מספר המסמך, כך שאפשר לאמת שהמסמך לא שונה.</p></footer>
 </main></body></html>`;
-  return { doc_id, sha256, html, count: rows.length, filename: `ishur-tiud-${doc_id}.html`, content };
+  return { doc_id, sha256, html, count: rows.length, filename: `${meta.internal ? 'ishur-timeline' : 'ishur-tiud'}-${doc_id}.html`, content };
+}
+
+/* ── §9b the full timeline as one document, on demand ─────────────────────
+   Richard 29/11: the page shows nothing heavy on its own; the whole timeline is a button that downloads it.
+   · archived days come from R2 (one list per subject says which objects exist; only those are fetched), open days
+     from KV; identity, anchors, the chat list and the archive marks are read once for the whole document
+   · HARD budget per request (DOWNLOAD_BUDGET, KV + R2 together). Not finished → what was read is kept in R2
+     (clientfile/cache/<subject>/<key>.part.json) and the answer is {partial, cursor, progress}; the next request
+     with that cursor goes on from there
+   · the finished document is kept in R2 (clientfile/cache/<subject>/<key>.json) under a key made of the client, the
+     range, the filters, the last archived day and (when the range reaches days that are still open) a 15-minute slot:
+     a second download costs the identity reads and one R2 get
+   b: { token | phone, from?, to?, only_client?, topic?, cursor?, fresh? } */
+export const DOWNLOAD_BUDGET = 4000;
+export const CACHE_SLOT_MS = 15 * 60e3;
+const cachePrefix = subject => `${ARCHIVE_PREFIX}cache/${subject}/`;
+export async function buildDownload(env, b, d = {}, who = {}) {
+  const now = d.now ? d.now() : Date.now();
+  const budget = makeBudget(Math.max(200, Math.min(DOWNLOAD_BUDGET, Number(b.budget) || DOWNLOAD_BUDGET)));
+  const identity = await resolveIdentity(env, b, d, budget);
+  if (!identity.token && !identity.phones.length) return { ok: false, error: 'no-client' };
+  const subject = identity.token || 'p' + identity.phones[0];
+  const today = ilDay(now);
+  const from = /^\d{8}$/.test(String(b.from || '')) ? String(b.from) : '', to = /^\d{8}$/.test(String(b.to || '')) && b.to <= today ? String(b.to) : today;
+  if (from && from > to) return { ok: false, error: 'bad-range' };
+  const topic = TOPICS[b.topic] ? String(b.topic) : '';
+  const r2 = env.AUDIT_R2 || null;
+  const memo = {};
+  if (r2) { const l = await listAll(env, ARCH_MARK, budget, 5); memo.sealed = new Set(l.keys.map(k => k.name.slice(ARCH_MARK.length))); } else memo.sealed = new Set();
+  const lastSealed = [...memo.sealed].sort().pop() || '';
+  const open = to > addDays(today, -SEAL_AFTER_DAYS) || !memo.sealed.has(to);   /* the range reaches days that can still change */
+  const key = (await sha256Hex(canon({ subject, from, to: b.to ? to : 'today:' + today, oc: !!b.only_client, topic, lastSealed, slot: open ? Math.floor(now / CACHE_SLOT_MS) : 0, v: 2 }))).slice(0, 24);
+  const docKey = cachePrefix(subject) + key + '.json', partKey = cachePrefix(subject) + key + '.part.json';
+  const r2json = async k => { if (!r2 || !budget.take(1)) return null; try { const o = await r2.get(k); return o ? jparse(await o.text()) : null; } catch { return null; } };
+  if (!b.fresh && !b.cursor) {
+    const hit = await r2json(docKey);
+    if (hit && hit.html) return { ok: true, cached: true, identity, doc_id: hit.doc_id, sha256: hit.sha256, filename: hit.filename, count: hit.count, incomplete_days: hit.incomplete_days || [], html: hit.html, made_at: hit.at, ops: budget.used };
+  }
+  /* go on from where the last request stopped, or start */
+  let part = b.cursor && String(b.cursor) === key ? await r2json(partKey) : null;
+  if (!part) part = { next: null, started: false, entries: [], incomplete: [], days: 0 };
+  const subjects = [identity.token, ...identity.phones.map(p => 'p' + p)].filter(Boolean);
+  const sealedIdx = r2 && memo.sealed.size ? await sealedIndex(env, subjects, budget) : null;
+  let cursor = part.next, done = part.started && !part.next, guard = 0;
+  while (!done && budget.left > 150 && guard++ < 40) {
+    const r = await buildTimeline(env, { token: identity.token, phone: identity.phones[0], before: to, cursor, from: from || undefined, days: MAX_DAYS, budget: budget.left, _identity: identity, _all: true, _memo: memo, _sealedIdx: sealedIdx, _whole: !from && !b.to }, d);
+    budget.take(Math.min(r.ops || 0, budget.left));
+    if (!r.ok) return { ok: false, error: r.error };
+    part.entries.push(...r.entries); part.incomplete.push(...r.incomplete_days); part.days += 1; part.started = true;
+    cursor = r.cursor; part.next = cursor; done = !cursor;
+    part.reached = r.range.from;
+  }
+  if (!done) {
+    /* the budget is spent: keep what was read, say how far it got */
+    if (r2 && !d.readonly) await r2.put(partKey, JSON.stringify(part), { httpMetadata: { contentType: 'application/json' } }).catch(() => {});
+    return { ok: true, partial: true, cursor: key, identity, progress: { reached: part.reached || to, entries: part.entries.length, resumable: !!r2 && !d.readonly }, ops: budget.used, budget: budget.total };
+  }
+  const seen = new Set();
+  let entries = part.entries.filter(e => (seen.has(e.id) ? false : seen.add(e.id)));
+  entries = applyFilters(entries, { only_client: !!b.only_client, topic });
+  const incomplete_days = [...new Set(part.incomplete)].sort();
+  const noteParts = [from || b.to ? `טווח: ${from ? dayIso(from) : 'מההתחלה'} עד ${dayIso(to)}` : 'כל ההיסטוריה', b.only_client ? 'רק פעולות הלקוח' : '', topic ? 'כל השינויים ב: ' + TOPICS[topic].he : '', incomplete_days.length ? `${incomplete_days.length} ימים לא נקראו במלואם (${dayIso(incomplete_days[0])} עד ${dayIso(incomplete_days[incomplete_days.length - 1])})` : ''].filter(Boolean);
+  const doc = await buildExport(identity, entries, { now, internal: true, title: 'ציר הזמן המלא של הלקוח', note: noteParts.join(' · ') });
+  if (r2 && !d.readonly) {
+    await r2.put(docKey, JSON.stringify({ doc_id: doc.doc_id, sha256: doc.sha256, filename: doc.filename, count: doc.count, incomplete_days, at: new Date(now).toISOString(), by: who.user || who.label || '', html: doc.html }), { httpMetadata: { contentType: 'application/json' }, customMetadata: { sha256: doc.sha256, at: String(now) } }).catch(() => {});
+    await r2.delete(partKey).catch(() => {});
+    /* yesterday's kept copies of this client are of no use (this is a cache, not the archive) */
+    try { const l = await r2.list({ prefix: cachePrefix(subject), limit: 200 }); for (const o of l.objects || []) { const at = Number((o.customMetadata || {}).at) || (o.uploaded ? new Date(o.uploaded).getTime() : now); if (o.key !== docKey && now - at > 864e5) await r2.delete(o.key).catch(() => {}); } } catch {}
+  }
+  return { ok: true, cached: false, identity, doc_id: doc.doc_id, sha256: doc.sha256, filename: doc.filename, count: doc.count, incomplete_days, html: doc.html, ops: budget.used, budget: budget.total };
 }
 
 /* ── §10 the route ───────────────────────────────────────────────────────── */
@@ -809,7 +952,7 @@ export async function authorize(request, env, body, d) {
 }
 async function logAccess(env, d, request, who, op, id, extra = {}) {
   if (!d.stream) return;
-  const OP = { timeline: 'פתח/ה את תיק הלקוח', export: 'הפיק/ה מסמך תיעוד מתיק הלקוח', media: 'פתח/ה קובץ מתיק הלקוח', archive: 'הריץ/ה את ארכוב תיקי הלקוחות', denied: 'ניסיון גישה לתיק לקוח נדחה' };
+  const OP = { head: 'פתח/ה את דף תיק הלקוח', download: 'הוריד/ה את ציר הזמן המלא', timeline: 'הציג/ה את ציר הזמן של הלקוח', export: 'הפיק/ה מסמך תיעוד מתיק הלקוח', media: 'פתח/ה קובץ מתיק הלקוח', archive: 'הריץ/ה את ארכוב תיקי הלקוחות', denied: 'ניסיון גישה לתיק לקוח נדחה' };
   await d.stream(env, { kind: 'admin', area: 'תיק לקוח', action: `📂 ${who.label || who.user || 'לא מזוהה'} · ${OP[op] || op}`, ok: op !== 'denied', review: op === 'denied', token: (id && id.token) || '', phone: '', req: request,
     detail: [id && id.name, extra.detail].filter(Boolean).join(' · ').slice(0, 300), data: { user: who.user || '', roles: who.roles || [], op, ...extra.data } }).catch(() => {});
 }
@@ -822,7 +965,7 @@ export async function handleClientFile(request, env, origin, d) {
   const who = await authorize(request, env, b, d);
   if (!who.ok) { if (who.user) await logAccess(env, d, request, who, 'denied', { token: TOKEN_RE.test(String(b.token || '')) ? b.token : '' }, { detail: who.error }); return d.deny(who.status, who.error, origin); }
   if (!env.RATE) return d.deny(503, 'no-store', origin);
-  const op = ['timeline', 'export', 'media', 'archive'].includes(b.op) ? b.op : 'timeline';
+  const op = ['timeline', 'export', 'media', 'archive', 'head', 'download'].includes(b.op) ? b.op : 'timeline';
   const now = d.now ? d.now() : Date.now();
 
   if (op === 'archive') {
@@ -833,6 +976,19 @@ export async function handleClientFile(request, env, origin, d) {
   }
   if (!TOKEN_RE.test(String(b.token || '')) && !normPhone(b.phone || '')) return d.deny(400, 'token-or-phone', origin);
 
+  if (op === 'head') {
+    const h = await readHead(env, b, d);
+    if (!h.ok) return d.deny(404, h.error, origin);
+    await logAccess(env, d, request, who, 'head', h.identity);
+    return d.okJson({ ...h, viewer: { user: who.user, roles: who.roles } }, origin);
+  }
+  if (op === 'download') {
+    const r = await buildDownload(env, b, d, who);
+    if (!r.ok) return d.deny(r.error === 'bad-range' ? 400 : 404, r.error, origin);
+    await logAccess(env, d, request, who, 'download', r.identity, { detail: r.partial ? 'חלקי, ממשיך' : `${r.doc_id} · ${r.count} רשומות${r.cached ? ' · מהעותק השמור' : ''}`, data: { doc_id: r.doc_id || '', sha256: r.sha256 || '', count: r.count || 0, cached: !!r.cached, partial: !!r.partial, cont: !!b.cursor, from: b.from || '', to: b.to || '', only_client: !!b.only_client, topic: b.topic || '' } });
+    const { identity, ...rest } = r;
+    return d.okJson(rest, origin);
+  }
   if (op === 'media') {
     const id = await resolveIdentity(env, b, { ...d, snapshot: null }, makeBudget(20));
     let out = null;
@@ -920,6 +1076,7 @@ export async function archiveDay(env, day, d = {}) {
     /* by phone: only a paying client's phone (client:<phone>). A lead who never bought is not copied for seven years. */
     if (ph && !guestLine && clients.has(ph)) { add('p' + ph, r); if (r.kind === 'wa_in' || r.kind === 'wa_out') linePhones.add(ph); }
     if (r.data && TOKEN_RE.test(String(r.data.ref_token || ''))) add(r.data.ref_token, r);
+    if (r.kind === 'call' && r.data && r.data.from && clients.has(normPhone(r.data.from)) && normPhone(r.data.from) !== ph) add('p' + normPhone(r.data.from), r);
   }
   for (const [s, recs] of bySubject) {
     recs.sort((a, b) => a.ts - b.ts);
