@@ -63,7 +63,7 @@
    Page contract: docs/TRIED-REACH-SLOTS-2026-11-28.md
    ========================================================================== */
 import { clientHoursOpen, windowOpen, phoneOf, leadIdOf } from './crm.js';
-import { storedLead, readItem, itemIdOf, BOARD, MCOL } from './leads-sync.js';
+import { storedLead, readItem, itemIdOf, touchLead, BOARD, MCOL } from './leads-sync.js';
 import { mondayGql } from './monday.js';
 import { logEvent } from './evlog.js';
 import { safeEqual } from './lib.js';
@@ -400,6 +400,7 @@ export async function handleReachReply(env, d, { from, msg, name: profileName = 
     await logEvent(env, { area: 'לידים', action: 'ניסינו להשיג · הליד כתב מתי לחזור (לקבוע ידנית)', ok: true, review: true, phone, detail: text }).catch(() => {});
     if (d.slackPost) await d.slackPost(env, `✍️ ${name || 'ליד'} כתב/ה מתי לחזור: "${text}"\n${waLink(phone)} · לקבוע שעה ידנית בלידים`, { oneoff: true }).catch(() => {});
     await notifyEvent(env, d, 'lead_callback', { title_he: `${name || 'ליד'} כתב/ה מתי לחזור`, body_he: text, entity: 'lead:' + phone + ':text:' + now, deep_link: '', data: { phone, text } }, now);
+    if (wait.item_id) await touchLead(env, wait.item_id, now).catch(() => {});   /* an open leads page shows it on its next poll */
     return { handled: false, kind: 'text', text };
   }
   /* a title-only match (no id of ours) counts only while our question is waiting */
@@ -425,6 +426,7 @@ export async function handleReachReply(env, d, { from, msg, name: profileName = 
     } catch { /* history only */ }
   }
   const mon = await mondayCallback(env, d, gql, phone, itemId, cb);
+  if (mon.id || itemId) await touchLead(env, mon.id || itemId, now).catch(() => {});   /* an open leads page shows it on its next poll, whether or not monday's webhook comes back */
   await logEvent(env, { area: 'לידים', action: 'ניסינו להשיג · הליד בחר מתי לחזור', ok: true, phone, detail: `${cb.label} (${cb.date})` + (mon.ok ? ' · עודכן במאנדיי' : ' · מאנדיי לא עודכן: ' + mon.why) }).catch(() => {});
   if (d.slackPost) await d.slackPost(env, `${slackFor(name, cb)}\n${waLink(phone)}${mon.ok ? ' · במאנדיי: שיחה חוזרת' : ''}`, { oneoff: true }).catch(() => {});
   await notifyEvent(env, d, 'lead_callback', { title_he: `${name || 'ליד'} ביקש/ה שנחזור ${cb.label}`, body_he: '', entity: `lead:${phone}:${cb.date}:${cb.slot}`, deep_link: '', data: { phone, date: cb.date, from: cb.from, to: cb.to } }, now);

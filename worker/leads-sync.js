@@ -205,6 +205,13 @@ async function loadBoard(env, now = Date.now()) {
   }
   return { items, snap, revs };
 }
+/* 28/11: something beside monday's own columns changed for this lead (the callback it asked for, tried-reach.js):
+   give the mirror entry a new rev so an open page gets the lead again on its next /changes poll */
+export async function touchLead(env, itemId, now = Date.now()) {
+  if (!env.RATE || !itemId) return 0;
+  const lead = await storedLead(env, String(itemId));
+  return lead ? writeChange(env, String(itemId), { lead }, now) : 0;
+}
 export async function storedLead(env, itemId) {
   const o = await kvJson(env, K.item + itemId);
   if (o && o.lead) return o.lead;

@@ -385,7 +385,7 @@ test('page press on Friday 15:00 → queued for Sunday 10:00, reason shabbat, no
 test('end to end while Noa is OFF: press → the lead taps a window on WhatsApp → answer from 4499, monday updated, and GET board / GET lead carry the callback', async () => {
   Date.now = () => IL(25, '12:00');
   const e = wenv({ 'noa:off': '1' });
-  await worker.fetch(new Request('https://go.ishur.io/api/crm/leads/board', { headers: { 'X-Admin-Key': 'k' } }), e, ctx);
+  const cur0 = (await (await worker.fetch(new Request('https://go.ishur.io/api/crm/leads/board', { headers: { 'X-Admin-Key': 'k' } }), e, ctx)).json()).cursor;
   assert.equal((await (await post(e, '/api/crm/leads/m101/tried-reach', {})).json()).state, 'sent');
   Date.now = () => IL(25, '12:30');
   const r = await inbound(e, { id: 'wamid.TAP1', type: 'button', button: { payload: 'tr:2', text: '13:00–17:00' }, context: { id: 'wamid.OUT' } });
@@ -399,7 +399,11 @@ test('end to end while Noa is OFF: press → the lead taps a window on WhatsApp 
   /* Meta's retry of the same webhook */
   await inbound(e, { id: 'wamid.TAP1', type: 'button', button: { payload: 'tr:2', text: '13:00–17:00' } });
   assert.equal(metaSends().length, 2); assert.equal(mondayWrites().length, 1);
-  /* the page */
+  /* the page: an open one hears on its next poll, a fresh one on load */
+  Date.now = () => IL(25, '12:30') + 30e3;
+  const chg = await (await worker.fetch(new Request('https://go.ishur.io/api/crm/leads/changes?since=' + (IL(25, '12:30') - 1), { headers: { 'X-Admin-Key': 'k' } }), e, ctx)).json();
+  assert.ok(cur0 > 0); assert.equal(chg.reload, undefined);
+  assert.deepEqual((chg.items || []).filter(i => i.id === 'm101').map(i => i.callback && i.callback.he), ['ביקש/ה שנחזור: היום 13:00–17:00'], 'GET changes carries the callback');
   const board = await (await worker.fetch(new Request('https://go.ishur.io/api/crm/leads/board', { headers: { 'X-Admin-Key': 'k' } }), e, ctx)).json();
   const row = board.items.find(i => i.id === 'm101');
   assert.deepEqual([row.callback.date, row.callback.from, row.callback.to, row.callback.state, row.callback.he], ['2026-11-25', '13:00', '17:00', 'upcoming', 'ביקש/ה שנחזור: היום 13:00–17:00']);
@@ -418,6 +422,9 @@ test('inbound typed words after the press: kept on the lead for a person, no aut
   await inbound(e, { id: 'wamid.TXT1', type: 'text', text: { body: 'מחר בבוקר' } });
   assert.equal(metaSends().length, 1, 'only our question went out');
   assert.equal(mondayWrites().length, 0);
+  Date.now = () => IL(25, '12:10') + 30e3;
+  const chg = await (await worker.fetch(new Request('https://go.ishur.io/api/crm/leads/changes?since=' + (IL(25, '12:10') - 1), { headers: { 'X-Admin-Key': 'k' } }), e, ctx)).json();
+  assert.deepEqual((chg.items || []).filter(i => i.id === 'm101').map(i => i.callback && i.callback.text), ['מחר בבוקר'], 'an open page gets the typed words on its next poll');
   const board = await (await worker.fetch(new Request('https://go.ishur.io/api/crm/leads/board', { headers: { 'X-Admin-Key': 'k' } }), e, ctx)).json();
   const cb = board.items.find(i => i.id === 'm101').callback;
   assert.deepEqual([cb.text, cb.needs_time, cb.he], ['מחר בבוקר', true, 'כתב/ה מתי לחזור: מחר בבוקר']);
