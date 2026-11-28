@@ -166,6 +166,8 @@
     var r = String(it.reason_he || '');
     if (it.kind === 'call') {
       if (it.status === 'done') return { c: 'ok', t: (it.answered || 0) + ' ענו' };
+      /* 28/11 Richard: a day that is over is not "in progress" — it stopped there and the rest moves on */
+      if (it.status === 'in_progress' && day.past) return { c: 'mute', t: 'נעצר · ' + (it.answered || 0) + ' ענו · השאר ממשיך ביום הבא' };
       if (it.status === 'in_progress') return { c: 'run', t: 'בתהליך · ' + (it.answered || 0) + ' ענו' };
       if (/hold|מוחזק/.test(r)) return { c: 'wait', t: 'מוחזק' };
       return { c: it.status === 'missed' ? 'bad' : 'plan', t: it.status === 'missed' ? (r || 'לא קרה') : 'ממתין' + (it.time_hm ? ' · ' + it.time_hm : '') };
@@ -175,8 +177,9 @@
     if (it.status === 'done') return { c: 'ok', t: '✓ יצא', f: it.failed_n ? it.failed_n + ' נכשלו' : '' };
     if (/hold|מוחזק/.test(r)) return { c: 'wait', t: '⏸ מוחזק' };
     if (/131042|חיוב מטא/.test(r)) return { c: 'bad', t: '✗ חיוב מטא חסום' };
-    if (/מכסה|cap/.test(r)) return { c: it.status === 'in_progress' ? 'run' : 'plan', t: it.status === 'in_progress' ? '⏳ ממשיך כשיתפנה מקום (מכסה)' : '↪ ממתין למכסה' };
+    if (/מכסה|cap/.test(r)) return { c: it.status === 'in_progress' ? 'run' : 'plan', t: it.status === 'in_progress' ? (day.past ? 'יצא חלקית · השאר ממשיך כשיתפנה מקום' : '⏳ ממשיך כשיתפנה מקום (מכסה)') : '↪ ממתין למכסה' };
     if (/נדחה/.test(r)) return { c: 'plan', t: '↪ ' + r };
+    if (it.status === 'in_progress' && day.past) return { c: 'mute', t: 'יצא חלקית · השאר ממשיך ביום הבא' };
     if (it.status === 'in_progress') return { c: 'run', t: '⏳ בתהליך' };
     if (it.status === 'missed') return { c: 'bad', t: '✗ ' + (r || 'לא יצא') };
     return { c: 'plan', t: (day.future ? 'מתוכנן' : 'ממתין') + (it.time_hm ? ' · ' + it.time_hm : '') };
