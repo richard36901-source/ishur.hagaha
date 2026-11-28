@@ -21,6 +21,7 @@
 /* press */
 [data-press] { transition: transform var(--m-fast) var(--m-out); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 [data-press]:active, [data-press].is-pressed { transform: scale(.98); transition-duration: 80ms; }
+.m-press { transition: transform var(--m-fast) var(--m-out); } .m-press.is-pressed { transform: scale(.98); transition-duration: 80ms; }
 
 /* open / close a body: the wrapper's single child is clipped while the row goes 0fr ↔ 1fr */
 [data-collapse] { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--m-base) var(--m-out), opacity var(--m-fast) var(--m-out); }
@@ -69,7 +70,7 @@ html.in-app::view-transition-old(root), html.in-app::view-transition-new(root) {
 
 @media (prefers-reduced-motion: reduce) {
   :root { --m-fast: 1ms; --m-base: 1ms; --m-slow: 1ms; }
-  [data-press]:active, [data-press].is-pressed { transform: none; }
+  [data-press]:active, [data-press].is-pressed, .m-press.is-pressed { transform: none; }
   [data-show="out"], [data-show="pre"], [data-item="pre"], [data-item="out"], [data-popover] { transform: none; }
   [data-sheet] { transition-duration: 1ms; }
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }

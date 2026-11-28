@@ -109,3 +109,42 @@ Merge (conflicts expected only in `dashboard.html` head and `sw.js`, which stagi
 - `scripts/security-xss-check.mjs`: 1 failed (`seating.html`).
 - `test/guest-lang-card-check.mjs`: crashes on a missing path argument.
 - `scripts/design-pwa-smoke.mjs` was failing (shell list incomplete, then a crash); it passes now, 49/49. Its "brief submit" step races the first-visit tour by 500 ms and failed once under load.
+
+---
+
+# Phase 2 · 29/11/2026 (after merging staging with the modular board, round 2)
+
+## What was added
+
+- **Device copy behind a switch, OFF in production.** `config.js` `boardDeviceCopy` is true only on the staging hosts. Off: nothing is kept, nothing is shown from the device, and anything an earlier build kept is removed on load.
+- **Reduced copy.** When on, the device keeps only what the first paint needs: the event, the counts, the plan, the client's own settings, and the first 8 guest rows with the phone masked (`05•••••67`). The full list, the bus list and the guests' answers are never written. The page paints those 8 rows with blocks under them and keeps the list's controls still until the whole list lands; the real answer always replaces the copy, with one network call.
+- **Cleared on:** a refused link (401/403/404), terms not accepted (428, or the terms sheet up), leaving the personal area (both ways out), a failed sign-in on the board's gate, and the switch being off.
+- **Early call through the consent gate.** The head call now goes through the page's whole fetch chain, so the terms sheet holds it until the tick and the team's session header rides on it (`consent-ui-check` 182/182).
+- **Skeleton wired.** Before the data is asked for, the sections fold exactly as this device left them and every open section is held at its height: the height this device measured last time (kept per event and screen width, no personal data), or the measured defaults on a first visit. Tiles and guest rows are drawn as blocks; half-built content is kept out of sight. Keyed by `data-section`, so a regrouped board needs `sizes.mjs` run again at most. Not applied inside the app (its cards are dealt over tabs; unchanged there).
+- **Guest list a screenful at a time.** 80 rows first, the next 80 as the list is scrolled towards its end; search, filters, export and seating work on the data. Everything is drawn before printing.
+- **Motion.** `motion.css` (loaded without holding first paint) and `motion.js` are on the page; every control on the board gives under the finger. The section fold itself is still the modular board's own (it already turns around mid-way and respects reduced motion). Sheets, popovers and list moves are available as `IshurMotion.*` but the board's existing dialogs were not rewritten onto them.
+- **Budget check:** `scripts/board-speed/budget.mjs` (first paint, layout shift, blocked time, time to data, bytes, requests, 1,200-guest DOM size); exits 1 when over.
+
+## Numbers (same harness, 3,000 ms data call, median of 3)
+
+Staging at `6516057` against this branch with the device copy **off**, as production will have it:
+
+| Scenario | First paint | Data asked | Guest list drawn | Layout shift |
+|---|---|---|---|---|
+| Phone, first open | 352 → 120 | 414 → 207 | 3,461 → 3,224 | 0.73 → **0.02** |
+| Phone Slow 4G, first open | 2,704 → 2,832 | 3,275 → 2,238 | 6,359 → **5,314** | 0.92 → **0.00** |
+| Phone Slow 4G, repeat | 260 → 388 | 249 → 121 | 3,343 → 3,200 | 0.73 → **0.01** |
+| Home-screen launch | 472 → 408 | 515 → 116 | 3,671 → 3,240 | 0.83 → **0.03** |
+| Native app view, repeat | 292 → 212 | 322 → 79 | 3,429 → 3,162 | 0.46 → 0.46 |
+
+With the device copy **on** (staging): repeat open first rows at **474 ms**, home-screen launch **456 ms**, layout shift 0.00; the whole list still lands when the server answers.
+1,200 guests, Slow 4G first open: elements 11,686 → **1,564**, blocked main thread 1,135 → **52 ms**, a search keystroke 103 → **38 ms**.
+
+## Still open
+
+- Slow first open first paint is 2.7–2.8 s (the page and its blocking scripts; staging itself grew to 36 requests). Needs the head scripts deferred and the inline script split out.
+- Inside the app the layout still shifts (0.46 repeat, 0.93 first open, as on staging).
+- The first-visit tour card moves after it is inserted (0.47 of shift, once per device); it belongs to the tour.
+- Fonts: not self-hosted (see the report).
+- `design-pwa-smoke` fails 3 icon checks (`?v=2` icons report 0×0) on staging as well.
+- Two worker tests (`reply_wrong_number`, `gift_blast`) failed on both staging and this branch just after midnight and pass now: they depend on the time of day.

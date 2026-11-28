@@ -78,7 +78,7 @@
 <script>try { IshurUX.boardEarly(); } catch (e) {}</script><!-- 28/11 board-speed: the data call leaves now, before the body is parsed. Kept BELOW the script above: inside the app the client's session arrives in the address and must be stored first. -->
 <link rel="stylesheet" href="assets/controls.css?v=1">
 <link rel="stylesheet" href="assets/skeleton.css?v=1"><!-- 28/11 board-speed: the board keeps its shape while its data is on the way -->
-<link rel="stylesheet" href="assets/motion.css?v=1">
+<link rel="stylesheet" href="assets/motion.css?v=1" media="print" onload="this.media='all'"><!-- not needed for the first paint: loaded without holding it -->
 <style>
   html.in-app .top .brand,html.in-app .theme-tog,html.in-app #pwaCard,html.in-app #addonsCard,
   html.in-app [data-addon],html.in-app [data-scope],html.in-app #upGo,html.in-app .toc,html.in-app #tierPop,html.in-app #tierPopBg{display:none!important}
@@ -1152,6 +1152,7 @@
 <script src="assets/datepicker.js?v=19"></script>
 <script src="assets/skeleton.js?v=1"></script>
 <script src="assets/motion.js?v=1" defer></script>
+<script>document.addEventListener('DOMContentLoaded', function () { try { IshurMotion.pressOn('#main button:not(.sec-tog), #main a.buy, #main .filt, #acctBtn, .evsw, .pick-card button'); } catch (e) {} });</script><!-- 28/11 board-speed: every control gives under the finger (assets/motion.js) -->
 <script src="assets/boardprefs.js?v=3"></script>
 <!-- 28/11 Richard: no browser-native dropdown or tick anywhere on the board: assets/menu.js takes every <select>, assets/controls.css every checkbox / radio / number field -->
 <script src="assets/menu.js?v=1"></script>
@@ -2156,6 +2157,36 @@
   }
   (function () { var b = $('exportCsv'); if (b) b.addEventListener('click', function () { if (data && (data.guests || []).length) exportCsv(); }); })();
 
+  /* 28/11 board-speed: a long list is drawn a screenful at a time. The first ROWS_STEP rows go in at once (1,200 guests
+     used to mean 11,700 elements and a second of frozen page); the next ones are added as the list is scrolled towards
+     its end. Search, the filters, the export and the seating all work on the data, so they see every guest whatever is
+     drawn; a search result is itself drawn from its first row. */
+  var ROWS_STEP = 80, rowsMore = null;
+  function drawRows(list, rowHtml) {
+    var box = $('rows'), n = Math.min(list.length, ROWS_STEP);
+    box.innerHTML = list.slice(0, n).map(rowHtml).join('');
+    rowsMore = n < list.length ? function () {
+      if (n >= list.length) { rowsMore = null; return; }
+      var next = Math.min(list.length, n + ROWS_STEP);
+      box.insertAdjacentHTML('beforeend', list.slice(n, next).map(rowHtml).join('')); n = next;
+      if (n >= list.length) rowsMore = null;
+    } : null;
+  }
+  (function () {
+    var box = $('rows'); if (!box) return;
+    var near = function () {
+      if (!rowsMore) return;
+      /* the list scrolls inside its own box on the board; in a tall layout (print, the app's guests tab) the page scrolls */
+      var inBox = box.scrollHeight - box.scrollTop - box.clientHeight < 600;
+      var r = box.getBoundingClientRect(), inPage = box.scrollHeight <= box.clientHeight + 4 && r.bottom - window.innerHeight < 600;
+      if (inBox || inPage) { rowsMore(); if (rowsMore) setTimeout(near, 0); }
+    };
+    box.addEventListener('scroll', near, { passive: true });
+    window.addEventListener('scroll', near, { passive: true });
+    window.addEventListener('beforeprint', function () { while (rowsMore) rowsMore(); });
+    window.__ishurRowsAll = function () { while (rowsMore) rowsMore(); };   /* for code that must find a row that is further down */
+  })();
+
   function renderRows() {
     var needle = query.trim().toLowerCase();
     var list = (data.guests || []).filter(function (g) {
@@ -2206,7 +2237,7 @@
       if (ckSum) ckSum.insertAdjacentHTML('afterbegin', '<b style="color:var(--green2)">הגיעו ' + (data.checkin.arrived_total || 0) + ' אנשים (' + (data.checkin.arrived_people || 0) + ' רשומות)</b> · ');
     }
     if ($('rowsHTbl')) $('rowsHTbl').hidden = !anyConfirmedNow;
-    $('rows').innerHTML = list.map(function (g) {
+    var rowHtml = function (g) {
       var st = STATUS[g.status] || STATUS.pending;
       /* in the "נכשלו" tab the pill says why the invitation did not reach this guest */
       if (filter === 'failed') st = { pill: 'no', label: notReached(g) || st.label };
@@ -2227,7 +2258,8 @@
              '<span class="pill ' + st.pill + '">' + st.label + '</span>' +
              sendBadge(g) +
              '<span class="row-s">' + (g.seats ? escH(g.seats) : '—') + '</span>' + tbl + '</div>' + fq;
-    }).join('');
+    };
+    drawRows(list, rowHtml);
     var anyConfirmed = (data.guests || []).some(function (g) { return g.status === 'confirmed' && g.id; });
     $('seatBar').hidden = !anyConfirmed;
     if (over) {
@@ -4159,7 +4191,8 @@
 
   if (token) {
     /* 28/11 board-speed: the sections fold as this device left them and hold their height BEFORE the data is asked for */
-    try { decorateSections(); if (window.IshurSkeleton) IshurSkeleton.wait(secTok()); } catch (eSk) {}
+    /* not inside the app: there the cards are dealt over the app's tabs once the page is ready, a different outline */
+    try { if (!IN_APP) { decorateSections(); if (window.IshurSkeleton) IshurSkeleton.wait(secTok()); } } catch (eSk) {}
     showApp();
     loadData({ token: token }, false);
   } else if (demo) {

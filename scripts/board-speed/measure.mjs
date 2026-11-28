@@ -38,7 +38,9 @@ const PROFILES = {
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, cpu: 1, net: null },
   'phone-slow4g-4xcpu': { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, cpu: 4, net: SLOW4G },
 };
-const INIT = ([API_MS, BODY]) => {
+const COPY_OFF = arg('copy', 'on') === 'off';   /* --copy off: the device copy switched off, as config.js has it in production */
+const INIT = ([API_MS, BODY, COPY_OFF]) => {
+  if (COPY_OFF) { try { let c; Object.defineProperty(window, 'ISHUR_CONFIG', { configurable: true, get() { return c; }, set(v) { if (v) v.boardDeviceCopy = false; c = v; } }); } catch (e) {} }
   try { localStorage.setItem('ishur_tour_dashboard', '1'); } catch (e) {}   /* the first-visit tour is its own moving overlay: measured boards are a returning client's */
   const M = (window.__m = { lcp: 0, cls: 0, fcp: 0, long: [], apiAsk: 0, apiGot: 0, rows: 0, main: 0, shifts: [] });
   try { new PerformanceObserver(l => { for (const e of l.getEntries()) M.lcp = e.startTime; }).observe({ type: 'largest-contentful-paint', buffered: true }); } catch (e) {}
@@ -74,7 +76,7 @@ const all = {};
 for (let run = 0; run < RUNS; run++) for (const sc of SCENARIOS) {
   const P = PROFILES[sc.profile];
   const ctx = await browser.newContext({ viewport: P.viewport, deviceScaleFactor: P.deviceScaleFactor || 1, isMobile: !!P.isMobile, hasTouch: !!P.hasTouch, locale: 'he-IL', serviceWorkers: sc.sw ? 'allow' : 'block' });
-  await ctx.addInitScript(INIT, [API_MS, body]);
+  await ctx.addInitScript(INIT, [API_MS, body, COPY_OFF]);
   const url = BASE + '/dashboard.html?t=' + TOKEN + sc.q;
   if (sc.repeat || sc.sw) {   /* the first visit, unthrottled, in its own tab: fills the HTTP cache and localStorage (and installs the worker) */
     const p0 = await ctx.newPage();

@@ -32,8 +32,9 @@
 [data-theme="dark"] { --sk-tint: rgba(255, 255, 255, .06); --sk-tint2: rgba(255, 255, 255, .1); --sk-sweep: rgba(255, 255, 255, .07); }
 
 /* the held heights */
-.sk-wait header.top { min-height: 191px; box-sizing: border-box; }
-@media (min-width: 700px) { .sk-wait header.top { min-height: 198px; } }
+/* inside the app the page has no site header of its own: nothing is held there */
+.sk-wait:not(.in-app) header.top { min-height: 191px; box-sizing: border-box; }
+@media (min-width: 700px) { .sk-wait:not(.in-app) header.top { min-height: 198px; } }
 .sk-wait [data-section] { min-height: var(--sk-closed); position: relative; overflow: hidden; }
 .sk-wait [data-section="status"]:not(.sec-closed) { min-height: 414px; }
 .sk-wait [data-section="guests"]:not(.sec-closed) { min-height: 842px; }

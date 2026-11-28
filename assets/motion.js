@@ -18,7 +18,7 @@
   var reduce = false;
   try { var mq = window.matchMedia('(prefers-reduced-motion: reduce)'); reduce = mq.matches; (mq.addEventListener || mq.addListener).call(mq, 'change', function (e) { reduce = e.matches; }); } catch (e) {}
   var raf = window.requestAnimationFrame ? function (f) { return window.requestAnimationFrame(f); } : function (f) { return setTimeout(f, 16); };
-  var seq = 0;
+  var seq = 0, pressSel = '[data-press]';
   /* run `done` when el's transition ends, or after `ms` if it never fires; a later call on the same element cancels it */
   function after(el, ms, done) {
     var id = ++seq; el.__m = id;
@@ -180,13 +180,15 @@
   });
   /* the press state on touch arrives at once (":active" waits for the browser to rule out a scroll) */
   document.addEventListener('pointerdown', function (e) {
-    var p = e.target && e.target.closest && e.target.closest('[data-press]'); if (!p) return;
-    p.classList.add('is-pressed');
+    var p = e.target && e.target.closest && e.target.closest(pressSel); if (!p || p.disabled) return;
+    p.classList.add('m-press'); p.classList.add('is-pressed');
     var up = function () { p.classList.remove('is-pressed'); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true); };
     window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
   }, { passive: true });
 
-  window.IshurMotion = { open: function (el) { setOpen(el, true); }, close: function (el) { setOpen(el, false); }, toggle: function (el) { setOpen(el, !isOpen(el)); }, isOpen: isOpen,
+  /* a page names its own pressable controls once, instead of putting data-press on each */
+  function pressOn(sel) { if (sel) pressSel += ', ' + sel; }
+  window.IshurMotion = { pressOn: pressOn, open: function (el) { setOpen(el, true); }, close: function (el) { setOpen(el, false); }, toggle: function (el) { setOpen(el, !isOpen(el)); }, isOpen: isOpen,
     show: show, hide: hide, sheet: { open: openSheet, close: closeSheet }, popover: { open: openPop, close: closePop },
     insert: insert, remove: remove, flip: flip, transition: transition, reduced: function () { return reduce; } };
 })();
