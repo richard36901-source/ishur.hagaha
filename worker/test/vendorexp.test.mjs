@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normRow, mergeRows, monthFixedItems, callTopups, applyToSeries, missingCharges, rowIls } from '../vendorexp.js';
+import { normRow, mergeRows, monthFixedItems, callTopups, applyToSeries, missingCharges, rowIls, rowCounted, vendorExpenseAction, loadShare } from '../vendorexp.js';
 
 const share = { make: 0.91, retell: 1, telnyx: 1, cloudflare: 1, monday: 1, anthropic: 1 };
 
@@ -77,4 +77,42 @@ test('chargeLabel: short Hebrew labels', async () => {
   assert.equal(chargeLabel({ vendor: 'make', desc: 'Make - 1,000 extra credits (organization ID: 5881669)' }), 'Make · קרדיטים נוספים');
   assert.equal(chargeLabel({ vendor: 'make', desc: 'Nov 8–Dec 8 | Make Core plan (80000 credits / month)' }), 'Make · מנוי');
   assert.equal(chargeLabel({ vendor: 'cloudflare', desc: '2026/11-12' }), 'Cloudflare · חשבון חודשי');
+});
+
+/* 28/11 Richard: "תצמצם החל מאוקטובר בלבד, כל חודש זה 200" — Anthropic counts from 2026-10 only */
+test('share.from: a vendor is counted only from its first month; other vendors and later months are untouched', () => {
+  const sh = { ...share, anthropic: 1, from: { anthropic: '2026-10' } };
+  const sep = mergeRows({}, [
+    { date: '2026-09-01', vendor: 'Anthropic', amount: 45, currency: 'USD', ref: 'a1', desc: 'Prepaid extra usage' },
+    { date: '2026-09-21', vendor: 'Anthropic', amount: 200, currency: 'USD', ref: 'a2', desc: 'Max plan - 20x' },
+    { date: '2026-09-24', vendor: 'Make', amount: 27.3, currency: 'USD', ref: 'm1', org: '5881669', desc: 'Make Core plan - monthly subscription' },
+  ])['2026-09'];
+  const oct = mergeRows({}, [{ date: '2026-10-21', vendor: 'Anthropic', amount: 200, currency: 'USD', ref: 'a3', desc: 'Max plan - 20x' }])['2026-10'];
+  assert.equal(rowCounted(sep[0], sh), false);
+  assert.equal(rowIls(sep[1], sh), 0);
+  assert.equal(rowIls(oct[0], sh), 740);
+  assert.deepEqual(monthFixedItems([], sep, sh).filter((x) => x.ils > 0).map((x) => x.name), ['Make · מנוי']);
+  assert.deepEqual(monthFixedItems([], oct, sh).map((x) => [x.name, x.ils, x.day]), [['Anthropic · מנוי', 740, 21]]);
+  /* without the rule nothing changes */
+  assert.equal(rowIls(sep[1], share), 740);
+  /* a malformed month is ignored, not treated as "never" */
+  assert.equal(rowIls(sep[1], { ...share, from: { anthropic: 'october' } }), 740);
+});
+test('share.from: call top-ups before the first month cost nothing; the vendor is not reported missing before it starts', () => {
+  const rows = mergeRows({}, [{ date: '2026-09-16', vendor: 'Telnyx', amount: 7, currency: 'USD', ref: 't1' }])['2026-09'];
+  assert.deepEqual(callTopups(rows, { ...share, from: { telnyx: '2026-10' } }), { '2026-09-16': 0 });
+  assert.deepEqual(missingCharges([{ name: 'Anthropic', day: 10 }], [], '2026-09-20', { ...share, from: { anthropic: '2026-10' } }), []);
+  assert.deepEqual(missingCharges([{ name: 'Anthropic', day: 10 }], [], '2026-10-20', { ...share, from: { anthropic: '2026-10' } }), ['Anthropic']);
+});
+test('vendor-expense share action: from is stored inside cfg:vexp_share, validated, and can be cleared', async () => {
+  const kv = new Map();
+  const env = { RATE: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => { kv.set(k, v); }, delete: async (k) => { kv.delete(k); } } };
+  let out = await vendorExpenseAction(env, { action: 'share', share: { make: 0.9, from: { anthropic: '2026-10', hacker: '2026-01', monday: 'soon' } } });
+  assert.deepEqual(out.share.from, { anthropic: '2026-10' });
+  assert.equal(out.share.make, 0.9);
+  assert.deepEqual((await loadShare(env)).from, { anthropic: '2026-10' });
+  out = await vendorExpenseAction(env, { action: 'share', share: { make: 1 } });
+  assert.deepEqual(out.share.from, { anthropic: '2026-10' }, 'a share edit keeps the from rule');
+  out = await vendorExpenseAction(env, { action: 'share', share: { from: { anthropic: '' } } });
+  assert.equal(out.share.from, undefined);
 });

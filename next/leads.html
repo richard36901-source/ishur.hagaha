@@ -12,14 +12,14 @@
 <script src="/config.js?v=97"></script>
 <script src="/next/assets/batch.js?v=6"></script>
 <script src="/assets/ux.js?v=10"></script>
-<script src="/next/assets/adminbar.js?v=25" defer></script>
+<script src="/next/assets/adminbar.js?v=26" defer></script>
 <script src="/assets/guard.js?v=22"></script>
+<script src="/assets/repcall.js?v=1"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=4"></script>
 <link rel="stylesheet" href="/assets/picker.css">
 <script src="/assets/datepicker.js"></script>
 <script src="/assets/paylink-gen.js?v=8"></script>
 <script src="/assets/playbook.js?v=4"></script>
-<script src="/assets/repcall.js?v=1"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
   :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--line2:#EEF0EB;--pine:#0F4C35;--pine-s:#E7F0EB;--gold:#B4884A;--warn:#A8402F;--warn-s:#FBEAE6;--good:#2E7D5B;--rail:#F3F2EE;--ease:cubic-bezier(.16,1,.3,1)}
@@ -146,8 +146,6 @@
   .list{border-radius:8px}
   @media (min-width:1241px){
     .hd,.lead{grid-template-columns:minmax(120px,1.4fr) 150px 1fr .7fr 1.05fr .8fr .95fr 1.25fr 14.5rem;gap:12px;padding:0 14px}
-    /* 28/11 the recorded-dial button (assets/repcall.js) is a third icon by the phone: the column grows by its width */
-    html.repcall-on .hd,html.repcall-on .lead{grid-template-columns:minmax(120px,1.4fr) 186px 1fr .7fr 1.05fr .8fr .95fr 1.25fr 14.5rem}
     .hd{height:40px}
     .lead{min-height:58px;padding-block:8px}
   }
@@ -284,10 +282,10 @@
   /* 28/11 Richard: rows like the ops center: the phone with a chat bubble (opens the inbox on this person) and a call icon */
   var IC_CHAT = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg>';
   var IC_CALL = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>';
-  function phoneCell(p, ref) {
+  function phoneCell(p) {
     var d = String(p || '').replace(/\D/g, ''); if (/^0\d{8,9}$/.test(d)) d = '972' + d.slice(1);
     if (!/^972\d{8,9}$/.test(d)) return '<span class="ph">' + esc(fmtPhone(p)) + '</span>';
-    return '<span class="lph"><span class="ph">' + fmtPhone(d) + '</span><a class="lic" data-chat href="inbox.html#p=' + d + '" title="פתיחת השיחה באינבוקס" aria-label="השיחה באינבוקס">' + IC_CHAT + '</a><a class="lic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC_CALL + '</a>' + (window.IshurRepCall ? IshurRepCall.btn(d, ref) : '') + '</span>';   /* 28/11 the recorded dial (assets/repcall.js): shown only when the server allows this person to dial */
+    return '<span class="lph"><span class="ph">' + fmtPhone(d) + '</span><a class="lic" data-chat href="inbox.html#p=' + d + '" title="פתיחת השיחה באינבוקס" aria-label="השיחה באינבוקס">' + IC_CHAT + '</a><a class="lic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC_CALL + '</a></span>';
   }
   var CHEV = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
   function rowHtml(l) {
@@ -296,7 +294,7 @@
       var facts = [l.stage, l.guests ? l.guests + ' רשומות' : '', l.plan].filter(Boolean).join(' · ');
       return '<div class="lead' + (l.won ? ' won' : '') + '" data-p="' + esc(l.phone) + '">' +
         '<div class="n" data-tog="' + esc(l.phone) + '" title="' + esc(facts) + '"><span class="t">' + esc(l.name || 'ללא שם') + (l.won ? '<span class="paid">שילם</span>' : '') + '</span><small>' + esc(facts) + '</small></div>' +
-        '<div class="cell" data-l="טלפון">' + phoneCell(l.phone, { type: 'lead', id: l.phone, name: l.name }) + '</div>' +
+        '<div class="cell" data-l="טלפון">' + phoneCell(l.phone) + '</div>' +
         '<div class="cell ev" data-l="אירוע">' + esc(l.occasion || 'ללא סוג') + '<small>' + (l.eventDate ? heDate(l.eventDate) : 'נכנס ' + heDate(l.date)) + '</small></div>' +
         '<div class="cell" data-l="מקור"><span class="src" title="' + esc(l.source) + '">' + esc(l.sourceKind) + '</span></div>' +
         '<div class="cell" data-l="סטטוס"><span class="stc s-' + esc(l.status) + (l.won ? ' disabled' : '') + '" style="' + stStyle(l.status) + '">' + esc(l.status) + '<select class="st" data-p="' + esc(l.phone) + '"' + (l.won ? ' disabled title="נסגר לבד: שילם"' : '') + '>' + STATUSES.map(function (s) { return '<option' + (s === l.status ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></span></div>' +

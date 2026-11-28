@@ -254,7 +254,7 @@
     inner.className = 'ibar-in';
 
     var brand = document.createElement('a');
-    brand.href = 'admin.html';
+    brand.href = 'https://ishur.io/'; brand.target = '_blank'; brand.rel = 'noopener'; brand.title = 'לאתר ishur.io';   /* 28/11 Richard: the logo opens the main site */
     brand.className = 'ibar-brand';
     brand.innerHTML = '<span class="bl" dir="ltr">ishur<em>.io</em></span><span class="bs" dir="ltr">i<em>.</em></span>';
     brand.setAttribute('aria-label', 'ishur.io');

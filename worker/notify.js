@@ -47,7 +47,7 @@ import { sweep as gateSweep, info as gateInfo } from './slack-gate.js';
    Standing rules are swept each tick (a key that stopped appearing → "✅ נפתר"). */
 export const STANDING = ['incident', 'cap_high', 'failures_spike', 'hold_stale', 'unanswered', 'event_readiness', 'balances_low'];
 export const INFO_RULES = ['cap_high', 'brain_autofix', 'template_status', 'deploy', 'info'];
-export const ONEOFF_RULES = ['new_lead', 'lead_reply', 'payment', 'weekly_digest'];
+export const ONEOFF_RULES = ['new_lead', 'lead_reply', 'lead_callback', 'payment', 'weekly_digest'];
 export function slackKeyOf(n) {
   const e = String(n.entity || '');
   if (n.rule === 'incident') return e || 'incident';
@@ -81,6 +81,7 @@ export const RULES = [
   { id: 'incident', he: 'תקלה במערכת (מהמוח)', sev: 'P1', window: 6 * H, d: { on: true, min_severity: 'P1', channels: ['app', 'slack', 'push', 'whatsapp'], quiet: true } },
   { id: 'new_lead', he: 'ליד חדש', sev: 'P2', window: 24 * H, d: { on: true, min_severity: 'P2', channels: ['app', 'slack', 'push'], quiet: true } },
   { id: 'lead_reply', he: 'ליד ענה בשיחת המכירה', sev: 'P2', window: 1 * H, d: { on: true, min_severity: 'P2', channels: ['app', 'push'], quiet: true } },
+  { id: 'lead_callback', he: 'ליד ביקש שנחזור אליו (ניסינו להשיג)', sev: 'P2', window: 10 * 60e3, d: { on: true, min_severity: 'P2', channels: ['app', 'push'], quiet: true } },   /* 28/11: Slack gets its own 📞 line from tried-reach.js */
   { id: 'payment', he: 'תשלום התקבל', sev: 'P2', window: 7 * 24 * H, d: { on: true, min_severity: 'P2', channels: ['app', 'push'], quiet: true } },   /* 12/11 Richard: Slack gets the immediate 🎉 line from the IPN handler, not this red alert */
   { id: 'unanswered', he: 'ליד / לקוח מחכה לתשובה מעל שעתיים', sev: 'P1', window: 6 * H, d: { on: true, min_severity: 'P1', channels: ['app', 'slack', 'push'], quiet: true } },
   { id: 'event_readiness', he: 'אירוע בעוד 3 ימים וחסר משהו', sev: 'P1', window: 24 * H, d: { on: true, min_severity: 'P1', channels: ['app', 'slack', 'push'], quiet: true } },

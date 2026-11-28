@@ -12,6 +12,7 @@ import { SETTINGS } from '../cfg.js';
 import * as audit from '../audit.js';
 import { rowFromAudit, matches } from '../calls-log.js';
 import { costSplit } from '../ops-calls.js';
+import { aggregateDay, callView, isCallRecord } from '../calls-totals.js';
 import { okJson, deny, isAdmin, normPhone, kvPrefix } from '../lib.js';
 
 const R = 'richardtomskiy@gmail.com', S = 'shalevdrix3@gmail.com', REP = 'rep@example.com', DEVONLY = 'dev@example.com', NOBODY = 'staff@example.com';
@@ -617,4 +618,19 @@ test('a long recording (above the 24MB cap of Shir\'s calls) is still archived f
   /* Shir's cap is unchanged */
   const kept = await audit.keepCall(env, { call_id: 'call_shir0000000002', to_number: '+972521111111', recording_url: 'https://rec.telnyx.test/x.mp3' }, { kind: 'guest' });
   assert.equal(kept.has_recording, false);
+});
+
+test('the new calls log: a rep row reads "שיחה"-like in the list, and the minutes / cost tiles (the AI agents\' numbers) leave rep calls out', async () => {
+  const env = mkEnv(), d = mkD(TUE_NOON);
+  const { id } = await fullCall(env, d); await hook(env, d, ev('call.cost', id, 'r', { status: 'success', total_cost: '0.02' })); await hook(env, d, saved(id));
+  const recs = await audit.query(env, { kind: 'call', days: 3, limit: 100 });
+  assert.equal(recs.length, 1); assert.equal(isCallRecord(recs[0]), false);
+  /* a Shir row next to it is still counted, alone */
+  const shir = { kind: 'call', area: 'שיר', ts: recs[0].ts, phone: '972521111111', cost: 1.5, data: { call_id: 'call_shir0000000009', agent: 'שיר', outcome: 'מגיע', duration_s: 40 } };
+  const day = rowFromAudit(recs[0]).day;
+  assert.deepEqual(aggregateDay([recs[0], shir], day), { calls: 1, answered: 1, sec: 40, cost: 1.5 });
+  const row = rowFromAudit(recs[0]), v = callView(row);
+  assert.deepEqual([row.kind, row.agent, row.recording, v.duration, v.cost_ils, v.result === 'review'], ['rep', 'דנה', '/rec/' + id, '1:05', Math.round(0.02 * 3.7 * 100) / 100, false]);
+  assert.deepEqual([v.result, v.result_he], ['answered', 'שיחה'], 'the pill says "שיחה", not "נענתה בלי תשובה"');
+  assert.deepEqual([callView({ kind: 'rep', state: 'noanswer', answer: 'תפוס' }).result_he, callView({ kind: 'rep', state: 'failed', answer: 'הספק דחה את השיחה' }).result], ['תפוס', 'failed']);
 });

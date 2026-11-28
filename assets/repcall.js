@@ -1,9 +1,20 @@
 /* ishur.io · recorded dial for the reps (28/11/2026, worker/rep-calls.js)
-   A page renders IshurRepCall.btn(phone, {type, id, token, name, event}) next to a phone number. The button stays hidden
-   until the SERVER says this signed-in person may dial (POST /api/rep-call {action:'status'} → can_dial): the role, the
-   switch, the configuration and her own phone on file are all checked there, never here. A failed or refused status
-   leaves every button hidden. The plain tel: icon next to it is the unrecorded phone dialler and stays as it was.
-   A click asks once, then the Worker rings the rep's own phone first and the customer after she answers. */
+   This file owns the "חיוג מוקלט" button. Pages do not build it themselves; a row that wants it calls the hook,
+   feature-detected, and puts the returned HTML next to its phone number:
+
+     var rc = window.IshurRepCall ? IshurRepCall.button({ phone: lead.phone, type: 'lead', id: lead.phone, name: lead.name }) : '';
+     // a client row adds the event token (the server uses it to tell a client from a lead):
+     //   IshurRepCall.button({ phone: e.phone, type: 'client', id: e.token, token: e.token, name: e.client, event: e.name })
+
+   · button(target) → an HTML string ('' for a number that is not a phone). The button is 32×32 (44×44 under 700px), carries
+     its own CSS and click handling (it stops the click, so a clickable row does not open), and is display:none until the
+     SERVER says this signed-in person may dial (POST /api/rep-call {action:'status'} → can_dial: role, switch, configuration,
+     her own phone on file). A failed or refused status leaves every button hidden. Rows painted later need nothing more.
+   · dial(target) → Promise<json|null>: the same confirm + dial without a button (a menu item, a card action). Resolves null
+     when this person may not dial or said no.
+   · can() → true once the server allowed it; ready → the Promise of the first status answer; state.status holds it.
+   · html.repcall-on is set while dialling is allowed, for a page that wants to make room for the icon.
+   The plain tel: icon is the unrecorded phone dialler and is not ours. target = { phone, type: 'lead'|'client'|'guest', id, token, name, event }. */
 (function () {
   'use strict';
   var S = { can: false, status: null, live: null, timer: 0 };
@@ -45,6 +56,21 @@
       api({ action: 'get', id: id }).then(function (j) { if (!j || !j.ok) return; S.live = j.call; bar(j.call); if (j.call.ended_at) { clearInterval(S.timer); S.live = null; } });
     }, 4000);
   }
+  function norm(p) { var d = String(p || '').replace(/\D/g, ''); if (/^0\d{8,9}$/.test(d)) d = '972' + d.slice(1); return /^972\d{8,9}$/.test(d) ? d : ''; }
+  /* the hook for pages: one target object in, the button HTML out */
+  function button(t) { t = t || {}; return btn(t.phone, t); }
+  /* the same flow without a button */
+  function dialTarget(t) {
+    t = t || {}; var d = norm(t.phone);
+    if (!S.can || !d) return Promise.resolve(null);
+    return ask('הטלפון שלך יצלצל. אחרי שתעני, ' + (t.name || '0' + d.slice(3)) + ' יצלצל, והשיחה תוקלט.').then(function (yes) {
+      if (!yes) return null;
+      return api({ action: 'dial', phone: d, ref: { type: t.type || '', id: t.id || '', token: t.token || '', name: t.name || '', event: t.event || '' } }).then(function (j) {
+        if (j && j.ok && j.call) { S.live = j.call; bar(j.call); watch(j.call.id); } else toast((j && j.he) || 'החיוג לא יצא. לנסות שוב.');
+        return j;
+      });
+    });
+  }
   function dial(b) {
     var name = b.getAttribute('data-rc-name') || '', d = b.getAttribute('data-repcall');
     ask('הטלפון שלך יצלצל. אחרי שתעני, ' + (name || '0' + d.slice(3)) + ' יצלצל, והשיחה תוקלט.').then(function (yes) {
@@ -76,6 +102,6 @@
       return j;
     });
   }
-  window.IshurRepCall = { init: init, btn: btn, api: api, state: S };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  var R = window.IshurRepCall = { init: init, button: button, btn: btn, dial: dialTarget, can: function () { return S.can; }, api: api, state: S, ready: null };
+  R.ready = new Promise(function (res) { var go = function () { init().then(res); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go(); });
 })();
