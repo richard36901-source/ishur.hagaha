@@ -1,0 +1,10 @@
+{ "parts": { "labels": { "kotel": "כותל", "restaurant": "מסעדה", "both": "כותל + מסעדה" },
+    "answers": { "g1": "kotel", "g2": "restaurant", "g3": "both", "g4": "both", "g5": "kotel" } },
+  "guests": [
+    { "id": "g1", "name": "אורח א", "status": "confirmed", "seats": 2 },
+    { "id": "g2", "name": "אורח ב", "status": "confirmed", "seats": 3 },
+    { "id": "g3", "name": "אורח ג", "status": "confirmed", "seats": 1 },
+    { "id": "g4", "name": "אורח ד", "status": "confirmed", "seats": 4 },
+    { "id": "g5", "name": "אורח ה <b>", "status": "declined", "seats": 0 },
+    { "id": "g6", "name": "אורח ו", "status": "confirmed", "seats": 2 },
+    { "id": "g7", "name": "אורח ז", "status": "pending", "seats": 0 } ] }

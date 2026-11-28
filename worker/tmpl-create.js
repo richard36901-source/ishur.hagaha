@@ -17,7 +17,14 @@ export function templatePayload(b) {
   if (ex.length !== n) return { error: 'bad-example' };
   const comp = { type: 'BODY', text: body };
   if (n) comp.example = { body_text: [ex] };
-  return { payload: { name, category, language: String(b.language || 'he'), components: [comp] } };
+  const components = [comp];
+  /* 28/11: optional quick-reply buttons (an event's own answers, btn-map.js): up to 10, each 1–25 characters, unique */
+  if (b.buttons !== undefined) {
+    const bt = Array.isArray(b.buttons) ? b.buttons.map(x => String((x && x.text) != null ? x.text : x).trim()) : null;
+    if (!bt || !bt.length || bt.length > 10 || bt.some(t => !t || [...t].length > 25) || new Set(bt).size !== bt.length) return { error: 'bad-buttons' };
+    components.push({ type: 'BUTTONS', buttons: bt.map(text => ({ type: 'QUICK_REPLY', text })) });
+  }
+  return { payload: { name, category, language: String(b.language || 'he'), ...(b.buttons !== undefined ? { allow_category_change: false } : {}), components } };
 }
 
 export async function handleTmplCreate(request, env, origin, d) {

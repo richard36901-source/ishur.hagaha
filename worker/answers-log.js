@@ -16,6 +16,7 @@
    The only write is 'set', through the same writer every answer uses.
    ========================================================================== */
 import { rsvpHe } from './team-log.js';
+import { btnMapOf, listParts } from './btn-map.js';
 
 export const METHODS = { call: 'שיחת טלפון', wa: 'וואטסאפ', link: 'קישור הרשמה', manual: 'סומן ידנית', unknown: 'לא ידוע', none: '' };
 
@@ -62,6 +63,12 @@ export function listRows(raw, token, { filter = 'all', q = '' } = {}) {
   if (needle) out = out.filter(r => r.name.includes(needle) || (digits.length >= 3 && r.phone.replace(/\D/g, '').includes(digits)));
   out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   return { rows: out, counts };
+}
+
+/* the part ('kotel'…) and its label on each confirmed row; a declined/undecided row never carries one */
+export function addParts(rows, answers, labels) {
+  for (const r of rows || []) { const p = r.rsvp === 'מגיע' ? String((answers || {})[r.id] || '') : ''; r.part = p; r.part_he = p ? String((labels || {})[p] || p) : ''; }
+  return rows;
 }
 
 export function eventsOf(raw, today) {
@@ -131,5 +138,8 @@ export async function handleAnswersLog(request, env, origin, d) {
 
   const ev = eventsOf(raw, d.ilDate()).find(e => e.token === token) || null;
   const { rows, counts } = listRows(raw, token, { filter: String(b.filter || 'all'), q: b.q });
-  return d.okJson({ ok: true, event: ev, counts, rows: rows.slice(0, 1500) }, origin);
+  /* 28/11 btn-map.js: an event with its own buttons shows the part each confirmed guest chose */
+  let parts = null;
+  try { const bm = await btnMapOf(env, token); if (bm) { const ans = await listParts(env, token); parts = bm.labels; addParts(rows, ans, bm.labels); } } catch {}
+  return d.okJson({ ok: true, event: ev, counts, parts, rows: rows.slice(0, 1500) }, origin);
 }

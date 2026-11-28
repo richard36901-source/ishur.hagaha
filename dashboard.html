@@ -2029,11 +2029,14 @@
       { k: 'failed', l: 'נכשלו', n: recs('failed', 0) }
     ];
     /* 25/11 הגדרות מתקדמות: one chip per follow-up question that is on */
+    if (bpOn()) BP_KEYS.concat(['none']).forEach(function (k) {
+      opts.push({ k: 'bp-' + k, l: '📍 ' + (k === 'none' ? 'בלי חלק' : escH(bpLabel(k))), n: list.filter(function (g) { return bpMatch(g, 'bp-' + k); }).length });
+    });
     fqSteps().forEach(function (st) {
       opts.push({ k: 'fq-' + st.key, l: FQ_CHIP[st.key] || st.label, n: list.filter(function (g) { return fqMatch(g, 'fq-' + st.key); }).length });
     });
 
-    $('filters').innerHTML = opts.map(function (o) {
+    $('filters').innerHTML = bpSummary() + opts.map(function (o) {
       return '<button type="button" class="filt' + (filter === o.k ? ' on' : '') +
              '" data-f="' + o.k + '">' + o.l + (o.n != null ? ' · ' + o.n : '') + '</button>';
     }).join('');
@@ -2066,14 +2069,36 @@
     if (on.custom && a.custom) parts.push('❓ ' + a.custom);
     return parts.length ? '<div class="row-fq">' + escH(parts.join(' · ')) + '</div>' : '';
   }
+  /* 28/11 btn-map.js: the event's own invitation buttons (כותל / מסעדה / שניהם). data.parts = {labels, answers:{guest id: part}}.
+     A part counts only for a guest who is confirmed now. */
+  /* BPARTS-START */
+  var BP_KEYS = ['kotel', 'restaurant', 'both'];
+  function bpOn() { return !!(data && data.parts && data.parts.labels); }
+  function bpLabel(k) { var l = data && data.parts && data.parts.labels; return (l && l[k]) || k; }
+  function bpOf(g) { var a = data && data.parts && data.parts.answers; return (g && g.status === 'confirmed' && a && g.id && BP_KEYS.indexOf(a[g.id]) > -1) ? a[g.id] : ''; }
+  function bpCounts() {
+    var c = { kotel: { n: 0, seats: 0 }, restaurant: { n: 0, seats: 0 }, both: { n: 0, seats: 0 }, none: { n: 0, seats: 0 } };
+    (data.guests || []).forEach(function (g) { if (g.status !== 'confirmed') return; var b = c[bpOf(g) || 'none']; b.n++; b.seats += Number(g.seats) || 1; });
+    return c;
+  }
+  function bpMatch(g, k) { return k === 'bp-none' ? (g.status === 'confirmed' && !bpOf(g)) : bpOf(g) === k.slice(3); }
+  function bpLine(g) { var p = bpOf(g); return p ? '<div class="row-fq">📍 ' + escH(bpLabel(p)) + '</div>' : ''; }
+  function bpSummary() {
+    if (!bpOn()) return '';
+    var c = bpCounts();
+    return '<div class="bp-sum" id="bpSum" style="display:flex;flex-wrap:wrap;gap:.4rem .9rem;font-size:.86rem;margin:.2rem 0 .5rem">' +
+      BP_KEYS.map(function (k) { return '<span data-bp="' + k + '"><b>' + escH(bpLabel(k)) + '</b> · ' + c[k].n + ' רשומות (' + c[k].seats + ' אנשים)</span>'; }).join('') +
+      (c.none.n ? '<span data-bp="none" style="color:var(--ink3)">אישרו בלי לבחור · ' + c.none.n + ' (' + c.none.seats + ')</span>' : '') + '</div>';
+  }
+  /* BPARTS-END */
   /* the whole list to a file Excel opens in Hebrew (UTF-8 with BOM) */
   function exportCsv() {
     var steps = fqSteps();
-    var head = ['שם', 'טלפון', 'סטטוס', 'כמות', 'שולחן'].concat(steps.map(function (st) { return st.key === 'custom' && st.q ? st.q : st.label; }));
+    var head = ['שם', 'טלפון', 'סטטוס', 'כמות', 'שולחן'].concat(steps.map(function (st) { return st.key === 'custom' && st.q ? st.q : st.label; })); if (bpOn()) head.push('חלק באירוע');
     var cell = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var rows = (data.guests || []).map(function (g) {
       var a = fqOf(g) || {};
-      return [g.name || '', g.phone || '', (STATUS[g.status] || STATUS.pending).label, g.seats || '', g.table || ''].concat(steps.map(function (st) { return a[st.key] || ''; }));
+      return [g.name || '', g.phone || '', (STATUS[g.status] || STATUS.pending).label, g.seats || '', g.table || ''].concat(steps.map(function (st) { return a[st.key] || ''; })).concat(bpOn() ? [bpOf(g) ? bpLabel(bpOf(g)) : ''] : []);
     });
     var csv = '\ufeff' + [head].concat(rows).map(function (r) { return r.map(cell).join(','); }).join('\r\n');
     var a = document.createElement('a');
@@ -2088,6 +2113,7 @@
     var list = (data.guests || []).filter(function (g) {
       if (filter === 'failed') { if (!notReached(g)) return false; }
       else if (/^fq-/.test(filter)) { if (!fqMatch(g, filter)) return false; }
+      else if (/^bp-/.test(filter)) { if (!bpMatch(g, filter)) return false; }
       else if (filter !== 'all' && g.status !== filter) return false;
       if (!needle) return true;
       var digits = needle.replace(/\D/g, '');
@@ -2147,7 +2173,7 @@
       var ck = data.checkin && data.checkin.enabled && g.id
         ? '<button type="button" class="chk' + (g.arrived ? ' on' : '') + '" data-ck="' + esc(g.id) + '" aria-label="סימון הגעה">' + (g.arrived ? '✓ ' + escH(g.arrived) : 'הגיע?') + '</button>'
         : '';
-      var fq = fqLine(g);   /* 25/11: the follow-up answers on their own full-width line under the row */
+      var fq = bpLine(g) + fqLine(g);   /* 28/11: the part chosen with the event's own button; 25/11: the follow-up answers on their own full-width line under the row */
       return '<div class="row' + (g.self ? ' self' : '') + (fq ? ' has-fq' : '') + '">' + ck +
              '<span class="row-n' + (g.id && !over ? ' editable' : '') + '"' + (g.id ? ' data-gid="' + esc(g.id) + '" title="לחיצה לעריכת שם וטלפון"' : '') + '>' + (g.name ? escH(g.name) : '<span style="color:var(--ink3)">ללא שם</span>') + (g.self ? ' <span class="self-tag" title="נרשם דרך הקישור לקבוצה. הודעות ותזכורות אליו נפתחות בתוספת">מהקישור</span>' : '') + '<br><span class="row-p">' + escH(g.phone || '') + '</span></span>' +
              '<span class="pill ' + st.pill + '">' + st.label + '</span>' +

@@ -154,7 +154,7 @@
   function gate(err) { $('gate').hidden = false; $('main').hidden = true; $('keyErr').textContent = err || ''; }
 
   function pill(r) {
-    if (r.rsvp === 'מגיע') return '<span class="pill p-yes">מגיעים' + (r.party ? ' · ' + r.party : '') + '</span>';
+    if (r.rsvp === 'מגיע') return '<span class="pill p-yes">מגיעים' + (r.party ? ' · ' + r.party : '') + '</span>' + (r.part_he ? ' <span class="how">📍 ' + esc(r.part_he) + '</span>' : '');
     if (r.rsvp === 'לא מגיע') return '<span class="pill p-no">לא מגיעים</span>';
     if (r.rsvp === 'מתלבט') return '<span class="pill p-maybe">אולי</span>';
     return '<span class="pill p-none">מתלבטים</span>';

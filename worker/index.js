@@ -23,6 +23,7 @@
 
 import { sheetHookFetch } from './sheetsdirect.js';
 import { handleTmplCreate } from './tmpl-create.js';
+import { applyBtnMap, listParts as btnListParts, btnMapOf, handleBtnMap } from './btn-map.js';
 import { handleD1Mirror, reconcile as d1Reconcile } from './d1mirror.js';   /* 26/11 D1 phase 1: sheet mirror (staging only, DB binding) */
 import * as audit from './audit.js';
 import { parseGuestFile, guestsFromRows, nextGuestSeq } from './parse.js';
@@ -4088,7 +4089,8 @@ async function handleWaWebhook(request, env, url) {
        enough to earn a retry. Without this the guest is answered twice and
        the sheet is written twice. msg.id is Meta's stable per-message id. */
     if (msg.id && await seenOnce(env, 'wain:' + msg.id)) continue;
-    const parsed = parseInboundReply(msg);
+    const parsed0 = parseInboundReply(msg);
+    let parsed = parsed0;   /* 28/11 btn-map.js: an event's own button may turn this into an RSVP below */
     /* which of our two numbers received this. Every reply below goes back out on
        the SAME number: a guest who wrote to Shir's line is answered from Shir's
        line, never from 4499 (iron rule 06/09). The inbox filters on it too. */
@@ -4366,6 +4368,10 @@ async function handleWaWebhook(request, env, url) {
       });
       continue;
     }
+
+    /* 28/11 (Shalev, per-event buttons): a tap on — or the typed words of — the event's own invitation button
+       (btnmap:<token>, btn-map.js) is an RSVP for the flow below, and its part (כותל / מסעדה / שניהם) is recorded */
+    if (env.RATE && guest) { const bm = await applyBtnMap(env, guest, msg, { logEvent }); if (bm) parsed = bm; }
 
     /* 09/11: the event's extra question (bus etc.) — answered by button or by a bare כן/לא.
        Checked BEFORE rsvp parsing: a "לא" here must never turn into "לא מגיע". */
@@ -12967,6 +12973,10 @@ const WORKER = {
     if (url.pathname === '/api/brain-toggle' && request.method === 'POST') {
       return handleBrainToggle(request, env, origin);
     }
+    if (url.pathname === '/api/btnmap' && request.method === 'POST') {   /* 28/11: an event's own answer buttons (btn-map.js) */
+      { const off = await manualBlastsOff(request, env, origin); if (off) return off; }   /* the manual-sends off switch covers it */
+      return handleBtnMap(request, env, origin, { isAdmin, deny, okJson, logEvent, readSnapshot: e => readSnapshot(e, 'write'), sendTemplate, templateApproved, normPhone });
+    }
     if (url.pathname === '/api/tmpl-create' && request.method === 'POST') {   /* 26/11: submit a template to Meta (tmpl-create.js) */
       return handleTmplCreate(request, env, origin, { isAdmin, deny, okJson, logEvent });
     }
@@ -15984,9 +15994,12 @@ const WORKER = {
         const steps0 = fqSteps(fs0);
         if (steps0.length && env.RATE) snapshot.followups = { steps: steps0.map(k => ({ key: k, label: FQ_LABEL[k], q: k === 'custom' ? fs0.questions.custom.q : '' })), answers: await fqList(env, token) };
       } catch {}
+      /* 28/11 btn-map.js: the event's own buttons → the part each guest chose (counted on the board for confirmed only) */
+      try { const bm = await btnMapOf(env, token); if (bm) snapshot.parts = { labels: bm.labels, answers: await btnListParts(env, token) }; } catch {}
       snapshot.referral = referral;
       /* 25/11: 'extra' (the bus list, names + phones) and 'followups' are guest data too */
       if (limitedView) { for (const k of ['guests', 'changes', 'checkin', 'gifts', 'invoice', 'invoices', 'referral', 'referral_code', 'media', 'extra', 'followups']) delete snapshot[k]; snapshot.limited = true; }
+      if (limitedView) delete snapshot.parts;   /* 28/11 btn-map.js: who chose which part is guest data too */
       return okJson(snapshot, origin);
     }
 

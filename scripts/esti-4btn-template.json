@@ -1,0 +1,23 @@
+{
+  "_note": "28/11/2026: Esti Ziv's bar mitzvah (אליה, 17/12/2026, token 07bb5cc1). Per-event invitation with its own four answer buttons (Shalev 23/11). NOT submitted yet: scripts/esti-4btn-submit.mjs sends 'submit' to /api/tmpl-create (guests line) and 'map' to /api/btnmap after the code is deployed. guest_name is on for this event (checked 28/11), so {{1}} is the guest's name; off → guest-name.js sends 'אורח יקר'.",
+  "token": "07bb5cc1-a669-44f8-9161-b934885bc774",
+  "submit": {
+    "line": "guests",
+    "name": "ishur_parts_07bb5cc1",
+    "category": "UTILITY",
+    "language": "he",
+    "body": "שלום {{1}}! הוזמנתם לבר המצווה של אליה.\n\n📅 יום חמישי, 17.12.2026\n🕥 התכנסות בשעה 10:30 בשער האשפות, ירושלים\n📍 החלק הראשון ברחבת הכותל, ולאחר מכן ממשיכים למסעדה\n\nנשמח לדעת לאיזה חלק תגיעו:",
+    "example": ["דנה"],
+    "buttons": ["מגיע לכותל", "מגיע למסעדה", "מגיע גם לכותל וגם למסעדה", "לא מגיע"]
+  },
+  "map": {
+    "template": "ishur_parts_07bb5cc1",
+    "labels": { "kotel": "כותל", "restaurant": "מסעדה", "both": "כותל + מסעדה" },
+    "buttons": {
+      "מגיע לכותל": { "rsvp": "מגיע", "part": "kotel" },
+      "מגיע למסעדה": { "rsvp": "מגיע", "part": "restaurant" },
+      "מגיע גם לכותל וגם למסעדה": { "rsvp": "מגיע", "part": "both" },
+      "לא מגיע": { "rsvp": "לא מגיע", "part": null }
+    }
+  }
+}
