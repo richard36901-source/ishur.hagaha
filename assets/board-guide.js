@@ -29,7 +29,7 @@
      IshurGuide.tour()            start the tour            [data-guide-open="tour"]
      IshurGuide.video()           open the intro video      [data-guide-open="video"]
      IshurGuide.close()
-     IshurGuide.current()         { id, i, n, el, ready, scrolled, cut:{x,y,w,h}, pad } | null
+     IshurGuide.current()         { id, i, n, el, ready, scrolled, cut:{x,y,w,h}, pad, folds } | null   (folds: sections opened for this step)
      IshurGuide.STEPS             the step list (ids + selectors) — add selectors here when a section is renamed
    ========================================================================== */
 (function () {
@@ -97,7 +97,7 @@
       title: 'מתוזמן, בתהליך, בוצע', text: 'מתוזמן: הסבב ייצא בתאריך שלו. בתהליך: ההודעות יוצאות עכשיו. בוצע: הסבב הסתיים, והאות i מראה את התוצאות.' },
     { id: 'date', ch: 'sends', sel: ['[data-guide="send-date"]', '#sends .send-edit', '#changeNote'],
       title: 'שינוי תאריך', text: 'רוצים להזיז סבב? לוחצים על "שינוי תאריך" ובוחרים יום אחר. אפשר עד 06:00 בבוקר של יום השליחה.' },
-    { id: 'journey', ch: 'sends', sel: ['[data-guide="journey"]', '#journeyCard', '[data-section="journey"]'],
+    { id: 'journey', ch: 'sends', sel: ['[data-guide="journey"]', '#journeyCard', '[data-section="journey"]', '#journeyBody > :first-child', '#journeyCard > .card-h'],
       title: 'מה נשלח לאורחים', text: 'כל ההודעות שהאורחים מקבלים, לפי הסדר, כמו שהן נראות אצלם בוואטסאפ.' },
     { id: 'modules', ch: 'self', sel: ['[data-guide="modules"]', '[data-mod="shuttle"]', '[data-mod="food"]', '[data-mod="custom"]', '[data-module="shuttle"]', '#shuttleCard', '#extraCard', '[data-module="food"]', '#foodCard'],
       title: 'הסעות ומנות', text: 'כאן רואים מי ביקש הסעה ואיזו מנה כל אחד בחר, כדי להעביר לאולם ולחברת ההסעות.' },
@@ -474,7 +474,7 @@
   window.IshurGuide = { boardReady: boardReady, tour: tour, video: video, STEPS: STEPS,
     close: function () { if (S) close('api'); if (M) closeModal('api'); },
     seen: seen, eligible: eligible,
-    current: function () { return S ? { id: S.id, i: S.i, n: S.list.length, el: S.el, ready: S.ready, scrolled: S.scrolled, cut: S.cut, pad: PAD } : null; },
+    current: function () { return S ? { id: S.id, i: S.i, n: S.list.length, el: S.el, ready: S.ready, scrolled: S.scrolled, cut: S.cut, pad: PAD, folds: S.back.length } : null; },
     modal: function () { return M ? { auto: M.auto, playing: !!M.vid } : null; } };
   /* the board asks IshurTour.seen('dashboard') before it opens its own "pick a date" window: keep answering.
      Whoever never gets the first-run flow (the team) counts as having seen it, so that window is not held back. */

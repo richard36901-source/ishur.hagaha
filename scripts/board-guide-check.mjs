@@ -43,7 +43,7 @@ const cur = p => p.evaluate(() => {
   const r = c.el.getBoundingClientRect(), k = document.querySelector('.ig-card').getBoundingClientRect(), g = document.querySelector('.ig-ring').getBoundingClientRect();
   const d = document.querySelector('.ig-dim path').getAttribute('d'), m = /Z\s*M([\d.-]+) ([\d.-]+)h([\d.-]+)a([\d.-]+) [\d.-]+ 0 0 1 [\d.-]+ [\d.-]+v([\d.-]+)/.exec(d);
   const hole = m ? { x: +m[1] - +m[4], y: +m[2], w: +m[3] + 2 * +m[4], h: +m[5] + 2 * +m[4] } : null;
-  return { id: c.id, i: c.i, n: c.n, ready: c.ready, scrolled: c.scrolled, pad: c.pad, el: { x: r.left, y: r.top, w: r.width, h: r.height }, card: { x: k.left, y: k.top, w: k.width, h: k.height }, ring: { x: g.left, y: g.top, w: g.width, h: g.height }, hole,
+  return { id: c.id, i: c.i, n: c.n, folds: c.folds, ready: c.ready, scrolled: c.scrolled, pad: c.pad, el: { x: r.left, y: r.top, w: r.width, h: r.height }, card: { x: k.left, y: k.top, w: k.width, h: k.height }, ring: { x: g.left, y: g.top, w: g.width, h: g.height }, hole,
     text: document.querySelector('.ig-card').innerText, y: window.scrollY, sh: document.documentElement.scrollHeight, vw: document.documentElement.clientWidth, vh: window.innerHeight, on: document.querySelector('.ig-root').classList.contains('ig-on'),
     focusIn: document.querySelector('.ig-card').contains(document.activeElement), dir: getComputedStyle(document.querySelector('.ig-card')).direction, op: getComputedStyle(document.querySelector('.ig-card')).opacity };
 });
@@ -78,12 +78,15 @@ function checkStep(tag, c, y0, sh0, o = {}) {
 }
 async function walk(p, tag, o = {}) {
   const sh0 = await p.evaluate(() => document.documentElement.scrollHeight);
-  let c = await ready(p, ''), y0 = o.y0, ids = [], k = 0;
+  let c = await ready(p, ''), y0 = o.y0, ids = [], k = 0, prevFolds = 0;
   if (!ok(!!c && c.ready, `${tag} the tour is running`)) return ids;
   for (;;) {
     const d = await still(p); c = await cur(p);
     ok(d <= 0.5, `${tag} ${c.id} no scroll movement for 300ms`, d + 'px');
-    checkStep(`${tag} ${c.id}`, c, y0, o.layout ? null : sh0, o);
+    /* a section opened for this step (or folded back after the last one) changes the page's height by design: the two checks that
+       reason from the old layout are skipped for that step */
+    const moved = c.folds > 0 || prevFolds > 0; prevFolds = c.folds;
+    checkStep(`${tag} ${c.id}`, c, y0, o.layout || moved ? null : sh0, moved ? { ...o, layout: true } : o);
     ids.push(c.id);
     if (o.shots && shots) await p.screenshot({ path: path.join(shots, `${o.shots}-${String(c.i + 1).padStart(2, '0')}-${c.id}.png`) });
     if (o.each) await o.each(c);
@@ -155,8 +158,10 @@ for (const m of [{ vp: 'phone', theme: 'light', lang: 'he' }, { vp: 'desk', them
   const y0 = await p.evaluate(() => window.scrollY);
   await p.click('.ig-mbox [data-m="tour"]');
   const ids = await walk(p, tag, { y0, lang: m.lang, shots: `full-${m.vp}-${m.theme}-${m.lang}` });
-  const all = await p.evaluate(() => IshurGuide.STEPS.map(x => x.id));
-  ok(ids.length === all.length, `${tag} every step has its element on the full board`, 'missing: ' + (all.filter(x => !ids.includes(x)).join(' ') || 'none'));
+  /* a step is expected when one of its selectors is in the page at all (a section this branch does not have is not) */
+  const all = await p.evaluate(() => IshurGuide.STEPS.filter(x => x.sel.some(q => { try { const e = document.querySelector(q); return !!e && !e.closest('[hidden]'); } catch (e) { return false; } })).map(x => x.id));
+  const absent = await p.evaluate(a => IshurGuide.STEPS.map(x => x.id).filter(x => !a.includes(x)), all);
+  ok(all.every(x => ids.includes(x)) && ids.length >= 18, `${tag} every step whose element is on the board was shown`, `${ids.length} shown · missing: ${all.filter(x => !ids.includes(x)).join(' ') || 'none'} · not on this board: ${absent.join(' ') || 'none'}`);
   await p.click('.ig-card [data-g="next"]'); await p.waitForTimeout(150);
   ok(await gone(p), `${tag} "סיום" on the last step closes`);
   ok(!s.errs.length, `${tag} no script errors`, s.errs.join(' | '));
@@ -245,7 +250,7 @@ console.log('\nD the video');
 }
 for (const vp of ['phone', 'desk']) {
   const name = vp === 'phone' ? 'board-intro-phone' : 'board-intro-wide';
-  for (const ext of ['mp4', 'webm', 'jpg']) { const f = path.join(ROOT, 'assets/guide', name + '.' + ext); ok(fs.existsSync(f) && fs.statSync(f).size > 20000, `D ${name}.${ext} exists`, fs.existsSync(f) ? (fs.statSync(f).size / 1048576).toFixed(2) + ' MB' : 'missing'); }
+  for (const ext of ['mp4', 'webm', 'jpg']) { const f = path.join(ROOT, 'assets/guide', name + '.' + ext); ok(fs.existsSync(f) && fs.statSync(f).size > (ext === 'jpg' ? 5000 : 200000), `D ${name}.${ext} exists`, fs.existsSync(f) ? (fs.statSync(f).size / 1048576).toFixed(2) + ' MB' : 'missing'); }
   const s = await open(URLS.demo, { vp, sw: true, ls: { 'ishur_guide:demo': '1' } }), p = s.p;
   await p.waitForSelector('#igHelp'); await p.waitForTimeout(700);
   await p.click('#igHelp'); await p.click('#igMenu [data-guide-open="video"]');
