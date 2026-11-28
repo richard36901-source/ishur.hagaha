@@ -17,20 +17,23 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- 28/11 board-speed: the font sheet no longer holds the first paint (a second host: three round trips on a phone). The text shows in the system font and swaps, as display=swap already did once the sheet arrived. -->
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 
-<script src="config.js?v=1126c395"></script>
+<script src="config.js?v=fcce2b8f"></script>
 <script src="assets/icons.js?v=e97ccc58"></script>
 <script src="assets/custom-buttons.js?v=3400846d"></script>
-<script src="assets/ux.js?v=a80d29b8"></script>
+<script src="assets/ux.js?v=aaa1cf0c"></script>
 <script src="assets/tracking.js?v=b8a32330"></script>
 <script src="assets/app-track.js?v=ff6dc481" defer></script>
 <script src="assets/guard.js?v=3d3ebda2"></script>
 <script src="assets/consent-gate.js?v=3d85bcae"></script>   <!-- 28/11 terms consent on entering the board: window.IshurConsent.ready / 'ishur:consent-ok' -->
+<script>try { IshurUX.boardEarly(1); } catch (e) {}</script><!-- 28/11 board-speed: the data call leaves now. Kept BELOW consent-gate.js: the call goes through its fetch wrapper (terms sheet, team session) (not inside the app: see the second call below) -->
 <script src="assets/lead.js?v=234725bf"></script>
 <script src="assets/design-card.js?v=1021acb1"></script>
 <script src="assets/theme3.js?v=02608264"></script>
-<script src="assets/pwa.js?v=74c41e48"></script>
+<script src="assets/pwa.js?v=abda1d85"></script>
 <script src="assets/board-guide.js?v=c512b01c"></script>
 <script>IshurLead.init({ variant: 'v1' });</script>
 <script>
@@ -72,7 +75,10 @@
     } catch (e) {}
   })();
 </script>
+<script>try { IshurUX.boardEarly(); } catch (e) {}</script><!-- 28/11 board-speed: the data call leaves now, before the body is parsed. Kept BELOW the script above: inside the app the client's session arrives in the address and must be stored first. -->
 <link rel="stylesheet" href="assets/controls.css?v=c2d5eb0b">
+<link rel="stylesheet" href="assets/skeleton.css?v=b4a08e1b"><!-- 28/11 board-speed: the board keeps its shape while its data is on the way -->
+<link rel="stylesheet" href="assets/motion.css?v=b1f9319f" media="print" onload="this.media='all'"><!-- not needed for the first paint: loaded without holding it -->
 <style>
   html.in-app .top .brand,html.in-app .theme-tog,html.in-app #pwaCard,html.in-app #addonsCard,
   html.in-app [data-addon],html.in-app [data-scope],html.in-app #upGo,html.in-app .toc,html.in-app #tierPop,html.in-app #tierPopBg{display:none!important}
@@ -1149,6 +1155,9 @@
 
 <script src="assets/select.js?v=8ebfbff4"></script>
 <script src="assets/datepicker.js?v=7bbb55fe"></script>
+<script src="assets/skeleton.js?v=0b2e633e"></script>
+<script src="assets/motion.js?v=7de023b7" defer></script>
+<script>document.addEventListener('DOMContentLoaded', function () { try { IshurMotion.pressOn('#main button:not(.sec-tog), #main a.buy, #main .filt, #acctBtn, .evsw, .pick-card button'); } catch (e) {} });</script><!-- 28/11 board-speed: every control gives under the finger (assets/motion.js) -->
 <script src="assets/boardprefs.js?v=defc136c"></script>
 <!-- 28/11 Richard: no browser-native dropdown or tick anywhere on the board: assets/menu.js takes every <select>, assets/controls.css every checkbox / radio / number field -->
 <script src="assets/menu.js?v=6bab0234"></script>
@@ -1885,6 +1894,8 @@
     renderAfterParty();
     renderReferral();
     paintSwitcher();
+    try { paintPartial(); } catch (eP) {}
+    try { if (window.IshurSkeleton) IshurSkeleton.done(secTok()); } catch (eSk) {}   /* 28/11 board-speed: real data is on screen */
   }
   /* 28/11: what assets/board-modules.js needs from this page */
   window.__ishurBoard = { data: function () { return data; }, token: token, tokenNow: function () { return token; }, demo: demo, render: function () { if (data) render(); }, over: function () { return eventIsOver(); },
@@ -2055,12 +2066,21 @@
            (s ? '<div class="kpi-s">' + s + '</div>' : '') + '</div>';
   }
 
+  /* 28/11 board-speed: a first paint from the device copy carries the first rows only (data.partial). The list shows
+     blocks under them and its controls wait; the counts come from the totals. The real answer follows within seconds. */
+  function paintPartial() {
+    var p = !!(data && data.partial), c = $('guestsCard'); if (c) c.classList.toggle('is-partial', p);
+    var gs = $('gsearch'); if (gs) gs.disabled = p;
+    if (!p) return;
+    var r = $('rows'); if (r && window.IshurSkeleton && r.querySelector('.row')) r.insertAdjacentHTML('beforeend', IshurSkeleton.rows(4));
+    var sm = $('listSum'); if (sm) sm.textContent = '';
+  }
   function renderFilters() {
     /* the chip numbers count the list itself, so a chip never promises
        rows the list does not have */
     var list = data.guests || [];
     var t = data.totals || {};
-    var useList = list.length > 0;
+    var useList = list.length > 0 && !data.partial;
     /* a chip filters rows, so a chip counts rows. The people behind them are
        spelled out in the line under the search. */
     var recs = function (k, fallback) {
@@ -2167,6 +2187,36 @@
   }
   (function () { var b = $('exportCsv'); if (b) b.addEventListener('click', function () { if (data && (data.guests || []).length) exportCsv(); }); })();
 
+  /* 28/11 board-speed: a long list is drawn a screenful at a time. The first ROWS_STEP rows go in at once (1,200 guests
+     used to mean 11,700 elements and a second of frozen page); the next ones are added as the list is scrolled towards
+     its end. Search, the filters, the export and the seating all work on the data, so they see every guest whatever is
+     drawn; a search result is itself drawn from its first row. */
+  var ROWS_STEP = 80, rowsMore = null;
+  function drawRows(list, rowHtml) {
+    var box = $('rows'), n = Math.min(list.length, ROWS_STEP);
+    box.innerHTML = list.slice(0, n).map(rowHtml).join('');
+    rowsMore = n < list.length ? function () {
+      if (n >= list.length) { rowsMore = null; return; }
+      var next = Math.min(list.length, n + ROWS_STEP);
+      box.insertAdjacentHTML('beforeend', list.slice(n, next).map(rowHtml).join('')); n = next;
+      if (n >= list.length) rowsMore = null;
+    } : null;
+  }
+  (function () {
+    var box = $('rows'); if (!box) return;
+    var near = function () {
+      if (!rowsMore) return;
+      /* the list scrolls inside its own box on the board; in a tall layout (print, the app's guests tab) the page scrolls */
+      var inBox = box.scrollHeight - box.scrollTop - box.clientHeight < 600;
+      var r = box.getBoundingClientRect(), inPage = box.scrollHeight <= box.clientHeight + 4 && r.bottom - window.innerHeight < 600;
+      if (inBox || inPage) { rowsMore(); if (rowsMore) setTimeout(near, 0); }
+    };
+    box.addEventListener('scroll', near, { passive: true });
+    window.addEventListener('scroll', near, { passive: true });
+    window.addEventListener('beforeprint', function () { while (rowsMore) rowsMore(); });
+    window.__ishurRowsAll = function () { while (rowsMore) rowsMore(); };   /* for code that must find a row that is further down */
+  })();
+
   function renderRows() {
     var needle = query.trim().toLowerCase();
     var list = (data.guests || []).filter(function (g) {
@@ -2217,7 +2267,7 @@
       if (ckSum) ckSum.insertAdjacentHTML('afterbegin', '<b style="color:var(--green2)">הגיעו ' + (data.checkin.arrived_total || 0) + ' אנשים (' + (data.checkin.arrived_people || 0) + ' רשומות)</b> · ');
     }
     if ($('rowsHTbl')) $('rowsHTbl').hidden = !anyConfirmedNow;
-    $('rows').innerHTML = list.map(function (g) {
+    var rowHtml = function (g) {
       var st = STATUS[g.status] || STATUS.pending;
       var own = statusWord(g); if (own) st = { pill: st.pill, label: escH(own.t), own: !own.raw };   /* 29/11: the chosen button is the status */
       /* in the "נכשלו" tab the pill says why the invitation did not reach this guest */
@@ -2239,7 +2289,8 @@
              '<span class="pill ' + st.pill + '"' + (st.own ? ' data-noi18n' : '') + '>' + st.label + '</span>' +
              sendBadge(g) +
              '<span class="row-s">' + (g.seats ? escH(g.seats) : '—') + '</span>' + tbl + '</div>' + fq;
-    }).join('');
+    };
+    drawRows(list, rowHtml);
     var anyConfirmed = (data.guests || []).some(function (g) { return g.status === 'confirmed' && g.id; });
     $('seatBar').hidden = !anyConfirmed;
     if (over) {
@@ -3688,6 +3739,7 @@
   /* Never leave the page looking empty. Say what happened, and offer the
      sample data so the layout can still be seen. */
   function fail(msg, offerDemo) {
+    try { if (window.IshurSkeleton) IshurSkeleton.done(typeof secTok === 'function' ? secTok() : ''); } catch (eSk) {}
     $('title').textContent = 'לוח הבקרה';
     $('title').classList.remove('skel');
     $('sub').textContent = '';
@@ -4088,7 +4140,7 @@
         }
         if (e && e.dead) {
           if (fromGate) {
-            localStorage.removeItem('ishur_dash');
+            localStorage.removeItem('ishur_dash'); try { IshurUX.boardForget(); } catch (eB) {}
             localStorage.removeItem('ishur_dash_list');
             localStorage.removeItem('ishur_dash_ev');
             myEvents = []; creds = null;
@@ -4178,6 +4230,9 @@
   /* ── entry ── */
 
   if (token) {
+    /* 28/11 board-speed: the sections fold as this device left them and hold their height BEFORE the data is asked for */
+    /* not inside the app: there the cards are dealt over the app's tabs once the page is ready, a different outline */
+    try { if (!IN_APP) { decorateSections(); if (window.IshurSkeleton) IshurSkeleton.wait(secTok()); } } catch (eSk) {}
     showApp();
     loadData({ token: token }, false);
   } else if (demo) {

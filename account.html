@@ -13,14 +13,14 @@
 <meta name="theme-color" content="#0F4C35">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="config.js?v=1126c395"></script>
+<script src="config.js?v=fcce2b8f"></script>
 <script src="assets/icons.js?v=e97ccc58"></script>
 <script src="assets/terms.js?v=e1978e27"></script>
 <script src="assets/i18n.js?v=616ce7f4" defer></script>
 <script src="assets/tracking.js?v=b8a32330"></script>
 <script src="assets/guard.js?v=3d3ebda2"></script>
 <script src="assets/theme3.js?v=02608264"></script>
-<script src="assets/pwa.js?v=74c41e48"></script>
+<script src="assets/pwa.js?v=abda1d85"></script>
 <script src="assets/board-guide.js?v=c512b01c"></script>
 <script>
   /* saved (or system) theme before first paint — same key as the dashboard */
@@ -486,7 +486,7 @@
   $('mgo').addEventListener('click', mlogin);
   $('mcode').addEventListener('keydown', function (e) { if (e.key === 'Enter') mlogin(); });
   $('mail').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('msend').click(); });
-  function leave(toPhone) { var s0 = ls(SKEY); ls(SKEY, null); if (s0) api('account-logout', { session: s0 }).catch(function () {}); $('newUser').hidden = true; showLogin(''); tab(!toPhone ? false : false); }
+  function leave(toPhone) { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('ishur_board:') === 0) localStorage.removeItem(k); }); } catch (eB) {} var s0 = ls(SKEY); ls(SKEY, null); if (s0) api('account-logout', { session: s0 }).catch(function () {}); $('newUser').hidden = true; showLogin(''); tab(!toPhone ? false : false); }
   $('nuOut').addEventListener('click', function () { leave(false); });
   $('nuSwitch').addEventListener('click', function (e) { e.preventDefault(); leave(true); });
 
@@ -559,6 +559,7 @@
     }).catch(function () { b.disabled = false; $('cerr').textContent = 'לא הצלחנו לשמור. נסו שוב'; });
   });
   $('logout').addEventListener('click', function () {
+    try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('ishur_board:') === 0) localStorage.removeItem(k); }); } catch (eB) {}   /* 28/11 board-speed: leaving this device → no board copy stays on it */ 
     var s = ls(SKEY); ls(SKEY, null);
     if (s) api('account-logout', { session: s }).catch(function () {});
     $('codeWrap').hidden = true; $('code').value = ''; showLogin('');

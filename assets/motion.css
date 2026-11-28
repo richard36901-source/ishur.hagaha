@@ -1,0 +1,77 @@
+/* ishur motion (28/11/2026 board-speed, docs/BOARD-SPEED-2026-11-28.md) — one small motion system for the client pages.
+   Rules it keeps: only opacity and transform move (height opens through grid rows, never by animating height);
+   180–320 ms; ease-out; every transition can be interrupted and reversed mid-way (they are CSS transitions between two
+   states, never keyframes that must finish); reduced motion → no movement at all, state changes are instant.
+   Page code does not write transitions: it sets the attributes below, or calls IshurMotion (assets/motion.js).
+
+     data-press                      a control that gives under the finger (scale .98)
+     data-collapse + data-open       a section body that opens/closes (wrap the content in ONE child element)
+     data-show="in|out"              an element that appears/disappears in place (motion.js sets hidden after "out")
+     data-sheet + data-open          a bottom sheet on a phone, a centred dialog from 720 px; backdrop: data-sheet-backdrop
+     data-popover + data-open        a small menu that grows from its trigger (motion.js sets transform-origin)
+     data-item="in|out"              a list row being added / removed
+   Nothing here styles colours, borders or spacing: the page's own classes do. */
+:root {
+  --m-fast: 180ms; --m-base: 240ms; --m-slow: 320ms;
+  --m-out: cubic-bezier(.22, 1, .36, 1);        /* the default: quick start, soft landing */
+  --m-in: cubic-bezier(.4, 0, 1, 1);            /* leaving: gets out of the way */
+  --m-spring: cubic-bezier(.3, 1.25, .5, 1);    /* a restrained overshoot (about 3%), for sheets and popovers only */
+}
+
+/* press */
+[data-press] { transition: transform var(--m-fast) var(--m-out); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+[data-press]:active, [data-press].is-pressed { transform: scale(.98); transition-duration: 80ms; }
+.m-press { transition: transform var(--m-fast) var(--m-out); } .m-press.is-pressed { transform: scale(.98); transition-duration: 80ms; }
+
+/* open / close a body: the wrapper's single child is clipped while the row goes 0fr ↔ 1fr */
+[data-collapse] { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--m-base) var(--m-out), opacity var(--m-fast) var(--m-out); }
+[data-collapse] > * { min-height: 0; overflow: hidden; }
+[data-collapse][data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+[data-collapse][data-open="false"] > * { visibility: hidden; transition: visibility 0s linear var(--m-base); }   /* out of the tab order once closed */
+
+/* appear / disappear in place */
+[data-show] { transition: opacity var(--m-fast) var(--m-out), transform var(--m-base) var(--m-out); }
+[data-show="out"], [data-show="pre"] { opacity: 0; transform: translateY(6px); }
+[data-show="out"] { transition-timing-function: var(--m-in); pointer-events: none; }
+
+/* sheet */
+[data-sheet-backdrop] { position: fixed; inset: 0; z-index: 90; background: rgba(0, 0, 0, .38); opacity: 0; pointer-events: none; transition: opacity var(--m-base) var(--m-out); }
+[data-sheet-backdrop][data-open="true"] { opacity: 1; pointer-events: auto; }
+[data-sheet] { position: fixed; z-index: 91; inset-inline: 0; bottom: 0; max-height: 88dvh; overflow: auto; overscroll-behavior: contain;
+  transform: translateY(105%); transition: transform var(--m-slow) var(--m-spring); will-change: transform; padding-bottom: env(safe-area-inset-bottom, 0px); }
+[data-sheet][data-open="true"] { transform: translateY(var(--m-drag, 0px)); }
+[data-sheet][data-open="false"] { transition-timing-function: var(--m-in); transition-duration: var(--m-base); pointer-events: none; }
+[data-sheet].is-dragging { transition: none; }
+@media (min-width: 720px) {
+  [data-sheet] { inset: 0; margin: auto; height: fit-content; width: min(520px, calc(100vw - 48px)); max-height: 84vh; opacity: 0; transform: scale(.96);
+    transition: transform var(--m-base) var(--m-out), opacity var(--m-fast) var(--m-out); }
+  [data-sheet][data-open="true"] { opacity: 1; transform: none; }
+}
+
+/* popover */
+[data-popover] { opacity: 0; transform: scale(.92); pointer-events: none; transition: transform var(--m-fast) var(--m-spring), opacity 120ms var(--m-out); }
+[data-popover][data-open="true"] { opacity: 1; transform: none; pointer-events: auto; }
+[data-popover][data-open="false"] { transition-timing-function: var(--m-in); }
+
+/* list rows */
+[data-item] { transition: opacity var(--m-fast) var(--m-out), transform var(--m-base) var(--m-out); }
+[data-item="pre"], [data-item="out"] { opacity: 0; transform: scale(.98); }
+.m-flip { transition: transform var(--m-base) var(--m-out); }
+
+/* page to page (browsers with cross-document view transitions; the others navigate as before) */
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: m-fade-out 140ms var(--m-in) both; }
+::view-transition-new(root) { animation: m-fade-in var(--m-base) var(--m-out) both; }
+@keyframes m-fade-out { to { opacity: 0; } }
+@keyframes m-fade-in { from { opacity: 0; } }
+
+/* inside the app the app itself moves between screens */
+html.in-app::view-transition-old(root), html.in-app::view-transition-new(root) { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --m-fast: 1ms; --m-base: 1ms; --m-slow: 1ms; }
+  [data-press]:active, [data-press].is-pressed, .m-press.is-pressed { transform: none; }
+  [data-show="out"], [data-show="pre"], [data-item="pre"], [data-item="out"], [data-popover] { transform: none; }
+  [data-sheet] { transition-duration: 1ms; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}

@@ -1,0 +1,98 @@
+/* ishur board skeleton (28/11/2026 board-speed, docs/BOARD-SPEED-2026-11-28.md).
+   The board is drawn in its final shape before its data arrives: every section already has the height it will have,
+   so nothing jumps when the numbers and the guest list land (measured: the board shifts 1.2–1.4 on a phone today,
+   against a "good" limit of 0.1).
+
+   How it works:
+     · before its data is asked for, the board folds its sections exactly as this device left them (decorateSections),
+       so the page already has its final outline;
+     · html.sk-wait is set (IshurSkeleton.wait): every OPEN section is held at the height it had the last time this
+       device drew this event (kept per event and screen width by IshurSkeleton.done), and on a first visit at the
+       measured heights below; the tiles and the first guest rows are drawn as blocks;
+     · the page's render ends with IshurSkeleton.done(): the holds go, the real heights are remembered.
+   The heights are keyed by data-section, never by position, so a regrouped board only needs sizes.mjs run again
+   (and a returning device does not even need that: it uses what it measured itself).
+
+   Heights below were read from the real page with scripts/board-speed/sizes.mjs (round-3 board, 29/11, 195 guests,
+   Hebrew). Only the sections that start OPEN have a default; a section the client opened later is held at the height
+   this device measured, and one never measured is simply not held.
+     section        390 open   1440 open   closed (both)
+     invite           655        526          50
+     install          192        192          (a plain card, never folded)
+     status           414        318          50
+     guests           877        686          50      (the list is its own scroll box whatever the guest count)
+     referral         450        383          50
+   The header of the page is 191 / 198 and is not a skeleton: it is real markup with the title blurred (.skel).
+   Only opacity and transform animate. Reduced motion → the sweep is off and the blocks are simply still. */
+:root { --sk-tint: rgba(15, 76, 53, .075); --sk-tint2: rgba(15, 76, 53, .12); --sk-sweep: rgba(255, 255, 255, .55); --sk-closed: 50px; }
+[data-theme="dark"] { --sk-tint: rgba(255, 255, 255, .06); --sk-tint2: rgba(255, 255, 255, .1); --sk-sweep: rgba(255, 255, 255, .07); }
+
+/* the held heights */
+/* inside the app the page has no site header of its own: nothing is held there */
+.sk-wait:not(.in-app) header.top { min-height: 191px; box-sizing: border-box; }
+@media (min-width: 700px) { .sk-wait:not(.in-app) header.top { min-height: 198px; } }
+.sk-wait [data-section] { min-height: var(--sk-closed); position: relative; overflow: hidden; }
+.sk-wait [data-section="status"]:not(.sec-closed) { min-height: 414px; }
+.sk-wait [data-section="guests"]:not(.sec-closed) { min-height: 877px; }
+.sk-wait [data-section="invite"]:not(.sec-closed) { min-height: 655px; }
+.sk-wait [data-section="referral"]:not(.sec-closed) { min-height: 450px; }
+.sk-wait [data-section="install"]:not(.sec-closed) { min-height: 192px; }
+@media (min-width: 700px) {
+  .sk-wait [data-section="status"]:not(.sec-closed) { min-height: 318px; }
+  .sk-wait [data-section="guests"]:not(.sec-closed) { min-height: 686px; }
+  .sk-wait [data-section="invite"]:not(.sec-closed) { min-height: 526px; }
+  .sk-wait [data-section="referral"]:not(.sec-closed) { min-height: 383px; }
+  .sk-wait [data-section="install"]:not(.sec-closed) { min-height: 192px; }
+}
+
+/* an open section whose content is built from the data shows its header and the sweep only: half-built content
+   that would jump when the data lands is kept out of sight (its box, and so the section's height, stays) */
+.sk-wait #main > section.card:not(.sec-closed):not([data-section="status"]):not([data-section="guests"]) > :not(.card-h) { visibility: hidden; }
+
+/* the blocks (assets/skeleton.js writes them; they are plain boxes, so they can also be typed straight into the page) */
+.sk { display: block; background: var(--sk-tint); border-radius: 6px; }
+.sk-body { padding: 0; }
+.sk-kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; height: 300px; }
+.sk-kpi { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+.sk-kpi .sk:first-child { width: 44px; height: 30px; }
+.sk-kpi .sk:last-child { width: 72px; height: 12px; }
+.sk-prog { height: 63px; padding: 16px 16px 0; box-sizing: border-box; }
+.sk-prog .sk { height: 10px; border-radius: 5px; margin-top: 22px; }
+.sk-filters { height: 51px; display: flex; gap: 8px; align-items: center; padding: 0 12px; box-sizing: border-box; overflow: hidden; }
+.sk-filters .sk { height: 31px; border-radius: 16px; flex: 0 0 auto; }
+.sk-search { height: 53px; padding: 6px 12px; box-sizing: border-box; }
+.sk-search .sk { height: 41px; border-radius: 8px; background: var(--sk-tint2); }
+.sk-sum { height: 27px; padding: 6px 12px 0; box-sizing: border-box; } .sk-sum .sk { width: 150px; height: 12px; }
+.sk-rowsh { height: 31px; }
+.sk-rows { height: 506px; overflow: hidden; }
+.sk-row { height: 110px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px; box-sizing: border-box; border-top: 1px solid var(--sk-tint); }
+.sk-row .sk-n { flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px; }
+.sk-row .sk-n .sk:first-child { width: 46%; height: 15px; } .sk-row .sk-n .sk:last-child { width: 30%; height: 11px; }
+.sk-row .sk-s { width: 84px; height: 28px; border-radius: 14px; flex: 0 0 auto; }
+.sk-row .sk-c { width: 34px; height: 28px; flex: 0 0 auto; }
+.sk-line { height: 14px; margin: 14px 16px; } .sk-line.w60 { width: 60%; } .sk-line.w40 { width: 40%; } .sk-line.w80 { width: 80%; }
+.sk-send { height: 51px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-top: 1px solid var(--sk-tint); }
+.sk-send .sk:first-child { width: 48%; height: 14px; } .sk-send .sk:last-child { width: 70px; height: 24px; border-radius: 12px; }
+.sk-media { margin: 16px auto; width: 60%; aspect-ratio: 3 / 4; border-radius: 8px; }
+@media (min-width: 700px) {
+  .sk-kpis { grid-template-columns: repeat(6, 1fr); height: 221px; }
+  .sk-filters { height: 53px; } .sk-search { height: 52px; } .sk-rowsh { height: 32px; }
+  .sk-rows { height: 330px; } .sk-row { height: 57px; }
+}
+
+/* one soft sweep per section, not one per block: a single composited layer each */
+.sk-wait [data-section]:not(.sec-closed)::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, var(--sk-sweep) 50%, transparent 70%); transform: translateX(-100%); animation: sk-sweep 1.6s ease-in-out infinite; }
+[dir="rtl"] .sk-wait [data-section]:not(.sec-closed)::after, .sk-wait[dir="rtl"] [data-section]:not(.sec-closed)::after { animation-direction: reverse; }
+@keyframes sk-sweep { to { transform: translateX(100%); } }
+/* real content replaces the blocks with a short fade, never a jump */
+.sk-in { animation: sk-in 180ms cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes sk-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .sk-wait [data-section]::after { animation: none; display: none; }
+  .sk-in { animation: none; }
+}
+
+/* a first paint from the device copy: the list's controls wait for the whole list */
+.is-partial #rows, .is-partial #filters, .is-partial .gl-acts, .is-partial .rows-h { pointer-events: none; }
+.is-partial .gsearch { opacity: .6; }
