@@ -13,19 +13,15 @@
    The heights are keyed by data-section, never by position, so a regrouped board only needs sizes.mjs run again
    (and a returning device does not even need that: it uses what it measured itself).
 
-   Heights below were read from the real page with scripts/board-speed/sizes.mjs (195 guests, Hebrew, default fonts):
+   Heights below were read from the real page with scripts/board-speed/sizes.mjs (round-3 board, 29/11, 195 guests,
+   Hebrew). Only the sections that start OPEN have a default; a section the client opened later is held at the height
+   this device measured, and one never measured is simply not held.
      section        390 open   1440 open   closed (both)
+     invite           655        526          50
+     install          192        192          (a plain card, never folded)
      status           414        318          50
-     guests           842        686          50      (the list is its own scroll box: 506 / 330 whatever the guest count)
-     add-guests       324        209          50
-     sends            359        367          50
-     invite           737        628          50
+     guests           877        686          50      (the list is its own scroll box whatever the guest count)
      referral         450        383          50
-     links           1699       1493          50
-     install          192        195          50
-     invoice          129        106          50
-     account          180        126          50
-     journey, gifts, addons: only ever measured closed (50); they open on a tap, after the data is there
    The header of the page is 191 / 198 and is not a skeleton: it is real markup with the title blurred (.skel).
    Only opacity and transform animate. Reduced motion → the sweep is off and the blocks are simply still. */
 :root { --sk-tint: rgba(15, 76, 53, .075); --sk-tint2: rgba(15, 76, 53, .12); --sk-sweep: rgba(255, 255, 255, .55); --sk-closed: 50px; }
@@ -37,26 +33,16 @@
 @media (min-width: 700px) { .sk-wait:not(.in-app) header.top { min-height: 198px; } }
 .sk-wait [data-section] { min-height: var(--sk-closed); position: relative; overflow: hidden; }
 .sk-wait [data-section="status"]:not(.sec-closed) { min-height: 414px; }
-.sk-wait [data-section="guests"]:not(.sec-closed) { min-height: 842px; }
-.sk-wait [data-section="add-guests"]:not(.sec-closed) { min-height: 324px; }
-.sk-wait [data-section="sends"]:not(.sec-closed) { min-height: 359px; }
-.sk-wait [data-section="invite"]:not(.sec-closed) { min-height: 737px; }
+.sk-wait [data-section="guests"]:not(.sec-closed) { min-height: 877px; }
+.sk-wait [data-section="invite"]:not(.sec-closed) { min-height: 655px; }
 .sk-wait [data-section="referral"]:not(.sec-closed) { min-height: 450px; }
-.sk-wait [data-section="links"]:not(.sec-closed) { min-height: 1699px; }
 .sk-wait [data-section="install"]:not(.sec-closed) { min-height: 192px; }
-.sk-wait [data-section="invoice"]:not(.sec-closed) { min-height: 129px; }
-.sk-wait [data-section="account"]:not(.sec-closed) { min-height: 180px; }
 @media (min-width: 700px) {
   .sk-wait [data-section="status"]:not(.sec-closed) { min-height: 318px; }
   .sk-wait [data-section="guests"]:not(.sec-closed) { min-height: 686px; }
-  .sk-wait [data-section="add-guests"]:not(.sec-closed) { min-height: 209px; }
-  .sk-wait [data-section="sends"]:not(.sec-closed) { min-height: 367px; }
-  .sk-wait [data-section="invite"]:not(.sec-closed) { min-height: 628px; }
+  .sk-wait [data-section="invite"]:not(.sec-closed) { min-height: 526px; }
   .sk-wait [data-section="referral"]:not(.sec-closed) { min-height: 383px; }
-  .sk-wait [data-section="links"]:not(.sec-closed) { min-height: 1493px; }
-  .sk-wait [data-section="install"]:not(.sec-closed) { min-height: 195px; }
-  .sk-wait [data-section="invoice"]:not(.sec-closed) { min-height: 106px; }
-  .sk-wait [data-section="account"]:not(.sec-closed) { min-height: 126px; }
+  .sk-wait [data-section="install"]:not(.sec-closed) { min-height: 192px; }
 }
 
 /* an open section whose content is built from the data shows its header and the sweep only: half-built content

@@ -23,7 +23,7 @@
 
 import { sheetHookFetch } from './sheetsdirect.js';
 import { handleTmplCreate } from './tmpl-create.js';
-import { applyBtnMap, listParts as btnListParts, btnMapOf, hideUnchosen as btnHideUnchosen, handleBtnMap, validateButtons, buttonsComponent, onCustomTemplateStatus, handleGuestChoice } from './btn-map.js';
+import { applyBtnMap, listParts as btnListParts, btnMapOf, putPart as btnPutPart, hideUnchosen as btnHideUnchosen, handleBtnMap, validateButtons, buttonsComponent, onCustomTemplateStatus, handleGuestChoice } from './btn-map.js';
 import { handleD1Mirror, reconcile as d1Reconcile } from './d1mirror.js';   /* 26/11 D1 phase 1: sheet mirror (staging only, DB binding) */
 import * as audit from './audit.js';
 import { parseGuestFile, guestsFromRows, nextGuestSeq } from './parse.js';
@@ -15153,7 +15153,18 @@ const WORKER = {
       if (saved && env.RATE) await env.RATE.delete('awaitparty:' + gid).catch(() => {});
       await logEvent(env, { area: 'לוח לקוח', action: rsvpActor && rsvpActor.kind === 'staff' ? `${actorLabel(rsvpActor)} תיקן/ה תשובת אורח מלוח הלקוח` : 'המארח אישר אורח ידנית', ok: saved, phone: guest.phone, token: tok, detail: `${guest.name}: ${outcome}${party ? ' · ' + party : ''} · ${actorLabel(rsvpActor)}` }).catch(() => {});
       if (saved) await logRow(env, 'removals', { kind: 'אישור ידני מהלוח', channel: 'לוח הלקוח', phone: guest.phone, token: tok.slice(0, 8), scope: 'האירוע הזה', said: '', detail: `${outcome}${party ? ' · ' + party : ''}` }).catch(() => {});
-      return okJson({ ok: saved, outcome, party }, origin);
+      /* 29/11 (Richard): on an event with its own answer buttons the board's status menu sets the answer AND the button in
+         one call (the choice is checked against the answer just written, not against a sheet read that may lag). A
+         choice that does not belong to this answer is ignored; an answer without one clears the older choice. */
+      let choiceSet;
+      if (saved && env.RATE && b.choice !== undefined) {
+        const bm = await btnMapOf(env, tok).catch(() => null);
+        const ch = bm ? bm.choices.find(x => x.id === String(b.choice || '')) : null;
+        const want = outcome === 'מגיע' ? 'yes' : outcome === 'לא מגיע' ? 'no' : 'maybe';
+        if (ch && ch.mean === want) { await btnPutPart(env, tok, gid, { rsvp: outcome, choice: ch.id }, 'manual'); choiceSet = ch.id; }
+        else if (bm) { await env.RATE.delete(`bpart:${tok}:${gid}`).catch(() => {}); choiceSet = ''; }
+      }
+      return okJson({ ok: saved, outcome, party, ...(choiceSet !== undefined ? { choice: choiceSet } : {}) }, origin);
     }
     /* 28/11 board modules: the client (or the team, from the client's board) sets / clears one guest's answer to a
        question that is on for the event. Token-gated like /api/guest-rsvp; logged with who did it. */
@@ -16194,7 +16205,7 @@ const WORKER = {
         }
       } catch {}
       /* 28/11 btn-map.js: the event's own buttons → the part each guest chose (counted on the board for confirmed only) */
-      try { const bm = await btnMapOf(env, token); if (bm) snapshot.parts = { labels: bm.labels, choices: bm.choices, answers: await btnListParts(env, token), ...(await btnHideUnchosen(env, token) ? { hide_unchosen: true } : {}) }; } catch {}
+      try { const bm = await btnMapOf(env, token); if (bm) snapshot.parts = { labels: bm.labels, choices: bm.choices, buttons: Object.keys(bm.buttons), answers: await btnListParts(env, token), ...(await btnHideUnchosen(env, token) ? { hide_unchosen: true } : {}) }; } catch {}
       snapshot.referral = referral;
       /* 25/11: 'extra' (the bus list, names + phones) and 'followups' are guest data too */
       if (limitedView) { for (const k of ['guests', 'changes', 'checkin', 'gifts', 'invoice', 'invoices', 'referral', 'referral_code', 'media', 'extra', 'followups']) delete snapshot[k]; snapshot.limited = true; }
