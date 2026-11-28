@@ -733,7 +733,7 @@
         $('send').disabled = false;
         if (d && d.ok) { pendingOut.push({ dir: 'out', type: 'text', text: t, ts: Date.now(), ok: true, status: 'sent', id: d.id || ('local-' + Date.now()), who: 'ריצ׳רד', to: current }); $('txt').value = ''; $('txt').style.height = ''; $('thread').dataset.phone = ''; loadThread(); }
         else alert('השליחה נכשלה' + (d && d.error ? ': ' + d.error : '') + '. אם עברו 24 שעות, שלחו תבנית.');
-      }).catch(function () { $('send').disabled = false; });
+      }).catch(function () { $('send').disabled = false; alert('אין חיבור לשרת. ההודעה לא נשלחה.'); });
   }
   $('send').addEventListener('click', doSend);
   /* 28/11 phone: 100dvh does not shrink for the on-screen keyboard on iOS, so the composer hid under it. While the
