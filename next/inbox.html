@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="facebook-domain-verification" content="sit2y0wo8hge473jshdqoh2czat1xb">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- 12/11 אדמין אחד · the duplicate (ishur.io/next/). Built from the live page; the live page is untouched. -->
 <meta name="robots" content="noindex, nofollow">
 <title>אינבוקס · ishur.io</title>
@@ -38,7 +38,7 @@
   }
   *{margin:0;padding:0;box-sizing:border-box}
   [hidden]{display:none !important}   /* our flex rules would otherwise beat the attribute */
-  body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--ink);direction:rtl;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--ink);direction:rtl;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
   .head{background:radial-gradient(130% 140% at 50% -30%,#17402F 0%,var(--pine) 60%,var(--pine-deep) 100%);color:var(--paper);padding:.8rem 1rem;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(199,174,122,.3);flex-shrink:0}
   .head h1{font-family:'Frank Ruhl Libre',serif;font-size:1.1rem}
   .head h1 i{font-style:normal;color:var(--gold-soft)}
@@ -159,7 +159,7 @@
   .att .info small{color:var(--ink3)}
   .att .info .err{color:var(--warn);font-weight:600}
   .att .x{background:none;border:1px solid var(--line);border-radius:8px;color:var(--ink2);font:inherit;font-size:.74rem;padding:.25rem .6rem;cursor:pointer}
-  .composer{display:flex;gap:.45rem;align-items:flex-end;padding:.6rem 1rem;border-top:1px solid var(--line);background:var(--card);flex-shrink:0}
+  .composer{display:flex;gap:.45rem;align-items:flex-end;padding:.6rem 1rem;padding-bottom:calc(.6rem + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card);flex-shrink:0}
   .composer textarea{flex:1;font:inherit;font-size:.86rem;border:1px solid var(--line);border-radius:8px;padding:.5rem .7rem;resize:none;min-height:2.6rem;max-height:9rem;background:var(--bg);color:var(--ink)}
   .composer textarea:disabled{opacity:.7}
   .composer button{font:inherit;font-size:.85rem;font-weight:600;border:none;border-radius:8px;min-height:2.6rem;padding:0 1rem;cursor:pointer}
@@ -212,7 +212,23 @@
     .tab{padding:.32rem .42rem}
     .tab-t{font-size:.74rem}
     .tab-s{font-size:.56rem}
+    /* 28/11 Richard: "שמהטלפון גם אפשר יהיה לכתוב באינבוקס" (ported from the old root page, which now redirects here).
+       Under 16px iOS zooms the page on focus and the composer slides off; an open thread takes the whole screen:
+       the admin tab bar is hidden while it is open, so nothing sits on the composer or under the keyboard. */
+    .composer{padding:.55rem .6rem;padding-bottom:calc(.55rem + env(safe-area-inset-bottom));gap:.4rem}
+    .composer textarea,.csearch input,.pop select,.pop input,.gate input{font-size:16px}
+    .composer textarea{min-width:0;min-height:2.75rem;max-height:7.5rem;padding:.55rem .7rem}
+    .composer button{min-height:2.75rem;padding:0 .8rem;flex-shrink:0}
+    .pane{min-height:0}
+    .pane-h{padding:.5rem .6rem}
+    .thread{padding:.75rem .6rem}
+    .cbar,.att{padding-inline:.6rem}
+    .msg{max-width:86%}
+    body.open .ibar{display:none !important}
+    html body.open{padding-bottom:0 !important}
   }
+  /* ux.js's fixed "עודכן" pill would sit on the composer (a tap there refreshes instead of focusing) */
+  body.open #ux-stamp{display:none !important}
   button:not(:disabled):active{transform:scale(.97)}
   @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
   .aisw{font-size:.72rem;font-weight:500;color:var(--ink2);margin-inline-start:.5rem;white-space:nowrap;cursor:pointer}
@@ -293,7 +309,7 @@
     <div class="composer" id="composer" hidden>
       <button type="button" id="attBtn" title="צירוף קובץ" aria-label="צירוף קובץ: תמונה, סרטון, שמע או מסמך"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.1l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button>
       <input type="file" id="attIn" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,audio/aac,audio/amr,audio/mpeg,audio/mp4,audio/ogg,.m4a,.mp3,.ogg,.aac,.amr,application/pdf,text/plain,.doc,.docx,.xls,.xlsx,.ppt,.pptx">
-      <textarea id="txt" placeholder="כתבו תשובה…" aria-label="הודעה"></textarea>
+      <textarea id="txt" placeholder="כתבו תשובה…" aria-label="הודעה" rows="1" dir="auto" enterkeyhint="send"></textarea>
       <button type="button" id="tmplBtn" title="שליחת תבנית מאושרת">תבנית</button>
       <button type="button" id="send">שליחה</button>
     </div>
@@ -644,6 +660,11 @@
       /* nothing new since the last paint: leave the thread alone (a voice note that is playing keeps playing) */
       var sig = want + '|' + msgs.map(function (m) { return m.ts + (m.status || '') + (m.ok === false ? 'x' : '') + (m.react ? m.react.emoji : '') + (m.local ? '~' + m.lid + m.local + (m.reason || '') : ''); }).join(',');
       if (sig === host.dataset.sig && host.children.length) return;
+      /* 28/11: the 10-second refresh used to throw the reader back to the bottom. Stay where they are unless they were
+         already at the bottom, or this is a different conversation (or they just pressed send). */
+      var stick = host.dataset.phone !== want || host.scrollHeight - host.scrollTop - host.clientHeight < 80;
+      var keepTop = host.scrollTop;
+      host.dataset.phone = want;
       host.dataset.sig = sig; host.innerHTML = '';
       if (!msgs.length) { host.innerHTML = '<div class="empty">אין הודעות בשיחה הזאת עדיין.</div>'; return; }
       var lastDay = '';
@@ -707,7 +728,7 @@
           (m.local === 'sending' ? '<span class="pend">🕓 שולח… עוד לא נשלח</span>' : '') +
           (m.local === 'confirm' ? '<span class="pend">⏸ עוד לא נשלח: מחכה לאישור שלכם (שעות שקט)</span>' : '') +
           (m.local === 'failed' ? '<span class="fail" role="alert">' + (m.unknown ? '⚠ לא ברור אם נשלח. ' : '✕ לא נשלח. ') + esc(m.reason || 'סיבה לא ידועה.') + '</span>' + (m.canRetry ? '<button type="button" class="lact retry">↻ שליחה חוזרת</button>' : '') + '<button type="button" class="lact drop">הסרה</button>' : '') +
-          (m.who && m.dir === 'out' ? '<small class="who">' + esc(m.who) + '</small>' : '') +
+          (m.phone_app && !m.app_auto ? '<small class="who">מהטלפון (וואטסאפ)</small>' : m.who && m.dir === 'out' ? '<small class="who">' + esc(m.who) + '</small>' : '') +
           '<span class="meta"><time>' + esc(hhmm(new Date(m.ts))) + '</time>' + tick + '</span>' + (rx ? '<span class="rx" title="תגובה">' + esc(rx) + '</span>' : '');
         if (rx) el.classList.add('has-rx');
         el.querySelectorAll('.resend').forEach(function (b) { b.addEventListener('click', function () { resend(m, b); }); });
@@ -727,7 +748,7 @@
           host.appendChild(bx);
         }
       });
-      host.scrollTop = host.scrollHeight;
+      host.scrollTop = stick ? host.scrollHeight : keepTop;
       lazyMedia(host);
   }
 
@@ -971,7 +992,8 @@
   function obGet(lid) { for (var i = 0; i < outbox.length; i++) if (outbox[i].lid === lid) return outbox[i]; return null; }
   function obAdd(to, body, view) {
     var o = { lid: 'l' + (++lseq) + '-' + Date.now(), to: to, body: body, ts: Date.now(), t0: Date.now(), local: 'sending', reason: '', type: view.type, text: view.text || '' };
-    outbox.push(o); repaint(); return o;
+    outbox.push(o); if (to === current) $('thread').dataset.phone = '';   /* their own message: the thread goes to the bottom */
+    repaint(); return o;
   }
   function obDrop(o) { outbox = outbox.filter(function (x) { return x !== o; }); obSave(); }
   function obFail(o, d) {
@@ -1077,7 +1099,7 @@
     if (!ATT) {
       /* the bubble is in the thread before the request leaves, marked "עוד לא נשלח" until the server says yes */
       var o = obAdd(to, { kind: 'text', text: t }, { type: 'text', text: t });
-      $('txt').value = '';
+      $('txt').value = ''; $('txt').style.height = '';
       busy(true);
       sendLocal(o).then(function () { busy(false); }, function () { busy(false); });
       return;
@@ -1101,6 +1123,19 @@
     }).catch(function () { busy(false); if (om.local !== 'failed') obFail(om, { error: 'bad-response' }); });
   }
   $('send').addEventListener('click', doSend);
+  /* 28/11 phone: 100dvh does not shrink for the on-screen keyboard on iOS, so the composer hid under it. While the
+     visual viewport is shorter than the layout one (keyboard up), the page is sized to what is actually visible. */
+  if (window.visualViewport) {
+    var vv = window.visualViewport;
+    var fit = function () {
+      var kb = window.innerHeight - vv.height > 80;
+      document.body.style.height = kb ? vv.height + 'px' : '';
+      if (kb) { window.scrollTo(0, 0); var th = $('thread'); if (document.activeElement === $('txt')) th.scrollTop = th.scrollHeight; }
+    };
+    vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit);
+  }
+  /* the box grows with what is typed, up to a few lines */
+  $('txt').addEventListener('input', function () { this.style.height = ''; this.style.height = Math.min(this.scrollHeight + 2, 160) + 'px'; });
   $('txt').addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); doSend(); }
   });

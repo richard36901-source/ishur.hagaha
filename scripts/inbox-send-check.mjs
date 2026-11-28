@@ -83,6 +83,16 @@ for (const [w, h] of SIZES) for (const scheme of ['light', 'dark']) {
   /* 1 · normal send */
   { const { ctx, p, sends, errs } = await open(w, h, scheme, 'ok', { deep }); const t = 'בדיקה רגילה ' + (++n);
     ok(`${L}: page runs in ${scheme}`, (await p.evaluate(() => document.documentElement.getAttribute('data-theme') === 'dark')) === (scheme === 'dark'));
+    /* the composer is on screen and nothing sits on it (on a phone the admin tab bar is hidden while a thread is open) */
+    const comp = await p.evaluate(() => { const out = {}; for (const id of ['txt', 'send', 'tmplBtn', 'attBtn']) { const e = document.getElementById(id), r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2), hit2 = document.elementFromPoint(r.x + r.width / 2, r.bottom - 3);
+      out[id] = { in: r.width > 0 && r.x >= 0 && r.y >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5, free: (hit === e || e.contains(hit)) && (hit2 === e || e.contains(hit2)), y: Math.round(r.y), b: Math.round(r.bottom) }; }
+      const nav = document.querySelector('nav.ibar'), nr = nav && getComputedStyle(nav).display !== 'none' ? nav.getBoundingClientRect() : null;
+      return { out, fs: getComputedStyle(document.getElementById('txt')).fontSize, nav: nr ? { y: Math.round(nr.y), x: Math.round(nr.x), w: Math.round(nr.width) } : null, composerBottom: Math.round(document.getElementById('composer').getBoundingClientRect().bottom), vh: innerHeight, sw: document.documentElement.scrollWidth, vw: innerWidth }; });
+    ok(`${L} composer: text box, send, template and attach are on screen and not covered`, Object.values(comp.out).every((x) => x.in && x.free), JSON.stringify(comp.out));
+    if (phone) { ok(`${L} composer: clear of the phone tab bar (bar hidden while a thread is open, or the composer ends above it)`, !comp.nav || comp.composerBottom <= comp.nav.y + 1, JSON.stringify(comp.nav) + ' composer bottom ' + comp.composerBottom);
+      ok(`${L} composer: text box is 16px on a phone (no iOS zoom)`, comp.fs === '16px', comp.fs); }
+    else ok(`${L} composer: the sidebar is still there on desktop and the composer is left of it`, !!comp.nav && comp.nav.w >= 60 && comp.out.txt.in, JSON.stringify(comp.nav));
+    ok(`${L} composer: no sideways scroll`, comp.sw <= comp.vw, comp.sw + '/' + comp.vw);
     await pressSend(p, t, how); const v = await look(p, t);
     ok(`${L} normal: one POST to /api/inbox/send, for this phone, with the text`, sends.length === 1 && sends[0].phone === PHONE && sends[0].text === t && sends[0].kind === 'text', JSON.stringify(sends.map((s) => [s.phone, s.kind, s.confirm_quiet])));
     ok(`${L} normal: one bubble, marked sent, no "${NOT_SENT}"`, v.bubbles === 1 && v.looksSent && !v.saysNotSent, JSON.stringify(v.text));
@@ -97,7 +107,7 @@ for (const [w, h] of SIZES) for (const scheme of ['light', 'dark']) {
     ok(`${L} quiet: the confirm is shown`, c.on, c.txt.slice(0, 60));
     ok(`${L} quiet: "שלח בכל זאת" and "ביטול" are what a tap hits`, c.yesTop === 'qYes' && c.noTop === 'qNo', c.yesTop + ' / ' + c.noTop);
     ok(`${L} quiet: confirm and its backdrop are stacked above the admin sidebar / top strip / tab bar`, c.bars >= 2 && c.zPop > c.zBars && c.zBg > c.zBars && c.zPop > c.zBg, `pop ${c.zPop} · backdrop ${c.zBg} · bars ${c.zBars}`);
-    ok(`${L} quiet: a tap on any admin bar lands on the backdrop, not the bar`, c.under.length >= 2 && c.under.every((x) => /→(popBg|qpop|qYes|qNo)/.test(x)), c.under.join(' , '));
+    ok(`${L} quiet: a tap on any admin bar lands on the backdrop, not the bar`, c.under.length >= (phone ? 1 : 2) /* on a phone the tab bar is hidden while a thread is open: the top strip is the one bar left */ && c.under.every((x) => /→(popBg|qpop|qYes|qNo)/.test(x)), c.under.join(' , '));
     ok(`${L} quiet: confirm fully inside the screen`, c.q.x >= 0 && c.q.y >= 0 && c.q.r <= c.vw && c.q.b <= c.vh, JSON.stringify(c.q));
     if (phone) ok(`${L} quiet: both buttons at least 44px high on a phone`, c.yes.h >= 44 && c.no.h >= 44, c.yes.h + ' / ' + c.no.h);
     ok(`${L} quiet: while the confirm waits the message does not look sent`, !v0.looksSent, JSON.stringify(v0.text));
