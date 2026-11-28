@@ -100,7 +100,7 @@ try {
 
   /* Round 6 (Richard 20/11): ראשי, מוזמנים and שליחות are three views of the regular board. What each one shows: */
   const fr0 = p.frameLocator('#boardFrame');
-  const ALL = ['#kpis', '#shareCard', '#seatingLink', '#budgetLink', '#lineupLink', '#rows', '#checklistLink', '#replaceLink', '#gaddCard', '#sendsCard', '#mediaCard', '#refCard', '#addonsCard'];
+  const ALL = ['#kpis', '#giftsCard', '#seatingLink', '#budgetLink', '#lineupLink', '#rows', '#checklistLink', '#replaceLink', '#gaddCard', '#sendsCard', '#mediaCard', '#refCard', '#addonsCard'];
   const visible = async () => { const f = p.frames().find(x => /dashboard/.test(x.url())); return f ? f.evaluate(ss => ss.filter(q => { const el = document.querySelector(q); return !!el && el.getClientRects().length > 0; }), ALL) : ['no frame']; };
   const same = (a, b) => a.length === b.length && b.every(x => a.includes(x));
   let shown = await visible();
@@ -113,7 +113,7 @@ try {
   await p.click('[data-tab=sends]');
   await fr0.locator('#sendsCard').waitFor({ timeout: 30000 }).catch(() => {});
   shown = await visible();
-  check('R6 שליחות: the send schedule, the invitation and the group link (Richard 20/11 night); no status, no guest list', same(shown, ['#sendsCard', '#mediaCard', '#shareCard']), shown.join(' '));
+  check('R6 שליחות: the send schedule, the invitation and מתנות וקישורים (the group link lives there since 29/11); no status, no guest list', same(shown, ['#sendsCard', '#mediaCard', '#giftsCard']), shown.join(' '));
   await p.waitForTimeout(400); await p.screenshot({ path: path.join(SHOTS, '4-sends-light.png') });
   await p.click('[data-tab=account]');
   const pkgWant = truth.package || {};
@@ -186,7 +186,7 @@ try {
   /* screenshots of the home board further down: the invitation, the guests, the send schedule */
   await p.click('[data-tab=board]');
   if (frame2) {
-    for (const [sel, name] of [['#mediaCard', '9-home-invitation'], ['#rows', '10-home-guests'], ['#sendsCard', '11-home-sends'], ['#shareCard', '12-home-share']]) {
+    for (const [sel, name] of [['#mediaCard', '9-home-invitation'], ['#rows', '10-home-guests'], ['#sendsCard', '11-home-sends'], ['#giftsCard', '12-home-gifts-links']]) {
       await frame2.evaluate(s2 => { const el = document.querySelector(s2); if (el) el.scrollIntoView({ block: 'start' }); }, sel);
       await p.waitForTimeout(500); await p.screenshot({ path: path.join(SHOTS, name + '.png') });
     }

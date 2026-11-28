@@ -45,7 +45,7 @@ const phoneOf = i => '9725000000' + String(10 + i);
 const evRow = tok => { const r = Array(47).fill(''); if (tok === OFF) { r[1] = tok; r[2] = 'כהן'; r[3] = '0521234567'; r[5] = 'בר מצווה'; r[6] = day(60); r[7] = 'כן'; r[31] = 'הכל כלול'; r[34] = 'בר המצווה של יונתן'; r[39] = day(40); return r; } r[1] = tok; r[2] = 'שוהם'; r[3] = '0521234567'; r[4] = 'אולם הגן'; r[5] = 'חתונה'; r[6] = day(30); r[7] = 'כן'; r[31] = 'הכל כלול'; r[34] = 'החתונה של שוהם ודניאל'; r[39] = day(12); r[40] = day(20); return r; };
 const gRow = (tok, i) => { const r = Array(47).fill(''); r[2] = 'G' + i; r[3] = G[i][0]; r[4] = '0' + phoneOf(i).slice(3); r[5] = '1'; r[13] = G[i][2] ? String(G[i][2]) : ''; r[15] = G[i][1]; r[28] = tok; return r; };
 const raw = tok => ({ events: { values: [evRow(tok)] }, guests: { values: G.map((_, i) => gRow(tok, i)) } });
-let env, added, calls, PARTS = false, HIDE = false, ME = [];
+let env, added, calls, PARTS = false, HIDE = false, ME = [], STOP = {};
 function reset() {
   env = { RATE: kv({
     ['evsettings:' + EV]: JSON.stringify({ questions: { shuttle: { on: true, details: 'מחיפה, מרכז חורב, 18:00' }, food: { on: true } } }),
@@ -82,6 +82,8 @@ async function statusOf(tok) {
   if (PARTS) s.venue = { commit: 0, recommended: 8 };
   s.media = { image_url: '', video_url: '', first_send: day(12), editable: true };
   if (tok === OLD) s.terms = 'legacy';
+  if (STOP[tok]) s.stop = STOP[tok];
+  s.invoices = [{ url: 'https://example.invalid/inv.pdf', number: 1001, kind: 'רכישה', sum: 990 }];
   return s;
 }
 const REPLIES = { ask_party: 'איזה כיף! כמה תהיו בסך הכל?', counted: 'נרשם, 2 מגיעים 🎉 נתראה!', yes_only: 'נרשם, תודה!', declined: 'חבל שלא תהיו, תודה שעדכנתם 🙏', maybe: 'אין לחץ', decline_gift: 'תודה שעדכנתם 🙏 אם תרצו לתת מתנה לבעלי השמחה, אפשר כאן:\nhttps://go.ishur.io/gift/aaaaaaaa', gift_active: true };
@@ -111,6 +113,11 @@ async function answer(pathname, body) {
   if (pathname === '/api/account/me') { if (body.session !== 'acct.test') return { status: 401, json: { ok: false, error: 'bad-session' } };
     return { status: 200, json: { ok: true, phone: '972521234567', today: day(0), events: ME.map(t => ({ token: t, name: t === OFF ? 'בר המצווה של יונתן' : 'החתונה של שוהם ודניאל', occasion: t === OFF ? 'בר מצווה' : 'חתונה', date: day(t === OFF ? 60 : 30), venue: 'אולם הגן', past: false })) } }; }
   if (pathname === '/api/guest-rsvp') { const g = G.findIndex((_, k) => 'G' + k === body.guest_id); if (g >= 0) { G[g][1] = body.outcome; G[g][2] = body.party || 0; } return { status: 200, json: { ok: true, outcome: body.outcome, party: body.party, ...(body.choice !== undefined ? { choice: body.choice } : {}) } }; }
+  /* the stop / cancel flow (stubs with the worker's response shapes; the real handlers are covered by worker/test/client-stop*.test.mjs) */
+  if (pathname === '/api/client-notice-preview') return { status: 200, json: { ok: true, eligible: true, invited_n: 5, approved: true, text: 'שלום ‹שם האורח›, האירוע בוטל. תודה על ההבנה.', footer: 'ishur.io', slots: [{ day: day(1), day_he: 'מחר', hours: ['10:00', '11:00'] }, { day: day(2), day_he: 'מחרתיים', hours: ['09:00'] }], terms: { lines: ['ביטול אינו מזכה בהחזר.'], url: 'terms.html#payment' } } };
+  if (pathname === '/api/client-stop') { STOP[body.token] = { mode: body.confirm === 'ביטול' ? 'cancel' : body.confirm === 'דחייה' ? 'postpone' : 'stop', at: new Date().toISOString(), reason: body.reason, new_date: body.new_date }; return { status: 200, json: { ok: true, stop: STOP[body.token] } }; }
+  if (pathname === '/api/client-notice') { const n = { status: 'scheduled', label_he: 'הודעה לאורחים תצא ב-' + body.day + ' ' + body.hm, final: false }; STOP[body.token].notice = n; return { status: 200, json: { ok: true, notice: n } }; }
+  if (pathname === '/api/client-notice-cancel') { const n = { status: 'cancelled', label_he: 'ההודעה לאורחים בוטלה' }; STOP[body.token].notice = n; return { status: 200, json: { ok: true, notice: n } }; }
   if (pathname === '/api/guest-choice') return { status: 200, json: { ok: true } };
   if (pathname === '/api/guest-lang') return { status: 200, json: { ok: true, enabled: false } };
   if (pathname === '/api/addon-quote') return { status: 200, json: { ok: true, token: body.token, total: G.length, unanswered: 3, free_guests: 10, items: {} } };
@@ -118,7 +125,7 @@ async function answer(pathname, body) {
 }
 
 const browser = await chromium.launch({ channel: 'chrome' });
-async function open(tok, { w = 1440, h = 900, theme = 'light', lang = 'he', reduce = false, storage = null, session = '', pwa = false, last = '' } = {}) {
+async function open(tok, { w = 1440, h = 900, theme = 'light', lang = 'he', reduce = false, storage = null, session = '', pwa = false, last = '', q = '' } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme, reducedMotion: reduce ? 'reduce' : 'no-preference', acceptDownloads: true, ...(storage ? { storageState: storage } : {}) });
   await ctx.addInitScript(([l, th, fresh, sess, lastT]) => { try { if (fresh) { localStorage.setItem('ishur_lang', l); localStorage.setItem('ishur_theme', th); localStorage.setItem('ishur_tour_dashboard', '1'); localStorage.setItem('ishur_consent_v1', JSON.stringify({ choice: 'no', until: Date.now() + 864e5 })); /* the cookie bar: non-essential declined, so it is not in the way */ } } catch (e) {}   try { if (fresh && sess) localStorage.setItem('ishur_acct_session', sess); if (fresh && lastT) localStorage.setItem('ishur_dash_ev', lastT); } catch (e) {} }, [lang, theme, !storage, session, last]);
   const p = await ctx.newPage(); const errs = []; const outside = [];
@@ -132,7 +139,7 @@ async function open(tok, { w = 1440, h = 900, theme = 'light', lang = 'he', redu
     const r = await answer(u.pathname, body);
     return route.fulfill({ status: r.status, json: r.json, headers: { 'Access-Control-Allow-Origin': '*' } });
   });
-  await p.goto(pwa ? `${base}/dashboard.html?pwa=1` : `${base}/dashboard.html?t=${tok}`);
+  await p.goto(pwa ? `${base}/dashboard.html?pwa=1` : `${base}/dashboard.html?t=${tok}${q}`);
   if (pwa) { await p.waitForTimeout(1500); return { p, ctx, errs, outside, close: () => ctx.close() }; }
   await p.waitForSelector('#kpis .kpi', { state: 'attached' });
   await p.waitForFunction(() => !!document.querySelector('#journeyBody .jr-step') && !!document.querySelector('#main > section.card .sec-tog'), null, { timeout: 8000 }).catch(() => {});
@@ -167,10 +174,10 @@ ok(await p.evaluate(() => document.getElementById('journeyCard').getAttribute('d
 ok(await p.evaluate(() => { const n = document.getElementById('changeNote'); return !!n && n.parentNode.id === 'sendsCard' && n.getBoundingClientRect().height === 0 && !document.querySelector('details, summary') && !document.querySelector('.card-h .arr, .card-h.acc'); }), 'the send-date note lives inside the (folded) send schedule; no <details> and no second kind of arrow anywhere');
 ok(st.length >= 9, 'the other sections are there, folded to a header row', String(st.length));
 const order = st.map(s => s.id);
-const want = ['mediaCard', 'pwaCard', 'statusCard', 'guestsCard', 'modShuttle', 'modFood', 'sendsCard', 'journeyCard', 'giftsCard', 'shareCard'];
-ok(JSON.stringify(order.filter(x => want.includes(x))) === JSON.stringify(want), 'order: invitation → home-screen card → status → guests → modules → sends → journey → gifts → links', order.join(' '));
+const want = ['mediaCard', 'pwaCard', 'statusCard', 'guestsCard', 'modShuttle', 'modFood', 'sendsCard', 'journeyCard', 'giftsCard'];
+ok(JSON.stringify(order.filter(x => want.includes(x))) === JSON.stringify(want) && order.indexOf('giftsCard') === order.filter(x => x !== 'refCard' && x !== 'addonsCard' && x !== 'afterCard' && x !== 'designCard' && x !== 'guestLangCard').length - 1 && order.indexOf('refCard') < order.indexOf('addonsCard') && !['shareCard', 'invoiceCard', 'stopCard'].some(id => order.includes(id)), 'order (29/11 round 4): invitation → home-screen card → status → guests → modules → sends → התאמה אישית → מתנות וקישורים → הזמן חבר → תוספות; no קישורים והגדרות / חשבונית / עצירת השליחות sections', order.join(' '));
 const keys = st.map(s => s.key);
-ok(['status', 'guests', 'invite', 'sends', 'modules-shuttle', 'modules-food', 'journey', 'gifts', 'links'].every(k => keys.includes(k)), 'stable data-section keys', keys.join(' '));
+ok(['status', 'guests', 'invite', 'sends', 'modules-shuttle', 'modules-food', 'journey', 'gifts', 'referral', 'addons'].every(k => keys.includes(k)) && !['links', 'invoice', 'account'].some(k => keys.includes(k)) && await p.evaluate(() => !document.getElementById('shareCard') && !document.getElementById('invoiceCard') && !document.getElementById('stopCard') && document.getElementById('giftsCard').getAttribute('data-title') === 'מתנות וקישורים'), 'stable data-section keys; links / invoice / account are no longer sections (they live in the settings dialog)', keys.join(' '));
 ok(!order.includes('modCustom'), 'no section for the question that is off');
 const heads = await p.evaluate(() => Array.from(document.querySelectorAll('#main > section.card.sec-closed:not([hidden]) > .card-h')).filter(h => getComputedStyle(h.parentNode).display !== 'none').map(h => ({ id: h.parentNode.id, ic: !!h.querySelector('.sec-title svg'), tog: !!h.querySelector('.sec-tog'), h: Math.round(h.getBoundingClientRect().height), x: Math.round(h.querySelector('.sec-tog').getBoundingClientRect().left) })));
 ok(heads.every(h => h.ic && h.tog), 'every folded header: icon + title + arrow', heads.filter(h => !h.ic || !h.tog).map(h => h.id).join(','));
@@ -231,7 +238,7 @@ c = lastCall('/api/event-settings');
 ok(JSON.stringify(c.body.settings) === JSON.stringify({ guest_name: false }) && (await ES.getSettings(env, EV)).guest_name === false && (await ES.getSettings(env, EV)).questions.shuttle.on === true, 'it saves only that setting, and the questions stay as they were', JSON.stringify(c.body.settings));
 ok(await p.evaluate(() => document.getElementById('jrGn').textContent === 'הודעה כללית בלי שם'), 'the read-only line in התאמה אישית follows');
 /* gifts moved out of the links card */
-ok(await p.evaluate(() => !!document.querySelector('#giftsCard #giftBox') && !document.querySelector('#shareCard #giftBox') && !document.getElementById('advGift')), 'the gift link has its own section; no gift switch left in the advanced card');
+ok(await p.evaluate(() => !!document.querySelector('#giftsCard #giftBox') && !document.querySelector('#shareCard #giftBox') && !document.getElementById('advGift')), 'the gift links sit in מתנות וקישורים; no gift switch left in the advanced card');
 
 /* no browser-native controls */
 const nat = await p.evaluate(() => { IshurBoard.keys().forEach(k => IshurBoard.open(k)); const vis = e => !!(e.offsetWidth || e.offsetHeight);
@@ -250,18 +257,39 @@ await p.waitForFunction(() => document.querySelector('#modShuttle .mod-row[data-
 /* the stepper */
 await p.click('#modFood .ic-step [data-step="1"]'); await p.click('#modFood .ic-step [data-step="1"]'); await p.click('#modFood .ic-step [data-step="-1"]');
 ok(await p.evaluate(() => document.querySelector('#modFood [data-madd-party]').value === '2'), 'the count stepper works (+ + −)');
-/* "קישורים והגדרות": short areas, one row pattern, explanations behind "?", a save per area */
-const set = await p.evaluate(() => ({ areas: Array.from(document.querySelectorAll('#shareCard .set-area')).map(a => a.getAttribute('data-area')), paras: Array.from(document.querySelectorAll('#shareCard p')).filter(e => (e.offsetWidth || e.offsetHeight) && e.textContent.trim().length > 60).length, tips: document.querySelectorAll('#shareCard [data-tip]').length,
-  has: ['shareTxt', 'waShare', 'copyShare', 'navIn', 'navSave', 'myEventsLink', 'boardLang'].every(id => !!document.querySelector('#shareCard #' + id)), gone: ['advCard', 'advBride', 'advGroom', 'advHosts', 'advStart', 'advEnd', 'advFri', 'advSave', 'advSaveFam', 'advElsewhere'].filter(id => document.getElementById(id)), words: /שעות שיחה|שמות ההורים|שאלות אחרי אישור|מתנה/.test(document.getElementById('shareCard').textContent) }));
-ok(JSON.stringify(set.areas) === '["share","me"]' && set.has && set.gone.length === 0 && !set.words && set.paras === 0 && set.tips >= 2, 'links & settings keeps only: the group message, the navigation link, my events and the board language — no parents, no calling hours, nothing about questions or gifts', JSON.stringify(set));
-await p.click('#shareCard .set-area[data-area="share"] [data-tip]');
+/* 29/11 round 4: "מתנות וקישורים" = three sub-blocks, each with its own save; the settings dialog holds the language, my events, the invoices and the stop / cancel */
+const set = await p.evaluate(() => ({ blocks: Array.from(document.querySelectorAll('#giftsCard .card-b > .ic-block')).map(a => a.getAttribute('data-block') + ':' + a.querySelectorAll('.ic-btn-primary').length), saves: ['#giftBox #giftSave', '#navBox #navSave', '#groupBox #shareSave'].every(q => !!document.querySelector('#giftsCard ' + q)), tips: document.querySelectorAll('#giftsCard [data-tip]').length,
+  has: ['shareTxt', 'waShare', 'copyShare', 'navIn', 'giftBit', 'giftPaybox', 'giftOn'].every(id => !!document.querySelector('#giftsCard #' + id)), sw: !!document.querySelector('#giftsCard label.ic-switch > #giftOn'),
+  dlg: Array.from(document.querySelectorAll('#settingsDlg .ic-dlg-b > .ic-block')).map(b => b.id), in: ['#set-lang #boardLang', '#set-events #myEventsLink', '#set-invoices #invoiceBody', '#set-stop #stopBody'].every(q => !!document.querySelector('#settingsDlg ' + q)), closed: document.getElementById('settingsBg').hidden && !IshurBoard.settingsOpen(),
+  gone: ['advCard', 'advBride', 'advGroom', 'advHosts', 'advStart', 'advEnd', 'advFri', 'advSave', 'advSaveFam', 'advElsewhere'].filter(id => document.getElementById(id)), words: /שעות שיחה|שמות ההורים|שאלות אחרי אישור/.test(document.getElementById('giftsCard').textContent + document.getElementById('settingsDlg').textContent) }));
+ok(JSON.stringify(set.blocks) === '["gift:1","nav:1","group:1"]' && set.saves && set.has && set.sw && set.tips >= 2, 'מתנות וקישורים: the gift links, the navigation link and the group message — three sub-blocks, one save each; the gift on/off is a switch', JSON.stringify(set));
+ok(JSON.stringify(set.dlg) === '["set-lang","set-events","set-invoices","set-stop"]' && set.in && set.closed && set.gone.length === 0 && !set.words, 'the settings dialog (#settingsDlg, closed until asked for) holds: board language, my events, invoices, stop / cancel — no parents, no calling hours', JSON.stringify(set));
+await p.click('#giftsCard #groupBox [data-tip]');
 ok(await p.evaluate(() => /קבוצת הוואטסאפ/.test((document.querySelector('#tipPop p') || {}).textContent || '')), 'the "?" opens the explanation');
 await p.click('#tipPop .wa-acts [data-wx]');
+/* the group message: reworded and saved (on this device), the RSVP link has to stay; back to ours */
+{ const base0 = await p.inputValue('#shareTxt');
+  await p.fill('#shareTxt', 'בואו לחגוג איתנו'); await p.click('#shareSave');
+  const refused = await p.evaluate(() => document.getElementById('shareMsg').textContent);
+  await p.fill('#shareTxt', base0.replace('היי כולם', 'משפחה יקרה')); await p.click('#shareSave');
+  const kept = await p.evaluate(() => ({ msg: document.getElementById('shareMsg').textContent, v: document.getElementById('shareTxt').value, wa: decodeURIComponent(document.getElementById('waShare').href), reset: !document.getElementById('shareReset').hidden, stored: Object.keys(localStorage).filter(k => k.startsWith('ishur_share_txt:')).length }));
+  await p.click('#shareReset');
+  ok(refused === 'הקישור לאישור ההגעה חייב להישאר בהודעה' && kept.msg === 'נשמר ✓' && /^משפחה יקרה/.test(kept.v) && kept.wa.includes('משפחה יקרה') && kept.reset && kept.stored === 1 && (await p.inputValue('#shareTxt')) === base0 && /rsvp\.html\?t=/.test(base0), 'the group message has its own save: a wording without the RSVP link is refused, a reworded one is kept and used by "פתיחה בוואטסאפ"; "חזרה לנוסח שלנו" restores ours', JSON.stringify([refused, kept.msg, kept.reset, kept.stored])); }
+/* the API: openSettings(block), and the three older keys as aliases */
+{ const api = await p.evaluate(async () => { const r = {}; const top = id => { const b = document.querySelector('#settingsDlg .ic-dlg-b'), e = document.getElementById(id); return Math.round(e.getBoundingClientRect().top - b.getBoundingClientRect().top); };
+    r.a = IshurBoard.openSettings() && IshurBoard.settingsOpen() && document.getElementById('settingsDlg').offsetWidth > 0; IshurBoard.closeSettings(); r.b = !IshurBoard.settingsOpen();
+    r.inv = IshurBoard.open('invoice') && IshurBoard.settingsOpen() && document.getElementById('settingsDlg').contains(document.activeElement); IshurBoard.closeSettings();
+    r.acc = IshurBoard.open('account') && IshurBoard.settingsOpen() && !document.getElementById('set-stop').hidden && document.activeElement.id === 'stopOpen'; IshurBoard.closeSettings();
+    r.lnk = IshurBoard.open('links') && IshurBoard.settingsOpen(); IshurBoard.closeSettings();
+    r.isOpen = !IshurBoard.isOpen('links') && !IshurBoard.isOpen('invoice') && !IshurBoard.isOpen('account');
+    location.hash = '#invoice'; await new Promise(z => setTimeout(z, 60)); r.hash = IshurBoard.settingsOpen(); IshurBoard.closeSettings(); history.replaceState(null, '', location.pathname + location.search);
+    return r; });
+  ok(api.a && api.b && api.inv && api.acc && api.lnk && api.isOpen && api.hash, 'IshurBoard.openSettings() / closeSettings(); open(\'invoice\' | \'account\' | \'links\') and #invoice open the dialog at that block', JSON.stringify(api)); }
 /* folding animates, and can be turned around */
-const fold = await p.evaluate(async () => { IshurBoard.close('links'); const s = document.getElementById('shareCard'); const running = s.getAnimations().length; IshurBoard.open('links'); const again = s.getAnimations().length; await new Promise(r => setTimeout(r, 500)); return { running, again, after: s.getAnimations().length, open: IshurBoard.isOpen('links') && !s.classList.contains('sec-closed') }; });
+const fold = await p.evaluate(async () => { IshurBoard.close('gifts'); const s = document.getElementById('giftsCard'); const running = s.getAnimations().length; IshurBoard.open('gifts'); const again = s.getAnimations().length; await new Promise(r => setTimeout(r, 500)); return { running, again, after: s.getAnimations().length, open: IshurBoard.isOpen('gifts') && !s.classList.contains('sec-closed') }; });
 /* reversed right after it began there is nothing left to travel, so no second transition is needed (again 0 or 1) */
 ok(fold.running === 1 && fold.again <= 1 && fold.after === 0 && fold.open, 'a fold is one short transition; reversing it mid-way leaves the section in the asked state', JSON.stringify(fold));
-await p.evaluate(() => ['status', 'sends', 'gifts', 'links', 'addons', 'invoice', 'referral', 'account', 'install'].forEach(k => IshurBoard.close(k)));
+await p.evaluate(() => ['status', 'sends', 'gifts', 'addons', 'referral', 'install'].forEach(k => IshurBoard.close(k)));
 await p.waitForTimeout(450);
 
 /* the journey */
@@ -331,18 +359,20 @@ await o.close();
 /* ═══ A2. the board language in the settings card; the account button; several events ═══ */
 console.log('\nA2. language in settings · account button · several events');
 o = await open(EV); p = o.p;
-await p.evaluate(() => IshurBoard.open('links'));
+await p.evaluate(() => IshurBoard.openSettings('lang'));
 await setSel(p, '#boardLang', 'en');
 await p.waitForFunction(() => document.documentElement.getAttribute('dir') === 'ltr' && !/[\u0590-\u05FF]/.test(document.querySelector('#journeyCard .sec-title').textContent), null, { timeout: 6000 }).catch(() => {});
-ok(await p.evaluate(() => document.documentElement.getAttribute('dir') === 'ltr' && localStorage.getItem('ishur_lang') === 'en' && document.getElementById('boardLang').value === 'en'), 'choosing a language in the settings card translates the board and is remembered');
+ok(await p.evaluate(() => document.documentElement.getAttribute('dir') === 'ltr' && localStorage.getItem('ishur_lang') === 'en' && document.getElementById('boardLang').value === 'en'), 'choosing a language in the settings dialog translates the board and is remembered');
 await setSel(p, '#boardLang', 'he');
 await p.waitForFunction(() => document.documentElement.getAttribute('dir') === 'rtl');
+await p.evaluate(() => IshurBoard.closeSettings());
 await p.click('#acctBtn');
 let am = await p.evaluate(() => ({ open: !document.getElementById('acctMenu').hidden, href: document.getElementById('amEvents').getAttribute('href'), sw: document.querySelectorAll('#acctMenu [data-ev]').length, items: Array.from(document.querySelectorAll('#acctMenu .am-i')).map(e => e.textContent.trim()), wrap: document.getElementById('evSwitchWrap').hidden }));
 ok(am.open && am.href === 'account.html?t=' + EV && am.sw === 0 && am.wrap && am.items.length === 3, 'one event: the menu has האירועים שלי (→ the personal area, which signs in by phone + code), הגדרות, עזרה — and no switcher', JSON.stringify(am));
 await p.click('#acctMenu [data-go="settings"]');
-ok(await p.evaluate(() => document.getElementById('acctMenu').hidden && IshurBoard.isOpen('links')), 'הגדרות opens the settings section');
-ok(await p.evaluate(() => document.getElementById('myEventsLink').getAttribute('href') === 'account.html?t=' + new URLSearchParams(location.search).get('t')), 'the settings card has its own האירועים שלי row');
+await p.waitForTimeout(350);   /* the dialog's short entrance */
+ok(await p.evaluate(() => { const d = document.getElementById('settingsDlg'), r = d.getBoundingClientRect(); return document.getElementById('acctMenu').hidden && IshurBoard.settingsOpen() && r.width > 0 && Math.abs(r.left + r.width / 2 - innerWidth / 2) <= 2 && Math.abs(r.top + r.height / 2 - innerHeight / 2) <= 2 && !!d.querySelector('.ic-dlg-x'); }), 'הגדרות opens the settings dialog (centred, ✕ in the corner)');
+ok(await p.evaluate(() => document.getElementById('myEventsLink').getAttribute('href') === 'account.html?t=' + new URLSearchParams(location.search).get('t')), 'the settings dialog has its own האירועים שלי row');
 ok(!calls.some(x => x.path === '/api/account/me'), 'without a personal-area session the board never asks for a list of events');
 await o.close();
 /* a device signed in to the personal area, two events */
@@ -468,7 +498,7 @@ await p.click('.jr-step[data-step="food"] [data-help]');
 await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 3000 }).catch(() => {});
 ok(await p.evaluate(() => document.getElementById('waHelp') && document.getElementById('waHelp').getAttribute('data-done') === '1' && document.querySelectorAll('#waChat .wa-b').length === 8 && !document.querySelector('#waChat [data-dots]')), 'all the bubbles at once, no typing dots');
 await p.click('#waHelp .wa-foot [data-wx]');
-ok(await p.evaluate(() => { IshurBoard.open('links'); return document.getElementById('shareCard').getAnimations().length === 0 && IshurBoard.isOpen('links'); }), 'and sections open without a transition');
+ok(await p.evaluate(() => { IshurBoard.open('gifts'); return document.getElementById('giftsCard').getAnimations().length === 0 && IshurBoard.isOpen('gifts'); }), 'and sections open without a transition');
 await o.close();
 
 /* ═══ D. every size, theme and language ═══ */
@@ -484,7 +514,7 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
     const uniq = k => [...new Set(hd.map(x => String(x[k])))];
     const KS = ['w', 'h', 'dx', 'dy', 'border', 'svg', 'font'];
     ok(hd.length >= 10 && !hd.some(x => x.none) && KS.every(k => uniq(k).length === 1) && [...new Set(hd.filter(x => x.closedH).map(x => x.closedH))].length === 1, 'every section header is the same component: one arrow (size, place from the card edge), one title style, one folded height', hd.length + ' headers · ' + KS.filter(k => uniq(k).length > 1).map(k => k + ':' + hd.map(x => x.id + '=' + x[k]).join(',')).join(' ').slice(0, 500) + ' ' + hd.filter(x => x.none).map(x => x.id).join(',')); }
-  ok(await p.evaluate(() => !document.getElementById('langPick') && !document.querySelector('.top .lng') && !!document.querySelector('#shareCard #boardLang') && !!document.getElementById('acctBtn') && !!document.getElementById('themeTog')), 'the header has the account button and the theme button, no language switch; the language is in the settings card');
+  ok(await p.evaluate(() => !document.getElementById('langPick') && !document.querySelector('.top .lng') && !!document.querySelector('#settingsDlg #set-lang #boardLang') && !!document.getElementById('acctBtn') && !!document.getElementById('themeTog')), 'the header has the account button and the theme button, no language switch; the language is in the settings card');
   ok(st.some(s => s.id === 'modShuttle') && st.some(s => s.id === 'modFood'), 'module sections present');
   ok(await p.evaluate(() => document.querySelectorAll('input[name=ctGn]').length === 1 && !document.getElementById('advGuestName')), 'the guest-name control exists once');
   ok(await noScroll(p), 'no horizontal scroll (folded)');
@@ -498,7 +528,7 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
   ok((dark === 'dark') === (theme === 'dark'), 'theme applied', String(dark));
   if (lang === 'en') {
     const tx = await p.evaluate(() => ({ dir: document.documentElement.getAttribute('dir'), j: document.querySelector('#journeyCard .sec-title').textContent.trim(), g: document.querySelector('#giftsCard .sec-title').textContent.trim(), s: document.querySelector('#modShuttle .sec-title').textContent.trim(),
-      heb: Array.from(document.querySelectorAll('#journeyBody .jr-main b, #journeyBody .jr-when, #journeyBody .jr-lock, #journeyBody .jr-note, #journeyBody label, .mod-sec .mod-box > b, .mod-sec .btn, .mod-sec .buy, #shareCard .set-t, #shareCard .set-l, #ctGnRow .ic-row-l')).filter(e => !e.closest('[data-noi18n]')).map(e => Array.from(e.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('')).filter(t => /[֐-׿]/.test(t)) }));
+      heb: Array.from(document.querySelectorAll('#journeyBody .jr-main b, #journeyBody .jr-when, #journeyBody .jr-lock, #journeyBody .jr-note, #journeyBody label, .mod-sec .mod-box > b, .mod-sec .btn, .mod-sec .buy, #giftsCard .ic-block-t, #giftsCard .ic-row-l, #giftsCard .ic-btn, #settingsDlg .ic-block-t, #settingsDlg .ic-row-l, #settingsT, #ctGnRow .ic-row-l')).filter(e => !e.closest('[data-noi18n]')).map(e => Array.from(e.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('')).filter(t => /[֐-׿]/.test(t)) }));
     ok(tx.dir === 'ltr' && !/[֐-׿]/.test(tx.j + tx.g + tx.s), 'English: the section titles are translated', [tx.j, tx.g, tx.s].join(' | '));
     ok(tx.heb.length === 0, 'English: no Hebrew left in the new parts (labels, notes, buttons)', tx.heb.slice(0, 4).join(' | '));
   }
@@ -570,30 +600,78 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
   ok(L.onoff.length === 0, 'every on/off choice is a switch (no two-way segmented control, no setting behind a checkbox)', L.onoff.join(', '));
   ok(L.unknown.length === 0, 'every visible button belongs to a component of the design language', L.unknown.slice(0, 8).join(' , '));
   ok(multi(L).length === 0, 'each component has one computed height / radius / font', multi(L).join(' ; '));
-  ok(L.looks['btn/44'] && L.looks['btn/36'] && Object.keys(L.looks['btn/44'])[0].startsWith('44 8px') && Object.keys(L.looks['btn/36'])[0].startsWith('36 8px'), 'buttons: 44 default, 36 compact, radius 8', JSON.stringify([L.looks['btn/44'], L.looks['btn/36']]));
+  ok(L.looks['btn/36'] && Object.keys(L.looks['btn/36'])[0].startsWith('36 8px') && !L.looks['btn/44'], 'on the page itself every button is the compact one: 36 high, radius 8', JSON.stringify([L.looks['btn/44'], L.looks['btn/36']]));
   ok(L.chev.length >= 10 && L.chev.every(c => c === '#ic-chevron'), 'folding headers and dropdown triggers all draw the one chevron (#ic-chevron)', [...new Set(L.chev)].join(' , ') + ' ×' + L.chev.length);
   ok(L.glyph.length === 0, 'no arrow glyph (▼ ▾ › » ←) in the visible text', L.glyph.join(' , '));
   /* dialogs: one container, centred, ✕ in the corner, on a backdrop */
-  const seen = [];
-  const shot = async (name, opener, closer) => { await opener(); await p.waitForTimeout(350); const d = await dlgAt(p); if (d) { d.name = name; seen.push(d); const l2 = await lookAt(p, '[role=dialog][aria-modal=true]'); d.bad = l2.unknown.concat(multi(l2), l2.native, l2.glyph); } else seen.push({ name, missing: true }); if (shots && theme === 'light') await p.screenshot({ path: path.join(shots, `E-dialog-${name}-${w}.png`) }); await closer(); await p.waitForTimeout(200); };
+  const seen = [], big = new Set();
+  const shot = async (name, opener, closer) => { await opener(); await p.waitForTimeout(350); const d = await dlgAt(p); if (d) { d.name = name; seen.push(d); await p.evaluate(() => { const ds = Array.from(document.querySelectorAll('[role=dialog][aria-modal=true]')).filter(e => e.offsetWidth); document.querySelectorAll('[data-e-top]').forEach(e => e.removeAttribute('data-e-top')); ds[ds.length - 1].setAttribute('data-e-top', '1'); }); const l2 = await lookAt(p, '[data-e-top]');   /* the dialog on top, not the first one in the page */ d.bad = l2.unknown.concat(multi(l2), l2.native, l2.glyph); Object.keys(l2.looks['btn/44'] || {}).forEach(k => big.add(k)); } else seen.push({ name, missing: true }); if (shots && theme === 'light') await p.screenshot({ path: path.join(shots, `E-dialog-${name}-${w}.png`) }); await closer(); await p.waitForTimeout(200); };
   const esc = async () => { await p.keyboard.press('Escape'); };
   await shot('help-chat', () => p.click('.jr-step[data-step="shuttle"] [data-help]'), () => p.click('#waHelp .wa-hd [data-wx]'));
-  await shot('tip', () => p.click('#shareCard [data-tip]'), esc);
+  await shot('tip', () => p.click('#giftsCard [data-tip]'), esc);
   await shot('guide', () => p.click('[data-guide="waze"]'), esc);
   await shot('guest', () => p.click('#rows .row-n[data-gid="G6"]'), esc);
   await shot('send-date', () => p.click('#sends .send-edit'), esc);
   await shot('own-wording', () => p.evaluate(() => document.getElementById('ctBtn').click()), esc);
-  await shot('stop', () => p.click('#stopOpen'), esc);
-  ok(seen.every(d => !d.missing) && seen.length === 7, 'all seven popups opened', seen.filter(d => d.missing).map(d => d.name).join(','));
+  await shot('settings', () => p.evaluate(() => IshurBoard.openSettings()), async () => {});
+  await shot('stop-over-settings', () => p.click('#stopOpen'), esc);
+  ok(await p.evaluate(() => !document.getElementById('stopPop') && IshurBoard.settingsOpen() && document.getElementById('settingsDlg').offsetWidth > 0), 'Esc closes only the dialog on top (the stop dialog), the settings dialog stays');
+  await esc();
+  ok(await p.evaluate(() => !IshurBoard.settingsOpen() && !document.getElementById('settingsDlg').offsetWidth), 'and the next Esc closes the settings dialog');
+  ok(seen.every(d => !d.missing) && seen.length === 8, 'all eight popups opened', seen.filter(d => d.missing).map(d => d.name).join(','));
   const okD = seen.filter(d => !d.missing);
   ok(new Set(okD.map(d => d.style)).size === 1, 'all dialogs share one container style (radius, border, surface, shadow)', [...new Set(okD.map(d => d.name + ': ' + d.style))].join(' ; '));
   ok(okD.every(d => Math.abs(d.dx) <= 2 && Math.abs(d.dy) <= 2 && d.fits && d.bg), 'every dialog is centred on its backdrop, at this size too (never docked to the bottom)', okD.map(d => d.name + ' ' + d.dx + ',' + d.dy + (d.fits ? '' : ' overflow')).join(' ; '));
   ok(okD.every(d => d.x), 'every dialog has its ✕ in the top corner', okD.filter(d => !d.x).map(d => d.name).join(','));
+  ok(big.size === 1 && [...big][0].startsWith('44 8px'), 'the main actions of the dialogs are the default button: 44 high, radius 8 — one look across all dialogs', [...big].join(' | '));
   ok(okD.every(d => !d.bad.length), 'inside the dialogs too: only components, one look each, nothing native', okD.filter(d => d.bad.length).map(d => d.name + ': ' + d.bad.slice(0, 3).join(' / ')).join(' ; '));
   ok(await noScroll(p), 'no horizontal scroll');
   ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
   await o.close();
 }
+
+/* ═══ F. the stop / cancel flow inside the settings dialog: the whole flow, sub-dialogs stacking ═══ */
+console.log('\nF. settings dialog · the stop / cancel flow with the guests\' notice · 390×844');
+o = await open(EV, { w: 390, h: 844 }); p = o.p; calls.length = 0;
+await p.click('#acctBtn'); await p.click('#acctMenu [data-go="settings"]');
+ok(await p.evaluate(() => { const s = document.getElementById('set-invoices'); return !s.hidden && /מס׳ 1001/.test(s.textContent) && !!s.querySelector('a.ic-btn[href$="inv.pdf"]'); }), 'the invoices block lists the event\'s invoice with its PDF button');
+await p.click('#stopOpen');
+ok(await p.evaluate(() => { const a = document.getElementById('stopPop'), b = document.getElementById('settingsDlg'); return !!a && IshurDialog.top() === a && IshurDialog.count() === 2 && !!(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) && document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest('[role=dialog]') === a; }), 'the stop dialog opens ON TOP of the settings dialog (stack of two, it is the one under the finger)');
+await setSel(p, '#stopWhy', 'cancelled');
+await p.fill('#stopNote', 'האירוע בוטל בגלל שינוי בתוכניות המשפחה');
+await p.click('#stopNext');
+await p.waitForSelector('#nYes'); await p.click('#nYes');
+await p.waitForSelector('#nDay', { state: 'attached' });
+ok(await p.evaluate(() => Array.from(document.querySelectorAll('#stopPop select')).every(e => !(e.offsetWidth || e.offsetHeight)) && document.querySelectorAll('#stopPop .im-btn').length === 2 && !!document.querySelector('#stopPop > .ic-dlg-x')), 'the day and hour are our own dropdowns, and the ✕ stays through the steps');
+await p.click('#nNext');
+await p.waitForSelector('#nWord');
+ok(await p.evaluate(() => document.getElementById('nGo').disabled && /‹שם האורח›/.test(document.querySelector('#stopPop .wa-text').textContent) && !!document.querySelector('#stopPop .terms-box')), 'the fixed wording is shown with the terms; the confirm button waits');
+await p.fill('#nWord', 'שלח');
+ok(await p.evaluate(() => document.getElementById('nGo').disabled), 'typing the word is not enough without the terms tick');
+await p.check('#termsOk', { force: true });
+ok(await p.evaluate(() => !document.getElementById('nGo').disabled), 'word + tick enable the confirm button');
+await p.click('#nGo');
+await p.waitForFunction(() => !document.getElementById('stopPop') && !!document.getElementById('stopBanner') && !document.getElementById('stopBanner').hidden, null, { timeout: 6000 }).catch(() => {});
+{ const cs = calls.find(x => x.path === '/api/client-stop'), cn = calls.find(x => x.path === '/api/client-notice');
+  ok(cs && cs.body.token === EV && cs.body.reason === 'cancelled' && cs.body.confirm === 'ביטול' && cs.body.terms === true && /שינוי בתוכניות/.test(cs.body.note), 'the stop is posted with the evidence: reason, note, the typed word, the terms tick', JSON.stringify(cs && cs.body));
+  ok(cn && cn.body.kind === 'cancel' && cn.body.confirm === 'שלח' && cn.body.terms === true && cn.body.day === day(1) && cn.body.hm === '10:00', 'the notice is posted with its day, hour, typed word and terms tick', JSON.stringify(cn && cn.body)); }
+ok(await p.evaluate(() => !document.getElementById('stopPop') && !IshurBoard.settingsOpen() && /קיבלנו את בקשת הביטול/.test(document.getElementById('stopBanner').textContent)), 'after the stop both dialogs are closed and the banner is on the board');
+await p.evaluate(() => IshurBoard.openSettings('stop'));
+await p.waitForSelector('#noticeCancel');
+await p.click('#noticeCancel');
+ok(await p.evaluate(() => { const s = document.getElementById('sureDlg'); return !!s && IshurDialog.top() === s && IshurDialog.count() === 2 && /לבטל את ההודעה המתוזמנת/.test(s.textContent); }), 'cancelling the scheduled notice asks in our own dialog (no browser confirm), stacked on the settings dialog');
+await p.keyboard.press('Escape');
+ok(await p.evaluate(() => !document.getElementById('sureDlg') && IshurBoard.settingsOpen()) && !calls.some(x => x.path === '/api/client-notice-cancel'), 'Esc there closes only the question; nothing was cancelled');
+await p.click('#noticeCancel'); await p.click('#sureDlg [data-y]');
+await p.waitForFunction(() => !document.getElementById('noticeCancel'), null, { timeout: 5000 }).catch(() => {});
+ok(calls.some(x => x.path === '/api/client-notice-cancel' && x.body.token === EV) && await p.evaluate(() => IshurBoard.settingsOpen() && !document.getElementById('noticeCancel') && !!document.getElementById('noticeOpen')), 'confirming cancels the scheduled notice; the settings dialog stays open on the stop block');
+/* focus stays inside the dialog on top */
+{ const trap = await p.evaluate(async () => { const d = document.getElementById('settingsDlg'); d.querySelector('.ic-dlg-x').focus(); const out = []; for (let i = 0; i < 12; i++) { const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }); document.activeElement.dispatchEvent(ev); out.push(d.contains(document.activeElement)); } return out.every(Boolean); });
+  await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab');
+  ok(trap && await p.evaluate(() => document.getElementById('settingsDlg').contains(document.activeElement)), 'Tab stays inside the settings dialog (focus trap)'); }
+ok(await noScroll(p), 'no horizontal scroll');
+ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
+await o.close(); STOP = {};
 
 await browser.close(); server.close();
 console.log(`\n${n - fail} passed, ${fail} failed`);
