@@ -68,9 +68,10 @@ export async function route(page, base, o = {}) {
     let j = { ok: true };
     if (u.pathname === '/api/status') j = st;
     else if (u.pathname === '/api/event-settings') j = SETTINGS;
+    else if (u.pathname === '/api/account/me') j = { ok: true, phone: '972500000001', today: day(0), pin: '4827', events: [{ token: TOKEN, name: 'החתונה של נועה ויונתן', occasion: 'חתונה', date: day(21), venue: 'אולם הגן הקסום', city: '', past: false, next: 'none', review: {}, dashboard_url: 'dashboard.html?t=' + TOKEN, stats: { total: NAMES.length, yes: 14, no: 3, pending: 9 } }], credit: { balance_ils: 0, entries: [] }, contact: {} };
     else if (u.pathname === '/api/giftlinks') j = { ok: true, bit: '', paybox: '', on: false, stats: {} };
     else if (u.pathname === '/api/addon-quote') j = { ok: true, token: TOKEN, total: NAMES.length, unanswered: 7, free_guests: 10, items: { extrasend_unanswered: { label: 'שליחה נוספת למתלבטים', n: 7, price: 22 }, calls: { label: 'סבב שיחות למתלבטים', n: 7, price: 40 } } };
     return r.fulfill({ json: j, headers: { 'Access-Control-Allow-Origin': '*' } });
   });
 }
-export const URLS = { demo: '/dashboard.html?demo=1&sample=1', board: '/dashboard.html?t=' + TOKEN };
+export const URLS = { demo: '/dashboard.html?demo=1&sample=1', board: '/dashboard.html?t=' + TOKEN, account: '/account.html' };

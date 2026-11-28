@@ -295,6 +295,24 @@ for (const vp of ['phone', 'desk']) {
   await s.close();
 }
 
+/* ── E · the personal area (account.html) uses the same tour for its own short list: no video, once per device ── */
+console.log('\nE the personal area');
+for (const vp of quick ? ['phone'] : ['phone', 'desk']) {
+  const tag = `E ${vp}`;
+  const s = await open(URLS.account, { vp, ls: { ishur_acct_session: 'acct.972500000001.x.y' } }), p = s.p;
+  await p.waitForFunction(() => window.IshurGuide && IshurGuide.current() && IshurGuide.current().ready, null, { timeout: 12000 }).catch(() => {});
+  ok(!(await p.$('.ig-m')) && !(await p.$('.tour-card')) && !(await p.$('#igHelp')), `${tag} no video window, no old tour, no "?" button`);
+  const y0 = await p.evaluate(() => window.scrollY);
+  const ids = await walk(p, tag, { y0, layout: true });
+  ok(ids.length >= 2, `${tag} steps walked`, ids.join(' '));
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  ok(await gone(p) && await p.evaluate(() => !!localStorage.getItem('ishur_tour_account')), `${tag} Esc closes and the visit is remembered`);
+  await p.reload(); await p.waitForTimeout(2500);
+  ok(await gone(p), `${tag} second visit: nothing opens`);
+  ok(!s.errs.length, `${tag} no script errors`, s.errs.join(' | '));
+  await s.close();
+}
+
 await browser.close(); server.close();
 console.log(`\n${n - fail}/${n} passed`);
 if (fail) { console.log('FAILED:\n  ' + failed.join('\n  ')); }

@@ -1,7 +1,8 @@
 /* ============================================================================
    ishur.io · the client board's first-run video and guided tour (28/11/2026)
    ----------------------------------------------------------------------------
-   Replaces assets/tour.js on dashboard.html (account.html still uses tour.js).
+   Replaces assets/tour.js (removed). account.html loads this file too and hands its own short list through
+   IshurTour.start('account', steps): the same card and spotlight, no video, no "?" button there.
    Everything lives here and in board-guide.css; the board only loads this file
    and calls IshurGuide.boardReady({ token, demo, staff, over }) from render().
 
@@ -42,7 +43,7 @@
   var BASE = SRC.replace(/board-guide\.js(\?.*)?$/, '');
   /* the stamp on board-guide.css and on the video files. The page stamps this script by its content (scripts/stamp-assets.py);
      this file's own assets are not in the page, so bump BUILD whenever the css or a file under assets/guide/ changes. */
-  var BUILD = '20261129d', VER = BUILD;
+  var BUILD = '20261129e', VER = BUILD;
   var MEDIA = BASE + 'guide/';
   var PAD = 6, GAP = 12, EDGE = 8, RADIUS = 8;
 
@@ -78,7 +79,7 @@
   var CH = { see: 'מה רואים בלוח', guests: 'המוזמנים שלכם', invite: 'ההזמנה', sends: 'מתי ההודעות יוצאות', self: 'עושים לבד', help: 'עזרה' };
   var STEPS = [
     { id: 'status', ch: 'see', sel: ['[data-tour="status"]', '#kpis', '#statusCard', '[data-section="status"]'],
-      title: 'המצב במבט אחד', text: 'כמה אישרו, כמה לא מגיעים וכמה עדיין לא ענו. המספרים מתעדכנים לבד, ולחיצה על קובייה מסננת את הרשימה.' },
+      title: 'המצב במבט אחד', text: 'כמה אישרו, כמה לא מגיעים וכמה עדיין מתלבטים. המספרים מתעדכנים לבד, ולחיצה על קובייה מסננת את הרשימה.' },
     { id: 'filters', ch: 'guests', sel: ['[data-tour="filters"]', '#filters'],
       title: 'סינון הרשימה', text: 'לחצו על קבוצה כדי לראות רק אותה: מי אישר, מי לא מגיע ומי עוד לא ענה.' },
     { id: 'search', ch: 'guests', sel: ['[data-tour="search"]', '.gsearch-w', '#gsearch'],
@@ -201,7 +202,8 @@
     var opener = opts.opener || document.activeElement;
     return cssReady.then(function (ok) {
       if (!ok || S || M) return false;
-      var list = STEPS.filter(function (s) { return !!resolve(s, false); });
+      var src = opts.steps || STEPS;
+      var list = src.filter(function (s) { return !!resolve(s, false); });
       if (!list.length) return false;
       var root = h('div', 'ig-root');
       root.innerHTML = '<svg class="ig-dim" aria-hidden="true" focusable="false"><path fill-rule="evenodd"/></svg><div class="ig-ring" aria-hidden="true"></div>' +
@@ -213,7 +215,7 @@
         '<div class="ig-b"><button type="button" class="ig-btn" data-g="prev">הקודם</button><button type="button" class="ig-btn ig-go" data-g="next">הבא</button><button type="button" class="ig-skip" data-g="skip">דלגו על הסיור</button></div></div>';
       document.body.appendChild(root);
       S = { root: root, path: root.querySelector('path'), ring: root.querySelector('.ig-ring'), card: root.querySelector('.ig-card'),
-            list: list, i: -1, id: '', el: null, back: [], ready: false, scrolled: false, run: 0, opener: opener, cut: null, last: '', auto: !!opts.auto };
+            list: list, all: src, done: opts.done || null, i: -1, id: '', el: null, back: [], ready: false, scrolled: false, run: 0, opener: opener, cut: null, last: '', auto: !!opts.auto };
       S.card.addEventListener('click', function (e) {
         var b = e.target.closest('[data-g]'); if (!b) return;
         var g = b.getAttribute('data-g'); if (g === 'next') next(); else if (g === 'prev') prev(); else close(g === 'skip' ? 'skip' : 'close');
@@ -242,7 +244,7 @@
     undo(S.back); S.back = [];
     /* the page may have changed since the last step: rebuild the list around where we are */
     var cur = S.list[i] || S.list[S.i];
-    S.list = STEPS.filter(function (s) { return s === cur || !!resolve(s, false); });
+    S.list = S.all.filter(function (s) { return s === cur || !!resolve(s, false); });
     i = Math.max(0, S.list.indexOf(cur));
     var hit = null;
     while (i >= 0 && i < S.list.length && !(hit = resolve(S.list[i], true))) { S.list.splice(i, 1); if (dir < 0) i--; }
@@ -352,6 +354,7 @@
     undo(s.back); s.root.remove();
     refocus(s.opener && s.opener.isConnected && s.opener !== document.body ? s.opener : document.getElementById('igHelp'));
     track('guide_closed', { why: why || 'close', at: s.id, i: s.i + 1, n: s.list.length });
+    if (s.done) { try { s.done(why); } catch (e) {} }
   }
 
   /* ══ the intro video ═══════════════════════════════════════════════════════ */
@@ -458,6 +461,7 @@
     var a = e.target.closest && e.target.closest('[data-guide-open],[data-tour-open]'); if (!a) return;
     e.preventDefault();
     var opener = document.getElementById('igHelp') || a;
+    if (pageSteps && !ctx.ready) { startPage(pageName, null, { force: true, opener: a }); return; }
     if (a.getAttribute('data-guide-open') === 'video') video({ opener: opener }); else tour({ opener: opener });
   });
 
@@ -502,7 +506,18 @@
     modal: function () { return M ? { auto: M.auto, playing: !!M.vid } : null; } };
   /* the board asks IshurTour.seen('dashboard') before it opens its own "pick a date" window: keep answering.
      Whoever never gets the first-run flow (the team) counts as having seen it, so that window is not held back. */
-  window.IshurTour = { start: function () { return false; }, close: window.IshurGuide.close,
+  /* other pages (the personal area) hand their own short list: IshurTour.start(page, [{ el, title, text }], { force }).
+     Once per device (ishur_tour_<page>), never inside the app; [data-tour-open] on that page opens it again. */
+  var pageSteps = null, pageName = '';
+  function startPage(page, steps, opts) {
+    opts = opts || {};
+    pageName = page; if (steps) pageSteps = steps.map(function (x, i) { return { id: page + '-' + (i + 1), ch: '', sel: [x.el], title: x.title, text: x.text }; });
+    if (inApp() || S || M || !pageSteps || !pageSteps.length) return false;
+    if (!opts.force && raw('ishur_tour_' + page)) return false;
+    tour({ steps: pageSteps, opener: opts.opener, done: function (why) { try { localStorage.setItem('ishur_tour_' + page, why === 'done' ? 'done' : 'skip'); } catch (e) {} } });
+    return true;
+  }
+  window.IshurTour = { start: function (page, steps, opts) { return page && page !== 'dashboard' ? startPage(page, steps, opts) : false; }, close: window.IshurGuide.close,
     seen: function (page) {
       if (page && page !== 'dashboard') return !!raw('ishur_tour_' + page);
       if (S || M) return false;   /* a guide window is open right now: the board keeps its own windows back */

@@ -5,7 +5,8 @@
 // ffmpeg turns them into  assets/guide/board-intro-<phone|wide>.mp4 (H.264) + .webm (VP9) + .jpg (poster).
 // No voice in this version; the narration text is in assets/guide/board-intro-voiceover.he.md.
 // The phone cut uses guests without seat ids: with the table column the name column is 32px wide at 390px (a board
-// bug on staging, not this script's to hide forever — re-record when the list is fixed: GUIDE_NOID is set below).
+// bug on staging). Once the list is fixed, record with the real list and the "update answer" demo:
+//   GUIDE_WITH_IDS=1 PW_PATH=… node scripts/board-guide-video.mjs <work-dir> phone   — then bump BUILD in assets/board-guide.js.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -46,7 +47,7 @@ export const SCRIPT = [
 
 async function record(name) {
   const cut = CUTS[name], dir = path.join(work, name); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
-  if (cut.noid) process.env.GUIDE_NOID = '1'; else delete process.env.GUIDE_NOID;
+  if (cut.noid && !process.env.GUIDE_WITH_IDS) process.env.GUIDE_NOID = '1'; else delete process.env.GUIDE_NOID;
   const { serve, route, URLS, PW, TOKEN, ROOT } = await import('./board-guide-fixture.mjs');
   const { chromium } = await import(PW);
   const { server, base } = await serve();
