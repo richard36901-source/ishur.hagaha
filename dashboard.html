@@ -1119,7 +1119,8 @@
 <script src="assets/select.js?v=19"></script>
 <script src="assets/datepicker.js?v=19"></script>
 <script src="assets/boardprefs.js?v=1"></script>
-<script src="assets/i18n.js?v=10" defer></script>
+<script src="assets/terms.js?v=1"></script>
+<script src="assets/i18n.js?v=11" defer></script>
 <script>
 (function () {
   var CFG = window.ISHUR_CONFIG;
@@ -1214,11 +1215,14 @@
     return '<span class="sendst ' + g.sent + '"><button type="button" class="info" title="' + esc(label + '. ' + why + ' ' + next) + '" data-why="' + esc(why) + '" data-next="' + esc(next) + '" aria-label="' + esc(label) + '">i</button></span>';
   }
   function heDay(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '.' + p[1] : iso; }
+  /* 28/11 assets/terms.js: one event keeps the wording it had before 26/11. Every text that names the two statuses is
+     written here in the current words and passes through TT once; the worker's own labels arrive already mapped. */
+  function TT(s, place) { return window.IshurTerms ? IshurTerms.t(s, place) : s; }
   var STATUS = {
     confirmed: { label: 'אישרו', pill: 'yes' },
     declined:  { label: 'לא מגיעים', pill: 'no' },
-    undecided: { label: 'אולי', pill: 'maybe' },
-    pending:   { label: 'מתלבטים', pill: 'wait' }
+    undecided: { get label() { return TT('אולי'); }, pill: 'maybe' },
+    pending:   { get label() { return TT('מתלבטים'); }, pill: 'wait' }
   };
 
   /* awaiting_call is not a status of its own: whoever waits for a call has
@@ -1483,6 +1487,8 @@
      filter chips, search, list header and guest rows (.kpis/.filt/.gsearch/
      .rows-h/.row/.pill) as the normal board; no second style system.
      SUBEV-HTML-START (pure; worker/test/subevent-dashboard.test.mjs renders it) */
+  /* 28/11 assets/terms.js; kept inside this block so it stands on its own (worker/test/subevent-dashboard.test.mjs runs it without the page) */
+  function svT(s, place) { return typeof IshurTerms !== 'undefined' ? IshurTerms.t(s, place) : s; }
   var SUBEV_PILL = { with_stay: 'yes', no_stay: 'yes', no: 'no', undecided: 'maybe', none: 'wait' };
   var SUBEV_ORDER = { with_stay: 0, no_stay: 1, undecided: 2, none: 3, no: 4 };
   function subevDay(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(String(iso || '')); return m ? m[3] + '/' + m[2] : ''; }
@@ -1504,11 +1510,11 @@
       k((c.with_stay || {}).people || 0, 'מגיעים עם לינה', ((c.with_stay || {}).guests || 0) + ' רשומות', true) +
       k((c.no_stay || {}).people || 0, 'מגיעים בלי לינה', ((c.no_stay || {}).guests || 0) + ' רשומות') +
       k((c.no || {}).guests || 0, 'לא מגיעים', 'רשומות') +
-      k((c.undecided || {}).guests || 0, 'אולי', 'רשומות') +
-      k((c.no_reply || {}).guests || 0, 'מתלבטים', 'מתוך ' + (c.total || 0)) + '</div>';
+      k((c.undecided || {}).guests || 0, svT('אולי', 'sub'), 'רשומות') +
+      k((c.no_reply || {}).guests || 0, svT('מתלבטים'), 'מתוך ' + (c.total || 0)) + '</div>';
     var rl = subevReminderLine(sv.reminder);
     var n = function (key) { return all.filter(function (g) { return key === 'all' || g.status === key; }).length; };
-    var opts = [['all', 'הכל'], ['with_stay', 'עם לינה'], ['no_stay', 'בלי לינה'], ['undecided', 'אולי'], ['none', 'מתלבטים'], ['no', 'לא מגיעים']];
+    var opts = [['all', 'הכל'], ['with_stay', 'עם לינה'], ['no_stay', 'בלי לינה'], ['undecided', svT('אולי', 'sub')], ['none', svT('מתלבטים')], ['no', 'לא מגיעים']];
     var chips = '<div class="filters" data-sv-filters>' + opts.map(function (o) { return '<button type="button" class="filt' + (st.filter === o[0] ? ' on' : '') + '" data-sv-f="' + o[0] + '">' + o[1] + ' · ' + n(o[0]) + '</button>'; }).join('') + '</div>';
     var sorts = [['status', 'סטטוס'], ['name', 'שם'], ['n', 'כמות']];
     var sortBar = '<div class="filters" style="border-bottom:none;padding-bottom:0">' + '<span class="kpi-s" style="align-self:center">מיון:</span>' + sorts.map(function (o) { return '<button type="button" class="filt' + (st.sort === o[0] ? ' on' : '') + '" data-sv-s="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>';
@@ -1529,7 +1535,7 @@
       var when = subevWhen(g.at);
       return '<div class="row"><span class="row-n">' + (g.name ? e(g.name) : '<span style="color:var(--ink3)">ללא שם</span>') +
         '<br><span class="row-p" style="direction:rtl"><bdi dir="ltr">' + e(g.phone || '') + '</bdi>' + (when ? ' · ענו <bdi dir="ltr">' + e(when) + '</bdi>' : '') + '</span></span>' +
-        '<span class="pill ' + (SUBEV_PILL[g.status] || 'wait') + '">' + e(g.status_he || 'מתלבטים') + '</span>' +
+        '<span class="pill ' + (SUBEV_PILL[g.status] || 'wait') + '">' + e(g.status_he || svT('מתלבטים')) + '</span>' +
         '<span class="row-s">' + (g.n ? g.n : '—') + '</span></div>';
     }).join('') : '<div class="empty">' + (q ? 'לא נמצא מוזמן שמתאים לחיפוש.' : 'אין כאן אף אחד בסינון הזה.') + '</div>';
     return '<section class="card"><div class="card-h">' + e(sv.name || sv.kind_he) + '</div>' +
@@ -1562,7 +1568,7 @@
   function trySubevent(tok) {
     return fetch(CFG.endpoint('status').replace(/\/api\/status$/, '/api/subevent-summary') + '?token=' + encodeURIComponent(tok))
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { if (j && j.ok && j.subevent) { renderSubevent(j.subevent); return true; } return false; })
+      .then(function (j) { if (j && j.ok && j.subevent) { if (window.IshurTerms) IshurTerms.set(j.subevent.terms); renderSubevent(j.subevent); return true; } return false; })   /* 28/11: the sub-event board follows its parent event's wording */
       ['catch'](function () { return false; });
   }
 
@@ -1630,7 +1636,7 @@
       var inviteBtns = ['מגיע', 'לא מגיע', 'עדיין לא ידוע'];
       var firstOf = function (m) { var txt = nameText(txt0, m); return [
         { title: 'ההזמנה', when: 'ההודעה הראשונה, לכל הרשימה', text: txt, buttons: inviteBtns, footer: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"', image: md.video_url ? '' : (md.image_url || md.url || ''), video: md.video_url || '' },
-        { title: 'תזכורת למתלבטים', when: 'אותה הודעה שוב, רק למתלבטים ולמי שענה אולי', text: txt, buttons: inviteBtns, footer: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"' }
+        { title: TT('תזכורת למתלבטים'), when: TT('אותה הודעה שוב, רק למתלבטים ולמי שענה אולי'), text: txt, buttons: inviteBtns, footer: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"' }
       ]; };
       var who = function (m) { return m === 'name' ? 'הדמיה עם פרטי האירוע שלכם ואורחת לדוגמה בשם דנה. שום דבר לא נשלח מכאן.' : 'הדמיה עם פרטי האירוע שלכם. ההודעות יוצאות בלי שם האורח, כמו שבחרתם בהגדרות המתקדמות. שום דבר לא נשלח מכאן.'; };
       var first = firstOf(mode);
@@ -1796,8 +1802,8 @@
       kpi(totalPeople || recs, 'מוזמנים', totalPeople && totalPeople !== recs ? recs + ' רשומות' : '') +
       kpi(t.confirmed_seats, 'אישרו', rc(t.confirmed), true) +
       kpi(dv, 'לא מגיעים', rc(t.declined)) +
-      kpi(uv, 'אולי', rc(t.undecided)) +
-      kpi(pv, 'מתלבטים', rc(t.pending != null && t.awaiting_call != null ? t.pending + t.awaiting_call : t.pending)) +
+      kpi(uv, TT('אולי'), rc(t.undecided)) +
+      kpi(pv, TT('מתלבטים'), rc(t.pending != null && t.awaiting_call != null ? t.pending + t.awaiting_call : t.pending)) +
       venueTile(data.venue);
 
     if (totalPeople) {
@@ -1835,7 +1841,7 @@
     renderReferral();
     paintSwitcher();
     /* 12/11 (Richard): first visit on this device → a short spotlight tour, step counter, skip-all */
-    if (window.IshurTour) setTimeout(function () { IshurTour.start('dashboard', DASH_TOUR); }, 500);
+    if (window.IshurTour) setTimeout(function () { IshurTour.start('dashboard', DASH_TOUR.map(function (st) { return Object.assign({}, st, { text: TT(st.text) }); })); }, 500);
   }
   var DASH_TOUR = [
     { el: '#kpis', title: 'המצב', text: 'המספרים האלה מתעדכנים בזמן אמת: כמה אישרו, כמה מגיעים בפועל, כמה סירבו ומי עדיין מתלבט.' },
@@ -2026,8 +2032,8 @@
     var opts = [
       { k: 'all', l: 'הכל', n: recs('all', t.records) },
       { k: 'confirmed', l: 'אישרו', n: recs('confirmed', t.confirmed) },
-      { k: 'undecided', l: 'אולי', n: recs('undecided', t.undecided) },
-      { k: 'pending', l: 'מתלבטים', n: recs('pending', t.pending) },
+      { k: 'undecided', l: TT('אולי'), n: recs('undecided', t.undecided) },
+      { k: 'pending', l: TT('מתלבטים'), n: recs('pending', t.pending) },
       { k: 'declined', l: 'לא מגיעים', n: recs('declined', t.declined) },
       { k: 'failed', l: 'נכשלו', n: recs('failed', 0) }
     ];
@@ -2207,7 +2213,7 @@
     function place(btn) { var r = btn.getBoundingClientRect(); menu.style.top = (window.scrollY + r.bottom + 6) + 'px'; menu.style.left = Math.max(12, Math.min(window.innerWidth - menu.offsetWidth - 12, r.left + r.width / 2 - menu.offsetWidth / 2)) + 'px'; }
     function open(btn) {
       cur = btn.dataset.id;
-      menu.innerHTML = '<button type="button" data-do="yes">✓ מגיעים</button><button type="button" data-do="maybe">? אולי</button><button type="button" data-do="no">✕ לא מגיעים</button>';   /* 25/11: undecided too */
+      menu.innerHTML = '<button type="button" data-do="yes">✓ מגיעים</button><button type="button" data-do="maybe">' + TT('? אולי') + '</button><button type="button" data-do="no">✕ לא מגיעים</button>';   /* 25/11: undecided too */
       menu.hidden = false; place(btn);
     }
     function askCount(btn) {
@@ -2224,7 +2230,7 @@
           menu.hidden = true;
           (data.guests || []).forEach(function (g) { if (g.id === cur) { g.status = outcome === 'מגיע' ? 'confirmed' : outcome === 'מתלבט' ? 'undecided' : 'declined'; g.seats = outcome === 'מגיע' ? n : g.seats; } });
           normalize(data); render();
-          IshurUX.toast(outcome === 'מגיע' ? 'אושר, ' + n + ' מגיעים' : outcome === 'מתלבט' ? 'סומן: אולי' : 'סומן: לא מגיעים');
+          IshurUX.toast(outcome === 'מגיע' ? 'אושר, ' + n + ' מגיעים' : outcome === 'מתלבט' ? TT('סומן: אולי') : 'סומן: לא מגיעים');
         }).catch(function () { b.disabled = false; b.textContent = 'שמירה'; });
     }
     /* Richard 21/10: event-day check-in by the hostess. Phone-style keypad:
@@ -2437,7 +2443,7 @@
         n = (t.declined || 0) + (isCall ? (t.later_declined || 0) : 0),
         u = (t.undecided || 0) + (isCall ? (t.later_undecided || 0) : 0);
     if (!c && !n && !u) return '';
-    return 'מגיעים ' + c + ' · לא מגיעים ' + n + (u ? ' · אולי ' + u : '');
+    return 'מגיעים ' + c + ' · לא מגיעים ' + n + (u ? TT(' · אולי ') + u : '');
   }
   function stateOf(s) { return String(s.state_he || '').replace(/\s*·\s*[\d,]+\s*(נמסרו|נשלחו|חויגו)[^·]*$/, '').replace(/\s*·\s*(חויגו|ענו)\s*[\d,]+/g, ''); }
 
@@ -3260,7 +3266,7 @@
          so the value is visible before the button is pressed */
       var extra = '';
       if (k === 'calls' && t.pending) {
-        extra = ' · ' + t.pending + ' מוזמנים עדיין מתלבטים';
+        extra = ' · ' + t.pending + TT(' מוזמנים עדיין מתלבטים');
       }
 
       var mark, action, cls = '';
@@ -3390,8 +3396,8 @@
     var box = document.createElement('div');
     box.className = 'dpop-wrap';
     box.innerHTML = '<div class="xsend" style="max-width:360px"><h3 style="margin:0 0 .4rem">שליחה נוספת</h3>' +
-      '<p style="margin:0 0 .8rem;color:var(--ink2);font-size:.9rem">הסבב הנוסף נשלח רק למתלבטים, והמחיר לפי הכמות שלהם.</p>' +
-      '<button type="button" class="buy" data-scope="unanswered" style="width:100%;margin-bottom:.5rem">למתלבטים · ' + un.n + ' מוזמנים · ₪' + un.price + '</button>' +
+      '<p style="margin:0 0 .8rem;color:var(--ink2);font-size:.9rem">' + TT('הסבב הנוסף נשלח רק למתלבטים, והמחיר לפי הכמות שלהם.') + '</p>' +
+      '<button type="button" class="buy" data-scope="unanswered" style="width:100%;margin-bottom:.5rem">' + TT('למתלבטים · ') + un.n + ' מוזמנים · ₪' + un.price + '</button>' +
       '<button type="button" class="btn" data-scope="x" style="width:100%">ביטול</button></div>';
     box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:90;padding:1rem';
     box.querySelector('.xsend').style.cssText = 'background:var(--card,#fff);border:1px solid var(--bdr);border-radius:8px;padding:1.1rem;width:100%;max-width:360px';
@@ -3880,6 +3886,7 @@
           return;
         }
 
+        if (window.IshurTerms) IshurTerms.set(j.terms);   /* 28/11: this event's wording, before anything is drawn */
         data = j; showApp(); render();
         IshurLead.track('dashboard_view', {});
       })

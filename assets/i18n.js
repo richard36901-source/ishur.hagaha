@@ -317,8 +317,21 @@
     }
     return { exact: exact, norm: norm };
   }
-  function fromFile(he) {
-    var x = EXTRA[lang]; if (!x) return null;
+  function fromFile(he) { return lookIn(EXTRA[lang], he); }
+  /* 28/11 an event kept on the wording from before 26/11 (assets/terms.js): the page writes the old Hebrew texts, and
+     their translations (assets/i18n/legacy/<lang>.json, taken from git history) are read BEFORE everything else here —
+     the old "מתלבטים" meant "not sure" and today's dictionaries hold it as "no answer". Until that file has arrived
+     nothing is translated, so the wrong meaning never shows. */
+  var LEG_ON = false, LEG = Object.create(null);
+  function fromLegacy(he) { return LEG_ON ? lookIn(LEG[lang], he) : null; }
+  function legacy(on, c, obj) {
+    var was = LEG_ON, had = !!LEG[lang];
+    LEG_ON = !!on;
+    if (c && obj && typeof obj === 'object') LEG[c] = indexFile(obj);
+    if (lang !== 'he' && (was !== LEG_ON || had !== !!LEG[lang])) applyAll();
+  }
+  function lookIn(x, he) {
+    if (!x) return null;
     if (x.exact[he]) return x.exact[he];
     var nums = []; var key = he.replace(NUM, function (m) { nums.push(m); return '{n}'; });
     if (!nums.length) return null;
@@ -342,6 +355,7 @@
   /* one Hebrew string → the chosen language, or null when we have nothing for it */
   function tr(he) {
     if (lang === 'he' || !he || !HEB.test(he)) return null;
+    if (LEG_ON) { if (!LEG[lang]) return null; var l0 = fromLegacy(he); if (l0 != null) return l0; }
     var i = IDX[lang];
     var row = i ? DICT[he] : null;
     if (row) return row[i];
@@ -386,7 +400,7 @@
       return new Intl.DateTimeFormat(meta(lang).loc, d.length === 5 ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' } : { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(Number(yr), MONTHS.indexOf(mon), Number(day), 12))); } catch (e) { return null; } }
     return part(x, i);
   }
-  function part(x, i) { return (i && DICT[x] && DICT[x][i]) || (i ? withNumbers(x, i) : null) || fromFile(x); }
+  function part(x, i) { return fromLegacy(x) || (i && DICT[x] && DICT[x][i]) || (i ? withNumbers(x, i) : null) || fromFile(x); }
   function withNumbers(he, i) {
     var nums = [];
     var key = he.replace(NUM, function (m) { nums.push(m); return '{n}'; });
@@ -533,6 +547,7 @@
 
   function set(c) {
     lang = IDX[c] || FILE_ONLY[c] || c === 'he' ? c : 'he';
+    if (window.IshurTerms) IshurTerms.sync();   /* a legacy event: the old translations of the new language */
     loadFile(lang, function () { if (lang === c) applyAll(); });
     try { localStorage.setItem('ishur_lang', lang); } catch (e) {}
     paintPicker();
@@ -545,10 +560,11 @@
     lang = IDX[want] || FILE_ONLY[want] ? want : 'he';
     if (!meta(lang) || meta(lang).c !== lang) lang = 'he';
     picker();
+    if (window.IshurTerms) IshurTerms.sync();
     if (lang !== 'he') { applyAll(); loadFile(lang, function () { applyAll(); }); }
     watch();
   }
 
-  window.IshurI18n = { set: set, get: function () { return lang; }, tr: tr, langs: LANGS.map(function (l) { return l.c; }), rows: ROWS.length };
+  window.IshurI18n = { set: set, get: function () { return lang; }, tr: tr, legacy: legacy, langs: LANGS.map(function (l) { return l.c; }), rows: ROWS.length };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

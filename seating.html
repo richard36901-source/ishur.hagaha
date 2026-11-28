@@ -10,7 +10,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="config.js?v=97"></script>
 <script src="assets/icons.js?v=1"></script>
-<script src="assets/i18n.js?v=10" defer></script>
+<script src="assets/terms.js?v=1"></script>
+<script src="assets/i18n.js?v=11" defer></script>
 <script src="assets/ux.js?v=10"></script>
 <script src="assets/guard.js?v=22"></script>
 <style>
@@ -214,7 +215,9 @@
   var token = new URLSearchParams(location.search).get('t') || '';
   var guests = [];   /* {id, name, party, status, table} from /api/status */
   var flt = 'all';
-  var STL = { confirmed: 'אישרו', pending: 'מתלבטים', awaiting_call: 'מתלבטים', declined: 'סירבו' };
+  /* 28/11 assets/terms.js: an event kept on the wording from before 26/11 reads "לא ענו" here */
+  function TT(s) { return window.IshurTerms ? IshurTerms.t(s) : s; }
+  var STL = { confirmed: 'אישרו', get pending() { return TT('מתלבטים'); }, get awaiting_call() { return TT('מתלבטים'); }, declined: 'סירבו' };
   var tables = [];   /* {id, name, x, y, w, h, shape, cap} */
   var groups = {};   /* guest id → label (משפחה, חברים, עבודה…) */
   var DEFAULT_GROUPS = ['משפחה', 'חברים', 'עבודה', 'שכנים'];
@@ -670,6 +673,7 @@
     ]).then(function (rs) {
       var d = rs[0], p = rs[1];
       if (!d || d.ok === false) { $('sub').textContent = 'לא הצלחנו לטעון את האירוע'; var fl0 = $('floorLoad'); if (fl0) fl0.textContent = 'לא הצלחנו לטעון'; return; }
+      if (window.IshurTerms) { IshurTerms.set(d.terms); var fp = document.querySelector('#flt [data-f="pending"]'); if (fp) fp.textContent = TT('מתלבטים'); }
       var ev = d.event || {};
       $('sub').textContent = (ev.occasion_label ? 'ה' + ev.occasion_label + ' של ' : '') + (ev.name1 || '') + (ev.event_date ? ' · ' + new Date(ev.event_date).toLocaleDateString('he-IL') : '');
       guests = (d.guests || []).filter(function (g) { return g.id && g.status !== 'declined'; }).map(function (g) { return { id: g.id, name: g.name || 'ללא שם', party: Number(g.seats) || 1, status: g.status || 'pending', table: String(g.table || '').trim() }; });
