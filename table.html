@@ -8,6 +8,7 @@
 <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700&family=Heebo:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="config.js?v=97"></script>
+<script src="assets/icons.js?v=1"></script>
 <script src="assets/guard.js?v=22"></script>
 <style>
   /* Richard 09/11: the QR at the entrance. A guest scans, types a name or phone, sees the table and who sits there.
@@ -72,7 +73,7 @@
         '<div class="url">' + esc(link) + '</div>';
       new QRCode(document.getElementById('qr'), { text: link, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M, colorDark: '#0F2E22' });
       var bar = document.createElement('div'); bar.className = 'pbar';
-      bar.innerHTML = '<button type="button" id="pr">🖨 הדפסה / שמירה כ-PDF</button><button type="button" id="cp">העתקת הקישור</button>';
+      bar.innerHTML = '<button type="button" id="pr">' + IshurIcons.svg('printer') + 'הדפסה / שמירה כ-PDF</button><button type="button" id="cp">העתקת הקישור</button>';
       app.parentNode.insertBefore(bar, app);
       document.getElementById('pr').addEventListener('click', function () { window.print(); });
       document.getElementById('cp').addEventListener('click', function () { navigator.clipboard.writeText(link).then(function () { document.getElementById('cp').textContent = '✓ הועתק'; }); });
@@ -87,7 +88,7 @@
       res.innerHTML = '<div class="none">מחפשים…</div>';
       api(v).then(function (r) {
         var m = (r && r.matches) || [];
-        if (!m.length) { res.innerHTML = '<div class="none">לא מצאנו "' + esc(v) + '". נסו שם משפחה בלבד, או את מספר הטלפון שאליו הגיעה ההזמנה. אפשר גם לפנות לדיילת בכניסה 🙂</div>'; return; }
+        if (!m.length) { res.innerHTML = '<div class="none">לא מצאנו "' + esc(v) + '". נסו שם משפחה בלבד, או את מספר הטלפון שאליו הגיעה ההזמנה. אפשר גם לפנות לדיילת בכניסה</div>'; return; }
         res.innerHTML = m.map(function (h) {
           var tbl = /^שולחן/.test(h.table) ? h.table : 'שולחן ' + h.table;
           return '<div class="hit"><div class="n">' + esc(h.name) + '</div><div class="t">' + esc(tbl) + (h.seats > 1 ? '<small>' + h.seats + ' מקומות</small>' : '') + '</div>' +

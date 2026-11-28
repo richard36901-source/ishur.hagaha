@@ -13,11 +13,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="config.js?v=97"></script>
-<script src="assets/i18n.js?v=9" defer></script>
+<script src="assets/icons.js?v=1"></script>
+<script src="assets/i18n.js?v=10" defer></script>
 <script src="assets/tracking.js?v=23"></script>
 <script src="assets/guard.js?v=22"></script>
 <script src="assets/theme3.js?v=1"></script>
-<script src="assets/pwa.js?v=2"></script>
+<script src="assets/pwa.js?v=3"></script>
 <script src="assets/tour.js?v=2"></script>
 <script>
   /* saved (or system) theme before first paint — same key as the dashboard */
@@ -268,7 +269,7 @@
 
     <!-- add to home screen (assets/pwa.js) -->
     <section class="card" id="pwaCard" hidden>
-      <div class="card-h" style="display:flex;justify-content:space-between;align-items:center"><span>📲 הוסיפו למסך הבית</span><button type="button" data-pwa-x aria-label="סגירה" style="border:none;background:none;font-size:1.1rem;cursor:pointer;color:var(--ink3)">×</button></div>
+      <div class="card-h" style="display:flex;justify-content:space-between;align-items:center"><span><svg class="ic" aria-hidden="true"><use href="#ic-install"/></svg>הוסיפו למסך הבית</span><button type="button" data-pwa-x aria-label="סגירה" style="border:none;background:none;font-size:1.1rem;cursor:pointer;color:var(--ink3)">×</button></div>
       <div class="card-b" data-pwa-body style="font-size:.9rem;color:var(--ink2)"></div>
     </section>
 
@@ -343,8 +344,8 @@
     var r = e.review || {};
     if (e.next === 'score') acts = '<a class="btn sm" href="' + esc(e.feedback_url) + '">השאירו ביקורת</a>';
     else if (e.next === 'claim') {
-      if (!r.video) acts += '<a class="btn sm" href="' + esc(e.feedback_url) + '&step=video">🎥 המלצת וידאו · ₪30</a>';
-      if (!r.google) acts += '<a class="btn sm sec" href="' + esc(e.feedback_url) + '&step=google">⭐ ביקורת בגוגל · ₪20</a>';
+      if (!r.video) acts += '<a class="btn sm" href="' + esc(e.feedback_url) + '&step=video">' + IshurIcons.svg('video') + 'המלצת וידאו · ₪30</a>';
+      if (!r.google) acts += '<a class="btn sm sec" href="' + esc(e.feedback_url) + '&step=google">' + IshurIcons.svg('star') + 'ביקורת בגוגל · ₪20</a>';
     } else if (e.next === 'done') acts = '<span class="tag ok">תודה על הביקורת ✓</span>';
     else if (r.scored) acts = '<span class="tag">תודה על המשוב</span>';
     return '<div class="ev past"><div class="ev-t"><span class="ev-nm">' + esc(e.name || 'האירוע שלכם') + '</span><span class="ev-dt">הסתיים</span></div>' +
@@ -493,7 +494,7 @@
       b.disabled = false; b.textContent = 'שליחת קוד לוואטסאפ';
       if (j.status === 200) {
         $('lerr').className = 'err ok';
-        $('lerr').textContent = j.via === 'email' ? 'שלחנו קוד למייל ' + (j.to || 'שלכם') : 'הקוד בדרך אליכם בוואטסאפ 🙂';
+        $('lerr').textContent = j.via === 'email' ? 'שלחנו קוד למייל ' + (j.to || 'שלכם') : 'הקוד בדרך אליכם בוואטסאפ';
         $('codeWrap').hidden = false; $('code').focus();
       } else if (j.status === 404) $('lerr').textContent = 'אין אירוע ששולם על המספר הזה. ודאו שזה המספר שאיתו רכשתם. עוד לא רכשתם? עברו ללשונית "עוד אין לי אירוע".';
       else if (j.status === 429) $('lerr').textContent = 'נשלחו כמה קודים לאחרונה. חכו כמה דקות ונסו שוב';
