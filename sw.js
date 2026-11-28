@@ -5,11 +5,11 @@
      · navigations and /api/* GETs: network first, cache as the fallback
      · other same-origin static GETs: cache first, refreshed in the background
      · POSTs and cross-origin requests are never touched */
-const VERSION = 'ishur-dash-v41';
+const VERSION = 'ishur-dash-v42';
 const SHELL = [
   'dashboard.html', 'config.js', 'manifest.webmanifest',
   'assets/ux.js', 'assets/tracking.js', 'assets/guard.js', 'assets/lead.js', 'assets/design-card.js', 'assets/pwa.js', 'assets/tour.js',
-  'assets/datepicker.js', 'assets/select.js', 'assets/icons.js', 'assets/controls.css', 'assets/menu.js', 'assets/boardprefs.js', 'assets/terms.js', 'assets/custom-buttons.js', 'assets/board-modules.js', 'assets/i18n.js', 'assets/theme3.js', 'assets/app-track.js', 'assets/lux.css', 'assets/picker.css',
+  'assets/datepicker.js', 'assets/select.js', 'assets/icons.js', 'assets/controls.css', 'assets/dialog.js', 'assets/menu.js', 'assets/boardprefs.js', 'assets/terms.js', 'assets/custom-buttons.js', 'assets/board-modules.js', 'assets/i18n.js', 'assets/theme3.js', 'assets/app-track.js', 'assets/lux.css', 'assets/picker.css',
   'assets/favicon.png', 'assets/logo-gold.png', 'assets/icons/icon-192.png', 'assets/icons/icon-512.png',
 ];
 

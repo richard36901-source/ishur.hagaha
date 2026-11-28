@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>שפת העיצוב · ishur.io</title>
+<link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="assets/icons.js?v=46073626"></script>
+<link rel="stylesheet" href="assets/controls.css?v=5e3daef7">
+<style>
+  /* the board's own variables (dashboard.html) so every component shows as it does there */
+  :root{--green:#0F4C35;--green2:#0A3826;--green4:#F3F8F5;--ink:#111827;--ink2:#374151;--ink3:#6b7280;--bg2:#f9fafb;--bg3:#f3f4f6;--bdr:#e5e7eb;--bdr2:rgba(15,76,53,.2);--err:#dc2626;--card:#fff;--err-bg:#fef2f2}
+  html[data-theme=dark]{--green:#4CAF82;--green2:#7BC9A4;--green4:#132B20;--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;--bg2:#131714;--bg3:#1B211D;--bdr:#2A322C;--bdr2:rgba(124,201,164,.25);--err:#F08A8A;--card:#1A201C;--err-bg:#3A2020}
+  *{box-sizing:border-box}
+  body{margin:0;padding:1rem 1rem 4rem;font-family:Heebo,system-ui,sans-serif;line-height:1.6;background:var(--bg2);color:var(--ink);-webkit-font-smoothing:antialiased}
+  main{max-width:720px;margin:0 auto}
+  h1{font-family:Rubik,sans-serif;font-size:1.3rem;margin:.5rem 0 .2rem}
+  .lead{margin:0 0 1rem;font-size:.9rem;color:var(--ink3)}
+  .demo{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}
+  code{font-size:.74rem;direction:ltr;unicode-bidi:embed;color:var(--ink3);background:var(--bg3);border-radius:4px;padding:.05rem .3rem}
+  .cap{margin:.6rem 0 0;font-size:.78rem;color:var(--ink3)}
+  .top-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+</style>
+</head>
+<body class="ic-scope">
+<main>
+  <div class="top-bar"><h1>שפת העיצוב</h1><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" id="themeBtn">בהיר / כהה</button></div>
+  <p class="lead">כל רכיב של מסכי הלקוח, פעם אחת. המקור: <code>assets/controls.css</code> · המסמך: <code>docs/DESIGN-LANGUAGE.md</code></p>
+
+  <section class="ic-card" id="c-switch"><div class="ic-sec-h">מתג · Switch</div><div class="ic-card-b">
+    <div class="ic-row"><span class="ic-row-l">עם שם האורח<small>כל בחירה של פועל / כבוי היא מתג</small></span><label class="ic-switch"><input type="checkbox" checked aria-label="עם שם האורח"><i></i></label></div>
+    <div class="ic-row"><span class="ic-row-l">כבוי</span><label class="ic-switch"><input type="checkbox" aria-label="כבוי"><i></i></label></div>
+    <div class="ic-row"><span class="ic-row-l">נעול</span><label class="ic-switch"><input type="checkbox" checked disabled aria-label="נעול"><i></i></label></div>
+    <p class="cap"><code>label.ic-switch &gt; input[type=checkbox] + i</code></p>
+  </div></section>
+
+  <section class="ic-card" id="c-btn"><div class="ic-sec-h">כפתורים · Buttons</div><div class="ic-card-b">
+    <div class="demo"><button type="button" class="ic-btn ic-btn-primary">שמירה</button><button type="button" class="ic-btn ic-btn-secondary">ביטול</button><button type="button" class="ic-btn ic-btn-ghost">עוד</button><button type="button" class="ic-btn ic-btn-danger">עצירה</button><button type="button" class="ic-btn ic-btn-secondary ic-btn-icon" aria-label="הדפסה"><svg class="ic" aria-hidden="true"><use href="#ic-printer"/></svg></button><button type="button" class="ic-btn ic-btn-primary" disabled>לא זמין</button></div>
+    <p class="cap">ברירת מחדל 44 · <code>ic-btn ic-btn-primary | -secondary | -ghost | -danger | -icon</code></p>
+    <div class="demo" style="margin-top:.8rem"><button type="button" class="ic-btn ic-btn-sm ic-btn-primary"><svg class="ic" aria-hidden="true"><use href="#ic-download"/></svg>ייצוא</button><button type="button" class="ic-btn ic-btn-sm ic-btn-secondary"><svg class="ic" aria-hidden="true"><use href="#ic-chair"/></svg>סידור הושבה</button><button type="button" class="ic-btn ic-btn-sm ic-btn-ghost">הסבר</button><button type="button" class="ic-btn ic-btn-sm ic-btn-danger">מחיקה</button><button type="button" class="ic-btn ic-btn-sm ic-btn-secondary ic-btn-icon" aria-label="עוד">⋯</button></div>
+    <p class="cap">קומפקטי 36 · <code>ic-btn-sm</code> · רוחב מלא <code>ic-btn-block</code></p>
+  </div></section>
+
+  <section class="ic-card" id="c-chev"><div class="ic-sec-h">החץ האחד · Chevron</div><div class="ic-card-b">
+    <div class="demo"><span><svg class="ic-chev" aria-hidden="true"><use href="#ic-chevron"/></svg> למטה</span><span><svg class="ic-chev ic-chev-up" aria-hidden="true"><use href="#ic-chevron"/></svg> למעלה</span><span><svg class="ic-chev ic-chev-go" aria-hidden="true"><use href="#ic-chevron"/></svg> קדימה</span><span><svg class="ic-chev ic-chev-back" aria-hidden="true"><use href="#ic-chevron"/></svg> חזרה</span></div>
+    <a class="ic-go" href="#c-dlg">שורת מעבר<svg class="ic-chev ic-chev-go" aria-hidden="true"><use href="#ic-chevron"/></svg></a>
+    <button type="button" class="ic-select" id="expBtn" aria-expanded="false">נפתח ומסתובב <svg class="ic-chev" aria-hidden="true"><use href="#ic-chevron"/></svg></button>
+    <p class="cap"><code>svg.ic-chev &gt; use[href="#ic-chevron"]</code> · <code>IshurIcons.chev('go')</code></p>
+  </div></section>
+
+  <section class="ic-card" id="c-check"><div class="ic-sec-h">סימון ובחירה · Checkbox, radio, segmented, stepper</div><div class="ic-card-b">
+    <div class="demo"><label class="ic-check"><input type="checkbox" checked> <span>קראתי ואני מסכים/ה</span></label><label class="ic-radio"><input type="radio" name="r" checked> <span>עברית בלבד</span></label><label class="ic-radio"><input type="radio" name="r"> <span>שפה אחרת</span></label><label class="ic-radio"><input type="radio" name="r"> <span>שתיהן</span></label></div>
+    <div class="demo" style="margin-top:.6rem"><div class="ic-seg" role="radiogroup" aria-label="תצוגה"><label><input type="radio" name="s" checked><span>הכל</span></label><label><input type="radio" name="s"><span>מגיעים</span></label><label><input type="radio" name="s"><span>לא ענו</span></label></div>
+      <span class="ic-step"><button type="button" data-step="-1" aria-label="פחות">−</button><input type="number" min="1" max="20" value="2" aria-label="כמות"><button type="button" data-step="1" aria-label="עוד">+</button></span></div>
+  </div></section>
+
+  <section class="ic-card" id="c-field"><div class="ic-sec-h">שדות · Input, select, date</div><div class="ic-card-b">
+    <label class="ic-field"><span class="ic-label">קישור ניווט</span><input class="ic-input" placeholder="הדביקו כאן קישור מוויז או גוגל מפות"><span class="ic-hint">מצורף להזמנה ולהודעה של יום לפני.</span></label>
+    <label class="ic-field"><span class="ic-label">הודעה לקבוצה</span><textarea class="ic-textarea">היי כולם 🎉</textarea></label>
+    <div class="demo"><select aria-label="שפת הלוח"><option>עברית</option><option>English</option><option>Русский</option></select><input type="date" aria-label="תאריך" value="2026-12-24"></div>
+    <p class="cap"><code>.ic-input</code> · <code>.ic-textarea</code> · <code>&lt;select&gt;</code> / <code>&lt;input type=date&gt;</code> + <code>assets/menu.js</code></p>
+  </div></section>
+
+  <section class="ic-card" id="c-chip"><div class="ic-sec-h">תגיות · Chips, badge <span class="ic-badge">12</span></div><div class="ic-card-b">
+    <div class="demo"><span class="ic-chip ic-chip-yes">מגיעים</span><span class="ic-chip ic-chip-no">לא מגיעים</span><span class="ic-chip ic-chip-maybe">אולי</span><span class="ic-chip ic-chip-wait">מתלבטים</span><span class="ic-chip ic-chip-yes" style="max-width:74px">מגיעים גם וגם</span></div>
+    <div class="demo" style="margin-top:.6rem"><button type="button" class="ic-chip" aria-pressed="true">הכל · 120</button><button type="button" class="ic-chip" aria-pressed="false">מגיעים · 64</button><button type="button" class="ic-chip" aria-pressed="false">לא מגיעים · 9</button></div>
+    <div class="demo" style="margin-top:.6rem"><span class="ic-badge">3</span><span class="ic-badge ic-badge-gold">במתנה</span><span class="ic-badge ic-badge-alert">דחוף</span><button type="button" class="ic-help" aria-label="הסבר" id="helpBtn">?</button></div>
+  </div></section>
+
+  <section class="ic-card" id="c-tile"><div class="ic-sec-h">אריחים · Tiles</div>
+    <div class="ic-tiles"><button type="button" class="ic-tile" aria-pressed="true"><span class="ic-tile-v">120</span><span class="ic-tile-l">מוזמנים</span></button><button type="button" class="ic-tile" aria-pressed="false"><span class="ic-tile-v">64</span><span class="ic-tile-l">מגיעים</span></button><div class="ic-tile"><span class="ic-tile-v">53%</span><span class="ic-tile-l">אחוז מענה</span></div></div>
+  </section>
+
+  <section class="ic-card" id="c-card"><div class="ic-sec-h" role="button" tabindex="0" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#ic-gift"/></svg>כרטיס עם כותרת מתקפלת <span class="ic-sec-sum">· פעיל</span><svg class="ic-chev" aria-hidden="true"><use href="#ic-chevron"/></svg></div><div class="ic-card-b">
+    <div class="ic-block"><h4 class="ic-block-t">תת-אזור ראשון</h4><p style="margin:0;font-size:.9rem">לכל אזור כפתור שמירה משלו.</p><div class="ic-acts" style="margin-top:.6rem"><button type="button" class="ic-btn ic-btn-sm ic-btn-primary" id="toastBtn">שמירה</button></div></div>
+    <div class="ic-block"><h4 class="ic-block-t">תת-אזור שני</h4><div class="ic-row"><span class="ic-row-l">לשלוח את הקישור לאורחים</span><label class="ic-switch"><input type="checkbox" aria-label="לשלוח את הקישור לאורחים"><i></i></label></div></div>
+  </div></section>
+
+  <section class="ic-card" id="c-dlg"><div class="ic-sec-h">חלון · Dialog, toast</div><div class="ic-card-b">
+    <div class="demo"><button type="button" class="ic-btn ic-btn-secondary" id="dlgBtn">פתיחת חלון</button><button type="button" class="ic-btn ic-btn-ghost" id="toastBtn2">הודעה קצרה</button></div>
+    <p class="cap">ממורכז בכל גודל מסך, ✕ בפינה, Esc, לחיצה על הרקע, גלילה פנימית · <code>IshurDialog.open({ title, html, foot })</code></p>
+  </div></section>
+</main>
+<script src="assets/dialog.js?v=348ce85c"></script>
+<script src="assets/menu.js?v=6bab0234"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  try { var t = localStorage.getItem('ishur_theme') || (/[?&]theme=dark/.test(location.search) ? 'dark' : ''); if (/[?&]theme=light/.test(location.search)) t = 'light'; if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {}
+  $('themeBtn').onclick = function () { var d = document.documentElement; if (d.getAttribute('data-theme') === 'dark') d.removeAttribute('data-theme'); else d.setAttribute('data-theme', 'dark'); };
+  $('expBtn').onclick = function () { this.setAttribute('aria-expanded', this.getAttribute('aria-expanded') === 'true' ? 'false' : 'true'); };
+  function second() { IshurDialog.open({ id: 'demoDlg2', title: 'חלון מעל חלון', html: '<p style="margin:0">Esc סוגר רק את העליון.</p>' }); }
+  function dlg() {
+    var d = IshurDialog.open({ id: 'demoDlg', title: 'איך מוציאים קישור', html: '<p style="margin:0 0 .6rem">תוכן החלון נגלל בתוך עצמו. הכותרת וה-✕ נשארים במקום.</p><label class="ic-field"><span class="ic-label">שדה</span><input class="ic-input" placeholder="טקסט"></label><div class="ic-row"><span class="ic-row-l">מתג בתוך חלון</span><label class="ic-switch"><input type="checkbox" aria-label="מתג"><i></i></label></div>',
+      foot: '<button type="button" class="ic-btn ic-btn-secondary" data-2>חלון נוסף</button><button type="button" class="ic-btn ic-btn-primary" data-ok>הבנתי</button>' });
+    d.foot.querySelector('[data-ok]').onclick = d.close; d.foot.querySelector('[data-2]').onclick = second;
+  }
+  $('dlgBtn').onclick = dlg; $('helpBtn').onclick = dlg;
+  $('toastBtn').onclick = $('toastBtn2').onclick = function () { IshurDialog.toast('נשמר ✓'); };
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.ic-step [data-step]'); if (!b) return; var i = b.parentNode.querySelector('input'); i.value = Math.max(+i.min || 0, Math.min(+i.max || 99, (+i.value || 0) + +b.dataset.step)); });
+  if (/[?&]open=dlg/.test(location.search)) dlg();
+})();
+</script>
+</body>
+</html>
