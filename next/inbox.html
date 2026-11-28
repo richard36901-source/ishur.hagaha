@@ -632,8 +632,15 @@
       pendingOut = pendingOut.filter(function (pm) { return !msgs.some(function (sm) { return sm.id && sm.id === pm.id; }); });
       pendingOut.forEach(function (pm) { if (pm.to === want) msgs.push(pm); });
       msgs.sort(function (a, b) { return a.ts - b.ts; });
-      /* pressed here, not accepted by the server yet (or refused): always last, never with a tick */
-      outbox.forEach(function (o) { if (o.to === want) msgs.push({ dir: 'out', type: o.type, text: o.text, caption: o.caption, media: o.media, tmpl: o.tmpl, ts: o.ts, local: o.local, reason: o.reason, lid: o.lid, canRetry: !!o.body }); });
+      /* pressed here, not accepted by the server yet (or refused): always last, never with a tick.
+         An answer lost on the way back (no network, no reply in time) can hide a send that did go out: when the server's
+         own list has the same text from that moment on, the local copy goes, so "שליחה חוזרת" can not send it twice. */
+      if (!d.localOnly) {
+        var nOb = outbox.length;
+        outbox = outbox.filter(function (o) { return !(o.to === want && o.local === 'failed' && o.unsure && o.type === 'text' && msgs.some(function (sm) { return sm.dir === 'out' && sm.ok !== false && sm.ts >= o.t0 - 120000 && String(sm.text || '').trim() === String(o.text || '').trim().slice(0, 1000); })); });
+        if (outbox.length !== nOb) obSave();
+      }
+      outbox.forEach(function (o) { if (o.to === want) msgs.push({ dir: 'out', type: o.type, text: o.text, caption: o.caption, media: o.media, tmpl: o.tmpl, ts: o.ts, local: o.local, reason: o.reason, lid: o.lid, canRetry: !!o.body, unknown: o.error === 'timeout' }); });
       /* nothing new since the last paint: leave the thread alone (a voice note that is playing keeps playing) */
       var sig = want + '|' + msgs.map(function (m) { return m.ts + (m.status || '') + (m.ok === false ? 'x' : '') + (m.react ? m.react.emoji : '') + (m.local ? '~' + m.lid + m.local + (m.reason || '') : ''); }).join(',');
       if (sig === host.dataset.sig && host.children.length) return;
@@ -699,7 +706,7 @@
           (m.status === 'failed' || m.ok === false ? '<span class="fail">ⓘ ' + esc(explainErr(m.error)) + '</span>' + (canResend(m) ? '<button type="button" class="resend" data-ts="' + m.ts + '">↻ שלח שוב</button>' : '') : '') +
           (m.local === 'sending' ? '<span class="pend">🕓 שולח… עוד לא נשלח</span>' : '') +
           (m.local === 'confirm' ? '<span class="pend">⏸ עוד לא נשלח: מחכה לאישור שלכם (שעות שקט)</span>' : '') +
-          (m.local === 'failed' ? '<span class="fail" role="alert">✕ לא נשלח. ' + esc(m.reason || 'סיבה לא ידועה.') + '</span>' + (m.canRetry ? '<button type="button" class="lact retry">↻ שליחה חוזרת</button>' : '') + '<button type="button" class="lact drop">הסרה</button>' : '') +
+          (m.local === 'failed' ? '<span class="fail" role="alert">' + (m.unknown ? '⚠ לא ברור אם נשלח. ' : '✕ לא נשלח. ') + esc(m.reason || 'סיבה לא ידועה.') + '</span>' + (m.canRetry ? '<button type="button" class="lact retry">↻ שליחה חוזרת</button>' : '') + '<button type="button" class="lact drop">הסרה</button>' : '') +
           (m.who && m.dir === 'out' ? '<small class="who">' + esc(m.who) + '</small>' : '') +
           '<span class="meta"><time>' + esc(hhmm(new Date(m.ts))) + '</time>' + tick + '</span>' + (rx ? '<span class="rx" title="תגובה">' + esc(rx) + '</span>' : '');
         if (rx) el.classList.add('has-rx');
@@ -959,17 +966,20 @@
   /* ══ 28/11 outbox: what was pressed here and the server has not accepted. Shown in the thread from the moment of the press,
      so nothing that did not go out can look sent. A refused text/template stays for this tab (sessionStorage) until sent or removed. ══ */
   var outbox = [], lseq = 0, OB_KEY = 'ishur_inbox_unsent';
-  function obSave() { try { sessionStorage.setItem(OB_KEY, JSON.stringify(outbox.filter(function (o) { return o.local === 'failed' && o.body && o.body.kind !== 'media'; }).map(function (o) { return { to: o.to, body: o.body, ts: o.ts, type: o.type, text: o.text, tmpl: o.tmpl, params: o.params, lang: o.lang, reason: o.reason }; }))); } catch (e) {} }
+  function obSave() { try { sessionStorage.setItem(OB_KEY, JSON.stringify(outbox.filter(function (o) { return o.local === 'failed' && o.body && o.body.kind !== 'media'; }).map(function (o) { return { to: o.to, body: o.body, ts: o.ts, t0: o.t0 || o.ts, error: o.error, unsure: o.unsure, type: o.type, text: o.text, tmpl: o.tmpl, params: o.params, lang: o.lang, reason: o.reason }; }))); } catch (e) {} }
   (function () { try { var a = JSON.parse(sessionStorage.getItem(OB_KEY) || '[]'); if (Array.isArray(a)) a.forEach(function (o) { if (o && o.to && o.body) { o.lid = 'l' + (++lseq); o.local = 'failed'; outbox.push(o); } }); } catch (e) {} })();
   function obGet(lid) { for (var i = 0; i < outbox.length; i++) if (outbox[i].lid === lid) return outbox[i]; return null; }
   function obAdd(to, body, view) {
-    var o = { lid: 'l' + (++lseq) + '-' + Date.now(), to: to, body: body, ts: Date.now(), local: 'sending', reason: '', type: view.type, text: view.text || '' };
+    var o = { lid: 'l' + (++lseq) + '-' + Date.now(), to: to, body: body, ts: Date.now(), t0: Date.now(), local: 'sending', reason: '', type: view.type, text: view.text || '' };
     outbox.push(o); repaint(); return o;
   }
   function obDrop(o) { outbox = outbox.filter(function (x) { return x !== o; }); obSave(); }
   function obFail(o, d) {
-    o.local = 'failed'; o.reason = notSentWhy(d); obSave(); repaint();
-    toast((o.to === current ? 'ההודעה לא נשלחה. ' : 'ההודעה אל ' + fmtPhone(o.to) + ' לא נשלחה. ') + o.reason);
+    o.local = 'failed'; o.reason = notSentWhy(d); o.error = String(d && d.error || '');
+    o.unsure = /^(timeout|offline|bad-response)$/.test(o.error);   /* the request may have arrived although no answer came back */
+    obSave(); repaint();
+    if (o.unsure && o.to === current) setTimeout(function () { if (current === o.to) loadThread(); }, 4000);
+    toast(o.error === 'timeout' ? 'לא ברור אם ההודעה נשלחה. ' + o.reason : ((o.to === current ? 'ההודעה לא נשלחה. ' : 'ההודעה אל ' + fmtPhone(o.to) + ' לא נשלחה. ') + o.reason));
   }
   function sendLocal(o) {
     o.local = 'sending'; o.reason = ''; o.ts = Date.now(); obSave(); repaint();
@@ -981,6 +991,9 @@
         repaint(); if (current === o.to) loadThread();
       } else obFail(o, d);
       return d;
+    }).catch(function (e) {   /* a slip in our own code is also a message that did not visibly go out */
+      if (outbox.indexOf(o) >= 0 && o.local !== 'failed') obFail(o, { error: 'bad-response' });
+      return { ok: false, error: 'bad-response' };
     });
   }
 
@@ -1066,7 +1079,7 @@
       var o = obAdd(to, { kind: 'text', text: t }, { type: 'text', text: t });
       $('txt').value = '';
       busy(true);
-      sendLocal(o).then(function () { busy(false); });
+      sendLocal(o).then(function () { busy(false); }, function () { busy(false); });
       return;
     }
     var a = ATT, cap = a.kind === 'audio' ? '' : t;
@@ -1085,7 +1098,7 @@
       if (u.media.kind !== 'document') MEDIA[u.media.id] = a.url;   /* shown from the local copy, no download */
       om.after = function () { if (ATT === a) { ATT = null; $('att').hidden = true; $('attPv').innerHTML = ''; $('attIn').value = ''; if (current === to) $('txt').value = ''; } };
       return sendLocal(om).then(function () { busy(false); });
-    });
+    }).catch(function () { busy(false); if (om.local !== 'failed') obFail(om, { error: 'bad-response' }); });
   }
   $('send').addEventListener('click', doSend);
   $('txt').addEventListener('keydown', function (e) {

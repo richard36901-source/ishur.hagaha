@@ -26,21 +26,23 @@ const NOT_SENT = 'לא נשלח';
 async function open(w, h, scheme, mode, o = {}) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, hasTouch: w < 769, isMobile: w < 769, deviceScaleFactor: 1, locale: 'he-IL' });
   await ctx.addInitScript((sc) => { try { if (!sessionStorage.getItem('__init')) { sessionStorage.setItem('__init', '1'); localStorage.setItem('ishur_calls_key', 'fixture-key'); localStorage.setItem('ishur_theme', sc); } } catch (e) {} }, scheme);
-  const p = await ctx.newPage(); const sends = []; const errs = []; const st = { mode, stateFails: !!o.stateFails };
+  const p = await ctx.newPage(); const sends = []; const errs = []; const st = { mode, stateFails: !!o.stateFails, upload: o.upload || 'ok', extra: [], uploads: 0 };
   p.on('pageerror', (e) => errs.push(String(e)));
   await p.route('**/*', async (route) => { const u = new URL(route.request().url());
     if (u.origin === BASE) return route.continue();
     if (!u.pathname.startsWith('/api/')) return route.abort();
     let body = {}; try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
     if (u.pathname === '/api/inbox/state') { if (st.stateFails) return route.fulfill({ status: 500, body: 'error' });
-      return route.fulfill({ json: { ok: true, phone: PHONE, line: { channel: 'guests', kind: 'guests', label: 'מספר האורחים (שיר)' }, window: { open: true, last_in_ts: Date.now() - 600e3, closes_at: Date.now() + 20 * 3600e3 }, quiet: st.mode === 'quiet' ? QUIET : { quiet: false, rule: 'guests', until: '09:00' }, who: { name: 'בדיקה' }, limits: { text: 4096, caption: 1024, media: {} } } }); }
+      return route.fulfill({ json: { ok: true, phone: PHONE, line: { channel: 'guests', kind: 'guests', label: 'מספר האורחים (שיר)' }, window: { open: true, last_in_ts: Date.now() - 600e3, closes_at: Date.now() + 20 * 3600e3 }, quiet: st.mode === 'quiet' ? QUIET : { quiet: false, rule: 'guests', until: '09:00' }, who: { name: 'בדיקה' }, limits: { text: 4096, caption: 1024, media: { image: { max: 5242880, mimes: ['image/png', 'image/jpeg'] } } } } }); }
+    if (u.pathname === '/api/inbox/media') { st.uploads++; return route.fulfill({ json: st.upload === 'ok' ? { ok: true, media: { id: '1234567890', kind: 'image', mime: 'image/png', name: 'pic.png', phone_id: '1' } } : { ok: false, error: 'upload-failed' } }); }
+    if (u.pathname === '/api/inbox/templates') return route.fulfill({ json: { ok: true, channel: 'guests', templates: [{ name: 'fixture_tpl', lang: 'he', category: 'UTILITY', body: 'שלום, זו תבנית בדיקה', params: 0, header: null, buttons: [], button_param: null, supported: true }] } });
     if (u.pathname === '/api/inbox/send') { sends.push(body);
       if (st.mode === 'offline') return route.abort('connectionrefused');
       if (st.mode === 'broken') return route.fulfill({ status: 500, contentType: 'text/html', body: '<h1>error</h1>' });
       if (st.mode === 'refuse') return route.fulfill({ json: { ok: false, error: '131026: Message undeliverable' } });
       if (st.mode === 'quiet' && body.confirm_quiet !== true) return route.fulfill({ json: { ok: false, error: 'needs-confirm', quiet: QUIET } });
       return route.fulfill({ json: { ok: true, id: 'wamid.' + sends.length, status: 'sent', who: 'בדיקה', channel: 'guests' } }); }
-    if (u.pathname === '/api/inbox') { if (body.phone) return route.fulfill({ json: { ok: true, messages: [{ dir: 'in', type: 'text', text: 'שלום, אפשר לשאול משהו?', ts: Date.now() - 600e3, id: 'in1', ch: 'guests' }] } });
+    if (u.pathname === '/api/inbox') { if (body.phone) return route.fulfill({ json: { ok: true, messages: [{ dir: 'in', type: 'text', text: 'שלום, אפשר לשאול משהו?', ts: Date.now() - 600e3, id: 'in1', ch: 'guests' }].concat(st.extra) } });
       return route.fulfill({ json: { ok: true, conversations: [{ phone: PHONE, name: 'אורח בדיקה', last_ts: Date.now() - 600e3, last_text: 'שלום', last_dir: 'in', channel: 'guests', kind: 'guest' }], counts: {} } }); }
     if (u.pathname === '/api/auth/config') return route.fulfill({ json: { configured: false, enforce: false } });
     return route.fulfill({ json: { ok: true } }); });
@@ -148,6 +150,36 @@ for (const [w, h] of SIZES) for (const scheme of ['light', 'dark']) {
     if (v1.retry) { st.mode = 'ok'; await p.click('#thread .msg.out button.retry'); await p.waitForTimeout(600); const v2 = await look(p, t);
       ok(`${L} ${mode} → retry once the server is back: sent, one bubble`, sends.length === 2 && v2.bubbles === 1 && v2.looksSent && !v2.saysNotSent, sends.length + ' · ' + JSON.stringify(v2.text)); }
     else ok(`${L} ${mode} → retry once the server is back: sent, one bubble`, false, 'no retry button');
+    await ctx.close(); }
+
+  /* 4b · the answer was lost (no network) but the message did go out: when the server's list shows it, the "לא נשלח" copy goes — no second send */
+  { const { ctx, p, sends, st } = await open(w, h, scheme, 'offline', { deep }); const t = 'הודעה שיצאה בכל זאת ' + (++n);
+    await pressSend(p, t, how); const v = await look(p, t);
+    st.extra = [{ dir: 'out', type: 'text', text: t, ts: Date.now(), id: 'wamid.late', ok: true, status: 'sent', ch: 'guests', who: 'בדיקה' }];
+    /* the page re-reads the thread every 10 s (and ux.js answers the first re-read from its copy), so this settles within two reads */
+    await p.waitForFunction(() => !document.querySelector('#thread .msg.notsent'), null, { timeout: 25000 }).catch(() => {}); const v1 = await look(p, t);
+    ok(`${L} lost answer: first "${NOT_SENT}", then one bubble marked sent once the server lists it, no retry left`, v.saysNotSent && v1.bubbles === 1 && v1.looksSent && !v1.saysNotSent && !(await p.$('#thread button.retry')) && sends.length === 1, JSON.stringify(v1.text));
+    await ctx.close(); }
+
+  /* 4c · a file: uploaded then sent · upload refused → "לא נשלח", nothing sent, the file stays attached */
+  for (const up of ['ok', 'refused']) { const { ctx, p, sends, st } = await open(w, h, scheme, 'ok', { deep, upload: up }); const t = `כיתוב לקובץ ${up} ` + (++n);
+    await p.setInputFiles('#attIn', { name: 'pic.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') });
+    await p.waitForTimeout(300); await pressSend(p, t, how); await p.waitForTimeout(300); const v = await look(p, up === 'ok' ? t : 'pic.png');
+    if (up === 'ok') ok(`${L} file: uploaded once, sent once as media with the caption, bubble marked sent, attachment cleared`, st.uploads === 1 && sends.length === 1 && sends[0].kind === 'media' && sends[0].media.id === '1234567890' && sends[0].caption === t && v.bubbles === 1 && v.looksSent && !v.saysNotSent && await p.$eval('#att', (e) => e.hidden), sends.length + ' · ' + JSON.stringify(v.text));
+    else ok(`${L} file refused at upload: nothing sent, "${NOT_SENT}" with a reason, the file stays attached`, st.uploads === 1 && sends.length === 0 && v.bubbles === 1 && v.saysNotSent && !v.looksSent && !(await p.$eval('#att', (e) => e.hidden)), JSON.stringify(v.text || v.toast));
+    await ctx.close(); }
+
+  /* 4d · a template in quiet hours, cancelled at the confirm: nothing confirmed, and the template window says it was not sent */
+  { const { ctx, p, sends } = await open(w, h, scheme, 'quiet', { deep });
+    await p.click('#tmplBtn'); await p.waitForTimeout(500); await p.selectOption('#tmplSel', 'fixture_tpl'); await p.click('#popSend'); await p.waitForTimeout(500);
+    const c = await confirmBox(p);
+    ok(`${L} template: the quiet-hours confirm is on top of the template window`, c.on && c.yesTop === 'qYes' && c.noTop === 'qNo', c.yesTop + ' / ' + c.noTop);
+    await p.click('#qNo', { timeout: 3000 }).catch(() => {}); await p.waitForTimeout(400);
+    const msg = await p.evaluate(() => ({ open: document.getElementById('pop').classList.contains('on'), bg: document.getElementById('popBg').classList.contains('on'), msg: document.getElementById('tmplMsg').textContent, bubbles: document.querySelectorAll('#thread .msg.out').length }));
+    ok(`${L} template cancelled: no confirmed POST, the window stays open and says "${NOT_SENT}", no bubble`, sends.length === 1 && sends[0].kind === 'template' && sends.every((s) => s.confirm_quiet !== true) && msg.open && msg.bg && msg.msg.includes(NOT_SENT) && msg.bubbles === 0, JSON.stringify(msg));
+    await p.click('#popSend'); await p.waitForTimeout(500); await p.click('#qYes', { timeout: 3000 }).catch(() => {}); await p.waitForTimeout(600);
+    const done = await p.evaluate(() => ({ open: document.getElementById('pop').classList.contains('on'), sent: [...document.querySelectorAll('#thread .msg.out')].filter((e) => e.querySelector('.tick') && !e.innerText.includes('לא נשלח')).length }));
+    ok(`${L} template confirmed: sent with confirm_quiet:true, window closed, one bubble marked sent`, sends.length === 3 && sends[2].confirm_quiet === true && !done.open && done.sent === 1, sends.length + ' ' + JSON.stringify(done));
     await ctx.close(); }
 
   /* 5 · Enter while the conversation state never loaded (the button is off): nothing may be sent, and the page says so */
