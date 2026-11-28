@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <!-- 12/11 אדמין אחד · the duplicate (ishur.io/next/). Built from the live page; the live page is untouched. -->
 <meta name="robots" content="noindex">
 <title>ishur.io · דיילות</title>
@@ -68,7 +68,7 @@
   .tb{flex-wrap:wrap}
   .lay>div{min-width:0;overflow-x:auto}
   @media (max-width:600px){.tb #q{flex-basis:100%;min-width:0}.cal{overflow-x:auto}}
-  dialog.jd{position:fixed;inset:0;margin:auto;height:fit-content;max-height:88vh;width:min(720px,calc(100vw - 24px));overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:1rem 1.1rem}
+  dialog.jd{position:fixed;inset:0;margin:auto;height:fit-content;max-height:88vh;max-height:88dvh;width:min(720px,calc(100vw - 24px));overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:1rem 1.1rem}
   dialog.jd::backdrop{background:rgba(10,20,15,.45)}
   .jd-h{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin:0 0 .6rem}.jd-h h2{margin:0;font-size:1.1rem}
   .jd-x{font:inherit;width:36px;height:36px;border:1px solid var(--line);border-radius:8px;background:none;color:inherit;cursor:pointer}
@@ -84,7 +84,7 @@
   html[data-theme=dark] .pill.sent{color:#7BC9A4}html[data-theme=dark] .pill.failed{color:#E58C7C}html[data-theme=dark] .pill.planned{color:#8FB0FF}
   @media (max-width:600px){.cell{min-height:64px;padding:.25rem}.pill{font-size:.6rem;padding:.02rem .25rem}}
   /* the day panel */
-  .pane{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.9rem 1rem;position:sticky;top:.8rem;max-height:calc(100vh - 2rem);overflow:auto}
+  .pane{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.9rem 1rem;position:sticky;top:.8rem;max-height:calc(100vh - 2rem);max-height:calc(100dvh - 2rem);overflow:auto}
   .pane h2{font-family:'Frank Ruhl Libre',serif;font-size:1.15rem;margin:0 0 .15rem}
   .pane .sum{font-size:.78rem;color:var(--ink3);margin:0 0 .6rem}
   .chips{display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.6rem}
@@ -127,11 +127,63 @@
   .hrow{display:flex;gap:.5rem;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:.55rem 0;border-top:1px solid var(--line);font-size:.9rem}.hrow:first-child{border-top:0}
   .hrow .acts{display:flex;gap:.35rem;flex-wrap:wrap}
   .hlog{width:100%;border-collapse:collapse;font-size:.84rem}.hlog th,.hlog td{text-align:start;padding:.4rem .5rem;border-bottom:1px solid var(--line)}.hlog th{font-size:.74rem;color:var(--ink3)}
-  .hdlg{position:fixed;inset:0;margin:auto;height:fit-content;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:1rem 1.1rem;width:min(520px,calc(100vw - 32px));max-height:85vh;overflow:auto}.hdlg::backdrop{background:rgba(10,20,15,.45)}
+  .hdlg{position:fixed;inset:0;margin:auto;height:fit-content;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:1rem 1.1rem;width:min(520px,calc(100vw - 32px));max-height:85vh;max-height:85dvh;overflow:auto}.hdlg::backdrop{background:rgba(10,20,15,.45)}
   .hdlg h2{font-size:1.1rem;margin:0 0 .6rem}.hdlg h3{font-size:.95rem;margin:.9rem 0 .3rem}.hdlg .kv{display:flex;justify-content:space-between;gap:1rem;font-size:.88rem;padding:.2rem 0}.hdlg .kv span{color:var(--ink3)}
   .pin{font:inherit;font-size:.84rem;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 .4rem}html[data-theme=dark] .pin{color-scheme:dark}
   .tb{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:0 0 .7rem}
   .legend b{font-weight:600}
+  /* 28/11 the phone (Richard: "כמו יומן אפל"): Apple Calendar's iPhone month view. A compact grid of equal columns, a dot per
+     event instead of the text pills, the selected day's events listed under the grid, a sticky month header, swipe for the
+     next / previous month. Desktop (over 600px) is untouched: the dots and the agenda are hidden there. */
+  .dots,.agenda{display:none}
+  @media (max-width:600px){
+    .wrap{padding:.6rem max(16px,env(safe-area-inset-right)) calc(5.5rem + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+    h1{font-size:1.35rem}
+    .tb{position:sticky;top:0;z-index:20;margin:0 -16px .4rem;padding:calc(.4rem + env(safe-area-inset-top)) 16px .4rem;background:var(--paper);flex-wrap:nowrap;justify-content:space-between;border-bottom:1px solid var(--line)}
+    body.has-sub .tb{top:calc(54px + env(safe-area-inset-top));padding-top:.4rem}
+    .mth{min-width:0;font-size:1.3rem;order:-1}
+    .nav{border-radius:8px}
+    .nav button{min-width:44px;min-height:44px;padding:0 .6rem}
+    .cal{overflow:hidden;border-radius:8px;overscroll-behavior-x:contain;touch-action:pan-y}
+    .dow,.grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+    .dow span{padding:.35rem 0;font-size:.7rem}
+    .cell{min-height:52px;padding:4px 0 6px;border-inline-end:none;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+    .cell:hover{background:none}
+    .cell.out{opacity:1}
+    .cell .pill{display:none}
+    .cell .d{width:32px;height:32px;font-size:1rem;font-weight:500;color:var(--ink)}
+    .cell.today .d{background:none;color:var(--pine);font-weight:700}
+    .cell.pick .d{background:var(--ink);color:var(--card);font-weight:700}
+    .cell.today.pick .d{background:var(--pine);color:#fff}
+    html[data-theme=dark] .cell.today .d{color:var(--pine)!important}
+    html[data-theme=dark] .cell.today.pick .d{color:#0A2119!important}
+    .dots{display:flex;gap:3px;height:6px}
+    .dots i{width:6px;height:6px;border-radius:50%;background:var(--ink3)}
+    .dots i.ev-h{background:var(--blue)}.dots i.ev-m{background:#D9822B}
+    .legend{display:none}
+    .agenda{display:block;margin:.8rem 0 0}
+    .agenda h2{font-size:1rem;font-weight:700;margin:0 0 .4rem;color:var(--ink)}
+    .agenda .ag-off{font-size:.82rem;color:var(--ink3);margin:0 0 .4rem}
+    .ag-list{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+    .ag-row{display:flex;align-items:center;gap:.7rem;width:100%;min-height:56px;padding:.5rem .8rem;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:start;cursor:pointer}
+    .ag-row:first-child{border-top:0}
+    .ag-row:active{background:var(--rail)}
+    .ag-row .t{flex:0 0 3rem;font-size:.82rem;color:var(--ink2);font-variant-numeric:tabular-nums;direction:ltr;text-align:center}
+    .ag-row .bar{align-self:stretch;width:4px;border-radius:2px;background:var(--ink3);flex-shrink:0}
+    .ag-row .bar.ev-h{background:var(--blue)}.ag-row .bar.ev-m{background:#D9822B}
+    .ag-row .b{flex:1;min-width:0}
+    .ag-row .n{display:block;font-weight:600;font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ag-row .m{display:block;font-size:.78rem;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ag-row .chev{color:var(--ink3);flex-shrink:0}
+    .agenda .empty{background:var(--card);border:1px solid var(--line);border-radius:8px}
+    .ag-day{width:100%;min-height:44px;margin-top:.5rem}
+    .hbtn{min-height:44px}
+    .hrow{align-items:flex-start}
+    #hLogWrap{overflow-x:auto}
+    .hcards{grid-template-columns:1fr}
+    .hadd input{min-height:44px;flex-basis:100%}
+    dialog.hdlg{width:calc(100vw - 16px);max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  }
 </style>
 </head>
 <body>
@@ -151,6 +203,7 @@
     <div class="dow"><span>א</span><span>ב</span><span>ג</span><span>ד</span><span>ה</span><span>ו</span><span>ש</span></div>
     <div class="grid" id="grid"></div>
   </div>
+  <section class="agenda" id="agenda" aria-live="polite"></section>
   <div class="legend"><span><span class="pill ev-h" style="display:inline-block;margin:0">אירוע עם דיילת</span></span><span><span class="pill ev-m" style="display:inline-block;margin:0">נרכשה דיילת, עוד לא שובצה</span></span><span><span class="pill ev-n" style="display:inline-block;margin:0">אירוע בלי דיילת</span></span></div>
 
   <section class="hs"><h2>ממתינים לשיבוץ</h2><div id="hNeed"></div></section>
@@ -165,6 +218,7 @@
 (function () {
   var CFG = window.ISHUR_CONFIG, $ = function (id) { return document.getElementById(id); };
   var adminKey = ''; try { adminKey = localStorage.getItem('ishur_calls_key') || ''; } catch (e) {}
+  var PHONE = window.matchMedia ? matchMedia('(max-width:600px)') : { matches: false }, pick = null;
   var month = new Date().toISOString().slice(0, 7), H = { days: {}, off: {}, events: [], staff: [] }, S = { staff: [], log: [] }, openDay = null;
   var SBASE = CFG.endpoint('status').replace(/\/api\/status$/, '');
   var HE = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
@@ -188,14 +242,16 @@
   function paint() {
     $('mth').textContent = HE[Number(month.slice(5, 7)) - 1] + ' ' + month.slice(0, 4); $('payM').textContent = $('mth').textContent;
     var y = Number(month.slice(0, 4)), mo = Number(month.slice(5, 7)) - 1, first = new Date(Date.UTC(y, mo, 1)), n = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate(), today = ilToday(), evs = byDay(), html = '';
+    if (!pick || pick.slice(0, 7) !== month) pick = today.slice(0, 7) === month ? today : month + '-01';
     for (var b = 0; b < first.getUTCDay(); b++) html += '<div class="cell out"></div>';
     for (var i = 1; i <= n; i++) {
       var iso = month + '-' + String(i).padStart(2, '0'), list = evs[iso] || [], off = H.off && H.off[iso];
-      html += '<div class="cell' + (iso === today ? ' today' : '') + (off ? ' noh' : '') + '" data-d="' + iso + '" tabindex="0" role="button"><span class="d">' + i + '</span>' +
+      html += '<div class="cell' + (iso === today ? ' today' : '') + (iso === pick ? ' pick' : '') + (off ? ' noh' : '') + '" data-d="' + iso + '" tabindex="0" role="button"><span class="d">' + i + '</span>' +
+        '<span class="dots" aria-hidden="true">' + list.slice(0, 3).map(function (e) { return '<i class="' + kindOf(e) + '"></i>'; }).join('') + '</span>' +
         list.slice(0, 3).map(function (e) { return '<span class="pill ' + kindOf(e) + '" title="' + esc(evLabel(e)) + '">' + esc(evLabel(e)) + '</span>'; }).join('') +
         (list.length > 3 ? '<span class="pill off">+' + (list.length - 3) + ' נוספים</span>' : '') + (off ? '<span class="pill off">אין דיילות ביום הזה</span>' : '') + '</div>';
     }
-    $('grid').innerHTML = html;
+    $('grid').innerHTML = html; paintAgenda();
     var need = (H.events || []).filter(function (e) { return e.need && e.date >= today && (e.assigned || []).length < e.need; });
     $('hNeed').innerHTML = need.length ? need.map(function (e) { return '<div class="hrow"><span><b>' + esc(e.name) + '</b> · ' + dmy(e.date) + (e.city ? ' · ' + esc(e.city) : '') + ' · ' + (e.assigned || []).length + ' מתוך ' + e.need + ' דיילות' + (e.state === 'bought' ? ' · ממתין לפרטי האירוע מהלקוח' : '') + '</span><span class="acts">' + (/^https:\/\/go\.ishur\.io\/dashboard\.html\?t=[0-9a-f-]{36}$/.test(String(e.board || '')) ? '<a class="hbtn" style="display:inline-grid;place-items:center;text-decoration:none" href="' + esc(e.board) + '" target="_blank" rel="noopener">לוח האירוע</a>' : '') + '<button class="hbtn" data-open="' + e.date + '">שיבוץ</button></span></div>'; }).join('') : '<p class="empty">כל האירועים עם דיילות משובצים.</p>';
     var st = H.staff || [];
@@ -215,6 +271,26 @@
     $('hLog').querySelector('tbody').innerHTML = lg.slice(0, 60).map(function (x) { return '<tr><td>' + esc(dmy(x.day)) + '</td><td>' + esc(x.name) + '</td><td>' + esc(x.kind_he || '') + '</td><td>' + esc(x.received || x.time || '') + '</td><td>' + (x.photo && /^\/api\/staff[a-z-]*\?[\w=&%.:-]+$/.test(x.photo) ? '<a class="hbtn" style="display:inline-grid;place-items:center;text-decoration:none;min-height:28px" target="_blank" rel="noopener" href="' + esc(SBASE + x.photo) + '">צילום</a>' : esc(x.text || '')) + '</td><td>' + esc(x.event || '') + '</td></tr>'; }).join('');
     if (openDay && $('dlg').open) dayDlg(openDay);
   }
+  /* the phone's agenda: the picked day's events under the grid (Apple Calendar month view) */
+  var DAYF = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  function paintAgenda() {
+    if (!pick) return; var list = (byDay()[pick] || []).slice().sort(function (a, b) { return String(a.time || '99').localeCompare(String(b.time || '99')); }), off = H.off && H.off[pick];
+    var p = pick.split('-'), h = '<h2>' + esc(DAYF.format(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])))) + '</h2>' + (off ? '<p class="ag-off">אין דיילות ביום הזה</p>' : '');
+    h += list.length ? '<div class="ag-list">' + list.map(function (e) {
+      var st = e.assigned && e.assigned.length ? e.assigned.map(nameOf).join(', ') : e.need ? e.need + ' דיילות, לא שובצו' : 'בלי דיילת';
+      return '<button type="button" class="ag-row" data-ag="' + esc(e.tok8 || '') + '"><span class="t">' + esc(e.time || '') + '</span><span class="bar ' + kindOf(e) + '"></span><span class="b"><span class="n">' + esc(e.name) + '</span><span class="m">' + esc([e.city, st].filter(Boolean).join(' · ')) + '</span></span><svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>';
+    }).join('') + '</div>' : '<p class="empty">אין אירועים ביום הזה.</p>';
+    h += '<button type="button" class="hbtn ag-day" data-agday="1">זמינות וסימון היום</button>';
+    $('agenda').innerHTML = h;
+  }
+  function pickDay(iso) { pick = iso; [].forEach.call($('grid').querySelectorAll('.cell[data-d]'), function (c) { c.classList.toggle('pick', c.dataset.d === iso); }); paintAgenda(); }
+  $('agenda').addEventListener('click', function (e) { if (e.target.closest('.ag-row,[data-agday]') && pick) dayDlg(pick); });
+  /* swipe the month on the phone: in RTL the next month sits to the left, so a finger moving right brings it in */
+  (function () { var x0 = null, y0 = 0, cal = document.querySelector('.cal');
+    cal.addEventListener('touchstart', function (e) { if (!PHONE.matches || e.touches.length !== 1) { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    cal.addEventListener('touchend', function (e) { if (x0 == null) return; var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null; if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) shift(dx > 0 ? 1 : -1); }, { passive: true });
+  })();
+  if (PHONE.addEventListener) PHONE.addEventListener('change', function () { paintAgenda(); });
   function dayDlg(iso) {
     openDay = iso; var list = byDay()[iso] || [], off = H.off && H.off[iso], st = H.staff || [];
     var kv = function (k, v) { return v ? '<div class="kv"><span>' + k + '</span><b>' + esc(v) + '</b></div>' : ''; };
@@ -231,9 +307,9 @@
     $('dlg').innerHTML = h; if (!$('dlg').open) $('dlg').showModal();
   }
   function setH(d) { if (d && d.ok) { H = d; paint(); } }
-  $('grid').addEventListener('click', function (e) { var c = e.target.closest('.cell[data-d]'); if (c) dayDlg(c.dataset.d); });
-  $('grid').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { var c = e.target.closest('.cell[data-d]'); if (c) { e.preventDefault(); dayDlg(c.dataset.d); } } });
-  $('hNeed').addEventListener('click', function (e) { var b = e.target.closest('[data-open]'); if (b) { month = b.dataset.open.slice(0, 7); paint(); loadPay(); dayDlg(b.dataset.open); } });
+  $('grid').addEventListener('click', function (e) { var c = e.target.closest('.cell[data-d]'); if (!c) return; if (PHONE.matches) pickDay(c.dataset.d); else dayDlg(c.dataset.d); });
+  $('grid').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { var c = e.target.closest('.cell[data-d]'); if (c) { e.preventDefault(); if (PHONE.matches) pickDay(c.dataset.d); else dayDlg(c.dataset.d); } } });
+  $('hNeed').addEventListener('click', function (e) { var b = e.target.closest('[data-open]'); if (b) { month = b.dataset.open.slice(0, 7); pick = b.dataset.open; paint(); loadPay(); dayDlg(b.dataset.open); } });
   $('dlg').addEventListener('click', function (e) {
     if (e.target === $('dlg') || e.target.closest('#dX')) { $('dlg').close(); openDay = null; return; }
     var a = e.target.closest('[data-as]'); if (a) { a.disabled = true; var p = a.dataset.as.split('|'); var ev = (H.events || []).filter(function (x) { return x.tok8 === p[0] && x.date === openDay; })[0] || {}; api('journalHostess', { assign: { tok8: p[0], phone: p[1], on: a.getAttribute('aria-pressed') !== 'true', date: openDay, name: ev.name || '', city: ev.city || '' } }).then(function (d) { setH(d); loadPay(); }); return; }
@@ -241,7 +317,7 @@
     var o = e.target.closest('#dOff'); if (o) { o.disabled = true; api('journalHostess', { set_off: { date: openDay, on: o.dataset.on === '1' } }).then(setH); }
   });
   function shift(n) { var d = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + n, 1)); month = d.toISOString().slice(0, 7); paint(); loadPay(); }
-  $('prev').addEventListener('click', function () { shift(-1); }); $('next').addEventListener('click', function () { shift(1); }); $('today').addEventListener('click', function () { month = ilToday().slice(0, 7); paint(); loadPay(); });
+  $('prev').addEventListener('click', function () { shift(-1); }); $('next').addEventListener('click', function () { shift(1); }); $('today').addEventListener('click', function () { month = ilToday().slice(0, 7); pick = ilToday(); paint(); loadPay(); });
   function loadStaff(body) { return api('staff', body || {}).then(function (d) { if (d && d.ok) { S = d; } return api('journalHostess', {}).then(setH); }); }
   $('sAdd').addEventListener('click', function () { var n = $('sName').value.trim(), p = $('sPhone').value.trim(); if (n.length < 2 || !p) return; if (!confirm('להוסיף את ' + n + '? קישור הדיווח האישי יישלח בוואטסאפ.')) return; loadStaff({ act: 'add', name: n, phone: p, g: $('sG').value }).then(function () { $('sName').value = ''; $('sPhone').value = ''; }); });
   $('hStaff').addEventListener('click', function (e) {
