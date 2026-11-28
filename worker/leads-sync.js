@@ -7,7 +7,7 @@
    both ways.
 
    Routes (admin auth by handleCrm, like every /api/crm/* route):
-     GET  /api/crm/leads/board            the whole list + labels + a cursor
+     GET  /api/crm/leads/board            the whole list + labels (+ their monday colours) + a cursor; ?fresh=1 = the page's refresh button
      GET  /api/crm/leads/changes?since=   what changed after the cursor (the page polls it)
      GET  /api/crm/leads/m<itemId>        one lead + its notes and activity timeline
      POST /api/crm/leads/m<itemId>        {fields:{status|owner|price|next|note}, base:{…}} → monday
@@ -54,6 +54,8 @@ export const MCOL = {
   notes: 'long_text_mm7gh65j',   /* הערות (crm.js mondayPush appends to the same column) */
   next: 'date_mm8970h',          /* מתי לחייג (noa.js COL.callback) */
   updates: 'text_mm8a3mbn',      /* עדכונים (noa.js COL.updates) */
+  /* 28/11 read only, so the screen has the board's own columns: כניסות, שלב, מייל, נכנס לראשונה */
+  visits: 'numeric_mm7gax8x', stage: 'text_mm7gtpc5', email: 'email_mm7gj1rb', first: 'date_mm7gdy6v',
 };
 /* the only columns a screen edit may touch: field → column id */
 export const WRITABLE = { status: MCOL.status, owner: MCOL.owner, price: MCOL.price, next: MCOL.next, note: MCOL.notes };
@@ -95,6 +97,7 @@ export function itemToLead(it) {
     notes: String(cv(MCOL.notes).text || '').trim(),
     next: /^\d{4}-\d{2}-\d{2}/.test(text(MCOL.next)) ? text(MCOL.next).slice(0, 10) : String(val(MCOL.next).date || ''),
     touch_text: text(MCOL.updates),
+    visits: numOrNull(text(MCOL.visits)), stage: text(MCOL.stage), email: text(MCOL.email), first_at: /^\d{4}-\d{2}-\d{2}/.test(text(MCOL.first)) ? text(MCOL.first).slice(0, 10) : String(val(MCOL.first).date || ''),
     group: String((it.group && it.group.title) || ''),
     created_at: String(it.created_at || ''), m_at: String(it.updated_at || ''),
   };
@@ -156,7 +159,7 @@ export function editConflicts(current, fields, base) {
   return out;
 }
 
-const DATA = ['name', 'phone', 'phone_text', 'event', 'guests', 'package', 'price', 'source', 'ad', 'status', 'owner', 'dial', 'notes', 'next', 'touch_text', 'group', 'created_at'];
+const DATA = ['name', 'phone', 'phone_text', 'event', 'guests', 'package', 'price', 'source', 'ad', 'status', 'owner', 'dial', 'notes', 'next', 'touch_text', 'group', 'created_at', 'visits', 'stage', 'email', 'first_at'];
 export function sameLead(a, b) { return !!a && !!b && DATA.every(k => same(a[k], b[k])); }
 
 /* stored + a fresh read from monday → what to keep */
@@ -230,9 +233,21 @@ export function labelsFromColumns(columns) {
   }
   return out;
 }
+/* 28/11 the colour monday gives each label of סטטוס and טיפול, so the screen wears the board's colours and not a copy of them */
+export function colorsFromColumns(columns) {
+  const out = { status: {}, owner: {} };
+  for (const c of columns || []) {
+    const k = c.id === MCOL.status ? 'status' : c.id === MCOL.owner ? 'owner' : ''; if (!k) continue;
+    const s = jparse(c.settings_str) || {}, names = s.labels || {}, cols = s.labels_colors || {};
+    if (Array.isArray(names)) { for (const l of names) if (l && l.name && /^#[0-9a-f]{6}$/i.test(String(l.hex || l.color || ''))) out[k][String(l.name).trim()] = String(l.hex || l.color).toLowerCase(); continue; }
+    for (const [i, name] of Object.entries(names)) { const hex = cols[i] && cols[i].color; if (name && /^#[0-9a-f]{6}$/i.test(String(hex || ''))) out[k][String(name).trim()] = String(hex).toLowerCase(); }
+  }
+  return out;
+}
 async function readBoard(env, gql) {
   const cols = await gql(env, `query($b:[ID!]){ boards(ids:$b){ columns(ids:["${MCOL.status}","${MCOL.owner}","${MCOL.ad}"]){ id settings_str } } }`, { b: [BOARD] });
   const labels = labelsFromColumns(cols && cols.boards && cols.boards[0] && cols.boards[0].columns);
+  labels.colors = colorsFromColumns(cols && cols.boards && cols.boards[0] && cols.boards[0].columns);
   const items = []; let cursor = null, complete = false;
   for (let page = 0; page < 20; page++) {
     const r = await gql(env, cursor ? `query($c:String!){ next_items_page(limit:500,cursor:$c){ cursor items{ ${ITEM_FIELDS} } } }`
@@ -391,9 +406,10 @@ async function withCrm(store, leads) {
     return o;
   });
 }
+export const FRESH_MS = 15e3;   /* the page's "רענון" button: the board is re-read unless it was read in the last 15 seconds */
 async function freshen(env, o) {
   const meta = (await kvJson(env, K.meta)) || {};
-  if (syncOn(env) && env.MONDAY_API_TOKEN && o.now - (meta.at || 0) > RECON_STALE_MS) return reconcileLeads(env, o);
+  if (syncOn(env) && env.MONDAY_API_TOKEN && o.now - (meta.at || 0) > (o.fresh ? FRESH_MS : RECON_STALE_MS)) return reconcileLeads(env, o);
   return null;
 }
 
@@ -402,12 +418,13 @@ export async function leadsBoardRoute(env, { b, isPost, body, q, store, who, gql
   if (!env.RATE) return { status: 503, body: { ok: false, error: 'no-store' } };
   const monday = !syncOn(env) ? 'sync-off' : !env.MONDAY_API_TOKEN ? 'no-token' : 'ok';
   if (b === 'board') {
-    const rec = await freshen(env, { gql, now });
+    const rec = await freshen(env, { gql, now, fresh: q && q('fresh') === '1' });
     const { items, snap } = await loadBoard(env, now);
     const labels = snap.labels || {};
     return { status: 200, body: { ok: true, monday: rec && !rec.ok && rec.why !== 'running' ? 'error' : monday, why: rec && !rec.ok ? rec.why : undefined,
       items: await withCrm(store, [...items.values()]), cursor: now, synced_at: snap.at ? new Date(snap.at).toISOString() : '',
-      statuses: labels.status && labels.status.length ? labels.status : LEAD_STATUSES, owners: labels.owner && labels.owner.length ? labels.owner : LEAD_OWNERS } };
+      statuses: labels.status && labels.status.length ? labels.status : LEAD_STATUSES, owners: labels.owner && labels.owner.length ? labels.owner : LEAD_OWNERS,
+      colors: labels.colors || { status: {}, owner: {} } } };
   }
   if (b === 'changes') {
     const since = Number(q('since')) || 0;
