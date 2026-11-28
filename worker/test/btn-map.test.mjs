@@ -29,15 +29,15 @@ test('the map keys are exactly the template buttons (one source), each ≤ 25 ch
   assert.ok(normBtnMap(MAP));
 });
 test('tap → rsvp + part', () => {
-  assert.deepEqual(btnAnswerOf(MAP, 'מגיע לכותל'), { rsvp: 'מגיע', part: 'kotel' });
-  assert.deepEqual(btnAnswerOf(MAP, 'מגיע למסעדה'), { rsvp: 'מגיע', part: 'restaurant' });
-  assert.deepEqual(btnAnswerOf(MAP, 'מגיע גם לכותל וגם למסעדה'), { rsvp: 'מגיע', part: 'both' });
-  assert.deepEqual(btnAnswerOf(MAP, 'לא מגיע'), { rsvp: 'לא מגיע', part: null });
+  assert.deepEqual(btnAnswerOf(MAP, 'מגיע לכותל'), { rsvp: 'מגיע', choice: 'kotel' });
+  assert.deepEqual(btnAnswerOf(MAP, 'מגיע למסעדה'), { rsvp: 'מגיע', choice: 'restaurant' });
+  assert.deepEqual(btnAnswerOf(MAP, 'מגיע גם לכותל וגם למסעדה'), { rsvp: 'מגיע', choice: 'both' });
+  assert.deepEqual(btnAnswerOf(MAP, 'לא מגיע'), { rsvp: 'לא מגיע', choice: null });
 });
 test('typing the same words works (gender, marks, emoji, spacing); other words do not', () => {
-  assert.deepEqual(btnAnswerOf(MAP, '‏מגיעה   לכותל!'), { rsvp: 'מגיע', part: 'kotel' });
-  assert.deepEqual(btnAnswerOf(MAP, 'מגיעים גם לכותל וגם למסעדה 🎉'), { rsvp: 'מגיע', part: 'both' });
-  assert.deepEqual(btnAnswerOf(MAP, 'לא מגיעה'), { rsvp: 'לא מגיע', part: null });
+  assert.deepEqual(btnAnswerOf(MAP, '‏מגיעה   לכותל!'), { rsvp: 'מגיע', choice: 'kotel' });
+  assert.deepEqual(btnAnswerOf(MAP, 'מגיעים גם לכותל וגם למסעדה 🎉'), { rsvp: 'מגיע', choice: 'both' });
+  assert.deepEqual(btnAnswerOf(MAP, 'לא מגיעה'), { rsvp: 'לא מגיע', choice: null });
   for (const t of ['מגיע', 'כותל', 'מגיע לכותל ואולי למסעדה', 'אנחנו 4', '']) assert.equal(btnAnswerOf(MAP, t), null, t);
 });
 test('the hook: a tap records the part and hands the existing flow a plain RSVP without a count', async () => {
