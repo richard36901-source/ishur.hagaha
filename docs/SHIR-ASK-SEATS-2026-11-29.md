@@ -8,6 +8,7 @@
 |---|---|
 | Variables on every call (`shir.js` `FOLLOWUP_KEYS`, always present, empty when off) | `ask_seats` (`כן` / empty), `ask_shuttle`, `shuttle_details` (from + to + time + note, up to 260 chars), `ask_food`, `food_options`, `custom_question`, `custom_options` (the answers the client offers), `followup_questions` (all of it as one line) |
 | A phone "yes" with no number, event with the question off | the Worker writes the number on the guest's record, at least 1 (`index.js` `guardCallParty`). A number Shir did hear is kept. |
+| Count reminders | a reminder armed before the switch was turned off is dropped, not sent (`drainPartyNudges`) |
 | The board | a call row of "לוח השליחות" shows Shir's real opening and what she is told to ask (`send-preview.js` `callPreview`) |
 
 Until the prompt is changed Shir still asks "כמה תהיו?" on every call (her prompt does not read `ask_seats`), and the
@@ -59,11 +60,19 @@ The tool `record_rsvp_outcome` also gets three **optional** parameters, the name
    RETELL_KEY=key_xxx SHIR_AGENT_ID=agent_xxx node worker/scripts/shir-ask-seats.mjs --apply
    ```
    A second run changes nothing (the marker `[ishur:after-yes-v1]`).
-4. Two rehearsal calls to the team (not to guests), then read the transcripts:
+   The script warns if `party_size` is a required parameter of the tool (the block tells her to leave it out): make it
+   optional first.
+4. Tell the board the prompt is live (until this is set, a call row on the board says "בשיחות שיר עדיין שואלת כמה
+   יגיעו" for an event that turned the question off — which is the truth until then):
+   ```
+   cd worker && npx wrangler kv key put --binding RATE cfg:shir_after_yes 1 --remote
+   ```
+   (the binding name as in `worker/wrangler.toml`; not run here.)
+5. Two rehearsal calls to the team (not to guests), then read the transcripts:
    - an event with the question ON: she asks "כמה תהיו?" and the number is recorded;
    - an event with it OFF and a shuttle + own question with answers: she does **not** ask how many, asks the shuttle
      and the own question once each, and the board shows the answers; the guest is confirmed with the record's number.
-5. To take it back: delete the block (from `## אחרי "כן"` to the end) in the Retell dashboard. The Worker needs no change.
+6. To take it back: delete the block (from `## אחרי "כן"` to the end) in the Retell dashboard. Delete the KV key `cfg:shir_after_yes` too. The Worker needs no change.
 
 ## What is not verified
 
@@ -72,4 +81,4 @@ The tool `record_rsvp_outcome` also gets three **optional** parameters, the name
   are Retell's v2 API as used elsewhere in this repo's setup scripts, and were not called here.
 - If the agent is pinned to a published version, Retell may need a new version to be published after the PATCH; the
   script prints a warning when the prompt it reads back does not carry the block.
-- How Shir actually speaks the new lines is only known after the rehearsal calls in step 4.
+- How Shir actually speaks the new lines is only known after the rehearsal calls in step 5.

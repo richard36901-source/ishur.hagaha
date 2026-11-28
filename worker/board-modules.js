@@ -15,7 +15,7 @@
    §1 pure (unit-tested) · §2 KV · §3 route POST /api/guest-answer
    ========================================================================== */
 
-import { Q_LABEL, normQuestions, enabledSteps, answerMeta, cleanText, getSettings } from './event-settings.js';
+import { Q_LABEL, normQuestions, enabledSteps, answerMeta, cleanText, getSettings, shuttleLine } from './event-settings.js';
 
 /* ── §1 pure ──────────────────────────────────────────────────────────────── */
 
@@ -26,7 +26,7 @@ export function moduleDefs(settings, extraq) {
   const q = normQuestions(settings && settings.questions);
   const out = [];
   for (const k of enabledSteps(settings)) {
-    if (k === 'shuttle') out.push({ key: 'shuttle', kind: 'yn', label: Q_LABEL.shuttle, q: q.shuttle.details, options: [YES, NO] });
+    if (k === 'shuttle') out.push({ key: 'shuttle', kind: 'yn', label: Q_LABEL.shuttle, q: shuttleLine(q.shuttle), options: [YES, NO] });
     else if (k === 'food') out.push({ key: 'food', kind: 'choice', label: Q_LABEL.food, q: '', options: q.food.options.slice() });
     else if (k === 'custom') out.push({ key: 'custom', kind: 'text', label: Q_LABEL.custom, q: q.custom.q, options: q.custom.buttons.slice() });
   }

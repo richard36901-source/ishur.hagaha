@@ -102,7 +102,7 @@ async function sendPreview(tok, key) {
   if (PARTS) await env.RATE.put('btnmap:' + tok, JSON.stringify({ template: 'ishur_parts_demo', buttons: { 'כותל': { rsvp: 'מגיע', choice: 'b1' }, 'מסעדה': { rsvp: 'מגיע', choice: 'b2' }, 'לא מגיע/ה': { rsvp: 'לא מגיע', choice: null } }, choices: [{ id: 'b1', label: 'כותל', mean: 'yes' }, { id: 'b2', label: 'מסעדה', mean: 'yes' }] })); else await env.RATE.delete('btnmap:' + tok);
   if (sk.kind === 'wave') { const wp = await SP.wavePreview(env, tok, ev, sk.wave, { tmplText: async name => TMPL[name] || null, customTemplateFor: async () => null, heDate: d => String(d).split('-').reverse().join('.'), guestNameOn: ((await ES.getSettings(env, tok)) || {}).guest_name !== false });
     return { status: 200, json: { ok: true, send: key, kind: 'wave', messages: wp.message ? [wp.message] : [], ...(wp.alt ? { alt: wp.alt } : {}), why: wp.why || '', notes: [] } }; }
-  if (sk.kind === 'call') return { status: 200, json: { ok: true, send: key, kind: 'call', messages: [], notes: [], call: SP.callPreview(ev, { settings: await ES.getSettings(env, tok), extraq: await extraQOf(env, tok), legacyOpening: true }) } };
+  if (sk.kind === 'call') return { status: 200, json: { ok: true, send: key, kind: 'call', messages: [], notes: [], call: { ...SP.callPreview(ev, { settings: await ES.getSettings(env, tok), extraq: await extraQOf(env, tok), legacyOpening: true }), prompt_ready: !!(await env.RATE.get('cfg:shir_after_yes')) } } };
   let gl = null; try { gl = JSON.parse((await env.RATE.get('giftlinks:' + tok)) || 'null'); } catch {}
   const gift = !!(gl && gl.on && (gl.bit || gl.paybox));
   if (sk.kind === 'day') return { status: 200, json: { ok: true, send: key, kind: 'day', messages: [{ ...PVMSG[0], button_kinds: ['link'] }], notes: [{ key: 'gift', on: gift }, { key: 'table', on: false }] } };
@@ -637,7 +637,13 @@ await p.click('#waHelp .wa-foot [data-wx]');
 await p.evaluate(() => IshurModules.openSend('calls_r2', 'סבב 2'));
 await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 15000 }).catch(() => {});
 sd = await sendDlg();
-ok(sd.caps.some(c2 => /שיר לא שואלת כמה יגיעו/.test(c2)) && !sd.caps.includes('שיר שואלת כמה יגיעו'), 'and the call transcript says Shir does not ask how many');
+ok(sd.caps.some(c2 => /בשיחות שיר עדיין שואלת כמה יגיעו/.test(c2)) && !sd.caps.some(c2 => /לא שואלת/.test(c2)), 'the call transcript tells the truth while Shir\'s prompt is not updated yet: on the phone she still asks');
+await p.click('#waHelp .wa-foot [data-wx]');
+await env.RATE.put('cfg:shir_after_yes', '1');
+await p.evaluate(() => IshurModules.openSend('calls', 'סבב 1'));
+await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 15000 }).catch(() => {});
+sd = await sendDlg();
+ok(sd.caps.some(c2 => /שיר לא שואלת כמה יגיעו/.test(c2)) && !sd.caps.includes('שיר שואלת כמה יגיעו'), 'once the prompt change is applied (cfg:shir_after_yes) it says Shir does not ask how many');
 await p.click('#waHelp .wa-foot [data-wx]');
 await o.close();
 /* an event with no gift links: the other side of the note; the shuttle's "לאן" defaults to the venue */

@@ -3138,7 +3138,9 @@ async function processRetellEvent(env, body) {
   if (action.kind === 'end-untracked') return okJsonPlain({ ok: true });
 
   if (action.kind === 'end') {
-    await writeCallResult(env, action.guest_id, action.result, await guardCallParty(env, body, action.guest_id, action.party_size, 'סיכום השיחה', action.result));
+    /* 29/11: the record's number stands in for a missing count only when the tool did not already record this call (a number the guest said mid-call must not be replaced at the end) */
+    const toolDone = action.call_id && env.RATE ? await env.RATE.get('shirtool:' + action.call_id).catch(() => null) : null;
+    await writeCallResult(env, action.guest_id, action.result, await guardCallParty(env, body, action.guest_id, action.party_size, 'סיכום השיחה', toolDone ? null : action.result));
   } else if (action.kind === 'end-no-outcome') {
     if (!toolRanHere) await writeCallResult(env, action.guest_id, action.result);
   }
@@ -6371,6 +6373,8 @@ async function drainPartyNudges(env) {
     const rsvpNow = row ? String(row[15] || '').trim() : '';
     const partyNow = row ? Number(row[16]) || 0 : 0;
     if (!row || rsvpNow !== 'מגיע' || partyNow > 1) { await env.RATE.delete(k.name).catch(() => {}); continue; }
+    /* 29/11: the event stopped asking "כמה תהיו?" after this reminder was armed — the client was told nobody is asked from now on */
+    if (st.token && !(await seatsAsked(env, st.token))) { await env.RATE.delete(k.name).catch(() => {}); continue; }
     const r = await sendText(env, st.phone, step.text, st.ch || 'guests', { who: 'שיר (מענה אוטומטי)', token: st.token }).catch(() => null);
     st.nudges = n + 1;
     await env.RATE.put(k.name, JSON.stringify(st), { expirationTtl: 86400 }).catch(() => {});
@@ -13273,7 +13277,9 @@ const WORKER = {
       }
       if (sk && sk.kind === 'call') {
         const [st, xq, spoken, introRaw, o2] = await Promise.all([evSettings(env, tok).catch(() => null), extraQOf(env, tok).catch(() => null), env.RATE.get('callname:' + tok).catch(() => null), introNow(env, tok, ilDate()).catch(() => ''), env.RATE.get('cfg:opening_v2').catch(() => null)]);
-        return okJson({ ok: true, send: String(b.send), kind: 'call', messages: [], notes: [], call: callPreview(ev, { settings: st, extraq: xq, hostSpoken: spoken || '', hostExtra: introRaw || '', legacyOpening: !o2 }) }, origin);
+        return okJson({ ok: true, send: String(b.send), kind: 'call', messages: [], notes: [], call: { ...callPreview(ev, { settings: st, extraq: xq, hostSpoken: spoken || '', hostExtra: introRaw || '', legacyOpening: !o2 }),
+          /* Shir's prompt reads ask_seats only after the block of docs/SHIR-ASK-SEATS-2026-11-29.md is applied; cfg:shir_after_yes is set then. Until then she still asks on the phone, and the board says so. */
+          prompt_ready: !!(await env.RATE.get('cfg:shir_after_yes').catch(() => null)) } }, origin);
       }
       try {
         const db = await dayBeforeMessageFor(env, ev, guest, deps, { date: heDate(date), time, address: venue });

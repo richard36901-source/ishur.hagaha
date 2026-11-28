@@ -347,3 +347,50 @@ test('shir-ask-seats: the planned change appends the block once, reads only vari
   for (const k of Object.keys(TOOL_PARAMS)) assert.ok(new RegExp('src\\.' + k + '\\b').test(src), k);
   assert.equal(planChange({ general_prompt: 'x', general_tools: [] }).patch.general_tools, undefined);
 });
+
+/* ── after the review: the three places the switch also has to reach ──────── */
+test('seats off after a count reminder was armed: the reminder is dropped, never sent', async t => {
+  const { _drainPartyNudges } = await import('../index.js');
+  /* a weekday noon in Israel, three hours after the guest said yes (the send window is open, the first reminder is due) */
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-01T10:00:00Z').getTime() });
+  const armed = JSON.stringify({ at: Date.now() - 3 * 3600e3, phone: PHONE, ch: 'guests', token: TOK, nudges: 0 });
+  guestRsvp = 'מגיע';
+  const off = env0({ 'awaitparty:G9': armed, ['evsettings:' + TOK]: OFF });
+  sent = [];
+  const r = await _drainPartyNudges(off);
+  assert.equal(r.sent, 0, JSON.stringify(r)); assert.equal(toGuest().length, 0, 'nothing is sent to the guest'); assert.equal(off.RATE.peek('awaitparty:G9'), null, 'and the reminder is gone');
+  const on = env0({ 'awaitparty:G9': armed });
+  sent = [];
+  const r2 = await _drainPartyNudges(on);
+  assert.equal(r2.sent, 1, 'with the question on the reminder goes out as before: ' + JSON.stringify(r2)); assert.ok(toGuest().some(s => /כמה תגיעו/.test(bodyText(s))));
+  guestRsvp = '';
+});
+test('seats off on the phone: a number Shir recorded mid-call is not replaced by the record\'s number when the end-of-call report arrives without one', async () => {
+  const env = { ...env0({ ['evsettings:' + TOK]: OFF }), RETELL_KEY: 'rk' };
+  const signed = async body => {
+    const raw = JSON.stringify(body), ts = String(Date.now()), enc = new TextEncoder();
+    const key = await crypto.subtle.importKey('raw', enc.encode('rk'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const d = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(raw + ts)))].map(x => x.toString(16).padStart(2, '0')).join('');
+    return worker.fetch(new Request('https://go.ishur.io/api/shir-webhook', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Retell-Signature': `v=${ts},d=${d}` }, body: raw }), env, ctx);
+  };
+  const call = { call_id: 'cEND1', metadata: { guest_id: 'G9', token: TOK, kind: 'guest', tries: 1 }, retell_llm_dynamic_variables: { party_size_invited: '3' } };
+  sheetWrites = [];
+  await signed({ name: 'record_rsvp_outcome', args: { outcome: 'מגיע', party_size: 4 }, call });
+  assert.equal(sheetWrites.find(x => x && x.event_type === 'call_result').party, '4');
+  sheetWrites = [];
+  await signed({ event: 'call_analyzed', call: { ...call, call_status: 'ended', disconnection_reason: 'agent_hangup', start_timestamp: Date.now() - 60000, end_timestamp: Date.now(), call_analysis: { custom_analysis_data: { outcome: 'מגיע' } } } });
+  const late = sheetWrites.filter(x => x && x.event_type === 'call_result');
+  assert.ok(late.every(w => w.party !== '3'), 'the end-of-call report never writes the invited number over the 4: ' + JSON.stringify(late.map(w => w.party)));
+});
+test('the shuttle section\'s question line is built from from / to / time / note; the call preview says whether Shir\'s prompt already reads ask_seats', async () => {
+  const { moduleDefs } = await import('../board-modules.js');
+  const s = { questions: { shuttle: { on: true, from: 'חיפה', to: 'אולם הגן', time: '17:30' } } };
+  assert.equal(moduleDefs(s, null)[0].q, 'מחיפה לאולם הגן, יציאה משוערת 17:30');
+  assert.equal(moduleDefs({ questions: { shuttle: { on: true, details: 'מחיפה ב-17:00' } } }, null)[0].q, 'מחיפה ב-17:00', 'the older single line still reads');
+  const st = (await post(env0({ ['evsettings:' + TOK]: JSON.stringify(s) }), '/api/event-settings', { token: TOK })).body;
+  assert.equal(st.shuttle_line, 'מחיפה לאולם הגן, יציאה משוערת 17:30');
+  assert.equal((await preview(env0({ ['evsettings:' + TOK]: OFF }), 'calls')).body.call.prompt_ready, false, 'not yet: the board must not say Shir stopped asking');
+  assert.equal((await preview(env0({ ['evsettings:' + TOK]: OFF, 'cfg:shir_after_yes': '1' }), 'calls')).body.call.prompt_ready, true);
+  const { planChange } = await import('../scripts/shir-ask-seats.mjs');
+  assert.ok(planChange({ general_prompt: 'x', general_tools: [{ name: 'record_rsvp_outcome', parameters: { type: 'object', properties: {}, required: ['outcome', 'party_size'] } }] }).notes.some(n => /WARNING: party_size is REQUIRED/.test(n)));
+});

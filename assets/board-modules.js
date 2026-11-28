@@ -438,7 +438,7 @@
   function syncSteps() {
     var d = D(), q = (S.settings || {}).questions || {}, leg = S.legacy_shuttle, out = [];
     if (leg) out.push({ key: 'shuttle', kind: 'yn', label: leg.label, q: leg.q, options: ['כן', 'לא'], legacy: true });
-    else if (q.shuttle && q.shuttle.on) out.push({ key: 'shuttle', kind: 'yn', label: 'הסעה', q: q.shuttle.details || '', options: ['כן', 'לא'] });
+    else if (q.shuttle && q.shuttle.on) out.push({ key: 'shuttle', kind: 'yn', label: 'הסעה', q: S.shuttle_line || q.shuttle.details || '', options: ['כן', 'לא'] });
     if (q.food && q.food.on) out.push({ key: 'food', kind: 'choice', label: 'העדפת אוכל', q: '', options: (q.food.options || []).slice() });
     if (q.custom && q.custom.on) out.push({ key: 'custom', kind: 'text', label: 'שאלה נוספת', q: q.custom.q || '', options: (q.custom.buttons || []).slice() });
     if (!out.length) { delete d.followups; return; }
@@ -708,7 +708,8 @@
     var notes = (p.notes || []).map(function (n) { return { key: n.key, on: !!n.on, text: (NOTE[n.key] || [])[n.on ? 0 : 1] || '' }; }).filter(function (n) { return n.text; });
     if (p.kind === 'call' && p.call) {
       var c = p.call, st = [{ side: 'cap', text: 'שיחת טלפון: כך שיר פותחת' }, { side: 'in', text: c.opening }, { side: 'out', text: 'כן, מגיעים', raw: true }];
-      st.push({ side: 'cap', text: c.ask_seats ? 'שיר שואלת כמה יגיעו' : 'שיר לא שואלת כמה יגיעו: נרשם המספר שכתוב ברשומה' });
+      /* until Shir's prompt is updated she still asks on the phone, whatever the switch says: the board tells the truth */
+      st.push({ side: 'cap', text: c.ask_seats ? 'שיר שואלת כמה יגיעו' : c.prompt_ready ? 'שיר לא שואלת כמה יגיעו: נרשם המספר שכתוב ברשומה' : 'בשיחות שיר עדיין שואלת כמה יגיעו; אם לא נאמר מספר, נרשם המספר שכתוב ברשומה' });
       (c.asks || []).forEach(function (a) { if (a.key === 'seats' || !a.text) return; st.push({ side: 'cap', text: 'ואז, לפי ההנחיה שהיא מקבלת:' }); st.push({ side: 'in', text: a.text }); });
       return { steps: st, notes: [], call: true, note: 'הדמיה של השיחה עם פרטי האירוע שלכם. שום שיחה לא יוצאת מכאן.' };
     }

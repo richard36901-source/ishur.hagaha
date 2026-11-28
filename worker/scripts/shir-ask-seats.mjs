@@ -55,6 +55,7 @@ export function planChange(llm) {
   if (i < 0) notes.push('tool ' + TOOL + ' not found in general_tools: the three answer fields were NOT added (add them by hand, or the answers will only come from the post-call analysis)');
   else {
     const t = tools[i], params = (t.parameters && typeof t.parameters === 'object') ? t.parameters : { type: 'object', properties: {} };
+    if ((params.required || []).includes('party_size')) notes.push('WARNING: party_size is REQUIRED on the tool, and the block tells Shir to leave it out when the event does not ask: make it optional in the Retell dashboard before applying');
     const props = { ...(params.properties || {}) }; const added = [];
     for (const [k, def] of Object.entries(TOOL_PARAMS)) if (!props[k]) { props[k] = def; added.push(k); }
     if (added.length) { const next = tools.slice(); next[i] = { ...t, parameters: { ...params, properties: props } }; patch.general_tools = next; notes.push('tool: optional parameters added: ' + added.join(', ') + ' (required stays ' + JSON.stringify(params.required || []) + ')'); }

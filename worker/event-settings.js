@@ -576,7 +576,7 @@ export async function handleEventSettings(request, env, origin, deps) {
     intro: await introNow(env, tok),
     legal: { start: toHm(LEGAL.start), end: toHm(LEGAL.end), fri_start: toHm(LEGAL.fri_start), fri_end: toHm(LEGAL.fri_end) },
     food_options: FOOD_OPTIONS,
-    journey: journeyTexts(settings, tok), seats_off: SEATS_OFF, legacy_shuttle: legacy, name_locked: nameLocked,
+    journey: journeyTexts(settings, tok), shuttle_line: shuttleLine(settings.questions.shuttle), seats_off: SEATS_OFF, legacy_shuttle: legacy, name_locked: nameLocked,
     limits: { option: OPTION_MAX, food: FOOD_MAX, custom_buttons: CUSTOM_BTN_MAX },
   }, origin);
 }
