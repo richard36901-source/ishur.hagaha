@@ -60,3 +60,25 @@ export function leadAlertHeader(source, known) {
   if (known === 'monday') return `🆕 *ליד ${src}* (כבר היה במאנדיי, עודכן)`;
   return `🆕 *ליד חדש ${src}*`;
 }
+
+/* 28/11 Richard: "שהכל יהיה מדוייק לפי שעות וסדר כרונולוגי". The inbox logged an inbound / phone-app echo at the
+   moment the webhook ARRIVED (Date.now()). Meta delivers late and in batches, so a reply could sort before the
+   message it answered, and the app's away message (an echo ~0.5 s before its inbound) sorted ahead of it.
+   The log time is now Meta's own msg.timestamp (seconds) in ms, plus a stable 0-999 ms offset taken from the wamid
+   so two messages in one second get different log:<phone>:<ts> keys and a Meta retry lands on the same key.
+   Missing, unreadable, more than 5 minutes ahead or older than 7 days → the arrival time, as before.
+   Never later than now: our own auto-reply is logged with Date.now() and must stay after the message it answers. */
+export const MSG_TS_FUTURE_MS = 5 * 60 * 1000;
+export const MSG_TS_PAST_MS = 7 * 86400 * 1000;
+export function msgTime(msg, now = Date.now()) {
+  const sec = Number(msg && msg.timestamp);
+  if (!Number.isFinite(sec) || sec <= 0) return now;
+  const base = Math.floor(sec) * 1000;
+  if (base > now + MSG_TS_FUTURE_MS || base < now - MSG_TS_PAST_MS) return now;
+  const id = String((msg && msg.id) || '');
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return Math.min(base + (id ? h % 1000 : 0), now);
+}
+/* the label on a message typed in the WhatsApp app on our number: anyone on the team may be holding that phone */
+export const PHONE_APP_WHO = 'מהטלפון (וואטסאפ)';

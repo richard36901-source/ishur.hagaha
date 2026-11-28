@@ -41,7 +41,13 @@
 @media (max-width:760px){
   .ibx{grid-template-columns:1fr;min-height:0}
   .ibx.open .ibx-list{display:none}.ibx:not(.open) .ibx-th{display:none}
-  .ibx-th{min-height:calc(100vh - var(--top-h) - 140px)}
+  .ibx-th{min-height:calc(100vh - var(--top-h) - 140px);min-height:calc(100dvh - var(--top-h) - 140px)}
+  /* 28/11 Richard: writing from the phone. An open thread is the whole screen between the top bar (56px) and the tab bar
+     (61px + safe area): the bubbles scroll inside it and the composer stays on screen however long the conversation is. */
+  .ibx.open .ibx-th{position:fixed;inset-inline:0;top:56px;bottom:calc(61px + env(safe-area-inset-bottom));min-height:0;z-index:4;border-radius:0;border-inline:0}
+  .ibx.open .bubbles{min-height:0;overscroll-behavior:contain}
+  .compose textarea,.compose .in,.tp-params .in{font-size:16px}
+  .compose textarea{min-height:48px;max-height:30dvh}
   .ibx-back{display:inline-flex}
   .bub{max-width:88%}
   .ctl-grid{grid-template-columns:1fr}

@@ -44,7 +44,7 @@ import { eventDayMessageFor, edMarkKey, ED_MARK_TTL, dayBeforeAllowed, dayBefore
 import { giftActive, giftKey, declineGiftText, eventDayGiftSlot, eventHasSeating, giftVariantName, giftButtonComponent, giftSlug, planGiftBlast, giftPageHtml, cleanLink, giftRoute, giftCountable, giftHitKey, giftStats, GIFT_HIT_TTL, GIFT_METHODS } from './gifts.js';
 import { waveNoteDeps } from './whatsapp.js';
 import { sendText, sendImage, sendTemplate, sendOtpTemplate, inviteText, parseInboundReply, extractInbound, findGuestByPhone, partyFromText, guestIntent, isQuestion, touchConversation, convPutOpts, guestsReady } from './whatsapp.js';
-import { isAppAutoReply, chaseStopReason, leadAlertHeader, lastInboundTs } from './inbound.js';
+import { isAppAutoReply, chaseStopReason, leadAlertHeader, lastInboundTs, msgTime, PHONE_APP_WHO } from './inbound.js';
 import { isTableQuestion, tableFor, tableReply } from './seating.js';
 import { guestLangApi } from './guest-lang.js';
 import { handleGuestName, handleGuestNameTwins, guestNameOn, anonTwin, decideGuestName, previewMode } from './guest-name.js';   /* 26/11 "לשלוח עם שם האורח" */
@@ -4055,14 +4055,14 @@ async function handleWaWebhook(request, env, url) {
           const echoCh = isGuestPhone(env, phoneId) ? 'guests' : 'client';
           const eParsed = parseInboundReply(msg);
           const eBody = (eParsed ? textOf(eParsed) : '').slice(0, 300);
-          const ets = Date.now();
+          const ets = msgTime(msg);   /* 28/11: Meta's send time, not the webhook's arrival (inbound.js) */
           await putLog(env, 'log:' + peer + ':' + ets, ({
             ...inboundExtras(msg),
-            dir: 'out', type: msg.type, ch: echoCh, text: eBody, ok: true, who: appAuto ? 'הודעה אוטומטית (אפליקציית וואטסאפ)' : 'ריצ׳רד (מהטלפון)', phone_app: true, app_auto: appAuto || undefined,
+            dir: 'out', type: msg.type, ch: echoCh, text: eBody, ok: true, who: appAuto ? 'הודעה אוטומטית (אפליקציית וואטסאפ)' : PHONE_APP_WHO, phone_app: true, app_auto: appAuto || undefined,
             media: (msg[msg.type] && msg[msg.type].id && /^(document|image|video|audio|sticker)$/.test(msg.type))
               ? { id: String(msg[msg.type].id), mime: String(msg[msg.type].mime_type || ''), name: String(msg[msg.type].filename || msg[msg.type].caption || '') }
               : undefined,
-            at: new Date().toISOString(),
+            at: new Date(ets).toISOString(),
           }));
           await touchConversation(env, peer, { ts: ets, dir: 'out', text: eBody.slice(0, 80), ch: echoCh });
           /* 24/11: a request the team wrote to Richard from the client line is kept as an open request (teamnotes.js) */
@@ -4073,7 +4073,7 @@ async function handleWaWebhook(request, env, url) {
           }
           if (echoCh === 'client' && !appAuto) await crmTouch(env, peer, { dir: 'out', text: eBody, ch: 'client', at: new Date(ets).toISOString(), who: 'phone', id: msg.id ? 'wa:' + msg.id : undefined }).catch(() => {});
           await logRow(env, echoCh === 'guests' ? 'msg_guests' : 'msg_clients', {
-            id: msg.id || '', dir: 'יוצאת', who: appAuto ? 'הודעה אוטומטית (אפליקציית וואטסאפ)' : 'ריצ׳רד (מהטלפון)',
+            id: msg.id || '', dir: 'יוצאת', who: appAuto ? 'הודעה אוטומטית (אפליקציית וואטסאפ)' : PHONE_APP_WHO,
             sent: 'כן ' + ilTime(), error: '',
             name: (await env.RATE.get('waname:' + peer)) || '', phone: peer, text: eBody,
             sender: echoCh === 'guests' ? '0559726673' : '0559504499',
@@ -4110,7 +4110,7 @@ async function handleWaWebhook(request, env, url) {
     /* full inbound log — every message from every number, always */
     if (env.RATE) {
       /* which of our two numbers received this — the inbox filters on it */
-      const ts = Date.now();
+      const ts = msgTime(msg);   /* 28/11: Meta's send time, not the webhook's arrival (inbound.js) */
       /* the raw words always win: for הסר / טעות / לא להתקשר the parser keeps
          only the kind, and the inbox showed an empty bubble (Richard 05/10) */
       const rawIn = String((msg.text && msg.text.body) || (msg.button && msg.button.text) || (msg.interactive && msg.interactive.button_reply && msg.interactive.button_reply.title) || '').trim();
@@ -4126,7 +4126,7 @@ async function handleWaWebhook(request, env, url) {
           media: (msg[msg.type] && msg[msg.type].id && /^(document|image|video|audio|sticker)$/.test(msg.type))
             ? { id: String(msg[msg.type].id), mime: String(msg[msg.type].mime_type || ''), name: String(msg[msg.type].filename || msg[msg.type].caption || '') }
             : undefined,
-          at: new Date().toISOString(),
+          at: new Date(ts).toISOString(),
         })).catch(() => {});
       stream(env, { kind: 'wa_in', area: ch === 'guests' ? 'שיר' : 'נועה', action: '📥 ' + from + (profileName ? ' · ' + profileName : ''), ok: true, phone: from, detail: body }).catch(() => {});
       await touchConversation(env, from, { ts, dir: 'in', text: body, ch, line: sendCh, pid: phoneId }).catch(() => {});
