@@ -122,7 +122,7 @@ async function record(name) {
   await p.locator('#gsearch').fill(''); await p.locator('#gsearch').blur(); await sleep(500);
   if (await p.locator('#rows .more').count()) {
     await cap(S.ch, S.lines[2]);
-    await tap('#rows .row:nth-child(2) .more'); await sleep(1300); await hideCur();
+    await tap(':nth-match(#rows .more, 2)'); await sleep(1300); await hideCur();
     await p.keyboard.press('Escape'); await p.mouse.click(4, 4); await sleep(400);
   } else { await cap(S.ch, 'ומורידים את הרשימה לאקסל או מדפיסים אותה.'); await focus('#guestsCard .gl-acts', { at: 0.1, hold: 1900 }); }
 
