@@ -957,6 +957,9 @@ window.ISHUR_CONFIG = (function () {
   /* refCode() (12/11) lives above with the הזמן חבר helpers; same store (ishur_ref), 30 days */
 
   return {
+    /* 28/11 board-speed: the board may keep its last answer on the client's device and open on it (assets/ux.js).
+       OFF in production until Richard says yes (guest details would sit in the browser's storage); on in staging. */
+    boardDeviceCopy: PROXY_BASE === STAGING_PROXY_BASE,
     PROMOS: PROMOS,
     promoPrice: promoPrice,
     activePromo: activePromo,

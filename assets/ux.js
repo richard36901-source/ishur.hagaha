@@ -179,7 +179,15 @@
     try { var b = JSON.parse(body); if (!b || typeof b.token !== 'string' || !/^[0-9a-f-]{36}$/.test(b.token) || b.admin_key || b.phone || b.view) return null; return b; } catch (e) { return null; }
   }
   function boardKey(b) { return 'ishur_board:' + b.token + (b.preview_checkin ? ':ci' : ''); }
+  /* the switch: config.js boardDeviceCopy (off in production). Off → nothing is kept, nothing is shown from the device,
+     and whatever an earlier version kept is removed. The early call and the single-call joining work either way. */
+  function boardCopyOn() { try { var c = window.ISHUR_CONFIG || window.CFG; return !!(c && c.boardDeviceCopy === true); } catch (e) { return false; } }
+  function boardForget() { ls(function (s) { var dead = []; for (var i = 0; i < s.length; i++) { var n = s.key(i); if (n && n.indexOf('ishur_board:') === 0) dead.push(n); } dead.forEach(function (n) { s.removeItem(n); }); }); }
+  if (BOARD_PAGE && !boardCopyOn()) boardForget();
+  function consentAsking() { try { return !!(window.IshurConsent && window.IshurConsent.state === 'asking'); } catch (e) { return false; } }
   function boardRead(k, token) {
+    if (!boardCopyOn()) return null;
+    if (consentAsking()) { boardDrop(k); return null; }   /* the terms sheet is up: nothing of the board is shown behind it */
     if (ls(function (s) { return s.getItem('ishur_board_lock:' + token); })) return null;
     var raw = ls(function (s) { return s.getItem(k); }); if (!raw) return null;
     try { var o = JSON.parse(raw); if (!o || typeof o.text !== 'string' || !(Date.now() - o.at < BOARD_TTL)) { boardDrop(k); return null; }
@@ -187,6 +195,7 @@
   }
   function boardDrop(k) { ls(function (s) { s.removeItem(k); s.removeItem(k + ':ci'); }); }
   function boardSave(k, text) {
+    if (!boardCopyOn() || consentAsking()) return;
     if (text.length > BOARD_MAX_CHARS) { boardDrop(k); return; }
     ls(function (s) {
       var all = []; for (var i = 0; i < s.length; i++) { var n = s.key(i); if (n && n.indexOf('ishur_board:') === 0 && n !== k) { var at = 0; try { at = JSON.parse(s.getItem(n)).at || 0; } catch (e) {} all.push([at, n]); } }
@@ -211,7 +220,7 @@
     if (boardFly[k]) return boardFly[k];
     inflight++;
     var p = origFetch(url, opts).then(function (r) {
-      if (r.status === 401 || r.status === 403 || r.status === 404) {
+      if (r.status === 401 || r.status === 403 || r.status === 404 || r.status === 428) {   /* 428: the terms were not accepted yet (consent.js) */
         boardDrop(boardKey({ token: b.token }));
         if (r.status === 401) ls(function (s) { s.setItem('ishur_board_lock:' + b.token, '1'); });
         if (boardServed[k]) { boardServed[k] = null; boardChip(0); dirty = true; }   /* the page is showing a copy it may no longer see: it reloads and gets this refusal itself */
@@ -292,7 +301,9 @@
       var url = C.endpoint('status'); if (!url || (C.isSet && !C.isSet(url))) return;
       var b = { token: token }; if (q.get('checkin') === '1') b.preview_checkin = 1;
       var k = boardKey(b); if (boardFly[k] || boardFirst[k] || boardEarlyP[k]) return;
-      boardEarlyP[k] = boardNet(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(G.stamp(b)) }, b, k); boardEarlyP[k].catch(function () {});
+      /* through window.fetch, so whatever wraps the page's calls wraps this one too (consent-gate.js: the terms sheet holds
+         it until the tick, the team's session header rides on it) */
+      boardEarlyP[k] = window.fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(G.stamp(b)), __early: 1 }); boardEarlyP[k].catch(function () {});
     } catch (e) {}
   }
   window.fetch = function (url, opts) {
@@ -300,7 +311,8 @@
       opts = opts || {};
       var u = String(url);
       var isApi = /\/api\//.test(u) && opts.method === 'POST' && typeof opts.body === 'string';
-      if (isApi && BOARD_PAGE && /\/api\/status$/.test(u)) { var bb = boardBody(opts.body); if (bb) return boardFetch(url, opts, bb); }
+      /* consent-gate.js adds ?cg=1 to the address; a call marked __early is the one boardEarly() sent through the page's whole fetch chain */
+      if (isApi && BOARD_PAGE && /\/api\/status(\?|$)/.test(u)) { var bb = boardBody(opts.body); if (bb) { if (opts.__early) { var ek = boardKey(bb), eo = Object.assign({}, opts); delete eo.__early; return boardNet(url, eo, bb, ek); } return boardFetch(url, opts, bb); } }
       if (!isApi || fresh) return origFetch(url, opts);
       var b = JSON.parse(opts.body);
       if (!b || !isReadBody(b)) return origFetch(url, opts);
@@ -393,5 +405,5 @@
     if (saved) { var hit = document.querySelector('.rng[data-d="' + saved + '"]'); if (hit) setTimeout(function () { hit.click(); }, 400); }
   })();
 
-  window.IshurUX = { boardEarly: boardEarly, toast: toast, confirm: askConfirm, refresh: refreshPage, clear: function () { try { Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf('ishur_swr:') === 0) sessionStorage.removeItem(k); }); } catch (e) {} } };
+  window.IshurUX = { boardEarly: boardEarly, boardForget: boardForget, toast: toast, confirm: askConfirm, refresh: refreshPage, clear: function () { try { Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf('ishur_swr:') === 0) sessionStorage.removeItem(k); }); } catch (e) {} } };
 })();

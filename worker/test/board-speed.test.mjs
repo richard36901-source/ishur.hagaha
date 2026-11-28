@@ -48,7 +48,7 @@ let realFetch, SNAP;
 before(() => { realFetch = globalThis.fetch; globalThis.fetch = async url => String(url) === 'https://hook.test/status' ? new Response(JSON.stringify(SNAP)) : new Response('{}');
   mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-28T10:00:00Z') }); });
 after(() => { globalThis.fetch = realFetch; mock.timers.reset(); });
-const env = (n, fast, opts) => ({ ADMIN_KEY: 'k', APP_KEY: 'app', HOOK_STATUS: 'https://hook.test/status', HOOK_EVENTS: 'https://hook.test/events', ...(fast ? {} : { BOARD_FAST: '0' }), RATE: kv(data(n), opts) });
+const env = (n, fast, opts) => ({ ADMIN_KEY: 'k', APP_KEY: 'app', CONSENT_GATE: 'off', HOOK_STATUS: 'https://hook.test/status', HOOK_EVENTS: 'https://hook.test/events', ...(fast ? {} : { BOARD_FAST: '0' }), RATE: kv(data(n), opts) });
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
 const ask = (e, token = TOK, ip = '1.2.3.4') => worker.fetch(new Request('https://go.ishur.io/api/status', { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip, 'User-Agent': 'Mozilla/5.0' }, body: JSON.stringify({ token }) }), e, ctx);
 const reads = log => log.filter(l => /^[GLM] /.test(l));
@@ -69,7 +69,7 @@ test('§1 the board answer is byte-identical with the reads started together (19
 
 test('§1b the same holds for an event with nothing on it yet (no guests, no keys)', async () => {
   SNAP = snap(0);
-  const mk = fast => ({ ADMIN_KEY: 'k', APP_KEY: 'app', HOOK_STATUS: 'https://hook.test/status', HOOK_EVENTS: 'https://hook.test/events', ...(fast ? {} : { BOARD_FAST: '0' }), RATE: kv({ ['token:' + TOK]: JSON.stringify({ clientId: 'C1', phone: '0521234567' }), ['pubof:' + TOK]: '77777777-2222-3333-4444-555555555555' }) });
+  const mk = fast => ({ ADMIN_KEY: 'k', APP_KEY: 'app', CONSENT_GATE: 'off', HOOK_STATUS: 'https://hook.test/status', HOOK_EVENTS: 'https://hook.test/events', ...(fast ? {} : { BOARD_FAST: '0' }), RATE: kv({ ['token:' + TOK]: JSON.stringify({ clientId: 'C1', phone: '0521234567' }), ['pubof:' + TOK]: '77777777-2222-3333-4444-555555555555' }) });
   const a = mk(false), b = mk(true);
   assert.equal(await (await ask(b)).text(), await (await ask(a)).text());
   /* §2 for the empty event: every warmed key is one the old route read too → not one read more */
@@ -134,6 +134,14 @@ test('§4c a locked board that refuses the caller (401) costs not one read more 
   assert.equal((await ask(a)).status, 401); assert.equal((await ask(b)).status, 401);
   assert.deepEqual(reads(b.RATE.log), reads(a.RATE.log));
   assert.ok(!b.RATE.log.some(l => l.includes('wave:') || l.includes('wsent:') || l.includes('giftlinks:')));
+});
+
+test('§4d terms not accepted (the consent gate on): 428, and not one read more than before', async () => {
+  SNAP = snap(5);
+  const a = env(5, false), b = env(5, true); delete a.CONSENT_GATE; delete b.CONSENT_GATE;
+  const ra = await ask(a), rb = await ask(b);
+  assert.equal(ra.status, 428); assert.equal(rb.status, 428);
+  assert.deepEqual(reads(b.RATE.log), reads(a.RATE.log));
 });
 
 test('§5 a warmed read is reused only for the same key, dropped by a write, and gone WARM_MS after it answered', async () => {

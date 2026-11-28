@@ -304,6 +304,14 @@
    "fr": "Merci de nous dire si vous venez à la nouvelle date. Touchez l’une des réponses ci-dessous :",
    "es": "Nos encantaría saber si vienen en la nueva fecha. Toquen una de las respuestas de abajo:",
    "pt": "Adoraríamos saber se vocês vêm na nova data. Toquem em uma das respostas abaixo:"
+  },
+  "יש לכם אירוע בקרוב? אישורי ההגעה האלה יכולים להיות גם שלכם 🎉": {
+   "en": "Planning an event soon? These RSVP messages can be yours too 🎉",
+   "ru": "Скоро ваше событие? Такие подтверждения участия могут быть и у вас 🎉",
+   "ar": "لديكم مناسبة قريبًا؟ تأكيدات الحضور هذه يمكن أن تكون لكم أيضًا 🎉",
+   "fr": "Un événement bientôt ? Ces confirmations de présence peuvent aussi être les vôtres 🎉",
+   "es": "¿Tienen un evento pronto? Estas confirmaciones de asistencia también pueden ser suyas 🎉",
+   "pt": "Têm um evento em breve? Estas confirmações de presença também podem ser suas 🎉"
   }
  },
  "buttons": {
@@ -440,6 +448,33 @@
    "pt": [
     "Detalhes",
     "Detalhes"
+   ]
+  },
+  "רוצים כזה לאירוע שלנו": {
+   "he_short": "רוצים כזה",
+   "en": [
+    "Get this for our event",
+    "For us too"
+   ],
+   "ru": [
+    "Хотим так же",
+    "Нам тоже"
+   ],
+   "ar": [
+    "نريد مثلها لمناسبتنا",
+    "لنا أيضًا"
+   ],
+   "fr": [
+    "Pour notre événement",
+    "Nous aussi"
+   ],
+   "es": [
+    "Para nuestro evento",
+    "También"
+   ],
+   "pt": [
+    "Para o nosso evento",
+    "Também"
    ]
   }
  },

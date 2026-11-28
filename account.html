@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex">
 <title>האזור האישי · ishur.io</title>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
 <!-- 12/11 PWA: own manifest (scope account.html); assets/pwa.js paints the "add to home screen" card -->
 <link rel="manifest" href="manifest-account.webmanifest">
 <meta name="apple-itunes-app" content="app-id=6837931770">
@@ -485,7 +486,7 @@
   $('mgo').addEventListener('click', mlogin);
   $('mcode').addEventListener('keydown', function (e) { if (e.key === 'Enter') mlogin(); });
   $('mail').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('msend').click(); });
-  function leave(toPhone) { var s0 = ls(SKEY); ls(SKEY, null); if (s0) api('account-logout', { session: s0 }).catch(function () {}); $('newUser').hidden = true; showLogin(''); tab(!toPhone ? false : false); }
+  function leave(toPhone) { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('ishur_board:') === 0) localStorage.removeItem(k); }); } catch (eB) {} var s0 = ls(SKEY); ls(SKEY, null); if (s0) api('account-logout', { session: s0 }).catch(function () {}); $('newUser').hidden = true; showLogin(''); tab(!toPhone ? false : false); }
   $('nuOut').addEventListener('click', function () { leave(false); });
   $('nuSwitch').addEventListener('click', function (e) { e.preventDefault(); leave(true); });
 
@@ -558,6 +559,7 @@
     }).catch(function () { b.disabled = false; $('cerr').textContent = 'לא הצלחנו לשמור. נסו שוב'; });
   });
   $('logout').addEventListener('click', function () {
+    try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('ishur_board:') === 0) localStorage.removeItem(k); }); } catch (eB) {}   /* 28/11 board-speed: leaving this device → no board copy stays on it */ 
     var s = ls(SKEY); ls(SKEY, null);
     if (s) api('account-logout', { session: s }).catch(function () {});
     $('codeWrap').hidden = true; $('code').value = ''; showLogin('');

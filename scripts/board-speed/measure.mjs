@@ -45,7 +45,7 @@ const INIT = ([API_MS, BODY]) => {
   try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (e.name === 'first-contentful-paint') M.fcp = e.startTime; }).observe({ type: 'paint', buffered: true }); } catch (e) {}
   try { new PerformanceObserver(l => { for (const e of l.getEntries()) M.long.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); } catch (e) {}
   const f0 = window.fetch;
-  window.fetch = function (u, o) { const s = String((u && u.url) || u); const st = /\/api\/status$/.test(s);
+  window.fetch = function (u, o) { const s = String((u && u.url) || u); const st = /\/api\/status(\?|$)/.test(s);
     if (st && !M.apiAsk) M.apiAsk = performance.now();
     const api = /\/api\//.test(s) && !/^http:\/\/localhost/.test(s);
     const p = api ? new Promise(r => setTimeout(() => r(new Response(st ? BODY : '{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json' } })), st ? API_MS : 150)) : f0.apply(this, arguments); if (st) p.then(() => { if (!M.apiGot) M.apiGot = performance.now(); }, () => {}); return p; };

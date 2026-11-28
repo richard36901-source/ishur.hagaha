@@ -90,7 +90,7 @@ test('sw: the board\'s data (a POST) and other hosts are never touched; the shel
 /* ── assets/ux.js: the board's last answer ─────────────────────────────── */
 const TOK = '11111111-2222-3333-4444-555555555555', TOK2 = '99999999-2222-3333-4444-555555555555', URLS = 'https://go.ishur.io/api/status';
 const answer = (n, extra = {}) => JSON.stringify({ ok: true, event: { name1: 'נועה' }, totals: { invitations: n }, guests: [], ...extra });
-function page(ls, netImpl, { path = '/dashboard.html', search = '?t=' + TOK } = {}) {
+function page(ls, netImpl, { path = '/dashboard.html', search = '?t=' + TOK, copyOn = true, consent = '' } = {}) {
   const events = [], net = [], ss = new Map();
   const node = () => new Proxy(function () {}, { get: (t, k) => (k === 'classList' ? { add() {}, remove() {}, toggle() {}, contains: () => false } : k === 'style' ? {} : k === 'querySelectorAll' ? () => [] : k === 'querySelector' || k === 'getElementById' || k === 'closest' ? () => null : k === Symbol.toPrimitive ? () => '' : node()), set: () => true, apply: () => node() });
   const document = { readyState: 'complete', documentElement: node(), head: { appendChild() {} }, body: { appendChild() {} }, createElement: () => node(), querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {}, hidden: false };
@@ -101,7 +101,8 @@ function page(ls, netImpl, { path = '/dashboard.html', search = '?t=' + TOK } = 
     addEventListener() {}, dispatchEvent: e => { events.push(e.type); return true; },
     CustomEvent: class { constructor(t) { this.type = t; } }, Response, Promise, JSON, Date, URLSearchParams, setTimeout, clearTimeout, setInterval: () => 0, requestAnimationFrame: f => f(),
     MutationObserver: class { observe() {} }, navigator: { userAgent: 'node' }, matchMedia: () => ({ matches: false, addEventListener() {} }),
-    ISHUR_CONFIG: { endpoint: () => URLS, isSet: () => true }, IshurGuard: { stamp: b => Object.assign(b, { app: 'ishur-web', nonce: 'n', stamp_ts: 1, sig: 's' }) } };
+    ISHUR_CONFIG: { endpoint: () => URLS, isSet: () => true, boardDeviceCopy: copyOn }, IshurGuard: { stamp: b => Object.assign(b, { app: 'ishur-web', nonce: 'n', stamp_ts: 1, sig: 's' }) } };
+  if (consent) w.IshurConsent = { state: consent };
   w.window = w; w.self = w;
   vm.createContext(w); vm.runInContext(read('assets/ux.js'), w);
   const ask = (body = { token: TOK }) => w.fetch(URLS, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -200,7 +201,7 @@ test('the home-screen launch (?pwa=1, no token in the address) asks early with t
   const dash = read('dashboard.html'), head = dash.slice(0, dash.indexOf('</head>'));
   const store = head.indexOf("localStorage.setItem('ishur_acct_session', m[1])"), early = head.indexOf('IshurUX.boardEarly()');
   assert.ok(store > 0 && early > store, 'boardEarly() must come after the session from the address is stored');
-  const firstSite = head.indexOf('IshurUX.boardEarly(1)'); assert.ok(firstSite > head.indexOf('assets/guard.js') && firstSite < store, 'the first call site is right after guard.js');
+  const firstSite = head.indexOf('IshurUX.boardEarly(1)'); assert.ok(firstSite > head.indexOf('assets/guard.js') && firstSite > head.indexOf('assets/consent-gate.js') && firstSite < store, 'the first call site is after guard.js and the consent gate');
   /* inside the app the first site sends nothing; the second sends once; outside the app the first sends and the second adds nothing */
   const app = page(new Map(), async () => ok200(answer(4)), { search: '?t=' + TOK + '&app=1&nav=1' });
   app.w.IshurUX.boardEarly(1); await sleep(10); assert.equal(app.net.length, 0);
@@ -215,6 +216,27 @@ test('the "asked for the code" mark goes when the board opens by its link alone 
   assert.ok(!ls.has('ishur_board_lock:' + TOK));
   ls.set('ishur_board_lock:' + TOK, '1'); const c = page(ls, async () => ok200(answer(6))); await (await c.ask({ token: TOK, board_session: 'acct.x' })).text(); await sleep(20);
   assert.ok(ls.has('ishur_board_lock:' + TOK), 'opened with a session: still a locked board');
+});
+test('the switch is OFF in production: nothing is kept, nothing is shown from the device, an older copy is removed; the early call still joins', async () => {
+  const cfg = read('config.js'); assert.match(cfg, /boardDeviceCopy: PROXY_BASE === STAGING_PROXY_BASE/);
+  const ctx = { window: { location: { hostname: 'ishur.io' } } }; vm.createContext(ctx); vm.runInContext(cfg, ctx);
+  assert.equal(ctx.window.ISHUR_CONFIG.boardDeviceCopy, false, 'ishur.io → off');
+  const ls = new Map([['ishur_board:' + TOK, JSON.stringify({ at: Date.now(), text: answer(100) })], ['other', '1']]);
+  let hit = 0; const b = page(ls, async () => { hit++; await sleep(40); return ok200(answer(101)); }, { copyOn: false });
+  assert.ok(!ls.has('ishur_board:' + TOK) && ls.has('other'), 'removed on load, nothing else touched');
+  b.w.IshurUX.boardEarly(1); const t = Date.now(); assert.equal(await (await b.ask()).text(), answer(101)); assert.ok(Date.now() - t >= 30 && hit === 1);
+  await sleep(350); assert.deepEqual(b.events, []); assert.ok(![...ls.keys()].some(k => k.startsWith('ishur_board:')));
+});
+test('terms not accepted: a 428 drops the copy, and while the sheet is up nothing is shown or kept; sign-out forgets every copy', async () => {
+  const ls = new Map(); await (await page(ls, async () => ok200(answer(100))).ask()).text(); await sleep(20);
+  const b = page(ls, async () => new Response('{"ok":false,"error":"consent-required"}', { status: 428 }));
+  await (await b.ask()).text(); await sleep(350); assert.ok(!ls.has('ishur_board:' + TOK)); assert.ok(!ls.has('ishur_board_lock:' + TOK), 'not a lock');
+  ls.set('ishur_board:' + TOK, JSON.stringify({ at: Date.now(), text: answer(100) }));
+  let hit = 0; const c = page(ls, async () => { hit++; await sleep(40); return ok200(answer(100)); }, { consent: 'asking' });
+  const t = Date.now(); await (await c.ask()).text(); assert.ok(Date.now() - t >= 30); await sleep(20); assert.ok(!ls.has('ishur_board:' + TOK));
+  ls.set('ishur_board:' + TOK, 'x'); ls.set('ishur_board:' + TOK2, 'y'); page(ls, async () => ok200('{}')).w.IshurUX.boardForget();
+  assert.ok(![...ls.keys()].some(k => k.startsWith('ishur_board:')));
+  const acct = read('account.html'); assert.equal((acct.match(/indexOf\('ishur_board:'\) === 0\) localStorage\.removeItem/g) || []).length, 2, 'both ways out of the personal area forget the copies');
 });
 test('other pages are untouched: on an admin page a status read goes through the old path', async () => {
   const b = page(new Map(), async () => ok200(answer(1)), { path: '/clients.html', search: '' });

@@ -23,7 +23,7 @@
 
 import { sheetHookFetch } from './sheetsdirect.js';
 import { handleTmplCreate } from './tmpl-create.js';
-import { applyBtnMap, listParts as btnListParts, btnMapOf, handleBtnMap } from './btn-map.js';
+import { applyBtnMap, listParts as btnListParts, btnMapOf, hideUnchosen as btnHideUnchosen, handleBtnMap, validateButtons, buttonsComponent, onCustomTemplateStatus, handleGuestChoice } from './btn-map.js';
 import { handleD1Mirror, reconcile as d1Reconcile } from './d1mirror.js';   /* 26/11 D1 phase 1: sheet mirror (staging only, DB binding) */
 import * as audit from './audit.js';
 import { parseGuestFile, guestsFromRows, nextGuestSeq } from './parse.js';
@@ -50,7 +50,7 @@ import { isAppAutoReply, chaseStopReason, leadAlertHeader, lastInboundTs, msgTim
 import { isTableQuestion, tableFor, tableReply } from './seating.js';
 import { guestLangApi } from './guest-lang.js';
 import { handleGuestName, handleGuestNameTwins, guestNameOn, anonTwin, decideGuestName, previewMode } from './guest-name.js';   /* 26/11 "לשלוח עם שם האורח" */
-import { startFollowups, handleFollowupReply, yesGift, introNow, whoIsText, callWindowGate, getSettings as evSettings, saveSettings as evSettingsSave, shirFollowupVars, legacyShuttleSettings, saveRetellFollowups, rsvpishText, listAnswers as fqList, enabledSteps as fqSteps, handleEventSettings, Q_LABEL as FQ_LABEL, questionMessage, FOOD_OPTIONS, GIFT_YES_LINE } from './event-settings.js';   /* 25/11 הגדרות מתקדמות */
+import { startFollowups, handleFollowupReply, yesGift, introNow, whoIsText, callWindowGate, getSettings as evSettings, saveSettings as evSettingsSave, shirFollowupVars, legacyShuttleSettings, saveRetellFollowups, rsvpishText, giftSwitchOn, listAnswers as fqList, enabledSteps as fqSteps, handleEventSettings, Q_LABEL as FQ_LABEL, questionMessage, FOOD_OPTIONS, GIFT_YES_LINE } from './event-settings.js';   /* 25/11 הגדרות מתקדמות */
 import { promoCheck, promoGo, promoBurn, promoAdmin, normCode } from './promo.js';
 import { logEvent, flushEventLog, readLogTail, OWNER_PHONE, stream } from './evlog.js';
 import { recordHit, recordPurchase, trafficReport } from './traffic.js';
@@ -63,9 +63,10 @@ import { alertDateSet, hostessReminders, arrivalOf } from './hostess-alerts.js';
 import { swrHook, swrBust, OVERVIEW } from './swr.js';
 import { clientFlags } from './speed.js';   /* 26/11 track-speed: + the overview reads, swrBust on an admin change */
 import { handleCallers } from './callers.js';
-import { handleRepCall, handleTelnyxVoice, repCallsDaily } from './rep-calls.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
+import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from './rep-calls.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
 import { rolesOf as staffRolesOf } from './roles.js';
 import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment } from './teamissues.js';
+import { handleClientFile, handleClientFileMedia, archiveTick as clientFileArchive } from './client-file.js';   /* 28/11 תיק לקוח: one client's full timeline + proof export + the 7-year archive (client-file.js) */
 import { handleTeamUpload, handleTeamFile } from './teamfiles.js';   /* 26/11 files on team items (R2 team/…) */   /* 25/11 team issues panel + roles (teamissues.js, roles.js) */
 import { inboundExtras } from './wa-extras.js';
 import { STYLES as INV_STYLES, normStyle, OWN_TEMPLATE, styledTemplate, eventStyle, refreshStatus as styleStatus, submitAll as styleSubmit, forgetStyle, approvedMap, tmplName as styleTmplName } from './invite-styles.js';
@@ -97,6 +98,8 @@ import { reviewCall, applyReview, callFromRetell, transcriptAnswer } from './cal
 import { handleApp, answerHook as appAnswerHook, morningRun as appMorningRun } from './app-push.js';
 /* 28/11 per-event old wording (terms.js): one event keeps the words it had before 26/11 */
 import { termsOf, applyTerms, termsQuote, handleEventTerms } from './terms.js';
+/* 28/11 consent.js: proof that the client accepted the terms — at purchase and on entering the board */
+import { handleConsent, handleConsentProof, waiting as consentWaiting, refusal as consentRefusal, purchaseTick, linkPurchase, noteList, setupGate, serveTermsVersion } from './consent.js';
 import { venueFor, parseCommit, writeCommit } from './venue-commit.js';
 import { packageFor } from './package.js';
 import { reviewOn, demoGate, withDemo, rekey as reviewRekey } from './review-demo.js';   /* 21/11 App Store review demo */
@@ -135,6 +138,7 @@ import { JOB_TO_ID, AUTOMATIONS } from './automations-registry.js';
 import { readSnapshot, snapInfo, snapWhy, sheetWrite, drainSheetQueue, noteSheetWrite, noteHookWrite, markSnapDirty, makeStatus } from './snapshot.js';   /* 04/11 Make burn */
 import { handleClientStop, handleClientStopLift, clientStopOf, publicStop } from './client-stop.js';
 import { handleNoticePreview, handleNoticeSchedule, handleNoticeCancel, runGuestNotices, NOTICE_TEMPLATES, publicNotice, isPending } from './guest-notice.js';   /* 26/11 track-cancel */
+import { handleGuestAnswer, modulesOf, checkAnswer, setModuleAnswer, legacyAnswersById } from './board-modules.js';   /* 28/11: the board's module sections (manual answers, add a guest with an answer) */
 import { actorOf, actorLabel, boardActor } from './actor.js';   /* 25/11 track-board: who did it on the client board (team vs client, PIN vs link) */   /* 25/11 track-board: the client's red stop button */
 import { normAudience, audienceIncludes, parseAddon, dateGuard, ilHM, addonDialOk, addonDayReady, handleCallsAddonDate, deliveredCount, bumpDelivered, firstSentAt } from './send-plan.js';   /* 25/11 track-board: audience + day of an added round, the board's state line */
 
@@ -166,7 +170,7 @@ const TMPL_CATEGORY = {
   ishur_toda_orach: 'marketing', ishur_toda_orach_v2: 'marketing', ishur_syum: 'marketing', ishur_toda_orach_f: 'marketing', ishur_syum_v3_f: 'marketing', ishur_hazmana_shuv_f: 'marketing',
   ishur_shidrug: 'marketing', ishur_shidrug_sichot: 'marketing',
   /* 02/11 gift templates — submitted UTILITY; the thank-you ones costed as marketing (Meta may re-categorise) */
-  ishur_shulchan_matana: 'utility', ishur_yom_haerua_matana: 'utility', ishur_toda_matana: 'marketing', ishur_matana: 'marketing', ishur_toda_matana2: 'utility', ishur_matana2: 'utility',
+  ishur_shulchan_matana: 'utility', ishur_yom_haerua_matana: 'utility', ishur_toda_matana: 'marketing', ishur_toda_matana_v3: 'marketing', ishur_matana: 'marketing', ishur_toda_matana2: 'utility', ishur_matana2: 'utility',
   /* 03/11 the one event-day message (eventday.js) */
   ishur_yom_combo_t: 'utility', ishur_yom_combo_g: 'utility', ishur_yom_combo_tg: 'utility',
   /* 26/11 track-cancel: the client's cancel / postpone notice (guest-notice.js), drafted UTILITY — not yet submitted */
@@ -494,8 +498,12 @@ async function handleQuoteFromSite(request, env, origin) {
   if (await overBudget(env, 'rl:qsite:' + (request.headers.get('CF-Connecting-IP') || 'x'), 8, 3600)) return deny(429, 'slow-down', origin);
   const body = { plan: b.plan, records: Number(b.records), phone: b.phone, name: b.name, email: b.email, occasion: b.occasion, event_date: b.event_date || '', ref: String(b.ref || '').toLowerCase(),
     addons: { hostesses: Number(b.hostesses) || 0, design: !!b.design, travel: false, extra_wave: false, calls: false } };
+  /* 28/11 consent.js: the order popup's terms box, enforced here too (a page that says so: an older cached page still gets its link) */
+  if (b.consent_gate === 1 && b.consent !== true) return deny(400, 'no-consent', origin);
   const r = await createQuoteLink(env, body, { src: String(b.src || 'site').replace(/[^a-z0-9_-]/gi, '').slice(0, 20) || 'site' });
   if (r.status === 400) return okJson({ ok: false, why: r.why }, origin);
+  if (b.consent === true && r.ok) { try { await purchaseTick(env, request, { phone: normPhone(b.phone || ''), name: b.name, email: b.email, consent: b.consent_info || { ticked: true }, enforced: b.consent_gate === 1,
+    order: { plan: String(b.plan || ''), guests: String(b.records || ''), occasion: String(b.occasion || ''), hostess: Number(b.hostesses) || 0, design: !!b.design, ref: 'q:' + (r.id || '') + ' · ' + String(r.url || '').slice(0, 150), src: String(b.src || 'site').slice(0, 30), sum: r.q ? r.q.sum : null } }, consentDeps()); } catch {} }
   return okJson({ ok: r.ok, url: r.url || '', id: r.id || '', sum: r.q ? r.q.sum : null, description: r.q ? r.q.description : '', why: r.ok ? undefined : (r.why || 'no-link') }, origin);
 }
 
@@ -933,6 +941,8 @@ async function processGrowPayment(env, flat) {
     await env.RATE.put('grow:' + ref, token, { expirationTtl: 30 * 86400 });
     /* the thank-you page's fallback when Grow sends no reference back */
     await env.RATE.put('claimfresh:' + phone, token, { expirationTtl: 1800 });
+    /* 28/11 consent.js: the terms tick made before this payment becomes the first record of the event's chain, with the payment reference */
+    try { await linkPurchase(env, { token, phone, name, ref, sum, desc: flat.paymentDesc || flat.description || '' }, consentDeps()); } catch {}
     await env.RATE.put('client:' + phone, '1', { expirationTtl: 730 * 86400 });
     /* what was bought, from Grow's own description ("50 מוזמנים בסיס"): the
        tier caps the upload and the plan decides calls/notices. Make only fills
@@ -2297,6 +2307,7 @@ async function handleGuestFile(form, file, rec, token, env, origin, target, st) 
 
     await env.RATE.put('uploaded:' + token, now, { expirationTtl: TOKEN_TTL });
     await env.RATE.delete('pend:' + token).catch(() => {});
+    try { await noteList(env, token, guests, { file: file.name, merged: merge }); } catch {}   /* 28/11 consent.js: rows + hash of the list, for the consent record */
     if (merge) {
       await env.RATE.delete('addon:' + token).catch(() => {});
       await logEvent(env, { area: 'העלאה', action: 'קובץ תוספת מוזג לרשימה', ok: true, token, phone: rec.phone || '',
@@ -2309,7 +2320,7 @@ async function handleGuestFile(form, file, rec, token, env, origin, target, st) 
     st.written = true; return okJson({ ok: true, guests: guests.length, skipped: skipped.length }, origin);
 }
 
-async function handleEventForm(form, rec, token, env, origin, target, url) {
+async function handleEventForm(form, rec, token, env, origin, target, url, request) {
   const file = form.get('file');
   if (file && typeof file === 'object' && file.arrayBuffer) {
     /* one upload at a time per event: a double tap or a browser retry wrote
@@ -2347,6 +2358,10 @@ async function handleEventForm(form, rec, token, env, origin, target, url) {
     /* 12/11 security: names and places are shown on admin and client pages — no markup characters in them (the free-text description is left as typed) */
     if (typeof v === 'string' && v !== '') out[k] = k === 'event_description' ? v : v.replace(/[<>]/g, '');
   }
+  /* 28/11 consent.js: a client finishes the setup only with the terms box ticked (or an acceptance already on file); the
+     team may save without it. Checked before anything is written; the record is written once the save worked. */
+  const cgate = await setupGate(env, request, token, rec, { consent: form.get('consent'), board_session: form.get('board_session') }, consentDeps());
+  if (!cgate.pass) return consentRefusal(cgate.reason, { cors }, origin);
   /* 17/11: the style chosen in the form is what gets sent (it used to change only the preview). Kept in KV; not touched once the first wave went out. */
   try { const stIn = normStyle(form.get('style')); if (stIn && env.RATE && String(form.get('custom_text') || '') !== 'yes' && !(await env.RATE.get('wave:' + token + ':1'))) { if (OWN_TEMPLATE(stIn)) await env.RATE.put('invstyle:' + token, stIn, { expirationTtl: 400 * 86400 }); else await env.RATE.delete('invstyle:' + token); forgetStyle(env); } } catch {}
   /* host_roles: "כלה,חתן" — one role per host name, from a fixed list. Anything
@@ -2357,6 +2372,10 @@ async function handleEventForm(form, rec, token, env, origin, target, url) {
   try {
     const l1 = form.get('last1'), l2 = form.get('last2');
     if (env.RATE && (typeof l1 === 'string' || typeof l2 === 'string')) await evSettingsSave(env, token, { names: { last1: String(l1 || ''), last2: String(l2 || '') } });
+    /* 29/11 Richard: the parents' names are filled in the setup step only (they left the board, like the couple's names).
+       Same record and the same cleaning as before (event-settings.js); a form without the fields changes nothing. */
+    const pB = form.get('parents_bride'), pG = form.get('parents_groom'), pH = form.get('parents_hosts');
+    if (env.RATE && (typeof pB === 'string' || typeof pG === 'string' || typeof pH === 'string')) await evSettingsSave(env, token, { parents: { bride: String(pB || ''), groom: String(pG || ''), hosts: String(pH || '') } });
   } catch {}
   /* Richard 04/10: דיילות. Count + whether the city is in the centre (Ashkelon
      to Herzliya) come from the form; kept in KV, not in the sheet, and told to
@@ -2402,6 +2421,7 @@ async function handleEventForm(form, rec, token, env, origin, target, url) {
   }).catch(() => null);
   if (!r || r.status !== 200) return deny(502, 'writer-failed', origin);
   if (out.host_roles) await writeHostRoles(env, token, out.host_roles);
+  try { await cgate.commit({ ...out, has_image: out.image_url ? 'yes' : '', has_video: out.video_url ? 'yes' : '', image_url: '', video_url: '' }); } catch {}   /* 28/11 consent.js */
   await slackSend(env, `⚙️ *הגדרות האירוע נשמרו* · אירוע ${token.slice(0, 8)}${out.title ? ' · ' + String(out.title).slice(0, 40) : ''}${out.event_date ? ' · ' + out.event_date : ''}${out.image_url ? ' · עם הזמנה' : ''}${hostessNote}`, { urgent: true, oneoff: true }).catch(() => {});   /* oneoff: settings saved once by the client */
   return okJson({ ok: true, image: !!out.image_url, video: !!out.video_url }, origin);
 }
@@ -3010,7 +3030,7 @@ async function processRetellEvent(env, body) {
     const who0 = (gName0 ? gName0 + ' · ' : '') + String(c0.to_number || '').replace('+', '').replace(/^972/, '0');
     const outcome0 = action.result ? (action.result.answer || action.result.rsvp || '') : '';
     const no0 = /dial_no_answer|dial_busy|voicemail/.test(String(c0.disconnection_reason || ''));
-    stream(env, { kind: 'call', area: meta0.kind === 'lead' ? 'נועה' : 'שיר', action: '📞 ' + (meta0.kind === 'lead' ? 'נועה' : 'שיר') + ' → ' + who0 + (evName0 ? ' · ' + evName0 : '') + (dur0 != null ? ' · ' + dur0 + ' שנ׳' : '') + ' · ' + (outcome0 && outcome0 !== '__keep__' ? String(outcome0).replace(/(^|- )מתלבט(?= -|$)/, '$1אולי') : no0 ? 'לא ענה' : 'ללא תוצאה'), ok: true, phone: String(c0.to_number || '').replace('+', ''), token: String(meta0.token || ''), detail: String(c0.transcript || ca0.call_summary || '').slice(0, 2000), data: { call_id: action.call_id, guest_name: gName0, guest_id: String(meta0.guest_id || ''), event_name: evName0, outcome: action.result ? action.result.rsvp : '', answer: action.result ? action.result.answer : '', party: Number(safeCallParty(action.party_size != null ? action.party_size : (ca0.custom_analysis_data || {}).party_size, invitedFromCall(body)).party) || 0, sentiment: ca0.user_sentiment || '', summary: String(ca0.call_summary || '').slice(0, 400), duration_s: dur0, recording: kept && kept.has_recording ? '/rec/' + action.call_id : '', recording_name: kept ? kept.name : '', agent: meta0.kind === 'lead' ? 'נועה' : 'שיר', disconnection: c0.disconnection_reason || '' }, cost: action.cost_cents ? Math.round(action.cost_cents * 3.7) / 100 : 0 }).catch(() => {});
+    stream(env, { kind: 'call', area: meta0.kind === 'lead' ? 'נועה' : 'שיר', action: '📞 ' + (meta0.kind === 'lead' ? 'נועה' : 'שיר') + ' → ' + who0 + (evName0 ? ' · ' + evName0 : '') + (dur0 != null ? ' · ' + dur0 + ' שנ׳' : '') + ' · ' + (outcome0 && outcome0 !== '__keep__' ? String(outcome0).replace(/(^|- )מתלבט(?= -|$)/, '$1אולי') : no0 ? 'לא ענה' : 'ללא תוצאה'), ok: true, phone: String(c0.to_number || '').replace('+', ''), token: String(meta0.token || ''), detail: String(c0.transcript || ca0.call_summary || '').slice(0, 2000), data: { call_id: action.call_id, guest_name: gName0, guest_id: String(meta0.guest_id || ''), event_name: evName0, outcome: action.result ? action.result.rsvp : '', answer: action.result ? action.result.answer : '', party: Number(safeCallParty(action.party_size != null ? action.party_size : (ca0.custom_analysis_data || {}).party_size, invitedFromCall(body)).party) || 0, sentiment: ca0.user_sentiment || '', summary: String(ca0.call_summary || '').slice(0, 400), duration_s: dur0, recording: kept && kept.has_recording ? '/rec/' + action.call_id : '', recording_name: kept ? kept.name : '', agent: meta0.kind === 'lead' ? 'נועה' : 'שיר', disconnection: c0.disconnection_reason || '', ...(String(c0.direction || '').includes('inbound') ? { from: String(c0.from_number || '').replace('+', ''), direction: 'inbound' } : {}) /* 29/11 client-file.js: an inbound call's row carries our own number as its phone; the caller is kept here */ }, cost: action.cost_cents ? Math.round(action.cost_cents * 3.7) / 100 : 0 }).catch(() => {});
     if ((meta0.kind === 'guest' || !meta0.kind) && !String(c0.direction || '').includes('inbound')) {
       const disc = String(c0.disconnection_reason || '');
       const notconn = /^telephony_provider_|^error_|concurrency/.test(disc), vm = disc === 'voicemail_reached', noans = /dial_no_answer|dial_busy|dial_failed/.test(disc);
@@ -4410,6 +4430,7 @@ async function handleWaWebhook(request, env, url) {
           await env.RATE.put(`xqa:${guest.token}:${normPhone(from)}`, JSON.stringify({ a: ans, name: guest.name || '', at: new Date().toISOString() }), { metadata: { a: ans, name: String(guest.name || '').slice(0, 60) } });
           await env.RATE.delete('awaitxq:' + guest.guest_id).catch(() => {});
           await say(ans === 'כן' ? 'מעולה, רשמנו אתכם להסעה 🚌' : 'קיבלנו, תודה 🙏');
+          await startFollowups(env, guest, from, sendCh, FQ_DEPS).catch(() => false);   /* 28/11: the event's newer questions, if it added any */
           await logEvent(env, { area: 'ווצאפ', action: `שאלה נוספת (${xqWait === 'btn' ? 'כפתור' : 'טקסט'}): ${ans}`, ok: true, phone: from, token: guest.token }).catch(() => {});
           continue;
         }
@@ -4570,6 +4591,7 @@ export async function sayDeclined(env, guest, from, say, plain) {
   const txt = declineGiftText(gl, guest.token);   /* 22/11: the one gift link, not the raw Bit / PayBox links */
   const k = giftKey(guest.token, normPhone(from));
   if (!txt || !env.RATE || await env.RATE.get(k).catch(() => null)) return say(plain);
+  if (!(await giftSwitchOn(env, guest.token, 'gift_on_no'))) return say(plain);   /* 28/11: the client turned the gift link after a "לא מגיע" off */
   const r = await say(txt);
   if (r && r.ok) {
     await env.RATE.put(k, JSON.stringify({ at: new Date().toISOString(), via: 'decline' }), { expirationTtl: 120 * 86400 }).catch(() => {});
@@ -5520,7 +5542,10 @@ async function runTemplateGuard(env) {
 /* 03/11 (Richard): two variants of each gift template are at Meta (the
    MARKETING originals and UTILITY "…2" copies). Whichever Meta approves first
    is the one that goes out. Exported for tests. */
-export const GIFT_VARIANTS = { thanks: ['ishur_toda_matana', 'ishur_toda_matana2'], declined: ['ishur_matana', 'ishur_matana2'] };
+/* 28/11 (Richard): the gift thank-you must also carry our own line + site button, like ishur_toda_orach_v2.
+   ishur_toda_matana_v3 (worker/templates/, not submitted yet) is first in line: it goes out from the moment Meta
+   approves it, and until then the two older ones keep going exactly as before. */
+export const GIFT_VARIANTS = { thanks: ['ishur_toda_matana_v3', 'ishur_toda_matana', 'ishur_toda_matana2'], declined: ['ishur_matana', 'ishur_matana2'] };
 async function giftTemplateFor(env, kind) {
   for (const name of GIFT_VARIANTS[kind] || []) {
     if (await giftVariantUsable(env, name, { allowMarketing: true })) return name;
@@ -6021,7 +6046,7 @@ async function metaHeaderHandle(env, imgUrl, appId, tok) {
   const j2 = await s2.json().catch(() => ({}));
   return j2.h ? { handle: j2.h, video: /^video/.test(type) } : null;
 }
-async function customTemplateSubmit(env, token, text, ev) {
+async function customTemplateSubmit(env, token, text, ev, buttons) {
   const tok = env.WA_TOKEN_GUESTS, waba = '1378764257421712', appId = '1084149031015902';
   if (!tok) return { ok: false, why: 'wa-not-configured' };
   let prev = null; try { prev = JSON.parse((await env.RATE.get('customtmpl:' + token)) || 'null'); } catch {}
@@ -6039,11 +6064,12 @@ async function customTemplateSubmit(env, token, text, ev) {
   }
   components.push({ type: 'BODY', text });
   components.push({ type: 'FOOTER', text: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"' });
-  components.push({ type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'מגיע/ה' }, { type: 'QUICK_REPLY', text: 'לא מגיע/ה' }, { type: 'QUICK_REPLY', text: 'עדיין לא ידוע' }] });
+  /* 28/11 Richard: the client's own answer buttons (btn-map.js validateButtons); none sent = the house three */
+  components.push(buttonsComponent(buttons) || buttonsComponent(null));
   const tpl = { name, language: 'he', category: 'UTILITY', allow_category_change: false, components };
   const r = await fetch(`https://graph.facebook.com/v21.0/${waba}/message_templates`, { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify(tpl) }).catch(() => null);
   const j = r ? await r.json().catch(() => ({})) : {};
-  const rec = { n, name, text, status: j.id ? (String(j.status || 'PENDING').toUpperCase()) : 'FAILED', id: j.id || '', header, reason: j.id ? '' : String((j.error && j.error.error_user_msg) || (j.error && j.error.message) || 'submit-failed').slice(0, 200), at: new Date().toISOString(), checked: '' };
+  const rec = { n, name, text, status: j.id ? (String(j.status || 'PENDING').toUpperCase()) : 'FAILED', id: j.id || '', header, reason: j.id ? '' : String((j.error && j.error.error_user_msg) || (j.error && j.error.message) || 'submit-failed').slice(0, 200), at: new Date().toISOString(), checked: '', ...(Array.isArray(buttons) ? { buttons } : {}) };
   await env.RATE.put('customtmpl:' + token, JSON.stringify(rec), { expirationTtl: 400 * 86400 });
   await logEvent(env, { area: 'מטא', action: rec.status === 'FAILED' ? 'תבנית בהתאמה אישית נדחתה בהגשה' : 'תבנית בהתאמה אישית הוגשה לאישור', ok: rec.status !== 'FAILED', review: rec.status === 'FAILED', token, ref: name, detail: rec.reason || text.slice(0, 120) });
   await slackPost(env, `📝 *נוסח הזמנה בהתאמה אישית* · אירוע ${token.slice(0, 8)} · ${rec.status === 'FAILED' ? '⛔ לא התקבל: ' + rec.reason : 'הוגש למטא (' + name + ')'}\n${text.slice(0, 300)}`, { oneoff: true }).catch(() => {});   /* oneoff: a template was submitted */
@@ -6062,7 +6088,40 @@ const AUDIT_WHAT = {
   '/api/cancel': 'ביטול', '/api/referral': 'הפניית חבר', '/api/design-flow': 'עיצוב הזמנה · לוח בקרה',
 };
 /* 25/11 track-board: the resolvers actor.js uses — attribution only, nothing here grants a right */
+/* 28/11 client-file.js */
+const clientFileDeps = () => ({ okJson, deny, cors, isAdmin, stream, snapshot: e => readSnapshot(e, 'ops'), recordingLink: (e, id, days) => audit.recordingLink(e, id, days),
+  mediaFetch: async (e, id) => {   /* a chat attachment on Noa's line, from Meta while it still serves it */
+    const tok = clientToken(e);
+    const meta = await fetch('https://graph.facebook.com/v21.0/' + id, { headers: { Authorization: 'Bearer ' + tok } }).then(r => r.json()).catch(() => null);
+    if (!meta || !meta.url) return null;
+    const f = await fetch(meta.url, { headers: { Authorization: 'Bearer ' + tok } }).catch(() => null);
+    return f && f.ok ? { buf: await f.arrayBuffer(), mime: meta.mime_type || '' } : null;
+  } });
 const actorDeps = () => ({ readSession: (e, t) => readSession(e, t), adminSessionOk: (e, t) => adminSessionOk(e, t), verifySession: (e, t) => verifyAcctSession(e, t, safeEqual) });
+/* 28/11 consent.js */
+const consentDeps = () => ({ okJson, deny, cors, isAdmin, checkStamp, overBudget, tokenRecord, normPhone, logEvent, stream, alert, actorLabel,
+  actorOf: (e, rq, body) => actorOf(e, rq, body, actorDeps()) });
+/* The board's changes a client can make. Until the client accepted the terms on the board's sheet they are refused,
+   like the board's data (/api/status), so the sheet can not be skipped. Pages guests or the setup wizard also use
+   (rsvp, check-in, the upload, payments, the design brief) are not here. */
+const BOARD_CHANGES = new Set(['/api/guest-add', '/api/guest-edit', '/api/send-date', '/api/event-change', '/api/venue-commit', '/api/giftlinks', '/api/navlink', '/api/preview-messages', '/api/client-stop', '/api/calls-addon-date']);
+/* → a 428 answer when this board call comes from a client who has not accepted yet; null for the team, an admin key,
+   the review demo event, and an app build from before the sheet existed (it has no way to show it; ?cg=1 marks a build that has). */
+async function consentBlock(env, request, url, token, body, origin) {
+  if (!(await consentWaiting(env, token))) return null;
+  if (env.REVIEW_TOKEN && token === env.REVIEW_TOKEN) return null;
+  if (!(await tokenRecord(env, token))) return null;   /* not an event's key (a guest's public id, a typo): the route gives its own answer */
+  if (request.headers.get('x-ishur-user')) return null;   /* a signed-in team member (set only by the sign-in gate, auth.js) */
+  /* BRIDGE: the team's clients panel reads a client's summary with {token, view:'dashboard'} and nothing that says "team".
+     Until that call carries the team session (x-ishur-staff, one line in clients.html / next/clients.html) it is let
+     through by its view name; the board itself never sends a view. Remove this line once the panel sends the header. */
+  if (body && body.view === 'dashboard' && url.pathname === '/api/status') return null;
+  if (body && body.admin_key && await adminKeyOk(env, body.admin_key)) return null;
+  if (body && Number(body.app) === 1 && url.searchParams.get('cg') !== '1' && env.CONSENT_APP_ENFORCE !== 'on') return null;
+  const a = await actorOf(env, request, body || {}, actorDeps()).catch(() => null);
+  if (a && a.kind === 'staff') return null;
+  return consentRefusal('', { cors }, origin);
+}
 async function auditClient(env, request, path, body) {
   if (!env.RATE) return;
   const actor = await actorOf(env, request, body, actorDeps()).catch(() => null);
@@ -6117,6 +6176,7 @@ async function checkCustomTemplates(env) {
     rec.status = st; rec.reason = st === 'REJECTED' ? String(t.rejected_reason || '') : ''; rec.checked = new Date().toISOString();
     await env.RATE.put(k, JSON.stringify(rec), { expirationTtl: 400 * 86400 });
     const token = k.slice('customtmpl:'.length);
+    await onCustomTemplateStatus(env, token, rec, { logEvent });   /* 28/11: the client's own buttons start working only now */
     /* 17/11 (Richard): an event that was put on hold only to wait for its wording goes back to sending by itself the moment
        Meta approves it (relonappr:<token>). A rejection leaves the hold in place and says so. */
     if (await env.RATE.get('relonappr:' + token).catch(() => null) && !(await clientStopOf(env, token))) {   /* 25/11: never over a client stop */
@@ -6216,10 +6276,11 @@ async function askExtraQ(env, guest, from, sendCh) {
   try {
     /* 25/11 הגדרות מתקדמות: an event with its own questions (evsettings) asks those; the old single question
        (extraq:<token>, Shoham) runs only for an event that set none */
-    if (await startFollowups(env, guest, from, sendCh, FQ_DEPS)) return true;
+    /* 28/11 (Shoham): the older question is that event's shuttle module and stays on beside new questions: it is asked
+       first (once: answered or already asked → never again), and the new ones follow its answer */
     const q = await extraQOf(env, guest && guest.token);
-    if (!q) return false;
-    if (await env.RATE.get(`xqa:${guest.token}:${normPhone(from)}`)) return false;
+    if (!q) return startFollowups(env, guest, from, sendCh, FQ_DEPS);
+    if (await env.RATE.get(`xqa:${guest.token}:${normPhone(from)}`)) return startFollowups(env, guest, from, sendCh, FQ_DEPS);   /* answered (by the guest, or marked on the board) */
     if (await env.RATE.get('awaitxq:' + guest.guest_id)) return false;   /* asked already, no answer yet — never ask twice */
     await env.RATE.put('awaitxq:' + guest.guest_id, q.id, { expirationTtl: 7 * 86400 });
     await sendReplyButtons(env, from, q.q, [{ id: `xq:${q.id}:yes`, title: q.yes || 'כן 🚌' }, { id: `xq:${q.id}:no`, title: q.no || 'לא' }], sendCh, { who: 'שיר (מענה אוטומטי)' });
@@ -7206,7 +7267,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
         const todaTmpl = await templateApproved(env, 'ishur_toda_orach_v2') ? 'ishur_toda_orach_v2' : 'ishur_toda_orach';
         /* 02/11 (Richard): gift links on → the thank-you IS the gift message
            (ishur_toda_matana, once approved); one message, no A/B swap */
-        const todaGiftTmpl = giftActive(await giftLinksOf(env, token)) ? await giftTemplateFor(env, 'thanks') : '';
+        const todaGiftTmpl = giftActive(await giftLinksOf(env, token)) && await giftSwitchOn(env, token, 'gift_on_thanks') ? await giftTemplateFor(env, 'thanks') : '';   /* 28/11: the client can keep the gift button off the thank-you */
         const todaGift = !!todaGiftTmpl;
         for (const g of gRows) {
           if (String(g[28] || '').trim() !== token || String(g[15] || '').trim() !== 'מגיע') continue;
@@ -11814,7 +11875,8 @@ const WORKER = {
        slot now carries the heartbeat: if the engine has not run in 30 hours,
        say so, because a silent engine is the failure nobody notices. */
     if (String(event.cron || '').startsWith('0 4 ')) {
-      ctx.waitUntil(repCallsDaily(env, repCallDeps()).catch(() => {}));   /* 28/11 rep-calls: stuck calls closed, recordings past the retention setting removed */
+      ctx.waitUntil(repCallsDaily(env, repCallDeps()).catch(() => {}));
+      ctx.waitUntil(audit.job(env, 'clientFileArchive', () => clientFileArchive(env, clientFileDeps())).catch(() => {}));   /* 28/11 client-file.js: finished days → R2 (7 years), two per morning until it has caught up */   /* 28/11 rep-calls: stuck calls closed, recordings past the retention setting removed */
       ctx.waitUntil(withRun(env, 'heartbeat', async () => {
         await checkTelnyx(env).catch(() => {});
         /* 25/11 the KV bill: yesterday's KV calls, summed from every isolate's meter, into the one key kvmeter:<day> */
@@ -12002,6 +12064,8 @@ const WORKER = {
   async fetchMain(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
     const url = new URL(request.url);
+    /* 28/11 consent.js: the kept text of one terms version (an event keeps the version in force at its purchase) */
+    if (request.method === 'GET' && url.pathname.startsWith('/terms/v/')) return serveTermsVersion(env, url.pathname.slice(9));
     const route = ROUTES[url.pathname];
 
     if (request.method === 'OPTIONS') {
@@ -12078,6 +12142,8 @@ const WORKER = {
     if (url.pathname === '/api/guest-card' && request.method === 'POST') return handleGuestCard(request, env, origin, { ...futureDeps(), readSnapshot: e => readSnapshot(e, 'ops'), logEvent, logRow: (e, t, r) => logRow(e, t, r) });
     /* 28/11 Telnyx Call Control webhooks for the reps' recorded calls: signed (Ed25519), read as raw text, so before the body-parsing block */
     if (url.pathname === '/api/telnyx-voice' && request.method === 'POST') return handleTelnyxVoice(request, env, origin, repCallDeps());
+    /* 29/11 the same door for any other telephony provider: /api/rep-voice/<provider id> (rep-calls.js PROVIDERS) */
+    if (url.pathname.startsWith('/api/rep-voice/') && request.method === 'POST') return handleRepVoice(request, env, origin, repCallDeps(), url.pathname.slice('/api/rep-voice/'.length).replace(/[^a-z0-9_-]/g, '').slice(0, 30));
     /* 26/11 team item files: before the block below, which clones and JSON-parses every /api POST body (a 25MB video) */
     if (url.pathname === '/api/team-upload' && request.method === 'POST') return handleTeamUpload(request, env, origin, { okJson, deny, isAdmin, cors, loadItem: teamLoadItem, canComment: teamCanComment });
     if (url.pathname === '/api/team-file' && request.method === 'GET') return handleTeamFile(request, env, origin, { okJson, deny, isAdmin, cors });
@@ -12108,6 +12174,7 @@ const WORKER = {
                 ctx.waitUntil(stream(env, { kind: vStaff ? 'admin' : 'client', area: vStaff ? 'צוות בלוח לקוח' : 'לקוח', action: vStaff ? `👁 ${actorLabel(va)} צפה בלוח הבקרה` : `👁 צפייה בלוח הבקרה · ${actorLabel(va)}`, ok: true, token: String(peek.token), req: request, data: { path: url.pathname, referer: request.headers.get('referer') || '', posthog: String(peek.ph || '').slice(0, 80), session: String(peek.ph_session || '').slice(0, 80), actor: actorLabel(va), actor_kind: vStaff ? 'admin-on-client' : 'client', via: va && !vStaff ? va.via : '', board_session: va && !vStaff ? va.session : '', staff: vStaff ? (va.email || va.name) : '' } }));
               }
             } else {
+              if (BOARD_CHANGES.has(url.pathname)) { const cb = await consentBlock(env, request, url, String(peek.token), peek, origin); if (cb) return cb; }   /* 28/11 consent.js */
               ctx.waitUntil(auditClient(env, request, url.pathname, peek).catch(() => {}));
             }
           }
@@ -13190,9 +13257,22 @@ const WORKER = {
         const ed = await eventDayMessage(env, ev, guest);
         if (ed && ed.kind === 'combo') await add('eventday', 'יום האירוע', 'יוצאת בבוקר האירוע רק למי שלא קיבל את הפרטים יום לפני, או כשנוסף שולחן, ניווט או מתנה', ed.template, ed.params, false);
       } catch {}
+      /* 28/11 "מה נשלח לאורחים": the day-after thank-you exactly as the engine picks it (stage 3), and the automatic
+         replies a guest gets in the chat, from the same constants the inbound handler sends */
+      const glPv = await giftLinksOf(env, tok).catch(() => null);
+      const thanksInfo = { plan: planKeyOf(ev) !== 'basic', gift: false };
+      try {
+        if (thanksInfo.plan) {
+          const giftT = giftActive(glPv) && await giftSwitchOn(env, tok, 'gift_on_thanks') ? await giftTemplateFor(env, 'thanks') : '';
+          thanksInfo.gift = !!giftT;
+          await add('thanks', 'תודה אחרי האירוע', 'יוצאת יום אחרי האירוע, למי שאישר הגעה', giftT || (await templateApproved(env, 'ishur_toda_orach_v2') ? 'ishur_toda_orach_v2' : 'ishur_toda_orach'), ['דנה', guestEventName(ev, { article: true })], false);
+        }
+      } catch {}
+      const replies = { ask_party: GUEST_REPLY.askParty, counted: GUEST_REPLY.counted(2), yes_only: GUEST_REPLY.yesOnly, declined: GUEST_REPLY.declined, maybe: GUEST_REPLY.maybe,
+        decline_gift: giftActive(glPv) ? declineGiftText(glPv, tok) : '', gift_active: giftActive(glPv) };
       const liveInvite = (env.RATE && await env.RATE.get('invitetmpl').catch(() => null)) || 'hazmana_ishur';
       const nameMode = previewMode(gnOn, !gnOn && !!(await anonTwin(env, liveInvite)));
-      return okJson({ ok: true, guest: gnOn ? 'דנה' : '', guest_name: gnOn, name_mode: nameMode, neutral: 'אורח יקר', seated, messages: out }, origin);
+      return okJson({ ok: true, guest: gnOn ? 'דנה' : '', guest_name: gnOn, name_mode: nameMode, neutral: 'אורח יקר', seated, messages: out, thanks: thanksInfo, replies }, origin);
     }
     /* 18/11 Richard: a written price quote in Morning (חשבונית ירוקה) with the order's special terms in its remarks.
        POST {admin_key, action: 'types' | 'preview' | 'create', type, name, phone, email?, price (incl. VAT), description, remarks}.
@@ -13694,7 +13774,7 @@ const WORKER = {
         const r = await fetch(`https://graph.facebook.com/v21.0/${cur.id}?fields=name,status,rejected_reason,category`, { headers: { Authorization: 'Bearer ' + env.WA_TOKEN_GUESTS } }).catch(() => null);
         const j = r ? await r.json().catch(() => ({})) : {};
         const st = String(j.status || '').toUpperCase();
-        if (st && st !== cur.status) { cur.status = st; cur.reason = String(j.rejected_reason || ''); cur.checked = new Date().toISOString(); await env.RATE.put('customtmpl:' + tok, JSON.stringify(cur), { expirationTtl: 400 * 86400 }); }
+        if (st && st !== cur.status) { cur.status = st; cur.reason = String(j.rejected_reason || ''); cur.checked = new Date().toISOString(); await env.RATE.put('customtmpl:' + tok, JSON.stringify(cur), { expirationTtl: 400 * 86400 }); await onCustomTemplateStatus(env, tok, cur, { logEvent }); }
         return okJson({ ok: true, custom: cur, meta: j }, origin);
       }
       if (b.action !== 'set') return okJson({ ok: true, custom: cur }, origin);
@@ -13702,10 +13782,13 @@ const WORKER = {
       const text = String(b.text || '').replace(/\r/g, '').trim().slice(0, 1024);
       if (text.length < 20) return deny(400, 'text-too-short', origin);
       if (/\{\{|\}\}/.test(text)) return deny(400, 'no-placeholders', origin);
+      /* 28/11: the answer buttons the client chose (optional) */
+      let btns;
+      if (b.buttons !== undefined) { const v = validateButtons(b.buttons); if (v.error) return okJson({ ok: false, error: 'buttons', code: v.error, at: v.at }, origin); btns = v.buttons; }
       if (env.RATE && await env.RATE.get('wave:' + tok + ':1')) return okJson({ ok: false, error: 'already-sent' }, origin);
       const raw = await readSnapshot(env, 'write');
       const ev = ((raw && raw.events && raw.events.values) || []).find(r => String(r[1] || '').trim() === tok) || null;
-      const out = await customTemplateSubmit(env, tok, text, ev);
+      const out = await customTemplateSubmit(env, tok, text, ev, btns);
       return okJson({ ok: out.ok, custom: out.rec, why: out.why || '' }, origin);
     }
     /* 02/11: post-event gift message (dry by default) — handleGiftBlast */
@@ -13829,6 +13912,9 @@ const WORKER = {
     if (url.pathname === '/api/calls-totals' && request.method === 'POST') {
       return handleCallsTotals(request, env, origin, { isAdmin, okJson, deny, ilDate, kvPrefix, auditQueryEx: (e, q) => audit.queryEx(e, q) });
     }
+    /* 28/11 client-file.js: the client's file (admin / client_comms; every access is written to the audit) and its signed attachment link */
+    if (url.pathname === '/api/client-file') return handleClientFile(request, env, origin, clientFileDeps());
+    if (url.pathname === '/api/client-file/media' && request.method === 'GET') return handleClientFileMedia(request, env, origin, clientFileDeps());
     if (url.pathname === '/api/call-link' && request.method === 'POST') {
       return handleCallLink(request, env, origin, { isAdmin, okJson, deny, logEvent, recordingLink: (e, id, days) => audit.recordingLink(e, id, days) });
     }
@@ -14100,6 +14186,9 @@ const WORKER = {
       /* the consent is evidence: who, when, from where, to which terms */
       await logEvent(env, { area: 'תשלום', action: link ? 'הזמנה מעמוד מבצע: פרטים ואישור תנאים התקבלו, נוצר קישור תשלום' : 'הזמנה מעמוד מבצע: לא נוצר קישור תשלום', ok: !!link, review: !link, phone,
         detail: `${name} · ${pr.description} · ₪${pr.sum} · אישר/ה את תנאי השימוש (ishur.io/terms.html) · ${ip}${link ? '' : ' · ' + mtxt.slice(0, 160)}` }).catch(() => {});
+      /* 28/11 consent.js: the same tick as a full evidence record, tied to the payment when it arrives */
+      try { await purchaseTick(env, request, { phone, name, email: validEmail(b.email) ? String(b.email).trim() : '', consent: b.consent_info || { ticked: true }, enforced: true,
+        order: { plan: String(pr.plan || ''), guests: String(pr.tier || ''), occasion, hostess: Number(pr.hostess) || 0, design: false, ref: 'promo:' + id + (link ? ' · ' + String(link).slice(0, 150) : ''), src: 'order-page', sum: pr.sum } }, consentDeps()); } catch {}
       if (!link) { await alert(env, 'תשלום', 'עמוד מבצע: לא נוצר קישור תשלום', `${pr.description} · ${mtxt.slice(0, 160)}`, { key: 'promoorder_fail' }).catch(() => {}); return okJson({ ok: false, why: 'no-link' }, origin); }
       return okJson({ ok: true, url: String(link) }, origin);
     }
@@ -14479,10 +14568,13 @@ const WORKER = {
        gifts (our own) come later and will sit in the same record. */
     /* 25/11 הגדרות מתקדמות (event-settings.js): parents, follow-up questions, call hours, gift line after a yes */
     if (url.pathname === '/api/event-settings' && request.method === 'POST') {
-      return handleEventSettings(request, env, origin, { okJson, deny, tokenRecord, overBudget, logEvent });
+      return handleEventSettings(request, env, origin, { okJson, deny, tokenRecord, overBudget, logEvent, extraQOf });
     }
     /* 28/11 terms.js: the team keeps one event on the wording it had before 26/11 (or puts it back on the current one) */
     if (url.pathname === '/api/event-terms' && request.method === 'POST') return handleEventTerms(request, env, origin, { okJson, deny, isAdmin, tokenRecord, logEvent });
+    /* 28/11 consent.js: the client's tick (purchase, board) and the team's proof of it */
+    if (url.pathname === '/api/consent' && request.method === 'POST') return handleConsent(request, env, origin, consentDeps());
+    if (url.pathname === '/api/consent-proof' && request.method === 'POST') return handleConsentProof(request, env, origin, consentDeps());
     /* 26/11 "לשלוח עם שם האורח" (guest-name.js): the team's client card, and the no-name copies' status */
     if (url.pathname === '/api/guest-name' && request.method === 'POST') return handleGuestName(request, env, origin, { okJson, deny, isAdmin, tokenRecord, logEvent, saveSettings: evSettingsSave });
     if (url.pathname === '/api/guest-name-twins' && request.method === 'POST') return handleGuestNameTwins(request, env, origin, { okJson, deny, isAdmin, logEvent });
@@ -15036,6 +15128,9 @@ const WORKER = {
       if (n > 0) await env.RATE.put(key, String(n), { expirationTtl: 120 * 86400 }); else await env.RATE.delete(key).catch(() => {});
       return okJson({ ok: true, guest_id: gid, arrived: n }, origin);
     }
+    if (url.pathname === '/api/guest-choice' && request.method === 'POST') {   /* 28/11: the host sets a guest's own-button choice (btn-map.js) */
+      return handleGuestChoice(request, env, origin, { tokenRecord, deny, okJson, overBudget, logEvent, readSnapshot: e => readSnapshot(e, 'guest') });
+    }
     if (url.pathname === '/api/guest-rsvp' && request.method === 'POST') {
       let b = {};
       try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -15060,6 +15155,18 @@ const WORKER = {
       if (saved) await logRow(env, 'removals', { kind: 'אישור ידני מהלוח', channel: 'לוח הלקוח', phone: guest.phone, token: tok.slice(0, 8), scope: 'האירוע הזה', said: '', detail: `${outcome}${party ? ' · ' + party : ''}` }).catch(() => {});
       return okJson({ ok: saved, outcome, party }, origin);
     }
+    /* 28/11 board modules: the client (or the team, from the client's board) sets / clears one guest's answer to a
+       question that is on for the event. Token-gated like /api/guest-rsvp; logged with who did it. */
+    if (url.pathname === '/api/guest-answer' && request.method === 'POST') {
+      return handleGuestAnswer(request, env, origin, { okJson, deny, tokenRecord, overBudget, logEvent, extraQOf,
+        guestOf: async (e, tok, gid) => {
+          if (!gid) return null;
+          const raw = await readSnapshot(e, 'guest');
+          const row = ((raw && raw.guests && raw.guests.values) || []).find(r => String(r[2] || '').trim() === gid && String(r[28] || '').trim() === tok);
+          return row ? { guest_id: gid, phone: normPhone(row[4] || ''), name: String(row[3] || '').trim() } : null;
+        },
+        actor: async (rq, body) => { const a = await actorOf(env, rq, body, actorDeps()); return { label: actorLabel(a), staff: !!(a && a.kind === 'staff') }; } });
+    }
     if (url.pathname === '/api/guest-add' && request.method === 'POST') {
       let b = {};
       try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -15067,6 +15174,13 @@ const WORKER = {
       const rec = /^[0-9a-f-]{36}$/.test(tok) ? await tokenRecord(env, tok) : null;
       if (!rec) return deny(404, 'unknown-token', origin);
       if (await overBudget(env, 'rl:gadd:' + tok, 90, 3600)) return deny(429, 'slow-down', origin);
+      /* 28/11 board modules: "add a guest only here" = the same add, plus the guest's answer to that module. The answer
+         is checked BEFORE anything is written, so a bad one never leaves a guest behind. */
+      let modAns = null;
+      if (b.answer && typeof b.answer === 'object' && !b.query) {
+        modAns = checkAnswer(await modulesOf(env, tok, extraQOf), b.answer);
+        if (modAns.error) return deny(422, modAns.error, origin);
+      }
       const LIMIT = await freeGuestLimit(env, tok);
       const cntKey = 'gadd:' + tok;
       const used = parseInt(await env.RATE.get(cntKey), 10) || 0;
@@ -15111,7 +15225,13 @@ const WORKER = {
       }
       await logEvent(env, { area: 'העלאה', action: `הלקוח הוסיף מוזמן מהדשבורד (${used + 1}/${LIMIT})${sent ? ' — ההזמנה נשלחה' : ''}`, ok: true, token: tok, phone, detail: name + ' · ' + party }).catch(() => {});
       const usedNow = mode === 'free' ? used + 1 : used;
-      return okJson({ ok: true, used: usedNow, left: LIMIT - usedNow, limit: LIMIT, tier, mode, sent, why }, origin);
+      let answers = null;
+      if (modAns && modAns.value) {
+        answers = await setModuleAnswer(env, tok, { guest_id: row[2], phone, name }, modAns.def, modAns.value, 'manual').catch(() => null);
+        const addActor = await actorOf(env, request, b, actorDeps()).catch(() => null);
+        await logEvent(env, { area: 'לוח לקוח', action: `${actorLabel(addActor)}: מוזמן נוסף דרך ${modAns.def.label}`, ok: !!answers, token: tok, phone, detail: `${name}: ${modAns.value}` }).catch(() => {});
+      }
+      return okJson({ ok: true, used: usedNow, left: LIMIT - usedNow, limit: LIMIT, tier, mode, sent, why, guest_id: row[2], ...(modAns ? { answer: { key: modAns.def.key, value: modAns.value }, answers } : {}) }, origin);
     }
     if (url.pathname === '/api/addon-pay' && request.method === 'POST') {
       let b = {};
@@ -15834,6 +15954,9 @@ const WORKER = {
           return new Response(JSON.stringify({ ok: false, error: 'pin-required', to: own.slice(-2) }), { status: 401, headers: { 'Content-Type': 'application/json', ...cors(origin) } });
         }
       }
+      /* 28/11 consent.js: the board's data is for a client who accepted the terms on the board's sheet. The upload
+         wizard's own view (the event and counts only) is not the board. */
+      if (stampFields.view !== 'upload') { const cb = await consentBlock(env, request, url, token, stampFields, origin); if (cb) return cb; }
       warmStatus(env, token);   /* 28/11 board-speed: the caller may see this board → the reads below start together now */
       const refCount = env.RATE ? Number(await env.RATE.get('refcred:' + token.slice(0, 8))) || 0 : 0;
       let referral = null; try { referral = await referralSummary(env, token, await tokenRecord(env, token)); } catch {}
@@ -16010,7 +16133,7 @@ const WORKER = {
         } catch { snapshot.checkin = { enabled: false }; }
         /* 03/11: linked sub-events → a small card on the parent board */
         try { const subs = await subsOf(env, token); snapshot.subevents = (await Promise.all(subs.map(s => getSub(env, s)))).filter(Boolean).map(r => ({ token: r.token, name: r.name, kind: r.kind, kind_he: (SUBEVENT_KINDS[r.kind] || {}).he || '' })); } catch { snapshot.subevents = []; }
-        try { const ct = JSON.parse((await env.RATE.get('customtmpl:' + token)) || 'null'); snapshot.custom_template = ct ? { status: ct.status, text: ct.text, reason: ct.reason || '', at: ct.at, header: ct.header, id: ct.id || '', n: ct.n || 1 } : null; } catch { snapshot.custom_template = null; }
+        try { const ct = JSON.parse((await env.RATE.get('customtmpl:' + token)) || 'null'); snapshot.custom_template = ct ? { status: ct.status, text: ct.text, reason: ct.reason || '', at: ct.at, header: ct.header, id: ct.id || '', n: ct.n || 1, buttons: Array.isArray(ct.buttons) ? ct.buttons : null } : null; } catch { snapshot.custom_template = null; }
         /* Richard 21/10: the Morning invoice is downloadable from the board */
         try { const inv = JSON.parse((await env.RATE.get('invoice:' + token)) || 'null'); snapshot.invoice = inv && inv.url ? { url: inv.url, number: inv.number || '', at: inv.at || '' } : null; } catch { snapshot.invoice = null; }
         /* 12/11 Richard: every invoice that belongs to THIS event (purchase + add-ons + manual), newest last */
@@ -16058,12 +16181,20 @@ const WORKER = {
       } catch {}
       /* 25/11 הגדרות מתקדמות: the follow-up questions that are on, and every guest's answers (by guest id) */
       try {
-        const fs0 = await evSettings(env, token);
-        const steps0 = fqSteps(fs0);
-        if (steps0.length && env.RATE) snapshot.followups = { steps: steps0.map(k => ({ key: k, label: FQ_LABEL[k], q: k === 'custom' ? fs0.questions.custom.q : '' })), answers: await fqList(env, token) };
+        /* 28/11: one list of modules for the board (board-modules.js). The older bus question is the shuttle module
+           of its event: its answers (kept by phone) are laid over the others by guest id. */
+        const defs0 = await modulesOf(env, token, extraQOf);
+        if (defs0.length && env.RATE) {
+          const ans0 = await fqList(env, token);
+          if (defs0.some(d => d.legacy)) {
+            for (const a0 of Object.values(ans0)) a0.shuttle = '';
+            for (const [gid, a0] of Object.entries(await legacyAnswersById(env, token, snapshot.guests || [], normPhone))) ans0[gid] = { food: '', custom: '', via: '', ...(ans0[gid] || {}), shuttle: a0 };
+          }
+          snapshot.followups = { steps: defs0.map(d => ({ key: d.key, label: d.legacy ? d.label : FQ_LABEL[d.key], q: d.q, kind: d.kind, options: d.options, ...(d.legacy ? { legacy: true } : {}) })), answers: ans0 };
+        }
       } catch {}
       /* 28/11 btn-map.js: the event's own buttons → the part each guest chose (counted on the board for confirmed only) */
-      try { const bm = await btnMapOf(env, token); if (bm) snapshot.parts = { labels: bm.labels, answers: await btnListParts(env, token) }; } catch {}
+      try { const bm = await btnMapOf(env, token); if (bm) snapshot.parts = { labels: bm.labels, choices: bm.choices, answers: await btnListParts(env, token), ...(await btnHideUnchosen(env, token) ? { hide_unchosen: true } : {}) }; } catch {}
       snapshot.referral = referral;
       /* 25/11: 'extra' (the bus list, names + phones) and 'followups' are guest data too */
       if (limitedView) { for (const k of ['guests', 'changes', 'checkin', 'gifts', 'invoice', 'invoices', 'referral', 'referral_code', 'media', 'extra', 'followups']) delete snapshot[k]; snapshot.limited = true; }
@@ -16109,13 +16240,17 @@ const WORKER = {
       const token = String((parsedForm ? parsedForm.get('token') : stampFields.token) || '').trim();
       const rec = await tokenRecord(env, token);
       if (!rec) return deny(403, 'unknown-token', origin);
-      if (parsedForm) return handleEventForm(parsedForm, rec, token, env, origin, target, url);
+      if (parsedForm) return handleEventForm(parsedForm, rec, token, env, origin, target, url, request);
       /* JSON on this route is the settings step only. Guest rows must go
          through handleEventForm, which owns parsing, the tier cap and the
          one-upload lock — a raw append_body here would skip all three. */
       if (stampFields.append_body || stampFields.event_type === 'guests_file') {
         return deny(400, 'guests-need-upload', origin);
       }
+      /* 28/11 consent.js: the same rule for a settings save that arrives as JSON (the wizard sends a form) */
+      { const cg = await setupGate(env, request, token, rec, stampFields, consentDeps()); if (!cg.pass) return consentRefusal(cg.reason, { cors }, origin);
+        const det = {}; for (const k of Object.keys(stampFields)) if (!/^(sig|nonce|stamp_ts|app|consent|board_session|token|source|ts)$/.test(k) && typeof stampFields[k] === 'string') det[k] = stampFields[k];
+        try { await cg.commit(det); } catch {} }
     }
 
     /* Somebody who typed their phone into the form and then walked away is the

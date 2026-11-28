@@ -7,13 +7,18 @@
 <meta name="robots" content="noindex">
 <title>ishur.io · מוקד</title>
 <link rel="icon" type="image/png" sizes="128x128" href="/assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/next/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ishur ניהול">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700&family=Heebo:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="/config.js?v=97"></script>
 <script src="/next/assets/batch.js?v=6"></script>
 <script src="/assets/ux.js?v=10"></script>
 <script src="/next/assets/adminbar.js?v=26" defer></script>
-<script src="/assets/repcall.js?v=1"></script>
+<script src="/assets/repcall.js?v=2"></script>
 <script src="/assets/guard.js?v=22"></script>
 <script src="/next/assets/lite.js?v=4"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
@@ -48,7 +53,9 @@
   <p class="info" id="info" hidden>כל מוקדנית מזוהה לפי הטלפון שלה ולפי חשבון הגוגל שאיתו היא נכנסת. היא מדווחת כניסה ויציאה ממשמרת והשעון סופר. שיחת וואטסאפ משויכת למוקדנית מתוך האינבוקס. חיוג מוקלט: מצלצל קודם לנייד שרשום כאן ואז ללקוח, והשיחה נשמרת ביומן השיחות. מנהל מפעיל ומכבה כאן למטה.</p>
   <section class="hs" id="meBox" hidden><div class="hc me"><div><h3 id="meName"></h3><div id="meState" class="m"></div></div><button class="hbtn p" id="meBtn"></button></div></section>
   <section class="hs" id="rcBox" hidden><h2>חיוג מוקלט</h2>
-    <div class="hc"><div><h3 id="rcState"></h3><div class="m" id="rcWhy"></div><div class="m" id="rcKeep"></div></div><button class="hbtn" id="rcBtn" hidden></button></div></section>
+    <div class="hc"><div><h3 id="rcState"></h3><div class="m" id="rcWhy"></div><div class="m" id="rcKeep"></div></div><button class="hbtn" id="rcBtn" hidden></button></div>
+    <div class="hc"><div><h3>אישור הקלטה</h3><div class="m" id="rcAckMe"></div><div class="m" id="rcAcks"></div></div><button class="hbtn p" id="rcAckBtn" hidden>אישור</button></div>
+    <div class="hc" id="rcNoticeBox" hidden><div><h3>הודעת "השיחה מוקלטת" ללקוח</h3><div class="m" id="rcNotice"></div></div><button class="hbtn" id="rcNoticeBtn"></button></div></section>
   <section class="hs"><h2>המוקדניות · <span id="mon"></span></h2><div class="hcards" id="cards"><p class="empty">טוען…</p></div></section>
   <section class="hs"><h2>הוספת מוקדנית</h2>
     <div class="hadd"><input id="cName" placeholder="שם" maxlength="40"><input id="cPhone" placeholder="הנייד שממנו היא מחייגת" dir="ltr" inputmode="tel"><input id="cMail" placeholder="חשבון הגוגל שלה (מייל)" dir="ltr" type="email"><button class="hbtn p" id="cAdd">הוספה</button></div>
@@ -73,10 +80,20 @@
     $('rcWhy').textContent = j.enabled && j.reason ? j.he : j.my_phone ? 'הנייד שלך: ' + j.my_phone : '';
     $('rcKeep').textContent = 'הקלטות נשמרות ' + j.retention_months + ' חודשים' + (j.admin && j.missing && j.missing.length ? ' · חסר בהגדרות: ' + j.missing.join(', ') : '');
     $('rcBtn').hidden = !j.admin; $('rcBtn').textContent = j.enabled ? 'כיבוי' : 'הפעלה'; $('rcBtn').dataset.on = j.enabled ? '0' : '1';
+    /* 29/11 the one-time statement every rep confirms before her first recorded call, and who confirmed it when */
+    var at = function (iso) { return dm(Date.parse(iso)) + ' ' + hm(Date.parse(iso)); };
+    $('rcAckMe').textContent = j.ack ? 'אישרת ב-' + at(j.ack.at) + ': "' + (j.ack_text || '') + '"' : '"' + (j.ack_text || '') + '" · עוד לא אישרת. בלי האישור אי אפשר לחייג.';
+    $('rcAckBtn').hidden = !!j.ack;
+    $('rcAcks').textContent = j.acks ? (j.acks.length ? 'אישרו: ' + j.acks.map(function (a) { return (a.name || a.email) + ' (' + at(a.at) + ')'; }).join(' · ') : 'אף נציג/ה עוד לא אישר/ה.') : '';
+    $('rcNoticeBox').hidden = !j.admin;
+    $('rcNotice').textContent = j.notice === 'on' ? 'מופעלת: מושמעת ללקוח מיד עם החיבור.' : j.notice === 'on-no-file' ? 'מופעלת, אבל אין קובץ הודעה מוגדר. השיחות יוצאות בלי הודעה.' : 'כבויה: הלקוח מחובר מיד, בלי הודעה. השיחה מוקלטת בכל מקרה.';
+    $('rcNoticeBtn').textContent = j.notice === 'off' ? 'הפעלה' : 'כיבוי'; $('rcNoticeBtn').dataset.on = j.notice === 'off' ? '1' : '0';
   }
-  function rcLoad() { if (window.IshurRepCall) IshurRepCall.api({ action: 'status' }).then(rcPaint); }
+  function rcLoad() { if (window.IshurRepCall) IshurRepCall.api({ action: 'status', acks: true }).then(rcPaint); }
   document.addEventListener('DOMContentLoaded', function () {
     rcLoad();
+    $('rcAckBtn').addEventListener('click', function () { IshurRepCall.api({ action: 'ack', agree: true }).then(rcLoad); });
+    $('rcNoticeBtn').addEventListener('click', function () { IshurRepCall.api({ action: 'notice', on: this.dataset.on === '1' }).then(rcLoad); });
     $('rcBtn').addEventListener('click', function () {
       var on = this.dataset.on === '1';
       (window.askConfirm ? askConfirm(on ? 'להפעיל חיוג מוקלט? מי שמורשה יוכל לחייג דרך המערכת.' : 'לכבות את החיוג המוקלט?', { ok: on ? 'הפעלה' : 'כיבוי' }) : Promise.resolve(confirm(on ? 'להפעיל?' : 'לכבות?'))).then(function (yes) {

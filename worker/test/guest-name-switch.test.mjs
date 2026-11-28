@@ -204,6 +204,7 @@ test('routes: the team toggle needs the admin key and writes evsettings; the twi
 
 /* ── the route the board's preview calls: /api/preview-messages, through the Worker ─────────────────────── */
 import worker from '../index.js';
+import { withAccepted } from '../consent.js';   /* 28/11: these events' clients have accepted the terms on the board (consent.js gates /api/status) */
 test('/api/preview-messages: switch on → "דנה"; off → "אורח יקר" (no twin) or the no-name copy\'s text (twin approved), and the mode for the invitation bubble', async () => {
   const TOK = 'abcd1234-1111-4111-8111-111111111111';
   const ev = new Array(50).fill(''); ev[1] = TOK; ev[5] = 'חתונה'; ev[6] = '2026-12-20'; ev[34] = 'הדר ויצחק'; ev[36] = '19:30'; ev[37] = 'יקנעם'; ev[38] = 'אולמי סקיי';
@@ -221,7 +222,7 @@ test('/api/preview-messages: switch on → "דנה"; off → "אורח יקר" (
     return json({});
   };
   const call = async store => {
-    const e = { RATE: kv({ ['token:' + TOK]: JSON.stringify({ token: TOK }), ...store }), HOOK_STATUS: 'https://hook.test/status', HOOK_EVENTS: 'https://hook.test/events', WA_PHONE_ID_GUESTS: 'A', WA_TOKEN_GUESTS: 't', WA_TOKEN: 'tc', WA_PHONE_ID: 'C', ADMIN_KEY: 'k' };
+    const e = { RATE: kv(withAccepted({ ['token:' + TOK]: JSON.stringify({ token: TOK }), ...store })), HOOK_STATUS: 'https://hook.test/status', HOOK_EVENTS: 'https://hook.test/events', WA_PHONE_ID_GUESTS: 'A', WA_TOKEN_GUESTS: 't', WA_TOKEN: 'tc', WA_PHONE_ID: 'C', ADMIN_KEY: 'k' };
     const r = await worker.fetch(new Request('https://go.ishur.io/api/preview-messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: TOK }) }), e, { waitUntil() {}, passThroughOnException() {} });
     return r.json();
   };

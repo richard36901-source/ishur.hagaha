@@ -10,11 +10,11 @@
        an address never seen (a new ?v=) always comes from the network
      · /api/* GETs: network first, cache as the fallback
      · POSTs (the board's data) and cross-origin requests are never touched */
-const VERSION = 'ishur-dash-v39';
+const VERSION = 'ishur-dash-v41';
 const SHELL = [
   'dashboard.html', 'config.js', 'manifest.webmanifest',
-  'assets/ux.js', 'assets/tracking.js', 'assets/app-track.js', 'assets/guard.js', 'assets/lead.js', 'assets/design-card.js', 'assets/theme3.js', 'assets/pwa.js', 'assets/tour.js',
-  'assets/datepicker.js', 'assets/select.js', 'assets/boardprefs.js', 'assets/terms.js', 'assets/i18n.js', 'assets/icons.js', 'assets/lux.css', 'assets/picker.css',
+  'assets/ux.js', 'assets/tracking.js', 'assets/guard.js', 'assets/consent-gate.js', 'assets/lead.js', 'assets/design-card.js', 'assets/pwa.js', 'assets/tour.js',
+  'assets/datepicker.js', 'assets/select.js', 'assets/icons.js', 'assets/controls.css', 'assets/menu.js', 'assets/boardprefs.js', 'assets/terms.js', 'assets/custom-buttons.js', 'assets/board-modules.js', 'assets/i18n.js', 'assets/theme3.js', 'assets/app-track.js', 'assets/lux.css', 'assets/picker.css',
   'assets/favicon.png', 'assets/logo-gold.png', 'assets/icons/icon-192.png', 'assets/icons/icon-512.png',
 ];
 const CORE = /\/(dashboard\.html|config\.js|assets\/guard\.js)$/;

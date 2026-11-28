@@ -246,7 +246,12 @@ test('the pick-a-date popup shows once per event and set of rounds, also without
   assert.equal(b.pickShouldShow(TOK, ['extra']), true); assert.equal(b.pickShouldShow(TOK, ['extra']), false, 'blocked storage: once per visit, not on every render');
   assert.equal(a.pickPulse(TOK, ['extra']), false); a.setPickPulse(TOK, ['extra']); assert.equal(a.pickPulse(TOK, ['extra']), true);
   const dash = fs.readFileSync(new URL('../../dashboard.html', import.meta.url), 'utf8');
-  assert.match(dash, /<script src="assets\/boardprefs\.js\?v=1"><\/script>/);
+  assert.match(dash, /<script src="assets\/boardprefs\.js\?v=3"><\/script>/);   /* 28/11: v2 = open/closed per event (secOpen / setSecOpen) */
+  const c = prefs({ getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } });
+  assert.equal(c.secOpen(TOK, 'sendsCard', false), false, 'never touched → the default the page gives');
+  assert.equal(c.secOpen(TOK, 'guestsCard', true), true);
+  c.setSecOpen(TOK, 'sendsCard', true); assert.equal(c.secOpen(TOK, 'sendsCard', false), true, 'kept for this visit even with storage blocked');
+  assert.equal(c.secOpen('other-event', 'sendsCard', false), false, 'per event');
   assert.match(dash, /if \(window\.IshurTour && IshurTour\.seen && !IshurTour\.seen\('dashboard'\)\) return;/);
   assert.match(dash, /\.card\.sec-closed>:not\(\.card-h\)\{display:none!important\}/);
 });

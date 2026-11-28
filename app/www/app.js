@@ -35,6 +35,9 @@
       .then(function (res) { clearTimeout(timer); return res; });
   }
 
+  /* 28/11 terms consent (consent-gate.js): the sheet was accepted, load the event that was waiting for it */
+  document.addEventListener('ishur:consent-ok', function (e) { if (e.detail && e.detail.accepted) { loading = false; loadEvent(); } });
+
   /* ── state ── */
   var session = store.get('session') || '';
   var events = store.get('events') || [];

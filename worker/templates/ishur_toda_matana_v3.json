@@ -1,0 +1,26 @@
+{
+  "_note": "28/11 (Richard): the gift thank-you must also carry our own line + site button, like ishur_toda_orach_v2. Same two body variables as ishur_toda_matana (guest name, event name) and the gift URL button stays FIRST (giftButtonComponent fills button index 0); the second button is the fixed ishur.io link of ishur_toda_orach_v2. NOT submitted. To submit: POST /api/meta-admin with this object minus _note, plus admin_key. Once Meta shows APPROVED the Worker uses it by itself (GIFT_VARIANTS.thanks, first in line); until then ishur_toda_matana / ishur_toda_matana2 keep going out.",
+  "channel": "guests",
+  "method": "POST",
+  "path": "/1378764257421712/message_templates",
+  "payload": {
+    "name": "ishur_toda_matana_v3",
+    "language": "he",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "היי {{1}}, תודה שהייתם איתנו ב{{2}} 🤍\nהיה שמח יותר בזכותכם.\n🎁 אם תרצו לתת מתנה לבעלי השמחה, אפשר בביט או בפייבוקס בכפתור למטה.\n\nיש לכם אירוע בקרוב? אישורי ההגעה האלה יכולים להיות גם שלכם 🎉",
+        "example": { "body_text": [["דנה", "חתונה של הדר ויצחק"]] }
+      },
+      { "type": "FOOTER", "text": "נשלח ע\"י ishur.io · הגיע בטעות? השיבו \"טעות\"" },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          { "type": "URL", "text": "מתנה בביט / פייבוקס", "url": "https://go.ishur.io/gift/{{1}}", "example": ["https://go.ishur.io/gift/c1c5fcf5"] },
+          { "type": "URL", "text": "רוצים כזה לאירוע שלנו", "url": "https://ishur.io/?utm_source=whatsapp&utm_medium=toda&utm_campaign=guest_thanks_gift" }
+        ]
+      }
+    ]
+  }
+}

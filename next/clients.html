@@ -7,17 +7,23 @@
 <meta name="robots" content="noindex">
 <title>לקוחות · ishur.io</title>
 <link rel="icon" type="image/png" sizes="128x128" href="/assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/next/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ishur ניהול">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700&family=Heebo:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="/config.js?v=97"></script>
 <script src="/next/assets/batch.js?v=6"></script>
 <script src="/assets/ux.js?v=10"></script>
-<script src="/assets/menu.js?v=1"></script>
+<script src="/assets/menu.js?v=2"></script>
 <script src="/assets/addround.js?v=2"></script>
 <script src="/next/assets/adminbar.js?v=26" defer></script>
 <script src="/assets/guard.js?v=22"></script>
-<script src="/assets/repcall.js?v=1"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
+<script src="/assets/repcall.js?v=2"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=4"></script>
 <script src="/assets/sendboard.js?v=5"></script>
+<script src="/assets/callslog.js?v=9"></script>   <!-- 28/11 the client's own calls inside ניהול לקוח: the same rows, player, download and link as the calls log (lean mode) -->
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
   :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--gold:#B4884A;--warn:#A8402F;--good:#2E7D5B;--rail:#F0EFE9}
@@ -178,7 +184,7 @@
   :root{--wash:#E7F0EB;--warnbg:#FBF1E2;--warnink:#8A5A12;--critbg:#FBEAE6;--critink:#A8402F;--infobg:#EAF0F4;--infoink:#36586E;--hover:#F6F5F0;--track:#E9E8E1;--zebra:#FCFCFA}
   html[data-theme=dark]{--wash:#1C2E25;--warnbg:#2C2617;--warnink:#E0A860;--critbg:#3A2320;--critink:#F08A8A;--infobg:#1D262D;--infoink:#A9C4D6;--hover:#20271F;--track:#2A322C;--zebra:#1C221E}
   .cr-list{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-  .cr-hd,.cr{display:grid;grid-template-columns:76px minmax(130px,1.5fr) 156px minmax(110px,1fr) 84px minmax(96px,.9fr) 96px 72px 88px;gap:12px;align-items:center;padding:0 14px}
+  .cr-hd,.cr{display:grid;grid-template-columns:114px minmax(110px,1.5fr) 156px minmax(100px,1fr) 84px minmax(96px,.9fr) 88px 72px 80px;gap:12px;align-items:center;padding:0 14px}
   .cr-hd{height:40px;background:var(--rail);border-bottom:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--ink2);white-space:nowrap}
   .cr{min-height:58px;padding-block:8px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer;transition:background .12s}
   .cr:nth-child(odd){background:var(--zebra)}
@@ -226,7 +232,7 @@
   @media (min-width:601px){.cr-scrim{background:transparent}}
   /* the widths come from what is left beside the 224px side bar: all nine columns from 1330px, seven down to 1024px, the short rows under that */
   @media (max-width:1329px){
-    .cr-hd,.cr{grid-template-columns:76px minmax(130px,1.5fr) 68px minmax(110px,1fr) 84px minmax(96px,.9fr) 70px}
+    .cr-hd,.cr{grid-template-columns:114px minmax(110px,1.5fr) 68px minmax(100px,1fr) 84px minmax(88px,.9fr) 70px}
     .cr-ph .num{display:none}   /* the two icons column took the room of the number; it is in the sheet's header */
     .cr-hd .h-pk,.cr-hd .h-ad,.cr .c-pk,.cr .c-ad{display:none}
   }
@@ -239,8 +245,8 @@
   .cr-mr:empty{display:none}
   .cr-mr{margin-top:6px}
   .cr-mr .repcall-btn{width:44px;height:44px;border-radius:8px}
-  @media (min-width:1330px){html.repcall-on .cr-hd,html.repcall-on .cr:not(.sub){grid-template-columns:76px minmax(130px,1.5fr) 190px minmax(110px,1fr) 84px minmax(96px,.9fr) 96px 72px 88px}}   /* room for the recorded-dial icon */
-  @media (min-width:1024px) and (max-width:1329px){html.repcall-on .cr-hd,html.repcall-on .cr:not(.sub){grid-template-columns:76px minmax(130px,1.5fr) 100px minmax(110px,1fr) 84px minmax(96px,.9fr) 70px}}
+  @media (min-width:1330px){html.repcall-on .cr-hd,html.repcall-on .cr:not(.sub){grid-template-columns:114px minmax(110px,1.5fr) 190px minmax(100px,1fr) 84px minmax(96px,.9fr) 88px 72px 80px}}   /* room for the recorded-dial icon */
+  @media (min-width:1024px) and (max-width:1329px){html.repcall-on .cr-hd,html.repcall-on .cr:not(.sub){grid-template-columns:114px minmax(110px,1.5fr) 100px minmax(100px,1fr) 84px minmax(88px,.9fr) 70px}}
   .flt{display:contents}
   .ux-toast{pointer-events:none}
   .sends .im-date{height:36px;padding:0 .45rem;font-size:.8rem;border-radius:6px;gap:8px}
@@ -297,6 +303,23 @@
   .mg-help b{display:block;font-weight:600}
   .mg-acts+.mg-help,.mg-row+.mg-help{margin:0 16px 14px}
   .mg-btn,.mg-nav button{-webkit-touch-callout:none}
+  /* 28/11 "מסמכים ותיעוד" */
+  .mg-g.mg-top .mg-acts{padding-top:16px}
+  .mg-docl{padding:0 0 4px}
+  .mg-docl>.mg-note,.mg-pad{padding:0 16px 12px!important;margin:0}
+  .mg-doc{display:grid;grid-template-columns:132px minmax(0,1fr) auto;align-items:center;gap:12px;min-height:56px;padding:8px 16px;border-top:1px solid var(--line)}
+  .mg-docl>.mg-doc:first-child{border-top:0}
+  .mg-doc>.l{font-size:14px;color:var(--ink2);font-weight:500}
+  .mg-doc>.v{min-width:0;display:flex;flex-direction:column;gap:2px;font-size:14px;overflow-wrap:anywhere}
+  .mg-doc>.v .cr-b{align-self:flex-start}
+  .mg-doc>.a{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  #popCalls{padding:0 16px 8px;min-width:0}
+  #popCalls .x-list{border-radius:8px}
+  @media (max-width:600px){
+    .mg-doc{grid-template-columns:minmax(0,1fr);gap:6px;padding:10px 14px}
+    .mg-doc>.a{justify-content:stretch}.mg-doc>.a .mg-btn{flex:1}
+    #popCalls{padding:0 10px 8px}
+  }
   @media (prefers-reduced-motion:reduce){.cr-menu,.cr{transition:none}}
 </style>
 </head>
@@ -631,6 +654,7 @@
     call: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
     board: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
     manage: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    file: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 12h8M8 16h5"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
     image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
@@ -708,7 +732,8 @@
     var g = Number(e.guests) || 0, c = Number(e.confirmed) || 0, dc = Number(e.declined) || 0, pc = g ? Math.min(100, Math.round(100 * (c + dc) / g)) : 0;
     var ad = [fl.video ? ['video', 'וידאו'] : null, fl.addon ? ['addp', '+' + fl.addon + ' מוזמנים'] : null, fl.extrasend ? ['repeat', 'שליחה נוספת'] : null, fl.calls ? ['call', 'סבב שיחות'] : null].filter(Boolean);
     return '<div class="cr' + (fl.active ? '' : ' off') + '" data-t="' + esc(t) + '" tabindex="0" aria-haspopup="dialog" aria-label="' + esc((e.client || e.name || '') + ' · פתיחה') + '">' +
-      '<div class="c-go"><a class="cr-go" data-go="dash" href="/dashboard.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener" title="הדשבורד של הלקוח" aria-label="הדשבורד של הלקוח">' + IC('board', 18) + '</a><button type="button" class="cr-go" data-go="manage" title="ניהול לקוח" aria-label="ניהול לקוח">' + IC('manage', 18) + '</button></div>' +
+      '<div class="c-go"><a class="cr-go" data-go="dash" href="/dashboard.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener" title="הדשבורד של הלקוח" aria-label="הדשבורד של הלקוח">' + IC('board', 18) + '</a><button type="button" class="cr-go" data-go="manage" title="ניהול לקוח" aria-label="ניהול לקוח">' + IC('manage', 18) + '</button>' +
+        '<a class="cr-go" data-go="file" href="client-file.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener" title="תיק לקוח · ציר זמן מלא: כל ההודעות, השיחות, התשלומים והפעולות של הלקוח בלוח, עם מי ביצע כל פעולה, ואפשרות להוריד מסמך תיעוד" aria-label="תיק לקוח · ציר זמן מלא">' + IC('file', 18) + '</a></div>' +
       '<div class="c-n"><b dir="auto">' + esc(e.client || e.name || '—') + '</b><span class="cr-s fx" dir="auto">' + esc(e.name || e.occasion || '') + '</span><span class="cr-s ms" dir="auto">' + esc([e.occasion || e.name || '', e.date ? dmy(e.date) : '', g ? c + '/' + g : 'אין רשימה'].filter(Boolean).join(' · ')) + '</span></div>' +
       '<div class="c-ph">' + phoneCell(e.phone, e) + '</div>' +
       '<div class="c-st"><span class="cr-b ' + st[0] + '">' + esc(st[1]) + '</span>' + (st[2] ? '<span class="cr-s" title="' + esc(st[2]) + '">' + esc(st[2]) + '</span>' : '') + '</div>' +
@@ -788,6 +813,7 @@
         }).join('') + '</table>' +
           '<div class="meta" style="margin-top:.3rem">שינוי תאריך נשמר מיד (גלים, סבב שיחות, תודה). תזכורת הכתובת = תאריך האירוע, משתנה בהגדרות.</div>';
         box.innerHTML = '<h3>מצב האירוע</h3>' + html;
+        docsCache[t] = docsCache[t] || {}; if (d && d.ok === false) { docsCache[t].invFail = true; docsCache[t].inv = null; } else { docsCache[t].invFail = false; docsCache[t].inv = d.invoices || (d.invoice ? [d.invoice] : []); } paintInvoices(t);
         box.querySelectorAll('[data-move]').forEach(function (inp) {
           inp.addEventListener('change', async function () {
             var tok8 = t.slice(0, 8), type = inp.dataset.move, date = inp.value; if (!date) return;
@@ -796,7 +822,7 @@
             api('board-move', { tok8: tok8, type: type, date: date }).then(function (r) { return r.json(); }).then(function (j) { toast(j.ok ? 'התאריך עודכן' : 'לא עודכן: ' + (j.error || j.why || '')); loadSummary(t); });
           });
         });
-      }).catch(function () { box.innerHTML = '<h3>מצב האירוע</h3><div class="meta">לא נטען</div>'; });
+      }).catch(function () { box.innerHTML = '<h3>מצב האירוע</h3><div class="meta">לא נטען</div>'; docsCache[t] = docsCache[t] || {}; docsCache[t].inv = null; docsCache[t].invFail = true; paintInvoices(t); });
   }
   document.addEventListener('click', async function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-phone="save"]'); if (!b) return;
@@ -845,7 +871,7 @@
   /* 28/11 Richard: the popup as a sheet with categories (side bar on desktop, a segmented strip on phones).
      Every field and button of the old popup is here with the same id / data-* hook, so every handler below is unchanged. */
   var popCat = 'details';
-  var MG_CATS = [['details', 'פרטים', 'user'], ['state', 'מצב ושליחות', 'pulse'], ['invite', 'הזמנה', 'image'], ['links', 'קישורים', 'link'], ['addons', 'תוספות', 'plus'], ['actions', 'פעולות', 'manage']];
+  var MG_CATS = [['details', 'פרטים', 'user'], ['state', 'מצב ושליחות', 'pulse'], ['invite', 'הזמנה', 'image'], ['links', 'קישורים', 'link'], ['addons', 'תוספות', 'plus'], ['docs', 'מסמכים ותיעוד', 'doc'], ['actions', 'פעולות', 'manage']];
   function mgB(attr, ic, label, cls) { return '<button type="button" class="mg-btn' + (cls ? ' ' + cls : '') + '" ' + attr + '>' + IC(ic) + '<span>' + label + '</span></button>'; }
   function mgShow(bg, cat, focus) {
     popCat = cat;
@@ -857,7 +883,7 @@
      handler below (and the Worker route it calls); when a handler changes, its line changes with it. */
   function mgTipText(el, fl) {
     var d = el.dataset, ASK = ' שואל לפני הביצוע.', NOW = ' מתבצע מיד, בלי שאלה.';
-    if (d.mgcat) return { details: 'פרטים: קוד הכניסה, הטלפון והמייל של הלקוח, ועריכת פרטי האירוע.', state: 'מצב ושליחות: מי אישר, מועדי השליחות והתקדמות כל שליחה.', invite: 'הזמנה: תמונת ההזמנה, הנוסח, ושליחת דוגמה ללקוח.', links: 'קישורים: פתיחת הלוח וההעלאה, שליחת קישורים ללקוח והעתקה.', addons: 'תוספות: רשומות, שליחה נוספת וסבב שיחות בלי חיוב, והפעלה או עצירה של סבב השיחות.', actions: 'פעולות: סימון שולם, חשבונית, איפוס רשימה, הקפאה וביטול.' }[d.mgcat];
+    if (d.mgcat) return { details: 'פרטים: קוד הכניסה, הטלפון והמייל של הלקוח, ועריכת פרטי האירוע.', state: 'מצב ושליחות: מי אישר, מועדי השליחות והתקדמות כל שליחה.', invite: 'הזמנה: תמונת ההזמנה, הנוסח, ושליחת דוגמה ללקוח.', links: 'קישורים: פתיחת הלוח וההעלאה, שליחת קישורים ללקוח והעתקה.', addons: 'תוספות: רשומות, שליחה נוספת וסבב שיחות בלי חיוב, והפעלה או עצירה של סבב השיחות.', docs: 'מסמכים ותיעוד: החשבוניות, אישורי התקנון של הלקוח עם הנתונים שמוכיחים אותם, והקלטות השיחות מול המספר שלו.', actions: 'פעולות: סימון שולם, איפוס רשימה, הקפאה וביטול.' }[d.mgcat];
     if (el.hasAttribute('data-close')) return 'סוגר את חלון ניהול הלקוח. גם Esc סוגר.';
     if (d.pin === 'toggle') return 'מציג את קוד הכניסה של הלקוח לאזור האישי. לחיצה נוספת מסתירה אותו.';
     if (d.pin === 'copy') return 'מעתיק את קוד הכניסה שמוצג. לא נשלח כלום.';
@@ -867,6 +893,15 @@
     if (el.querySelector && el.querySelector('[data-img]')) return 'בוחרים קובץ תמונה והוא מחליף מיד את תמונת ההזמנה, גם אם ההזמנות כבר יצאו (השליחות הבאות יוצאות עם התמונה החדשה).' + ASK;
     if (el.id === 'popStyleBtn') return 'מחליף את נוסח ההזמנה. אם ההזמנה כבר יצאה, השינוי חל רק על מה שיישלח מעכשיו. נוסח אישי של הלקוח מוחלף.' + ASK;
     if (el.classList.contains('im-date')) return el.closest('.opsEdit') ? 'בוחרים תאריך חדש לאירוע. נשמר רק בלחיצה על "שמירה".' : 'משנה את התאריך של השליחה או הסבב הזה. נשמר מיד אחרי שמאשרים.';
+    if (d.doc === 'invoice') return 'פותח את החשבונית בלשונית חדשה, באתר חברת החשבוניות. לא נשלח כלום ללקוח.';
+    if (d.doc === 'proof') return 'פותח את עמוד האסמכתא של האירוע: כל אישור תקנון עם מועד, כתובת IP, מכשיר, גרסת התקנון וחתימת הרשומה. משם מורידים קובץ אחד לשמירה. הורדת הקובץ שם נרשמת ביומן.';
+    if (d.doc === 'terms') return 'פותח בלשונית חדשה את נוסח התקנון השמור, בדיוק הגרסה שחלה על האירוע הזה.';
+    if (el.id === 'popFile') return 'כל ההודעות, השיחות, התשלומים והפעולות של הלקוח בלוח, עם מי ביצע כל פעולה, ואפשרות להוריד מסמך תיעוד. נפתח בלשונית חדשה.';
+    if (el.id === 'popCallsAll') return 'פותח בלשונית חדשה את יומן השיחות מסונן לאירוע הזה: כל השיחות, כולל לאורחים.';
+    if (el.closest && el.closest('#popCalls')) {   /* the calls log's own buttons (assets/callslog.js) */
+      var cl = (el.getAttribute('aria-label') || el.getAttribute('title') || (el.textContent || '').trim());
+      return { 'ניגון ההקלטה': 'מנגן את הקלטת השיחה כאן, מהעותק השמור אצלנו.', 'אין הקלטה': 'לשיחה הזו אין הקלטה שמורה.', 'פרטי השיחה': 'פותח את השיחה כאן: נגן, הורדת ההקלטה, קישור לשיתוף והתמלול.', 'הורדת הקלטה': 'מוריד את קובץ ההקלטה למחשב, בשם של האירוע, האדם והתאריך.', 'העתק קישור': 'מעתיק קישור חתום להקלטה, שפג אחרי זמן קצוב. מי שמקבל אותו יכול להאזין בלי להתחבר.' }[cl] || (cl ? cl + ' · פעולה של יומן השיחות, על השיחה הזו בלבד.' : 'פעולה של יומן השיחות.');
+    }
     if (el.classList.contains('sb-i')) return 'פותח את הפירוט של השליחה הזו: מי בכל קבוצה. לא שולח כלום.';
     if (el.tagName === 'A' && /^\/dashboard\.html/.test(el.getAttribute('href') || '')) return 'פותח בלשונית חדשה את לוח הבקרה של הלקוח, כמו שהוא רואה אותו.';
     if (el.tagName === 'A' && /^\/upload\.html/.test(el.getAttribute('href') || '')) return 'פותח בלשונית חדשה את עמוד העלאת הרשימה והגדרות האירוע של הלקוח.';
@@ -899,6 +934,62 @@
       'notice-cancel': 'מבטל את ההודעה לאורחים שהלקוח תזמן, לפני שהיא יוצאת. השליחות נשארות עצורות.' + ASK
     }[d.act] || '';
   }
+  /* ── "מסמכים ותיעוד": the client's invoices, the proof that the terms were accepted, the calls with the client's own number ── */
+  var docsCache = {};
+  function popOf(t) { var p = document.querySelector('#pop .pop'); return p && p.dataset.t === t ? p : null; }
+  function ilWhen(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'Asia/Jerusalem' }) + ' ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }); }
+  function paintInvoices(t) {
+    var box = document.getElementById('popInv'), c = docsCache[t]; if (!box || !popOf(t) || !c) return;
+    if (c.invFail && !c.inv) { box.innerHTML = '<p class="mg-note" data-doc-fail>החשבוניות לא נטענו כרגע. לסגור ולפתוח שוב את הלקוח.</p>'; return; }
+    if (!c.inv) return;
+    var okUrl = function (u) { return /^https:\/\//.test(String(u || '')); }, list = c.inv.filter(function (i) { return i && okUrl(i.url); });
+    box.innerHTML = list.length ? list.map(function (i) {
+      return '<div class="mg-doc"><span class="l">' + esc(i.kind || 'חשבונית') + (i.number ? ' · <span class="num">' + esc(i.number) + '</span>' : '') + '</span><span class="v mg-note">' + esc([i.at ? ilWhen(i.at) : '', i.sum ? '₪' + i.sum : ''].filter(Boolean).join(' · ')) + '</span>' +
+        '<span class="a"><a class="mg-btn" data-doc="invoice" href="' + esc(i.url) + '" target="_blank" rel="noopener">' + IC('doc') + '<span>פתיחת החשבונית</span></a></span></div>';
+    }).join('') : '<p class="mg-note">לא נשמרה חשבונית לאירוע הזה.</p>';
+  }
+  var CONS_HE = { purchase: 'ברכישה', setup: 'בסיום הגדרת האירוע', board: 'בכניסה ללוח הבקרה', board_shown: 'חלון האישור הוצג ולא אושר', board_entry: 'כניסה ללוח (אישור קיים)', purchase_tick: 'סימון לפני התשלום' };
+  function device(ua) { ua = String(ua || ''); var os = /iPhone|iPad/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : '', br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /Firefox\//.test(ua) ? 'Firefox' : ''; return [os, br].filter(Boolean).join(' · ') || ua.slice(0, 40); }
+  function paintConsent(t) {
+    var box = document.getElementById('popCons'), grp = document.getElementById('popConsG'), c = docsCache[t]; if (!box || !popOf(t) || !c || c.cons === undefined) return;
+    var j = c.cons;
+    if (!j) { if (grp) grp.hidden = true; return; }   /* the route is not there yet (or refused): no block, nothing half-true */
+    var recs = (j.records || []).filter(function (r) { return r && !r.missing; });
+    var gov = j.governing || null, proof = 'consent.html?t=' + encodeURIComponent(t), ok = j.status === 'ok';
+    box.innerHTML = '<div class="mg-doc"><span class="l">מצב</span><span class="v"><span class="cr-b ' + (ok ? 'good' : 'warn') + '" data-cons="status">' + esc(j.label || (ok ? 'יש אישור תקנון' : 'ממתין לאישור הלקוח')) + '</span>' +
+        (gov ? '<span class="mg-note">הגרסה שחלה על האירוע: עודכנה ' + esc(gov.updated || '') + (gov.current === false ? ' (באתר יש גרסה חדשה יותר)' : '') + '</span>' : '') +
+        (j.chain_ok === false ? '<span class="mg-note" style="color:var(--critink)">שרשרת החתימות של הרשומות לא תואמת. לפתוח את האסמכתא.</span>' : '') + '</span>' +
+        '<span class="a"><a class="mg-btn" data-doc="proof" href="' + esc(proof) + '" target="_blank" rel="noopener">' + IC('doc') + '<span>הורדת אסמכתא</span></a>' +
+        (gov && /^https:\/\/|^\//.test(String(gov.url || '')) ? '<a class="mg-btn" data-doc="terms" href="' + esc(gov.url) + '" target="_blank" rel="noopener">' + IC('link') + '<span>התקנון שאישר</span></a>' : '') + '</span></div>' +
+      (recs.length ? recs.map(function (r) {
+        var w = r.where || {}, tick = r.ticked === true, at = r.kind === 'purchase' && r.ticked_record && r.ticked_record.at ? r.ticked_record.at : r.at;
+        return '<div class="mg-doc" data-cons="' + esc(r.kind) + '"><span class="l">' + esc(CONS_HE[r.kind] || r.kind) + '</span><span class="v">' +
+          '<span><b class="num">' + esc(r.at_il || ilWhen(at)) + '</b>' + (tick ? ' · סומן על ידי ' + esc((r.actor && r.actor.label) || 'הלקוח') : r.ticked === false ? ' · לא נמצא סימון מתועד' : '') + (r.verified === false ? ' · <span style="color:var(--critink)">חתימה לא תואמת</span>' : '') + '</span>' +
+          '<span class="mg-note">IP <span class="num" dir="ltr">' + esc(w.ip || '—') + '</span>' + ([w.country, w.city].filter(Boolean).length ? ' · ' + esc([w.country, w.city].filter(Boolean).join(' ')) : '') + ' · ' + esc(device(w.ua) || '—') + '</span>' +
+          (r.terms && r.terms.hash ? '<span class="mg-note">גרסת תקנון: עודכנה ' + esc(r.terms.updated || '') + ' · <span class="num" dir="ltr" title="' + esc(r.terms.hash) + '">' + esc(String(r.terms.hash).slice(0, 12)) + '…</span></span>' : '') +
+          '</span><span class="a"></span></div>';
+      }).join('') : '<p class="mg-note">עדיין אין רשומת אישור לאירוע הזה.</p>');
+  }
+  function loadDocs(t) {
+    var c = docsCache[t] = docsCache[t] || {};
+    paintInvoices(t);
+    /* the proof of the terms acceptance (worker/consent.js, POST /api/consent-proof). Until that route exists the block stays hidden. */
+    if (c.cons !== undefined) paintConsent(t);
+    else fetch(CFG.endpoint('status').replace(/\/api\/status$/, '/api/consent-proof'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, token: t }) })
+      .then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { c.cons = j && j.ok && Array.isArray(j.records) ? j : null; paintConsent(t); }).catch(function () { c.cons = null; paintConsent(t); });
+    /* the calls with the client's own number: the calls log's own rows (assets/callslog.js, lean), from two weeks before the purchase */
+    var host = document.getElementById('popCalls'), e = events.filter(function (x) { return x.token === t; })[0] || {}, ph = d972(e.phone);
+    /* one log per client for as long as the page lives: a redraw of the sheet puts the same node back (a recording keeps playing, nothing is read twice) */
+    if (host && c.callsEl && c.callsEl !== host) { host.parentNode.replaceChild(c.callsEl, host); host = c.callsEl; }
+    if (host && !host.dataset.on && ph && window.IshurCallsLog) {
+      host.dataset.on = '1'; c.callsEl = host;
+      var paid = Date.parse(e.paid_ts || e.paid_at || ''), from = new Date((isNaN(paid) ? Date.now() - 60 * 864e5 : paid) - 14 * 864e5).toISOString().slice(0, 10); if (from < '2026-10-22') from = '2026-10-22';
+      IshurCallsLog.mount(host, { lean: true, alive: function () { return !!popOf(t); }, preset: { q: ph.slice(3) /* the nine digits: matches 972… and 05… alike */, from: from }, emptyText: 'אין שיחות מוקלטות מול המספר הזה.', adminKey: adminKey, base: CFG.endpoint('status').replace(/\/api\/status$/, ''),
+        raw: function (p, b) { return api(p, b); }, api: function (p, b) { return api(p, b).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); } });
+    }
+  }
+  /* the sheet closed: whatever recording was playing in a client's calls stops */
+  new MutationObserver(function () { if (document.getElementById('pop') || !window.IshurRec) return; for (var k in docsCache) if (docsCache[k].callsEl) { try { IshurRec.pauseAll(docsCache[k].callsEl); } catch (e) {} } }).observe(document.getElementById('list'), { childList: true });
   function mgTips(bg, fl) {
     var put = function () {
       bg.querySelectorAll('button, a.mg-btn, label.mg-btn').forEach(function (el) {
@@ -1004,16 +1095,23 @@
       P('addons',
         G('תוספות בחינם', A(mgB('data-act="guests"', 'addp', 'הוספת רשומות', 'g') + mgB('data-act="extrasend"', 'repeat', 'שליחה נוספת', 'g') + mgB('data-act="calls"', 'call', 'סבב שיחות', 'g'))) +
         G('סבב שיחות', A(mgB('data-ops="round-start"', 'play', 'הפעלת סבב שיחות') + mgB('data-ops="round-stop"', 'stop', 'עצירת סבב שיחות')), 'כל כפתור שואל לפני שהוא מבצע.')) +
+      /* 28/11 Richard: "שבניהול לקוח יהיה קישור לחשבונית שלו, וגם לתקנון המאושר על ידו, וגם את הנתונים המשפטיים… וכמובן הקלטות שיחה מול המספר הזה" */
+      P('docs',
+        G('', A('<a class="mg-btn p" id="popFile" href="client-file.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener">' + IC('file') + '<span>תיק לקוח · ציר זמן מלא</span></a>'), '', 'mg-top') +
+        G('חשבוניות', '<div class="mg-docl" id="popInv"><p class="mg-note">טוען…</p></div>' + A(mgB('data-ops="invoice_resend"', 'doc', 'שליחת חשבונית מחדש'))) +
+        G('אישור תקנון', '<div class="mg-docl" id="popCons"><p class="mg-note">טוען…</p></div>', '', '', 'popConsG') +
+        G('הקלטות שיחה מול הלקוח', '<p class="mg-note mg-pad">' + (d972(e.phone) ? 'שיחות של שיר, נועה והנציגות מול ' + esc(phoneShow(e.phone)) + ' בלבד, החדשה למעלה. שיחות לאורחי האירוע נמצאות ביומן השיחות.' : 'אין ללקוח מספר טלפון תקין, אין מה לחפש.') + '</p><div id="popCalls"></div>' +
+          A('<a class="mg-btn" id="popCallsAll" href="admin.html?view=calls&ev=' + esc(String(t).slice(0, 8)) + '" target="_blank" rel="noopener">' + IC('call') + '<span>כל השיחות של האירוע</span></a>'))) +
       P('actions',
         /* 12/11 אדמין אחד: what used to need the ops screen. Every button asks first. */
-        G('חשבון', A(mgB('data-ops="mark_paid"', 'cash', 'סימון שולם') + mgB('data-ops="invoice_resend"', 'doc', 'שליחת חשבונית מחדש')), '', '', 'popOps') +
+        G('חשבון', A(mgB('data-ops="mark_paid"', 'cash', 'סימון שולם')), 'החשבוניות ושליחת חשבונית מחדש: בקטגוריה "מסמכים ותיעוד".', '', 'popOps') +
         G('רשימה ושליחות', A(mgB('data-act="reset"', 'reset', 'איפוס רשימה להעלאה מחדש') + mgB('data-act="active"', 'power', fl.active ? 'סמן לא פעיל' : 'סמן פעיל') + stopBtns + mgB('data-act="clear-sends"', 'ban', 'ביטול מועדי שליחה', 'd'))) +
         G('ביטול', A(mgB('data-act="hold"', fl.hold ? 'play' : 'ban', fl.hold ? 'חידוש הלקוח' : 'ביטול לקוח', fl.hold ? '' : 'd') + mgB('data-ops="cancel"', 'x', 'ביטול האירוע', 'd')), 'פעולות שעוצרות את השליחות ללקוח. כל אחת מבקשת אישור.', 'dz')) +
       '</div></div></div></div>';
     $('list').insertAdjacentHTML('beforeend', html);
     var bg = document.getElementById('pop');
     var nav = bg.querySelector('.mg-nav');
-    nav.addEventListener('click', function (ev) { var b = ev.target.closest('[data-mgcat]'); if (b) mgShow(bg, b.dataset.mgcat); });
+    nav.addEventListener('click', function (ev) { var b = ev.target.closest('[data-mgcat]'); if (b) { mgShow(bg, b.dataset.mgcat); if (b.dataset.mgcat === 'docs') loadDocs(t); } });
     nav.addEventListener('keydown', function (ev) {
       var k = ev.key, i = MG_CATS.findIndex(function (c) { return c[0] === popCat; }), rtl = true;
       var step = k === 'ArrowDown' || k === (rtl ? 'ArrowLeft' : 'ArrowRight') ? 1 : k === 'ArrowUp' || k === (rtl ? 'ArrowRight' : 'ArrowLeft') ? -1 : 0;
@@ -1023,6 +1121,7 @@
     if (keep) bg.querySelector('.mg-main').scrollTop = keep;
     bg.addEventListener('click', function (ev) { if (ev.target === bg || ev.target.closest('[data-close]')) bg.remove(); });
     loadSummary(t);
+    if (popCat === 'docs') loadDocs(t);
     /* 17/11 Richard: the wording can be changed here at any time, also after the invitation went out (it then applies to what is sent from now on) */
     (function () {
       var sel = document.getElementById('popStyle'), note = document.getElementById('popStyleNote'); if (!sel) return;
@@ -1200,7 +1299,8 @@
   document.body.insertAdjacentHTML('beforeend', '<div class="cr-scrim" id="crScrim" hidden></div><div class="cr-menu" id="crMenu" role="menu" aria-labelledby="crMenuN" hidden>' +
     '<div class="cr-mh"><b id="crMenuN" dir="auto"></b><span class="cr-s" id="crMenuS" dir="auto"></span><span class="cr-mx" id="crMenuX" dir="auto"></span><div id="crMenuF"></div><div class="cr-mr" id="crMenuR"></div></div>' +
     '<a class="cr-mi" data-cr="dash" role="menuitem" target="_blank" rel="noopener" href="#"><span class="ii">' + IC('board', 19) + '</span><b>דשבורד</b><small>הלוח של הלקוח, בלשונית חדשה</small></a>' +
-    '<button type="button" class="cr-mi" data-cr="manage" role="menuitem"><span class="ii">' + IC('manage', 19) + '</span><b>ניהול לקוח</b><small>פרטים, קישורים, תוספות ופעולות</small></button></div>');
+    '<button type="button" class="cr-mi" data-cr="manage" role="menuitem"><span class="ii">' + IC('manage', 19) + '</span><b>ניהול לקוח</b><small>פרטים, קישורים, תוספות ופעולות</small></button>' +
+    '<a class="cr-mi" data-cr="file" role="menuitem" target="_blank" rel="noopener" href="#" title="כל ההודעות, השיחות, התשלומים והפעולות של הלקוח בלוח, עם מי ביצע כל פעולה, ואפשרות להוריד מסמך תיעוד"><span class="ii">' + IC('file', 19) + '</span><b>תיק לקוח · ציר זמן מלא</b><small>הודעות, שיחות, תשלומים ופעולות, עם מסמך תיעוד</small></a></div>');
   var menu = $('crMenu'), scrim = $('crScrim');
   function closeMenu() {
     if (!menuT) return; menuT = null; menu.classList.remove('in'); menu.hidden = true; scrim.hidden = true;
@@ -1216,6 +1316,7 @@
     $('crMenuF').innerHTML = fbLine(t);
     $('crMenuR').innerHTML = shortRows() ? repCall(e) : '';   /* the recorded dial, which the short row leaves out */
     menu.querySelector('[data-cr=dash]').setAttribute('href', '/dashboard.html?t=' + encodeURIComponent(t));
+    menu.querySelector('[data-cr=file]').setAttribute('href', 'client-file.html?t=' + encodeURIComponent(t));
     menu.hidden = false; scrim.hidden = false;
     if (window.innerWidth > 600) {
       var r = row.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight, vw = document.documentElement.clientWidth;

@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>לוג אישורים · ishur.io</title>
 <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700&family=Heebo:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="config.js?v=97"></script>
 <script src="assets/ux.js?v=10"></script>
@@ -154,10 +155,12 @@
   }
   function gate(err) { $('gate').hidden = false; $('main').hidden = true; $('keyErr').textContent = err || ''; }
 
+  /* 28/11: the choice made with the event's own invitation buttons */
+  function choiceTag(r) { return ' <span class="how">' + (window.IshurIcons ? IshurIcons.svg('pin') : '') + esc(r.part_he) + '</span>'; }
   function pill(r) {
-    if (r.rsvp === 'מגיע') return '<span class="pill p-yes">מגיעים' + (r.party ? ' · ' + r.party : '') + '</span>' + (r.part_he ? ' <span class="how">' + (window.IshurIcons ? IshurIcons.svg('pin') : '') + esc(r.part_he) + '</span>' : '');
-    if (r.rsvp === 'לא מגיע') return '<span class="pill p-no">לא מגיעים</span>';
-    if (r.rsvp === 'מתלבט') return '<span class="pill p-maybe">אולי</span>';
+    if (r.rsvp === 'מגיע') return '<span class="pill p-yes">מגיעים' + (r.party ? ' · ' + r.party : '') + '</span>' + (r.part_he ? choiceTag(r) : '');
+    if (r.rsvp === 'לא מגיע') return '<span class="pill p-no">לא מגיעים</span>' + (r.part_he ? choiceTag(r) : '');
+    if (r.rsvp === 'מתלבט') return '<span class="pill p-maybe">אולי</span>' + (r.part_he ? choiceTag(r) : '');
     return '<span class="pill p-none">מתלבטים</span>';
   }
   function how(r) {
