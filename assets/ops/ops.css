@@ -373,6 +373,7 @@ svg text{fill:var(--ink-3);font-size:11px;font-family:var(--font-body)}
   .shell.more-open>.nav .brand{padding-bottom:10px}
   .more-scrim{position:fixed;inset:0;z-index:65;background:var(--scrim)}
   .drawer,.drawer.modal,.crm-drawer{inset:0;width:100vw;height:100dvh;border:0;border-radius:0;margin:0}
+  .dialog .in{font-size:16px}  /* 28/11: the typed-word confirm (שלח) — under 16px iOS zooms on focus */
 }
 
 /* live clock in the side-panel header */

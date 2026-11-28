@@ -64,21 +64,33 @@ export function leadAlertHeader(source, known) {
 /* 28/11 Richard: "שהכל יהיה מדוייק לפי שעות וסדר כרונולוגי". The inbox logged an inbound / phone-app echo at the
    moment the webhook ARRIVED (Date.now()). Meta delivers late and in batches, so a reply could sort before the
    message it answered, and the app's away message (an echo ~0.5 s before its inbound) sorted ahead of it.
-   The log time is now Meta's own msg.timestamp (seconds) in ms, plus a stable 0-999 ms offset taken from the wamid
-   so two messages in one second get different log:<phone>:<ts> keys and a Meta retry lands on the same key.
-   Missing, unreadable, more than 5 minutes ahead or older than 7 days → the arrival time, as before.
-   Never later than now: our own auto-reply is logged with Date.now() and must stay after the message it answers. */
-export const MSG_TS_FUTURE_MS = 5 * 60 * 1000;
+   The log time is now Meta's own msg.timestamp (whole seconds) in ms plus a sub-second offset from the wamid
+   (stable, so a Meta retry lands on the same key). Within one second an inbound takes 0-249 ms and an echo
+   500-999 ms: the app's away message, or a reply typed on the phone, is never shown above the message it answers.
+   An inbound is never later than now (our own auto-reply is logged with Date.now() and must stay after it).
+   Missing, unreadable, ahead of now (clock skew) or older than 7 days → the arrival time, as before.
+   Two messages that still meet on one key are separated by freeLogTs (index.js). */
 export const MSG_TS_PAST_MS = 7 * 86400 * 1000;
-export function msgTime(msg, now = Date.now()) {
+export function msgTime(msg, now = Date.now(), { echo = false } = {}) {
   const sec = Number(msg && msg.timestamp);
   if (!Number.isFinite(sec) || sec <= 0) return now;
   const base = Math.floor(sec) * 1000;
-  if (base > now + MSG_TS_FUTURE_MS || base < now - MSG_TS_PAST_MS) return now;
+  if (base > now || base < now - MSG_TS_PAST_MS) return now;
   const id = String((msg && msg.id) || '');
   let h = 0;
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-  return Math.min(base + (id ? h % 1000 : 0), now);
+  return echo ? base + 500 + (h % 500) : Math.min(base + (h % 250), now);
+}
+/* the first free log:<phone>:<ts> at or after ts. The same message (same wamid in the stored record) keeps its key;
+   another message already there moves this one a millisecond on. One KV read in the normal case. */
+export async function freeLogTs(env, phone, ts, wid) {
+  for (let i = 0; i < 8; i++) {
+    let v = null;
+    try { v = await env.RATE.get('log:' + phone + ':' + (ts + i)); } catch { return ts + i; }
+    if (v == null) return ts + i;
+    try { if (wid && JSON.parse(v).wid === wid) return ts + i; } catch {}
+  }
+  return ts + 8;
 }
 /* the label on a message typed in the WhatsApp app on our number: anyone on the team may be holding that phone */
 export const PHONE_APP_WHO = 'מהטלפון (וואטסאפ)';

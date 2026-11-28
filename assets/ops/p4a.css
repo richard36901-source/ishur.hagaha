@@ -23,6 +23,8 @@
 .bubbles{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:6px;background:var(--bg-2)}
 .bub{max-width:min(78%,520px);padding:8px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 1px rgba(0,0,0,.05)}
 .bub.in{align-self:flex-start;background:var(--surface);border:1px solid var(--line)}
+/* 28/11: an inbound bubble is also .in, the 44px input class in ops.css: long messages spilled out of a fixed-height box */
+.bub.in{height:auto;min-width:0;padding:8px 12px;border-radius:14px;border-width:1px;font-size:inherit}
 .bub.out{align-self:flex-end;background:var(--brand-soft);border:1px solid var(--line-2)}
 .bub .mt{display:block;font-size:.75em;color:var(--ink-3);margin-top:3px;text-align:end}
 .bub .tk.read{color:var(--s1)}.bub .tk.failed{color:var(--crit-ink)}

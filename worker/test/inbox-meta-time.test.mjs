@@ -4,7 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../index.js';
-import { msgTime, PHONE_APP_WHO, MSG_TS_PAST_MS } from '../inbound.js';
+import { msgTime, freeLogTs, chaseStopReason, PHONE_APP_WHO, MSG_TS_PAST_MS } from '../inbound.js';
 
 function kv() {
   const m = new Map(), md = new Map();
@@ -16,8 +16,8 @@ let realFetch;
 before(() => { realFetch = globalThis.fetch; globalThis.fetch = async () => new Response('{}', { status: 200 }); });
 after(() => { globalThis.fetch = realFetch; });
 
-const A = '972500000101', B = '972500000202', OURS = '972559504499';
-function env() { return { ADMIN_KEY: 'k', WA_VERIFY: 'tok-client', SWR_OFF: '1', ADMIN_PHONES: [A, B].join(','), RATE: kv() }; }
+const A = '972500000101', B = '972500000202', C = '972500000303', D = '972500000404', OURS = '972559504499';
+function env() { return { ADMIN_KEY: 'k', WA_VERIFY: 'tok-client', SWR_OFF: '1', ADMIN_PHONES: [A, B, C, D].join(','), RATE: kv() }; }
 async function call(e, req) {
   const pending = [];
   const ctx = { waitUntil: p => { if (p && p.catch) pending.push(p.catch(() => {})); }, passThroughOnException: () => {} };
@@ -35,14 +35,18 @@ const secAgo = s => Math.floor(Date.now() / 1000) - s;
 test('msgTime: Meta seconds → ms with a stable sub-second offset; fallback for missing / far future / older than 7 days', () => {
   const now = Date.parse('2026-11-28T12:00:00Z'), sec = now / 1000 - 600;
   const t = msgTime({ id: 'wamid.X1', timestamp: String(sec) }, now);
-  assert.ok(t >= sec * 1000 && t < sec * 1000 + 1000, 'inside Meta\'s second: ' + t);
+  assert.ok(t >= sec * 1000 && t < sec * 1000 + 250, 'an inbound sits in the first quarter of Meta\'s second: ' + t);
+  const te = msgTime({ id: 'wamid.X1', timestamp: String(sec) }, now, { echo: true });
+  assert.ok(te >= sec * 1000 + 500 && te < sec * 1000 + 1000, 'an echo sits in the second half: ' + te);
+  for (let i = 0; i < 200; i++) assert.ok(msgTime({ id: 'wamid.E' + i, timestamp: String(sec) }, now, { echo: true }) > msgTime({ id: 'wamid.I' + i, timestamp: String(sec) }, now), 'same second: echo after inbound, whatever the ids');
+  assert.ok(msgTime({ id: 'wamid.X1', timestamp: String(sec) }, sec * 1000 + 10) <= sec * 1000 + 10, 'an inbound is never later than now');
   assert.equal(msgTime({ id: 'wamid.X1', timestamp: String(sec) }, now + 5000), t, 'same message, same time (a Meta retry lands on the same key)');
   assert.notEqual(msgTime({ id: 'wamid.X2', timestamp: String(sec) }, now), t, 'two messages in one second get different keys');
   assert.equal(msgTime({ id: 'a' }, now), now, 'no timestamp → arrival time');
   assert.equal(msgTime({ id: 'a', timestamp: 'abc' }, now), now, 'unreadable → arrival time');
   assert.equal(msgTime({ id: 'a', timestamp: String(now / 1000 + 3600) }, now), now, 'an hour ahead → arrival time');
   assert.equal(msgTime({ id: 'a', timestamp: String((now - MSG_TS_PAST_MS) / 1000 - 60) }, now), now, 'older than 7 days → arrival time');
-  assert.ok(msgTime({ id: 'wamid.X1', timestamp: String(now / 1000 + 60) }, now) <= now, 'a minute ahead (clock skew) is clamped to now, never after our own reply');
+  assert.equal(msgTime({ id: 'wamid.X1', timestamp: String(now / 1000 + 60) }, now), now, 'ahead of our clock (skew) → arrival time, never after our own reply');
   assert.equal(msgTime(null, now), now);
 });
 
@@ -54,7 +58,7 @@ test('inbound and phone-app echo are logged at Meta\'s time, not at arrival; ech
   const keys = logKeys(e, A).sort();
   assert.equal(keys.length, 2, keys.join(','));
   const ts = keys.map(k => Number(k.split(':').pop()));
-  assert.ok(ts[0] >= sIn * 1000 && ts[0] < sIn * 1000 + 1000, 'inbound at Meta\'s second');
+  assert.ok(ts[0] >= sIn * 1000 && ts[0] < sIn * 1000 + 250, 'inbound at Meta\'s second');
   assert.ok(ts[1] >= sEcho * 1000 && ts[1] < sEcho * 1000 + 1000, 'echo at Meta\'s second');
   const vIn = JSON.parse(e.RATE.m.get(keys[0])), vEcho = JSON.parse(e.RATE.m.get(keys[1]));
   assert.equal(vIn.dir, 'in'); assert.equal(vEcho.dir, 'out');
@@ -91,10 +95,10 @@ test('fallback: no timestamp or an absurd one is logged at arrival time', async 
   const e = env();
   const t0 = Date.now();
   await hook(e, inbound(A, 'wamid.N1', null, 'בלי זמן'));
-  await hook(e, inbound(A, 'wamid.N2', Math.floor(t0 / 1000) + 86400, 'מהעתיד'));
-  await hook(e, inbound(A, 'wamid.N3', Math.floor(t0 / 1000) - 30 * 86400, 'מלפני חודש'));
+  await hook(e, inbound(B, 'wamid.N2', Math.floor(t0 / 1000) + 86400, 'מהעתיד'));
+  await hook(e, inbound(C, 'wamid.N3', Math.floor(t0 / 1000) - 30 * 86400, 'מלפני חודש'));
   const t1 = Date.now();
-  const ts = logKeys(e, A).map(k => Number(k.split(':').pop()));
+  const ts = [A, B, C].flatMap(p => logKeys(e, p)).map(k => Number(k.split(':').pop()));
   assert.equal(ts.length, 3);
   for (const x of ts) assert.ok(x >= t0 && x <= t1, 'arrival time: ' + x);
 });
@@ -111,4 +115,38 @@ test('dedupe still holds: the same wamid twice is one entry; an echo of our own 
   await hook(e, echo(B, 'wamid.E2', s, 'מהטלפון'));
   await hook(e, echo(B, 'wamid.E2', s, 'מהטלפון'));
   assert.equal(logKeys(e, B).length, 1, 'a retried echo lands on the same key');
+});
+
+test('the app\'s away message (echo delivered BEFORE its inbound, same Meta second) shows after the inbound', async () => {
+  const e = env();
+  const s = secAgo(120);
+  await hook(e, echo(D, 'wamid.AWAY', s, 'היי 🙂 הגעתם לאישורי הגעה, נחזור אליכם בהקדם'));
+  await hook(e, inbound(D, 'wamid.HI', s, 'היי, רציתי לשאול על מחיר'));
+  const t = await inbox(e, { phone: D });
+  assert.deepEqual(t.messages.map(m => m.dir), ['in', 'out'], t.messages.map(m => m.ts + ' ' + m.text).join(' | '));
+  assert.equal(t.messages[1].who, 'הודעה אוטומטית (אפליקציית וואטסאפ)');
+});
+
+test('two messages that land on one key are both kept (a burst of photos in one second)', async () => {
+  const e = env();
+  const s = secAgo(60);
+  const t0 = msgTime({ id: 'wamid.P1', timestamp: String(s) });
+  /* another message already sits on the key this one would take */
+  e.RATE.m.set('log:' + A + ':' + t0, JSON.stringify({ dir: 'in', text: 'תמונה קודמת', wid: 'wamid.OTHER' }));
+  await hook(e, inbound(A, 'wamid.P1', s, 'תמונה'));
+  const keys = logKeys(e, A).sort();
+  assert.equal(keys.length, 2, keys.join(','));
+  assert.equal(JSON.parse(e.RATE.m.get(keys[0])).text, 'תמונה קודמת', 'the earlier one is not overwritten');
+  assert.equal(JSON.parse(e.RATE.m.get(keys[1])).text, 'תמונה');
+  assert.equal(await freeLogTs(e, A, t0, 'wamid.OTHER'), t0, 'the same message keeps its own key');
+});
+
+test('lead chase: a WhatsApp-first lead whose webhook arrived late is still settled, not chased', () => {
+  const now = Date.now();
+  /* the message was sent 20 minutes before the lead record was stamped (late delivery) */
+  const rec = { at: new Date(now).toISOString(), types: ['whatsapp_in'], page: 'whatsapp' };
+  const conv = { last_in_ts: now - 20 * 60e3, last_dir: 'in', last_ts: now - 20 * 60e3 };
+  assert.equal(chaseStopReason({ rec, conv, human: null }), 'whatsapp-first');
+  /* a form lead who then answered on WhatsApp after the form */
+  assert.equal(chaseStopReason({ rec: { at: new Date(now - 3600e3).toISOString(), types: ['form'] }, conv: { last_in_ts: now - 30 * 60e3 } }), 'answered');
 });

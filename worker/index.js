@@ -44,7 +44,7 @@ import { eventDayMessageFor, edMarkKey, ED_MARK_TTL, dayBeforeAllowed, dayBefore
 import { giftActive, giftKey, declineGiftText, eventDayGiftSlot, eventHasSeating, giftVariantName, giftButtonComponent, giftSlug, planGiftBlast, giftPageHtml, cleanLink, giftRoute, giftCountable, giftHitKey, giftStats, GIFT_HIT_TTL, GIFT_METHODS } from './gifts.js';
 import { waveNoteDeps } from './whatsapp.js';
 import { sendText, sendImage, sendTemplate, sendOtpTemplate, inviteText, parseInboundReply, extractInbound, findGuestByPhone, partyFromText, guestIntent, isQuestion, touchConversation, convPutOpts, guestsReady } from './whatsapp.js';
-import { isAppAutoReply, chaseStopReason, leadAlertHeader, lastInboundTs, msgTime, PHONE_APP_WHO } from './inbound.js';
+import { isAppAutoReply, chaseStopReason, leadAlertHeader, lastInboundTs, msgTime, freeLogTs, PHONE_APP_WHO } from './inbound.js';
 import { isTableQuestion, tableFor, tableReply } from './seating.js';
 import { guestLangApi } from './guest-lang.js';
 import { handleGuestName, handleGuestNameTwins, guestNameOn, anonTwin, decideGuestName, previewMode } from './guest-name.js';   /* 26/11 "לשלוח עם שם האורח" */
@@ -4055,7 +4055,7 @@ async function handleWaWebhook(request, env, url) {
           const echoCh = isGuestPhone(env, phoneId) ? 'guests' : 'client';
           const eParsed = parseInboundReply(msg);
           const eBody = (eParsed ? textOf(eParsed) : '').slice(0, 300);
-          const ets = msgTime(msg);   /* 28/11: Meta's send time, not the webhook's arrival (inbound.js) */
+          const ets = await freeLogTs(env, peer, msgTime(msg, Date.now(), { echo: true }), msg.id ? String(msg.id).slice(0, 120) : '');   /* 28/11: Meta's send time, not the webhook's arrival (inbound.js) */
           await putLog(env, 'log:' + peer + ':' + ets, ({
             ...inboundExtras(msg),
             dir: 'out', type: msg.type, ch: echoCh, text: eBody, ok: true, who: appAuto ? 'הודעה אוטומטית (אפליקציית וואטסאפ)' : PHONE_APP_WHO, phone_app: true, app_auto: appAuto || undefined,
@@ -4110,7 +4110,7 @@ async function handleWaWebhook(request, env, url) {
     /* full inbound log — every message from every number, always */
     if (env.RATE) {
       /* which of our two numbers received this — the inbox filters on it */
-      const ts = msgTime(msg);   /* 28/11: Meta's send time, not the webhook's arrival (inbound.js) */
+      const ts = await freeLogTs(env, from, msgTime(msg), msg.id ? String(msg.id).slice(0, 120) : '');   /* 28/11: Meta's send time, not the webhook's arrival (inbound.js) */
       /* the raw words always win: for הסר / טעות / לא להתקשר the parser keeps
          only the kind, and the inbox showed an empty bubble (Richard 05/10) */
       const rawIn = String((msg.text && msg.text.body) || (msg.button && msg.button.text) || (msg.interactive && msg.interactive.button_reply && msg.interactive.button_reply.title) || '').trim();

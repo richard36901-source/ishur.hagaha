@@ -33,7 +33,7 @@ const base = `http://127.0.0.1:${srv.address().port}`;
 const now = Date.now(), P = '972500000101';
 const convs = Array.from({ length: 14 }, (_, i) => ({ phone: '9725000001' + String(i).padStart(2, '0'), msgs: 3, last_ts: now - i * 3600e3, last_dir: i % 2 ? 'out' : 'in', last_text: 'הודעה אחרונה בשיחה מספר ' + i + ' עם טקסט ארוך שנחתך', first_ts: now - 9 * 864e5, ch: ['client'], name: i % 3 ? 'לקוח ' + i : '', wa_name: 'וואטסאפ ' + i, kind: i % 4 ? 'לקוח' : 'אורח', event: i % 2 ? 'החתונה של דנה ויואב' : '' }));
 convs[1].phone = P;
-const messages = Array.from({ length: 60 }, (_, i) => ({ ts: now - (60 - i) * 300e3, dir: i % 3 ? 'in' : 'out', type: 'text', ch: 'client', text: i % 5 ? 'הודעה ' + i : 'הודעה ארוכה ' + i + ' עם קישור https://ishur.io/rsvp.html?t=abcdefghijklmnop וטקסט שממשיך הלאה', ok: true, status: 'read', id: 'wamid.' + i, ...(i === 59 ? { phone_app: true, who: 'ריצ׳רד (מהטלפון)' } : {}) }));
+const messages = Array.from({ length: 60 }, (_, i) => ({ ts: now - (60 - i) * 300e3, dir: i % 3 ? 'in' : 'out', type: 'text', ch: 'client', text: i % 5 ? 'הודעה ' + i : 'הודעה ארוכה ' + i + ' עם קישור https://ishur.io/rsvp.html?t=abcdefghijklmnop וטקסט שממשיך הלאה', ok: true, status: 'read', id: 'wamid.' + i, ...(i === 59 ? { dir: 'out', phone_app: true, who: 'ריצ׳רד (מהטלפון)' } : {}) }));
 const list = { ok: true, conversations: convs, total: convs.length, counts: { all: 14, client: 12, guests: 2 } };
 const thread = { ok: true, phone: P, wa_name: 'וואטסאפ 1', nonrelevant: false, ai_off: true, ai_off_perm: false, human: true, messages };
 
@@ -90,6 +90,23 @@ for (const scheme of ['light', 'dark']) {
   await ctx.close();
 }
 
+console.log('inbox.html @ 1440x900 (desktop unchanged)');
+{
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem' });
+  await ctx.addInitScript(() => { try { localStorage.setItem('ishur_calls_key', 'test-key'); } catch (e) {} });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (rt) => { const u = rt.request().url(); if (/\/api\/inbox/.test(u)) { const b = JSON.parse(rt.request().postData() || '{}'); return rt.fulfill({ contentType: 'application/json', body: JSON.stringify(b.phone ? thread : list) }); } return rt.fulfill({ status: 200, body: '' }); });
+  const pg = await ctx.newPage();
+  await pg.goto(base + '/inbox.html'); await pg.waitForSelector('#convList .conv'); await pg.click('#convList .conv:nth-child(2)'); await pg.waitForSelector('#thread .msg');
+  const d = await pg.evaluate(() => ({ list: getComputedStyle(document.getElementById('listCol')).display !== 'none', h: document.getElementById('txt').getBoundingClientRect().height, fs: getComputedStyle(document.getElementById('txt')).fontSize }));
+  ok(d.list && d.h > 30 && d.h < 60, 'desktop: list and thread side by side, composer one line', JSON.stringify(d));
+  await pg.fill('#txt', 'שורה\nשנייה\nשלישית'); await pg.dispatchEvent('#txt', 'input');
+  const h2 = await pg.$eval('#txt', (t) => t.getBoundingClientRect().height);
+  ok(h2 > d.h && h2 <= 162, 'desktop: composer grows with the text, capped', String(h2));
+  for (const sel of ['#txt', '#send', '#tmplBtn']) { const r = await rect(pg, sel); ok(r && r.y + r.h <= 900 && r.x >= 0, 'desktop: ' + sel + ' on screen', JSON.stringify(r)); }
+  await pg.screenshot({ path: join(SHOTS, 'inbox-1440-thread.png') });
+  await ctx.close();
+}
+
 console.log('ops.html?mock=1#/inbox @ 390x844');
 {
   const ctx = await browser.newContext({ viewport: vp, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'he-IL', timezoneId: 'Asia/Jerusalem' });
@@ -127,7 +144,23 @@ console.log('ops.html?mock=1#/inbox @ 390x844');
   ok(tb && tx && tx.y + tx.h <= tb.y + 0.5, 'ops: composer sits above the bottom tab bar', JSON.stringify({ tb, tx }));
   const w = await noSideScroll(pg); ok(w[0] <= w[2], 'ops: no sideways scroll', w.join('/'));
   ok(await pg.evaluate(() => /שלח/.test(document.querySelector('#main .compose').textContent) || !!document.querySelector('#main [data-act=ibx-queue]')), 'ops: send still needs the typed word (or is a morning queue)');
+  const spill = await pg.$$eval('#main .bub', (bs) => bs.filter((b) => b.scrollHeight > b.clientHeight + 1).length);
+  ok(spill === 0, 'ops: no bubble spills out of its box', spill + ' spill');
   await pg.screenshot({ path: join(SHOTS, 'ops-inbox-390-thread.png') });
+  /* the typed-word rule: send opens the confirm dialog on top of the thread pane, its button stays disabled until שלח is typed */
+  if (await pg.$('#main [data-act=ibx-send]')) {
+    await pg.fill('#ibx-txt', 'בדיקה מהטלפון');
+    await pg.click('#main [data-act=ibx-send]');
+    await pg.waitForSelector('.dialog #dlg-in', { timeout: 4000 });
+    const dlg = await pg.evaluate(() => { const i = document.querySelector('.dialog #dlg-in'), y = document.querySelector('.dialog [data-act=dlg-yes]'), b = i.getBoundingClientRect(); const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return { dis: y.getAttribute('aria-disabled') === 'true' || y.disabled, fs: getComputedStyle(i).fontSize, top: hit === i || i.contains(hit), r: { x: b.x, y: b.y, w: b.width, h: b.height } }; });
+    ok(dlg.dis, 'ops: confirm disabled until the word is typed');
+    ok(dlg.top && inView(dlg.r), 'ops: confirm input on top of the thread pane, inside the viewport', JSON.stringify(dlg.r));
+    ok(dlg.fs === '16px', 'ops: confirm input font-size 16px', dlg.fs);
+    await pg.fill('.dialog #dlg-in', 'שלח');
+    ok(await pg.$eval('.dialog [data-act=dlg-yes]', (y) => !(y.getAttribute('aria-disabled') === 'true' || y.disabled)), 'ops: typing שלח enables the confirm');
+    await pg.screenshot({ path: join(SHOTS, 'ops-inbox-390-confirm.png') });
+    await pg.click('.dialog [data-act=dlg-no]');
+  } else ok(false, 'ops: free-text send button present');
   ok(errs.length === 0, 'ops: no page errors', errs.slice(0, 2).join(' | '));
   await ctx.close();
 }
