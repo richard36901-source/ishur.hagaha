@@ -293,7 +293,7 @@ for (const [vw, vh] of [[1440, 900], [1024, 768], [390, 844]]) for (const scheme
   const tn = await page.$$eval('#xT .x-t', ts => ts.map(x => x.querySelector('b').firstChild.textContent + '|' + x.querySelector('p').textContent));
   ok(tn.length === 4 && tn.every(x => x.startsWith('—|') && !/0/.test(x)) && /לא נטען/.test(await page.$eval('#xB', b => b.textContent)), 'next/admin.html, routes absent: tiles "—", the list says it did not load', tn[0]);
   /* the root admin.html has the scrubbed sample file beside it */
-  await page.goto(base + '/admin.html?view=calls');
+  await page.goto(base + '/admin.html?view=calls&embed=1');
   await page.waitForSelector('#callsUnified .x-row[data-i]', { timeout: 15000 }); await page.waitForTimeout(800);
   const t = await page.$$eval('#xT .x-t', ts => ts.map(x => x.querySelector('b').firstChild.textContent + '|' + x.querySelector('p').textContent));
   ok(t.length === 4 && t.every(x => x.startsWith('—|') && !/0/.test(x)), 'totals route absent: the tiles show "—", never 0', t[0]);
