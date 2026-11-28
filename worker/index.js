@@ -2371,6 +2371,10 @@ async function handleEventForm(form, rec, token, env, origin, target, url, reque
   try {
     const l1 = form.get('last1'), l2 = form.get('last2');
     if (env.RATE && (typeof l1 === 'string' || typeof l2 === 'string')) await evSettingsSave(env, token, { names: { last1: String(l1 || ''), last2: String(l2 || '') } });
+    /* 29/11 Richard: the parents' names are filled in the setup step only (they left the board, like the couple's names).
+       Same record and the same cleaning as before (event-settings.js); a form without the fields changes nothing. */
+    const pB = form.get('parents_bride'), pG = form.get('parents_groom'), pH = form.get('parents_hosts');
+    if (env.RATE && (typeof pB === 'string' || typeof pG === 'string' || typeof pH === 'string')) await evSettingsSave(env, token, { parents: { bride: String(pB || ''), groom: String(pG || ''), hosts: String(pH || '') } });
   } catch {}
   /* Richard 04/10: דיילות. Count + whether the city is in the centre (Ashkelon
      to Herzliya) come from the form; kept in KV, not in the sheet, and told to
