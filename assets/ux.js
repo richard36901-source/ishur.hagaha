@@ -226,18 +226,38 @@
     p.then(done, function () { var shown = boardServed[k]; if (shown) { clearTimeout(boardChipT); boardChip(shown.at, true); } done(); });
     return p;
   }
-  var boardFirst = {};
+  var boardFirst = {}, boardEarlyP = {};
   function boardFetch(url, opts, b) {
     var k = boardKey(b);
     if (boardHand && boardHand.k === k && Date.now() - boardHand.at < 5000) { var t = boardHand.text; boardHand = null; return Promise.resolve(new Response(t, { status: 200, headers: { 'Content-Type': 'application/json' } })); }
     boardHand = null;
     var first = !boardFirst[k]; boardFirst[k] = 1;
     var copy = first ? boardRead(k, b.token) : null;
-    var net = boardNet(url, opts, b, k);
+    /* the call that left from the <head> may already have been answered: that answer is this page's first answer */
+    var early = first ? boardEarlyP[k] : null; boardEarlyP[k] = null;
+    var net = early ? early.then(function (r) { return r; }, function () { return boardNet(url, opts, b, k); }) : boardNet(url, opts, b, k);
     if (!copy) return net.then(function (r) { return r.clone(); });
     boardServed[k] = copy; net.catch(function () {});
     boardChipT = setTimeout(function () { if (boardServed[k]) boardChip(copy.at, false); }, 2500);
     return Promise.resolve(new Response(copy.text, { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  }
+  /* 28/11 board-speed: the next page starts loading when the finger or the pointer lands on its link (about 100–300 ms
+     before the click), so seating, the personal area and the guest-list page open from the browser's own copy. Same-site
+     .html links only, each address once, never on a metered "save data" connection. */
+  if (BOARD_PAGE) {
+    var fetched = {};
+    var intent = function (e) {
+      try {
+        var a = e.target && e.target.closest && e.target.closest('a[href]'); if (!a || a.hasAttribute('download')) return;
+        var u = new URL(a.href, location.href);
+        if (u.origin !== location.origin || !/\.html$/.test(u.pathname) || u.pathname === location.pathname || fetched[u.href]) return;
+        var cn = navigator.connection; if (cn && (cn.saveData || /2g/.test(cn.effectiveType || ''))) return;
+        fetched[u.href] = 1;
+        var l = document.createElement('link'); l.rel = 'prefetch'; l.href = u.href; l.as = 'document'; document.head.appendChild(l);
+      } catch (x) {}
+    };
+    document.addEventListener('pointerenter', intent, { capture: true, passive: true });
+    document.addEventListener('touchstart', intent, { capture: true, passive: true });
   }
   /* from the <head>, right after config.js and guard.js: the board's data call leaves now, not after the whole page is parsed */
   function boardEarly() {
@@ -249,8 +269,8 @@
       if (!C || !C.endpoint || !G || !G.stamp) return;
       var url = C.endpoint('status'); if (!url || (C.isSet && !C.isSet(url))) return;
       var b = { token: token }; if (q.get('checkin') === '1') b.preview_checkin = 1;
-      var k = boardKey(b); if (boardFly[k]) return;
-      boardNet(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(G.stamp(b)) }, b, k).catch(function () {});
+      var k = boardKey(b); if (boardFly[k] || boardFirst[k]) return;
+      boardEarlyP[k] = boardNet(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(G.stamp(b)) }, b, k); boardEarlyP[k].catch(function () {});
     } catch (e) {}
   }
   window.fetch = function (url, opts) {

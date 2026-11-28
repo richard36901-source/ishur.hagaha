@@ -174,6 +174,13 @@ test('early call: started from the <head>, the page\'s own call joins it: one re
   assert.equal(b.net.length, 1); assert.deepEqual(Object.keys(b.net[0]).sort(), ['app', 'nonce', 'sig', 'stamp_ts', 'token']);
   const p = b.ask({ token: TOK, ph: 'x' }); release();
   assert.equal(await (await p).text(), answer(9)); assert.equal(b.net.length, 1);
+  /* the early answer lands BEFORE the page's script runs (a fast server, a slow phone): still one request */
+  const e2 = page(new Map(), async () => ok200(answer(11))); e2.w.IshurUX.boardEarly(); await sleep(30);
+  assert.equal(await (await e2.ask()).text(), answer(11)); assert.equal(e2.net.length, 1, 'answered early, asked once');
+  assert.equal(await (await e2.ask()).text(), answer(11)); assert.equal(e2.net.length, 2, 'the next call is a real one');
+  /* an early call that failed is simply asked again by the page */
+  let nth = 0; const e3 = page(new Map(), async () => { if (++nth === 1) throw new TypeError('Failed to fetch'); return ok200(answer(12)); }); e3.w.IshurUX.boardEarly(); await sleep(30);
+  assert.equal(await (await e3.ask()).text(), answer(12)); assert.equal(e3.net.length, 2);
   for (const o of [{ path: '/upload.html' }, { search: '?demo=1&t=' + TOK }, { search: '' }, { search: '?t=nope' }]) { const c = page(new Map(), async () => ok200('{}'), o); c.w.IshurUX.boardEarly(); await sleep(5); assert.equal(c.net.length, 0, JSON.stringify(o)); }
 });
 test('other pages are untouched: on an admin page a status read goes through the old path', async () => {

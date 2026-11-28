@@ -17,7 +17,7 @@ export function statusFixture(n = 195) {
   const send = (key, label, date, status, extra = {}) => ({ key, label, date, status, editable: false, ...extra });
   return { ok: true, stop: null, pick_date: [],
     event: { name1: 'נועה', name2: 'יוסי', occasion: 'חתונה', occasion_label: 'חתונה', event_date: '2026-12-20', reception_time: '19:30', venue_name: 'אולם הדוגמה', venue_city: 'תל אביב', plan: 'פרמיום', guests_tier: String(Math.ceil(n / 100) * 100), cancelled: false, image_url: '', paid_sum: 279 },
-    totals: t,
+    totals: t, guests,
     sends: [
       send('invite', 'ההזמנה ואישור ההגעה', '2026-11-12', 'sent', { sent_n: n - 2, stats: { answered: 54, confirmed: 24, declined: 30, undecided: 0 }, sent_at: '2026-11-12 13:42', state_he: 'נשלח ב-12/11 13:42 · ' + (n - 2) + ' נשלחו' }),
       send('reminder', 'תזכורת למתלבטים', '2026-11-22', 'sent', { sent_n: 135, stats: { answered: 21, confirmed: 4, declined: 17, undecided: 0 }, sent_at: '2026-11-22 09:42', state_he: 'נשלח ב-22/11 09:42 · 135 נשלחו' }),
