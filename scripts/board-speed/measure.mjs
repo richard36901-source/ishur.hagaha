@@ -39,9 +39,10 @@ const PROFILES = {
   'phone-slow4g-4xcpu': { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, cpu: 4, net: SLOW4G },
 };
 const INIT = ([API_MS, BODY]) => {
+  try { localStorage.setItem('ishur_tour_dashboard', '1'); } catch (e) {}   /* the first-visit tour is its own moving overlay: measured boards are a returning client's */
   const M = (window.__m = { lcp: 0, cls: 0, fcp: 0, long: [], apiAsk: 0, apiGot: 0, rows: 0, main: 0, shifts: [] });
   try { new PerformanceObserver(l => { for (const e of l.getEntries()) M.lcp = e.startTime; }).observe({ type: 'largest-contentful-paint', buffered: true }); } catch (e) {}
-  try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (!e.hadRecentInput) { M.cls += e.value; M.shifts.push([Math.round(e.startTime), +e.value.toFixed(4)]); } }).observe({ type: 'layout-shift', buffered: true }); } catch (e) {}
+  try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (!e.hadRecentInput) { M.cls += e.value; M.shifts.push([Math.round(e.startTime), +e.value.toFixed(4), (e.sources || []).slice(0, 3).map(x => { const n = x.node; return n && n.nodeType === 1 ? (n.id || n.className || n.tagName).toString().slice(0, 24) + ' ' + Math.round(x.previousRect.y) + '→' + Math.round(x.currentRect.y) : '?'; }).join(' | ')]); } }).observe({ type: 'layout-shift', buffered: true }); } catch (e) {}
   try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (e.name === 'first-contentful-paint') M.fcp = e.startTime; }).observe({ type: 'paint', buffered: true }); } catch (e) {}
   try { new PerformanceObserver(l => { for (const e of l.getEntries()) M.long.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); } catch (e) {}
   const f0 = window.fetch;
@@ -51,7 +52,7 @@ const INIT = ([API_MS, BODY]) => {
     const p = api ? new Promise(r => setTimeout(() => r(new Response(st ? BODY : '{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json' } })), st ? API_MS : 150)) : f0.apply(this, arguments); if (st) p.then(() => { if (!M.apiGot) M.apiGot = performance.now(); }, () => {}); return p; };
   const tick = () => { const r = document.getElementById('rows'), m = document.getElementById('main');
     if (m && !m.hidden && !M.main) M.main = performance.now();
-    if (r && r.children.length && !M.rows) { M.rows = performance.now(); return; } requestAnimationFrame(tick); };
+    if (r && r.querySelector('.row') && !M.rows) { M.rows = performance.now(); return; } requestAnimationFrame(tick); };   /* a real guest row, not a skeleton block */
   requestAnimationFrame(tick);
 };
 const SCENARIOS = [

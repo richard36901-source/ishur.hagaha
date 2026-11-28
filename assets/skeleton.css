@@ -1,22 +1,26 @@
-/* ishur board skeleton (28/11/2026 board-speed, docs/BOARD-SPEED-2026-11-28.md) — NOT wired into dashboard.html yet.
+/* ishur board skeleton (28/11/2026 board-speed, docs/BOARD-SPEED-2026-11-28.md).
    The board is drawn in its final shape before its data arrives: every section already has the height it will have,
    so nothing jumps when the numbers and the guest list land (measured: the board shifts 1.2–1.4 on a phone today,
    against a "good" limit of 0.1).
 
-   How it is meant to be used (phase 2):
-     <html class="sk-wait">            set by an inline script in <head> when a board is about to load; removed by the
-                                       page the moment it has drawn real data (IshurSkeleton.done(), assets/skeleton.js)
-     <section data-section="guests">   the sections as feat/board-modular names them
-     <section … data-sk="closed">      a section this device keeps folded (boardprefs): only its header bar is held
+   How it works:
+     · before its data is asked for, the board folds its sections exactly as this device left them (decorateSections),
+       so the page already has its final outline;
+     · html.sk-wait is set (IshurSkeleton.wait): every OPEN section is held at the height it had the last time this
+       device drew this event (kept per event and screen width by IshurSkeleton.done), and on a first visit at the
+       measured heights below; the tiles and the first guest rows are drawn as blocks;
+     · the page's render ends with IshurSkeleton.done(): the holds go, the real heights are remembered.
+   The heights are keyed by data-section, never by position, so a regrouped board only needs sizes.mjs run again
+   (and a returning device does not even need that: it uses what it measured itself).
 
    Heights below were read from the real page with scripts/board-speed/sizes.mjs (195 guests, Hebrew, default fonts):
      section        390 open   1440 open   closed (both)
-     status           414        335          50
-     guests           842        712          50      (the list is its own scroll box: 506 / 330 whatever the guest count)
+     status           414        318          50
+     guests           842        686          50      (the list is its own scroll box: 506 / 330 whatever the guest count)
      add-guests       324        209          50
      sends            359        367          50
-     invite           737        608          50
-     referral         421        354          50
+     invite           737        628          50
+     referral         450        383          50
      links           1699       1493          50
      install          192        195          50
      invoice          129        106          50
@@ -28,29 +32,35 @@
 [data-theme="dark"] { --sk-tint: rgba(255, 255, 255, .06); --sk-tint2: rgba(255, 255, 255, .1); --sk-sweep: rgba(255, 255, 255, .07); }
 
 /* the held heights */
+.sk-wait header.top { min-height: 191px; box-sizing: border-box; }
+@media (min-width: 700px) { .sk-wait header.top { min-height: 198px; } }
 .sk-wait [data-section] { min-height: var(--sk-closed); position: relative; overflow: hidden; }
-.sk-wait [data-section="status"]:not([data-sk="closed"]) { min-height: 414px; }
-.sk-wait [data-section="guests"]:not([data-sk="closed"]) { min-height: 842px; }
-.sk-wait [data-section="add-guests"]:not([data-sk="closed"]) { min-height: 324px; }
-.sk-wait [data-section="sends"]:not([data-sk="closed"]) { min-height: 359px; }
-.sk-wait [data-section="invite"]:not([data-sk="closed"]) { min-height: 737px; }
-.sk-wait [data-section="referral"]:not([data-sk="closed"]) { min-height: 421px; }
-.sk-wait [data-section="links"]:not([data-sk="closed"]) { min-height: 1699px; }
-.sk-wait [data-section="install"]:not([data-sk="closed"]) { min-height: 192px; }
-.sk-wait [data-section="invoice"]:not([data-sk="closed"]) { min-height: 129px; }
-.sk-wait [data-section="account"]:not([data-sk="closed"]) { min-height: 180px; }
+.sk-wait [data-section="status"]:not(.sec-closed) { min-height: 414px; }
+.sk-wait [data-section="guests"]:not(.sec-closed) { min-height: 842px; }
+.sk-wait [data-section="add-guests"]:not(.sec-closed) { min-height: 324px; }
+.sk-wait [data-section="sends"]:not(.sec-closed) { min-height: 359px; }
+.sk-wait [data-section="invite"]:not(.sec-closed) { min-height: 737px; }
+.sk-wait [data-section="referral"]:not(.sec-closed) { min-height: 450px; }
+.sk-wait [data-section="links"]:not(.sec-closed) { min-height: 1699px; }
+.sk-wait [data-section="install"]:not(.sec-closed) { min-height: 192px; }
+.sk-wait [data-section="invoice"]:not(.sec-closed) { min-height: 129px; }
+.sk-wait [data-section="account"]:not(.sec-closed) { min-height: 180px; }
 @media (min-width: 700px) {
-  .sk-wait [data-section="status"]:not([data-sk="closed"]) { min-height: 335px; }
-  .sk-wait [data-section="guests"]:not([data-sk="closed"]) { min-height: 712px; }
-  .sk-wait [data-section="add-guests"]:not([data-sk="closed"]) { min-height: 209px; }
-  .sk-wait [data-section="sends"]:not([data-sk="closed"]) { min-height: 367px; }
-  .sk-wait [data-section="invite"]:not([data-sk="closed"]) { min-height: 608px; }
-  .sk-wait [data-section="referral"]:not([data-sk="closed"]) { min-height: 354px; }
-  .sk-wait [data-section="links"]:not([data-sk="closed"]) { min-height: 1493px; }
-  .sk-wait [data-section="install"]:not([data-sk="closed"]) { min-height: 195px; }
-  .sk-wait [data-section="invoice"]:not([data-sk="closed"]) { min-height: 106px; }
-  .sk-wait [data-section="account"]:not([data-sk="closed"]) { min-height: 126px; }
+  .sk-wait [data-section="status"]:not(.sec-closed) { min-height: 318px; }
+  .sk-wait [data-section="guests"]:not(.sec-closed) { min-height: 686px; }
+  .sk-wait [data-section="add-guests"]:not(.sec-closed) { min-height: 209px; }
+  .sk-wait [data-section="sends"]:not(.sec-closed) { min-height: 367px; }
+  .sk-wait [data-section="invite"]:not(.sec-closed) { min-height: 628px; }
+  .sk-wait [data-section="referral"]:not(.sec-closed) { min-height: 383px; }
+  .sk-wait [data-section="links"]:not(.sec-closed) { min-height: 1493px; }
+  .sk-wait [data-section="install"]:not(.sec-closed) { min-height: 195px; }
+  .sk-wait [data-section="invoice"]:not(.sec-closed) { min-height: 106px; }
+  .sk-wait [data-section="account"]:not(.sec-closed) { min-height: 126px; }
 }
+
+/* an open section whose content is built from the data shows its header and the sweep only: half-built content
+   that would jump when the data lands is kept out of sight (its box, and so the section's height, stays) */
+.sk-wait #main > section.card:not(.sec-closed):not([data-section="status"]):not([data-section="guests"]) > :not(.card-h) { visibility: hidden; }
 
 /* the blocks (assets/skeleton.js writes them; they are plain boxes, so they can also be typed straight into the page) */
 .sk { display: block; background: var(--sk-tint); border-radius: 6px; }
@@ -84,9 +94,9 @@
 }
 
 /* one soft sweep per section, not one per block: a single composited layer each */
-.sk-wait [data-section]:not([data-sk="closed"])::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+.sk-wait [data-section]:not(.sec-closed)::after { content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(100deg, transparent 30%, var(--sk-sweep) 50%, transparent 70%); transform: translateX(-100%); animation: sk-sweep 1.6s ease-in-out infinite; }
-[dir="rtl"] .sk-wait [data-section]:not([data-sk="closed"])::after, .sk-wait[dir="rtl"] [data-section]:not([data-sk="closed"])::after { animation-direction: reverse; }
+[dir="rtl"] .sk-wait [data-section]:not(.sec-closed)::after, .sk-wait[dir="rtl"] [data-section]:not(.sec-closed)::after { animation-direction: reverse; }
 @keyframes sk-sweep { to { transform: translateX(100%); } }
 /* real content replaces the blocks with a short fade, never a jump */
 .sk-in { animation: sk-in 180ms cubic-bezier(.22, 1, .36, 1) both; }
