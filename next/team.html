@@ -84,7 +84,7 @@
     $('rcNotice').textContent = j.notice === 'on' ? 'מופעלת: מושמעת ללקוח מיד עם החיבור.' : j.notice === 'on-no-file' ? 'מופעלת, אבל אין קובץ הודעה מוגדר. השיחות יוצאות בלי הודעה.' : 'כבויה: הלקוח מחובר מיד, בלי הודעה. השיחה מוקלטת בכל מקרה.';
     $('rcNoticeBtn').textContent = j.notice === 'off' ? 'הפעלה' : 'כיבוי'; $('rcNoticeBtn').dataset.on = j.notice === 'off' ? '1' : '0';
   }
-  function rcLoad() { if (window.IshurRepCall) IshurRepCall.api({ action: 'status' }).then(rcPaint); }
+  function rcLoad() { if (window.IshurRepCall) IshurRepCall.api({ action: 'status', acks: true }).then(rcPaint); }
   document.addEventListener('DOMContentLoaded', function () {
     rcLoad();
     $('rcAckBtn').addEventListener('click', function () { IshurRepCall.api({ action: 'ack', agree: true }).then(rcLoad); });

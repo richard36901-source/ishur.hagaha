@@ -25,7 +25,9 @@
            callId + leg ('r' | 'c') when the provider echoes our state back; otherwise legId and
            the core finds the call by the leg (it stores repleg:<provider>:<legId> at dial time)
          type 'answered'
-              'bridged'    the two sides are connected (sent once, for the rep leg)
+              'bridged'    the two legs are linked (sent once, for the rep leg). It may come while the customer still rings:
+                           the core starts the conversation only when it has BOTH 'bridged' and the customer's 'answered'.
+                           A carrier whose "connected" already means she picked up emits both from that one event.
               'hangup'     + cause: 'normal' | 'no_answer' | 'busy' | 'refused' | 'cancel', money?: bool
               'recording'  + recording: {url, started_at, ended_at, channels, ref}   (ref: what dropRecording needs)
               'cost'       + amount (number), currency ('USD' | 'ILS')

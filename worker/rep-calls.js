@@ -238,15 +238,23 @@ export async function handleEvent(env, ev, d = {}, prov = null) {
     await putCall(env, c);
     return { did: 'dial-customer' };
   }
+  /* The conversation starts when BOTH are true, in whichever order the provider reports them: the legs are linked ('bridged')
+     and the customer picked up ('answered' on her leg). A carrier may link the rep to a leg that is still ringing (that is how
+     she hears ringback), so 'bridged' alone is not a conversation: nothing is recorded and no duration runs on a ringing phone. */
   if (type === 'answered' && leg === 'c') {
     if (c.cust_answered_at) return { dup: true };
     c.cust_answered_at = now; c.cust_leg = c.cust_leg || ev.legId; await putCall(env, c);
-    return { did: 'customer-answered' };
+    if (!c.linked_at) return { did: 'customer-answered' };
   }
   if (type === 'bridged') {
     if (c.ended_at || c.steps.record) return { dup: true };
     if (!c.steps.dial_cust || !c.cust_leg) return { ignored: 'bridged-before-customer' };   /* a connection we did not ask for is not recorded */
-    c.steps.record = now; c.bridged_at = now; c.cust_answered_at = c.cust_answered_at || now; c.state = 'bridged'; c.rec = { started: now };
+    if (!c.linked_at) { c.linked_at = now; await putCall(env, c); }
+    if (!c.cust_answered_at) return { did: 'linked-waiting-for-answer' };
+  }
+  if (type === 'bridged' || (type === 'answered' && leg === 'c')) {
+    if (c.ended_at || c.steps.record) return { dup: true };
+    c.steps.record = now; c.bridged_at = now; c.state = 'bridged'; c.rec = { started: now };
     await putCall(env, c);
     /* recording first: it never waits for the notice */
     const r = await prov.startRecording(env, { id: c.id, repLeg: c.rep_leg, custLeg: c.cust_leg });
@@ -327,13 +335,15 @@ export async function handleRepVoice(request, env, origin, d = {}, providerId = 
   const events = prov.parse(raw, request);
   if (!Array.isArray(events)) return deny(400, 'bad-json', origin);
   if (!env.RATE) return deny(503, 'kv-not-bound', origin);
-  const results = [];
-  for (const ev of events) {
-    const evId = String(ev.eventId || '').slice(0, 80), k = `repevt:${prov.id}:${evId}`;
-    if (evId && await env.RATE.get(k).catch(() => null)) { results.push({ dup: true }); continue; }
+  const results = new Array(events.length);
+  /* a recording closes the call's row, so inside one webhook it is handled LAST: a cost that came with it (one CDR) is on the row */
+  const order = events.map((_, i) => i).sort((a, b) => (events[a].type === 'recording') - (events[b].type === 'recording') || a - b);
+  for (const i of order) {
+    const ev = events[i], evId = String(ev.eventId || '').slice(0, 80), k = `repevt:${prov.id}:${evId}`;
+    if (evId && await env.RATE.get(k).catch(() => null)) { results[i] = { dup: true }; continue; }
     let out; try { out = await handleEvent(env, ev, d, prov); } catch (e) { return deny(500, 'handler-failed', origin); }   /* 500 → the provider delivers it again */
     if (evId) await env.RATE.put(k, '1', { expirationTtl: 2 * 86400 }).catch(() => {});
-    results.push(out);
+    results[i] = out;
   }
   return okJson({ ok: true, ...(results[0] || { ignored: 'not-a-rep-call' }), ...(results.length > 1 ? { results } : {}) }, origin);
 }
@@ -372,7 +382,7 @@ export async function handleRepCall(request, env, origin, d = {}) {
     const live = busyId ? await getCall(env, busyId) : null;
     /* needs_ack: everything else is in place and only her one-time confirmation is missing — the pages show the button and ask for it on the first press */
     const reason = !enabled ? 'off' : miss.length ? 'not-configured' : !rep ? 'no-rep-phone' : !ack ? 'ack-required' : '';
-    const acks = me.admin ? await listAcks(env) : undefined;
+    const acks = me.admin && b.acks === true ? await listAcks(env) : undefined;   /* only the מוקד page asks for the list: no KV list on other page loads */
     return jres(origin, { ok: true, can_dial: !reason, reason, he: reason ? ERR_HE[reason] : '', enabled, configured: !miss.length, ...(me.admin ? { missing: miss } : {}), admin: me.admin,
       my_phone: rep ? maskPhone(rep.phone) : '', shabbat, open_now: { lead: !shabbat && hoursOk('lead', now), client: !shabbat && hoursOk('client', now) },
       retention_months: retentionMonths(vals), live: live && !live.logged ? publicCall(live) : null,

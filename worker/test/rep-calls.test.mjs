@@ -694,8 +694,10 @@ test('acknowledgement: without it a rep cannot dial; she confirms once, it is st
   assert.deepEqual([st.can_dial, st.needs_ack, st.ack.at], [true, false, new Date(TUE_NOON).toISOString()]);
   assert.equal((await call(env, d, REP, { action: 'dial', phone: LEAD })).ok, true);
   /* an admin sees who confirmed and when, newest first */
-  const admin = await call(env, d, S, { action: 'status' });
+  assert.equal((await call(env, d, S, { action: 'status' })).acks, undefined, 'the list is read only when the מוקד page asks for it');
+  const admin = await call(env, d, S, { action: 'status', acks: true });
   assert.deepEqual(admin.acks.map(a => a.email), [REP, S, R]);
+  assert.equal((await call(env, d, REP, { action: 'status', acks: true })).acks, undefined);
   assert.deepEqual(admin.acks[0], { email: REP, name: 'דנה', at: new Date(TUE_NOON).toISOString() });
   /* somebody else's confirmation does not cover her */
   const env2 = mkEnv(); await env2.RATE.delete('repack:' + S);
@@ -730,7 +732,8 @@ function kolil() {
       for (const e of j.events) {
         const base = { eventId: String(e.eid), legId: String(e.uuid) };
         if (e.kind === 'ANSWER') out.push({ ...base, type: 'answered' });
-        if (e.kind === 'CONNECT') out.push({ ...base, type: 'bridged' });
+        /* this carrier's CONNECT is sent for the customer leg and already means she picked up: both of the core's events come from it */
+        if (e.kind === 'CONNECT') { out.push({ ...base, eventId: e.eid + ':a', type: 'answered' }); out.push({ ...base, eventId: e.eid + ':b', legId: String(e.rep_uuid), type: 'bridged' }); }
         if (e.kind === 'HANGUP') out.push({ ...base, type: 'hangup', cause: { BUSY: 'busy', NOANSWER: 'no_answer', BLOCKED: 'refused' }[e.reason] || 'normal', money: e.reason === 'BLOCKED' });
         if (e.kind === 'CDR') { out.push({ ...base, eventId: e.eid + ':rec', type: 'recording', recording: { url: e.rec_url, started_at: e.t0, ended_at: e.t1, channels: 'dual', ref: e.rec_id } }); out.push({ ...base, eventId: e.eid + ':cost', type: 'cost', amount: e.price_agorot / 100, currency: 'ILS' }); }
       }
@@ -770,8 +773,8 @@ test('second provider, same core: the whole call (dial → ringback → connect 
   assert.equal((await post([{ kind: 'ANSWER', uuid: 'K-1' }])).did, 'dial-customer');
   assert.deepEqual([K.reqs[1].body.dst, K.reqs[1].body.join, K.reqs[1].body.ringback], ['+' + LEAD, 'K-1', 'il']);
   /* several events in one webhook */
-  const both = await post([{ kind: 'ANSWER', uuid: 'K-2' }, { kind: 'CONNECT', uuid: 'K-1' }]);
-  assert.deepEqual(both.results.map(x => x.did), ['customer-answered', 'record']);
+  const both = await post([{ kind: 'CONNECT', uuid: 'K-2', rep_uuid: 'K-1' }]);
+  assert.deepEqual(both.results.map(x => x.did), ['customer-answered', 'record'], 'one carrier event, the two things the core waits for');
   assert.equal((await rec(env, id)).notice, 'off');
   d.t += 65000;
   await post([{ kind: 'HANGUP', uuid: 'K-2', reason: 'NORMAL' }]);
@@ -781,6 +784,7 @@ test('second provider, same core: the whole call (dial → ringback → connect 
   const cdr = { eid: 'cdr1', kind: 'CDR', uuid: 'K-1', rec_url: 'https://files.kolil.test/a.mp3', rec_id: 'REC-9', t0: TUE_NOON, t1: TUE_NOON + 65000, price_agorot: 42 };
   const fin = await post([cdr]);
   assert.deepEqual(fin.results.map(x => x.did), ['recording-saved', 'cost']);
+  assert.equal((await rows(env))[0].cost, 0.42, 'the cost that came in the same webhook as the file is ON the row (₪, not multiplied)');
   assert.deepEqual(K.recFetches, ['kt'], 'the file was fetched with the provider\'s own auth');
   assert.equal(env.AUDIT_R2.m.get('rec/' + id).buf.byteLength, MP3.byteLength);
   assert.equal(K.recs.has('REC-9'), false, 'the provider\'s copy is removed after ours is in R2');
@@ -794,7 +798,6 @@ test('second provider, same core: the whole call (dial → ringback → connect 
   const again = await post([cdr]);
   assert.deepEqual(again.results.map(x => x.dup), [true, true]);
   assert.deepEqual([K.recFetches.length, (await rows(env)).length], [1, 1]);
-  /* the cost arrived after the row here; a later status / record carries it (the row keeps what was known) */
   assert.equal((await call(env, d, REP, { action: 'get', id })).call.recorded, true);
 });
 test('second provider: every guard is the core\'s — role, switch, acknowledgement, do-not-call, hours, Shabbat — and none reaches the carrier', async () => {
@@ -842,8 +845,8 @@ test('second provider: its own signature check; a refused dial for no credit; bu
   await env.RATE.put('cfg:rep_calls_notice', JSON.stringify({ value: 'on' }));
   const id2 = (await call(env, d, REP, { action: 'dial', phone: LEAD })).call.id;
   await post([{ kind: 'ANSWER', uuid: 'K-1' }]);
-  const b = await post([{ kind: 'CONNECT', uuid: 'K-1' }]);
-  assert.deepEqual([b.did, b.notice, (await rec(env, id2)).state], ['record', 'failed', 'bridged']);
+  const b = await post([{ kind: 'CONNECT', uuid: 'K-2', rep_uuid: 'K-1' }]);
+  assert.deepEqual([b.results[1].did, b.results[1].notice, (await rec(env, id2)).state], ['record', 'failed', 'bridged']);
 });
 test('a call in flight finishes with the provider it started on, even after REP_CALLS_PROVIDER changes; retention removes that provider\'s copy', async () => {
   const { K, env, d, post } = kolilSetup();
@@ -853,7 +856,7 @@ test('a call in flight finishes with the provider it started on, even after REP_
   await post([{ kind: 'ANSWER', uuid: 'K-1' }]);
   assert.equal(K.reqs.at(-1).path, '/originate', 'the customer leg went out through kolil, not Telnyx');
   assert.equal(T.dials().length, 0);
-  await post([{ kind: 'CONNECT', uuid: 'K-1' }]); d.t += 20000;
+  await post([{ kind: 'CONNECT', uuid: 'K-2', rep_uuid: 'K-1' }]); d.t += 20000;
   await post([{ kind: 'HANGUP', uuid: 'K-1', reason: 'NORMAL' }, { kind: 'HANGUP', uuid: 'K-2', reason: 'NORMAL' }]);
   await post([{ kind: 'CDR', uuid: 'K-1', rec_url: 'https://files.kolil.test/b.mp3', rec_id: 'REC-9', t0: d.t - 20000, t1: d.t, price_agorot: 10 }]);
   assert.equal((await rec(env, id)).rec.provider_deleted, false);
@@ -864,4 +867,32 @@ test('a call in flight finishes with the provider it started on, even after REP_
   /* the next call uses the new provider */
   assert.equal((await call(env, d, REP, { action: 'dial', phone: LEAD })).ok, true);
   assert.equal(T.dials().length, 1);
+});
+
+test('linked is not answered: Telnyx may report the bridge while the customer still rings — nothing is recorded and no duration runs until she picks up; an unanswered call reads "לא ענה"', async () => {
+  /* bridged first, then no answer */
+  let env = mkEnv(), d = mkD(TUE_NOON);
+  let id = (await call(env, d, REP, { action: 'dial', phone: LEAD })).call.id;
+  await hook(env, d, ev('call.answered', id, 'r', { call_control_id: 'v3:leg1' }));
+  const early = await hook(env, d, ev('call.bridged', id, 'r'));
+  assert.equal(early.did, 'linked-waiting-for-answer');
+  assert.equal(T.cmds().includes('record_start'), false, 'ringback is not recorded');
+  assert.deepEqual([(await rec(env, id)).state, (await rec(env, id)).bridged_at], ['ringing_customer', undefined]);
+  d.t += 30000;
+  await hook(env, d, ev('call.hangup', id, 'c', { hangup_cause: 'timeout' }));
+  await hook(env, d, ev('call.hangup', id, 'r', { hangup_cause: 'normal_clearing' }));
+  const row = (await rows(env))[0];
+  assert.deepEqual([row.state, row.answer, row.duration_s, row.recording], ['noanswer', 'לא ענה', 0, '']);
+  assert.equal(T.cmds().includes('record_start'), false);
+  /* bridged first, then she answers: the conversation (and the recording) starts at the answer */
+  T = telnyx(); globalThis.fetch = T.fetch; env = mkEnv(); d = mkD(TUE_NOON);
+  id = (await call(env, d, REP, { action: 'dial', phone: LEAD })).call.id;
+  await hook(env, d, ev('call.answered', id, 'r', { call_control_id: 'v3:leg1' }));
+  await hook(env, d, ev('call.bridged', id, 'r'));
+  d.t += 12000;
+  const ans = await hook(env, d, ev('call.answered', id, 'c', { call_control_id: 'v3:leg2' }));
+  assert.equal(ans.did, 'record'); assert.equal(T.cmds().at(-1), 'record_start');
+  assert.equal((await rec(env, id)).bridged_at, TUE_NOON + 12000, 'the duration counts from her answer, not from the ring');
+  assert.equal((await hook(env, d, ev('call.bridged', id, 'r'))).dup, true);
+  assert.equal(T.cmds().filter(x => x === 'record_start').length, 1);
 });
