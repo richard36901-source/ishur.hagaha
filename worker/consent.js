@@ -213,7 +213,7 @@ export async function appendRecord(env, subject, fields, d = {}) {
   }
   return rec;
 }
-const STREAM_WHAT = { purchase_tick: 'הלקוח סימן אישור תקנון לפני התשלום', purchase: 'אישור התקנון מהרכישה נקשר לתשלום', 'purchase:none': 'תשלום התקבל בלי סימון תקנון מתועד', setup: 'הלקוח סימן אישור תקנון בסיום הגדרת האירוע', board_shown: 'חלון אישור התקנון הוצג ולא אושר', board: 'הלקוח סימן אישור תקנון בכניסה ללוח הבקרה', board_entry: 'כניסה ללוח הבקרה · אישור התקנון קיים' };
+const STREAM_WHAT = { seats_off: 'הלקוח אישר להפסיק לשאול "כמה תהיו?"', seats_on: 'הלקוח הפעיל מחדש את השאלה "כמה תהיו?"',  purchase_tick: 'הלקוח סימן אישור תקנון לפני התשלום', purchase: 'אישור התקנון מהרכישה נקשר לתשלום', 'purchase:none': 'תשלום התקבל בלי סימון תקנון מתועד', setup: 'הלקוח סימן אישור תקנון בסיום הגדרת האירוע', board_shown: 'חלון אישור התקנון הוצג ולא אושר', board: 'הלקוח סימן אישור תקנון בכניסה ללוח הבקרה', board_entry: 'כניסה ללוח הבקרה · אישור התקנון קיים' };
 
 /* the list fingerprint, kept when a list is written (handleGuestFile) */
 export async function noteList(env, token, guests, meta = {}) {
@@ -554,7 +554,9 @@ export async function serveTermsVersion(env, hash) {
 
 /* ── §5 the proof page (one file, nothing loaded from outside) ────────────── */
 
-const KIND_HE = { purchase: 'אישור תקנון ברכישה', setup: 'אישור תקנון בסיום הגדרת האירוע', board_shown: 'חלון האישור הוצג ולא אושר', board: 'אישור תקנון בכניסה ללוח הבקרה', board_entry: 'כניסה ללוח הבקרה', purchase_tick: 'סימון לפני התשלום' };
+const KIND_HE = { purchase: 'אישור תקנון ברכישה', setup: 'אישור תקנון בסיום הגדרת האירוע', board_shown: 'חלון האישור הוצג ולא אושר', board: 'אישור תקנון בכניסה ללוח הבקרה', board_entry: 'כניסה ללוח הבקרה', purchase_tick: 'סימון לפני התשלום',
+  /* 29/11: the client's approval to stop asking guests "כמה תהיו?" (event-settings.js), and turning it back on */
+  seats_off: 'אישור הלקוח: להפסיק לשאול את האורחים "כמה תהיו?"', seats_on: 'השאלה "כמה תהיו?" הופעלה מחדש' };
 export function proofHtml(proof, client) {
   const row = (k, v) => v === '' || v == null ? '' : `<tr><th>${esc(k)}</th><td>${v}</td></tr>`;
   const t = v => esc(v == null ? '' : v);
@@ -563,10 +565,11 @@ export function proofHtml(proof, client) {
     if (r.missing) return `<section class="bad"><h2>רשומה חסרה · ${t(r.id)}</h2><p>הרשומה רשומה באינדקס אבל לא נמצאה. שרשרת החתימות שבורה.</p></section>`;
     const how = r.how || {};
     return `<section><h2>${t(KIND_HE[r.kind] || r.kind)} <span class="${r.verified ? 'ok' : 'no'}">${r.verified ? 'חתימה תקינה ✓' : 'חתימה לא תואמת ✗'}</span></h2><table>` +
-      row('סומן', r.ticked == null ? t(r.note) + (r.on_file ? ' (' + t(r.on_file.id) + ')' : '') + ' · ' + t(r.actor && r.actor.label) : r.ticked === false ? '<b class="no">לא נמצא סימון מתועד</b>' + (r.note ? ' · ' + t(r.note) : '') : 'כן, על ידי ' + t(r.actor && r.actor.label)) +
+      row('סומן', r.kind === 'seats_on' ? 'לא נדרש סימון · ' + t(r.actor && r.actor.label) : r.ticked == null ? t(r.note) + (r.on_file ? ' (' + t(r.on_file.id) + ')' : '') + ' · ' + t(r.actor && r.actor.label) : r.ticked === false ? '<b class="no">לא נמצא סימון מתועד</b>' + (r.note ? ' · ' + t(r.note) : '') : 'כן, על ידי ' + t(r.actor && r.actor.label)) +
       row('מועד (שעון השרת, ישראל)', t(r.kind === 'purchase' && r.ticked_record ? r.ticked_record.at_il + ' (הסימון) · ' + r.at_il + ' (התשלום)' : r.at_il)) +
       row('מועד (UTC)', mono(r.kind === 'purchase' && r.ticked_record ? r.ticked_record.at : r.at)) +
-      row('המשפט שסומן', r.sentence ? '״' + t(r.sentence.text || r.sentence.shown) + '״' : '') +
+      row(r.kind === 'seats_on' ? 'מה נרשם' : 'המשפט שסומן', r.sentence ? '״' + t(r.sentence.text || r.sentence.shown) + '״' : '') +
+      row('האזהרה שהוצגה לפני הסימון', r.kind === 'seats_off' && r.sentence && r.sentence.shown ? t(r.sentence.shown).replace(/\n/g, '<br>') : '') +
       row('שפת התצוגה', r.sentence ? t(r.sentence.lang) : '') +
       row('גרסת התקנון', r.terms ? `עודכן ${t(r.terms.updated)} · SHA-256 ${mono(r.terms.hash)}<br>עותק שמור: ${mono(r.terms.archive)}` : '') +
       row('כתובת IP', r.where ? mono(r.where.ip) + (r.where.country ? ' · ' + t(r.where.country) : '') + (r.where.city ? ' · ' + t(r.where.city) : '') : '') +
