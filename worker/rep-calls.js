@@ -59,7 +59,9 @@ export const HOURS = { lead: [10 * 60, 20 * 60], client: [9 * 60, 21 * 60] };
 export const DEFAULT_RETENTION_MONTHS = 12;
 export const SIG_TOLERANCE_S = 300;
 const TELNYX = 'https://api.telnyx.com/v2';
-const REC_TTL = 400 * 86400;
+/* a leg is cut at 90 minutes so the mp3 stays inside what one Worker request can copy into R2 (MAX_REC_BYTES) */
+export const MAX_CALL_S = 90 * 60;
+export const MAX_REC_BYTES = 90 * 1024 * 1024;
 const USD_ILS = 3.7;                      /* the same estimate the Shir rows use (index.js) */
 const OUR_LINES = ['972555074446', '972555077733'];
 
@@ -108,7 +110,7 @@ export const callIdOk = id => /^rep_[a-z0-9]{6,12}_[0-9a-f]{12}$/.test(String(id
 export const stateOf = (id, leg, extra = {}) => b64(JSON.stringify({ rc: id, leg, ...extra }));
 export function readState(cs) { const j = pj(unb64(cs)); return j && callIdOk(j.rc) && (j.leg === 'r' || j.leg === 'c') ? j : null; }
 export function retentionMonths(vals = {}) { const n = Number(vals.rep_calls_retention); return Number.isInteger(n) && n >= 1 && n <= 84 ? n : DEFAULT_RETENTION_MONTHS; }
-const END_HE = { answered: 'שיחה', 'rep-no-answer': 'הנציג/ה לא ענה/תה', 'no-answer': 'לא ענה', busy: 'תפוס', 'carrier-refused': 'הספק דחה את השיחה', 'notice-failed': 'ההודעה על הקלטה לא הושמעה, השיחה נסגרה', cancelled: 'בוטלה', stale: 'נסגרה בלי סיום' };
+const END_HE = { answered: 'שיחה', 'rep-no-answer': 'הנציג/ה לא ענה/תה', 'no-answer': 'לא ענה', busy: 'תפוס', 'carrier-refused': 'הספק דחה את השיחה', 'notice-failed': 'ההודעה על הקלטה לא הושמעה, השיחה נסגרה', cancelled: 'בוטלה', 'switched-off': 'החיוג המוקלט כובה, השיחה נסגרה', stale: 'נסגרה בלי סיום' };
 
 /* ── §2 signature ────────────────────────────────────────────────────────── */
 const bytes64 = s => { const bin = atob(String(s || '')); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
@@ -159,14 +161,24 @@ export async function dncHit(env, phone) {
 }
 
 /* ── §4 Telnyx ───────────────────────────────────────────────────────────── */
-async function tx(env, path, body) {
-  const r = await fetch(TELNYX + path, { method: 'POST', headers: { Authorization: 'Bearer ' + env.TELNYX_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+async function tx(env, path, body, method = 'POST') {
+  const r = await fetch(TELNYX + path, { method, headers: { Authorization: 'Bearer ' + env.TELNYX_KEY, 'Content-Type': 'application/json' }, ...(method === 'POST' ? { body: JSON.stringify(body) } : {}) }).catch(() => null);
   const j = r ? await r.json().catch(() => null) : null;
   const err = j && Array.isArray(j.errors) && j.errors[0] ? j.errors[0] : null;
   return { ok: !!(r && r.ok), status: r ? r.status : 0, data: (j && j.data) || null, code: err ? String(err.code || '') : '', detail: err ? String(err.detail || err.title || '').slice(0, 300) : '' };
 }
 const act = (env, ccid, name, body) => tx(env, `/calls/${encodeURIComponent(ccid)}/actions/${name}`, body);
 const hangup = (env, ccid, id, tag) => (ccid ? act(env, ccid, 'hangup', { command_id: `${id}-h${tag}` }) : Promise.resolve({ ok: false }));
+/* Telnyx keeps its own copy of every recording. Once ours is safely in R2 (and again on retention / delete-on-request) theirs is
+   removed, so the retention setting is true for the audio wherever it sits. Found by the recorded leg: GET /recordings?filter[call_leg_id]. */
+export async function dropTelnyxCopy(env, legId) {
+  if (!env.TELNYX_KEY || !/^[0-9a-zA-Z-]{8,80}$/.test(String(legId || ''))) return false;
+  const l = await tx(env, '/recordings?filter[call_leg_id]=' + encodeURIComponent(legId), null, 'GET');
+  if (!l.ok || !Array.isArray(l.data)) return false;
+  let all = true;
+  for (const rec of l.data) { if (!rec || !rec.id) continue; const r = await tx(env, '/recordings/' + encodeURIComponent(rec.id), null, 'DELETE'); if (!r.ok && r.status !== 404) all = false; }
+  return all;
+}
 /* a refusal that is about money: no credit, or the account is not allowed to place the call */
 export const balanceRefusal = r => r.status === 402 || /insufficient|balance|funds|credit|payment/i.test(r.detail || '');
 
@@ -182,11 +194,13 @@ async function finalize(env, c, d = {}) {
      index.js may pass d.transcribe(env, call) → text; it is not wired, so rep rows carry no transcript yet. */
   if (d.transcribe && c.rec && c.rec.saved) { try { transcript = String(await d.transcribe(env, c) || '').slice(0, 20000); } catch {} }
   const who = c.ref.name || maskPhone(c.to);
-  await stream(env, { kind: 'call', area: c.rep.name, ok: reason === 'answered', phone: c.to, token: c.ref.token || '',
+  /* no `token` on the row, on purpose: everything that reads calls BY EVENT (the client board's calls, the answers log, the guest card,
+     the calls add-on counters) is about Shir's guest calls. The client's event stays reachable as data.ref_token. */
+  await stream(env, { kind: 'call', area: c.rep.name, ok: reason === 'answered', phone: c.to,
     action: `📞 ${c.rep.name} → ${who}${dur ? ' · ' + dur + ' שנ׳' : ''} · ${END_HE[reason] || reason}${c.rec && c.rec.saved ? '' : c.bridged_at ? ' · בלי הקלטה' : ''}`,
     detail: transcript.slice(0, 2000),
     data: { call_id: c.id, agent: c.rep.name, kind: 'rep', rep_email: c.rep.email, customer_kind: c.kind, guest_name: c.ref.name || '', event_name: c.ref.event || '',
-      ref_type: c.ref.type || '', ref_id: c.ref.id || '', duration_s: dur, answer: END_HE[reason] || reason, outcome: '', disconnection: reason === 'answered' ? '' : 'rep:' + reason,
+      ref_type: c.ref.type || '', ref_id: c.ref.id || '', ref_token: c.ref.token || '', duration_s: dur, answer: END_HE[reason] || reason, outcome: '', disconnection: reason === 'answered' ? '' : 'rep:' + reason,
       recording: c.rec && c.rec.saved ? '/rec/' + c.id : '', recording_name: (c.rec && c.rec.name) || '', cost_usd: c.cost_usd == null ? null : c.cost_usd, started_at: new Date(c.created).toISOString() },
     cost: c.cost_usd ? Math.round(c.cost_usd * USD_ILS * 100) / 100 : 0 }).catch(() => {});
   await env.RATE.delete('repopen:' + c.id).catch(() => {});
@@ -216,11 +230,15 @@ export async function handleEvent(env, ev, d = {}) {
   c.steps = c.steps || {};
   const leg = st.leg;
 
+  /* an answer that arrives after the call was closed (the other side gave up, the page pressed "סיום"): that leg is hung up, not left open */
+  if (type === 'call.answered' && c.ended_at) { await hangup(env, p.call_control_id || (leg === 'r' ? c.rep_ccid : c.cust_ccid), c.id, leg + 'late'); return { did: 'late-answer-closed' }; }
   if (type === 'call.answered' && leg === 'r') {
-    if (c.ended_at || c.steps.dial_cust) return { dup: true };
+    if (c.steps.dial_cust) return { dup: true };
+    /* the switch is read again before the customer is dialled: turned off while her phone rang = the call stops here */
+    if (!(await switchOn(env))) { c.rep_ccid = c.rep_ccid || p.call_control_id; await endCall(env, c, 'switched-off', d, now); return { did: 'switched-off' }; }
     c.steps.dial_cust = now; c.rep_answered_at = now; c.state = 'ringing_customer'; c.rep_ccid = c.rep_ccid || p.call_control_id;
     await putCall(env, c);
-    const r = await tx(env, '/calls', { connection_id: env.TELNYX_CC_APP_ID, to: e164(c.to), from: c.from, link_to: c.rep_ccid, timeout_secs: 30, time_limit_secs: 3 * 3600,
+    const r = await tx(env, '/calls', { connection_id: env.TELNYX_CC_APP_ID, to: e164(c.to), from: c.from, link_to: c.rep_ccid, timeout_secs: 30, time_limit_secs: MAX_CALL_S,
       client_state: stateOf(c.id, 'c'), command_id: c.id + '-dc', ...(env.REP_CALLS_WEBHOOK_URL ? { webhook_url: env.REP_CALLS_WEBHOOK_URL } : {}) });
     if (!r.ok || !r.data || !r.data.call_control_id) {
       c.carrier = { status: r.status, code: r.code, detail: r.detail };
@@ -232,7 +250,7 @@ export async function handleEvent(env, ev, d = {}) {
     return { did: 'dial-customer' };
   }
   if (type === 'call.answered' && leg === 'c') {
-    if (c.ended_at || c.steps.notice) return { dup: true };
+    if (c.steps.notice) return { dup: true };
     c.steps.notice = now; c.cust_answered_at = now; c.state = 'notice'; c.cust_ccid = c.cust_ccid || p.call_control_id;
     await putCall(env, c);
     const r = await act(env, c.cust_ccid, 'playback_start', { audio_url: env.REP_CALLS_NOTICE_URL, client_state: stateOf(c.id, 'c', { n: 1 }), command_id: c.id + '-n' });
@@ -281,9 +299,13 @@ export async function handleEvent(env, ev, d = {}) {
     const started = Date.parse(p.recording_started_at || '') || c.bridged_at || c.created;
     const ended = Date.parse(p.recording_ended_at || '') || c.ended_at || now;
     const kept = url ? await keepCall(env, { call_id: c.id, to_number: e164(c.to), start_timestamp: started, end_timestamp: ended, duration_ms: Math.max(0, ended - started), recording_url: url, transcript: '',
-      disconnection_reason: c.end_reason || '' }, { agent: c.rep.name, token: c.ref.token || '', event_name: c.ref.event || '', outcome: '' }).catch(() => null) : null;
+      disconnection_reason: c.end_reason || '' }, { agent: c.rep.name, token: c.ref.token || '', event_name: c.ref.event || '', outcome: '', max_bytes: MAX_REC_BYTES }).catch(() => null) : null;
     c.rec = c.rec || {};
-    if (kept && kept.has_recording) { c.rec.saved = now; c.rec.bytes = kept.bytes; c.rec.name = kept.name; c.rec.channels = String(p.channels || ''); }
+    c.rec.leg = String(p.call_leg_id || '');
+    if (kept && kept.has_recording) {
+      c.rec.saved = now; c.rec.bytes = kept.bytes; c.rec.name = kept.name; c.rec.channels = String(p.channels || '');
+      c.rec.telnyx_deleted = await dropTelnyxCopy(env, c.rec.leg).catch(() => false);   /* only after OUR copy exists */
+    }
     else {
       /* the file did not land in our archive (too big, the 10-minute link died, R2 refused): say so, loudly, and keep what Telnyx told us */
       c.rec.failed = url ? 'copy-failed' : 'no-url'; c.rec.telnyx = { leg: String(p.call_leg_id || ''), session: String(p.call_session_id || ''), at: p.recording_started_at || '' };
@@ -352,10 +374,11 @@ export async function handleRepCall(request, env, origin, d = {}) {
   if (action === 'status') {
     if (!me) return jres(origin, { ok: true, can_dial: false, reason: 'sign-in-required' });
     if (!me.allowed) return jres(origin, { ok: true, can_dial: false, reason: 'role' });
-    const enabled = await switchOn(env), miss = missing(env), rep = await repPhoneOf(env, me.email);
     const vals = await loadCfg(env, { fresh: true }).catch(() => ({}));
-    if (b.sweep !== false) await sweepOpen(env, d, now).catch(() => {});
-    const busyId = await env.RATE.get('repbusy:' + me.email).catch(() => null); const live = busyId ? await getCall(env, busyId) : null;
+    const enabled = vals.rep_calls === 'on', miss = missing(env), rep = await repPhoneOf(env, me.email);
+    const busyId = await env.RATE.get('repbusy:' + me.email).catch(() => null);
+    if (busyId) await sweepOpen(env, d, now).catch(() => {});   /* only when she has a call that may be stuck: no KV list on an ordinary page load */
+    const live = busyId ? await getCall(env, busyId) : null;
     const reason = !enabled ? 'off' : miss.length ? 'not-configured' : !rep ? 'no-rep-phone' : '';
     return jres(origin, { ok: true, can_dial: !reason, reason, he: reason ? ERR_HE[reason] : '', enabled, configured: !miss.length, ...(me.admin ? { missing: miss } : {}), admin: me.admin,
       my_phone: rep ? maskPhone(rep.phone) : '', shabbat, open_now: { lead: !shabbat && hoursOk('lead', now), client: !shabbat && hoursOk('client', now) },
@@ -385,7 +408,7 @@ export async function handleRepCall(request, env, origin, d = {}) {
       rep: { email: me.email, name: me.name || rep.name, phone: rep.phone },
       ref: { type: /^(lead|client|guest)$/.test(String(ref0.type)) ? ref0.type : kind, id: clean(ref0.id, 60), token: kind === 'client' ? String(ref0.token) : '', name: clean(ref0.name, 60), event: clean(ref0.event, 80) }, steps: {} };
     await putCall(env, c);
-    const r = await tx(env, '/calls', { connection_id: env.TELNYX_CC_APP_ID, to: e164(rep.phone), from: c.from, timeout_secs: 25, time_limit_secs: 3 * 3600,
+    const r = await tx(env, '/calls', { connection_id: env.TELNYX_CC_APP_ID, to: e164(rep.phone), from: c.from, timeout_secs: 25, time_limit_secs: MAX_CALL_S,
       client_state: stateOf(c.id, 'r'), command_id: c.id + '-dr', ...(env.REP_CALLS_WEBHOOK_URL ? { webhook_url: env.REP_CALLS_WEBHOOK_URL } : {}) });
     if (!r.ok || !r.data || !r.data.call_control_id) {
       /* refused at the carrier (an empty balance is the one seen in production, 24/11): nothing rang, nothing counts as a try */
@@ -459,6 +482,7 @@ export async function purge(env, id, why, now = Date.now()) {
   if (env.AUDIT_R2) { await env.AUDIT_R2.delete('rec/' + id).catch(() => {}); await env.AUDIT_R2.delete('rec-info/' + id + '.json').catch(() => {}); }
   await env.RATE.delete('rec:' + id).catch(() => {});
   await env.RATE.delete('recmeta:' + id).catch(() => {});
+  if (c.rec && c.rec.leg && !c.rec.telnyx_deleted) c.rec.telnyx_deleted = await dropTelnyxCopy(env, c.rec.leg).catch(() => false);
   c.purged = { at: now, why: String(why || '').slice(0, 80) }; if (c.rec) c.rec.saved = 0;
   await putCall(env, c);
   return { purged: true };

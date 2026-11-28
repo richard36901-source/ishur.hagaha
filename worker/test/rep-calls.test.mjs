@@ -11,6 +11,7 @@ import { createSession } from '../auth.js';
 import { SETTINGS } from '../cfg.js';
 import * as audit from '../audit.js';
 import { rowFromAudit, matches } from '../calls-log.js';
+import { costSplit } from '../ops-calls.js';
 import { okJson, deny, isAdmin, normPhone, kvPrefix } from '../lib.js';
 
 const R = 'richardtomskiy@gmail.com', S = 'shalevdrix3@gmail.com', REP = 'rep@example.com', DEVONLY = 'dev@example.com', NOBODY = 'staff@example.com';
@@ -44,13 +45,16 @@ function r2() {
 let realFetch, T;
 const MP3 = new Uint8Array(4096).fill(7);
 function telnyx() {
-  const t = { reqs: [], n: 0, refuseDial: null, refuseAction: {}, recStatus: 200 };
+  const t = { reqs: [], n: 0, refuseDial: null, refuseAction: {}, recStatus: 200, telnyxRecs: [{ id: 'recA' }], refuseRecDelete: false };
   t.fetch = async (u, init = {}) => {
     const url = String(u);
     if (url.startsWith('https://api.telnyx.com/v2')) {
       const path = url.slice('https://api.telnyx.com/v2'.length), body = JSON.parse(init.body || '{}');
       assert.equal(init.headers.Authorization, 'Bearer tk');
-      t.reqs.push({ path, body });
+      t.reqs.push({ path, body, method: init.method });
+      /* Telnyx's own copy of a recording: listed by the recorded leg, deleted by id */
+      if (path.startsWith('/recordings?')) return new Response(JSON.stringify({ data: t.telnyxRecs }), { status: 200 });
+      if (path.startsWith('/recordings/')) { if (t.refuseRecDelete) return new Response('{}', { status: 500 }); t.telnyxRecs = t.telnyxRecs.filter(x => x.id !== path.split('/').pop()); return new Response(JSON.stringify({ data: {} }), { status: 200 }); }
       if (path === '/calls') {
         if (t.refuseDial) return new Response(JSON.stringify({ errors: [t.refuseDial] }), { status: t.refuseDial.http || 403 });
         return new Response(JSON.stringify({ data: { call_control_id: 'v3:leg' + (++t.n), call_leg_id: 'leg' + t.n, call_session_id: 'sess1' } }), { status: 200 });
@@ -65,6 +69,7 @@ function telnyx() {
   };
   t.cmds = () => t.reqs.filter(r => r.path.startsWith('/calls')).map(r => (r.path === '/calls' ? 'dial:' + r.body.to : r.path.split('/').pop()));
   t.dials = () => t.reqs.filter(r => r.path === '/calls');
+  t.recDeletes = () => t.reqs.filter(r => r.method === 'DELETE' && r.path.startsWith('/recordings/')).map(r => r.path);
   return t;
 }
 before(() => { realFetch = globalThis.fetch; });
@@ -132,7 +137,7 @@ async function fullCall(env, d, { who = REP, phone = LEAD, ref = { type: 'lead',
   await hook(env, d, ev('call.hangup', id, 'r', { hangup_cause: 'normal_clearing' }));
   return { id, t0 };
 }
-const saved = (id, extra = {}) => ev('call.recording.saved', id, 'r', { channels: 'dual', recording_urls: { mp3: 'https://rec.telnyx.test/' + id + '.mp3' }, recording_started_at: '2026-12-01T10:00:05Z', recording_ended_at: '2026-12-01T10:01:10Z', ...extra });
+const saved = (id, extra = {}) => ev('call.recording.saved', id, 'r', { channels: 'dual', call_leg_id: '428c31b6-7af4-4bcb-b7f5-5013ef9657c1', recording_urls: { mp3: 'https://rec.telnyx.test/' + id + '.mp3' }, recording_started_at: '2026-12-01T10:00:05Z', recording_ended_at: '2026-12-01T10:01:10Z', ...extra });
 
 /* ── pure ──────────────────────────────────────────────────────────────── */
 test('hours: leads 10:00–20:00, clients 09:00–21:00 (Israel time); Shabbat hold Fri 14:00 → Sun 06:00', () => {
@@ -313,6 +318,7 @@ test('bridge flow: rep first, then the customer with our caller id, notice → b
   const cust = T.dials()[1].body;
   assert.deepEqual([cust.from, cust.link_to, cust.connection_id, cust.command_id], ['+972555077733', 'v3:leg1', 'app1', id + '-dc']);
   assert.equal(cust.record, undefined, 'nothing is recorded before the notice');
+  assert.deepEqual([T.dials()[0].body.time_limit_secs, cust.time_limit_secs], [5400, 5400], 'a leg is cut at 90 minutes');
 
   await hook(env, d, ev('call.answered', id, 'c', { call_control_id: 'v3:leg2' }));
   const notice = T.reqs.at(-1);
@@ -336,6 +342,9 @@ test('bridge flow: rep first, then the customer with our caller id, notice → b
   await hook(env, d, ev('call.cost', id, 'c', { status: 'success', total_cost: '0.0300', billed_duration_secs: 120 }));
   const sv = await hook(env, d, saved(id));
   assert.equal(sv.did, 'recording-saved');
+  assert.deepEqual(T.recDeletes(), ['/recordings/recA'], 'Telnyx\'s own copy is removed once ours is in R2');
+  assert.ok(T.reqs.findIndex(x => x.path.startsWith('GET https://rec.telnyx.test/')) < T.reqs.findIndex(x => x.method === 'DELETE'), 'copied first, deleted after');
+  assert.equal((await rec(env, id)).rec.telnyx_deleted, true);
 
   /* the archive: the same keys Shir's recordings use */
   const o = env.AUDIT_R2.m.get('rec/' + id);
@@ -354,6 +363,8 @@ test('bridge flow: rep first, then the customer with our caller id, notice → b
   assert.deepEqual([row.id, row.agent, row.kind, row.phone, row.name, row.state, row.review, row.duration_s, row.recording, row.rep_email, row.customer_kind],
     [id, 'דנה', 'rep', LEAD, 'יוסי כהן', 'done', false, 65, '/rec/' + id, REP, 'lead']);
   assert.equal(row.cost, Math.round(0.045 * 3.7 * 100) / 100, 'the cost Telnyx reported, in ₪');
+  assert.equal(row.token, '', 'no event token on the row: per-event readers (client board, answers log, guest card) never count a rep call as a guest call');
+  assert.deepEqual(costSplit(row, 0.5), { retell: 0, telnyx: row.cost, total: row.cost, minutes: 2 }, 'the finance screen: Telnyx cost as reported, nothing under Retell, no estimate added');
   assert.equal(matches(row, { kind: 'rep' }), true); assert.equal(matches(row, { agent: 'דנה' }), true); assert.equal(matches(row, { kind: 'guest' }), false);
   const c = await rec(env, id);
   assert.deepEqual([c.rep.email, c.rep.phone, c.to, c.kind, c.cost_usd, c.logged, c.ref.name], [REP, REP_PHONE, LEAD, 'lead', 0.045, true, 'יוסי כהן']);
@@ -425,8 +436,9 @@ test('edge legs: the rep does not answer; the rep hangs up while the customer ri
   await hook(env, d, ev('call.answered', id, 'r', { call_control_id: 'v3:leg1' }));
   await hook(env, d, ev('call.hangup', id, 'r', { hangup_cause: 'normal_clearing' }));
   assert.equal(T.reqs.at(-1).path, '/calls/v3%3Aleg2/actions/hangup');
-  await hook(env, d, ev('call.answered', id, 'c', { call_control_id: 'v3:leg2' }));
+  const late = await hook(env, d, ev('call.answered', id, 'c', { call_control_id: 'v3:leg2' }));
   assert.equal(T.cmds().includes('playback_start'), false, 'a late answer after the end starts nothing');
+  assert.deepEqual([late.did, T.reqs.at(-1).path, T.reqs.at(-1).body.command_id], ['late-answer-closed', '/calls/v3%3Aleg2/actions/hangup', id + '-hclate'], 'and the customer who just picked up is hung up, not left on an open line');
 
   /* customer busy → the rep leg is closed, the row says so */
   T = telnyx(); globalThis.fetch = T.fetch; env = mkEnv(); d = mkD(TUE_NOON);
@@ -486,6 +498,7 @@ test('the recording cannot be copied (the 10-minute link died): Slack is told, t
   const row = (await rows(env))[0];
   assert.deepEqual([row.recording, row.state, row.duration_s], ['', 'done', 65]);
   assert.equal((await rec(env, id)).rec.failed, 'copy-failed');
+  assert.deepEqual(T.recDeletes(), [], 'Telnyx\'s copy is the only one left, so it is NOT deleted');
 });
 test('the recording event never arrives: the sweep writes the row after 15 minutes; a call with no hangup is closed after 3 hours', async () => {
   const env = mkEnv(), d = mkD(TUE_NOON);
@@ -563,4 +576,45 @@ test('events that are not ours are ignored without touching Telnyx (Shir\'s numb
   assert.equal((await handleEvent(env, { event_type: 'call.hangup', payload: { client_state: '' } }, d)).ignored, 'not-a-rep-call');
   assert.equal((await handleEvent(env, { event_type: 'call.answered', payload: { client_state: stateOf(newCallId(), 'r') } }, d)).ignored, 'unknown-call');
   assert.equal(T.reqs.length, 0);
+});
+
+test('the switch is turned off while the rep\'s phone is ringing: she answers, the customer is NOT dialled, her leg is closed', async () => {
+  const env = mkEnv(), d = mkD(TUE_NOON);
+  const id = (await call(env, d, REP, { action: 'dial', phone: LEAD })).call.id;
+  await call(env, d, S, { action: 'switch', on: false });
+  const r = await hook(env, d, ev('call.answered', id, 'r', { call_control_id: 'v3:leg1' }));
+  assert.equal(r.did, 'switched-off');
+  assert.equal(T.dials().length, 1, 'only the rep leg was ever dialled');
+  assert.equal(T.reqs.at(-1).path, '/calls/v3%3Aleg1/actions/hangup');
+  assert.equal((await rec(env, id)).end_reason, 'switched-off');
+  assert.equal(await env.RATE.get('repbusy:' + REP), null);
+});
+test('a late answer on the REP leg after the call was cancelled from the page is hung up too', async () => {
+  const env = mkEnv(), d = mkD(TUE_NOON);
+  const id = (await call(env, d, REP, { action: 'dial', phone: LEAD })).call.id;
+  await call(env, d, REP, { action: 'hangup', id });
+  const r = await hook(env, d, ev('call.answered', id, 'r', { call_control_id: 'v3:leg1' }));
+  assert.equal(r.did, 'late-answer-closed');
+  assert.equal(T.dials().length, 1); assert.equal(T.reqs.at(-1).path, '/calls/v3%3Aleg1/actions/hangup');
+});
+test('Telnyx could not delete its copy after ours was saved: retention / delete-on-request tries again', async () => {
+  const env = mkEnv(), d = mkD(TUE_NOON);
+  const { id } = await fullCall(env, d);
+  T.refuseRecDelete = true;
+  await hook(env, d, saved(id));
+  assert.equal((await rec(env, id)).rec.telnyx_deleted, false); assert.equal(env.AUDIT_R2.m.has('rec/' + id), true);
+  T.refuseRecDelete = false;
+  assert.equal((await call(env, d, S, { action: 'delete', id })).deleted, 1);
+  assert.equal(T.telnyxRecs.length, 0, 'gone at Telnyx as well'); assert.equal((await rec(env, id)).rec.telnyx_deleted, true);
+});
+test('a long recording (above the 24MB cap of Shir\'s calls) is still archived for a rep call', async () => {
+  const env = mkEnv(), d = mkD(TUE_NOON);
+  const { id } = await fullCall(env, d);
+  const big = new Uint8Array(30 * 1024 * 1024).fill(1); const prev = globalThis.fetch;
+  globalThis.fetch = async (u, init) => (String(u).startsWith('https://rec.telnyx.test/') ? new Response(big, { status: 200, headers: { 'content-type': 'audio/mpeg' } }) : prev(u, init));
+  assert.equal((await hook(env, d, saved(id))).did, 'recording-saved');
+  assert.equal(env.AUDIT_R2.m.get('rec/' + id).buf.byteLength, big.byteLength);
+  /* Shir's cap is unchanged */
+  const kept = await audit.keepCall(env, { call_id: 'call_shir0000000002', to_number: '+972521111111', recording_url: 'https://rec.telnyx.test/x.mp3' }, { kind: 'guest' });
+  assert.equal(kept.has_recording, false);
 });

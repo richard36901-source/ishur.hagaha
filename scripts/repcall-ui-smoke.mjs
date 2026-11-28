@@ -90,6 +90,77 @@ for (const [label, status, opt] of [
   ok(!r.errs.length, 'no page errors', r.errs.join(' | '));
   await r.cx.close();
 }
+
+/* ── clients page: the same button, with the event token so the server can tell a client from a lead ── */
+async function open(file, handler, key = 'us.test') {
+  const cx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'he-IL' });
+  await cx.addInitScript(k => { try { localStorage.setItem('ishur_calls_key', k); } catch (e) {} }, key);
+  const page = await cx.newPage(); const reqs = [], errs = [];
+  page.on('pageerror', e => errs.push(e.message));
+  await cx.route('**/*', async route => {
+    const rq = route.request(), u = new URL(rq.url());
+    if (u.origin === base) return route.continue();
+    if (!u.pathname.startsWith('/api/')) return route.abort();
+    let body = null; try { body = rq.method() === 'POST' ? JSON.parse(rq.postData() || '{}') : null; } catch (e) {}
+    const json = (o, st = 200) => route.fulfill({ status: st, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: JSON.stringify(o) });
+    if (rq.method() === 'OPTIONS') return json({});
+    reqs.push({ path: u.pathname, body });
+    return json(handler(u.pathname, body || {}) || { ok: true });
+  });
+  await page.goto(base + file);
+  return { cx, page, reqs, errs };
+}
+const TOK = 'aaaaaaaa-1111-4222-8333-444444444444';
+const EVENTS = [{ token: TOK, client: 'נועם ושירה', name: 'החתונה של נועם ושירה', phone: '0529876543', date: '2027-03-10', guests: 200, confirmed: 20, declined: 3 }];
+for (const [label, status, want] of [['clients · allowed', ALLOWED, true], ['clients · role not allowed', { ok: true, can_dial: false, reason: 'role' }, false]]) {
+  console.log(label + ':');
+  const c = await open('/next/clients.html', (p, b) => p === '/api/rep-call' ? (b.action === 'status' ? status : { ok: true, call: { id: 'rep_test00_0123456789ab', state: 'ringing_rep', name: 'נועם ושירה', ended_at: 0 } })
+    : p === '/api/status' ? { ok: true, events: EVENTS, subevents: [] } : p === '/api/client-flags' ? { ok: true, flags: {} } : p === '/api/feedback-list' ? { ok: true, feedback: [] } : { ok: true });
+  await c.page.waitForSelector('[data-repcall]', { state: 'attached', timeout: 10000 });
+  await c.page.waitForTimeout(600);
+  const b = c.page.locator('[data-repcall]').first();
+  ok((await b.isVisible()) === want, want ? 'the button is visible on the client row' : 'the button is hidden');
+  ok((await b.getAttribute('data-repcall')) === '972529876543' && (await b.getAttribute('data-rc-token')) === TOK && (await b.getAttribute('data-rc-type')) === 'client', 'it carries the client phone and the event token');
+  if (want) {
+    const box = await b.boundingBox(), cell = await c.page.locator('.c-ph').first().boundingBox();
+    ok(box && cell && box.x >= cell.x - 1 && box.x + box.width <= cell.x + cell.width + 1, 'it sits inside the phone column (nothing covered)', box && cell ? Math.round(box.x) + '…' + Math.round(box.x + box.width) + ' in ' + Math.round(cell.x) + '…' + Math.round(cell.x + cell.width) : '');
+    if (process.argv[2]) await c.page.screenshot({ path: path.join(process.argv[2], 'repcall-clients.png') });
+    await b.click();
+    await c.page.getByRole('button', { name: 'חייג', exact: true }).click();
+    await c.page.waitForSelector('#repcall-bar', { timeout: 5000 });
+    const dl = c.reqs.find(x => x.path === '/api/rep-call' && x.body.action === 'dial');
+    ok(dl && dl.body.phone === '972529876543' && dl.body.ref.token === TOK, 'confirm → dial with the client phone and token; the row menu did not open instead');
+  }
+  ok(!c.errs.length, 'no page errors', c.errs.join(' | '));
+  await c.cx.close();
+}
+
+/* ── the team page (מוקד): the state for whoever may dial, the on/off switch for an admin only ── */
+const CALLERS = { ok: true, month: '2026-11', me: null, callers: [], shifts: [], owners: {} };
+for (const [label, admin] of [['team · admin', true], ['team · rep (not admin)', false]]) {
+  console.log(label + ':');
+  let enabled = false;
+  const t = await open('/next/team.html', (p, b) => {
+    if (p === '/api/callers') return CALLERS;
+    if (p === '/api/rep-call' && b.action === 'switch') { enabled = !!b.on; return { ok: true, enabled }; }
+    if (p === '/api/rep-call') return { ...ALLOWED, enabled, can_dial: enabled, reason: enabled ? '' : 'off', he: enabled ? '' : 'החיוג המוקלט כבוי.', admin, ...(admin ? { missing: [] } : {}) };
+  });
+  await t.page.waitForSelector('#rcBox:not([hidden])', { timeout: 10000 });
+  ok((await t.page.locator('#rcState').innerText()) === 'כבוי', 'it shows "כבוי" (the default)');
+  ok((await t.page.locator('#rcKeep').innerText()).includes('12 חודשים'), 'it shows the retention: 12 months');
+  ok((await t.page.locator('#rcBtn').isVisible()) === admin, admin ? 'an admin sees the switch' : 'a rep does not see the switch');
+  if (admin) {
+    await t.page.locator('#rcBtn').click();
+    ok(!t.reqs.some(x => x.body && x.body.action === 'switch'), 'pressing "הפעלה" asks first');
+    await t.page.getByRole('button', { name: 'הפעלה', exact: true }).last().click();
+    await t.page.waitForFunction(() => document.getElementById('rcState').textContent === 'מופעל', null, { timeout: 5000 });
+    const sw = t.reqs.find(x => x.body && x.body.action === 'switch');
+    ok(sw && sw.body.on === true, 'confirm → POST action:switch on:true, and the page now says "מופעל"');
+    ok((await t.page.locator('#rcBtn').innerText()) === 'כיבוי', 'the button turns into "כיבוי"');
+  }
+  ok(!t.errs.length, 'no page errors', t.errs.join(' | '));
+  await t.cx.close();
+}
 await browser.close(); server.close();
 console.log(`\n${n - fail}/${n} checks passed`);
 process.exit(fail ? 1 : 0);

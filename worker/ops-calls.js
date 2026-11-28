@@ -65,6 +65,8 @@ export function telnyxRate(env = {}) {
 }
 /* ₪ split for one call; Telnyx bills per started minute, nothing for a call that never connected */
 export function costSplit(row, rate = null) {
+  /* 28/11 a human rep's call (rep-calls.js): no Retell in it; the row's cost IS what Telnyx reported, not an estimate on top */
+  if (row.kind === 'rep') { const t = r2(row.cost); return { retell: 0, telnyx: t, total: t, minutes: row.duration_s > 0 ? Math.ceil(row.duration_s / 60) : 0 }; }
   const retell = r2(row.cost);
   const minutes = row.duration_s > 0 ? Math.ceil(row.duration_s / 60) : 0;
   const telnyx = rate == null ? null : r2(minutes * rate);
