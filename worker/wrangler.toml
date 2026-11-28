@@ -46,6 +46,8 @@ SLACK_SHALEV = "U0C33AKDF24"
 SLACK_RICHARD = "U0BTHU91Z3N"
 # 26/09: 4499 inside the ishur.io portfolio (phone id 1404834546041914, WABA 2815615772154486). Flip CLIENT_PORTFOLIO to "on" once the number is registered there; "off" = old business.
 CLIENT_PORTFOLIO = "off"
+# 28/11: terms-consent gate on the client board. "off" = evidence is recorded where clients tick (purchase, setup) but the board is NOT blocked. Remove this line (or set "on") to switch the gate on — Richard decides when.
+CONSENT_GATE = "off"
 WA_PHONE_ID_CLIENT_NEW = "1404834546041914"
 # 25/10: 4499 re-registered by coexistence QR, new phone id (WABA 1060242146337688, business AutoScale). Overrides the stale WA_PHONE_ID secret.
 WA_PHONE_ID_CLIENT = "1218978741299669"
