@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- brand fonts load without blocking first paint (system stack until they arrive) -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="assets/ops/ops.css?v=5">
+<link rel="stylesheet" href="assets/ops/ops.css?v=fd09c3d7">
 <style>html.embed .nav,html.embed .side,html.embed .tabbar{display:none!important}html.embed .shell,html.embed .shell.side-off{grid-template-columns:minmax(0,1fr);grid-template-areas:"top" "main"}html.embed .main{padding:16px 18px 48px}</style>
 <script>if(/[?&]embed=1/.test(location.search))document.documentElement.classList.add('embed')</script>
 <link rel="modulepreload" href="assets/ops/ui.js">
@@ -98,6 +98,6 @@ function cur(){var id=location.hash.replace(/^#\/?/,'').split(/[\/?]/)[0]||'over
 b.onclick=function(){if(s.classList.contains('more-open'))return close();s.classList.add('more-open');b.setAttribute('aria-expanded','true');var x=document.createElement('div');x.className='more-scrim';x.onclick=close;s.appendChild(x);var f=s.querySelector('.nav a');if(f)f.focus()};
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&s.classList.contains('more-open')){close();b.focus()}});
 s.querySelector('.nav').addEventListener('click',function(e){if(e.target.closest('a'))close()});addEventListener('hashchange',cur);cur()})();</script>
-<script type="module" src="assets/ops/app.js?v=6"></script>
+<script type="module" src="assets/ops/app.js?v=4d4c37d3"></script>
 </body>
 </html>

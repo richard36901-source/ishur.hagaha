@@ -32,7 +32,7 @@ test('labels are escaped; an event without parts shows nothing', () => {
   assert.equal(C.on(N), false); assert.equal(C.summary(N), ''); assert.equal(C.line(N, FX.guests[0]), '');
 });
 test('the board wires it in: script, summary above the chips, chips, filter, row line, CSV column, guest sheet, preview, editor', () => {
-  assert.match(html, /<script src="assets\/custom-buttons\.js\?v=\d+"><\/script>/);
+  assert.match(html, /<script src="assets\/custom-buttons\.js\?v=[a-z0-9]+"><\/script>/);   /* 29/11: versions are content stamps (scripts/stamp-assets.py) */
   /* 28/11 (Richard, evening): the counts are their own section now (modules-choices), not lines above the chips */
   assert.ok(!/CH\(\)\.mountSummary\(/.test(html), 'the plain count lines above the chips are gone');
   const mods = readFileSync(new URL('../../assets/board-modules.js', import.meta.url), 'utf8');
