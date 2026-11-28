@@ -4371,7 +4371,7 @@ async function handleWaWebhook(request, env, url) {
 
     /* 28/11 (Shalev, per-event buttons): a tap on — or the typed words of — the event's own invitation button
        (btnmap:<token>, btn-map.js) is an RSVP for the flow below, and its part (כותל / מסעדה / שניהם) is recorded */
-    if (env.RATE && guest) { const bm = await applyBtnMap(env, guest, msg, { logEvent }); if (bm) parsed = bm; }
+    if (env.RATE && guest) { const bm = await applyBtnMap(env, guest, msg, { logEvent }); if (bm && bm.kind === 'part') { await say(bm.reply); continue; } if (bm) parsed = bm; }
 
     /* 09/11: the event's extra question (bus etc.) — answered by button or by a bare כן/לא.
        Checked BEFORE rsvp parsing: a "לא" here must never turn into "לא מגיע". */

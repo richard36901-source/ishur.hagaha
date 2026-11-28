@@ -2031,7 +2031,7 @@
     ];
     /* 25/11 הגדרות מתקדמות: one chip per follow-up question that is on */
     if (bpOn()) BP_KEYS.concat(['none']).forEach(function (k) {
-      opts.push({ k: 'bp-' + k, l: '📍 ' + (k === 'none' ? 'בלי חלק' : escH(bpLabel(k))), n: list.filter(function (g) { return bpMatch(g, 'bp-' + k); }).length });
+      opts.push({ k: 'bp-' + k, l: IshurIcons.svg('pin') + (k === 'none' ? 'בלי חלק' : escH(bpLabel(k))), n: list.filter(function (g) { return bpMatch(g, 'bp-' + k); }).length });
     });
     fqSteps().forEach(function (st) {
       opts.push({ k: 'fq-' + st.key, l: FQ_CHIP[st.key] || st.label, n: list.filter(function (g) { return fqMatch(g, 'fq-' + st.key); }).length });
@@ -2083,7 +2083,7 @@
     return c;
   }
   function bpMatch(g, k) { return k === 'bp-none' ? (g.status === 'confirmed' && !bpOf(g)) : bpOf(g) === k.slice(3); }
-  function bpLine(g) { var p = bpOf(g); return p ? '<div class="row-fq">📍 ' + escH(bpLabel(p)) + '</div>' : ''; }
+  function bpLine(g) { var p = bpOf(g); return p ? '<div class="row-fq">' + IshurIcons.svg('pin') + escH(bpLabel(p)) + '</div>' : ''; }
   function bpSummary() {
     if (!bpOn()) return '';
     var c = bpCounts();

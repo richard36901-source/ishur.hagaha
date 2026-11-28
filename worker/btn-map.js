@@ -120,6 +120,8 @@ export function inboundText(msg) {
   if (msg.type === 'text') return String((msg.text && msg.text.body) || '');
   return '';
 }
+export function alreadyCounted(guest) { return !!guest && String(guest.rsvp || '').trim() === 'מגיע' && Number(guest.party) > 0; }
+export function partThanks(label) { return label ? `מעולה, עדכנו: ${label}. נתראה! 🎉` : 'מעולה, עדכנו. נתראה! 🎉'; }
 export async function applyBtnMap(env, guest, msg, deps = {}) {
   try {
     if (!env || !env.RATE || !guest || !guest.token || !guest.guest_id) return null;
@@ -128,7 +130,10 @@ export async function applyBtnMap(env, guest, msg, deps = {}) {
     const hit = btnAnswerOf(map, inboundText(msg));
     if (!hit) return null;
     await putPart(env, guest.token, guest.guest_id, hit, msg.type === 'text' ? 'text' : 'button');
-    if (deps.logEvent) await deps.logEvent(env, { area: 'ווצאפ', action: `כפתור של האירוע: ${hit.rsvp}${hit.part ? ' · ' + (map.labels[hit.part] || hit.part) : ''}`, ok: true, token: guest.token, detail: guest.name || '' }).catch(() => {});
+    /* coordinator 28/11: a guest already confirmed with a count keeps it — only the part changes, no "כמה תהיו?" again */
+    const keep = hit.rsvp === 'מגיע' && alreadyCounted(guest);
+    if (deps.logEvent) await deps.logEvent(env, { area: 'ווצאפ', action: `כפתור של האירוע${keep ? ' (מאושר, הכמות נשמרה)' : ''}: ${hit.rsvp}${hit.part ? ' · ' + (map.labels[hit.part] || hit.part) : ''}`, ok: true, token: guest.token, detail: guest.name || '' }).catch(() => {});
+    if (keep) return { kind: 'part', outcome: 'מגיע', party: guest.party, reply: partThanks(map.labels[hit.part] || '') };
     return { kind: 'rsvp', outcome: hit.rsvp };
   } catch { return null; }
 }

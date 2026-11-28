@@ -121,3 +121,17 @@ test('send route: once per guest, opt-out / wrong number skipped, never without 
   d.now = () => new Date('2026-12-07T10:00:00+02:00');
   assert.equal((await handleBtnMap({ json: async () => ({ admin_key: 'k', token: OTHER, action: 'send', guest_id: 'g1' }) }, { RATE }, '', d)).error, 'no-map');
 });
+test('already confirmed with a count: keeps the count, records the part, short thanks (no seats question)', async () => {
+  const env = { RATE: fakeKV({ ['btnmap:' + TOK]: JSON.stringify(MAP) }) };
+  const r = await applyBtnMap(env, { ...G(TOK), rsvp: 'מגיע', party: 4 }, btn('מגיע למסעדה'));
+  assert.equal(r.kind, 'part'); assert.equal(r.party, 4); assert.match(r.reply, /מסעדה/); assert.doesNotMatch(r.reply, /כמה/);
+  assert.deepEqual(await listParts(env, TOK), { g1: 'restaurant' });
+  const s = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  assert.match(s, /if \(bm && bm\.kind === 'part'\) \{ await say\(bm\.reply\); continue; \}/);
+});
+test('new, unanswered, undecided or declined guests still get the normal RSVP (seats question)', async () => {
+  const env = { RATE: fakeKV({ ['btnmap:' + TOK]: JSON.stringify(MAP) }) };
+  for (const st of [{}, { rsvp: '', party: 2 }, { rsvp: 'מתלבט', party: 2 }, { rsvp: 'לא מגיע', party: 0 }, { rsvp: 'מגיע', party: 0 }])
+    assert.deepEqual(await applyBtnMap(env, { ...G(TOK), ...st }, btn('מגיע לכותל')), { kind: 'rsvp', outcome: 'מגיע' }, JSON.stringify(st));
+  assert.deepEqual(await applyBtnMap(env, { ...G(TOK), rsvp: 'מגיע', party: 3 }, btn('לא מגיע')), { kind: 'rsvp', outcome: 'לא מגיע' }, 'a confirmed guest who now declines goes the normal way');
+});
