@@ -58,6 +58,7 @@ export function bubbleOf(t, params, media = {}) {
 /* ── §2 the wave's template ───────────────────────────────────────────────────
    The same decisions, in the same order, as sendWave (index.js). d: { customTemplateFor(env, token) }.
    → { template, params, media:{image, video}, custom, src } */
+/* (an event's own-buttons template set by the team is NOT the wave's template: see `alt` in wavePreview) */
 export async function waveTemplate(env, token, ev, wave, d = {}) {
   const c = i => String((ev && ev[i]) || '').trim();
   const kv = async k => (env && env.RATE ? env.RATE.get(k).catch(() => null) : null);
@@ -76,11 +77,6 @@ export async function waveTemplate(env, token, ev, wave, d = {}) {
   if (custom) {
     const hd = String(custom.header || 'NONE');
     return { template: custom.name, params: [], media: { image: hd === 'IMAGE' ? invite : '', video: hd === 'VIDEO' ? videoUrl : '' }, custom, src: 'custom' };
-  }
-  /* an event whose invitation is its own template with its own buttons, set by the team (btn-map.js; {{1}} = the name) */
-  if (wave === 1) {
-    const bm = await btnMapOf(env, token).catch(() => null);
-    if (bm && bm.template && bm.src !== 'custom') return { template: bm.template, params: [name], media: { image: '', video: '' }, custom: null, src: 'btnmap' };
   }
   const base = useVid ? vidTmpl : useImg ? imgTmpl : (wave === 2 ? remindTmpl : inviteTmpl);
   const chosen = await styledTemplate(env, token, useVid ? 'vid' : useImg ? 'img' : 'text', base);
@@ -104,7 +100,19 @@ export async function wavePreview(env, token, ev, wave, d = {}) {
     t = { body: String(w.custom.text), footer: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"', buttons: bl.map(b => String(b.text)), header_format: String(w.custom.header || '') === 'NONE' ? '' : String(w.custom.header || '') };
   }
   const message = bubbleOf(t, params, w.media);
-  return { message, template: name, src: w.src, why: message ? '' : 'no-template-text' };
+  /* An event whose own answer buttons were set by the team (btn-map.js, not the client's own wording): the wave still
+     sends the invitation above; the message with the event's buttons is its own template, sent to each guest once by
+     the team (/api/btnmap send). It is shown beside the invitation, never instead of it. {{1}} = the guest's name. */
+  let alt = null;
+  if (wave === 1 && !w.custom) {
+    const bm = await btnMapOf(env, token).catch(() => null);
+    if (bm && bm.template && bm.src !== 'custom') {
+      let an = bm.template, ap = [d.guestName || 'דנה'];
+      if (d.guestNameOn === false) { const dec = decideGuestName({ name: an, params: ap, on: false, twin: await anonTwin(env, an) }); if (dec.action !== 'hold') { an = dec.name; ap = dec.params; } else an = ''; }
+      alt = an && d.tmplText ? bubbleOf(await d.tmplText(an), ap, {}) : null;
+    }
+  }
+  return { message, alt, template: name, src: w.src, why: message ? '' : 'no-template-text' };
 }
 
 /* ── §3 the call ─────────────────────────────────────────────────────────────

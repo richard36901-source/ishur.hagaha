@@ -13269,7 +13269,7 @@ const WORKER = {
       if (b.send !== undefined && !sk) return deny(400, 'bad-send', origin);
       if (sk && sk.kind === 'wave') {
         const wp = await wavePreview(env, tok, ev, sk.wave, { tmplText, customTemplateFor, heDate, guestNameOn: gnOn });
-        return okJson({ ok: true, send: String(b.send), kind: 'wave', guest: gnOn ? 'דנה' : '', guest_name: gnOn, template: wp.template, messages: wp.message ? [wp.message] : [], why: wp.why || '', notes: [] }, origin);
+        return okJson({ ok: true, send: String(b.send), kind: 'wave', guest: gnOn ? 'דנה' : '', guest_name: gnOn, template: wp.template, messages: wp.message ? [wp.message] : [], ...(wp.alt ? { alt: wp.alt } : {}), why: wp.why || '', notes: [] }, origin);
       }
       if (sk && sk.kind === 'call') {
         const [st, xq, spoken, introRaw, o2] = await Promise.all([evSettings(env, tok).catch(() => null), extraQOf(env, tok).catch(() => null), env.RATE.get('callname:' + tok).catch(() => null), introNow(env, tok, ilDate()).catch(() => ''), env.RATE.get('cfg:opening_v2').catch(() => null)]);

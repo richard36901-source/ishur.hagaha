@@ -660,7 +660,8 @@
   function msgOf(key) { return ((PV && PV.messages) || []).filter(function (m) { return m.key === key; })[0] || null; }
   /* the invitation bubble of this event: the Worker's preview of the first send; the board's own text only as a fallback */
   function inviteMsg() {
-    var m = SPV.invite && SPV.invite.messages && SPV.invite.messages[0];
+    /* an event with its own answer buttons set by the team: the guests answer on that message, so the flow plays it */
+    var m = SPV.invite && (SPV.invite.alt || (SPV.invite.messages && SPV.invite.messages[0]));
     if (m) return clone(m);
     return { text: String(($('ctText') || {}).textContent || '').trim(), buttons: INVITE_BTNS, footer: '' };
   }
@@ -713,7 +714,9 @@
       return { steps: st, notes: [], call: true, note: 'הדמיה של השיחה עם פרטי האירוע שלכם. שום שיחה לא יוצאת מכאן.' };
     }
     var ms = p.messages || [];
-    return { steps: ms.map(function (m) { var x = clone(m); x.side = 'in'; x.cap = ms.length > 1 ? (m.title || '') : ''; return x; }), notes: notes, note: ms.length ? '' : (WHY[p.why] || WHY.failed) };
+    var steps2 = ms.map(function (m) { var x = clone(m); x.side = 'in'; x.cap = ms.length > 1 ? (m.title || '') : ''; return x; });
+    if (p.alt && ms.length) { var al = clone(p.alt); al.side = 'in'; al.cap = 'ההודעה עם הכפתורים של האירוע, נשלחת בנפרד על ידי הצוות'; steps2.push(al); }
+    return { steps: steps2, notes: notes, note: ms.length ? '' : (WHY[p.why] || WHY.failed) };
   }
   /* the dialog and its player. load() → a promise of { steps, shir?, note?, notes? } */
   function openChat(o) {

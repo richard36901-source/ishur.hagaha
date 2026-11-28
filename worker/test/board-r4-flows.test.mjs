@@ -217,7 +217,10 @@ test('invite: the client\'s approved wording and buttons on wave 1 only; the cho
   assert.equal((await preview(env0({ invitetmpl_img: 'hazmana_ishur_img_u' }), 'reminder')).body.messages[0].image, '', 'the picture rides on the first wave only');
   artwork = '';
   const bm = (await preview(env0({ ['btnmap:' + TOK]: JSON.stringify(MAP) }), 'invite')).body;
-  assert.equal(bm.messages[0].text, 'שלום דנה, בר המצווה של יונתן: לאן תגיעו?'); assert.deepEqual(bm.messages[0].buttons, ['מגיע לכותל', 'מגיע למסעדה', 'לא מגיע/ה']);
+  assert.match(bm.messages[0].text, /^שלום דנה! הוזמנתם/, 'a team-set button map does not change what the wave sends');
+  assert.equal(bm.alt.text, 'שלום דנה, בר המצווה של יונתן: לאן תגיעו?', 'the event\'s own-buttons message rides beside it'); assert.deepEqual(bm.alt.buttons, ['מגיע לכותל', 'מגיע למסעדה', 'לא מגיע/ה']);
+  assert.equal((await preview(env0({ ['btnmap:' + TOK]: JSON.stringify(MAP) }), 'reminder')).body.alt, undefined);
+  assert.equal(c.alt, undefined, 'the client\'s own approved wording already carries its buttons');
 });
 test('the wave\'s preview is the template the real wave sends: same name, same parameters, same header', async () => {
   const run = async (store, wave, art) => {
@@ -263,12 +266,12 @@ test('day_after: the thank-you with the gift button only when links are active a
   assert.equal(none.kind, 'thanks'); assert.equal(none.messages.length, 1); assert.deepEqual(none.notes, [{ key: 'gift', on: false }]);
   assert.match(none.messages[0].text, /^תודה דנה/);
   const withGift = (await preview(env0(gl), 'day_after')).body;
-  if (withGift.notes[0].on) { assert.deepEqual(withGift.messages[0].button_kinds, ['link'], 'the gift button is a link'); }
+  assert.deepEqual(withGift.notes, [{ key: 'gift', on: true }]); assert.deepEqual(withGift.messages[0].button_kinds, ['link'], 'the gift button is a link');
   const sw = (await preview(env0({ ...gl, ['evsettings:' + TOK]: JSON.stringify({ gift_on_thanks: false }) }), 'day_after')).body;
   assert.deepEqual(sw.notes, [{ key: 'gift', on: false }], 'the client turned the gift off in the thank-you');
   plan = 'בסיס';
   const basic = (await preview(env0({}), 'day_after')).body;
-  if (!basic.messages.length) assert.equal(basic.why, 'not-in-plan');
+  assert.equal(basic.messages.length, 0); assert.equal(basic.why, 'not-in-plan'); assert.deepEqual(basic.notes, []);
   plan = '';
 });
 test('call rounds: Shir\'s real first sentence and what she is told to ask; "how many" only when the event asks it; the older bus question is there once', async () => {
@@ -322,4 +325,25 @@ test('answers log: the board\'s parts (choices with phrases, each guest\'s choic
   const page = fs.readFileSync(new URL('../../answers.html', import.meta.url), 'utf8');
   assert.match(page, /assets\/terms\.js/); assert.match(page, /assets\/custom-buttons\.js/); assert.match(page, /IshurChoices\.statusText\(BOARD/);
   assert.ok(!/p-none">מתלבטים</.test(page) && !/p-maybe">אולי</.test(page), 'no status word is written past the terms layer');
+});
+
+/* ── Shir's prompt change (prepared, never applied from here) ─────────────── */
+test('shir-ask-seats: the planned change appends the block once, reads only variables a call really carries, and adds the three answer fields the worker reads', async () => {
+  const { planChange, MARK, BLOCK, TOOL_PARAMS } = await import('../scripts/shir-ask-seats.mjs');
+  const llm = { general_prompt: 'את שיר.\n"כן" → "מעולה! כמה תהיו?"\n', general_tools: [{ type: 'custom', name: 'record_rsvp_outcome', parameters: { type: 'object', properties: { outcome: { type: 'string' }, party_size: { type: 'integer' } }, required: ['outcome'] } }] };
+  const a = planChange(llm);
+  assert.ok(a.patch.general_prompt.startsWith('את שיר.\n"כן" → "מעולה! כמה תהיו?"'), 'the live prompt is kept whole'); assert.ok(a.patch.general_prompt.includes(MARK));
+  assert.deepEqual(Object.keys(a.patch.general_tools[0].parameters.properties), ['outcome', 'party_size', 'shuttle', 'food', 'custom_answer']);
+  assert.deepEqual(a.patch.general_tools[0].parameters.required, ['outcome'], 'nothing becomes required');
+  const again = planChange({ ...llm, ...a.patch });
+  assert.deepEqual(again.patch, {}, 'a second run changes nothing');
+  /* every {{variable}} in the block is one the dialer sends, so Shir never reads braces */
+  const sent = Object.keys(buildCallPayload({ kind: 'guest', phone: '0501113333', name: 'דנה', guest_id: 'G9', token: TOK }, '+97233', {}).retell_llm_dynamic_variables);
+  const used = [...new Set([...BLOCK.matchAll(/\{\{(\w+)\}\}/g)].map(m => m[1]))];
+  assert.ok(used.includes('ask_seats') && used.includes('custom_options') && used.includes('shuttle_details'));
+  assert.deepEqual(used.filter(v => !sent.includes(v)), [], 'no variable the worker does not send');
+  /* and the fields it asks Shir to send are the ones the webhook reads */
+  const src = fs.readFileSync(new URL('../event-settings.js', import.meta.url), 'utf8');
+  for (const k of Object.keys(TOOL_PARAMS)) assert.ok(new RegExp('src\\.' + k + '\\b').test(src), k);
+  assert.equal(planChange({ general_prompt: 'x', general_tools: [] }).patch.general_tools, undefined);
 });

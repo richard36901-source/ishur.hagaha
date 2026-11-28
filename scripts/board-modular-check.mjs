@@ -99,7 +99,7 @@ async function sendPreview(tok, key) {
   const ev = evRow(tok);
   if (PARTS) await env.RATE.put('btnmap:' + tok, JSON.stringify({ template: 'ishur_parts_demo', buttons: { 'כותל': { rsvp: 'מגיע', choice: 'b1' }, 'מסעדה': { rsvp: 'מגיע', choice: 'b2' }, 'לא מגיע/ה': { rsvp: 'לא מגיע', choice: null } }, choices: [{ id: 'b1', label: 'כותל', mean: 'yes' }, { id: 'b2', label: 'מסעדה', mean: 'yes' }] })); else await env.RATE.delete('btnmap:' + tok);
   if (sk.kind === 'wave') { const wp = await SP.wavePreview(env, tok, ev, sk.wave, { tmplText: async name => TMPL[name] || null, customTemplateFor: async () => null, heDate: d => String(d).split('-').reverse().join('.'), guestNameOn: ((await ES.getSettings(env, tok)) || {}).guest_name !== false });
-    return { status: 200, json: { ok: true, send: key, kind: 'wave', messages: wp.message ? [wp.message] : [], why: wp.why || '', notes: [] } }; }
+    return { status: 200, json: { ok: true, send: key, kind: 'wave', messages: wp.message ? [wp.message] : [], ...(wp.alt ? { alt: wp.alt } : {}), why: wp.why || '', notes: [] } }; }
   if (sk.kind === 'call') return { status: 200, json: { ok: true, send: key, kind: 'call', messages: [], notes: [], call: SP.callPreview(ev, { settings: await ES.getSettings(env, tok), extraq: await extraQOf(env, tok), legacyOpening: true }) } };
   let gl = null; try { gl = JSON.parse((await env.RATE.get('giftlinks:' + tok)) || 'null'); } catch {}
   const gift = !!(gl && gl.on && (gl.bit || gl.paybox));
