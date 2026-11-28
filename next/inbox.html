@@ -644,18 +644,19 @@
       }
       var host = $('thread');
       var msgs = (d.messages || []).slice();
+      /* An answer lost on the way back (no network, no reply in time) can hide a send that did go out. When the server's
+         own list shows the same text in a message that was NOT there when send was pressed, the local "לא נשלח" copy
+         goes, so "שליחה חוזרת" can not send it twice. An older message with the same words never counts. */
+      if (!d.localOnly) {
+        var nOb = outbox.length;
+        outbox = outbox.filter(function (o) { return !(o.to === want && o.local === 'failed' && o.unsure && o.type === 'text' && o.seen && msgs.some(function (sm) { return sm.dir === 'out' && sm.ok !== false && !o.seen[msgKey(sm)] && sm.ts >= o.t0 - 120000 && String(sm.text || '').trim() === String(o.text || '').trim().slice(0, 1000); })); });
+        if (outbox.length !== nOb) obSave();
+      }
       /* what we just sent, until the server's list catches up (KV lists lag their own writes by up to a minute) */
       pendingOut = pendingOut.filter(function (pm) { return !msgs.some(function (sm) { return sm.id && sm.id === pm.id; }); });
       pendingOut.forEach(function (pm) { if (pm.to === want) msgs.push(pm); });
       msgs.sort(function (a, b) { return a.ts - b.ts; });
-      /* pressed here, not accepted by the server yet (or refused): always last, never with a tick.
-         An answer lost on the way back (no network, no reply in time) can hide a send that did go out: when the server's
-         own list has the same text from that moment on, the local copy goes, so "שליחה חוזרת" can not send it twice. */
-      if (!d.localOnly) {
-        var nOb = outbox.length;
-        outbox = outbox.filter(function (o) { return !(o.to === want && o.local === 'failed' && o.unsure && o.type === 'text' && msgs.some(function (sm) { return sm.dir === 'out' && sm.ok !== false && sm.ts >= o.t0 - 120000 && String(sm.text || '').trim() === String(o.text || '').trim().slice(0, 1000); })); });
-        if (outbox.length !== nOb) obSave();
-      }
+      /* pressed here, not accepted by the server yet (or refused): always last, never with a tick */
       outbox.forEach(function (o) { if (o.to === want) msgs.push({ dir: 'out', type: o.type, text: o.text, caption: o.caption, media: o.media, tmpl: o.tmpl, ts: o.ts, local: o.local, reason: o.reason, lid: o.lid, canRetry: !!o.body, unknown: o.error === 'timeout' }); });
       /* nothing new since the last paint: leave the thread alone (a voice note that is playing keeps playing) */
       var sig = want + '|' + msgs.map(function (m) { return m.ts + (m.status || '') + (m.ok === false ? 'x' : '') + (m.react ? m.react.emoji : '') + (m.local ? '~' + m.lid + m.local + (m.reason || '') : ''); }).join(',');
@@ -892,7 +893,8 @@
   function loadState() {
     if (!current) return;
     var want = current; ST = null; paintBar();
-    postJson('state', { phone: want }).then(function (d) {
+    /* `live` keeps this off ux.js's read cache: an earlier answer for the same person (window, quiet hours) must never be shown as now */
+    postJson('state', { phone: want, live: 1 }).then(function (d) {
       if (current !== want) return;
       clearTimeout(stRetry);
       if (d && d.ok) { ST = d; stTries = 0; paintBar(); }
@@ -987,8 +989,11 @@
   /* ══ 28/11 outbox: what was pressed here and the server has not accepted. Shown in the thread from the moment of the press,
      so nothing that did not go out can look sent. A refused text/template stays for this tab (sessionStorage) until sent or removed. ══ */
   var outbox = [], lseq = 0, OB_KEY = 'ishur_inbox_unsent';
-  function obSave() { try { sessionStorage.setItem(OB_KEY, JSON.stringify(outbox.filter(function (o) { return o.local === 'failed' && o.body && o.body.kind !== 'media'; }).map(function (o) { return { to: o.to, body: o.body, ts: o.ts, t0: o.t0 || o.ts, error: o.error, unsure: o.unsure, type: o.type, text: o.text, tmpl: o.tmpl, params: o.params, lang: o.lang, reason: o.reason }; }))); } catch (e) {} }
+  function obSave() { try { sessionStorage.setItem(OB_KEY, JSON.stringify(outbox.filter(function (o) { return o.local === 'failed' && o.body && o.body.kind !== 'media'; }).map(function (o) { return { to: o.to, body: o.body, ts: o.ts, t0: o.t0 || o.ts, error: o.error, unsure: o.unsure, seen: o.seen, type: o.type, text: o.text, tmpl: o.tmpl, params: o.params, lang: o.lang, reason: o.reason }; }))); } catch (e) {} }
   (function () { try { var a = JSON.parse(sessionStorage.getItem(OB_KEY) || '[]'); if (Array.isArray(a)) a.forEach(function (o) { if (o && o.to && o.body) { o.lid = 'l' + (++lseq); o.local = 'failed'; outbox.push(o); } }); } catch (e) {} })();
+  function msgKey(m) { return m.id ? 'i' + m.id : 't' + m.ts; }
+  /* every outbound message already known for this person at the moment of the press (server list + our own just-sent) */
+  function seenNow(to) { var s = {}; if (lastThread && lastThread.phone === to) (lastThread.d.messages || []).forEach(function (m) { if (m.dir === 'out') s[msgKey(m)] = 1; }); pendingOut.forEach(function (m) { if (m.to === to) s[msgKey(m)] = 1; }); return s; }
   function obGet(lid) { for (var i = 0; i < outbox.length; i++) if (outbox[i].lid === lid) return outbox[i]; return null; }
   function obAdd(to, body, view) {
     var o = { lid: 'l' + (++lseq) + '-' + Date.now(), to: to, body: body, ts: Date.now(), t0: Date.now(), local: 'sending', reason: '', type: view.type, text: view.text || '' };
@@ -1004,7 +1009,7 @@
     toast(o.error === 'timeout' ? 'לא ברור אם ההודעה נשלחה. ' + o.reason : ((o.to === current ? 'ההודעה לא נשלחה. ' : 'ההודעה אל ' + fmtPhone(o.to) + ' לא נשלחה. ') + o.reason));
   }
   function sendLocal(o) {
-    o.local = 'sending'; o.reason = ''; o.ts = Date.now(); obSave(); repaint();
+    o.local = 'sending'; o.reason = ''; o.ts = Date.now(); o.t0 = o.ts; o.seen = seenNow(o.to); obSave(); repaint();
     return sendVia(JSON.parse(JSON.stringify(o.body)), o).then(function (d) {
       if (d.ok) {
         obDrop(o);

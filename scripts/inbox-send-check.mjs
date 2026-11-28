@@ -26,13 +26,14 @@ const NOT_SENT = 'לא נשלח';
 async function open(w, h, scheme, mode, o = {}) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, hasTouch: w < 769, isMobile: w < 769, deviceScaleFactor: 1, locale: 'he-IL' });
   await ctx.addInitScript((sc) => { try { if (!sessionStorage.getItem('__init')) { sessionStorage.setItem('__init', '1'); localStorage.setItem('ishur_calls_key', 'fixture-key'); localStorage.setItem('ishur_theme', sc); } } catch (e) {} }, scheme);
-  const p = await ctx.newPage(); const sends = []; const errs = []; const st = { mode, stateFails: !!o.stateFails, upload: o.upload || 'ok', extra: [], uploads: 0 };
+  const p = await ctx.newPage(); const sends = []; const errs = []; const st = { mode, stateFails: !!o.stateFails, upload: o.upload || 'ok', extra: [], uploads: 0, winClosed: !!o.winClosed, states: 0 };
   p.on('pageerror', (e) => errs.push(String(e)));
   await p.route('**/*', async (route) => { const u = new URL(route.request().url());
     if (u.origin === BASE) return route.continue();
     if (!u.pathname.startsWith('/api/')) return route.abort();
     let body = {}; try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
-    if (u.pathname === '/api/inbox/state') { if (st.stateFails) return route.fulfill({ status: 500, body: 'error' });
+    if (u.pathname === '/api/inbox/state') { st.states++; if (st.stateFails) return route.fulfill({ status: 500, body: 'error' });
+      if (st.winClosed) return route.fulfill({ json: { ok: true, phone: PHONE, line: { channel: 'guests', kind: 'guests', label: 'מספר האורחים (שיר)' }, window: { open: false, last_in_ts: Date.now() - 30 * 3600e3, closes_at: Date.now() - 6 * 3600e3 }, quiet: { quiet: false, rule: 'guests', until: '09:00' }, who: { name: 'בדיקה' }, limits: { text: 4096, caption: 1024, media: {} } } });
       return route.fulfill({ json: { ok: true, phone: PHONE, line: { channel: 'guests', kind: 'guests', label: 'מספר האורחים (שיר)' }, window: { open: true, last_in_ts: Date.now() - 600e3, closes_at: Date.now() + 20 * 3600e3 }, quiet: st.mode === 'quiet' ? QUIET : { quiet: false, rule: 'guests', until: '09:00' }, who: { name: 'בדיקה' }, limits: { text: 4096, caption: 1024, media: { image: { max: 5242880, mimes: ['image/png', 'image/jpeg'] } } } } }); }
     if (u.pathname === '/api/inbox/media') { st.uploads++; return route.fulfill({ json: st.upload === 'ok' ? { ok: true, media: { id: '1234567890', kind: 'image', mime: 'image/png', name: 'pic.png', phone_id: '1' } } : { ok: false, error: 'upload-failed' } }); }
     if (u.pathname === '/api/inbox/templates') return route.fulfill({ json: { ok: true, channel: 'guests', templates: [{ name: 'fixture_tpl', lang: 'he', category: 'UTILITY', body: 'שלום, זו תבנית בדיקה', params: 0, header: null, buttons: [], button_param: null, supported: true }] } });
@@ -41,6 +42,8 @@ async function open(w, h, scheme, mode, o = {}) {
       if (st.mode === 'broken') return route.fulfill({ status: 500, contentType: 'text/html', body: '<h1>error</h1>' });
       if (st.mode === 'refuse') return route.fulfill({ json: { ok: false, error: '131026: Message undeliverable' } });
       if (st.mode === 'quiet' && body.confirm_quiet !== true) return route.fulfill({ json: { ok: false, error: 'needs-confirm', quiet: QUIET } });
+      /* like the real server: an accepted message is in the thread from then on */
+      if (body.kind === 'text') st.extra.push({ dir: 'out', type: 'text', text: body.text, ts: Date.now(), id: 'wamid.' + sends.length, ok: true, status: 'sent', ch: 'guests', who: 'בדיקה' });
       return route.fulfill({ json: { ok: true, id: 'wamid.' + sends.length, status: 'sent', who: 'בדיקה', channel: 'guests' } }); }
     if (u.pathname === '/api/inbox') { if (body.phone) return route.fulfill({ json: { ok: true, messages: [{ dir: 'in', type: 'text', text: 'שלום, אפשר לשאול משהו?', ts: Date.now() - 600e3, id: 'in1', ch: 'guests' }].concat(st.extra) } });
       return route.fulfill({ json: { ok: true, conversations: [{ phone: PHONE, name: 'אורח בדיקה', last_ts: Date.now() - 600e3, last_text: 'שלום', last_dir: 'in', channel: 'guests', kind: 'guest' }], counts: {} } }); }
@@ -169,6 +172,23 @@ for (const [w, h] of SIZES) for (const scheme of ['light', 'dark']) {
     /* the page re-reads the thread every 10 s (and ux.js answers the first re-read from its copy), so this settles within two reads */
     await p.waitForFunction(() => !document.querySelector('#thread .msg.notsent'), null, { timeout: 25000 }).catch(() => {}); const v1 = await look(p, t);
     ok(`${L} lost answer: first "${NOT_SENT}", then one bubble marked sent once the server lists it, no retry left`, v.saysNotSent && v1.bubbles === 1 && v1.looksSent && !v1.saysNotSent && !(await p.$('#thread button.retry')) && sends.length === 1, JSON.stringify(v1.text));
+    await ctx.close(); }
+
+  /* 4b2 · the same words sent before do NOT count as proof: "X" sent, then "X" again with no network stays "לא נשלח" through two re-reads */
+  { const { ctx, p, sends, st } = await open(w, h, scheme, 'ok', { deep }); const t = 'אותה הודעה פעמיים ' + (++n);
+    await pressSend(p, t, how); st.mode = 'offline'; await pressSend(p, t, how);
+    await p.evaluate(() => document.getElementById('refresh').click()); await p.waitForTimeout(21500);
+    const two = await p.evaluate((t) => { const all = [...document.querySelectorAll('#thread .msg.out')].filter((e) => e.textContent.includes(t)); return { n: all.length, notSent: all.filter((e) => e.innerText.includes('לא נשלח')).length, sent: all.filter((e) => e.querySelector('.tick') && !e.innerText.includes('לא נשלח')).length }; }, t);
+    ok(`${L} same text twice: the first stays sent, the second stays "${NOT_SENT}" (an older identical message is not taken as proof)`, sends.length === 2 && two.n === 2 && two.sent === 1 && two.notSent === 1, JSON.stringify(two));
+    await ctx.close(); }
+
+  /* 4b3 · the conversation state is read live each time it is opened (window closed → opens again after they write) */
+  { const { ctx, p, st } = await open(w, h, scheme, 'ok', { deep, winClosed: true });
+    const closed = await p.$eval('#txt', (e) => e.disabled);
+    if (phone) { await p.click('#backBtn'); await p.waitForTimeout(300); }
+    st.winClosed = false; const before = st.states;
+    await p.click('#convList button, #convList [role=button], #convList > *'); await p.waitForTimeout(900);
+    ok(`${L} state: closed window blocks typing; reopening the conversation asks the server again and unblocks it`, closed && st.states > before && !(await p.$eval('#txt', (e) => e.disabled)) && !(await p.$eval('#send', (e) => e.disabled)), 'closed=' + closed + ' reads ' + before + '→' + st.states);
     await ctx.close(); }
 
   /* 4c · a file: uploaded then sent · upload refused → "לא נשלח", nothing sent, the file stays attached */
