@@ -57,8 +57,14 @@ stream(NOW - 8 * DAY + 5 * 60e3, { kind: 'consent', area: 'תקנון', action: 
 for (let i = 0; i < 40; i++) stream(NOW - 1 * DAY - i * 1000, { kind: 'wa_out', area: 'שיר', token: TOK, phone: '97254' + String(1000000 + i) });
 /* older days, so the page has something to scroll into */
 for (let d = 12; d < 30; d += 2) stream(NOW - d * DAY, { kind: 'event', area: 'אזור אישי', action: 'כניסה לאזור האישי', phone: PHONE });
+/* a long tail, so that a small read budget does not reach the end in one request */
+for (let d = 14; d < 34; d++) for (let i = 0; i < 12; i++) stream(NOW - d * DAY - i * 60e3, { kind: 'client', area: 'לקוח', action: '👁 צפייה בלוח הבקרה · הלקוח', token: TOK, ip: '5.29.14.7', data: { path: '/api/status', actor_kind: 'client', via: 'link' } });
 
-const env = { ADMIN_KEY: 'test-key', RATE: S, AUDIT_R2: null };
+/* a bucket for the kept copy of a downloaded document (and the piece kept when a download stops at its budget) */
+const R2 = (() => { const m = new Map(); const o = k => (m.has(k) ? { key: k, customMetadata: m.get(k).c, text: async () => m.get(k).v, arrayBuffer: async () => new TextEncoder().encode(m.get(k).v).buffer } : null);
+  return { m, gets: 0, put: async (k, v, x = {}) => { m.set(k, { v: String(v), c: x.customMetadata }); }, get: async k => { R2.gets++; return o(k); }, head: async k => o(k), delete: async k => { m.delete(k); }, list: async ({ prefix = '' } = {}) => ({ objects: [...m.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key, customMetadata: m.get(key).c })), truncated: false }) }; })();
+const env = { ADMIN_KEY: 'test-key', RATE: S, AUDIT_R2: R2 };
+const knob = { budget: 0 };
 const accessLog = []; const seen = [];
 const deps = { okJson: o => new Response(JSON.stringify(o), { status: 200 }), deny: (st, error) => new Response(JSON.stringify({ ok: false, error }), { status: st }), cors: () => ({}), isAdmin: (e, k) => k === 'test-key', stream: async (e, rec) => { accessLog.push(rec); },
   recordingLink: async (e, id) => 'https://go.ishur.io/rec/' + id + '?e=1&s=x' };
@@ -85,6 +91,7 @@ async function open(viewport, scheme, url, user = 'shalev@example.com') {
     if (u.pathname === '/api/client-file') {
       let b = null; try { b = JSON.parse(rq.postData() || 'null'); } catch (e) {}
       seen.push(b);
+      if (knob.budget && b && b.op === 'download') b = { ...b, budget: knob.budget };   /* a small budget, to see the page's "המשך" */
       /* the REAL handler; the gate's work (session → key + user header) is done here */
       let r; try { r = await CF.handleClientFile(new Request('https://go.ishur.io/api/client-file', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(user ? { 'x-ishur-user': user } : {}) }, body: JSON.stringify(b) }), env, '', deps); }
       catch (e) { console.log('  ! handler threw: ' + (e && e.stack || e)); return json({ ok: false, error: 'handler-threw' }, 500); }
@@ -96,6 +103,12 @@ async function open(viewport, scheme, url, user = 'shalev@example.com') {
   await page.goto(base + (url || '/next/client-file.html?t=' + TOK));
   return { cx, page, errs };
 }
+/* choose in a <select> the way a person does: through our own menu (assets/menu.js stands a button in for the control) */
+async function pick(page, sel, text) {
+  const btn = await page.evaluateHandle(q => { const el = document.querySelector(q); return [el.previousElementSibling, el.nextElementSibling, el.parentNode].find(x => x && x.classList && (x.classList.contains('im-btn') || x.hasAttribute('data-im-host'))) || null; }, sel);
+  if (!btn.asElement()) return page.locator(sel).selectOption({ label: text });
+  await btn.asElement().click(); await page.locator('.im-pop .im-o', { hasText: text }).first().click();
+}
 const noHScroll = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.body.scrollWidth <= window.innerWidth + 1);
 
 for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light', 'dark']) {
@@ -103,6 +116,52 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   console.log('\nתיק לקוח ' + tag);
   accessLog.length = 0; seen.length = 0;
   const { cx, page, errs } = await open({ width: vw, height: vh }, scheme);
+  /* ── the opening: the head only, nothing heavy ── */
+  await page.waitForSelector('#cf-start:not([hidden])', { timeout: 15000 });
+  await page.waitForTimeout(700);
+  ok(seen.length === 1 && seen[0].op === 'head', 'opening the page asks for the head only', seen.map(b => b.op || 'timeline').join(','));
+  ok(!seen.some(b => !b.op || b.op === 'timeline' || b.op === 'download'), 'page open triggers no timeline request');
+  ok(await page.locator('#cf-tl .e').count() === 0 && await page.locator('#cf-live').isHidden(), 'no timeline on the screen');
+  ok(await page.locator('#cf-id').innerText().then(t => t.includes('דנה ויואב כהן')) && await page.locator('#cf-id .st.ok').count() === 4, 'the head is there: identity and the four stamps');
+  ok(await page.locator('#cf-dl-go').innerText().then(t => t.includes('הורדת ציר הזמן המלא')) && await page.locator('#cf-show').innerText() === 'הצגה כאן' && await page.locator('#cf-start').innerText().then(t => t.includes('טעינה מלאה, עשויה לקחת כמה שניות')), 'the two explicit actions, with the note');
+  ok(accessLog.length === 1 && accessLog[0].data.op === 'head' && accessLog[0].data.user === 'shalev@example.com', 'the opening is in the access log');
+  ok(await noHScroll(page), 'no horizontal scroll on the opening');
+  await page.screenshot({ path: path.join(shots, 'client-file-' + tag + '-open.png') });
+  /* ── the download ── */
+  {
+    R2.m.clear();
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#cf-dl-go').click()]);
+    const f = path.join(shots, 'timeline-' + tag + '.html'); await dl.saveAs(f); const doc = fs.readFileSync(f, 'utf8');
+    const meta = await page.locator('#cf-dl-doc').evaluate(el => ({ doc: el.dataset.doc, sha: el.dataset.sha, count: Number(el.dataset.count), cached: el.dataset.cached }));
+    const whole = await CF.buildTimeline(env, { token: TOK, budget: 4000, days: 45 }, {});
+    ok(/^ishur-timeline-CF-\d{8}-[0-9A-F]{10}\.html$/.test(dl.suggestedFilename()) && meta.cached === '0', 'the full timeline downloads as one document', dl.suggestedFilename());
+    ok(meta.count === whole.entries.length && whole.entries.every(e => doc.includes(e.id)), 'it holds every entry of the whole history', meta.count + '/' + whole.entries.length);
+    ok(doc.includes(meta.sha) && doc.includes('ציר הזמן המלא של הלקוח') && doc.includes('id="internal-note"') && !/052-?7654321/.test(doc) && !doc.includes('shalev@example.com'), 'branded, hashed, marked internal, phones masked, no e-mail');
+    ok(await page.locator('#cf-tl .e').count() === 0 && !seen.some(b => !b.op || b.op === 'timeline'), 'downloading does not load the timeline onto the screen');
+    const g0 = R2.gets; const [dl2] = await Promise.all([page.waitForEvent('download'), page.locator('#cf-dl-go').click()]);
+    await dl2.path();
+    ok(await page.locator('#cf-dl-doc').getAttribute('data-cached') === '1' && await page.locator('#cf-dl-doc').getAttribute('data-sha') === meta.sha && R2.gets - g0 === 1, 'a second download comes from the kept copy (one R2 read)', R2.gets - g0);
+    /* narrowed: only the client's actions, one subject */
+    await page.locator('#cf-d-oc').check(); await pick(page, '#cf-d-topic', 'כל השינויים ב: מועדי השליחה');
+    const [dl3] = await Promise.all([page.waitForEvent('download'), page.locator('#cf-dl-go').click()]);
+    const f3 = path.join(shots, 'timeline-narrow-' + tag + '.html'); await dl3.saveAs(f3); const d3 = fs.readFileSync(f3, 'utf8');
+    ok(await page.locator('#cf-dl-doc').getAttribute('data-count') === '2' && d3.includes('כל השינויים ב: מועדי השליחה') && d3.includes('רק פעולות הלקוח') && !d3.includes('צוות: shalev'), '"רק פעולות הלקוח" + "כל השינויים ב: מועדי השליחה" → the client\'s two changes', await page.locator('#cf-dl-doc').getAttribute('data-count'));
+    await page.locator('#cf-d-oc').uncheck(); await pick(page, '#cf-d-topic', 'הכול');
+    /* the hard budget: a clear partial message and "המשך" */
+    R2.m.clear(); knob.budget = 200;
+    await page.locator('#cf-dl-go').click();
+    await page.waitForSelector('#cf-dl-part', { timeout: 15000 });
+    ok(await page.locator('#cf-dl-part').innerText().then(t => t.includes('הקריאה נעצרה') && t.includes('המסמך עוד לא מלא')) && await page.locator('#cf-dl-more').innerText() === 'המשך', 'over the budget: a clear partial message with "המשך"');
+    if (vw < 700) await page.screenshot({ path: path.join(shots, 'client-file-' + tag + '-partial.png') });
+    let rounds = 0, got = null;
+    while (rounds++ < 30 && !got) { const w = page.waitForEvent('download', { timeout: 4000 }).catch(() => null); await page.locator('#cf-dl-more').click(); got = await w; if (!got) await page.waitForSelector('#cf-dl-more', { timeout: 8000 }); }
+    ok(!!got && await page.locator('#cf-dl-doc').getAttribute('data-count') === String(meta.count) && await page.locator('#cf-dl-doc').getAttribute('data-sha') === meta.sha, '"המשך" goes on until the same whole document is ready', 'rounds ' + rounds);
+    knob.budget = 0;
+    ok(await noHScroll(page), 'no horizontal scroll with the download result');
+  }
+  /* ── "הצגה כאן": the deliberate click ── */
+  accessLog.length = 0; seen.length = 0;
+  await page.locator('#cf-show').click();
   await page.waitForSelector('#cf-tl .e', { timeout: 15000 });
   await page.waitForFunction(() => !document.querySelector('#cf-more .sk'), null, { timeout: 15000 });
   ok(await page.evaluate(sc => (document.documentElement.getAttribute('data-theme') === 'dark') === (sc === 'dark'), scheme), 'theme follows ' + scheme);
@@ -162,7 +221,7 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   ok(await noHScroll(page), 'no horizontal scroll');
   await page.screenshot({ path: path.join(shots, 'client-file-' + tag + '.png'), fullPage: false });
   /* access log */
-  ok(accessLog.filter(x => !x.data.cont).length === 1 && accessLog[0].data.user === 'shalev@example.com' && accessLog[0].token === TOK && accessLog[0].area === 'תיק לקוח', 'opening the file wrote one access line with the user', accessLog.length);
+  ok(accessLog.filter(x => !x.data.cont).length === 1 && accessLog[0].data.op === 'timeline' && accessLog[0].data.user === 'shalev@example.com' && accessLog[0].token === TOK && accessLog[0].area === 'תיק לקוח', 'showing the timeline wrote one access line with the user', accessLog.length);
 
   /* filters */
   await page.locator('#cf-oc').click();
@@ -223,7 +282,11 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
 {
   console.log('\nקישור ישיר, הרשאה, טופס פתיחה');
   const entryId = await (async () => { const r = await CF.buildTimeline(env, { token: TOK, budget: 4000, days: 45 }, {}); return r.entries.find(e => e.kind === 'payment').id; })();
+  seen.length = 0;
   const a = await open({ width: 1440, height: 900 }, 'light', '/next/client-file.html?t=' + TOK + '#e=' + entryId);
+  await a.page.waitForSelector('#cf-start:not([hidden])', { timeout: 15000 }); await a.page.waitForTimeout(600);
+  ok(seen.every(b => b.op === 'head') && await a.page.locator('#cf-tl .e').count() === 0 && await a.page.locator('#cf-show').innerText() === 'הצג את הרשומה', 'a deep link does not load by itself: it offers "הצג את הרשומה"');
+  await a.page.locator('#cf-show').click();
   await a.page.waitForSelector('#e-' + entryId + '.hit', { timeout: 15000 }).catch(() => {});
   ok(await a.page.locator('#e-' + entryId + '.hit').count() === 1, 'a deep link opens at its entry and marks it');
   ok(await a.page.locator('#e-' + entryId).evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }), 'the entry is in view');
@@ -232,7 +295,7 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   S.m.set('staffrole:host@example.com', JSON.stringify({ roles: ['staff'] }));
   await b.page.reload();
   await b.page.waitForSelector('#cf-msg .note.warn', { timeout: 15000 });
-  ok(await b.page.locator('#cf-msg').innerText().then(t => t.includes('אין לך הרשאה')) && await b.page.locator('#cf-tl .e').count() === 0, 'a team member without the role sees no file');
+  ok(await b.page.locator('#cf-msg').innerText().then(t => t.includes('אין לך הרשאה')) && await b.page.locator('#cf-tl .e').count() === 0 && await b.page.locator('#cf-start').isHidden() && await b.page.locator('#cf-id').innerText() === '', 'a team member without the role sees no file, no head and no actions');
   await b.cx.close();
   const c = await open({ width: 390, height: 844 }, 'dark', '/next/client-file.html');
   await c.page.waitForSelector('#cf-open');

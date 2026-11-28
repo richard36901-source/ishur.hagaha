@@ -118,6 +118,15 @@
   .note.warn{border-color:var(--warn);color:var(--warn);background:var(--warn-s)}
   .end{text-align:center;color:var(--ink3);font-size:.8rem;padding:1rem 0}
   .ret{margin-top:1.5rem;font-size:.78rem;color:var(--ink3)} .ret summary{cursor:pointer;color:var(--ink2)} .ret li{margin:.2rem 0}
+  .pick{display:grid;grid-template-columns:1.4fr 1fr;gap:.6rem;margin-bottom:.8rem}
+  .pk{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.9rem 1rem;min-width:0;display:flex;flex-direction:column;gap:.55rem}
+  .pk h2{font-size:1rem;margin:0;display:flex;align-items:center} .pk p{margin:0;color:var(--ink2);font-size:.86rem} .pk .hint{color:var(--ink3);font-size:.78rem}
+  .pk .opts{display:flex;gap:.5rem;flex-wrap:wrap} .pk .opts label{display:flex;flex-direction:column;font-size:.76rem;color:var(--ink3);gap:.15rem;min-width:0;flex:1 1 130px} .pk .opts input,.pk .opts select{width:100%}
+  .pk .chk{display:flex;align-items:center;gap:.4rem;font-size:.88rem} .pk .chk input{width:16px;height:16px;accent-color:var(--pine);margin:0}
+  .prog{display:flex;flex-direction:column;gap:.3rem;font-size:.82rem;color:var(--ink2)} .prog .bar{height:4px;border-radius:2px;background:var(--rail);overflow:hidden} .prog .bar i{display:block;height:100%;width:35%;background:var(--pine);border-radius:2px;animation:pg 1.2s ease-in-out infinite}
+  @keyframes pg{0%{margin-inline-start:-35%}100%{margin-inline-start:100%}}
+  @media (prefers-reduced-motion:reduce){.prog .bar i{animation:none;width:100%;opacity:.5}}
+  @media (max-width:640px){.pick{grid-template-columns:1fr}}
   .open-form{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.6rem} .open-form input{flex:1 1 220px}
   .done{border:1px solid var(--good);background:var(--good-s);border-radius:8px;padding:.6rem .8rem;margin:.5rem 0;font-size:.84rem}
   .done .mono{display:block;overflow-wrap:anywhere}
@@ -139,10 +148,10 @@
 <body>
 <div class="wrap">
   <h1>תיק לקוח</h1>
-  <p class="sub">כל מה שתועד על הלקוח, לפי סדר הזמן: הודעות, שיחות, פעולות בלוח, תשלומים ואישורים. כל פתיחה של התיק נרשמת.</p>
+  <p class="sub">כל מה שתועד על הלקוח: הודעות, שיחות, פעולות בלוח, תשלומים ואישורים. ציר הזמן נטען רק כשמבקשים אותו. כל פתיחה והורדה נרשמות.</p>
   <div id="cf"></div>
 </div>
-<script src="/assets/client-file.js?v=1"></script>
+<script src="/assets/client-file.js?v=2"></script>
 <script>
   (function () {
     var q = new URLSearchParams(location.search), key = '';

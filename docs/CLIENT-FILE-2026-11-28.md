@@ -72,3 +72,28 @@ A day the archive has sealed is read from R2 (one object per client per day). An
 metadata: only this client's records are fetched. Every operation is counted against the request's budget (default
 1,200, at most 4,000); when it runs out the answer is `partial` with a `cursor`. Days before 02/11/2026 carry no list
 metadata and are not read record by record: they are named in `incomplete_days` until the archive pass has sealed them.
+
+## 29/11/2026: nothing heavy loads by itself (Richard: "אל תציג את זה, אבל שיהיה כפתור שאפשר להוריד את כל הציר זמן")
+
+The page opens on the head only (`op: 'head'`: identity + the four stamps; 7 KV reads measured on a real event, no
+list, no day opened, no sheet snapshot when the event's own keys answer). Two explicit actions:
+
+- **הורדת ציר הזמן המלא** (`op: 'download'`): the whole history as one branded document (all kinds, marked internal;
+  other people's phones and team e-mails are still left out). Optional: a date range, "רק פעולות הלקוח", and
+  "כל השינויים ב: …" (`topic`: send_date, wording, settings, event, guests, money). Archived days are read from R2 (one
+  list per subject says which objects exist), open days from KV. One request may spend at most 4,000 KV + R2
+  operations; past that the answer is `partial` with a cursor, what was read is kept in R2
+  (`clientfile/cache/<subject>/<key>.part.json`), and the page shows "המשך". The finished document is kept under
+  `clientfile/cache/<subject>/<key>.json`; the key is made of the client, the range, the filters, the last archived day
+  and, when the range reaches days that are still open, a 15-minute slot. Kept copies older than a day are removed on
+  the next download (this prefix is a cache, not the archive).
+- **הצגה כאן**: the on-screen timeline as before, after a deliberate click. A deep link (`#e=…`) shows "הצג את הרשומה"
+  instead of loading.
+
+Also added: an inbound call is in the file when its record carries the caller (`data.from`, written from this version
+on; older inbound rows hold only our own number and can not be matched), and a press on "ניסינו להשיג" is lead history
+with who pressed.
+
+Until the daily archive job has caught up (it seals two days per morning; `op: 'archive'` seals up to six per call),
+a first download reads the open days from KV: 1,297 KV operations measured for an event with 822 entries, 4 for the
+second download inside the slot.
