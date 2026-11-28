@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../index.js';
 import {
+  isChangeRequest, outText, INTERNAL_KINDS, ARCHIVE_RUN_CAP,
   buildTimeline, handleClientFile, handleClientFileMedia, mergeTimeline, fromStream, fromLog, boardActor, actorBadge, maskText, maskPhone,
   buildExport, exportEntry, applyFilters, archiveDay, archiveTick, archiveKey, dayObjectKey, mediaKey, mediaLink, pickKeys, decodeCursor,
   encodeCursor, ilDay, addDays, dayIso, ARCH_MARK, _clearMemo, sha256Hex, canon, recordedChange,
@@ -243,8 +244,10 @@ test('only admin or client_comms may open a file, and every access is written do
   const j = await ok.json();
   assert.equal(ok.status, 200); assert.equal(j.ok, true); assert.equal(j.viewer.user, 'cc@ishur.io');
   assert.equal(log.length, 1); assert.equal(log[0].kind, 'admin'); assert.equal(log[0].area, 'תיק לקוח'); assert.equal(log[0].token, TOK); assert.equal(log[0].data.user, 'cc@ishur.io'); assert.match(log[0].action, /cc@ishur\.io/);
-  /* the next page of the same reading is not a new access line */
-  if (j.cursor) { await handleClientFile(reqOf({ admin_key: 'k', token: TOK, cursor: j.cursor }, 'cc@ishur.io'), env, '', routeDeps(log)); assert.equal(log.length, 1); }
+  /* a further window is read with a cursor: that is written down too (a cursor is not a permission), marked as the same reading */
+  assert.ok(j.cursor, 'the fixture spans more than one window');
+  await handleClientFile(reqOf({ admin_key: 'k', token: TOK, cursor: j.cursor }, 'cc@ishur.io'), env, '', routeDeps(log));
+  assert.equal(log.length, 2); assert.equal(log[1].data.cont, true); assert.equal(log[1].data.user, 'cc@ishur.io'); assert.equal(log[0].data.cont, false);
   assert.equal((await handleClientFile(reqOf({ admin_key: 'k' }, 'boss@ishur.io'), env, '', routeDeps(log))).status, 400);
   assert.equal((await handleClientFile(new Request('https://go.ishur.io/api/client-file?t=' + TOK, { headers: { 'x-admin-key': 'k' } }), env, '', routeDeps(log))).status, 405, 'no token in a URL');
   /* archive: admin only */
@@ -348,4 +351,103 @@ test('a day from before the records carried list metadata is not read record by 
   assert.equal((await archiveDay(envOf(s, bucket), '20261030', { now: () => NOW, clientPhones: [PHONE] })).ok, true);
   const a = await buildTimeline(envOf(s, bucket), { token: TOK, before: '20261030', days: 1, budget: 4000 }, deps());
   assert.deepEqual(a.incomplete_days, []); assert.ok(a.entries.some(e => e.title_he === 'ישן 7')); assert.equal(a.sealed_days, 1);
+});
+
+test('a board record is a request: a read on a board route is a visit, never a change', async () => {
+  const s = world();
+  putStream(s, at('20261127', '10:00'), boardRec('/api/guest-add', { token: TOK, query: 1 }, 'client'));
+  putStream(s, at('20261127', '10:01'), boardRec('/api/guest-add', { token: TOK, name: 'נועה', phone: '0521234567', seats: 2 }, 'client'));
+  putStream(s, at('20261127', '10:02'), boardRec('/api/giftlinks', { token: TOK }, 'client'));
+  putStream(s, at('20261127', '10:03'), boardRec('/api/giftlinks', { token: TOK, bit: 'https://bit.example/x' }, 'client'));
+  putStream(s, at('20261127', '10:04'), boardRec('/api/addon-quote', { token: TOK, addon: 'calls' }, 'client'));
+  const { entries } = await all(envOf(s));
+  const day = entries.filter(e => e.ts >= at('20261127', '10:00') && e.ts <= at('20261127', '10:05'));
+  assert.deepEqual(day.map(e => e.kind).reverse(), ['view', 'action', 'view', 'action', 'view']);
+  assert.ok(day.filter(e => e.kind === 'view').every(e => !e.dispute && /^פנייה מהלוח/.test(e.title_he)), 'a quota check or a quote is not listed as a change');
+  assert.ok(day.filter(e => e.kind === 'action').every(e => e.dispute && e.request === true));
+  assert.ok(!applyFilters(entries, { disputes: true }).some(e => e.kind === 'view'));
+  assert.equal(isChangeRequest('/api/guest-add', { query: 1 }), false); assert.equal(isChangeRequest('/api/event-settings', {}), false); assert.equal(isChangeRequest('/api/event-settings', { settings: {} }), true);
+  assert.equal(isChangeRequest('/api/some-new-route', { x: 1 }), false, 'a route nobody classified is never claimed to be a change');
+});
+
+test('a journal line that says "the client did" takes its actor from the board record beside it, not from its wording', async () => {
+  const s = world();
+  /* the TEAM postponed the event on the client's board; the journal line is worded "הלקוח דחה" */
+  putStream(s, at('20261127', '12:00'), boardRec('/api/event-change', { token: TOK, action: 'postpone', new_date: '2027-01-10' }, 'team'));
+  putStream(s, at('20261127', '12:00') + 1200, { kind: 'event', area: 'אירוע', action: 'הלקוח דחה את האירוע מהדשבורד', token: TOK, detail: '2026-12-20 → 2027-01-10' });
+  /* the team added a guest; the journal line has no "→" */
+  putStream(s, at('20261127', '12:10'), boardRec('/api/guest-add', { token: TOK, name: 'גיל', phone: '0527777777', seats: 1 }, 'team'));
+  putStream(s, at('20261127', '12:10') + 800, { kind: 'event', area: 'העלאה', action: 'הלקוח הוסיף מוזמן מהדשבורד (3/50)', token: TOK, detail: 'גיל' });
+  /* a journal line with no board record near it */
+  putStream(s, at('20261127', '15:00'), { kind: 'event', area: 'אירוע', action: 'הלקוח ביטל את האירוע מהדשבורד', token: TOK });
+  const { entries } = await all(envOf(s));
+  const day = entries.filter(e => ilDay(e.ts) === '20261127' && e.ts >= at('20261127', '12:00'));
+  const post = day.filter(e => /דחה|שינוי באירוע/.test(e.title_he + (e.outcomes || []).map(o => o.title).join()));
+  assert.equal(post.length, 1, 'one entry, not a team one and a client one');
+  assert.equal(post[0].actor.type, 'team'); assert.equal(post[0].outcomes[0].title, 'הלקוח דחה את האירוע מהדשבורד'); assert.deepEqual([post[0].change.before, post[0].change.after], ['2026-12-20', '2027-01-10']);
+  const add = day.filter(e => (e.title_he + JSON.stringify(e.outcomes || [])).includes('מוזמן') || e.title_he === 'הוספת אורח');
+  assert.equal(add.length, 1); assert.equal(add[0].actor.type, 'team');
+  assert.equal(day.filter(e => e.actor.type === 'client' && e.actor.verified !== false).length, 0, 'nothing on that afternoon is pinned on the client as proven');
+  const lone = day.find(e => e.title_he === 'הלקוח ביטל את האירוע מהדשבורד');
+  assert.equal(lone.actor.type, 'client'); assert.equal(lone.actor.verified, false, 'wording alone is not proof of who pressed');
+});
+
+test('an attachment is never run on our origin: only pictures, video and sound are shown in place', async () => {
+  const bucket = r2(); const env = envOf(kv(), bucket);
+  const d = { deny: (st, error) => new Response(error, { status: st }), cors: () => ({}), now: () => NOW };
+  for (const [id, mime, disp, type] of [['900000001', 'text/html', 'attachment', 'application/octet-stream'], ['900000002', 'image/svg+xml', 'attachment', 'application/octet-stream'], ['900000003', 'application/pdf', 'attachment', 'application/octet-stream'], ['900000004', 'image/jpeg', 'inline', 'image/jpeg'], ['900000005', 'audio/ogg', 'inline', 'audio/ogg']]) {
+    await bucket.put(mediaKey(id), '<script>alert(1)</script>', { httpMetadata: { contentType: mime }, customMetadata: { name: 'x' } });
+    const r = await handleClientFileMedia(new Request((await mediaLink(env, id, 'https://go.ishur.io', NOW)).url), env, '', d);
+    assert.equal(r.status, 200); assert.match(r.headers.get('Content-Disposition'), new RegExp('^' + disp)); assert.equal(r.headers.get('Content-Type'), type, mime);
+    assert.equal(r.headers.get('X-Content-Type-Options'), 'nosniff'); assert.match(r.headers.get('Content-Security-Policy'), /sandbox/);
+  }
+});
+
+test('one request through the worker writes exactly one access line (the generic admin tap stays quiet)', async () => {
+  const s = world(); const jobs = [];
+  const env = { ADMIN_KEY: 'k', RATE: s }; const ctx = { waitUntil: p => { jobs.push(Promise.resolve(p).catch(() => {})); }, passThroughOnException: () => {} };
+  const count = () => [...s.m.keys()].filter(k => k.startsWith('stream:')).length, acts = () => [...s.m.keys()].filter(k => k.startsWith('act:')).length;
+  const before = count(), a0 = acts();
+  const r = await worker.fetch(new Request('https://go.ishur.io/api/client-file', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://ishur.io' }, body: JSON.stringify({ admin_key: 'k', token: TOK }) }), env, ctx);
+  await Promise.all(jobs);
+  const j = await r.json();
+  assert.equal(r.status, 200); assert.equal(j.ok, true); assert.ok(j.entries.length > 0);
+  const added = [...s.m.entries()].filter(([k]) => k.startsWith('stream:')).map(([, v]) => JSON.parse(v)).filter(x => x.area === 'תיק לקוח' || (x.area === 'אדמין' && /client-file/.test(x.action)));
+  assert.equal(count() - before, 1, 'one new audit row'); assert.equal(added.length, 1); assert.equal(added[0].area, 'תיק לקוח'); assert.equal(added[0].token, TOK);
+  assert.equal(acts() - a0, 0);
+});
+
+test('"all records in the range" for the client: no internal notes, tasks or back-office lines, and no e-mail address anywhere', async () => {
+  const s = world(); const log = []; const env = envOf(s, r2());
+  putStream(s, at('20261126', '18:00'), { kind: 'admin', area: 'תיק לקוח', action: '📂 boss@ishur.io · פתח/ה את תיק הלקוח', token: TOK, data: { user: 'boss@ishur.io', op: 'timeline' } });
+  putStream(s, at('20261126', '18:05'), { kind: 'event', area: 'לוח', action: 'עודכן ע"י shalev@ishur.io', token: TOK, detail: 'פנו אל dana@ishur.io' });
+  s.m.set('crm:n:client:' + TOK, JSON.stringify([{ id: 'n9', text: 'הערה פנימית: לקוחה קשה', author: 'shalev@ishur.io', at: new Date(at('20261126', '12:30')).toISOString() }]));
+  const j = await (await handleClientFile(reqOf({ admin_key: 'k', token: TOK, op: 'export', preset: 'all', from: '20261124', to: '20261127' }), env, '', routeDeps(log))).json();
+  assert.equal(j.ok, true); assert.ok(j.count > 5); assert.ok(j.internal_left_out >= 2);
+  assert.ok(!/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/.test(j.html), 'no e-mail address in the document');
+  assert.ok(!j.html.includes('הערה פנימית') && !j.html.includes('פתח/ה את תיק הלקוח'), 'the team\'s notes and the access lines stay inside');
+  assert.ok(j.html.includes('קיבלנו, תודה'), 'the conversation is there');
+  /* ticking an internal entry by hand does not let it out either */
+  const { entries } = await all(env);
+  const note = entries.find(e => e.kind === 'note'), act = entries.find(e => e.kind === 'action');
+  const k = await (await handleClientFile(reqOf({ admin_key: 'k', token: TOK, op: 'export', ids: [note.id, act.id] }), env, '', routeDeps(log))).json();
+  assert.equal(k.count, 1); assert.equal(k.internal_left_out, 1); assert.deepEqual(k.missing, []);
+  assert.equal(outText('כתבו ל-dana@ishur.io או 052-9999999', new Set()), 'כתבו ל-dana או ' + maskPhone('0529999999'));
+  assert.ok(INTERNAL_KINDS.has('note') && !INTERNAL_KINDS.has('action') && !INTERNAL_KINDS.has('message'));
+});
+
+test('the archive run has one cap for all its days, and copies by phone only a paying client', async () => {
+  const s = world(); const bucket = r2(); const env = envOf(s, bucket);
+  s.m.set('client:' + PHONE, '1');
+  const LEAD = '972531234567';
+  putStream(s, at('20261126', '09:00'), { kind: 'wa_in', area: 'נועה', phone: LEAD, detail: 'כמה עולה?' });
+  putStream(s, at('20261126', '09:01'), { kind: 'lead', area: 'מאנדיי', phone: LEAD, action: 'סטטוס שונה' });
+  const t = await archiveTick(env, { now: () => NOW, start: '20261126' }, { maxDays: 2 });
+  assert.deepEqual(t.days.map(x => x.day), ['20261126']); assert.equal(t.days[0].ok, true); assert.ok(t.ops > 0 && t.ops <= ARCHIVE_RUN_CAP);
+  assert.ok(bucket.m.has(archiveKey('p' + PHONE, '20261126'))); assert.ok(!bucket.m.has(archiveKey('p' + LEAD, '20261126')), 'a lead who never bought is not copied');
+  /* a cap too small for the next day: the day is not marked and nothing is half-claimed */
+  const s2 = world(); const b2 = r2();
+  const t2 = await archiveTick(envOf(s2, b2), { now: () => NOW, start: '20261125', runCap: 2600 }, { maxDays: 2 });
+  assert.ok(t2.ops <= 2600); assert.ok(t2.days.length >= 1);
+  for (const x of t2.days) assert.equal(s2.m.has(ARCH_MARK + x.day), x.ok);
 });

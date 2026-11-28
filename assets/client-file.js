@@ -10,7 +10,7 @@
   if (window.IshurClientFile) return;
   var KIND_IC = { message: 'chat', call: 'phone', action: 'pen', view: 'link', login: 'user', payment: 'wallet', invoice: 'file', consent: 'check', upload: 'clipboard', note: 'pin', task: 'clipboard', lead: 'star', service: 'share', app: 'install', team: 'gear', guest: 'user', system: 'clock' };
   var VIA = { pin: 'כניסה בקוד אישי', link: 'מהקישור האישי', app: 'אפליקציה', board: 'בלוח הלקוח' };
-  var STR = { chain: 'רשומה בשרשרת חתימות', hashed: 'רשומה חתומה (SHA-256)', recorded: 'רשומה ביומן', derived: 'הערך הקודם חושב', weak: 'בלי זיהוי מבצע מאומת' };
+  var STR = { chain: 'רשומה בשרשרת חתימות', hashed: 'רשומה עם טביעת SHA-256 מזמן הכתיבה', recorded: 'רשומה ביומן', derived: 'הערך הקודם חושב', weak: 'בלי זיהוי מבצע מאומת' };
   var STATUS = { read: 'נקרא', delivered: 'נמסר', sent: 'נשלח', failed: 'נכשל' };
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function ic(n, cls) { return window.IshurIcons ? IshurIcons.svg(n, cls || 'ic') : ''; }
@@ -126,7 +126,8 @@
         h += '<div class="bub ' + (ms.dir === 'in' ? 'in' : 'out') + '">' + (e.media || []).map(mediaHtml).join('') + esc(ms.text || '') +
           '<div class="ms"><span>' + (ms.dir === 'in' ? 'מהלקוח' : 'אל הלקוח') + '</span>' + (ms.status ? '<span>' + esc(STATUS[ms.status] || ms.status) + '</span>' : '') + (ms.template ? '<span>תבנית ' + esc(ms.template) + '</span>' : '') + '</div></div>';
       } else if (e.detail && !e.change) h += '<div class="dt">' + esc(e.detail) + '</div>';
-      else if (e.detail && e.change) h += '';
+      (e.outcomes || []).forEach(function (o) { h += '<div class="dt oc"><span>נרשם ביומן: </span>' + esc(o.title) + (o.detail && !e.change ? ' · ' + esc(o.detail) : '') + '</div>'; });
+      if (e.request) h += '<div class="rq">הרשומה היא הבקשה כפי שהתקבלה בשרת מלוח הבקרה.</div>';
       if (e.call) {
         h += '<div class="dt">' + esc(mmss(e.call.duration_s)) + ' דקות' + (e.call.outcome ? ' · ' + esc(e.call.outcome) : '') + '</div>';
         if (e.call.has_recording && window.IshurRec) h += IshurRec.html({ id: e.call.id, name: e.call.recording_name || e.call.id + '.wav', duration_s: e.call.duration_s });
@@ -146,14 +147,19 @@
         '<dt>קישור</dt><dd><a href="#e=' + esc(e.id) + '">קישור ישיר לרשומה</a></dd></dl></div></div>';
       return '<article class="e' + (S.sel[e.id] ? ' sel' : '') + (S.hit === e.id ? ' hit' : '') + '" id="e-' + esc(e.id) + '" data-id="' + esc(e.id) + '" data-kind="' + esc(e.kind) + '" data-actor="' + esc(a.type) + '">' + h + '</article>';
     }
-    function render() {
-      var tl = $('cf-tl'), html = '', last = '';
-      S.entries.forEach(function (e) {
-        var dk = dayKey(e.ts);
-        if (dk !== last) { last = dk; html += '<div class="day" data-day="' + dk + '">' + esc(il(e.ts, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + '</div>'; }
+    /* the list only grows: a new window is added under what is already there, so an open transcript, a ticked box and a
+       playing recording stay as they are. `full` rebuilds (a new filter, a cleared selection). */
+    function render(full) {
+      var tl = $('cf-tl'), html = '';
+      if (full) { tl.innerHTML = ''; S.shown = 0; S.lastDay = ''; }
+      for (var i = S.shown || 0; i < S.entries.length; i++) {
+        var e = S.entries[i], dk = dayKey(e.ts);
+        if (dk !== S.lastDay) { S.lastDay = dk; html += '<div class="day" data-day="' + dk + '">' + esc(il(e.ts, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + '</div>'; }
         html += entryHtml(e);
-      });
-      tl.innerHTML = html; tl.setAttribute('aria-busy', S.loading ? 'true' : 'false');
+      }
+      S.shown = S.entries.length;
+      if (html) tl.insertAdjacentHTML('beforeend', html);
+      tl.setAttribute('aria-busy', S.loading ? 'true' : 'false');
       var n = Object.keys(S.sel).length;
       $('cf-x-sel').textContent = 'הרשומות שסומנו (' + n + ')'; $('cf-x-sel').disabled = !n;
       $('cf-cnt').innerHTML = '<span>' + S.entries.length + ' רשומות מוצגות' + (S.range ? ' · מ-' + esc(S.range.from.replace(/(\d{4})(\d\d)(\d\d)/, '$3/$2/$1')) : '') + '</span>' + (n ? '<span>' + n + ' מסומנות · <button class="more" id="cf-clr" style="margin:0">ניקוי הסימון</button></span>' : '');
@@ -171,7 +177,7 @@
       if (S.loading && !reset) return;
       if (reset) { S.gen++; S.entries = []; S.ids = {}; S.cursor = null; S.done = false; S.auto = 0; S.hitDone = false; $('cf-msg').innerHTML = ''; }
       if (S.done) return;
-      var gen = S.gen; S.loading = true; render();
+      var gen = S.gen; S.loading = true; render(!!reset);
       var body = { q: S.f.q || undefined, kinds: S.f.kind ? [S.f.kind] : undefined, actor: S.f.actor || undefined, only_client: S.f.only_client || undefined, disputes: S.f.disputes || undefined };
       if (S.cursor) body.cursor = S.cursor; else if (S.before) body.before = S.before;
       api(body).then(function (r) {
@@ -239,14 +245,14 @@
       if (t.classList.contains('more') && t.hasAttribute('aria-expanded')) { var x = t.nextElementSibling, o = x.classList.toggle('open'); t.setAttribute('aria-expanded', o ? 'true' : 'false'); return; }
       if (t.id === 'cf-next') load();
       if (t.id === 'cf-retry') load(true);
-      if (t.id === 'cf-clr') { S.sel = {}; render(); }
+      if (t.id === 'cf-clr') { S.sel = {}; render(true); }
     });
     /* a signed link that ran out while the page stayed open: ask for a fresh one, once */
     root.addEventListener('error', function (e) {
       var el = e.target, mid = el && el.getAttribute && el.getAttribute('data-mid'); if (!mid || el.__retried) return; el.__retried = true;
       api({ op: 'media', media_id: mid }).then(function (r) { if (r.ok && r.url) el.src = r.url; else el.replaceWith(Object.assign(document.createElement('div'), { className: 'gone', textContent: 'הקובץ כבר לא זמין' })); });
     }, true);
-    window.addEventListener('hashchange', function () { var m = /[#&]e=([A-Za-z0-9_]+)/.exec(location.hash || ''); if (!m) return; S.hit = m[1]; S.hitDone = false; var el = document.getElementById('e-' + S.hit); if (el) { render(); } else { var ts = /^[a-z](\d{12,14})_/.exec(S.hit); if (ts) { S.before = dayKey(Number(ts[1])).replace(/-/g, ''); load(true); } } });
+    window.addEventListener('hashchange', function () { var m = /[#&]e=([A-Za-z0-9_]+)/.exec(location.hash || ''); if (!m) return; S.hit = m[1]; S.hitDone = false; var el = document.getElementById('e-' + S.hit); if (el) { render(true); } else { var ts = /^[a-z](\d{12,14})_/.exec(S.hit); if (ts) { S.before = dayKey(Number(ts[1])).replace(/-/g, ''); load(true); } } });
 
     load(true);
     return { state: S, reload: function () { load(true); } };

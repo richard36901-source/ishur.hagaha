@@ -20,9 +20,20 @@ The page takes nothing else from the URL. The API never takes a token or phone i
 ## Who may open it
 
 A signed-in team member with role `admin` or `client_comms` (roles.js), or the bare admin key from a script. Every
-opening, every export and every attachment link is one line in the audit stream (area `תיק לקוח`: who, which client,
-what), and those lines show inside the file itself. A refused attempt is logged too. There is no public URL: attachment
-links are signed and live 30 minutes. A proof document is download-only; nothing here sends anything to a client.
+window that is read (the first and every further one), every export and every attachment link is one line in the audit
+stream (area `תיק לקוח`: who, which client, what); the file itself shows a reading as one line. A refused attempt is
+logged too. There is no public URL: attachment links are signed and live 30 minutes, and a client's file is never run
+on our origin (only pictures, video and sound are shown in place; anything else is a plain download). A proof document
+is download-only; nothing here sends anything to a client. A proof document never holds the team's working records
+(notes, tasks, back-office actions, lead history), a team member's e-mail or IP, or another person's phone number.
+
+## How to read an entry
+
+A board entry is the REQUEST the server received from the board, with who sent it (the client by code or by link with
+IP and device, or a named team member working on the client's board). It is listed as a change only when the request
+is one (`CHANGE_IF` in client-file.js); a read on the same route (a quota check, a price quote) is a visit. The journal
+line the request produced ("נרשם ביומן: …") sits inside the same entry; the journal's wording ("הלקוח דחה…") is never
+used to decide who acted when a board record exists beside it.
 
 ## What is kept, and for how long
 
@@ -31,10 +42,12 @@ notes, documents) are held by Meta for a few weeks only, and until this feature 
 (board actions, journal lines, payments, calls, lead changes; it begins on 22/10/2026) lives 400 days, the per-event
 action chain 400 days, the payment and invoice records 400 days, the team's action log 180 days; call recordings and
 their transcripts (R2), rep calls, CRM notes and the terms-acceptance records do not expire. The terms promise seven
-years, so from the first run of the daily job `clientFileArchive` (04:00 UTC, two days per run until it has caught up)
+years, so from the first run of the daily job `clientFileArchive` (04:00 UTC, up to two days per run and at most 18,000
+storage operations per run, until it has caught up; `op: 'archive'` runs it by hand)
 every finished day is copied to R2, written once and never rewritten: `clientfile/<event token>/<YYYY-MM>/<DD>.json`
-(that client's audit records of the day, with a SHA-256 of the list), `clientfile/p<phone>/…` (records that carry the
-client's phone and no event: payment, lead history, chat lines), `clientfile/_day/…` (per-event counts of the sends and
+(that client's audit records of the day, with a SHA-256 of the list), `clientfile/p<phone>/…` (records that carry a PAYING
+client's phone: payment, lead history, chat lines; a lead who never bought is not copied, which also means a lead's
+audit rows from more than two days before the purchase are kept for 400 days only), `clientfile/_day/…` (per-event counts of the sends and
 calls to guests, team actions that name an event, app sessions) and `clientfile/media/<id>` (the bytes of every
 attachment on Noa's line). Proof documents that were issued are listed under `clientfile/exports/<token>/<doc id>.json`
 with their SHA-256. Messages and calls to the GUESTS are counted per day, not copied into the client's archive.

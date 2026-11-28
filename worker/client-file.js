@@ -54,6 +54,7 @@ export const SEAL_AFTER_DAYS = 2;               /* a day is archived once it is 
 export const ARCHIVE_PREFIX = 'clientfile/';
 export const ARCH_MARK = 'cfarch:';             /* KV cfarch:<YYYYMMDD> = {at, subjects, records}: this day is in R2 */
 export const BLIND_MAX = 300;                    /* more records than this without list() metadata on one day: left to the archive pass */
+export const ARCHIVE_RUN_CAP = 18000;            /* KV + R2 + Meta operations of one archive run, all days together */
 export const MEDIA_MAX_BYTES = 25 * 1024 * 1024;
 const BULK = new Set(['wa_out', 'wa_status', 'call']);         /* sends and calls to the guests: counted, not listed */
 const SKIP_KINDS = new Set(['cron', 'slack', 'system', 'meta']);
@@ -73,7 +74,23 @@ const PATH_HE = {
   '/api/addon-pay': 'רכישת תוספת/שדרוג', '/api/event-settings': 'שינוי הגדרות האירוע', '/api/event-change': 'שינוי באירוע (דחייה / ביטול / החזרה)',
   '/api/client-stop': 'עצירת השליחות (כפתור העצירה)', '/api/design-flow': 'עיצוב הזמנה', '/api/checkin': 'סימון הגעה ביום האירוע',
   '/api/referral': 'הפניית חבר', '/api/interest': 'התעניינות במתנות באשראי', '/api/event': 'שמירת פרטי האירוע',
+  '/api/invite-style': 'בחירת סגנון ההזמנה', '/api/giftlinks': 'קישורי מתנה (ביט / פייבוקס)', '/api/guest-lang': 'שפת ההודעות לאורח', '/api/venue-commit': 'אישור כמות מול האולם', '/api/account/board-pin': 'קוד הכניסה ללוח',
 };
+
+/* A board record is the REQUEST the server received, not its outcome. It is listed as a change only when the request
+   itself is one: several routes answer a read and a write on the same path. Everything else is a visit, never a change. */
+const ALWAYS = () => true;
+export const CHANGE_IF = {
+  '/api/send-date': ALWAYS, '/api/custom-template': ALWAYS, '/api/event-change': ALWAYS, '/api/client-stop': ALWAYS, '/api/guest-edit': ALWAYS,
+  '/api/guest-rsvp': ALWAYS, '/api/addon-pay': ALWAYS, '/api/seatplan': ALWAYS, '/api/media': ALWAYS, '/api/venue-commit': ALWAYS, '/api/account/board-pin': ALWAYS,
+  '/api/guest-add': b => !b.query,
+  '/api/event-settings': b => !!(b.settings && typeof b.settings === 'object'),
+  '/api/invite-style': b => b.style !== undefined,
+  '/api/guest-lang': b => !!b.mode,
+  '/api/giftlinks': b => typeof b.bit === 'string' || typeof b.paybox === 'string' || typeof b.on === 'boolean',
+  '/api/design-flow': b => !!b.action && b.action !== 'state',
+};
+export const isChangeRequest = (path, body) => !!(CHANGE_IF[path] && CHANGE_IF[path](body && typeof body === 'object' ? body : {}));
 
 /* ── §1 pure helpers ─────────────────────────────────────────────────────── */
 export const digits = s => String(s || '').replace(/\D/g, '');
@@ -87,8 +104,13 @@ const PHONE_RX = /(?:\+?972[\s-]?|0)5\d(?:[\s-]?\d){7}/g;
 export function maskText(s, own = new Set()) {
   return String(s == null ? '' : s).replace(PHONE_RX, m => (own.has(normPhone(m)) ? m : maskPhone(m)));
 }
+const EMAIL_RX = /([A-Za-z0-9._%+-]+)@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+/* what a document for the client may say: no phone of anybody else, no e-mail address of a team member */
+export const outText = (s, own) => maskText(s, own).replace(EMAIL_RX, '$1');
+/* the team's own working records: never in a document made for the client */
+export const INTERNAL_KINDS = new Set(['note', 'task', 'team', 'lead', 'system', 'service', 'app']);
 export function maskDeep(v, own) {
-  if (typeof v === 'string') return maskText(v, own);
+  if (typeof v === 'string') return outText(v, own);
   if (Array.isArray(v)) return v.map(x => maskDeep(x, own));
   if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = maskDeep(v[k], own); return o; }
   return v;
@@ -186,8 +208,13 @@ export function fromStream(r, ctx) {
     const path = String(d.path || '');
     const what = String(r.action || '').replace(/^(👤|🛠)\s*/, '').replace(/^.*? · /, '');
     if (d.chain_hash) refs.chain = d.chain_hash;
+    const change = isChangeRequest(path, d.body);
+    if (!change && actor.type !== 'guest') {
+      /* a read on a board route (a quota check, a price quote, opening a tab): a visit, not a change */
+      return entry({ id, ts: r.ts, kind: 'view', actor, title_he: 'פנייה מהלוח: ' + (what || path.replace('/api/', '')), detail: bodyLine(d.body), refs, path, evidence_strength: strength, source: 'audit' });
+    }
     return entry({ id, ts: r.ts, kind: actor.type === 'guest' ? 'guest' : 'action', actor, title_he: PATH_HE[path] || what || path, detail: bodyLine(d.body) || cut(r.detail, 600),
-      refs, path, body: d.body && typeof d.body === 'object' ? d.body : null, dispute: DISPUTE_PATHS.has(path),
+      refs, path, request: true, body: d.body && typeof d.body === 'object' ? d.body : null, dispute: DISPUTE_PATHS.has(path) || change,
       evidence_strength: !actor.verified ? 'weak' : d.chain_hash ? 'chain' : strength, source: 'audit' });
   }
   if (kind === 'wa_in' || kind === 'wa_out') {
@@ -278,13 +305,21 @@ export function mergeTimeline(entries, statuses = []) {
     const m = s.wamid ? byWamid.get(s.wamid) : null;
     if (m) { (m.message.trail = m.message.trail || []).push({ status: s.status, at: new Date(s.ts).toISOString() }); if (s.status === 'read' || (s.status === 'delivered' && m.message.status !== 'read') || s.status === 'failed') m.message.status = s.status; }
   }
-  /* an action + its journal line */
-  const actions = out.filter(e => e.kind === 'action' && e.path);
+  /* a board request and the journal line(s) it produced within a few seconds are ONE entry. The journal line says what
+     happened ("הלקוח דחה את האירוע") but not who pressed: the actor is the board record's. A journal line with no board
+     record beside it keeps the actor its wording names, marked as not verified. */
+  const actions = out.filter(e => e.kind === 'action' && e.path).sort((a, b) => a.ts - b.ts);
   const drop = new Set();
   for (const j of out) {
-    if (!j.journal || !j.change) continue;
-    const a = actions.find(x => Math.abs(x.ts - j.ts) <= 6000 && !x.change);
-    if (a) { a.change = j.change; a.refs.journal = j.refs.audit; a.detail = a.detail || j.detail; drop.add(j); }
+    if (!j.journal || !(j.kind === 'action' || j.kind === 'upload')) continue;
+    let a = null;
+    for (const x of actions) { if (x.ts <= j.ts + 1500 && j.ts - x.ts <= 6000 && (!a || Math.abs(j.ts - x.ts) < Math.abs(j.ts - a.ts))) a = x; }
+    if (!a) continue;
+    (a.outcomes = a.outcomes || []).push({ title: j.title_he, detail: j.detail, audit: j.refs.audit });
+    if (j.change && !a.change) a.change = j.change;
+    if (j.dispute) a.dispute = true;
+    a.refs.journal = a.refs.journal ? a.refs.journal + ',' + j.refs.audit : j.refs.audit;
+    drop.add(j);
   }
   const merged = out.filter(e => !drop.has(e)).sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1));
   const last = new Map();
@@ -336,7 +371,11 @@ export async function handleClientFileMedia(request, env, origin, d) {
     if (m && m.buf) { buf = m.buf; mime = m.mime || ''; await keepMedia(env, id, m.buf, { mime: m.mime, at: new Date(now).toISOString() }); }
   }
   if (!buf) return d.deny(404, 'media-gone', origin);
-  return new Response(buf, { headers: { 'Content-Type': mime || 'application/octet-stream', 'Content-Disposition': 'inline' + (name ? `; filename*=UTF-8''${encodeURIComponent(name)}` : ''), 'Cache-Control': 'private, max-age=600', ...(d.cors ? d.cors(origin) : {}) } });
+  /* a client's file is never run on our origin: only a picture, a video or sound is shown in place; anything else (a
+     document, HTML, SVG) is handed over as a download, as plain bytes */
+  const show = /^(image\/(jpeg|png|webp|gif)|video\/|audio\/)/i.test(mime);
+  return new Response(buf, { headers: { 'Content-Type': show ? mime : 'application/octet-stream', 'Content-Disposition': (show ? 'inline' : 'attachment') + (name ? `; filename*=UTF-8''${encodeURIComponent(name)}` : ''),
+    'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'private, max-age=600', ...(d.cors ? d.cors(origin) : {}) } });
 }
 /* the bytes of one attachment, written once */
 export async function keepMedia(env, id, buf, meta = {}) {
@@ -461,6 +500,7 @@ export function dayEntries(day, raw, ctx) {
   const entries = [], statuses = [];
   for (const r of raw.records) {
     if (r.kind === 'wa_status') { if (ctx.phones.has(normPhone(r.phone))) statuses.push({ ts: r.ts, wamid: String((r.data && (r.data.wamid || r.data.id)) || ''), status: /נקרא/.test(r.action) ? 'read' : /נמסר/.test(r.action) ? 'delivered' : /נכשל/.test(r.action) ? 'failed' : 'sent' }); continue; }
+    if (r.area === 'תיק לקוח' && r.data && r.data.cont) continue;   /* a further window of a reading already listed */
     if (r.area === 'תיק לקוח') { entries.push(entry({ id: 's' + r.ts + '_' + String(r.id || '').split('-').pop(), ts: r.ts, kind: 'team', actor: TEAM(String((r.data && r.data.user) || 'צוות').replace(/@.*$/, ''), String((r.data && r.data.user) || '')), title_he: cut(r.action, 160), detail: cut(r.detail, 300), refs: { audit: r.id || '', hash: r.hash || '' }, evidence_strength: 'hashed', source: 'audit' })); continue; }
     const e = fromStream(r, ctx); if (e) entries.push(e);
   }
@@ -698,18 +738,19 @@ export const RETENTION = [
 ];
 
 /* ── §9 the proof document ───────────────────────────────────────────────── */
-const SOURCE_HE = { audit: 'יומן הביקורת של המערכת (רשומה חתומה ב-SHA-256, נכתבת בזמן הפעולה)', chat: 'יומן שיחת הוואטסאפ במספר השירות', paid: 'רשומת התשלום', invoice: 'רשומת החשבונית', upload: 'רשומת העלאת הרשימה', clientstop: 'רשומת כפתור העצירה', customtmpl: 'הנוסח השמור', crm: 'כרטיס הלקוח', 'team-log': 'יומן פעולות הצוות', app: 'יומן האפליקציה', lead: 'כרטיס הליד', teamissues: 'משימות הצוות', 'audit-counts': 'ספירה מתוך יומן הביקורת' };
-const STRENGTH_HE = { chain: 'רשומה בשרשרת חתימות (כל רשומה חתומה יחד עם קודמתה)', hashed: 'רשומה חתומה (SHA-256)', recorded: 'רשומה ביומן', derived: 'הערך הקודם חושב מהפעולה הקודמת', weak: 'רשומה ללא זיהוי מבצע מאומת' };
+const SOURCE_HE = { audit: 'יומן הביקורת של המערכת (כל רשומה נכתבת בזמן הפעולה, עם טביעת SHA-256 של תוכנה)', chat: 'יומן שיחת הוואטסאפ במספר השירות', paid: 'רשומת התשלום', invoice: 'רשומת החשבונית', upload: 'רשומת העלאת הרשימה', clientstop: 'רשומת כפתור העצירה', customtmpl: 'הנוסח השמור', crm: 'כרטיס הלקוח', 'team-log': 'יומן פעולות הצוות', app: 'יומן האפליקציה', lead: 'כרטיס הליד', teamissues: 'משימות הצוות', 'audit-counts': 'ספירה מתוך יומן הביקורת' };
+const STRENGTH_HE = { chain: 'רשומה בשרשרת חתימות (כל רשומה חתומה יחד עם קודמתה)', hashed: 'רשומה עם טביעת SHA-256 שנשמרה בזמן הכתיבה', recorded: 'רשומה ביומן', derived: 'הערך הקודם חושב מהפעולה הקודמת', weak: 'רשומה ללא זיהוי מבצע מאומת' };
 /* what leaves the building: only the client's own doings; other people's phones masked everywhere, team e-mails cut */
 export function exportEntry(e, own) {
   const a = e.actor || {};
   const o = {
     id: e.id, at_utc: e.at, at_israel: ilStamp(e.ts), kind: e.kind, kind_he: KIND_HE[e.kind] || e.kind,
-    actor: { type: a.type, label: actorBadge({ ...a, name: String(a.name || '').replace(/@.*$/, '') }), via: a.via || '', session: a.session || '', ip: a.type === 'client' ? a.ip || '' : '', country: a.type === 'client' ? a.country || '' : '', device: a.type === 'client' ? a.ua || '' : '', verified: a.verified !== false },
-    title: maskText(e.title_he, own), detail: maskText(e.detail, own),
-    change: e.change ? { before: maskText(e.change.before, own), after: maskText(e.change.after, own), source: e.change.source } : null,
-    message: e.message ? { dir: e.message.dir, type: e.message.type, text: maskText(e.message.text, own), status: e.message.status || '', template: e.message.template || '' } : null,
-    media: (e.media || []).map(m => ({ kind: m.kind, mime: m.mime, name: maskText(m.name, own), id: m.id })),
+    actor: { type: a.type, label: outText(actorBadge({ ...a, name: String(a.name || '').replace(/@.*$/, '') }), own), via: a.via || '', session: a.session || '', ip: a.type === 'client' ? a.ip || '' : '', country: a.type === 'client' ? a.country || '' : '', device: a.type === 'client' ? a.ua || '' : '', verified: a.verified !== false },
+    title: outText(e.title_he, own), detail: outText(e.detail, own), request: !!e.request,
+    outcomes: (e.outcomes || []).map(o => ({ title: outText(o.title, own), detail: outText(o.detail, own) })),
+    change: e.change ? { before: outText(e.change.before, own), after: outText(e.change.after, own), source: e.change.source } : null,
+    message: e.message ? { dir: e.message.dir, type: e.message.type, text: outText(e.message.text, own), status: e.message.status || '', template: e.message.template || '' } : null,
+    media: (e.media || []).map(m => ({ kind: m.kind, mime: m.mime, name: outText(m.name, own), id: m.id })),
     call: e.call ? { id: e.call.id, duration_s: e.call.duration_s, outcome: e.call.outcome, has_recording: !!e.call.has_recording } : null,
     refs: maskDeep(Object.fromEntries(Object.entries(e.refs || {}).filter(([k, v]) => v && !/^(url|log|key)$/.test(k))), own),
     evidence: e.evidence_strength, source: e.source,
@@ -729,7 +770,8 @@ export async function buildExport(identity, entries, meta = {}) {
 <table><tr><th>מועד (שעון ישראל)</th><td>${esc(r.at_israel)}</td><th>UTC</th><td class="mono">${esc(r.at_utc)}</td></tr>
 <tr><th>מי ביצע</th><td>${esc(r.actor.label)}${r.actor.verified ? '' : ' <span class="w">(זיהוי המבצע לא נרשם במועד הפעולה)</span>'}${r.actor.via ? ' · ' + esc({ pin: 'כניסה בקוד אישי', link: 'מהקישור האישי', app: 'אפליקציה', board: 'לוח הלקוח' }[r.actor.via] || r.actor.via) : ''}${r.actor.session ? ' · מזהה מכשיר ' + esc(r.actor.session) : ''}</td><th>כתובת IP / מכשיר</th><td class="mono">${esc([r.actor.ip, r.actor.country].filter(Boolean).join(' · ') || '—')}${r.actor.device ? '<br>' + esc(cut(r.actor.device, 140)) : ''}</td></tr></table>
 ${r.change ? `<div class="ch"><div><span>לפני</span>${esc(r.change.before) || '—'}</div><div><span>אחרי</span>${esc(r.change.after) || '—'}</div>${r.change.source === 'derived' ? '<p class="w">הערך "לפני" חושב מהפעולה הקודמת מאותו סוג.</p>' : ''}</div>` : ''}
-${r.message ? bubble(r) : r.detail ? `<p class="d">${esc(r.detail)}</p>` : ''}
+${r.request ? '<p class="q">הרשומה היא הבקשה כפי שהתקבלה בשרת מלוח הבקרה.</p>' : ''}${r.message ? bubble(r) : r.detail ? `<p class="d">${esc(r.detail)}</p>` : ''}
+${r.outcomes.map(o => `<p class="d"><span class="ol">נרשם ביומן המערכת: </span>${esc(o.title)}${o.detail ? ' · ' + esc(o.detail) : ''}</p>`).join('')}
 ${r.call ? `<p class="d">שיחה · מזהה ${esc(r.call.id)} · ${Math.floor(r.call.duration_s / 60)}:${String(r.call.duration_s % 60).padStart(2, '0')} דקות${r.call.has_recording ? ' · קיימת הקלטה' : ''}</p>` : ''}
 <p class="r">מזהה רשומה: <span class="mono">${esc(r.id)}</span>${r.refs.audit ? ' · יומן: <span class="mono">' + esc(r.refs.audit) + '</span>' : ''}${r.refs.hash ? ' · SHA-256: <span class="mono">' + esc(String(r.refs.hash).slice(0, 24)) + '…</span>' : ''}${r.refs.chain ? ' · שרשרת: <span class="mono">' + esc(String(r.refs.chain).slice(0, 16)) + '…</span>' : ''} · ${esc(STRENGTH_HE[r.evidence] || r.evidence)}</p></section>`;
   const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>תיעוד פעולות · ${esc(doc_id)}</title>
@@ -740,7 +782,7 @@ header{border-bottom:2px solid #0F4C35;padding-bottom:14px;margin-bottom:18px}.b
 table{width:100%;border-collapse:collapse;font-size:12.5px}th{text-align:start;color:#7F8C86;font-weight:500;white-space:nowrap;padding:2px 0 2px 10px;vertical-align:top;width:1%}td{padding:2px 0 2px 14px;vertical-align:top}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;direction:ltr;unicode-bidi:embed;word-break:break-all}
 .ch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 4px}.ch div{border:1px solid #E1E4DE;border-radius:6px;padding:8px 10px;white-space:pre-wrap;word-break:break-word}.ch span{display:block;font-size:11.5px;color:#7F8C86;margin-bottom:2px}.ch p{grid-column:1/-1;margin:0}
-.d{margin:8px 0 2px;white-space:pre-wrap;word-break:break-word}.w{color:#A8402F;font-size:12px}.r{color:#7F8C86;font-size:11.5px;margin:8px 0 0}
+.d{margin:8px 0 2px;white-space:pre-wrap;word-break:break-word}.q,.ol{color:#7F8C86;font-size:12px}.q{margin:8px 0 0}.w{color:#A8402F;font-size:12px}.r{color:#7F8C86;font-size:11.5px;margin:8px 0 0}
 .b{max-width:78%;border-radius:8px;padding:8px 11px;margin:10px 0 2px;white-space:pre-wrap;word-break:break-word}.b.in{background:#F0EFE9;margin-inline-end:auto}.b.out{background:#E3F1EA;margin-inline-start:auto}.bs{font-size:11px;color:#7F8C86;margin-top:4px}.att{font-size:12px;color:#4E5C55;margin-top:4px}
 footer{border-top:1px solid #E1E4DE;margin-top:22px;padding-top:12px;font-size:12px;color:#4E5C55}footer li{margin-bottom:3px}
 @media print{main{padding:0}.e{border-color:#bbb}@page{margin:16mm 14mm}}</style></head><body><main>
@@ -817,17 +859,22 @@ export async function handleClientFile(request, env, origin, d) {
     if (cursor) partial = true;   /* the range was not read to its end: the answer says so */
     const want = new Set(ids);
     let chosen = ids.length ? all.filter(e => want.has(e.id)) : applyFilters(all, b.preset === 'changes' ? { disputes: true } : { kinds: b.kinds, actor: b.actor, only_client: b.only_client, disputes: b.disputes, q: b.q });
+    /* the team's working records (notes, tasks, back-office actions, lead history) stay inside, whatever was ticked */
+    const internal = chosen.filter(e => INTERNAL_KINDS.has(e.kind)).length;
+    chosen = chosen.filter(e => !INTERNAL_KINDS.has(e.kind));
     const seen = new Set(); chosen = chosen.filter(e => (seen.has(e.id) ? false : seen.add(e.id)));
     const doc = await buildExport(identity, chosen, { now });
-    const missing = ids.filter(i => !seen.has(i));
+    const missing = ids.filter(i => !seen.has(i) && !all.some(e => e.id === i));
     if (env.AUDIT_R2 && !d.readonly) await env.AUDIT_R2.put(`${ARCHIVE_PREFIX}exports/${identity.token || 'p' + identity.phones[0]}/${doc.doc_id}.json`, JSON.stringify({ doc_id: doc.doc_id, sha256: doc.sha256, at: new Date(now).toISOString(), by: who.user || who.label, ids: chosen.map(e => e.id), content: doc.content }), { httpMetadata: { contentType: 'application/json' }, customMetadata: { sha256: doc.sha256, by: String(who.user || '') } }).catch(() => {});
     await logAccess(env, d, request, who, 'export', identity, { detail: `${doc.doc_id} · ${doc.count} רשומות`, data: { doc_id: doc.doc_id, sha256: doc.sha256, count: doc.count } });
-    return d.okJson({ ok: true, doc_id: doc.doc_id, sha256: doc.sha256, filename: doc.filename, count: doc.count, missing, partial, html: doc.html }, origin);
+    return d.okJson({ ok: true, doc_id: doc.doc_id, sha256: doc.sha256, filename: doc.filename, count: doc.count, missing, internal_left_out: internal, partial, html: doc.html }, origin);
   }
 
   const r = await buildTimeline(env, b, d);
   if (!r.ok) return d.deny(404, r.error, origin);
-  if (!b.cursor) await logAccess(env, d, request, who, 'timeline', r.identity, { detail: [b.q ? 'חיפוש' : '', b.only_client ? 'רק פעולות הלקוח' : '', b.disputes ? 'רלוונטי למחלוקת' : ''].filter(Boolean).join(' · '), data: { range: r.range } });
+  /* every window that is read is written down. The later windows of one reading are marked (cont), so the file shows
+     the reading as one line; the audit log has them all. */
+  await logAccess(env, d, request, who, 'timeline', r.identity, { detail: [b.cursor ? 'המשך קריאה' : '', b.q ? 'חיפוש' : '', b.only_client ? 'רק פעולות הלקוח' : '', b.disputes ? 'רלוונטי למחלוקת' : ''].filter(Boolean).join(' · '), data: { range: r.range, cont: !!b.cursor } });
   return d.okJson({ ...r, viewer: { user: who.user, roles: who.roles } }, origin);
 }
 
@@ -840,7 +887,9 @@ export async function handleClientFile(request, env, origin, d) {
    then KV cfarch:<day>. Sends and calls to the guests are counted, not copied: the guests' own threads have no expiry.
    A day whose read was cut is not marked and is tried again on the next run. Nothing is ever rewritten or deleted here. */
 export async function archiveDay(env, day, d = {}) {
-  const budget = makeBudget(Number(d.archiveBudget) || 30000);
+  /* one cap for the whole run (archiveTick passes it): KV, R2 and Meta calls all count. The Worker allows 50,000
+     subrequests per invocation and the morning cron has other jobs in it (wrangler.toml, the 04/11 incident). */
+  const budget = d.budget || makeBudget(Number(d.archiveBudget) || ARCHIVE_RUN_CAP);
   const out = { day, ok: false, subjects: 0, records: 0, media: 0 };
   if (!env.AUDIT_R2 || !env.RATE) return { ...out, error: 'no-bucket' };
   const l = await listAll(env, `stream:${day}:`, budget, 60);
@@ -868,12 +917,14 @@ export async function archiveDay(env, day, d = {}) {
     const guestLine = r.area === 'שיר' && !clients.has(ph);
     if (tok && !(BULK.has(r.kind) && !clients.has(ph))) add(tok, r);
     else if (tok) { (counts[tok.slice(0, 8)] = counts[tok.slice(0, 8)] || {})[r.kind] = (counts[tok.slice(0, 8)][r.kind] || 0) + 1; }
-    if (ph && !guestLine && (clients.has(ph) || (!tok && /^(wa_in|wa_out|wa_status|pay|lead|event|call)$/.test(r.kind) && r.area !== 'שיר'))) { add('p' + ph, r); if (r.kind === 'wa_in' || r.kind === 'wa_out') linePhones.add(ph); }
+    /* by phone: only a paying client's phone (client:<phone>). A lead who never bought is not copied for seven years. */
+    if (ph && !guestLine && clients.has(ph)) { add('p' + ph, r); if (r.kind === 'wa_in' || r.kind === 'wa_out') linePhones.add(ph); }
     if (r.data && TOKEN_RE.test(String(r.data.ref_token || ''))) add(r.data.ref_token, r);
   }
   for (const [s, recs] of bySubject) {
     recs.sort((a, b) => a.ts - b.ts);
     const key = archiveKey(s, day);
+    if (!budget.take(2)) return { ...out, error: 'run-cap' };
     if (await env.AUDIT_R2.head(key).catch(() => null)) continue;
     const body = { v: 1, subject: s, day, sealed_at: new Date(d.now ? d.now() : Date.now()).toISOString(), count: recs.length, sha256: await sha256Hex(canon(recs)), records: recs };
     await env.AUDIT_R2.put(key, JSON.stringify(body), { httpMetadata: { contentType: 'application/json' }, customMetadata: { sha256: body.sha256, count: String(recs.length) } });
@@ -888,6 +939,7 @@ export async function archiveDay(env, day, d = {}) {
   const ag = await getMany(env, ap.keys.map(k => k.name), budget);
   for (const [, v] of ag.rows) { const r = jparse(v); if (r) app.push(r); }
   if (!al.complete || !ap.complete || !ag.complete) return { ...out, error: 'day-object-cut' };
+  if (!budget.take(2)) return { ...out, error: 'run-cap' };
   if (!(await env.AUDIT_R2.head(dayObjectKey(day)).catch(() => null))) await env.AUDIT_R2.put(dayObjectKey(day), JSON.stringify({ v: 1, day, counts, acts, app }), { httpMetadata: { contentType: 'application/json' } });
   /* the attachments of that day on Noa's line, while Meta still serves them */
   if (d.mediaFetch) {
@@ -903,6 +955,7 @@ export async function archiveDay(env, day, d = {}) {
         for (const [, v] of rows.rows) {
           const m = jparse(v); const mid = m && m.media && m.media.id ? String(m.media.id) : '';
           if (!mid || (m.ch && m.ch !== 'client') || left <= 0) continue;
+          if (!budget.take(5)) { left = 0; continue; }   /* head + two Meta calls + put */
           if (await env.AUDIT_R2.head(mediaKey(mid)).catch(() => null)) continue;
           const f = await d.mediaFetch(env, mid).catch(() => null);
           if (f && f.buf && await keepMedia(env, mid, f.buf, { mime: f.mime || m.media.mime, name: m.media.name, at: m.at, subject: 'p' + ph })) { out.media++; left--; }
@@ -930,7 +983,14 @@ export async function archiveTick(env, d = {}, { maxDays = 2 } = {}) {
   /* the paying clients' phones (client:<phone>, list only): their records are kept whole even when they carry an event */
   const cl = await listAll(env, 'client:', makeBudget(40), 40);
   const clientPhones = cl.keys.map(k => normPhone(k.name.slice(7))).filter(Boolean);
-  for (const dd of todo.slice(0, maxDays)) { let r; try { r = await archiveDay(env, dd, { ...d, clientPhones }); } catch (e) { r = { day: dd, ok: false, error: String((e && e.message) || e).slice(0, 120) }; } res.days.push(r); }
+  const cap = makeBudget(Number(d.runCap) || ARCHIVE_RUN_CAP);
+  for (const dd of todo.slice(0, maxDays)) {
+    if (cap.left < 2500) break;   /* not enough left for a day: it waits for the next run */
+    let r; try { r = await archiveDay(env, dd, { ...d, clientPhones, budget: cap }); } catch (e) { r = { day: dd, ok: false, error: String((e && e.message) || e).slice(0, 120) }; }
+    res.days.push(r);
+    if (!r.ok) break;   /* a day that was cut is tried again next time, before the days after it */
+  }
+  res.ops = cap.used;
   res.pending = todo.length - res.days.filter(x => x.ok).length;
   return res;
 }

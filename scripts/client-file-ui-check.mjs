@@ -135,6 +135,9 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   ok(await team.locator('.bdg.team').innerText() === 'צוות: shalev', 'badge: the team member', await team.locator('.bdg').innerText());
   ok(await client.locator('.bdg.client').innerText() === 'הלקוח', 'badge: the client');
   ok(await client.locator('.chg .bf').innerText().then(t => t.includes('2026-12-01')) && await client.locator('.chg .af').innerText().then(t => t.includes('2026-12-03')), 'before → after on the client\'s change');
+  const ge = page.locator('#cf-tl .e[data-kind=action]', { hasText: 'עריכת פרטי אורח' }).first();
+  ok(await ge.locator('.oc').innerText().then(t => t.includes('נרשם ביומן') && t.includes('המארח ערך פרטי אורח')) && await ge.locator('.rq').count() === 1, 'the journal line sits inside its action, and the action says it is the request as received');
+  ok(await page.locator('#cf-tl .e', { hasText: 'המארח ערך פרטי אורח' }).count() === 1, 'the journal line is not a second entry');
   ok(await team.locator('.chg .bf').innerText().then(t => t.includes('2026-12-03')) && await team.locator('.chg .af').innerText().then(t => t.includes('2026-12-05')), 'before → after on the team\'s change');
   await client.locator('button.more').click();
   const xt = await client.locator('.xt').innerText();
@@ -147,10 +150,19 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   await call.locator('.recp .rp-play').click();
   await page.waitForFunction(() => document.querySelector('.e[data-kind=call] .recp').getAttribute('data-state') !== 'loading', null, { timeout: 8000 }).catch(() => {});
   ok(recAsked.includes('call_0001abcdef0123456789'), 'play fetches the recording');
+  if (await page.locator('#cf-next').count()) {
+    const before = await page.locator('#cf-tl .e').count();
+    await page.locator('#cf-next').scrollIntoViewIfNeeded(); await page.locator('#cf-next').click().catch(() => {});
+    await page.waitForFunction(n => document.querySelectorAll('#cf-tl .e').length > n || !document.querySelector('#cf-next'), before, { timeout: 15000 }).catch(() => {});
+  }
+  await page.waitForFunction(() => !document.querySelector('#cf-more .sk'), null, { timeout: 20000 }).catch(() => {});
+  ok(await page.locator('#cf-tl .e').count() > 17 && await call.locator('.xt.open .turn').count() === 3, 'older days are added below; the open transcript stays open', await page.locator('#cf-tl .e').count());
+  ok(seen.filter(b => b && b.cursor).length > 0 && accessLog.filter(x => x.data.cont).length === seen.filter(b => b && b.cursor).length, 'every further window is in the access log too');
+  await page.evaluate(() => window.scrollTo(0, 0));
   ok(await noHScroll(page), 'no horizontal scroll');
   await page.screenshot({ path: path.join(shots, 'client-file-' + tag + '.png'), fullPage: false });
   /* access log */
-  ok(accessLog.length === 1 && accessLog[0].data.user === 'shalev@example.com' && accessLog[0].token === TOK && accessLog[0].area === 'תיק לקוח', 'opening the file wrote one access line with the user', accessLog.length);
+  ok(accessLog.filter(x => !x.data.cont).length === 1 && accessLog[0].data.user === 'shalev@example.com' && accessLog[0].token === TOK && accessLog[0].area === 'תיק לקוח', 'opening the file wrote one access line with the user', accessLog.length);
 
   /* filters */
   await page.locator('#cf-oc').click();
