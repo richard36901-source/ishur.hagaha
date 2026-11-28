@@ -15821,7 +15821,7 @@ const WORKER = {
       if (!(await tokenRecord(env, token))) return deny(404, 'unknown-token', origin);
       const statusT1 = Date.now();
       const raw = await withDemo(env, await readSnapshot(env, 'dashboard'));   /* the review demo event, for showing only */
-      const statusT2 = Date.now(); if (raw) warmStatus(env, token);   /* 28/11 board-speed: the reads below start together now */
+      const statusT2 = Date.now();
       if (!raw) return deny(502, 'reader-failed', origin);
       /* 17/11 Richard ("תנעל"): the link alone no longer opens the board — see boardLockOn in account.js. Off: delete cfg:board_pin */
       /* 18/11 Richard: only the board asks for the code. The guest-list upload page keeps working from its link, but
@@ -15834,6 +15834,7 @@ const WORKER = {
           return new Response(JSON.stringify({ ok: false, error: 'pin-required', to: own.slice(-2) }), { status: 401, headers: { 'Content-Type': 'application/json', ...cors(origin) } });
         }
       }
+      warmStatus(env, token);   /* 28/11 board-speed: the caller may see this board → the reads below start together now */
       const refCount = env.RATE ? Number(await env.RATE.get('refcred:' + token.slice(0, 8))) || 0 : 0;
       let referral = null; try { referral = await referralSummary(env, token, await tokenRecord(env, token)); } catch {}
       /* which waves already fired, so the page can lock those rows */

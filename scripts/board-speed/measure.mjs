@@ -61,6 +61,7 @@ const SCENARIOS = [
   { name: 'phone slow4g cold', profile: 'phone-slow4g-4xcpu', q: '' },
   { name: 'phone slow4g repeat', profile: 'phone-slow4g-4xcpu', q: '', repeat: true },
   { name: 'phone slow4g PWA (sw active)', profile: 'phone-slow4g-4xcpu', q: '&pwa=1', sw: true },
+  { name: 'phone slow4g installed launch (?pwa=1, no token)', profile: 'phone-slow4g-4xcpu', q: '&pwa=1', sw: true, launch: '/dashboard.html?pwa=1' },
   { name: 'phone slow4g app mode', profile: 'phone-slow4g-4xcpu', q: '&app=1&nav=1&view=home' },
   { name: 'phone slow4g app repeat', profile: 'phone-slow4g-4xcpu', q: '&app=1&nav=1&view=home', repeat: true },
 ].filter(s => !ONLY || s.name.includes(ONLY));
@@ -89,7 +90,7 @@ for (let run = 0; run < RUNS; run++) for (const sc of SCENARIOS) {
   cdp.on('Network.loadingFinished', e => { const t = types.get(e.requestId) || 'Other'; net.n++; net.bytes[t] = (net.bytes[t] || 0) + e.encodedDataLength; net.total += e.encodedDataLength; });
   if (P.net) await cdp.send('Network.emulateNetworkConditions', P.net);
   if (P.cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: P.cpu });
-  await page.goto(url, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(sc.launch ? BASE + sc.launch : url, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => window.__m && window.__m.rows && window.__m.apiGot, null, { timeout: 120000 });
   await page.waitForTimeout(2500);
   const m = await page.evaluate(() => { const M = window.__m, n = performance.getEntriesByType('navigation')[0];

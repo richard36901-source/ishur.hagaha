@@ -27,7 +27,7 @@
 <script src="assets/tracking.js?v=25"></script>
 <script src="assets/app-track.js?v=3" defer></script>
 <script src="assets/guard.js?v=22"></script>
-<script>try { IshurUX.boardEarly(); } catch (e) {}</script><!-- 28/11 board-speed: the data call leaves now, before the rest of the page is parsed -->
+<script>try { IshurUX.boardEarly(1); } catch (e) {}</script><!-- 28/11 board-speed: the data call leaves now (not inside the app: see the second call below) -->
 <script src="assets/lead.js?v=24"></script>
 <script src="assets/design-card.js?v=3"></script>
 <script src="assets/theme3.js?v=1"></script>
@@ -73,6 +73,7 @@
     } catch (e) {}
   })();
 </script>
+<script>try { IshurUX.boardEarly(); } catch (e) {}</script><!-- 28/11 board-speed: the data call leaves now, before the body is parsed. Kept BELOW the script above: inside the app the client's session arrives in the address and must be stored first. -->
 <style>
   html.in-app .top .brand,html.in-app .theme-tog,html.in-app #pwaCard,html.in-app #addonsCard,
   html.in-app [data-addon],html.in-app [data-scope],html.in-app #upGo,html.in-app .toc,html.in-app #tierPop,html.in-app #tierPopBg{display:none!important}

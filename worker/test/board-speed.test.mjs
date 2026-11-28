@@ -127,6 +127,15 @@ test('§4b the board lock and the token record are never answered from a warm co
   assert.equal((await ask(e)).status, 404);
 });
 
+test('§4c a locked board that refuses the caller (401) costs not one read more than before', async () => {
+  SNAP = snap(5);
+  const a = env(5, false), b = env(5, true);
+  a.RATE.m.set('cfg:board_pin', '1'); b.RATE.m.set('cfg:board_pin', '1');
+  assert.equal((await ask(a)).status, 401); assert.equal((await ask(b)).status, 401);
+  assert.deepEqual(reads(b.RATE.log), reads(a.RATE.log));
+  assert.ok(!b.RATE.log.some(l => l.includes('wave:') || l.includes('wsent:') || l.includes('giftlinks:')));
+});
+
 test('§5 a warmed read is reused only for the same key, dropped by a write, and gone WARM_MS after it answered', async () => {
   const raw = kv({ a: '1', 'p:x': '1' }); const e = meterEnv({ RATE: raw });
   warmKv(e, ['a'], [{ prefix: 'p:', limit: 10 }]);

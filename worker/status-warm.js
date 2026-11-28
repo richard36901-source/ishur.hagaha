@@ -10,7 +10,8 @@
 
    Rules: (1) only keys the route reads on EVERY board open are listed, so no
    KV read is added (test/board-speed.test.mjs counts them); (2) nothing is
-   started before the token record exists and the sheet snapshot is in hand
+   started before the token record exists, the sheet snapshot is in hand and
+   the board lock has let the caller through
    (a slow sheet read would outlive the warm copies and they would be read
    twice); (3) nothing that decides who may see the board is warmed: the token
    record and the board lock are always read at the moment they are checked;

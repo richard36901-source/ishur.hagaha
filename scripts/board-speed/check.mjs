@@ -183,6 +183,39 @@ test('early call: started from the <head>, the page\'s own call joins it: one re
   assert.equal(await (await e3.ask()).text(), answer(12)); assert.equal(e3.net.length, 2);
   for (const o of [{ path: '/upload.html' }, { search: '?demo=1&t=' + TOK }, { search: '' }, { search: '?t=nope' }]) { const c = page(new Map(), async () => ok200('{}'), o); c.w.IshurUX.boardEarly(); await sleep(5); assert.equal(c.net.length, 0, JSON.stringify(o)); }
 });
+test('a client who is typing is not interrupted: the new answer waits until the field is left', async () => {
+  const ls = new Map(); await (await page(ls, async () => ok200(answer(100))).ask()).text(); await sleep(20);
+  const b = page(ls, async () => ok200(answer(101)));
+  b.w.document.activeElement = { tagName: 'INPUT' };
+  await (await b.ask()).text(); await sleep(900);
+  assert.deepEqual(b.events, [], 'held while a field has the focus');
+  b.w.document.activeElement = { tagName: 'BODY' }; await sleep(600);
+  assert.deepEqual(b.events, ['ishur:fresh']);
+  assert.equal(await (await b.ask()).text(), answer(101)); assert.equal(b.net.length, 1, 'still the one call');
+});
+test('the home-screen launch (?pwa=1, no token in the address) asks early with the kept token; the head call sits below the script that stores the app session', async () => {
+  const ls = new Map([['ishur_pwa_t', TOK]]);
+  const b = page(ls, async () => ok200(answer(4)), { search: '?pwa=1' }); b.w.IshurUX.boardEarly(); await sleep(10);
+  assert.equal(b.net.length, 1); assert.equal(b.net[0].token, TOK);
+  const dash = read('dashboard.html'), head = dash.slice(0, dash.indexOf('</head>'));
+  const store = head.indexOf("localStorage.setItem('ishur_acct_session', m[1])"), early = head.indexOf('IshurUX.boardEarly()');
+  assert.ok(store > 0 && early > store, 'boardEarly() must come after the session from the address is stored');
+  const firstSite = head.indexOf('IshurUX.boardEarly(1)'); assert.ok(firstSite > head.indexOf('assets/guard.js') && firstSite < store, 'the first call site is right after guard.js');
+  /* inside the app the first site sends nothing; the second sends once; outside the app the first sends and the second adds nothing */
+  const app = page(new Map(), async () => ok200(answer(4)), { search: '?t=' + TOK + '&app=1&nav=1' });
+  app.w.IshurUX.boardEarly(1); await sleep(10); assert.equal(app.net.length, 0);
+  app.w.IshurUX.boardEarly(); await sleep(10); assert.equal(app.net.length, 1);
+  const web = page(new Map(), async () => ok200(answer(4)));
+  web.w.IshurUX.boardEarly(1); await sleep(10); web.w.IshurUX.boardEarly(); await sleep(10); assert.equal(web.net.length, 1, 'answered already: the second site does not ask again');
+  assert.equal(await (await web.ask()).text(), answer(4)); assert.equal(web.net.length, 1);
+});
+test('the "asked for the code" mark goes when the board opens by its link alone again', async () => {
+  const ls = new Map([['ishur_board_lock:' + TOK, '1']]);
+  const b = page(ls, async () => ok200(answer(6))); await (await b.ask()).text(); await sleep(20);
+  assert.ok(!ls.has('ishur_board_lock:' + TOK));
+  ls.set('ishur_board_lock:' + TOK, '1'); const c = page(ls, async () => ok200(answer(6))); await (await c.ask({ token: TOK, board_session: 'acct.x' })).text(); await sleep(20);
+  assert.ok(ls.has('ishur_board_lock:' + TOK), 'opened with a session: still a locked board');
+});
 test('other pages are untouched: on an admin page a status read goes through the old path', async () => {
   const b = page(new Map(), async () => ok200(answer(1)), { path: '/clients.html', search: '' });
   await (await b.ask({ token: TOK })).text(); await sleep(20);

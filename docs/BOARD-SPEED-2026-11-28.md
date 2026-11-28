@@ -37,20 +37,21 @@ Weight of a first open: 31 requests, 424 KB on the wire: fonts 198 KB, scripts 1
 ## 3. What was changed in phase 1
 
 ### Server (`worker/`)
-- `status-warm.js` + `kvmeter.js`: the moment the event exists and the sheet is in hand, the 39 reads the route always makes are started together. Each later read is handed the call already running. The route's own code is untouched, so the answer is identical. Nothing that decides who may see a board (token record, board lock) is ever answered from a warm copy; a write drops the copy; a copy lives 1 s after it answers.
+- `status-warm.js` + `kvmeter.js`: the moment the event exists and the sheet is in hand, the 39 reads the route always makes are started together (only after the board lock has let the caller through: a refused open costs the same reads as before). Each later read is handed the call already running. The route's own code is untouched, so the answer is identical. Nothing that decides who may see a board (token record, board lock) is ever answered from a warm copy; a write drops the copy; a copy lives 1 s after it answers.
 - A guest who already answered is "sent + read" whatever the keys say, so no key is read for them. `wsent:` is only ever asked "is there a key", which the listing already says, so it is no longer read one by one.
 - The "board was viewed" marker is written behind the answer instead of before it.
 - `Server-Timing: gate, sheet, kv, total` on the answer, so the split can be read in the browser's network panel after a deploy.
 - `BOARD_FAST=0` switches all of it off.
-- Tests (`worker/test/board-speed.test.mjs`, 8): byte-identical answer with the switch on and off for a 195-guest event with every kind of key and for an empty event; never more reads of any key (466 → 210); modelled at 4 ms a call, six at a time: **970 ms → 331 ms**; unknown token costs the same reads as before; lock switched on elsewhere is seen on the very next open.
+- Tests (`worker/test/board-speed.test.mjs`, 9): byte-identical answer with the switch on and off for a 195-guest event with every kind of key and for an empty event; never more reads of any key (466 → 210); modelled at 4 ms a call, six at a time: **970 ms → 331 ms**; unknown token costs the same reads as before; lock switched on elsewhere is seen on the very next open.
 
 ### Browser
 - `assets/ux.js`, last answer on the device: the board's first data call of a page load is answered from the copy kept in `localStorage` (per event, 7 days, three events) while the real call runs. If the real answer differs the page is told (`ishur:fresh`, which it already handles) and is handed that answer with no second call. Later calls in the same visit always go to the server. A refused link (401/403/404) drops the copy; an event that ever asked for the code on this device is never opened from a copy; staff opens are not kept. A chip "מעודכן ל-HH:MM" shows when the real answer is more than 2.5 s behind or the network is gone.
-- `IshurUX.boardEarly()` from `<head>`: the data call leaves right after `guard.js`, not after the page is parsed. The page's own call joins it.
+- `IshurUX.boardEarly()` from `<head>`: the data call leaves right after `guard.js`, not after the page is parsed. The page's own call joins it. Inside the app it leaves a little later, after the script that stores the session the app passes in the address (otherwise a locked board would refuse that first call). The home-screen launch, which has no token in its address, uses the token `pwa.js` kept.
+- A client who is typing, or touched the board in the last 1.5 s, is not interrupted by the late answer: the repaint waits until the hands are off, and the guest list keeps its scroll place (checked in Chrome: search text kept, one network call, scroll 700 → 700).
 - Fonts: the Google sheet no longer holds the first paint.
 - Preconnect to the API host; the next page (seating, personal area) starts loading when a finger lands on its link.
 - `sw.js` (v39): the page, `config.js` and `guard.js` are answered from the device copy at once and fetched behind. When the fetched one differs, open boards are told; `pwa.js` reloads a board nobody has touched yet (under 10 s, once a minute at most), otherwise the next open has it. A new `?v=` always comes from the network (the 18/11 failure is replayed in `scripts/board-speed/check.mjs`). The shell list now covers every file the page loads.
-- Checks: `scripts/board-speed/check.mjs` (14, fake browser), `scripts/board-speed/sw-live.mjs` (11, real Chrome: instant second open, update in the same visit, touched board left alone, offline open with the last list).
+- Checks: `scripts/board-speed/check.mjs` (17, fake browser), `scripts/board-speed/sw-live.mjs` (11, real Chrome: instant second open, update in the same visit, touched board left alone, offline open with the last list).
 
 ### Built, not wired (for phase 2)
 - `assets/skeleton.css` + `skeleton.js`: blocks with each section's measured height at 390 and 1440, keyed by `data-section`; one soft sweep per section; still under reduced motion. `scripts/board-speed/sizes.mjs` re-reads the heights.
@@ -66,7 +67,8 @@ Weight of a first open: 31 requests, 424 KB on the wire: fonts 198 KB, scripts 1
 | Phone Slow 4G, first open | 2,332 → 2,352 | 6,052 → 4,676 | 2,846 → 1,459 | 5,903 → **4,520** | 1.38 → 1.38 |
 | Phone Slow 4G, repeat | 212 → 240 | 3,424 → **620** | 231 → 68 | 3,283 → **460** | 1.17 → 0.45 |
 | Phone Slow 4G, home-screen app | 224 → 276 | 3,524 → **692** | 257 → 85 | 3,329 → **524** | 1.17 → 0.45 |
-| Native app view, first open | 2,288 → 2,300 | 2,948 → 2,952 | 2,846 → 1,449 | 5,904 → **4,511** | 0.88 → 0.88 |
+| Home-screen launch with no token in the address (`?pwa=1`, one run) | — → 328 | — → 844 | — → 95 | — → **609** | — → 0.43 |
+| Native app view, first open (one run) | 2,288 → 2,400 | 2,948 → 6,112 | 2,846 → 2,197 | 5,904 → **5,278** | 0.88 → 0.78 |
 | Native app view, repeat | 168 → 216 | 3,276 → 1,296 | 178 → 60 | 3,240 → **483** | 0.40 → 0.00 |
 
 On a repeat open the guest list is from the last answer; the real one still lands at about 3 s and repaints only if it differs.
@@ -78,7 +80,7 @@ Not improved by phase 1: first paint on a slow first open (2.3 s, the page and i
 
 | # | What | Expected gain | Risk | State |
 |---|---|---|---|---|
-| 1 | Last answer on the device | Repeat open: list in 0.1–0.5 s instead of 3.3 s | Guest data stays in the browser's storage for 7 days; a brief look at old data before a new lock is noticed | Done |
+| 1 | Last answer on the device | Repeat open: list in 0.1–0.5 s instead of 3.3 s | **Needs Richard's yes before it ships:** guest names and phones stay in the browser's storage for 7 days (on the client's own device, dropped when the link is refused); a brief look at old data before a newly switched-on lock is noticed | Done |
 | 2 | Server reads started together | About two thirds off the KV part of every open | Low: identical answer, off switch | Done, undeployed |
 | 3 | Data call from `<head>` | Slow first open: list 1.4 s sooner | The board-view log loses the PostHog ids on that first call | Done |
 | 4 | Page from the device copy | Home-screen app paints without the network | A fix is one reload late on a board in use | Done |
@@ -91,6 +93,11 @@ Not improved by phase 1: first paint on a slow first open (2.3 s, the page and i
 | 11 | Per-guest tick state in KV metadata (listing only, no single reads) | Removes the remaining ~200 reads | Touches the send path | Later |
 | 12 | `config.js` 60 KB split to what the board needs; `i18n.js` (38 KB gz) not loaded for Hebrew; logo as a small WebP | ~50 KB less on first open | Low | Phase 2 |
 | 13 | Payload trimming, ETag/304 | Small: the answer is 8 KB | — | Not worth it now |
+
+### Things to know
+- `wsent:` now trusts the key listing for "yes" as well as "no". A listing can lag a write by up to a minute, so a guest whose key was just removed can show as sent for that minute (it already lagged the other way).
+- The five production timing calls each wrote a journal line ("Claude · בדיקת סטטוס אירוע" and a failed-stamp note). Nothing else was written to production.
+- The skeleton heights were read from the modular board before its second round (new order, `ishur_board_secs3:` prefs, `#advCard` gone). They are keyed by `data-section`; re-run `sizes.mjs` after the merge.
 
 ## 6. Phase 2 (after merging staging with the modular board)
 

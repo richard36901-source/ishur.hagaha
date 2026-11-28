@@ -149,8 +149,13 @@
     clearTimeout(settleT);
     settleT = setTimeout(function () {
       if (inflight || !dirty) return;
+      /* 28/11 board-speed: the board is redrawn whole when told. A client who is typing, or touched the board a moment
+         ago, is not interrupted: the news waits until the hands are off, and the list keeps its scroll place. */
+      if (BOARD_PAGE && boardBusy()) { settle(); return; }
+      var keep = BOARD_PAGE ? boardScroll() : null;
       dirty = false; fresh = true;
       try { window.dispatchEvent(new CustomEvent('ishur:fresh')); } catch (e) {}
+      if (keep) keep();
       setTimeout(function () { fresh = false; }, 4000);
     }, 250);
   }
@@ -216,6 +221,7 @@
       return r.clone().text().then(function (t) {
         var good = false; try { var j = JSON.parse(t); good = !!(j && j.ok === true && j.event && !j.limited && !j.events); } catch (e) {}
         if (good) boardSave(k, t);
+        if (good && !b.board_session) ls(function (s) { s.removeItem('ishur_board_lock:' + b.token); });   /* opened by the link alone: the lock is off again */
         var shown = boardServed[k];
         if (shown) { boardServed[k] = null; clearTimeout(boardChipT); boardChip(0); if (good && shown.text !== t) { boardHand = { k: k, text: t, at: Date.now() }; dirty = true; } }
         return r;
@@ -227,9 +233,20 @@
     return p;
   }
   var boardFirst = {}, boardEarlyP = {};
+  var boardTouch = 0;
+  if (BOARD_PAGE) ['keydown', 'input', 'pointerdown', 'touchstart', 'wheel'].forEach(function (ev) { try { window.addEventListener(ev, function () { boardTouch = Date.now(); }, { capture: true, passive: true }); } catch (e) {} });
+  function boardBusy() {
+    try { var a = document.activeElement, tag = a && a.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (a && a.isContentEditable)) return true; } catch (e) {}
+    return Date.now() - boardTouch < 1500;
+  }
+  function boardScroll() {
+    try { var r = document.getElementById('rows'); if (!r) return null; var top = r.scrollTop, y = window.pageYOffset; if (!top && !y) return null;
+      var put = function () { try { var r2 = document.getElementById('rows'); if (r2 && top && Date.now() - boardTouch > 300) r2.scrollTop = top; } catch (e) {} };
+      return function () { setTimeout(put, 60); setTimeout(put, 300); }; } catch (e) { return null; }
+  }
   function boardFetch(url, opts, b) {
     var k = boardKey(b);
-    if (boardHand && boardHand.k === k && Date.now() - boardHand.at < 5000) { var t = boardHand.text; boardHand = null; return Promise.resolve(new Response(t, { status: 200, headers: { 'Content-Type': 'application/json' } })); }
+    if (boardHand && boardHand.k === k && Date.now() - boardHand.at < 60000) { var t = boardHand.text; boardHand = null; return Promise.resolve(new Response(t, { status: 200, headers: { 'Content-Type': 'application/json' } })); }
     boardHand = null;
     var first = !boardFirst[k]; boardFirst[k] = 1;
     var copy = first ? boardRead(k, b.token) : null;
@@ -260,16 +277,21 @@
     document.addEventListener('touchstart', intent, { capture: true, passive: true });
   }
   /* from the <head>, right after config.js and guard.js: the board's data call leaves now, not after the whole page is parsed */
-  function boardEarly() {
+  function boardEarly(first) {
     try {
       if (!BOARD_PAGE) return;
+      /* inside the app the client's session arrives in the address and is stored by a later script in <head>: the first
+         call site (right after guard.js) stands back there, the second one (after that script) sends */
+      if (first) { var inApp = /[?&]app=1(&|$)/.test(location.search); try { inApp = inApp || sessionStorage.getItem('ishur_in_app') === '1'; } catch (e0) { inApp = true; } if (inApp) return; }
       var q = new URLSearchParams(location.search), token = (q.get('t') || '').trim();
+      /* the home-screen launch has no token in its address (dashboard.html?pwa=1): the page uses the one pwa.js kept, so does this */
+      if (!token && q.get('pwa')) token = ls(function (s) { return s.getItem('ishur_pwa_t'); }) || '';
       if (!/^[0-9a-f-]{36}$/.test(token) || q.get('demo') === '1' || q.get('preview') === '1') return;
       var C = window.CFG || window.ISHUR_CONFIG, G = window.IshurGuard;
       if (!C || !C.endpoint || !G || !G.stamp) return;
       var url = C.endpoint('status'); if (!url || (C.isSet && !C.isSet(url))) return;
       var b = { token: token }; if (q.get('checkin') === '1') b.preview_checkin = 1;
-      var k = boardKey(b); if (boardFly[k] || boardFirst[k]) return;
+      var k = boardKey(b); if (boardFly[k] || boardFirst[k] || boardEarlyP[k]) return;
       boardEarlyP[k] = boardNet(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(G.stamp(b)) }, b, k); boardEarlyP[k].catch(function () {});
     } catch (e) {}
   }
