@@ -101,6 +101,9 @@
     $('oS').textContent = '₪' + Number(j.sum).toLocaleString('he-IL');
     $('load').hidden = true; $('f').hidden = false; $('name').focus();
   }, gone);
+  var TC = { id: Math.random().toString(36).slice(2, 12), opened: '', opens: 0, tick: '' };
+  $('consent').addEventListener('change', function () { TC.tick = $('consent').checked ? new Date().toISOString() : ''; });
+  (function () { var a = document.querySelector('label.ok a'); a.href = 'terms.html?c=' + TC.id; a.addEventListener('click', function () { TC.opens++; if (!TC.opened) TC.opened = new Date().toISOString(); }); })();
   $('f').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var name = $('name').value.replace(/\s+/g, ' ').trim(), phone = $('phone').value.replace(/\D/g, ''), occ = $('occ').value;
@@ -110,7 +113,11 @@
     if (!occ) { msg.textContent = 'נא לבחור את סוג האירוע'; $('occ').focus(); return; }
     if (!$('consent').checked) { msg.textContent = 'כדי להמשיך צריך לאשר את תנאי השימוש'; $('consent').focus(); return; }
     var b = $('go'); b.disabled = true; b.textContent = 'פותחים את עמוד התשלום…';
-    post('/api/promo-order', { o: o, name: name, phone: phone, occasion: occ, consent: true }).then(function (j) {
+    /* 28/11 terms consent: what was on the screen and when, kept with the order (worker/consent.js) */
+    var read = null; try { read = JSON.parse(localStorage.getItem('ishur_terms_read:' + TC.id) || 'null'); } catch (e) {}
+    var cinfo = { ticked: true, sentence: document.querySelector('label.ok span').textContent.replace(/\s+/g, ' ').trim(), lang: 'he', page: location.href, via: 'inline',
+      screen: innerWidth + 'x' + innerHeight + '@' + (window.devicePixelRatio || 1), opened: (read && read.opened) || TC.opened, opens: TC.opens, end: (read && read.end) || '', tick: TC.tick, go: new Date().toISOString() };
+    post('/api/promo-order', { o: o, name: name, phone: phone, occasion: occ, consent: true, consent_info: cinfo }).then(function (j) {
       if (j && j.ok && j.url) { try { localStorage.setItem('ishur_pending', JSON.stringify({ phone: phone, name: name, occasion: occ, consent: true, at: Date.now() })); } catch (e) {} location.href = j.url; return; }
       b.disabled = false; b.textContent = 'לתשלום מאובטח';
       msg.innerHTML = ''; var a = document.createElement('a'); a.href = wa('היי, אני רוצה להשלים הזמנה: ' + name); a.textContent = 'עמוד התשלום לא נפתח כרגע. לחצו כאן ונשלים יחד בוואטסאפ.'; a.style.color = 'inherit'; msg.appendChild(a);

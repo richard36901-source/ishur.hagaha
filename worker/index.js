@@ -96,6 +96,8 @@ import { reviewCall, applyReview, callFromRetell, transcriptAnswer } from './cal
 import { handleApp, answerHook as appAnswerHook, morningRun as appMorningRun } from './app-push.js';
 /* 28/11 per-event old wording (terms.js): one event keeps the words it had before 26/11 */
 import { termsOf, applyTerms, termsQuote, handleEventTerms } from './terms.js';
+/* 28/11 consent.js: proof that the client accepted the terms — at purchase and on entering the board */
+import { handleConsent, handleConsentProof, waiting as consentWaiting, refusal as consentRefusal, purchaseTick, linkPurchase, noteList, setupGate, serveTermsVersion } from './consent.js';
 import { venueFor, parseCommit, writeCommit } from './venue-commit.js';
 import { packageFor } from './package.js';
 import { reviewOn, demoGate, withDemo, rekey as reviewRekey } from './review-demo.js';   /* 21/11 App Store review demo */
@@ -493,8 +495,12 @@ async function handleQuoteFromSite(request, env, origin) {
   if (await overBudget(env, 'rl:qsite:' + (request.headers.get('CF-Connecting-IP') || 'x'), 8, 3600)) return deny(429, 'slow-down', origin);
   const body = { plan: b.plan, records: Number(b.records), phone: b.phone, name: b.name, email: b.email, occasion: b.occasion, event_date: b.event_date || '', ref: String(b.ref || '').toLowerCase(),
     addons: { hostesses: Number(b.hostesses) || 0, design: !!b.design, travel: false, extra_wave: false, calls: false } };
+  /* 28/11 consent.js: the order popup's terms box, enforced here too (a page that says so: an older cached page still gets its link) */
+  if (b.consent_gate === 1 && b.consent !== true) return deny(400, 'no-consent', origin);
   const r = await createQuoteLink(env, body, { src: String(b.src || 'site').replace(/[^a-z0-9_-]/gi, '').slice(0, 20) || 'site' });
   if (r.status === 400) return okJson({ ok: false, why: r.why }, origin);
+  if (b.consent === true && r.ok) { try { await purchaseTick(env, request, { phone: normPhone(b.phone || ''), name: b.name, email: b.email, consent: b.consent_info || { ticked: true }, enforced: b.consent_gate === 1,
+    order: { plan: String(b.plan || ''), guests: String(b.records || ''), occasion: String(b.occasion || ''), hostess: Number(b.hostesses) || 0, design: !!b.design, ref: 'q:' + (r.id || '') + ' · ' + String(r.url || '').slice(0, 150), src: String(b.src || 'site').slice(0, 30), sum: r.q ? r.q.sum : null } }, consentDeps()); } catch {} }
   return okJson({ ok: r.ok, url: r.url || '', id: r.id || '', sum: r.q ? r.q.sum : null, description: r.q ? r.q.description : '', why: r.ok ? undefined : (r.why || 'no-link') }, origin);
 }
 
@@ -932,6 +938,8 @@ async function processGrowPayment(env, flat) {
     await env.RATE.put('grow:' + ref, token, { expirationTtl: 30 * 86400 });
     /* the thank-you page's fallback when Grow sends no reference back */
     await env.RATE.put('claimfresh:' + phone, token, { expirationTtl: 1800 });
+    /* 28/11 consent.js: the terms tick made before this payment becomes the first record of the event's chain, with the payment reference */
+    try { await linkPurchase(env, { token, phone, name, ref, sum, desc: flat.paymentDesc || flat.description || '' }, consentDeps()); } catch {}
     await env.RATE.put('client:' + phone, '1', { expirationTtl: 730 * 86400 });
     /* what was bought, from Grow's own description ("50 מוזמנים בסיס"): the
        tier caps the upload and the plan decides calls/notices. Make only fills
@@ -2296,6 +2304,7 @@ async function handleGuestFile(form, file, rec, token, env, origin, target, st) 
 
     await env.RATE.put('uploaded:' + token, now, { expirationTtl: TOKEN_TTL });
     await env.RATE.delete('pend:' + token).catch(() => {});
+    try { await noteList(env, token, guests, { file: file.name, merged: merge }); } catch {}   /* 28/11 consent.js: rows + hash of the list, for the consent record */
     if (merge) {
       await env.RATE.delete('addon:' + token).catch(() => {});
       await logEvent(env, { area: 'העלאה', action: 'קובץ תוספת מוזג לרשימה', ok: true, token, phone: rec.phone || '',
@@ -2308,7 +2317,7 @@ async function handleGuestFile(form, file, rec, token, env, origin, target, st) 
     st.written = true; return okJson({ ok: true, guests: guests.length, skipped: skipped.length }, origin);
 }
 
-async function handleEventForm(form, rec, token, env, origin, target, url) {
+async function handleEventForm(form, rec, token, env, origin, target, url, request) {
   const file = form.get('file');
   if (file && typeof file === 'object' && file.arrayBuffer) {
     /* one upload at a time per event: a double tap or a browser retry wrote
@@ -2346,6 +2355,10 @@ async function handleEventForm(form, rec, token, env, origin, target, url) {
     /* 12/11 security: names and places are shown on admin and client pages — no markup characters in them (the free-text description is left as typed) */
     if (typeof v === 'string' && v !== '') out[k] = k === 'event_description' ? v : v.replace(/[<>]/g, '');
   }
+  /* 28/11 consent.js: a client finishes the setup only with the terms box ticked (or an acceptance already on file); the
+     team may save without it. Checked before anything is written; the record is written once the save worked. */
+  const cgate = await setupGate(env, request, token, rec, { consent: form.get('consent'), board_session: form.get('board_session') }, consentDeps());
+  if (!cgate.pass) return consentRefusal(cgate.reason, { cors }, origin);
   /* 17/11: the style chosen in the form is what gets sent (it used to change only the preview). Kept in KV; not touched once the first wave went out. */
   try { const stIn = normStyle(form.get('style')); if (stIn && env.RATE && String(form.get('custom_text') || '') !== 'yes' && !(await env.RATE.get('wave:' + token + ':1'))) { if (OWN_TEMPLATE(stIn)) await env.RATE.put('invstyle:' + token, stIn, { expirationTtl: 400 * 86400 }); else await env.RATE.delete('invstyle:' + token); forgetStyle(env); } } catch {}
   /* host_roles: "כלה,חתן" — one role per host name, from a fixed list. Anything
@@ -2401,6 +2414,7 @@ async function handleEventForm(form, rec, token, env, origin, target, url) {
   }).catch(() => null);
   if (!r || r.status !== 200) return deny(502, 'writer-failed', origin);
   if (out.host_roles) await writeHostRoles(env, token, out.host_roles);
+  try { await cgate.commit({ ...out, has_image: out.image_url ? 'yes' : '', has_video: out.video_url ? 'yes' : '', image_url: '', video_url: '' }); } catch {}   /* 28/11 consent.js */
   await slackSend(env, `⚙️ *הגדרות האירוע נשמרו* · אירוע ${token.slice(0, 8)}${out.title ? ' · ' + String(out.title).slice(0, 40) : ''}${out.event_date ? ' · ' + out.event_date : ''}${out.image_url ? ' · עם הזמנה' : ''}${hostessNote}`, { urgent: true, oneoff: true }).catch(() => {});   /* oneoff: settings saved once by the client */
   return okJson({ ok: true, image: !!out.image_url, video: !!out.video_url }, origin);
 }
@@ -6062,6 +6076,24 @@ const AUDIT_WHAT = {
 };
 /* 25/11 track-board: the resolvers actor.js uses — attribution only, nothing here grants a right */
 const actorDeps = () => ({ readSession: (e, t) => readSession(e, t), adminSessionOk: (e, t) => adminSessionOk(e, t), verifySession: (e, t) => verifyAcctSession(e, t, safeEqual) });
+/* 28/11 consent.js */
+const consentDeps = () => ({ okJson, deny, cors, isAdmin, checkStamp, overBudget, tokenRecord, normPhone, logEvent, stream, alert, actorLabel,
+  actorOf: (e, rq, body) => actorOf(e, rq, body, actorDeps()) });
+/* The board's changes a client can make. Until the client accepted the terms on the board's sheet they are refused,
+   like the board's data (/api/status), so the sheet can not be skipped. Pages guests or the setup wizard also use
+   (rsvp, check-in, the upload, payments, the design brief) are not here. */
+const BOARD_CHANGES = new Set(['/api/guest-add', '/api/guest-edit', '/api/send-date', '/api/event-change', '/api/venue-commit', '/api/giftlinks', '/api/navlink', '/api/preview-messages', '/api/client-stop', '/api/calls-addon-date', '/api/media']);
+/* → a 428 answer when this board call comes from a client who has not accepted yet; null for the team, an admin key,
+   the review demo event, and an app build from before the sheet existed (it has no way to show it; ?cg=1 marks a build that has). */
+async function consentBlock(env, request, url, token, body, origin) {
+  if (!(await consentWaiting(env, token))) return null;
+  if (env.REVIEW_TOKEN && token === env.REVIEW_TOKEN) return null;
+  if (body && body.admin_key && await adminKeyOk(env, body.admin_key)) return null;
+  if (body && Number(body.app) === 1 && url.searchParams.get('cg') !== '1' && env.CONSENT_APP_ENFORCE !== 'on') return null;
+  const a = await actorOf(env, request, body || {}, actorDeps()).catch(() => null);
+  if (a && a.kind === 'staff') return null;
+  return consentRefusal('', { cors }, origin);
+}
 async function auditClient(env, request, path, body) {
   if (!env.RATE) return;
   const actor = await actorOf(env, request, body, actorDeps()).catch(() => null);
@@ -12001,6 +12033,8 @@ const WORKER = {
   async fetchMain(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
     const url = new URL(request.url);
+    /* 28/11 consent.js: the kept text of one terms version (an event keeps the version in force at its purchase) */
+    if (request.method === 'GET' && url.pathname.startsWith('/terms/v/')) return serveTermsVersion(env, url.pathname.slice(9));
     const route = ROUTES[url.pathname];
 
     if (request.method === 'OPTIONS') {
@@ -12107,6 +12141,7 @@ const WORKER = {
                 ctx.waitUntil(stream(env, { kind: vStaff ? 'admin' : 'client', area: vStaff ? 'צוות בלוח לקוח' : 'לקוח', action: vStaff ? `👁 ${actorLabel(va)} צפה בלוח הבקרה` : `👁 צפייה בלוח הבקרה · ${actorLabel(va)}`, ok: true, token: String(peek.token), req: request, data: { path: url.pathname, referer: request.headers.get('referer') || '', posthog: String(peek.ph || '').slice(0, 80), session: String(peek.ph_session || '').slice(0, 80), actor: actorLabel(va), actor_kind: vStaff ? 'admin-on-client' : 'client', via: va && !vStaff ? va.via : '', board_session: va && !vStaff ? va.session : '', staff: vStaff ? (va.email || va.name) : '' } }));
               }
             } else {
+              if (BOARD_CHANGES.has(url.pathname)) { const cb = await consentBlock(env, request, url, String(peek.token), peek, origin); if (cb) return cb; }   /* 28/11 consent.js */
               ctx.waitUntil(auditClient(env, request, url.pathname, peek).catch(() => {}));
             }
           }
@@ -14099,6 +14134,9 @@ const WORKER = {
       /* the consent is evidence: who, when, from where, to which terms */
       await logEvent(env, { area: 'תשלום', action: link ? 'הזמנה מעמוד מבצע: פרטים ואישור תנאים התקבלו, נוצר קישור תשלום' : 'הזמנה מעמוד מבצע: לא נוצר קישור תשלום', ok: !!link, review: !link, phone,
         detail: `${name} · ${pr.description} · ₪${pr.sum} · אישר/ה את תנאי השימוש (ishur.io/terms.html) · ${ip}${link ? '' : ' · ' + mtxt.slice(0, 160)}` }).catch(() => {});
+      /* 28/11 consent.js: the same tick as a full evidence record, tied to the payment when it arrives */
+      try { await purchaseTick(env, request, { phone, name, email: validEmail(b.email) ? String(b.email).trim() : '', consent: b.consent_info || { ticked: true }, enforced: true,
+        order: { plan: String(pr.plan || ''), guests: String(pr.tier || ''), occasion, hostess: Number(pr.hostess) || 0, design: false, ref: 'promo:' + id + (link ? ' · ' + String(link).slice(0, 150) : ''), src: 'order-page', sum: pr.sum } }, consentDeps()); } catch {}
       if (!link) { await alert(env, 'תשלום', 'עמוד מבצע: לא נוצר קישור תשלום', `${pr.description} · ${mtxt.slice(0, 160)}`, { key: 'promoorder_fail' }).catch(() => {}); return okJson({ ok: false, why: 'no-link' }, origin); }
       return okJson({ ok: true, url: String(link) }, origin);
     }
@@ -14482,6 +14520,9 @@ const WORKER = {
     }
     /* 28/11 terms.js: the team keeps one event on the wording it had before 26/11 (or puts it back on the current one) */
     if (url.pathname === '/api/event-terms' && request.method === 'POST') return handleEventTerms(request, env, origin, { okJson, deny, isAdmin, tokenRecord, logEvent });
+    /* 28/11 consent.js: the client's tick (purchase, board) and the team's proof of it */
+    if (url.pathname === '/api/consent' && request.method === 'POST') return handleConsent(request, env, origin, consentDeps());
+    if (url.pathname === '/api/consent-proof' && request.method === 'POST') return handleConsentProof(request, env, origin, consentDeps());
     /* 26/11 "לשלוח עם שם האורח" (guest-name.js): the team's client card, and the no-name copies' status */
     if (url.pathname === '/api/guest-name' && request.method === 'POST') return handleGuestName(request, env, origin, { okJson, deny, isAdmin, tokenRecord, logEvent, saveSettings: evSettingsSave });
     if (url.pathname === '/api/guest-name-twins' && request.method === 'POST') return handleGuestNameTwins(request, env, origin, { okJson, deny, isAdmin, logEvent });
@@ -15830,6 +15871,9 @@ const WORKER = {
           return new Response(JSON.stringify({ ok: false, error: 'pin-required', to: own.slice(-2) }), { status: 401, headers: { 'Content-Type': 'application/json', ...cors(origin) } });
         }
       }
+      /* 28/11 consent.js: the board's data is for a client who accepted the terms on the board's sheet. The upload
+         wizard's own view (the event and counts only) is not the board. */
+      if (stampFields.view !== 'upload') { const cb = await consentBlock(env, request, url, token, stampFields, origin); if (cb) return cb; }
       const refCount = env.RATE ? Number(await env.RATE.get('refcred:' + token.slice(0, 8))) || 0 : 0;
       let referral = null; try { referral = await referralSummary(env, token, await tokenRecord(env, token)); } catch {}
       /* which waves already fired, so the page can lock those rows */
@@ -16101,13 +16145,17 @@ const WORKER = {
       const token = String((parsedForm ? parsedForm.get('token') : stampFields.token) || '').trim();
       const rec = await tokenRecord(env, token);
       if (!rec) return deny(403, 'unknown-token', origin);
-      if (parsedForm) return handleEventForm(parsedForm, rec, token, env, origin, target, url);
+      if (parsedForm) return handleEventForm(parsedForm, rec, token, env, origin, target, url, request);
       /* JSON on this route is the settings step only. Guest rows must go
          through handleEventForm, which owns parsing, the tier cap and the
          one-upload lock — a raw append_body here would skip all three. */
       if (stampFields.append_body || stampFields.event_type === 'guests_file') {
         return deny(400, 'guests-need-upload', origin);
       }
+      /* 28/11 consent.js: the same rule for a settings save that arrives as JSON (the wizard sends a form) */
+      { const cg = await setupGate(env, request, token, rec, stampFields, consentDeps()); if (!cg.pass) return consentRefusal(cg.reason, { cors }, origin);
+        const det = {}; for (const k of Object.keys(stampFields)) if (!/^(sig|nonce|stamp_ts|app|consent|board_session|token|source|ts)$/.test(k) && typeof stampFields[k] === 'string') det[k] = stampFields[k];
+        try { await cg.commit(det); } catch {} }
     }
 
     /* Somebody who typed their phone into the form and then walked away is the

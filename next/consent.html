@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>אישורי תקנון · ishur.io</title>
+<!-- 28/11/2026 (Richard): the proof that an event's client accepted the terms — at purchase, at the end of the event
+     setup, on entering the board. Opened from the client's panel: /next/consent.html?t=<event token>.
+     Data: POST /api/consent-proof {admin_key, token} (worker/consent.js). "הורדת אסמכתא" saves one self-contained HTML file
+     (print it to PDF from the browser when a PDF is wanted). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="/config.js?v=97"></script>
+<script src="/next/assets/adminbar.js?v=26" defer></script>
+<style>
+  :root{--pine:#0F2E22;--gold:#A8853C;--bg:#FAF8F1;--card:#fff;--line:#E3E1D8;--ink:#1B2620;--ink2:#4A554C;--ink3:#7A8279;--ok:#0F4C35;--wait:#7A5A1E;--waitbg:#FBF3DF;--okbg:#EAF4EE}
+  html[data-theme=dark]{--bg:#131714;--card:#1A201C;--line:#2A322C;--ink:#ECEFEA;--ink2:#C3CCC5;--ink3:#93A097;--pine:#7BC9A4;--ok:#4CAF82;--wait:#E5C97A;--waitbg:#3A3220;--okbg:#17382A}
+  *{box-sizing:border-box;margin:0}
+  body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55;padding-bottom:3rem}
+  .wrap{max-width:900px;margin:0 auto;padding:1rem}
+  .gate{max-width:340px;margin:4rem auto;display:flex;flex-direction:column;gap:.6rem}
+  .gate[hidden],[hidden]{display:none!important}
+  input,button,.btn{font:inherit;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 .9rem}
+  button,.btn{cursor:pointer;font-weight:600;display:inline-flex;align-items:center;text-decoration:none}
+  .go{background:var(--ok);color:#fff;border-color:transparent}html[data-theme=dark] .go{color:#0A2119}
+  h1{font-size:1.25rem;color:var(--pine)}
+  .sub{color:var(--ink2);font-size:.9rem;margin:.15rem 0 1rem;word-break:break-word}
+  .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem;margin-bottom:.8rem}
+  .t{border:1px solid var(--line);border-radius:8px;padding:.6rem .7rem;background:var(--card)}
+  .t b{display:block;font-size:.98rem}.t span{font-size:.76rem;color:var(--ink3)}
+  .t.ok{background:var(--okbg)}.t.ok b{color:var(--ok)}.t.wait{background:var(--waitbg)}.t.wait b{color:var(--wait)}
+  .state{display:inline-block;padding:.2rem .7rem;border-radius:8px;font-weight:600;font-size:.9rem;background:var(--waitbg);color:var(--wait)}
+  .state.ok{background:var(--okbg);color:var(--ok)}
+  .bar{display:flex;gap:.5rem;flex-wrap:wrap;margin:.9rem 0}
+  .gov{font-size:.84rem;color:var(--ink2);word-break:break-all}
+  code{font-family:ui-monospace,Menlo,monospace;font-size:.78rem;direction:ltr;unicode-bidi:embed}
+  iframe{width:100%;min-height:70vh;border:1px solid var(--line);border-radius:8px;background:#fff}
+  .none{color:var(--ink3);font-size:.9rem}
+  @media (max-width:640px){.tiles{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<script>(function(){try{var t=localStorage.getItem('ishur_theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+<div class="gate" id="gate" hidden>
+  <h2>כניסת ניהול</h2>
+  <input type="password" id="keyIn" placeholder="מפתח גישה" autocomplete="off">
+  <button id="keyGo">כניסה</button>
+  <p class="none" id="keyErr"></p>
+</div>
+<main class="wrap" id="main" hidden>
+  <h1>אישורי תקנון</h1>
+  <p class="sub" id="who"></p>
+  <p><span class="state" id="state"></span> <span class="none" id="chain"></span></p>
+  <div class="tiles" id="tiles" style="margin-top:.8rem"></div>
+  <p class="gov" id="gov"></p>
+  <div class="bar">
+    <button class="go" id="dl">הורדת אסמכתא</button>
+    <button id="termsBtn" hidden>פתיחת נוסח התקנון השמור</button>
+  </div>
+  <iframe id="proof" title="אסמכתא" sandbox></iframe>
+</main>
+<script>
+(function () {
+  var CFG = window.ISHUR_CONFIG, $ = function (id) { return document.getElementById(id); };
+  var key = ''; try { key = localStorage.getItem('ishur_calls_key') || ''; } catch (e) {}
+  var token = (new URLSearchParams(location.search).get('t') || '').trim();
+  var html = '', fname = 'ishur-consent.html', gov = null;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function gate(msg) { $('gate').hidden = false; $('main').hidden = true; $('keyErr').textContent = msg || ''; }
+  function post(body) {
+    return fetch(CFG.endpoint('consent-proof'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ admin_key: key, token: token }, body || {})) })
+      .then(function (r) { if (r.status === 403) { gate('המפתח לא נכון'); return null; } return r.json().catch(function () { return null; }); }).catch(function () { return null; });
+  }
+  function save(text, name) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/html;charset=utf-8' })); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+  function load() {
+    if (!key) return gate('');
+    $('gate').hidden = true; $('main').hidden = false;
+    if (!/^[0-9a-f-]{36}$/.test(token)) { $('who').textContent = 'חסר מזהה אירוע בכתובת (?t=…)'; return; }
+    Promise.all([post({}), post({ format: 'html' })]).then(function (r) {
+      var j = r[0], h = r[1];
+      if (!j || !j.ok) { if (j !== null) $('who').textContent = 'האירוע לא נמצא'; return; }
+      $('who').textContent = (j.client.name || '') + ' · ' + (j.client.phone || '') + ' · אירוע ' + j.token;
+      $('state').textContent = j.label; $('state').className = 'state' + (j.status === 'ok' ? ' ok' : '');
+      $('chain').textContent = j.records.length + ' רשומות · שרשרת החתימות ' + (j.chain_ok ? 'תקינה ✓' : 'שבורה ✗');
+      var tile = function (name, on, sub) { return '<div class="t ' + (on ? 'ok' : 'wait') + '"><b>' + esc(on ? 'סומן ✓' : 'אין סימון') + '</b><span>' + esc(name) + (sub ? ' · ' + esc(sub) : '') + '</span></div>'; };
+      var at = function (k) { var x = j.records.filter(function (q) { return q.kind === k && q.ticked === true; })[0]; return x ? (x.ticked_record ? x.ticked_record.at_il : x.at_il) : ''; };
+      $('tiles').innerHTML = tile('ברכישה', j.purchase, at('purchase')) + tile('בסיום הגדרת האירוע', j.setup, at('setup') || (j.state.setup_by === 'staff' ? 'הוגדר על ידי הצוות' : '')) + tile('בכניסה ללוח הבקרה', j.board, at('board') || (j.state.board_at ? 'נכנס, האישור כבר קיים' : ''));
+      gov = j.governing;
+      $('gov').innerHTML = gov ? 'גרסת התקנון שחלה על האירוע: עודכן ' + esc(gov.updated) + (gov.current ? ' (הגרסה הנוכחית)' : '') + ' · SHA-256 <code>' + esc(gov.hash) + '</code>' : 'עדיין לא נקבעה גרסת תקנון לאירוע (אין אישור של הלקוח).';
+      $('termsBtn').hidden = !gov;
+      if (h && h.ok) { html = h.html; fname = h.filename || fname; $('proof').srcdoc = html; }
+    });
+  }
+  $('dl').addEventListener('click', function () { if (html) save(html, fname); });
+  $('termsBtn').addEventListener('click', function () {
+    if (!gov) return;
+    post({ terms_hash: gov.hash }).then(function (j) { if (j && j.ok) { var w = window.open('', '_blank'); if (w) { w.document.open(); w.document.write(j.html); w.document.close(); } else save(j.html, 'ishur-terms-' + gov.hash.slice(0, 12) + '.html'); } });
+  });
+  $('keyGo').addEventListener('click', function () { key = $('keyIn').value.trim(); try { localStorage.setItem('ishur_calls_key', key); } catch (e) {} load(); });
+  load();
+})();
+</script>
+</body>
+</html>

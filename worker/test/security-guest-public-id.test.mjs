@@ -3,6 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../index.js';
+import { withAccepted } from '../consent.js';   /* 28/11: these events' clients have accepted the terms on the board (consent.js gates /api/status) */
 
 function kv(init = {}) {
   const m = new Map(Object.entries(init));
@@ -19,7 +20,7 @@ let realFetch;
 before(() => { realFetch = globalThis.fetch; globalThis.fetch = async url => String(url) === 'https://hook.test/status' ? new Response(JSON.stringify(SNAP)) : new Response('{}'); });
 after(() => { globalThis.fetch = realFetch; });
 const env = () => ({ ADMIN_KEY: 'k', APP_KEY: 'app', HOOK_STATUS: 'https://hook.test/status', HOOK_EVENTS: 'https://hook.test/events',
-  RATE: kv({ ['token:' + TOK]: JSON.stringify({ clientId: 'C1', name: 'דנה' }), ['vidok:' + TOK]: '1', ['vid:' + TOK]: 'mp4', ['img:' + TOK]: 'jpg' }) });
+  RATE: kv(withAccepted({ ['token:' + TOK]: JSON.stringify({ clientId: 'C1', name: 'דנה' }), ['vidok:' + TOK]: '1', ['vid:' + TOK]: 'mp4', ['img:' + TOK]: 'jpg' })) });
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
 const post = (e, path, body) => worker.fetch(new Request('https://go.ishur.io' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '1.2.3.4' }, body: JSON.stringify(body) }), e, ctx);
 const get = (e, path) => worker.fetch(new Request('https://go.ishur.io' + path), e, ctx);
