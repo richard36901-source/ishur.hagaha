@@ -830,6 +830,12 @@
       <div class="stypick" id="stPick" hidden role="group" aria-label="סגנון הנוסח"></div>
       <pre id="ctText" style="white-space:pre-wrap;font:inherit;font-size:.86rem;background:var(--bg2,#f2f2ee);border-radius:10px;padding:.6rem .8rem;margin:.5rem 0;color:var(--ink2)"></pre>
       <p id="ctNote" style="margin:0 0 .5rem;font-size:.78rem;color:var(--ink3)"></p>
+      <!-- 28/11 Richard: right under the wording — with the guest's name or a general message without a name (same setting as in הגדרות מתקדמות) -->
+      <div id="ctGn" role="radiogroup" aria-label="שם האורח בהודעה" hidden style="display:flex;flex-wrap:wrap;gap:.4rem 1rem;align-items:center;margin:0 0 .6rem;font-size:.84rem">
+        <label style="display:inline-flex;align-items:center;gap:.35rem;min-height:44px"><input type="radio" name="ctGn" value="1"> עם שם האורח</label>
+        <label style="display:inline-flex;align-items:center;gap:.35rem;min-height:44px"><input type="radio" name="ctGn" value="0"> הודעה כללית בלי שם</label>
+        <span id="ctGnMsg" style="font-size:.78rem;color:var(--ink3)"></span>
+      </div>
       <button type="button" class="buy" id="ctBtn" style="background:var(--green4);color:var(--green2)">נוסח בהתאמה אישית</button>
       <!-- 18/11 Richard: opens a popup that shows the messages as the guests will see them, with this event's details -->
       <button type="button" class="btn" id="pvBtn" style="margin-top:.4rem">📱 איך זה נראה למוזמנים</button>
@@ -4062,6 +4068,8 @@
     $('advGuestName').checked = s.guest_name !== false;
     window.__ishurGuestName = s.guest_name !== false;
     gnNote();
+    (function () { var box = $('ctGn'); if (!box) return; box.hidden = false; var on = s.guest_name !== false;
+      box.querySelectorAll('input').forEach(function (r) { r.checked = (r.value === '1') === on; }); })();
     subs();
   }
   function gnNote() {
@@ -4088,6 +4096,16 @@
     paintOcc(); document.addEventListener('ishur:event', paintOcc);
     ['advShuttle', 'advFood', 'advCustom', 'advFri'].forEach(function (id) { $(id).addEventListener('change', function () { subs(); $('advMsg').textContent = ''; }); });
     $('advGuestName').addEventListener('change', function () { gnNote(); $('advMsg').textContent = ''; });
+    /* 28/11: the same switch under the invitation wording — saves at once */
+    if ($('ctGn')) $('ctGn').addEventListener('change', function (e) {
+      if (!e.target || e.target.name !== 'ctGn') return;
+      $('advGuestName').checked = e.target.value === '1'; gnNote();
+      $('ctGnMsg').textContent = 'שומר…';
+      call({ token: tok, settings: collect() }).then(function (d) {
+        if (d && d.ok) { paint(d); $('ctGnMsg').textContent = 'נשמר ✓'; try { document.dispatchEvent(new CustomEvent('ishur:guestname')); } catch (x) {} }
+        else $('ctGnMsg').textContent = 'לא נשמר, נסו שוב';
+      }).catch(function () { $('ctGnMsg').textContent = 'לא נשמר, נסו שוב'; });
+    });
     call({ token: tok }).then(function (d) { if (!d || !d.ok) return; card.hidden = false; paint(d); }).catch(function () {});
     $('advSave').addEventListener('click', function () {
       var body = collect();
