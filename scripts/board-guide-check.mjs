@@ -33,6 +33,8 @@ async function open(url, o = {}) {
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, hasTouch: o.vp !== 'desk', colorScheme: o.theme || 'light', reducedMotion: o.reduced ? 'reduce' : 'no-preference', serviceWorkers: o.sw ? 'allow' : 'block' });   /* the board's service worker would answer requests past the stubs below; D lets it run */
   await ctx.addInitScript(([l, th, ls]) => { try { if (!sessionStorage.getItem('__g')) { sessionStorage.setItem('__g', '1'); if (l) localStorage.setItem('ishur_lang', l); if (th) localStorage.setItem('ishur_theme', th); localStorage.setItem('ishur_cookie', 'ok'); for (const k in ls) localStorage.setItem(k, ls[k]); } } catch (e) {} }, [o.lang || 'he', o.theme || 'light', o.ls || {}]);
   if (o.consentHold) await ctx.addInitScript(() => { window.IshurConsent = { state: 'asking', ready: new Promise(r => { window.__consentOk = r; }) }; });
+  /* 29/11: the intro video is off in production until the owner approves it; this check exercises the flow with it ON (o.videoOff runs the default) */
+  if (!o.videoOff) await ctx.addInitScript(() => { window.__ishurIntroVideo = true; });
   const p = await ctx.newPage(); const errs = [];
   p.on('pageerror', e => errs.push(String(e)));
   await route(p, base, o);

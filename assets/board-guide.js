@@ -362,9 +362,12 @@
   function wide() { return window.innerWidth >= 900 && window.innerHeight >= 600; }
   function mediaName() { return 'board-intro-' + (wide() ? 'wide' : 'phone'); }
   /* video(opts): opts.auto = the first-run flow (a file that does not load → straight to the tour) */
+  var VIDEO_ON = !!(window.ISHUR_CONFIG && window.ISHUR_CONFIG.boardIntroVideo === true) || window.__ishurIntroVideo === true || /[?&]introvideo=1/.test(location.search);
   function video(opts) {
     opts = opts || {};
     if (S || M) return Promise.resolve(false);
+    /* 29/11: the intro video waits for Richard's approval — until ISHUR_CONFIG.boardIntroVideo is true the first run goes straight to the tour */
+    if (!VIDEO_ON) return tour({ opener: opts.opener || document.activeElement, auto: opts.auto });
     var opener = opts.opener || document.activeElement, name = mediaName();
     return cssReady.then(function (ok) {
       if (!ok || S || M) return false;
@@ -434,7 +437,7 @@
     w.innerHTML = '<button type="button" class="ig-hb" id="igHelp" aria-haspopup="true" aria-expanded="false" aria-controls="igMenu" aria-label="עזרה והדרכה"><span aria-hidden="true">?</span></button>' +
       '<div class="ig-menu" id="igMenu" role="menu" hidden>' +
       '<button type="button" role="menuitem" data-guide-open="tour">סיור מודרך</button>' +
-      '<button type="button" role="menuitem" data-guide-open="video">סרטון הכרות</button>' +
+      (VIDEO_ON ? '<button type="button" role="menuitem" data-guide-open="video">סרטון הכרות</button>' : '') +
       '<a role="menuitem" data-ig-wa target="_blank" rel="noopener" hidden>דברו איתנו בוואטסאפ</a></div>';
     (host || document.body).appendChild(w);
     var b = w.querySelector('#igHelp'), m = w.querySelector('#igMenu');
