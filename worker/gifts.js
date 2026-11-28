@@ -146,20 +146,43 @@ export async function giftStats(env, token) {
 /* the page behind the button (GET /gift/<slug>) */
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 /* Bit and PayBox open only on a phone with the app. On a computer the page also shows a code to scan with the phone. */
-const QR_BLOCK = `<div id="qr" hidden style="margin-top:1.2rem;padding-top:1rem;border-top:1px solid var(--bdr)"><p style="margin:0 0 .7rem">במחשב? סרקו עם הטלפון:</p><div id="qrc" style="display:inline-block;background:#fff;padding:10px;border-radius:8px"></div></div>
+const QR_BLOCK = `<div id="qr" hidden><p>במחשב? סרקו עם הטלפון:</p><div id="qrc"></div></div>
 <script>(function(){try{if(!(matchMedia('(hover:hover) and (pointer:fine)').matches&&innerWidth>700))return;var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';s.onload=function(){try{new QRCode(document.getElementById('qrc'),{text:location.origin+location.pathname,width:160,height:160});document.getElementById('qr').hidden=false}catch(e){}};document.head.appendChild(s)}catch(e){}})()</script>`;
+/* 28/11 Richard: the page wears our brand (logo, greens, Heebo + Frank Ruhl), light by default, dark by device.
+   Assets come from the website by absolute URL: this page is served on go.ishur.io. */
+const SITE = 'https://ishur.io';
+const GIFT_HEAD = `<link rel="icon" type="image/png" sizes="128x128" href="${SITE}/assets/favicon.png"><link rel="apple-touch-icon" href="${SITE}/assets/icons/icon-192.png">
+<meta name="theme-color" content="#F8F4EA" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0E1512" media="(prefers-color-scheme: dark)">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700&family=Heebo:wght@400;500;600;700&display=swap" rel="stylesheet">`;
+const GIFT_CSS = `:root{--bg:#F8F4EA;--card:#fff;--ink:#111827;--ink2:#374151;--mute:#6b7280;--bdr:#E3E1D8;--acc:#0F4C35;--acc2:#0A3826;--on:#fff;--gold:#A8853C;--logo-d:none;--logo-l:block}
+@media (prefers-color-scheme:dark){:root{--bg:#0E1512;--card:#16201B;--ink:#F1F3F0;--ink2:#CFD6D1;--mute:#9AA59E;--bdr:#27332C;--acc:#7FD1A8;--acc2:#9BDDBB;--on:#0E1512;--gold:#C7AE7A;--logo-d:block;--logo-l:none}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--ink);font:16px/1.5 Heebo,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;align-items:center;padding:28px 16px 20px;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.top{display:flex;align-items:center;gap:8px;margin:0 0 20px;color:var(--ink);text-decoration:none;font-weight:600;font-size:1rem}
+.top img{width:56px;height:56px;margin:-8px 0;display:var(--logo-l)}.top img:not(.d){transform:scale(1.25)}.top img.d{display:var(--logo-d)}.top span{color:var(--acc)}
+main{width:100%;max-width:420px;background:var(--card);border:1px solid var(--bdr);border-radius:8px;padding:28px 20px 22px;text-align:center}
+h1{font:700 1.55rem/1.25 'Frank Ruhl Libre',Georgia,serif;margin:0 0 6px;color:var(--ink);overflow-wrap:anywhere}
+p{color:var(--ink2);margin:0 0 20px}
+.b{display:flex;align-items:center;justify-content:center;min-height:56px;padding:12px 16px;border-radius:8px;background:var(--acc);color:var(--on);text-decoration:none;font-weight:700;font-size:1.1rem;margin:10px 0 0;transition:background .15s}
+.b:hover{background:var(--acc2)}.b:active{transform:scale(.99)}.b:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.n{font-size:.8rem;color:var(--mute);margin:14px 0 0}
+#qr{margin-top:22px;padding-top:18px;border-top:1px solid var(--bdr)}#qr p{margin:0 0 10px;color:var(--mute);font-size:.9rem}
+#qrc{display:inline-block;background:#fff;padding:10px;border-radius:8px;border:1px solid #E3E1D8}
+footer{margin-top:18px;font-size:.78rem;color:var(--mute)}footer a{color:inherit;text-decoration:none}footer a:hover{color:var(--acc)}`;
 export function giftPageHtml(gl, hosts, slug) {
   const bit = giftActive(gl) ? cleanLink(gl.bit) : '', pb = giftActive(gl) ? cleanLink(gl.paybox) : '';
   /* with a slug the buttons pass through us (/gift/<slug>/<method>) so the tap is counted; without one they are the links themselves */
   const via = (m, href) => (slug ? '/gift/' + esc(slug) + '/' + m : esc(href));
   const btn = (m, href, label) => `<a class="b" href="${via(m, href)}" rel="noopener" data-direct="${esc(href)}">${label}</a>`;
+  const who = esc(hosts || 'בעלי השמחה');
+  const title = bit || pb ? `מתנה ל${who} · ishur.io` : 'מתנה לבעלי השמחה · ishur.io';
   const body = bit || pb
-    ? `<h1>מתנה ל${esc(hosts || 'בעלי השמחה')}</h1><p>${bit && pb ? 'בחרו איך לתת:' : 'אפשר לשלוח מתנה ישירות, בלחיצה:'}</p>${bit ? btn('bit', bit, 'ביט') : ''}${pb ? btn('paybox', pb, 'פייבוקס') : ''}`
+    ? `<h1>מתנה ל${who}</h1><p>${bit && pb ? 'בחרו איך לתת:' : 'אפשר לשלוח מתנה ישירות, בלחיצה:'}</p>${bit ? btn('bit', bit, 'ביט') : ''}${pb ? btn('paybox', pb, 'פייבוקס') : ''}<div class="n">הכפתור פותח את האפליקציה בטלפון</div>`
     : `<h1>אין כרגע קישור למתנה</h1><p>בעלי השמחה לא הוסיפו קישור ביט או פייבוקס.</p>`;
-  return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>מתנה לבעלי השמחה</title>
-<style>:root{--bg:#F9FAFB;--ink:#111827;--mute:#6b7280;--card:#fff;--bdr:#e5e7eb;--acc:#0F4C35;--on:#fff}@media (prefers-color-scheme:dark){:root{--bg:#0E1512;--ink:#F3F4F6;--mute:#9CA3AF;--card:#141D19;--bdr:#2B3440;--acc:#7FD1A8;--on:#0E1512}}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Heebo,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
-main{background:var(--card);border:1px solid var(--bdr);border-radius:8px;padding:24px 20px;max-width:420px;width:100%;text-align:center}h1{font-size:1.3rem;margin:0 0 .4rem}p{color:var(--mute);margin:0 0 1.2rem}
-.b{display:block;padding:15px;border-radius:8px;background:var(--acc);color:var(--on);text-decoration:none;font-weight:600;font-size:1.05rem;margin:.6rem 0}.b:active{transform:scale(.99)}small{display:block;margin-top:1rem;color:var(--mute);font-size:.75rem}</style></head>
-<body><main>${body}${bit || pb ? QR_BLOCK : ''}<small>ishur.io · אישורי הגעה</small></main></body></html>`;
+  return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title>
+${GIFT_HEAD}
+<meta property="og:title" content="${title}"><meta property="og:description" content="שליחת מתנה בביט או בפייבוקס"><meta property="og:type" content="website"><meta property="og:site_name" content="ishur.io · אישורי הגעה"><meta property="og:locale" content="he_IL"><meta property="og:image" content="${SITE}/assets/logo.png">
+<style>${GIFT_CSS}</style></head>
+<body><a class="top" href="${SITE}/" aria-label="ishur.io · אישורי הגעה"><img src="${SITE}/assets/logo.png" alt="" width="56" height="56"><img class="d" src="${SITE}/assets/logo-light.png" alt="" width="56" height="56">אישורי <span>הגעה</span></a>
+<main>${body}${bit || pb ? QR_BLOCK : ''}</main><footer><a href="${SITE}/">ishur.io · אישורי הגעה</a></footer></body></html>`;
 }

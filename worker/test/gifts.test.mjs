@@ -186,3 +186,11 @@ test('decline reply text: with the event it is one link; the wording before the 
   assert.equal(one, both);
   assert.equal(declineGiftText({ on: false, bit: BIT }, TOK), '');
 });
+test('gift page wears the brand: favicon, touch icon, theme colour, logo, og tags, footer link; links unchanged', () => {
+  const h = giftPageHtml({ on: true, bit: BIT, paybox: PB }, 'נועה ויונתן', 'aaaaaaaa');
+  assert.ok(h.includes('rel="icon"') && h.includes('https://ishur.io/assets/favicon.png') && h.includes('rel="apple-touch-icon"'));
+  assert.ok(h.includes('name="theme-color"') && h.includes('prefers-color-scheme:dark') && h.includes('https://ishur.io/assets/logo.png'));
+  assert.ok(h.includes('property="og:title"') && h.includes('<title>מתנה לנועה ויונתן · ishur.io</title>') && h.includes('<a href="https://ishur.io/">ishur.io · אישורי הגעה</a>'));
+  assert.ok(h.includes(`data-direct="${BIT}"`) && h.includes(`data-direct="${PB}"`) && h.includes('qrcode.min.js'));
+  assert.ok(!/border-radius:(9|[1-9]\d)px/.test(h), 'corner radius stays at 8px or less');
+});
