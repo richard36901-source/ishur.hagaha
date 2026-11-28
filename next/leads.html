@@ -421,8 +421,9 @@
   function paintSheet() {
     if (!sheetP) return;
     var l = byPhone(sheetP); if (!l) { closeSheet(); return; }   /* by phone, not by the filtered list: a status change under a chip keeps the sheet */
-    var b = $('lsB'), y = b ? b.scrollTop : 0;
+    var b = $('lsB'), y = b ? b.scrollTop : 0, ni = sheetIn.querySelector('.add input'), draft = ni ? ni.value : '', typing = ni && document.activeElement === ni;
     sheetIn.innerHTML = sheetHtml(l); $('lsB').scrollTop = y;
+    if (draft) { ni = sheetIn.querySelector('.add input'); ni.value = draft; if (typing) ni.focus({ preventScroll: true }); }   /* a redraw never eats a half-written note */
   }
   function openSheet(p) {
     if (!byPhone(p) || sheetP) return;

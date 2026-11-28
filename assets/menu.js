@@ -13,6 +13,7 @@
        status block that already shows the label).
      · <option data-pill="background:…;color:…">: the option is drawn as a pill.
      · data-im="off" leaves a control native.
+   The menu sits over the page's sheets and dialogs (z-index 9500) and under the toast.
    Desktop: a popover under the trigger, flips up near the bottom. Phones
    (≤ 768px): a bottom sheet with 44px rows. Keyboard: arrows, Home/End,
    Enter/Space, Esc, type-ahead. Light + dark through the page's CSS variables.
@@ -34,8 +35,8 @@
     '.im-btn:focus-visible,[data-im-host]:focus-visible{outline:2px solid var(--pine,#0F4C35);outline-offset:1px}' +
     '.im-btn[aria-expanded=true]{border-color:var(--pine,#0F4C35)}' +
     '[data-im-host]{cursor:pointer}[data-im-host][aria-disabled=true]{cursor:default}' +
-    '.im-bg{position:fixed;inset:0;z-index:1000;direction:rtl;font-family:Heebo,system-ui,sans-serif}' +
-    '.im-pop{position:fixed;z-index:1001;box-sizing:border-box;min-width:168px;max-width:min(340px,calc(100vw - 16px));max-height:min(380px,calc(100vh - 16px));overflow-y:auto;overscroll-behavior:contain;padding:4px;background:var(--card,#fff);color:var(--ink,#1B2620);border:1px solid var(--line,#E1E4DE);border-radius:8px;box-shadow:0 16px 40px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.08);font-size:14px;line-height:1.3;outline:none;opacity:0;transform:translateY(-4px);transition:opacity .12s,transform .16s cubic-bezier(.16,1,.3,1)}' +
+    '.im-bg{position:fixed;inset:0;z-index:9500;direction:rtl;font-family:Heebo,system-ui,sans-serif}' +
+    '.im-pop{position:fixed;z-index:9501;box-sizing:border-box;min-width:168px;max-width:min(340px,calc(100vw - 16px));max-height:min(380px,calc(100vh - 16px));overflow-y:auto;overscroll-behavior:contain;padding:4px;background:var(--card,#fff);color:var(--ink,#1B2620);border:1px solid var(--line,#E1E4DE);border-radius:8px;box-shadow:0 16px 40px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.08);font-size:14px;line-height:1.3;outline:none;opacity:0;transform:translateY(-4px);transition:opacity .12s,transform .16s cubic-bezier(.16,1,.3,1)}' +
     '.im-pop.in{opacity:1;transform:none}' +
     '.im-pop *{box-sizing:border-box}' +
     '.im-t{display:none}' +
@@ -107,7 +108,7 @@
     }
   }
   function take(el) {
-    if (el.__im || el.getAttribute('data-im') === 'off' || el.multiple) return;
+    if (el.__im || el.getAttribute('data-im') === 'off' || el.multiple || el.hasAttribute('data-idate') || el.dataset.enhanced) return;   /* data-idate: assets/datepicker.js already owns that field */
     var b, host = el.getAttribute('data-im') === 'parent';
     if (host) { b = el.parentNode; b.setAttribute('data-im-host', ''); b.setAttribute('role', 'button'); el.__imHost = true; }
     else {

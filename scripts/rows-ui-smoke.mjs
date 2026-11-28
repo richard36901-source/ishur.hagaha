@@ -56,6 +56,9 @@ const LEADS = [
 const N12 = ['דנה לוי', 'יוסי כהן', 'מיכל אברהם', 'רות שמעוני', 'אבי מזרחי', 'נועה פרץ', 'עומר ביטון', 'שירה דהן', 'איתי אוחיון', 'ליאור חדד', 'תמר גולן', 'גיא שלום'];
 const ST12 = ['שיחה חוזרת', 'חדש', 'סגר', 'לא ענה', 'נשלח פרטים', 'חדש', 'סגר במקום אחר', 'לא רלוונטי', 'חדש', 'שיחה חוזרת', 'נשלח פרטים', 'לא ענה'];
 const LEADS12 = N12.map((name, i) => ({ phone: i === 11 ? '12345' : '9725' + String(20000000 + i * 1111111).slice(0, 8), name, occasion: ['חתונה', 'בר מצווה', 'חינה', 'ברית'][i % 4], guests: String(60 + i * 20), stage: i === 2 ? 'שילם' : 'שלח טופס', source: i % 2 ? 'google / cpc' : 'fb / paid / AS04', sourceKind: i % 2 ? 'גוגל' : 'מטא', plan: 'עד 300', date: '2026-11-' + String(10 + i), firstAt: '2026-11-' + String(10 + i), seen: 1 + (i % 3), status: ST12[i], group: i >= 8 ? 'חם' : 'פעילים', owner: i === 0 ? 'שלו' : '', followup: i === 0 ? day(0) : '', notes: i === 0 ? [{ at: '2026-11-20T10:00:00Z', text: 'לחזור אחרי 18:00' }] : [], won: i === 2, token: i === 2 ? T(3) : '', eventDate: i === 2 ? day(25) : '', email: i === 0 ? 'dana@example.com' : '' }));
+/* 12 current events for the phone list of clients */
+const EVENTS12 = N12.map((client, i) => ({ token: T(20 + i), client, name: 'האירוע של ' + client, occasion: ['חתונה', 'בר מצווה', 'חינה', 'ברית'][i % 4], date: day(5 + i * 3), sum: 249 + i * 10, paid_at: '2026-11-' + String(10 + i), paid_ts: '2026-11-' + String(10 + i) + 'T10:00:00Z', phone: '05' + String(20000000 + i * 1111111).slice(0, 8), plan: 'פרו', tier: '300', file_uploaded: i % 3 !== 0, guests: i % 3 ? 100 + i * 20 : 0, confirmed: i % 3 ? 40 + i * 5 : 0, declined: 5, undecided: 0, pending: 10 }));
+let eventsFx = EVENTS;
 let leadsFx = LEADS, patch = {};   /* patch: what this page changed, kept apart from the fixtures and reset on every open() */
 const calls = [];
 const SB = JSON.parse(fs.readFileSync(path.join(root, 'send-board.fixture.json'), 'utf8'));
@@ -63,7 +66,7 @@ function answer(p, b) {
   const name = p.split('?')[0].replace(/^\/api\//, '');
   calls.push({ name, b });
   if (name === 'status') {
-    if (b && b.view === 'biz') return { events: EVENTS, subevents: SUBS, funnel: {} };
+    if (b && b.view === 'biz') return { events: eventsFx, subevents: eventsFx === EVENTS ? SUBS : [], funnel: {} };
     if (b && b.view === 'dashboard') return { guests: [{ status: 'confirmed', party: 2 }, { status: 'declined' }, { status: 'pending' }], sends: [{ key: 'invite', label: 'הזמנה', date: day(-6), status: 'sent', sent_n: 448, stats: { answered: 329, confirmed: 289, declined: 40 } }, { key: 'reminder', label: 'תזכורת', date: day(-2), status: 'sent', sent_n: 119, stats: { answered: 60, confirmed: 41, declined: 9 } }, { key: 'calls', label: 'סבב שיחות', date: day(3), status: 'running', stats: { dialed: 58, answered: 31 } }, { key: 'event_day', label: 'יום האירוע', date: day(12), status: 'scheduled' }, { key: 'day_after', label: 'הודעת תודה', date: day(13), status: 'scheduled' }] };
   }
   if (name === 'client-flags') return { flags: FLAGS };
@@ -555,6 +558,102 @@ if (want('phone')) for (const scheme of ['light', 'dark']) {
   ok(!errs.length, 'no page errors', errs.join(' | '));
   await cx.close();
   leadsFx = LEADS;
+}
+
+/* ════ the views the runs above do not open: the call-script fold, the other client tabs, a menu inside a dialog, a redraw under an open menu ════ */
+if (want('more')) {
+  console.log('\nמעבר לרשימה');
+  /* a background refresh redraws the rows while the status menu is open: the choice still lands on the lead */
+  {
+    const { page, cx, errs } = await open('/next/leads.html', { width: 1440, height: 900 }, 'light');
+    await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(1800);
+    const R = '#rows .lead[data-p="972522222222"]';
+    await page.click(R + ' .stc'); await page.waitForSelector('.im-pop.in');
+    await page.evaluate((R) => { window.__old = document.querySelector(R + ' .stc'); window.dispatchEvent(new Event('ishur:fresh')); }, R);
+    await page.waitForFunction((R) => { const n = document.querySelector(R + ' .stc'); return n && n !== window.__old; }, R); await page.waitForTimeout(200);
+    ok(await page.$('.im-pop.in') !== null && await page.evaluate(() => !window.__old.isConnected), 'the rows were redrawn under the open status menu; the menu is still open');
+    const c0 = calls.length;
+    await page.locator('.im-pop .im-o').filter({ hasText: /^\s*לא ענה\s*$/ }).click(); await page.waitForTimeout(350);
+    const hit = lastCall('lead-update', c0);
+    ok(hit && hit.b.phone === '972522222222' && hit.b.status === 'לא ענה' && (await page.$eval(R + ' .stc', e => e.innerText.trim())) === 'לא ענה', 'the choice made after the redraw is saved on that lead', hit && JSON.stringify(hit.b));
+    /* a half-written note survives a redraw of the open sheet */
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
+    await page.click(R + ' .n'); await page.waitForSelector('#lsheet.in'); await page.fill('#lsheet .add input', 'חצי הערה');
+    await pick(page, '#lsheet .im-btn.ow', 'שלו');
+    ok(await page.$eval('#lsheet .add input', i => i.value) === 'חצי הערה', 'a half-written note survives the sheet\'s redraw');
+    ok(!errs.length, 'no page errors', errs.join(' | '));
+    await cx.close();
+  }
+  for (const [vw, vh] of [[390, 844], [1440, 900]]) {
+    /* leads: the call script. Inside the admin frame it is its own part of the page (the bar's "תסריט שיחה");
+       without the frame (embed=1) it is a fold whose handle sits, on a phone, on the title line */
+    {
+      const { page, cx, errs } = await open('/next/leads.html#script', { width: vw, height: vh }, 'light');
+      await page.waitForFunction(() => document.body.dataset.sub === 'script'); await page.waitForTimeout(500);
+      const p = await page.evaluate(() => { const d = document.getElementById('pbfold'), sec = document.getElementById('sales'), r = sec.getBoundingClientRect(), top = document.querySelector('.ibar-top'), tb = top && top.getClientRects().length ? top.getBoundingClientRect().bottom : 0; return { open: d.open, shown: sec.getClientRects().length > 0, y: Math.round(r.top), tb: Math.round(tb), list: document.querySelector('.list').getClientRects().length, handle: document.querySelector('#pbfold > summary').getClientRects().length }; });
+      ok(p.open && p.shown && p.y >= p.tb && !p.list && !p.handle && await noHScroll(page), vw + ': "תסריט שיחה" shows the script alone, under the top bar, no horizontal scroll', JSON.stringify(p));
+      if (shots) await page.screenshot({ path: path.join(shots, 'leads-script-' + vw + '.png') });
+      ok(!errs.length, 'no page errors', errs.join(' | '));
+      await cx.close();
+    }
+    {
+      const { page, cx, errs } = await open('/next/leads.html?embed=1', { width: vw, height: vh }, 'light');
+      await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(400);
+      const f0 = await page.evaluate(() => { const s = document.querySelector('#pbfold > summary'), r = s.getBoundingClientRect(), h = document.querySelector('.top h1').getBoundingClientRect(); return { hit: s.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)), h: r.height, sameLine: r.top < h.bottom && r.bottom > h.top, clear: r.right < h.left || r.left > h.right, inside: r.left >= 0 && r.right <= innerWidth }; });
+      ok(f0.hit && f0.inside && f0.h >= (vw < 769 ? 40 : 30) && (vw > 768 || (f0.sameLine && f0.clear)), vw + ' without the frame: the call-script handle can be tapped' + (vw < 769 ? ', on the title line beside the title' : ''), JSON.stringify(f0));
+      await page.click('#pbfold > summary'); await page.waitForTimeout(300);
+      const f1 = await page.evaluate(() => { const d = document.getElementById('pbfold'), sec = document.getElementById('sales').getBoundingClientRect(), bar = document.querySelector('.bar').getBoundingClientRect(); return { open: d.open, below: sec.bottom <= bar.top + 1 }; });
+      ok(f1.open && f1.below && await noHScroll(page), vw + ' without the frame: it opens above the search bar, no horizontal scroll', JSON.stringify(f1));
+      ok(!errs.length, 'no page errors', errs.join(' | '));
+      await cx.close();
+    }
+    /* clients: the other tabs keep working with our menu on their selects */
+    for (const tab of ['referrals', 'designs']) {
+      const { page, cx, errs } = await open('/next/clients.html#' + tab, { width: vw, height: vh }, 'light');
+      await page.waitForSelector('#tab' + tab[0].toUpperCase() + tab.slice(1) + ':not([hidden])'); await page.waitForTimeout(600);
+      ok(await shown(page, 'select, input[type=date]') === 0, vw + ' ' + tab + ': no native select or date input on screen');
+      ok(await page.evaluate(() => [...document.querySelectorAll('select, input[type=date]')].every(el => { const n = el.nextElementSibling; return el.dataset.im === 'parent' || (n && n.classList.contains('im-btn') && !(n.nextElementSibling && n.nextElementSibling.classList.contains('im-btn'))); })), vw + ' ' + tab + ': each control has exactly one trigger');
+      ok(await noHScroll(page), vw + ' ' + tab + ': no horizontal scroll');
+      if (tab === 'referrals') {
+        await pick(page, '#pKindBtn', 'אולם');
+        ok(await page.$eval('#pKind', s => s.value) === 'venue' && (await page.$eval('#pKindBtn', b => b.innerText.trim())) === 'אולם', vw + ' referrals: the kind select takes the choice from our menu');
+      }
+      if (shots) await page.screenshot({ path: path.join(shots, 'clients-' + tab + '-' + vw + '.png') });
+      ok(!errs.length, 'no page errors', errs.join(' | '));
+      await cx.close();
+    }
+    /* a date inside a dialog (the add-round question): our calendar opens over the dialog and can be used */
+    {
+      const { page, cx, errs } = await open('/next/clients.html', { width: vw, height: vh }, 'light');
+      await page.waitForSelector('#list .cr[data-t]'); await page.waitForTimeout(500);
+      if (vw > 820) await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] [data-go=manage]');
+      else { await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] .c-n'); await page.waitForSelector('#crMenu:not([hidden])'); await page.click('#crMenu [data-cr=manage]'); }
+      await page.waitForSelector('#pop .pop'); await page.click('#pop [data-mgcat="addons"]'); await page.click('#pop [data-act="extrasend"]');
+      await page.waitForSelector('.im-btn.im-date:not(#pop .im-btn)'); await page.waitForTimeout(300);
+      ok(await shown(page, 'input[type=date]') === 0, vw + ': the add-round dialog has no native date input');
+      await page.click('.im-btn.im-date:not(#pop .im-btn)'); await page.waitForSelector('.im-pop.im-cal.in'); await page.waitForTimeout(250);
+      const top = await page.evaluate(() => { const ds = [...document.querySelectorAll('.im-pop .im-d:not([disabled])')], d = ds[ds.length - 1], r = d.getBoundingClientRect(); return { hit: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === d, v: d.dataset.d, off: document.querySelectorAll('.im-pop .im-d[disabled]').length }; });
+      ok(top.hit, vw + ': the calendar is on top of the dialog', JSON.stringify(top));
+      ok(top.off > 0, vw + ': days before the dialog\'s earliest date cannot be chosen', top.off);
+      if (shots) await page.screenshot({ path: path.join(shots, 'dialog-calendar-' + vw + '.png') });
+      await page.locator('.im-pop .im-d:not([disabled])').last().click(); await page.waitForTimeout(250);
+      ok(await page.$eval('input[data-ar-date]', (i, v) => i.value === v, top.v), vw + ': the chosen day is the dialog\'s date', top.v);
+      ok(!errs.length, 'no page errors', errs.join(' | '));
+      await cx.close();
+    }
+  }
+  /* clients on a phone with 12 events: 8 whole rows in the first screen */
+  {
+    eventsFx = EVENTS12;
+    const { page, cx, errs } = await open('/next/clients.html', { width: 390, height: 844 }, 'light');
+    await page.waitForSelector('#list .cr[data-t]'); await page.waitForSelector('.ibar'); await page.waitForTimeout(500);
+    const g = await page.evaluate(() => { const bar = document.querySelector('.ibar').getBoundingClientRect(), top = document.querySelector('#tabClients > .bar').getBoundingClientRect().bottom; const rs = [...document.querySelectorAll('#list .cr[data-t]')].map(r => r.getBoundingClientRect()); return { n: rs.length, full: rs.filter(r => r.top >= top - 1 && r.bottom <= bar.top + 0.5).length, hmax: Math.max(...rs.map(r => r.height)) }; });
+    ok(g.n === 12 && g.full >= 8 && g.hmax <= 72, 'clients, 12 events at 390x844: ≥ 8 whole rows between the search bar and the tab bar', JSON.stringify(g));
+    if (shots) await page.screenshot({ path: path.join(shots, 'clients-list12-390x844-light.png') });
+    ok(!errs.length, 'no page errors', errs.join(' | '));
+    await cx.close();
+    eventsFx = EVENTS;
+  }
 }
 
 /* ════ leads between the phone and the desktop table: one-line rows, the sheet as a dialog ════ */
