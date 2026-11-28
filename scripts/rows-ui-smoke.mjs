@@ -23,6 +23,7 @@ const server = http.createServer((q, r) => { const p = path.join(root, decodeURI
 await new Promise(res => server.listen(0, '127.0.0.1', res));
 const base = 'http://127.0.0.1:' + server.address().port;
 let fail = 0, n = 0;
+const ONLY = (process.env.ONLY || '').split(',').filter(Boolean); const want = (x) => !ONLY.length || ONLY.includes(x);   /* ONLY=leads,phone … runs some sections while working; the pass condition is the full run */
 const ok = (c, name, extra = '') => { n++; if (!c) fail++; console.log((c ? '  ✓ ' : '  ✗ ') + name + (extra ? '  [' + extra + ']' : '')); };
 
 /* ── fixtures ── */
@@ -51,6 +52,11 @@ const LEADS = [
   { phone: '972523333333', name: 'מיכל אברהם', occasion: 'חינה', guests: '80', stage: 'שילם', source: 'referral:a1b2c3d4', sourceKind: 'הפניה', plan: 'עד 100', date: '2026-11-05', firstAt: '2026-11-05', seen: 2, status: 'סגר', group: 'פעילים', followup: '', notes: [], won: true, token: T(3), eventDate: day(25) },
   { phone: '972524444444', name: '', occasion: 'ברית', guests: '60', stage: 'התחיל טופס', source: '', sourceKind: 'ישיר', plan: '', date: '2026-11-08', firstAt: '2026-11-08', seen: 1, status: 'לא ענה', followup: day(2), notes: [{ at: '2026-11-08T15:40:00Z', text: 'לא ענתה, לנסות שוב' }], won: false, token: '', eventDate: '' },
 ];
+/* 12 leads for the phone list: two open groups, one paid, one without a phone */
+const N12 = ['דנה לוי', 'יוסי כהן', 'מיכל אברהם', 'רות שמעוני', 'אבי מזרחי', 'נועה פרץ', 'עומר ביטון', 'שירה דהן', 'איתי אוחיון', 'ליאור חדד', 'תמר גולן', 'גיא שלום'];
+const ST12 = ['שיחה חוזרת', 'חדש', 'סגר', 'לא ענה', 'נשלח פרטים', 'חדש', 'סגר במקום אחר', 'לא רלוונטי', 'חדש', 'שיחה חוזרת', 'נשלח פרטים', 'לא ענה'];
+const LEADS12 = N12.map((name, i) => ({ phone: i === 11 ? '12345' : '9725' + String(20000000 + i * 1111111).slice(0, 8), name, occasion: ['חתונה', 'בר מצווה', 'חינה', 'ברית'][i % 4], guests: String(60 + i * 20), stage: i === 2 ? 'שילם' : 'שלח טופס', source: i % 2 ? 'google / cpc' : 'fb / paid / AS04', sourceKind: i % 2 ? 'גוגל' : 'מטא', plan: 'עד 300', date: '2026-11-' + String(10 + i), firstAt: '2026-11-' + String(10 + i), seen: 1 + (i % 3), status: ST12[i], group: i >= 8 ? 'חם' : 'פעילים', owner: i === 0 ? 'שלו' : '', followup: i === 0 ? day(0) : '', notes: i === 0 ? [{ at: '2026-11-20T10:00:00Z', text: 'לחזור אחרי 18:00' }] : [], won: i === 2, token: i === 2 ? T(3) : '', eventDate: i === 2 ? day(25) : '', email: i === 0 ? 'dana@example.com' : '' }));
+let leadsFx = LEADS, patch = {};   /* patch: what this page changed, kept apart from the fixtures and reset on every open() */
 const calls = [];
 const SB = JSON.parse(fs.readFileSync(path.join(root, 'send-board.fixture.json'), 'utf8'));
 function answer(p, b) {
@@ -69,7 +75,16 @@ function answer(p, b) {
   if (name === 'client-pin') return { ok: true, pin: '4821' };
   if (name === 'invite-style') return { ok: true, styles: [{ key: 'classic', he: 'קלאסי', ready: true }, { key: 'warm', he: 'חם', ready: true }], style: 'classic', sent: false };
   if (name === 'send-board') { const ev = SB.events.find(e => e.types && e.types.length); return { ...SB, fixture: undefined, events: [{ ...ev, token: T(1), short: T(1).slice(0, 8) }] }; }   /* the popup reads the shared board and keeps its own event */
-  if (name === 'leads') return { ok: true, leads: LEADS, sheetOk: true };
+  if (name === 'leads') return { ok: true, leads: leadsFx, sheetOk: true };
+  if (name === 'lead-update') {   /* the worker answers with the lead as it now stands */
+    const l = leadsFx.find(x => x.phone === b.phone); if (!l) return { ok: false, error: 'no lead' };
+    const p = patch[b.phone] = patch[b.phone] || { notes: [] };
+    for (const k of ['status', 'owner', 'followup', 'group']) if (b[k] !== undefined) p[k] = b[k];
+    if (b.note) p.notes.push({ at: new Date().toISOString(), text: b.note });
+    const notes = (l.notes || []).concat(p.notes);
+    return { ok: true, lead: { ...l, ...p, notes, lastNote: notes.length ? notes[notes.length - 1] : null } };
+  }
+  if (name === 'leads-monday') return { ok: true, updates: [{ text: 'עדכון ממאנדיי', who: 'נועה', at: '2026-11-21T09:00:00Z' }] };
   if (name === 'inbox') return { ok: true, conversations: [{ phone: '972541112233', name: 'משפחת כהן', last_ts: Date.now() - 3600e3, last_text: 'תודה!', last_dir: 'in' }], messages: [{ ts: Date.now() - 3600e3, dir: 'in', text: 'תודה!' }], counts: {} };
   if (name === 'callers') return { ok: true, owners: {}, callers: [] };
   if (name === 'auth/me') return { ok: false };
@@ -79,6 +94,7 @@ function answer(p, b) {
 let browser; try { browser = await chromium.launch(); } catch (e) { browser = await chromium.launch({ channel: 'chrome' }); }
 const blocked = [];
 async function open(url, viewport, scheme) {
+  patch = {};
   const cx = await browser.newContext({ viewport, locale: 'he-IL', colorScheme: scheme });
   await cx.addInitScript((sc) => { try { localStorage.setItem('ishur_calls_key', 'test-key'); localStorage.setItem('ishur_theme', sc); } catch (e) {} }, scheme);
   const page = await cx.newPage();
@@ -99,6 +115,16 @@ async function open(url, viewport, scheme) {
 }
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
 const maxRadius = (page, sel) => page.evaluate((sel) => { let m = 0, who = ''; document.querySelectorAll(sel).forEach(r => { [r, ...r.querySelectorAll('*')].forEach(el => { const cs = getComputedStyle(el); if (cs.display === 'none') return; const v = parseFloat(cs.borderTopLeftRadius) || 0; const isCircle = el.offsetWidth && v >= el.offsetWidth / 2 && el.offsetWidth === el.offsetHeight && el.offsetWidth <= 12; if (v > m && !isCircle) { m = v; who = el.tagName + '.' + el.className; } }); }); return [m, who]; }, sel);
+/* how many elements matching sel are really on screen (in the DOM is not enough: the phone list keeps the desktop cells, hidden) */
+const shown = (page, sel) => page.evaluate((sel) => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).opacity !== '0' || (e.getClientRects().length && e.matches('select'))).length, sel);
+const lastCall = (name, from) => calls.slice(from).filter(c => c.name === name).pop();
+/* our own menu (assets/menu.js): open it from its trigger and choose a row by its exact label */
+async function pick(page, triggerSel, text) {
+  await page.click(triggerSel); await page.waitForSelector('.im-pop.in');
+  try { await page.locator('.im-pop .im-o').filter({ hasText: new RegExp('^\\s*' + text + '\\s*$') }).click({ timeout: 5000 }); }
+  catch (e) { throw new Error('menu option "' + text + '" from ' + triggerSel + ': ' + await page.evaluate(() => { const p = document.querySelector('.im-pop'); return p ? [...p.querySelectorAll('.im-o')].map(o => o.textContent.trim()).join('|') : 'the menu is not open'; })); }
+  await page.waitForTimeout(300);
+}
 /* the popup's controls: what each one is wired to (the old page's handlers key on these attributes) */
 const inventory = (page) => page.evaluate(() => {
   const p = document.querySelector('#pop .pop'); if (!p) return null;
@@ -126,8 +152,8 @@ if (baselineOut) {
 const BASE = JSON.parse(fs.readFileSync(BASE_FILE, 'utf8'));
 
 /* ════ clients ════ */
-for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light', 'dark']) {
-  const tag = vw + 'x' + vh + '-' + scheme;
+if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light', 'dark']) {
+  const tag = vw + 'x' + vh + '-' + scheme, desk = vw > 820;
   console.log('\nלקוחות ' + tag);
   const { page, cx, errs } = await open('/next/clients.html', { width: vw, height: vh }, scheme);
   await page.waitForSelector('#list .cr[data-t]');
@@ -139,7 +165,28 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   const r1 = await page.$('#list .cr[data-t="' + EVENTS[0].token + '"]');
   const txt = await r1.textContent();
   ok(txt.includes('289') && txt.includes('448'), 'confirmations 289 / 448 in the row');
-  ok(await r1.$('.cr-m i') !== null, 'progress meter in the row');
+  const RS = '#list .cr[data-t="' + EVENTS[0].token + '"]';
+  if (desk) ok(await shown(page, RS + ' .cr-m i') === 1, 'progress meter in the row');
+  else {
+    /* 28/11: the phone row is the name, one quiet line, the state pill and the two icons */
+    const cr = await page.evaluate((RS) => { const r = document.querySelector(RS), vis = (e) => e.getClientRects().length > 0; return { kids: [...r.children].filter(vis).map(c => c.className), sub: r.querySelector('.c-n .ms').textContent, fx: vis(r.querySelector('.c-n .fx')), num: vis(r.querySelector('.cr-ph .num')), pill: r.querySelector('.c-st .cr-b').textContent, ic: [...r.querySelectorAll('.cr-ic')].map(a => Math.round(a.getBoundingClientRect().width) + 'x' + Math.round(a.getBoundingClientRect().height)), hs: [...document.querySelectorAll('#list .cr[data-t]')].map(x => x.getBoundingClientRect().height) }; }, RS);
+    ok(cr.kids.join() === 'c-n,c-ph,c-st' && !cr.fx && !cr.num, 'phone row: the name, the state pill and the two icons, nothing else', cr.kids.join());
+    ok(/^חתונה · \d\d\.\d\d\.\d\d · 289\/448$/.test(cr.sub), 'phone row: one quiet line, occasion · event date · confirmations', cr.sub);
+    ok(cr.pill === 'הזמנות יצאו' && cr.ic.join() === '44x44,44x44', 'phone row: state pill, chat + call at 44px', cr.pill + ' ' + cr.ic.join());
+    ok(Math.max(...cr.hs) <= 72 && Math.min(...cr.hs) >= 56, 'phone row height 56–72px', cr.hs.join());
+    const sub = await page.evaluate(() => { const x = document.querySelector('#list .cr.sub'); return [...x.querySelectorAll('a.cr-lk')].filter(a => a.getClientRects().length && a.getBoundingClientRect().height >= 44).length; });
+    ok(sub === 2, 'the sub-event row keeps its two links, 44px');
+    const bar = await page.evaluate(() => { const q = document.getElementById('q').getBoundingClientRect(), f = document.querySelector('.flt'), fr = f.getBoundingClientRect(), tops = new Set([...f.children].filter(c => c.getClientRects().length).map(c => Math.round(c.getBoundingClientRect().top))); return { above: q.bottom <= fr.top, one: tops.size === 1, h: Math.round(fr.height), qh: q.height, min: Math.min(...[...f.children].filter(c => c.getClientRects().length).map(c => c.getBoundingClientRect().height)) }; });
+    ok(bar.above && bar.one && bar.h <= 48 && bar.qh >= 44 && bar.min >= 44, 'search on top, the filters under it in one line, 44px targets', JSON.stringify(bar));
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(150);
+    const end = await page.evaluate(() => { const rs = document.querySelectorAll('#list .cr'), l = rs[rs.length - 1].getBoundingClientRect(), b = document.querySelector('.ibar').getBoundingClientRect(), q = document.getElementById('q'), qr = q.getBoundingClientRect(); return { bottom: Math.round(l.bottom), tab: Math.round(b.top), sticky: window.scrollY < 60 || document.elementFromPoint(qr.left + qr.width / 2, qr.top + qr.height / 2) === q }; });
+    ok(end.bottom <= end.tab && end.sticky, 'the last row is above the tab bar; the search stays in reach', JSON.stringify(end));
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
+  ok(await shown(page, 'select, input[type=date]') === 0, 'no native select or date input on screen');
+  await pick(page, '#fActiveBtn', 'לא פעילים');
+  ok(await page.$$eval('#list .cr[data-t]', rs => rs.length) === 0 && await shown(page, '#empty') === 1, 'the active filter, from our menu, filters the list');
+  await pick(page, '#fActiveBtn', 'הכל');
   ok(!(await page.content()).includes('<b>x</b>'), 'client name is escaped');
   const chat = await r1.$eval('a[data-chat]', a => a.getAttribute('href'));
   ok(chat === 'inbox.html#p=972521234567', 'chat bubble → inbox with the phone', chat);
@@ -162,20 +209,48 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   await page.fill('#q', ''); await page.waitForTimeout(100);
   // chat icon click must not open the chooser
   await page.evaluate(() => { const a = document.querySelector('#list .cr a[data-chat]'); a.addEventListener('click', e => e.preventDefault(), { once: true }); a.click(); });
-  ok(!(await page.$('#crMenu:not([hidden])')), 'chat icon does not open the chooser');
-  // chooser
-  await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] .c-n');
-  await page.waitForSelector('#crMenu:not([hidden])');
-  const dash = await page.$eval('#crMenu [data-cr=dash]', a => a.getAttribute('href'));
-  ok(dash === '/dashboard.html?t=' + EVENTS[0].token, 'chooser: דשבורד → the client board', dash);
-  ok((await page.$eval('#crMenu', m => m.textContent)).includes('ניהול לקוח'), 'chooser: ניהול לקוח button');
-  ok(await noHScroll(page), 'no horizontal scroll with the chooser open');
-  await page.waitForTimeout(250);
-  if (shots) await page.screenshot({ path: path.join(shots, 'clients-chooser-' + tag + '.png') });
-  await page.click('#crMenu [data-cr=manage]');
-  await page.waitForSelector('#pop .pop'); await page.waitForTimeout(700);
+  ok(!(await page.$('#crMenu:not([hidden])')) && !(await page.$('#pop')), 'chat icon does not open the chooser or the sheet');
+  /* the way into a client. Wide screens (28/11): two icon buttons at the row's start, no popup on the way.
+     Short rows (≤ 820px): a tap offers both in a sheet. */
+  const openManageOf = async (tok) => {
+    if (desk) await page.click('#list .cr[data-t="' + tok + '"] [data-go=manage]');
+    else { await page.click('#list .cr[data-t="' + tok + '"] .c-n'); await page.waitForSelector('#crMenu:not([hidden])'); await page.click('#crMenu [data-cr=manage]'); }
+    await page.waitForSelector('#pop .pop');
+  };
+  if (desk) {
+    const go = await page.evaluate((RS) => { const r = document.querySelector(RS), a = r.querySelector('a[data-go=dash]'), m = r.querySelector('button[data-go=manage]'), n = r.querySelector('.c-n').getBoundingClientRect(); const box = (e) => { const q = e.getBoundingClientRect(); return { w: q.width, h: q.height, right: q.right }; }; return { href: a.getAttribute('href'), target: a.target, at: a.title, aa: a.getAttribute('aria-label'), mt: m.title, ma: m.getAttribute('aria-label'), a: box(a), m: box(m), nameRight: n.right, text: (a.textContent + m.textContent).trim(), svg: !!a.querySelector('svg') && !!m.querySelector('svg') }; }, RS);
+    ok(go.href === '/dashboard.html?t=' + EVENTS[0].token && go.target === '_blank', 'row: the dashboard icon opens the client\'s board in a new tab', go.href);
+    ok(go.at === 'הדשבורד של הלקוח' && go.aa === go.at && go.mt === 'ניהול לקוח' && go.ma === go.mt, 'row: both icons have a title and an aria-label');
+    ok(go.text === '' && go.svg && [go.a, go.m].every(b => b.w >= 36 && b.w <= 40 && b.h >= 36 && b.h <= 40), 'row: icon only, 36–40px', go.a.w + 'x' + go.a.h);
+    ok(go.a.right > go.nameRight && go.m.right > go.nameRight, 'row: the two icons sit before the client name (the right edge)');
+    await page.click(RS + ' .c-dt'); await page.waitForSelector('#pop .pop');
+    ok(await shown(page, '#crMenu') === 0 && await shown(page, '#crScrim') === 0, 'a click on the row opens "ניהול לקוח", no chooser popup');
+    ok(await page.$eval('#pop .pop', p => p.dataset.t) === EVENTS[0].token, 'the row click opened this client');
+    await page.click('#pop .mg-x'); await page.waitForTimeout(100);
+    await page.focus(RS); await page.keyboard.press('Enter'); await page.waitForSelector('#pop .pop');
+    ok(await shown(page, '#crMenu') === 0, 'Enter on the row: the same, no chooser');
+    await page.click('#pop .mg-x'); await page.waitForTimeout(100);
+    await page.click(RS + ' [data-go=manage]');
+    await page.waitForSelector('#pop .pop'); await page.waitForTimeout(700);
+    ok(await shown(page, '#crMenu') === 0, 'the manage icon opens the sheet, no chooser popup');
+  } else {
+    await page.click(RS + ' .c-n');
+    await page.waitForSelector('#crMenu:not([hidden])');
+    const dash = await page.$eval('#crMenu [data-cr=dash]', a => a.getAttribute('href'));
+    ok(dash === '/dashboard.html?t=' + EVENTS[0].token, 'chooser: דשבורד → the client board', dash);
+    ok((await page.$eval('#crMenu', m => m.textContent)).includes('ניהול לקוח'), 'chooser: ניהול לקוח button');
+    const mx = await page.$eval('#crMenu', m => m.innerText);
+    ok(/052-1234567/.test(mx) && mx.includes('₪379') && mx.includes('פרו') && mx.includes('היה מעולה'), 'chooser: what the short row leaves out (phone, plan, paid, feedback) is in its header', mx.replace(/\s+/g, ' ').slice(0, 120));
+    ok(await noHScroll(page), 'no horizontal scroll with the chooser open');
+    await page.waitForTimeout(300);
+    const cm = await page.evaluate(() => { const m = document.getElementById('crMenu'), r = m.getBoundingClientRect(), b = m.querySelector('[data-cr=manage]'), q = b.getBoundingClientRect(); return { bottom: Math.round(r.bottom), vh: innerHeight, minH: Math.min(...[...m.querySelectorAll('[data-cr]')].map(x => x.getBoundingClientRect().height)), hit: b.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)) }; });
+    ok(cm.bottom === cm.vh && cm.minH >= 44 && cm.hit, 'chooser: a bottom sheet over the tab bar, 44px rows, its buttons can be tapped', JSON.stringify(cm));
+    if (shots) await page.screenshot({ path: path.join(shots, 'clients-chooser-' + tag + '.png') });
+    await page.click('#crMenu [data-cr=manage]');
+    await page.waitForSelector('#pop .pop'); await page.waitForTimeout(700);
+    ok(!(await page.$('#crMenu:not([hidden])')), 'chooser closes');
+  }
   ok(await page.$eval('#pop .pop', p => p.dataset.t) === EVENTS[0].token, 'ניהול לקוח opens the manage popup for that client');
-  ok(!(await page.$('#crMenu:not([hidden])')), 'chooser closes');
   const inv = await inventory(page);
   const missing = BASE.filter(x => !inv.includes(x));
   ok(!missing.length, 'every control of the old popup is present (' + BASE.length + ')', missing.join(', '));
@@ -197,9 +272,48 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
     const min = vw < 600 ? 44 : 36;
     const small = await page.evaluate((min) => [...document.querySelectorAll('#pop .mg-main button, #pop .mg-main a.mg-btn, #pop .mg-main label.mg-btn, #pop .mg-main select.mg-in, #pop .mg-main input.mg-in')].filter(b => b.offsetParent && !b.closest('.opsEdit') && !b.closest('#popSb') && !b.closest('#popSum') && b.getBoundingClientRect().height < min).map(b => (b.textContent || b.id).trim().slice(0, 20)), min);
     ok(!small.length, cat + ': targets ≥ ' + min + 'px', small.join(', '));
+    /* 28/11: every button says what it does and what follows */
+    const tips = await page.evaluate(() => [...document.querySelectorAll('#pop button, #pop a.mg-btn, #pop label.mg-btn')].filter(b => b.getClientRects().length).map(b => ({ n: (b.textContent || b.getAttribute('aria-label') || b.className).trim().slice(0, 24), tip: b.dataset.tip || '', title: b.title })));
+    const bare = tips.filter(x => x.tip.length < 12 || x.title !== x.tip);
+    ok(tips.length >= 8 && !bare.length, cat + ': every button has a tooltip (' + tips.length + ')', bare.map(x => x.n).join(', '));
+    ok(await shown(page, '#pop select, #pop input[type=date]') === 0, cat + ': no native select or date input');
     if (shots) await page.screenshot({ path: path.join(shots, 'popup-' + cat + '-' + tag + '.png') });
   }
   ok((await page.$eval('#popSum', b => b.textContent)).includes('סבב שיחות') && (await page.$eval('#popSb', b => b.textContent)).length > 40, 'state: sends table + send board filled');
+  {
+    /* what the tooltips say is the code path: spot checks against the handlers */
+    const T = await page.evaluate(() => { const o = {}; document.querySelectorAll('#pop [data-tip]').forEach(b => { const k = b.dataset.act || b.dataset.ops || b.dataset.pin || b.dataset.mgcat || ''; if (k) o[k] = b.dataset.tip; }); return o; });
+    ok(/לא נוצר חיוב ולא נשלחת חשבונית/.test(T.mark_paid || '') && /שואל לפני/.test(T.mark_paid), 'tooltip "סימון שולם": only the mark, no charge, no invoice', T.mark_paid);
+    ok(/חשבונית הקיימת/.test(T.invoice_resend || '') && /21:00/.test(T.invoice_resend), 'tooltip "שליחת חשבונית מחדש": the existing invoice, by WhatsApp, not in quiet hours');
+    ok(/כולל תשובות שכבר התקבלו/.test(T.reset || '') && /נחסמת/.test(T.reset), 'tooltip "איפוס רשימה": answers go too; blocked after the invitations went out');
+    ok(/10:00 ל-20:00/.test(T['shir-demo'] || '') && /עכשיו/.test(T['shir-demo']), 'tooltip "שיחת דוגמה": calls the client now, 10:00–20:00 only');
+    ok(/בלי חיוב ובלי חשבונית/.test(T.guests || '') && /בלי חיוב/.test(T.extrasend || '') && /בלי חיוב/.test(T.calls || ''), 'tooltips of the add-ons: free, no invoice');
+    ok(/מהמספר של נועה/.test(T['link-dashboard'] || '') && /מייל/.test(T['link-dashboard']) && /בלי שאלה/.test(T['link-dashboard']), 'tooltip "שלח קישור ללוח": one WhatsApp from Noa\'s number, also by mail, sent at once');
+    ok(/לא נשלח כלום/.test(T['copy-upload'] || '') && /לא נשלח כלום/.test(T.fblinks || ''), 'tooltips of the copy buttons: nothing is sent');
+    if (desk) {
+      await page.click('#pop [data-mgcat="actions"]'); await page.waitForTimeout(100);
+      await page.hover('#pop [data-ops="mark_paid"]'); await page.waitForSelector('.mg-tip.in');
+      const tp = await page.evaluate(() => { const t = document.querySelector('.mg-tip'), b = document.querySelector('#pop [data-ops="mark_paid"]'), r = t.getBoundingClientRect(); return { same: t.textContent === b.dataset.tip, native: b.hasAttribute('title'), inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, rad: parseFloat(getComputedStyle(t).borderTopLeftRadius) }; });
+      ok(tp.same && !tp.native && tp.inside && tp.rad <= 8, 'hover shows our tooltip (not the browser\'s) with the button\'s text', JSON.stringify(tp));
+      if (shots) await page.screenshot({ path: path.join(shots, 'popup-tooltip-' + tag + '.png') });
+      await page.mouse.move(5, 5); await page.waitForTimeout(250);
+      ok(await page.$('.mg-tip.in') === null && await page.$eval('#pop [data-ops="mark_paid"]', b => b.title === b.dataset.tip), 'it goes away with the mouse; the title attribute is back');
+      await page.focus('#pop [data-mgcat="actions"]'); await page.keyboard.press('Tab'); await page.waitForTimeout(150);
+      ok(await page.evaluate(() => { const t = document.querySelector('.mg-tip.in'); return !!t && t.textContent === document.activeElement.dataset.tip; }), 'keyboard focus shows the tooltip of the focused button');
+      await page.keyboard.press('Escape'); await page.waitForSelector('#pop .pop', { state: 'detached' }).catch(() => {});
+      await openManageOf(EVENTS[0].token); await page.waitForTimeout(500);
+    } else {
+      /* a long press on a touch screen writes the line under the button's group and does not press the button */
+      await page.click('#pop [data-mgcat="actions"]'); await page.waitForTimeout(100);
+      const c0 = calls.length;
+      await page.evaluate(() => { const b = document.querySelector('#pop [data-act="active"]'), r = b.getBoundingClientRect(), o = { bubbles: true, pointerType: 'touch', clientX: r.left + 20, clientY: r.top + 20, pointerId: 7 }; b.dispatchEvent(new PointerEvent('pointerdown', o)); setTimeout(() => { b.dispatchEvent(new PointerEvent('pointerup', o)); b.click(); }, 700); });
+      await page.waitForSelector('#mgHelp'); await page.waitForTimeout(400);
+      const hp = await page.evaluate(() => { const h = document.getElementById('mgHelp'), b = document.querySelector('#pop [data-act="active"]'); return { text: h.textContent.includes(b.dataset.tip), vis: h.getClientRects().length > 0, after: !!(b.closest('.mg-acts').nextElementSibling === h) }; });
+      ok(hp.text && hp.vis && hp.after, 'a long press writes the button\'s explanation under its group', JSON.stringify(hp));
+      ok(!calls.slice(c0).some(c => c.name === 'client-active'), 'the long press itself does not press the button');
+      if (shots) await page.screenshot({ path: path.join(shots, 'popup-longpress-' + tag + '.png') });
+    }
+  }
   // the old handlers still fire: a click on "שלח קישור ללוח" posts client-link for this token
   page.once('dialog', d => d.accept());
   await page.click('#pop [data-mgcat="links"]');
@@ -214,8 +328,7 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   await page.click('#pop .mg-x'); await page.waitForTimeout(100);
   ok(!(await page.$('#pop')), 'close button closes the popup');
   // a client who stopped: the conditional buttons of the old popup (ביטול ההודעה לאורחים / שחרור עצירת לקוח) are there
-  await page.click('#list .cr[data-t="' + EVENTS[4].token + '"] .c-n'); await page.waitForSelector('#crMenu:not([hidden])');
-  await page.click('#crMenu [data-cr=manage]'); await page.waitForSelector('#pop .pop'); await page.waitForTimeout(300);
+  await openManageOf(EVENTS[4].token); await page.waitForTimeout(300);
   ok(await page.$('#pop [data-act="notice-cancel"]') && await page.$('#pop [data-act="client-stop-lift"]') && !(await page.$('#pop [data-act="freeze"]')), 'client stop: notice-cancel + client-stop-lift instead of freeze');
   ok(await page.$eval('#pop [data-mgp="details"]', p => !p.hidden), 'a new client opens on פרטים');
   await page.keyboard.press('Escape'); await page.waitForTimeout(100);
@@ -225,18 +338,26 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
 }
 
 /* ════ leads ════ */
-for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light', 'dark']) {
-  const tag = vw + 'x' + vh + '-' + scheme;
+if (want('leads')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light', 'dark']) {
+  const tag = vw + 'x' + vh + '-' + scheme, desk = vw > 1240;
   console.log('\nלידים ' + tag);
   const { page, cx, errs } = await open('/next/leads.html', { width: vw, height: vh }, scheme);
   await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(300);
   const n0 = await page.$$eval('#rows .lead[data-p]', r => r.length);
   ok(n0 === 4, 'lead rows render', n0);
-  const r = await page.$('#rows .lead[data-p="972521111111"]');
+  const R = '#rows .lead[data-p="972521111111"]';
+  const r = await page.$(R);
   ok(await r.$eval('a[data-chat]', a => a.getAttribute('href')) === 'inbox.html#p=972521111111', 'chat bubble → inbox with the phone');
   ok(await r.$eval('a[href^="tel:"]', a => a.getAttribute('href')) === 'tel:+972521111111', 'phone icon is a tel: link');
-  ok(await r.$('a[href^="https://wa.me/972521111111"]') !== null, 'the WhatsApp action is still there');
-  ok(await r.$('select.st') !== null && await r.$('select.ow') !== null && await r.$('input.fu') !== null, 'status / owner / follow-up controls kept');
+  ok(await shown(page, R + ' a[data-chat]') === 1 && await shown(page, R + ' a[href^="tel:"]') === 1, 'both icons are on screen in the row');
+  if (desk) {
+    ok(await shown(page, R + ' a[href^="https://wa.me/972521111111"]') === 1, 'the WhatsApp action is in the row');
+    ok(await shown(page, R + ' .stc[data-im-host]') === 1 && await shown(page, R + ' .im-btn.ow') === 1 && await shown(page, R + ' .im-btn.fu') === 1, 'status / owner / follow-up controls in the row (our own triggers)');
+  } else {
+    ok(await shown(page, R + ' .acts, ' + R + ' .im-btn, ' + R + ' .stc, ' + R + ' .note, ' + R + ' .ev') === 0, 'phone row: no buttons, selects, dates or notes in the row');
+    ok(await shown(page, R + ' .mp') === 1 && (await page.$eval(R + ' .mp', e => e.textContent)) === 'שיחה חוזרת', 'phone row: the status as a pill');
+  }
+  ok(await shown(page, 'select, input[type=date]') === 0, 'no native select or date input on screen');
   ok(await noHScroll(page), 'no horizontal scroll');
   const [rad, who] = await maxRadius(page, '#rows');
   ok(rad <= 8, 'radius ≤ 8px in the list', rad + 'px ' + who);
@@ -244,10 +365,224 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   await page.fill('#q', 'יוסי'); await page.waitForTimeout(100);
   ok(await page.$$eval('#rows .lead[data-p]', r => r.length) === 1, 'search "יוסי" leaves 1 row');
   await page.fill('#q', ''); await page.waitForTimeout(100);
-  await page.click('#rows .lead[data-p="972521111111"] .acts [data-tog]'); await page.waitForTimeout(150);
-  ok(await page.$eval('#more-972521111111', m => m.classList.contains('on')), 'notes drawer still opens');
+  if (desk) {
+    await page.click(R + ' .acts [data-tog]'); await page.waitForTimeout(150);
+    ok(await page.$eval('#more-972521111111', m => m.classList.contains('on')), 'notes drawer still opens');
+    ok(await shown(page, '#lsheet') === 0, 'desktop: a click on the row does not open the sheet');
+    /* the status menu: our popover, each status as its coloured pill, a check on the current one */
+    await page.click(R + ' .stc'); await page.waitForSelector('.im-pop.in');
+    const m = await page.evaluate(() => { const p = document.querySelector('.im-pop'), cs = getComputedStyle(p), os = [...p.querySelectorAll('.im-o')]; const cur = os.filter(o => o.getAttribute('aria-selected') === 'true'); return { n: os.length, pills: os.filter(o => { const x = o.querySelector('.im-pl'); return x && getComputedStyle(x).backgroundColor !== 'rgba(0, 0, 0, 0)'; }).length, cur: cur.map(o => o.textContent.trim()).join(), check: cur.length === 1 && getComputedStyle(cur[0].querySelector('.im-ck')).visibility === 'visible', rad: parseFloat(cs.borderTopLeftRadius), font: cs.fontFamily, pill: getComputedStyle(os[0].querySelector('.im-pl')).backgroundColor, rowPill: getComputedStyle(document.querySelector('#rows .lead[data-p="972522222222"] .stc')).backgroundColor, bg: cs.backgroundColor, card: getComputedStyle(document.querySelector('.list')).backgroundColor }; });
+    ok(m.n === 7 && m.pills === 7, 'status menu: 7 statuses, each a coloured pill', m.n + '/' + m.pills);
+    ok(m.cur === 'שיחה חוזרת' && m.check, 'status menu: a check mark on the current status', m.cur);
+    ok(m.pill === m.rowPill, 'status menu: "חדש" has the colour of the row\'s "חדש"', m.pill + ' vs ' + m.rowPill);
+    ok(m.rad <= 8 && /Heebo/.test(m.font) && m.bg === m.card, 'status menu: our card surface, our font, radius ≤ 8px', m.rad + ' ' + m.bg);
+    if (shots) await page.screenshot({ path: path.join(shots, 'leads-status-menu-' + tag + '.png') });
+    /* keyboard: arrows move, type-ahead jumps, Esc closes and gives the focus back, Enter chooses */
+    await page.keyboard.press('ArrowDown');
+    ok(await page.$eval('.im-pop .im-o.im-a', o => o.textContent.trim()) === 'סגר', 'menu keyboard: ↓ moves to the next status');
+    await page.evaluate(() => { for (const k of 'לא ר') document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); });   /* a Hebrew keyboard: one keydown per letter (playwright's type() would insert text without key events) */
+    ok(await page.$eval('.im-pop .im-o.im-a', o => o.textContent.trim()) === 'לא רלוונטי', 'menu keyboard: typing jumps to the status');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+    ok(!(await page.$('.im-pop')) && await page.evaluate((R) => document.activeElement === document.querySelector(R + ' .stc'), R), 'menu keyboard: Esc closes, focus back on the status', await page.evaluate(() => document.activeElement.outerHTML.slice(0, 90)));
+    await page.keyboard.press('Enter'); await page.waitForSelector('.im-pop.in');
+    await page.mouse.click(700, 80); await page.waitForTimeout(100);
+    ok(!(await page.$('.im-pop')), 'menu: a click outside closes it');
+    let c0 = calls.length;
+    await page.focus(R + ' .stc'); await page.keyboard.press('ArrowDown'); await page.waitForSelector('.im-pop.in');
+    await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+    let hit = lastCall('lead-update', c0);
+    ok(hit && hit.b.phone === '972521111111' && hit.b.status === 'לא ענה', 'a status chosen from the menu posts the same lead-update as before', hit && JSON.stringify(hit.b));
+    ok((await page.$eval(R + ' .stc', e => e.innerText.trim())) === 'לא ענה', 'the row shows the new status');
+    c0 = calls.length; await pick(page, R + ' .im-btn.ow', 'נועה');
+    hit = lastCall('lead-update', c0); ok(hit && hit.b.owner === 'נועה', 'owner from the menu → lead-update owner');
+    /* the follow-up date: our calendar, not the browser's */
+    c0 = calls.length; await page.click(R + ' .im-btn.fu'); await page.waitForSelector('.im-pop.im-cal.in');
+    ok(await page.$$eval('.im-pop .im-d', d => d.length) >= 28 && await page.$('.im-pop .im-d.cur') !== null, 'follow-up opens our calendar with the current date marked');
+    if (shots) await page.screenshot({ path: path.join(shots, 'leads-date-menu-' + tag + '.png') });
+    await page.click('.im-pop .im-d:not(.cur):not([disabled]) >> nth=14'); await page.waitForTimeout(300);
+    hit = lastCall('lead-update', c0); ok(hit && /^\d{4}-\d{2}-15$/.test(hit.b.followup), 'a day chosen in the calendar → lead-update followup', hit && hit.b.followup);
+    c0 = calls.length; await page.click(R + ' .im-btn.fu'); await page.waitForSelector('.im-pop.im-cal.in'); await page.click('.im-pop [data-clear]'); await page.waitForTimeout(300);
+    hit = lastCall('lead-update', c0); ok(hit && hit.b.followup === '', '"ללא תאריך" clears the follow-up');
+    /* near the bottom of the window the menu opens upwards */
+    await page.setViewportSize({ width: vw, height: 520 }); await page.waitForTimeout(150);
+    const lastSt = '#rows .gbody:not([hidden]) .lead >> nth=-1';
+    await page.locator(lastSt).evaluate(r => r.scrollIntoView({ block: 'end' })); await page.waitForTimeout(150);
+    const tr = await page.locator(lastSt).locator('.stc').boundingBox();
+    if (tr && tr.y > 250) { await page.locator(lastSt).locator('.stc').click(); await page.waitForSelector('.im-pop.in'); const pb = await page.locator('.im-pop').boundingBox(); ok(pb.y + pb.height <= tr.y + 1 && pb.y >= 0, 'menu flips up near the bottom of the window', Math.round(pb.y) + '+' + Math.round(pb.height) + ' above ' + Math.round(tr.y)); await page.keyboard.press('Escape'); }
+    else ok(false, 'menu flips up near the bottom of the window', 'could not place a trigger low enough: ' + JSON.stringify(tr));
+  }
   ok(!errs.length, 'no page errors', errs.join(' | '));
   await cx.close();
+}
+
+/* ════ leads on a phone: the list like the monday app + the lead's sheet (28/11) ════ */
+if (want('phone')) for (const scheme of ['light', 'dark']) {
+  console.log('\nלידים בטלפון 390x844-' + scheme + ' (12 לידים)');
+  leadsFx = LEADS12;
+  const { page, cx, errs } = await open('/next/leads.html', { width: 390, height: 844 }, scheme);
+  await page.waitForSelector('#rows .lead[data-p]'); await page.waitForSelector('.ibar'); await page.waitForTimeout(400);
+  const P = LEADS12[0].phone, R = '#rows .lead[data-p="' + P + '"]';
+  const g = await page.evaluate(() => {
+    const bar = document.querySelector('.ibar').getBoundingClientRect(), top = document.querySelector('.bar').getBoundingClientRect().bottom;
+    const rs = [...document.querySelectorAll('#rows .lead')].map(r => r.getBoundingClientRect());
+    return { n: rs.length, tab: Math.round(bar.top), full: rs.filter(r => r.top >= top - 1 && r.bottom <= bar.top + 0.5).length, hmax: Math.max(...rs.map(r => r.height)), hmin: Math.min(...rs.map(r => r.height)) };
+  });
+  ok(g.n === 12, '12 lead rows', g.n);
+  ok(g.tab > 700 && g.tab < 844, 'the bottom tab bar is there', 'top ' + g.tab);
+  ok(g.full >= 8, '≥ 8 whole rows in the first screen, between the search bar and the tab bar', g.full);
+  ok(g.hmax <= 72 && g.hmin >= 56, 'row height 56–72px', g.hmin + '–' + g.hmax);
+  const row = await page.evaluate((R) => { const r = document.querySelector(R), vis = (e) => e.getClientRects().length > 0; return { kids: [...r.children].filter(vis).map(c => c.className.replace('cell ', '')), name: r.querySelector('.n .t').textContent, bold: getComputedStyle(r.querySelector('.n')).fontWeight, sub: r.querySelector('.n .ms').textContent, fx: vis(r.querySelector('.n .fx')), pill: r.querySelector('.mp').textContent, pillBg: getComputedStyle(r.querySelector('.mp')).backgroundColor, ic: [...r.querySelectorAll('.lic')].map(a => Math.round(a.getBoundingClientRect().width) + 'x' + Math.round(a.getBoundingClientRect().height)), num: vis(r.querySelector('.lph .ph')), ctl: [...r.querySelectorAll('button,select,input,.stc')].filter(vis).length, order: r.querySelector('.n').getBoundingClientRect().right > r.querySelector('.mp').getBoundingClientRect().right && r.querySelector('.mp').getBoundingClientRect().left > r.querySelector('.lic').getBoundingClientRect().right - 1 }; }, R);
+  ok(row.kids.join() === 'n,c-mp,c-ph' && row.ctl === 0 && !row.fx && !row.num, 'a row is the name, the status pill and the two icons, nothing else', row.kids.join() + ' ctl ' + row.ctl);
+  ok(row.name === 'דנה לוי' && +row.bold >= 600, 'the name, bold');
+  ok(row.sub === 'חתונה · נכנס 10.11.26 · מטא', 'one quiet line: event type · date · source', row.sub);
+  ok(row.pill === 'שיחה חוזרת' && row.pillBg === 'rgb(157, 80, 221)', 'status pill in the monday colour of the status', row.pill + ' ' + row.pillBg);
+  ok(row.order, 'RTL: name first, then the pill, the icons at the row\'s end');
+  ok(row.ic.length === 2 && row.ic.every(x => x === '44x44'), 'chat + call icons, 44px targets', row.ic.join());
+  ok(await page.$eval(R + ' a[data-chat]', a => a.getAttribute('href')) === 'inbox.html#p=' + P, 'chat icon → the inbox on this lead');
+  ok(await page.$eval(R + ' a[href^="tel:"]', a => a.getAttribute('href')) === 'tel:+' + P, 'call icon → tel:');
+  ok(await shown(page, '#rows .lead[data-p="12345"] .lic') === 0 && await shown(page, '#rows .lead[data-p="12345"] .mp') === 1, 'a lead without a real phone: no icons, the row still there');
+  ok(await shown(page, 'select, input[type=date]') === 0, 'no native select or date input on screen');
+  ok(await noHScroll(page), 'no horizontal scroll');
+  const bar = await page.evaluate(() => { const t = document.getElementById('tiles'), q = document.getElementById('q').getBoundingClientRect(), tr = t.getBoundingClientRect(), tops = new Set([...t.children].map(c => Math.round(c.getBoundingClientRect().top))); return { above: q.bottom <= tr.top, oneLine: tops.size === 1, scrolls: t.scrollWidth > t.clientWidth, h: Math.round(tr.height), chipH: Math.min(...[...t.children].map(c => c.getBoundingClientRect().height)), qh: q.height, src: document.querySelector('.im-btn.msrc').getBoundingClientRect().height }; });
+  ok(bar.above && bar.oneLine && bar.scrolls && bar.h <= 48, 'search on top, the status chips under it in one line that scrolls sideways', JSON.stringify(bar));
+  ok(bar.chipH >= 44 && bar.qh >= 44 && bar.src >= 44, 'search, source filter and chips are 44px targets');
+  if (shots) await page.screenshot({ path: path.join(shots, 'leads-list-390x844-' + scheme + '.png') });
+  /* group headers still fold */
+  await page.click('#rows .grp[data-g="חם"]'); await page.waitForTimeout(100);
+  ok(await page.$$eval('#rows .lead', r => r.filter(x => x.getClientRects().length).length) === 8, 'a group header folds its rows');
+  await page.click('#rows .grp[data-g="חם"]'); await page.waitForTimeout(100);
+  /* the search stays in reach after scrolling, under the fixed top bar */
+  await page.evaluate(() => window.scrollTo(0, 420)); await page.waitForTimeout(150);
+  const stick = await page.evaluate(() => { const q = document.getElementById('q'), r = q.getBoundingClientRect(), top = document.querySelector('.ibar-top'), tb = top && top.getClientRects().length ? top.getBoundingClientRect().bottom : 0; return { hit: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === q, y: Math.round(r.top), tb: Math.round(tb), scrolled: window.scrollY }; });
+  ok(stick.scrolled > 100 && stick.hit && stick.y >= stick.tb && stick.y < 120, 'after scrolling, the search is still on top and not under the fixed bar', JSON.stringify(stick));
+  /* the last row clears the tab bar */
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(150);
+  const end = await page.evaluate(() => { const rs = document.querySelectorAll('#rows .lead'), l = rs[rs.length - 1].getBoundingClientRect(), b = document.querySelector('.ibar').getBoundingClientRect(); const a = rs[rs.length - 1].querySelector('.n'), ar = a.getBoundingClientRect(); return { bottom: Math.round(l.bottom), tab: Math.round(b.top), hit: rs[rs.length - 1].contains(document.elementFromPoint(ar.left + ar.width / 2, ar.top + ar.height / 2)) }; });
+  ok(end.bottom <= end.tab && end.hit, 'scrolled to the end, the last row is above the tab bar and can be tapped', JSON.stringify(end));
+  await page.evaluate(() => window.scrollTo(0, 0));
+  /* filters */
+  await page.click('#tiles .chip[data-st="חדש"]'); await page.waitForTimeout(100);
+  ok(await page.$$eval('#rows .lead', r => r.length) === 3, 'a status chip filters the list');
+  await page.click('#tiles .chip[data-st="all"]');
+  await pick(page, '.im-btn.msrc', 'גוגל');
+  ok(await page.$$eval('#rows .lead', r => r.length) === 6, 'the source filter (our menu, a sheet on the phone) filters the list');
+  await pick(page, '.im-btn.msrc', 'כל המקורות');
+  await page.fill('#q', 'מזרחי'); await page.waitForTimeout(100);
+  ok(await page.$$eval('#rows .lead', r => r.length) === 1, 'search finds one lead');
+  await page.fill('#q', ''); await page.waitForTimeout(100);
+  ok((await page.$eval('#tiles .chip[data-st="all"] b', b => b.textContent)) === '12', 'the chip counts are there');
+  /* a tap on the chat icon is a link, not the sheet */
+  await page.evaluate((R) => { const a = document.querySelector(R + ' a[data-chat]'); a.addEventListener('click', e => e.preventDefault(), { once: true }); a.click(); }, R);
+  ok(await shown(page, '#lsheet') === 0, 'the chat icon does not open the sheet');
+  /* the sheet */
+  await page.click(R + ' .n'); await page.waitForSelector('#lsheet.in'); await page.waitForTimeout(450);
+  const sh = await page.evaluate((P) => {
+    const s = document.querySelector('#lsheet .lsh'), vis = (e) => !!e && e.getClientRects().length > 0, q = (x) => s.querySelector(x), r = s.getBoundingClientRect();
+    return { title: q('#lsN').textContent, sub: q('.ls-t small').textContent, phone: vis(q('[data-f=phone]')) && q('[data-f=phone]').textContent, event: vis(q('[data-f=event]')) && q('[data-f=event]').textContent, source: vis(q('[data-f=source]')) && q('[data-f=source]').textContent,
+      st: vis(q('.stc[data-im-host]')) && q('.stc').innerText.trim(), ow: vis(q('.im-btn.ow')) && q('.im-btn.ow').textContent.trim(), fu: vis(q('.im-btn.fu')), gp: vis(q('.im-btn.gp')) && q('.im-btn.gp').textContent.trim(),
+      notes: [...s.querySelectorAll('ul li')].map(l => l.textContent).join('|'), add: vis(q('.add input')) && vis(q('.add [data-add]')), chat: q('.ls-q a[data-chat]') && q('.ls-q a[data-chat]').getAttribute('href'), tel: q('.ls-q a[href^="tel:"]') && q('.ls-q a[href^="tel:"]').getAttribute('href'), wa: q('.ls-q a[href^="https://wa.me/"]') && q('.ls-q a[href^="https://wa.me/"]').getAttribute('href'),
+      arch: q('[data-grp]') && q('[data-grp]').dataset.to, facts: q('.ls-b > .facts').textContent, x: vis(q('.ls-x')), bottom: Math.round(r.bottom), top: Math.round(r.top), w: Math.round(r.width), role: s.getAttribute('role'), bodyLock: getComputedStyle(document.documentElement).overflow };
+  }, P);
+  ok(sh.title === 'דנה לוי' && sh.sub === 'חתונה · נכנס 10.11.26 · מטא' && sh.role === 'dialog', 'a tap on the row opens the lead\'s sheet', sh.title);
+  ok(sh.bottom === 844 && sh.w === 390 && sh.top >= 20, 'it is a bottom sheet: full width, from the bottom edge', sh.top + '..' + sh.bottom);
+  ok(/052/.test(sh.phone) && sh.event === 'חתונה' && sh.source === 'מטא', 'sheet: phone, event, source', [sh.phone, sh.event, sh.source].join(' · '));
+  ok(sh.st === 'שיחה חוזרת' && sh.ow === 'שלו' && sh.fu && sh.gp === 'פעילים', 'sheet: status, owner, follow-up date, group', [sh.st, sh.ow, sh.fu, sh.gp].join(' · '));
+  ok(sh.notes.includes('לחזור אחרי 18:00') && sh.add, 'sheet: the notes and "add a note"', sh.notes);
+  ok(sh.chat === 'inbox.html#p=' + P && sh.tel === 'tel:+' + P && sh.wa === 'https://wa.me/' + P, 'sheet: inbox, call and WhatsApp', [sh.chat, sh.tel, sh.wa].join(' '));
+  ok(sh.arch === 'ארכיון' && sh.facts.includes('dana@example.com') && sh.facts.includes('fb / paid / AS04'), 'sheet: archive button and the lead\'s facts line');
+  await page.waitForTimeout(300);
+  ok((await page.$eval('#lsMup', m => m.textContent)).includes('עדכון ממאנדיי'), 'sheet: the monday updates load into it');
+  ok(sh.bodyLock === 'hidden', 'the page behind does not scroll');
+  ok(await shown(page, '#lsheet select, #lsheet input[type=date]') === 0, 'sheet: no native select or date input');
+  const [srad, swho] = await maxRadius(page, '#lsheet'); ok(srad <= 8, 'sheet: radius ≤ 8px', srad + 'px ' + swho);
+  const small = await page.evaluate(() => [...document.querySelectorAll('#lsheet button, #lsheet a, #lsheet .stc, #lsheet .add input')].filter(b => b.getClientRects().length && (b.getBoundingClientRect().height < 44 || b.getBoundingClientRect().width < 44)).map(b => (b.textContent || b.className).trim().slice(0, 16)));
+  ok(!small.length, 'sheet: every target ≥ 44px', small.join(', '));
+  ok(await noHScroll(page) && await page.$eval('#lsB', b => b.scrollWidth <= b.clientWidth + 1), 'sheet: no sideways scroll');
+  if (shots) await page.screenshot({ path: path.join(shots, 'leads-detail-390x844-' + scheme + '.png') });
+  /* status from the sheet: our menu as a bottom sheet with 44px rows */
+  let c0 = calls.length;
+  await page.click('#lsheet .stc'); await page.waitForSelector('.im-pop.in'); await page.waitForTimeout(200);
+  const mm = await page.evaluate(() => { const p = document.querySelector('.im-pop'), r = p.getBoundingClientRect(); return { bottom: Math.round(r.bottom), w: Math.round(r.width), rowH: Math.min(...[...p.querySelectorAll('.im-o')].map(o => o.getBoundingClientRect().height)), n: p.querySelectorAll('.im-o').length, onTop: p.contains(document.elementFromPoint(195, r.top + 60)) }; });
+  ok(mm.bottom === 844 && mm.w === 390 && mm.rowH >= 44 && mm.n === 7 && mm.onTop, 'the status menu is a bottom sheet over the lead, 44px rows', JSON.stringify(mm));
+  if (shots) await page.screenshot({ path: path.join(shots, 'leads-status-menu-390x844-' + scheme + '.png') });
+  await page.locator('.im-pop .im-o').filter({ hasText: /^\s*לא ענה\s*$/ }).click(); await page.waitForTimeout(350);
+  let hit = lastCall('lead-update', c0);
+  ok(hit && hit.b.phone === P && hit.b.status === 'לא ענה', 'status change from the sheet posts lead-update', hit && JSON.stringify(hit.b));
+  ok((await page.$eval('#lsheet .stc', e => e.innerText.trim())) === 'לא ענה' && (await page.$eval(R + ' .mp', e => e.textContent)) === 'לא ענה' && await shown(page, '#lsheet') === 1, 'the sheet stays open and shows the new status, so does the row\'s pill');
+  c0 = calls.length; await pick(page, '#lsheet .im-btn.ow', 'נועה');
+  hit = lastCall('lead-update', c0); ok(hit && hit.b.owner === 'נועה' && (await page.$eval('#lsheet .im-btn.ow', e => e.textContent.trim())) === 'נועה', 'owner change from the sheet');
+  c0 = calls.length; await page.click('#lsheet .im-btn.fu'); await page.waitForSelector('.im-pop.im-cal.in'); await page.waitForTimeout(200);
+  ok(await page.$eval('.im-pop', p => Math.round(p.getBoundingClientRect().bottom) === 844 && [...p.querySelectorAll('.im-d')].every(d => d.getBoundingClientRect().height >= 44)), 'the follow-up calendar is a bottom sheet, 44px days');
+  await page.click('.im-pop [data-clear]'); await page.waitForTimeout(350);
+  hit = lastCall('lead-update', c0); ok(hit && hit.b.followup === '', 'follow-up change from the sheet', hit && JSON.stringify(hit.b));
+  c0 = calls.length; await page.fill('#lsheet .add input', 'הערה מהטלפון'); await page.click('#lsheet .add [data-add]'); await page.waitForTimeout(350);
+  hit = lastCall('lead-update', c0); ok(hit && hit.b.note === 'הערה מהטלפון' && (await page.$eval('#lsheet ul', u => u.textContent)).includes('הערה מהטלפון'), 'a note added from the sheet is saved and listed');
+  /* the end of the sheet is above everything: the archive button can be tapped, the tab bar does not cover it */
+  await page.$eval('#lsB', b => b.scrollTo(0, b.scrollHeight)); await page.waitForTimeout(100);
+  const ar = await page.evaluate(() => { const b = document.querySelector('#lsheet .ls-arch'), r = b.getBoundingClientRect(); return { hit: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b, bottom: Math.round(r.bottom) }; });
+  ok(ar.hit && ar.bottom <= 844, 'the sheet\'s last button is not covered by the tab bar', JSON.stringify(ar));
+  /* closing: X */
+  await page.click('#lsheet .ls-x'); await page.waitForTimeout(450);
+  ok(await shown(page, '#lsheet') === 0 && await page.evaluate(() => getComputedStyle(document.documentElement).overflow !== 'hidden'), 'X closes the sheet, the page scrolls again');
+  /* closing: the phone's back button */
+  await page.click('#rows .lead[data-p="' + LEADS12[2].phone + '"] .n'); await page.waitForSelector('#lsheet.in'); await page.waitForTimeout(350);
+  ok((await page.$eval('#lsheet .ls-q a[data-ev]', a => a.getAttribute('href'))) === '/dashboard.html?t=' + T(3) && (await page.$eval('#lsheet .stc', s => s.getAttribute('aria-disabled'))) === 'true', 'a paid lead: "האירוע" opens its board, the status is locked');
+  await page.goBack(); await page.waitForTimeout(450);
+  ok(await shown(page, '#lsheet') === 0 && /\/next\/leads\.html$/.test(page.url()) && await page.$$eval('#rows .lead', r => r.length) === 12, 'back closes the sheet and stays on the list', page.url());
+  /* closing: drag the handle down */
+  await page.click(R + ' .n'); await page.waitForSelector('#lsheet.in'); await page.waitForTimeout(350);
+  const hb = await page.locator('#lsheet .ls-grab').boundingBox();
+  await page.mouse.move(hb.x + hb.width / 2, hb.y + 2); await page.mouse.down(); await page.mouse.move(hb.x + hb.width / 2, hb.y + 40, { steps: 4 });
+  const mid = await page.$eval('#lsIn', s => Math.round(s.getBoundingClientRect().top));
+  await page.mouse.up(); await page.waitForTimeout(350);
+  ok(mid > hb.y + 20 && await shown(page, '#lsheet') === 1, 'a short drag moves the sheet and lets it come back', 'top ' + mid);
+  const hb2 = await page.locator('#lsheet .ls-grab').boundingBox();
+  await page.mouse.move(hb2.x + hb2.width / 2, hb2.y + 2); await page.mouse.down(); await page.mouse.move(hb2.x + hb2.width / 2, hb2.y + 220, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(500);
+  ok(await shown(page, '#lsheet') === 0, 'a drag down closes the sheet');
+  /* closing: Esc, and a tap on the dark area */
+  await page.click(R + ' .n'); await page.waitForSelector('#lsheet.in'); await page.keyboard.press('Escape'); await page.waitForTimeout(450);
+  ok(await shown(page, '#lsheet') === 0, 'Esc closes the sheet');
+  await page.click('#rows .lead[data-p="12345"] .n'); await page.waitForSelector('#lsheet.in'); await page.waitForTimeout(350);
+  ok(await page.$('#lsheet .ls-q a[data-chat]') === null && await page.$('#lsheet .ls-q a[href^="https://wa.me/"]') !== null, 'a lead without a real phone: the sheet has no inbox/call buttons');
+  await page.mouse.click(195, 8); await page.waitForTimeout(450);
+  ok(await shown(page, '#lsheet') === 0, 'a tap on the dark area closes the sheet');
+  ok(await page.evaluate(() => history.length) < 12, 'closing does not pile up history entries');
+  /* archive from the sheet */
+  await page.click(R + ' .n'); await page.waitForSelector('#lsheet.in'); await page.waitForTimeout(350);
+  c0 = calls.length; await page.$eval('#lsB', b => b.scrollTo(0, b.scrollHeight)); await page.click('#lsheet .ls-arch'); await page.waitForTimeout(350);
+  hit = lastCall('lead-update', c0); ok(hit && hit.b.phone === P && hit.b.group === 'ארכיון', 'archive from the sheet posts the group change');
+  ok((await page.$eval('#lsheet [data-grp]', b => b.dataset.to)) === 'פעילים', 'the button turns into "שחזור"');
+  ok(!errs.length, 'no page errors', errs.join(' | '));
+  await cx.close();
+  leadsFx = LEADS;
+}
+
+/* ════ leads between the phone and the desktop table: one-line rows, the sheet as a dialog ════ */
+if (want('tablet')) for (const [vw, vh] of [[769, 1024], [1024, 768], [1240, 800]]) {
+  console.log('\nלידים ' + vw + 'px');
+  leadsFx = LEADS12;
+  const { page, cx, errs } = await open('/next/leads.html', { width: vw, height: vh }, 'light');
+  await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(400);
+  const P = LEADS12[0].phone, R = '#rows .lead[data-p="' + P + '"]';
+  const hs = await page.$$eval('#rows .lead', rs => rs.map(r => r.getBoundingClientRect().height));
+  ok(Math.max(...hs) <= 72, 'no tall cards: every row ≤ 72px', Math.max(...hs));
+  ok(await shown(page, R + ' .stc[data-im-host]') === 1 && await shown(page, R + ' .lic') === 2 && await shown(page, R + ' .mp') === 0, 'the row: name, chat + call, the status edited in place');
+  ok((await shown(page, R + ' .im-btn.fu') === 1) === (vw >= 1000), 'the follow-up date in the row from 1000px');
+  const nameW = await page.$eval(R + ' .n', n => n.getBoundingClientRect().width); ok(nameW >= 120, 'the name keeps ≥ 120px', Math.round(nameW));
+  ok(await shown(page, 'select, input[type=date]') === 0, 'no native select or date input on screen');
+  let c0 = calls.length; await pick(page, R + ' .stc', 'חדש');
+  let hit = lastCall('lead-update', c0); ok(hit && hit.b.status === 'חדש' && await shown(page, '#lsheet') === 0, 'status from the row\'s menu, without opening the lead');
+  await page.click(R + ' .n'); await page.waitForSelector('#lsheet.in'); await page.waitForTimeout(350);
+  const d = await page.$eval('#lsheet .lsh', s => { const r = s.getBoundingClientRect(); return { w: r.width, top: r.top, bottom: r.bottom, vh: innerHeight }; });
+  ok(d.w <= 560 && d.top > 0 && d.bottom < d.vh, 'a click on the name opens the lead as a centred dialog', JSON.stringify(d));
+  ok(await shown(page, '#lsheet .im-btn.ow') === 1 && await shown(page, '#lsheet .im-btn.fu') === 1 && await shown(page, '#lsheet .add input') === 1 && await shown(page, '#lsheet [data-grp]') === 1, 'the dialog has owner, follow-up, notes and archive');
+  if (shots && vw !== 1240) await page.screenshot({ path: path.join(shots, 'leads-dialog-' + vw + '.png') });
+  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  ok(await shown(page, '#lsheet') === 0, 'Esc closes it');
+  ok(await noHScroll(page), 'no horizontal scroll');
+  ok(!errs.length, 'no page errors', errs.join(' | '));
+  await cx.close();
+  leadsFx = LEADS;
 }
 
 /* ════ in-between widths: every cell stays inside its list (no clipped columns) ════ */
