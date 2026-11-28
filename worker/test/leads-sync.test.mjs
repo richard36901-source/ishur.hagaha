@@ -420,3 +420,10 @@ test('28/11 GET /api/crm/leads/board carries the colours, and ?fresh=1 (the refr
     } finally { Date.now = realNow; }
   } finally { delete SETTINGS[MCOL.status].labels_colors; }
 });
+
+test('28/11 the labels come in the order of monday\'s own menu when the board sends positions; without positions the order is unchanged', () => {
+  const st = { labels: { 0: 'נשלח פרטים', 1: 'סגר', 2: 'לא ענה', 5: 'חדש' }, labels_positions_v2: { 5: 0, 2: 1, 0: 3, 1: 7 } };
+  assert.deepEqual(labelsFromColumns([{ id: MCOL.status, settings_str: JSON.stringify(st) }]).status, ['חדש', 'לא ענה', 'נשלח פרטים', 'סגר']);
+  assert.deepEqual(labelsFromColumns([{ id: MCOL.status, settings_str: JSON.stringify({ labels: st.labels }) }]).status, ['נשלח פרטים', 'סגר', 'לא ענה', 'חדש']);
+  assert.deepEqual(labelsFromColumns([{ id: MCOL.status, settings_str: JSON.stringify({ labels: { 0: 'א', 1: 'ב', 2: 'ג' }, labels_positions_v2: { 2: 0 } }) }]).status, ['ג', 'א', 'ב'], 'a label without a place goes after the placed ones');
+});

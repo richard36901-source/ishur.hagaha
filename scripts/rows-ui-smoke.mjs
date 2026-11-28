@@ -50,7 +50,7 @@ const LEADS = [
   { phone: '972521111111', name: 'דנה לוי', occasion: 'חתונה', guests: '200', stage: 'הגיע לתשלום', source: 'fb / paid / AS04', sourceKind: 'מטא', plan: 'עד 300', date: '2026-11-20', firstAt: '2026-11-19', seen: 3, status: 'שיחה חוזרת', group: 'חם', owner: 'שלו', followup: day(0), notes: [{ at: '2026-11-20T10:00:00Z', text: 'לחזור אחרי 18:00' }], won: false, token: '', eventDate: '' },
   { phone: '972522222222', name: 'יוסי כהן', occasion: 'בר מצווה', guests: '120', stage: 'שלח טופס', source: 'google / cpc', sourceKind: 'גוגל', plan: 'עד 150', date: '2026-11-21', firstAt: '2026-11-21', seen: 1, status: 'חדש', followup: '', notes: [], won: false, token: '', eventDate: '' },
   { phone: '972523333333', name: 'מיכל אברהם', occasion: 'חינה', guests: '80', stage: 'שילם', source: 'referral:a1b2c3d4', sourceKind: 'הפניה', plan: 'עד 100', date: '2026-11-05', firstAt: '2026-11-05', seen: 2, status: 'סגר', group: 'פעילים', followup: '', notes: [], won: true, token: T(3), eventDate: day(25) },
-  { phone: '972524444444', name: '', occasion: 'ברית', guests: '60', stage: 'התחיל טופס', source: '', sourceKind: 'ישיר', plan: '', date: '2026-11-08', firstAt: '2026-11-08', seen: 1, status: 'לא ענה', followup: day(2), notes: [{ at: '2026-11-08T15:40:00Z', text: 'לא ענתה, לנסות שוב' }], won: false, token: '', eventDate: '' },
+  { phone: '972524444444', name: '', occasion: 'ברית', guests: '60', stage: 'התחיל טופס', source: '', sourceKind: 'ישיר', plan: '', date: '2026-11-08', firstAt: '2026-11-08', seen: 1, status: 'לא ענה', followup: day(2), notes: [{ at: '2026-11-08T15:40:00Z', text: 'לא ענתה, לנסות שוב' }], won: false, token: '', eventDate: '', callback: { he: 'ביקש/ה שנחזור: מחר 13:00–17:00', state: 'upcoming', date: day(1), from: '13:00', to: '17:00' } },
 ];
 /* 12 leads for the phone list: two open groups, one paid, one without a phone */
 const N12 = ['דנה לוי', 'יוסי כהן', 'מיכל אברהם', 'רות שמעוני', 'אבי מזרחי', 'נועה פרץ', 'עומר ביטון', 'שירה דהן', 'איתי אוחיון', 'ליאור חדד', 'תמר גולן', 'גיא שלום'];
@@ -60,11 +60,21 @@ const LEADS12 = N12.map((name, i) => ({ phone: i === 11 ? '12345' : '9725' + Str
 const EVENTS12 = N12.map((client, i) => ({ token: T(20 + i), client, name: 'האירוע של ' + client, occasion: ['חתונה', 'בר מצווה', 'חינה', 'ברית'][i % 4], date: day(5 + i * 3), sum: 249 + i * 10, paid_at: '2026-11-' + String(10 + i), paid_ts: '2026-11-' + String(10 + i) + 'T10:00:00Z', phone: '05' + String(20000000 + i * 1111111).slice(0, 8), plan: 'פרו', tier: '300', file_uploaded: i % 3 !== 0, guests: i % 3 ? 100 + i * 20 : 0, confirmed: i % 3 ? 40 + i * 5 : 0, declined: 5, undecided: 0, pending: 10 }));
 let eventsFx = EVENTS, repOn = false;   /* repOn: the server lets this person use the recorded dial (assets/repcall.js) */
 let leadsFx = LEADS, patch = {};   /* patch: what this page changed, kept apart from the fixtures and reset on every open() */
+/* 28/11 the leads page is the monday board now: it reads the Worker's mirror (GET /api/crm/leads/board, /changes) and writes
+   POST /api/crm/leads/m<item> {fields, base}. The same fixture people, as board items; a lead's id is "m" + its number here. */
+const BOARD_FX = JSON.parse(fs.readFileSync(path.join(root, 'scripts/fixtures-leads-board-structure.json'), 'utf8'));
+const lid = (l) => 'm' + l.phone;
+const toItem = (l) => { const p = patch[lid(l)] || { f: {}, notes: [] }, real = /^972\d{8,9}$/.test(l.phone);
+  return { id: lid(l), item_id: l.phone, name: l.name, phone: real ? l.phone : '', phone_text: real ? '' : l.phone, event: l.occasion, guests: Number(l.guests) || null, visits: l.seen, stage: l.stage, package: l.plan, price: null, source: l.source, ad: '',
+    status: l.status, owner: l.owner || '', dial: false, notes: (l.notes || []).map(n => n.text).concat(p.notes).join('\n'), next: l.followup || '', touch_text: '', group: l.group || 'פעילים', created_at: l.date + 'T08:00:00Z', first_at: l.firstAt,
+    m_at: '2026-11-27T08:00:00Z', touch_at: '2026-11-27T08:00:00Z', email: l.email || '', client_token: l.won ? l.token : '', ...(l.callback ? { callback: l.callback } : {}), ...p.f }; };
+let remote = [], editAnswer = null, reachAnswer = { ok: true, state: 'sent', via: 'template', he: 'נשלח' };   /* remote: what "changed in monday", served by the next /changes; editAnswer: the next save's answer (a conflict, a failure) */
+const lastEdit = (from) => { const c = calls.slice(from).filter(c => c.method === 'POST' && /^crm\/leads\/m\d+$/.test(c.name)).pop(); return c ? { id: c.name.split('/').pop(), f: (c.b && c.b.fields) || {}, base: (c.b && c.b.base) || {} } : null; };
 const calls = [];
 const SB = JSON.parse(fs.readFileSync(path.join(root, 'send-board.fixture.json'), 'utf8'));
-function answer(p, b) {
+function answer(p, b, method = 'POST') {
   const name = p.split('?')[0].replace(/^\/api\//, '');
-  calls.push({ name, b });
+  calls.push({ name, b, method, search: p.split('?')[1] || '' });
   if (name === 'status') {
     if (b && b.view === 'biz') return { events: eventsFx, subevents: eventsFx === EVENTS ? SUBS : [], funnel: {} };
     if (b && b.view === 'dashboard') return { guests: [{ status: 'confirmed', party: 2 }, { status: 'declined' }, { status: 'pending' }], sends: [{ key: 'invite', label: 'הזמנה', date: day(-6), status: 'sent', sent_n: 448, stats: { answered: 329, confirmed: 289, declined: 40 } }, { key: 'reminder', label: 'תזכורת', date: day(-2), status: 'sent', sent_n: 119, stats: { answered: 60, confirmed: 41, declined: 9 } }, { key: 'calls', label: 'סבב שיחות', date: day(3), status: 'running', stats: { dialed: 58, answered: 31 } }, { key: 'event_day', label: 'יום האירוע', date: day(12), status: 'scheduled' }, { key: 'day_after', label: 'הודעת תודה', date: day(13), status: 'scheduled' }] };
@@ -79,15 +89,21 @@ function answer(p, b) {
   if (name === 'client-pin') return { ok: true, pin: '4821' };
   if (name === 'invite-style') return { ok: true, styles: [{ key: 'classic', he: 'קלאסי', ready: true }, { key: 'warm', he: 'חם', ready: true }], style: 'classic', sent: false };
   if (name === 'send-board') { const ev = SB.events.find(e => e.types && e.types.length); return { ...SB, fixture: undefined, events: [{ ...ev, token: T(1), short: T(1).slice(0, 8) }] }; }   /* the popup reads the shared board and keeps its own event */
-  if (name === 'leads') return { ok: true, leads: leadsFx, sheetOk: true };
-  if (name === 'lead-update') {   /* the worker answers with the lead as it now stands */
-    const l = leadsFx.find(x => x.phone === b.phone); if (!l) return { ok: false, error: 'no lead' };
-    const p = patch[b.phone] = patch[b.phone] || { notes: [] };
-    for (const k of ['status', 'owner', 'followup', 'group']) if (b[k] !== undefined) p[k] = b[k];
-    if (b.note) p.notes.push({ at: new Date().toISOString(), text: b.note });
-    const notes = (l.notes || []).concat(p.notes);
-    return { ok: true, lead: { ...l, ...p, notes, lastNote: notes.length ? notes[notes.length - 1] : null } };
-  }
+  if (name === 'leads') return { ok: true, sheetOk: true, leads: [{ phone: '972521111111', name: 'ליד ישן מהגיליון', notes: [{ at: '2026-10-30T10:00:00Z', text: 'הערה מהמסך הישן' }] }] };   /* the OLD route (the sheet + our own KV): only its notes are still read */
+  if (name === 'crm/leads/board') return { ok: true, monday: 'ok', items: leadsFx.map(toItem), cursor: Date.now(), synced_at: new Date(Date.now() - 40e3).toISOString(), statuses: BOARD_FX.status.map(x => x.label), owners: BOARD_FX.owner.map(x => x.label),
+    colors: { status: Object.fromEntries(BOARD_FX.status.map(x => [x.label, x.hex])), owner: Object.fromEntries(BOARD_FX.owner.map(x => [x.label, x.hex])) } };
+  if (name === 'crm/leads/changes') return { ok: true, monday: 'ok', cursor: Date.now(), synced_at: new Date().toISOString(), items: remote.splice(0), deleted: [] };
+  { const mm = /^crm\/leads\/(m\d+)(\/tried-reach)?$/.exec(name);
+    if (mm) {
+      const l = leadsFx.find(x => lid(x) === mm[1]); if (!l) return { __status: 404, ok: false, error: 'not-found' };
+      if (mm[2]) return reachAnswer;
+      if (method !== 'POST') return { ok: true, lead: toItem(l), notes: [], activities: [{ at: '2026-11-20T09:00:00Z', kind: 'status', text: 'סטטוס: חדש → שיחה חוזרת', meta: { who: 'שלו' } }] };
+      if (editAnswer) { const f = editAnswer; editAnswer = null; return f(toItem(l)); }
+      const p = patch[mm[1]] = patch[mm[1]] || { f: {}, notes: [] };   /* monday accepted it: the answer is the lead as it now stands */
+      for (const k of ['status', 'owner', 'next', 'price']) if (b.fields[k] !== undefined) p.f[k] = b.fields[k];
+      if (b.fields.note) p.notes.push('28.11 · ' + b.fields.note);
+      return { ok: true, lead: toItem(l), saved_at: new Date().toISOString() };
+    } }
   if (name === 'leads-monday') return { ok: true, updates: [{ text: 'עדכון ממאנדיי', who: 'נועה', at: '2026-11-21T09:00:00Z' }] };
   if (name === 'inbox') return { ok: true, conversations: [{ phone: '972541112233', name: 'משפחת כהן', last_ts: Date.now() - 3600e3, last_text: 'תודה!', last_dir: 'in' }], messages: [{ ts: Date.now() - 3600e3, dir: 'in', text: 'תודה!' }], counts: {} };
   if (name === 'callers') return { ok: true, owners: {}, callers: [] };
@@ -98,7 +114,7 @@ function answer(p, b) {
 let browser; try { browser = await chromium.launch(); } catch (e) { browser = await chromium.launch({ channel: 'chrome' }); }
 const blocked = [];
 async function open(url, viewport, scheme) {
-  patch = {};
+  patch = {}; remote = []; editAnswer = null;
   const cx = await browser.newContext({ viewport, locale: 'he-IL', colorScheme: scheme });
   await cx.addInitScript((sc) => { try { localStorage.setItem('ishur_calls_key', 'test-key'); localStorage.setItem('ishur_theme', sc); } catch (e) {} }, scheme);
   const page = await cx.newPage();
@@ -112,7 +128,8 @@ async function open(url, viewport, scheme) {
     if (rq.method() === 'OPTIONS') return json({});
     let b = null; try { b = JSON.parse(rq.postData() || 'null'); } catch (e) {}
     if (u.pathname === '/api/admin/home') return json({ results: (b.calls || []).map(c => ({ s: 200, t: JSON.stringify(answer(c.p, c.b)) })) });
-    return json(answer(u.pathname + u.search, b));
+    const o = answer(u.pathname + u.search, b, rq.method()), st = (o && o.__status) || 200; if (o) delete o.__status;
+    return route.fulfill({ status: st, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Key' }, body: JSON.stringify(o) });
   });
   await page.goto(base + url);
   return { cx, page, errs };
@@ -350,7 +367,7 @@ if (want('leads')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const 
   await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(300);
   const n0 = await page.$$eval('#rows .lead[data-p]', r => r.length);
   ok(n0 === 4, 'lead rows render', n0);
-  const R = '#rows .lead[data-p="972521111111"]';
+  const R = '#rows .lead[data-p="m972521111111"]';
   const r = await page.$(R);
   ok(await r.$eval('a[data-chat]', a => a.getAttribute('href')) === 'inbox.html#p=972521111111', 'chat bubble → inbox with the phone');
   ok(await r.$eval('a[href^="tel:"]', a => a.getAttribute('href')) === 'tel:+972521111111', 'phone icon is a tel: link');
@@ -372,19 +389,19 @@ if (want('leads')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const 
   await page.fill('#q', ''); await page.waitForTimeout(100);
   if (desk) {
     await page.click(R + ' .acts [data-tog]'); await page.waitForTimeout(150);
-    ok(await page.$eval('#more-972521111111', m => m.classList.contains('on')), 'notes drawer still opens');
+    ok(await page.$eval('#more-m972521111111', m => m.classList.contains('on')), 'notes drawer still opens');
     ok(await shown(page, '#lsheet') === 0, 'desktop: a click on the row does not open the sheet');
     /* the status menu: our popover, each status as its coloured pill, a check on the current one */
     await page.click(R + ' .stc'); await page.waitForSelector('.im-pop.in');
-    const m = await page.evaluate(() => { const p = document.querySelector('.im-pop'), cs = getComputedStyle(p), os = [...p.querySelectorAll('.im-o')]; const cur = os.filter(o => o.getAttribute('aria-selected') === 'true'); return { n: os.length, pills: os.filter(o => { const x = o.querySelector('.im-pl'); return x && getComputedStyle(x).backgroundColor !== 'rgba(0, 0, 0, 0)'; }).length, cur: cur.map(o => o.textContent.trim()).join(), check: cur.length === 1 && getComputedStyle(cur[0].querySelector('.im-ck')).visibility === 'visible', rad: parseFloat(cs.borderTopLeftRadius), font: cs.fontFamily, pill: getComputedStyle(os[0].querySelector('.im-pl')).backgroundColor, rowPill: getComputedStyle(document.querySelector('#rows .lead[data-p="972522222222"] .stc')).backgroundColor, bg: cs.backgroundColor, card: getComputedStyle(document.querySelector('.list')).backgroundColor }; });
-    ok(m.n === 7 && m.pills === 7, 'status menu: 7 statuses, each a coloured pill', m.n + '/' + m.pills);
+    const m = await page.evaluate(() => { const p = document.querySelector('.im-pop'), cs = getComputedStyle(p), os = [...p.querySelectorAll('.im-o')]; const cur = os.filter(o => o.getAttribute('aria-selected') === 'true'); return { n: os.length, pills: os.filter(o => { const x = o.querySelector('.im-pl'); return x && getComputedStyle(x).backgroundColor !== 'rgba(0, 0, 0, 0)'; }).length, cur: cur.map(o => o.textContent.trim()).join(), check: cur.length === 1 && getComputedStyle(cur[0].querySelector('.im-ck')).visibility === 'visible', rad: parseFloat(cs.borderTopLeftRadius), font: cs.fontFamily, pill: getComputedStyle(os[0].querySelector('.im-pl')).backgroundColor, rowPill: getComputedStyle(document.querySelector('#rows .lead[data-p="m972522222222"] .stc')).backgroundColor, bg: cs.backgroundColor, card: getComputedStyle(document.querySelector('.list')).backgroundColor }; });
+    ok(m.n === BOARD_FX.status.length && m.pills === m.n, 'status menu: the board\'s ' + BOARD_FX.status.length + ' statuses, each a coloured pill', m.n + '/' + m.pills);
     ok(m.cur === 'שיחה חוזרת' && m.check, 'status menu: a check mark on the current status', m.cur);
     ok(m.pill === m.rowPill, 'status menu: "חדש" has the colour of the row\'s "חדש"', m.pill + ' vs ' + m.rowPill);
     ok(m.rad <= 8 && /Heebo/.test(m.font) && m.bg === m.card, 'status menu: our card surface, our font, radius ≤ 8px', m.rad + ' ' + m.bg);
     if (shots) await page.screenshot({ path: path.join(shots, 'leads-status-menu-' + tag + '.png') });
     /* keyboard: arrows move, type-ahead jumps, Esc closes and gives the focus back, Enter chooses */
     await page.keyboard.press('ArrowDown');
-    ok(await page.$eval('.im-pop .im-o.im-a', o => o.textContent.trim()) === 'סגר', 'menu keyboard: ↓ moves to the next status');
+    ok(await page.$eval('.im-pop .im-o.im-a', o => o.textContent.trim()) === 'נשלח פרטים', 'menu keyboard: ↓ moves to the next status (the order of monday\'s own menu)');
     await page.evaluate(() => { for (const k of 'לא ר') document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); });   /* a Hebrew keyboard: one keydown per letter (playwright's type() would insert text without key events) */
     ok(await page.$eval('.im-pop .im-o.im-a', o => o.textContent.trim()) === 'לא רלוונטי', 'menu keyboard: typing jumps to the status');
     await page.keyboard.press('Escape'); await page.waitForTimeout(100);
@@ -395,19 +412,19 @@ if (want('leads')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const 
     let c0 = calls.length;
     await page.focus(R + ' .stc'); await page.keyboard.press('ArrowDown'); await page.waitForSelector('.im-pop.in');
     await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
-    let hit = lastCall('lead-update', c0);
-    ok(hit && hit.b.phone === '972521111111' && hit.b.status === 'לא ענה', 'a status chosen from the menu posts the same lead-update as before', hit && JSON.stringify(hit.b));
+    let hit = lastEdit(c0);
+    ok(hit && hit.id === 'm972521111111' && hit.f.status === 'לא ענה' && hit.base.status === 'שיחה חוזרת', 'a status chosen from the menu is saved to monday: POST crm/leads/<id> {fields:{status}}, with the value it replaced as base', hit && JSON.stringify(hit.f));
     ok((await page.$eval(R + ' .stc', e => e.innerText.trim())) === 'לא ענה', 'the row shows the new status');
     c0 = calls.length; await pick(page, R + ' .im-btn.ow', 'נועה');
-    hit = lastCall('lead-update', c0); ok(hit && hit.b.owner === 'נועה', 'owner from the menu → lead-update owner');
+    hit = lastEdit(c0); ok(hit && hit.f.owner === 'נועה', 'owner from the menu → fields.owner');
     /* the follow-up date: our calendar, not the browser's */
     c0 = calls.length; await page.click(R + ' .im-btn.fu'); await page.waitForSelector('.im-pop.im-cal.in');
     ok(await page.$$eval('.im-pop .im-d', d => d.length) >= 28 && await page.$('.im-pop .im-d.cur') !== null, 'follow-up opens our calendar with the current date marked');
     if (shots) await page.screenshot({ path: path.join(shots, 'leads-date-menu-' + tag + '.png') });
     await page.click('.im-pop .im-d:not(.cur):not([disabled]) >> nth=14'); await page.waitForTimeout(300);
-    hit = lastCall('lead-update', c0); ok(hit && /^\d{4}-\d{2}-15$/.test(hit.b.followup), 'a day chosen in the calendar → lead-update followup', hit && hit.b.followup);
+    hit = lastEdit(c0); ok(hit && /^\d{4}-\d{2}-15$/.test(hit.f.next), 'a day chosen in the calendar → fields.next (monday\'s מתי לחייג)', hit && hit.f.next);
     c0 = calls.length; await page.click(R + ' .im-btn.fu'); await page.waitForSelector('.im-pop.im-cal.in'); await page.click('.im-pop [data-clear]'); await page.waitForTimeout(300);
-    hit = lastCall('lead-update', c0); ok(hit && hit.b.followup === '', '"ללא תאריך" clears the follow-up');
+    hit = lastEdit(c0); ok(hit && hit.f.next === '', '"ללא תאריך" clears the follow-up');
     /* near the bottom of the window the menu opens upwards */
     await page.setViewportSize({ width: vw, height: 520 }); await page.waitForTimeout(150);
     const lastSt = '#rows .gbody:not([hidden]) .lead >> nth=-1';
@@ -426,7 +443,7 @@ if (want('phone')) for (const scheme of ['light', 'dark']) {
   leadsFx = LEADS12;
   const { page, cx, errs } = await open('/next/leads.html', { width: 390, height: 844 }, scheme);
   await page.waitForSelector('#rows .lead[data-p]'); await page.waitForSelector('.ibar'); await page.waitForTimeout(400);
-  const P = LEADS12[0].phone, R = '#rows .lead[data-p="' + P + '"]';
+  const P = LEADS12[0].phone, ID = 'm' + P, R = '#rows .lead[data-p="' + ID + '"]';
   const g = await page.evaluate(() => {
     const bar = document.querySelector('.ibar').getBoundingClientRect(), top = document.querySelector('.bar').getBoundingClientRect().bottom;
     const rs = [...document.querySelectorAll('#rows .lead')].map(r => r.getBoundingClientRect());
@@ -445,7 +462,7 @@ if (want('phone')) for (const scheme of ['light', 'dark']) {
   ok(row.ic.length === 2 && row.ic.every(x => x === '44x44'), 'chat + call icons, 44px targets', row.ic.join());
   ok(await page.$eval(R + ' a[data-chat]', a => a.getAttribute('href')) === 'inbox.html#p=' + P, 'chat icon → the inbox on this lead');
   ok(await page.$eval(R + ' a[href^="tel:"]', a => a.getAttribute('href')) === 'tel:+' + P, 'call icon → tel:');
-  ok(await shown(page, '#rows .lead[data-p="12345"] .lic') === 0 && await shown(page, '#rows .lead[data-p="12345"] .mp') === 1, 'a lead without a real phone: no icons, the row still there');
+  ok(await shown(page, '#rows .lead[data-p="m12345"] .lic') === 0 && await shown(page, '#rows .lead[data-p="m12345"] .mp') === 1, 'a lead without a real phone: no icons, the row still there');
   ok(await shown(page, 'select, input[type=date]') === 0, 'no native select or date input on screen');
   ok(await noHScroll(page), 'no horizontal scroll');
   const bar = await page.evaluate(() => { const t = document.getElementById('tiles'), q = document.getElementById('q').getBoundingClientRect(), tr = t.getBoundingClientRect(), tops = new Set([...t.children].map(c => Math.round(c.getBoundingClientRect().top))); return { above: q.bottom <= tr.top, oneLine: tops.size === 1, scrolls: t.scrollWidth > t.clientWidth, h: Math.round(tr.height), chipH: Math.min(...[...t.children].map(c => c.getBoundingClientRect().height)), qh: q.height, src: document.querySelector('.im-btn.msrc').getBoundingClientRect().height }; });
@@ -484,19 +501,19 @@ if (want('phone')) for (const scheme of ['light', 'dark']) {
   const sh = await page.evaluate((P) => {
     const s = document.querySelector('#lsheet .lsh'), vis = (e) => !!e && e.getClientRects().length > 0, q = (x) => s.querySelector(x), r = s.getBoundingClientRect();
     return { title: q('#lsN').textContent, sub: q('.ls-t small').textContent, phone: vis(q('[data-f=phone]')) && q('[data-f=phone]').textContent, event: vis(q('[data-f=event]')) && q('[data-f=event]').textContent, source: vis(q('[data-f=source]')) && q('[data-f=source]').textContent,
-      st: vis(q('.stc[data-im-host]')) && q('.stc').innerText.trim(), ow: vis(q('.im-btn.ow')) && q('.im-btn.ow').textContent.trim(), fu: vis(q('.im-btn.fu')), gp: vis(q('.im-btn.gp')) && q('.im-btn.gp').textContent.trim(),
-      notes: [...s.querySelectorAll('ul li')].map(l => l.textContent).join('|'), add: vis(q('.add input')) && vis(q('.add [data-add]')), chat: q('.ls-q a[data-chat]') && q('.ls-q a[data-chat]').getAttribute('href'), tel: q('.ls-q a[href^="tel:"]') && q('.ls-q a[href^="tel:"]').getAttribute('href'), wa: q('.ls-q a[href^="https://wa.me/"]') && q('.ls-q a[href^="https://wa.me/"]').getAttribute('href'),
-      arch: q('[data-grp]') && q('[data-grp]').dataset.to, facts: q('.ls-b > .facts').textContent, x: vis(q('.ls-x')), bottom: Math.round(r.bottom), top: Math.round(r.top), w: Math.round(r.width), role: s.getAttribute('role'), bodyLock: getComputedStyle(document.documentElement).overflow };
+      st: vis(q('.stc[data-im-host]')) && q('.stc').innerText.trim(), ow: vis(q('.im-btn.ow')) && q('.im-btn.ow').textContent.trim(), fu: vis(q('.im-btn.fu')), pr: vis(q('input.pr')), reach: vis(q('[data-reach]')) && q('[data-reach]').textContent.trim(),
+      notes: [...s.querySelectorAll('ul.nl li')].map(l => l.textContent).join('|'), text: s.innerText, add: vis(q('.add input')) && vis(q('.add [data-add]')), chat: q('.ls-q a[data-chat]') && q('.ls-q a[data-chat]').getAttribute('href'), tel: q('.ls-q a[href^="tel:"]') && q('.ls-q a[href^="tel:"]').getAttribute('href'), wa: q('.ls-q a[href^="https://wa.me/"]') && q('.ls-q a[href^="https://wa.me/"]').getAttribute('href'),
+      x: vis(q('.ls-x')), bottom: Math.round(r.bottom), top: Math.round(r.top), w: Math.round(r.width), role: s.getAttribute('role'), bodyLock: getComputedStyle(document.documentElement).overflow };
   }, P);
   ok(sh.title === 'דנה לוי' && sh.sub === 'חתונה · נכנס 10.11.26 · מטא' && sh.role === 'dialog', 'a tap on the row opens the lead\'s sheet', sh.title);
   ok(sh.bottom === 844 && sh.w === 390 && sh.top >= 20, 'it is a bottom sheet: full width, from the bottom edge', sh.top + '..' + sh.bottom);
   ok(/052/.test(sh.phone) && sh.event === 'חתונה' && sh.source === 'מטא', 'sheet: phone, event, source', [sh.phone, sh.event, sh.source].join(' · '));
-  ok(sh.st === 'שיחה חוזרת' && sh.ow === 'שלו' && sh.fu && sh.gp === 'פעילים', 'sheet: status, owner, follow-up date, group', [sh.st, sh.ow, sh.fu, sh.gp].join(' · '));
+  ok(sh.st === 'שיחה חוזרת' && sh.ow === 'שלו' && sh.fu && sh.pr && sh.reach === 'ניסינו להשיג', 'sheet: status, owner, when to call, price, "ניסינו להשיג"', [sh.st, sh.ow, sh.fu, sh.pr, sh.reach].join(' · '));
   ok(sh.notes.includes('לחזור אחרי 18:00') && sh.add, 'sheet: the notes and "add a note"', sh.notes);
   ok(sh.chat === 'inbox.html#p=' + P && sh.tel === 'tel:+' + P && sh.wa === 'https://wa.me/' + P, 'sheet: inbox, call and WhatsApp', [sh.chat, sh.tel, sh.wa].join(' '));
-  ok(sh.arch === 'ארכיון' && sh.facts.includes('dana@example.com') && sh.facts.includes('fb / paid / AS04'), 'sheet: archive button and the lead\'s facts line');
+  ok(sh.text.includes('dana@example.com') && sh.text.includes('fb / paid / AS04') && sh.text.includes('שלח טופס'), 'sheet: the lead\'s mail, raw source and stage');
   await page.waitForTimeout(300);
-  ok((await page.$eval('#lsMup', m => m.textContent)).includes('עדכון ממאנדיי'), 'sheet: the monday updates load into it');
+  ok((await page.$eval('#lsheet [data-mup]', m => m.textContent)).includes('עדכון ממאנדיי') && (await page.$eval('#lsheet [data-tl]', m => m.textContent)).includes('חדש → שיחה חוזרת'), 'sheet: the monday updates and the lead\'s history load into it');
   ok(sh.bodyLock === 'hidden', 'the page behind does not scroll');
   ok(await shown(page, '#lsheet select, #lsheet input[type=date]') === 0, 'sheet: no native select or date input');
   const [srad, swho] = await maxRadius(page, '#lsheet'); ok(srad <= 8, 'sheet: radius ≤ 8px', srad + 'px ' + swho);
@@ -508,30 +525,30 @@ if (want('phone')) for (const scheme of ['light', 'dark']) {
   let c0 = calls.length;
   await page.click('#lsheet .stc'); await page.waitForSelector('.im-pop.in'); await page.waitForTimeout(200);
   const mm = await page.evaluate(() => { const p = document.querySelector('.im-pop'), r = p.getBoundingClientRect(); return { bottom: Math.round(r.bottom), w: Math.round(r.width), rowH: Math.min(...[...p.querySelectorAll('.im-o')].map(o => o.getBoundingClientRect().height)), n: p.querySelectorAll('.im-o').length, onTop: p.contains(document.elementFromPoint(195, r.top + 60)) }; });
-  ok(mm.bottom === 844 && mm.w === 390 && mm.rowH >= 44 && mm.n === 7 && mm.onTop, 'the status menu is a bottom sheet over the lead, 44px rows', JSON.stringify(mm));
+  ok(mm.bottom === 844 && mm.w === 390 && mm.rowH >= 44 && mm.n === BOARD_FX.status.length && mm.onTop, 'the status menu is a bottom sheet over the lead, 44px rows', JSON.stringify(mm));
   if (shots) await page.screenshot({ path: path.join(shots, 'leads-status-menu-390x844-' + scheme + '.png') });
   await page.locator('.im-pop .im-o').filter({ hasText: /^\s*לא ענה\s*$/ }).click(); await page.waitForTimeout(350);
-  let hit = lastCall('lead-update', c0);
-  ok(hit && hit.b.phone === P && hit.b.status === 'לא ענה', 'status change from the sheet posts lead-update', hit && JSON.stringify(hit.b));
+  let hit = lastEdit(c0);
+  ok(hit && hit.id === ID && hit.f.status === 'לא ענה', 'status change from the sheet is saved to monday', hit && JSON.stringify(hit.f));
   ok((await page.$eval('#lsheet .stc', e => e.innerText.trim())) === 'לא ענה' && (await page.$eval(R + ' .mp', e => e.textContent)) === 'לא ענה' && await shown(page, '#lsheet') === 1, 'the sheet stays open and shows the new status, so does the row\'s pill');
   c0 = calls.length; await pick(page, '#lsheet .im-btn.ow', 'נועה');
-  hit = lastCall('lead-update', c0); ok(hit && hit.b.owner === 'נועה' && (await page.$eval('#lsheet .im-btn.ow', e => e.textContent.trim())) === 'נועה', 'owner change from the sheet');
+  hit = lastEdit(c0); ok(hit && hit.f.owner === 'נועה' && (await page.$eval('#lsheet .im-btn.ow', e => e.textContent.trim())) === 'נועה', 'owner change from the sheet');
   c0 = calls.length; await page.click('#lsheet .im-btn.fu'); await page.waitForSelector('.im-pop.im-cal.in'); await page.waitForTimeout(200);
   ok(await page.$eval('.im-pop', p => Math.round(p.getBoundingClientRect().bottom) === 844 && [...p.querySelectorAll('.im-d')].every(d => d.getBoundingClientRect().height >= 44)), 'the follow-up calendar is a bottom sheet, 44px days');
   await page.click('.im-pop [data-clear]'); await page.waitForTimeout(350);
-  hit = lastCall('lead-update', c0); ok(hit && hit.b.followup === '', 'follow-up change from the sheet', hit && JSON.stringify(hit.b));
+  hit = lastEdit(c0); ok(hit && hit.f.next === '', 'follow-up change from the sheet', hit && JSON.stringify(hit.f));
   c0 = calls.length; await page.fill('#lsheet .add input', 'הערה מהטלפון'); await page.click('#lsheet .add [data-add]'); await page.waitForTimeout(350);
-  hit = lastCall('lead-update', c0); ok(hit && hit.b.note === 'הערה מהטלפון' && (await page.$eval('#lsheet ul', u => u.textContent)).includes('הערה מהטלפון'), 'a note added from the sheet is saved and listed');
+  hit = lastEdit(c0); ok(hit && hit.f.note === 'הערה מהטלפון' && (await page.$eval('#lsheet ul.nl', u => u.textContent)).includes('הערה מהטלפון'), 'a note added from the sheet is saved (monday\'s הערות) and listed');
   /* the end of the sheet is above everything: the archive button can be tapped, the tab bar does not cover it */
   await page.$eval('#lsB', b => b.scrollTo(0, b.scrollHeight)); await page.waitForTimeout(100);
-  const ar = await page.evaluate(() => { const b = document.querySelector('#lsheet .ls-arch'), r = b.getBoundingClientRect(); return { hit: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b, bottom: Math.round(r.bottom) }; });
+  const ar = await page.evaluate(() => { const b = document.querySelector('#lsheet .add [data-add]'); b.scrollIntoView({ block: 'end' }); const r = b.getBoundingClientRect(); return { hit: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b, bottom: Math.round(r.bottom) }; });
   ok(ar.hit && ar.bottom <= 844, 'the sheet\'s last button is not covered by the tab bar', JSON.stringify(ar));
   /* closing: X */
   await page.click('#lsheet .ls-x'); await page.waitForTimeout(450);
   ok(await shown(page, '#lsheet') === 0 && await page.evaluate(() => getComputedStyle(document.documentElement).overflow !== 'hidden'), 'X closes the sheet, the page scrolls again');
   /* closing: the phone's back button */
-  await page.click('#rows .lead[data-p="' + LEADS12[2].phone + '"] .n'); await page.waitForSelector('#lsheet.in'); await page.waitForTimeout(350);
-  ok((await page.$eval('#lsheet .ls-q a[data-ev]', a => a.getAttribute('href'))) === '/dashboard.html?t=' + T(3) && (await page.$eval('#lsheet .stc', s => s.getAttribute('aria-disabled'))) === 'true', 'a paid lead: "האירוע" opens its board, the status is locked');
+  await page.click('#rows .lead[data-p="m' + LEADS12[2].phone + '"] .n'); await page.waitForSelector('#lsheet.in'); await page.waitForTimeout(350);
+  ok((await page.$eval('#lsheet .ls-q a[data-ev]', a => a.getAttribute('href'))) === '/dashboard.html?t=' + T(3) , 'a lead that became a client: "האירוע" opens its board');
   await page.goBack(); await page.waitForTimeout(450);
   ok(await shown(page, '#lsheet') === 0 && /\/next\/leads\.html$/.test(page.url()) && await page.$$eval('#rows .lead', r => r.length) === 12, 'back closes the sheet and stays on the list', page.url());
   /* closing: drag the handle down */
@@ -547,16 +564,17 @@ if (want('phone')) for (const scheme of ['light', 'dark']) {
   /* closing: Esc, and a tap on the dark area */
   await page.click(R + ' .n'); await page.waitForSelector('#lsheet.in'); await page.keyboard.press('Escape'); await page.waitForTimeout(450);
   ok(await shown(page, '#lsheet') === 0, 'Esc closes the sheet');
-  await page.click('#rows .lead[data-p="12345"] .n'); await page.waitForSelector('#lsheet.in'); await page.waitForTimeout(350);
-  ok(await page.$('#lsheet .ls-q a[data-chat]') === null && await page.$('#lsheet .ls-q a[href^="https://wa.me/"]') !== null, 'a lead without a real phone: the sheet has no inbox/call buttons');
+  await page.click('#rows .lead[data-p="m12345"] .n'); await page.waitForSelector('#lsheet.in'); await page.waitForTimeout(350);
+  ok(await page.$('#lsheet .ls-q a[data-chat]') === null && await page.$('#lsheet .ls-q a[href^="https://wa.me/"]') === null && await page.$eval('#lsheet [data-reach]', b => b.disabled), 'a lead without a real phone: no inbox / call / WhatsApp, and "ניסינו להשיג" is off');
   await page.mouse.click(195, 8); await page.waitForTimeout(450);
   ok(await shown(page, '#lsheet') === 0, 'a tap on the dark area closes the sheet');
   ok(await page.evaluate(() => history.length) < 12, 'closing does not pile up history entries');
-  /* archive from the sheet */
+  /* "ניסינו להשיג" from the sheet: one POST to the tried-reach route, the button says what the server answered */
   await page.click(R + ' .n'); await page.waitForSelector('#lsheet.in'); await page.waitForTimeout(350);
-  c0 = calls.length; await page.$eval('#lsB', b => b.scrollTo(0, b.scrollHeight)); await page.click('#lsheet .ls-arch'); await page.waitForTimeout(350);
-  hit = lastCall('lead-update', c0); ok(hit && hit.b.phone === P && hit.b.group === 'ארכיון', 'archive from the sheet posts the group change');
-  ok((await page.$eval('#lsheet [data-grp]', b => b.dataset.to)) === 'פעילים', 'the button turns into "שחזור"');
+  c0 = calls.length; await page.click('#lsheet [data-reach]'); await page.waitForTimeout(350);
+  const rc = calls.slice(c0).filter(c => /\/tried-reach$/.test(c.name));
+  ok(rc.length === 1 && rc[0].name === 'crm/leads/' + ID + '/tried-reach' && rc[0].method === 'POST', '"ניסינו להשיג" posts once to crm/leads/<id>/tried-reach', rc.map(c => c.name).join());
+  ok(await page.$eval('#lsheet [data-reach]', b => b.textContent.trim() === 'נשלח' && b.disabled), 'the button shows the server\'s answer ("נשלח") and cannot be pressed twice');
   ok(!errs.length, 'no page errors', errs.join(' | '));
   await cx.close();
   leadsFx = LEADS;
@@ -565,19 +583,20 @@ if (want('phone')) for (const scheme of ['light', 'dark']) {
 /* ════ the views the runs above do not open: the call-script fold, the other client tabs, a menu inside a dialog, a redraw under an open menu ════ */
 if (want('more')) {
   console.log('\nמעבר לרשימה');
-  /* a background refresh redraws the rows while the status menu is open: the choice still lands on the lead */
+  /* a change arriving from monday redraws the rows while the status menu is open: the choice still lands on the lead */
   {
     const { page, cx, errs } = await open('/next/leads.html', { width: 1440, height: 900 }, 'light');
     await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(1800);
-    const R = '#rows .lead[data-p="972522222222"]';
+    const R = '#rows .lead[data-p="m972522222222"]';
     await page.click(R + ' .stc'); await page.waitForSelector('.im-pop.in');
-    await page.evaluate((R) => { window.__old = document.querySelector(R + ' .stc'); window.dispatchEvent(new Event('ishur:fresh')); }, R);
+    remote.push({ ...toItem(LEADS[0]), touch_text: 'נועה · 28.11 · לא ענה', rev: Date.now() });   /* somebody touched another lead in monday: the next /changes brings it and the rows are drawn again */
+    await page.evaluate((R) => { window.__old = document.querySelector(R + ' .stc'); window.__leadsPoll(); }, R);
     await page.waitForFunction((R) => { const n = document.querySelector(R + ' .stc'); return n && n !== window.__old; }, R); await page.waitForTimeout(200);
     ok(await page.$('.im-pop.in') !== null && await page.evaluate(() => !window.__old.isConnected), 'the rows were redrawn under the open status menu; the menu is still open');
     const c0 = calls.length;
     await page.locator('.im-pop .im-o').filter({ hasText: /^\s*לא ענה\s*$/ }).click(); await page.waitForTimeout(350);
-    const hit = lastCall('lead-update', c0);
-    ok(hit && hit.b.phone === '972522222222' && hit.b.status === 'לא ענה' && (await page.$eval(R + ' .stc', e => e.innerText.trim())) === 'לא ענה', 'the choice made after the redraw is saved on that lead', hit && JSON.stringify(hit.b));
+    const hit = lastEdit(c0);
+    ok(hit && hit.id === 'm972522222222' && hit.f.status === 'לא ענה' && (await page.$eval(R + ' .stc', e => e.innerText.trim())) === 'לא ענה', 'the choice made after the redraw is saved on that lead', hit && JSON.stringify(hit.f));
     /* a half-written note survives a redraw of the open sheet */
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
     await page.click(R + ' .n'); await page.waitForSelector('#lsheet.in'); await page.fill('#lsheet .add input', 'חצי הערה');
@@ -651,9 +670,9 @@ if (want('more')) {
     for (const vw of [1440, 1100]) {
       let o = await open('/next/leads.html', { width: vw, height: 900 }, 'light');
       await o.page.waitForSelector('#rows .lead[data-p]'); await o.page.waitForFunction(() => document.documentElement.classList.contains('repcall-on')); await o.page.waitForTimeout(300);
-      const lb = await o.page.$eval('#rows .lead[data-p="972521111111"] .repcall-btn', b => ({ vis: b.getClientRects().length > 0, d: b.dataset.repcall, type: b.dataset.rcType, id: b.dataset.rcId, name: b.dataset.rcName, afterTel: !!b.previousElementSibling && /^tel:/.test(b.previousElementSibling.getAttribute('href') || '') }));
-      ok(lb.vis && lb.d === '972521111111' && lb.type === 'lead' && lb.id === '972521111111' && lb.name === 'דנה לוי' && lb.afterTel, vw + ' leads row: the recorded-dial button beside chat + call, with the lead as its target', JSON.stringify(lb));
-      ok(await inside(o.page, '#rows .lead', '#rows') && await noHScroll(o.page), vw + ' leads: with the button every cell is still inside the list');
+      const lb = await o.page.$eval('#rows .lead[data-p="m972521111111"] .repcall-btn', b => ({ vis: b.getClientRects().length > 0, d: b.dataset.repcall, type: b.dataset.rcType, id: b.dataset.rcId, name: b.dataset.rcName, afterTel: !!b.previousElementSibling && /^tel:/.test(b.previousElementSibling.getAttribute('href') || '') }));
+      ok(lb.vis && lb.d === '972521111111' && lb.type === 'lead' && lb.id === 'm972521111111' && lb.name === 'דנה לוי' && lb.afterTel, vw + ' leads row: the recorded-dial button beside chat + call, with the lead as its target', JSON.stringify(lb));
+      ok(await o.page.evaluate(() => [...document.querySelectorAll('#rows .lead .c-ph')].every(c => { const C = c.getBoundingClientRect(); return [...c.querySelectorAll('.lph > *')].every(x => { if (!x.getClientRects().length) return true; const q = x.getBoundingClientRect(); return q.left >= C.left - 1 && q.right <= C.right + 1; }); })) && await noHScroll(o.page), vw + ' leads: with the button the phone cell still holds its number and icons, no page scroll');
       if (shots && vw === 1440) await o.page.screenshot({ path: path.join(shots, 'leads-repcall-1440.png') });
       ok(!o.errs.length, 'no page errors', o.errs.join(' | ')); await o.cx.close();
       o = await open('/next/clients.html', { width: vw, height: 900 }, 'light');
@@ -667,8 +686,8 @@ if (want('more')) {
     }
     let o = await open('/next/leads.html', { width: 390, height: 844 }, 'light');
     await o.page.waitForSelector('#rows .lead[data-p]'); await o.page.waitForFunction(() => document.documentElement.classList.contains('repcall-on')); await o.page.waitForTimeout(300);
-    ok(await shown(o.page, '#rows .repcall-btn') === 0 && await shown(o.page, '#rows .lead[data-p="972521111111"] .lic') === 2, '390 leads: the short row keeps its two icons');
-    await o.page.click('#rows .lead[data-p="972521111111"] .n'); await o.page.waitForSelector('#lsheet.in'); await o.page.waitForTimeout(350);
+    ok(await shown(o.page, '#rows .repcall-btn') === 0 && await shown(o.page, '#rows .lead[data-p="m972521111111"] .lic') === 2, '390 leads: the short row keeps its two icons');
+    await o.page.click('#rows .lead[data-p="m972521111111"] .n'); await o.page.waitForSelector('#lsheet.in'); await o.page.waitForTimeout(350);
     const sb = await o.page.$eval('#lsheet .repcall-btn', b => { const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, d: b.dataset.repcall, type: b.dataset.rcType }; });
     ok(sb.w >= 44 && sb.h >= 44 && sb.d === '972521111111' && sb.type === 'lead', '390 leads: the recorded dial is in the lead\'s sheet, 44px', JSON.stringify(sb));
     if (shots) await o.page.screenshot({ path: path.join(shots, 'leads-detail-repcall-390.png') });
@@ -696,13 +715,125 @@ if (want('more')) {
   }
 }
 
+/* ════ 28/11 phase 2: the leads page IS the monday leads board (structure parity, live sync both ways, "ניסינו להשיג") ════ */
+if (want('board')) {
+  console.log('\nלידים = הלוח במאנדיי');
+  const { page, cx, errs } = await open('/next/leads.html', { width: 1440, height: 900 }, 'light');
+  await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(600);
+  const rgb = (hex) => 'rgb(' + [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ') + ')';
+  const R1 = '#rows .lead[data-p="m972521111111"]', R2 = '#rows .lead[data-p="m972522222222"]', R4 = '#rows .lead[data-p="m972524444444"]';
+  /* the old cached list (lite.js keeps /api/leads for six hours) is not what the page shows */
+  await page.evaluate(() => { localStorage.setItem('lite:leads:{}', JSON.stringify({ at: Date.now() - 3600e3, t: JSON.stringify({ ok: true, sheetOk: true, leads: [{ phone: '972500000001', name: 'ליד ישן מהמטמון', occasion: 'חתונה', status: 'חדש', notes: [], date: '2026-10-01', sourceKind: 'מטא' }] }) })); });
+  let c0 = calls.length; await page.reload(); await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(600);
+  const first = calls.slice(c0).find(c => /^(leads|crm\/leads\/board)$/.test(c.name));
+  const names = await page.$$eval('#rows .lead .n .t', ts => ts.map(t => t.textContent));
+  ok(first && first.name === 'crm/leads/board' && first.method === 'GET' && names.length === 4 && !names.some(n => n.includes('ליד ישן')), 'with a stale cached copy of the old list in the browser, the page still shows the board: 4 leads from GET crm/leads/board', (first && first.name) + ' · ' + names.join(','));
+  /* structure parity with the board (scripts/fixtures-leads-board-structure.json, read from monday) */
+  const want21 = BOARD_FX.columns.filter(c => c.page !== null).map(c => c.page || c.title);
+  const heads = await page.$$eval('#hd > *', hs => hs.map(h => h.textContent.trim()));
+  ok(want21.length === 21 && JSON.stringify(heads.slice(0, 21)) === JSON.stringify(want21), 'the columns are the board\'s columns, in the board\'s order (21)', heads.join(' · '));
+  const cellsOf = await page.$$eval(R1 + ' > *', cs => cs.filter(c => c.getClientRects().length).map(c => c.getAttribute('data-l') || (c.classList.contains('n') ? 'שם' : '')));
+  ok(JSON.stringify(cellsOf.slice(0, 21)) === JSON.stringify(want21), 'a row has one cell per column, in the same order', cellsOf.join(' · '));
+  const chips = await page.$$eval('#tiles .chip', cs => cs.map(c => c.dataset.st));
+  ok(BOARD_FX.status.every(x => chips.includes(x.label)) && chips[0] === 'all' && chips[1] === 'due', 'a chip for each of the board\'s ' + BOARD_FX.status.length + ' statuses (the old page knew 7)', chips.length);
+  await page.click(R2 + ' .stc'); await page.waitForSelector('.im-pop.in');
+  const opt = await page.$$eval('.im-pop .im-o', os => os.map(o => [o.textContent.trim(), getComputedStyle(o.querySelector('.im-pl')).backgroundColor]));
+  ok(JSON.stringify(opt) === JSON.stringify(BOARD_FX.status.map(x => [x.label, rgb(x.hex)])), 'the status menu: monday\'s labels, in monday\'s order, each in monday\'s colour', opt.filter((o, i) => !BOARD_FX.status[i] || o[0] !== BOARD_FX.status[i].label || o[1] !== rgb(BOARD_FX.status[i].hex)).map(o => o.join(' ')).join(' | '));
+  await page.keyboard.press('Escape');
+  await page.click(R2 + ' .im-btn.ow'); await page.waitForSelector('.im-pop.in');
+  ok(JSON.stringify(await page.$$eval('.im-pop .im-o', os => os.slice(1).map(o => [o.textContent.trim(), getComputedStyle(o.querySelector('.im-pl')).backgroundColor]))) === JSON.stringify(BOARD_FX.owner.map(x => [x.label, rgb(x.hex)])), 'the טיפול menu: the board\'s three people in the board\'s colours');
+  await page.keyboard.press('Escape');
+  const grp = await page.$$eval('#rows .grp', gs => gs.map(g => [g.dataset.g, g.querySelector('.cnt').textContent, g.getAttribute('aria-expanded')]));
+  ok(JSON.stringify(grp) === JSON.stringify([['חם', '1', 'true'], ['פעילים', '3', 'true']]), 'the groups are the board\'s groups, each with its count, open', JSON.stringify(grp));
+  await page.click('#rows .grp[data-g="פעילים"]'); await page.waitForTimeout(100);
+  ok(await page.$$eval('#rows .lead', r => r.filter(x => x.getClientRects().length).length) === 1, 'a group folds');
+  await page.click('#rows .grp[data-g="פעילים"]'); await page.waitForTimeout(100);
+  /* sticky header and name column */
+  const stick = await page.evaluate(() => { const L = document.getElementById('list'), far = L.scrollWidth - L.clientWidth; L.scrollLeft = -Math.round(far / 2); const R = L.getBoundingClientRect(), n = document.querySelector('#rows .lead .n').getBoundingClientRect(), h = document.getElementById('hd').getBoundingClientRect(); const o = { far, nameAtEdge: Math.abs(n.right - R.right) < 4, headTop: Math.abs(h.top - R.top) < 3 }; L.scrollLeft = 0; return o; });
+  ok(stick.far > 500 && stick.nameAtEdge && stick.headTop, 'scrolled sideways: the name column and the header row stay in place', JSON.stringify(stick));
+  ok(await noHScroll(page), 'the page itself does not scroll sideways');
+  if (shots) await page.screenshot({ path: path.join(shots, 'leads-board-1440.png') });
+  /* the sync stamp and the manual refresh */
+  ok(/^עודכן ממאנדיי לפני/.test(await page.$eval('#syncT', e => e.textContent)) && await page.$eval('#sync', e => !e.classList.contains('bad')), 'the stamp says when the board was last read', await page.$eval('#syncT', e => e.textContent));
+  c0 = calls.length; await page.click('#refresh'); await page.waitForTimeout(400);
+  ok(calls.slice(c0).some(c => c.name === 'crm/leads/board' && c.search === 'fresh=1' && c.method === 'GET'), 'the refresh button reads the board again (GET crm/leads/board?fresh=1)');
+  /* monday → the page: a change made in monday lands without a reload */
+  await page.evaluate(() => { window.__mark = 1; });
+  remote.push({ ...toItem(LEADS[1]), status: 'סגר', owner: 'נועה', rev: Date.now() });
+  await page.evaluate(() => window.__leadsPoll()); await page.waitForFunction((R2) => document.querySelector(R2 + ' .stc').innerText.trim() === 'סגר', R2);
+  ok(await page.evaluate(() => window.__mark === 1) && (await page.$eval(R2 + ' .im-btn.ow', b => b.innerText.trim())) === 'נועה' && (await page.$eval('#tiles .chip[data-st="סגר"] b', b => b.textContent)) === '2', 'a status and an owner changed in monday show on the row and in the chip counts, without reloading the page');
+  /* the page → monday: one field, with what the user was looking at */
+  c0 = calls.length; await page.fill(R1 + ' input.pr', '1990'); await page.keyboard.press('Enter'); await page.waitForTimeout(350);
+  let hit = lastEdit(c0);
+  ok(hit && hit.id === 'm972521111111' && hit.f.price === 1990 && Object.keys(hit.f).length === 1 && hit.base.price === '', 'a price typed in the row is saved to monday as a number, only that field', hit && JSON.stringify(hit));
+  ok(await page.$eval(R1 + ' input.pr', i => i.value) === '1990', 'and stays in the row');
+  /* both sides changed the same field: monday wins, the row says so */
+  editAnswer = (l) => ({ __status: 409, ok: false, error: 'conflict', fields: ['status'], lead: { ...l, status: 'דיילת' } });
+  await pick(page, R1 + ' .stc', 'חדש');
+  ok((await page.$eval(R1 + ' .stc', e => e.innerText.trim())) === 'דיילת' && (await page.$eval(R1 + ' .ss', e => e.textContent)) === 'השתנה במאנדיי', 'a conflict (409): the row shows monday\'s value and says it changed in monday', await page.$eval(R1 + ' .stc', e => e.innerText.trim()));
+  /* monday refused: the row goes back, nothing is shown as saved */
+  editAnswer = () => ({ __status: 502, ok: false, error: 'monday-failed', why: 'label not found' });
+  await pick(page, R1 + ' .stc', 'סגר');
+  ok((await page.$eval(R1 + ' .stc', e => e.innerText.trim())) === 'דיילת' && (await page.$eval(R1 + ' .ss', e => e.textContent)) === 'לא נשמר', 'a save monday refuses: the row goes back to what it was and says "לא נשמר"');
+  /* sort, filter */
+  await page.click('#hd [data-sort="name"]'); await page.waitForTimeout(100);
+  const asc = await page.$$eval('#rows .grp[data-g="פעילים"] + .gbody .lead .n .t', ts => ts.map(t => t.childNodes[0].textContent));
+  await page.click('#hd [data-sort="name"]'); await page.waitForTimeout(100);
+  const desc = await page.$$eval('#rows .grp[data-g="פעילים"] + .gbody .lead .n .t', ts => ts.map(t => t.childNodes[0].textContent));
+  ok(JSON.stringify(asc) === JSON.stringify(['יוסי כהן', 'מיכל אברהם', 'ללא שם']) && JSON.stringify(desc) === JSON.stringify(['מיכל אברהם', 'יוסי כהן', 'ללא שם']) && await page.$eval('#hd [data-sort="name"]', b => b.getAttribute('aria-sort')) === 'descending', 'a click on a column header sorts by it, a second click reverses; a lead without a value stays last', asc.join(',') + ' / ' + desc.join(','));
+  await pick(page, '#owSelBtn', 'שלו');
+  ok(await page.$$eval('#rows .lead', r => r.length) === 1 && (await page.$eval('#shown', e => e.textContent)) === '1 מוצגים', 'the טיפול filter (our menu) filters the list');
+  await pick(page, '#owSelBtn', 'טיפול: כולם');
+  /* "ניסינו להשיג" in the row, and what the lead asked for */
+  c0 = calls.length; reachAnswer = { ok: true, state: 'queued', reason: 'hours', he: 'יישלח ב-10:00' };
+  await page.click(R2 + ' .c-rc [data-reach]'); await page.waitForTimeout(350);
+  const rc = calls.slice(c0).filter(c => /tried-reach$/.test(c.name));
+  ok(rc.length === 1 && rc[0].name === 'crm/leads/m972522222222/tried-reach' && rc[0].method === 'POST' && (await page.$eval(R2 + ' .c-rc [data-reach]', b => b.textContent.trim())) === 'יישלח ב-10:00', 'the row\'s "ניסינו להשיג": one POST to the tried-reach route, the button shows the server\'s words (queued → "יישלח ב-10:00")', rc.map(c => c.name).join());
+  reachAnswer = { ok: false, state: 'failed', error: 'optout', he: 'הליד ביקש לא לקבל הודעות' };
+  await page.click(R1 + ' .c-rc [data-reach]'); await page.waitForTimeout(350);
+  ok((await page.$eval(R1 + ' .c-rc [data-reach]', b => b.textContent.trim())) === 'הליד ביקש לא לקבל הודעות' && await page.$eval(R1 + ' .c-rc [data-reach]', b => !b.disabled && b.classList.contains('failed')), 'a refusal shows its reason and the button can be pressed again');
+  reachAnswer = { ok: true, state: 'sent', via: 'template', he: 'נשלח' };
+  ok((await page.$eval(R4 + ' .n small.fx', e => e.textContent)) === 'ביקש/ה שנחזור: מחר 13:00–17:00' && await page.$eval(R4 + ' .n small.fx', e => e.classList.contains('cb')), 'a lead that answered: "ביקש/ה שנחזור: …" under its name');
+  /* inside the lead: monday\'s updates, the notes column, the old screen\'s notes, the history; a new note goes to monday */
+  await page.click(R1 + ' .acts [data-tog]'); await page.waitForTimeout(500);
+  const more = await page.$eval('#more-m972521111111', m => ({ w: Math.round(m.getBoundingClientRect().width), lw: document.getElementById('list').clientWidth, text: m.innerText }));
+  ok(more.text.includes('עדכון ממאנדיי') && more.text.includes('לחזור אחרי 18:00') && more.text.includes('הערה מהמסך הישן') && more.text.includes('חדש → שיחה חוזרת'), 'the open lead: monday\'s updates, the הערות column, the notes of the old screen (read only), the history');
+  ok(Math.abs(more.w - more.lw) <= 2, 'the open lead is as wide as the list, not as the 21 columns', more.w + ' vs ' + more.lw);
+  const far = await page.evaluate(() => { const L = document.getElementById('list'), R = L.getBoundingClientRect(); L.scrollLeft = -(L.scrollWidth - L.clientWidth); const m = document.getElementById('more-m972521111111').getBoundingClientRect(), g = document.querySelector('#rows .grp').getBoundingClientRect(); const o = { more: [Math.round(m.left - R.left), Math.round(R.right - m.right)], grp: [Math.round(g.left - R.left), Math.round(R.right - g.right)] }; L.scrollLeft = 0; return o; });
+  ok(far.more.every(d => d >= 0 && d <= 3) && far.grp.every(d => d >= 0 && d <= 3), 'with the table scrolled to its end, the open lead and the group header are still inside the list', JSON.stringify(far));
+  c0 = calls.length; await page.fill('#more-m972521111111 .add input', 'הערה חדשה מהמסך'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  hit = lastEdit(c0);
+  ok(hit && hit.f.note === 'הערה חדשה מהמסך' && (await page.$eval('#more-m972521111111 ul.nl', u => u.textContent)).includes('הערה חדשה מהמסך'), 'a new note is saved to monday (the הערות column) and listed');
+  if (shots) await page.screenshot({ path: path.join(shots, 'leads-board-open-1440.png') });
+  /* what the page asked the server for: reads, and only the writes it is allowed */
+  const posts = [...new Set(calls.filter(c => c.method === 'POST' && /lead|crm/.test(c.name)).map(c => c.name.replace(/m\d+/, 'm<id>')))].sort();
+  ok(posts.every(n => ['crm/leads/m<id>', 'crm/leads/m<id>/tried-reach', 'leads', 'leads-monday'].includes(n)) && !calls.some(c => c.name === 'lead-update'), 'the page writes only through crm/leads/<id> and tried-reach; the old lead-update route is not called', posts.join(' · '));
+  ok(!errs.length, 'no page errors', errs.join(' | '));
+  await cx.close();
+  /* the same on a phone: the callback in the row and on top of the sheet; a change from monday reaches an open sheet */
+  {
+    const { page, cx, errs } = await open('/next/leads.html', { width: 390, height: 844 }, 'dark');
+    await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(500);
+    ok((await page.$eval(R4 + ' .n small.ms', e => e.textContent)) === 'לחזור: מחר 13:00–17:00', 'phone row: what the lead asked for, in the quiet line');
+    ok(/^עודכן ממאנדיי/.test(await page.$eval('#syncT', e => e.textContent)) && await shown(page, '#refresh') === 1 && await page.$eval('#refresh', b => b.getBoundingClientRect().height >= 44), 'phone: the stamp and a 44px refresh button');
+    await page.click(R4 + ' .n'); await page.waitForSelector('#lsheet.in'); await page.waitForTimeout(400);
+    ok((await page.$eval('#lsheet .cbline', e => e.textContent)) === 'ביקש/ה שנחזור: מחר 13:00–17:00', 'phone sheet: "ביקש/ה שנחזור: …" on top');
+    remote.push({ ...toItem(LEADS[3]), status: 'שיחה חוזרת', next: day(1), rev: Date.now() });
+    await page.evaluate(() => window.__leadsPoll()); await page.waitForTimeout(400);
+    ok((await page.$eval('#lsheet .stc', e => e.innerText.trim())) === 'שיחה חוזרת' && await shown(page, '#lsheet') === 1, 'a change from monday shows in the open sheet');
+    if (shots) await page.screenshot({ path: path.join(shots, 'leads-board-sheet-390-dark.png') });
+    ok(!errs.length, 'no page errors', errs.join(' | '));
+    await cx.close();
+  }
+}
+
 /* ════ leads between the phone and the desktop table: one-line rows, the sheet as a dialog ════ */
 if (want('tablet')) for (const [vw, vh] of [[769, 1024], [1024, 768], [1240, 800]]) {
   console.log('\nלידים ' + vw + 'px');
   leadsFx = LEADS12;
   const { page, cx, errs } = await open('/next/leads.html', { width: vw, height: vh }, 'light');
   await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(400);
-  const P = LEADS12[0].phone, R = '#rows .lead[data-p="' + P + '"]';
+  const P = LEADS12[0].phone, ID = 'm' + P, R = '#rows .lead[data-p="' + ID + '"]';
   const hs = await page.$$eval('#rows .lead', rs => rs.map(r => r.getBoundingClientRect().height));
   ok(Math.max(...hs) <= 72, 'no tall cards: every row ≤ 72px', Math.max(...hs));
   ok(await shown(page, R + ' .stc[data-im-host]') === 1 && await shown(page, R + ' .lic') === 2 && await shown(page, R + ' .mp') === 0, 'the row: name, chat + call, the status edited in place');
@@ -710,11 +841,11 @@ if (want('tablet')) for (const [vw, vh] of [[769, 1024], [1024, 768], [1240, 800
   const nameW = await page.$eval(R + ' .n', n => n.getBoundingClientRect().width); ok(nameW >= 120, 'the name keeps ≥ 120px', Math.round(nameW));
   ok(await shown(page, 'select, input[type=date]') === 0, 'no native select or date input on screen');
   let c0 = calls.length; await pick(page, R + ' .stc', 'חדש');
-  let hit = lastCall('lead-update', c0); ok(hit && hit.b.status === 'חדש' && await shown(page, '#lsheet') === 0, 'status from the row\'s menu, without opening the lead');
+  let hit = lastEdit(c0); ok(hit && hit.f.status === 'חדש' && await shown(page, '#lsheet') === 0, 'status from the row\'s menu, without opening the lead');
   await page.click(R + ' .n'); await page.waitForSelector('#lsheet.in'); await page.waitForTimeout(350);
   const d = await page.$eval('#lsheet .lsh', s => { const r = s.getBoundingClientRect(); return { w: r.width, top: r.top, bottom: r.bottom, vh: innerHeight }; });
   ok(d.w <= 560 && d.top > 0 && d.bottom < d.vh, 'a click on the name opens the lead as a centred dialog', JSON.stringify(d));
-  ok(await shown(page, '#lsheet .im-btn.ow') === 1 && await shown(page, '#lsheet .im-btn.fu') === 1 && await shown(page, '#lsheet .add input') === 1 && await shown(page, '#lsheet [data-grp]') === 1, 'the dialog has owner, follow-up, notes and archive');
+  ok(await shown(page, '#lsheet .im-btn.ow') === 1 && await shown(page, '#lsheet .im-btn.fu') === 1 && await shown(page, '#lsheet .add input') === 1 && await shown(page, '#lsheet [data-reach]') === 1, 'the dialog has owner, when to call, notes and "ניסינו להשיג"');
   if (shots && vw !== 1240) await page.screenshot({ path: path.join(shots, 'leads-dialog-' + vw + '.png') });
   await page.keyboard.press('Escape'); await page.waitForTimeout(400);
   ok(await shown(page, '#lsheet') === 0, 'Esc closes it');
@@ -731,8 +862,13 @@ if (want('widths')) for (const [vw, vh] of [[768, 1024], [1024, 768], [1100, 800
   for (const [url, rowSel, listSel] of [['/next/clients.html', '#list .cr', '#list .cr-list'], ['/next/leads.html', '#rows .lead', '#rows']]) {
     const { page, cx, errs } = await open(url, { width: vw, height: vh }, 'light');
     await page.waitForSelector(rowSel); if (rep) await page.waitForFunction(() => document.documentElement.classList.contains('repcall-on')); await page.waitForTimeout(400);
-    const out = await page.evaluate(([rowSel, listSel]) => { const L = document.querySelector(listSel).getBoundingClientRect(); const bad = []; if (document.querySelector(listSel).scrollWidth > document.querySelector(listSel).clientWidth + 1) bad.push('the list is wider than its box'); document.querySelectorAll(rowSel).forEach(r => [...r.children].forEach(c => { if (!c.offsetParent) return; const q = c.getBoundingClientRect(); if (q.width && (q.left < L.left - 1 || q.right > L.right + 1)) bad.push(c.className + ' ' + Math.round(q.left) + '..' + Math.round(q.right)); })); return bad; }, [rowSel, listSel]);
-    ok(!out.length, url.split('/').pop() + ' ' + vw + 'px: every cell inside the list', out.slice(0, 3).join(' | '));
+    const board = /leads/.test(url) && vw > 1240;   /* 28/11: the wide leads table is the monday board (21 columns): it scrolls sideways INSIDE the list, the name column stays put */
+    if (board) {
+      const sc = await page.evaluate(() => { const L = document.getElementById('list'), R = L.getBoundingClientRect(), row = document.querySelector('#rows .lead'), far = L.scrollWidth - L.clientWidth; L.scrollLeft = -far; const n = row.querySelector('.n').getBoundingClientRect(), a = row.querySelector('.acts').getBoundingClientRect(), h = document.querySelector('#hd > :first-child').getBoundingClientRect(); const o = { far, name: n.right <= R.right + 1 && n.left >= R.left - 1 && n.width > 100, last: a.left >= R.left - 1 && a.right <= R.right + 1, head: Math.abs(h.right - n.right) < 2, hit: row.querySelector('.n').contains(document.elementFromPoint(n.left + n.width / 2, n.top + n.height / 2)) }; L.scrollLeft = 0; return o; });
+      ok(sc.far > 200 && sc.name && sc.last && sc.head && sc.hit, 'leads.html ' + vw + 'px: the table scrolls inside the list; scrolled to its end the name column is still in place, on top, under its header, and the last column is in view', JSON.stringify(sc));
+    }
+    const out = board ? [] : await page.evaluate(([rowSel, listSel]) => { const L = document.querySelector(listSel).getBoundingClientRect(); const bad = []; if (document.querySelector(listSel).scrollWidth > document.querySelector(listSel).clientWidth + 1) bad.push('the list is wider than its box'); document.querySelectorAll(rowSel).forEach(r => [...r.children].forEach(c => { if (!c.offsetParent) return; const q = c.getBoundingClientRect(); if (q.width && (q.left < L.left - 1 || q.right > L.right + 1)) bad.push(c.className + ' ' + Math.round(q.left) + '..' + Math.round(q.right)); })); return bad; }, [rowSel, listSel]);
+    if (!board) ok(!out.length, url.split('/').pop() + ' ' + vw + 'px: every cell inside the list', out.slice(0, 3).join(' | '));
     ok(await noHScroll(page), url.split('/').pop() + ' ' + vw + 'px: no horizontal scroll');
     if (shots && (vw === 768 || vw === 1024)) await page.screenshot({ path: path.join(shots, url.split('/').pop().replace('.html', '') + '-' + vw + 'x' + vh + '-light.png') });
     ok(!errs.length, 'no page errors', errs.join(' | '));

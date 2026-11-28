@@ -228,7 +228,10 @@ export function labelsFromColumns(columns) {
   for (const c of columns || []) {
     const s = jparse(c.settings_str) || {};
     const list = Array.isArray(s.labels) ? s.labels.map(l => l && l.name) : Object.values(s.labels || {});
-    const names = [...new Set(list.map(x => String(x || '').trim()).filter(Boolean))];
+    /* 28/11 the order of the labels in monday's own menu (labels_positions_v2: label id → place), when the board sends it */
+    const pos = s.labels_positions_v2;
+    const ordered = pos && !Array.isArray(s.labels) ? Object.keys(s.labels || {}).sort((x, y) => (pos[x] ?? 999) - (pos[y] ?? 999)).map(k => s.labels[k]) : list;
+    const names = [...new Set(ordered.map(x => String(x || '').trim()).filter(Boolean))];
     if (c.id === MCOL.status) out.status = names; else if (c.id === MCOL.owner) out.owner = names; else if (c.id === MCOL.ad) out.ad = names;
   }
   return out;
