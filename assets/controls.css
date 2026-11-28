@@ -1,0 +1,74 @@
+/* ============================================================================
+   ishur.io · assets/controls.css · one look for every form control (28/11 Richard:
+   "כל הכפתורים של סימון וי אני לא רוצה שזה יהיה הבסיסי של כרום, כנ"ל דרופ-דאון")
+   ----------------------------------------------------------------------------
+   The real <input> stays in the page (keyboard, screen readers, .checked and
+   "change" all work as before); only its look is replaced. Colours come from the
+   page's own variables (--green, --green2, --bdr, --card, --ink…), so light and
+   dark follow the page. RTL and LTR. Radius ≤ 8px (a radio dot and a switch
+   thumb are round by nature).
+
+   HOW TO USE
+     A whole page:   <body class="ic-scope">   every checkbox and radio on it gets
+                     the look below with no other change; number fields lose the
+                     browser's spinner.  class="ic-raw" on one input leaves it alone.
+     One control (a page that does not want the scope, e.g. upload.html):
+       checkbox   <label class="ic-check"><input type="checkbox"> <span>text</span></label>
+       radio      <label class="ic-radio"><input type="radio" name="x"> <span>text</span></label>
+       switch     <label class="ic-switch"><input type="checkbox" aria-label="…"><i></i></label>
+       segmented  <div class="ic-seg" role="radiogroup" aria-label="…">
+                    <label><input type="radio" name="x" value="a"><span>א</span></label>
+                    <label><input type="radio" name="x" value="b"><span>ב</span></label></div>
+       stepper    <span class="ic-step"><button type="button" data-step="-1" aria-label="פחות">−</button>
+                    <input type="number" min="1" max="20" value="1"><button type="button" data-step="1" aria-label="עוד">+</button></span>
+                  (the two buttons need assets/board-modules.js, or six lines of your own: add data-step to the value,
+                   clamp to min/max, fire "input" and "change")
+     Dropdowns and dates are not here: include assets/menu.js and every <select> and
+     <input type="date"> on the page opens our own menu (the date fields of
+     assets/datepicker.js keep theirs).
+   Labels built with .ic-check / .ic-radio / .ic-switch / .ic-seg are at least 44px tall.
+   ========================================================================== */
+.ic-scope input[type=checkbox]:not(.ic-raw),.ic-check input[type=checkbox],
+.ic-scope input[type=radio]:not(.ic-raw),.ic-radio input[type=radio]{
+  -webkit-appearance:none;appearance:none;flex:none;width:20px;height:20px;margin:0;vertical-align:middle;cursor:pointer;
+  border:1.5px solid var(--bdr2,var(--bdr,#B9C2BC));background:var(--card,#fff) center/14px 14px no-repeat;border-radius:6px;
+  transition:background-color .12s,border-color .12s}
+.ic-scope input[type=radio]:not(.ic-raw),.ic-radio input[type=radio]{border-radius:50%}
+.ic-scope input[type=checkbox]:not(.ic-raw):checked,.ic-check input[type=checkbox]:checked{
+  background-color:var(--green,#0F4C35);border-color:var(--green,#0F4C35);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.4 5.8 10 11 4.2'/%3E%3C/svg%3E")}
+html[data-theme=dark] .ic-scope input[type=checkbox]:not(.ic-raw):checked,html[data-theme=dark] .ic-check input[type=checkbox]:checked{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%2308170F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.4 5.8 10 11 4.2'/%3E%3C/svg%3E")}
+.ic-scope input[type=radio]:not(.ic-raw):checked,.ic-radio input[type=radio]:checked{border-color:var(--green,#0F4C35);border-width:6px}
+.ic-scope input[type=checkbox]:not(.ic-raw):focus-visible,.ic-scope input[type=radio]:not(.ic-raw):focus-visible,
+.ic-check input:focus-visible,.ic-radio input:focus-visible{outline:2px solid var(--green2,#0F4C35);outline-offset:2px}
+.ic-scope input[type=checkbox]:disabled,.ic-scope input[type=radio]:disabled,.ic-check input:disabled,.ic-radio input:disabled{opacity:.5;cursor:default}
+.ic-check,.ic-radio{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;cursor:pointer}
+/* number fields: no browser spinner */
+.ic-scope input[type=number],.ic-step input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.ic-scope input[type=number]::-webkit-outer-spin-button,.ic-scope input[type=number]::-webkit-inner-spin-button,
+.ic-step input[type=number]::-webkit-outer-spin-button,.ic-step input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+/* switch */
+.ic-switch{position:relative;display:inline-flex;align-items:center;min-height:44px;cursor:pointer;flex:none}
+.ic-switch input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none;border:0}
+.ic-switch i{display:block;position:relative;width:44px;height:26px;border-radius:13px;background:var(--bdr2,var(--bdr,#B9C2BC));transition:background-color .15s}
+.ic-switch i::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28);transition:transform .15s}
+.ic-switch input:checked+i{background:var(--green,#0F4C35)}
+.ic-switch input:checked+i::after{transform:translateX(-18px)}
+html[dir=ltr] .ic-switch input:checked+i::after{transform:translateX(18px)}
+.ic-switch input:disabled+i{opacity:.5}.ic-switch input:disabled{cursor:default}
+.ic-switch input:focus-visible+i{outline:2px solid var(--green2,#0F4C35);outline-offset:2px}
+/* segmented */
+.ic-seg{display:inline-flex;flex-wrap:wrap;border:1.5px solid var(--bdr,#D8DDD9);border-radius:8px;padding:2px;gap:2px;background:var(--bg2,#F2F2EE);max-width:100%}
+.ic-seg label{position:relative;display:inline-flex;margin:0;cursor:pointer;min-height:40px}
+.ic-seg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none;border:0}
+.ic-seg span{display:inline-flex;align-items:center;padding:0 .8rem;border-radius:6px;font-size:.86rem;color:var(--ink2,#374151);white-space:nowrap}
+.ic-seg input:checked+span{background:var(--card,#fff);color:var(--green2,#0F4C35);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.ic-seg input:focus-visible+span{outline:2px solid var(--green2,#0F4C35);outline-offset:1px}
+.ic-seg input:disabled+span{opacity:.5}
+/* stepper */
+.ic-step{display:inline-flex;align-items:stretch;border:1.5px solid var(--bdr,#D8DDD9);border-radius:8px;overflow:hidden;background:var(--card,#fff);min-height:44px}
+.ic-step button{width:40px;border:0;background:var(--bg2,#F2F2EE);color:var(--ink,#111);font:inherit;font-size:1.1rem;cursor:pointer}
+.ic-step button:focus-visible{outline:2px solid var(--green2,#0F4C35);outline-offset:-2px}
+.ic-step input{width:3rem;border:0!important;border-radius:0!important;text-align:center;font:inherit;background:transparent;color:var(--ink,#111);min-width:0;padding:0}
+@media (prefers-reduced-motion:reduce){.ic-switch i,.ic-switch i::after,.ic-scope input,.ic-check input,.ic-radio input{transition:none}}

@@ -133,9 +133,10 @@ async function open(tok, { w = 1440, h = 900, theme = 'light', lang = 'he', redu
   return { p, ctx, errs, outside, close: () => ctx.close() };
 }
 const state = p => p.evaluate(() => Array.from(document.querySelectorAll('#main > section.card[id]')).filter(s => !s.hidden && getComputedStyle(s).display !== 'none').map(s => ({ id: s.id, key: s.getAttribute('data-section'), open: !s.classList.contains('sec-closed') })));
+const setSel = (p, sel, v) => p.evaluate(([q, x]) => { const e = document.querySelector(q); e.value = x; e.dispatchEvent(new Event('change', { bubbles: true })); }, [sel, v]);   /* what assets/menu.js does when an option is picked */
 const lastCall = pathname => [...calls].reverse().find(c => c.path === pathname);
 const noScroll = p => p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
-const maxRadius = p => p.evaluate(() => { let m = 0, who = ''; document.querySelectorAll('.mod-sec .card-b *, #journeyBody *, .wa-pop, .wa-pop *').forEach(e => { const cs = getComputedStyle(e); if (cs.borderRadius.includes('%')) return; if (e.matches('.jr-sw i') || e.closest('.jr-sw')) return; const r = Math.max(...cs.borderRadius.split(/[ /]+/).map(x => parseFloat(x) || 0)); if (r > m) { m = r; who = e.className || e.tagName; } }); return { m, who }; });
+const maxRadius = p => p.evaluate(() => { let m = 0, who = ''; document.querySelectorAll('.mod-sec .card-b *, #journeyBody *, .wa-pop, .wa-pop *').forEach(e => { const cs = getComputedStyle(e); if (cs.borderRadius.includes('%')) return; if (e.closest('.ic-switch')) return; const r = Math.max(...cs.borderRadius.split(/[ /]+/).map(x => parseFloat(x) || 0)); if (r > m) { m = r; who = e.className || e.tagName; } }); return { m, who }; });
 
 /* ═══ 0. the dictionaries: every new board text in all 8 languages, site and app ═══ */
 console.log('\n0. dictionaries');
@@ -176,19 +177,19 @@ const chips = await p.$$eval('#modShuttle .mod-chip', els => els.map(e => e.text
 ok(chips.some(c => /^כן\s*2\s*רשומות\s*·\s*5\s*מקומות$/.test(c)), 'counts with seats', chips.join(' | '));
 if (shots) await p.screenshot({ path: path.join(shots, 'A-module-shuttle-1440-light-he.png') });
 /* manual set from the module */
-await p.selectOption('#modShuttle .mod-row[data-gid="G2"] [data-ma]', 'כן');
+await setSel(p, '#modShuttle .mod-row[data-gid="G2"] [data-ma]', 'כן');
 await p.waitForFunction(() => document.querySelector('#modShuttle .mod-row[data-gid="G2"] [data-ma]').getAttribute('data-cur') === 'כן');
 let c = lastCall('/api/guest-answer');
 ok(c && c.body.token === EV && c.body.guest_id === 'G2' && c.body.key === 'shuttle' && c.body.value === 'כן', 'manual set in the module posts {token, guest_id, key, value}', JSON.stringify(c && c.body));
 ok(JSON.parse(await env.RATE.get(`fqa:${EV}:G2`)).shuttle === 'כן' && JSON.parse(await env.RATE.get(`fqa:${EV}:G2`)).via === 'manual', 'and the worker stored it as a manual answer');
 /* clear */
-await p.selectOption('#modShuttle .mod-row[data-gid="G2"] [data-ma]', '');
+await setSel(p, '#modShuttle .mod-row[data-gid="G2"] [data-ma]', '');
 await p.waitForFunction(() => !document.querySelector('#modShuttle .mod-list .mod-row[data-gid="G2"]'));
 ok((await env.RATE.get(`fqa:${EV}:G2`)) === null, 'clearing removes the answer (and the row leaves the list)');
 /* from the guest's ⋯ menu in the main list */
 await p.click('#rows .more[data-id="G5"]');
 ok(await p.$$eval('.gmenu .mod-ctl', els => els.length) === 2, 'the ⋯ menu of a guest offers the two modules that are on');
-await p.selectOption('.gmenu [data-ma="food"]', 'צמחוני');
+await setSel(p, '.gmenu [data-ma="food"]', 'צמחוני');
 await p.waitForFunction(() => /צמחוני/.test((document.querySelector('#rows') || {}).textContent || ''));
 c = lastCall('/api/guest-answer');
 ok(c.body.guest_id === 'G5' && c.body.key === 'food' && c.body.value === 'צמחוני', 'manual set from the guest menu posts the right request', JSON.stringify(c.body));
@@ -218,6 +219,46 @@ ok(JSON.stringify(c.body.settings) === JSON.stringify({ guest_name: false }) && 
 ok(await p.evaluate(() => document.getElementById('advGnNow').textContent === 'הודעה כללית בלי שם' && document.getElementById('jrGn').textContent === 'הודעה כללית בלי שם'), 'the read-only lines follow');
 /* gifts moved out of the links card */
 ok(await p.evaluate(() => !!document.querySelector('#giftsCard #giftBox') && !document.querySelector('#shareCard #giftBox') && !document.getElementById('advGift')), 'the gift link has its own section; no gift switch left in the advanced card');
+
+/* no browser-native controls */
+const nat = await p.evaluate(() => { IshurBoard.keys().forEach(k => IshurBoard.open(k)); const vis = e => !!(e.offsetWidth || e.offsetHeight);
+  return { selects: Array.from(document.querySelectorAll('select')).filter(vis).map(e => e.id || e.className), ticks: Array.from(document.querySelectorAll('input[type=checkbox],input[type=radio]')).filter(vis).filter(e => getComputedStyle(e).appearance !== 'none').map(e => e.id || e.name),
+    nums: Array.from(document.querySelectorAll('input[type=number]')).filter(vis).filter(e => getComputedStyle(e).appearance !== 'textfield').map(e => e.id), menus: document.querySelectorAll('.im-btn').length, dates: Array.from(document.querySelectorAll('input[type=date],input[type=time]')).filter(vis).length }; });
+ok(nat.selects.length === 0 && nat.menus >= 4 && nat.ticks.length === 0 && nat.nums.length === 0 && nat.dates === 0, 'no native dropdown, tick, radio, spinner or date field is on screen (all sections open)', JSON.stringify(nat));
+/* the real dropdown: our own menu, by mouse */
+await p.click('#modShuttle .mod-row[data-gid="G0"] .im-btn');
+await p.waitForSelector('.im-pop .im-o');
+await p.click('.im-pop .im-o:has-text("לא")');
+await p.waitForFunction(() => document.querySelector('#modShuttle .mod-row[data-gid="G0"] [data-ma]').getAttribute('data-cur') === 'לא', null, { timeout: 5000 }).catch(() => {});
+c = lastCall('/api/guest-answer');
+ok(c.body.guest_id === 'G0' && c.body.value === 'לא', 'picking an answer in our own dropdown saves it', JSON.stringify(c.body));
+await setSel(p, '#modShuttle .mod-row[data-gid="G0"] [data-ma]', 'כן');
+await p.waitForFunction(() => document.querySelector('#modShuttle .mod-row[data-gid="G0"] [data-ma]').getAttribute('data-cur') === 'כן');
+/* the stepper */
+await p.click('#modFood .ic-step [data-step="1"]'); await p.click('#modFood .ic-step [data-step="1"]'); await p.click('#modFood .ic-step [data-step="-1"]');
+ok(await p.evaluate(() => document.querySelector('#modFood [data-madd-party]').value === '2'), 'the count stepper works (+ + −)');
+/* "קישורים והגדרות": short areas, one row pattern, explanations behind "?", a save per area */
+const set = await p.evaluate(() => ({ areas: Array.from(document.querySelectorAll('#shareCard .set-area')).map(a => a.getAttribute('data-area') + ':' + a.querySelector('.set-t').textContent.trim()), paras: Array.from(document.querySelectorAll('#shareCard p')).filter(e => (e.offsetWidth || e.offsetHeight) && e.textContent.trim().length > 60).length, tips: document.querySelectorAll('#shareCard [data-tip]').length, saves: ['navSave', 'advSave', 'advSaveFam'].every(id => !!document.getElementById(id)), fri: document.getElementById('advFriRow').hidden }));
+ok(set.areas.length === 4 && set.paras === 0 && set.tips >= 3 && set.saves, 'links & settings: four titled areas, no long paragraph on the page, a "?" per explanation, a save per area', JSON.stringify(set));
+await p.click('#shareCard .set-area[data-area="family"] [data-tip]');
+ok(await p.evaluate(() => /שיר \(בטלפון\)/.test((document.querySelector('#tipPop p') || {}).textContent || '')), 'the "?" opens the explanation');
+await p.click('#tipPop .wa-acts [data-wx]');
+await p.fill('#advBride', 'משה ורחל כהן'); await p.click('#advSaveFam');
+await p.waitForFunction(() => document.getElementById('advMsgFam').textContent === 'נשמר ✓');
+c = lastCall('/api/event-settings');
+ok(JSON.stringify(Object.keys(c.body.settings)) === '["parents"]' && (await ES.getSettings(env, EV)).parents.bride === 'משה ורחל כהן', 'the family area saves only the parents', JSON.stringify(c.body.settings));
+await p.uncheck('#advFri', { force: true });
+ok(await p.evaluate(() => document.getElementById('advFriRow').hidden), 'the Friday hour shows only under its switch');
+await p.click('#advSave');
+await p.waitForFunction(() => document.getElementById('advMsg').textContent === 'נשמר ✓');
+c = lastCall('/api/event-settings');
+ok(JSON.stringify(Object.keys(c.body.settings)) === '["call_window"]' && (await ES.getSettings(env, EV)).call_window.fri === false && (await ES.getSettings(env, EV)).parents.bride === 'משה ורחל כהן', 'the hours area saves only the calling window', JSON.stringify(c.body.settings));
+/* folding animates, and can be turned around */
+const fold = await p.evaluate(async () => { IshurBoard.close('links'); const s = document.getElementById('shareCard'); const running = s.getAnimations().length; IshurBoard.open('links'); const again = s.getAnimations().length; await new Promise(r => setTimeout(r, 500)); return { running, again, after: s.getAnimations().length, open: IshurBoard.isOpen('links') && !s.classList.contains('sec-closed') }; });
+/* reversed right after it began there is nothing left to travel, so no second transition is needed (again 0 or 1) */
+ok(fold.running === 1 && fold.again <= 1 && fold.after === 0 && fold.open, 'a fold is one short transition; reversing it mid-way leaves the section in the asked state', JSON.stringify(fold));
+await p.evaluate(() => ['status', 'sends', 'gifts', 'links', 'addons', 'invoice', 'referral', 'account', 'install'].forEach(k => IshurBoard.close(k)));
+await p.waitForTimeout(450);
 
 /* the journey */
 await p.evaluate(() => IshurBoard.open('journey'));
@@ -268,6 +309,7 @@ ok(r.m <= 8, 'new parts: radius ≤ 8px', r.m + ' ' + r.who);
 ok(await noScroll(p), 'no horizontal scroll');
 ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
 /* persistence across a reload, per event */
+await p.waitForTimeout(450);
 const before = (await state(p)).filter(s => s.open).map(s => s.id).sort();
 const storage = await o.ctx.storageState(); await o.close();
 o = await open(EV, { storage }); p = o.p;
@@ -293,7 +335,7 @@ rows = await p.$$eval('#modShuttle .mod-list .mod-row', els => els.map(e => [e.q
 ok(JSON.stringify(rows) === JSON.stringify([['יוסי אישר', 'כן'], ['רות אישרה', 'לא']]), 'it lists the answers the older question already collected', JSON.stringify(rows));
 ok(await p.evaluate(() => { const s = document.querySelector('[data-sw="shuttle"]'); return s.checked && s.disabled && /במידה ותהיה הסעה מבאר שבע/.test(document.querySelector('.jr-detail[data-det="shuttle-legacy"]').textContent); }), 'in the journey the shuttle switch is ON and locked, with her question');
 await p.fill('#modShuttle [data-mfind]', 'דנה');
-await p.selectOption('#modShuttle [data-mres] [data-ma]', 'כן');
+await setSel(p, '#modShuttle [data-mres] [data-ma]', 'כן');
 await p.waitForFunction(() => /דנה אישרה/.test(document.querySelector('#modShuttle .mod-list').textContent));
 ok(JSON.parse(await env.RATE.get(`xqa:${OLD}:${phoneOf(0)}`)).a === 'כן' && (await env.RATE.get(`fqa:${OLD}:G0`)) === null, 'a manual answer is written to the same older store (so she is not asked again)');
 ok(calls.filter(x => x.path === '/api/guest-add' && !x.body.query && x.body.token === OLD).length === 0, 'nothing else was posted for her event');
@@ -309,6 +351,8 @@ await p.evaluate(() => IshurBoard.open('journey'));
 await p.click('.jr-step[data-step="food"] [data-help]');
 await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 3000 }).catch(() => {});
 ok(await p.evaluate(() => document.getElementById('waHelp') && document.getElementById('waHelp').getAttribute('data-done') === '1' && document.querySelectorAll('#waChat .wa-b').length === 8 && !document.querySelector('#waChat [data-dots]')), 'all the bubbles at once, no typing dots');
+await p.click('#waHelp .wa-foot [data-wx]');
+ok(await p.evaluate(() => { IshurBoard.open('links'); return document.getElementById('shareCard').getAnimations().length === 0 && IshurBoard.isOpen('links'); }), 'and sections open without a transition');
 await o.close();
 
 /* ═══ D. every size, theme and language ═══ */
@@ -329,7 +373,7 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
   ok((dark === 'dark') === (theme === 'dark'), 'theme applied', String(dark));
   if (lang === 'en') {
     const tx = await p.evaluate(() => ({ dir: document.documentElement.getAttribute('dir'), j: document.querySelector('#journeyCard .sec-title').textContent.trim(), g: document.querySelector('#giftsCard .sec-title').textContent.trim(), s: document.querySelector('#modShuttle .sec-title').textContent.trim(),
-      heb: Array.from(document.querySelectorAll('#journeyBody .jr-main b, #journeyBody .jr-when, #journeyBody .jr-lock, #journeyBody .jr-note, #journeyBody label, .mod-sec .mod-box > b, .mod-sec .btn, .mod-sec .buy, #advElsewhere')).filter(e => !e.closest('[data-noi18n]')).map(e => Array.from(e.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('')).filter(t => /[֐-׿]/.test(t)) }));
+      heb: Array.from(document.querySelectorAll('#journeyBody .jr-main b, #journeyBody .jr-when, #journeyBody .jr-lock, #journeyBody .jr-note, #journeyBody label, .mod-sec .mod-box > b, .mod-sec .btn, .mod-sec .buy, #advElsewhere, #shareCard .set-t, #shareCard .set-l, #ctGn span')).filter(e => !e.closest('[data-noi18n]')).map(e => Array.from(e.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('')).filter(t => /[֐-׿]/.test(t)) }));
     ok(tx.dir === 'ltr' && !/[֐-׿]/.test(tx.j + tx.g + tx.s), 'English: the section titles are translated', [tx.j, tx.g, tx.s].join(' | '));
     ok(tx.heb.length === 0, 'English: no Hebrew left in the new parts (labels, notes, buttons)', tx.heb.slice(0, 4).join(' | '));
   }

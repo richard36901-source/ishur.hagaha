@@ -65,12 +65,6 @@
     '.jr-n{width:1.5rem;height:1.5rem;border-radius:8px;background:var(--green4);color:var(--green2);font-size:.74rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center}' +
     '.jr-main b{display:block;font-size:.9rem;font-weight:600}.jr-when{display:block;font-size:.76rem;color:var(--ink3);line-height:1.45}' +
     '.jr-lock{display:inline-flex;gap:.25rem;align-items:center;font-size:.74rem;color:var(--ink3);border:1px solid var(--bdr);border-radius:8px;padding:.2rem .5rem;white-space:nowrap}' +
-    '.jr-sw{position:relative;display:inline-flex;align-items:center;min-height:44px;cursor:pointer}' +
-    '.jr-sw input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}' +
-    '.jr-sw i{width:40px;height:22px;border-radius:11px;background:var(--bdr);position:relative;transition:background .15s;display:block}' +
-    '.jr-sw i::after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s;box-shadow:0 1px 2px rgba(0,0,0,.25)}' +
-    '.jr-sw input:checked+i{background:var(--green)}.jr-sw input:checked+i::after{transform:translateX(-18px)}html[dir=ltr] .jr-sw input:checked+i::after{transform:translateX(18px)}' +
-    '.jr-sw input:disabled+i{opacity:.55}.jr-sw input:focus-visible+i{outline:2px solid var(--green2);outline-offset:2px}' +
     '.jr-help{width:28px;height:28px;border-radius:8px;border:1px solid var(--bdr);background:var(--card);color:var(--ink2);font:inherit;font-weight:700;font-size:.85rem;cursor:pointer;flex:none}' +
     '.jr-help:hover,.jr-help:focus-visible{border-color:var(--green2);color:var(--green2)}' +
     '.jr-detail{margin:.55rem 0 0;padding:.65rem .7rem;border:1px solid var(--bdr);border-radius:8px;background:var(--bg2);margin-inline-start:2.1rem}' +
@@ -102,7 +96,7 @@
     '.wa-foot{padding:.6rem .9rem;border-top:1px solid var(--bdr);display:flex;flex-direction:column;gap:.5rem}.wa-shir{font-size:.8rem;color:var(--ink2);margin:0;line-height:1.5}' +
     '.wa-acts{display:flex;gap:.5rem}.wa-acts button{flex:1}' +
     '@media (max-width:600px){.wa-bg{align-items:flex-end;padding:0}.wa-pop{max-width:none;border-radius:8px 8px 0 0;max-height:92vh;border-bottom:0}}' +
-    '@media (prefers-reduced-motion:reduce){.wa-dots i{animation:none}.jr-sw i,.jr-sw i::after{transition:none}}';
+    '@media (prefers-reduced-motion:reduce){.wa-dots i{animation:none}}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
   /* ═══ 1. module sections ═══════════════════════════════════════════════════ */
@@ -182,7 +176,7 @@
       (locked() ? '' :
         '<div class="mod-box"><b>סימון ידני לאורח מהרשימה</b><input type="search" class="mod-find" data-mfind placeholder="חיפוש אורח לפי שם או טלפון" value="' + esc(u.q) + '"><div data-mres>' + findHtml(s) + '</div></div>' +
         '<div class="mod-box"><b>הוספת מוזמן רק לכאן</b>' +
-        '<div class="gadd"><input data-madd-name placeholder="שם" autocomplete="off" value="' + esc(u.name) + '"><input data-madd-phone placeholder="טלפון" inputmode="tel" autocomplete="off" value="' + esc(u.phone) + '"><input data-madd-party type="number" min="1" max="20" placeholder="כמות" inputmode="numeric" value="' + esc(u.party) + '"><button type="button" class="buy" data-madd>הוספה</button></div>' +
+        '<div class="gadd"><input data-madd-name placeholder="שם" autocomplete="off" value="' + esc(u.name) + '"><input data-madd-phone placeholder="טלפון" inputmode="tel" autocomplete="off" value="' + esc(u.phone) + '"><span class="ic-step"><button type="button" data-step="-1" aria-label="פחות">−</button><input data-madd-party type="number" min="1" max="20" aria-label="כמות" inputmode="numeric" value="' + esc(u.party) + '"><button type="button" data-step="1" aria-label="עוד">+</button></span><button type="button" class="buy" data-madd>הוספה</button></div>' +
         '<div class="mod-addrow"><span style="font-size:.82rem">' + esc(title(s)) + '</span>' + addAns + '</div>' +
         '<p class="jr-note" style="margin-top:.4rem">נוסף לרשימת המוזמנים הרגילה, מתוך המקומות שבחבילה, ומקבל הזמנה כמו כל מוזמן שמוסיפים.</p>' +
         '<p class="mod-msg" data-madd-msg></p></div>');
@@ -213,7 +207,7 @@
     el.disabled = true;
     call('guest-answer', { token: tok, guest_id: gid, key: key, value: val }).then(function (j) {
       el.disabled = false;
-      if (!j || !j.ok) { el.value = was; toast(j && j.error === 'module-off' ? 'השאלה הזאת כבויה באירוע' : 'לא נשמר, נסו שוב'); return; }
+      if (!j || !j.ok) { el.value = was; if (window.IshurMenu) { try { IshurMenu.refresh(el); } catch (e) {} } toast(j && j.error === 'module-off' ? 'השאלה הזאת כבויה באירוע' : 'לא נשמר, נסו שוב'); return; }
       notePatch(gid, key, j.value || '');
       el.setAttribute('data-cur', j.value || '');
       toast(j.value ? 'נשמר ✓' : 'התשובה נוקתה');
@@ -306,7 +300,7 @@
   function giftActive() { var g = D().gifts || {}; return !!(g.on && (g.bit || g.paybox)); }
   function gnOn() { return !S || !S.settings || S.settings.guest_name !== false; }
   function lim(k, d) { return (S && S.limits && S.limits[k]) || d; }
-  function sw(id, on, dis, label) { return '<label class="jr-sw"><input type="checkbox" data-sw="' + id + '"' + (on ? ' checked' : '') + (dis ? ' disabled' : '') + ' aria-label="' + esc(label) + '"><i></i></label>'; }
+  function sw(id, on, dis, label) { return '<label class="ic-switch"><input type="checkbox" data-sw="' + id + '"' + (on ? ' checked' : '') + (dis ? ' disabled' : '') + ' aria-label="' + esc(label) + '"><i></i></label>'; }
   function lock(why) { return '<span class="jr-lock">' + IC('check') + '<span>' + esc(why) + '</span></span>'; }
   function help(k, label) { return '<button type="button" class="jr-help" data-help="' + k + '" aria-label="איך זה עובד" title="איך זה עובד" data-for="' + esc(label) + '">?</button>'; }
   function bubble(m, cls) {
@@ -446,8 +440,9 @@
     times($('advStart'), L.start, L.end, w ? w.start : L.start);
     times($('advEnd'), L.start, L.end, w ? w.end : L.end);
     times($('advFriEnd'), '10:00', L.fri_end, w ? w.fri_end : L.fri_end);
-    $('advFri').checked = !w || w.fri !== false; $('advFriEnd').disabled = !$('advFri').checked;
-    $('advWinNote').textContent = 'ימים א׳–ה׳ בין ' + L.start + ' ל-' + L.end + ', ושישי עד ' + L.fri_end + '. אפשר לצמצם, לא להרחיב.';
+    $('advFri').checked = !w || w.fri !== false; $('advFriRow').hidden = !$('advFri').checked;
+    $('advWinTip').setAttribute('data-tip', 'ימים א׳–ה׳ בין ' + L.start + ' ל-' + L.end + ', ושישי עד ' + L.fri_end + '. אפשר לצמצם, לא להרחיב.');
+    if (window.IshurMenu) ['advStart', 'advEnd', 'advFriEnd'].forEach(function (id) { try { IshurMenu.refresh($(id)); } catch (e) {} });
     paintGn();
   }
   function paintGn() {
@@ -461,7 +456,7 @@
     paintOcc(); document.addEventListener('ishur:event', paintOcc);
     var jb = $('journeyBody');
     jb.addEventListener('click', onJourneyClick); jb.addEventListener('change', onJourneyChange); jb.addEventListener('input', onJourneyInput);
-    $('advFri').addEventListener('change', function () { $('advFriEnd').disabled = !$('advFri').checked; $('advMsg').textContent = ''; });
+    $('advFri').addEventListener('change', function () { $('advFriRow').hidden = !$('advFri').checked; $('advMsg').textContent = ''; });   /* the Friday hour opens under its switch */
     /* the ONE guest-name control, under the invitation wording: saves at once, and only this setting */
     if ($('ctGn')) $('ctGn').addEventListener('change', function (e) {
       if (!e.target || e.target.name !== 'ctGn') return;
@@ -471,16 +466,21 @@
         else { paintGn(); $('ctGnMsg').textContent = 'לא נשמר, נסו שוב'; }
       }).catch(function () { paintGn(); $('ctGnMsg').textContent = 'לא נשמר, נסו שוב'; });
     });
-    $('advSave').addEventListener('click', function () {
-      var wed = !$('advCouple').hidden;
-      var body = { parents: wed ? { bride: $('advBride').value.trim(), groom: $('advGroom').value.trim(), hosts: '' } : { bride: '', groom: '', hosts: $('advHosts').value.trim() },
-        call_window: { start: $('advStart').value, end: $('advEnd').value, fri: $('advFri').checked, fri_end: $('advFriEnd').value } };
-      $('advSave').disabled = true; $('advMsg').textContent = 'שומר…';
+    /* a save per area: Shir's hours, and the family details */
+    function saveAdv(btn, msg, body) {
+      btn.disabled = true; msg.textContent = 'שומר…';
       call('event-settings', { token: tok, settings: body }).then(function (d) {
-        $('advSave').disabled = false;
-        if (d && d.ok) { S.settings = d.settings; S.intro = d.intro; paintAdv(); $('advMsg').textContent = 'נשמר ✓'; }
-        else $('advMsg').textContent = d && d.error === 'window-too-short' ? 'חלון השיחות צריך להיות לפחות שעה' : 'לא נשמר, נסו שוב';
-      }).catch(function () { $('advSave').disabled = false; $('advMsg').textContent = 'לא נשמר, נסו שוב'; });
+        btn.disabled = false;
+        if (d && d.ok) { S.settings = d.settings; S.intro = d.intro; paintAdv(); msg.textContent = 'נשמר ✓'; }
+        else msg.textContent = d && d.error === 'window-too-short' ? 'חלון השיחות צריך להיות לפחות שעה' : 'לא נשמר, נסו שוב';
+      }).catch(function () { btn.disabled = false; msg.textContent = 'לא נשמר, נסו שוב'; });
+    }
+    $('advSave').addEventListener('click', function () {
+      saveAdv($('advSave'), $('advMsg'), { call_window: { start: $('advStart').value, end: $('advEnd').value, fri: $('advFri').checked, fri_end: $('advFriEnd').value } });
+    });
+    $('advSaveFam').addEventListener('click', function () {
+      var wed = !$('advCouple').hidden;
+      saveAdv($('advSaveFam'), $('advMsgFam'), { parents: wed ? { bride: $('advBride').value.trim(), groom: $('advGroom').value.trim(), hosts: '' } : { bride: '', groom: '', hosts: $('advHosts').value.trim() } });
     });
     document.addEventListener('ishur:gifts', function () { if (S && draft) paintJourney(); });
     call('event-settings', { token: tok }).then(function (d) {
@@ -557,7 +557,27 @@
     bg.querySelector('[data-wx]').focus();
   }
 
-  window.IshurMods = { render: render, controlsHtml: controlsHtml, summary: summary, openHelp: openHelp, state: function () { return { settings: S, draft: draft, journey: J(), preview: PV }; } };
+  /* a short explanation behind a "?" (data-tip): the long paragraphs of the settings live here, not on the page */
+  function tip(text) {
+    var bg = document.createElement('div'); bg.className = 'wa-bg'; bg.id = 'tipPop';
+    bg.innerHTML = '<div class="wa-pop" role="dialog" aria-modal="true" aria-labelledby="tipT"><div class="wa-hd"><h3 id="tipT">הסבר</h3><button type="button" class="jr-mini" data-wx aria-label="סגירה">✕</button></div><div class="wa-foot" style="border-top:0"><p class="wa-shir" style="font-size:.9rem;color:var(--ink)"></p><div class="wa-acts"><button type="button" class="buy" data-wx>סגירה</button></div></div></div>';
+    bg.querySelector('p').textContent = text;
+    function close() { document.removeEventListener('keydown', onKey, true); bg.remove(); }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey, true);
+    bg.addEventListener('click', function (e) { if (e.target === bg || e.target.closest('[data-wx]')) close(); });
+    document.body.appendChild(bg); bg.querySelector('.wa-acts [data-wx]').focus();
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target; if (!t || !t.closest) return;
+    var tp = t.closest('[data-tip]'); if (tp) { e.preventDefault(); if (tp.getAttribute('data-tip')) tip(tp.getAttribute('data-tip')); return; }
+    var hb = t.closest('[data-help]'); if (hb && !hb.closest('#journeyBody') && live && S) { e.preventDefault(); openHelp(hb.getAttribute('data-help')); return; }
+    var sb = t.closest('.ic-step [data-step]');
+    if (sb) { var inp = sb.parentNode.querySelector('input'); if (!inp || inp.disabled) return; var v = (parseInt(inp.value, 10) || 0) + Number(sb.getAttribute('data-step')), mn = inp.min === '' ? -Infinity : Number(inp.min), mx = inp.max === '' ? Infinity : Number(inp.max);
+      inp.value = String(Math.max(mn, Math.min(mx, v))); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }
+  });
+
+  window.IshurMods = { tip: tip, render: render, controlsHtml: controlsHtml, summary: summary, openHelp: openHelp, state: function () { return { settings: S, draft: draft, journey: J(), preview: PV }; } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startSettings); else startSettings();
   if (B.data()) B.render();
 })();
