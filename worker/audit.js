@@ -175,7 +175,7 @@ export async function keepCall(env, call, meta = {}) {
       const r = await fetch(call.recording_url);
       if (r.ok) {
         const buf = await r.arrayBuffer();
-        if (buf.byteLength > 0 && buf.byteLength < 24 * 1024 * 1024) {
+        if (buf.byteLength > 0 && buf.byteLength < (Number(meta.max_bytes) || 24 * 1024 * 1024)) {   /* 28/11: a rep's call may run 90 minutes (rep-calls.js passes max_bytes) */
           mime = r.headers.get('content-type') || 'audio/wav';
           ext = /mp3|mpeg/.test(mime) ? 'mp3' : /ogg/.test(mime) ? 'ogg' : 'wav';
           bytes = buf.byteLength;

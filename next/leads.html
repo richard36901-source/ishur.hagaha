@@ -13,8 +13,9 @@
 <script src="/next/assets/batch.js?v=6"></script>
 <script src="/assets/ux.js?v=10"></script>
 <script src="/assets/menu.js?v=1"></script>
-<script src="/next/assets/adminbar.js?v=25" defer></script>
+<script src="/next/assets/adminbar.js?v=26" defer></script>
 <script src="/assets/guard.js?v=22"></script>
+<script src="/assets/repcall.js?v=1"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=4"></script>
 <link rel="stylesheet" href="/assets/picker.css">
 <script src="/assets/datepicker.js"></script>
@@ -136,6 +137,7 @@
     .hd,.lead{grid-template-columns:minmax(120px,1.4fr) 150px 1fr .7fr 1.05fr .8fr .95fr 1.25fr 14.5rem;gap:12px;padding:0 14px}
     .hd{height:40px}
     .lead{min-height:58px;padding-block:8px}
+    html.repcall-on .hd,html.repcall-on .lead{grid-template-columns:minmax(120px,1.4fr) 186px 1fr .7fr 1.05fr .8fr .95fr 1.25fr 14.5rem}   /* room for the recorded-dial icon */
   }
   .hd{font-size:12.5px;color:var(--ink2);letter-spacing:0}
   .lead{font-size:14px;border-bottom:1px solid var(--line)}
@@ -202,6 +204,7 @@
     .lead{grid-template-columns:minmax(0,1fr) auto auto;gap:6px;padding:0 12px;padding-inline-end:2px}
     .lead .cell.c-st{display:none}
     .lead .cell.c-mp{display:block}
+    .lead .repcall-btn{display:none!important}   /* the phone row stays name · pill · chat · call; the recorded dial is in the lead's sheet */
     .grp{min-height:44px;padding-inline:12px}
   }
   .ux-toast{pointer-events:none}   /* the toast sits where a sheet's last buttons are: it must never swallow a tap */
@@ -226,6 +229,8 @@
   .ls-f{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:10px;min-height:56px;padding:6px 0;border-bottom:1px solid var(--line2);font-size:14.5px}
   .ls-f>span:first-child{font-size:13px;color:var(--ink3)}
   .ls-f small{display:block;font-size:12.5px;color:var(--ink3);overflow-wrap:anywhere}
+  .ls-ph{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .lsh .repcall-btn{width:44px;height:44px;border-radius:8px}
   .lsh .stc{height:44px;line-height:44px;font-size:14px}
   .lsh .ow,.lsh .fu,.lsh .gp{display:flex;width:100%;max-width:none;height:44px;padding:0 10px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
   .lsh .fu.due{background:var(--warn-s);color:var(--warn)}
@@ -353,10 +358,11 @@
   var IC_CHAT = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/></svg>';
   var IC_CALL = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>';
   function p972(p) { var d = String(p || '').replace(/\D/g, ''); if (/^0\d{8,9}$/.test(d)) d = '972' + d.slice(1); return /^972\d{8,9}$/.test(d) ? d : ''; }
-  function phoneCell(p) {
+  function repCall(l) { return window.IshurRepCall ? IshurRepCall.button({ phone: l.phone, type: 'lead', id: l.phone, name: l.name || '' }) : ''; }
+  function phoneCell(p, l) {
     var d = p972(p);
     if (!d) return '<span class="ph">' + esc(fmtPhone(p)) + '</span>';
-    return '<span class="lph"><span class="ph">' + fmtPhone(d) + '</span><a class="lic" data-chat href="inbox.html#p=' + d + '" title="פתיחת השיחה באינבוקס" aria-label="השיחה באינבוקס">' + IC_CHAT + '</a><a class="lic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC_CALL + '</a></span>';
+    return '<span class="lph"><span class="ph">' + fmtPhone(d) + '</span><a class="lic" data-chat href="inbox.html#p=' + d + '" title="פתיחת השיחה באינבוקס" aria-label="השיחה באינבוקס">' + IC_CHAT + '</a><a class="lic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC_CALL + '</a>' + (l ? repCall(l) : '') + '</span>';
   }
   var CHEV = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
   /* the lead's controls, drawn once and used by the row and by the sheet (same classes + data-p, so one set of handlers serves both) */
@@ -375,7 +381,7 @@
       return '<div class="lead' + (l.won ? ' won' : '') + '" data-p="' + esc(l.phone) + '">' +
         '<div class="n" data-tog="' + esc(l.phone) + '" tabindex="0" title="' + esc(facts) + '"><span class="t">' + esc(l.name || 'ללא שם') + (l.won ? '<span class="paid">שילם</span>' : '') + '</span><small class="fx">' + esc(facts) + '</small><small class="ms">' + esc(subLine(l)) + '</small></div>' +
         '<div class="cell c-mp" data-l="סטטוס"><span class="mp" style="' + stStyle(l.status) + '">' + esc(l.status) + '</span></div>' +
-        '<div class="cell c-ph" data-l="טלפון">' + phoneCell(l.phone) + '</div>' +
+        '<div class="cell c-ph" data-l="טלפון">' + phoneCell(l.phone, l) + '</div>' +
         '<div class="cell ev" data-l="אירוע">' + esc(l.occasion || 'ללא סוג') + '<small>' + (l.eventDate ? heDate(l.eventDate) : 'נכנס ' + heDate(l.date)) + '</small></div>' +
         '<div class="cell" data-l="מקור"><span class="src" title="' + esc(l.source) + '">' + esc(l.sourceKind) + '</span></div>' +
         '<div class="cell c-st" data-l="סטטוס">' + stHtml(l) + '</div>' +
@@ -406,7 +412,7 @@
         '<a class="wa" href="https://wa.me/' + esc(l.phone) + '" target="_blank" rel="noopener">' + IC_SEND + 'וואטסאפ</a>' +
         (l.won && l.token ? '<a data-ev href="/dashboard.html?t=' + esc(l.token) + '" target="_blank" rel="noopener">' + IC_BOARD + 'האירוע</a>' : '') +
       '</div>' +
-      f('טלפון', '<span class="ph" data-f="phone">' + esc(fmtPhone(l.phone)) + '</span>') +
+      f('טלפון', '<span class="ls-ph"><span class="ph" data-f="phone">' + esc(fmtPhone(l.phone)) + '</span>' + repCall(l) + '</span>') +
       f('אירוע', '<span data-f="event">' + esc(l.occasion || 'ללא סוג') + '</span><small>' + (l.eventDate ? 'האירוע ' + heDate(l.eventDate) : 'נכנס ' + heDate(l.date)) + (facts ? ' · ' + esc(facts) : '') + '</small>') +
       f('מקור', '<span data-f="source">' + esc(l.sourceKind) + '</span>' + (l.source ? '<small dir="auto">' + esc(l.source) + '</small>' : '')) +
       f('סטטוס', stHtml(l)) + f('טיפול', owHtml(l)) + f('מעקב', fuHtml(l)) + f('קבוצה', gpHtml(l)) +
@@ -525,7 +531,7 @@
     if (e.currentTarget === sheetEl && (e.target === sheetEl || e.target.closest('[data-close]'))) { closeSheet(); return; }
     /* narrow screens: the row is the way into the lead; its own controls (icons, status, date) keep working */
     var row = e.currentTarget !== sheetEl && compact() && e.target.closest('.lead');
-    if (row) { if (!e.target.closest('a,button,select,input,label,.stc')) openSheet(row.dataset.p); return; }
+    if (row) { if (!e.target.closest('a,button,select,input,label,.stc') && !e.defaultPrevented) openSheet(row.dataset.p); return; }
     var tog = e.target.closest('[data-tog]');
     if (tog) { var p = tog.dataset.tog; open[p] = !open[p]; if (open[p]) loadMup(p); $('more-' + p).classList.toggle('on', !!open[p]); if (open[p]) { var inp = $('more-' + p).querySelector('input'); if (inp && window.innerWidth > 900) inp.focus(); } return; }
     var add = e.target.closest('[data-add]');

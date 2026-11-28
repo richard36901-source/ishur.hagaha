@@ -7,8 +7,10 @@
       MONDAY_WEBHOOK_SECRET; the ids monday returns are kept in KV so the same
       route can show them and remove them (the off switch).
    POST /api/leads-monday {admin_key, updates_of:<item id>} | {webhook:'status'|'register'|'remove'}
+        | {webhook:'reach-status'|'reach-register'|'reach-remove'}   (28/11, the button column's own webhook)
    ============================================================================ */
 import { BOARD } from './leads-sync.js';
+import { reachWebhook } from './tried-reach.js';
 export const WEBHOOK_EVENTS = ['change_column_value', 'create_item', 'item_archived', 'item_deleted', 'change_name'];
 const KEY = 'mlb:webhooks';
 const pj = v => { try { return JSON.parse(v); } catch { return null; } };
@@ -28,6 +30,8 @@ export async function handleLeadsMonday(request, env, origin, d) {
     try { const r = await gql(env, 'query($i:[ID!]){ items(ids:$i){ id updates(limit:15){ id text_body created_at creator{ name } } } }', { i: [id] }); return d.okJson({ ok: true, updates: shapeUpdates(r && r.items) }, origin); }
     catch (e) { return d.okJson({ ok: false, error: 'monday-read-failed' }, origin); }
   }
+  /* 28/11 the "ניסינו להשיג" button column → /webhooks/monday-tried-reach (tried-reach.js) */
+  if (/^reach-/.test(String(b.webhook || ''))) { const r = await reachWebhook(env, gql, String(b.webhook)); if (r) return d.okJson(r, origin); }
   if (b.webhook) {
     const have = pj(await env.RATE.get(KEY).catch(() => null) || 'null') || [];
     if (b.webhook === 'status') return d.okJson({ ok: true, secret_set: !!env.MONDAY_WEBHOOK_SECRET, registered: have.map(h => h.event) }, origin);

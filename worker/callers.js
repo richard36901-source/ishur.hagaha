@@ -43,6 +43,9 @@ export async function handleCallers(request, env, origin, d) {
   if (!env.RATE) return d.deny(503, 'kv-not-bound', origin);
   const now = Date.now(), who = normEmail(request.headers.get('x-ishur-user') || ''), fresh = { caller: {}, open: {}, own: {}, shift: [] };
   const P = v => { const p = d.normPhone(v || ''); return /^9725\d{8}$/.test(p) ? p : ''; };
+  /* 28/11 rep-calls: the caller record is the phone the recorded dial rings, so a signed-in person may add or remove one only
+     with the admin role (otherwise anybody could point "her own phone" at any number). d.rolesOf is passed by index.js. */
+  if ((b.add || b.remove) && who && d.rolesOf && !(await d.rolesOf(env, who)).includes('admin')) return d.deny(403, 'admin-only', origin);
   if (b.add) { const phone = P(b.add.phone), name = String(b.add.name || '').replace(/[<>]/g, '').trim().slice(0, 40); if (!phone || name.length < 2) return d.okJson({ ok: false, error: 'bad-input' }, origin);
     const prev = pj(await env.RATE.get('caller:' + phone) || 'null'); const rec = { name, email: normEmail(b.add.email), active: b.add.active !== false, at: (prev && prev.at) || new Date().toISOString() };
     await env.RATE.put('caller:' + phone, JSON.stringify(rec)); fresh.caller[phone] = rec; }

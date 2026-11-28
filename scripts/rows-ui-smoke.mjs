@@ -58,7 +58,7 @@ const ST12 = ['שיחה חוזרת', 'חדש', 'סגר', 'לא ענה', 'נשל�
 const LEADS12 = N12.map((name, i) => ({ phone: i === 11 ? '12345' : '9725' + String(20000000 + i * 1111111).slice(0, 8), name, occasion: ['חתונה', 'בר מצווה', 'חינה', 'ברית'][i % 4], guests: String(60 + i * 20), stage: i === 2 ? 'שילם' : 'שלח טופס', source: i % 2 ? 'google / cpc' : 'fb / paid / AS04', sourceKind: i % 2 ? 'גוגל' : 'מטא', plan: 'עד 300', date: '2026-11-' + String(10 + i), firstAt: '2026-11-' + String(10 + i), seen: 1 + (i % 3), status: ST12[i], group: i >= 8 ? 'חם' : 'פעילים', owner: i === 0 ? 'שלו' : '', followup: i === 0 ? day(0) : '', notes: i === 0 ? [{ at: '2026-11-20T10:00:00Z', text: 'לחזור אחרי 18:00' }] : [], won: i === 2, token: i === 2 ? T(3) : '', eventDate: i === 2 ? day(25) : '', email: i === 0 ? 'dana@example.com' : '' }));
 /* 12 current events for the phone list of clients */
 const EVENTS12 = N12.map((client, i) => ({ token: T(20 + i), client, name: 'האירוע של ' + client, occasion: ['חתונה', 'בר מצווה', 'חינה', 'ברית'][i % 4], date: day(5 + i * 3), sum: 249 + i * 10, paid_at: '2026-11-' + String(10 + i), paid_ts: '2026-11-' + String(10 + i) + 'T10:00:00Z', phone: '05' + String(20000000 + i * 1111111).slice(0, 8), plan: 'פרו', tier: '300', file_uploaded: i % 3 !== 0, guests: i % 3 ? 100 + i * 20 : 0, confirmed: i % 3 ? 40 + i * 5 : 0, declined: 5, undecided: 0, pending: 10 }));
-let eventsFx = EVENTS;
+let eventsFx = EVENTS, repOn = false;   /* repOn: the server lets this person use the recorded dial (assets/repcall.js) */
 let leadsFx = LEADS, patch = {};   /* patch: what this page changed, kept apart from the fixtures and reset on every open() */
 const calls = [];
 const SB = JSON.parse(fs.readFileSync(path.join(root, 'send-board.fixture.json'), 'utf8'));
@@ -69,6 +69,7 @@ function answer(p, b) {
     if (b && b.view === 'biz') return { events: eventsFx, subevents: eventsFx === EVENTS ? SUBS : [], funnel: {} };
     if (b && b.view === 'dashboard') return { guests: [{ status: 'confirmed', party: 2 }, { status: 'declined' }, { status: 'pending' }], sends: [{ key: 'invite', label: 'הזמנה', date: day(-6), status: 'sent', sent_n: 448, stats: { answered: 329, confirmed: 289, declined: 40 } }, { key: 'reminder', label: 'תזכורת', date: day(-2), status: 'sent', sent_n: 119, stats: { answered: 60, confirmed: 41, declined: 9 } }, { key: 'calls', label: 'סבב שיחות', date: day(3), status: 'running', stats: { dialed: 58, answered: 31 } }, { key: 'event_day', label: 'יום האירוע', date: day(12), status: 'scheduled' }, { key: 'day_after', label: 'הודעת תודה', date: day(13), status: 'scheduled' }] };
   }
+  if (name === 'rep-call') return b && b.action === 'status' ? { ok: true, can_dial: repOn } : { ok: false };
   if (name === 'client-flags') return { flags: FLAGS };
   if (name === 'feedback-list') return { feedback: FEEDBACK };
   if (name === 'referrals') return REFS;
@@ -117,7 +118,8 @@ async function open(url, viewport, scheme) {
   return { cx, page, errs };
 }
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
-const maxRadius = (page, sel) => page.evaluate((sel) => { let m = 0, who = ''; document.querySelectorAll(sel).forEach(r => { [r, ...r.querySelectorAll('*')].forEach(el => { const cs = getComputedStyle(el); if (cs.display === 'none') return; const v = parseFloat(cs.borderTopLeftRadius) || 0; const isCircle = el.offsetWidth && v >= el.offsetWidth / 2 && el.offsetWidth === el.offsetHeight && el.offsetWidth <= 12; if (v > m && !isCircle) { m = v; who = el.tagName + '.' + el.className; } }); }); return [m, who]; }, sel);
+const maxRadius = (page, sel) => page.evaluate((sel) => { let m = 0, who = ''; document.querySelectorAll(sel).forEach(r => { [r, ...r.querySelectorAll('*')].forEach(el => { const cs = getComputedStyle(el); if (cs.display === 'none' || !el.getClientRects().length) return;   /* not drawn (inside a hidden parent): no corner to measure */
+  const v = parseFloat(cs.borderTopLeftRadius) || 0; const isCircle = el.offsetWidth && v >= el.offsetWidth / 2 && el.offsetWidth === el.offsetHeight && el.offsetWidth <= 12; if (v > m && !isCircle) { m = v; who = el.tagName + '.' + el.className; } }); }); return [m, who]; }, sel);
 /* how many elements matching sel are really on screen (in the DOM is not enough: the phone list keeps the desktop cells, hidden) */
 const shown = (page, sel) => page.evaluate((sel) => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).opacity !== '0' || (e.getClientRects().length && e.matches('select'))).length, sel);
 const lastCall = (name, from) => calls.slice(from).filter(c => c.name === name).pop();
@@ -156,7 +158,7 @@ const BASE = JSON.parse(fs.readFileSync(BASE_FILE, 'utf8'));
 
 /* ════ clients ════ */
 if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light', 'dark']) {
-  const tag = vw + 'x' + vh + '-' + scheme, desk = vw > 820;
+  const tag = vw + 'x' + vh + '-' + scheme, desk = vw > 1023;
   console.log('\nלקוחות ' + tag);
   const { page, cx, errs } = await open('/next/clients.html', { width: vw, height: vh }, scheme);
   await page.waitForSelector('#list .cr[data-t]');
@@ -214,7 +216,7 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
   await page.evaluate(() => { const a = document.querySelector('#list .cr a[data-chat]'); a.addEventListener('click', e => e.preventDefault(), { once: true }); a.click(); });
   ok(!(await page.$('#crMenu:not([hidden])')) && !(await page.$('#pop')), 'chat icon does not open the chooser or the sheet');
   /* the way into a client. Wide screens (28/11): two icon buttons at the row's start, no popup on the way.
-     Short rows (≤ 820px): a tap offers both in a sheet. */
+     Short rows (≤ 1023px): a tap offers both in a sheet. */
   const openManageOf = async (tok) => {
     if (desk) await page.click('#list .cr[data-t="' + tok + '"] [data-go=manage]');
     else { await page.click('#list .cr[data-t="' + tok + '"] .c-n'); await page.waitForSelector('#crMenu:not([hidden])'); await page.click('#crMenu [data-cr=manage]'); }
@@ -626,7 +628,7 @@ if (want('more')) {
     {
       const { page, cx, errs } = await open('/next/clients.html', { width: vw, height: vh }, 'light');
       await page.waitForSelector('#list .cr[data-t]'); await page.waitForTimeout(500);
-      if (vw > 820) await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] [data-go=manage]');
+      if (vw > 1023) await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] [data-go=manage]');
       else { await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] .c-n'); await page.waitForSelector('#crMenu:not([hidden])'); await page.click('#crMenu [data-cr=manage]'); }
       await page.waitForSelector('#pop .pop'); await page.click('#pop [data-mgcat="addons"]'); await page.click('#pop [data-act="extrasend"]');
       await page.waitForSelector('.im-btn.im-date:not(#pop .im-btn)'); await page.waitForTimeout(300);
@@ -641,6 +643,44 @@ if (want('more')) {
       ok(!errs.length, 'no page errors', errs.join(' | '));
       await cx.close();
     }
+  }
+  /* the recorded dial (assets/repcall.js), for a person the server allows: beside chat + call on wide rows, inside the sheet on a phone */
+  {
+    repOn = true;
+    const inside = (page, rowSel, listSel) => page.evaluate(([rowSel, listSel]) => { const L = document.querySelector(listSel).getBoundingClientRect(); return [...document.querySelectorAll(rowSel)].every(r => [...r.children].every(c => { if (!c.getClientRects().length) return true; const q = c.getBoundingClientRect(); return q.left >= L.left - 1 && q.right <= L.right + 1; })); }, [rowSel, listSel]);
+    for (const vw of [1440, 1100]) {
+      let o = await open('/next/leads.html', { width: vw, height: 900 }, 'light');
+      await o.page.waitForSelector('#rows .lead[data-p]'); await o.page.waitForFunction(() => document.documentElement.classList.contains('repcall-on')); await o.page.waitForTimeout(300);
+      const lb = await o.page.$eval('#rows .lead[data-p="972521111111"] .repcall-btn', b => ({ vis: b.getClientRects().length > 0, d: b.dataset.repcall, type: b.dataset.rcType, id: b.dataset.rcId, name: b.dataset.rcName, afterTel: !!b.previousElementSibling && /^tel:/.test(b.previousElementSibling.getAttribute('href') || '') }));
+      ok(lb.vis && lb.d === '972521111111' && lb.type === 'lead' && lb.id === '972521111111' && lb.name === 'דנה לוי' && lb.afterTel, vw + ' leads row: the recorded-dial button beside chat + call, with the lead as its target', JSON.stringify(lb));
+      ok(await inside(o.page, '#rows .lead', '#rows') && await noHScroll(o.page), vw + ' leads: with the button every cell is still inside the list');
+      if (shots && vw === 1440) await o.page.screenshot({ path: path.join(shots, 'leads-repcall-1440.png') });
+      ok(!o.errs.length, 'no page errors', o.errs.join(' | ')); await o.cx.close();
+      o = await open('/next/clients.html', { width: vw, height: 900 }, 'light');
+      await o.page.waitForSelector('#list .cr[data-t]'); await o.page.waitForFunction(() => document.documentElement.classList.contains('repcall-on')); await o.page.waitForTimeout(400);
+      const cb = await o.page.$eval('#list .cr[data-t="' + EVENTS[0].token + '"] .repcall-btn', b => ({ vis: b.getClientRects().length > 0, d: b.dataset.repcall, type: b.dataset.rcType, token: b.dataset.rcToken, id: b.dataset.rcId }));
+      ok(cb.vis && cb.d === '972521234567' && cb.type === 'client' && cb.token === EVENTS[0].token && cb.id === EVENTS[0].token, vw + ' clients row: the recorded-dial button carries the event token', JSON.stringify(cb));
+      ok(await inside(o.page, '#list .cr', '#list .cr-list') && await noHScroll(o.page), vw + ' clients: with the button every cell is still inside the list');
+      await o.page.evaluate((t) => { const b = document.querySelector('#list .cr[data-t="' + t + '"] .repcall-btn'); b.addEventListener('click', e => e.stopImmediatePropagation(), { once: true, capture: true }); b.click(); }, EVENTS[0].token); await o.page.waitForTimeout(150);
+      ok(!(await o.page.$('#pop')), vw + ' clients: a click on the button does not open the sheet');
+      ok(!o.errs.length, 'no page errors', o.errs.join(' | ')); await o.cx.close();
+    }
+    let o = await open('/next/leads.html', { width: 390, height: 844 }, 'light');
+    await o.page.waitForSelector('#rows .lead[data-p]'); await o.page.waitForFunction(() => document.documentElement.classList.contains('repcall-on')); await o.page.waitForTimeout(300);
+    ok(await shown(o.page, '#rows .repcall-btn') === 0 && await shown(o.page, '#rows .lead[data-p="972521111111"] .lic') === 2, '390 leads: the short row keeps its two icons');
+    await o.page.click('#rows .lead[data-p="972521111111"] .n'); await o.page.waitForSelector('#lsheet.in'); await o.page.waitForTimeout(350);
+    const sb = await o.page.$eval('#lsheet .repcall-btn', b => { const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, d: b.dataset.repcall, type: b.dataset.rcType }; });
+    ok(sb.w >= 44 && sb.h >= 44 && sb.d === '972521111111' && sb.type === 'lead', '390 leads: the recorded dial is in the lead\'s sheet, 44px', JSON.stringify(sb));
+    if (shots) await o.page.screenshot({ path: path.join(shots, 'leads-detail-repcall-390.png') });
+    ok(!o.errs.length, 'no page errors', o.errs.join(' | ')); await o.cx.close();
+    o = await open('/next/clients.html', { width: 390, height: 844 }, 'light');
+    await o.page.waitForSelector('#list .cr[data-t]'); await o.page.waitForFunction(() => document.documentElement.classList.contains('repcall-on')); await o.page.waitForTimeout(400);
+    ok(await shown(o.page, '#list .repcall-btn') === 0, '390 clients: the short row keeps its two icons');
+    await o.page.click('#list .cr[data-t="' + EVENTS[0].token + '"] .c-n'); await o.page.waitForSelector('#crMenu:not([hidden])'); await o.page.waitForTimeout(300);
+    const mb = await o.page.$eval('#crMenu .repcall-btn', b => { const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, token: b.dataset.rcToken, hit: b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) }; });
+    ok(mb.w >= 44 && mb.h >= 44 && mb.token === EVENTS[0].token && mb.hit, '390 clients: the recorded dial is in the row\'s sheet, 44px, with the event token', JSON.stringify(mb));
+    ok(!o.errs.length, 'no page errors', o.errs.join(' | ')); await o.cx.close();
+    repOn = false;
   }
   /* clients on a phone with 12 events: 8 whole rows in the first screen */
   {
@@ -685,12 +725,13 @@ if (want('tablet')) for (const [vw, vh] of [[769, 1024], [1024, 768], [1240, 800
 }
 
 /* ════ in-between widths: every cell stays inside its list (no clipped columns) ════ */
-for (const [vw, vh] of [[768, 1024], [1024, 768], [1100, 800], [820, 1180], [601, 900]]) {
-  console.log('\nרוחב ' + vw);
+if (want('widths')) for (const [vw, vh] of [[768, 1024], [1024, 768], [1100, 800], [820, 1180], [601, 900], [900, 800], [1000, 800], [1240, 800], [1300, 800], [1380, 800], [1440, 900]]) for (const rep of [false, true]) {
+  repOn = rep; if (rep && vw < 769) continue;   /* rep: with the recorded-dial icon in the row (a person the server allows) */
+  console.log('\nרוחב ' + vw + (rep ? ' + חיוג מוקלט' : ''));
   for (const [url, rowSel, listSel] of [['/next/clients.html', '#list .cr', '#list .cr-list'], ['/next/leads.html', '#rows .lead', '#rows']]) {
     const { page, cx, errs } = await open(url, { width: vw, height: vh }, 'light');
-    await page.waitForSelector(rowSel); await page.waitForTimeout(400);
-    const out = await page.evaluate(([rowSel, listSel]) => { const L = document.querySelector(listSel).getBoundingClientRect(); const bad = []; document.querySelectorAll(rowSel).forEach(r => [...r.children].forEach(c => { if (!c.offsetParent) return; const q = c.getBoundingClientRect(); if (q.width && (q.left < L.left - 1 || q.right > L.right + 1)) bad.push(c.className + ' ' + Math.round(q.left) + '..' + Math.round(q.right)); })); return bad; }, [rowSel, listSel]);
+    await page.waitForSelector(rowSel); if (rep) await page.waitForFunction(() => document.documentElement.classList.contains('repcall-on')); await page.waitForTimeout(400);
+    const out = await page.evaluate(([rowSel, listSel]) => { const L = document.querySelector(listSel).getBoundingClientRect(); const bad = []; if (document.querySelector(listSel).scrollWidth > document.querySelector(listSel).clientWidth + 1) bad.push('the list is wider than its box'); document.querySelectorAll(rowSel).forEach(r => [...r.children].forEach(c => { if (!c.offsetParent) return; const q = c.getBoundingClientRect(); if (q.width && (q.left < L.left - 1 || q.right > L.right + 1)) bad.push(c.className + ' ' + Math.round(q.left) + '..' + Math.round(q.right)); })); return bad; }, [rowSel, listSel]);
     ok(!out.length, url.split('/').pop() + ' ' + vw + 'px: every cell inside the list', out.slice(0, 3).join(' | '));
     ok(await noHScroll(page), url.split('/').pop() + ' ' + vw + 'px: no horizontal scroll');
     if (shots && (vw === 768 || vw === 1024)) await page.screenshot({ path: path.join(shots, url.split('/').pop().replace('.html', '') + '-' + vw + 'x' + vh + '-light.png') });
@@ -699,8 +740,9 @@ for (const [vw, vh] of [[768, 1024], [1024, 768], [1100, 800], [820, 1180], [601
   }
 }
 
+repOn = false;
 /* ════ inbox deep link ════ */
-{
+if (want('inbox')) {
   console.log('\nאינבוקס');
   const { page, cx, errs } = await open('/next/inbox.html#p=972541112233', { width: 1440, height: 900 }, 'light');
   await page.waitForTimeout(1500);

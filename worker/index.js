@@ -62,6 +62,8 @@ import { alertDateSet, hostessReminders, arrivalOf } from './hostess-alerts.js';
 import { swrHook, swrBust, OVERVIEW } from './swr.js';
 import { clientFlags } from './speed.js';   /* 26/11 track-speed: + the overview reads, swrBust on an admin change */
 import { handleCallers } from './callers.js';
+import { handleRepCall, handleTelnyxVoice, repCallsDaily } from './rep-calls.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
+import { rolesOf as staffRolesOf } from './roles.js';
 import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment } from './teamissues.js';
 import { handleTeamUpload, handleTeamFile } from './teamfiles.js';   /* 26/11 files on team items (R2 team/…) */   /* 25/11 team issues panel + roles (teamissues.js, roles.js) */
 import { inboundExtras } from './wa-extras.js';
@@ -81,6 +83,7 @@ import { staffOnMessage, handleStaff, handleCheckin, handleStaffPhoto, staffLink
 import * as REF from './referral.js';   /* 12/11 הזמן חבר: 20% הנחה / 20% עמלה (.sdlc/referral-program) */
 import { handleSendBoard, sendBoardData } from './send-board.js';
 import { handleCallsLog } from './calls-log.js';
+import { handleCallsTotals, handleCallLink, callView } from './calls-totals.js';
 import { handleFloor, handleFloorNote } from './floor.js';   /* 02/11 floor/dial routes */
 import { handleDial } from './dial.js';                       /* 02/11 floor/dial routes */
 /* 01/11 A/B on guest copy + template performance (docs/SPEC-ab-testing.md) */
@@ -109,6 +112,7 @@ import { cleanParam } from './whatsapp.js';   /* 02/11 audit: links that reach g
 import { withRun, isOff } from './ops-run.js';   /* 03/11 ops center: runs ledger + kill switches */
 import { recordChange, recordDeploy } from './changes.js';   /* 03/11 change log (שינויים) */
 import { fixedCostAction, buildIncomeDays, editEventCosts, loadFixed, fixedForMonth } from './ops-money.js';
+import { ledgerOnIpn, ledgerTick, ledgerAction, requestSweep, loadTopups } from './ledger.js';   /* 28/11 the "תנועות" tab */
 import { loadVexp, loadShare, applyToSeries, monthFixedItems, isCallVendor, vendorExpenseAction, vendorExpenseIngest, missingCharges } from './vendorexp.js';   /* 26/11 real vendor charges */   /* 03/11 recurring fixed costs */
 import BUILD_INFO from './build-info.json' with { type: 'json' };   /* written by scripts/build-info.mjs at deploy */
 import { handleOps, brainFns, buildCapacity, buildSendLive, planFns } from './ops.js';
@@ -118,7 +122,7 @@ import { cleanItems, itemsToKeep } from './seatplan-items.js';   /* 22/11 the ha
 import { precomputePlans } from './ops-plan.js';   /* 04/11 the סקירה plan, precomputed every tick into plan:<period> */
 import { handleRaffle } from './raffle.js';
 import { handleMondayWebhook, reconcileLeads } from './leads-sync.js';   /* 16/11 leads screen ⇄ monday */
-import { triedReach, leadForId, drainTriedReach, handleMondayReach } from './tried-reach.js';   /* 25/11 "ניסינו להשיג" button (screen + monday) */
+import { triedReach, leadForId, drainTriedReach, handleMondayReach, handleReachReply, remindCallbacks } from './tried-reach.js';   /* 25/11 "ניסינו להשיג" button (screen + monday) */
 import { makeStore as makeCrmStore } from './store.js';
 import { handleCrm, crmOnPaid, crmTouch, mondayNewLeads } from './crm.js';   /* 03/11 CRM (docs/CRM-API-2026-11-03.md) */
 const crmStoreOrNull = env => { try { return (env && (env.RATE || env.OPS_DB)) ? makeCrmStore(env) : null; } catch { return null; } };
@@ -789,6 +793,8 @@ async function handleGrowIpn(request, env, url) {
   const flat = { ...(typeof p.data === 'object' ? p.data : {}), ...p };
   /* 22/10: every payment notification, raw, before any matching happens */
   stream(env, { kind: 'pay', area: 'תשלום', action: '💳 Grow IPN · ' + String(flat.sum || flat.amount || flat.transactionSum || '') + ' ₪ · ' + String(flat.fullName || flat.payerName || flat.name || ''), ok: true, phone: String(flat.phone || flat.payerPhone || ''), req: request, detail: JSON.stringify(flat).slice(0, 1500), data: { ipn: flat } }).catch(() => {});
+  /* 28/11 the "תנועות" tab: one KV write when cfg:ledger_tab is on; never throws, never touches the sheet from here */
+  await ledgerOnIpn(env, flat, { parsePaidDesc }).catch(() => {});
 
   /* Richard clears OTHER businesses through the same Grow account, and the
      Grow webhook fires on every transaction. Only payments made on one of
@@ -3001,7 +3007,7 @@ async function processRetellEvent(env, body) {
     const who0 = (gName0 ? gName0 + ' · ' : '') + String(c0.to_number || '').replace('+', '').replace(/^972/, '0');
     const outcome0 = action.result ? (action.result.answer || action.result.rsvp || '') : '';
     const no0 = /dial_no_answer|dial_busy|voicemail/.test(String(c0.disconnection_reason || ''));
-    stream(env, { kind: 'call', area: meta0.kind === 'lead' ? 'נועה' : 'שיר', action: '📞 ' + (meta0.kind === 'lead' ? 'נועה' : 'שיר') + ' → ' + who0 + (evName0 ? ' · ' + evName0 : '') + (dur0 != null ? ' · ' + dur0 + ' שנ׳' : '') + ' · ' + (outcome0 && outcome0 !== '__keep__' ? String(outcome0).replace(/(^|- )מתלבט(?= -|$)/, '$1אולי') : no0 ? 'לא ענה' : 'ללא תוצאה'), ok: true, phone: String(c0.to_number || '').replace('+', ''), token: String(meta0.token || ''), detail: String(c0.transcript || ca0.call_summary || '').slice(0, 2000), data: { call_id: action.call_id, guest_name: gName0, guest_id: String(meta0.guest_id || ''), event_name: evName0, outcome: action.result ? action.result.rsvp : '', answer: action.result ? action.result.answer : '', sentiment: ca0.user_sentiment || '', summary: String(ca0.call_summary || '').slice(0, 400), duration_s: dur0, recording: kept && kept.has_recording ? '/rec/' + action.call_id : '', recording_name: kept ? kept.name : '', agent: meta0.kind === 'lead' ? 'נועה' : 'שיר', disconnection: c0.disconnection_reason || '' }, cost: action.cost_cents ? Math.round(action.cost_cents * 3.7) / 100 : 0 }).catch(() => {});
+    stream(env, { kind: 'call', area: meta0.kind === 'lead' ? 'נועה' : 'שיר', action: '📞 ' + (meta0.kind === 'lead' ? 'נועה' : 'שיר') + ' → ' + who0 + (evName0 ? ' · ' + evName0 : '') + (dur0 != null ? ' · ' + dur0 + ' שנ׳' : '') + ' · ' + (outcome0 && outcome0 !== '__keep__' ? String(outcome0).replace(/(^|- )מתלבט(?= -|$)/, '$1אולי') : no0 ? 'לא ענה' : 'ללא תוצאה'), ok: true, phone: String(c0.to_number || '').replace('+', ''), token: String(meta0.token || ''), detail: String(c0.transcript || ca0.call_summary || '').slice(0, 2000), data: { call_id: action.call_id, guest_name: gName0, guest_id: String(meta0.guest_id || ''), event_name: evName0, outcome: action.result ? action.result.rsvp : '', answer: action.result ? action.result.answer : '', party: Number(safeCallParty(action.party_size != null ? action.party_size : (ca0.custom_analysis_data || {}).party_size, invitedFromCall(body)).party) || 0, sentiment: ca0.user_sentiment || '', summary: String(ca0.call_summary || '').slice(0, 400), duration_s: dur0, recording: kept && kept.has_recording ? '/rec/' + action.call_id : '', recording_name: kept ? kept.name : '', agent: meta0.kind === 'lead' ? 'נועה' : 'שיר', disconnection: c0.disconnection_reason || '' }, cost: action.cost_cents ? Math.round(action.cost_cents * 3.7) / 100 : 0 }).catch(() => {});
     if ((meta0.kind === 'guest' || !meta0.kind) && !String(c0.direction || '').includes('inbound')) {
       const disc = String(c0.disconnection_reason || '');
       const notconn = /^telephony_provider_|^error_|concurrency/.test(disc), vm = disc === 'voicemail_reached', noans = /dial_no_answer|dial_busy|dial_failed/.test(disc);
@@ -4211,6 +4217,15 @@ async function handleWaWebhook(request, env, url) {
        gate for the whole client channel: off switch, a human in the chat,
        or a blocked number means nothing automatic leaves. Logged above, so
        the inbox still shows what came in. Guests' line is untouched. */
+    /* 28/11 "ניסינו להשיג" with callback windows (tried-reach.js): the lead tapped 10:00–13:00 / 13:00–17:00 / 17:00–20:00 →
+       recorded on the lead + monday + Slack, and one fixed line back. Before the gate below on purpose: it is the answer to
+       a button we sent, not Noa's AI, so it works while Noa is off. Typed words are only kept and flagged; they go on as usual. */
+    if (ch === 'client' && !echo && env.RATE && !(await phoneBlocked(env, normPhone(from)).catch(() => false))) {
+      try {
+        const rr = await handleReachReply(env, opsDeps(), { from, msg, name: profileName || '', kind: parsed ? parsed.kind : '' }, { store: crmStoreOrNull(env) });
+        if (rr && rr.handled) continue;
+      } catch (e) { await logEvent(env, { area: 'לידים', action: 'ניסינו להשיג · טיפול בתשובת הליד נכשל', ok: false, review: true, phone: from, detail: String(e && e.message).slice(0, 200) }).catch(() => {}); }
+    }
     if (ch === 'client' && env.RATE) {
       const p9 = normPhone(from);
       const off = await env.RATE.get('noa:off').catch(() => null);
@@ -8048,6 +8063,7 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
      lands in the sheet as a single Sheets call */
   try { out.journal = await flushEventLog(env); } catch (e) { out.journal = { ok: false, why: String(e && e.message) }; }
   try { out.sheetlogs = await flushSheetLogs(env); } catch (e) { out.sheetlogs = { ok: false, why: String(e && e.message) }; }
+  try { const lg = await ledgerTick(env, ledgerDeps(env)); if (lg && !lg.idle) out.ledger = lg; } catch (e) { out.ledger = { ok: false, why: String(e && e.message) }; }   /* 28/11 the "תנועות" tab (off unless cfg:ledger_tab is on) */
   try { out.invoices = await syncInvoices(env); } catch (e) { out.invoices = { ok: false, why: String(e && e.message) }; }
 
   /* the doctor: looks at what this tick produced, fixes what it can, and
@@ -8785,7 +8801,7 @@ async function handleAdspend(request, env, origin) {
   if (!isAdmin(env, body.admin_key)) return deny(403, 'bad-admin-key', origin);
   if (!env.RATE) return deny(503, 'kv-not-bound', origin);
   /* 03/11: recurring fixed costs (ops-money.js fixedCostAction); {month, items} below stays for the old board */
-  if (body.action) { const out = await fixedCostAction(env, body, ilDate().slice(0, 7)); if (out.ok && body.action !== 'list') await recordChange(env, { kind: 'edit', who: 'richard', summary_he: `עלות קבועה: ${({ add: 'נוספה', update: 'עודכנה', remove: 'הוסרה', telnyx: 'מספרי Telnyx עודכנו' })[body.action] || body.action}${body.item && body.item.name ? ' · ' + String(body.item.name).slice(0, 40) : body.id ? ' · ' + String(body.id).slice(0, 40) : ''}`, details: { route: '/api/fixedcost', action: body.action, id: body.id || (body.item && body.item.id) || null }, revert: { possible: false, how: 'none' } }).catch(() => {}); return okJson(out, origin); }
+  if (body.action) { const out = await fixedCostAction(env, body, ilDate().slice(0, 7)); if (out.ok && body.action !== 'list') await requestSweep(env); if (out.ok && body.action !== 'list') await recordChange(env, { kind: 'edit', who: 'richard', summary_he: `עלות קבועה: ${({ add: 'נוספה', update: 'עודכנה', remove: 'הוסרה', telnyx: 'מספרי Telnyx עודכנו' })[body.action] || body.action}${body.item && body.item.name ? ' · ' + String(body.item.name).slice(0, 40) : body.id ? ' · ' + String(body.id).slice(0, 40) : ''}`, details: { route: '/api/fixedcost', action: body.action, id: body.id || (body.item && body.item.id) || null }, revert: { possible: false, how: 'none' } }).catch(() => {}); return okJson(out, origin); }
   const m = String(body.month || '').slice(0, 7);
   if (/^\d{4}-\d{2}$/.test(m) && body.ils != null) {
     await env.RATE.put('adspend:' + m, String(Math.max(0, Number(body.ils) || 0)));
@@ -8827,6 +8843,10 @@ async function handleCostLog(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
   if (!isAdmin(env, body.admin_key)) return deny(403, 'bad-admin-key', origin);
+  return okJson(await costLogData(env, body), origin);
+}
+/* 28/11: the answer itself, apart from the route, so the "תנועות" tab is built from the very numbers the money page shows */
+async function costLogData(env, body = {}) {
 
   const [raw, waDays, shirDays, evCosts] = await Promise.all([
     readSnapshot(env, 'ops'),
@@ -8878,14 +8898,25 @@ async function handleCostLog(request, env, origin) {
      and the fixed subscriptions on the day they are charged, so the board can show profit per day and the journal */
   let inc = { income: {}, fixed: {}, vat_rate: 0.18, fee_cfg: null, truncated: true };
   try { inc = await buildIncomeDays(env, { ...opsDeps(), parsePaidDesc }, { raw, fresh: body.fresh === true }); } catch (e) { await logEvent(env, { area: 'כספים', action: 'חישוב הכנסות יומי נכשל', ok: false, review: true, detail: String(e && e.message).slice(0, 200) }).catch(() => {}); }
-  return okJson({
+  return {
     ok: true,
     days: Object.values(days).sort((a, b) => a.date < b.date ? -1 : 1),
     events,
     income: inc.income, fixed: inc.fixed, vat_rate: inc.vat_rate, fee_cfg: inc.fee_cfg, income_truncated: inc.truncated,
     extras: await (async () => { const out = []; try { const names = Object.fromEntries(events.map(e => [e.token8, e.name || e.client])); for (const [k, v] of Object.entries(await kvPrefix(env, 'evextra:'))) for (const x of JSON.parse(v) || []) out.push({ tok8: k, name: names[k] || '', ...x }); } catch {} return out; })(),
     generated_at: new Date().toISOString(),
-  }, origin);
+  };
+}
+/* 28/11 what the ledger tick reads: the cost log, Meta's spend per day (the query /api/campaign-stats sends) and the call top-ups */
+function ledgerDeps(env) {
+  return { alert, sweepData: async ({ from, today, fresh }) => {
+    const cost = await costLogData(env, { fresh: !!fresh });
+    const range = encodeURIComponent(JSON.stringify({ since: from, until: today }));
+    const r = await metaAds(env, `/${META_AD_ACCOUNT}/insights?level=campaign&time_increment=1&time_range=${range}&fields=campaign_id,spend,date_start&limit=1000`, 'GET').catch(() => null);
+    const adByDay = {}; for (const x of (r && r.data && r.data.data) || []) adByDay[x.date_start] = (adByDay[x.date_start] || 0) + (Number(x.spend) || 0);
+    return { cost, adByDay, ads_ok: !!(r && r.ok && r.data && Array.isArray(r.data.data) && !(r.data.paging && r.data.paging.next)),   /* a second page would mean days are missing: not a whole read */
+       topups: await loadTopups(env, lastMonths(today, 6)) };
+  } };
 }
 
 /* ══ AI kill-switch from the admin board ═════════════════════════════════════
@@ -11206,6 +11237,8 @@ async function handleShirCalls(request, env, origin) {
    so every message goes out through code we control and can log.
    modes: text | image | template | invite (build the invitation body for us)
    ─────────────────────────────────────────────────────────────────────────── */
+/* 28/11 rep-calls.js: what the reps' recorded dial needs from here (the Shabbat rule, the event record, Slack, the journal) */
+const repCallDeps = () => ({ shabbatHold: now => shabbatHold(now), tokenRecord: (e, t) => tokenRecord(e, t), slackPost: (e, t, o) => slackPost(e, t, o), logEvent: (e, r) => logEvent(e, r), getUser: (e, m) => getUser(e, m) });
 /* Friday 14:00 → Sunday 06:00, Israel time: no message we start goes out */
 export function shabbatHold(now = Date.now()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', weekday: 'short', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now)).map(x => [x.type, x.value]));
@@ -11618,6 +11651,7 @@ function opsDeps() {
     parsePaidDesc: (x) => parsePaidDesc(x), sendBoardData: (e, b) => sendBoardData(e, sendBoardDeps(), b),
     /* brain.js playbooks (every messaging one is non-auto and re-checks paused/windows itself) */
     slackSend: (e, t, o) => slackSend(e, t, o), resolveSlack: (e, k) => slackResolve(e, k), sendText: (e, to, text, ch, c) => sendText(e, to, text, ch, c),
+    sendReplyButtons: (e, to, text, buttons, ch, c) => sendReplyButtons(e, to, text, buttons, ch, c),   /* 28/11 tried-reach: the three callback windows inside the 24h window */
     mondayFindLead: (e, p) => mondayFindLead(e, p), mondayUpsertLead: (e, p, r) => mondayUpsertLead(e, p, r),
     runEventDayBlasts: (e, o) => runEventDayBlasts(e, o), inboxData: (e, b) => inboxData(e, b), getBrain: (e) => getBrain(e), EVENT_FLAGS,
     /* 03/11 phase 4c (ops-money.js) */
@@ -11777,6 +11811,7 @@ const WORKER = {
        slot now carries the heartbeat: if the engine has not run in 30 hours,
        say so, because a silent engine is the failure nobody notices. */
     if (String(event.cron || '').startsWith('0 4 ')) {
+      ctx.waitUntil(repCallsDaily(env, repCallDeps()).catch(() => {}));   /* 28/11 rep-calls: stuck calls closed, recordings past the retention setting removed */
       ctx.waitUntil(withRun(env, 'heartbeat', async () => {
         await checkTelnyx(env).catch(() => {});
         /* 25/11 the KV bill: yesterday's KV calls, summed from every isolate's meter, into the one key kvmeter:<day> */
@@ -11854,7 +11889,8 @@ const WORKER = {
       ctx.waitUntil(opsJob(env, 'adsHealthWatch', () => adsHealthWatch(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainLeadPings', () => drainLeadPings(env)).catch(() => {}));
       ctx.waitUntil(reconcileLeads(env).catch(() => {}));
-      ctx.waitUntil(drainTriedReach(env, opsDeps(), { store: crmStoreOrNull(env) }).catch(() => {}));   /* 25/11 "ניסינו להשיג" pressed after hours → sent at 10:00 */   /* 16/11 the monday leads board against its mirror: a missed webhook heals here (read-only) */
+      ctx.waitUntil(drainTriedReach(env, opsDeps(), { store: crmStoreOrNull(env) }).catch(() => {}));
+      ctx.waitUntil(remindCallbacks(env, opsDeps()).catch(() => {}));   /* 28/11 a lead picked a callback window → Slack about ten minutes before it starts */   /* 25/11 "ניסינו להשיג" pressed after hours → sent at 10:00 */   /* 16/11 the monday leads board against its mirror: a missed webhook heals here (read-only) */
       ctx.waitUntil(opsJob(env, 'pullMetaFormLeads', () => pullMetaFormLeads(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainPartyNudges', () => drainPartyNudges(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'runEventDayBlasts', () => runEventDayBlasts(env)).catch(() => {}));
@@ -12037,6 +12073,8 @@ const WORKER = {
     /* 25/11 the future log (planned sends + calls, live calls) and the guest card — read-mostly admin routes */
     if (url.pathname === '/api/future-log' && request.method === 'POST') return handleFutureLog(request, env, origin, futureDeps());
     if (url.pathname === '/api/guest-card' && request.method === 'POST') return handleGuestCard(request, env, origin, { ...futureDeps(), readSnapshot: e => readSnapshot(e, 'ops'), logEvent, logRow: (e, t, r) => logRow(e, t, r) });
+    /* 28/11 Telnyx Call Control webhooks for the reps' recorded calls: signed (Ed25519), read as raw text, so before the body-parsing block */
+    if (url.pathname === '/api/telnyx-voice' && request.method === 'POST') return handleTelnyxVoice(request, env, origin, repCallDeps());
     /* 26/11 team item files: before the block below, which clones and JSON-parses every /api POST body (a 25MB video) */
     if (url.pathname === '/api/team-upload' && request.method === 'POST') return handleTeamUpload(request, env, origin, { okJson, deny, isAdmin, cors, loadItem: teamLoadItem, canComment: teamCanComment });
     if (url.pathname === '/api/team-file' && request.method === 'GET') return handleTeamFile(request, env, origin, { okJson, deny, isAdmin, cors });
@@ -13781,7 +13819,15 @@ const WORKER = {
         ilDate, callWindowState,
         fetchSnapshot: e => readSnapshot(e, 'ops'),
         buildCallQueue, kvPrefix, readTabAll,
+        decorate: r => ({ ...r, ...callView(r) }),   /* 28/11: the result pill, party size and ₪ per call */
       });
+    }
+    /* 28/11 Richard: total call minutes today / week / month / all time over ALL calls, and a client link to one recording */
+    if (url.pathname === '/api/calls-totals' && request.method === 'POST') {
+      return handleCallsTotals(request, env, origin, { isAdmin, okJson, deny, ilDate, kvPrefix, auditQueryEx: (e, q) => audit.queryEx(e, q) });
+    }
+    if (url.pathname === '/api/call-link' && request.method === 'POST') {
+      return handleCallLink(request, env, origin, { isAdmin, okJson, deny, logEvent, recordingLink: (e, id, days) => audit.recordingLink(e, id, days) });
     }
     if (url.pathname === '/api/ads-health' && request.method === 'POST') {
       let b = {};
@@ -14553,12 +14599,20 @@ const WORKER = {
     if (url.pathname === '/api/vendor-expense' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
-      return okJson(await vendorExpenseAction(env, b), origin);
+      const vr = await vendorExpenseAction(env, b); if (['add', 'remove', 'share'].includes(b.action)) await requestSweep(env);
+      return okJson(vr, origin);
     }
     if (url.pathname === '/api/vendor-expense/ingest' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       const r = await vendorExpenseIngest(env, request, b);
+      if (r.status === 200 && !b.dry) await requestSweep(env);   /* 28/11: a receipt came in → its row on the next tick */
       return new Response(JSON.stringify(r.body), { status: r.status, headers: { 'Content-Type': 'application/json' } });
+    }
+    /* 28/11 the "תנועות" tab: status / preview / backfill / flush / sweep (ledger.js) */
+    if (url.pathname === '/api/ledger' && request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      return okJson(await ledgerAction(env, b, ledgerDeps(env)), origin);
     }
     if (url.pathname === '/api/cost-log' && request.method === 'POST') {
       return handleCostLog(request, env, origin);
@@ -15428,7 +15482,7 @@ const WORKER = {
         let cur = []; try { cur = JSON.parse(await env.RATE.get('evextra:' + t8) || '[]') || []; } catch {}
         const out = editEventCosts(cur, b.action === 'remove' ? { remove: b.id } : b, ilDate());
         if (!out.ok) return deny(400, out.error || 'bad-input', origin);
-        if (out.list.length) await env.RATE.put('evextra:' + t8, JSON.stringify(out.list)); else await env.RATE.delete('evextra:' + t8);
+        if (out.list.length) await env.RATE.put('evextra:' + t8, JSON.stringify(out.list)); else await env.RATE.delete('evextra:' + t8); await requestSweep(env);
         await env.RATE.delete('incdays').catch(() => {});
       }
       const all = await kvPrefix(env, 'evextra:'), items = [];
@@ -15459,7 +15513,9 @@ const WORKER = {
       return okJson({ ok: true, style: cur, sent, custom: custom ? { status: custom.status, text: String(custom.text || '').slice(0, 1024) } : null,
         styles: Object.entries(INV_STYLES).map(([k2, v2]) => ({ key: k2, he: v2.he, note: v2.note, body: v2.body || '', ready: !OWN_TEMPLATE(k2) || (!!ok2[styleTmplName(k2, 'text')] && !!ok2[styleTmplName(k2, 'img')]) })) }, origin); }
     if (url.pathname === '/api/leads-monday' && request.method === 'POST') return handleLeadsMonday(request, env, origin, { okJson, deny, isAdmin, gql: mondayGql, findLead: mondayFindLead });
-    if (url.pathname === '/api/callers' && request.method === 'POST') return handleCallers(request, env, origin, { okJson, deny, isAdmin, normPhone, kvPrefix });
+    if (url.pathname === '/api/callers' && request.method === 'POST') return handleCallers(request, env, origin, { okJson, deny, isAdmin, normPhone, kvPrefix, rolesOf: staffRolesOf });
+    /* 28/11 recorded outbound calls of the human reps: the switch cfg:rep_calls is OFF by default (rep-calls.js) */
+    if (url.pathname === '/api/rep-call' && request.method === 'POST') return handleRepCall(request, env, origin, repCallDeps());
     if (url.pathname === '/api/team' && request.method === 'POST') return handleTeam(request, env, origin, { okJson, deny, isAdmin, slackSend, logEvent, listEvents: teamEvents });
     if (url.pathname === '/api/hostess-pay' && request.method === 'POST') return handleHostessPay(request, env, origin, { okJson, deny, isAdmin, kvPrefix });
     if (url.pathname === '/api/hostess-receipt' && request.method === 'POST') return handleReceiptUpload(request, env, origin, { okJson, deny, adminKeyOk });

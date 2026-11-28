@@ -13,8 +13,9 @@
 <script src="/assets/ux.js?v=10"></script>
 <script src="/assets/menu.js?v=1"></script>
 <script src="/assets/addround.js?v=2"></script>
-<script src="/next/assets/adminbar.js?v=25" defer></script>
+<script src="/next/assets/adminbar.js?v=26" defer></script>
 <script src="/assets/guard.js?v=22"></script>
+<script src="/assets/repcall.js?v=1"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=4"></script>
 <script src="/assets/sendboard.js?v=5"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
@@ -177,7 +178,7 @@
   :root{--wash:#E7F0EB;--warnbg:#FBF1E2;--warnink:#8A5A12;--critbg:#FBEAE6;--critink:#A8402F;--infobg:#EAF0F4;--infoink:#36586E;--hover:#F6F5F0;--track:#E9E8E1;--zebra:#FCFCFA}
   html[data-theme=dark]{--wash:#1C2E25;--warnbg:#2C2617;--warnink:#E0A860;--critbg:#3A2320;--critink:#F08A8A;--infobg:#1D262D;--infoink:#A9C4D6;--hover:#20271F;--track:#2A322C;--zebra:#1C221E}
   .cr-list{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-  .cr-hd,.cr{display:grid;grid-template-columns:76px minmax(140px,1.5fr) 156px minmax(120px,1fr) 88px minmax(104px,.9fr) 104px 76px 92px;gap:12px;align-items:center;padding:0 14px}
+  .cr-hd,.cr{display:grid;grid-template-columns:76px minmax(130px,1.5fr) 156px minmax(110px,1fr) 84px minmax(96px,.9fr) 96px 72px 88px;gap:12px;align-items:center;padding:0 14px}
   .cr-hd{height:40px;background:var(--rail);border-bottom:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--ink2);white-space:nowrap}
   .cr{min-height:58px;padding-block:8px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer;transition:background .12s}
   .cr:nth-child(odd){background:var(--zebra)}
@@ -223,7 +224,8 @@
   .cr-scrim{position:fixed;inset:0;z-index:149;background:rgba(15,20,17,.36)}
   .cr-scrim[hidden]{display:none}
   @media (min-width:601px){.cr-scrim{background:transparent}}
-  @media (max-width:1100px){
+  /* the widths come from what is left beside the 224px side bar: all nine columns from 1330px, seven down to 1024px, the short rows under that */
+  @media (max-width:1329px){
     .cr-hd,.cr{grid-template-columns:76px minmax(130px,1.5fr) 68px minmax(110px,1fr) 84px minmax(96px,.9fr) 70px}
     .cr-ph .num{display:none}   /* the two icons column took the room of the number; it is in the sheet's header */
     .cr-hd .h-pk,.cr-hd .h-ad,.cr .c-pk,.cr .c-ad{display:none}
@@ -234,19 +236,25 @@
   .cr-go:hover{background:var(--wash);color:var(--pine)}
   .cr-go:focus-visible{outline:2px solid var(--pine)}
   .c-n .cr-s.ms,.cr-mx,.cr-menu .cr-fb{display:none}
+  .cr-mr:empty{display:none}
+  .cr-mr{margin-top:6px}
+  .cr-mr .repcall-btn{width:44px;height:44px;border-radius:8px}
+  @media (min-width:1330px){html.repcall-on .cr-hd,html.repcall-on .cr:not(.sub){grid-template-columns:76px minmax(130px,1.5fr) 190px minmax(110px,1fr) 84px minmax(96px,.9fr) 96px 72px 88px}}   /* room for the recorded-dial icon */
+  @media (min-width:1024px) and (max-width:1329px){html.repcall-on .cr-hd,html.repcall-on .cr:not(.sub){grid-template-columns:76px minmax(130px,1.5fr) 100px minmax(110px,1fr) 84px minmax(96px,.9fr) 70px}}
   .flt{display:contents}
   .ux-toast{pointer-events:none}
   .sends .im-date{height:36px;padding:0 .45rem;font-size:.8rem;border-radius:6px;gap:8px}
   .opsEdit .im-btn{width:100%;padding:.45rem .55rem;border-radius:6px;font-size:.9rem;min-width:0}
   .mg-main .opsEdit .im-btn{height:44px;border-radius:8px}
   #fActiveBtn{min-height:36px}
-  /* 28/11 Richard: up to 820px the clients are a list like the monday app: the name, one quiet line (occasion · date ·
+  /* 28/11 Richard: up to 1023px the clients are a list like the monday app: the name, one quiet line (occasion · date ·
      confirmations), the state pill, chat + call. A tap opens the two ways in; everything else is in "ניהול לקוח". */
-  @media (max-width:820px){
+  @media (max-width:1023px){
     .cr-hd{display:none}
     .cr{grid-template-columns:minmax(0,1fr) auto auto;gap:6px;padding:0 12px;padding-inline-end:2px;min-height:60px}
     .cr .c-go,.cr .c-dt,.cr .c-rs,.cr .c-pk,.cr .c-pd,.cr .c-ad,.cr>.cr-fb,.cr .c-st .cr-s,.cr .c-n .cr-s.fx,.cr-ph .num,.cr .c-ph>.cr-s{display:none}
     .cr .c-n .cr-s.ms{display:block}
+    .cr .repcall-btn{display:none!important}
     .cr .c-n{order:1}.cr .c-st{order:2}.cr .c-ph{order:3}
     .c-n b{font-size:15px}
     .cr-ic{width:44px;height:44px}
@@ -653,11 +661,12 @@
   /* a sheet phone (05…, 972…, with dashes) → 972 digits, '' when it is not a phone */
   function d972(p) { var d = String(p || '').replace(/\D/g, ''); if (/^0\d{8,9}$/.test(d)) d = '972' + d.slice(1); return /^972\d{8,9}$/.test(d) ? d : ''; }
   function phoneShow(p) { var d = d972(p); if (!d) return esc(p || '—'); var l = '0' + d.slice(3); return l.length === 10 ? l.slice(0, 3) + '-' + l.slice(3) : l; }
-  function phoneCell(p) {
+  function repCall(e) { return window.IshurRepCall ? IshurRepCall.button({ phone: e.phone, type: 'client', id: e.token, token: e.token, name: e.client || '', event: e.name || '' }) : ''; }
+  function phoneCell(p, e) {
     var d = d972(p); if (!d) return '<span class="cr-s">' + esc(p || '—') + '</span>';
     return '<span class="cr-ph"><span class="num">' + phoneShow(p) + '</span>' +
       '<a class="cr-ic" data-chat href="inbox.html#p=' + d + '" title="פתיחת השיחה באינבוקס" aria-label="השיחה באינבוקס">' + IC('chat', 17) + '</a>' +
-      '<a class="cr-ic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC('call', 17) + '</a></span>';
+      '<a class="cr-ic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC('call', 17) + '</a>' + (e ? repCall(e) : '') + '</span>';
   }
   function dmy(d) { var s = String(d || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(2, 4) : String(d || ''); }
   function todayIL() { return new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); }
@@ -701,7 +710,7 @@
     return '<div class="cr' + (fl.active ? '' : ' off') + '" data-t="' + esc(t) + '" tabindex="0" aria-haspopup="dialog" aria-label="' + esc((e.client || e.name || '') + ' · פתיחה') + '">' +
       '<div class="c-go"><a class="cr-go" data-go="dash" href="/dashboard.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener" title="הדשבורד של הלקוח" aria-label="הדשבורד של הלקוח">' + IC('board', 18) + '</a><button type="button" class="cr-go" data-go="manage" title="ניהול לקוח" aria-label="ניהול לקוח">' + IC('manage', 18) + '</button></div>' +
       '<div class="c-n"><b dir="auto">' + esc(e.client || e.name || '—') + '</b><span class="cr-s fx" dir="auto">' + esc(e.name || e.occasion || '') + '</span><span class="cr-s ms" dir="auto">' + esc([e.occasion || e.name || '', e.date ? dmy(e.date) : '', g ? c + '/' + g : 'אין רשימה'].filter(Boolean).join(' · ')) + '</span></div>' +
-      '<div class="c-ph">' + phoneCell(e.phone) + '</div>' +
+      '<div class="c-ph">' + phoneCell(e.phone, e) + '</div>' +
       '<div class="c-st"><span class="cr-b ' + st[0] + '">' + esc(st[1]) + '</span>' + (st[2] ? '<span class="cr-s" title="' + esc(st[2]) + '">' + esc(st[2]) + '</span>' : '') + '</div>' +
       '<div class="c-dt"><span class="num">' + esc(e.date ? dmy(e.date) : '—') + '</span><span class="cr-s">' + esc(relDay(e.date)) + '</span></div>' +
       '<div class="c-rs">' + (g ? '<span class="num"><b>' + c + '</b><span class="muted" style="color:var(--ink3)"> / ' + g + '</span></span><div class="cr-m" aria-hidden="true"><i style="width:' + pc + '%"></i></div>' : '<span class="cr-s">אין רשימה עדיין</span>') + '</div>' +
@@ -1189,7 +1198,7 @@
   /* 28/11 Richard: a click on a client row offers two quick ways in, the client's board or the manage popup */
   var menuT = null;
   document.body.insertAdjacentHTML('beforeend', '<div class="cr-scrim" id="crScrim" hidden></div><div class="cr-menu" id="crMenu" role="menu" aria-labelledby="crMenuN" hidden>' +
-    '<div class="cr-mh"><b id="crMenuN" dir="auto"></b><span class="cr-s" id="crMenuS" dir="auto"></span><span class="cr-mx" id="crMenuX" dir="auto"></span><div id="crMenuF"></div></div>' +
+    '<div class="cr-mh"><b id="crMenuN" dir="auto"></b><span class="cr-s" id="crMenuS" dir="auto"></span><span class="cr-mx" id="crMenuX" dir="auto"></span><div id="crMenuF"></div><div class="cr-mr" id="crMenuR"></div></div>' +
     '<a class="cr-mi" data-cr="dash" role="menuitem" target="_blank" rel="noopener" href="#"><span class="ii">' + IC('board', 19) + '</span><b>דשבורד</b><small>הלוח של הלקוח, בלשונית חדשה</small></a>' +
     '<button type="button" class="cr-mi" data-cr="manage" role="menuitem"><span class="ii">' + IC('manage', 19) + '</span><b>ניהול לקוח</b><small>פרטים, קישורים, תוספות ופעולות</small></button></div>');
   var menu = $('crMenu'), scrim = $('crScrim');
@@ -1205,6 +1214,7 @@
     var mfl = flags[t] || { active: true }, mst = rowState(e, mfl);
     $('crMenuX').textContent = [d972(e.phone) ? phoneShow(e.phone) : '', [e.plan || '', e.tier ? 'עד' : '', e.tier || ''].filter(Boolean).join(' '), e.sum ? '₪' + e.sum : '', mst[2]].filter(Boolean).join(' · ');
     $('crMenuF').innerHTML = fbLine(t);
+    $('crMenuR').innerHTML = shortRows() ? repCall(e) : '';   /* the recorded dial, which the short row leaves out */
     menu.querySelector('[data-cr=dash]').setAttribute('href', '/dashboard.html?t=' + encodeURIComponent(t));
     menu.hidden = false; scrim.hidden = false;
     if (window.innerWidth > 600) {
@@ -1216,8 +1226,8 @@
     requestAnimationFrame(function () { menu.classList.add('in'); menu.querySelector('[data-cr=manage]').focus({ preventScroll: true }); });
   }
   /* wide screens: the two icons at the row's start are the way in, a click elsewhere on the row opens "ניהול לקוח".
-     Up to 820px (the short rows) a tap offers both in the sheet. */
-  function shortRows() { return window.matchMedia('(max-width:820px)').matches; }
+     Up to 1023px (the short rows) a tap offers both in the sheet. */
+  function shortRows() { return window.matchMedia('(max-width:1023px)').matches; }
   function openRow(r, x) { if (shortRows()) openMenu(r, x); else openManage(r.dataset.t); }
   $('list').addEventListener('click', function (ev) {
     if (ev.target.closest('#pop')) return;

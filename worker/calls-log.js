@@ -2,7 +2,7 @@
    ishur.io · calls-log.js · every call ever, one page (Richard 02/11, F.4+F.5)
    ----------------------------------------------------------------------------
    POST /api/calls-log — READ-ONLY. This module performs no KV put/delete and
-   keeps no cache. Its reads:
+   keeps no cache (the totals above the list live in calls-totals.js). Its reads:
      · audit.query, ONE IL day per read (a multi-day query silently drops days
        on a busy log, seen live 01/11), kind 'call' (written by the Retell
        webhook, index.js:2165)
@@ -48,7 +48,9 @@ export function rowFromAudit(r) {
   /* the webhook stores to_number as the phone (index.js:2165), so an inbound
      call records OUR line, not the caller's — mark it inbound, caller unknown */
   const inbound = !!OUR_LINES[phone];
-  const kind = inbound ? 'inbound' : agent === 'נועה' ? 'lead' : 'guest';
+  /* 28/11 rep-calls.js: a human rep's recorded call (data.kind 'rep'); the phone is the customer's, never our line */
+  const rep = d.kind === 'rep';
+  const kind = rep ? 'rep' : inbound ? 'inbound' : agent === 'נועה' ? 'lead' : 'guest';
   const outcome = d.outcome === '__keep__' ? '' : String(d.outcome || '');
   const dur = Number(d.duration_s) || 0;
   const disc = String(d.disconnection || '');
@@ -57,10 +59,11 @@ export function rowFromAudit(r) {
     agent, kind, name: String(d.guest_name || ''), phone: inbound ? '' : phone,
     event: String(d.event_name || (r.event && r.event.event) || ''), event_date: String((r.event && r.event.date) || ''),
     token: String(r.token || ''), guest_id: String(d.guest_id || ''),
-    outcome, answer: String(d.answer || ''), duration_s: dur, disconnection: disc,
+    outcome, answer: String(d.answer || ''), party: Math.max(0, Math.round(Number(d.party) || 0)), duration_s: dur, disconnection: disc,
     cost: Number(r.cost) || 0, recording: String(d.recording || ''), recording_name: String(d.recording_name || ''),
     summary: String(d.summary || ''), sentiment: String(d.sentiment || ''), transcript: String(r.detail || ''),
-    ...classifyCall({ outcome, answer: String(d.answer || ''), dur, disc, sentiment: String(d.sentiment || '') }),
+    ...(rep ? classifyRep({ dur, disc }) : classifyCall({ outcome, answer: String(d.answer || ''), dur, disc, sentiment: String(d.sentiment || '') })),
+    ...(rep ? { rep_email: String(d.rep_email || ''), customer_kind: String(d.customer_kind || '') } : {}),
   };
 }
 
@@ -95,6 +98,12 @@ export function classifyCall({ outcome, answer, dur, disc, sentiment }) {
   const definite = /^(מגיע|לא מגיע|מתלבט)$/.test(outcome) || /לחייג שוב|לא להתקשר|לא ענה/.test(answer);
   const review = state === 'failed' || (state === 'done' && !definite) || /negative/i.test(sentiment || '');
   return { state, review, voicemail: disc === 'voicemail_reached' };
+}
+
+/* a rep's call has no AI outcome: connected = done; "לבדיקה" only when the carrier refused it or the notice / recording failed */
+export function classifyRep({ dur, disc }) {
+  const failed = /^rep:(carrier-refused|notice-failed|stale)/.test(disc);
+  return { state: failed ? 'failed' : dur > 0 ? 'done' : 'noanswer', review: failed, voicemail: false };
 }
 
 export function matches(row, f = {}) {
@@ -151,8 +160,10 @@ export async function paginate({ days, readDay, cursor, limit = 100, filter = {}
 /* ── CSV (Excel-safe: BOM, quoted, Hebrew headers) ─────────────────────── */
 const CSV_COLS = [['day', 'תאריך'], ['ts', 'שעה'], ['agent', 'סוכנת'], ['kind', 'סוג'], ['name', 'שם'], ['phone', 'טלפון'], ['event', 'אירוע'],
   ['state', 'מצב'], ['review', 'לבדיקה'], ['outcome', 'תוצאה'], ['answer', 'תשובה'], ['duration_s', 'משך (שנ\')'], ['cost', 'עלות ₪'],
-  ['disconnection', 'סיבת ניתוק'], ['summary', 'סיכום'], ['id', 'מזהה שיחה'], ['src', 'מקור']];
-const KIND_HE = { guest: 'אורח', lead: 'ליד', inbound: 'נכנסת' }, STATE_HE = { done: 'בוצע', noanswer: 'לא ענה', failed: 'נכשל' };
+  ['disconnection', 'סיבת ניתוק'], ['summary', 'סיכום'], ['id', 'מזהה שיחה'], ['src', 'מקור'],
+  /* 28/11: appended, so a sheet built on the old column order keeps working */
+  ['mmss', 'משך (דק׳:שנ׳)'], ['result_he', 'תוצאה בעברית'], ['party', 'מגיעים']];
+const KIND_HE = { guest: 'אורח', lead: 'ליד', inbound: 'נכנסת', rep: 'נציג/ה' }, STATE_HE = { done: 'בוצע', noanswer: 'לא ענה', failed: 'נכשל' };
 export function toCsv(rows, header = true) {
   const esc = v => '"' + String(v == null ? '' : v).replace(/"/g, '""').replace(/^([=+\-@])/, "'$1") + '"';
   const lines = header ? [CSV_COLS.map(c => esc(c[1])).join(',')] : [];
@@ -161,6 +172,9 @@ export function toCsv(rows, header = true) {
     if (k === 'kind') return esc(KIND_HE[r.kind] || r.kind);
     if (k === 'state') return esc(STATE_HE[r.state] || r.state);
     if (k === 'review') return esc(r.review ? 'כן' : '');
+    if (k === 'mmss') { const t = Math.max(0, Math.round(Number(r.duration_s) || 0)); return esc(Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')); }
+    if (k === 'party') return esc(r.party || '');
+    if (k === 'cost') return esc(r.cost > 0 ? r.cost : '');
     if (k === 'phone') return esc(r.phone ? '0' + String(r.phone).replace(/^972/, '') : '');
     return esc(r[k]);
   }).join(','));
@@ -214,6 +228,7 @@ export async function handleCallsLog(request, env, origin, deps) {
 
   const days = dayList(from, to);
   const page = await paginate({ days, readDay, cursor: b.cursor, limit, filter, maxDays: csv ? 7 : MAX_DAYS });
+  if (deps.decorate) page.rows = page.rows.map(deps.decorate);
 
   if (csv) {
     return new Response(toCsv(page.rows, !b.cursor), { headers: { ...(deps.cors ? deps.cors(origin) : {}), 'Content-Type': 'text/csv; charset=utf-8',

@@ -236,7 +236,7 @@
         var dt = new Date(y, m, d), v = iso(dt);
         h += '<button type="button" class="im-d' + (+dt === +today ? ' tod' : '') + (sel && +dt === +sel ? ' cur' : '') + '" data-d="' + v + '" tabindex="' + (+dt === +focus ? 0 : -1) + '"' + (off(dt) ? ' disabled' : '') + ' aria-label="' + d + ' ב' + MONTHS[m] + ' ' + y + '"' + (sel && +dt === +sel ? ' aria-pressed="true"' : '') + '>' + d + '</button>';
       }
-      h += '</div><div class="im-f"><button type="button" class="im-fb" data-today>היום</button>' + (el.required ? '' : '<button type="button" class="im-fb" data-clear>ללא תאריך</button>') + '</div>';
+      h += '</div><div class="im-f"><button type="button" class="im-fb" data-today>היום</button>' + (el.required || el.min ? '' : '<button type="button" class="im-fb" data-clear>ללא תאריך</button>')   /* a field with an earliest date is one that needs a date */ + '</div>';
       pop.innerHTML = h; place(pop, cur ? cur.trigger : trigger);
       if (keep !== false) { var b = pop.querySelector('.im-d[tabindex="0"]'); if (b) b.focus({ preventScroll: true }); }
     }
