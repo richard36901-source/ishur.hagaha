@@ -139,7 +139,6 @@
   function summary(id) {
     var k = Object.keys(MOD_ID).filter(function (x) { return MOD_ID[x] === id; })[0]; var s = k && stepOf(k);
     if (id === 'journeyCard') { var n = steps().length; return n ? n + ' תוספות פעילות' : ''; }   /* 29/11 Richard: the section is "התאמה אישית" — where the client turns things on; the send schedule is its own section, as it always was */
-    if (id === 'modChoices') return chOn() ? chRows().length + ' בחרו' : '';
     if (!s) return '';
     var c = counts(s);
     /* 29/11 Richard: the overall number on the header — shuttle: seats and records that asked for it; food / own question:
@@ -218,51 +217,8 @@
       sec.querySelector('.card-b').innerHTML = bodyHtml(s);
     });
     Object.keys(MOD_ID).forEach(function (k) { var el = $(MOD_ID[k]); if (el && !on[MOD_ID[k]]) el.remove(); });
-    renderChoices(main, anchor);
+    var oldCh = $('modChoices'); if (oldCh) oldCh.remove();   /* 29/11 Richard: the own-buttons section is gone — the buttons are the statuses now (tiles, chips, row chips) */
   }
-  /* 28/11 (Richard, evening): the client's own answer buttons (assets/custom-buttons.js) get the same kind of section as
-     the shuttle — a tile per button, who chose what, set by hand, export — instead of plain lines above the list. */
-  function CHX() { return window.IshurChoices || null; }
-  function chOn() { return !!(CHX() && CHX().on(D())); }
-  function chRows() { var d = D(), C = CHX(); return guests().filter(function (g) { return C.of(d, g); }); }
-  function chCtl(g) {
-    var d = D(), C = CHX(), cur = C.of(d, g), want = { confirmed: 'yes', declined: 'no', undecided: 'maybe' }[g.status];
-    var cs = C.choices(d).filter(function (x) { return x.mean === want; });
-    return '<select class="mod-sel" data-mc data-gid="' + esc(g.id) + '" data-cur="' + esc(cur) + '" aria-label="בחירה בכפתורים"' + (locked() ? ' disabled' : '') + '><option value="">בלי בחירה</option>' +
-      cs.map(function (x) { return '<option data-noi18n value="' + esc(x.id) + '"' + (x.id === cur ? ' selected' : '') + '>' + esc(x.label) + '</option>'; }).join('') + '</select>';
-  }
-  function chBody() {
-    var d = D(), C = CHX(), c = C.counts(d), list = chRows();
-    var tile = function (lab, x, people, raw) { return '<span class="mod-chip"' + (raw ? ' data-none' : '') + '><span' + (raw ? '' : ' data-noi18n') + '>' + esc(lab) + '</span><b>' + x.n + '</b><span>רשומות</span>' + (people ? '<span>·</span><b>' + x.seats + '</b><span>אנשים</span>' : '') + '</span>'; };
-    var tiles = C.choices(d).map(function (x) { return tile(x.label, c[x.id], x.mean === 'yes'); });
-    if (c.none.n && !C.hideNone(d)) tiles.push(tile('אישר/ה, בלי בחירה', c.none, true, true));
-    return '<div class="mod-counts">' + tiles.join('') + '</div>' +
-      (list.length ? '<div class="mod-tools"><button type="button" class="btn" data-mx="csv">' + IC('download') + 'ייצוא לאקסל</button><button type="button" class="btn" data-mx="print">' + IC('printer') + 'הדפסה</button></div>' : '') +
-      '<div class="mod-list">' + list.map(function (g) { return '<div class="mod-row" data-gid="' + esc(g.id) + '"><span class="n" data-noi18n>' + (g.name ? esc(g.name) : '—') + '<span class="p">' + esc(g.phone || '') + '</span></span><span class="s"><span>' + seats(g) + '</span> <span>אנשים</span></span><span class="c">' + chCtl(g) + '</span></div>'; }).join('') + '</div>';
-  }
-  function renderChoices(main, anchor) {
-    var sec = $('modChoices');
-    if (!chOn()) { if (sec) sec.remove(); return; }
-    if (!sec) {
-      sec = document.createElement('section'); sec.className = 'card mod-sec'; sec.id = 'modChoices'; sec.setAttribute('data-mod', 'choices');
-      if (document.documentElement.classList.contains('in-app')) sec.setAttribute('data-v', 'guests');
-      sec.innerHTML = '<div class="card-h">' + IC('pin') + '<span>בחירה בכפתורים</span></div><div class="card-b"></div>';
-      main.insertBefore(sec, anchor);
-    }
-    sec.setAttribute('data-title', 'בחירה בכפתורים');
-    sec.querySelector('.card-b').innerHTML = chBody();
-  }
-  function chSave(el) {
-    var gid = el.getAttribute('data-gid'), v = el.value || '', was = el.getAttribute('data-cur') || ''; if (v === was) return;
-    el.disabled = true;
-    call('guest-choice', { token: tok, guest_id: gid, choice: v }).then(function (j) {
-      el.disabled = false;
-      if (!j || !j.ok) { el.value = was; if (window.IshurMenu) { try { IshurMenu.refresh(el); } catch (e) {} } toast('לא נשמר, נסו שוב'); return; }
-      var d = D(); d.parts.answers = d.parts.answers || {}; if (v) d.parts.answers[gid] = v; else delete d.parts.answers[gid];
-      toast('נשמר ✓'); setTimeout(B.render, 0);
-    }, function () { el.disabled = false; el.value = was; toast('לא נשמר, נסו שוב'); });
-  }
-  function chExport() { var d = D(), C = CHX(); return chRows().map(function (g) { return [g.name || '', g.phone || '', seats(g), C.label(d, C.of(d, g)), B.status(g)]; }); }
   function saveAnswer(el) {
     var gid = el.getAttribute('data-gid'), key = el.getAttribute('data-ma'), val = String(el.value || '').trim(), was = el.getAttribute('data-cur') || '';
     if (val === was) return;
@@ -302,7 +258,7 @@
       var m2 = $(MOD_ID[s.key]) && $(MOD_ID[s.key]).querySelector('[data-madd-msg]'); if (m2) m2.textContent = j.sent ? 'נוסף וההזמנה נשלחה ✓' : 'נוסף ✓ ההזמנה תישלח עם כולם';
     }).catch(function () { btn.disabled = false; msg.textContent = 'לא הצלחנו להוסיף, נסו שוב'; });
   }
-  function exportRows(s) { if (s.key === 'choices') return chExport(); return guests().filter(function (g) { return ansOf(g, s.key); }).map(function (g) { return [g.name || '', g.phone || '', seats(g), ansOf(g, s.key), B.status(g)]; }); }
+  function exportRows(s) { return guests().filter(function (g) { return ansOf(g, s.key); }).map(function (g) { return [g.name || '', g.phone || '', seats(g), ansOf(g, s.key), B.status(g)]; }); }
   var HEAD = ['שם', 'טלפון', 'כמות', 'תשובה', 'סטטוס'];
   function exportCsv(s) {
     var cell = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
@@ -322,7 +278,6 @@
   document.addEventListener('change', function (e) {
     var el = e.target; if (!el || !el.getAttribute) return;
     if (el.hasAttribute('data-ma')) { if (!locked()) saveAnswer(el); return; }
-    if (el.hasAttribute('data-mc')) { if (!locked()) chSave(el); return; }
   });
   document.addEventListener('input', function (e) {
     var el = e.target, sec = el && el.closest ? el.closest('.mod-sec') : null; if (!sec) return;
@@ -337,7 +292,7 @@
     var t = e.target; if (!t || !t.closest) return;
     var sec = t.closest('.mod-sec');
     if (sec) {
-      var s = sec.getAttribute('data-mod') === 'choices' ? { key: 'choices', label: 'בחירה בכפתורים', q: '' } : stepOf(sec.getAttribute('data-mod')); if (!s) return;
+      var s = stepOf(sec.getAttribute('data-mod')); if (!s) return;
       if (t.closest('[data-madd]')) { addGuest(sec, s); return; }
       var x = t.closest('[data-mx]'); if (x) { if (x.getAttribute('data-mx') === 'csv') exportCsv(s); else printList(s); return; }
     }
@@ -403,7 +358,7 @@
     var needGift = ga ? '' : '<span> · </span><a href="#giftsCard" data-jump="gift">צריך קישור מתנה פעיל</a>';
     var thanksPlan = !PV || !PV.thanks || PV.thanks.plan !== false;
     var h = '';
-    h += step(1, 'invite', 'ההזמנה', '<span>ההודעה הראשונה, לכל הרשימה.</span> <span id="jrGn">' + (gnOn() ? 'עם שם האורח' : 'הודעה כללית בלי שם') + '</span><span> · </span><a href="#ctGn" data-jump="name">לשינוי, מתחת לנוסח ההזמנה</a>', lock('הנוסח: בכרטיס ההזמנה'), 'invite');
+    h += step(1, 'invite', 'ההזמנה', '<span>ההודעה הראשונה, לכל הרשימה.</span> <span id="jrGn">' + (gnOn() ? 'עם שם האורח' : 'הודעה כללית בלי שם') + '</span>' + (S.name_locked ? '' : '<span> · </span><a href="#ctGn" data-jump="name">לשינוי, מתחת לנוסח ההזמנה</a>'), lock('הנוסח: בכרטיס ההזמנה'), 'invite');
     h += step(2, 'remind', esc(B.TT('תזכורת למתלבטים')), '<span>אותה הודעה שוב, בתאריכים של</span> <a href="#sendsCard" data-jump="sends">לוח השליחות</a>', lock('קבוע'), '');
     h += step(3, 'count', 'אחרי "מגיע": כמה תהיו?', 'כך נספרים המקומות לאולם', lock('קבוע'), 'count');
     h += step(4, 'shuttle', 'הסעה', leg ? 'השאלה כבר פעילה באירוע שלכם, בנוסח שסיכמנו איתכם. לשינוי הנוסח דברו איתנו.' : 'שאלה אחרי אישור הגעה: מי מצטרף להסעה', sw('shuttle', leg ? true : q.shuttle.on, !!leg || over, 'הסעה'), 'shuttle',
@@ -486,6 +441,8 @@
   }
   function paintGn() {
     var on = gnOn(); window.__ishurGuestName = on;
+    /* 29/11 Richard: from the first invitation on the choice is gone from the board (not greyed: gone); the worker refuses a change too */
+    var gr = $('ctGnRow'); if (gr) gr.hidden = !!(S && S.name_locked);
     var box = $('ctGn'); if (box) { box.hidden = false; box.querySelectorAll('input').forEach(function (r) { r.checked = (r.value === '1') === on; }); }
     var n = $('advGnNow'); if (n) n.textContent = on ? 'עם שם האורח' : 'הודעה כללית בלי שם';
     var j = $('jrGn'); if (j) j.textContent = on ? 'עם שם האורח' : 'הודעה כללית בלי שם';
@@ -530,6 +487,22 @@
     var counted = { side: 'in', text: R.counted };
     var q = function (m) { var tap = 0; return [{ side: 'in', text: m.text, buttons: m.buttons, tap: tap, cap: m.kind === 'list' ? 'רשימה נפתחת' : '' }, { side: 'out', text: (m.buttons || [])[tap] || '' }]; };
     if (kind === 'invite') return { steps: [inv(-1)] };
+    /* 29/11 Richard: "איך זה נראה למוזמנים" — the whole flow of THIS event: the invitation with its real buttons (the
+       event's own ones included), a tap, how many, then every follow-up that is on, the gift line, the closing reply */
+    if (kind === 'flow') {
+      var d = D(), ct = d.custom_template, own = (d.parts && d.parts.buttons) || (ct && ct.status === 'APPROVED' && Array.isArray(ct.buttons) ? ct.buttons.map(function (b) { return b.text; }) : null);
+      var btns = own && own.length ? own : INVITE_BTNS;
+      var st = [{ side: 'in', text: inviteTxt, buttons: btns, footer: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"', tap: 0 }, { side: 'out', text: btns[0] }, { side: 'in', text: R.ask_party }, { side: 'out', text: '2' },
+        { side: 'in', text: R.counted + (R.gift_active && S.settings.gift_on_yes !== false ? '\n\n' + j.gift_yes : '') }];
+      var asked = 0;
+      steps().forEach(function (s2) {
+        if (s2.legacy && leg) { st = st.concat(q({ text: leg.q, buttons: leg.buttons })); return; }
+        var m = j[s2.key]; if (!m) return; asked++;
+        st = st.concat(s2.key === 'custom' && (m.buttons || []).length <= 1 ? [{ side: 'in', text: m.text, buttons: m.buttons }, { side: 'cap', text: 'האורח כותב את התשובה שלו' }] : q(m));
+      });
+      if (asked) st.push({ side: 'in', text: j.done });
+      return { steps: st };
+    }
     if (kind === 'count') return { steps: yes.concat([counted]) };
     if (kind === 'shuttle') return leg ? { steps: yes.concat([counted], q({ text: leg.q, buttons: leg.buttons })), shir: j.shuttle && j.shuttle.shir } : { steps: yes.concat([counted], q(j.shuttle), [{ side: 'in', text: j.done }]), shir: j.shuttle.shir };
     if (kind === 'food') return { steps: yes.concat([counted], q(j.food), [{ side: 'in', text: j.done }]), shir: j.food.shir };
@@ -602,6 +575,13 @@
     if (sb) { var inp = sb.parentNode.querySelector('input'); if (!inp || inp.disabled) return; var v = (parseInt(inp.value, 10) || 0) + Number(sb.getAttribute('data-step')), mn = inp.min === '' ? -Infinity : Number(inp.min), mx = inp.max === '' ? Infinity : Number(inp.max);
       inp.value = String(Math.max(mn, Math.min(mx, v))); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }
   });
+
+  /* the button under the invitation wording plays the same chat (before the page's older static popup can open) */
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('#pvBtn') : null;
+    if (!b || !live || !S) return;
+    e.preventDefault(); e.stopImmediatePropagation(); openHelp('flow');
+  }, true);
 
   window.IshurMods = { tip: tip, render: render, controlsHtml: controlsHtml, summary: summary, openHelp: openHelp, state: function () { return { settings: S, draft: draft, journey: J(), preview: PV }; } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startSettings); else startSettings();
