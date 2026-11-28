@@ -301,7 +301,7 @@
      { Hebrew: translation }. They are fetched once, when the language is chosen. ROWS above stays the first word on
      the board's own texts; the file covers everything else. A number inside a text is lifted out here too, so
      "3 מגיעים" in the file also answers "7 מגיעים". */
-  var DICT_V = '20261128n';
+  var DICT_V = '20261128p';
   var BASE = (function () { try { var cs = document.currentScript && document.currentScript.src; return cs ? cs.replace(/i18n\.js(\?.*)?$/, 'i18n/') : 'assets/i18n/'; } catch (e) { return 'assets/i18n/'; } })();
   var EXTRA = Object.create(null), LOADING = Object.create(null);
   function indexFile(obj) {

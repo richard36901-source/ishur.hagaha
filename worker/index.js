@@ -23,7 +23,7 @@
 
 import { sheetHookFetch } from './sheetsdirect.js';
 import { handleTmplCreate } from './tmpl-create.js';
-import { applyBtnMap, listParts as btnListParts, btnMapOf, handleBtnMap } from './btn-map.js';
+import { applyBtnMap, listParts as btnListParts, btnMapOf, handleBtnMap, validateButtons, buttonsComponent, onCustomTemplateStatus, handleGuestChoice } from './btn-map.js';
 import { handleD1Mirror, reconcile as d1Reconcile } from './d1mirror.js';   /* 26/11 D1 phase 1: sheet mirror (staging only, DB binding) */
 import * as audit from './audit.js';
 import { parseGuestFile, guestsFromRows, nextGuestSeq } from './parse.js';
@@ -6026,7 +6026,7 @@ async function metaHeaderHandle(env, imgUrl, appId, tok) {
   const j2 = await s2.json().catch(() => ({}));
   return j2.h ? { handle: j2.h, video: /^video/.test(type) } : null;
 }
-async function customTemplateSubmit(env, token, text, ev) {
+async function customTemplateSubmit(env, token, text, ev, buttons) {
   const tok = env.WA_TOKEN_GUESTS, waba = '1378764257421712', appId = '1084149031015902';
   if (!tok) return { ok: false, why: 'wa-not-configured' };
   let prev = null; try { prev = JSON.parse((await env.RATE.get('customtmpl:' + token)) || 'null'); } catch {}
@@ -6044,11 +6044,12 @@ async function customTemplateSubmit(env, token, text, ev) {
   }
   components.push({ type: 'BODY', text });
   components.push({ type: 'FOOTER', text: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"' });
-  components.push({ type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'מגיע/ה' }, { type: 'QUICK_REPLY', text: 'לא מגיע/ה' }, { type: 'QUICK_REPLY', text: 'עדיין לא ידוע' }] });
+  /* 28/11 Richard: the client's own answer buttons (btn-map.js validateButtons); none sent = the house three */
+  components.push(buttonsComponent(buttons) || buttonsComponent(null));
   const tpl = { name, language: 'he', category: 'UTILITY', allow_category_change: false, components };
   const r = await fetch(`https://graph.facebook.com/v21.0/${waba}/message_templates`, { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify(tpl) }).catch(() => null);
   const j = r ? await r.json().catch(() => ({})) : {};
-  const rec = { n, name, text, status: j.id ? (String(j.status || 'PENDING').toUpperCase()) : 'FAILED', id: j.id || '', header, reason: j.id ? '' : String((j.error && j.error.error_user_msg) || (j.error && j.error.message) || 'submit-failed').slice(0, 200), at: new Date().toISOString(), checked: '' };
+  const rec = { n, name, text, status: j.id ? (String(j.status || 'PENDING').toUpperCase()) : 'FAILED', id: j.id || '', header, reason: j.id ? '' : String((j.error && j.error.error_user_msg) || (j.error && j.error.message) || 'submit-failed').slice(0, 200), at: new Date().toISOString(), checked: '', ...(Array.isArray(buttons) ? { buttons } : {}) };
   await env.RATE.put('customtmpl:' + token, JSON.stringify(rec), { expirationTtl: 400 * 86400 });
   await logEvent(env, { area: 'מטא', action: rec.status === 'FAILED' ? 'תבנית בהתאמה אישית נדחתה בהגשה' : 'תבנית בהתאמה אישית הוגשה לאישור', ok: rec.status !== 'FAILED', review: rec.status === 'FAILED', token, ref: name, detail: rec.reason || text.slice(0, 120) });
   await slackPost(env, `📝 *נוסח הזמנה בהתאמה אישית* · אירוע ${token.slice(0, 8)} · ${rec.status === 'FAILED' ? '⛔ לא התקבל: ' + rec.reason : 'הוגש למטא (' + name + ')'}\n${text.slice(0, 300)}`, { oneoff: true }).catch(() => {});   /* oneoff: a template was submitted */
@@ -6122,6 +6123,7 @@ async function checkCustomTemplates(env) {
     rec.status = st; rec.reason = st === 'REJECTED' ? String(t.rejected_reason || '') : ''; rec.checked = new Date().toISOString();
     await env.RATE.put(k, JSON.stringify(rec), { expirationTtl: 400 * 86400 });
     const token = k.slice('customtmpl:'.length);
+    await onCustomTemplateStatus(env, token, rec, { logEvent });   /* 28/11: the client's own buttons start working only now */
     /* 17/11 (Richard): an event that was put on hold only to wait for its wording goes back to sending by itself the moment
        Meta approves it (relonappr:<token>). A rejection leaves the hold in place and says so. */
     if (await env.RATE.get('relonappr:' + token).catch(() => null) && !(await clientStopOf(env, token))) {   /* 25/11: never over a client stop */
@@ -13713,7 +13715,7 @@ const WORKER = {
         const r = await fetch(`https://graph.facebook.com/v21.0/${cur.id}?fields=name,status,rejected_reason,category`, { headers: { Authorization: 'Bearer ' + env.WA_TOKEN_GUESTS } }).catch(() => null);
         const j = r ? await r.json().catch(() => ({})) : {};
         const st = String(j.status || '').toUpperCase();
-        if (st && st !== cur.status) { cur.status = st; cur.reason = String(j.rejected_reason || ''); cur.checked = new Date().toISOString(); await env.RATE.put('customtmpl:' + tok, JSON.stringify(cur), { expirationTtl: 400 * 86400 }); }
+        if (st && st !== cur.status) { cur.status = st; cur.reason = String(j.rejected_reason || ''); cur.checked = new Date().toISOString(); await env.RATE.put('customtmpl:' + tok, JSON.stringify(cur), { expirationTtl: 400 * 86400 }); await onCustomTemplateStatus(env, tok, cur, { logEvent }); }
         return okJson({ ok: true, custom: cur, meta: j }, origin);
       }
       if (b.action !== 'set') return okJson({ ok: true, custom: cur }, origin);
@@ -13721,10 +13723,13 @@ const WORKER = {
       const text = String(b.text || '').replace(/\r/g, '').trim().slice(0, 1024);
       if (text.length < 20) return deny(400, 'text-too-short', origin);
       if (/\{\{|\}\}/.test(text)) return deny(400, 'no-placeholders', origin);
+      /* 28/11: the answer buttons the client chose (optional) */
+      let btns;
+      if (b.buttons !== undefined) { const v = validateButtons(b.buttons); if (v.error) return okJson({ ok: false, error: 'buttons', code: v.error, at: v.at }, origin); btns = v.buttons; }
       if (env.RATE && await env.RATE.get('wave:' + tok + ':1')) return okJson({ ok: false, error: 'already-sent' }, origin);
       const raw = await readSnapshot(env, 'write');
       const ev = ((raw && raw.events && raw.events.values) || []).find(r => String(r[1] || '').trim() === tok) || null;
-      const out = await customTemplateSubmit(env, tok, text, ev);
+      const out = await customTemplateSubmit(env, tok, text, ev, btns);
       return okJson({ ok: out.ok, custom: out.rec, why: out.why || '' }, origin);
     }
     /* 02/11: post-event gift message (dry by default) — handleGiftBlast */
@@ -15055,6 +15060,9 @@ const WORKER = {
       if (n > 0) await env.RATE.put(key, String(n), { expirationTtl: 120 * 86400 }); else await env.RATE.delete(key).catch(() => {});
       return okJson({ ok: true, guest_id: gid, arrived: n }, origin);
     }
+    if (url.pathname === '/api/guest-choice' && request.method === 'POST') {   /* 28/11: the host sets a guest's own-button choice (btn-map.js) */
+      return handleGuestChoice(request, env, origin, { tokenRecord, deny, okJson, overBudget, logEvent, readSnapshot: e => readSnapshot(e, 'guest') });
+    }
     if (url.pathname === '/api/guest-rsvp' && request.method === 'POST') {
       let b = {};
       try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -16047,7 +16055,7 @@ const WORKER = {
         } catch { snapshot.checkin = { enabled: false }; }
         /* 03/11: linked sub-events → a small card on the parent board */
         try { const subs = await subsOf(env, token); snapshot.subevents = (await Promise.all(subs.map(s => getSub(env, s)))).filter(Boolean).map(r => ({ token: r.token, name: r.name, kind: r.kind, kind_he: (SUBEVENT_KINDS[r.kind] || {}).he || '' })); } catch { snapshot.subevents = []; }
-        try { const ct = JSON.parse((await env.RATE.get('customtmpl:' + token)) || 'null'); snapshot.custom_template = ct ? { status: ct.status, text: ct.text, reason: ct.reason || '', at: ct.at, header: ct.header, id: ct.id || '', n: ct.n || 1 } : null; } catch { snapshot.custom_template = null; }
+        try { const ct = JSON.parse((await env.RATE.get('customtmpl:' + token)) || 'null'); snapshot.custom_template = ct ? { status: ct.status, text: ct.text, reason: ct.reason || '', at: ct.at, header: ct.header, id: ct.id || '', n: ct.n || 1, buttons: Array.isArray(ct.buttons) ? ct.buttons : null } : null; } catch { snapshot.custom_template = null; }
         /* Richard 21/10: the Morning invoice is downloadable from the board */
         try { const inv = JSON.parse((await env.RATE.get('invoice:' + token)) || 'null'); snapshot.invoice = inv && inv.url ? { url: inv.url, number: inv.number || '', at: inv.at || '' } : null; } catch { snapshot.invoice = null; }
         /* 12/11 Richard: every invoice that belongs to THIS event (purchase + add-ons + manual), newest last */
@@ -16108,7 +16116,7 @@ const WORKER = {
         }
       } catch {}
       /* 28/11 btn-map.js: the event's own buttons → the part each guest chose (counted on the board for confirmed only) */
-      try { const bm = await btnMapOf(env, token); if (bm) snapshot.parts = { labels: bm.labels, answers: await btnListParts(env, token) }; } catch {}
+      try { const bm = await btnMapOf(env, token); if (bm) snapshot.parts = { labels: bm.labels, choices: bm.choices, answers: await btnListParts(env, token) }; } catch {}
       snapshot.referral = referral;
       /* 25/11: 'extra' (the bus list, names + phones) and 'followups' are guest data too */
       if (limitedView) { for (const k of ['guests', 'changes', 'checkin', 'gifts', 'invoice', 'invoices', 'referral', 'referral_code', 'media', 'extra', 'followups']) delete snapshot[k]; snapshot.limited = true; }

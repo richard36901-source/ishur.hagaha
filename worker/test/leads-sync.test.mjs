@@ -5,7 +5,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../index.js';
-import { MCOL, WRITABLE, BOARD, HOLD_MS, itemToLead, validateEdit, fieldsToColumns, applyFields, editConflicts, mergeLead, sameLead, labelsFromColumns, reconcileLeads, jwtOk, leadId, itemIdOf } from '../leads-sync.js';
+import { MCOL, WRITABLE, BOARD, HOLD_MS, itemToLead, validateEdit, fieldsToColumns, applyFields, editConflicts, mergeLead, sameLead, labelsFromColumns, colorsFromColumns, FRESH_MS, reconcileLeads, jwtOk, leadId, itemIdOf } from '../leads-sync.js';
 import { dialTicked, COL as NOA_COL, STATUS_INDEX } from '../noa.js';
 
 function kv(init = {}) {
@@ -375,4 +375,55 @@ test('nothing here messages or calls anyone, and "נועה תחייג" is never 
   assert.equal(M.items.get('102').cols[MCOL.dial], 'v', 'the tick Shalev set is as she left it'); assert.equal(M.items.get('101').cols[MCOL.dial], '');
   assert.equal(STATUS_INDEX['לא ענה'], 2);
   assert.ok(![...e.RATE.m.keys()].some(k => /^(nq:|lq:|noaq:)/.test(k)), 'no call queue entry was created');
+});
+
+
+/* ── 28/11: the screen became the board (next/leads.html reads this mirror) ── */
+test('28/11 the board\'s own read-only columns reach the lead: כניסות, שלב, מייל, נכנס לראשונה; none of them is writable', () => {
+  const it = gqlItem(item(301, 'נועה פרץ'));
+  it.column_values.push({ id: MCOL.visits, text: '3', value: '"3"' }, { id: MCOL.stage, text: 'InitiateCheckout · 600', value: '""' }, { id: MCOL.email, text: 'noa@example.com', value: '{}' }, { id: MCOL.first, text: '2026-11-09', value: '{"date":"2026-11-09"}' });
+  const l = itemToLead(it);
+  assert.deepEqual([l.visits, l.stage, l.email, l.first_at], [3, 'InitiateCheckout · 600', 'noa@example.com', '2026-11-09']);
+  const bare = itemToLead(gqlItem(item(302, 'בלי')));
+  assert.deepEqual([bare.visits, bare.stage, bare.email, bare.first_at], [null, '', '', '']);
+  for (const k of ['visits', 'stage', 'email', 'first']) assert.ok(!Object.values(WRITABLE).includes(MCOL[k]), k + ' is read only');
+  for (const f of ['visits', 'stage', 'email', 'first_at']) assert.equal(validateEdit({ [f]: 'x' }).error, 'field-not-editable');
+  /* a change in one of them is a change the screen is told about */
+  assert.equal(sameLead(l, { ...l, stage: 'Purchase' }), false); assert.equal(sameLead(l, { ...l }), true);
+});
+
+test('28/11 the label colours come from the board (settings_str labels_colors), per label name; a label without a colour is left out', () => {
+  const cols = [{ id: MCOL.status, settings_str: JSON.stringify({ labels: { 0: 'נשלח פרטים', 5: 'חדש', 7: 'לחייג שבוע הבא', 9: 'בלי צבע' }, labels_colors: { 0: { color: '#FDAB3D', border: '#e99729' }, 5: { color: '#c4c4c4' }, 7: { color: '#4eccc6' }, 9: { color: 'red' } } }) },
+    { id: MCOL.owner, settings_str: JSON.stringify({ labels: { 0: 'ריצארד', 1: 'נועה' }, labels_colors: { 0: { color: '#df2f4a' }, 1: { color: '#00c875' } } }) }, { id: MCOL.ad, settings_str: '{"labels":[{"id":1,"name":"AS04"}]}' }];
+  assert.deepEqual(colorsFromColumns(cols), { status: { 'נשלח פרטים': '#fdab3d', 'חדש': '#c4c4c4', 'לחייג שבוע הבא': '#4eccc6' }, owner: { 'ריצארד': '#df2f4a', 'נועה': '#00c875' } });
+  assert.deepEqual(colorsFromColumns([]), { status: {}, owner: {} }); assert.deepEqual(colorsFromColumns([{ id: MCOL.status, settings_str: 'not json' }]), { status: {}, owner: {} });
+});
+
+test('28/11 GET /api/crm/leads/board carries the colours, and ?fresh=1 (the refresh button) re-reads monday once the last read is older than 15 seconds, not sooner', async () => {
+  SETTINGS[MCOL.status].labels_colors = { 0: { color: '#c4c4c4' }, 2: { color: '#df2f4a' } };
+  try {
+    const e = env(); const t0 = Date.parse('2026-11-28T10:00:00Z');
+    const at = (qs = '') => worker.fetch(new Request('https://x/api/crm/leads/board' + qs, { headers: { 'X-Admin-Key': 'k' } }), e, ctx);
+    const realNow = Date.now; let now = t0; Date.now = () => now;
+    try {
+      const b = await (await at()).json();
+      assert.deepEqual(b.colors.status, { 'חדש': '#c4c4c4', 'לא ענה': '#df2f4a' }); assert.deepEqual(b.colors.owner, {});
+      const reads = () => calls.filter(c => c.u === 'https://api.monday.com/v2' && /items_page/.test(c.body)).length;
+      const n0 = reads();
+      M.items.get('101').cols[MCOL.status] = 'סגר'; M.items.get('101').updated_at = '2026-11-28T10:00:05Z';
+      now = t0 + 5000; assert.equal(row(await (await at('?fresh=1')).json(), 'm101').status, 'חדש', 'read 5 seconds ago: not read again');
+      assert.equal(reads(), n0);
+      now = t0 + FRESH_MS + 1000; assert.equal(row(await (await at()).json(), 'm101').status, 'חדש', 'a plain open keeps the two-minute rule');
+      assert.equal(reads(), n0);
+      assert.equal(row(await (await at('?fresh=1')).json(), 'm101').status, 'סגר', 'the refresh button reads monday now');
+      assert.equal(reads(), n0 + 1); assert.equal(mutations().length, 0);
+    } finally { Date.now = realNow; }
+  } finally { delete SETTINGS[MCOL.status].labels_colors; }
+});
+
+test('28/11 the labels come in the order of monday\'s own menu when the board sends positions; without positions the order is unchanged', () => {
+  const st = { labels: { 0: 'נשלח פרטים', 1: 'סגר', 2: 'לא ענה', 5: 'חדש' }, labels_positions_v2: { 5: 0, 2: 1, 0: 3, 1: 7 } };
+  assert.deepEqual(labelsFromColumns([{ id: MCOL.status, settings_str: JSON.stringify(st) }]).status, ['חדש', 'לא ענה', 'נשלח פרטים', 'סגר']);
+  assert.deepEqual(labelsFromColumns([{ id: MCOL.status, settings_str: JSON.stringify({ labels: st.labels }) }]).status, ['נשלח פרטים', 'סגר', 'לא ענה', 'חדש']);
+  assert.deepEqual(labelsFromColumns([{ id: MCOL.status, settings_str: JSON.stringify({ labels: { 0: 'א', 1: 'ב', 2: 'ג' }, labels_positions_v2: { 2: 0 } }) }]).status, ['ג', 'א', 'ב'], 'a label without a place goes after the placed ones');
 });
