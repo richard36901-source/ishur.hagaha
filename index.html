@@ -1837,6 +1837,48 @@ body.has-promo #nav{top:var(--promo-h,34px)}
 
 .f-app{display:flex;align-items:center;justify-content:center;gap:.7rem;flex-wrap:wrap;margin:1rem 0 .4rem}.f-app-t{font-size:.8rem;opacity:.8}.f-app img{height:40px;width:auto;display:block}
 </style>
+<style id="sf-css">
+/* site footer grid — written by scripts/build-footer.mjs, edit there */
+footer.sf{--sf-bg:var(--pine-deep,#0A2119);--sf-fg:rgba(248,244,234,.74);--sf-hi:#C7AE7A;--sf-t:#C7AE7A;--sf-line:rgba(199,174,122,.2);--sf-dim:rgba(248,244,234,.55);
+  display:block;background:var(--sf-bg);color:var(--sf-fg);padding:2.6rem 1.5rem 0;margin:0;text-align:start;direction:rtl;
+  font-size:.875rem;line-height:1.5;letter-spacing:0;text-transform:none;opacity:1;border-top:1px solid var(--sf-line)}
+footer.sf--plain{--sf-bg:transparent;--sf-fg:var(--ink2,#4A554E);--sf-hi:var(--green,#0F4C35);--sf-t:var(--green,#0F4C35);--sf-line:var(--line,#E3E1D8);--sf-dim:var(--ink2,#4A554E);
+  margin-top:2.4rem;padding:1.8rem 0 0}
+footer.sf *{box-sizing:border-box}
+.sf-in{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:minmax(210px,1.5fr) repeat(var(--sf-n,4),minmax(0,1fr));gap:2rem 2rem;align-items:start}
+.sf-brand{display:flex;flex-direction:column;align-items:flex-start;gap:1rem}
+.sf-logo{display:flex;align-items:center;gap:.55rem;font-family:'Frank Ruhl Libre',serif;font-size:1.15rem;font-weight:600;line-height:1;color:var(--sf-t)}
+.sf-logo img{width:30px;height:30px;object-fit:contain;display:block}
+.sf-logo b{font-weight:inherit;color:var(--gold,#A8853C)}
+footer.sf--plain .sf-logo b{color:var(--gold,#A8853C)}
+.sf-apps{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.sf-apps-t{flex-basis:100%;font-size:.8rem;color:var(--sf-dim)}
+footer.sf .sf-apps a{display:block;min-height:0;padding:0;line-height:0}
+.sf-apps img{height:40px;width:auto;display:block}
+.sf-soon{height:40px;display:inline-flex;align-items:center;padding:0 .8rem;border:1px solid rgba(199,174,122,.4);border-radius:6px;font-size:.8rem;color:var(--sf-fg);white-space:nowrap}
+.sf-t{font-size:.8rem;font-weight:700;color:var(--sf-t);margin:0 0 .5rem;line-height:1.5}
+.sf-col ul{list-style:none;margin:0;padding:0}
+.sf-col li{margin:0;padding:0}
+.sf-col li::before{content:none}
+footer.sf a{color:var(--sf-fg);text-decoration:none;margin:0;opacity:1;font-size:.875rem;transition:color .2s}
+footer.sf .sf-col a{display:inline-flex;align-items:center;gap:.4rem;min-height:32px}
+footer.sf .sf-col a svg{width:14px;height:14px;flex:none;color:var(--sf-t)}
+footer.sf a:hover{color:var(--sf-hi)}
+footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;border-radius:4px}
+.sf-bar{max-width:1080px;margin:2.2rem auto 0;padding:1.1rem 0 1.3rem;border-top:1px solid var(--sf-line);font-size:.75rem;color:var(--sf-dim);text-align:start}
+@media(max-width:860px){
+  .sf-in{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.8rem 1.2rem}
+  .sf-brand{grid-column:1/-1}
+}
+@media(max-width:600px){
+  footer.sf{padding:2rem 1.25rem 0}
+  footer.sf--plain{padding:1.6rem 0 0}
+  .sf-in{gap:1.4rem 1rem}
+  .sf-t{margin-bottom:.1rem}
+  footer.sf .sf-col a{display:flex;min-height:44px}
+  .sf-bar{margin-top:1.4rem}
+}
+</style>
 </head>
 <body>
 
@@ -2191,46 +2233,57 @@ body.has-promo #nav{top:var(--promo-h,34px)}
 </section>
 
 <!-- FOOTER -->
-<footer>
-  <div class="f-logo2">
-    <div class="f-logo2-icon" style="background:transparent;border-radius:5px;padding:2px;display:flex;align-items:center;justify-content:center;"><img src="assets/logo-gold.png" style="width:36px;height:36px;object-fit:contain;" alt="לוגו"></div>
-    <div class="f-logo2-text">אישורי <span>הגעה</span></div>
+<!-- FOOTER:START (scripts/build-footer.mjs) -->
+<footer class="sf">
+  <div class="sf-in" style="--sf-n:4">
+    <div class="sf-brand">
+      <div class="sf-logo"><img src="assets/logo-gold.png" alt="לוגו" width="30" height="30" loading="lazy">אישורי&nbsp;<b>הגעה</b></div>
+      <div class="sf-apps"><span class="sf-apps-t">האפליקציה שלנו</span><a href="https://apps.apple.com/il/app/id6837931770" target="_blank" rel="noopener" aria-label="הורדה מהאפסטור"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/he-il" alt="Download on the App Store" height="40"></a><span class="sf-soon">אנדרואיד · בקרוב</span></div>
+    </div>
+    <nav class="sf-col" aria-label="שירותים">
+      <div class="sf-t">שירותים</div>
+      <ul>
+        <li><a href="dayalot.html">דיילות לאירוע</a></li>
+        <li><a href="sidurei-hoshava.html">סידורי הושבה</a></li>
+        <li><a href="shihot.html">שיחות למוזמנים</a></li>
+        <li><a href="kishur-kvutza.html">קישור לקבוצה</a></li>
+        <li><a href="matanot.html">מתנות באשראי</a></li>
+        <li><a href="hashvaa.html">השוואת מחירים</a></li>
+      </ul>
+    </nav>
+    <nav class="sf-col" aria-label="אירועים">
+      <div class="sf-t">אירועים</div>
+      <ul>
+        <li><a href="hatuna.html">חתונה</a></li>
+        <li><a href="bar-mitzvah.html">בר/בת מצווה</a></li>
+      </ul>
+    </nav>
+    <nav class="sf-col" aria-label="ערים">
+      <div class="sf-t">ערים</div>
+      <ul>
+        <li><a href="tel-aviv.html">תל אביב</a></li>
+        <li><a href="jerusalem.html">ירושלים</a></li>
+        <li><a href="haifa.html">חיפה</a></li>
+        <li><a href="rishon-lezion.html">ראשון לציון</a></li>
+        <li><a href="petah-tikva.html">פתח תקווה</a></li>
+        <li><a href="netanya.html">נתניה</a></li>
+        <li><a href="beer-sheva.html">באר שבע</a></li>
+        <li><a href="ramat-gan.html">רמת גן</a></li>
+      </ul>
+    </nav>
+    <nav class="sf-col" aria-label="מידע">
+      <div class="sf-t">מידע</div>
+      <ul>
+        <li><a href="faq.html">שאלות נפוצות</a></li>
+        <li><a href="terms.html">תנאי שימוש</a></li>
+        <li><a href="terms.html#privacy">פרטיות</a></li>
+        <li><a href="#" data-wa target="_blank" rel="noopener"><svg width="14" height="14" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>וואטסאפ</a></li>
+      </ul>
+    </nav>
   </div>
-  <!-- 26/11 Richard: the app, where sites usually put it — a "get the app" row in the footer (official Apple badge), Android soon -->
-  <div class="f-app"><span class="f-app-t">האפליקציה שלנו</span><a href="https://apps.apple.com/il/app/id6837931770" target="_blank" rel="noopener" aria-label="הורדה מהאפסטור"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/he-il" alt="Download on the App Store" height="40"></a><span class="hero-soon">אנדרואיד · בקרוב</span></div>
-  <div class="f-links2">
-    <a href="#" data-wa target="_blank" rel="noopener">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-      וואטסאפ
-    </a>
-    
-    <a href="terms.html">תנאי שימוש</a>
-    <a href="faq.html">שאלות נפוצות</a>
-    <a href="terms.html#privacy">פרטיות</a>
-    
-  </div>
-  <div class="f-links2" style="flex-wrap:wrap;max-width:640px;margin-inline:auto;font-size:.72rem;opacity:.85">
-    <a href="hatuna.html">חתונה</a>
-    <a href="bar-mitzvah.html">בר/בת מצווה</a>
-    <a href="tel-aviv.html">תל אביב</a>
-    <a href="jerusalem.html">ירושלים</a>
-    <a href="haifa.html">חיפה</a>
-    <a href="rishon-lezion.html">ראשון לציון</a>
-    <a href="petah-tikva.html">פתח תקווה</a>
-    <a href="netanya.html">נתניה</a>
-    <a href="beer-sheva.html">באר שבע</a>
-    <a href="ramat-gan.html">רמת גן</a>
-  </div>
-  <div class="f-links2" style="flex-wrap:wrap;max-width:640px;margin-inline:auto;font-size:.72rem;opacity:.85">
-    <a href="hashvaa.html">השוואת מחירים</a>
-    <a href="dayalot.html">דיילות לאירוע</a>
-    <a href="sidurei-hoshava.html">סידורי הושבה</a>
-    <a href="shihot.html">שיחות למוזמנים</a>
-    <a href="kishur-kvutza.html">קישור לקבוצה</a>
-    <a href="matanot.html">מתנות באשראי</a>
-  </div>
-  <div class="f-copy2">© 2026 אישורי הגעה · ishur.io · כל הזכויות שמורות</div>
+  <div class="sf-bar">© 2026 אישורי הגעה · ishur.io · כל הזכויות שמורות</div>
 </footer>
+<!-- FOOTER:END -->
 
 <script>
 // ═══ HELPERS ═══

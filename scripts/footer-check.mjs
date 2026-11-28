@@ -1,0 +1,25 @@
+// Footer links before = after. node scripts/footer-check.mjs [base-ref, default staging]
+// For every page that differs from the base ref: the list of (href, link text) inside its footer must be the same
+// list, nothing added, nothing dropped, nothing renamed. Exit 0 only when every page matches.
+import { readFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+const ROOT = new URL('..', import.meta.url).pathname;
+const base = process.argv[2] || 'staging';
+const foot = h => (h.match(/<footer[\s>][\s\S]*?<\/footer>/g) || []).concat(h.match(/<p class="foot">[\s\S]*?<\/p>/g) || []).join('\n');
+const links = h => [...foot(h).matchAll(/<a\s[^>]*?href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)]
+  .map(m => m[1] + ' | ' + m[2].replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()).sort();
+let bad = 0, checked = 0;
+for (const f of readdirSync(ROOT).filter(f => f.endsWith('.html'))) {
+  const now = readFileSync(ROOT + f, 'utf8');
+  let was; try { was = execFileSync('git', ['-C', ROOT, 'show', base + ':' + f], { encoding: 'utf8', maxBuffer: 1 << 28 }); } catch (e) { continue; }
+  if (was === now) continue;
+  checked++;
+  const A = links(was), B = links(now);
+  const gone = A.filter((x, i) => B.indexOf(x) < 0 || A.filter(y => y === x).length > B.filter(y => y === x).length);
+  const added = B.filter(x => A.filter(y => y === x).length < B.filter(y => y === x).length);
+  const ok = !gone.length && !added.length && A.length === B.length;
+  console.log(ok ? 'ok  ' : 'FAIL', f, A.length, '→', B.length, ok ? '' : JSON.stringify({ gone, added }));
+  if (!ok) bad++;
+}
+console.log(bad ? 'FAILED ' + bad : 'all ' + checked + ' changed pages keep their footer links');
+process.exit(bad || !checked ? 1 : 0);

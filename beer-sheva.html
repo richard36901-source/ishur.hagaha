@@ -110,6 +110,48 @@
   footer{background:#0A2119;color:rgba(248,244,234,.6);text-align:center;padding:1.4rem 1rem;font-size:.75rem}
   footer a{color:var(--gold-soft);text-decoration:none;margin:0 .5rem}
 </style>
+<style id="sf-css">
+/* site footer grid — written by scripts/build-footer.mjs, edit there */
+footer.sf{--sf-bg:var(--pine-deep,#0A2119);--sf-fg:rgba(248,244,234,.74);--sf-hi:#C7AE7A;--sf-t:#C7AE7A;--sf-line:rgba(199,174,122,.2);--sf-dim:rgba(248,244,234,.55);
+  display:block;background:var(--sf-bg);color:var(--sf-fg);padding:2.6rem 1.5rem 0;margin:0;text-align:start;direction:rtl;
+  font-size:.875rem;line-height:1.5;letter-spacing:0;text-transform:none;opacity:1;border-top:1px solid var(--sf-line)}
+footer.sf--plain{--sf-bg:transparent;--sf-fg:var(--ink2,#4A554E);--sf-hi:var(--green,#0F4C35);--sf-t:var(--green,#0F4C35);--sf-line:var(--line,#E3E1D8);--sf-dim:var(--ink2,#4A554E);
+  margin-top:2.4rem;padding:1.8rem 0 0}
+footer.sf *{box-sizing:border-box}
+.sf-in{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:minmax(210px,1.5fr) repeat(var(--sf-n,4),minmax(0,1fr));gap:2rem 2rem;align-items:start}
+.sf-brand{display:flex;flex-direction:column;align-items:flex-start;gap:1rem}
+.sf-logo{display:flex;align-items:center;gap:.55rem;font-family:'Frank Ruhl Libre',serif;font-size:1.15rem;font-weight:600;line-height:1;color:var(--sf-t)}
+.sf-logo img{width:30px;height:30px;object-fit:contain;display:block}
+.sf-logo b{font-weight:inherit;color:var(--gold,#A8853C)}
+footer.sf--plain .sf-logo b{color:var(--gold,#A8853C)}
+.sf-apps{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.sf-apps-t{flex-basis:100%;font-size:.8rem;color:var(--sf-dim)}
+footer.sf .sf-apps a{display:block;min-height:0;padding:0;line-height:0}
+.sf-apps img{height:40px;width:auto;display:block}
+.sf-soon{height:40px;display:inline-flex;align-items:center;padding:0 .8rem;border:1px solid rgba(199,174,122,.4);border-radius:6px;font-size:.8rem;color:var(--sf-fg);white-space:nowrap}
+.sf-t{font-size:.8rem;font-weight:700;color:var(--sf-t);margin:0 0 .5rem;line-height:1.5}
+.sf-col ul{list-style:none;margin:0;padding:0}
+.sf-col li{margin:0;padding:0}
+.sf-col li::before{content:none}
+footer.sf a{color:var(--sf-fg);text-decoration:none;margin:0;opacity:1;font-size:.875rem;transition:color .2s}
+footer.sf .sf-col a{display:inline-flex;align-items:center;gap:.4rem;min-height:32px}
+footer.sf .sf-col a svg{width:14px;height:14px;flex:none;color:var(--sf-t)}
+footer.sf a:hover{color:var(--sf-hi)}
+footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;border-radius:4px}
+.sf-bar{max-width:1080px;margin:2.2rem auto 0;padding:1.1rem 0 1.3rem;border-top:1px solid var(--sf-line);font-size:.75rem;color:var(--sf-dim);text-align:start}
+@media(max-width:860px){
+  .sf-in{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.8rem 1.2rem}
+  .sf-brand{grid-column:1/-1}
+}
+@media(max-width:600px){
+  footer.sf{padding:2rem 1.25rem 0}
+  footer.sf--plain{padding:1.6rem 0 0}
+  .sf-in{gap:1.4rem 1rem}
+  .sf-t{margin-bottom:.1rem}
+  footer.sf .sf-col a{display:flex;min-height:44px}
+  .sf-bar{margin-top:1.4rem}
+}
+</style>
 </head>
 <body>
 <header class="top">
@@ -148,11 +190,42 @@
   <div class="price"><b>מ-50 ₪ לאירוע, תשלום חד פעמי.</b><br>המחיר לפי כמות מוזמנים. בלי מנוי, בלי אותיות קטנות.</div>
   <div class="bottom-cta"><a class="cta" href="https://ishur.io/?utm_source=seo&utm_medium=organic&utm_campaign=beer-sheva">לבחירת חבילה באתר</a></div>
 </div>
-<footer>
-  <a href="https://ishur.io/">דף הבית</a> · <a href="faq.html">שאלות נפוצות</a> · <a href="hashvaa.html">השוואת מחירים</a> · <a href="terms.html">תנאי שימוש</a><br>
-  <a href="hatuna.html">חתונה</a> · <a href="bar-mitzvah.html">בר/בת מצווה</a> · <a href="dayalot.html">דיילות</a> · <a href="sidurei-hoshava.html">סידורי הושבה</a> · <a href="shihot.html">שיחות למוזמנים</a> · <a href="kishur-kvutza.html">קישור לקבוצה</a> · <a href="matanot.html">מתנות באשראי</a><br>
-  © 2026 אישורי הגעה · ishur.io
+<!-- FOOTER:START (scripts/build-footer.mjs) -->
+<footer class="sf">
+  <div class="sf-in" style="--sf-n:3">
+    <div class="sf-brand">
+      <div class="sf-logo"><img src="assets/logo-gold.png" alt="לוגו" width="30" height="30" loading="lazy">אישורי&nbsp;<b>הגעה</b></div>
+    </div>
+    <nav class="sf-col" aria-label="שירותים">
+      <div class="sf-t">שירותים</div>
+      <ul>
+        <li><a href="dayalot.html">דיילות</a></li>
+        <li><a href="sidurei-hoshava.html">סידורי הושבה</a></li>
+        <li><a href="shihot.html">שיחות למוזמנים</a></li>
+        <li><a href="kishur-kvutza.html">קישור לקבוצה</a></li>
+        <li><a href="matanot.html">מתנות באשראי</a></li>
+        <li><a href="hashvaa.html">השוואת מחירים</a></li>
+      </ul>
+    </nav>
+    <nav class="sf-col" aria-label="אירועים">
+      <div class="sf-t">אירועים</div>
+      <ul>
+        <li><a href="hatuna.html">חתונה</a></li>
+        <li><a href="bar-mitzvah.html">בר/בת מצווה</a></li>
+      </ul>
+    </nav>
+    <nav class="sf-col" aria-label="מידע">
+      <div class="sf-t">מידע</div>
+      <ul>
+        <li><a href="https://ishur.io/">דף הבית</a></li>
+        <li><a href="faq.html">שאלות נפוצות</a></li>
+        <li><a href="terms.html">תנאי שימוש</a></li>
+      </ul>
+    </nav>
+  </div>
+  <div class="sf-bar">© 2026 אישורי הגעה · ishur.io</div>
 </footer>
+<!-- FOOTER:END -->
 <script src="config.js?v=97"></script>
 <script src="assets/tracking.js?v=23"></script>
 <script>
