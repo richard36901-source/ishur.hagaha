@@ -65,6 +65,7 @@ import { handleCallers } from './callers.js';
 import { handleRepCall, handleTelnyxVoice, repCallsDaily } from './rep-calls.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
 import { rolesOf as staffRolesOf } from './roles.js';
 import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment } from './teamissues.js';
+import { handleClientFile, handleClientFileMedia, archiveTick as clientFileArchive } from './client-file.js';   /* 28/11 תיק לקוח: one client's full timeline + proof export + the 7-year archive (client-file.js) */
 import { handleTeamUpload, handleTeamFile } from './teamfiles.js';   /* 26/11 files on team items (R2 team/…) */   /* 25/11 team issues panel + roles (teamissues.js, roles.js) */
 import { inboundExtras } from './wa-extras.js';
 import { STYLES as INV_STYLES, normStyle, OWN_TEMPLATE, styledTemplate, eventStyle, refreshStatus as styleStatus, submitAll as styleSubmit, forgetStyle, approvedMap, tmplName as styleTmplName } from './invite-styles.js';
@@ -6061,6 +6062,15 @@ const AUDIT_WHAT = {
   '/api/cancel': 'ביטול', '/api/referral': 'הפניית חבר', '/api/design-flow': 'עיצוב הזמנה · לוח בקרה',
 };
 /* 25/11 track-board: the resolvers actor.js uses — attribution only, nothing here grants a right */
+/* 28/11 client-file.js */
+const clientFileDeps = () => ({ okJson, deny, cors, isAdmin, stream, snapshot: e => readSnapshot(e, 'ops'), recordingLink: (e, id, days) => audit.recordingLink(e, id, days),
+  mediaFetch: async (e, id) => {   /* a chat attachment on Noa's line, from Meta while it still serves it */
+    const tok = clientToken(e);
+    const meta = await fetch('https://graph.facebook.com/v21.0/' + id, { headers: { Authorization: 'Bearer ' + tok } }).then(r => r.json()).catch(() => null);
+    if (!meta || !meta.url) return null;
+    const f = await fetch(meta.url, { headers: { Authorization: 'Bearer ' + tok } }).catch(() => null);
+    return f && f.ok ? { buf: await f.arrayBuffer(), mime: meta.mime_type || '' } : null;
+  } });
 const actorDeps = () => ({ readSession: (e, t) => readSession(e, t), adminSessionOk: (e, t) => adminSessionOk(e, t), verifySession: (e, t) => verifyAcctSession(e, t, safeEqual) });
 async function auditClient(env, request, path, body) {
   if (!env.RATE) return;
@@ -11813,7 +11823,8 @@ const WORKER = {
        slot now carries the heartbeat: if the engine has not run in 30 hours,
        say so, because a silent engine is the failure nobody notices. */
     if (String(event.cron || '').startsWith('0 4 ')) {
-      ctx.waitUntil(repCallsDaily(env, repCallDeps()).catch(() => {}));   /* 28/11 rep-calls: stuck calls closed, recordings past the retention setting removed */
+      ctx.waitUntil(repCallsDaily(env, repCallDeps()).catch(() => {}));
+      ctx.waitUntil(audit.job(env, 'clientFileArchive', () => clientFileArchive(env, clientFileDeps())).catch(() => {}));   /* 28/11 client-file.js: finished days → R2 (7 years), two per morning until it has caught up */   /* 28/11 rep-calls: stuck calls closed, recordings past the retention setting removed */
       ctx.waitUntil(withRun(env, 'heartbeat', async () => {
         await checkTelnyx(env).catch(() => {});
         /* 25/11 the KV bill: yesterday's KV calls, summed from every isolate's meter, into the one key kvmeter:<day> */
@@ -13828,6 +13839,9 @@ const WORKER = {
     if (url.pathname === '/api/calls-totals' && request.method === 'POST') {
       return handleCallsTotals(request, env, origin, { isAdmin, okJson, deny, ilDate, kvPrefix, auditQueryEx: (e, q) => audit.queryEx(e, q) });
     }
+    /* 28/11 client-file.js: the client's file (admin / client_comms; every access is written to the audit) and its signed attachment link */
+    if (url.pathname === '/api/client-file') return handleClientFile(request, env, origin, clientFileDeps());
+    if (url.pathname === '/api/client-file/media' && request.method === 'GET') return handleClientFileMedia(request, env, origin, clientFileDeps());
     if (url.pathname === '/api/call-link' && request.method === 'POST') {
       return handleCallLink(request, env, origin, { isAdmin, okJson, deny, logEvent, recordingLink: (e, id, days) => audit.recordingLink(e, id, days) });
     }
