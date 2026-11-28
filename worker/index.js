@@ -11200,6 +11200,12 @@ async function handleShirCalls(request, env, origin) {
    so every message goes out through code we control and can log.
    modes: text | image | template | invite (build the invitation body for us)
    ─────────────────────────────────────────────────────────────────────────── */
+/* Friday 14:00 → Sunday 06:00, Israel time: no message we start goes out */
+export function shabbatHold(now = Date.now()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', weekday: 'short', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now)).map(x => [x.type, x.value]));
+  const h = Number(p.hour);
+  return (p.weekday === 'Fri' && h >= 14) || p.weekday === 'Sat' || (p.weekday === 'Sun' && h < 6);
+}
 async function handleWaSend(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -11208,6 +11214,9 @@ async function handleWaSend(request, env, origin) {
   }
   const to = String(body.to || '').trim();
   if (!to) return deny(400, 'no-recipient', origin);
+  /* 28/11 Richard (iron rule): we never START a conversation from Friday 14:00 until Sunday 06:00 — not on Shabbat and not on
+     motzash. Templates / CTA / images / invites start one; free text can only answer someone who wrote in the last 24h, so it stays. */
+  if (String(body.mode || 'text') !== 'text' && shabbatHold() && body.allow_shabbat !== true) return deny(422, 'shabbat-hold', origin);
 
   let res;
   switch (String(body.mode || 'text')) {
