@@ -442,7 +442,7 @@
   function paintGn() {
     var on = gnOn(); window.__ishurGuestName = on;
     /* 29/11 Richard: from the first invitation on the choice is gone from the board (not greyed: gone); the worker refuses a change too */
-    var gr = $('ctGnRow'); if (gr) gr.hidden = !!(S && S.name_locked);
+    var gr = $('ctGnRow'); if (gr) { var lk = !!(S && S.name_locked); gr.hidden = lk; gr.style.display = lk ? 'none' : 'flex'; }   /* the row carries an inline display, so the hidden attribute alone did not hide it */
     var box = $('ctGn'); if (box) { box.hidden = false; box.querySelectorAll('input').forEach(function (r) { r.checked = (r.value === '1') === on; }); }
     var n = $('advGnNow'); if (n) n.textContent = on ? 'עם שם האורח' : 'הודעה כללית בלי שם';
     var j = $('jrGn'); if (j) j.textContent = on ? 'עם שם האורח' : 'הודעה כללית בלי שם';
