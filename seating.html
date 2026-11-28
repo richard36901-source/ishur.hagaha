@@ -15,13 +15,13 @@
 <script src="assets/subpage.js?v=9833cc02"></script>
 <script src="assets/terms.js?v=1a3d80a5"></script>
 <script src="assets/custom-buttons.js?v=3400846d"></script>
-<script src="assets/i18n.js?v=f6b157e1" defer></script>
+<script src="assets/i18n.js?v=2f11c7ec" defer></script>
 <script src="assets/ux.js?v=a80d29b8"></script>
 <script src="assets/guard.js?v=3d3ebda2"></script>
 <script src="assets/consent-gate.js?v=3d85bcae"></script>   <!-- 28/11 terms consent on entering the board: window.IshurConsent.ready / 'ishur:consent-ok' -->
 <script src="assets/dialog.js?v=348ce85c"></script>
 <link rel="stylesheet" href="assets/controls.css?v=5e3daef7">
-<link rel="stylesheet" href="assets/subpage.css?v=58bb8e2e">
+<link rel="stylesheet" href="assets/subpage.css?v=09122768">
 <style>
   /* 29/11 Richard: "בסידורי הושבה יהיה אפשר להשתמש בזה מהטלפון וגם להדפיס PDF כתמונה של כל הסידור עם רשימת שמות".
      Components: assets/controls.css. Shell (header, colours, print base): assets/subpage.css. Here: the hall itself.
@@ -456,7 +456,7 @@
   function seatDialog(who) {   /* who: {g} one guest · {group} a group name · {many} several guests */
     var g = who.g || null, grp = who.group || '', many = who.many || null;
     var need = g ? g.party : many ? many.reduce(function (a, x) { return a + x.party; }, 0) : guests.filter(function (x) { return groups[x.id] === grp && !x.table; }).reduce(function (a, x) { return a + x.party; }, 0);
-    var chips = tables.map(function (t) { var free = capOf(t) - seatedAt(t) + (g && g.table === t.name ? g.party : 0); return '<button type="button" class="ic-chip chip' + ((g && free < g.party) || (many && free < 1) ? ' full' : '') + '" aria-pressed="' + (g && g.table === t.name ? 'true' : 'false') + '" data-tn="' + esc(t.name) + '"><span data-noi18n>' + esc(t.name) + '</span> <small data-noi18n>' + seatedAt(t) + '/' + capOf(t) + '</small></button>'; }).join('');
+    var chips = tables.map(function (t) { var free = capOf(t) - seatedAt(t) + (g && g.table === t.name ? g.party : 0); return '<button type="button" class="ic-chip chip' + ((g && free < g.party) || (many && free < 1) ? ' full' : '') + '" aria-pressed="' + (g && g.table === t.name ? 'true' : 'false') + '" data-tn="' + esc(t.name) + '"><span data-noi18n>' + esc(t.name) + '</span> <small data-noi18n dir="ltr">' + seatedAt(t) + '/' + capOf(t) + '</small></button>'; }).join('');
     var cur = g ? '<span>' + (g.table ? 'יושב/ת עכשיו בשולחן ' + esc(g.table) : 'עדיין בלי שולחן') + '</span> · <span>' + seatsWord(g.party) + '</span>'
       : many ? '<span>' + many.length + ' אורחים נבחרו</span> · <span>' + seatsWord(need) + '</span>' : '<span>' + need + ' מקומות מהקבוצה עדיין בלי שולחן</span>';
     var foot = (g && g.table ? '<button type="button" class="ic-btn ic-btn-ghost" id="stUn" style="color:var(--warn);margin-inline-end:auto">הסרה מהשולחן</button>' : '') + (grp ? '<button type="button" class="ic-btn ic-btn-secondary" id="stFlt" style="margin-inline-end:auto">' + (grpFilter === grp ? 'הצגת כל האורחים' : 'הצגת הקבוצה ברשימה') + '</button>' : '');
@@ -615,7 +615,7 @@
       x: Math.round(Math.max(8, sx + Math.min(vw - K.w - 8, vw / 2 - K.w / 2 + (n % 4) * 18))),
       y: Math.round(Math.max(8, sy + Math.min(vh - K.h - 8, 40 + (n % 4) * 18))) };
     items.push(o); sel = null; selObj = o.id; markDirty(); if (view !== 'canvas') setView('canvas'); paintTables(); paintObjs();
-    if (phone()) { if (!K.label) objDialog(o); else { selObj = null; paintObjs(); toast(K.label + ': נגיעה לשינוי · לחיצה ארוכה וגרירה להזזה'); } }
+    if (phone()) { if (!K.label) objDialog(o); else { selObj = null; paintObjs(); toast('נוסף לאולם. נגיעה לשינוי, לחיצה ארוכה וגרירה להזזה'); } }
     else if (!K.label) { var inp = $('onm'); if (inp) inp.focus(); }
   }
   $('addObj').addEventListener('click', function () {
@@ -654,7 +654,7 @@
       if (tables.indexOf(t) < 0) { d.close(); return; }
       var at = guests.filter(function (g) { return g.table === t.name; }), used = seatedAt(t), cap = capOf(t);
       d.body.innerHTML = '<label class="ic-field"><span class="ic-label">שם או מספר השולחן</span><input class="ic-input" id="tdName" maxlength="12" enterkeyhint="done" autocomplete="off" value="' + esc(t.name) + '"></label>' +
-        '<div class="ic-row"><span class="ic-row-l">מקומות<small><span>תפוסים</span> <b id="tdUsed" data-noi18n>' + used + '/' + cap + '</b></small></span><span class="ic-step"><button type="button" data-cap="-1" aria-label="פחות">−</button><input type="number" id="tdCap" inputmode="numeric" min="2" max="40" value="' + cap + '" aria-label="מקומות"><button type="button" data-cap="1" aria-label="עוד">+</button></span></div>' +
+        '<div class="ic-row"><span class="ic-row-l">מקומות<small><span>תפוסים</span> <b id="tdUsed" data-noi18n dir="ltr">' + used + '/' + cap + '</b></small></span><span class="ic-step"><button type="button" data-cap="-1" aria-label="פחות">−</button><input type="number" id="tdCap" inputmode="numeric" min="2" max="40" value="' + cap + '" aria-label="מקומות"><button type="button" data-cap="1" aria-label="עוד">+</button></span></div>' +
         '<div class="ic-row"><span class="ic-row-l">צורה</span><span style="display:flex;gap:.35rem"><button type="button" class="ic-chip" style="min-height:44px" data-shp="round" aria-pressed="' + (t.shape !== 'rect') + '">עגול</button><button type="button" class="ic-chip" style="min-height:44px" data-shp="rect" aria-pressed="' + (t.shape === 'rect') + '">ארוך</button></span></div>' +
         '<p class="td-sec">מי יושב כאן</p>' +
         (at.length ? at.map(function (g) { return '<div class="td-g"><span data-noi18n>' + esc(g.name) + ' <small>· ' + g.party + '</small></span><button type="button" class="ic-btn ic-btn-ghost" data-mv="' + esc(g.id) + '">העברה</button><button type="button" class="ic-btn ic-btn-ghost" style="color:var(--warn)" data-un="' + esc(g.id) + '">הסרה</button></div>'; }).join('') : '<p class="sp-note" style="margin:0 0 .4rem">עוד אין אורחים בשולחן הזה.</p>') +
@@ -683,7 +683,7 @@
     el.innerHTML = '<div class="ic-tiles tl-sum"><div class="ic-tile"><b class="ic-tile-v" data-noi18n>' + tables.length + '</b><span class="ic-tile-l">שולחנות</span></div><div class="ic-tile"><b class="ic-tile-v" id="tlSeated" data-noi18n>' + seated + '</b><span class="ic-tile-l">משובצים</span></div><div class="ic-tile' + (left ? ' warn' : '') + '"><b class="ic-tile-v" id="tlLeft" data-noi18n>' + left + '</b><span class="ic-tile-l">בלי שולחן</span></div></div>' +
       '<div class="tl-grid">' + tables.map(function (t) {
         var at = guests.filter(function (g) { return g.table === t.name; }), used = seatedAt(t), cap = capOf(t);
-        return '<section class="ic-card tl-card' + (used >= cap ? ' full' : '') + '" data-id="' + esc(t.id) + '"><button type="button" class="tl-h" data-open="' + esc(t.id) + '"><span class="tl-n" data-noi18n>' + esc(tName(t)) + '</span><span class="ic-badge' + (used >= cap ? ' ic-badge-alert' : '') + '" data-noi18n>' + used + '/' + cap + '</span>' + IshurIcons.chev('go') + '</button>' +
+        return '<section class="ic-card tl-card' + (used >= cap ? ' full' : '') + '" data-id="' + esc(t.id) + '"><button type="button" class="tl-h" data-open="' + esc(t.id) + '"><span class="tl-n" data-noi18n>' + esc(tName(t)) + '</span><span class="ic-badge' + (used >= cap ? ' ic-badge-alert' : '') + '" data-noi18n dir="ltr">' + used + '/' + cap + '</span>' + IshurIcons.chev('go') + '</button>' +
           '<div class="tl-meter"><i style="width:' + Math.min(100, Math.round(used / cap * 100)) + '%"></i></div>' +
           at.map(function (g) { return '<button type="button" class="tl-g" data-g="' + esc(g.id) + '"><span data-noi18n>' + esc(g.name) + '</span><small data-noi18n>' + g.party + '</small></button>'; }).join('') +
           '<div class="tl-add"><button type="button" class="ic-btn ic-btn-ghost ic-btn-block" data-add="' + esc(t.id) + '">' + IshurIcons.svg('plus') + '<span>הוספת אורחים לשולחן</span></button></div></section>';
@@ -720,7 +720,7 @@
     function paint(n0) {
       d.body.innerHTML = '<p class="sp-note" style="margin:0">בקליק אחד השולחנות מסודרים. מי שכבר יושב בשולחן עם אותו מספר נשאר בו.</p>' +
         '<div class="opts">' + Object.keys(TPL).map(function (k) { return '<button type="button" class="opt" aria-pressed="' + (pick === k) + '" data-k="' + k + '"><b>' + TPL[k].label + '</b><br><small>' + TPL[k].desc + '</small></button>'; }).join('') + '</div>' +
-        '<label class="ic-field"><span class="ic-label">כמה שולחנות? <small style="font-weight:400;color:var(--ink3)" data-noi18n>(' + seats + ' ' + T('מקומות ברשימה, ~10 לשולחן') + ')</small></span><input class="ic-input ic-num" type="number" inputmode="numeric" id="tplN" min="1" max="80" value="' + (n0 || suggested) + '" style="max-width:7rem"></label>';
+        '<label class="ic-field"><span class="ic-label">כמה שולחנות? <small style="font-weight:400;color:var(--ink3)">(' + seats + ' מקומות ברשימה, ~10 לשולחן)</small></span><input class="ic-input ic-num" type="number" inputmode="numeric" id="tplN" min="1" max="80" value="' + (n0 || suggested) + '" style="max-width:7rem"></label>';
     }
     paint();
     d.body.addEventListener('click', function (e) { var o = e.target.closest('.opt'); if (o) { pick = o.dataset.k; paint(d.body.querySelector('#tplN').value); } });
@@ -933,7 +933,7 @@
       else s += '<rect x="' + x + '" y="' + y + '" width="' + t.w + '" height="' + t.h + '" rx="8" ' + at + '/>';
       for (var i = 0; i < cap; i++) { var p = seatPt(t, i, cap); s += '<circle cx="' + (x + p[0]).toFixed(1) + '" cy="' + (y + p[1]).toFixed(1) + '" r="5" fill="' + (i < used ? '#0F4C35' : '#D5DAD6') + '" stroke="#ffffff" stroke-width="1"/>'; }
       s += '<text x="' + (x + t.w / 2) + '" y="' + (y + t.h / 2 + 1) + '" text-anchor="middle" direction="rtl" ' + F + ' font-size="17" font-weight="700" fill="#111827">' + esc(fitText(t.name, t.w - 18, 17)) + '</text>';
-      s += '<text x="' + (x + t.w / 2) + '" y="' + (y + t.h / 2 + 19) + '" text-anchor="middle" ' + F + ' font-size="12" fill="' + (full ? '#A8402F' : '#6b7280') + '">' + used + ' / ' + cap + '</text></g>';
+      s += '<text x="' + (x + t.w / 2) + '" y="' + (y + t.h / 2 + 19) + '" text-anchor="middle" direction="ltr" unicode-bidi="embed" ' + F + ' font-size="12" fill="' + (full ? '#A8402F' : '#6b7280') + '">' + used + ' / ' + cap + '</text></g>';
     });
     if (o.title) s += '<text x="' + (W - pad) + '" y="' + (H - 9) + '" text-anchor="end" ' + F + ' font-size="10" fill="#A8853C">ishur.io</text>';
     return { w: W, h: H, svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(T('סידור הושבה')) + '">' + s + '</svg>' };
@@ -949,7 +949,7 @@
     var tot = '<div class="pp-tot"><span><span>שולחנות</span>: <b data-noi18n>' + tables.length + '</b></span><span><span>מקומות</span>: <b data-noi18n>' + caps + '</b></span><span><span>משובצים</span>: <b data-noi18n>' + sum(seated) + '</b></span><span><span>בלי שולחן</span>: <b data-noi18n>' + sum(left) + '</b></span></div>';
     var lists = tables.map(function (t) {
       var at = guests.filter(function (g) { return g.table === t.name; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'he'); });
-      return '<section class="pp-t"><h3><span data-noi18n>' + esc(tName(t)) + '</span><small data-noi18n>' + seatedAt(t) + ' / ' + capOf(t) + '</small></h3><ol>' +
+      return '<section class="pp-t"><h3><span data-noi18n>' + esc(tName(t)) + '</span><small data-noi18n dir="ltr">' + seatedAt(t) + ' / ' + capOf(t) + '</small></h3><ol>' +
         (at.length ? at.map(function (g) { return '<li data-noi18n><span>' + esc(g.name) + '</span><small>' + g.party + '</small></li>'; }).join('') : '<li class="e">עוד אין אורחים בשולחן הזה.</li>') + '</ol></section>';
     }).join('') + (left.length ? '<section class="pp-t"><h3><span>בלי שולחן</span><small data-noi18n>' + sum(left) + '</small></h3><ol>' + left.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'he'); }).map(function (g) { return '<li data-noi18n><span>' + esc(g.name) + '</span><small>' + g.party + '</small></li>'; }).join('') + '</ol></section>' : '');
     var letter = '', ix = seated.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'he'); }).map(function (g) {

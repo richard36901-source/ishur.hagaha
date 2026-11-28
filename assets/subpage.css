@@ -74,6 +74,8 @@ html.in-app .sp-pin{bottom:84px}
 .sp-print{display:none}
 @media print{
   @page{size:A4;margin:12mm}
+  /* paper is white and ink is dark, whatever the screen's theme */
+  :root,html[data-theme=dark]{--green:#0F4C35;--green2:#0A3826;--green4:#F3F8F5;--gold:#A8853C;--ink:#111827;--ink2:#374151;--ink3:#6b7280;--bg2:#f9fafb;--bg3:#eeeeee;--bdr:#d1d5db;--card:#fff;--paper:#fff;--line:#D9DED8;--pine:#0F2E22;color-scheme:light}
   html,body,body.sp{height:auto!important;min-height:0!important;overflow:visible!important;display:block!important;background:#fff!important;color:#111!important;padding:0!important}
   .sp-top,.sp-bar,.sp-pin,.sp-noprint,.ic-dlg-bg,.ic-toast,.ux-toast,.lng-bar{display:none!important}
   .sp-print{display:block!important;direction:rtl;font-family:'Heebo',Arial,sans-serif;color:#111;font-size:11pt;line-height:1.45}
