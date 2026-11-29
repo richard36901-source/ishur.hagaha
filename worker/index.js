@@ -15996,7 +15996,9 @@ const WORKER = {
              whenever one guest needs a retry, so the board counts what actually went out (wsent:) */
           try { const l = await env.RATE.list({ prefix: `wsent:${token}:${n}:`, limit: 1000 }); sentWaves.count[n] = (l.keys || []).length;
             /* 25/11 track-board: the time the wave started ("נשלח ב-25/11 10:12") from the keys this listing already has */
-            sentWaves.sentAt = sentWaves.sentAt || {}; sentWaves.sentAt[n] = firstSentAt((l.keys || []).map(k => k.expiration), WSENT_TTL_S); } catch { sentWaves.count[n] = 0; }
+            sentWaves.sentAt = sentWaves.sentAt || {}; sentWaves.sentAt[n] = firstSentAt((l.keys || []).map(k => k.expiration), WSENT_TTL_S);
+            /* 29/11: the raw expirations too, so the row can drop markers older than its own day (send-plan.js firstSentAt) */
+            sentWaves.sentExp = sentWaves.sentExp || {}; sentWaves.sentExp[n] = (l.keys || []).map(k => k.expiration); sentWaves.sentTtl = WSENT_TTL_S; } catch { sentWaves.count[n] = 0; }
           /* …and how many Meta reported delivered (cached 10 min) */
           if (sentWaves.count[n]) { sentWaves.delivered = sentWaves.delivered || {}; sentWaves.delivered[n] = await deliveredCount(env, token, n).catch(() => null); }   /* one key read; null → the row says "נשלחו" */
         }

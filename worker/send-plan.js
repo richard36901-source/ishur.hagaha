@@ -161,9 +161,15 @@ export async function bumpDelivered(env, token, n) {
   await env.RATE.put(k, String(cur + 1), { expirationTtl: 120 * 86400 });
 }
 
-/* 'YYYY-MM-DD HH:MM' (Israel) of the first wsent: key of a wave — its expiration minus the TTL it was written with */
-export function firstSentAt(expirations, ttlS) {
-  const t = (expirations || []).filter(x => Number(x) > 0).map(x => x * 1000 - ttlS * 1000).sort((a, b) => a - b)[0];
+/* 'YYYY-MM-DD HH:MM' (Israel) of the first wsent: key of a wave — its expiration minus the TTL it was written with.
+   29/11 (Shoham's extra round said "נשלח ב-27/08 23:22" on the day it went out): not every wsent: key is a send. A
+   hand-written skip marker (30 days, 25/11) or an /api/skip one (400 days) has another TTL, so its derived time is
+   before the wave could run or in the future. Only a time from the row's own day (notBefore, YYYY-MM-DD; a wave is
+   never claimed before its date) up to now counts. */
+export function firstSentAt(expirations, ttlS, { notBefore = '', now = Date.now() } = {}) {
+  const lo = /^\d{4}-\d{2}-\d{2}$/.test(String(notBefore || '').slice(0, 10)) ? Date.parse(String(notBefore).slice(0, 10) + 'T00:00:00+03:00') : -Infinity;
+  const hi = Number(now) + 60e3;
+  const t = (expirations || []).filter(x => Number(x) > 0).map(x => x * 1000 - ttlS * 1000).filter(x => x >= lo && x <= hi).sort((a, b) => a - b)[0];
   if (!t) return '';
   const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(t));
   const g = k => (p.find(x => x.type === k) || {}).value || '';
