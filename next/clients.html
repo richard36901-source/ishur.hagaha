@@ -441,6 +441,25 @@
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function when(e) { var d = Date.parse(e.paid_ts || e.paid_at || ''); return isNaN(d) ? 0 : d; }
   function heDate(iso) { var d = new Date(iso); return isNaN(d) ? (iso || '—') : d.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: '2-digit' }); }
+  /* 29/11 Richard: "תזכורת עם הכתובת" gets a date picker like the other rows. The worker sends the address the day before
+     (the ONE D-1 message, worded "מחר") or on the event day (worded "היום"); any other day would say the wrong word, and
+     Friday 14:00 → Sunday 06:00 nothing goes out (shabbatHold). The worker refuses the same days (eventday.js addrDayCheck). */
+  function ilToday() { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date()); } catch (e) { return new Date().toISOString().slice(0, 10); } }
+  function isoAdd(iso, n) { return new Date(Date.parse(iso + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
+  function addrWhy(date, ev) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{4}-\d{2}-\d{2}$/.test(ev || '')) return 'תאריך לא תקין';
+    if (date < ilToday()) return 'התאריך כבר עבר';
+    if (date > ev) return 'אחרי האירוע';
+    if (new Date(date + 'T12:00:00Z').getUTCDay() === 6) return 'לא שולחים בשבת (שישי מ-14:00 עד ראשון 06:00)';
+    if (date !== ev && date !== isoAdd(ev, -1)) return 'אפשר רק יום לפני האירוע או ביום האירוע (ההודעה אומרת "מחר" או "היום")';
+    return '';
+  }
+  function addrCell(s) {
+    var ev = String(s.event_date || s.date || '').slice(0, 10), cur = String(s.date || '').slice(0, 10);
+    if (s.status === 'sent' || s.status === 'passed' || !/^\d{4}-\d{2}-\d{2}$/.test(ev)) return '<span class="meta">' + esc(cur ? heDate(cur) : '—') + '</span>';
+    var lo = isoAdd(ev, -1); if (lo < ilToday()) lo = ilToday();
+    return '<input type="date" value="' + esc(cur) + '" min="' + esc(lo) + '" max="' + esc(ev) + '" data-move="addr" data-ev="' + esc(ev) + '" data-cur="' + esc(cur) + '" title="יום לפני האירוע או ביום האירוע"> <span class="meta" data-addr-note role="status"></span>';
+  }
 
   window.addEventListener('ishur:fresh', function () { load(); });
   function load() {
@@ -808,18 +827,21 @@
           var st = STATUS_HE[s.status] || ['', s.status], tp = WAVE_TYPE[s.key];
           var stats = s.stats ? (s.key === 'calls' ? 'חויגו ' + (s.stats.dialed || 0) + ' · ענו ' + (s.stats.answered || 0) : 'ענו ' + (s.stats.answered || 0) + ' · מגיעים ' + (s.stats.confirmed || 0) + ' · לא ' + (s.stats.declined || 0)) : '';
           var sentN = s.sent_n != null ? 'נשלחו ' + s.sent_n : '';
-          var dateCell = tp ? '<input type="date" value="' + esc(String(s.date || '').slice(0, 10)) + '" data-move="' + tp + '" title="שינוי תאריך">' : s.key === 'event_day' ? '<span class="meta">' + esc(s.date ? heDate(String(s.date).slice(0, 10)) : '—') + '</span> <a class="meta" href="/upload.html?t=' + t + '&step=2" target="_blank" title="תאריך האירוע משתנה בהגדרות האירוע">(הגדרות)</a>' : '<span class="meta">' + esc(s.date ? heDate(String(s.date).slice(0, 10)) : '—') + '</span>';
+          var dateCell = tp ? '<input type="date" value="' + esc(String(s.date || '').slice(0, 10)) + '" data-move="' + tp + '" title="שינוי תאריך">' : s.key === 'event_day' ? addrCell(s) : '<span class="meta">' + esc(s.date ? heDate(String(s.date).slice(0, 10)) : '—') + '</span>';
           return '<tr><td>' + esc(s.label) + '</td><td>' + dateCell + '</td><td><span class="st ' + st[0] + '">' + st[1] + '</span></td><td class="meta">' + [sentN, stats].filter(Boolean).join(' · ') + '</td></tr>';
         }).join('') + '</table>' +
-          '<div class="meta" style="margin-top:.3rem">שינוי תאריך נשמר מיד (גלים, סבב שיחות, תודה). תזכורת הכתובת = תאריך האירוע, משתנה בהגדרות.</div>';
+          '<div class="meta" style="margin-top:.3rem">שינוי תאריך נשמר מיד (גלים, סבב שיחות, תודה, תזכורת הכתובת). תזכורת הכתובת יוצאת יום לפני האירוע או ביום האירוע עצמו, לא בשבת. תאריך האירוע עצמו משתנה בהגדרות.</div>';
         box.innerHTML = '<h3>מצב האירוע</h3>' + html;
         docsCache[t] = docsCache[t] || {}; if (d && d.ok === false) { docsCache[t].invFail = true; docsCache[t].inv = null; } else { docsCache[t].invFail = false; docsCache[t].inv = d.invoices || (d.invoice ? [d.invoice] : []); } paintInvoices(t);
         box.querySelectorAll('[data-move]').forEach(function (inp) {
           inp.addEventListener('change', async function () {
             var tok8 = t.slice(0, 8), type = inp.dataset.move, date = inp.value; if (!date) return;
-            var what = type === 'calls' ? 'סבב השיחות יתחיל ב-' : type === 'thanks' ? 'הודעת התודה תצא ב-' : 'הגל יעבור ל-';
+            /* 29/11 Richard: the address reminder — the day before or the event day, never Shabbat; the worker checks again */
+            var note = inp.parentNode.querySelector('[data-addr-note]');
+            if (type === 'addr') { var why = addrWhy(date, inp.dataset.ev); if (why) { if (note) note.textContent = why; inp.value = inp.dataset.cur || ''; return; } if (note) note.textContent = ''; }
+            var what = type === 'calls' ? 'סבב השיחות יתחיל ב-' : type === 'thanks' ? 'הודעת התודה תצא ב-' : type === 'addr' ? (date === inp.dataset.ev ? 'תזכורת הכתובת תצא ביום האירוע, ' : 'תזכורת הכתובת תצא יום לפני האירוע, ') : 'הגל יעבור ל-';
             if (!(await askConfirm(what + date.split('-').reverse().join('.') + '.', { title: 'לשנות תאריך?', ok: 'שנה' }))) { loadSummary(t); return; }
-            api('board-move', { tok8: tok8, type: type, date: date }).then(function (r) { return r.json(); }).then(function (j) { toast(j.ok ? 'התאריך עודכן' : 'לא עודכן: ' + (j.error || j.why || '')); loadSummary(t); });
+            api('board-move', { tok8: tok8, type: type, date: date }).then(function (r) { return r.json(); }).then(function (j) { toast(j.ok ? 'התאריך עודכן' : 'לא עודכן: ' + (j.why_he || j.error || j.why || '')); loadSummary(t); });
           });
         });
       }).catch(function () { box.innerHTML = '<h3>מצב האירוע</h3><div class="meta">לא נטען</div>'; docsCache[t] = docsCache[t] || {}; docsCache[t].inv = null; docsCache[t].invFail = true; paintInvoices(t); });

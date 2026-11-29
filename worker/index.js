@@ -42,8 +42,8 @@ import { clientWaba, clientToken, clientOnPortfolio, clientPhoneId, isGuestPhone
 import { sendCtaUrl, sendReplyButtons, sendList, guestCapacity, guestCapScope, pinGuestPhone, guestPortfolioBudget } from './whatsapp.js';
 import { fitBatch, dynamicPace } from './budget.js';
 import * as tguard from './templateguard.js';
-import { eventDayMessageFor, edMarkKey, ED_MARK_TTL, dayBeforeAllowed, dayBeforeDropped, navTarget, COMBO_NAMES, dayBeforeMessageFor, eventDayNeeded, eventStarted, retryDayAllowed, pastEventDayCutoff, eventDayOver, eventDayRetryAllowed, EVENT_DAY_CUTOFF_MIN } from './eventday.js';
-import { giftActive, giftKey, declineGiftText, eventDayGiftSlot, eventHasSeating, giftVariantName, giftButtonComponent, giftSlug, planGiftBlast, giftPageHtml, cleanLink, giftRoute, giftCountable, giftHitKey, giftStats, GIFT_HIT_TTL, GIFT_METHODS } from './gifts.js';
+import { eventDayMessageFor, edMarkKey, ED_MARK_TTL, dayBeforeAllowed, dayBeforeDropped, addrOnEventDay, addrDayCheck, ADDR_DAY_HE, navTarget, COMBO_NAMES, dayBeforeMessageFor, eventDayNeeded, eventStarted, retryDayAllowed, pastEventDayCutoff, eventDayOver, eventDayRetryAllowed, EVENT_DAY_CUTOFF_MIN } from './eventday.js';
+import { giftActive, giftView, giftKey, declineGiftText, eventDayGiftSlot, eventHasSeating, giftVariantName, giftButtonComponent, giftSlug, planGiftBlast, giftPageHtml, cleanLink, giftRoute, giftCountable, giftHitKey, giftStats, GIFT_HIT_TTL, GIFT_METHODS } from './gifts.js';
 import { waveNoteDeps } from './whatsapp.js';
 import { sendText, sendImage, sendTemplate, sendOtpTemplate, inviteText, parseInboundReply, extractInbound, findGuestByPhone, partyFromText, guestIntent, isQuestion, touchConversation, convPutOpts, guestsReady } from './whatsapp.js';
 import { isAppAutoReply, chaseStopReason, leadAlertHeader, lastInboundTs, msgTime, freeLogTs, PHONE_APP_WHO } from './inbound.js';
@@ -4690,7 +4690,7 @@ async function guestFreeText(env, raw, guest, from, text, say, sendCh = 'guests'
   if (/(מתנה|ביט|פייבוקס|paybox|\bbit\b|צ'?ק|לתת כסף|להעביר כסף)/i.test(t)) {
     let gl = null; try { gl = env.RATE ? JSON.parse(await env.RATE.get('giftlinks:' + guest.token) || 'null') : null; } catch {}
     if (gl) { if (gl.bit && !giftLinkOk(gl.bit)) gl.bit = ''; if (gl.paybox && !giftLinkOk(gl.paybox)) gl.paybox = ''; }
-    if (gl && gl.on && (gl.bit || gl.paybox)) {
+    if (gl && giftActive(gl) && (gl.bit || gl.paybox)) {   /* 29/11: the same verdict as every other gift send and the board */
       await say(`🎁 מתנה לבעלי השמחה:${gl.bit ? '\nביט: ' + gl.bit : ''}${gl.paybox ? '\nפייבוקס: ' + gl.paybox : ''}`); await log('שאלת מתנה, נשלחו קישורים'); return true;
     }
   }
@@ -5610,6 +5610,7 @@ async function urgentGuestSends(env, evRows, gRows, today) {
     if (date !== today && date !== tomorrow) continue;
     if (env.RATE && await env.RATE.get('hold:' + token)) continue;
     if (date === tomorrow && env.RATE && await env.RATE.get('daybefore:' + token)) continue;
+    if (date === tomorrow && env.RATE && addrOnEventDay(await env.RATE.get('addrdate:' + token).catch(() => null), date)) continue;   /* 29/11: no D-1 for it */
     const giftOn = giftActive(await giftLinksOf(env, token)), navOn = await navOnFor(env, token);
     const seen = new Set();
     for (const g of gRows) {
@@ -7600,14 +7601,16 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
        the event day — if it did not go out the day before (cap, hold, window,
        a Sunday event after Shabbat), it is dropped, not sent late. The event-
        day message carries the essentials (eventday.js, R3). */
-    if (fileUp && dayBeforeDropped(today, date) && daysLeft === 0 && !dry && env.RATE &&
+    /* 29/11 Richard: the team chose the event day for the address reminder → no D-1 message; the event-day one carries all */
+    const addrDay = env.RATE ? addrOnEventDay(await env.RATE.get('addrdate:' + token).catch(() => null), date) : false;
+    if (fileUp && !addrDay && dayBeforeDropped(today, date) && daysLeft === 0 && !dry && env.RATE &&
         !(await env.RATE.get('daybefore:' + token)) && !(await seenOnce(env, `dbdrop:${token}:${today}`))) {
       const missed = new Set(guests.filter(g => String(g[15] || '').trim() === 'מגיע').map(g => normPhone(g[4] || '')).filter(Boolean));
       for (const ph of [...missed]) if (await env.RATE.get(`s5d:${token}:${ph}`)) missed.delete(ph);
       await logEvent(env, { area: 'שליחה', action: 'יום-לפני דולג — האירוע היום', ok: true, token, detail: `לא נשלח באיחור · ${missed.size} אורחים מאושרים לא קיבלו אותו — יקבלו רק את הודעת יום האירוע` }).catch(() => {});
       out.push({ token, type: 'day_before_dropped', missed: missed.size });
     }
-    if (fileUp && dayBeforeAllowed(today, date) &&
+    if (fileUp && !addrDay && dayBeforeAllowed(today, date) &&
         !(env.RATE && await env.RATE.get('daybefore:' + token))) {
       let sent = 0, failed = 0, would = 0, cut = false; const seen = new Set();
       for (const g of guests) {
@@ -13588,6 +13591,18 @@ const WORKER = {
         await logEvent(env, { area: 'לוח', action: `${b.type === 'calls' ? 'סבב השיחות' : 'הודעת התודה'} הועבר/ה מהלוח → ${d}`, ok: true, token }).catch(() => {});
         return okJson({ ok: true, type: b.type, date: d }, origin);
       }
+      /* 29/11 Richard: the address reminder's day — the day before (as always) or the event day (eventday.js addrDayCheck) */
+      if (b.type === 'addr') {
+        const ev = ((raw && raw.events && raw.events.values) || []).find(r => String((r || [])[1] || '').trim() === token);
+        const evDate = String((ev && ev[6]) || '').trim().slice(0, 10), d = String(b.date || '').slice(0, 10);
+        let why = addrDayCheck({ date: d, eventDate: evDate, today: ilDate(), hm: ilHM(), noContact: isNoContactDay });
+        /* the event day alone works only with an approved event-day wording (a guest without a table has no other template) */
+        if (!why && d === evDate && !(await Promise.all(COMBO_NAMES.map(n => giftVariantUsable(env, n).catch(() => false)))).some(Boolean)) why = 'no-eventday-template';
+        if (why) return okJson({ ok: false, error: why, why_he: ADDR_DAY_HE[why] || why }, origin);
+        await env.RATE.put('addrdate:' + token, d, { expirationTtl: 200 * 86400 });
+        await logEvent(env, { area: 'לוח', action: `תזכורת עם הכתובת → ${d === evDate ? 'ביום האירוע' : 'יום לפני'} (${d})`, ok: true, token }).catch(() => {});
+        return okJson({ ok: true, type: 'addr', date: d, on_event_day: d === evDate }, origin);
+      }
       const send = { w1: 'invite', w2: 'reminder', w3: 'extra' }[String(b.type || '')];
       if (!send) return deny(400, 'only-waves-move', origin);
       const inner = new Request(request.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, send, date: String(b.date || '') }) });
@@ -14648,7 +14663,7 @@ const WORKER = {
       }
       /* 22/11: how many guests opened the gift link and which way they tapped (never who paid) */
       const stats = giftActive(cur) ? await giftStats(env, tok).catch(() => null) : null;
-      return okJson({ ok: true, ...cur, stats: stats || { open: 0, bit: 0, paybox: 0 } }, origin);
+      return okJson({ ok: true, ...cur, active: giftActive(cur), stats: stats || { open: 0, bit: 0, paybox: 0 } }, origin);
     }
     /* Richard 29/09: the client's budget planner (budget.html). One KV record per
        event: items [{name, amount, notes}], gifts (total received). Prefill happens
@@ -15243,6 +15258,7 @@ const WORKER = {
         if (modAns.error) return deny(422, modAns.error, origin);
       }
       const LIMIT = await freeGuestLimit(env, tok);
+      const bonus = Math.max(0, LIMIT - ADDON_RATES.freeGuests);   /* 29/11: records the team granted — the board shows the card whenever there are some */
       const cntKey = 'gadd:' + tok;
       const used = parseInt(await env.RATE.get(cntKey), 10) || 0;
       /* Richard 21/10: two separate pools. "tier" = seats the package already
@@ -15254,7 +15270,7 @@ const WORKER = {
       const cap = await tierWithPromo(env, tok, tierOf(ev));
       const tier = { cap, used: gRows.length, left: cap ? Math.max(0, cap - gRows.length) : 0 };
       const mode = b.mode === 'tier' && tier.left > 0 ? 'tier' : 'free';
-      if (b.query) return okJson({ ok: true, used, left: Math.max(0, LIMIT - used), limit: LIMIT, tier }, origin);
+      if (b.query) return okJson({ ok: true, used, left: Math.max(0, LIMIT - used), limit: LIMIT, bonus, tier }, origin);
       if (b.mode === 'tier' && tier.left <= 0) return okJson({ ok: false, error: 'tier-full', used, left: Math.max(0, LIMIT - used), limit: LIMIT, tier }, origin);
       if (mode === 'free' && used >= LIMIT) return okJson({ ok: false, error: 'limit', used, left: 0, limit: LIMIT, tier }, origin);
       const name = String(b.name || '').replace(/[<>]/g, '').trim().slice(0, 60);   /* 12/11 security: a name is text, never markup */
@@ -16031,7 +16047,9 @@ const WORKER = {
              whenever one guest needs a retry, so the board counts what actually went out (wsent:) */
           try { const l = await env.RATE.list({ prefix: `wsent:${token}:${n}:`, limit: 1000 }); sentWaves.count[n] = (l.keys || []).length;
             /* 25/11 track-board: the time the wave started ("נשלח ב-25/11 10:12") from the keys this listing already has */
-            sentWaves.sentAt = sentWaves.sentAt || {}; sentWaves.sentAt[n] = firstSentAt((l.keys || []).map(k => k.expiration), WSENT_TTL_S); } catch { sentWaves.count[n] = 0; }
+            sentWaves.sentAt = sentWaves.sentAt || {}; sentWaves.sentAt[n] = firstSentAt((l.keys || []).map(k => k.expiration), WSENT_TTL_S);
+            /* 29/11: the raw expirations too, so the row can drop markers older than its own day (send-plan.js firstSentAt) */
+            sentWaves.sentExp = sentWaves.sentExp || {}; sentWaves.sentExp[n] = (l.keys || []).map(k => k.expiration); sentWaves.sentTtl = WSENT_TTL_S; } catch { sentWaves.count[n] = 0; }
           /* …and how many Meta reported delivered (cached 10 min) */
           if (sentWaves.count[n]) { sentWaves.delivered = sentWaves.delivered || {}; sentWaves.delivered[n] = await deliveredCount(env, token, n).catch(() => null); }   /* one key read; null → the row says "נשלחו" */
         }
@@ -16043,6 +16061,7 @@ const WORKER = {
         try { sentWaves.wrong = new Set(Object.keys(await kvPrefix(env, 'wrong:' + token + ':')).map(k => k.split(':').pop())); } catch { sentWaves.wrong = new Set(); }
         sentWaves.noCalls = !!(await env.RATE.get('nocalls:' + token).catch(() => null));   /* 19/11: this event asked for no phone calls */
         sentWaves.todaDate = await env.RATE.get('todadate:' + token).catch(() => null);
+        sentWaves.addrDate = await env.RATE.get('addrdate:' + token).catch(() => null);   /* 29/11: the address reminder's day (eventday.js) */
         { const xs = await env.RATE.get('extrasend:' + token); sentWaves.extraPaid = !!xs;
           /* 25/11 track-board: "הלקוח יחליט" — the client picks the extra send's day on the board */
           const xsp = parseAddon(xs); sentWaves.extraPick = !!(xsp && xsp.client_decides); }
@@ -16177,7 +16196,7 @@ const WORKER = {
         ]);
         const bought = hb ? JSON.parse(hb) : null, plan = hp ? JSON.parse(hp) : null, trav = ht ? JSON.parse(ht) : null;
         if (bought || plan) snapshot.hostess = { n: (bought && bought.n) || (plan && plan.n) || 0, center: plan ? !!plan.center : null, city: (plan && plan.city) || (bought && bought.city) || '', date: bought ? bought.date || '' : '', travel_included: bought ? bought.travel_included : null, travel_paid: trav ? Number(trav.paid) || 0 : 0 };
-        snapshot.gifts = gl ? JSON.parse(gl) : { bit: '', paybox: '', on: false };
+        snapshot.gifts = giftView(gl ? JSON.parse(gl) : null);   /* 29/11: + active, the sender's verdict (gifts.js) */
         /* Richard 21/10: on the event day, with hostesses booked, the list
            becomes a check-in sheet: who arrived and how many */
         try {

@@ -16,7 +16,8 @@
    בסיס — messages only, no calls · פרמיום — one call attempt per guest ·
    הכל כלול — three attempts on separate days. Column 31 holds the Hebrew
    plan name; an unknown/empty value falls back to פרמיום (the site default). */
-import { rowStateHe } from './send-plan.js';   /* 25/11 track-board */
+import { rowStateHe, firstSentAt } from './send-plan.js';   /* 25/11 track-board */
+import { addrDayOf, addrOnEventDay } from './eventday.js';   /* 29/11 the address reminder's day */
 
 export function planKeyOf(ev) {
   const s = String((ev && ev[31]) || '').trim().toLowerCase();
@@ -385,7 +386,9 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
   }
   /* the event-day message: 'sent' once the engine stamped it (s5t markers),
      'passed' when the day is behind us without one, otherwise scheduled */
-  if (c(6)) sends.push({ key: 'event_day', label: 'תזכורת עם הכתובת', date: c(6), status: sent.eventDay ? 'sent' : (c(6).slice(0, 10) < todayIso ? 'passed' : 'scheduled'), auto: true });
+  /* 29/11 Richard: the row says the day the address really goes out — the day before (the ONE D-1 message), or the event
+     day when the team chose it on the client card (addrdate:<token>) or the day before is Shabbat. event_date = the event. */
+  if (c(6)) sends.push({ key: 'event_day', label: 'תזכורת עם הכתובת', date: addrDayOf(sent.addrDate, c(6).slice(0, 10)) || c(6), event_date: c(6).slice(0, 10), addr_on_day: addrOnEventDay(sent.addrDate, c(6)), status: sent.eventDay ? 'sent' : (c(6).slice(0, 10) < todayIso ? 'passed' : 'scheduled'), auto: true });
   /* the day after: a thank-you to everyone who came (פרמיום and up, Richard 21/10) */
   if (/^\d{4}-\d{2}-\d{2}$/.test(c(6).slice(0, 10)) && planKeyOf(ev) !== 'basic') {
     const d = new Date(c(6).slice(0, 10) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 1);
@@ -475,6 +478,8 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
   for (const x of sends) {
     const n = waveN[x.key];
     if (n && sent.sentAt && sent.sentAt[n]) x.sent_at = sent.sentAt[n];
+    /* 29/11: from the row's own day on (a skip marker with another TTL is not the send time) */
+    if (n && sent.sentExp && sent.sentExp[n] && sent.sentTtl) { const at = firstSentAt(sent.sentExp[n], sent.sentTtl, { notBefore: String(x.date || '').slice(0, 10) }); if (at) x.sent_at = at; else delete x.sent_at; }
     if (n && sent.delivered && sent.delivered[n] != null) x.delivered_n = sent.delivered[n];
     x.state_he = rowStateHe(x, { today: todayIso, stopped: !!sent.clientStop });
   }
