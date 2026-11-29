@@ -337,6 +337,13 @@ export const AUTOMATIONS = [
     conditions: ['leadping:<phone> שהגיע זמנו', 'לא שילם בינתיים'], audience: 'סלאק', kv_markers: { per_guest: ['leadping:<phone>', 'leadslack:<phone>'] },
     live: { jobs: ['drainLeadPings'] },
     source: S(683, 'async function drainLeadPings'), evidence: [E(679, 'const LEAD_PING_QUIET_MS', '10 דקות'), E(691, 'if (Date.now() < Number(t.due || 0)) continue;', 'המתנה')] },
+  { id: 'oneoff_sends', name_he: 'שליחות חד-פעמיות מתוזמנות', layer: 2, from: ['t_cron10'], kind: 'send_guest',
+    trigger: { cron: '*/10 * * * *', il: '09:00–19:00, לא בשבת ובמוצ״ש', via: 'opsJob drainOneoffs' },
+    conditions: ['oneoff:<id> שהגיע זמנו (at)', 'לא done / cancelled', 'only_open: מדלג על מי שכבר ענה'],
+    templates: [], audience: 'אורחי האירוע שבמשימה (כפתורי האירוע / הזמנה חוזרת)', kv_markers: { per_event: ['oneoff:<id>'] },
+    budget: '25 בכל פעימה · עד 3 ניסיונות לפריט', warnings: [],
+    live: { jobs: ['drainOneoffs'] },
+    source: S(114, 'async function drainOneoffs', 'worker/oneoff.js'), evidence: [E(25, 'export function hoursOpen', 'שעות ושבת', 'worker/oneoff.js')] },
   { id: 'meta_form_leads', name_he: 'לידים מטפסי מטא', layer: 2, from: ['t_cron10'], kind: 'slack',
     conditions: ['כל פעימה: לידים חדשים מטפסים מיידיים'], audience: 'גיליון לידים + מאנדיי + סלאק', kv_markers: { per_guest: ['mlead:<leadgen_id>'] },
     live: { jobs: ['pullMetaFormLeads'] }, source: S(712, 'async function pullMetaFormLeads'), evidence: [E(711, 'mlead:', 'דדופ')] },
@@ -568,6 +575,8 @@ const OPS_OVERRIDES = {
   party_nudges: { kill_switch: KS('party_nudges'), risk: 'medium', code: C('async function drainPartyNudges'),
                 desc_he: 'שואל אורח שענה "מגיע" כמה יגיעו, כשלא כתב מספר.' },
   lead_pings: { code: C('async function drainLeadPings') },
+  oneoff_sends: { side_effects: ['wa_guest', 'kv', 'slack'], risk: 'medium', code: C('async function drainOneoffs', 'worker/oneoff.js'),
+                desc_he: 'שליחה חד-פעמית שנקבעה מראש לאורחי אירוע; רצה בשרת לבד, בשעות 9–19, לא בשבת.' },
   meta_form_leads: { side_effects: ['sheet', 'monday', 'slack'], code: C('async function pullMetaFormLeads') },
   custom_tmpl:{ code: C('async function checkCustomTemplates') },
   noa_queue:  { side_effects: ['wa_client'], code: C('async function drainNoaQueue'), desc_he: 'תשובות מושהות של נועה ה-AI. כבוי בהחלטה — לא להדליק.' },
@@ -611,7 +620,7 @@ export function opsMeta(n) {
 }
 /* audit.job name → registry id (the ledger's automation_id) */
 export const JOB_TO_ID = {
-  runPacer: 'd_pacer', adsHealthWatch: 'ads_watch', drainLeadPings: 'lead_pings', pullMetaFormLeads: 'meta_form_leads',
+  runPacer: 'd_pacer', adsHealthWatch: 'ads_watch', drainLeadPings: 'lead_pings', drainOneoffs: 'oneoff_sends', pullMetaFormLeads: 'meta_form_leads',
   drainPartyNudges: 'party_nudges', runEventDayBlasts: 'event_day_blast', drainLateInvites: 'late_invites', drainCallRounds: 'call_rounds', runQaDigests: 'qa_digest',
   checkCustomTemplates: 'custom_tmpl', buildCalendarMonth: 'calendar_build', drainNoaQueue: 'noa_queue', drainAdminCalls: 'admin_calls', salesTick: 'sales_flow',
   noaChaseTick: 'noa_chase', auditMeta: 'audit_meta', auditMirror: 'audit_meta', abEvaluate: 'ab_evaluate', syncCallCosts: 'call_cost_sync',

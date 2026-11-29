@@ -129,6 +129,7 @@ import { cleanItems, itemsToKeep } from './seatplan-items.js';   /* 22/11 the ha
 import { precomputePlans } from './ops-plan.js';   /* 04/11 the סקירה plan, precomputed every tick into plan:<period> */
 import { handleRaffle } from './raffle.js';
 import { handleMondayWebhook, reconcileLeads } from './leads-sync.js';   /* 16/11 leads screen ⇄ monday */
+import { handleOneoff, drainOneoffs } from './oneoff.js';   /* 29/11 one-off guest sends run by the Worker itself */
 import { triedReach, leadForId, drainTriedReach, handleMondayReach, handleReachReply, remindCallbacks } from './tried-reach.js';   /* 25/11 "ניסינו להשיג" button (screen + monday) */
 import { makeStore as makeCrmStore } from './store.js';
 import { handleCrm, crmOnPaid, crmTouch, mondayNewLeads } from './crm.js';   /* 03/11 CRM (docs/CRM-API-2026-11-03.md) */
@@ -11330,6 +11331,31 @@ async function handleShirCalls(request, env, origin) {
 /* 28/11 rep-calls.js: what the reps' recorded dial needs from here (the Shabbat rule, the event record, Slack, the journal) */
 const repCallDeps = () => ({ shabbatHold: now => shabbatHold(now), tokenRecord: (e, t) => tokenRecord(e, t), slackPost: (e, t, o) => slackPost(e, t, o), logEvent: (e, r) => logEvent(e, r), getUser: (e, m) => getUser(e, m) });
 /* Friday 14:00 → Sunday 06:00, Israel time: no message we start goes out */
+/* 29/11 oneoff.js: how a scheduled one-off item is sent / checked */
+function oneoffDeps() {
+  const guestsOf = async (env, token) => {
+    const raw = await readSnapshot(env, 'send').catch(() => null);
+    return ((raw && raw.guests && raw.guests.values) || []).filter(r => String((r || [])[28] || '').trim() === token);
+  };
+  return {
+    now: () => Date.now(), shabbatHold, logEvent, slackPost: (env, t) => slackPost(env, t, { oneoff: true }),
+    expandItems: async (env, job) => job.kind === 'btnmap' ? (await guestsOf(env, job.token)).map(r => String(r[2] || '').trim()).filter(Boolean) : [],
+    isOpen: async (env, job, item) => {
+      const rows = await guestsOf(env, job.token);
+      const g = job.kind === 'btnmap' ? rows.find(r => String(r[2] || '').trim() === item) : rows.find(r => normPhone(r[4] || '') === normPhone(item));
+      if (!g) return true;
+      const rsvp = String(g[15] || '').trim();
+      return rsvp !== 'מגיע' && rsvp !== 'לא מגיע';
+    },
+    sendItem: async (env, job, item) => {
+      if (job.kind === 'resend') { const r = await resendInvitation(env, item); return { ok: !!(r && r.ok), error: r && (r.why || r.error) }; }
+      const req = new Request('https://go.ishur.io/api/btnmap', { method: 'POST', body: JSON.stringify({ admin_key: env.ADMIN_KEY, token: job.token, action: 'send', guest_id: item, dry: false }) });
+      const res = await handleBtnMap(req, env, '', { isAdmin, deny, okJson, logEvent, readSnapshot: e => readSnapshot(e, 'write'), sendTemplate, templateApproved, normPhone });
+      const j = await res.json().catch(() => ({}));
+      return j.sent ? { ok: true } : { ok: false, error: j.error || 'failed', skip: !!j.skip, stop: !!j.stop };
+    },
+  };
+}
 export function shabbatHold(now = Date.now()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', weekday: 'short', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now)).map(x => [x.type, x.value]));
   const h = Number(p.hour);
@@ -11981,6 +12007,7 @@ const WORKER = {
       ctx.waitUntil(opsJob(env, 'drainLeadPings', () => drainLeadPings(env)).catch(() => {}));
       ctx.waitUntil(reconcileLeads(env).catch(() => {}));
       ctx.waitUntil(drainTriedReach(env, opsDeps(), { store: crmStoreOrNull(env) }).catch(() => {}));
+      ctx.waitUntil(opsJob(env, 'drainOneoffs', () => drainOneoffs(env, oneoffDeps())).catch(() => {}));   /* 29/11 one-off sends (oneoff.js) */
       ctx.waitUntil(remindCallbacks(env, opsDeps()).catch(() => {}));   /* 28/11 a lead picked a callback window → Slack about ten minutes before it starts */   /* 25/11 "ניסינו להשיג" pressed after hours → sent at 10:00 */   /* 16/11 the monday leads board against its mirror: a missed webhook heals here (read-only) */
       ctx.waitUntil(opsJob(env, 'pullMetaFormLeads', () => pullMetaFormLeads(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainPartyNudges', () => drainPartyNudges(env)).catch(() => {}));
@@ -13107,6 +13134,7 @@ const WORKER = {
     if (url.pathname === '/api/brain-toggle' && request.method === 'POST') {
       return handleBrainToggle(request, env, origin);
     }
+    if (url.pathname === '/api/oneoff' && request.method === 'POST') return handleOneoff(request, env, origin, { isAdmin, deny, okJson, logEvent });   /* 29/11 */
     if (url.pathname === '/api/btnmap' && request.method === 'POST') {   /* 28/11: an event's own answer buttons (btn-map.js) */
       { const off = await manualBlastsOff(request, env, origin); if (off) return off; }   /* the manual-sends off switch covers it */
       return handleBtnMap(request, env, origin, { isAdmin, deny, okJson, logEvent, readSnapshot: e => readSnapshot(e, 'write'), sendTemplate, templateApproved, normPhone });
