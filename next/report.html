@@ -14,24 +14,22 @@
      his attention — that reads well on screen and saves as a branded PDF (the browser's "save as PDF").
      Same numbers as the money screen: /api/cost-log + Meta's daily spend through IshurJournal.buildLines. -->
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
 <script src="/config.js?v=fcce2b8f"></script>
 <script src="/next/assets/adminbar.js?v=3cbc14e7" defer></script>
-<script src="/assets/pnl-journal.js?v=244661a5"></script>
+<script src="/assets/pnl-journal.js?v=cc1a9944"></script>
 <style>
-  :root{--pine:#0F2E22;--gold:#A8853C;--bg:#FAF8F1;--card:#fff;--line:#E3E1D8;--ink:#1B2620;--ink2:#4A554C;--ink3:#7A8279;--ok:#0F4C35;--warn:#A8402F}
-  html[data-theme=dark]{--bg:#131714;--card:#1A201C;--line:#2A322C;--ink:#ECEFEA;--ink2:#C3CCC5;--ink3:#93A097;--pine:#7BC9A4;--ok:#4CAF82;--warn:#F08A8A}
+  :root{--pine:#0F2E22;--gold:#A8853C;--bg:#FAF8F1;--card:#fff;--line:#E3E1D8;--ink:#1B2620;--ink2:#4A554C;--ink3:#7A8279;--ok:#0F4C35;--warn:#A8402F;--rail:#F1EEE4}
+  html[data-theme=dark]{--bg:#131714;--card:#1A201C;--line:#2A322C;--ink:#ECEFEA;--ink2:#C3CCC5;--ink3:#93A097;--pine:#7BC9A4;--ok:#4CAF82;--warn:#F08A8A;--rail:#232A25}
   *{box-sizing:border-box;margin:0}
   body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55;padding-bottom:3rem}
   .wrap{max-width:900px;margin:0 auto;padding:1rem}
   .gate{max-width:340px;margin:4rem auto;display:flex;flex-direction:column;gap:.6rem}
   .gate[hidden]{display:none}
-  .gate input,.gate button,.bar button{font:inherit;min-height:38px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 .8rem}
+  .gate input{font:inherit;min-height:38px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 .8rem}
   .bar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:0 0 1rem}
-  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-  .seg button{border:0;border-radius:0;border-inline-start:1px solid var(--line);font-weight:600;font-size:.84rem;cursor:pointer}
-  .seg button:first-child{border-inline-start:0}.seg button[aria-pressed=true]{background:var(--pine);color:#fff}
-  html[data-theme=dark] .seg button[aria-pressed=true]{color:#0A2119}
-  .go{background:var(--pine)!important;color:#fff!important;border-color:transparent!important;font-weight:600;cursor:pointer;margin-inline-start:auto}
+  .seg{display:inline-flex;gap:.35rem;flex-wrap:wrap}
+  .go{margin-inline-start:auto}
   .sheet{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:1.6rem 1.8rem}
   .brand{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--gold);padding-bottom:.7rem;margin-bottom:1.1rem}
   .brand h1{font-family:'Frank Ruhl Libre',serif;font-size:1.7rem;color:var(--pine);line-height:1}
@@ -40,7 +38,7 @@
   h2{font-size:.95rem;margin:1.3rem 0 .5rem;color:var(--pine)}
   .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem}
   .t{border:1px solid var(--line);border-radius:8px;padding:.6rem .7rem}.t b{display:block;font-size:1.25rem;line-height:1.2}.t span{font-size:.74rem;color:var(--ink3)}
-  html[data-theme=dark] .go{color:#0A2119!important}html[data-theme=dark] .t.hi{background:#17382A}html[data-theme=dark] .t.hi b{color:#8FD3AE}html[data-theme=dark] .t.lo{background:#3F211D}html[data-theme=dark] .t.lo b{color:#F2A79C}
+  html[data-theme=dark] .t.hi{background:#17382A}html[data-theme=dark] .t.hi b{color:#8FD3AE}html[data-theme=dark] .t.lo{background:#3F211D}html[data-theme=dark] .t.lo b{color:#F2A79C}
   .t.hi{background:#EAF4EE}.t.hi b{color:#0F4C35}.t.lo{background:#FBECEA}.t.lo b{color:#8E2F22}
   table{border-collapse:collapse;width:100%;font-size:.84rem}
   th{font-size:.7rem;color:var(--ink3);text-align:start;font-weight:500;padding:.3rem .4rem;border-bottom:1px solid var(--line)}
@@ -59,18 +57,18 @@
   }
 </style>
 </head>
-<body>
+<body class="ic-ui">
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <div class="gate" id="gate" hidden>
   <h2>כניסת ניהול</h2>
   <input type="password" id="keyIn" placeholder="מפתח גישה" autocomplete="off">
-  <button id="keyGo">כניסה</button>
+  <button class="ic-btn ic-btn-primary" id="keyGo">כניסה</button>
   <p class="none" id="keyErr"></p>
 </div>
 <main class="wrap" id="main" hidden>
   <div class="bar">
-    <span class="seg" id="rng"><button data-r="week" aria-pressed="true">7 ימים</button><button data-r="month" aria-pressed="false">החודש</button><button data-r="prev" aria-pressed="false">חודש קודם</button></span>
-    <button class="go" id="pdf">שמירה כ-PDF</button>
+    <span class="seg" id="rng"><button class="ic-chip" data-r="week" aria-pressed="true">7 ימים</button><button class="ic-chip" data-r="month" aria-pressed="false">החודש</button><button class="ic-chip" data-r="prev" aria-pressed="false">חודש קודם</button></span>
+    <button class="ic-btn ic-btn-primary ic-btn-sm go" id="pdf">שמירה כ-PDF</button>
   </div>
   <article class="sheet" id="sheet"><p class="none">טוען…</p></article>
 </main>

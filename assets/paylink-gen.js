@@ -71,16 +71,17 @@
   function dd(id, label, value, opts, open) {
     var cur = opts.filter(function (o) { return String(o.v) === String(value); })[0];
     return '<div class="plg-f plg-dd' + (open ? ' open' : '') + '"><span class="lbl" id="plg-l-' + id + '">' + esc(label) + '</span>' +
-      '<button type="button" class="plg-ddb" data-dd="' + id + '" aria-haspopup="listbox" aria-labelledby="plg-l-' + id + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + esc(cur ? cur.t : 'בחירה') + '</button>' +
-      (open ? '<div class="plg-ddl" role="listbox">' + opts.map(function (o) {
-        return '<button type="button" role="option" aria-selected="' + (String(o.v) === String(value)) + '" data-set="' + id + '" data-v="' + esc(o.v) + '"' + (o.off ? ' disabled' : '') + '>' + esc(o.t) + '</button>';
+      '<button type="button" class="plg-ddb ic-select" data-dd="' + id + '" aria-haspopup="listbox" aria-labelledby="plg-l-' + id + '" aria-expanded="' + (open ? 'true' : 'false') + '"><span>' + esc(cur ? cur.t : 'בחירה') + '</span>' + CHEV + '</button>' +
+      (open ? '<div class="plg-ddl ic-menu" role="listbox">' + opts.map(function (o) {
+        return '<button type="button" class="ic-menu-i" role="option" aria-selected="' + (String(o.v) === String(value)) + '" data-set="' + id + '" data-v="' + esc(o.v) + '"' + (o.off ? ' disabled' : '') + '>' + esc(o.t) + '</button>';
       }).join('') + '</div>' : '') + '</div>';
   }
   /* 12/11 Richard: nothing on this form is a dead spot — a chip that cannot be chosen answers the click with the reason */
   function tg(key, label, on, extra, off, why) {
-    return '<button type="button" class="plg-tg' + (on ? ' on' : '') + (off ? ' off' : '') + '" role="checkbox" aria-checked="' + (!!on) + '" data-tg="' + key + '"' + (off ? ' aria-disabled="true" data-why="' + esc(why || 'לא זמין בבחירה הנוכחית') + '"' : '') + '>' +
+    return '<button type="button" class="plg-tg ic-chip' + (on ? ' on is-on' : '') + (off ? ' off' : '') + '" role="checkbox" aria-checked="' + (!!on) + '" data-tg="' + key + '"' + (off ? ' aria-disabled="true" data-why="' + esc(why || 'לא זמין בבחירה הנוכחית') + '"' : '') + '>' +
       '<span class="box" aria-hidden="true">' + (on ? '✓' : '') + '</span><span class="t">' + esc(label) + '</span><b>' + esc(extra || '') + '</b></button>';
   }
+  var CHEV = '<svg class="ic-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>';
   function money(n) { return '₪' + Number(n || 0).toLocaleString('he-IL'); }
   function field(label, html) { return '<label class="plg-f"><span class="lbl">' + esc(label) + '</span>' + html + '</label>'; }
 
@@ -115,14 +116,14 @@
         '<div class="tot"><span>סה"כ</span><span>' + money(pr.total) + '</span></div>' +
         '<div class="note">הסכום הסופי מחושב בשרת מאותן טבלאות</div></div>' +
       '<div class="plg-act">' +
-        '<button type="button" class="plg-btn p" data-plg="make"' + (s.busy ? ' disabled' : '') + (miss.length ? ' aria-disabled="true"' : '') + '>' + (s.busy ? 'יוצר…' : 'צור קישור') + '</button>' +
+        '<button type="button" class="plg-btn p ic-btn ic-btn-primary" data-plg="make"' + (s.busy ? ' disabled' : '') + (miss.length ? ' aria-disabled="true"' : '') + '>' + (s.busy ? 'יוצר…' : 'צור קישור') + '</button>' +
         (miss.length ? '<span class="plg-miss">חסר: ' + esc(miss.join(', ')) + '</span>' : '') +
         (s.err ? '<span class="plg-miss">' + esc(s.err) + '</span>' : '') +
       '</div>' +
       (s.url ? '<div class="plg-out"><div class="u">' + esc(s.url) + '</div>' +
         '<div class="d">' + esc(s.desc || '') + ' · ' + money(s.serverSum) + '</div>' +
-        '<div class="plg-act"><button type="button" class="plg-btn" data-plg="copy">' + (s.copied ? '✓ הועתק' : 'העתקת קישור') + '</button>' +
-        '<a class="plg-btn" data-plg="wa" target="_blank" rel="noopener" href="' + esc(waHref(s.phone, s.url)) + '">שליחה בוואטסאפ ללקוח</a></div></div>' : '') +
+        '<div class="plg-act"><button type="button" class="plg-btn ic-btn ic-btn-secondary ic-btn-sm" data-plg="copy">' + (s.copied ? '✓ הועתק' : 'העתקת קישור') + '</button>' +
+        '<a class="plg-btn ic-btn ic-btn-secondary ic-btn-sm" data-plg="wa" target="_blank" rel="noopener" href="' + esc(waHref(s.phone, s.url)) + '">שליחה בוואטסאפ ללקוח</a></div></div>' : '') +
       '</div>';
   }
 
@@ -132,37 +133,61 @@
     '.plg{display:flex;flex-direction:column;gap:.95rem;max-width:34rem}' +
     '.plg .lbl{display:block;font-size:.78rem;font-weight:600;color:var(--ink2,#4E5C55);margin-bottom:.35rem}' +
     '.plg-f{display:flex;flex-direction:column;position:relative}' +
-    '.plg-f input,.plg-ddb{font:inherit;font-size:.92rem;height:44px;padding:0 .8rem;border:1px solid var(--ln);border-radius:var(--r);background:var(--card,#fff);color:var(--ink,#1B2620);width:100%;box-sizing:border-box}' +
-    '.plg-f input:focus,.plg-ddb:focus-visible{outline:none;border-color:var(--b);box-shadow:0 0 0 3px rgba(15,76,53,.12)}' +
-    '.plg-ddb{text-align:start;cursor:pointer;display:flex;align-items:center;justify-content:space-between}.plg-ddb::after{content:"";width:7px;height:7px;border:solid var(--ink3,#7F8C86);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px)}' +
-    '.plg-card .isel-btn,.plg-card .isel-native,.plg-card input,.plg-card .sbtn,.plg-card button{border-radius:8px}' +
-    '.plg-ddl{position:absolute;z-index:20;inset-inline:0;top:100%;margin-top:.25rem;background:var(--card,#fff);border:1px solid var(--ln);border-radius:var(--r);box-shadow:0 8px 28px rgba(0,0,0,.12);display:flex;flex-direction:column;max-height:16rem;overflow:auto;padding:.25rem}' +
-    '.plg-ddl button{font:inherit;font-size:.88rem;text-align:start;min-height:40px;padding:0 .7rem;border:0;border-radius:8px;background:none;color:var(--ink,#1B2620);cursor:pointer;white-space:nowrap}.plg-ddl button[aria-selected=true]{font-weight:700;color:var(--b)}.plg-ddl button:hover{background:var(--b4)}.plg-ddl button:disabled{opacity:.45;cursor:not-allowed}' +
+    '.plg-f input{font:inherit;font-size:.92rem;height:44px;padding:0 .8rem;border:1px solid var(--ln);border-radius:var(--r);background:var(--card,#fff);color:var(--ink,#1B2620);width:100%;box-sizing:border-box}' +
+    '.plg-f input:focus{outline:none;border-color:var(--b);box-shadow:0 0 0 3px rgba(15,76,53,.12)}' +
+    '.plg-ddb{display:flex;width:100%}.plg-ddb>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.plg-ddl{position:absolute;z-index:20;inset-inline:0;top:100%;margin-top:.25rem;display:flex;flex-direction:column;max-height:16rem;overflow:auto}' +
+    '.plg-ddl .ic-menu-i{white-space:nowrap}.plg-ddl .ic-menu-i[aria-selected=true]{font-weight:600;color:var(--green2,#0A3826)}.plg-ddl .ic-menu-i:disabled{cursor:not-allowed}' +
     '.plg-list{border:1px solid var(--ln);border-radius:8px;overflow:visible}' +
-    '.plg-li,.plg-tg{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.8rem;min-height:52px;padding:.4rem .9rem;border-bottom:1px solid var(--ln)}' +
+    '.plg-li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.8rem;min-height:52px;padding:.4rem .9rem;border-bottom:1px solid var(--ln)}' +
     '.plg-li .plg-dd .lbl{margin-bottom:.2rem}.plg-li b,.plg-tg b{font-variant-numeric:tabular-nums;font-weight:600;color:var(--ink2,#4E5C55);min-width:4.5rem;text-align:end}' +
-    '.plg-tg{grid-template-columns:auto 1fr auto;width:100%;font:inherit;font-size:.92rem;border:0;border-bottom:1px solid var(--ln);background:none;color:var(--ink,#1B2620);cursor:pointer;text-align:start}.plg-tg:last-child{border-bottom:0}.plg-tg:hover:not(:disabled){background:var(--b4)}' +
-    '.plg-tg .box{width:1.25rem;height:1.25rem;border:1.5px solid var(--ln);border-radius:6px;display:inline-grid;place-items:center;font-size:.75rem}.plg-tg.on .box{background:var(--b);color:#fff;border-color:var(--b)}.plg-tg:disabled,.plg-tg.off{opacity:.6}.plg-btn[aria-disabled=true]{opacity:.6}' +
+    '.plg-tg .box{width:1rem;height:1rem;border:1.5px solid currentColor;border-radius:4px;display:inline-grid;place-items:center;font-size:.65rem;flex:none}.plg-tg:disabled,.plg-tg.off{opacity:.6}' +
+    '.plg-tg b{font-variant-numeric:tabular-nums;font-weight:600}' +
+    '.plg .plg-btn[aria-disabled=true]{pointer-events:auto}' +
     '.plg-sum{font-size:.86rem;display:flex;flex-direction:column;gap:.25rem}.plg-sum div{display:flex;justify-content:space-between;gap:1rem;color:var(--ink2,#4E5C55)}' +
     '.plg-sum .tot{color:var(--ink,#1B2620);font-weight:600;font-size:1rem;align-items:baseline;border-top:2px solid var(--ln);padding-top:.6rem;margin-top:.35rem;font-variant-numeric:tabular-nums}.plg-sum .tot span:last-child{font-family:Rubik,inherit;font-size:1.9rem;letter-spacing:-.02em}.plg-sum .note{font-size:.72rem;color:var(--ink3,#7F8C86)}' +
     '.plg-act{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}' +
-    '.plg-btn,.plg-card .sbtn{font:inherit;font-size:.9rem;font-weight:600;height:44px;padding:0 1.1rem;border-radius:var(--r);border:1px solid rgba(15,76,53,.2);background:var(--b4);color:var(--b2);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:.4rem;text-decoration:none;transition:background .15s,transform .1s}' +
-    'html[data-theme=dark] .plg-btn.p,html[data-theme=dark] .plg-card .sbtn.p{color:#0A2119}html[data-theme=dark] .plg-card{--b4:#1C2E25;--b2:#8FD3AE}.plg-btn:active,.plg-card .sbtn:active{transform:scale(.97)}.plg-btn.p,.plg-card .sbtn.p{background:var(--b);border-color:transparent;color:#fff}.plg-btn:disabled{opacity:.45;cursor:not-allowed}.plg-card .sbtn.d{background:none;border-color:transparent;color:#A8402F}' +
+    'html[data-theme=dark] .plg-card{--b4:#1C2E25;--b2:#8FD3AE}' +
     '.plg-miss{font-size:.8rem;color:#A8402F}.plg-out{display:flex;flex-direction:column;gap:.5rem;padding-top:.9rem;border-top:1px solid var(--ln)}.plg-out .u{font-size:.8rem;direction:ltr;text-align:left;word-break:break-all;color:var(--ink2,#4E5C55);background:var(--b4);border-radius:var(--r);padding:.55rem .7rem}.plg-out .d{font-size:.8rem;color:var(--ink2,#4E5C55)}' +
     '.plg-saved{border-top:1px solid var(--ln);padding-top:1rem}.plg-saved h3{font-size:.95rem;margin:0 0 .5rem;display:flex;gap:.5rem;flex-wrap:wrap;align-items:baseline}.plg-saved h3 span{font-size:.72rem;font-weight:500;color:var(--ink3,#7F8C86)}' +
     '.plg-card .lk{border-radius:8px;border-inline-start-width:4px}.plg-card .lk input{height:36px;border-radius:8px}' +
     /* 09/11 (Richard): "קצר וקולע" — the same form, compact: fields in a grid, add-ons as one row of pills, total + button on one line */
     '.plg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem .7rem;max-width:none;align-items:end}' +
-    '.plg .lbl{margin-bottom:.2rem;font-size:.72rem}.plg-f input,.plg-ddb{height:38px;font-size:.88rem}' +
+    '.plg .lbl{margin-bottom:.2rem;font-size:.72rem}.plg-f input{height:38px;font-size:.88rem}' +
     '.plg > .plg-f:nth-child(-n+4){grid-column:span 1}@media (max-width:900px){.plg{grid-template-columns:repeat(2,minmax(0,1fr))}}' +
     '.plg > .plg-f:has(.plg-list){grid-column:1/-1}' +
     '.plg-list{border:0;display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}' +
-    '.plg-li{border:0;padding:0;min-height:0;display:flex;gap:.4rem;align-items:center;width:auto}.plg-li .plg-dd .lbl{display:none}.plg-li .plg-ddb{height:34px;width:auto;min-width:9rem;border-radius:8px;font-size:.82rem}.plg-li b{min-width:0}' +
-    '.plg-tg{display:inline-flex;width:auto;min-height:34px;padding:0 .7rem 0 .5rem;border:1px solid var(--ln)!important;border-radius:8px;gap:.4rem;font-size:.82rem;background:var(--card,#fff)}.plg-tg.on{border-color:var(--b)!important;background:var(--b4)}.plg-tg b{min-width:0;font-size:.78rem}.plg-tg .box{width:1rem;height:1rem;font-size:.65rem}' +
+    '.plg-li{border:0;padding:0;min-height:0;display:flex;gap:.4rem;align-items:center;width:auto}.plg-li .plg-dd .lbl{display:none}.plg-li .plg-ddb{width:auto;min-width:9rem}.plg-li b{min-width:0}' +
+    '.plg-tg{gap:.4rem}.plg-tg b{min-width:0;font-size:.78rem}' +
     '.plg-sum{grid-column:1/span 2;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:.3rem .9rem}.plg-sum div{font-size:.78rem}.plg-sum .tot{border:0;padding:0;margin:0;order:-1;gap:.4rem}.plg-sum .tot span:last-child{font-size:1.35rem}.plg-sum .note{display:none}' +
-    '.plg-act{grid-column:3/-1;justify-content:flex-end}.plg-btn{height:38px}' +
+    '.plg-act{grid-column:3/-1;justify-content:flex-end}' +
     '.plg-out{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:center;padding-top:.5rem}.plg-out .u{flex:1;min-width:14rem;padding:.4rem .6rem}' +
     '@media (max-width:900px){.plg-sum,.plg-act{grid-column:1/-1;justify-content:flex-start}}';
+
+  /* 29/11: the design language (assets/controls.css): the dropdown trigger = .ic-select + the one chevron, its list =
+     .ic-menu / .ic-menu-i, the add-ons = .ic-chip (on = .is-on), the actions = .ic-btn (צור קישור primary 44, copy + WhatsApp
+     secondary sm). An aria-disabled "צור קישור" still answers the click (it jumps to what is missing). A page that does not
+     load controls.css (the retired admin.html / leads.html) keeps the old look below, in the old order. */
+  var CSS_IC = '.plg-tg b{color:inherit}' +   /* the price on an add-on chip takes the chip's colour (filled when on) */
+    '.plg-card .isel-btn,.plg-card .isel-native,.plg-card input{border-radius:8px}';   /* the date field of assets/datepicker.js inside the card: radius 8 like the rest (picker.css draws 9) */
+  var LEGACY = '' +
+    '.plg-ddb .ic-chev{display:none}' +
+    '.plg-ddb{text-align:start;cursor:pointer;display:flex;align-items:center;justify-content:space-between}.plg-ddb::after{content:"";width:7px;height:7px;border:solid var(--ink3,#7F8C86);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px)}' +
+    '.plg-ddb{font:inherit;font-size:.92rem;height:44px;padding:0 .8rem;border:1px solid var(--ln);border-radius:var(--r);background:var(--card,#fff);color:var(--ink,#1B2620);width:100%;box-sizing:border-box;cursor:pointer;align-items:center;justify-content:space-between}.plg-ddb:focus-visible{outline:none;border-color:var(--b);box-shadow:0 0 0 3px rgba(15,76,53,.12)}' +
+    '.plg-ddl{position:absolute;z-index:20;inset-inline:0;top:100%;margin-top:.25rem;background:var(--card,#fff);border:1px solid var(--ln);border-radius:var(--r);box-shadow:0 8px 28px rgba(0,0,0,.12);display:flex;flex-direction:column;max-height:16rem;overflow:auto;padding:.25rem}' +
+    '.plg-ddl{background:var(--card,#fff);border:1px solid var(--ln);border-radius:var(--r);box-shadow:0 8px 28px rgba(0,0,0,.12);padding:.25rem}' +
+    '.plg-ddl button{font:inherit;font-size:.88rem;text-align:start;min-height:40px;padding:0 .7rem;border:0;border-radius:8px;background:none;color:var(--ink,#1B2620);cursor:pointer;white-space:nowrap}.plg-ddl button[aria-selected=true]{font-weight:700;color:var(--b)}.plg-ddl button:hover{background:var(--b4)}.plg-ddl button:disabled{opacity:.45;cursor:not-allowed}' +
+    '.plg-tg{display:grid;grid-template-columns:1fr auto;align-items:center;gap:.8rem;min-height:52px;padding:.4rem .9rem;border-bottom:1px solid var(--ln)}' +
+    '.plg-tg{grid-template-columns:auto 1fr auto;width:100%;font:inherit;font-size:.92rem;border:0;border-bottom:1px solid var(--ln);background:none;color:var(--ink,#1B2620);cursor:pointer;text-align:start}.plg-tg:last-child{border-bottom:0}.plg-tg:hover:not(:disabled){background:var(--b4)}' +
+    '.plg-tg .box{width:1.25rem;height:1.25rem;border:1.5px solid var(--ln);border-radius:6px;display:inline-grid;place-items:center;font-size:.75rem}.plg-tg.on .box{background:var(--b);color:#fff;border-color:var(--b)}.plg-tg:disabled,.plg-tg.off{opacity:.6}.plg-btn[aria-disabled=true]{opacity:.6}' +
+    '.plg-btn,.plg-card .sbtn{font:inherit;font-size:.9rem;font-weight:600;height:44px;padding:0 1.1rem;border-radius:var(--r);border:1px solid rgba(15,76,53,.2);background:var(--b4);color:var(--b2);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:.4rem;text-decoration:none;transition:background .15s,transform .1s}' +
+    'html[data-theme=dark] .plg-btn.p,html[data-theme=dark] .plg-card .sbtn.p{color:#0A2119}html[data-theme=dark] .plg-card{--b4:#1C2E25;--b2:#8FD3AE}.plg-btn:active,.plg-card .sbtn:active{transform:scale(.97)}.plg-btn.p,.plg-card .sbtn.p{background:var(--b);border-color:transparent;color:#fff}.plg-btn:disabled{opacity:.45;cursor:not-allowed}.plg-card .sbtn.d{background:none;border-color:transparent;color:#A8402F}' +
+    '.plg-card .isel-btn,.plg-card .isel-native,.plg-card input,.plg-card .sbtn,.plg-card button{border-radius:8px}' +
+    '.plg-btn[aria-disabled=true]{opacity:.6}' +
+    '.plg-ddb{height:38px;font-size:.88rem}' +
+    '.plg-li .plg-ddb{height:34px;border-radius:8px;font-size:.82rem}' +
+    '.plg-tg{display:inline-flex;width:auto;min-height:34px;padding:0 .7rem 0 .5rem;border:1px solid var(--ln)!important;border-radius:8px;gap:.4rem;font-size:.82rem;background:var(--card,#fff)}.plg-tg.on{border-color:var(--b)!important;background:var(--b4)}.plg-tg b{min-width:0;font-size:.78rem}.plg-tg .box{width:1rem;height:1rem;font-size:.65rem}' +
+    '.plg-btn{height:38px}';
 
   function fresh() { return { plan: 'basic', records: 100, hostesses: 0, no_calls: false, design: false, travel: false, extra_wave: false, calls: false, name: '', phone: '', occasion: '', event_date: '', open: '', busy: false, url: '', err: '' }; }
   function payload(s, cfg) {
@@ -177,7 +202,7 @@
     var doc = root.document, host = doc.getElementById(id), cfg = root.ISHUR_CONFIG;
     if (!host || !cfg || host.dataset.plg) return;
     host.dataset.plg = '1';
-    var st = doc.createElement('style'); st.textContent = CSS; doc.head.appendChild(st);
+    var st = doc.createElement('style'); st.textContent = CSS + (doc.querySelector('link[href*="controls.css"]') ? CSS_IC : LEGACY); doc.head.appendChild(st);
     var BASE = cfg.endpoint('status').replace(/\/api\/status$/, '');
     var s = fresh();
     function draw() { host.innerHTML = render(s, cfg); if (root.IshurDate && root.IshurDate.enhanceAll) { try { root.IshurDate.enhanceAll(host); } catch (e) {} } }

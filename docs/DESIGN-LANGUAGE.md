@@ -43,6 +43,13 @@ Rules for everything: radius 8px (`--ic-r`; only the switch, a radio dot are rou
 
 phone install qr globe palette bus chair printer wallet calendar refresh download share heart video gift trophy sliders gear image hourglass alert utensils help clipboard star user folder file chat check pen car ticket pin plus up down trash sparkle play **chevron** link clock filter
 
+## Pages outside the board
+
+- `<body class="ic-ui">`: the page is on the design language but is not the board. `assets/menu.js` draws the select trigger above and opens its list centred on a phone; the temporary aliases below stay off, so the page's own class names are never restyled.
+- Back office (`next/*.html`): `/assets/controls.css` then `/next/assets/ic-admin.css` (points `--green --bdr --green4 …` at the pages' `--pine --line --rail`, light and dark). The sidebar `next/assets/adminbar.js` keeps its own look.
+- Folding questions on the site: `<details><summary>question <svg class="ic-chev">…</svg></summary>`; the chevron turns up when the question is open. Pages without `assets/icons.js` draw the same path inline (`M6.5 9.5 12 15l5.5-5.5`).
+- The regression net for the site and the back office: `scripts/design-lang-pages-check.mjs`.
+
 ## Temporary aliases (same look, older names; new code must not use them)
 
 Written only by `assets/board-modules.js` and mapped in `controls.css` under "TEMPORARY ALIASES" (prefix `body.ic-board`, the board only: `<body class="ic-scope ic-board">`): `.btn` → secondary sm · `.buy` → primary sm · `.jr-help` → `.ic-help` · `.jr-mini` → secondary icon sm · `.wa-bg/.wa-pop` → the dialog (centred, also on phones). `assets/menu.js` keeps its own `.im-btn` / `.im-pop`; on a page with `body.ic-board` the trigger takes the select look and the list opens centred on phones.

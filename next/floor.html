@@ -17,6 +17,7 @@
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/next/assets/adminbar.js?v=3cbc14e7" defer></script>
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
 <style>
   .sk{display:block;border-radius:6px;background:linear-gradient(90deg,rgba(127,127,127,.12) 25%,rgba(127,127,127,.24) 37%,rgba(127,127,127,.12) 63%);background-size:400% 100%;animation:sk 1.3s ease infinite}@keyframes sk{0%{background-position:100% 50%}100%{background-position:0 50%}}@media (prefers-reduced-motion:reduce){.sk{animation:none}}
   /* same tokens as admin.html / brain.html — one house, one look */
@@ -33,6 +34,7 @@
     --ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;
     --gold:#C7AE7A;--ok:#4CAF82;--warn:#F08A8A;--chip:#222A24;
     --noa:#8FB0E8;--shir:#7BC9A4;--brain:#D9BE7A;
+    --rail:#232A25;--green:#7BC9A4;--green2:#7BC9A4;--green4:#232A25;
   }
   *{margin:0;padding:0;box-sizing:border-box}
   body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--ink);direction:rtl;line-height:1.5;padding-bottom:3rem}
@@ -49,10 +51,6 @@
   .gate h2{font-family:'Frank Ruhl Libre',serif;color:var(--pine);margin-bottom:.8rem}
   .gate input{width:100%;border:1px solid var(--line);border-radius:10px;padding:.6rem .8rem;font:inherit;background:var(--bg);color:var(--ink);margin-bottom:.6rem}
   .gate .err{color:var(--warn);font-size:.78rem;min-height:1rem}
-  .btn{border:none;border-radius:10px;background:var(--pine);color:var(--paper);padding:.5rem 1.1rem;font:inherit;font-weight:600;font-size:.82rem;cursor:pointer}
-  .btn:disabled{opacity:.5;cursor:default}
-  .btn.ghost{background:var(--card);color:var(--ink2);border:1px solid var(--line)}
-  button:not(:disabled):active{transform:scale(.97)}
 
   .floor{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;margin:1rem 0}
   @media (max-width:980px){.floor{grid-template-columns:1fr}}
@@ -98,9 +96,6 @@
   html[data-theme=dark] .chip.mid{color:#D9BE7A}
   .chip.qa{border:1px solid var(--line);background:transparent;color:var(--ink3);font-weight:600}
   .chip.qa.ok{color:var(--ok);border-color:rgba(46,125,91,.4)} .chip.qa.no{color:var(--warn);border-color:rgba(168,64,47,.4)}
-  .play{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--pine);text-decoration:none;font-size:.7rem;cursor:pointer}
-  .play[aria-pressed="true"]{background:var(--pine);color:#fff;border-color:var(--pine)}
-  html[data-theme=dark] .play{color:#7BC9A4}
   audio.inline{width:100%;height:30px;margin:.25rem 0 .1rem}
 
   /* lessons */
@@ -108,8 +103,6 @@
   .lesson{display:flex;gap:.45rem;align-items:flex-start;font-size:.78rem;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:.4rem .6rem}
   .lesson p{flex:1;min-width:0;line-height:1.45}
   .lesson small{display:block;color:var(--ink3);font-size:.66rem;margin-top:.1rem}
-  .lesson .x{border:none;background:transparent;color:var(--ink3);cursor:pointer;font-size:.9rem;line-height:1;padding:.05rem .2rem;border-radius:6px}
-  .lesson .x:hover{color:var(--warn);background:var(--chip)}
   .note{display:flex;gap:.4rem;align-items:flex-end;margin-top:.45rem}
   .note textarea{flex:1;min-height:2.6rem;max-height:7rem;border:1px solid var(--line);border-radius:10px;padding:.45rem .65rem;font:inherit;font-size:.8rem;background:var(--bg);color:var(--ink);resize:vertical}
   .note-st{font-size:.72rem;color:var(--ink3);min-height:1rem;margin-top:.25rem}
@@ -127,7 +120,7 @@
   .foot{font-size:.7rem;color:var(--ink3);text-align:center;margin-top:.6rem}
 </style>
 </head>
-<body>
+<body class="ic-ui">
 <script>
   (function () {
     try {
@@ -145,7 +138,7 @@
 <div class="gate" id="gate" hidden>
   <h2>כניסת ניהול</h2>
   <input type="password" id="keyIn" placeholder="מפתח גישה" autocomplete="off">
-  <button class="btn" id="keyGo">כניסה</button>
+  <button class="ic-btn ic-btn-primary ic-btn-block btn" id="keyGo">כניסה</button>
   <p class="err" id="keyErr"></p>
 </div>
 
@@ -245,7 +238,7 @@
           '<span class="n">' + esc(c.name || c.phone || '—') + (c.event ? ' <small>· ' + esc(c.event) + '</small>' : '') + '</span>' +
           '<span class="r">' + (c.outcome ? '<span class="chip ' + oc + '">' + esc(c.outcome) + '</span>' : '<span class="chip">ללא תוצאה</span>') +
           (c.verdict ? '<span class="chip qa ' + verdictCls(c.verdict) + '" title="' + esc(c.verdict_note || '') + '">QA ' + esc(c.verdict) + '</span>' : '') +
-          (recOk(c.recording) ? '<button class="play" type="button" data-rec="' + esc(c.recording) + '" data-id="' + esc(c.id) + '" aria-pressed="' + (openAudio[c.id] ? 'true' : 'false') + '" title="הקלטה">▶</button>' : '') + '</span>';
+          (recOk(c.recording) ? '<button class="ic-btn ic-btn-sm ic-btn-icon ' + (openAudio[c.id] ? 'ic-btn-primary' : 'ic-btn-secondary') + ' play" type="button" aria-label="הקלטה" data-rec="' + esc(c.recording) + '" data-id="' + esc(c.id) + '" aria-pressed="' + (openAudio[c.id] ? 'true' : 'false') + '" title="הקלטה">▶</button>' : '') + '</span>';
         if (openAudio[c.id] && recUrl[c.recording]) h += '<audio class="inline" controls src="' + esc(recUrl[c.recording]) + '" style="grid-column:1/-1"></audio>';
         h += '</li>';
       });
@@ -259,10 +252,10 @@
     if (!ls.length) h += '<p class="empty">הזיכרון ריק. ההערה הראשונה שלך נכנסת מיד.</p>';
     else {
       h += '<ul class="lessons">';
-      ls.forEach(function (l) { h += '<li class="lesson"><p>' + esc(l.text) + '<small>' + esc([l.by, l.source === 'floor' ? 'מהמוקד' : l.source === 'call' ? 'משיחה' : l.source, hhmm(l.at) ? dayShort(l.at) + hhmm(l.at) : ''].filter(Boolean).join(' · ')) + '</small></p><button class="x" type="button" title="מחיקה" data-del-agent="' + key + '" data-at="' + esc(l.at) + '" data-text="' + esc(l.text) + '">✕</button></li>'; });
+      ls.forEach(function (l) { h += '<li class="lesson"><p>' + esc(l.text) + '<small>' + esc([l.by, l.source === 'floor' ? 'מהמוקד' : l.source === 'call' ? 'משיחה' : l.source, hhmm(l.at) ? dayShort(l.at) + hhmm(l.at) : ''].filter(Boolean).join(' · ')) + '</small></p><button class="ic-btn ic-btn-ghost ic-btn-sm ic-btn-icon x" type="button" title="מחיקה" aria-label="מחיקה" data-del-agent="' + key + '" data-at="' + esc(l.at) + '" data-text="' + esc(l.text) + '">✕</button></li>'; });
       h += '</ul>';
     }
-    h += '<div class="note"><textarea id="note-' + key + '" placeholder="הערה ל' + esc(col.name) + ' — נכנסת לשיחה הבאה"></textarea><button class="btn" type="button" data-note="' + key + '">שמירה</button></div><p class="note-st" id="note-st-' + key + '"></p></div>';
+    h += '<div class="note"><textarea id="note-' + key + '" placeholder="הערה ל' + esc(col.name) + ' — נכנסת לשיחה הבאה"></textarea><button class="ic-btn ic-btn-primary ic-btn-sm btn" type="button" data-note="' + key + '">שמירה</button></div><p class="note-st" id="note-st-' + key + '"></p></div>';
 
     /* a recording that is playing is not torn down by the 3-second refresh when nothing else changed */
     var pa = el.querySelector('audio'); if (el.__h === h && pa && !pa.paused) return;
@@ -286,7 +279,7 @@
     h += '<div class="sec"><h3>גרסת פרומפט חיה</h3><div class="kv"><div><b>' + esc(b.prompts.noa_out.head || '—') + '</b><span>נועה · ' + esc(b.prompts.noa_out.note || '') + '</span></div><div><b>' + esc(b.prompts.shir_out.head || '—') + '</b><span>שיר · ' + esc(b.prompts.shir_out.note || '') + '</span></div></div></div>';
     if (reps && reps.length) {
       h += '<div class="sec"><h3>שיחות מוקלטות של שלו / ריצארד</h3><ul class="calls">';
-      reps.forEach(function (c) { h += '<li class="call"><span class="t">' + esc(dayShort(c.at) + hhmm(c.at)) + (c.duration_s != null ? ' · ' + esc(c.duration_s) + '״' : '') + '</span><span class="n">' + esc(c.name || c.phone) + ' <small>· ' + esc(c.agent === 'richard' ? 'ריצארד' : 'שלו') + '</small></span><span class="r">' + (recOk(c.recording) ? '<button class="play" type="button" data-rec="' + esc(c.recording) + '" data-id="' + esc(c.id || c.recording) + '" aria-pressed="' + (openAudio[c.id || c.recording] ? 'true' : 'false') + '" title="הקלטה">▶</button>' : '') + '</span>' + (openAudio[c.id || c.recording] && recUrl[c.recording] ? '<audio class="inline" controls src="' + esc(recUrl[c.recording]) + '" style="grid-column:1/-1"></audio>' : '') + '</li>'; });
+      reps.forEach(function (c) { h += '<li class="call"><span class="t">' + esc(dayShort(c.at) + hhmm(c.at)) + (c.duration_s != null ? ' · ' + esc(c.duration_s) + '״' : '') + '</span><span class="n">' + esc(c.name || c.phone) + ' <small>· ' + esc(c.agent === 'richard' ? 'ריצארד' : 'שלו') + '</small></span><span class="r">' + (recOk(c.recording) ? '<button class="ic-btn ic-btn-sm ic-btn-icon ' + (openAudio[c.id || c.recording] ? 'ic-btn-primary' : 'ic-btn-secondary') + ' play" type="button" aria-label="הקלטה" data-rec="' + esc(c.recording) + '" data-id="' + esc(c.id || c.recording) + '" aria-pressed="' + (openAudio[c.id || c.recording] ? 'true' : 'false') + '" title="הקלטה">▶</button>' : '') + '</span>' + (openAudio[c.id || c.recording] && recUrl[c.recording] ? '<audio class="inline" controls src="' + esc(recUrl[c.recording]) + '" style="grid-column:1/-1"></audio>' : '') + '</li>'; });
       h += '</ul></div>';
     }
     h += '<div class="sec links"><a href="brain.html">המוח — פרומפטים וגרסאות</a><a href="admin.html?view=calls">מוקד שיחות</a><a href="live.html">לוג חי</a></div>';

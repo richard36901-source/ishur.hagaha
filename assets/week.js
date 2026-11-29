@@ -10,47 +10,43 @@
     '.wk{--wk-ok:#2E7D5B;--wk-bad:#A8402F;--wk-wait:#8A5A00;--wk-mute:var(--ink3,#7A847C);--wk-rail:#F0EFE9}' +
     'html[data-theme=dark] .wk{--wk-ok:#7BC9A4;--wk-bad:#F08A8A;--wk-wait:#E3AA4C;--wk-rail:#232A25}' +
     '.wk-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.5rem;align-items:start}' +
-    '.wk-day{background:var(--wk-rail);border-radius:14px;padding:.5rem;min-height:120px;max-height:74vh;overflow-y:auto;overscroll-behavior:contain}' +
+    '.wk-day{background:var(--wk-rail);border-radius:8px;padding:.5rem;min-height:120px;max-height:74vh;overflow-y:auto;overscroll-behavior:contain}' +
     '.wk-day.today{background:transparent;box-shadow:inset 0 0 0 2px var(--gold,#A8853C)}' +
     '.wk-day.past{opacity:.62}' +
     '.wk-done{font-size:.76rem;font-weight:600;color:var(--wk-ok);background:rgba(46,125,91,.12);border:1px solid rgba(46,125,91,.35);border-radius:8px;padding:.3rem .5rem;margin:0 0 .4rem;text-align:center}' +
     '.wk-dh{display:flex;justify-content:space-between;align-items:baseline;gap:.3rem;padding:.1rem .2rem .45rem}' +
     '.wk-dh b{font-size:.9rem}.wk-dh span{font-size:.7rem;color:var(--wk-mute);font-variant-numeric:tabular-nums}' +
     '.wk-cap{font-size:.68rem;color:var(--wk-mute);padding:0 .2rem .4rem;font-variant-numeric:tabular-nums}.wk-cap.over{color:var(--wk-bad);font-weight:600}' +
-    '.wk-ev{background:var(--card,#fff);border:1px solid var(--line,#E3E1D8);border-radius:11px;padding:.45rem .55rem;margin-bottom:.4rem}' +
+    '.wk-ev{background:var(--card,#fff);border:1px solid var(--line,#E3E1D8);border-radius:8px;padding:.45rem .55rem;margin-bottom:.4rem}' +
     '.wk-evn{font-weight:600;font-size:.82rem;line-height:1.25;display:flex;gap:.3rem;align-items:baseline;flex-wrap:wrap}' +
     '.wk-s.plan{color:#3F6FD8}.wk-s.run{color:var(--ink,#1B2420);font-weight:700}html[data-theme=dark] .wk-s.plan{color:#8FB0FF}html[data-theme=dark] .wk-s.run{color:#fff}.wk-s .wk-s.bad{font-weight:600}.wk-mr.plan{color:#3F6FD8}.wk-mr.bad{color:#C0392B;font-weight:700}.wk-mr.run{color:var(--ink,#1B2420);font-weight:700}.wk-mr.ok{color:#1F7A52}html[data-theme=dark] .wk-mr.plan{color:#8FB0FF}html[data-theme=dark] .wk-mr.bad{color:#F08A8A}html[data-theme=dark] .wk-mr.run{color:#fff}html[data-theme=dark] .wk-mr.ok{color:#7BC9A4}.wk-mleg{display:flex;gap:1rem;flex-wrap:wrap;font-size:.74rem;color:var(--ink3,#7A8279);margin:.5rem 0 0}.wk-mleg .wk-mr{display:inline;width:auto}' +
     'html[data-theme=dark] .wk-evn em{color:#1A1509}.wk-evn em{font-style:normal;font-size:.64rem;font-weight:600;background:var(--gold,#A8853C);color:#fff;border-radius:99px;padding:.02rem .4rem}' +
-    '.wk-it{display:block;width:100%;text-align:right;font:inherit;background:none;border:0;border-top:1px solid var(--line,#E3E1D8);padding:.32rem 0 .2rem;margin-top:.3rem;cursor:pointer;color:inherit}' +
+    '.wk-it{display:block;width:100%;min-height:0;text-align:right;font:inherit;background:none;border:0;border-top:1px solid var(--line,#E3E1D8);padding:.32rem 0 .2rem;margin-top:.3rem;cursor:pointer;color:inherit}' +
     '.wk-it:hover .wk-t,.wk-it:focus-visible .wk-t{text-decoration:underline}.wk-it:focus-visible{outline:2px solid var(--gold,#A8853C);outline-offset:2px;border-radius:4px}' +
     '.wk-t{font-size:.74rem;color:var(--ink2,#4A554E)}' +
     '.wk-n{font-size:.86rem;font-variant-numeric:tabular-nums}.wk-n b{font-size:.95rem}' +
     '.wk-s{display:block;font-size:.7rem;margin-top:.1rem}.wk-s.ok{color:var(--wk-ok)}.wk-s.bad{color:var(--wk-bad)}.wk-s.wait{color:var(--wk-wait)}.wk-s.mute{color:var(--wk-mute)}' +
-    '.wk-evb{font:inherit;font-weight:600;font-size:.82rem;background:none;border:0;padding:0;color:inherit;cursor:pointer;text-align:right;text-decoration:underline;text-decoration-color:var(--line,#E3E1D8);text-underline-offset:3px}.wk-evb:hover{text-decoration-color:var(--gold,#A8853C)}' +
+    '.wk-evb{display:inline;width:auto;min-height:0;font:inherit;font-weight:600;font-size:.82rem;background:none;border:0;padding:0;color:inherit;cursor:pointer;text-align:right;text-decoration:underline;text-decoration-color:var(--line,#E3E1D8);text-underline-offset:3px}.wk-evb:hover{text-decoration-color:var(--gold,#A8853C)}' +
     '.wk-live{font-size:.68rem;color:var(--wk-ok);margin-top:.2rem;font-variant-numeric:tabular-nums}' +
     '.wk-it.pend{animation:wkblink 1.6s ease-in-out infinite}@keyframes wkblink{0%,100%{opacity:1}50%{opacity:.38}}' +
     '.wk-nav{display:flex;align-items:center;gap:.7rem;margin:0 0 .7rem;flex-wrap:wrap}' +
-    '.wk-seg{display:inline-flex;border:1px solid var(--line,#E3E1D8);border-radius:8px;overflow:hidden;background:var(--card,#fff)}.wk-seg button{font:inherit;font-size:.8rem;padding:.35rem .8rem;border:0;background:none;color:var(--wk-mute);cursor:pointer}.wk-seg button+button{border-inline-start:1px solid var(--line,#E3E1D8)}.wk-seg button[aria-selected=true]{background:rgba(168,133,60,.12);color:inherit;font-weight:600}' +
+    '.wk-seg{display:inline-flex;flex-wrap:wrap;gap:.3rem}' +
     '.wk-pager{display:inline-flex;align-items:center;gap:.45rem}.wk-ttl{display:inline-flex;flex-direction:column;align-items:center;min-width:7.5rem;line-height:1.2}.wk-ttl b{font-size:.95rem}.wk-ttl small{font-size:.74rem;color:var(--wk-mute);font-variant-numeric:tabular-nums}' +
     '.wk-list{display:grid;gap:.25rem}.wk-lh{display:flex;gap:.5rem;align-items:baseline;margin:.6rem 0 .1rem;font-size:.84rem}.wk-lh span{color:var(--wk-mute);font-size:.76rem}.wk-lh.today b{color:var(--gold,#A8853C)}' +
     '.wk-lr{display:grid;grid-template-columns:1.4rem minmax(0,1.3fr) minmax(0,1.2fr) 6.5rem minmax(0,1fr);gap:.5rem;align-items:center;width:100%;text-align:right;font:inherit;font-size:.84rem;background:var(--card,#fff);border:1px solid var(--line,#E3E1D8);border-radius:8px;padding:.45rem .6rem;color:inherit;cursor:pointer}.wk-lr:hover{border-color:var(--gold,#A8853C)}.wk-ln{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wk-lt{color:var(--wk-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wk-lq{font-variant-numeric:tabular-nums}.wk-lr .wk-s{margin:0}' +
     '@media (max-width:700px){.wk-lr{grid-template-columns:1.4rem 1fr auto}.wk-lt,.wk-lr .wk-s{grid-column:2/-1}}' +
     '.wk-mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.3rem}.wk-mdow{font-size:.72rem;color:var(--wk-mute);text-align:center;padding:.2rem 0}' +
-    '.wk-mc{font:inherit;min-height:104px;display:flex;flex-direction:column;align-items:flex-start;gap:.1rem;text-align:right;background:var(--card,#fff);border:1px solid var(--line,#E3E1D8);border-radius:8px;padding:.35rem .4rem;color:inherit;cursor:pointer;font-size:.72rem;overflow:hidden}.wk-mc b{font-size:.84rem}.wk-mc.today{border-color:var(--gold,#A8853C);border-width:2px}.wk-mc.past{opacity:.6}.wk-mc.blank{border:0;background:none;cursor:default}.wk-mc:hover{border-color:var(--gold,#A8853C)}.wk-mc span{font-variant-numeric:tabular-nums;white-space:nowrap}.wk-me{color:var(--wk-mute);max-width:100%;overflow:hidden;text-overflow:ellipsis}.wk-mr{display:flex;gap:.25rem;width:100%;min-width:0}.wk-mr i{font-style:normal;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.wk-mr.ok{color:var(--wk-ok)}.wk-mevt{font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis}' +
-    '.wk-arr{font:inherit;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;padding:0;border-radius:8px;border:1px solid var(--line,#E3E1D8);background:var(--card,#fff);color:inherit;cursor:pointer;font-size:1.1rem;line-height:1}.wk-arr.txt{width:auto;padding:0 .7rem;font-size:.8rem;border-radius:99px}.wk-arr:hover{border-color:var(--gold,#A8853C)}' +
+    '.wk-mc{font:inherit;min-height:104px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:.1rem;text-align:right;background:var(--card,#fff);border:1px solid var(--line,#E3E1D8);border-radius:8px;padding:.35rem .4rem;color:inherit;cursor:pointer;font-size:.72rem;overflow:hidden}.wk-mc b{font-size:.84rem}.wk-mc.today{border-color:var(--gold,#A8853C);border-width:2px}.wk-mc.past{opacity:.6}.wk-mc.blank{border:0;background:none;cursor:default}.wk-mc:hover{border-color:var(--gold,#A8853C)}.wk-mc span{font-variant-numeric:tabular-nums;white-space:nowrap}.wk-me{color:var(--wk-mute);max-width:100%;overflow:hidden;text-overflow:ellipsis}.wk-mr{display:flex;gap:.25rem;width:100%;min-width:0}.wk-mr i{font-style:normal;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.wk-mr.ok{color:var(--wk-ok)}.wk-mevt{font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis}' +
     '.wk-ev.done{background:rgba(46,125,91,.09);border-color:rgba(46,125,91,.35)}html[data-theme=dark] .wk-ev.done{background:rgba(123,201,164,.12)}' +
     '.wk-why{display:block;font-size:.66rem;color:var(--wk-mute);margin:.05rem 0 .1rem}' +
     '.wk-evs{font-size:.68rem;color:var(--wk-mute);margin-top:.1rem}' +
     '.wk-ev[draggable=true],.wk-it[draggable=true]{cursor:grab}.wk-drag{opacity:.45}.wk-day.drop{box-shadow:inset 0 0 0 2px var(--wk-ok)}.wk-ev.drop{box-shadow:0 -3px 0 var(--wk-ok)}' +
-    '.wk-toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--ink,#1B2420);color:var(--card,#fff);padding:.55rem 1rem;border-radius:10px;font-size:.84rem;z-index:96}' +
+    '.wk-toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--ink,#1B2420);color:var(--card,#fff);padding:.55rem 1rem;border-radius:8px;font-size:.84rem;z-index:96}' +
     '.wk-empty{font-size:.74rem;color:var(--wk-mute);padding:.3rem .2rem}' +
     '.wk-note{font-size:.74rem;color:var(--wk-mute);margin:.5rem 0 0}' +
     '@media (max-width:900px){.wk-grid{grid-template-columns:1fr}.wk-day.past{display:none}.wk-day{min-height:0;max-height:none}}' +
-    '.wk-bg{position:fixed;inset:0;background:rgba(15,46,34,.45);display:flex;align-items:center;justify-content:center;padding:1rem;z-index:95}' +
-    '.wk-sh{background:var(--card,#fff);color:var(--ink,#1B2420);border-radius:16px;width:100%;max-width:620px;max-height:86vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.3)}' +
-    '.wk-sh header{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.8rem 1rem;border-bottom:1px solid var(--line,#E3E1D8)}' +
-    '.wk-sh header b{font-size:1rem}.wk-sh header button{border:0;background:var(--wk-rail,#F0EFE9);color:inherit;width:34px;height:34px;border-radius:50%;cursor:pointer;font-size:1rem}' +
-    '.wk-bd{overflow:auto;padding:.8rem 1rem 1rem;font-size:.86rem}' +
+    '.wk-bg{z-index:95}.wk-sh{max-width:620px}' +
+    '.wk-bd{font-size:.86rem}' +
     '.wk-kv{display:grid;grid-template-columns:auto 1fr;gap:.25rem .8rem;margin:0 0 .8rem}.wk-kv dt{color:var(--wk-mute)}.wk-kv dd{margin:0;font-variant-numeric:tabular-nums}' +
     '.wk-h{font-size:.8rem;font-weight:600;margin:.9rem 0 .35rem}' +
     '.wk-wa{max-width:340px;margin:.3rem 0 .7rem}.wk-bub{white-space:pre-wrap;background:#E7F6E0;color:#1B2420;border-radius:8px 8px 8px 2px;padding:.55rem .7rem;font-size:.86rem;line-height:1.5;overflow:hidden}' +
@@ -64,8 +60,23 @@
     '.wk-msg small{display:block;color:#5B6B60;margin-top:.4rem}.wk-btns{display:flex;gap:.3rem;flex-wrap:wrap;margin-top:.4rem}.wk-btns span{font-size:.74rem;border:1px solid #9CC7A4;border-radius:8px;padding:.15rem .5rem;color:#1D5E3A}' +
     '.wk-tn{font-size:.72rem;color:var(--wk-mute);margin:.2rem 0 .15rem;direction:ltr;text-align:right}' +
     '.wk-pl{list-style:none;margin:0;padding:0;font-size:.8rem}.wk-pl li{display:flex;justify-content:space-between;gap:.6rem;padding:.3rem 0;border-bottom:1px solid var(--line,#E3E1D8)}.wk-pl li span:last-child{color:var(--wk-mute);white-space:nowrap}' +
-    '.wk-tabs{display:flex;gap:.3rem;flex-wrap:wrap;margin:.3rem 0 .4rem}.wk-tabs button{font:inherit;font-size:.74rem;padding:.2rem .6rem;border-radius:99px;border:1px solid var(--line,#E3E1D8);background:transparent;color:inherit;cursor:pointer}.wk-tabs button[aria-pressed=true]{background:var(--ink,#1B2420);color:var(--card,#fff)}' +
-    '.wk-a{display:inline-block;margin-top:.8rem;color:var(--gold,#A8853C)}';
+    '.wk-tabs{display:flex;gap:.3rem;flex-wrap:wrap;margin:.3rem 0 .4rem}' +
+    '.wk-a{display:inline-flex;align-items:center;gap:.25rem;margin-top:.8rem;color:var(--gold,#A8853C)}';
+  /* 29/11: view + bucket tabs = .ic-chip, the pager = .ic-btn secondary sm (the one chevron), rows = .ic-go, a month day =
+     .ic-tile, the detail sheet = .ic-dlg-bg / .ic-dlg / .ic-dlg-x (assets/controls.css). A page that does not load
+     controls.css (the retired admin.html) keeps the old look below. */
+  /* asked when the board mounts / draws, not at load: admin.html loads this script before its stylesheets */
+  function hasIc() { return !!document.querySelector('link[href*="controls.css"]'); }
+  var LEGACY = '' +
+    '.ic-chev-go{transform:rotate(90deg)}.ic-chev-back{transform:rotate(-90deg)}html[dir=ltr] .ic-chev-go{transform:rotate(-90deg)}html[dir=ltr] .ic-chev-back{transform:rotate(90deg)}' +
+    '.wk-seg{display:inline-flex;border:1px solid var(--line,#E3E1D8);border-radius:8px;overflow:hidden;background:var(--card,#fff)}.wk-seg button{font:inherit;font-size:.8rem;padding:.35rem .8rem;border:0;background:none;color:var(--wk-mute);cursor:pointer}.wk-seg button+button{border-inline-start:1px solid var(--line,#E3E1D8)}.wk-seg button[aria-selected=true]{background:rgba(168,133,60,.12);color:inherit;font-weight:600}' +
+    '.wk-arr{font:inherit;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;padding:0;border-radius:8px;border:1px solid var(--line,#E3E1D8);background:var(--card,#fff);color:inherit;cursor:pointer;font-size:1.1rem;line-height:1}.wk-arr.txt{width:auto;padding:0 .7rem;font-size:.8rem}.wk-arr:hover{border-color:var(--gold,#A8853C)}' +
+    '.wk-bg{position:fixed;inset:0;background:rgba(15,46,34,.45);display:flex;align-items:center;justify-content:center;padding:1rem;z-index:95}' +
+    '.wk-sh{background:var(--card,#fff);color:var(--ink,#1B2420);border-radius:8px;width:100%;max-width:620px;max-height:86vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.3)}' +
+    '.wk-sh header{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.8rem 1rem;border-bottom:1px solid var(--line,#E3E1D8)}' +
+    '.wk-sh header b{font-size:1rem}.wk-sh header button{border:0;background:var(--wk-rail,#F0EFE9);color:inherit;width:34px;height:34px;border-radius:50%;cursor:pointer;font-size:1rem}' +
+    '.wk-bd{overflow:auto;padding:.8rem 1rem 1rem;font-size:.86rem}' +
+    '.wk-tabs button{font:inherit;font-size:.74rem;padding:.2rem .6rem;border-radius:8px;border:1px solid var(--line,#E3E1D8);background:transparent;color:inherit;cursor:pointer}.wk-tabs button[aria-pressed=true]{background:var(--ink,#1B2420);color:var(--card,#fff)}';
 
   /* priority inside a day: the event that happens today first, then the waves, then calls, then Noa */
   var PRI = { table: 0, eventday: 0, daybefore: 1, subevent: 2, w1: 3, w2: 4, w3: 5, thanks: 6, gift: 6, subevent_reminder: 7, call: 8, lead_sends: 9 };
@@ -241,7 +252,7 @@
       gs.forEach(function (g) {
         g.items.forEach(function (it) {
           var st = statusOf(it, day), kindKey = it.kind === 'send' ? it.type : it.kind;
-          h += '<button type="button" class="wk-lr wk-it" data-d="' + di + '" data-id="' + esc(it.id) + '"><span class="wk-li">' + (it.kind === 'call' ? '📞' : it.kind === 'send' || it.kind === 'lead_sends' ? '💬' : '•') + '</span>' +
+          h += '<button type="button" class="wk-lr wk-it ic-go" data-d="' + di + '" data-id="' + esc(it.id) + '"><span class="wk-li">' + (it.kind === 'call' ? '📞' : it.kind === 'send' || it.kind === 'lead_sends' ? '💬' : '•') + '</span>' +
             '<span class="wk-ln">' + esc(g.name || (it.event && it.event.name) || '') + '</span><span class="wk-lt">' + esc(SHORT[kindKey] || it.label_he || '') + '</span>' +
             '<span class="wk-lq">' + (it.done_n ? num(it.done_n) + ' / ' : '') + num(nOf(it)) + '</span><span class="wk-s ' + st.c + '">' + esc(st.t) + (st.f ? ' · <span class="wk-s bad">' + esc(st.f) + '</span>' : '') + '</span></button>';
         });
@@ -272,7 +283,7 @@
     var h = evs.map(function (it) { return '<p class="wk-tn">● ' + esc(it.label_he || (it.event && it.event.name) || '') + (it.reason_he ? ' · ' + esc(it.reason_he) : '') + '</p>'; }).join('');
     h += its.length ? '<div class="wk-list">' + its.map(function (it) {
       var st = statusOf(it, day), kindKey = it.kind === 'send' ? it.type : it.kind;
-      return '<button type="button" class="wk-lr" data-id="' + esc(it.id) + '"><span class="wk-li">' + (it.kind === 'call' ? '📞' : '💬') + '</span><span class="wk-ln">' + esc(it.kind === 'lead_sends' ? 'לידים · נועה' : (it.event && it.event.name) || '') + '</span><span class="wk-lt">' + esc(SHORT[kindKey] || it.label_he || '') + '</span>' +
+      return '<button type="button" class="wk-lr ic-go" data-id="' + esc(it.id) + '"><span class="wk-li">' + (it.kind === 'call' ? '📞' : '💬') + '</span><span class="wk-ln">' + esc(it.kind === 'lead_sends' ? 'לידים · נועה' : (it.event && it.event.name) || '') + '</span><span class="wk-lt">' + esc(SHORT[kindKey] || it.label_he || '') + '</span>' +
         '<span class="wk-lq">' + (it.done_n ? num(it.done_n) + ' / ' : '') + num(nOf(it)) + '</span><span class="wk-s ' + st.c + '">' + esc(st.t) + (st.f ? ' · <span class="wk-s bad">' + esc(st.f) + '</span>' : '') + '</span></button>';
     }).join('') + '</div>' : '<p class="wk-note">אין שליחות או שיחות ביום הזה.</p>';
     var cap = d && d.capacity; if (cap && cap.capacity) h += '<p class="wk-note">' + num(cap.planned) + ' הודעות מתוך תקרה ' + num(cap.capacity) + '</p>';
@@ -287,7 +298,7 @@
       var iso = new Date(Date.UTC(mo.y, mo.m, i)).toISOString().slice(0, 10), d = store && store.by[iso], evs = [], rows = monthRows(d);
       ((d && d.items) || []).forEach(function (it) { if (it.kind === 'event' && it.event && it.event.name) evs.push(it.event.name); });
       /* 12/11 Richard: "כאן אני רוצה יותר נתונים" — who gets what on the day, not only a total */
-      h += '<button type="button" class="wk-mc' + (store && iso === store.today ? ' today' : '') + (store && iso < store.today ? ' past' : '') + '" data-goday="' + iso + '"><b>' + i + '</b>' +
+      h += '<button type="button" class="wk-mc ic-tile' + (store && iso === store.today ? ' today' : '') + (store && iso < store.today ? ' past' : '') + '" data-goday="' + iso + '"><b>' + i + '</b>' +
         evs.slice(0, 2).map(function (e) { return '<span class="wk-mevt">● ' + esc(e) + '</span>'; }).join('') +
         rows.slice(0, 4).map(function (r) { return '<span class="wk-mr ' + (r.st || 'plan') + '" title="' + ({ ok: 'נשלח', bad: 'נכשל', run: 'בשליחה', plan: 'מתוכנן' })[r.st || 'plan'] + '">' + (r.call ? '📞' : '💬') + '<i>' + esc(r.name) + '</i>' + num(r.n) + '</span>'; }).join('') +
         (rows.length > 4 ? '<span class="wk-me">+' + (rows.length - 4) + ' נוספים</span>' : '') + '</button>';
@@ -303,15 +314,15 @@
     if (!root) return;
     if (!plan) { root.innerHTML = '<div class="wk-empty">לא הצלחתי לטעון את השבוע. רענון בעוד רגע.</div>'; return; }
     var lbl = weekOff === 0 ? 'השבוע' : weekOff === -1 ? 'שבוע שעבר' : weekOff === 1 ? 'שבוע הבא' : (weekOff < 0 ? 'לפני ' + (-weekOff) + ' שבועות' : 'בעוד ' + weekOff + ' שבועות');
-    var CH_R = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
-    var CH_L = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>';
+    var CH_R = '<svg class="ic-chev ic-chev-back" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>';   /* earlier: the one chevron, back */
+    var CH_L = '<svg class="ic-chev ic-chev-go" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>';   /* later: forward */
     var mo = monthOf(), isM = view === 'month';
     var title = isM ? mo.label : lbl, rangeTxt = isM ? '' : dm(plan.range[0]) + ' – ' + dm(plan.range[1]);
     var off = isM ? monthOff : weekOff;
     /* RTL: earlier is on the right and its arrow points right; later is on the left and points left */
-    var html = '<div class="wk-nav"><div class="wk-seg" role="tablist">' + [['week', 'שבוע'], ['list', 'רשימה'], ['month', 'חודש']].map(function (v) { return '<button type="button" role="tab" data-view="' + v[0] + '" aria-selected="' + (view === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="wk-pager"><button type="button" class="wk-arr" data-w="-1" aria-label="' + (isM ? 'חודש קודם' : 'שבוע קודם') + '">' + CH_R + '</button><span class="wk-ttl"><b>' + esc(title) + '</b>' + (rangeTxt ? '<small>' + esc(rangeTxt) + '</small>' : '') + '</span><button type="button" class="wk-arr" data-w="1" aria-label="' + (isM ? 'חודש הבא' : 'שבוע הבא') + '">' + CH_L + '</button></div>' +
-      (off ? '<button type="button" class="wk-arr txt" data-w="0">היום</button>' : '') + '</div>';
+    var html = '<div class="wk-nav"><div class="wk-seg" role="tablist">' + [['week', 'שבוע'], ['list', 'רשימה'], ['month', 'חודש']].map(function (v) { return '<button type="button" class="ic-chip' + (view === v[0] ? ' is-on' : '') + '" role="tab" data-view="' + v[0] + '" aria-selected="' + (view === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="wk-pager"><button type="button" class="wk-arr ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-w="-1" aria-label="' + (isM ? 'חודש קודם' : 'שבוע קודם') + '">' + CH_R + '</button><span class="wk-ttl"><b>' + esc(title) + '</b>' + (rangeTxt ? '<small>' + esc(rangeTxt) + '</small>' : '') + '</span><button type="button" class="wk-arr ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-w="1" aria-label="' + (isM ? 'חודש הבא' : 'שבוע הבא') + '">' + CH_L + '</button></div>' +
+      (off ? '<button type="button" class="wk-arr txt ic-btn ic-btn-secondary ic-btn-sm" data-w="0">היום</button>' : '') + '</div>';
     var noteHtml = '<p class="wk-note">' + (live ? '● חי ' + esc(hm(live.at)) + ' · ' : '') + 'תכנון עודכן ' + esc(hm(plan.at)) + '</p>';
     if (view === 'list') { root.innerHTML = html + listHtml() + noteHtml; return; }
     if (isM) { root.innerHTML = html + monthHtml(mo) + noteHtml; return; }
@@ -331,7 +342,7 @@
         /* 09/11 (Richard): everything on the card finished → a soft green card, "זהו, תקין" */
         var allDone = g.items.length && g.items.every(function (it) { return it.status === 'done' || it._note; });
         html += '<div class="wk-ev' + (allDone ? ' done' : '') + '"' + (g.tok8 ? ' draggable="true" data-tok="' + esc(g.tok8) + '" data-d="' + di + '"' : '') + '><div class="wk-evn">' +
-          (g.tok8 ? '<button type="button" class="wk-evb" data-tok="' + esc(g.tok8) + '">' + esc(title) + '</button>' : esc(title)) + (g.today ? '<em>האירוע היום</em>' : '') + '</div>' +
+          (g.tok8 ? '<button type="button" class="wk-evb ic-go" data-tok="' + esc(g.tok8) + '">' + esc(title) + '</button>' : esc(title)) + (g.today ? '<em>האירוע היום</em>' : '') + '</div>' +
           (sub ? '<div class="wk-evs">' + esc(sub) + '</div>' : '') +
           (day.today && live && g.tok8 && (live.sent[g.tok8] || live.calls[g.tok8]) ? '<div class="wk-live">● עכשיו: ' + [live.sent[g.tok8] ? num(live.sent[g.tok8]) + ' הודעות יצאו היום' : '', live.calls[g.tok8] ? num(live.calls[g.tok8].dialed || 0) + ' חויגו · ' + num(live.calls[g.tok8].queued || 0) + ' בתור לשיחה' : ''].filter(Boolean).join(' · ') + '</div>' : '');
         g.items.forEach(function (it) {
@@ -352,7 +363,7 @@
               ? '<b>' + num(it.done_n) + '</b> נשלחו מתוך ' + num(Math.max(it.planned_n || 0, it.done_n || 0))   /* the whole wave only in the click-through sheet */
               : '<b>' + num(it.done_n) + '</b> נשלחו מתוך ' + num(Math.max(it.planned_n || 0, it.done_n || 0) || it.of || 0);
           var movable = it.kind === 'send' && /^w[123]$/.test(it.type) && it.status !== 'done';
-          html += '<button type="button" class="wk-it' + (it._pend ? ' pend' : '') + '"' + (movable ? ' draggable="true" data-move="' + esc(it.event.tok8 + '|' + it.type) + '"' : '') + ' data-d="' + di + '" data-id="' + esc(it.id) + '"><span class="wk-t">' + (it.kind === 'call' ? '📞 ' : it.kind === 'send' ? '💬 ' : '') + esc(SHORT[kindKey] || it.label_he) + '</span>' + (why ? '<span class="wk-why">' + esc(why) + '</span>' : '') + '<div class="wk-n">' + n + '</div><span class="wk-s ' + st.c + '">' + esc(st.t) + (st.f ? ' · <span class="wk-s bad">' + esc(st.f) + '</span>' : '') + '</span></button>';
+          html += '<button type="button" class="wk-it ic-go' + (it._pend ? ' pend' : '') + '"' + (movable ? ' draggable="true" data-move="' + esc(it.event.tok8 + '|' + it.type) + '"' : '') + ' data-d="' + di + '" data-id="' + esc(it.id) + '"><span class="wk-t">' + (it.kind === 'call' ? '📞 ' : it.kind === 'send' ? '💬 ' : '') + esc(SHORT[kindKey] || it.label_he) + '</span>' + (why ? '<span class="wk-why">' + esc(why) + '</span>' : '') + '<div class="wk-n">' + n + '</div><span class="wk-s ' + st.c + '">' + esc(st.t) + (st.f ? ' · <span class="wk-s bad">' + esc(st.f) + '</span>' : '') + '</span></button>';
         });
         html += '</div>';
       });
@@ -363,8 +374,8 @@
   }
 
   function sheet(title, body) {
-    var bg = document.createElement('div'); bg.className = 'wk-bg';
-    bg.innerHTML = '<div class="wk-sh" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><header><b>' + esc(title) + '</b><button type="button" aria-label="סגירה">✕</button></header><div class="wk-bd">' + body + '</div></div>';
+    var bg = document.createElement('div'); bg.className = 'wk-bg ic-dlg-bg';
+    bg.innerHTML = '<div class="wk-sh ic-dlg ic-dlg-wide" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><header class="ic-dlg-h"><b class="ic-dlg-t">' + esc(title) + '</b><button type="button" class="ic-dlg-x" aria-label="סגירה">✕</button></header><div class="wk-bd ic-dlg-b">' + body + '</div></div>';
     var close = function () { bg.remove(); document.removeEventListener('keydown', onKey); };
     var onKey = function (e) { if (e.key === 'Escape') close(); };
     bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
@@ -417,8 +428,8 @@
       '<dt>מצב</dt><dd>' + esc(st.t + (st.f ? ' · ' + st.f : '')) + '</dd>' + (it.reason_he ? '<dt>למה</dt><dd>' + esc(it.reason_he) + '</dd>' : '') + '</dl>';
     var bd = sheet(title, kv + '<div class="wk-more"><p class="wk-note">טוען נוסח ונמענים…</p></div>');
     var more = bd.querySelector('.wk-more');
-    if (it.kind === 'call') { more.innerHTML = '<a class="wk-a" href="admin.html?view=calls">למוקד השיחות, עם הקלטות ותמלולים ›</a>'; return; }
-    if (it.kind === 'lead_sends') { more.innerHTML = '<a class="wk-a" href="inbox.html">לאינבוקס של נועה ›</a>'; return; }
+    if (it.kind === 'call') { more.innerHTML = '<a class="wk-a" href="admin.html?view=calls">למוקד השיחות, עם הקלטות ותמלולים <svg class="ic-chev ic-chev-go" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></a>'; return; }
+    if (it.kind === 'lead_sends') { more.innerHTML = '<a class="wk-a" href="inbox.html">לאינבוקס של נועה <svg class="ic-chev ic-chev-go" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></a>'; return; }
     var tok = it.event && it.event.tok8; if (!tok) { more.innerHTML = ''; return; }
     var bp = boards[tok] ? Promise.resolve(boards[tok]) : post('send-board', { token: tok }).then(function (b) { if (b) boards[tok] = b; return b; });
     bp.then(function (b) {
@@ -441,7 +452,7 @@
         if (ppl) {
           var tabs = Object.keys(BUCKET_HE).filter(function (k) { return ppl[k] && ppl[k].length; });
           if (tabs.length) {
-            h += '<div class="wk-h">מי קיבל</div><div class="wk-tabs">' + tabs.map(function (k, i) { return '<button type="button" data-b="' + k + '" aria-pressed="' + (i === 0) + '">' + esc(BUCKET_HE[k]) + ' ' + ppl[k].length + '</button>'; }).join('') + '</div><ul class="wk-pl"></ul>';
+            h += '<div class="wk-h">מי קיבל</div><div class="wk-tabs">' + tabs.map(function (k, i) { return '<button type="button" class="ic-chip" data-b="' + k + '" aria-pressed="' + (i === 0) + '">' + esc(BUCKET_HE[k]) + ' ' + ppl[k].length + '</button>'; }).join('') + '</div><ul class="wk-pl"></ul>';
           }
           more.innerHTML = h;
           var ul = more.querySelector('.wk-pl');
@@ -453,7 +464,7 @@
           if (tabs.length) show(tabs[0]);
           more.querySelectorAll('.wk-tabs button').forEach(function (bt) { bt.addEventListener('click', function () { show(bt.dataset.b); }); });
         } else more.innerHTML = h;
-        more.insertAdjacentHTML('beforeend', '<a class="wk-a" href="clients.html">ללקוחות · התקדמות השליחות בניהול האירוע ›</a>');
+        more.insertAdjacentHTML('beforeend', '<a class="wk-a" href="clients.html">ללקוחות · התקדמות השליחות בניהול האירוע <svg class="ic-chev ic-chev-go" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></a>');
       });
     }).catch(function () { more.innerHTML = '<p class="wk-note">לא הצלחתי לטעון את הפרטים.</p>'; });
   }
@@ -478,7 +489,7 @@
         (st.tables ? '<dt>עם שולחן</dt><dd>' + num(st.tables) + '</dd>' : '') +
         '<dt>גלים</dt><dd>' + ['1', '2', '3'].filter(function (k) { return w[k]; }).map(function (k) { return 'גל ' + k + ': ' + dm(w[k]); }).join(' · ') + '</dd></dl>' +
         (d.custom && d.custom.text ? '<div class="wk-h">נוסח ההזמנה האישי · ' + esc(d.custom.status || '') + '</div><div class="wk-msg">' + esc(d.custom.text) + '</div>' : '') +
-        '<a class="wk-a" href="' + esc(d.links.dashboard) + '" target="_blank" rel="noopener">לדשבורד המלא של האירוע ›</a>';
+        '<a class="wk-a" href="' + esc(d.links.dashboard) + '" target="_blank" rel="noopener">לדשבורד המלא של האירוע <svg class="ic-chev ic-chev-go" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></a>';
     });
   }
   function toast(t) { var el = document.createElement('div'); el.className = 'wk-toast'; el.textContent = t; document.body.appendChild(el); setTimeout(function () { el.remove(); }, 3500); }
@@ -528,7 +539,7 @@
     if (!el && root && root.parentNode) {
       el = document.createElement('div'); el.id = 'wk-fresh';
       el.style.cssText = 'display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;font-size:.8rem;opacity:.85;margin:.2rem 0 .5rem';
-      el.innerHTML = '<span data-fr-t></span><button type="button" data-fr-now style="font:inherit;font-size:.78rem;padding:.2rem .6rem;border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;cursor:pointer">עדכן עכשיו</button>';
+      el.innerHTML = '<span data-fr-t></span><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" data-fr-now' + (hasIc() ? '' : ' style="font:inherit;font-size:.78rem;padding:.2rem .6rem;border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;cursor:pointer"') + '>עדכן עכשיו</button>';
       root.parentNode.insertBefore(el, root);
       el.querySelector('[data-fr-now]').addEventListener('click', function () { refreshNow(); });
     }
@@ -563,7 +574,7 @@
   window.IshurWeek = {
     mount: function (el, o) {
       opt = o || {}; root = el; if (!root) return;
-      if (!document.getElementById('wk-css')) { var s = document.createElement('style'); s.id = 'wk-css'; s.textContent = CSS; document.head.appendChild(s); }
+      if (!document.getElementById('wk-css')) { var s = document.createElement('style'); s.id = 'wk-css'; s.textContent = CSS + (hasIc() ? '' : LEGACY); document.head.appendChild(s); }
       root.classList.add('wk');
       if (!root.dataset.wired) {
         root.dataset.wired = '1';

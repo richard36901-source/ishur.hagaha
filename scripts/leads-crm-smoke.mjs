@@ -6,6 +6,11 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+/* 29/11 design language: every dropdown on the page is our own (assets/menu.js); the native <select> stays in the page, hidden,
+   and keeps its value. pick() opens the visible trigger and chooses the option by its exact text, the way a user does. */
+const pick = async (page, trigger, text) => { await page.click(trigger); await page.waitForSelector('.im-pop .im-o');
+  await page.evaluate((t) => { const o = [...document.querySelectorAll('.im-pop .im-o')].find((x) => x.textContent.trim() === t); if (!o) throw new Error('no option ' + t); o.click(); }, text); };
+
 const root = new URL('..', import.meta.url).pathname;
 const shots = process.argv[2] || '';
 const { chromium } = await import(path.join(os.homedir(), '.ship-studio/playwright-env/node_modules/playwright/index.mjs'));
@@ -91,11 +96,12 @@ try {
 
   /* an inline edit */
   const before = reqs.length;
-  await page.selectOption('#rows tr[data-id="m101"] select[data-f="status"]', 'סגר');
+  await pick(page, '#rows tr[data-id="m101"] .stc', 'סגר');
   await page.waitForSelector('#rows tr[data-id="m101"] .ss.saved', { timeout: 4000 });
   const ed = reqs.slice(before).find(r => r.m === 'POST');
   ok(ed && ed.p === '/api/crm/leads/m101' && ed.body.fields.status === 'סגר' && Object.keys(ed.body.fields).length === 1 && ed.body.base.status === 'נשלח פרטים' && ed.body.admin_key === 'test-key', 'an inline status edit calls POST /api/crm/leads/m101 with the changed field and what the user saw', ed && JSON.stringify({ p: ed.p, fields: ed.body.fields, base: ed.body.base }));
   ok((await rowText(page, 'm101')).includes('נשמר'), 'the row says "נשמר" after monday accepted');
+  ok(await page.$eval('#rows tr[data-id="m101"] .stc', (e) => e.firstChild.textContent.trim() === 'סגר' && getComputedStyle(e.querySelector('select')).display === 'none'), 'the status pill is the dropdown\'s trigger and shows the chosen status (the native select is hidden)');
   ok(await page.$eval('#drawer', d => d.hidden), 'no modal opened for the edit');
   await page.fill('#rows tr[data-id="m101"] input[data-f="price"]', '2,450'); await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.querySelector('#rows tr[data-id="m101"] input[data-f="price"]').defaultValue === '2450' && !document.querySelector('#rows tr[data-id="m101"] .ss.saving'), null, { timeout: 4000 });
@@ -104,19 +110,20 @@ try {
   await page.fill('#rows tr[data-id="m101"] input[data-f="note"]', 'ביקשה הצעה'); await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.querySelector('#rows tr[data-id="m101"] input[data-f="note"]').placeholder.includes('ביקשה הצעה'), null, { timeout: 4000 });
   ok(reqs.filter(r => r.m === 'POST').pop().body.fields.note === 'ביקשה הצעה', 'a note typed in the row is saved with Enter and becomes the row\'s last note');
-  await page.selectOption('#rows tr[data-id="m101"] select[data-f="owner"]', 'ריצארד');
+  await pick(page, '#rows tr[data-id="m101"] .im-btn.ow', 'ריצארד');
   await page.waitForTimeout(500);
+  ok(await page.$eval('#rows tr[data-id="m101"] .im-btn.ow .im-l', (e) => e.textContent === 'ריצארד'), 'the owner dropdown\'s trigger shows the chosen owner');
   ok(reqs.filter(r => r.m === 'POST').pop().body.fields.owner === 'ריצארד' && reqs.filter(r => r.m === 'POST').pop().body.base.owner === 'נועה', 'owner edit');
 
   /* a save monday refuses */
   failNext = true;
-  await page.selectOption('#rows tr[data-id="m102"] select[data-f="status"]', 'סגר');
+  await page.selectOption('#rows tr[data-id="m102"] select[data-f="status"]', 'סגר', { force: true });   /* only sets the value: the hidden select of our dropdown */
   await page.waitForSelector('#rows tr[data-id="m102"] .ss.failed', { timeout: 4000 });
   ok((await page.$eval('#rows tr[data-id="m102"] select[data-f="status"]', s => s.value)) === 'לא ענה' && (await rowText(page, 'm102')).includes('לא נשמר') && !(await page.$('#rows tr[data-id="m102"] .ss.saved')), 'a refused save rolls the row back and says "לא נשמר"', await page.$eval('#rows tr[data-id="m102"] .ss', s => s.className + ':' + s.innerText));
   await page.waitForTimeout(3000);
   ok(await page.$('#rows tr[data-id="m102"] .ss.failed'), 'the failed mark stays (it does not fade like "נשמר")');
   conflictNext = true;
-  await page.selectOption('#rows tr[data-id="m103"] select[data-f="owner"]', 'נועה');
+  await page.selectOption('#rows tr[data-id="m103"] select[data-f="owner"]', 'נועה', { force: true });
   await page.waitForSelector('#rows tr[data-id="m103"] .ss.conflict', { timeout: 4000 });
   ok((await page.$eval('#rows tr[data-id="m103"] select[data-f="owner"]', s => s.value)) === 'ריצארד', 'a conflict shows the value monday holds');
 
@@ -143,9 +150,16 @@ try {
   ok(/ליד 01/.test(dt) && /הערה מהציר/.test(dt) && /נכנס: שלום, מה המחיר\?/.test(dt) && /קישור לתשלום/.test(dt) && /נועה תחייג/.test(dt) && /לחזור בערב/.test(dt), 'Enter on a row opens the drawer: the lead, monday notes, the timeline, the pay-link shortcut');
   ok(await page.$eval('#main', m => m.contains(document.getElementById('drawer'))), 'the drawer lives inside #main');
   if (shots) await page.screenshot({ path: path.join(shots, 'leads-drawer.png') });
-  await page.fill('#dNx', '2026-12-01'); await page.keyboard.press('Tab');
+  /* the drawer's status and owner are our dropdowns too: pick an owner the way a user does */
+  await page.evaluate(() => { const e = document.getElementById('dOw'); if (e && e.__im) e.__im.setAttribute('data-test-dow', '1'); });
+  await pick(page, '[data-test-dow]', 'נועה');   /* the row's owner was changed to ריצארד above */
+  await page.waitForTimeout(500);
+  ok(reqs.filter(r => r.m === 'POST').pop().body.fields.owner === 'נועה' && await page.evaluate(() => { const e = document.getElementById('dOw'); return !!e && getComputedStyle(e).display === 'none' && e.__im.querySelector('.im-l').textContent === 'נועה'; }), 'the drawer\'s owner is our dropdown: its trigger shows the pick and the change is saved');
+  /* the next-step date is our date field (assets/menu.js): the value is set on the hidden input, its trigger shows it */
+  await page.fill('#dNx', '2026-12-01', { force: true }); await page.dispatchEvent('#dNx', 'change'); await page.focus('#dNx').catch(() => {});
   await page.waitForTimeout(500);
   ok(reqs.filter(r => r.m === 'POST').pop().body.fields.next === '2026-12-01', 'the next-step date is edited in the drawer');
+  ok(await page.evaluate(() => { const e = document.getElementById('dNx'); return !!(e && e.__im) && e.__im.textContent.includes('01.12.26'); }), 'the date trigger shows the new date');
   await page.keyboard.press('Escape');
   ok(await page.$eval('#drawer', d => d.hidden) && (await page.evaluate(() => document.activeElement.dataset.id)) === 'm101', 'Escape closes it and focus returns to the row');
   await page.keyboard.press('ArrowDown');
@@ -171,7 +185,7 @@ try {
   const card = await ph.page.$eval('#rows tr[data-id]', tr => ({ disp: getComputedStyle(tr).display, w: tr.getBoundingClientRect().width, head: getComputedStyle(document.querySelector('.crm thead')).display }));
   ok(card.disp === 'grid' && card.head === 'none' && card.w <= 390, 'at phone width each lead is a card', JSON.stringify(card));
   ok(await ph.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scroll at 390px', String(await ph.page.evaluate(() => document.documentElement.scrollWidth)));
-  await ph.page.selectOption('#rows tr[data-id] select[data-f="owner"]', 'ריצארד');
+  await ph.page.selectOption('#rows tr[data-id] select[data-f="owner"]', 'ריצארד', { force: true });
   await ph.page.waitForSelector('#rows .ss.saved', { timeout: 4000 }); ok(true, 'inline edit works on the card');
   if (shots) await ph.page.screenshot({ path: path.join(shots, 'leads-390.png') });
   await ph.cx.close();

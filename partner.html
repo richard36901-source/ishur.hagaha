@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>הלוח שלי · ishur.io</title>
-<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
 <meta name="theme-color" content="#0F2E22">
 <link rel="stylesheet" href="assets/fonts.css?v=f83c38c2">
+<link rel="stylesheet" href="assets/controls.css?v=96b93148">
 <script src="config.js?v=fcce2b8f"></script>
 <style>
   :root{--pine:#0F2E22;--green:#0F4C35;--gold:#A8853C;--gold-ink:#8A6D2F;--ink:#1B2420;--ink2:#4A554E;--ink3:#7F8C86;--bg:#F8F4EA;--card:#fff;--bdr:#E3E1D8;--field:#fff}
@@ -28,10 +29,9 @@
   input{font:inherit;font-size:16px;width:100%;padding:.6rem .7rem;border:1.5px solid var(--bdr);border-radius:8px;background:var(--field);color:var(--ink)}
   input:focus{outline:none;border-color:var(--green)}
   .two{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
-  .btn{font:inherit;font-weight:600;font-size:.88rem;border-radius:8px;padding:.6rem 1.1rem;cursor:pointer;text-decoration:none;border:1.5px solid transparent;display:inline-block;text-align:center}
-  .btn.p{background:#0F4C35;color:#fff}
+  /* .btn = .ic-btn (assets/controls.css); the page keeps its own colours: the dark-green primary in both themes, the gold outline */
+  .btn.p{background:#0F4C35;border-color:#0F4C35;color:#fff}
   .btn.g{background:transparent;color:var(--gold-ink);border-color:var(--gold)}
-  .btn:active{transform:scale(.98)}
   .btn:disabled{opacity:.55}
   .row{display:flex;gap:.45rem;align-items:center;margin:.3rem 0 .7rem}
   .row input{direction:ltr;text-align:left;font-size:.88rem;flex:1;min-width:0}
@@ -63,7 +63,7 @@
       <div><label for="ln">שם משפחה</label><input id="ln" autocomplete="family-name" maxlength="30"></div>
     </div>
     <p class="err" id="nameErr"></p>
-    <button class="btn p" id="nameGo" type="button">שמירה</button>
+    <button class="btn p ic-btn ic-btn-primary" id="nameGo" type="button">שמירה</button>
   </div>
 
   <div id="links" hidden></div>
@@ -96,10 +96,10 @@
     $('links').innerHTML = P.links.map(function (l) {
       var x = TXT[l.mode], m = x.money(l);
       return '<div class="card"><h2>' + x.t + '<span class="tag">' + x.tag + '</span></h2>' +
-        '<div class="row"><input readonly value="' + esc(l.link) + '" aria-label="' + x.t + '"><button class="btn g" type="button" data-copy="' + esc(l.link) + '">העתקה</button></div>' +
+        '<div class="row"><input readonly value="' + esc(l.link) + '" aria-label="' + x.t + '"><button class="btn g ic-btn ic-btn-secondary" type="button" data-copy="' + esc(l.link) + '">העתקה</button></div>' +
         '<div class="nums"><div class="num"><b>' + l.visits + '</b><span>נכנסו</span></div><div class="num"><b>' + l.closed + '</b><span>סגרו</span></div><div class="num"><b>' + m[0] + '</b><span>' + m[1] + '</span></div></div>' +
-        '<div class="acts"><a class="btn p" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(x.msg(l.link)) + '">שיתוף בוואטסאפ</a>' +
-        '<a class="btn g" href="share.html?p=' + pid + '&v=' + l.mode + '">תמונות לסטורי</a></div>' +
+        '<div class="acts"><a class="btn p ic-btn ic-btn-primary" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(x.msg(l.link)) + '">שיתוף בוואטסאפ</a>' +
+        '<a class="btn g ic-btn ic-btn-secondary" href="share.html?p=' + pid + '&v=' + l.mode + '">תמונות לסטורי</a></div>' +
         (l.mode === 'commission' && l.earned_pending ? '<p class="note">הסכום בסוגריים ממתין לאישור התשלום של החבר.</p>' : '') + '</div>';
     }).join('') + ((P.friends || []).length ? '<div class="card"><h2>מי הגיע דרכי</h2>' + P.friends.map(function (f) {
       var d = String(f.at || '').slice(0, 10).split('-').reverse().join('.');

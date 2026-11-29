@@ -161,10 +161,11 @@
 <link rel="manifest" href="/manifest-site.webmanifest">
 <meta name="apple-mobile-web-app-title" content="ishur.io">
 <link rel="stylesheet" href="assets/fonts.css?v=f83c38c2">
+<link rel="stylesheet" href="assets/controls.css?v=96b93148">
 
 <!-- config first: every id, link and price below comes from it -->
 <script src="config.js?v=fcce2b8f"></script>
-<script src="assets/tracking.js?v=b8a32330"></script>
+<script src="assets/tracking.js?v=30cc7e52"></script>
 <script src="assets/guard.js?v=3d3ebda2"></script>
 <script src="assets/lead.js?v=234725bf"></script>
 <script src="assets/messages.js?v=20877f06"></script>
@@ -200,15 +201,11 @@ h1,h2,h3,h4{font-family:'Rubik',sans-serif;font-weight:500;line-height:1.25}
 .nav-logo-icon{width:48px;height:48px;background:transparent;border-radius:0;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .nav-logo-text{font-family:'Rubik',sans-serif;font-size:1rem;font-weight:600;color:var(--ink);letter-spacing:-.01em}
 .nav-logo-text span{color:var(--green-t)}
-.nav-btn{height:38px;padding:0 1.2rem;background:var(--green);color:#fff;border:none;font-family:'Heebo',sans-serif;font-size:.82rem;font-weight:500;border-radius:6px;cursor:pointer;transition:background .2s;white-space:nowrap}
-.nav-btn:hover{background:var(--green2)}
 
 /* ═══ BUTTONS ═══ */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;font-family:'Heebo',sans-serif;font-weight:500;border-radius:8px;cursor:pointer;transition:all .2s;text-decoration:none;border:none;white-space:nowrap}
-.btn-green{background:var(--green);color:#fff;padding:.85rem 1.8rem;font-size:.95rem;box-shadow:0 4px 14px rgba(15,76,53,.35)}
-.btn-green:hover{background:var(--green2);transform:translateY(-1px);box-shadow:0 6px 20px rgba(15,76,53,.4)}
-.btn-outline{background:var(--card);color:var(--ink);border:1.5px solid var(--bdr);padding:.82rem 1.6rem;font-size:.95rem}
-.btn-outline:hover{border-color:var(--green);color:var(--green-t)}
+/* .btn / .btn-green / .btn-outline are .ic-btn (assets/controls.css); the page keeps only the brand shadow */
+.btn-green{box-shadow:0 4px 14px rgba(15,76,53,.35)}
+.btn-green:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(15,76,53,.4)}
 .btn-full{width:100%}
 
 /* ═══ LAYOUT ═══ */
@@ -279,8 +276,6 @@ h1,h2,h3,h4{font-family:'Rubik',sans-serif;font-weight:500;line-height:1.25}
 /* ═══ MSG STYLES SECTION ═══ */
 #msg-styles{background:var(--card)}
 .mtabs{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;margin-bottom:1.3rem}
-.mtab{background:var(--bg2);border:1.5px solid var(--bdr);border-radius:100px;padding:.42rem 1rem;font-family:'Heebo',sans-serif;font-size:.8rem;font-weight:400;color:var(--ink3);cursor:pointer;transition:all .2s}
-.mtab.on{background:var(--green);border-color:var(--green);color:#fff}
 .msg-card{background:var(--card);border:1.5px solid var(--bdr);border-radius:12px;padding:1.2rem;position:relative;overflow:hidden;max-width:600px;margin:0 auto;box-shadow:var(--sh)}
 .msg-card::before{content:'';position:absolute;top:0;inset-inline:0;height:4px;background:var(--green)}
 .msg-style-tag{font-size:.65rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--green-t);background:var(--green3);padding:.22rem .65rem;border-radius:5px;display:inline-block;margin-bottom:.8rem;font-family:'Heebo',sans-serif}
@@ -297,8 +292,6 @@ h1,h2,h3,h4{font-family:'Rubik',sans-serif;font-weight:500;line-height:1.25}
 
 /* tabs */
 .ptabs2{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin-bottom:1.5rem}
-.ptab2{background:rgba(255,255,255,.07);border:1.5px solid rgba(255,255,255,.12);color:rgba(255,255,255,.5);font-family:'Heebo',sans-serif;font-size:.82rem;font-weight:500;padding:.52rem 1.4rem;border-radius:100px;cursor:pointer;transition:all .22s}
-.ptab2.on{background:rgba(15,76,53,.18);border-color:rgba(15,76,53,.55);color:#2F6E52}
 
 /* iPhone shell */
 /* iPhone shell */
@@ -483,7 +476,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 
 /* plan opts in order */
 .plan-opts{display:flex;flex-direction:column;gap:.5rem;margin-top:.3rem}
-.plan-opt{display:flex;align-items:center;gap:.75rem;padding:.72rem .95rem;background:var(--bg2);border:2px solid var(--bdr);border-radius:10px;cursor:pointer;transition:all .2s;position:relative}
+.plan-opt{display:flex;align-items:center;gap:.75rem;padding:.72rem .95rem;background:var(--bg2);border:1.5px solid var(--bdr);border-radius:var(--ic-r);cursor:pointer;transition:all .2s;position:relative}
 .plan-opt.on{border-color:var(--green);background:var(--green4)}
 .plan-opt input{display:none}
 .plan-chk{width:20px;height:20px;flex-shrink:0;border:2px solid var(--bdr);border-radius:5px;background:var(--card);transition:all .2s;display:flex;align-items:center;justify-content:center;font-size:.8rem;font-weight:700;color:#fff}
@@ -500,7 +493,6 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 @media(max-width:560px){.plan-opt{flex-wrap:wrap}.plan-go{width:100%;text-align:center;margin-top:.45rem;padding:.6rem}}
 /* the sticky bar on phones once a guest count is chosen */
 .sticky-cta{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.6rem .9rem calc(.6rem + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--bdr);box-shadow:0 -6px 22px rgba(0,0,0,.08);font-size:.9rem}
-.sticky-cta .sc-btn{padding:.55rem 1rem;font-size:.9rem;white-space:nowrap}
 @media(min-width:721px){.sticky-cta{display:none}}
 body.modal-open .sticky-cta{display:none}
 
@@ -596,10 +588,8 @@ body.modal-open .sticky-cta{display:none}
 #cta h2 span{color:#2F6E52}
 #cta p{color:rgba(255,255,255,.6);font-size:.95rem;max-width:400px;margin:.8rem auto 2rem;position:relative}
 .cta-btns{display:flex;gap:.75rem;justify-content:center;flex-wrap:wrap;position:relative}
-.btn-white{display:inline-flex;align-items:center;height:50px;padding:0 1.8rem;background:var(--card);color:var(--green2-t);border:none;font-family:'Heebo',sans-serif;font-size:.95rem;font-weight:600;border-radius:8px;cursor:pointer;box-shadow:0 4px 20px rgba(0,0,0,.2);transition:all .25s;text-decoration:none}
+.btn-white{box-shadow:0 4px 20px rgba(0,0,0,.2)}
 .btn-white:hover{transform:translateY(-2px);box-shadow:0 8px 30px rgba(0,0,0,.25)}
-.btn-wa{display:inline-flex;align-items:center;gap:.4rem;height:50px;padding:0 1.8rem;background:var(--wa);color:#fff;border:none;font-family:'Heebo',sans-serif;font-size:.95rem;font-weight:600;border-radius:8px;cursor:pointer;transition:all .25s;text-decoration:none}
-.btn-wa:hover{background:#1fb855;transform:translateY(-2px)}
 
 /* ═══ FOOTER ═══ */
 footer{background:#0f172a;padding:1.5rem 1.5rem;text-align:center;border-top:1px solid rgba(255,255,255,.05)}
@@ -642,9 +632,8 @@ footer{background:#0f172a;padding:1.5rem 1.5rem;text-align:center;border-top:1px
 #order-modal{position:fixed;inset:0;z-index:9000;display:none;align-items:center;justify-content:center;padding:1.5rem}
 #order-modal.open{display:flex}
 #order-modal-bg{position:absolute;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(4px)}
-#order-modal-box{position:relative;background:var(--card);border-radius:18px;width:100%;max-width:560px;max-height:88vh;overflow-y:auto;box-shadow:0 24px 80px rgba(0,0,0,.25);z-index:1}
-#order-modal-close{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;padding:.6rem .8rem .2rem;background:var(--card)}
-#order-modal-close button{background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--ink3);line-height:1}
+#order-modal-box{position:relative;background:var(--card);border-radius:var(--ic-r);width:100%;max-width:560px;max-height:min(88vh,calc(100dvh - 2rem));overflow-y:auto;box-shadow:0 24px 80px rgba(0,0,0,.25);z-index:1}
+#order-modal-close{position:sticky;top:0;z-index:2;height:48px;background:var(--card)}
 #order-modal-inner{padding:.5rem 1.8rem 1.8rem}
 
 /* ═══ FEATURES ACCORDION ═══ */
@@ -663,10 +652,9 @@ footer{background:#0f172a;padding:1.5rem 1.5rem;text-align:center;border-top:1px
 .wiz-dot{flex:1;height:4px;border-radius:2px;background:var(--bg3);transition:background .3s}
 .wiz-dot.done{background:var(--green)}
 .wiz-nav{display:flex;align-items:center;justify-content:space-between;margin-top:1.1rem;gap:.6rem}
-.wiz-back{background:none;border:1.5px solid var(--bdr);border-radius:8px;padding:.5rem .9rem;font-family:'Heebo',sans-serif;font-size:.85rem;cursor:pointer;color:var(--ink3);transition:all .2s}
-.wiz-back:hover{border-color:var(--ink3)}
-.wiz-next{flex:1;height:44px;background:var(--green);color:#fff;border:none;border-radius:8px;font-family:'Heebo',sans-serif;font-size:.9rem;font-weight:600;cursor:pointer;transition:all .2s}
-.wiz-next:hover{background:var(--green2)}
+.wiz-next{flex:1}
+/* the close button popup.js draws in the quote-ok panel has no .ic-btn class yet: the same primary look until it does */
+.wiz-next:not(.ic-btn){height:var(--ic-h);border:0;border-radius:var(--ic-r);background:var(--green);color:#fff;font:inherit;font-size:.9rem;font-weight:600;cursor:pointer}
 .wiz-step-lbl{font-size:.7rem;color:var(--ink3);margin-bottom:.7rem;text-align:center}
 
 /* ═══ COOKIE BANNER ═══ */
@@ -724,7 +712,7 @@ footer{background:#0f172a;padding:1.5rem 1.5rem;text-align:center;border-top:1px
 
 /* ── press feedback ── instant, on pointer-down, never on release ───────── */
 .btn:active,.nav-btn:active,.btn-white:active,.btn-wa:active,
-.wiz-next:active,.wiz-back:active,.mtab:active,.ptab2:active,
+.wiz-next:active,.wiz-back:active,
 .ev-card:active,.plan-opt:active,.pr-row:active{
   transform:scale(.972);
   transition:transform 100ms cubic-bezier(.2,.8,.2,1);
@@ -755,7 +743,7 @@ footer{background:#0f172a;padding:1.5rem 1.5rem;text-align:center;border-top:1px
 .price-pick > label{display:block;font-size:.85rem;font-weight:500;color:var(--ink2);margin-bottom:.4rem}
 .price-pick .plan-opts{margin-top:1rem;gap:.6rem}
 .price-pick .plan-opt{
-  width:100%;text-align:start;font-family:'Heebo',sans-serif;
+  width:100%;text-align:start;
   padding:.95rem 1rem;background:var(--card);
 }
 .price-pick .plan-opt:hover{border-color:var(--green);background:var(--green4)}
@@ -811,7 +799,6 @@ footer{background:#0f172a;padding:1.5rem 1.5rem;text-align:center;border-top:1px
 .pop-total .pt-l{font-size:.8rem;color:var(--ink2)}
 .pop-total .pt-v{font-family:'Rubik',sans-serif;font-size:1.35rem;font-weight:700;color:var(--green-t)}
 .pop-total.quote{display:block;text-align:center;font-size:.82rem;color:var(--ink2);line-height:1.55}
-.wiz-next:disabled{opacity:.6;pointer-events:none}
 
 /* ── step transitions ── forward and back travel the same path, mirrored ── */
 .wiz-step{display:none}
@@ -825,20 +812,8 @@ footer{background:#0f172a;padding:1.5rem 1.5rem;text-align:center;border-top:1px
 
 /* ═══ MOBILE: the popup becomes a draggable sheet ═════════════════════════ */
 @media(max-width:640px){
-  #order-modal{padding:0;align-items:flex-end}
-  #order-modal-box{
-    max-width:none;width:100%;border-radius:20px 20px 0 0;max-height:94vh;
-    animation:sheetUp .4s cubic-bezier(.22,.9,.24,1) both;
-    padding-bottom:env(safe-area-inset-bottom);
-  }
-  @keyframes sheetUp{from{transform:translate3d(0,100%,0)}to{transform:none}}
-  .sheet-grab{
-    display:flex;align-items:center;justify-content:center;
-    padding:.55rem 0 .1rem;cursor:grab;touch-action:none;
-    position:sticky;top:0;background:var(--card);z-index:3;
-  }
-  .sheet-grab span{display:block;width:38px;height:4px;border-radius:99px;background:var(--bdr)}
-  #order-modal-close{top:auto;padding:0 .8rem .2rem;margin-top:-1.6rem}
+  /* 29/11 design language: the popup is the centred dialog on phones too (no bottom sheet, so no drag handle) */
+  #order-modal{padding:max(1rem,env(safe-area-inset-top)) 1rem max(1rem,env(safe-area-inset-bottom))}
   #order-modal-inner{padding:.4rem 1.25rem 1.5rem}
   /* 16px minimum keeps iOS from zooming the page on focus */
   .frow input,.frow select{font-size:16px}
@@ -871,15 +846,7 @@ body.modal-open #cookie-bar{
    PREVIEWS · a real iPhone showing real WhatsApp, and the real dashboard
    ═══════════════════════════════════════════════════════════════════════ */
 .ptabs2{display:flex;gap:.4rem;justify-content:center;margin-bottom:1.6rem;flex-wrap:wrap}
-.ptab2{
-  background:var(--card);border:1.5px solid var(--bdr);border-radius:99px;
-  padding:.5rem 1.1rem;font-family:'Heebo',sans-serif;font-size:.87rem;
-  color:var(--ink2);cursor:pointer;
-  transition:border-color .2s,background .2s,color .2s,transform .22s cubic-bezier(.2,.8,.2,1);
-}
 .ptab2:hover{border-color:var(--green)}
-.ptab2:active{transform:scale(.96);transition-duration:100ms}
-.ptab2.on{background:var(--green);border-color:var(--green);color:#fff;font-weight:500}
 
 .phone-stage{display:flex;flex-direction:column;align-items:center}
 .stage-cap{text-align:center;font-size:.82rem;color:var(--ink3);margin-top:1.1rem;max-width:24rem}
@@ -1017,16 +984,9 @@ body.modal-open #cookie-bar{
 /* ═══ SELECT ═══ the panel is the field continuing downward ═══════════════ */
 .isel{position:relative}
 .isel-native{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;clip:rect(0 0 0 0)}
-.isel-btn{
-  width:100%;display:flex;align-items:center;justify-content:space-between;gap:.5rem;
-  padding:.72rem .85rem;min-height:46px;
-  border:1.5px solid var(--bdr);border-radius:9px;background:var(--card);
-  font-family:'Heebo',sans-serif;font-size:1rem;font-weight:400;color:var(--ink);
-  text-align:start;cursor:pointer;
-  transition:border-color .15s,box-shadow .15s,border-radius .16s;
-}
+/* .isel-btn carries .ic-select (added after select.js draws it, bottom of the page): the look is the design language's */
+.isel-btn{width:100%;display:flex}
 .isel-btn:hover{border-color:var(--ink3)}
-.isel-btn:focus-visible{outline:none;border-color:var(--green);box-shadow:0 0 0 3px rgba(15,76,53,.14)}
 .isel[data-placeholder="true"] .isel-val{color:var(--ink3)}
 .isel-arrow{color:var(--ink3);display:flex;flex-shrink:0;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
 .isel[data-open="true"] .isel-arrow{transform:rotate(180deg);color:var(--green-t)}
@@ -1036,14 +996,14 @@ body.modal-open #cookie-bar{
 .isel[data-open="true"] .isel-btn{
   border-color:var(--green);
   border-bottom-color:var(--bdr);
-  border-radius:9px 9px 0 0;
+  border-radius:var(--ic-r) var(--ic-r) 0 0;
   box-shadow:none;
 }
 .isel-panel{
   position:absolute;top:100%;inset-inline-start:0;inset-inline-end:0;z-index:40;
   background:var(--card);
   border:1.5px solid var(--green);border-top:none;
-  border-radius:0 0 9px 9px;
+  border-radius:0 0 var(--ic-r) var(--ic-r);
   max-height:min(268px,44vh);overflow-y:auto;
   box-shadow:0 14px 30px rgba(0,0,0,.10);
   -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
@@ -1071,7 +1031,7 @@ body.modal-open #cookie-bar{
 
 /* ═══ CONSENT ═════════════════════════════════════════════════════════════ */
 .consent{display:flex;align-items:flex-start;gap:.6rem;cursor:pointer;padding:.15rem 0;margin-top:.15rem}
-.consent input{position:absolute;opacity:0;width:1px;height:1px}
+.consent input{margin-top:1px}
 .consent-box{
   flex-shrink:0;width:20px;height:20px;margin-top:1px;
   border:1.5px solid var(--bdr);border-radius:6px;background:var(--card);
@@ -1171,15 +1131,13 @@ body.modal-open #cookie-bar{
 
 /* ── two tiers, unmistakably different ──────────────────────────────────── */
 #hero .btn-green{
-  background:var(--gold);color:#1B1508;font-weight:600;letter-spacing:.01em;
-  padding:1rem 2.4rem;border-radius:10px;
+  background:var(--gold);border-color:var(--gold);color:#1B1508;
   box-shadow:0 10px 30px rgba(168,133,60,.34);
 }
-#hero .btn-green:hover{background:#B8933F;box-shadow:0 12px 34px rgba(168,133,60,.42)}
+#hero .btn-green:hover{background:#B8933F;border-color:#B8933F;box-shadow:0 12px 34px rgba(168,133,60,.42)}
 #hero .btn-outline{
   background:transparent;color:var(--paper);
-  border:1px solid rgba(199,174,122,.45);
-  padding:1rem 2rem;border-radius:10px;font-weight:400;
+  border-color:rgba(199,174,122,.45);
 }
 #hero .btn-outline:hover{border-color:var(--gold-soft);background:rgba(199,174,122,.09);color:var(--paper)}
 
@@ -1194,10 +1152,10 @@ body.modal-open #cookie-bar{
 .nav-logo-text{color:var(--paper)}
 .nav-logo-text span{color:var(--gold)}
 .nav-btn{
-  background:var(--gold);color:#1B1508;font-weight:600;letter-spacing:.02em;
+  background:var(--gold);border-color:var(--gold);color:#1B1508;
   box-shadow:0 4px 16px rgba(168,133,60,.3);
 }
-.nav-btn:hover{background:#B8933F}
+.nav-btn:hover{background:#B8933F;border-color:#B8933F}
 
 /* ── surfaces get a gold hairline on approach ───────────────────────────── */
 .price-pick .plan-opt,.ev-card,.feat-acc-hdr,.rep-card{transition:border-color .22s,box-shadow .22s,transform .22s cubic-bezier(.2,.8,.2,1)}
@@ -1218,8 +1176,8 @@ body.modal-open #cookie-bar{
 #cta h2{color:var(--paper)}
 #cta h2 span{color:var(--gold)}
 #cta p{color:rgba(248,244,234,.7)}
-.btn-white{background:var(--gold);color:#1B1508;font-weight:600}
-.btn-white:hover{background:#B8933F}
+.btn-white{background:var(--gold);border-color:var(--gold);color:#1B1508}
+.btn-white:hover{background:#B8933F;border-color:#B8933F}
 .btn-wa{border-color:rgba(199,174,122,.4);color:var(--paper)}
 .btn-wa:hover{background:rgba(199,174,122,.1);border-color:var(--gold-soft)}
 footer{background:var(--navy-deep);border-top:1px solid rgba(168,133,60,.14)}
@@ -1227,7 +1185,6 @@ footer{background:var(--navy-deep);border-top:1px solid rgba(168,133,60,.14)}
 .f-links2 a:hover{color:var(--gold-soft)}
 
 /* ── the phone keeps its own light, it is a screenshot ──────────────────── */
-.ptab2.on{background:var(--pine);border-color:var(--pine)}
 .ptab2:hover{border-color:var(--gold-soft)}
 
 @media (prefers-reduced-transparency:reduce){
@@ -1270,12 +1227,10 @@ footer{background:var(--navy-deep);border-top:1px solid rgba(168,133,60,.14)}
 /* ── closing: one gold action, one quiet one, same family ───────────────── */
 .cta-btns{gap:.7rem}
 .btn-wa{
-  background:transparent;border:1px solid rgba(199,174,122,.45);color:var(--paper);
-  font-weight:400;border-radius:10px;padding:1rem 1.7rem;
+  background:transparent;border-color:rgba(199,174,122,.45);color:var(--paper);
 }
 .btn-wa svg{color:var(--gold-soft)}
 .btn-wa:hover{background:rgba(199,174,122,.1);border-color:var(--gold-soft);color:var(--paper)}
-.btn-white{border-radius:10px;padding:1rem 2.2rem}
 #cta{padding:4rem 1.5rem 3.4rem}
 
 /* ── footer: all gold, and less of it ───────────────────────────────────── */
@@ -1340,7 +1295,7 @@ footer{padding:1.9rem 1.5rem 1.6rem}
 #previews .sec-note{color:rgba(248,244,234,.55)}
 #previews .stage-cap{color:rgba(248,244,234,.6)}
 #previews .divider{display:none}
-.ptab2.on{background:var(--gold);border-color:var(--gold);color:#1B1508;font-weight:600}
+.ptab2.on{background:var(--gold);border-color:var(--gold);color:#1B1508}
 .ptab2:hover{border-color:var(--gold-soft)}
 
 /* ── the gold action pulses gold, never green, on the dark stages ───────── */
@@ -1352,11 +1307,7 @@ footer{padding:1.9rem 1.5rem 1.6rem}
 
 /* ── closing panel: two actions, one size, centred to the text ──────────── */
 .cta-btns{gap:.8rem;justify-content:center;align-items:stretch}
-.btn-white,.btn-wa{
-  height:54px;min-width:216px;padding:0 1.6rem;
-  display:inline-flex;align-items:center;justify-content:center;gap:.5rem;
-  font-size:.95rem;border-radius:10px;box-sizing:border-box;
-}
+.btn-white,.btn-wa{min-width:216px}
 @media(max-width:520px){
   .cta-btns{flex-direction:column;align-items:center}
   .btn-white,.btn-wa{width:min(300px,100%);min-width:0}
@@ -1375,7 +1326,6 @@ footer{padding:1.9rem 1.5rem 1.6rem}
 /* ── bottle green leads, navy is a touch, the light rooms turn cream ────── */
 footer{background:var(--pine-deep);border-top:1px solid rgba(168,133,60,.14)}
 #events,#features,#pricing{background:var(--cream)}
-.mtab{background:var(--cream)}
 .ev-card,.feat,.price-pick .plan-opt{border-color:#EAE4D6}
 
 /* ── what's included: this room's accent is navy, not green ─────────────── */
@@ -1566,11 +1516,8 @@ footer{
 body.has-promo{padding-top:var(--promo-h,34px)}
 body.has-promo #nav{top:var(--promo-h,34px)}
 #promo-bar-x{
-  position:absolute;inset-inline-start:.4rem;top:50%;transform:translateY(-50%);
-  width:26px;height:26px;display:flex;align-items:center;justify-content:center;
-  background:none;border:none;border-radius:6px;cursor:pointer;
-  color:var(--gold-soft);font-size:.9rem;line-height:1;padding:0;
-  transition:background .2s,color .2s;
+  position:absolute;inset-inline-start:.2rem;top:50%;transform:translateY(-50%);
+  color:var(--gold-soft);
 }
 #promo-bar-x:hover{background:rgba(199,174,122,.16);color:var(--paper)}
 #promo-bar-x:focus-visible{outline:2px solid var(--gold-soft);outline-offset:1px}
@@ -1592,7 +1539,7 @@ body.has-promo #nav{top:var(--promo-h,34px)}
 #promo-card{
   position:relative;width:100%;max-width:400px;
   background:#FBF8F1;color:var(--pine-t);
-  border:1px solid var(--gold-pale);border-radius:16px;
+  border:1px solid var(--gold-pale);border-radius:var(--ic-r);
   padding:1.9rem 1.5rem 1.4rem;text-align:center;
   box-shadow:0 24px 70px rgba(10,33,25,.34);
   animation:promoIn .38s cubic-bezier(.22,.9,.24,1) both;
@@ -1632,21 +1579,10 @@ body.has-promo #nav{top:var(--promo-h,34px)}
   font-family:'Heebo',sans-serif;font-size:.89rem;font-weight:300;
   line-height:1.75;color:#2E4238;margin:0 0 1.25rem;
 }
-#promo-ok{
-  width:100%;background:var(--pine);color:var(--paper);
-  border:none;border-radius:10px;padding:.85rem 1.2rem;
-  font-family:'Heebo',sans-serif;font-size:.95rem;font-weight:600;
-  cursor:pointer;transition:background .2s,transform .18s;
-}
-#promo-ok:hover{background:var(--pine-lift)}
-#promo-ok:active{transform:scale(.978)}
+#promo-ok{background:var(--pine);border-color:var(--pine);color:var(--paper)}
+#promo-ok:hover{background:var(--pine-lift);border-color:var(--pine-lift)}
 #promo-ok:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-#promo-x{
-  position:absolute;top:.45rem;inset-inline-start:.45rem;
-  width:32px;height:32px;display:flex;align-items:center;justify-content:center;
-  background:none;border:none;border-radius:8px;cursor:pointer;padding:0;
-  color:#7B8B82;font-size:.95rem;line-height:1;transition:background .2s,color .2s;
-}
+#promo-x{color:#7B8B82}
 #promo-x:hover{background:rgba(15,46,34,.07);color:var(--pine-t)}
 #promo-x:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 @keyframes promoIn{from{opacity:0;transform:translateY(14px) scale(.972)}to{opacity:1;transform:none}}
@@ -1718,7 +1654,6 @@ body.has-promo #nav{top:var(--promo-h,34px)}
 @media(prefers-reduced-motion:reduce){
   #promo-card{animation:none}
   #promo-ok,#promo-x,#promo-bar-x{transition:none}
-  #promo-ok:active{transform:none}
 }
 
 
@@ -1746,7 +1681,7 @@ body.has-promo #nav{top:var(--promo-h,34px)}
 .pr-addon td{padding:.35rem 0;border-bottom:1px dashed var(--bdr);color:var(--ink2)}
 .pr-addon td:last-child{text-align:left;font-family:'Rubik',sans-serif;font-weight:600;color:var(--ink)}
 .pr-addon .fine{font-size:.72rem;color:var(--ink3);line-height:1.45}
-.pr-addon .btn{align-self:flex-start;margin-top:.25rem;padding:.55rem 1rem;font-size:.85rem}
+.pr-addon .btn{align-self:flex-start;margin-top:.25rem}
 
 .addon-q{border:1px solid var(--bdr);border-radius:12px;padding:.9rem 1rem;background:var(--bg2);margin-top:.4rem}
 .addon-q[hidden]{display:none}
@@ -1754,22 +1689,22 @@ body.has-promo #nav{top:var(--promo-h,34px)}
 .addon-q-d{font-size:.8rem;color:var(--ink3);margin-top:.3rem;line-height:1.5}
 .addon-q-rec{font-size:.78rem;color:var(--green-t);margin-top:.35rem;font-weight:500}
 .addon-q-opts{display:flex;gap:.5rem;margin-top:.7rem;flex-wrap:wrap}
-.addon-q-opt{flex:1;min-width:140px;padding:.65rem .8rem;border:2px solid var(--bdr);border-radius:10px;background:var(--card);font:inherit;font-size:.9rem;color:var(--ink);cursor:pointer;transition:border-color .2s,background .2s}
-.addon-q-opt[aria-checked="true"]{border-color:var(--green);background:var(--green4,#eaf3ee);font-weight:600}
+/* .addon-q-opt = .ic-opt; it is a role=radio, so the chosen state reads aria-checked */
+.addon-q-opt{flex:1;min-width:140px;font-size:.9rem}
+.addon-q-opt[aria-checked="true"]{border-color:var(--green);background:var(--green4,#eaf3ee)}
 .addon-q-opt b{font-family:'Rubik',sans-serif;color:var(--green-t)}
-.addon-q-opt:disabled{opacity:.6;cursor:default}
 .addon-q-extra{margin-top:.8rem;padding:.8rem;border:1.5px dashed var(--bdr);border-radius:12px;background:var(--card)}
 .addon-q-extra .frow{margin-bottom:.5rem}
 .addon-q-avail{margin:.4rem 0 0;font-size:.86rem;font-weight:600}
 .addon-q-avail.ok{color:var(--green-t)}
 .addon-q-avail.bad{color:#b42318}
 .addon-q-avail.wait{color:var(--ink3)}
-.addon-q-skip{margin-top:.5rem;background:none;border:0;color:var(--ink3);text-decoration:underline;font:inherit;font-size:.84rem;cursor:pointer}
+.addon-q-skip{margin-top:.5rem}
 .wiz-next.dim{opacity:.55;cursor:not-allowed}
 .addon-q-extra .frow{position:relative}
 .dp{position:absolute;z-index:30;top:calc(100% - .4rem);right:0;width:300px;max-width:100%;background:var(--card);border:1.5px solid var(--bdr);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.14);padding:.6rem;direction:rtl}
 .dp-h{display:flex;align-items:center;justify-content:space-between;font-weight:600;margin-bottom:.4rem}
-.dp-nav{background:none;border:0;font-size:1.3rem;line-height:1;padding:.2rem .6rem;cursor:pointer;color:var(--green-t);border-radius:8px}
+.dp-nav:not(.ic-btn){background:none;border:0;font-size:1.3rem;line-height:1;padding:.2rem .6rem;cursor:pointer;color:var(--green-t);border-radius:8px}
 .dp-nav:hover{background:var(--green4,#eaf3ee)}
 .dp-g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
 .dp-dn{font-size:.72rem;color:var(--ink3);text-align:center;padding:.2rem 0}
@@ -1825,11 +1760,15 @@ body.has-promo #nav{top:var(--promo-h,34px)}
 :root[data-theme="dark"] #promo-greeting{color:#2E4238}
 :root[data-theme="dark"] #promo-ok{background:var(--pine);color:var(--paper)}
 :root[data-theme="dark"] .promo-msg{color:#6b7280}
+/* design language in dark: --green stays the brand green on this page, so the primary text / the tick stay white */
+:root[data-theme="dark"]{--ic-on:#fff}
+:root[data-theme="dark"] .ic-check input[type=checkbox]:checked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.4 5.8 10 11 4.2'/%3E%3C/svg%3E")}
+.ic-btn-secondary,.ic-btn-ghost{color:var(--green2-t)}
 .f-theme{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;opacity:.85}
 .f-theme:hover{opacity:1;text-decoration:underline}
 
 
-.nav-theme{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font:inherit;width:34px;padding:0!important;background:none!important;border:none!important;opacity:.75}.nav-theme:hover{opacity:1}
+.nav-theme{background:transparent!important;border-color:transparent!important;opacity:.75}.nav-theme:hover{opacity:1}
 .nav-theme svg{width:19px;height:19px}
 .hero-app{display:flex;align-items:center;justify-content:center;gap:.7rem;margin-top:1.1rem;flex-wrap:wrap}
 .hero-app img{height:44px;width:auto;display:block}
@@ -1885,7 +1824,7 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
 <body>
 
 <!-- NAV -->
-<style>/* 16/11 Richard: the personal area, one tap from every page top */.nav-acts{display:flex;align-items:center;gap:.6rem}.nav-acc{height:38px;padding:0 .9rem;display:inline-flex;align-items:center;gap:.4rem;border:1px solid currentColor;border-radius:6px;color:var(--green-t);font-family:'Heebo',sans-serif;font-size:.82rem;font-weight:500;text-decoration:none;white-space:nowrap;transition:background .2s}.nav-acc:hover{background:rgba(15,76,53,.07)}#nav.sc .nav-acc{color:#F8F4EA;border-color:rgba(248,244,234,.55)}#nav.sc .nav-acc:hover{background:rgba(248,244,234,.1)}.nav-acc:active{transform:scale(.97)}@media (max-width:560px){.nav-acc{width:38px;padding:0;justify-content:center}.nav-acc span{display:none}}</style>
+<style>/* 16/11 Richard: the personal area, one tap from every page top */.nav-acts{display:flex;align-items:center;gap:.6rem}.nav-acc{border-color:currentColor;color:var(--green-t)}.nav-acc:hover{background:rgba(15,76,53,.07)}#nav.sc .nav-acc{color:#F8F4EA;border-color:rgba(248,244,234,.55)}#nav.sc .nav-acc:hover{background:rgba(248,244,234,.1)}@media (max-width:560px){.nav-acc{width:var(--ic-h-sm);padding:0}.nav-acc span{display:none}}</style>
 <style>/* 16/11: the add-on cards keep their button at the bottom, whatever the text length */.pr-addons-g .pr-addon{display:flex;flex-direction:column}.pr-addons-g .pr-addon > .btn{margin-top:auto!important;align-self:flex-start}.pr-addons-g .pr-addon > .fine{margin-bottom:1rem}</style>
 <nav id="nav">
   <div class="nav-logo">
@@ -1895,9 +1834,9 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
     <div class="nav-logo-text">אישורי <span>הגעה</span></div>
   </div>
   <div class="nav-acts">
-    <button type="button" class="nav-acc nav-theme" id="navTheme" aria-label="מצב תצוגה: לפי המכשיר" title="מצב תצוגה"></button>
-    <a class="nav-acc" href="account.html" aria-label="אזור אישי"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-3.6 4.4-5.4 8-5.4s6.500 1.800 8 5.400"/></svg><span>אזור אישי</span></a>
-    <button class="nav-btn shake-btn" data-order="nav" id="nav-order-btn">הזמינו עכשיו</button>
+    <button type="button" class="nav-acc nav-theme ic-btn ic-btn-sm ic-btn-icon ic-btn-ghost" id="navTheme" aria-label="מצב תצוגה: לפי המכשיר" title="מצב תצוגה"></button>
+    <a class="nav-acc ic-btn ic-btn-sm" href="account.html" aria-label="אזור אישי"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-3.6 4.4-5.4 8-5.4s6.500 1.800 8 5.400"/></svg><span>אזור אישי</span></a>
+    <button class="nav-btn shake-btn ic-btn ic-btn-sm ic-btn-primary" data-order="nav" id="nav-order-btn">הזמינו עכשיו</button>
   </div>
 </nav>
 
@@ -1910,8 +1849,8 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
     <h1 class="hero-h1">אישורי הגעה<br><span class="accent">אוטומטיים לאירועים</span></h1>
     <p class="hero-sub">שולחים הודעה לכל מוזמן, אוספים תשובות, מזכירים למי ששכח. אתם מקבלים מספר מדויק.</p>
     <div class="hero-btns">
-      <button class="btn btn-green" data-order="hero">התחילו עכשיו</button>
-      <button class="btn btn-outline" onclick="goTo('previews')">ראו איך זה עובד</button>
+      <button class="btn btn-green ic-btn ic-btn-primary" data-order="hero">התחילו עכשיו</button>
+      <button class="btn btn-outline ic-btn ic-btn-inverse" onclick="goTo('previews')">ראו איך זה עובד</button>
     </div>
     <div class="hero-trust">
       <div class="trust-avs"><span>👰</span><span>🎉</span><span>💍</span></div>
@@ -1960,7 +1899,7 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
     <div class="feat-accordion">
       <div class="feat-acc-hdr" onclick="toggleAcc(this)">
         <span>מה כלול בשירות</span>
-        <span class="acc-arrow">▼</span>
+        <span class="acc-arrow"><svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></span>
       </div>
       <div class="feat-acc-body">
         <div class="feat-grid" style="margin-top:.6rem">
@@ -1986,12 +1925,12 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
       <div class="divider"></div>
     </div>
     <div class="mtabs fi">
-      <button class="mtab on" onclick="showMsg('happy',this)">😊 שמחה</button>
-      <button class="mtab" onclick="showMsg('serious',this)">🎩 רשמי</button>
-      <button class="mtab" onclick="showMsg('respectful',this)">🙏 מכובד</button>
-      <button class="mtab" onclick="showMsg('playful',this)">🎉 שובב</button>
-      <button class="mtab" onclick="showMsg('postponed',this)">📅 דחייה/עדכון</button>
-      <button class="mtab" onclick="showMsg('canceled',this)">⚠️ ביטול</button>
+      <button class="mtab on ic-chip" aria-pressed="true" onclick="showMsg('happy',this)">😊 שמחה</button>
+      <button class="mtab ic-chip" aria-pressed="false" onclick="showMsg('serious',this)">🎩 רשמי</button>
+      <button class="mtab ic-chip" aria-pressed="false" onclick="showMsg('respectful',this)">🙏 מכובד</button>
+      <button class="mtab ic-chip" aria-pressed="false" onclick="showMsg('playful',this)">🎉 שובב</button>
+      <button class="mtab ic-chip" aria-pressed="false" onclick="showMsg('postponed',this)">📅 דחייה/עדכון</button>
+      <button class="mtab ic-chip" aria-pressed="false" onclick="showMsg('canceled',this)">⚠️ ביטול</button>
     </div>
     <div class="msg-card wrap-sm fi d1">
       <div id="msg-body"></div>
@@ -2011,8 +1950,8 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
     </div>
 
     <div class="ptabs2 fi">
-      <button class="ptab2 on" id="ptab-wa" onclick="showPrev('wa')">ההודעה שהמוזמן מקבל</button>
-      <button class="ptab2" id="ptab-dash" onclick="showPrev('dash')">לוח הבקרה שלכם</button>
+      <button class="ptab2 on ic-chip" aria-pressed="true" id="ptab-wa" onclick="showPrev('wa')">ההודעה שהמוזמן מקבל</button>
+      <button class="ptab2 ic-chip" aria-pressed="false" id="ptab-dash" onclick="showPrev('dash')">לוח הבקרה שלכם</button>
     </div>
 
     <!-- ══ the guest's phone ══ -->
@@ -2195,18 +2134,18 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
           <p id="addon-hostess-desc"></p>
           <table id="addon-hostess-tbl"></table>
           <p class="fine" id="addon-hostess-fine"></p>
-          <button type="button" class="btn btn-green" id="addon-hostess-go">הוסיפו דיילות להזמנה</button>
+          <button type="button" class="btn btn-green ic-btn ic-btn-primary" id="addon-hostess-go">הוסיפו דיילות להזמנה</button>
         </div>
         <div class="pr-addon" id="addon-gifts">
           <h4>מתנות באשראי <span class="soon">בקרוב</span></h4>
           <p id="addon-gifts-desc"></p>
           <p class="fine">ללא עלות לבעלי האירוע. האורח משלם דמי סליקה קטנים, כמו בכל אתר תשלומים.</p>
-          <button type="button" class="btn btn-green" id="addon-gifts-interest" style="margin-top:.6rem">מעניין אותי, עדכנו אותי כשזה עולה</button>
+          <button type="button" class="btn btn-green ic-btn ic-btn-primary" id="addon-gifts-interest" style="margin-top:.6rem">מעניין אותי, עדכנו אותי כשזה עולה</button>
           <div id="addon-gifts-form" hidden style="margin-top:.6rem;display:grid;gap:.4rem;max-width:360px">
             <input id="agf-name" placeholder="שם" autocomplete="name" style="font:inherit;padding:.55rem .7rem;border:1.5px solid #d9d4c7;border-radius:10px">
             <input id="agf-phone" placeholder="טלפון נייד" inputmode="tel" autocomplete="tel" style="font:inherit;padding:.55rem .7rem;border:1.5px solid #d9d4c7;border-radius:10px">
             <input id="agf-email" placeholder="מייל (לא חובה)" inputmode="email" autocomplete="email" style="font:inherit;padding:.55rem .7rem;border:1.5px solid #d9d4c7;border-radius:10px">
-            <button type="button" class="btn btn-green" id="agf-send">עדכנו אותי כשזה עולה</button>
+            <button type="button" class="btn btn-green ic-btn ic-btn-primary" id="agf-send">עדכנו אותי כשזה עולה</button>
           </div>
           <p class="fine" id="addon-gifts-thanks" hidden>תודה, רשמנו. תקבלו הודעה ראשונים כשהשירות עולה.</p>
         </div>
@@ -2216,7 +2155,7 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
 </section>
 <div class="sticky-cta" id="stickyCta" hidden>
   <span class="sc-txt"></span>
-  <button type="button" class="btn btn-green sc-btn" id="stickyGo">התחילו עכשיו</button>
+  <button type="button" class="btn btn-green sc-btn ic-btn ic-btn-primary" id="stickyGo">התחילו עכשיו</button>
 </div>
 
 <!-- CTA -->
@@ -2225,8 +2164,8 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
     <h2>תנו לנו לטפל<br><span>בזה בשבילכם</span></h2>
     <p>אתם גם ככה עסוקים מספיק...<br>את אישורי ההגעה תשאירו לנו.</p>
     <div class="cta-btns">
-      <button class="btn-white" data-order="cta">התחילו עכשיו</button>
-      <a href="#" data-wa class="btn-wa" target="_blank" rel="noopener">
+      <button class="btn-white ic-btn ic-btn-primary" data-order="cta">התחילו עכשיו</button>
+      <a href="#" data-wa class="btn-wa ic-btn ic-btn-inverse" target="_blank" rel="noopener">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
         שאלות? וואטסאפ
       </a>
@@ -2301,8 +2240,8 @@ const S={evType:'wedding'};
 const MSGS_BY_EVENT=ISHUR_MESSAGES.BY_EVENT;
 
 function showMsg(key,btn){
-  document.querySelectorAll('.mtab').forEach(b=>b.classList.remove('on'));
-  if(btn) btn.classList.add('on');
+  document.querySelectorAll('.mtab').forEach(b=>{b.classList.remove('on');b.setAttribute('aria-pressed','false')});
+  if(btn){btn.classList.add('on');btn.setAttribute('aria-pressed','true')}
   const m=ISHUR_MESSAGES.sample(S.evType||'wedding', key);
   if(!m) return;
   document.getElementById('msg-body').innerHTML=m.html;
@@ -2326,6 +2265,8 @@ function toggleEv(card){
 function showPrev(tab){
   document.getElementById('ptab-wa').classList.toggle('on',tab==='wa');
   document.getElementById('ptab-dash').classList.toggle('on',tab==='dash');
+  document.getElementById('ptab-wa').setAttribute('aria-pressed',String(tab==='wa'));
+  document.getElementById('ptab-dash').setAttribute('aria-pressed',String(tab==='dash'));
   document.getElementById('prev-wa').style.display=tab==='wa'?'flex':'none';
   document.getElementById('prev-dash').style.display=tab==='dash'?'flex':'none';
   push('preview_tab',{tab});
@@ -2700,7 +2641,7 @@ function renderPlans(guests){
     const friend=!(pr&&pr.applies)&&price!=null&&window.IshurRef&&IshurRef.discount();
     if(friend) pr=IshurRef.price(guests,k);
     const cut=!!(pr&&pr.applies);
-    return `<button type="button" class="plan-opt${k==='pro'?' rec':''}" data-plan="${k}">
+    return `<button type="button" class="plan-opt ic-opt${k==='pro'?' rec':''}" data-plan="${k}">
       ${k==='pro'?'<span class="plan-rec">המומלץ ביותר</span>':''}
       <span class="plan-txt">
         <span class="plan-opt-name">${p.name} <i>${p.label}</i></span>
@@ -2954,7 +2895,7 @@ window.addEventListener('load',()=>{
   <div id="order-modal-bg"></div>
   <div id="order-modal-box">
     <div class="sheet-grab" data-sheet-handle aria-hidden="true"><span></span></div>
-    <div id="order-modal-close"><button type="button" data-pop-close aria-label="סגירת החלון">✕</button></div>
+    <div id="order-modal-close"><button type="button" class="ic-dlg-x" data-pop-close aria-label="סגירת החלון">✕</button></div>
     <div id="order-modal-inner">
 
       <div class="wiz-progress" aria-hidden="true">
@@ -2990,16 +2931,15 @@ window.addEventListener('load',()=>{
           </div>
 
           <div class="frow full">
-            <label class="consent" for="f-consent">
+            <label class="consent ic-check" for="f-consent">
               <input type="checkbox" id="f-consent">
-              <span class="consent-box" aria-hidden="true"></span>
               <span class="consent-txt">כן, שלחו לי טיפים לארגון האירוע והטבות.</span>
             </label>
           </div>
         </div>
 
         <div class="wiz-nav">
-          <button type="button" class="wiz-next" id="pop-next">המשך</button>
+          <button type="button" class="wiz-next ic-btn ic-btn-primary" id="pop-next">המשך</button>
         </div>
         <p class="pop-fine">הפרטים משמשים לשליחת אישור ההזמנה ולתמיכה. לא נשלח פרסומות.</p>
       </div>
@@ -3028,8 +2968,8 @@ window.addEventListener('load',()=>{
 
         <p class="ferr" id="e-plan2" aria-live="polite"></p>
         <div class="wiz-nav">
-          <button type="button" class="wiz-back" id="pop-back2">חזרה</button>
-          <button type="button" class="wiz-next" id="pop-next2">המשך</button>
+          <button type="button" class="wiz-back ic-btn ic-btn-secondary" id="pop-back2">חזרה</button>
+          <button type="button" class="wiz-next ic-btn ic-btn-primary" id="pop-next2">המשך</button>
         </div>
       </div>
 
@@ -3042,8 +2982,8 @@ window.addEventListener('load',()=>{
           <div class="addon-q-d">מקבלות אורחים, מסמנות הגעה בלוח בזמן אמת ומכוונות לשולחנות. <span id="f-hostess-tier"></span></div>
           <div class="addon-q-rec">מומלץ לאירוע מעל 200 איש, או לאירוע קטן שרוצים לתת בו הרגשת פרמיום.</div>
           <div class="addon-q-opts" role="radiogroup" aria-label="דיילות">
-            <button type="button" class="addon-q-opt" id="f-hostess-yes" role="radio" aria-checked="false">כן, להוסיף <b id="f-hostess-price"></b></button>
-            <button type="button" class="addon-q-opt" id="f-hostess-no" role="radio" aria-checked="true">לא, בלי דיילות</button>
+            <button type="button" class="addon-q-opt ic-opt" id="f-hostess-yes" role="radio" aria-checked="false">כן, להוסיף <b id="f-hostess-price"></b></button>
+            <button type="button" class="addon-q-opt ic-opt" id="f-hostess-no" role="radio" aria-checked="true">לא, בלי דיילות</button>
           </div>
           <input type="checkbox" id="f-hostess" hidden>
           <div class="addon-q-extra" id="f-hostess-extra" hidden>
@@ -3059,7 +2999,7 @@ window.addEventListener('load',()=>{
               <p class="ferr" id="e-hcity" aria-live="polite"></p>
             </div>
             <p class="addon-q-avail" id="f-hostess-avail" hidden aria-live="polite"></p>
-            <button type="button" class="addon-q-skip" id="f-hostess-skip">להמשיך בלי דיילות</button>
+            <button type="button" class="addon-q-skip ic-btn ic-btn-sm ic-btn-ghost" id="f-hostess-skip">להמשיך בלי דיילות</button>
           </div>
           <div class="addon-q-note">נסיעות כלולות במרכז (אשקלון עד הרצליה). מחוץ למרכז: תוספת נסיעות 250 ₪ לדיילת אחת, 500 ₪ ל-2 דיילות, לפי כתובת האירוע.</div>
         </div>
@@ -3069,8 +3009,8 @@ window.addEventListener('load',()=>{
           <div class="addon-q-t">עיצוב הזמנה</div>
           <div class="addon-q-d">נעצב לכם הזמנה לוואטסאפ, עם סבב תיקונים.</div>
           <div class="addon-q-opts" role="radiogroup" aria-label="עיצוב הזמנה">
-            <button type="button" class="addon-q-opt" id="f-design-yes" role="radio" aria-checked="false">כן, לעצב <b id="f-design-price"></b></button>
-            <button type="button" class="addon-q-opt" id="f-design-no" role="radio" aria-checked="true">יש לנו הזמנה</button>
+            <button type="button" class="addon-q-opt ic-opt" id="f-design-yes" role="radio" aria-checked="false">כן, לעצב <b id="f-design-price"></b></button>
+            <button type="button" class="addon-q-opt ic-opt" id="f-design-no" role="radio" aria-checked="true">יש לנו הזמנה</button>
           </div>
         </div>
 
@@ -3086,17 +3026,16 @@ window.addEventListener('load',()=>{
         </div>
 
         <div class="frow full" style="margin-top:.4rem">
-          <label class="consent" for="f-terms">
+          <label class="consent ic-check" for="f-terms">
             <input type="checkbox" id="f-terms">
-            <span class="consent-box" aria-hidden="true"></span>
             <span class="consent-txt">קראתי ואני מסכימ/ה ל<a href="terms.html" target="_blank" rel="noopener">תקנון ולתנאי השימוש</a> <span class="req">*</span></span>
           </label>
           <p class="ferr" id="e-terms" aria-live="polite"></p>
         </div>
 
         <div class="wiz-nav">
-          <button type="button" class="wiz-back" id="pop-back">חזרה</button>
-          <button type="button" class="wiz-next" id="pop-submit">המשך לתשלום</button>
+          <button type="button" class="wiz-back ic-btn ic-btn-secondary" id="pop-back">חזרה</button>
+          <button type="button" class="wiz-next ic-btn ic-btn-primary" id="pop-submit">המשך לתשלום</button>
         </div>
         <p class="pop-fine">תשלום מאובטח דרך Grow · Visa · Mastercard · bit<br>החיוב מופיע על שם <b>ריצארד טומסקי</b> — זה אנחנו 🙂</p>
       </div>
@@ -3108,7 +3047,7 @@ window.addEventListener('load',()=>{
 <!-- PROMO BAR -->
 <!-- hidden until the promo script decides there is one; [hidden] is !important -->
 <div id="promo-bar" role="region" aria-label="מבצע פעיל" hidden>
-  <button type="button" id="promo-bar-x" aria-label="סגירת הודעת המבצע">✕</button>
+  <button type="button" id="promo-bar-x" class="ic-btn ic-btn-sm ic-btn-icon ic-btn-ghost" aria-label="סגירת הודעת המבצע">✕</button>
   <span id="promo-bar-txt"></span>
 </div>
 
@@ -3116,13 +3055,13 @@ window.addEventListener('load',()=>{
 <div id="promo-modal" role="dialog" aria-modal="true" aria-labelledby="promo-title" hidden>
   <div id="promo-modal-bg" data-promo-close></div>
   <div id="promo-card">
-    <button type="button" id="promo-x" data-promo-close aria-label="סגירת החלון">✕</button>
+    <button type="button" id="promo-x" class="ic-dlg-x" data-promo-close aria-label="סגירת החלון">✕</button>
     <div class="promo-rule" aria-hidden="true"></div>
     <h2 id="promo-title">קיבלתם הטבה</h2>
     <span id="promo-label"></span>
     <p id="promo-beta" hidden></p>
     <p id="promo-greeting"></p>
-    <button type="button" id="promo-ok" data-promo-close>מעולה, קדימה</button>
+    <button type="button" id="promo-ok" class="ic-btn ic-btn-primary ic-btn-block" data-promo-close>מעולה, קדימה</button>
   </div>
 </div>
 
@@ -3140,6 +3079,9 @@ window.addEventListener('load',()=>{
 <script src="assets/theme3.js?v=02608264"></script>
 <script>if(window.IshurTheme)IshurTheme.bind(document.getElementById('navTheme'),true);</script>
 <script src="assets/select.js?v=8ebfbff4"></script>
-<script src="assets/popup.js?v=eac37e5d"></script>
+<script src="assets/popup.js?v=50397f3d"></script>
+<script>/* 29/11 design language: every select.js trigger is the .ic-select look with the one chevron, also the ones drawn later */
+(function(){var CH='<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>';function tag(){document.querySelectorAll('.isel-btn:not(.ic-select)').forEach(function(b){b.classList.add('ic-select');var a=b.querySelector('.isel-arrow');if(a)a.innerHTML=CH})}
+tag();try{new MutationObserver(tag).observe(document.body,{childList:true,subtree:true})}catch(e){}})();</script>
 </body>
 </html>

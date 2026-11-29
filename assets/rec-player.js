@@ -21,17 +21,21 @@
 (function () {
   if (window.IshurRec) return;
   var CSS = '.recp{display:flex;align-items:center;gap:.5rem;border:1px solid var(--line,#E1E4DE);border-radius:8px;padding:.35rem .5rem;background:var(--card,#fff);color:var(--ink,#1B2620);margin:.3rem 0;font-size:.8rem;direction:ltr}' +
-    '.recp button,.recp a{font:inherit;border:1px solid var(--line,#E1E4DE);background:var(--card,#fff);color:var(--ink,#1B2620);border-radius:8px;height:30px;min-width:30px;padding:0 .45rem;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;flex:none}' +
-    /* the icon takes the card colour: white on the dark green of a light page, dark on the light green of a dark one,
-       whichever way the page decides its theme (prefers-color-scheme or data-theme) */
-    '.recp .rp-play{background:var(--ok,var(--pine,#0F4C35));border-color:transparent;color:var(--card,#fff);width:34px;padding:0}' +
-    '.recp .rp-play svg{width:14px;height:14px;fill:currentColor}' +
+    '.recp .ic-btn{flex:none;text-decoration:none}' +
+    '.recp .rp-play svg{width:14px;height:14px;fill:currentColor}.recp .rp-dl svg{width:16px;height:16px}' +
     '.recp input[type=range]{flex:1;min-width:60px;accent-color:var(--ok,var(--pine,#0F4C35));height:4px;margin:0}' +
     '.recp .rp-t{font-variant-numeric:tabular-nums;color:var(--ink3,#7F8C86);white-space:nowrap;min-width:5.6em;text-align:center}' +
     '.recp .rp-sp{min-width:3em}.recp .rp-msg{color:var(--ink3,#7F8C86)}' +
     '.recp[data-state=loading] .rp-play{opacity:.6;cursor:wait}' +
     '@media (max-width:420px){.recp{flex-wrap:wrap}.recp input[type=range]{order:5;flex-basis:100%}}';
+  /* 29/11: play = .ic-btn-primary icon, speed + download = .ic-btn-secondary (assets/controls.css). A page that does
+     not load controls.css (answers.html) keeps the old look below. */
+  var LEGACY = '.recp button,.recp a{font:inherit;border:1px solid var(--line,#E1E4DE);background:var(--card,#fff);color:var(--ink,#1B2620);border-radius:8px;height:30px;min-width:30px;padding:0 .45rem;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;flex:none}' +
+    /* the icon takes the card colour: white on the dark green of a light page, dark on the light green of a dark one,
+       whichever way the page decides its theme (prefers-color-scheme or data-theme) */
+    '.recp .rp-play{background:var(--ok,var(--pine,#0F4C35));border-color:transparent;color:var(--card,#fff);width:34px;padding:0}';
   var PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>';
+  var DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
   var PAUSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg>';
   var SPEEDS = [1, 1.5, 2];
   var cache = {};   /* call id → blob: URL ('' = not available) */
@@ -46,7 +50,7 @@
     if (k) h['X-Admin-Key'] = k; if (s) h['x-ishur-session'] = s;
     return h;
   }
-  function ensureCss() { if (document.getElementById('recp-css')) return; var st = document.createElement('style'); st.id = 'recp-css'; st.textContent = CSS; document.head.appendChild(st); }
+  function ensureCss() { if (document.getElementById('recp-css')) return; var st = document.createElement('style'); st.id = 'recp-css'; st.textContent = CSS + (document.querySelector('link[href*="controls.css"]') ? '' : LEGACY); document.head.appendChild(st); }
   function idOk(id) { return /^[A-Za-z0-9_.-]{6,80}$/.test(String(id || '')); }
   /* a signed /rec/<id>?e=&s= link or a bare id → the id */
   function idOf(x) { var m = /\/rec\/([^?#]+)/.exec(String(x || '')); return m ? decodeURIComponent(m[1]) : String(x || ''); }
@@ -58,11 +62,11 @@
     var name = (o && o.name) || (id + '.wav');
     var via = o && o.via && loaders[o.via] ? ' data-via="' + esc(o.via) + '"' : '';
     return '<div class="recp" data-rec="' + esc(id) + '" data-name="' + esc(name) + '"' + via + ' data-state="idle">' +
-      '<button type="button" class="rp-play" aria-label="ניגון">' + PLAY + '</button>' +
+      '<button type="button" class="rp-play ic-btn ic-btn-primary ic-btn-sm ic-btn-icon" aria-label="ניגון">' + PLAY + '</button>' +
       '<input type="range" min="0" max="1000" value="0" step="1" aria-label="מיקום בהקלטה" disabled>' +
       '<span class="rp-t">0:00 / ' + (o && o.duration_s ? fmt(o.duration_s) : '--:--') + '</span>' +
-      '<button type="button" class="rp-sp" aria-label="מהירות">1x</button>' +
-      '<a class="rp-dl" href="#" aria-label="הורדת ההקלטה" title="הורדה">⬇</a>' +
+      '<button type="button" class="rp-sp ic-btn ic-btn-secondary ic-btn-sm" aria-label="מהירות">1x</button>' +
+      '<a class="rp-dl ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" href="#" aria-label="הורדת ההקלטה" title="הורדה">' + DL + '</a>' +
       '<audio preload="none" hidden></audio></div>';
   }
   function load(box) {
@@ -130,11 +134,11 @@
     box.className = 'recp' + (a.className ? ' ' + a.className : ''); box.setAttribute('data-up', '1');
     box.setAttribute('data-name', name || a.getAttribute('data-name') || a.getAttribute('title') || 'recording');
     box.setAttribute('data-state', 'ready');
-    box.innerHTML = '<button type="button" class="rp-play" aria-label="ניגון">' + PLAY + '</button>' +
+    box.innerHTML = '<button type="button" class="rp-play ic-btn ic-btn-primary ic-btn-sm ic-btn-icon" aria-label="ניגון">' + PLAY + '</button>' +
       '<input type="range" min="0" max="1000" value="0" step="1" aria-label="מיקום בהקלטה">' +
       '<span class="rp-t">0:00 / --:--</span>' +
-      '<button type="button" class="rp-sp" aria-label="מהירות">1x</button>' +
-      '<a class="rp-dl" aria-label="הורדה" title="הורדה" href="' + esc(src || '#') + '" download="' + esc(box.getAttribute('data-name')) + '">⬇</a>';
+      '<button type="button" class="rp-sp ic-btn ic-btn-secondary ic-btn-sm" aria-label="מהירות">1x</button>' +
+      '<a class="rp-dl ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" aria-label="הורדה" title="הורדה" href="' + esc(src || '#') + '" download="' + esc(box.getAttribute('data-name')) + '">' + DL + '</a>';
     if (a.getAttribute('style')) box.setAttribute('style', a.getAttribute('style'));
     a.parentNode.insertBefore(box, a);
     a.controls = false; a.removeAttribute('controls'); a.hidden = true; a.removeAttribute('style'); a.className = '';

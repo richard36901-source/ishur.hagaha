@@ -249,12 +249,21 @@ body.ic-board .wa-pop{max-width:26rem;max-height:min(88vh,calc(100dvh - 2rem));b
 
 /* ── assets/menu.js on a page that opts in with <body class="… ic-board"> (the board; seating / budget / schedule add the class when they move to the components): its trigger is the select / date trigger of this file, and on a phone its
       list / calendar opens CENTRED like every other popup (menu.js alone docks it to the bottom) ── */
-body.ic-board .im-btn{min-height:var(--ic-h-sm);border:1.5px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--ink,#111827)}
-body.ic-board .im-btn[aria-expanded=true]{border-color:var(--green,#0F4C35)}
-body.ic-board .im-btn .im-ch{color:var(--ink3,#6b7280)}
+body.ic-board .im-btn,body.ic-ui .im-btn{min-height:var(--ic-h-sm);border:1.5px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--ink,#111827)}
+body.ic-board .im-btn[aria-expanded=true],body.ic-ui .im-btn[aria-expanded=true]{border-color:var(--green,#0F4C35)}
+body.ic-board .im-btn .im-ch,body.ic-ui .im-btn .im-ch{color:var(--ink3,#6b7280)}
 @media (max-width:768px){
-  body.ic-board .im-pop{left:50%!important;right:auto!important;top:50%!important;bottom:auto!important;width:min(340px,calc(100vw - 2rem))!important;max-height:72vh;transform:translate(-50%,-50%)!important;border-width:1px;border-radius:var(--ic-r);padding:6px 8px}
+  body.ic-board .im-pop,body.ic-ui .im-pop{left:50%!important;right:auto!important;top:50%!important;bottom:auto!important;width:min(340px,calc(100vw - 2rem))!important;max-height:72vh;transform:translate(-50%,-50%)!important;border-width:1px;border-radius:var(--ic-r);padding:6px 8px}
 }
 /* a go-to row with a second line under its label */
 .ic-go .ic-row-l{flex:1 1 auto;min-width:0;font-weight:600}
 .ic-go small{display:block;font-size:.78rem;font-weight:400;line-height:1.45;color:var(--ink3,#6b7280)}
+/* 29/11 · a page that is on the design language but is not the board (the site, the back office) opts in with
+   <body class="ic-ui">: the select trigger of assets/menu.js takes the look above and its list opens centred on a phone.
+   (Unlike ic-board it does not switch on the temporary aliases, so a page's own .btn is never restyled.) */
+/* a folding question (<details><summary>… <svg class="ic-chev">) turns its chevron up when open */
+details[open]>summary .ic-chev:not(.ic-chev-go):not(.ic-chev-back){transform:rotate(180deg)}
+summary>.ic-chev{margin-inline-start:auto}
+/* a component that is hidden with the hidden attribute stays hidden (its own display would otherwise win over the browser's) */
+.ic-btn[hidden],.ic-chip[hidden],.ic-help[hidden],.ic-go[hidden],.ic-opt[hidden],.ic-menu-i[hidden],.ic-switch[hidden],.ic-check[hidden],.ic-radio[hidden],.ic-select[hidden],.ic-tile[hidden],.im-btn[hidden]{display:none!important}
+button.ic-chip:disabled{opacity:.5;cursor:default}

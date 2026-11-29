@@ -6,7 +6,7 @@
      // a client row adds the event token (the server uses it to tell a client from a lead):
      //   IshurRepCall.button({ phone: e.phone, type: 'client', id: e.token, token: e.token, name: e.client, event: e.name })
 
-   · button(target) → an HTML string ('' for a number that is not a phone). The button is 32×32 (44×44 under 700px), carries
+   · button(target) → an HTML string ('' for a number that is not a phone). The button is the design language's icon button, 36×36 (44×44 under 700px), carries
      its own CSS and click handling (it stops the click, so a clickable row does not open), and is display:none until the
      SERVER says this signed-in person may dial (POST /api/rep-call {action:'status'} → can_dial: role, switch, configuration,
      her own phone on file). A failed or refused status leaves every button hidden. Rows painted later need nothing more.
@@ -20,11 +20,11 @@
 (function () {
   'use strict';
   var S = { can: false, needsAck: false, ackText: '', status: null, live: null, timer: 0 };
-  /* the size of the icons it sits next to (32px, 44px on phones): a handset with a red "recording" dot */
-  var CSS = '.repcall-btn{display:none;position:relative;place-items:center;flex:none;width:32px;height:32px;padding:0;border-radius:6px;border:1px solid var(--line,#E3E1D8);background:var(--card,#fff);color:var(--ink,#1B2420);cursor:pointer}' +
-    'html.repcall-on .repcall-btn{display:inline-grid}.repcall-btn:disabled{opacity:.55;cursor:wait}.repcall-btn .dot{position:absolute;top:4px;inset-inline-end:4px;width:7px;height:7px;border-radius:50%;background:#C0392B}' +
+  /* 29/11 the look is the design language's icon button (assets/controls.css: ic-btn ic-btn-secondary ic-btn-icon ic-btn-sm, 36px;
+     44px on phones); this CSS only hides it until dialling is allowed and draws the red "recording" dot */
+  var CSS = '.repcall-btn{display:none;position:relative;flex:none}' +
+    'html.repcall-on .repcall-btn{display:inline-flex}.repcall-btn:disabled{cursor:wait}.repcall-btn .dot{position:absolute;top:4px;inset-inline-end:4px;width:7px;height:7px;border-radius:50%;background:#C0392B}' +
     '.repcall-bar{position:fixed;inset-inline:0;bottom:0;z-index:95;display:flex;gap:.7rem;align-items:center;justify-content:center;flex-wrap:wrap;padding:.6rem .9rem;background:var(--card,#fff);color:var(--ink,#1B2420);border-top:1px solid var(--line,#E3E1D8);font-size:.86rem}' +
-    '.repcall-bar button{font:inherit;font-size:.8rem;font-weight:600;padding:.35rem .8rem;border-radius:6px;border:1px solid var(--line,#E3E1D8);background:transparent;color:inherit;cursor:pointer}' +
     '@media (max-width:700px){.repcall-btn{width:44px;height:44px}}';
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function key() { try { return localStorage.getItem('ishur_calls_key') || ''; } catch (e) { return ''; } }
@@ -44,13 +44,16 @@
       return api({ action: 'ack', agree: true }).then(function (j) { if (j && j.ok) { S.needsAck = false; return true; } toast('האישור לא נשמר. לנסות שוב.'); return false; });
     });
   }
-  function css() { if (document.getElementById('repcall-css')) return; var s = document.createElement('style'); s.id = 'repcall-css'; s.textContent = CSS; document.head.appendChild(s); }
+  function css() {
+    if (document.getElementById('repcall-css')) return; var s = document.createElement('style'); s.id = 'repcall-css'; s.textContent = CSS; document.head.appendChild(s);
+    if (!document.querySelector('link[href*="controls.css"]')) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/assets/controls.css'; document.head.insertBefore(l, document.head.firstChild); }   /* the button's look, before the page's own styles */
+  }
 
   function btn(phone, ref) {
     var d = String(phone || '').replace(/\D/g, ''); if (/^0\d{8,9}$/.test(d)) d = '972' + d.slice(1);
     if (!/^972\d{8,9}$/.test(d)) return '';
     ref = ref || {};
-    return '<button type="button" class="repcall-btn" data-repcall="' + d + '" data-rc-type="' + esc(ref.type || '') + '" data-rc-id="' + esc(ref.id || '') + '" data-rc-token="' + esc(ref.token || '') +
+    return '<button type="button" class="repcall-btn ic-btn ic-btn-secondary ic-btn-icon ic-btn-sm" data-repcall="' + d + '" data-rc-type="' + esc(ref.type || '') + '" data-rc-id="' + esc(ref.id || '') + '" data-rc-token="' + esc(ref.token || '') +
       '" data-rc-name="' + esc(ref.name || '') + '" data-rc-event="' + esc(ref.event || '') + '" title="חיוג מוקלט: הטלפון שלך מצלצל, ואז הלקוח" aria-label="חיוג מוקלט"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg><span class="dot" aria-hidden="true"></span></button>';
   }
   function bar(call) {
@@ -58,7 +61,7 @@
     if (!call || call.ended_at) { if (el) el.remove(); if (call && call.end_he) toast((call.name ? call.name + ': ' : '') + call.end_he + (call.recorded ? ' · ההקלטה נשמרה' : '')); return; }
     if (!el) { el = document.createElement('div'); el.id = 'repcall-bar'; el.className = 'repcall-bar'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
     var he = { ringing_rep: 'מצלצל אליך…', ringing_customer: 'מצלצל ל' + (call.name || 'לקוח') + '…', notice: 'מושמעת הודעת ההקלטה…', bridged: 'בשיחה מוקלטת עם ' + (call.name || call.to) }[call.state] || '';
-    el.innerHTML = '<span>' + esc(he) + '</span><button type="button" data-repcall-end="' + esc(call.id) + '">סיום</button>';
+    el.innerHTML = '<span>' + esc(he) + '</span><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" data-repcall-end="' + esc(call.id) + '">סיום</button>';
   }
   function watch(id) {
     clearInterval(S.timer); var n = 0;

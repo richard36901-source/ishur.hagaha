@@ -16,6 +16,7 @@
 <meta property="og:image" content="https://ishur.io/assets/logo.png">
 <meta property="og:locale" content="he_IL">
 <link rel="stylesheet" href="assets/fonts.css?v=f83c38c2">
+<link rel="stylesheet" href="assets/controls.css?v=96b93148">
 <script type="application/ld+json">
 [
  {
@@ -97,7 +98,7 @@
   .brand span{color:var(--gold-soft)}
   h1{font-family:'Frank Ruhl Libre',serif;font-size:clamp(1.6rem,5vw,2.3rem);max-width:22ch;margin:0 auto;text-wrap:balance}
   .sub{color:rgba(248,244,234,.75);margin-top:.6rem;font-size:1rem}
-  .cta{display:inline-block;margin-top:1.4rem;background:linear-gradient(135deg,var(--gold),#8A6D2F);color:#fff;font-weight:700;padding:.8rem 2.2rem;border-radius:99px;text-decoration:none;font-size:1.05rem}
+  .cta{margin-top:1.4rem;background:linear-gradient(135deg,var(--gold),#8A6D2F);border:0;color:#fff}
   .cta:hover{filter:brightness(1.07)}
   .wrap{max-width:680px;margin:0 auto;padding:0 1.2rem 4rem}
   .intro{font-size:1.02rem;color:var(--ink2);margin:2rem 0 0}
@@ -108,7 +109,7 @@
   .faq{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.4rem 1.2rem;margin-top:.6rem}
   .faq details{border-bottom:1px solid var(--line);padding:.7rem 0}
   .faq details:last-child{border-bottom:none}
-  .faq summary{font-weight:600;cursor:pointer;list-style:none}
+  .faq summary{display:flex;align-items:center;gap:.6rem;font-weight:600;cursor:pointer;list-style:none}
   .faq summary::-webkit-details-marker{display:none}
   .faq p{color:var(--ink2);font-size:.92rem;margin-top:.45rem}
   .price{background:rgba(15,76,53,.06);border:1px solid rgba(15,76,53,.3);border-radius:14px;padding:1rem 1.2rem;margin-top:2rem;text-align:center}
@@ -116,7 +117,7 @@
   .bottom-cta{text-align:center;margin-top:2.2rem}
   footer{background:#0A2119;color:rgba(248,244,234,.6);text-align:center;padding:1.4rem 1rem;font-size:.75rem}
   footer a{color:var(--gold-soft);text-decoration:none;margin:0 .5rem}
-  .cta2{display:inline-block;margin-top:.7rem;margin-inline-start:.4rem;border:1px solid rgba(248,244,234,.45);color:#F8F4EA;font-weight:600;padding:.72rem 1.6rem;border-radius:99px;text-decoration:none;font-size:.95rem}
+  .cta2{margin-top:.7rem;margin-inline-start:.4rem;border-color:rgba(248,244,234,.45);color:#F8F4EA}
   .bottom-cta .cta2{color:var(--green);border-color:var(--green)}
   .facts{list-style:none;margin-top:.4rem}
   .facts li{padding:.35rem 1.4rem .35rem 0;position:relative;color:var(--ink2)}
@@ -127,7 +128,7 @@
   .promo{margin-top:1.2rem;background:#fff8e8;border:1px solid var(--gold-soft);border-radius:12px;padding:.8rem 1rem;font-size:.92rem;color:var(--ink2)}
   .lead{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1rem 1.2rem;margin-top:1rem}
   .lead input{width:100%;padding:.6rem .7rem;border:1px solid var(--line);border-radius:8px;font:inherit;margin-top:.5rem;direction:rtl}
-  .lead button{margin-top:.7rem;border:0;cursor:pointer;font:inherit}
+  .lead button{margin-top:.7rem}
   .lead .ok{color:var(--green);font-weight:600}
   .soon{display:inline-block;background:var(--gold);color:#fff;font-size:.72rem;border-radius:99px;padding:.1rem .6rem;vertical-align:middle}
 </style>
@@ -181,8 +182,8 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
   <div class="brand"><a href="https://ishur.io/">אישורי <span>הגעה</span> · ishur.io</a></div>
   <h1>מתנות באשראי <span class="soon">בקרוב</span></h1>
   <p class="sub">מתנה באשראי ישר מההזמנה · דוח מי נתן כמה · בלי עלות לבעלי האירוע</p>
-  <a class="cta" href="#lead">עדכנו אותי כשזה עולה</a>
-  <a class="cta2" href="https://wa.me/972559504499?text=%D7%94%D7%99%D7%99%2C%20%D7%90%D7%A9%D7%9E%D7%97%20%D7%9C%D7%A9%D7%9E%D7%95%D7%A2%20%D7%A2%D7%9C%20%D7%9E%D7%AA%D7%A0%D7%95%D7%AA%20%D7%91%D7%90%D7%A9%D7%A8%D7%90%D7%99" target="_blank" rel="noopener">שאלה בוואטסאפ</a>
+  <a class="cta ic-btn" href="#lead">עדכנו אותי כשזה עולה</a>
+  <a class="cta2 ic-btn" href="https://wa.me/972559504499?text=%D7%94%D7%99%D7%99%2C%20%D7%90%D7%A9%D7%9E%D7%97%20%D7%9C%D7%A9%D7%9E%D7%95%D7%A2%20%D7%A2%D7%9C%20%D7%9E%D7%AA%D7%A0%D7%95%D7%AA%20%D7%91%D7%90%D7%A9%D7%A8%D7%90%D7%99" target="_blank" rel="noopener">שאלה בוואטסאפ</a>
 </header>
 <div class="wrap">
   <p class="intro">אורחים רבים כבר לא מגיעים עם צ׳ק. בקרוב ב-ishur: האורחים נותנים מתנה באשראי ישירות מההזמנה שקיבלו בוואטסאפ, בעלי האירוע מקבלים דוח מסודר מי נתן כמה, והכסף מועבר תוך 3 ימי עסקים. לבעלי האירוע אין עלות; האורח משלם דמי סליקה קטנים, כמו בכל אתר תשלומים. עד שזה עולה, כל חבילה כבר כוללת קישור מתנות בביט או בפייבוקס.</p>
@@ -193,7 +194,7 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
       <input id="l-name" type="text" autocomplete="name" placeholder="שם">
       <input id="l-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="טלפון">
       <input id="l-email" type="email" inputmode="email" autocomplete="email" placeholder="מייל (לא חובה)">
-      <button type="button" class="cta" id="l-send">עדכנו אותי</button>
+      <button type="button" class="cta ic-btn" id="l-send">עדכנו אותי</button>
     </div>
     <p class="ok" id="l-thanks" hidden>תודה, רשמנו. תקבלו הודעה ראשונים כשהשירות עולה.</p>
   </div>
@@ -201,25 +202,25 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
   <h2>שאלות נפוצות</h2>
   <div class="faq">
     <details open>
-      <summary>מתי השירות עולה?</summary>
+      <summary>מתי השירות עולה?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
       <p>בקרוב. מי שנרשם לעדכון בעמוד הזה מקבל הודעה ראשון.</p>
     </details>
     <details>
-      <summary>כמה זה עולה לבעלי האירוע?</summary>
+      <summary>כמה זה עולה לבעלי האירוע?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
       <p>כלום. האורח משלם דמי סליקה של 3.5% + 3 ₪, כמו בכל אתר תשלומים.</p>
     </details>
     <details>
-      <summary>מתי הכסף מגיע?</summary>
+      <summary>מתי הכסף מגיע?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
       <p>תוך 3 ימי עסקים, עם דוח מי נתן כמה.</p>
     </details>
     <details>
-      <summary>ומה יש כבר היום?</summary>
+      <summary>ומה יש כבר היום?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
       <p>כל חבילת אישורי הגעה של ishur, מ-50 ₪, כוללת קישור מתנות בביט או בפייבוקס שנשלח לאורחים.</p>
     </details>
   </div>
 
   <div class="price"><b>בלי עלות לבעלי האירוע.</b><br>האורח משלם 3.5% + 3 ₪ דמי סליקה. קישור ביט/פייבוקס כבר כלול בכל חבילה.</div>
-  <div class="bottom-cta"><a class="cta" href="#lead">עדכנו אותי כשזה עולה</a> <a class="cta2" href="https://wa.me/972559504499?text=%D7%94%D7%99%D7%99%2C%20%D7%90%D7%A9%D7%9E%D7%97%20%D7%9C%D7%A9%D7%9E%D7%95%D7%A2%20%D7%A2%D7%9C%20%D7%9E%D7%AA%D7%A0%D7%95%D7%AA%20%D7%91%D7%90%D7%A9%D7%A8%D7%90%D7%99" target="_blank" rel="noopener">וואטסאפ 055-950-4499</a></div>
+  <div class="bottom-cta"><a class="cta ic-btn" href="#lead">עדכנו אותי כשזה עולה</a> <a class="cta2 ic-btn" href="https://wa.me/972559504499?text=%D7%94%D7%99%D7%99%2C%20%D7%90%D7%A9%D7%9E%D7%97%20%D7%9C%D7%A9%D7%9E%D7%95%D7%A2%20%D7%A2%D7%9C%20%D7%9E%D7%AA%D7%A0%D7%95%D7%AA%20%D7%91%D7%90%D7%A9%D7%A8%D7%90%D7%99" target="_blank" rel="noopener">וואטסאפ 055-950-4499</a></div>
 </div>
 <!-- FOOTER:START (scripts/build-footer.mjs) -->
 <footer class="sf">
@@ -258,7 +259,7 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
 </footer>
 <!-- FOOTER:END -->
 <script src="config.js?v=fcce2b8f"></script>
-<script src="assets/tracking.js?v=b8a32330"></script>
+<script src="assets/tracking.js?v=30cc7e52"></script>
 <script>
 /* Landing pages were invisible to analytics — no pixel, no GA4, no PostHog.
    These two events are what a funnel needs: which page, and did the CTA work. */

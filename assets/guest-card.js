@@ -19,25 +19,31 @@
     '.gcard::backdrop{background:rgba(0,0,0,.5)}' +
     '.gcard .gh{display:flex;gap:.6rem;align-items:flex-start;padding:.8rem 1rem;border-bottom:1px solid var(--line,#E1E4DE);position:sticky;top:0;background:var(--card,#fff);z-index:2}' +
     '.gcard .gh h2{flex:1;font-size:1.02rem;margin:0;overflow-wrap:anywhere}.gcard .gh small{display:block;font-weight:400;color:var(--ink3,#7F8C86);font-size:.78rem}' +
-    '.gcard .gx{font:inherit;border:1px solid var(--line,#E1E4DE);background:var(--card,#fff);color:var(--ink,#1B2620);border-radius:8px;padding:.2rem .6rem;cursor:pointer}' +
     '.gcard .gb{padding:.7rem 1rem 1rem;overflow:auto}' +
     '.gcard h3{font-size:.8rem;color:var(--ink3,#7F8C86);font-weight:600;margin:1rem 0 .4rem}.gcard h3:first-child{margin-top:0}' +
     '.gcard .pl{display:flex;align-items:center;gap:.5rem;border:1px solid var(--line,#E1E4DE);border-radius:8px;padding:.45rem .6rem;margin:.3rem 0;font-size:.84rem}' +
     '.gcard .pl .w{flex:1;min-width:0}.gcard .pl .w small{display:block;color:var(--ink3,#7F8C86);font-size:.74rem;direction:ltr;text-align:right;overflow-wrap:anywhere}' +
     '.gcard .pl.off{opacity:.65}' +
-    '.gcard .ab{font:inherit;font-size:.78rem;font-weight:600;border:1px solid var(--line,#E1E4DE);background:var(--card,#fff);color:var(--ink,#1B2620);border-radius:8px;padding:.3rem .6rem;cursor:pointer;white-space:nowrap}' +
-    '.gcard .ab.warn{border-color:var(--no,var(--warn,#A8402F));color:var(--no,var(--warn,#A8402F))}.gcard .ab.sure{background:var(--no,var(--warn,#A8402F));color:#fff}' +
-    '.gcard .ab:disabled{opacity:.5;cursor:wait}' +
+    '.gcard .ab{white-space:nowrap;flex:none}.gcard .ab:disabled{cursor:wait}' +
     '.gcard .msg{max-width:86%;border-radius:8px;padding:.4rem .6rem;margin:.25rem 0;font-size:.85rem;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line,#E1E4DE)}' +
     '.gcard .msg.in{background:var(--soft,var(--paper,#F4F2EC));margin-inline-end:auto}.gcard .msg.out{margin-inline-start:auto}' +
     '.gcard .msg time{display:block;font-size:.68rem;color:var(--ink3,#7F8C86);margin-top:.15rem}' +
     '.gcard .cl{border:1px solid var(--line,#E1E4DE);border-radius:8px;padding:.55rem .65rem;margin:.4rem 0}' +
     '.gcard .cl .ct{font-size:.8rem;color:var(--ink2,#4E5C55)}' +
-    '.gcard details summary{cursor:pointer;font-size:.8rem;color:var(--ink2,#4E5C55);margin-top:.3rem}' +
+    '.gcard details summary{cursor:pointer;font-size:.8rem;color:var(--ink2,#4E5C55);margin-top:.3rem;list-style:none;display:flex;align-items:center;gap:.3rem}' +
+    '.gcard details summary::-webkit-details-marker{display:none}.gcard details summary .ic-chev{width:16px;height:16px}' +
     '.gcard pre{font:inherit;font-size:.82rem;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft,var(--paper,#F4F2EC));border-radius:8px;padding:.5rem .6rem;margin:.3rem 0 0}' +
     '.gcard .gf{display:flex;gap:.4rem;flex-wrap:wrap;border-top:1px solid var(--line,#E1E4DE);padding:.7rem 1rem;position:sticky;bottom:0;background:var(--card,#fff)}' +
     '.gcard .note{font-size:.8rem;color:var(--ink3,#7F8C86)}.gcard .stop{font-size:.8rem;color:var(--no,var(--warn,#A8402F));font-weight:600;margin:.2rem 0}' +
     '.gcard .ok{font-size:.8rem;color:var(--ok,var(--good,#2E7D5B));margin:.3rem 0}';
+  /* 29/11: ✕ = .ic-dlg-x in the corner, actions = .ic-btn (secondary / danger), assets/controls.css.
+     With controls.css the header leaves room for the corner ✕; a page without it (answers.html) keeps the old look. */
+  var CSS_IC = '.gcard .gh{padding-inline-end:3.25rem}.gcard .ab.sure{outline:2px solid var(--ic-danger,#A8402F);outline-offset:2px}';   /* the second press to confirm */
+  var LEGACY = '.gcard .gx{font:inherit;border:1px solid var(--line,#E1E4DE);background:var(--card,#fff);color:var(--ink,#1B2620);border-radius:8px;padding:.2rem .6rem;cursor:pointer}' +
+    '.gcard .ab{font:inherit;font-size:.78rem;font-weight:600;border:1px solid var(--line,#E1E4DE);background:var(--card,#fff);color:var(--ink,#1B2620);border-radius:8px;padding:.3rem .6rem;cursor:pointer;white-space:nowrap}' +
+    '.gcard .ab.warn{border-color:var(--no,var(--warn,#A8402F));color:var(--no,var(--warn,#A8402F))}.gcard .ab.sure{background:var(--no,var(--warn,#A8402F));color:#fff}' +
+    '.gcard .ab:disabled{opacity:.5;cursor:wait}';
+  var CHEV = '<svg class="ic-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>';
   var dlg = null, cur = null;
   function $q(s) { return dlg.querySelector(s); }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -54,9 +60,9 @@
   }
   function ensure() {
     if (dlg) return;
-    if (!document.getElementById('gcard-css')) { var st = document.createElement('style'); st.id = 'gcard-css'; st.textContent = CSS; document.head.appendChild(st); }
+    if (!document.getElementById('gcard-css')) { var st = document.createElement('style'); st.id = 'gcard-css'; st.textContent = CSS + (document.querySelector('link[href*="controls.css"]') ? CSS_IC : LEGACY); document.head.appendChild(st); }
     dlg = document.createElement('dialog'); dlg.className = 'gcard'; dlg.setAttribute('aria-label', 'כרטיס אורח');
-    dlg.innerHTML = '<div class="gh"><h2 id="gcName"></h2><button class="gx" type="button" data-close aria-label="סגירה">✕</button></div><div class="gb" id="gcBody"></div><div class="gf" id="gcFoot"></div>';
+    dlg.innerHTML = '<div class="gh"><h2 id="gcName"></h2><button class="gx ic-dlg-x" type="button" data-close aria-label="סגירה">✕</button></div><div class="gb" id="gcBody"></div><div class="gf" id="gcFoot"></div>';
     document.body.appendChild(dlg);
     if (window.IshurRec) IshurRec.bind(dlg);
     dlg.addEventListener('click', onClick);
@@ -75,21 +81,21 @@
     var sends = pl.sends || [];
     h += sends.length ? sends.map(function (s, i) {
       return '<div class="pl' + (s.held || s.dropped ? ' off' : '') + '"><div class="w">' + esc(dm(s.day)) + ' · ' + esc(s.type_he) + (s.held ? ' · מוקפא' : '') + (s.dropped ? ' · לא יישלח (עבר המועד)' : '') + '<small>' + esc(s.template || '') + '</small></div>' +
-        (i === 0 && !s.dropped ? '<button class="ab" type="button" data-act="cancel_send" data-type="' + esc(s.type) + '">ביטול השליחה הזאת</button>' : '') + '</div>';
+        (i === 0 && !s.dropped ? '<button class="ab ic-btn ic-btn-secondary ic-btn-sm" type="button" data-act="cancel_send" data-type="' + esc(s.type) + '">ביטול השליחה הזאת</button>' : '') + '</div>';
     }).join('') : '<div class="note">אין שליחות מתוכננות לאורח הזה.</div>';
-    (st.skips || []).forEach(function (s) { h += '<div class="pl off"><div class="w">בוטל ידנית: ' + esc({ w1: 'הזמנה', w2: 'תזכורת', w3: 'שליחה נוספת', daybefore: 'יום-לפני', eventday: 'יום האירוע', thanks: 'תודה' }[s.type] || s.type) + '</div><button class="ab" type="button" data-act="undo_send" data-type="' + esc(s.type) + '">החזרה</button></div>'; });
+    (st.skips || []).forEach(function (s) { h += '<div class="pl off"><div class="w">בוטל ידנית: ' + esc({ w1: 'הזמנה', w2: 'תזכורת', w3: 'שליחה נוספת', daybefore: 'יום-לפני', eventday: 'יום האירוע', thanks: 'תודה' }[s.type] || s.type) + '</div><button class="ab ic-btn ic-btn-secondary ic-btn-sm" type="button" data-act="undo_send" data-type="' + esc(s.type) + '">החזרה</button></div>'; });
     var c = pl.call || {};
     if (c.in_queue) h += '<div class="pl' + (c.next_at ? '' : ' off') + '"><div class="w">שיחה: ' + (c.next_at ? 'הבאה ' + esc(c.next_he) : 'לא תתבצע') + ' · ניסיון ' + (Number(c.tries || 0) + 1) + '/' + esc(c.max_tries) + (c.blocked_he ? '<small style="direction:rtl">' + esc(c.blocked_he) + '</small>' : '') + '</div>' +
-      (c.next_at ? '<button class="ab" type="button" data-act="cancel_call">ביטול השיחה הבאה</button>' : '') + '</div>';
+      (c.next_at ? '<button class="ab ic-btn ic-btn-secondary ic-btn-sm" type="button" data-act="cancel_call">ביטול השיחה הבאה</button>' : '') + '</div>';
     else h += '<div class="note">האורח לא בתור השיחות.</div>';
-    if (st.call_skip_day) h += '<div class="pl off"><div class="w">שיחה בוטלה ידנית ל-' + esc(dm(st.call_skip_day)) + '</div><button class="ab" type="button" data-act="undo_call">החזרה</button></div>';
+    if (st.call_skip_day) h += '<div class="pl off"><div class="w">שיחה בוטלה ידנית ל-' + esc(dm(st.call_skip_day)) + '</div><button class="ab ic-btn ic-btn-secondary ic-btn-sm" type="button" data-act="undo_call">החזרה</button></div>';
     var calls = j.calls || [];
     h += '<h3>שיחות (' + calls.length + ')</h3>';
     h += calls.length ? calls.map(function (x) {
       return '<div class="cl"><div class="ct">' + esc(when(x.ts)) + ' · ' + esc(x.duration_s || 0) + ' שניות · ' + esc(x.outcome || x.answer || x.disconnection || 'ללא תוצאה') + '</div>' +
         (x.has_recording && window.IshurRec ? IshurRec.html({ id: x.call_id, name: x.recording_name, duration_s: x.duration_s }) : '<div class="note">אין הקלטה</div>') +
         (x.summary ? '<div class="note">' + esc(x.summary) + '</div>' : '') +
-        (x.transcript ? '<details><summary>תמלול</summary><pre dir="auto">' + esc(String(x.transcript).replace(/^Agent:/gm, 'שיר:').replace(/^User:/gm, 'אורח:')) + '</pre></details>' : '') + '</div>';
+        (x.transcript ? '<details><summary>תמלול ' + CHEV + '</summary><pre dir="auto">' + esc(String(x.transcript).replace(/^Agent:/gm, 'שיר:').replace(/^User:/gm, 'אורח:')) + '</pre></details>' : '') + '</div>';
     }).join('') : '<div class="note">לא נמצאו שיחות ב-14 הימים האחרונים.</div>';
     var wa = j.whatsapp || [];
     h += '<h3>וואטסאפ (' + wa.length + ')</h3>';
@@ -97,8 +103,8 @@
       return '<div class="msg ' + (m.dir === 'in' ? 'in' : 'out') + '" dir="auto">' + esc(m.text || '(' + m.type + ')') + '<time>' + (m.dir === 'in' ? 'האורח' : esc(m.who || 'אנחנו')) + ' · ' + esc(when(m.ts)) + (m.ok ? (m.status ? ' · ' + esc({ delivered: 'נמסרה', read: 'נקראה', sent: 'נשלחה', failed: 'לא נמסרה' }[m.status] || m.status) : '') : ' · לא נמסרה') + '</time></div>';
     }).join('') : '<div class="note">אין הודעות עם האורח הזה.</div>';
     $q('#gcBody').innerHTML = h;
-    $q('#gcFoot').innerHTML = (st.wrong ? '<button class="ab" type="button" data-act="resume_event">להחזיר באירוע הזה</button>' : '<button class="ab warn" type="button" data-act="stop_event" data-confirm>לא לשלוח לאורח הזה יותר באירוע הזה</button>') +
-      (st.block ? '<button class="ab" type="button" data-act="resume_all">לשחרר את החסימה</button>' : '<button class="ab warn" type="button" data-act="stop_all" data-confirm>בכלל (כל האירועים)</button>') +
+    $q('#gcFoot').innerHTML = (st.wrong ? '<button class="ab ic-btn ic-btn-secondary ic-btn-sm" type="button" data-act="resume_event">להחזיר באירוע הזה</button>' : '<button class="ab warn ic-btn ic-btn-danger ic-btn-sm" type="button" data-act="stop_event" data-confirm>לא לשלוח לאורח הזה יותר באירוע הזה</button>') +
+      (st.block ? '<button class="ab ic-btn ic-btn-secondary ic-btn-sm" type="button" data-act="resume_all">לשחרר את החסימה</button>' : '<button class="ab warn ic-btn ic-btn-danger ic-btn-sm" type="button" data-act="stop_all" data-confirm>בכלל (כל האירועים)</button>') +
       '<span class="note" id="gcMsg" role="status" aria-live="polite"></span>';
   }
   function load() {

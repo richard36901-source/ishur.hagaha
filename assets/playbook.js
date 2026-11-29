@@ -22,15 +22,10 @@
     '.pbd{color:var(--ink,#1B2620);margin:0 0 1.8rem}',
     '.pbd-top{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:0 0 .9rem}',
     '.pbd-h{font-family:"Frank Ruhl Libre",serif;font-size:1.45rem;line-height:1.2;color:var(--pine,#0F4C35);margin:0;letter-spacing:-.01em}',
-    '.pbd-i{font:inherit;font-family:Georgia,serif;font-style:italic;font-weight:700;font-size:.95rem;width:32px;height:32px;display:inline-grid;place-items:center;border:1px solid var(--line,#E1E4DE);border-radius:8px;background:var(--card,#fff);color:var(--ink2,#4E5C55);cursor:pointer}',
-    '.pbd-i[aria-expanded=true]{border-color:var(--pine,#0F4C35);color:var(--pine,#0F4C35)}',
     '.pbd-sp{flex:1}',
     '.pbwrap .state{font-size:.78rem;color:var(--ink3,#7F8C86)}',
     '.pbwrap .state.dirty{color:var(--warn,#A8402F);font-weight:600}',
     '.pbwrap .state.saved{color:var(--good,#2E7D5B);font-weight:600}',
-    '.pbwrap .sbtn{font:inherit;font-size:.8rem;font-weight:600;min-height:32px;padding:.3rem .8rem;border-radius:8px;border:1px solid var(--line,#E1E4DE);background:var(--card,#fff);color:var(--ink,#1B2620);cursor:pointer;white-space:nowrap}',
-    '.pbwrap .sbtn.p{background:var(--pine,#0F4C35);border-color:var(--pine,#0F4C35);color:var(--card,#fff)}',
-    '.pbwrap .sbtn.d{color:var(--warn,#A8402F)}',
     '.pbd button:focus-visible,.pbd a:focus-visible{outline:2px solid var(--pine,#0F4C35);outline-offset:2px}',
     '.pbd-info{background:var(--card,#fff);border:1px solid var(--line,#E1E4DE);border-radius:8px;padding:.8rem 1rem;max-width:68ch;margin:0 0 1rem;font-size:.92rem;line-height:1.6;color:var(--ink2,#4E5C55)}',
     '.pbd-info ul{margin:0;padding-inline-start:1.1rem}.pbd-info li{margin:.15rem 0}.pbd-info code{font-family:ui-monospace,Menlo,monospace;font-size:.88em;background:var(--line2,#EEF0EB);border-radius:4px;padding:0 .25rem;direction:ltr;unicode-bidi:isolate}',
@@ -56,8 +51,6 @@
     '.pbd-say{background:var(--pine-s,#E7F0EB);border-inline-start:4px solid var(--pine,#0F4C35);border-radius:8px;padding:.55rem .9rem .8rem;margin:.6rem 0}',
     '.pbd-say-h{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:0 0 .2rem}',
     '.pbd-say blockquote{margin:0;font-size:1.1rem;font-weight:500;white-space:pre-line}',
-    '.pbd-copy{font:inherit;font-size:.76rem;font-weight:600;min-height:32px;padding:.2rem .75rem;border:1px solid var(--line,#E1E4DE);border-radius:8px;background:var(--card,#fff);color:var(--ink,#1B2620);cursor:pointer}',
-    '.pbd-copy.done{border-color:var(--good,#2E7D5B);color:var(--good,#2E7D5B)}',
     '.pbd-note{margin:.5rem 0;font-size:.95rem;color:var(--ink2,#4E5C55);white-space:pre-line}',
     '.pbd-do{margin:.35rem 0;white-space:pre-line}',
     '.pbd-my{background:rgba(180,136,74,.12);border:1px solid rgba(180,136,74,.45);border-radius:8px;padding:.5rem .8rem;margin:.8rem 0 0;font-size:.95rem;white-space:pre-line}',
@@ -69,7 +62,7 @@
     '.pbd-br::before{content:"";position:absolute;inset-inline-start:0;top:1.1rem;width:1.05rem;border-top:2px solid var(--gold,#B4884A)}',
     '.pbd-br.hit>.pbd-if{color:var(--pine,#0F4C35)}',
     '.pbd-if{margin:0;font-weight:600;display:flex;flex-direction:column}',
-    '.pbd-go{display:inline-block;margin-top:.15rem;padding:.25rem 0;font-size:.85rem;font-weight:600;color:var(--pine,#0F4C35);text-decoration:underline;text-underline-offset:3px}',
+    '.pbd-go{display:inline-flex;align-items:center;gap:.3rem;margin-top:.15rem;padding:.25rem 0;font-size:.85rem;font-weight:600;color:var(--pine,#0F4C35);text-decoration:underline;text-underline-offset:3px}',
     '.pbd-grp{margin:1.1rem 0;scroll-margin-top:6.8rem}',
     '.pbd-grp h4{display:flex;align-items:baseline;gap:.6rem;flex-wrap:wrap;margin:0;font-size:1rem}',
     '.pbd-empty{color:var(--ink3,#7F8C86);font-size:.95rem}',
@@ -84,7 +77,7 @@
     '.pbwrap .pbbar{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:.7rem 0 0}',
     '@media (min-width:920px){.pbd-grid{grid-template-columns:15rem minmax(0,68ch);gap:2.4rem;align-items:start}.pbd-idx{position:sticky;top:6.8rem;max-height:calc(100vh - 8rem);overflow:auto}}',
     '@media (max-width:600px){.pbd-st{padding-inline-start:.6rem}.pbd-br{padding-inline-start:1.2rem}.pbd-br::before{width:.8rem}}',
-    '@media (pointer:coarse){.pbd-i,.pbd-copy,.pbd .sbtn{min-height:40px}.pbd-i{width:40px}}',
+    '.pbd-i[aria-expanded=true]{border-color:var(--green2,#0F4C35);color:var(--green2,#0F4C35)}',
     '@media (prefers-reduced-motion:reduce){.pbd-st{transition:none}}',
     /* the pay-link heading: its display lives here, not in a style attribute, so the bar's rule can hide it in the script view */
     '.pbwrap>h2.pb-plh{margin-top:1.4rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}',
@@ -107,6 +100,20 @@
       '.pbd-say{background:none;border:1px solid #888;border-inline-start:4px solid #000}.pbd-n{background:none;color:#000;border:1px solid #000}' +
       '.pbd-brs,.pbd-br::before{border-color:#000}}',
   ].join('\n');
+  /* 29/11: "i" = .ic-help, every button = .ic-btn (שמירה primary 44, the rest secondary / primary / danger sm), the go-to
+     links draw the one chevron (assets/controls.css). A page that does not load controls.css (the retired admin.html /
+     leads.html) keeps the old look below. */
+  var LEGACY = [
+    '.ic-chev-go{transform:rotate(90deg)}.ic-chev-back{transform:rotate(-90deg)}html[dir=ltr] .ic-chev-go{transform:rotate(-90deg)}html[dir=ltr] .ic-chev-back{transform:rotate(90deg)}',
+    '.pbd-i{font:inherit;font-family:Georgia,serif;font-style:italic;font-weight:700;font-size:.95rem;width:32px;height:32px;display:inline-grid;place-items:center;border:1px solid var(--line,#E1E4DE);border-radius:8px;background:var(--card,#fff);color:var(--ink2,#4E5C55);cursor:pointer}',
+    '.pbd-i[aria-expanded=true]{border-color:var(--pine,#0F4C35);color:var(--pine,#0F4C35)}',
+    '.pbwrap .sbtn{font:inherit;font-size:.8rem;font-weight:600;min-height:32px;padding:.3rem .8rem;border-radius:8px;border:1px solid var(--line,#E1E4DE);background:var(--card,#fff);color:var(--ink,#1B2620);cursor:pointer;white-space:nowrap}',
+    '.pbwrap .sbtn.p{background:var(--pine,#0F4C35);border-color:var(--pine,#0F4C35);color:var(--card,#fff)}',
+    '.pbwrap .sbtn.d{color:var(--warn,#A8402F)}',
+    '.pbd-copy{font:inherit;font-size:.76rem;font-weight:600;min-height:32px;padding:.2rem .75rem;border:1px solid var(--line,#E1E4DE);border-radius:8px;background:var(--card,#fff);color:var(--ink,#1B2620);cursor:pointer}',
+    '.pbd-copy.done{border-color:var(--good,#2E7D5B);color:var(--good,#2E7D5B)}',
+    '@media (pointer:coarse){.pbd-i,.pbd-copy,.pbd .sbtn{min-height:40px}.pbd-i{width:40px}}',
+  ].join('\n');
   var AREAS = [
     ['script', 'פתיחה ושאלות', 'התסריט'],
     ['branches', 'התפלגות למקרים', 'מקרים'],
@@ -115,10 +122,10 @@
   ];
   var HTML = '<div class="pbd">' +
     '<div class="pbd-top"><h2 class="pbd-h">תסריט שיחה</h2>' +
-      '<button type="button" class="pbd-i" id="pb-info-btn" aria-label="איך משתמשים בעמוד" aria-expanded="false" aria-controls="pb-info">i</button>' +
+      '<button type="button" class="pbd-i ic-help" id="pb-info-btn" aria-label="איך משתמשים בעמוד" aria-expanded="false" aria-controls="pb-info">i</button>' +
       '<span class="pbd-sp"></span><span class="state" id="pb-state">טוען…</span>' +
-      '<button type="button" class="sbtn" id="pb-edit-btn" aria-expanded="false" aria-controls="pb-edit">עריכה</button>' +
-      '<button type="button" class="sbtn" id="pb-print">הדפסה</button></div>' +
+      '<button type="button" class="sbtn ic-btn ic-btn-secondary ic-btn-sm" id="pb-edit-btn" aria-expanded="false" aria-controls="pb-edit">עריכה</button>' +
+      '<button type="button" class="sbtn ic-btn ic-btn-secondary ic-btn-sm" id="pb-print">הדפסה</button></div>' +
     '<div class="pbd-info" id="pb-info" hidden><ul>' +
       '<li>קוראים מלמעלה למטה, שלב אחרי שלב. במקום שהשיחה מתפצלת יש בלוקים מוזחים עם קו, ובסוף כל אחד כתוב לאן ממשיכים.</li>' +
       '<li>הרשימה בצד קופצת לכל שלב ולכל התנגדות. השלב שקוראים עכשיו מסומן.</li>' +
@@ -133,10 +140,10 @@
           '<textarea id="pb-' + a[0] + '" placeholder="' + a[2] + '"></textarea>' +
           '<textarea id="pb-' + a[0] + '-note" class="note" aria-label="הערות שלי: ' + a[1] + '" placeholder="הערות שלי (מה עבד, מה לשנות)"></textarea></div>';
       }).join('') +
-      '</div><div class="pbbar"><button type="button" class="sbtn p" id="pb-save">שמירה</button></div></div>' +
+      '</div><div class="pbbar"><button type="button" class="sbtn p ic-btn ic-btn-primary" id="pb-save">שמירה</button></div></div>' +
     '<div class="pbd-grid"><nav class="pbd-idx" id="pb-idx" aria-label="תוכן התסריט"></nav><article class="pbd-doc" id="pb-doc"></article></div>' +
     '</div>\n' +
-    '  <h2 class="pb-plh">קישור תשלום <span style="font-size:.72rem;font-weight:500;color:var(--ink3)">חבילה + תוספות · המחיר מחושב בשרת · התשלום פותח אירוע ומפעיל את התוספות לבד</span></h2>\n  <div class="plg-card">\n    <div id="pl-gen"></div>\n    <div class="plg-saved"><h3>קישורים שמורים <span>מבצעים קבועים · "צור" מייצר קישור Grow חדש, "העתק" מעתיק את האחרון · נשמרים עם התשריט</span></h3>\n    <div class="links" id="pb-links"></div>\n    <div class="pbbar"><button type="button" class="sbtn" id="pb-addlink">+ מבצע חדש</button></div></div>\n  </div>\n';
+    '  <h2 class="pb-plh">קישור תשלום <span style="font-size:.72rem;font-weight:500;color:var(--ink3)">חבילה + תוספות · המחיר מחושב בשרת · התשלום פותח אירוע ומפעיל את התוספות לבד</span></h2>\n  <div class="plg-card">\n    <div id="pl-gen"></div>\n    <div class="plg-saved"><h3>קישורים שמורים <span>מבצעים קבועים · "צור" מייצר קישור Grow חדש, "העתק" מעתיק את האחרון · נשמרים עם התשריט</span></h3>\n    <div class="links" id="pb-links"></div>\n    <div class="pbbar"><button type="button" class="sbtn ic-btn ic-btn-secondary ic-btn-sm" id="pb-addlink">+ מבצע חדש</button></div></div>\n  </div>\n';
 
 /* ══ 16/11: the script as one document ═════════════════════════════════════
    pbModel(data) reads the four text fields into stages; pbDoc() draws them.
@@ -200,10 +207,10 @@ function pbModel(d) {
 var pbCopy = [], pbSpy = null;
 function pbSayHtml(text) {
   var i = pbCopy.push(text) - 1;
-  return '<div class="pbd-say"><div class="pbd-say-h"><span class="pbd-tag">אומרים</span><button type="button" class="pbd-copy" data-copy="' + i + '">העתקה</button></div><blockquote>' + esc(text) + '</blockquote></div>';
+  return '<div class="pbd-say"><div class="pbd-say-h"><span class="pbd-tag">אומרים</span><button type="button" class="pbd-copy ic-btn ic-btn-secondary ic-btn-sm" data-copy="' + i + '">העתקה</button></div><blockquote>' + esc(text) + '</blockquote></div>';
 }
 function pbBodyHtml(text) { var q = pbUnq(text); return q != null ? pbSayHtml(q) : '<p class="pbd-do">' + esc(text) + '</p>'; }
-function pbGoHtml(id, label) { return id ? '<a class="pbd-go" href="#script" data-go="' + esc(id) + '">' + esc(label) + '</a>' : ''; }
+function pbGoHtml(id, label) { return id ? '<a class="pbd-go" href="#script" data-go="' + esc(id) + '"><svg class="ic-chev ic-chev-go" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>' + esc(label) + '</a>' : ''; }
 function pbMyHtml(note, about) { note = pbTrim(note); return note ? '<aside class="pbd-my"><span class="pbd-tag">הערה שלי · ' + esc(about) + '</span>' + esc(note) + '</aside>' : ''; }
 function pbBranchHtml(id, tag, cond, body, go) {
   return '<div class="pbd-br"' + (id ? ' id="' + esc(id) + '" tabindex="-1"' : '') + '>' +
@@ -218,9 +225,9 @@ function pbDoc() {
   var hasClose = m.closeLead.length || m.closeRest.length || m.objections.length;
   var closeN = hasClose ? nScript + (casesN ? 2 : 1) : 0;
   var CASES_T = 'התפלגות למקרים', CLOSE_T = 'סגירה ואחרי השיחה';
-  var goCases = casesN ? pbGoHtml('pb-s' + casesN, '← ממשיכים בשלב ' + casesN + ' · ' + CASES_T) : '';
-  var goClose = closeN ? pbGoHtml('pb-s' + closeN, '← ממשיכים בשלב ' + closeN + ' · ' + CLOSE_T) : '';
-  var backClose = closeN ? pbGoHtml('pb-s' + closeN, '← חוזרים לשלב ' + closeN + ' · ' + CLOSE_T) : '';
+  var goCases = casesN ? pbGoHtml('pb-s' + casesN, 'ממשיכים בשלב ' + casesN + ' · ' + CASES_T) : '';
+  var goClose = closeN ? pbGoHtml('pb-s' + closeN, 'ממשיכים בשלב ' + closeN + ' · ' + CLOSE_T) : '';
+  var backClose = closeN ? pbGoHtml('pb-s' + closeN, 'חוזרים לשלב ' + closeN + ' · ' + CLOSE_T) : '';
   function open(title, sub) {
     n++;
     nav += '<li><a href="#script" data-go="pb-s' + n + '"><b>' + n + '</b><span>' + esc(title || 'שלב ' + n) + '</span></a></li>';
@@ -370,9 +377,9 @@ function pbRenderLinks() {
       '<div class="row"><span class="lbl">שם</span><input class="n" value="' + esc(l.name || '') + '"><span class="lbl">₪</span><input class="s" type="number" value="' + esc(l.sum || '') + '"><span class="lbl">עד</span><input class="g" type="number" value="' + esc(l.tier || '') + '"><span class="lbl">דיילות</span><input class="h" type="number" min="0" max="3" value="' + esc(l.hostess || 0) + '"></div>' +
       '<div class="u">' + (l.url ? esc(l.url) : 'עדיין אין קישור – לחץ "צור"') + '</div>' +
       '<div class="row">' +
-        (l.url ? '<button type="button" class="sbtn p" data-act="copy">העתק קישור</button><button type="button" class="sbtn p" data-act="copymsg">העתק הודעה + קישור</button>' : '') +
-        '<button type="button" class="sbtn" data-act="make">' + (l.url ? 'צור קישור חדש' : 'צור קישור') + '</button>' +
-        '<button type="button" class="sbtn d" data-act="del">הסר</button>' +
+        (l.url ? '<button type="button" class="sbtn p ic-btn ic-btn-primary ic-btn-sm" data-act="copy">העתק קישור</button><button type="button" class="sbtn p ic-btn ic-btn-primary ic-btn-sm" data-act="copymsg">העתק הודעה + קישור</button>' : '') +
+        '<button type="button" class="sbtn ic-btn ic-btn-secondary ic-btn-sm" data-act="make">' + (l.url ? 'צור קישור חדש' : 'צור קישור') + '</button>' +
+        '<button type="button" class="sbtn d ic-btn ic-btn-danger ic-btn-sm" data-act="del">הסר</button>' +
       '</div></div>';
   }).join('');
 }
@@ -417,7 +424,7 @@ window.addEventListener('beforeunload', function (e) { if (pbDirty) { e.preventD
       adminKey = key || adminKey;
       var host = $(id); if (!host) return;
       if (!mounted) {
-        var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+        var st = document.createElement('style'); st.textContent = CSS + (document.querySelector('link[href*="controls.css"]') ? '' : '\n' + LEGACY); document.head.appendChild(st);
         host.classList.add('pbwrap'); host.innerHTML = HTML; mounted = true;
         $('pb-save').addEventListener('click', pbSave);
         var fold = function (btnId, boxId, onText, offText) {

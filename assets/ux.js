@@ -66,12 +66,12 @@
   /* ── a confirm dialog in the site's own style (Richard 11/09: nothing
      unstyled, ever). askConfirm(text, {title, ok, cancel, danger}) → Promise<bool> */
   var dlgCss = '.ux-dlg-bg{position:fixed;inset:0;background:rgba(15,46,34,.5);z-index:9000;opacity:0;transition:opacity .18s}.ux-dlg-bg.on{opacity:1}' +
-    '.ux-dlg{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(.96);z-index:9001;background:var(--card,#fff);color:var(--ink,#111827);border:1.5px solid var(--gold,#A8853C);border-radius:18px;padding:1.4rem 1.5rem 1.2rem;max-width:22rem;width:88vw;direction:rtl;text-align:center;box-shadow:0 16px 48px rgba(0,0,0,.18);opacity:0;transition:opacity .18s,transform .18s;font-family:inherit}' +
+    '.ux-dlg{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(.96);z-index:9001;background:var(--card,#fff);color:var(--ink,#111827);border:1.5px solid var(--gold,#A8853C);border-radius:8px;padding:1.4rem 1.5rem 1.2rem;max-width:22rem;width:88vw;direction:rtl;text-align:center;box-shadow:0 16px 48px rgba(0,0,0,.18);opacity:0;transition:opacity .18s,transform .18s;font-family:inherit}' +
     '.ux-dlg.on{opacity:1;transform:translate(-50%,-50%) scale(1)}' +
     '.ux-dlg h3{font-size:1.05rem;margin:0 0 .4rem;font-weight:600}.ux-dlg p{font-size:.9rem;color:var(--ink2,#374151);margin:0 0 1.1rem;line-height:1.6}' +
     '.ux-dlg .row{display:flex;gap:.5rem;justify-content:center}' +
-    '.ux-dlg button{font:inherit;font-size:.9rem;font-weight:600;padding:.6rem 1.2rem;border-radius:999px;cursor:pointer;border:1.5px solid var(--line,#e5e7eb);background:var(--card,#fff);color:var(--ink,#111827);min-width:6.5rem}' +
-    '.ux-dlg button.ok{background:var(--green,var(--pine,#0F4C35));color:#fff;border-color:transparent}.ux-dlg button.ok.danger{background:#A8402F}' +
+    '.ux-dlg button:not(.ic-btn):not(.ic-dlg-x){font:inherit;font-size:.9rem;font-weight:600;padding:.6rem 1.2rem;border-radius:8px;cursor:pointer;border:1.5px solid var(--line,#e5e7eb);background:var(--card,#fff);color:var(--ink,#111827);min-width:6.5rem}' +
+    '.ux-dlg button.ok:not(.ic-btn){background:var(--green,var(--pine,#0F4C35));color:#fff;border-color:transparent}.ux-dlg button.ok.danger:not(.ic-btn){background:#A8402F}.ux-dlg .row .ic-btn{min-width:6.5rem}.ux-dlg{padding-top:1.6rem}.ux-dlg>.ic-dlg-x{position:absolute;top:4px;inset-inline-end:4px;width:44px;height:44px;padding:0;border:0;border-radius:8px;background:none;color:var(--ink3,#6b7280);font:inherit;font-size:1.05rem;line-height:1;cursor:pointer}' +
     '.ux-dlg button:active{transform:scale(.97)}';
   var st2 = document.createElement('style'); st2.textContent = dlgCss; document.head.appendChild(st2);
   function askConfirm(text, o) {
@@ -82,15 +82,18 @@
       var h = document.createElement('h3'); h.textContent = o.title || 'רגע, לוודא';
       var p = document.createElement('p'); p.textContent = String(text || '');
       var row = document.createElement('div'); row.className = 'row';
-      var ok = document.createElement('button'); ok.type = 'button'; ok.className = 'ok' + (o.danger ? ' danger' : ''); ok.textContent = o.ok || 'כן, להמשיך';
-      var no = document.createElement('button'); no.type = 'button'; no.textContent = o.cancel || 'ביטול';
-      row.appendChild(ok); row.appendChild(no); box.appendChild(h); box.appendChild(p); box.appendChild(row);
+      var ok = document.createElement('button'); ok.type = 'button'; var ic = !!document.querySelector('link[href*="controls.css"]');   /* the design language's buttons when the page loads them, the older look otherwise */
+      ok.className = (ic ? 'ic-btn ' + (o.danger ? 'ic-btn-danger' : 'ic-btn-primary') + ' ' : '') + 'ok' + (o.danger ? ' danger' : ''); ok.textContent = o.ok || 'כן, להמשיך';
+      var no = document.createElement('button'); no.type = 'button'; if (ic) no.className = 'ic-btn ic-btn-secondary'; no.textContent = o.cancel || 'ביטול';
+      var x = document.createElement('button'); x.type = 'button'; x.className = 'ic-dlg-x'; x.setAttribute('aria-label', 'סגירה'); x.textContent = '✕';   /* 29/11 the design language: every dialog has its ✕ in the corner */
+      row.appendChild(ok); row.appendChild(no); box.appendChild(x); box.appendChild(h); box.appendChild(p); box.appendChild(row);
       document.body.appendChild(bg); document.body.appendChild(box);
       requestAnimationFrame(function () { bg.classList.add('on'); box.classList.add('on'); ok.focus(); });
       function done(v) { bg.classList.remove('on'); box.classList.remove('on'); setTimeout(function () { bg.remove(); box.remove(); }, 200); document.removeEventListener('keydown', onKey); resolve(v); }
       function onKey(e) { if (e.key === 'Escape') done(false); if (e.key === 'Enter') done(true); }
       ok.addEventListener('click', function () { done(true); });
       no.addEventListener('click', function () { done(false); });
+      x.addEventListener('click', function () { done(false); });
       bg.addEventListener('click', function () { done(false); });
       document.addEventListener('keydown', onKey);
     });

@@ -13,20 +13,22 @@
 <meta name="apple-mobile-web-app-title" content="ishur ניהול">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
 <script src="/config.js?v=fcce2b8f"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
-<script src="/assets/ux.js?v=aaa1cf0c"></script>
+<script src="/assets/ux.js?v=6bdfe01d"></script>
 <script src="/next/assets/adminbar.js?v=3cbc14e7" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
-<script src="/assets/rec-player.js?v=09f000c3"></script>
-<script src="/assets/guest-card.js?v=ad818853"></script>
+<script src="/assets/rec-player.js?v=a459fe6a"></script>
+<script src="/assets/guest-card.js?v=496c0dfb"></script>
+<script src="/assets/menu.js?v=0686c7dc"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
   /* ── the full audit log, live (Richard 22/10): every record has an id and a
      hash; rows open to the full detail, transcript and recording; everything
      shown can be exported as CSV; the legend explains each kind ── */
-  :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--pine-s:rgba(15,76,53,.09);--gold:#B4884A;--warn:#A8402F;--warn-s:rgba(168,64,47,.10);--good:#2E7D5B;--good-s:rgba(46,125,91,.12);--amber:#9A5B00;--amber-s:rgba(154,91,0,.12)}
-  html[data-theme=dark]{--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;--paper:#131714;--card:#1A201C;--line:#2A322C;--pine:#7BC9A4;--pine-s:rgba(123,201,164,.14);--good:#7BC9A4;--warn:#E58C7C;--amber:#E3AA4C}
+  :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--pine-s:rgba(15,76,53,.09);--gold:#B4884A;--warn:#A8402F;--warn-s:rgba(168,64,47,.10);--good:#2E7D5B;--good-s:rgba(46,125,91,.12);--amber:#9A5B00;--amber-s:rgba(154,91,0,.12);--rail:#F0EFE9}
+  html[data-theme=dark]{--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;--paper:#131714;--card:#1A201C;--line:#2A322C;--pine:#7BC9A4;--pine-s:rgba(123,201,164,.14);--good:#7BC9A4;--warn:#E58C7C;--amber:#E3AA4C;--rail:#232A25}
   *{box-sizing:border-box}
   body{margin:0;background:var(--paper);color:var(--ink);font-family:'Heebo',sans-serif;font-size:14px;line-height:1.45}
   .wrap{max-width:1240px;margin:0 auto;padding:1rem 1rem 4rem}
@@ -38,25 +40,20 @@
   @keyframes p{50%{opacity:.4}}
   .bar{position:sticky;top:0;z-index:5;background:var(--paper);padding:.5rem 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:.45rem;align-items:center}
   .bar #pin{grid-column:1/-1}.bar #pin:empty{display:none}
-  .bar .sel{height:36px;padding:0 .7rem;min-width:7rem}.bar .q{height:36px}.bar .chip{height:36px;border-radius:10px;padding:0 .8rem}
+  .bar .sel{height:36px;padding:0 .7rem;min-width:7rem}.bar .q{height:36px}
   .chip.bad.on{background:var(--warn);border-color:var(--warn);color:#fff}
   .tools{display:flex;gap:.6rem;align-items:center}
-  .more{position:relative}.more summary{list-style:none;cursor:pointer;width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:1.1rem;color:var(--ink2)}
+  .more{position:relative}.more summary{list-style:none}
   .more summary::-webkit-details-marker{display:none}
-  .more > div{position:absolute;inset-inline-end:0;top:40px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.4rem;display:grid;gap:.3rem;min-width:10rem;z-index:9;box-shadow:0 10px 30px rgba(0,0,0,.12)}
-  .more .btn{text-align:right}
+  .more > div{position:absolute;inset-inline-end:0;top:40px;display:grid;min-width:10rem;z-index:9}
+  #pause.on{color:var(--amber)}
   @media (max-width:560px){.bar{grid-template-columns:1fr 1fr}.bar .q{grid-column:1/-1}}
   /* inside the control center's side panel (center.html): the list only, one search box */
   html.embed .top{margin-bottom:.4rem}html.embed h1{font-size:1.1rem}html.embed .bar{grid-template-columns:minmax(0,1fr) auto}html.embed #days,html.embed .chip.bad{display:none}html.embed .wrap{padding:.6rem .7rem 2rem}
-  .chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:.3rem .75rem;font:inherit;font-size:.8rem;cursor:pointer;color:var(--ink2);display:inline-flex;gap:.35rem;align-items:center}
   .chip b{font-weight:600;color:var(--ink3)}
-  .chip.on{background:var(--pine);border-color:var(--pine);color:#fff}
   .chip.on b{color:rgba(255,255,255,.75)}
   .chip.x{background:var(--warn-s);border-color:transparent;color:var(--warn)}
   .q{flex:1;min-width:180px;border:1px solid var(--line);border-radius:10px;padding:.4rem .7rem;font:inherit;background:var(--card);color:var(--ink)}
-  .btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:.4rem .8rem;font:inherit;font-size:.82rem;cursor:pointer;color:var(--ink)}
-  .btn.on{background:var(--amber-s);border-color:var(--amber);color:var(--amber)}
-  select.btn,input.btn{padding:.35rem .5rem}
   .list{margin-top:.6rem}
   .row{display:grid;grid-template-columns:5.2rem 5rem 1fr auto;gap:.6rem;align-items:start;padding:.45rem .6rem;border-bottom:1px solid var(--line);cursor:pointer}
   .row:hover{background:var(--card)}
@@ -91,17 +88,17 @@
   .gate input{width:100%;font:inherit;padding:.6rem;border:1px solid var(--line);border-radius:10px;margin:.5rem 0}
 </style>
 </head>
-<body>
+<body class="ic-ui">
 <div class="wrap">
   <div class="top">
     <div><h1>לוג חי</h1><div class="cnt" id="cnt">—</div></div>
     <div class="tools">
       <span class="live" id="liveDot"><i></i><span id="liveTxt">מתעדכן כל 5 שנ׳</span></span>
-      <details class="more"><summary aria-label="עוד">⋯</summary><div>
-        <button class="btn" id="pause">הקפאה</button>
-        <button class="btn" id="legendBtn" title="מה זה כל סוג">מקרא</button>
-        <button class="btn" id="exportBtn" title="ייצוא מה שמסונן כ-CSV (עם hash לכל שורה)">ייצוא CSV</button>
-        <a class="btn" href="future.html" style="text-decoration:none">מה מתוכנן · שיחות חיות</a>
+      <details class="more"><summary class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" aria-label="עוד">⋯</summary><div class="ic-menu">
+        <button class="ic-menu-i btn" id="pause">הקפאה</button>
+        <button class="ic-menu-i btn" id="legendBtn" title="מה זה כל סוג">מקרא</button>
+        <button class="ic-menu-i btn" id="exportBtn" title="ייצוא מה שמסונן כ-CSV (עם hash לכל שורה)">ייצוא CSV</button>
+        <a class="ic-menu-i btn" href="future.html">מה מתוכנן · שיחות חיות</a>
       </div></details>
     </div>
   </div>
@@ -112,7 +109,7 @@
     <select class="btn sel" id="days" title="טווח">
       <option value="2">48 שעות</option><option value="7">7 ימים</option><option value="30">30 יום</option><option value="90">90 יום</option>
     </select>
-    <button class="chip bad" data-bad="1">כשלים <b id="n_bad">0</b></button>
+    <button class="ic-chip chip bad" data-bad="1">כשלים <b id="n_bad">0</b></button>
     <span id="chips" hidden></span>
     <span id="pin"></span>
   </div>
@@ -121,7 +118,7 @@
 <div class="gate" id="gate" hidden>
   <b>כניסת אדמין</b>
   <input id="key" type="password" placeholder="מפתח אדמין" autocomplete="current-password">
-  <button class="btn" id="go">כניסה</button>
+  <button class="ic-btn ic-btn-primary btn" id="go">כניסה</button>
 </div>
 <script>
 (function () {
@@ -207,7 +204,7 @@
       /* 12/11 security: fetched with the key in a header and played from a blob — the admin key is never part of a URL */
       if (recOk(d.recording)) rows.push(['הקלטה', window.IshurRec ? IshurRec.html({ id: d.call_id || IshurRec.idOf(d.recording), name: d.recording_name, duration_s: d.duration_s }) : recUrl[d.recording]
         ? '<a href="' + esc(recUrl[d.recording]) + '" download="' + esc(d.recording_name || 'call.wav') + '">⬇ ' + esc(d.recording_name || 'הורדה') + '</a><audio controls src="' + esc(recUrl[d.recording]) + '"></audio>'
-        : '<button type="button" class="chip" data-recload="' + esc(d.recording) + '">' + (recUrl[d.recording] === '' ? 'אין הקלטה' : '▶ ' + esc(d.recording_name || 'הקלטה')) + '</button>']);
+        : '<button type="button" class="ic-chip chip" data-recload="' + esc(d.recording) + '">' + (recUrl[d.recording] === '' ? 'אין הקלטה' : '▶ ' + esc(d.recording_name || 'הקלטה')) + '</button>']);
     } else if (it.detail) rows.push(['פירוט', '<span class="he">' + esc(it.detail) + '</span>']);
     if (d && Object.keys(d).length && it.kind !== 'call') rows.push(['נתונים', '<span class="v">' + esc(JSON.stringify(d, null, 1)) + '</span>']);
     if (Number(it.cost) > 0) rows.push(['עלות', '<span class="he">₪' + Number(it.cost).toFixed(2) + ' <span style="color:var(--ink3)">(מסירת תבנית / דקות שיחה; טוקנים של Claude לא נמדדים כאן)</span></span>']);
@@ -286,7 +283,7 @@
     var cp = e.target.closest('[data-copy]');
     if (cp) { try { navigator.clipboard.writeText(cp.dataset.copy); } catch (x) {} if (window.IshurUX && IshurUX.toast) IshurUX.toast('המזהה הועתק'); e.stopPropagation(); return; }
     var tg = e.target.closest('.tag');
-    if (tg && tg.dataset.pin) { pin = { type: tg.dataset.pin, v: tg.dataset.v }; $('pin').innerHTML = '<button class="chip x" id="unpin">✕ ' + esc(pin.type === 'phone' ? pin.v.replace(/^972/, '0') : pin.v.slice(0, 8)) + '</button>'; reload(); return; }
+    if (tg && tg.dataset.pin) { pin = { type: tg.dataset.pin, v: tg.dataset.v }; $('pin').innerHTML = '<button class="ic-chip chip x" id="unpin">✕ ' + esc(pin.type === 'phone' ? pin.v.replace(/^972/, '0') : pin.v.slice(0, 8)) + '</button>'; reload(); return; }
     var rl = e.target.closest('[data-recload]');
     if (rl) { rl.disabled = true; rl.textContent = 'טוען…'; recLoad(rl.dataset.recload).then(function () { render(); }); return; }
     if (e.target.closest('audio') || e.target.closest('a') || e.target.closest('.recp')) return;
@@ -300,7 +297,7 @@
   /* deep links: live.html?t=<token> or ?phone=972… open pinned */
   var sp = new URLSearchParams(location.search);
   if (sp.get('t')) pin = { type: 'token', v: sp.get('t') }; else if (sp.get('phone')) pin = { type: 'phone', v: sp.get('phone') };
-  if (pin) $('pin').innerHTML = '<button class="chip x" id="unpin">✕ ' + esc(pin.type === 'phone' ? pin.v.replace(/^972/, '0') : pin.v.slice(0, 8)) + '</button>';
+  if (pin) $('pin').innerHTML = '<button class="ic-chip chip x" id="unpin">✕ ' + esc(pin.type === 'phone' ? pin.v.replace(/^972/, '0') : pin.v.slice(0, 8)) + '</button>';
   load(true).then(function () { timer = setInterval(function () { load(false); }, 5000); });
 })();
 </script>

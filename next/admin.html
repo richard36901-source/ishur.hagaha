@@ -14,37 +14,38 @@
 <meta name="apple-mobile-web-app-title" content="ishur ניהול">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
 <script src="/config.js?v=fcce2b8f"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
-<script src="/assets/ux.js?v=aaa1cf0c"></script>
+<script src="/assets/ux.js?v=6bdfe01d"></script>
 <script src="/next/assets/adminbar.js?v=3cbc14e7" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/next/assets/lite.js?v=b509896c"></script>
 <link rel="stylesheet" href="/assets/picker.css">
 <script src="/assets/datepicker.js"></script>
-<script src="/assets/paylink-gen.js?v=bc7811ba"></script>
-<script src="/assets/pnl-journal.js?v=244661a5"></script>
-<script src="/assets/fixed-costs.js?v=4e588799"></script>
-<script src="/assets/playbook.js?v=28b5396b"></script>
-<script src="/assets/sendboard.js?v=a906804c"></script>
-<script src="/assets/callboard.js?v=0814fb0e"></script>
-<script src="/assets/callslog.js?v=95f9c8f1"></script>
-<script src="/assets/week.js?v=5306888d"></script>
+<script src="/assets/paylink-gen.js?v=db4e7e89"></script>
+<script src="/assets/pnl-journal.js?v=cc1a9944"></script>
+<script src="/assets/fixed-costs.js?v=20c50c3f"></script>
+<script src="/assets/playbook.js?v=d976dfd2"></script>
+<script src="/assets/sendboard.js?v=8a8578ee"></script>
+<script src="/assets/callboard.js?v=7d6539bf"></script>
+<script src="/assets/callslog.js?v=8cc7364e"></script>
+<script src="/assets/week.js?v=4b676240"></script>
+<script src="/assets/menu.js?v=0686c7dc"></script>
 <style>
   :root{
     --pine:#0F2E22; --pine-deep:#0A2119; --gold:#A8853C; --gold-soft:#C7AE7A;
     --gold-pale:rgba(199,174,122,.3); --paper:#F8F4EA;
     --ink:#1B2420; --ink2:#4A554E; --ink3:#7A847C;
     --bg:#FAF8F1; --card:#fff; --line:#E3E1D8;
-    --ok:#0F4C35; --warn:#A8402F;
+    --ok:#0F4C35; --warn:#A8402F; --rail:#F0EFE9; --err-bg:rgba(168,64,47,.12);
   }
   /* night mode: same key the client dashboard uses (ishur_theme) */
   html[data-theme=dark]{
     --bg:#131714;--card:#1A201C;--line:#2A322C;
     --ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;
-    --gold:#C7AE7A;--ok:#4CAF82;--warn:#F08A8A;--pine:#7BC9A4;
+    --gold:#C7AE7A;--ok:#4CAF82;--warn:#F08A8A;--pine:#7BC9A4;--rail:#232A25;--err-bg:rgba(240,138,138,.14);
   }
-  html[data-theme=dark] #keyGo,html[data-theme=dark] #ad-save,html[data-theme=dark] #fx-add,html[data-theme=dark] .rng[aria-pressed="true"],html[data-theme=dark] .rng.on{background:#7BC9A4;color:#0A2119;border-color:transparent}
   html[data-theme=dark] [style*="#0F4C35"],html[data-theme=dark] #growth .up{color:#4CAF82!important}html[data-theme=dark] [style*="#A8402F"],html[data-theme=dark] #growth .down{color:#F08A8A!important}
   html[data-theme=dark] .kpi b{color:#7BC9A4}
   html[data-theme=dark] h2{color:#7BC9A4}
@@ -66,17 +67,14 @@
             transition:opacity .22s ease,visibility 0s linear .22s}
   .sheet-bg.on{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .22s ease,visibility 0s}
   .sheet{position:relative;width:100%;max-width:680px;max-height:80vh;background:var(--card);
-         border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 70px rgba(15,46,34,.34);
+         border:1px solid var(--line);border-radius:8px;box-shadow:0 24px 70px rgba(15,46,34,.34);
          display:flex;flex-direction:column;overflow:hidden;
          opacity:0;transform:translateY(12px) scale(.985);
          transition:opacity .22s ease,transform .22s cubic-bezier(.32,.72,.28,1)}
   .sheet.on{opacity:1;transform:none}
   .sheet-h{flex:none;display:flex;justify-content:space-between;align-items:center;gap:.6rem;
-           padding:.9rem 1.1rem;border-bottom:1px solid var(--line)}
+           padding:.9rem 1.1rem;padding-inline-end:3.25rem;border-bottom:1px solid var(--line)}
   .sheet-h b{font-family:'Frank Ruhl Libre',serif;color:var(--pine)}
-  .sheet-x{border:none;background:var(--bg);width:32px;height:32px;border-radius:50%;font-size:1rem;
-           cursor:pointer;color:var(--ink2);flex:none}
-  .sheet-x:focus-visible,.sheet-f .btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   /* one scrolling region between a fixed head and a fixed foot, so the modal
      never grows a second scrollbar inside itself */
   .sheet-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
@@ -96,7 +94,7 @@
      as a sheet floating over the board rather than a new page */
   @media (max-width:640px){
     .sheet-bg{padding:.6rem}
-    .sheet{max-height:92vh;border-radius:14px}
+    .sheet{max-height:92vh}
     .sheet-f{flex-wrap:wrap}
     .sheet-f audio{max-width:100%;width:100%}
   }
@@ -123,8 +121,6 @@
   .cmp-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-inline-end:.25rem}
   /* the call board: who is queued, who owns them, and what already ran */
   .cb-filters{display:flex;flex-wrap:wrap;gap:.3rem;margin:.5rem 0}
-  .cb-filters button{font:inherit;font-size:.72rem;padding:.25rem .6rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink2);cursor:pointer}
-  .cb-filters button[aria-pressed="true"]{background:var(--pine);border-color:var(--pine);color:#fff;font-weight:700}
   .cb-win{font-size:.75rem;color:var(--ink2);margin:.2rem 0 .1rem}
   .cb-win b{color:var(--pine)}
   .cb-win.shut b{color:#A8402F}
@@ -139,8 +135,6 @@
   .st{font-weight:700;font-size:.78rem}
   .st.ok{color:#2E7D5B}.st.problem{color:#A8402F}.st.noanswer{color:#B4884A}
   .st.failed{color:#A8402F}.st.running{color:#33578C}.st.waiting{color:var(--ink2)}
-  .heard-btn{font:inherit;font-size:.66rem;padding:.1rem .4rem;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink2);cursor:pointer}
-  .heard-btn[aria-pressed="true"]{background:rgba(46,125,91,.12);border-color:rgba(46,125,91,.45);color:#2E7D5B;font-weight:700}
   tr.rev.heardrow{background:transparent}
   .cac-tile{margin-top:.6rem;border-radius:14px;padding:.9rem 1.1rem;border:1px solid var(--line);background:var(--card)}
   .cac-tile .cac-main{display:flex;align-items:baseline;gap:.5rem;flex-wrap:wrap}
@@ -190,42 +184,30 @@
   .revbar.hot{border-color:rgba(168,64,47,.4);background:rgba(168,64,47,.05)}
   html[data-theme=dark] .revbar.hot{border-color:rgba(240,138,138,.35);background:rgba(240,138,138,.07)}
   .revbar b{color:var(--warn)}
-  .revbar button[aria-pressed=true]{background:var(--pine);border-color:var(--pine);color:var(--paper)}
-  html[data-theme=dark] .revbar button[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#0B1712}
   .empty{text-align:center;color:var(--ink3);padding:2.5rem 1rem;font-size:.9rem}
   .meta{display:flex;justify-content:space-between;align-items:center;font-size:.72rem;color:var(--ink3);margin:.6rem 0}
-  .meta button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:.3rem .8rem;font:inherit;cursor:pointer;color:var(--ink2)}
   .gate{max-width:340px;margin:4rem auto;text-align:center;padding:0 1rem}
   /* --pine is a fixed dark green: on the dark background it read as
      near-black on near-black. --ink follows the theme. */
   .gate-h{font-family:'Frank Ruhl Libre',serif;color:var(--ink);border:none}
-  .gate input{width:100%;border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;font:inherit;margin:.8rem 0 .5rem;text-align:center;direction:ltr}
-  .gate button{width:100%;border:none;border-radius:10px;background:var(--pine);color:var(--paper);padding:.7rem;font:inherit;font-weight:600;cursor:pointer}
+  .gate input{width:100%;border:1px solid var(--line);border-radius:8px;padding:.7rem .9rem;font:inherit;margin:.8rem 0 .5rem;text-align:center;direction:ltr}
   .gate p.err{color:var(--warn);font-size:.8rem;min-height:1.2rem;margin-top:.4rem}
   .foot{text-align:center;font-size:.66rem;color:var(--gold);letter-spacing:.12em;text-transform:uppercase;margin-top:2.5rem;opacity:.75}
   .foot a{color:var(--gold)}
   /* iOS-style switch: track + sliding knob, press feedback on pointer-down */
   .sw-wrap{display:inline-flex;align-items:center;gap:.55rem}
   .sw-state{font-size:.78rem;font-weight:600;color:var(--ink2)}
-  .sw{position:relative;flex:none;width:51px;height:31px;border-radius:999px;border:none;padding:0;cursor:pointer;background:var(--line);transition:background .25s ease;-webkit-tap-highlight-color:transparent}
-  .sw i{position:absolute;top:2px;right:2px;width:27px;height:27px;border-radius:999px;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.06);transition:transform .25s cubic-bezier(.34,1.2,.4,1),width .15s ease}
-  .sw:active:not(:disabled) i{width:31px}
-  .sw[aria-checked="true"]{background:var(--ok)}
-  .sw[aria-checked="true"] i{transform:translateX(-20px)}
-  .sw[aria-checked="true"]:active:not(:disabled) i{transform:translateX(-24px)}
-  .sw:disabled{opacity:.45;cursor:default}
-  /* plain buttons (rng, refresh, csv, save, add) used to fall back to the browser's default look */
-  .rng,#refresh,#keyGo,#ad-save,#fx-add,#csvDays,#csvEvents,button.plain{font:inherit;font-size:.74rem;font-weight:600;padding:.34rem .8rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.05);transition:background .15s,border-color .15s}
-  .rng:hover,#refresh:hover,#keyGo:hover,#ad-save:hover,#fx-add:hover,#csvDays:hover,#csvEvents:hover,button.plain:hover{background:var(--bg2,rgba(0,0,0,.04));border-color:var(--ink3)}
-  .rng[aria-pressed="true"],.rng.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
-  #keyGo,#ad-save,#fx-add{background:var(--ink);color:var(--card);border-color:var(--ink)}
+  /* 29/11: the buttons, chips, switches and checkboxes of this page are the design language (assets/controls.css) */
+  .rng + .rng{margin-inline-start:.3rem}
   button:not(:disabled):active{transform:scale(.97)}
-  .fbcopy{font-size:.7rem;padding:.2rem .5rem;border:1px solid var(--line,#E3E1D8);border-radius:6px;background:#fff;cursor:pointer;white-space:nowrap}
-  .sw:active{transform:none}
-  @media (prefers-reduced-motion:reduce){.sw,.sw i,button{transition:none !important}}
+  /* a chip that cannot be pressed yet (the review toggle before the calls load); controls.css has no disabled chip */
+  button.ic-chip:disabled{opacity:.5;cursor:default}
+  /* "select all" when only some rows are picked: controls.css draws no half state, so the tick box shows a dash here */
+  .ic-scope input[type=checkbox]:not(.ic-raw):indeterminate{background-color:var(--green,#0F4C35);border-color:var(--green,#0F4C35);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3.5 7h7'/%3E%3C/svg%3E")}
+  @media (prefers-reduced-motion:reduce){button{transition:none !important}}
 
   /* mission control: the levers that stop things, at the top of the page */
-  .ctl{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.9rem 1rem 1rem;margin:1rem 0 .2rem}
+  .ctl{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.9rem 1rem 1rem;margin:1rem 0 .2rem}
   .ctl h2{margin-top:0}
   .ctl-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6rem;margin:0 0 .2rem}
   .cst{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:.55rem .5rem;text-align:center}
@@ -241,12 +223,6 @@
   html[data-theme=dark] .ctl-alarm{background:rgba(240,138,138,.1);border-color:rgba(240,138,138,.4)}
   .ctl-line{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;margin-top:.65rem}
   .ctl-line input{font:inherit;font-size:.82rem;padding:.42rem .65rem;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);width:11rem}
-  .btn{font:inherit;font-size:.8rem;font-weight:600;border:1px solid var(--line);background:var(--bg);color:var(--ink2);border-radius:9px;padding:.42rem .95rem;cursor:pointer}
-  .btn:disabled{opacity:.45;cursor:default}
-  .btn-danger{background:#A8402F;border-color:#A8402F;color:#fff}
-  html[data-theme=dark] .btn-danger{background:#C4503C;border-color:#C4503C;color:#fff}
-  .btn-ok{background:var(--ok);border-color:var(--ok);color:#fff}
-  html[data-theme=dark] .btn-ok{color:#0B1712}
   .ctl-res{font-size:.8rem;color:var(--ink2);margin-top:.55rem;line-height:1.7;min-height:1.1rem}
   .ctl-res b{color:var(--ink)}
   .ctl-flash{font-size:.8rem;font-weight:600;border-radius:10px;padding:.5rem .75rem;margin-top:.9rem;line-height:1.65}
@@ -256,9 +232,6 @@
   html[data-theme=dark] .ctl-flash.bad{background:rgba(240,138,138,.1);border-color:rgba(240,138,138,.4)}
 
   /* per event freeze, lives inside the events table */
-  .hbtn{font:inherit;font-size:.7rem;font-weight:700;border:1px solid var(--line);background:var(--bg);color:var(--ink2);border-radius:99px;padding:.16rem .62rem;cursor:pointer;white-space:nowrap}
-  .hbtn.on{background:rgba(168,64,47,.13);border-color:rgba(168,64,47,.45);color:var(--warn)}
-  html[data-theme=dark] .hbtn.on{background:rgba(240,138,138,.13);border-color:rgba(240,138,138,.45)}
   .hbtn:disabled{opacity:.45;cursor:default}
   tr.row-hold td{background:rgba(168,64,47,.07)}
   html[data-theme=dark] tr.row-hold td{background:rgba(240,138,138,.08)}
@@ -271,14 +244,12 @@
   /* confirm dialog: custom, because the browser one cannot explain anything */
   .dlg-bg{position:fixed;inset:0;background:rgba(15,46,34,.45);backdrop-filter:blur(3px);z-index:60;display:flex;align-items:center;justify-content:center;padding:1rem}
   .dlg-bg[hidden]{display:none}
-  .dlg{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 60px rgba(15,46,34,.3);max-width:440px;width:100%;padding:1.15rem 1.25rem 1.05rem;animation:dlgIn .18s ease}
+  .dlg{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 24px 60px rgba(15,46,34,.3);max-width:440px;width:100%;padding:1.15rem 1.25rem 1.05rem;animation:dlgIn .18s ease}
   @keyframes dlgIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
   .dlg h3{font-family:'Frank Ruhl Libre',serif;font-size:1.06rem;color:var(--ink);margin-bottom:.55rem}
   .dlg p{font-size:.84rem;color:var(--ink2);line-height:1.8}
   .dlg p b{color:var(--ink)}
   .dlg-btns{display:flex;gap:.5rem;justify-content:flex-end;margin-top:1.05rem}
-  .dlg-btns .btn{padding:.52rem 1.15rem}
-  .dlg-btns .btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   @media (prefers-reduced-motion:reduce){.dlg{animation:none}}
 
   /* ══ לוח חי ═══════════════════════════════════════════════════════════════
@@ -332,17 +303,12 @@
      header on purpose: reading the state is the thing you do without opening.
      ─────────────────────────────────────────────────────────────────────── */
   h2.fold-h{display:flex;align-items:center;gap:.6rem}
-  .fold-btn{display:flex;align-items:center;gap:.5rem;flex:1;min-width:0;font:inherit;
-            color:inherit;background:none;border:none;padding:0;cursor:pointer;
-            text-align:start;-webkit-tap-highlight-color:transparent}
+  .fold-btn{flex:1;min-width:0;-webkit-tap-highlight-color:transparent}
   /* the global press-scale would wobble a full-width header, and the row of
      buttons next to it needs a real focus ring for keyboard use */
   .fold-btn:not(:disabled):active{transform:none}
-  .fold-btn:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:6px}
   .fold-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .fold-sp{flex:1}
-  .fold-chev{flex:none;color:var(--gold);transition:transform .2s ease}
-  .fold-btn[aria-expanded=true] .fold-chev{transform:rotate(-90deg)}
   .fold-n{flex:none;font-family:'Heebo',system-ui,sans-serif;font-size:.7rem;font-weight:600;
           color:var(--ink2);background:var(--bg);border:1px solid var(--line);border-radius:99px;
           padding:.06rem .5rem;font-variant-numeric:tabular-nums;line-height:1.5}
@@ -373,16 +339,12 @@
      one bound to the element.
      ─────────────────────────────────────────────────────────────────────── */
   .ply{display:inline-flex;align-items:center;gap:.4rem;min-width:186px;background:var(--bg);
-       border:1px solid var(--line);border-radius:99px;padding:.16rem .42rem;outline:none}
+       border:1px solid var(--line);border-radius:8px;padding:.16rem .42rem;outline:none}
   .ply:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   .ply.on{border-color:var(--gold-soft);background:var(--card)}
   /* background-color, not the background shorthand: a transition on the
      shorthand swallows a later shorthand override that resolves through var(),
      and the night-mode green never lands on the button. */
-  .ply-play{flex:none;width:24px;height:24px;border-radius:50%;border:none;cursor:pointer;padding:0;
-            background-color:var(--pine);color:var(--paper);display:flex;align-items:center;
-            justify-content:center;transition:background-color .15s ease}
-  html[data-theme=dark] .ply-play{background-color:var(--ok);color:#0B1712}
   .ply-play svg{width:10px;height:10px;display:block}
   .ply-seek{flex:1;min-width:46px;height:16px;display:flex;align-items:center;cursor:pointer;touch-action:none}
   .ply-track{width:100%;height:4px;border-radius:99px;background:var(--line);overflow:hidden}
@@ -394,23 +356,13 @@
   /* a recording that does not exist gets an honest disabled state, not a
      player that looks fine and then does nothing */
   .ply-off{display:inline-flex;align-items:center;gap:.3rem;font-size:.66rem;color:var(--ink3);
-           border:1px dashed var(--line);border-radius:99px;padding:.14rem .55rem;white-space:nowrap}
+           border:1px dashed var(--line);border-radius:8px;padding:.14rem .55rem;white-space:nowrap}
 
   /* ── the row menu, the row picker and the bulk bar ── */
-  .rowmenu{flex:none;border:1px solid var(--line);background:var(--bg);color:var(--ink2);width:26px;height:26px;
-           border-radius:8px;cursor:pointer;font-size:.85rem;line-height:1;padding:0}
-  .rowmenu:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-  .menu{position:absolute;z-index:75;min-width:13rem;background:var(--card);border:1px solid var(--line);
-        border-radius:12px;box-shadow:0 14px 40px rgba(15,46,34,.24);padding:.3rem}
+  .rowmenu{flex:none}
+  .menu{position:absolute;z-index:75;min-width:13rem}
   .menu[hidden]{display:none}
-  .menu button{display:flex;align-items:center;gap:.5rem;width:100%;text-align:start;font:inherit;font-size:.78rem;
-               color:var(--ink2);background:none;border:none;border-radius:8px;padding:.45rem .6rem;cursor:pointer}
-  .menu button:hover,.menu button:focus-visible{background:var(--bg);color:var(--ink);outline:none}
-  .menu button:disabled{opacity:.42;cursor:default}
   .c-sel{width:2.1rem}
-  #shirRows td input[type=checkbox],.c-sel input[type=checkbox]{width:15px;height:15px;accent-color:var(--pine);cursor:pointer}
-  html[data-theme=dark] #shirRows td input[type=checkbox],
-  html[data-theme=dark] .c-sel input[type=checkbox]{accent-color:var(--ok)}
   #shirRows tr.picked td{background:rgba(168,133,60,.1)}
   html[data-theme=dark] #shirRows tr.picked td{background:rgba(199,174,122,.1)}
   .selbar{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;font-size:.8rem;
@@ -426,8 +378,6 @@
   html[data-theme=dark] .callmsg.bad{background:rgba(240,138,138,.1);border-color:rgba(240,138,138,.4)}
   /* what kind of call this was: the same number can be both a guest and a lead */
   .kindf{display:flex;gap:.3rem;flex-wrap:wrap;align-items:center}
-  .kindf button[aria-pressed=true]{background:var(--pine);border-color:var(--pine);color:var(--paper)}
-  html[data-theme=dark] .kindf button[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#0B1712}
   .kind{display:inline-block;font-size:.62rem;font-weight:700;border-radius:99px;padding:.05rem .45rem;
         white-space:nowrap;border:1px solid var(--line);color:var(--ink3);background:var(--bg)}
   .kind-guest{border-color:rgba(15,76,53,.3);color:var(--ok);background:rgba(15,76,53,.08)}
@@ -440,8 +390,7 @@
      stays lit, and a new row gets a flat tint that JS clears on schedule */
   @media (prefers-reduced-motion:reduce){
     .fold{animation:none}
-    .fold-chev{transition:none}
-    .ply-fill,.ply-play{transition:none}
+    .ply-fill{transition:none}
     .live-dot{animation:none;box-shadow:none}
     .dotlive{animation:none;opacity:1;transform:none}
     .kpi.beat b{animation:none}
@@ -475,7 +424,6 @@
   #hqtop .todo .s{font-size:.78rem;color:var(--ink2)}
   #hqtop .todo .a{margin-inline-start:auto;flex-shrink:0}
   #hqtop .todo .empty{padding:1.1rem;text-align:center;color:var(--ink3);font-size:.86rem}
-  #hqtop .hbtn{font:inherit;font-size:.78rem;font-weight:600;padding:.32rem .7rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;cursor:pointer;white-space:nowrap}
   #hqtop .evgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:.55rem}
   #hqtop .ev{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.8rem .95rem;display:grid;grid-template-columns:1fr auto;gap:.3rem .8rem}
   #hqtop .ev .n{font-weight:600}
@@ -517,7 +465,6 @@
   body[data-view="money"] #fold-cost{display:block !important}
   .old-pnl{display:none !important}
   /* one design language: the export buttons look like every other control (sans, radius 8) */
-  #csvDays,#csvEvents{font-family:inherit;font-size:.8rem;font-weight:600;min-height:34px;padding:0 .8rem;border-radius:8px;box-shadow:none}
   .old-pnl-head{font-family:inherit}
   .old-pnl-head .fold-t{font-family:'Frank Ruhl Libre',serif}
   /* 16/11 Richard: the big banner repeats the bar ("מיותר") */
@@ -538,7 +485,6 @@
   .gk{display:grid !important;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem}
   @media (max-width:760px){.gk{grid-template-columns:repeat(2,minmax(0,1fr))}}
   #growth:not(.info-on) #g-lbl,#growth:not(.info-on) #gplan{display:none !important}
-  .ibtn{font:inherit;font-size:.78rem;font-weight:700;font-style:italic;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink3);cursor:pointer}
   body[data-view="money"] #fold-plans{display:block !important}
   body[data-view="money"] .old-pnl-head .fold-chev,body[data-view="money"] .old-pnl-head .fold-n{display:none}
   body[data-view="feedback"] #main > :not(.sec-fb){display:none !important}
@@ -547,7 +493,7 @@
   #designAdm{display:none !important}
   body[data-view="money"] #main > h2.sec-money:first-of-type{margin-top:.4rem}
   html.embed .wrap{padding-top:.6rem}html.embed #hello,html.embed #today{display:none}
-  details.plfold summary{cursor:pointer;font-weight:600;list-style:none;display:flex;gap:.5rem;align-items:center}details.plfold summary::before{content:"+";display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--pine);color:#fff;font-size:1rem}details.plfold[open] summary::before{content:"–"}details.plfold .linkcard{margin-top:.6rem}
+  details.plfold summary{cursor:pointer;font-weight:600;list-style:none;display:flex;gap:.5rem;align-items:center;min-height:44px}details.plfold summary::-webkit-details-marker{display:none}details.plfold .linkcard{margin-top:.6rem}
   /* 09/11 Richard: "תעיף כל מה שמיותר" — the main view is the top + the week + links + שליטה */
   /* 12/11 Richard: "תחזיר את זה מתחת ללו"ז שליחות" — site visits, cost per client, funnel and the rest are back under the week */
   .strip2{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
@@ -564,7 +510,7 @@
   .st.hangup{background:#EEE9DA;color:#6B5A2E}
 </style>
 </head>
-<body>
+<body class="ic-ui">
 <script>
   (function () {
     try {
@@ -585,7 +531,7 @@
 <div class="gate" id="gate" hidden>
   <h2 class="gate-h">כניסת ניהול</h2>
   <input type="password" id="keyIn" placeholder="מפתח גישה" autocomplete="off">
-  <button id="keyGo">כניסה</button>
+  <button id="keyGo" class="ic-btn ic-btn-primary ic-btn-block">כניסה</button>
   <p class="err" id="keyErr"></p>
 </div>
 
@@ -611,11 +557,11 @@
     <h2 class="sec-week">השבוע · מה יוצא, לאיזה אירוע, ומה נדחה</h2>
     <div id="week" class="sec-week"></div>
     <div id="hqsendboard" class="sec-week" style="margin-top:18px;zoom:1.12"></div>
-    <details class="plfold"><summary>קישור תשלום חדש</summary><div class="linkcard"><div id="pl-gen"></div></div></details>
+    <details class="plfold"><summary>קישור תשלום חדש <svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary><div class="linkcard"><div id="pl-gen"></div></div></details>
   </div>
 
   <div id="growth">
-    <h2 style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">צמיחה · החודש מול חודש שעבר <button type="button" class="ibtn" id="g-info" aria-label="הסבר וההמלצה לחודש" aria-expanded="false">i</button><span style="font-size:.72rem;font-weight:500;color:var(--ink3);flex-basis:100%" id="g-lbl"></span></h2>
+    <h2 style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">צמיחה · החודש מול חודש שעבר <button type="button" class="ibtn ic-help" id="g-info" aria-label="הסבר וההמלצה לחודש" aria-expanded="false">i</button><span style="font-size:.72rem;font-weight:500;color:var(--ink3);flex-basis:100%" id="g-lbl"></span></h2>
     <div class="gk" id="gk"></div>
     <div class="plan" id="gplan" hidden></div>
     <div class="chartbox">
@@ -655,11 +601,11 @@
 
   <div class="sec-calls">
   <h2 class="fold-h">
-    <button type="button" class="fold-btn" id="fb-board" aria-expanded="true" aria-controls="fold-board">
-      <svg class="fold-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    <button type="button" class="fold-btn ic-go" id="fb-board" aria-expanded="true" aria-controls="fold-board">
       <span class="fold-t">לוח שיחות · מי בתור ומה כבר קרה</span>
       <span class="fold-n" id="fn-board">–</span>
       <span class="fold-sp"></span>
+      <svg class="fold-chev ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>
     </button>
   </h2>
   <div class="fold" id="fold-board">
@@ -672,12 +618,12 @@
       <div class="kpi"><b id="cb-d">–</b><span>שיחות שיצאו היום</span></div>
     </div>
     <div class="cb-filters" id="cbFilters" role="group" aria-label="סינון לוח השיחות">
-      <button type="button" data-cb="all" aria-pressed="true">הכל</button>
-      <button type="button" data-cb="waiting" aria-pressed="false">בתור</button>
-      <button type="button" data-cb="done" aria-pressed="false">בוצעו</button>
-      <button type="button" data-cb="shir" aria-pressed="false">שיר · אורחים</button>
-      <button type="button" data-cb="noa" aria-pressed="false">נועה · לידים ולקוחות</button>
-      <button type="button" data-cb="problem" aria-pressed="false">תקלות</button>
+      <button type="button" class="ic-chip" data-cb="all" aria-pressed="true">הכל</button>
+      <button type="button" class="ic-chip" data-cb="waiting" aria-pressed="false">בתור</button>
+      <button type="button" class="ic-chip" data-cb="done" aria-pressed="false">בוצעו</button>
+      <button type="button" class="ic-chip" data-cb="shir" aria-pressed="false">שיר · אורחים</button>
+      <button type="button" class="ic-chip" data-cb="noa" aria-pressed="false">נועה · לידים ולקוחות</button>
+      <button type="button" class="ic-chip" data-cb="problem" aria-pressed="false">תקלות</button>
     </div>
     <div class="tblwrap tall">
       <table>
@@ -691,16 +637,16 @@
 
   </div>
 
-  <h2>משפך הרכישה · <span id="funLbl">30 ימים</span> <button class="rng" data-fd="7" type="button">שבוע</button><button class="rng on" data-fd="30" type="button">חודש</button><button class="rng" data-fd="90" type="button">רבעון</button><button class="rng" data-fd="365" type="button">שנה</button><button class="rng" data-fd="100000" type="button">כל הזמנים</button></h2>
+  <h2>משפך הרכישה · <span id="funLbl">30 ימים</span> <button class="rng ic-chip" aria-pressed="false" data-fd="7" type="button">שבוע</button><button class="rng ic-chip on is-on" aria-pressed="true" data-fd="30" type="button">חודש</button><button class="rng ic-chip" aria-pressed="false" data-fd="90" type="button">רבעון</button><button class="rng ic-chip" aria-pressed="false" data-fd="365" type="button">שנה</button><button class="rng ic-chip" aria-pressed="false" data-fd="100000" type="button">כל הזמנים</button></h2>
   <div class="funnel" id="funnel"></div>
   <p class="empty" id="funEmpty" hidden>עדיין אין מספיק תנועה כדי להראות משפך.</p>
 
   <h2 class="fold-h">
-    <button type="button" class="fold-btn" id="fb-camp" aria-expanded="false" aria-controls="fold-camp">
-      <svg class="fold-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    <button type="button" class="fold-btn ic-go" id="fb-camp" aria-expanded="false" aria-controls="fold-camp">
       <span class="fold-t">קמפיינים · ביצועים והשוואה</span>
       <span class="fold-n" id="fn-camp">–</span>
       <span class="fold-sp"></span>
+      <svg class="fold-chev ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>
     </button>
   </h2>
   <div class="fold" id="fold-camp" hidden>
@@ -717,15 +663,15 @@
     <p style="font-size:.68rem;color:var(--ink3);margin:.3rem 0 1rem">השורה הכי חשובה היא עלות לליד. קמפיין חדש טוב מהקודם רק אם הוא מוריד אותה, לא אם הוא מוציא יותר.</p>
   </div>
 
-  <div class="meta"><span id="gen"></span><button id="refresh">רענון</button></div>
+  <div class="meta"><span id="gen"></span><button id="refresh" class="ic-btn ic-btn-secondary ic-btn-sm">רענון</button></div>
 
   <h2 class="fold-h">
-    <button type="button" class="fold-btn" id="fb-events" aria-expanded="false" aria-controls="fold-events">
-      <svg class="fold-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    <button type="button" class="fold-btn ic-go" id="fb-events" aria-expanded="false" aria-controls="fold-events">
       <span class="fold-t">אירועים</span>
       <span class="fold-n" id="fn-events">–</span>
       <span class="fold-new" id="fnew-events" hidden>חדש</span>
       <span class="fold-sp"></span>
+      <svg class="fold-chev ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>
     </button>
   </h2>
   <!-- the invoice alarm stays outside the fold: a closed section must not hide it -->
@@ -744,12 +690,12 @@
   </div>
 
   <h2 class="fold-h sec-fb">
-    <button type="button" class="fold-btn" id="fb-feedback" aria-expanded="false" aria-controls="fold-feedback">
-      <svg class="fold-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    <button type="button" class="fold-btn ic-go" id="fb-feedback" aria-expanded="false" aria-controls="fold-feedback">
       <span class="fold-t">משוב · מי ענה, מה נתן ולאן הלך</span>
       <span class="fold-n" id="fn-feedback">–</span>
       <span class="fold-new" id="fnew-feedback" hidden>חדש</span>
       <span class="fold-sp"></span>
+      <svg class="fold-chev ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>
     </button>
   </h2>
   <div class="fold sec-fb" id="fold-feedback" hidden>
@@ -768,12 +714,12 @@
 
   <div class="sec-calls">
   <h2 class="fold-h">
-    <button type="button" class="fold-btn" id="fb-calls" aria-expanded="true" aria-controls="fold-calls">
-      <svg class="fold-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    <button type="button" class="fold-btn ic-go" id="fb-calls" aria-expanded="true" aria-controls="fold-calls">
       <span class="fold-t">שיר · שיחות</span>
       <span class="fold-n" id="fn-calls">–</span>
       <span class="fold-new" id="fnew-calls" hidden>חדש</span>
       <span class="fold-sp"></span>
+      <svg class="fold-chev ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>
     </button>
   </h2>
   <!-- the tiles and the review bar sit outside the fold: they are the summary
@@ -788,29 +734,29 @@
   </div>
   <div class="revbar" id="revBar">
     <span id="revTxt">טוען…</span>
-    <button type="button" class="btn" id="revTog" aria-pressed="false" disabled>הצג רק שיחות לבדיקה</button>
+    <button type="button" class="btn ic-chip" id="revTog" aria-pressed="false" disabled>הצג רק שיחות לבדיקה</button>
   </div>
   <!-- the same number can be a guest on one call and a lead on the next -->
   <div class="revbar kindf" id="kindBar" role="group" aria-label="סינון לפי סוג שיחה">
     <span style="color:var(--ink3);font-size:.74rem">סוג שיחה:</span>
-    <button type="button" class="btn" data-kind="all" aria-pressed="true">הכל</button>
-    <button type="button" class="btn" data-kind="guest" aria-pressed="false">אורחים</button>
-    <button type="button" class="btn" data-kind="lead" aria-pressed="false">לידים</button>
-    <button type="button" class="btn" data-kind="inbound" aria-pressed="false">נכנסות</button>
+    <button type="button" class="btn ic-chip" data-kind="all" aria-pressed="true">הכל</button>
+    <button type="button" class="btn ic-chip" data-kind="guest" aria-pressed="false">אורחים</button>
+    <button type="button" class="btn ic-chip" data-kind="lead" aria-pressed="false">לידים</button>
+    <button type="button" class="btn ic-chip" data-kind="inbound" aria-pressed="false">נכנסות</button>
   </div>
   <div class="selbar" id="selBar" hidden>
     <span><b id="selCount">0</b> שיחות מסומנות</span>
     <span style="display:flex;gap:.4rem;flex-wrap:wrap">
-      <button type="button" class="btn btn-ok" id="selDl">הורדת ההקלטות</button>
-      <button type="button" class="btn" id="selCancel" hidden>ביטול ההורדה</button>
-      <button type="button" class="btn" id="selClear">ניקוי הבחירה</button>
+      <button type="button" class="btn btn-ok ic-btn ic-btn-primary ic-btn-sm" id="selDl">הורדת ההקלטות</button>
+      <button type="button" class="btn ic-btn ic-btn-secondary ic-btn-sm" id="selCancel" hidden>ביטול ההורדה</button>
+      <button type="button" class="btn ic-btn ic-btn-secondary ic-btn-sm" id="selClear">ניקוי הבחירה</button>
     </span>
     <span class="selbar-note">"בחירת הכל" מסמנת רק את השורות המוצגות כרגע, אחרי הסינון. שיחה בלי הקלטה תדולג.</span>
   </div>
   <p class="callmsg" id="callMsg" hidden aria-live="polite"></p>
   <div class="fold" id="fold-calls">
     <div class="tblwrap tall">
-      <table>
+      <table class="ic-scope">
         <thead><tr>
           <th class="c-sel"><input type="checkbox" id="selAll" aria-label="בחירת כל השיחות המוצגות"></th>
           <th></th><th>שעה</th><th>אל</th><th>סוג</th><th>סטטוס</th><th>תוצאה</th><th>כמות</th><th>איכות</th><th>משך</th><th>עלות $</th><th>סיום</th><th>הקלטה</th><th>תמלול</th><th></th>
@@ -826,10 +772,10 @@
   <h2>כספים · רווח והפסד</h2>
   <div class="meta">
     <span>
-      <button class="rng" data-d="7">שבוע</button>
-      <button class="rng" data-d="30">חודש</button>
-      <button class="rng" data-d="90">רבעון</button>
-      <button class="rng" data-d="365">שנה</button>
+      <button class="rng ic-chip" data-d="7">שבוע</button>
+      <button class="rng ic-chip" data-d="30">חודש</button>
+      <button class="rng ic-chip" data-d="90">רבעון</button>
+      <button class="rng ic-chip" data-d="365">שנה</button>
       <input type="date" id="d-from" style="font:inherit;font-size:.72rem;padding:.15rem .3rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)">
       –
       <input type="date" id="d-to" style="font:inherit;font-size:.72rem;padding:.15rem .3rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)">
@@ -866,7 +812,7 @@
     <span>עלויות מודעות לפי חודש:</span>
     <input type="month" id="ad-month" style="font:inherit;font-size:.72rem;padding:.15rem .3rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)">
     <input type="number" id="ad-ils" min="0" placeholder="₪" style="font:inherit;font-size:.72rem;width:6rem;padding:.15rem .3rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)">
-    <button class="rng" id="ad-save">שמירה</button>
+    <button class="rng ic-btn ic-btn-primary ic-btn-sm" id="ad-save">שמירה</button>
     <span id="ad-cur" style="color:var(--ink3)"></span>
   </div>
 
@@ -882,7 +828,7 @@
   <div style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.8rem 1rem;margin-bottom:.8rem">
     <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:.5rem;font-size:.8rem;color:var(--ink2)">
       <span>תקופה:</span>
-      <select id="plPeriod" style="font:inherit;font-size:.78rem;padding:.2rem .4rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)"></select>
+      <select id="plPeriod" aria-label="תקופה"></select>
       <span style="margin-inline-start:auto">הפרשה למס הכנסה</span>
       <input id="plTax" type="number" min="0" max="60" step="1" style="font:inherit;font-size:.78rem;width:3.6rem;padding:.2rem .3rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)">%
     </div>
@@ -897,12 +843,12 @@
   <p style="font-size:.68rem;color:var(--ink3);margin:.2rem 0 1rem">מע"מ לתשלום = מע"מ עסקאות (הכנסות × 21/121) פחות מע"מ תשומות על פרסום, קבועות וסליקה. רווח אחרי מע"מ = רווח − מע"מ לתשלום. שיחות ווואטסאפ בדולר, בלי מע"מ. הוצאות שאינן נמדדות אוטומטית (Cloudflare, Retell, Make, מספרים) מוסיפים ב"הוצאות קבועות חודשיות" ונכנסות לכאן.</p>
 
   <h2 class="fold-h">
-    <button type="button" class="fold-btn" id="fb-plans" aria-expanded="false" aria-controls="fold-plans">
-      <svg class="fold-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    <button type="button" class="fold-btn ic-go" id="fb-plans" aria-expanded="false" aria-controls="fold-plans">
       <span class="fold-t">חבילות · מה נמכר</span>
       <span class="fold-n" id="fn-plans">–</span>
       <span class="fold-new" id="fnew-plans" hidden>חדש</span>
       <span class="fold-sp"></span>
+      <svg class="fold-chev ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>
     </button>
   </h2>
   <div class="fold" id="fold-plans" hidden>
@@ -925,22 +871,22 @@
     <div style="display:flex;gap:.5rem;margin-top:.5rem">
       <input id="fx-name" placeholder="שם ההוצאה" style="font:inherit;font-size:.75rem;flex:1;padding:.25rem .4rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)">
       <input id="fx-ils" type="number" min="0" placeholder="₪ לחודש" style="font:inherit;font-size:.75rem;width:6.5rem;padding:.25rem .4rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)">
-      <button class="rng" id="fx-add">הוספה</button>
+      <button class="rng ic-btn ic-btn-primary ic-btn-sm" id="fx-add">הוספה</button>
     </div>
   </div>
 
   <h2 class="fold-h">
-    <button type="button" class="fold-btn" id="fb-cost" aria-expanded="false" aria-controls="fold-cost">
-      <svg class="fold-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    <button type="button" class="fold-btn ic-go" id="fb-cost" aria-expanded="false" aria-controls="fold-cost">
       <span class="fold-t">דוח עלויות מפורט</span>
       <span class="fold-n" id="fn-cost">–</span>
       <span class="fold-new" id="fnew-cost" hidden>חדש</span>
       <span class="fold-sp"></span>
+      <svg class="fold-chev ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>
     </button>
     <!-- the exports are siblings of the header button, never nested inside it -->
     <span style="flex:none">
-      <button class="rng" id="csvDays">CSV ימי</button>
-      <button class="rng" id="csvEvents">CSV אירועים</button>
+      <button class="rng ic-btn ic-btn-secondary ic-btn-sm" id="csvDays">CSV ימי</button>
+      <button class="rng ic-btn ic-btn-secondary ic-btn-sm" id="csvEvents">CSV אירועים</button>
     </span>
   </h2>
   <div class="fold" id="fold-cost" hidden>
@@ -955,12 +901,12 @@
   </div>
 
   <h2 class="fold-h">
-    <button type="button" class="fold-btn" id="fb-utm" aria-expanded="false" aria-controls="fold-utm">
-      <svg class="fold-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    <button type="button" class="fold-btn ic-go" id="fb-utm" aria-expanded="false" aria-controls="fold-utm">
       <span class="fold-t">מאיפה מגיעים הלידים</span>
       <span class="fold-n" id="fn-utm">–</span>
       <span class="fold-new" id="fnew-utm" hidden>חדש</span>
       <span class="fold-sp"></span>
+      <svg class="fold-chev ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>
     </button>
   </h2>
   <div class="fold" id="fold-utm" hidden>
@@ -983,11 +929,11 @@
     <div class="ctl-row">
       <div style="display:grid;gap:.5rem;max-width:560px">
         <input id="dzTok" placeholder="טוקן האירוע (מהקישור dashboard.html?t=…)" dir="ltr" style="padding:.5rem;border:1px solid #ddd;border-radius:8px;font:inherit">
-        <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button type="button" id="dzLoad">טעינת מצב</button><button type="button" id="dzDone">סימון "בוצע"</button></div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button type="button" id="dzLoad" class="ic-btn ic-btn-secondary ic-btn-sm">טעינת מצב</button><button type="button" id="dzDone" class="ic-btn ic-btn-secondary ic-btn-sm">סימון "בוצע"</button></div>
         <div id="dzState" style="font-size:.85rem;white-space:pre-wrap;background:#f7f7f4;border-radius:8px;padding:.5rem .7rem">—</div>
         <input type="file" id="dzFile" accept="image/jpeg,image/png,image/webp,application/pdf">
         <input id="dzNote" placeholder="הערה ללקוח (לא חובה)" style="padding:.5rem;border:1px solid #ddd;border-radius:8px;font:inherit">
-        <button type="button" id="dzUp">העלאת גרסה ללקוח</button>
+        <button type="button" id="dzUp" class="ic-btn ic-btn-primary ic-btn-sm">העלאת גרסה ללקוח</button>
         <span id="dzMsg" style="font-size:.85rem"></span>
       </div>
     </div>
@@ -998,7 +944,7 @@
     <h2 style="margin-top:.4rem;display:flex;align-items:center;justify-content:space-between;gap:.6rem">
     <span>נועה · מענה AI</span>
     <span class="sw-wrap"><span class="sw-state" id="aiState">טוען…</span>
-    <button id="aiTog" class="sw" role="switch" aria-checked="false" aria-label="מענה AI של נועה" disabled><i></i></button></span>
+    <label class="ic-switch"><input type="checkbox" id="aiTog" class="sw" role="switch" aria-checked="false" aria-label="מענה AI של נועה" disabled><i></i></label></span>
   </h2>
 
     <div class="ctl-tiles">
@@ -1014,7 +960,7 @@
           <div class="ctl-note" id="pauseNote">בודקים את המצב מול השרת…</div>
         </div>
         <span class="sw-wrap"><span class="sw-state" id="pauseState">טוען…</span>
-        <button type="button" id="pauseTog" class="sw" role="switch" aria-checked="false" aria-label="שליחות פעילות" disabled><i></i></button></span>
+        <label class="ic-switch"><input type="checkbox" id="pauseTog" class="sw" role="switch" aria-checked="false" aria-label="שליחות פעילות" disabled><i></i></label></span>
       </div>
       <p class="ctl-alarm" id="pauseAlarm" hidden>כל השליחות מושהות: המנוע היומי, ההודעות ושיחות שיר</p>
     </div>
@@ -1027,7 +973,7 @@
           <div class="ctl-note" id="chaseNote">בודקים את המצב מול השרת…</div>
         </div>
         <span class="sw-wrap"><span class="sw-state" id="chaseState">טוען…</span>
-        <button type="button" id="chaseTog" class="sw" role="switch" aria-checked="false" aria-label="נועה מתקשרת ללידים" disabled><i></i></button></span>
+        <label class="ic-switch"><input type="checkbox" id="chaseTog" class="sw" role="switch" aria-checked="false" aria-label="נועה מתקשרת ללידים" disabled><i></i></label></span>
       </div>
     </div>
 
@@ -1036,9 +982,9 @@
       <div class="ctl-note">בדקו קודם מה המצב של המספר, ואז הוציאו אותו משליחה או החזירו אותו.</div>
       <div class="ctl-line">
         <input type="tel" id="phIn" dir="ltr" inputmode="tel" autocomplete="off" placeholder="0500000000" aria-label="מספר טלפון">
-        <button type="button" class="btn" id="phCheck">בדיקה</button>
-        <button type="button" class="btn btn-danger" id="phBlock" hidden>הוצאה משליחה</button>
-        <button type="button" class="btn btn-ok" id="phRelease" hidden>החזרה לשליחה</button>
+        <button type="button" class="btn ic-btn ic-btn-secondary ic-btn-sm" id="phCheck">בדיקה</button>
+        <button type="button" class="btn btn-danger ic-btn ic-btn-danger ic-btn-sm" id="phBlock" hidden>הוצאה משליחה</button>
+        <button type="button" class="btn btn-ok ic-btn ic-btn-primary ic-btn-sm" id="phRelease" hidden>החזרה לשליחה</button>
       </div>
       <div class="ctl-res" id="phRes"></div>
     </div>
@@ -1058,24 +1004,24 @@
     <h3 id="dlgT"></h3>
     <p id="dlgB"></p>
     <div class="dlg-btns">
-      <button type="button" class="btn" id="dlgNo">ביטול</button>
-      <button type="button" class="btn btn-danger" id="dlgYes">אישור</button>
+      <button type="button" class="btn ic-btn ic-btn-secondary" id="dlgNo">ביטול</button>
+      <button type="button" class="btn btn-danger ic-btn ic-btn-danger" id="dlgYes">אישור</button>
     </div>
   </div>
 </div>
 
 <!-- one menu element, moved to whichever row asked for it -->
-<div class="menu" id="rowMenu" role="menu" hidden>
-  <button type="button" role="menuitem" data-act="download">הורדת ההקלטה</button>
-  <button type="button" role="menuitem" data-act="transcript">פתיחת התמלול</button>
-  <button type="button" role="menuitem" data-act="copyid">העתקת מזהה השיחה</button>
+<div class="menu ic-menu" id="rowMenu" role="menu" hidden>
+  <button type="button" class="ic-menu-i" role="menuitem" data-act="download">הורדת ההקלטה</button>
+  <button type="button" class="ic-menu-i" role="menuitem" data-act="transcript">פתיחת התמלול</button>
+  <button type="button" class="ic-menu-i" role="menuitem" data-act="copyid">העתקת מזהה השיחה</button>
 </div>
 
 <div class="sheet-bg" id="sheetBg">
   <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <div class="sheet-h">
       <b id="sheetTitle">תמלול השיחה</b>
-      <button type="button" class="sheet-x" id="sheetX" aria-label="סגירה">✕</button>
+      <button type="button" class="sheet-x ic-dlg-x" id="sheetX" aria-label="סגירה">✕</button>
     </div>
     <!-- head and foot are pinned; only this middle strip moves -->
     <div class="sheet-scroll" id="sheetScroll">
@@ -1085,7 +1031,7 @@
     </div>
     <div class="sheet-f">
       <span id="sheetAudio"></span>
-      <button type="button" class="btn" id="sheetClose">סגירה</button>
+      <button type="button" class="btn ic-btn ic-btn-secondary ic-btn-sm" id="sheetClose">סגירה</button>
     </div>
   </div>
 </div>
@@ -1094,6 +1040,18 @@
 (function () {
   var CFG = window.ISHUR_CONFIG;
   var $ = function (id) { return document.getElementById(id); };
+  /* 29/11 the three on/off levers are the design-language switch (label.ic-switch > input). The page still decides their
+     state through aria-checked (after its confirm and the server's answer), so a click never flips the box by itself
+     and the box always shows what aria-checked says. */
+  ['aiTog', 'pauseTog', 'chaseTog'].forEach(function (id) {
+    var el = $(id); if (!el) return;
+    var show = function () { el.checked = el.getAttribute('aria-checked') === 'true'; };
+    el.addEventListener('click', show, true);
+    /* the old <button> also answered Enter; a checkbox answers only Space */
+    el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); el.click(); } });
+    new MutationObserver(show).observe(el, { attributes: true, attributeFilter: ['aria-checked'] });
+    show();
+  });
   var adminKey = '';
 
   var VIEW = { calls: 'calls', ctl: 'ctl', money: 'money', week: 'week', feedback: 'feedback', camp: 'camp' }[new URLSearchParams(location.search).get('view')] || 'main';
@@ -1588,7 +1546,7 @@
         '<td>' + e.seats + '</td>' +
         '<td>' + e.pending + (e.scheduled ? '<br><small class="meta" title="עוד לא נשלח להם כלום">+' + e.scheduled + ' מתוזמן לשליחה</small>' : '') + '</td>' +   /* 29/11 worker/scheduled.js */
         '<td>' + (e.need_call || '') + '</td>' +
-        '<td>' + (e.token ? '<button type="button" class="fbcopy" data-token="' + esc(e.token) + '" data-ev="' + esc(e.name || e.client || '') + '" title="העתקת הודעת סיום + קישור משוב">📋 משוב</button>' : '') + '</td>';
+        '<td>' + (e.token ? '<button type="button" class="fbcopy ic-btn ic-btn-secondary ic-btn-sm" data-token="' + esc(e.token) + '" data-ev="' + esc(e.name || e.client || '') + '" title="העתקת הודעת סיום + קישור משוב">📋 משוב</button>' : '') + '</td>';
       var cls = [];
       if (isDone(e)) cls.push('row-done');
       if (e.token && holdMap[e.token]) cls.push('row-hold');
@@ -1710,7 +1668,7 @@
   document.querySelectorAll('[data-fd]').forEach(function (b) {
     b.addEventListener('click', function () {
       funDays = Number(b.getAttribute('data-fd')) || 30;
-      document.querySelectorAll('[data-fd]').forEach(function (x) { x.classList.toggle('on', x === b); });
+      document.querySelectorAll('[data-fd]').forEach(function (x) { x.classList.toggle('on', x === b); x.classList.toggle('is-on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
       drawFunnel();
     });
   });
@@ -2055,7 +2013,8 @@
   $('aiTog').addEventListener('click', async function () {
     if (aiActive === null) return;
     var next = !aiActive;
-    if (!next && !(await askConfirm('הודעות נכנסות יקבלו רק קישור או מענה אנושי.', { title: 'לכבות את נועה?', ok: 'כן, לכבות', danger: true }))) return;
+    /* 29/11 fix: this page's own askConfirm takes ({ title, yes, body }, callback) — the old call passed (text, options) and threw, so "off" never went out */
+    if (!next && !(await new Promise(function (res) { askConfirm({ title: 'לכבות את נועה?', yes: 'כן, לכבות', body: 'הודעות נכנסות יקבלו רק קישור או מענה אנושי.' }, function (ok) { res(!!ok); }); }))) return;
     var b = $('aiTog'); b.disabled = true; $('aiState').textContent = 'רגע…';
     b.setAttribute('aria-checked', next ? 'true' : 'false');
     fetch(CFG.endpoint('brain'), {
@@ -2356,7 +2315,7 @@
     if (!tok) return '—';
     var on = holdMap[tok];
     if (on === undefined) return '<span style="color:var(--ink3)">…</span>';
-    return '<button type="button" class="hbtn' + (on ? ' on' : '') + '" data-hold="' + esc(tok) + '">' +
+    return '<button type="button" class="hbtn ic-chip' + (on ? ' on ic-chip-no' : '') + '" data-hold="' + esc(tok) + '">' +
       (on ? 'מוקפא · שחרור' : 'הקפאה') + '</button>';
   }
 
@@ -2685,7 +2644,7 @@
     list.sort(function (a, b) { return (order[a.kind] || 0) - (order[b.kind] || 0); });
     el.innerHTML = list.slice(0, 12).map(function (t) {
       return '<div class="row"><i class="k ' + (t.kind === 'amber' ? 'amber' : '') + '"></i><div><div class="t">' + hqEsc(t.t) + '</div><div class="s">' + hqEsc(t.s) + '</div></div>' +
-        (t.href ? '<a class="hbtn a" href="' + t.href + '">' + hqEsc(t.label || 'פתח') + '</a>' : '') + '</div>';
+        (t.href ? '<a class="hbtn a ic-btn ic-btn-secondary ic-btn-sm" href="' + t.href + '">' + hqEsc(t.label || 'פתח') + '</a>' : '') + '</div>';
     }).join('');
   }
   function renderHqEvents(evs) {
@@ -3030,7 +2989,7 @@
           return '<div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem">' +
             '<span>' + String(x.name).replace(/[&<>"]/g, '') + '</span>' +
             '<span>₪' + Number(x.ils).toLocaleString('he-IL') +
-            ' <button data-fx="' + i + '" style="border:none;background:none;color:#A8402F;cursor:pointer;font-size:.9rem">✕</button></span></div>';
+            ' <button type="button" class="ic-btn ic-btn-ghost ic-btn-icon ic-btn-sm" data-fx="' + i + '" aria-label="הסרה">✕</button></span></div>';
         }).join('')
       : '<span style="color:var(--ink3)">אין הוצאות קבועות לחודש הזה עדיין</span>';
   }
@@ -3376,7 +3335,7 @@
     if (!c.recording_url) return '<span class="ply-off">אין הקלטה</span>';
     return '<span class="ply" tabindex="0" role="group" aria-label="הקלטת השיחה"' +
       ' data-url="' + esc(c.recording_url) + '" data-call="' + esc(c.id) + '" data-dur="' + (Number(c.duration_s) || 0) + '">' +
-      '<button type="button" class="ply-play" aria-label="ניגון" tabindex="-1">' + SVG_PLAY + '</button>' +
+      '<button type="button" class="ply-play ic-btn ic-btn-primary ic-btn-icon ic-btn-sm" aria-label="ניגון" tabindex="-1">' + SVG_PLAY + '</button>' +
       '<span class="ply-seek" role="slider" aria-label="מיקום בהקלטה" aria-valuemin="0" aria-valuemax="' +
         (Number(c.duration_s) || 0) + '" aria-valuenow="0"><span class="ply-track"><span class="ply-fill"></span></span></span>' +
       '<span class="ply-time">' + fmtClock(c.duration_s) + '</span>' +
@@ -3627,7 +3586,7 @@
     if (c.needs_review === true && !c.heard) head += (head ? ' ' : '') + '<span class="rev-tag">לבדיקה</span>';
     /* Richard's rule: only a person marks a call as heard, never the system.
        Marking it stops the row shouting; the analysis underneath is untouched. */
-    head += (head ? ' ' : '') + '<button type="button" class="heard-btn" data-heard="' + esc(c.id) + '"' +
+    head += (head ? ' ' : '') + '<button type="button" class="heard-btn ic-chip" data-heard="' + esc(c.id) + '"' +
             ' aria-pressed="' + (c.heard ? 'true' : 'false') + '">' +
             (c.heard ? '✓ שמעתי' : 'סמן כנשמעה') + '</button>';
     tr.appendChild(td('<input type="checkbox" data-pick="' + esc(c.id) + '"' + (picked[c.id] ? ' checked' : '') +
@@ -3649,14 +3608,14 @@
     if (c.transcript || c.summary || c.quality_note || c.outcome) {
       var btn = document.createElement('button');
       btn.textContent = 'פתח';
-      btn.style.cssText = 'border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:.2rem .7rem;font:inherit;cursor:pointer;color:var(--ink2)';
+      btn.type = 'button'; btn.className = 'ic-btn ic-btn-secondary ic-btn-sm';
       (function (call, when) {
         btn.addEventListener('click', function () { openSheet(call, when); });
       })(c, t);
       tdT.appendChild(btn);
     } else tdT.textContent = '—';
     tr.appendChild(tdT);
-    tr.appendChild(td('<button type="button" class="rowmenu" data-menu="' + esc(c.id) + '" data-when="' + esc(t) +
+    tr.appendChild(td('<button type="button" class="rowmenu ic-btn ic-btn-ghost ic-btn-icon ic-btn-sm" data-menu="' + esc(c.id) + '" data-when="' + esc(t) +
                       '" aria-haspopup="menu" aria-expanded="false" aria-label="עוד פעולות">⋯</button>'));
     return tr;
   }

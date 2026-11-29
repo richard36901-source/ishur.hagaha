@@ -124,6 +124,7 @@ TEMPLATE = """<!DOCTYPE html>
 <meta property="og:type" content="website">
 <meta property="og:locale" content="he_IL">
 <link rel="stylesheet" href="assets/fonts.css?v=0">
+<link rel="stylesheet" href="assets/controls.css?v=0">
 <script type="application/ld+json">{jsonld}</script>
 <style>
   :root{{--pine:#0F2E22;--navy:#16233A;--green:#0F4C35;--gold:#A8853C;--gold-soft:#C7AE7A;
@@ -136,7 +137,7 @@ TEMPLATE = """<!DOCTYPE html>
   .brand span{{color:var(--gold-soft)}}
   h1{{font-family:'Frank Ruhl Libre',serif;font-size:clamp(1.6rem,5vw,2.3rem);max-width:22ch;margin:0 auto;text-wrap:balance}}
   .sub{{color:rgba(248,244,234,.75);margin-top:.6rem;font-size:1rem}}
-  .cta{{display:inline-block;margin-top:1.4rem;background:linear-gradient(135deg,var(--gold),#8A6D2F);color:#fff;font-weight:700;padding:.8rem 2.2rem;border-radius:99px;text-decoration:none;font-size:1.05rem}}
+  .cta{{margin-top:1.4rem;background:linear-gradient(135deg,var(--gold),#8A6D2F);border:0;color:#fff}}
   .cta:hover{{filter:brightness(1.07)}}
   .wrap{{max-width:680px;margin:0 auto;padding:0 1.2rem 4rem}}
   .intro{{font-size:1.02rem;color:var(--ink2);margin:2rem 0 0}}
@@ -147,7 +148,7 @@ TEMPLATE = """<!DOCTYPE html>
   .faq{{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.4rem 1.2rem;margin-top:.6rem}}
   .faq details{{border-bottom:1px solid var(--line);padding:.7rem 0}}
   .faq details:last-child{{border-bottom:none}}
-  .faq summary{{font-weight:600;cursor:pointer;list-style:none}}
+  .faq summary{{display:flex;align-items:center;gap:.6rem;font-weight:600;cursor:pointer;list-style:none}}
   .faq summary::-webkit-details-marker{{display:none}}
   .faq p{{color:var(--ink2);font-size:.92rem;margin-top:.45rem}}
   .price{{background:rgba(15,76,53,.06);border:1px solid rgba(15,76,53,.3);border-radius:14px;padding:1rem 1.2rem;margin-top:2rem;text-align:center}}
@@ -162,7 +163,7 @@ TEMPLATE = """<!DOCTYPE html>
   <div class="brand"><a href="https://ishur.io/">אישורי <span>הגעה</span> · ishur.io</a></div>
   <h1>{h1}</h1>
   <p class="sub">שליחה בוואטסאפ · אישור בלחיצה · מעקב חי של כמה מגיעים</p>
-  <a class="cta" href="https://ishur.io/?utm_source=seo&utm_medium=organic&utm_campaign={slug}">להתחלה מ-50 ₪</a>
+  <a class="cta ic-btn" href="https://ishur.io/?utm_source=seo&utm_medium=organic&utm_campaign={slug}">להתחלה מ-50 ₪</a>
 </header>
 <div class="wrap">
   <p class="intro">{intro}</p>
@@ -181,7 +182,7 @@ TEMPLATE = """<!DOCTYPE html>
   </div>
 
   <div class="price"><b>מ-50 ₪ לאירוע, תשלום חד פעמי.</b><br>המחיר לפי כמות מוזמנים. בלי מנוי, בלי אותיות קטנות.</div>
-  <div class="bottom-cta"><a class="cta" href="https://ishur.io/?utm_source=seo&utm_medium=organic&utm_campaign={slug}">לבחירת חבילה באתר</a></div>
+  <div class="bottom-cta"><a class="cta ic-btn" href="https://ishur.io/?utm_source=seo&utm_medium=organic&utm_campaign={slug}">לבחירת חבילה באתר</a></div>
 </div>
 <footer>
   <a href="https://ishur.io/">דף הבית</a> · <a href="faq.html">שאלות נפוצות</a> · <a href="terms.html">תנאי שימוש</a><br>
@@ -194,7 +195,7 @@ TEMPLATE = """<!DOCTYPE html>
 def build(p):
     faqs = faq_for(p)
     faq_html = "\n".join(
-        '    <details{}>\n      <summary>{}</summary>\n      <p>{}</p>\n    </details>'.format(
+        '    <details{}>\n      <summary>{}<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>\n      <p>{}</p>\n    </details>'.format(
             " open" if i == 0 else "", html.escape(q), html.escape(a))
         for i, (q, a) in enumerate(faqs))
     jsonld = json.dumps([

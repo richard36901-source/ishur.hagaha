@@ -34,7 +34,7 @@
 
     if (!opt.token && !opt.phone) {
       root.innerHTML = '<div class="idc"><div class="nm">איזה לקוח לפתוח?</div><div class="mt">מספר הטלפון של הלקוח, או הקישור ללוח הבקרה שלו.</div>' +
-        '<form class="open-form" id="cf-open"><input type="text" id="cf-who" inputmode="text" autocomplete="off" aria-label="טלפון או קישור ללוח" placeholder="050-0000000 או קישור ללוח"><button class="btn pri" type="submit">פתיחת התיק</button></form></div>';
+        '<form class="open-form" id="cf-open"><input type="text" id="cf-who" inputmode="text" autocomplete="off" aria-label="טלפון או קישור ללוח" placeholder="050-0000000 או קישור ללוח"><button class="btn pri ic-btn ic-btn-primary" type="submit">פתיחת התיק</button></form></div>';
       root.querySelector('#cf-open').addEventListener('submit', function (e) {
         e.preventDefault();
         var v = root.querySelector('#cf-who').value.trim(), t = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(v);
@@ -50,10 +50,10 @@
         '<section class="pk"><h2>' + ic('download') + 'ציר הזמן המלא, כמסמך</h2><p>כל מה שתועד על הלקוח, מההתחלה ועד עכשיו, בקובץ אחד להורדה. אפשר לצמצם לפני ההפקה.</p>' +
           '<div class="opts"><label>מתאריך<input type="date" id="cf-d-from"></label><label>עד תאריך<input type="date" id="cf-d-to"></label>' +
           '<label>מה לכלול<select id="cf-d-topic"><option value="">הכול</option></select></label></div>' +
-          '<label class="chk"><input type="checkbox" id="cf-d-oc"> רק פעולות הלקוח</label>' +
-          '<div><button class="btn pri" id="cf-dl-go">' + ic('download') + 'הורדת ציר הזמן המלא</button></div><div id="cf-dl-st" aria-live="polite"></div></section>' +
+          '<label class="chk ic-check"><input type="checkbox" id="cf-d-oc"> רק פעולות הלקוח</label>' +
+          '<div><button class="btn pri ic-btn ic-btn-primary" id="cf-dl-go">' + ic('download') + 'הורדת ציר הזמן המלא</button></div><div id="cf-dl-st" aria-live="polite"></div></section>' +
         '<section class="pk"><h2>' + ic('clock') + 'הצגה כאן, על המסך</h2><p id="cf-show-p">ציר הזמן נטען לדף, עם סינון, חיפוש ובחירת רשומות למסמך תיעוד.</p>' +
-          '<div><button class="btn" id="cf-show">הצגה כאן</button></div><p class="hint">טעינה מלאה, עשויה לקחת כמה שניות.</p></section>' +
+          '<div><button class="btn ic-btn ic-btn-secondary" id="cf-show">הצגה כאן</button></div><p class="hint">טעינה מלאה, עשויה לקחת כמה שניות.</p></section>' +
       '</div></div>' +
       '<div id="cf-live" hidden>' +
       '<div class="fb" id="cf-fb"><div class="row">' +
@@ -62,14 +62,14 @@
         '<select id="cf-actor" aria-label="מי ביצע"><option value="">כולם</option><option value="client">הלקוח</option><option value="team">צוות</option><option value="system">מערכת</option></select>' +
         '<input type="date" id="cf-date" aria-label="מעבר לתאריך">' +
       '</div><div class="row" style="margin-top:.4rem">' +
-        '<button class="btn" id="cf-oc" aria-pressed="false">' + ic('user') + 'רק פעולות הלקוח</button>' +
-        '<button class="btn" id="cf-dp" aria-pressed="false">' + ic('alert') + 'רלוונטי למחלוקת</button>' +
-        '<span class="xp" style="margin-inline-start:auto"><button class="btn pri" id="cf-xb" aria-haspopup="true" aria-expanded="false">' + ic('download') + 'מסמך תיעוד</button>' +
-          '<div class="xpm" id="cf-xm" role="menu">' +
-            '<button role="menuitem" id="cf-x-sel" disabled>הרשומות שסומנו (0)</button>' +
+        '<button class="btn ic-chip" id="cf-oc" aria-pressed="false">' + ic('user') + 'רק פעולות הלקוח</button>' +
+        '<button class="btn ic-chip" id="cf-dp" aria-pressed="false">' + ic('alert') + 'רלוונטי למחלוקת</button>' +
+        '<span class="xp" style="margin-inline-start:auto"><button class="btn pri ic-btn ic-btn-primary ic-btn-sm" id="cf-xb" aria-haspopup="true" aria-expanded="false">' + ic('download') + 'מסמך תיעוד</button>' +
+          '<div class="xpm ic-menu" id="cf-xm" role="menu">' +
+            '<button class="ic-menu-i" role="menuitem" id="cf-x-sel" disabled>הרשומות שסומנו (0)</button>' +
             '<div class="rng"><input type="date" id="cf-x-from" aria-label="מתאריך" data-im="off"><span>עד</span><input type="date" id="cf-x-to" aria-label="עד תאריך" data-im="off"></div>' +
-            '<button role="menuitem" id="cf-x-chg">כל השינויים בטווח התאריכים</button>' +
-            '<button role="menuitem" id="cf-x-all">כל הרשומות בטווח התאריכים</button>' +
+            '<button class="ic-menu-i" role="menuitem" id="cf-x-chg">כל השינויים בטווח התאריכים</button>' +
+            '<button class="ic-menu-i" role="menuitem" id="cf-x-all">כל הרשומות בטווח התאריכים</button>' +
           '</div></span>' +
       '</div><div class="cnt" id="cf-cnt" aria-live="polite"></div></div>' +
       '<div id="cf-tl" aria-busy="false"></div><div id="cf-more"></div></div><div id="cf-ret"></div>';
@@ -129,7 +129,7 @@
     }
     function entryHtml(e) {
       var a = e.actor || {}, h = '';
-      h += '<div class="ck"><input type="checkbox" aria-label="סימון הרשומה למסמך תיעוד"' + (S.sel[e.id] ? ' checked' : '') + '></div>';
+      h += '<div class="ck ic-check"><input type="checkbox" aria-label="סימון הרשומה למסמך תיעוד"' + (S.sel[e.id] ? ' checked' : '') + '></div>';
       h += '<div class="tm">' + il(e.ts, { hour: '2-digit', minute: '2-digit' }) + '</div>';
       h += '<div class="ic-w">' + ic(KIND_IC[e.kind] || 'clock') + '</div><div class="bd"><div class="hd"><span class="tt">' + esc(e.title_he) + '</span>' + badge(a) + '<span class="knd">' + esc((S.kinds || {})[e.kind] || e.kind) + '</span></div>';
       if (e.change) h += '<div class="chg"><div class="bf"><span>לפני</span>' + (esc(e.change.before) || '—') + '</div><div class="af"><span>אחרי</span>' + (esc(e.change.after) || '—') + '</div>' + (e.change.source === 'derived' ? '<p>הערך "לפני" חושב מהשינוי הקודם מאותו סוג.</p>' : '') + '</div>';
@@ -144,7 +144,7 @@
         h += '<div class="dt">' + esc(mmss(e.call.duration_s)) + ' דקות' + (e.call.outcome ? ' · ' + esc(e.call.outcome) : '') + '</div>';
         if (e.call.has_recording && window.IshurRec) h += IshurRec.html({ id: e.call.id, name: e.call.recording_name || e.call.id + '.wav', duration_s: e.call.duration_s });
       }
-      h += '<button class="more" aria-expanded="false">' + ic('chevron') + (e.call ? 'תמלול ופרטי הרשומה' : 'פרטי הרשומה') + '</button><div class="xt">' +
+      h += '<button class="more ic-btn ic-btn-ghost ic-btn-sm" aria-expanded="false">' + (window.IshurIcons ? IshurIcons.chev() : '') + (e.call ? 'תמלול ופרטי הרשומה' : 'פרטי הרשומה') + '</button><div class="xt">' +
         (e.call ? transcript(e.call.transcript) : '') + '<dl>' +
         '<dt>מועד</dt><dd>' + esc(il(e.ts, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })) + ' (ישראל) · <span class="mono">' + esc(e.at) + '</span></dd>' +
         (a.via ? '<dt>כניסה</dt><dd>' + esc(VIA[a.via] || a.via) + (a.session ? ' · מזהה מכשיר <span class="mono">' + esc(a.session) + '</span>' : '') + '</dd>' : '') +
@@ -174,11 +174,11 @@
       tl.setAttribute('aria-busy', S.loading ? 'true' : 'false');
       var n = Object.keys(S.sel).length;
       $('cf-x-sel').textContent = 'הרשומות שסומנו (' + n + ')'; $('cf-x-sel').disabled = !n;
-      $('cf-cnt').innerHTML = '<span>' + S.entries.length + ' רשומות מוצגות' + (S.range ? ' · מ-' + esc(S.range.from.replace(/(\d{4})(\d\d)(\d\d)/, '$3/$2/$1')) : '') + '</span>' + (n ? '<span>' + n + ' מסומנות · <button class="more" id="cf-clr" style="margin:0">ניקוי הסימון</button></span>' : '');
+      $('cf-cnt').innerHTML = '<span>' + S.entries.length + ' רשומות מוצגות' + (S.range ? ' · מ-' + esc(S.range.from.replace(/(\d{4})(\d\d)(\d\d)/, '$3/$2/$1')) : '') + '</span>' + (n ? '<span>' + n + ' מסומנות · <button class="more ic-btn ic-btn-ghost ic-btn-sm" id="cf-clr" style="margin:0">ניקוי הסימון</button></span>' : '');
       var more = $('cf-more');
       if (S.loading) more.innerHTML = '<div class="sk"></div><div class="sk"></div><div class="sk"></div>';
       else if (S.done) more.innerHTML = '<div class="end">' + (S.entries.length ? 'זו תחילת התיעוד של הלקוח.' : 'לא נמצאו רשומות' + (S.f.q || S.f.kind || S.f.actor || S.f.only_client || S.f.disputes ? ' שמתאימות לסינון.' : '.')) + '</div>';
-      else more.innerHTML = '<div class="end"><button class="btn" id="cf-next">טעינת ימים קודמים</button></div><div id="cf-sent" style="height:1px"></div>';
+      else more.innerHTML = '<div class="end"><button class="btn ic-btn ic-btn-secondary" id="cf-next">טעינת ימים קודמים</button></div><div id="cf-sent" style="height:1px"></div>';
       if (!S.loading && !S.done && window.IntersectionObserver) { var s = $('cf-sent'); if (s) io.observe(s); }
       if (S.hit && !S.hitDone) { var el = document.getElementById('e-' + S.hit); if (el) { S.hitDone = true; el.scrollIntoView({ block: 'center' }); } }
     }
@@ -198,7 +198,7 @@
         if (!r.ok) {
           S.done = true;
           var why = r.__status === 401 ? 'צריך להתחבר מחדש.' : r.error === 'role-required' ? 'אין לך הרשאה לפתוח תיק לקוח. ההרשאה ניתנת לתפקידים ניהול ותקשורת לקוחות.' : r.error === 'no-client' ? 'לא נמצא לקוח לפי הפרטים האלה.' : 'התיק לא נטען. אפשר לנסות שוב.';
-          $('cf-msg').innerHTML = '<div class="note warn" role="alert">' + esc(why) + (r.error === 'role-required' || r.error === 'no-client' ? '' : ' <button class="btn" id="cf-retry">ניסיון נוסף</button>') + '</div>';
+          $('cf-msg').innerHTML = '<div class="note warn" role="alert">' + esc(why) + (r.error === 'role-required' || r.error === 'no-client' ? '' : ' <button class="btn ic-btn ic-btn-secondary ic-btn-sm" id="cf-retry">ניסיון נוסף</button>') + '</div>';
           if (!S.identity) $('cf-id').innerHTML = '';
           render(); return;
         }
@@ -206,7 +206,7 @@
         if (!S.identity) { S.identity = r.identity; renderIdentity(r); }
         (r.entries || []).forEach(function (e) { if (!S.ids[e.id]) { S.ids[e.id] = 1; S.entries.push(e); } });
         S.cursor = r.cursor; S.done = !r.cursor;
-        if (r.incomplete_days && r.incomplete_days.length) $('cf-msg').innerHTML = '<div class="note">' + ic('hourglass') + 'חלק מהרשומות של ' + r.incomplete_days.map(function (d) { return d.replace(/(\d{4})(\d\d)(\d\d)/, '$3/$2'); }).join(', ') + ' עדיין לא נטענו במלואן. <button class="btn" id="cf-retry">טעינה מחדש</button></div>';
+        if (r.incomplete_days && r.incomplete_days.length) $('cf-msg').innerHTML = '<div class="note">' + ic('hourglass') + 'חלק מהרשומות של ' + r.incomplete_days.map(function (d) { return d.replace(/(\d{4})(\d\d)(\d\d)/, '$3/$2'); }).join(', ') + ' עדיין לא נטענו במלואן. <button class="btn ic-btn ic-btn-secondary ic-btn-sm" id="cf-retry">טעינה מחדש</button></div>';
         render();
         /* a window with nothing that matches: keep going back on its own, a few windows at a time */
         if (!S.done && (r.entries || []).length < 8 && S.auto < 12) { S.auto++; load(); } else S.auto = 0;
@@ -224,7 +224,7 @@
         $('cf-msg').innerHTML = '<div class="done" id="cf-doc" data-doc="' + esc(r.doc_id) + '" data-sha="' + esc(r.sha256) + '" data-count="' + r.count + '"><b>' + ic('check') + 'מסמך תיעוד מוכן: ' + r.count + ' רשומות (' + esc(label) + ')</b>' +
           '<div>מסמך מס׳ <span class="mono" style="display:inline">' + esc(r.doc_id) + '</span></div><span class="mono">SHA-256: ' + esc(r.sha256) + '</span>' +
           (r.partial ? '<div style="color:var(--warn)">חלק מהטווח לא נקרא עד הסוף. כדאי להפיק שוב.</div>' : '') + (r.missing && r.missing.length ? '<div style="color:var(--warn)">' + r.missing.length + ' רשומות שסומנו לא נמצאו.</div>' : '') +
-          '<div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap"><a class="btn pri" id="cf-dl" href="' + url + '" download="' + esc(r.filename) + '">' + ic('download') + 'הורדת המסמך</a><a class="btn" href="' + url + '" target="_blank" rel="noopener">' + ic('printer') + 'פתיחה להדפסה / PDF</a></div>' +
+          '<div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap"><a class="btn pri ic-btn ic-btn-primary ic-btn-sm" id="cf-dl" href="' + url + '" download="' + esc(r.filename) + '">' + ic('download') + 'הורדת המסמך</a><a class="btn ic-btn ic-btn-secondary ic-btn-sm" href="' + url + '" target="_blank" rel="noopener">' + ic('printer') + 'פתיחה להדפסה / PDF</a></div>' +
           '<div style="color:var(--ink3);font-size:.76rem;margin-top:.3rem">המסמך לא נשלח ללקוח. שליחה נעשית ידנית, אחרי אישור.</div></div>';
         $('cf-msg').scrollIntoView({ block: 'nearest' });
       });
@@ -250,7 +250,7 @@
       var id = art.getAttribute('data-id'); if (e.target.checked) S.sel[id] = 1; else delete S.sel[id];
       art.classList.toggle('sel', e.target.checked);
       var n = Object.keys(S.sel).length; $('cf-x-sel').textContent = 'הרשומות שסומנו (' + n + ')'; $('cf-x-sel').disabled = !n;
-      $('cf-cnt').innerHTML = '<span>' + S.entries.length + ' רשומות מוצגות</span>' + (n ? '<span>' + n + ' מסומנות · <button class="more" id="cf-clr" style="margin:0">ניקוי הסימון</button></span>' : '');
+      $('cf-cnt').innerHTML = '<span>' + S.entries.length + ' רשומות מוצגות</span>' + (n ? '<span>' + n + ' מסומנות · <button class="more ic-btn ic-btn-ghost ic-btn-sm" id="cf-clr" style="margin:0">ניקוי הסימון</button></span>' : '');
     });
     root.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target.closest('button,a') : null; if (!t) return;
@@ -283,7 +283,7 @@
         if (r.partial) {
           var reached = String((r.progress || {}).reached || '').replace(/(\d{4})(\d\d)(\d\d)/, '$3/$2/$1');
           st.innerHTML = '<div class="note" id="cf-dl-part">' + ic('hourglass') + 'הקריאה נעצרה בתקרת הקריאות לבקשה אחת. עד עכשיו נקראו ' + ((r.progress || {}).entries || 0) + ' רשומות, אחורה עד ' + esc(reached) + '. המסמך עוד לא מלא.' +
-            ((r.progress || {}).resumable ? ' <button class="btn pri" id="cf-dl-more">המשך</button>' : ' אפשר לצמצם את טווח התאריכים ולנסות שוב.') + '</div>';
+            ((r.progress || {}).resumable ? ' <button class="btn pri ic-btn ic-btn-primary ic-btn-sm" id="cf-dl-more">המשך</button>' : ' אפשר לצמצם את טווח התאריכים ולנסות שוב.') + '</div>';
           var m = $('cf-dl-more'); if (m) m.addEventListener('click', function () { download(r.cursor); });
           return;
         }
@@ -291,7 +291,7 @@
         st.innerHTML = '<div class="done" id="cf-dl-doc" data-doc="' + esc(r.doc_id) + '" data-sha="' + esc(r.sha256) + '" data-count="' + r.count + '" data-cached="' + (r.cached ? '1' : '0') + '"><b>' + ic('check') + 'המסמך מוכן: ' + r.count + ' רשומות</b>' +
           '<div>מסמך מס׳ <span class="mono" style="display:inline">' + esc(r.doc_id) + '</span>' + (r.cached ? ' · מהעותק שהופק לפני כמה דקות' : '') + '</div>' +
           (r.incomplete_days && r.incomplete_days.length ? '<div style="color:var(--warn)">' + r.incomplete_days.length + ' ימים ישנים עוד לא נקראו במלואם (הם ייכנסו אחרי שהארכיון היומי יגיע אליהם). זה כתוב גם בראש המסמך.</div>' : '') +
-          '<div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap"><a class="btn pri" id="cf-dl-file" href="' + url + '" download="' + esc(r.filename) + '">' + ic('download') + 'שמירת הקובץ</a><a class="btn" href="' + url + '" target="_blank" rel="noopener">' + ic('printer') + 'פתיחה להדפסה / PDF</a></div>' +
+          '<div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap"><a class="btn pri ic-btn ic-btn-primary ic-btn-sm" id="cf-dl-file" href="' + url + '" download="' + esc(r.filename) + '">' + ic('download') + 'שמירת הקובץ</a><a class="btn ic-btn ic-btn-secondary ic-btn-sm" href="' + url + '" target="_blank" rel="noopener">' + ic('printer') + 'פתיחה להדפסה / PDF</a></div>' +
           '<div style="color:var(--ink3);font-size:.76rem;margin-top:.3rem">מסמך פנימי, כולל רשומות עבודה של הצוות. לא נשלח ללקוח.</div></div>';
         try { $('cf-dl-file').click(); } catch (e) {}
       });

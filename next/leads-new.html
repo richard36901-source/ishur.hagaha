@@ -13,16 +13,18 @@
 <meta name="apple-mobile-web-app-title" content="ishur ניהול">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
 <script src="/config.js?v=fcce2b8f"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
-<script src="/assets/ux.js?v=aaa1cf0c"></script>
+<script src="/assets/ux.js?v=6bdfe01d"></script>
 <script src="/next/assets/adminbar.js?v=3cbc14e7" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/next/assets/lite.js?v=b509896c"></script>
 <link rel="stylesheet" href="/assets/picker.css">
 <script src="/assets/datepicker.js"></script>
-<script src="/assets/paylink-gen.js?v=bc7811ba"></script>
-<script src="/assets/playbook.js?v=28b5396b"></script>
+<script src="/assets/paylink-gen.js?v=db4e7e89"></script>
+<script src="/assets/playbook.js?v=d976dfd2"></script>
+<script src="/assets/menu.js?v=0686c7dc"></script>   <!-- 29/11 design language: every <select> on this page is our dropdown (the owner, the status pill via data-im="parent", the drawer) -->
 <script src="/next/assets/leads-crm.js?v=94f1aa69"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
@@ -40,8 +42,7 @@
   .sync i{width:7px;height:7px;border-radius:50%;background:var(--good);display:inline-block}
   .sync.off i{background:var(--warn)}
   .sync.off{color:var(--warn)}
-  .ibtn{font:inherit;font-size:.72rem;font-weight:700;font-style:italic;font-family:Georgia,serif;width:1.35rem;height:1.35rem;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink2);cursor:pointer;line-height:1;padding:0}
-  .ibtn:hover,.ibtn[aria-expanded=true]{border-color:var(--pine);color:var(--pine)}
+  .ibtn[aria-expanded=true]{border-color:var(--pine);color:var(--pine)}
   .info{position:absolute;top:2.2rem;inset-inline-end:0;z-index:20;width:min(24rem,92vw);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.7rem .85rem;font-size:.8rem;color:var(--ink2);box-shadow:0 8px 24px rgba(20,28,24,.14)}
   .info p{margin:0 0 .4rem}.info p:last-child{margin:0}
   .pbfold>summary{cursor:pointer;font-weight:600;font-size:.9rem;padding:.5rem .8rem;border:1px solid var(--line);border-radius:8px;background:var(--card);list-style:none}
@@ -49,13 +50,8 @@
   .bar{display:flex;flex-direction:column;gap:.45rem;margin:0 0 .6rem}
   .chips{display:flex;gap:.3rem;flex-wrap:wrap;align-items:center}
   .chips .lbl{font-size:.7rem;color:var(--ink3);margin-inline-end:.15rem;min-width:2.6rem}
-  .chip{font:inherit;font-size:.78rem;font-weight:500;display:inline-flex;align-items:center;gap:.35rem;padding:.24rem .6rem;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink2);cursor:pointer}
-  .chip b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
-  .chip:hover{border-color:var(--ink3)}
-  .chip[aria-pressed=true]{background:var(--pine);border-color:var(--pine);color:#fff}
-  html[data-theme=dark] .chip[aria-pressed=true]{color:#10231A}
-  .chip[aria-pressed=true] b{color:inherit}
-  .chip.zero{color:var(--ink3);background:transparent}.chip.zero b{color:var(--ink3);font-weight:500}
+  .chip b{font-variant-numeric:tabular-nums}
+  .chip.zero:not([aria-pressed=true]){color:var(--ink3)}
   .row2{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
   input[type=search]{font:inherit;font-size:.85rem;padding:.38rem .7rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-width:13rem;flex:1;max-width:24rem}
   .shown{font-size:.76rem;color:var(--ink3)}
@@ -64,10 +60,8 @@
   .list{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:calc(100vh - 12.5rem);min-height:16rem;position:relative}
   table.crm{border-collapse:separate;border-spacing:0;width:100%;min-width:1180px;font-size:.82rem}
   .crm th{position:sticky;top:0;z-index:3;background:var(--rail);color:var(--ink2);font-size:.7rem;font-weight:600;text-align:start;padding:0;border-bottom:1px solid var(--line);white-space:nowrap}
-  .crm th button{font:inherit;color:inherit;background:none;border:0;padding:.45rem .55rem;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;width:100%;text-align:start}
-  .crm th button:hover{color:var(--ink)}
-  .crm th[aria-sort] button{color:var(--pine)}
-  .crm th .ar{font-size:.6rem;opacity:.9;width:.6rem}
+  .crm th button{gap:.25rem;width:100%;justify-content:flex-start;text-align:start}
+  .crm th .ar{display:inline-flex;width:.75rem}.crm th .ar .ic-chev{width:12px;height:12px}
   .crm th.plain{padding:.45rem .55rem}
   .crm td{padding:.28rem .55rem;border-bottom:1px solid var(--line2);vertical-align:middle;white-space:nowrap;max-width:14rem;overflow:hidden;text-overflow:ellipsis}
   .crm tbody tr{cursor:pointer}
@@ -88,10 +82,10 @@
   .ss.failed,.ss.conflict{color:var(--warn);background:var(--warn-s)}
   .stc{position:relative;display:block;border-radius:6px;color:#fff;font-size:.76rem;font-weight:600;text-align:center;padding:.22rem .5rem;line-height:1.25;background:#7A8A96;min-width:6.2rem;overflow:hidden;text-overflow:ellipsis}
   .stc select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font:inherit}
-  .stc:focus-within{outline:2px solid var(--pine);outline-offset:1px}
-  select.ow,input.pr,input.nt,.drawer select,.drawer input,.drawer textarea{font:inherit;font-size:.8rem;padding:.2rem .4rem;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ink);max-width:100%}
+  .stc:focus-within,.stc:focus-visible{outline:2px solid var(--pine);outline-offset:1px}
+  select.ow,.im-btn.ow,input.pr,input.nt,.drawer select,.drawer input,.drawer textarea{font:inherit;font-size:.8rem;padding:.2rem .4rem;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ink);max-width:100%}
   .crm tr:hover select.ow,.crm tr:hover input.pr,.crm tr:hover input.nt,select.ow:focus,input.pr:focus,input.nt:focus{border-color:var(--line);background:var(--card)}
-  select.ow{cursor:pointer}select.ow.none{color:var(--ink3)}
+  select.ow,.im-btn.ow{cursor:pointer}select.ow.none,.im-btn.ow.none{color:var(--ink3)}
   input.pr{width:5.2rem;direction:ltr;text-align:end;font-variant-numeric:tabular-nums}
   input.nt{width:11rem}
   .empty{color:var(--ink3);font-size:.85rem;padding:1.6rem;text-align:center;white-space:normal}
@@ -101,7 +95,6 @@
   .drawer{position:fixed;top:0;bottom:0;inset-inline-end:0;width:min(27rem,100vw);background:var(--card);border-inline-start:1px solid var(--line);z-index:70;display:flex;flex-direction:column;box-shadow:0 0 32px rgba(20,28,24,.18)}
   .drawer header{display:flex;align-items:flex-start;gap:.6rem;padding:.9rem 1rem .6rem;border-bottom:1px solid var(--line)}
   .drawer h2{font-size:1.05rem;margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
-  .drawer .x{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink2);border-radius:6px;padding:.15rem .5rem;cursor:pointer}
   .drawer .body{overflow:auto;padding:.8rem 1rem 1.2rem;flex:1}
   .drawer h3{font-size:.7rem;color:var(--ink3);font-weight:600;letter-spacing:.02em;margin:1rem 0 .35rem}
   .kv{display:grid;grid-template-columns:6.2rem 1fr;gap:.3rem .6rem;font-size:.84rem;align-items:center}
@@ -109,9 +102,6 @@
   .drawer select,.drawer input,.drawer textarea{border-color:var(--line);background:var(--card);padding:.3rem .5rem}
   .drawer textarea{width:100%;min-height:3.4rem;resize:vertical}
   .acts{display:flex;gap:.35rem;flex-wrap:wrap}
-  .btn{font:inherit;font-size:.8rem;padding:.35rem .7rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-block}
-  .btn.p{background:var(--pine);color:#fff;border-color:var(--pine)}
-  html[data-theme=dark] .btn.p{color:#10231A}
   .mnotes{white-space:pre-wrap;font-size:.82rem;background:var(--rail);border-radius:6px;padding:.5rem .6rem;margin:0;max-height:11rem;overflow:auto}
   .tl{list-style:none;margin:0;padding:0;font-size:.82rem}
   .tl li{padding:.35rem 0;border-bottom:1px solid var(--line2);overflow-wrap:anywhere}
@@ -141,12 +131,9 @@
   }
   .gate{max-width:22rem;margin:4rem auto;text-align:center}
   .gate input{font:inherit;width:100%;padding:.6rem;border:1px solid var(--line);border-radius:8px;margin:.5rem 0}
-  .gate button{font:inherit;padding:.5rem 1.2rem;border-radius:8px;border:none;background:var(--pine);color:#fff;cursor:pointer}
   .err{color:var(--warn);font-size:.82rem;min-height:1.2em}
   /* 25/11 "ניסינו להשיג" + the comment thread */
-  .rb{font:inherit;font-size:.74rem;padding:.18rem .5rem;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink2);cursor:pointer;white-space:nowrap}
-  .rb:hover:not(:disabled){border-color:var(--pine);color:var(--pine)}
-  .rb:disabled{cursor:default;opacity:.75}
+  .rb{white-space:nowrap}
   .rb.saved{color:var(--good);border-color:var(--good)}
   .rb.saving{color:var(--ink2);background:var(--rail)}
   .rb.failed{color:var(--warn);border-color:var(--warn);background:var(--warn-s)}
@@ -160,18 +147,18 @@
   .tl li.failed{color:var(--warn)}
 </style>
 </head>
-<body>
+<body class="ic-ui">
 <div class="gate" id="gate" hidden>
   <h2>כניסת ניהול</h2>
   <input type="password" id="keyIn" placeholder="מפתח גישה" autocomplete="off">
-  <button id="keyGo">כניסה</button>
+  <button id="keyGo" class="ic-btn ic-btn-primary">כניסה</button>
   <p class="err" id="keyErr"></p>
 </div>
 <main class="wrap" id="main" hidden>
   <div class="top">
     <h1>לידים</h1><span class="meta" id="meta"></span><span class="demo" id="demoTag" hidden>דמו</span>
     <span class="sync" id="sync" role="status" aria-live="polite"><i></i><span id="syncT"></span></span>
-    <button type="button" class="ibtn" id="infoBtn" aria-expanded="false" aria-controls="info" aria-label="איך הסנכרון עובד">i</button>
+    <button type="button" class="ibtn ic-help" id="infoBtn" aria-expanded="false" aria-controls="info" aria-label="איך הסנכרון עובד">i</button>
     <div class="info" id="info" hidden>
       <p>הרשימה היא לוח הלידים במאנדיי. שינוי של סטטוס, טיפול, מחיר או הערה כאן נשמר במאנדיי מיד.</p>
       <p>שינוי שנעשה במאנדיי מופיע כאן תוך כעשר שניות, בלי רענון.</p>
@@ -272,12 +259,12 @@
   function paintHead() {
     $('hd').innerHTML = L.COLS.map(function (c) {
       var on = sort.k === c.k;
-      return '<th scope="col"' + (on ? ' aria-sort="' + (sort.dir === 'asc' ? 'ascending' : 'descending') + '"' : '') + '><button type="button" data-sort="' + esc(c.k) + '">' + esc(c.he) + '<span class="ar" aria-hidden="true">' + (on ? (sort.dir === 'asc' ? '▲' : '▼') : '') + '</span></button></th>';
+      return '<th scope="col"' + (on ? ' aria-sort="' + (sort.dir === 'asc' ? 'ascending' : 'descending') + '"' : '') + '><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" data-sort="' + esc(c.k) + '">' + esc(c.he) + '<span class="ar" aria-hidden="true">' + (on ? '<svg class="ic-chev' + (sort.dir === 'asc' ? ' ic-chev-up' : '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>' : '') + '</span></button></th>';
     }).join('') + '<th scope="col" class="plain">הערה</th><th scope="col" class="plain">פעולה</th>';
   }
   function paintChips() {
     var c = L.counts(leads, STATUSES, OWNERS);
-    var chip = function (attr, v, label, n, on) { return '<button type="button" class="chip' + (n ? '' : ' zero') + '" data-' + attr + '="' + esc(v) + '" aria-pressed="' + on + '">' + esc(label) + ' <b>' + n + '</b></button>'; };
+    var chip = function (attr, v, label, n, on) { return '<button type="button" class="chip ic-chip' + (n ? '' : ' zero') + '" data-' + attr + '="' + esc(v) + '" aria-pressed="' + on + '">' + esc(label) + ' <b>' + n + '</b></button>'; };
     $('stChips').innerHTML = '<span class="lbl">סטטוס</span>' + chip('st', '', 'הכל', c.all, F.status === '') + STATUSES.map(function (s) { return chip('st', s, s, c.status[s] || 0, F.status === s); }).join('');
     var sc = L.sourceCounts(leads);
     $('srcChips').innerHTML = '<span class="lbl">מקור</span>' + chip('src', '', 'הכל', c.all, F.source === '') + L.SOURCE_KINDS.filter(function (k) { return sc[k] || F.source === k; }).map(function (k) { return chip('src', k, k, sc[k] || 0, F.source === k); }).join('');
@@ -301,7 +288,7 @@
       cell('מחיר', '<input class="pr" data-f="price" inputmode="numeric" autocomplete="off" aria-label="מחיר" placeholder="₪" value="' + (l.price == null ? '' : esc(l.price)) + '">') +
       cell('מקור', '<span title="' + esc(l.source) + '">' + esc(l.source) + '</span>', '', !l.source) +
       cell('מודעה', esc(l.ad), '', !l.ad) +
-      cell('סטטוס', '<span class="stc" style="background:' + (ST_COLOR[l.status] || '#7A8A96') + (ST_DARK_TEXT[ST_COLOR[l.status]] ? ';color:#1B2620' : '') + '">' + esc(l.status || 'ללא') + '<select data-f="status" aria-label="סטטוס">' + (l.status ? '' : '<option value="" selected disabled>ללא</option>') + opts(STATUSES, l.status) + '</select></span>') +
+      cell('סטטוס', '<span class="stc" style="background:' + (ST_COLOR[l.status] || '#7A8A96') + (ST_DARK_TEXT[ST_COLOR[l.status]] ? ';color:#1B2620' : '') + '">' + esc(l.status || 'ללא') + '<select data-f="status" data-im="parent" aria-label="סטטוס">' + (l.status ? '' : '<option value="" selected disabled>ללא</option>') + opts(STATUSES, l.status) + '</select></span>') +
       cell('טיפול', '<select class="ow' + (l.owner ? '' : ' none') + '" data-f="owner" aria-label="טיפול">' + opts(OWNERS, l.owner, 'ללא') + '</select>') +
       cell('נגיעה אחרונה', '<span class="dim" title="' + esc(l.touch_text || '') + '">' + esc(L.relTime(l.touch_at)) + '</span>', '', !l.touch_at) +
       cell('הצעד הבא', esc([L.heDate(l.next), l.next_text].filter(Boolean).join(' · ')), '', !l.next && !l.next_text) +
@@ -436,7 +423,7 @@
   function reachBtn(l, big) {
     var st = reachSt[l.id], dis = !l.phone || (st && (st.busy || st.cls === 'saved'));
     var label = st ? (st.busy ? 'שולח' : st.he) : 'ניסינו להשיג';
-    return '<button type="button" class="' + (big ? 'btn' : 'rb') + (st && !st.busy ? ' rb ' + esc(st.cls) : '') + '" data-reach="' + esc(l.id) + '"' + (dis ? ' disabled' : '') + (l.phone ? ' title="שולח מהמספר של נועה: ניסינו להשיג אותך… (10:00–20:00, אחרת ב-10:00)"' : ' title="אין לליד מספר טלפון"') + '>' + esc(label) + '</button>';
+    return '<button type="button" class="' + (big ? 'btn ic-btn ic-btn-secondary ic-btn-sm' : 'rb ic-btn ic-btn-secondary ic-btn-sm') + (st && !st.busy ? ' rb ' + esc(st.cls) : '') + '" data-reach="' + esc(l.id) + '"' + (dis ? ' disabled' : '') + (l.phone ? ' title="שולח מהמספר של נועה: ניסינו להשיג אותך… (10:00–20:00, אחרת ב-10:00)"' : ' title="אין לליד מספר טלפון"') + '>' + esc(label) + '</button>';
   }
   function demoReach() { if (/[?&]fail=1/.test(location.search)) return { ok: false, state: 'failed', error: 'send-failed', why: '131042' }; var h = new Date().getHours(); return h >= 10 && h < 20 ? { ok: true, state: 'sent', via: 'template' } : { ok: true, state: 'queued', he: 'יישלח ב-10:00' }; }
   function reach(id) {
@@ -459,10 +446,10 @@
     var focusF = a && d.contains(a) ? a.dataset.f || '' : '';
     var row = function (k, v) { return v === '' || v == null ? '' : '<dt>' + esc(k) + '</dt><dd>' + v + '</dd>'; };
     d.dataset.id = l.id;
-    d.innerHTML = '<header><h2 id="dName">' + esc(l.name || 'ללא שם') + '</h2><span id="dState">' + stateHtml(l.id) + '</span><button type="button" class="x" id="dClose" aria-label="סגירה">סגירה</button></header>' +
+    d.innerHTML = '<header><h2 id="dName">' + esc(l.name || 'ללא שם') + '</h2><span id="dState">' + stateHtml(l.id) + '</span><button type="button" class="x ic-btn ic-btn-ghost ic-btn-sm" id="dClose" aria-label="סגירה">סגירה</button></header>' +
       '<div class="body" data-id="' + esc(l.id) + '">' +
-      '<div class="acts">' + (l.phone ? '<a class="btn" href="https://wa.me/' + esc(l.phone) + '" target="_blank" rel="noopener">וואטסאפ</a><a class="btn" href="tel:+' + esc(l.phone) + '">חיוג</a>' : '') +
-      '<button type="button" class="btn p" id="dPay">קישור לתשלום</button>' + reachBtn(l, true) + (l.client_token ? '<a class="btn" href="/dashboard.html?t=' + esc(l.client_token) + '" target="_blank" rel="noopener">האירוע</a>' : '') + '</div>' +
+      '<div class="acts">' + (l.phone ? '<a class="btn ic-btn ic-btn-secondary ic-btn-sm" href="https://wa.me/' + esc(l.phone) + '" target="_blank" rel="noopener">וואטסאפ</a><a class="btn ic-btn ic-btn-secondary ic-btn-sm" href="tel:+' + esc(l.phone) + '">חיוג</a>' : '') +
+      '<button type="button" class="btn p ic-btn ic-btn-primary ic-btn-sm" id="dPay">קישור לתשלום</button>' + reachBtn(l, true) + (l.client_token ? '<a class="btn ic-btn ic-btn-secondary ic-btn-sm" href="/dashboard.html?t=' + esc(l.client_token) + '" target="_blank" rel="noopener">האירוע</a>' : '') + '</div>' +
       '<h3>עריכה</h3><dl class="kv">' +
       '<dt><label for="dSt">סטטוס</label></dt><dd><select id="dSt" data-f="status">' + (l.status ? '' : '<option value="" selected disabled>ללא</option>') + opts(STATUSES, l.status) + '</select></dd>' +
       '<dt><label for="dOw">טיפול</label></dt><dd><select id="dOw" data-f="owner">' + opts(OWNERS, l.owner, 'ללא') + '</select></dd>' +
@@ -472,7 +459,7 @@
       row('מקור', esc(l.source)) + row('מודעה', esc(l.ad)) + row('קבוצה', esc(l.group)) + row('נכנס', esc(L.heDate(l.created_at))) + row('עדכונים', esc(l.touch_text)) +
       '<dt>נועה תחייג</dt><dd><span class="tick' + (l.dial ? ' on' : '') + '"><i></i>' + (l.dial ? 'מסומן' : 'לא מסומן') + '</span></dd></dl>' +
       '<h3>תגובות</h3><div id="dThr">' + commentsHtml(l.id) + '</div>' +
-      '<div><textarea data-f="note" maxlength="600" aria-label="תגובה חדשה" placeholder="תגובה חדשה (נשמרת גם במאנדיי)"></textarea><div class="acts" style="margin-top:.3rem"><button type="button" class="btn" id="dAdd">הוספת תגובה</button></div></div>' +
+      '<div><textarea data-f="note" maxlength="600" aria-label="תגובה חדשה" placeholder="תגובה חדשה (נשמרת גם במאנדיי)"></textarea><div class="acts" style="margin-top:.3rem"><button type="button" class="btn ic-btn ic-btn-secondary ic-btn-sm" id="dAdd">הוספת תגובה</button></div></div>' +
       (l.notes ? '<h3>הערות במאנדיי</h3><pre class="mnotes">' + esc(l.notes) + '</pre>' : '') +
       '<h3>היסטוריה</h3><ul class="tl" id="dTl">' + timelineHtml(l.id) + '</ul></div>';
     if (focusF) { var t = d.querySelector('[data-f="' + focusF + '"]'); if (t) t.focus(); }

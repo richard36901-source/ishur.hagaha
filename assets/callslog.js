@@ -39,14 +39,15 @@
     '.clx .x-head{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}.clx .x-head h2{margin:0;padding:0;border:0;font:inherit;font-size:1rem;font-weight:700;color:var(--x-ink)}.clx .x-head small{color:var(--x-mute);font-size:.74rem}' +
     '.clx .x-head .sp{flex:1 1 0}' +
     '.clx .x-f{display:flex;gap:.45rem;flex-wrap:wrap;align-items:center;margin-top:.5rem}' +
-    '.clx .x-seg{display:inline-flex;background:var(--x-rail);border-radius:8px;padding:3px;gap:2px}' +
+    '.clx .x-seg{display:inline-flex}' +
+    /* the segmented filters (.ic-seg): controls.css draws the frame; it has no rule for a <button> segment, so the segment is drawn here in the .ic-seg span look */
     '.clx .x-seg button{font:inherit;font-size:.78rem;min-height:44px;padding:0 .7rem;border:none;border-radius:6px;background:transparent;color:var(--x-ink2);cursor:pointer}' +
-    '.clx .x-seg button[aria-pressed=true]{background:var(--x-card);color:var(--x-ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}' +
+    '.clx .x-seg button[aria-pressed=true]{background:var(--x-card);color:var(--green2,var(--x-ink));font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}' +
+    /* 29/11: the status filter is the design language's dropdown (assets/menu.js draws .im-btn); in the calls log it takes the default 44px trigger height (controls.css: default 44 / compact 36) like every control on this bar */
+    'body .clx .im-btn{min-height:var(--ic-h,44px);font-size:.8rem}' +
     '.clx select,.clx input[type=date],.clx input[type=search]{font:inherit;font-size:.8rem;min-height:44px;padding:0 .6rem;border:1px solid var(--x-line);border-radius:8px;background:var(--x-card);color:var(--x-ink);min-width:0}' +
-    '.clx input[type=search]{flex:1 1 11rem;max-width:22rem}.clx label.x-chk{font-size:.8rem;display:inline-flex;gap:.35rem;align-items:center;cursor:pointer;min-height:44px}' +
-    '.clx .x-btn{font:inherit;font-size:.8rem;font-weight:600;min-height:44px;padding:0 .9rem;border-radius:8px;border:1px solid var(--x-line);background:var(--x-card);color:var(--x-ink);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:.4rem;text-decoration:none}' +
-    '.clx .x-btn:disabled{opacity:.5;cursor:wait}.clx .x-btn.pri{background:var(--x-ok);border-color:transparent;color:var(--x-card)}' +
-    '.clx .x-btn:focus-visible,.clx .x-row:focus-visible,.clx .x-seg button:focus-visible,.clx .x-ico:focus-visible{outline:2px solid var(--gold-soft,#C7AE7A);outline-offset:1px}' +
+    '.clx input[type=search]{flex:1 1 11rem;max-width:22rem}.clx label.x-chk{font-size:.8rem}' +
+    '.clx .x-row:focus-visible,.clx .x-seg button:focus-visible{outline:2px solid var(--gold-soft,#C7AE7A);outline-offset:1px}' +
     '.clx .x-ftg{display:none}' +
     '.clx .x-note{font-size:.74rem;color:var(--x-mute);background:var(--x-rail);border-radius:8px;padding:.45rem .7rem;margin:0 0 .6rem}' +
     /* the list: one grid, every row the same columns */
@@ -65,9 +66,7 @@
     '.clx .c-num.none{color:var(--x-mute)}' +
     '.clx .c-when small{display:block;color:var(--x-mute);font-size:.7rem}' +
     '.clx .c-act{display:flex;justify-content:flex-end;gap:.15rem}' +
-    '.clx .x-ico{font:inherit;width:44px;height:44px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--x-ink2);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;flex:none}' +
-    '.clx .x-ico:hover{background:var(--x-card);border-color:var(--x-line);color:var(--x-ink)}' +
-    '.clx .x-ico.play{color:var(--x-ok)}.clx .x-ico[disabled]{opacity:.3;cursor:default}' +
+    '.clx .x-ico{flex:none}' +
     '.clx .x-ico .ic{width:20px;height:20px}.clx .x-ico.chev .ic{transition:transform .15s}.clx .x-row[aria-expanded=true] .x-ico.chev .ic{transform:rotate(180deg)}' +
     '@media (prefers-reduced-motion:reduce){.clx .x-ico.chev .ic{transition:none}}' +
     '.clx .pill{display:inline-block;max-width:100%;font-size:.74rem;font-weight:600;line-height:1.2;padding:.26rem .55rem;border-radius:6px;background:var(--x-rail);color:var(--x-ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}' +
@@ -79,8 +78,7 @@
     '.clx .x-meta{display:flex;flex-wrap:wrap;gap:.3rem 1.1rem;margin:0 0 .7rem;font-size:.8rem}' +
     '.clx .x-meta > span{white-space:nowrap}.clx .x-meta > span > i{font-style:normal;color:var(--x-mute);margin-inline-end:.3rem}.clx .x-meta a{color:inherit}' +
     '.clx .x-calls{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 .7rem}' +
-    '.clx .x-calls button{font:inherit;font-size:.76rem;min-height:44px;padding:0 .7rem;border:1px solid var(--x-line);border-radius:8px;background:var(--x-card);color:var(--x-ink2);cursor:pointer;font-variant-numeric:tabular-nums}' +
-    '.clx .x-calls button[aria-pressed=true]{border-color:var(--x-ok);color:var(--x-ink);font-weight:600}' +
+    '.clx .x-calls button{font-variant-numeric:tabular-nums}' +
     '.clx .x-exp .recp{padding:.6rem .7rem;gap:.7rem;margin:0 0 .6rem;font-size:.86rem;border-radius:8px}' +
     '.clx .x-exp .recp button,.clx .x-exp .recp a{height:44px;min-width:44px}.clx .x-exp .recp .rp-play{width:48px}.clx .x-exp .recp .rp-play svg{width:18px;height:18px}' +
     '.clx .x-exp .recp input[type=range]{height:6px;min-height:0;padding:0;border:0}.clx .x-exp .recp .rp-dl{display:none}' +
@@ -104,6 +102,21 @@
     '.clx .x-ftg{display:inline-flex}.clx .x-f{display:none}.clx.f-open .x-f{display:flex}.clx input[type=search]{max-width:none;flex:1 1 100%;order:9}' +
     '.clx .x-exp{padding:.7rem .6rem .9rem}.clx .bub{max-width:90%}.clx .x-acts .x-btn{flex:1 1 9rem}}' +
     '@media (min-width:769px){.clx .c-who small.ev{display:none}}';
+
+  /* 29/11: the buttons, the segmented filters, the review tick and the call picker are the design language (assets/controls.css:
+     .ic-btn, .ic-seg, .ic-check, .ic-chip). A page that does not load controls.css yet keeps the old look below. */
+  var LEGACY = '' +
+    '.clx .x-seg{display:inline-flex;background:var(--x-rail);border-radius:8px;padding:3px;gap:2px}' +
+    '.clx label.x-chk{font-size:.8rem;display:inline-flex;gap:.35rem;align-items:center;cursor:pointer;min-height:44px}' +
+    '.clx .x-btn{font:inherit;font-size:.8rem;font-weight:600;min-height:44px;padding:0 .9rem;border-radius:8px;border:1px solid var(--x-line);background:var(--x-card);color:var(--x-ink);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:.4rem;text-decoration:none}' +
+    '.clx .x-btn:disabled{opacity:.5;cursor:wait}.clx .x-btn.pri{background:var(--x-ok);border-color:transparent;color:var(--x-card)}' +
+    '.clx .x-btn:focus-visible,.clx .x-ico:focus-visible{outline:2px solid var(--gold-soft,#C7AE7A);outline-offset:1px}' +
+    '.clx .x-ico{font:inherit;width:44px;height:44px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--x-ink2);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;flex:none}' +
+    '.clx .x-ico:hover{background:var(--x-card);border-color:var(--x-line);color:var(--x-ink)}' +
+    '.clx .x-ico.play{color:var(--x-ok)}.clx .x-ico[disabled]{opacity:.3;cursor:default}' +
+    '.clx .x-calls button{font:inherit;font-size:.76rem;min-height:44px;padding:0 .7rem;border:1px solid var(--x-line);border-radius:8px;background:var(--x-card);color:var(--x-ink2);cursor:pointer;font-variant-numeric:tabular-nums}' +
+    '.clx .x-calls button[aria-pressed=true]{border-color:var(--x-ok);color:var(--x-ink);font-weight:600}' +
+    '';
 
   var STATE_HE = { waiting: 'בתור', capped: 'מיצה', past: 'אירוע עבר', done: 'בוצע', noanswer: 'לא ענה', failed: 'נכשל', review: 'לבדיקה' };
   var KIND_HE = { guest: 'אורח', lead: 'ליד', inbound: 'נכנסת', rep: 'נציג/ה' };   /* 28/11 rep: a human rep's recorded call (worker/rep-calls.js) */
@@ -244,8 +257,8 @@
       '<div class="c-try c-num" role="cell">' + esc(tries) + '</div>' +
       '<div class="c-when c-num" role="cell">' + esc(whenTxt) + (c && q && p.state === 'waiting' ? '<small>בתור</small>' : '') + '</div>' +
       '<div class="c-act" role="cell">' +
-      (c && c.recording ? '<button type="button" class="x-ico play" data-act="play" aria-label="ניגון ההקלטה" title="ניגון ההקלטה">' + ic('play') + '</button>' : '<button type="button" class="x-ico play" disabled aria-label="אין הקלטה" title="אין הקלטה">' + ic('play') + '</button>') +
-      '<button type="button" class="x-ico chev" data-act="open" aria-label="פרטי השיחה" title="פרטי השיחה">' + ic('chevron') + '</button></div></div>';
+      (c && c.recording ? '<button type="button" class="x-ico play ic-btn ic-btn-ghost ic-btn-icon" data-act="play" aria-label="ניגון ההקלטה" title="ניגון ההקלטה">' + ic('play') + '</button>' : '<button type="button" class="x-ico play ic-btn ic-btn-ghost ic-btn-icon" disabled aria-label="אין הקלטה" title="אין הקלטה">' + ic('play') + '</button>') +
+      '<button type="button" class="x-ico chev ic-btn ic-btn-ghost ic-btn-icon" data-act="open" aria-label="פרטי השיחה" title="פרטי השיחה">' + ic('chevron') + '</button></div></div>';
   }
 
   function chatHtml(c, text) {
@@ -274,13 +287,13 @@
       (p.phone ? meta('טלפון', '<a class="ph" dir="ltr" href="tel:+' + esc(String(p.phone).replace(/\D/g, '')) + '">' + esc(ph(p.phone)) + '</a>') : '') +
       (p.event ? meta('אירוע', esc(p.event) + (p.event_date ? ' · ' + esc(dm(p.event_date)) : '')) : '') + '</div>';
     if (p.calls.length > 1) {
-      h += '<div class="x-calls" role="group" aria-label="השיחות בטווח">' + p.calls.map(function (x, j) { var w = viewOf(x); return '<button type="button" data-call="' + j + '" aria-pressed="' + (j === k) + '">' + esc(when(x.ts)) + ' · ' + esc(w.he) + (w.dur ? ' · ' + w.dur : '') + (w.cost != null ? ' · ' + ils(w.cost) : '') + '</button>'; }).join('') + '</div>';
+      h += '<div class="x-calls" role="group" aria-label="השיחות בטווח">' + p.calls.map(function (x, j) { var w = viewOf(x); return '<button type="button" class="ic-chip" data-call="' + j + '" aria-pressed="' + (j === k) + '">' + esc(when(x.ts)) + ' · ' + esc(w.he) + (w.dur ? ' · ' + w.dur : '') + (w.cost != null ? ' · ' + ils(w.cost) : '') + '</button>'; }).join('') + '</div>';
     }
     if (c.recording && /^\/rec\/[A-Za-z0-9_.-]{6,80}$/.test(c.recording)) {
       var name = fileName(p, c);
       h += '<div class="x-player" data-id="' + esc(c.id) + '">' + (window.IshurRec ? window.IshurRec.html({ id: c.id, name: name, duration_s: c.duration_s, via: 'clx' }) : '<span class="xsk" style="height:44px"></span>') + '</div>' +
-        '<div class="x-acts"><a class="x-btn pri" data-act="dl" href="#" download="' + esc(name) + '">' + ic('download') + 'הורדת הקלטה</a>' +
-        '<button type="button" class="x-btn" data-act="link">' + ic('link') + 'העתק קישור</button><small data-msg aria-live="polite"></small></div>';
+        '<div class="x-acts"><a class="x-btn pri ic-btn ic-btn-primary" data-act="dl" href="#" download="' + esc(name) + '">' + ic('download') + 'הורדת הקלטה</a>' +
+        '<button type="button" class="x-btn ic-btn ic-btn-secondary" data-act="link">' + ic('link') + 'העתק קישור</button><small data-msg aria-live="polite"></small></div>';
     } else h += '<p class="x-res" style="color:var(--x-mute)">אין הקלטה לשיחה הזו.</p>';
     var heb = unsure(c.answer || '');
     if (heb && heb !== v.he) h += '<div class="x-sec">מה נרשם</div><p class="x-res">' + esc(heb) + '</p>';
@@ -293,7 +306,7 @@
 
   function mount(el, opt) {
     opt = opt || {};
-    if (!document.getElementById('clx-css')) { var s = document.createElement('style'); s.id = 'clx-css'; s.textContent = CSS; document.head.appendChild(s); }
+    if (!document.getElementById('clx-css')) { var s = document.createElement('style'); s.id = 'clx-css'; s.textContent = CSS + (document.querySelector('link[href*="controls.css"]') ? '' : LEGACY); document.head.appendChild(s); }
     if (!document.documentElement.getAttribute('data-theme')) { var t = null; try { t = localStorage.getItem('ishur_theme'); } catch (e) {} if (!t && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark'; if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); }
     el.classList.add('clx');
     var today = ilDay(Date.now());
@@ -309,14 +322,14 @@
       '<div class="x-kpis" id="xK"></div>' +
       '<div class="x-bar" id="xBar">' +
       '<div class="x-head"><h2 id="xH">— שיחות · — לבדיקה</h2><small id="xHs"></small><span class="sp"></span>' +
-      '<button type="button" class="x-btn x-ftg" data-act="filters" aria-expanded="false" aria-controls="xF">' + ic('filter') + 'סינון</button>' +
-      '<button type="button" class="x-btn" data-act="csv">' + ic('download') + 'ייצוא CSV</button></div>' +
+      '<button type="button" class="x-btn x-ftg ic-btn ic-btn-secondary" data-act="filters" aria-expanded="false" aria-controls="xF">' + ic('filter') + 'סינון</button>' +
+      '<button type="button" class="x-btn ic-btn ic-btn-secondary" data-act="csv">' + ic('download') + 'ייצוא CSV</button></div>' +
       '<div class="x-f" id="xF">' +
-      '<span class="x-seg" data-f="agent" role="group" aria-label="סוכנת"><button type="button" data-v="" aria-pressed="true">הכל</button><button type="button" data-v="שיר" aria-pressed="false">שיר</button><button type="button" data-v="נועה" aria-pressed="false">נועה</button></span>' +
-      '<span class="x-seg" data-f="kind" role="group" aria-label="סוג"><button type="button" data-v="" aria-pressed="true">הכל</button><button type="button" data-v="guest" aria-pressed="false">אורחים</button><button type="button" data-v="lead" aria-pressed="false">לידים</button><button type="button" data-v="inbound" aria-pressed="false">נכנסות</button><button type="button" data-v="rep" aria-pressed="false">נציגות</button></span>' +
+      '<span class="x-seg ic-seg" data-f="agent" role="group" aria-label="סוכנת"><button type="button" data-v="" aria-pressed="true">הכל</button><button type="button" data-v="שיר" aria-pressed="false">שיר</button><button type="button" data-v="נועה" aria-pressed="false">נועה</button></span>' +
+      '<span class="x-seg ic-seg" data-f="kind" role="group" aria-label="סוג"><button type="button" data-v="" aria-pressed="true">הכל</button><button type="button" data-v="guest" aria-pressed="false">אורחים</button><button type="button" data-v="lead" aria-pressed="false">לידים</button><button type="button" data-v="inbound" aria-pressed="false">נכנסות</button><button type="button" data-v="rep" aria-pressed="false">נציגות</button></span>' +
       '<select aria-label="מצב" data-f="state"><option value="">כל המצבים</option><option value="waiting">בתור</option><option value="done">בוצע</option><option value="noanswer">לא ענה</option><option value="failed">נכשל</option><option value="review">לבדיקה</option><option value="capped">מיצה</option><option value="past">אירוע עבר</option></select>' +
-      '<input type="date" aria-label="מתאריך" data-f="from" value="' + f.from + '"><input type="date" aria-label="עד תאריך" data-f="to" value="' + f.to + '" max="' + today + '">' +
-      '<label class="x-chk"><input type="checkbox" data-f="review"> רק לבדיקה</label>' +
+      '<input type="date" aria-label="מתאריך" data-f="from" data-im="off" value="' + f.from + '"><input type="date" aria-label="עד תאריך" data-f="to" data-im="off" value="' + f.to + '" max="' + today + '">' +
+      '<label class="x-chk ic-check"><input type="checkbox" data-f="review"> <span>רק לבדיקה</span></label>' +
       '<input type="search" data-f="q" placeholder="שם, טלפון, אירוע" aria-label="חיפוש"></div></div>' +
       '<p class="x-note" id="xN" hidden></p>' +
       '<div class="x-list" role="table" aria-label="יומן שיחות"><div class="x-hd" role="row">' + HD.map(function (h, i) { return '<div class="' + HDC[i] + '" role="columnheader">' + h + '</div>'; }).join('') + '</div><div id="xB" role="rowgroup"></div></div>' +
@@ -324,7 +337,7 @@
     var $ = function (id) { return el.querySelector('#' + id); };
     /* opened on one event (preset.event): say so, and let the filter be dropped */
     if (f.event && !opt.lean) {
-      el.querySelector('.x-head .sp').insertAdjacentHTML('beforebegin', '<button type="button" class="x-btn" data-noevent title="מוצגות רק השיחות של אירוע אחד. לחיצה מציגה את כל השיחות.">אירוע ' + esc(f.event) + ' בלבד ✕</button>');
+      el.querySelector('.x-head .sp').insertAdjacentHTML('beforebegin', '<button type="button" class="x-btn ic-btn ic-btn-secondary" data-noevent title="מוצגות רק השיחות של אירוע אחד. לחיצה מציגה את כל השיחות.">אירוע ' + esc(f.event) + ' בלבד ✕</button>');
       el.querySelector('[data-noevent]').addEventListener('click', function (e) { e.stopPropagation(); f.event = ''; e.currentTarget.remove(); reload(); });
     }
 
@@ -436,7 +449,7 @@
       $('xB').innerHTML = S.list.length ? S.list.map(function (p, i) { return rowHtml(p, i, S.open); }).join('') : '<div class="x-empty">' + (S.walking ? 'קורא את יומן השיחות…' : esc(opt.emptyText || 'אין שיחות לפי הסינון.')) + '</div>';
       if (oi < 0) { S.open = ''; if (keep && window.IshurRec) window.IshurRec.pauseAll(keep); }
       else if (keep && keep.getAttribute('data-key') === S.open) { var row = $('xB').querySelector('.x-row[data-i="' + oi + '"]'); row.parentNode.insertBefore(keep, row.nextSibling); }
-      $('xM').innerHTML = S.cursor ? '<span>' + S.calls.length + ' שיחות נטענו</span><button type="button" class="x-btn" data-act="more">טען עוד 100</button>' : (S.calls.length ? '<span>כל ' + S.calls.length + ' השיחות בטווח נטענו</span>' : '');
+      $('xM').innerHTML = S.cursor ? '<span>' + S.calls.length + ' שיחות נטענו</span><button type="button" class="x-btn ic-btn ic-btn-secondary" data-act="more">טען עוד 100</button>' : (S.calls.length ? '<span>כל ' + S.calls.length + ' השיחות בטווח נטענו</span>' : '');
       paintKpis();
     }
     /* open one row (and close whichever was open); k = which of the person's calls */
