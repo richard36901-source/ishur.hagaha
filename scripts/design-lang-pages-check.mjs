@@ -53,19 +53,8 @@ function api(pth) {
 
 /* ── the pages. kind: site | admin. open(p): popups / steps to show before measuring. min: components that must be counted ── */
 const LANDING = ['hatuna', 'bar-mitzvah', 'tel-aviv', 'jerusalem', 'haifa', 'rishon-lezion', 'petah-tikva', 'ramat-gan', 'netanya', 'beer-sheva', 'dayalot', 'hashvaa', 'kishur-kvutza', 'matanot', 'shihot', 'sidurei-hoshava'];
+/* 29/11 (Richard): the main site is not touched — restored to its 14:00 version; only admin pages are held to the design language */
 const PAGES = [
-  { f: 'index.html', kind: 'site', min: 10, open: async (p) => { await p.evaluate(async () => { for (const e of document.querySelectorAll('.fi')) { e.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 60)); } scrollTo(0, 0); }); await p.waitForTimeout(900); } },   /* the .fi blocks fade in as they are scrolled to */
-  { f: 'index.html', tag: 'order-wizard', kind: 'site', min: 4, open: async (p) => { await p.evaluate(() => { const b = document.querySelector('[data-order]'); b && b.click(); }); await p.waitForTimeout(500); } },
-  { f: 'order.html', kind: 'site', min: 1 },
-  { f: 'thanks.html', kind: 'site', min: 0 },
-  { f: 'partner.html', kind: 'site', min: 0 },   /* without ?p= : the "link not recognised" card */
-  { f: 'partner.html?p=0123456789abcdef01234567', tag: 'me', kind: 'site', min: 3 },
-  { f: 'terms.html', kind: 'site', min: 0 },
-  { f: 'raffle-terms.html', kind: 'site', min: 0 },
-  { f: 'faq.html', kind: 'site', min: 0, chev: 5 },
-  { f: 'why.html', kind: 'site', min: 0 },
-  { f: 'delete-account.html', kind: 'site', min: 0 },
-  ...LANDING.map((s) => ({ f: s + '.html', kind: 'site', min: 1, chev: 2 })),
   ...['clients', 'leads', 'inbox', 'admin', 'automations', 'calendar', 'team', 'client-file', 'brain', 'live', 'future', 'users', 'report', 'ad-report', 'floor', 'login', 'leads-new'].map((s) => ({ f: 'next/' + s + '.html', kind: 'admin', min: 1 })),
   { f: 'next/admin.html?view=calls', tag: 'calls', kind: 'admin', min: 1 },
   { f: 'next/admin.html?view=money', tag: 'money', kind: 'admin', min: 1 },

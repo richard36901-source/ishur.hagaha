@@ -17,7 +17,6 @@
 <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
 <link rel="stylesheet" href="assets/fonts.css?v=f83c38c2">
-<link rel="stylesheet" href="assets/controls.css?v=96b93148">
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -109,9 +108,11 @@
   details{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:.7rem;overflow:hidden;box-shadow:0 1px 3px rgba(15,46,34,.05)}
   summary{cursor:pointer;list-style:none;padding:.95rem 1.1rem;font-weight:600;font-size:.97rem;display:flex;justify-content:space-between;align-items:center;gap:.8rem}
   summary::-webkit-details-marker{display:none}
+  summary::after{content:"+";color:var(--gold);font-size:1.25rem;font-weight:400;flex-shrink:0;transition:transform .2s}
+  details[open] summary::after{transform:rotate(45deg)}
   details[open] summary{border-bottom:1px solid var(--gold-pale);color:var(--pine)}
   .a{padding:.85rem 1.1rem 1rem;font-size:.9rem;color:var(--ink2)}
-  .cta{background:var(--pine);border-color:var(--pine);color:var(--paper);margin:1.6rem 0 .6rem}
+  .cta{display:block;text-align:center;background:var(--pine);color:var(--paper);text-decoration:none;border-radius:12px;padding:.85rem;font-weight:600;margin:1.6rem 0 .6rem}
   .cta:hover{background:#17402F}
   .foot{text-align:center;font-size:.7rem;color:var(--gold);letter-spacing:.12em;text-transform:uppercase;margin-top:2rem;opacity:.8}
   .foot a{color:var(--gold)}
@@ -218,27 +219,27 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
 
   <h2>שאלות נפוצות</h2>
   <details open>
-    <summary>כמה עולים אישורי הגעה לחתונה בוואטסאפ?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>כמה עולים אישורי הגעה לחתונה בוואטסאפ?</summary>
     <p class="a">בישראל, נכון לאוקטובר 2026, הטווח הוא בין 0 ₪ (מסלולים ידניים) ל-1,179 ₪ לאירוע של 900 רשומות. ב-ishur.io משלמים פעם אחת לאירוע לפי כמות הרשומות: 50 רשומות מ-50 ₪, 200 רשומות מ-199 ₪, 500 רשומות מ-499 ₪, בלי מנוי. חבילות עם שיחות טלפוניות למתלבטים עולות 95 ₪ עד 1,179 ₪.</p>
   </details>
   <details>
-    <summary>מה ההבדל בין תשלום לפי אישור לבין תשלום לאירוע?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>מה ההבדל בין תשלום לפי אישור לבין תשלום לאירוע?</summary>
     <p class="a">שירותים כמו Guini ו-WiWi גובים לפי כל אישור הגעה שהתקבל (למשל 1 עד 2 ₪ לאישור), כך שהסכום הסופי ידוע רק בסוף. ishur.io ו-Lunsoul גובים סכום קבוע לאירוע לפי כמות הרשומות, כך שהמחיר ידוע מראש.</p>
   </details>
   <details>
-    <summary>מה זה רשומה באישורי הגעה?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>מה זה רשומה באישורי הגעה?</summary>
     <p class="a">רשומה היא מספר טלפון אחד ברשימת המוזמנים. משפחה שמקבלת הודעה אחת למספר אחד נספרת כרשומה אחת, גם אם מגיעים ממנה ארבעה אנשים. לכן 300 מוזמנים הם בדרך כלל 120 עד 150 רשומות.</p>
   </details>
   <details>
-    <summary>האם שירות אישורי הגעה מתקשר למי שלא ענה בוואטסאפ?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>האם שירות אישורי הגעה מתקשר למי שלא ענה בוואטסאפ?</summary>
     <p class="a">תלוי בחבילה. ב-ishur.io חבילת פרמיום כוללת סבב שיחות אחד למתלבטים, וחבילת הכל כלול כוללת 3 סבבי שיחות. גם Lunsoul (פרימיום), Guini (פרימיום) ו-Attending מציעים שיחות המשך.</p>
   </details>
   <details>
-    <summary>מה כלול בכל חבילה של ishur.io?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>מה כלול בכל חבילה של ishur.io?</summary>
     <p class="a">בכל החבילות: שליחת ההזמנה המעוצבת בוואטסאפ, לוח בקרה חי, תזכורת יום לפני, סידורי הושבה, ניהול תקציב אירוע וקישור מתנות ביט/פייבוקס. פרמיום מוסיפה סבב שיחות והודעת תודה אחרי האירוע, והכל כלול מוסיפה 3 סבבי שיחות והודעת דחייה או ביטול. אפשר להוסיף דיילות לכניסה לאירוע (מ-1,790 ₪).</p>
   </details>
 
-  <a class="cta ic-btn ic-btn-block" href="/">למחירון המלא של ishur.io <svg class="ic-chev ic-chev-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></a>
+  <a class="cta" href="/">למחירון המלא של ishur.io ←</a>
   <!-- FOOTER:START (scripts/build-footer.mjs) -->
 <footer class="sf sf--plain">
   <div class="sf-in" style="--sf-n:2">
@@ -266,7 +267,7 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
 <!-- FOOTER:END -->
 </main>
 <script src="config.js?v=409112cb"></script>
-<script src="assets/tracking.js?v=30cc7e52"></script>
+<script src="assets/tracking.js?v=b8a32330"></script>
 <script>
 /* Landing pages were invisible to analytics — no pixel, no GA4, no PostHog.
    These two events are what a funnel needs: which page, and did the CTA work. */

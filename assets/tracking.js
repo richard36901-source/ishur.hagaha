@@ -271,12 +271,10 @@ window.IshurTrack = (function () {
   function consentBar() {
     if (document.getElementById('ishur-consent')) return;
     var bar = document.createElement('div'); bar.id = 'ishur-consent'; bar.setAttribute('role', 'dialog'); bar.setAttribute('aria-label', 'עוגיות');
-    bar.style.cssText = 'position:fixed;inset-inline:12px;bottom:12px;z-index:9998;max-width:560px;margin-inline:auto;background:#1B2620;color:#F4F1EA;border-radius:8px;padding:.8rem 1rem;font:14px/1.45 Heebo,system-ui,sans-serif;direction:rtl;box-shadow:0 10px 30px rgba(0,0,0,.25);display:flex;gap:.6rem;align-items:center;flex-wrap:wrap';
+    bar.style.cssText = 'position:fixed;inset-inline:12px;bottom:12px;z-index:9998;max-width:560px;margin-inline:auto;background:#1B2620;color:#F4F1EA;border-radius:14px;padding:.8rem 1rem;font:14px/1.45 Heebo,system-ui,sans-serif;direction:rtl;box-shadow:0 10px 30px rgba(0,0,0,.25);display:flex;gap:.6rem;align-items:center;flex-wrap:wrap';
     bar.innerHTML = '<span style="flex:1;min-width:220px">האתר משתמש בעוגיות למדידה ולפרסום (Meta, Google, TikTok). <a href="terms.html#cookies" style="color:#C7AE7A">מה זה אומר</a></span>' +
-      '<button type="button" id="ishur-consent-ok" class="ic-btn ic-btn-sm ic-btn-primary" style="background:#C7AE7A;border-color:#C7AE7A;color:#1B2620">אישור</button>' +
-      '<button type="button" id="ishur-consent-no" class="ic-btn ic-btn-sm ic-btn-inverse" style="background:transparent;color:#F4F1EA">רק הכרחי</button>';
-    /* the buttons' look is assets/controls.css (ic-btn); a page that does not load it gets the same geometry from here (:where keeps this below the component) */
-    if (!document.getElementById('ishur-consent-css')) { var cs = document.createElement('style'); cs.id = 'ishur-consent-css'; cs.textContent = ':where(#ishur-consent) button{min-height:36px;padding:0 .75rem;border:1.5px solid rgba(255,255,255,.35);border-radius:8px;font:inherit;font-size:.82rem;font-weight:600;cursor:pointer}'; document.head.appendChild(cs); }
+      '<button type="button" id="ishur-consent-ok" style="background:#C7AE7A;color:#1B2620;border:0;border-radius:10px;padding:.5rem .9rem;font:inherit;font-weight:600;cursor:pointer">אישור</button>' +
+      '<button type="button" id="ishur-consent-no" style="background:transparent;color:#F4F1EA;border:1px solid rgba(255,255,255,.35);border-radius:10px;padding:.5rem .9rem;font:inherit;cursor:pointer">רק הכרחי</button>';
     document.body.appendChild(bar);
     bar.querySelector('#ishur-consent-ok').addEventListener('click', function () { setConsent('all'); bar.remove(); loadMarketing(); });
     bar.querySelector('#ishur-consent-no').addEventListener('click', function () { setConsent('essential'); bar.remove(); });

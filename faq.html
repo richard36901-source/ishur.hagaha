@@ -17,7 +17,6 @@
 <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
 <link rel="stylesheet" href="assets/fonts.css?v=f83c38c2">
-<link rel="stylesheet" href="assets/controls.css?v=96b93148">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -98,9 +97,11 @@
   details{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:.7rem;overflow:hidden;box-shadow:0 1px 3px rgba(15,46,34,.05)}
   summary{cursor:pointer;list-style:none;padding:.95rem 1.1rem;font-weight:600;font-size:.97rem;display:flex;justify-content:space-between;align-items:center;gap:.8rem}
   summary::-webkit-details-marker{display:none}
+  summary::after{content:"+";color:var(--gold);font-size:1.25rem;font-weight:400;flex-shrink:0;transition:transform .2s}
+  details[open] summary::after{transform:rotate(45deg)}
   details[open] summary{border-bottom:1px solid var(--gold-pale);color:var(--pine)}
   .a{padding:.85rem 1.1rem 1rem;font-size:.9rem;color:var(--ink2)}
-  .cta{background:var(--pine);border-color:var(--pine);color:var(--paper);margin:1.6rem 0 .6rem}
+  .cta{display:block;text-align:center;background:var(--pine);color:var(--paper);text-decoration:none;border-radius:12px;padding:.85rem;font-weight:600;margin:1.6rem 0 .6rem}
   .cta:hover{background:#17402F}
   .foot{text-align:center;font-size:.7rem;color:var(--gold);letter-spacing:.12em;text-transform:uppercase;margin-top:2rem;opacity:.8}
   .foot a{color:var(--gold)}
@@ -158,51 +159,51 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
 
 <main class="wrap">
   <details open>
-    <summary>מה זה ishur.io ומה השירות כולל?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>מה זה ishur.io ומה השירות כולל?</summary>
     <p class="a">שירות אישורי הגעה לאירועים בוואטסאפ: אנחנו שולחים את ההזמנה המעוצבת שלכם לכל רשימת המוזמנים, אוספים אישורי הגעה אוטומטית, שולחים תזכורות למתלבטים, עוקבים טלפונית אחרי מי שעדיין לא הגיב — ואתם רואים הכל בלוח בקרה חי: כמה מגיעים, כמה לא, ומי עוד מתלבט.</p>
   </details>
   <details>
-    <summary>כמה עולה שירות אישורי הגעה בוואטסאפ?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>כמה עולה שירות אישורי הגעה בוואטסאפ?</summary>
     <p class="a">תשלום אחד לאירוע, בלי מנוי, <b>החל מ-50 ₪</b>, כולל מע״מ. המחיר לפי כמות הרשומות והחבילה: בסיס מ-50 ₪ (50 רשומות), פרמיום עם סבב שיחות מ-95 ₪, הכל כלול עם 3 סבבי שיחות מ-140 ₪. לדוגמה, 200 רשומות: 199 ₪ בבסיס, 279 ₪ בפרמיום, 339 ₪ בהכל כלול. רשומה אחת = מספר טלפון אחד: משפחה שמקבלת הזמנה על מספר אחד נספרת פעם אחת. <a href="/#pricing">למחירון המלא ←</a></p>
   </details>
   <details>
-    <summary>איך זה עובד בפועל?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>איך זה עובד בפועל?</summary>
     <p class="a">בוחרים חבילה ומשלמים באתר → מעלים קובץ אקסל של המוזמנים ואת תמונת ההזמנה → ממלאים את פרטי האירוע. מכאן הכל אוטומטי: שליחות, איסוף תשובות, תזכורות ולוח הבקרה. ההגדרה כולה לוקחת כמה דקות.</p>
   </details>
   <details>
-    <summary>מתי נשלחות ההודעות למוזמנים?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>מתי נשלחות ההודעות למוזמנים?</summary>
     <p class="a">בין 9:00 ל-20:00. ביום שישי עד 15:00, ובשבת לא נשלחות הודעות כלל.</p>
   </details>
   <details>
-    <summary>מה קורה עם מוזמנים שלא ענו?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>מה קורה עם מוזמנים שלא ענו?</summary>
     <p class="a">מי שעדיין מתלבט מקבל תזכורת בוואטסאפ במועד שקבעתם. בחבילות פרמיום והכל כלול, מי שעדיין לא הגיב אחרי התזכורות עובר לסבב שיחות טלפון מסוכנת AI (סבב אחד בפרמיום, שלושה בהכל כלול) — אף מוזמן לא נופל בין הכיסאות. <a href="shihot.html">על השיחות ←</a></p>
   </details>
   <details>
-    <summary>איך רואים מי אישר הגעה?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>איך רואים מי אישר הגעה?</summary>
     <p class="a">בלוח בקרה אישי שמתעדכן בזמן אמת: כמה אישרו וכמה סועדים בסך הכל, מי לא מגיע, מי עדיין מתלבט, ולוח השליחות הקרובות.</p>
   </details>
   <details>
-    <summary>איזה קובץ מוזמנים צריך להכין?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>איזה קובץ מוזמנים צריך להכין?</summary>
     <p class="a">אקסל או CSV פשוט: עמודה A שם המוזמן, עמודה B מספר טלפון, ועמודה C (רשות) כמות המוזמנים באותה הזמנה. המערכת בודקת את הקובץ, מנקה כפילויות ומדווחת על כל שורה שלא נקלטה.</p>
   </details>
   <details>
-    <summary>אפשר לשלוח את ההזמנה המעוצבת שלנו?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>אפשר לשלוח את ההזמנה המעוצבת שלנו?</summary>
     <p class="a">כן — מעלים את תמונת ההזמנה (JPG / PNG / WebP עד 4MB) והיא נשלחת יחד עם הודעת ההזמנה לכל המוזמנים.</p>
   </details>
   <details>
-    <summary>לאילו אירועים זה מתאים?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>לאילו אירועים זה מתאים?</summary>
     <p class="a">חתונות, בר ובת מצווה, בריתות, ימי הולדת ואירועים עסקיים — כל אירוע עם רשימת מוזמנים שרוצים לדעת מי מגיע אליו.</p>
   </details>
   <details>
-    <summary>צריך להתקין אפליקציה?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>צריך להתקין אפליקציה?</summary>
     <p class="a">לא. המוזמנים עונים ישירות בוואטסאפ הרגיל שלהם, ואתם רואים הכל בדפדפן — בלי התקנות.</p>
   </details>
   <details>
-    <summary>מה עושים אם צריך שינוי אחרי ההגדרה?<svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary>
+    <summary>מה עושים אם צריך שינוי אחרי ההגדרה?</summary>
     <p class="a">תאריכי שליחה עתידיים אפשר לשנות דרך לוח הבקרה או בפניה בוואטסאפ לתמיכה, עד 06:00 ביום המשלוח. גם החלפת קובץ מוזמנים נעשית דרך התמיכה.</p>
   </details>
 
-  <a class="cta ic-btn ic-btn-block" href="/">לצפייה בחבילות ולהתחלה <svg class="ic-chev ic-chev-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></a>
+  <a class="cta" href="/">לצפייה בחבילות ולהתחלה ←</a>
   <!-- FOOTER:START (scripts/build-footer.mjs) -->
 <footer class="sf sf--plain">
   <div class="sf-in" style="--sf-n:2">
@@ -231,7 +232,7 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
 <!-- FOOTER:END -->
 </main>
 <script src="config.js?v=409112cb"></script>
-<script src="assets/tracking.js?v=30cc7e52"></script>
+<script src="assets/tracking.js?v=b8a32330"></script>
 <script>
 /* Landing pages were invisible to analytics — no pixel, no GA4, no PostHog.
    These two events are what a funnel needs: which page, and did the CTA work. */

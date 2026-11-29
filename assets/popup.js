@@ -715,7 +715,7 @@ window.IshurPopup = (function () {
       '<div class="qo-ico" aria-hidden="true">✓</div>' +
       '<h3>הפרטים נשלחו</h3>' +
       '<p>קיבלנו את הבקשה להצעה אישית למעל 900 מוזמנים' + planLine + '.<br>נחזור אליכם בהקדם.</p>' +
-      '<button type="button" class="wiz-next ic-btn ic-btn-primary" data-quote-close>סגירה</button>';
+      '<button type="button" class="wiz-next" data-quote-close>סגירה</button>';
     box.querySelector('[data-quote-close]').addEventListener('click', closePopup);
     box.hidden = false;
   }
@@ -1076,7 +1076,7 @@ window.IshurPopup = (function () {
         var y = view.getFullYear(), m = view.getMonth();
         var first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
         var cur = hdateIso(), tod = todayIso();
-        var h = '<div class="dp-h"><button type="button" class="dp-nav ic-btn ic-btn-ghost ic-btn-icon ic-btn-sm" data-d="-1" aria-label="חודש קודם"><svg class="ic-chev ic-chev-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></button><span>' + HE_MONTHS[m] + ' ' + y + '</span><button type="button" class="dp-nav ic-btn ic-btn-ghost ic-btn-icon ic-btn-sm" data-d="1" aria-label="חודש הבא"><svg class="ic-chev ic-chev-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></button></div><div class="dp-g">';
+        var h = '<div class="dp-h"><button type="button" class="dp-nav" data-d="-1" aria-label="חודש קודם">‹</button><span>' + HE_MONTHS[m] + ' ' + y + '</span><button type="button" class="dp-nav" data-d="1" aria-label="חודש הבא">›</button></div><div class="dp-g">';
         for (var i = 0; i < 7; i++) h += '<span class="dp-dn">' + HE_DAYS[i] + '</span>';
         for (var b = 0; b < first; b++) h += '<span></span>';
         for (var d = 1; d <= days; d++) {
