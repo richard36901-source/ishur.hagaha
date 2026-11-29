@@ -2718,6 +2718,9 @@ buildPricing();
     /* Richard 13/10: ?offer=vip1990 — a bundle at one agreed price (package +
        hostesses), everything pre-chosen and still editable; details may ride
        along like the hostess link: &guests=400&date=2026-12-13&occasion=wedding&name=&phone=&city= */
+    /* 29/11: popup.js loads at the end of the body; a fixed 600 ms was sometimes too early on a slow phone and the
+       offer / prefill window never opened (ReferenceError). Wait until it exists, 600 ms at the least. */
+    const whenPopup=(fn,t0=Date.now())=>setTimeout(()=>{ if(typeof IshurPopup!=='undefined'&&IshurPopup.open) fn(); else if(Date.now()-t0<15000) whenPopup(fn,t0); },typeof IshurPopup!=='undefined'?600:250);
     if(q.get('offer')&&CFG.bundleFor&&CFG.bundleFor(q.get('offer'))){
       const b=CFG.bundleFor(q.get('offer'));
       /* 01/11: the bundle bar — what the deal is and a live clock to its end.
@@ -2748,7 +2751,7 @@ buildPricing();
       if(!live) return;
       const pre={offer:q.get('offer'),guests:q.get('guests')||'',plan:b.plan,hostess:true,hostessLocked:false,design:q.get('design')==='1',src:q.get('src')||'',
         name:q.get('name')||'',phone:q.get('phone')||'',email:q.get('email')||'',hDate:q.get('date')||'',hCity:q.get('city')||'',occasion:q.get('occasion')||''};
-      setTimeout(()=>IshurPopup.open('offer-bundle',pre),600);
+      whenPopup(()=>IshurPopup.open('offer-bundle',pre));
     } else if(!q.get('offer')&&/^(basic|pro|premium)$/.test(q.get('plan')||'')){
       /* 03/11 prefill link (Noa's sales flow, or any quote):
          ?plan=basic|pro|premium&guests=<tier>&hostess=0|1|2&design=1&calls=1&occasion=&date=YYYY-MM-DD&city=&name=&phone=&src=noa
@@ -2766,7 +2769,7 @@ buildPricing();
         name:(q.get('name')||'').slice(0,60),phone:(q.get('phone')||'').replace(/[^\d+]/g,'').slice(0,14),email:q.get('email')||'',
         occasion:occ,hDate:date,hCity:(q.get('city')||'').slice(0,40),src:(q.get('src')||'').replace(/[^a-z0-9_-]/gi,'').slice(0,20)};
       push('prefill_link',{plan,guests:g,src:pre.src});
-      setTimeout(()=>IshurPopup.open('prefill'+(pre.src?'-'+pre.src:''),pre),600);
+      whenPopup(()=>IshurPopup.open('prefill'+(pre.src?'-'+pre.src:''),pre));
     } else if(q.get('offer')==='hostess'){
       /* Richard 05/10: ?offer=hostess&guests=600&name=&phone=&date=YYYY-MM-DD&city=
          opens the order with the lead's details typed in; with a plan the combo is
@@ -2775,7 +2778,7 @@ buildPricing();
       /* 05/10: a plan in the link is pre-selected, the other packages stay visible; hostesses pre-ticked but changeable */
       const pre={guests,hostess:true,hostessLocked:false,name:q.get('name')||'',phone:q.get('phone')||'',email:q.get('email')||'',hDate:q.get('date')||'',hCity:q.get('city')||'',occasion:q.get('occasion')||''};
       if(plan) pre.plan=plan;
-      setTimeout(()=>IshurPopup.open('offer-hostess',pre),600);
+      whenPopup(()=>IshurPopup.open('offer-hostess',pre));
     }
   }catch(e){}
 })();
