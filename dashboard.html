@@ -567,14 +567,14 @@
   @media (max-width:640px){#guestsCard .card-h .gl-acts{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 28px),transparent);padding-inline-end:28px}
     html[dir=ltr] #guestsCard .card-h .gl-acts{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}}
   @media (min-width:641px){#guestsCard .card-h .gl-acts{flex-wrap:wrap;overflow:visible;justify-content:flex-end}}
-  /* 29/11 (Richard: "אלה כפתורים חשובים"): on a phone all seven list actions are visible at once — a 2-column grid
-     of the standard buttons, no sideways scroller, no fading edge */
+  /* 29/11 (Richard: "התכוונתי פחות חשובים"): the guest-list actions are secondary — quiet borderless (ghost) buttons in
+     one wrapping line; on a phone they wrap too, nothing scrolls off or fades */
   @media (max-width:640px){
-    #guestsCard .card-h .gl-acts{display:grid;grid-template-columns:1fr 1fr;gap:.4rem;width:100%;overflow:visible;-webkit-mask-image:none;mask-image:none;padding-inline-end:0}
+    #guestsCard .card-h .gl-acts{flex-wrap:wrap;overflow:visible;-webkit-mask-image:none;mask-image:none;padding-inline-end:0;width:100%;gap:.1rem .2rem}
     html[dir=ltr] #guestsCard .card-h .gl-acts{-webkit-mask-image:none;mask-image:none}
-    #guestsCard .card-h .gl-acts .ic-btn{justify-content:center;width:100%;min-width:0}
-    #guestsCard .card-h .gl-acts #listMsg{grid-column:1/-1}
+    #guestsCard .card-h .gl-acts #listMsg{flex-basis:100%}
   }
+  #guestsCard .card-h .gl-acts .ic-btn-ghost{color:var(--ink2,var(--ink3))}
   /* 12/11 Richard: the guide buttons sit at the far (left) end of the label line */
   .guide-row{display:flex;align-items:center;gap:.5rem;font-size:.86rem;font-weight:600;margin-bottom:.3rem}
   .guide-end{margin-inline-start:auto;display:inline-flex;gap:.3rem;flex:0 0 auto}
@@ -967,7 +967,7 @@
 
   <!-- guests -->
   <section class="card" id="guestsCard">
-    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap"><span>המוזמנים</span><span class="gl-acts"><a class="ic-btn ic-btn-secondary ic-btn-sm" id="seatingLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-chair"/></svg>סידור הושבה</a><a class="ic-btn ic-btn-secondary ic-btn-sm" id="budgetLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-wallet"/></svg>תקציב</a><a class="ic-btn ic-btn-secondary ic-btn-sm" id="lineupLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-calendar"/></svg>לוז אירוע</a><a class="ic-btn ic-btn-secondary ic-btn-sm" id="qrLink" href="#" target="_blank" rel="noopener" title="ברקוד לכניסה: האורח סורק, מקליד שם או טלפון ורואה את השולחן שלו"><svg class="ic" aria-hidden="true"><use href="#ic-qr"/></svg>ברקוד שולחנות</a><a class="ic-btn ic-btn-secondary ic-btn-sm" id="checklistLink" href="#" title="רשימת מוזמנים לפי שולחן, עם ריבוע סימון למי שהגיע — להדפסה או PDF"><svg class="ic" aria-hidden="true"><use href="#ic-printer"/></svg>רשימה להדפסה</a><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" id="exportCsv" title="כל המוזמנים, הסטטוס והתשובות לשאלות, לקובץ שנפתח באקסל"><svg class="ic" aria-hidden="true"><use href="#ic-download"/></svg>ייצוא לאקסל</button><input type="file" id="listFile" accept=".csv,.xlsx,.xls" hidden><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" id="replaceLink"><svg class="ic" aria-hidden="true"><use href="#ic-refresh"/></svg>החלפת הרשימה</button> <span id="listMsg" style="font-size:.78rem;color:var(--ink3)"></span></span></div>
+    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap"><span>המוזמנים</span><span class="gl-acts"><a class="ic-btn ic-btn-ghost ic-btn-sm" id="seatingLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-chair"/></svg>סידור הושבה</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="budgetLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-wallet"/></svg>תקציב</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="lineupLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-calendar"/></svg>לוז אירוע</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="qrLink" href="#" target="_blank" rel="noopener" title="ברקוד לכניסה: האורח סורק, מקליד שם או טלפון ורואה את השולחן שלו"><svg class="ic" aria-hidden="true"><use href="#ic-qr"/></svg>ברקוד שולחנות</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="checklistLink" href="#" title="רשימת מוזמנים לפי שולחן, עם ריבוע סימון למי שהגיע — להדפסה או PDF"><svg class="ic" aria-hidden="true"><use href="#ic-printer"/></svg>רשימה להדפסה</a><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" id="exportCsv" title="כל המוזמנים, הסטטוס והתשובות לשאלות, לקובץ שנפתח באקסל"><svg class="ic" aria-hidden="true"><use href="#ic-download"/></svg>ייצוא לאקסל</button><input type="file" id="listFile" accept=".csv,.xlsx,.xls" hidden><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" id="replaceLink"><svg class="ic" aria-hidden="true"><use href="#ic-refresh"/></svg>החלפת הרשימה</button> <span id="listMsg" style="font-size:.78rem;color:var(--ink3)"></span></span></div>
     <div class="filters" id="filters"></div>
     <div class="gsearch-w"><input class="gsearch" id="gsearch" type="search" placeholder="חיפוש לפי שם, טלפון או שולחן"></div>
     <p class="list-sum" id="listSum"></p>
