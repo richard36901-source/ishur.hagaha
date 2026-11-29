@@ -22,7 +22,7 @@ const { chromium } = await import(process.env.PW_PATH || process.env.PLAYWRIGHT_
 let browser; try { browser = await chromium.launch(); } catch (e) { browser = await chromium.launch({ channel: 'chrome' }); }
 
 /* ── the components a button may be (assets/controls.css + assets/menu.js); first match names it ── */
-const COMPONENTS = ['.ic-btn', '.ic-chip', '.ic-help', '.ic-menu-i', '.ic-opt', '.ic-dlg-x', '.ic-select', '.ic-date', '.ic-tile', '.ic-go', '.ic-step button', '.ic-seg button',
+const COMPONENTS = ['.ic-btn', '.ic-chip', '.ic-help', '.ic-menu-i', '.ic-opt', '.ic-dlg-x', '.ic-select', '.ic-date', '.ic-tile', '.ic-go', '.ic-step button',
   '.im-btn', '.im-pop button', '[data-im-host]'];
 /* ── documented exemptions: [selector, reason] ── */
 const EXEMPT = [
@@ -30,6 +30,7 @@ const EXEMPT = [
   ['.sf', 'the shared site footer (scripts/build-footer.mjs) has no buttons; listed so a store badge link never counts'],
   ['.wa-btns', 'index.html: a picture of WhatsApp\'s own reply buttons inside the phone mock-up (no action); drawn the way WhatsApp draws them, not as our button'],
   ['svg .node', 'next/automations.html: the nodes of the automations map, an SVG diagram (role=button so a node can be focused and opened); a picture of the flow, not a control'],
+  ['.ic-seg button', 'assets/callslog.js: the calls log draws its segmented filters as <button>s inside .ic-seg (controls.css styles only the <label> segment); the look is drawn by callslog.js in the .ic-seg span look'],
   ['.dp-d', 'index.html order wizard: the day cells of its own date picker (assets/popup.js), the same small grid cell as the date popover of assets/menu.js (.im-d); swapping the picker for menu.js would change behaviour'],
 ];
 
@@ -74,10 +75,10 @@ const measure = (p, comps, exempt) => p.evaluate(([COMPONENTS, EXEMPT]) => {
   const shown = (e) => { if (!e.isConnected) return false; const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; for (let x = e; x && x.nodeType === 1; x = x.parentElement) { const cs = getComputedStyle(x); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return false; if (cs.clip && cs.clip !== 'auto' && /rect\(0/.test(cs.clip)) return false; } return true; };
   const ex = EXEMPT.map((x) => x[0]).join(',');
   const name = (e) => (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().replace(/\s+/g, '.') : '') + ' "' + (e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 18) + '"';
-  const out = { buttons: 0, comps: 0, unknown: [], native: [], chev: 0, sw: document.documentElement.scrollWidth, vw: innerWidth };
+  const out = { buttons: 0, comps: 0, unknown: [], native: [], round: [], chev: 0, sw: document.documentElement.scrollWidth, vw: innerWidth };
   document.querySelectorAll('button, [role=button]').forEach((e) => {
     if (!shown(e) || e.closest(ex)) return; out.buttons++;
-    if (COMPONENTS.some((c) => e.matches(c))) out.comps++; else out.unknown.push(name(e));
+    if (COMPONENTS.some((c) => e.matches(c))) { out.comps++; const rr = parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0; if (rr > 8) out.round.push(name(e) + ' ' + rr + 'px'); } else out.unknown.push(name(e));
   });
   document.querySelectorAll('a.ic-btn, .ic-switch, .ic-check, .ic-radio, .im-btn, .ic-select').forEach((e) => { if (shown(e) && !e.closest(ex) && e.tagName !== 'BUTTON') out.comps++; });
   document.querySelectorAll('select, input[type=checkbox], input[type=radio]').forEach((e) => {
@@ -119,6 +120,7 @@ for (const pg of PAGES) {
     console.log(`\n${tag}  (buttons ${m.buttons}, components ${m.comps}, chevrons ${m.chev})`);
     ok(m.native.length === 0, `${tag}: no native select / checkbox / radio on screen`, m.native.slice(0, 6).join(' , '));
     ok(m.unknown.length === 0, `${tag}: every visible button is a component`, m.unknown.length + ': ' + m.unknown.slice(0, 6).join(' , '));
+    ok(m.round.length === 0, `${tag}: every component's radius is ≤ 8px`, m.round.slice(0, 6).join(' , '));
     ok(m.comps >= pg.min, `${tag}: at least ${pg.min} components drawn`, String(m.comps));
     if (pg.chev) ok(m.chev >= pg.chev, `${tag}: the folding questions draw the one chevron (≥ ${pg.chev})`, String(m.chev));
     ok(m.sw <= m.vw, `${tag}: no horizontal scroll`, m.sw + ' > ' + m.vw);
