@@ -207,6 +207,10 @@
   .kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--bdr)}
   @media(min-width:520px){.kpis{grid-template-columns:repeat(3,1fr)}}
   @media(min-width:860px){.kpis{grid-template-columns:repeat(6,1fr)}}
+  /* 29/11 the extra "מתוזמן לשליחה" tile: no empty grey cell — the last tile takes the row (2 / 3 columns), 7 across on desktop */
+  .kpis.has-sched>.kpi:last-child:nth-child(odd){grid-column:1/-1}
+  @media(min-width:520px){.kpis.has-sched>.kpi:last-child:nth-child(odd){grid-column:auto}.kpis.has-sched>.kpi:last-child:nth-child(3n+1){grid-column:1/-1}}
+  @media(min-width:860px){.kpis.has-sched:has(>.kpi:nth-child(7):last-child){grid-template-columns:repeat(7,1fr)}.kpis.has-sched>.kpi:last-child:nth-child(3n+1){grid-column:auto}}
   /* 20/11 the sixth cell: what the client committed to the venue, our recommendation, a tick when they agree */
   .kpi.venue{cursor:pointer;animation-delay:.55s}
   
@@ -1896,6 +1900,7 @@
       /* 29/11 Richard: before the first send nobody is מתלבט — they wait for the invitation (worker/scheduled.js) */
       (t.scheduled ? kpi(t.scheduled_seats != null ? t.scheduled_seats : t.scheduled, 'מתוזמן לשליחה', rc(t.scheduled), false, 'scheduled') : '') +
       venueTile(data.venue);
+    $('kpis').classList.toggle('has-sched', !!t.scheduled);
     paintTilePressed();
 
     if (totalPeople) {

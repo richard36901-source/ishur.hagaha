@@ -88,7 +88,7 @@ async function statusOf(tok) {
   s.media = { image_url: '', video_url: '', first_send: day(12), editable: true };
   if (s.guests[0]) { s.guests[0].sent = 'sent'; s.guests[0].delivery = 'read'; } if (s.guests[3]) { s.guests[3].sent = 'failed'; s.guests[3].sent_code = '131026'; }   /* the delivery tick and the not-delivered (i) */
   if (SENT1) s.guests.forEach((g, i) => { if (i >= 5 && G[i] && !G[i][1]) g.sent = 'sent'; });
-  SCH.applyScheduled(s, { lateQueued: new Set(), normPhone });   /* = worker/index.js after the per-guest WhatsApp state */
+  SCH.applyScheduled(s, { normPhone });   /* = worker/index.js after the per-guest WhatsApp state */
   if (tok === OLD) s.terms = 'legacy';
   if (STOP[tok]) s.stop = STOP[tok];
   s.invoices = [{ url: 'https://example.invalid/inv.pdf', number: 1001, kind: 'רכישה', sum: 990 }];
@@ -1122,11 +1122,29 @@ console.log('\nS. scheduled vs sent · 390×844 · light · Hebrew (+ the legacy
     await o.close();
   }
   SENT1 = false;
+  /* the tile grid with the extra tile: no empty grey cell at 390 (the last tile takes the row), one row of 7 at 1440 */
+  for (const w of [390, 1440]) {
+    o = await open(EV, { w, h: w === 390 ? 844 : 900 }); p = o.p;
+    const g = await p.evaluate(() => { const box = document.getElementById('kpis'), ks = Array.from(box.querySelectorAll(':scope > .kpi')), b = box.getBoundingClientRect(), last = ks[ks.length - 1].getBoundingClientRect();
+      return { n: ks.length, lastFull: Math.abs(last.width - b.width) < 2, oneRow: new Set(ks.map(k => k.offsetTop)).size === 1, tops: ks.map(k => k.offsetTop) }; });   /* layout position (offsetTop), not the entrance animation's transform */
+    ok(g.n === 7 && (w === 390 ? g.lastFull : g.oneRow), w + ': 7 tiles fill the grid (no empty cell)', JSON.stringify(g));
+    if (shots) { await p.locator('#statusCard').scrollIntoViewIfNeeded(); await p.waitForTimeout(1500); await p.locator('#statusCard').screenshot({ path: path.join(shots, 'S-new-before-tiles-' + w + '.png') }).catch(() => {}); }
+    await o.close();
+  }
+  /* English, before the first send: the new label is translated everywhere it shows */
+  o = await open(EV, { w: 390, h: 844, lang: 'en' }); p = o.p;
+  await p.waitForTimeout(800);
+  const en = await p.evaluate(() => ({ tiles: Array.from(document.querySelectorAll('#kpis .kpi-l')).map(x => x.textContent.trim()), chips: Array.from(document.querySelectorAll('#filters [data-f]')).map(b => b.textContent.trim()),
+    pills: Array.from(document.querySelectorAll('#rows .row-st .pill')).map(x => x.textContent.trim()), heb: /מתוזמן/.test(document.body.innerText) }));
+  ok(en.tiles.includes('Scheduled to send') && en.chips.some(c => /^Scheduled to send · \d+$/.test(c)) && en.pills.includes('Scheduled to send') && !en.heb, 'English: tile, chip and pill read "Scheduled to send", no Hebrew "מתוזמן" left', JSON.stringify({ t: en.tiles, c: en.chips.filter(c => /Sched/.test(c)), heb: en.heb }));
+  if (shots) await p.locator('#guestsCard').screenshot({ path: path.join(shots, 'S-new-before-list-390-en.png') }).catch(() => {});
+  ok(o.errs.length === 0, 'English: no script errors', o.errs.join(' | '));
+  await o.close();
   /* a guest whose invitation failed is never "scheduled" (the worker's rule, through the same statusOf) */
   const s0 = await statusOf(EV);
   s0.guests.push({ id: 'X1', name: 'x1', phone: '0500000091', status: 'pending', seats: 1, sent: 'failed', sent_code: '131026' }, { id: 'X2', name: 'x2', phone: '0500000092', status: 'pending', seats: 1, sent: 'retrying' }, { id: 'X3', name: 'x3', phone: '0500000093', status: 'pending', seats: 1, sent: 'none' });
   const sched0 = s0.totals.scheduled, pend0 = s0.totals.pending;
-  SCH.applyScheduled(s0, { lateQueued: new Set(), normPhone });
+  SCH.applyScheduled(s0, { normPhone });
   const X = id => s0.guests.find(g => g.id === id);
   ok(X('X1').scheduled === false && X('X2').scheduled === false && X('X3').scheduled === true && s0.totals.pending === pend0 + 2 && s0.totals.scheduled === sched0 + 1,
     'before the first send: a failed (131026) or retrying guest is not "scheduled" (keeps its not-delivered handling); the untouched one is', JSON.stringify(s0.totals));

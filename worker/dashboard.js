@@ -18,7 +18,7 @@
    plan name; an unknown/empty value falls back to פרמיום (the site default). */
 import { rowStateHe, firstSentAt } from './send-plan.js';   /* 25/11 track-board */
 import { addrDayOf, addrOnEventDay } from './eventday.js';   /* 29/11 the address reminder's day */
-import { applyScheduled, splitRows, sheetInviteOut } from './scheduled.js';   /* 29/11 Richard: "מתוזמן לשליחה" until something was sent */
+import { applyScheduled, splitRows } from './scheduled.js';   /* 29/11 Richard: "מתוזמן לשליחה" until something was sent */
 
 export function planKeyOf(ev) {
   const s = String((ev && ev[31]) || '').trim().toLowerCase();
@@ -182,7 +182,7 @@ export function buildBizStats(raw) {
       file_uploaded: t(ev[43]) === 'כן',
       guests: gl.length, confirmed, declined, undecided,
       /* 29/11 scheduled.js: no answer splits into מתלבטים (something was sent) and מתוזמן לשליחה (nothing yet) */
-      ...splitRows(gl, sheetInviteOut(ev)),
+      ...splitRows(gl),
       seats, need_call: needCall,
       cancelled: isCancelled,
     });
@@ -510,5 +510,5 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
   };
   /* 29/11 Richard (permanent rule): no answer + nothing sent yet = "מתוזמן לשליחה", not מתלבטים.
      /api/status runs it again once the per-guest WhatsApp state is laid on. */
-  return applyScheduled(snap, { lateQueued: sent.lateQueued, normPhone: sent.normPhone });
+  return applyScheduled(snap, { never: sent.wrong instanceof Set ? sent.wrong : null, normPhone: sent.normPhone });
 }

@@ -16,6 +16,7 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
 const PW = process.env.PW_PATH || path.join(os.homedir(), '.ship-studio/playwright-env/node_modules/playwright/index.mjs');
 const { chromium } = await import(PW);
 const { buildDashboard } = await import(path.join(root, 'worker/dashboard.js'));
+const { applyScheduled } = await import(path.join(root, 'worker/scheduled.js'));   /* 29/11: as /api/status does after the per-guest state */
 const { applyTerms, termsQuote, termsSubevent } = await import(path.join(root, 'worker/terms.js'));
 const { summarizeShabbat } = await import(path.join(root, 'worker/subevent.js'));
 
@@ -36,6 +37,10 @@ const raw = tok => ({ events: { values: [evRow(tok)] }, guests: { values: G.map(
 const UNSURE = 2, SILENT = 4;
 function statusOf(tok, mode) {
   const s = buildDashboard(tok, raw(tok), 0, { 1: 10, 2: 6, callsAddon: true, callsAddonAt: day(9) });
+  /* 29/11: the invitation went out six days ago and reached everyone (what /api/status lays on from wsent:), so the silent
+     guests are מתלבטים / לא ענו, not "מתוזמן לשליחה" (worker/scheduled.js) */
+  for (const g of s.guests) { g.sent = 'sent'; g.delivery = g.delivery || 'delivered'; }
+  applyScheduled(s, {});
   /* the reminder went out: its answers line names the unsure guests */
   for (const x of s.sends) if (x.key === 'reminder') { x.status = 'sent'; x.stats = { confirmed: 3, declined: 1, undecided: UNSURE }; }
   return applyTerms(s, mode);

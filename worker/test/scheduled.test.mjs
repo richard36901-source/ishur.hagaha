@@ -8,7 +8,7 @@ import worker from '../index.js';
 import { withAccepted } from '../consent.js';
 import { termsKey } from '../terms.js';
 import { buildDashboard, buildBizStats } from '../dashboard.js';
-import { isScheduled, inviteOut, applyScheduled, splitRows, sheetInviteOut, SCHEDULED_HE } from '../scheduled.js';
+import { isScheduled, applyScheduled, splitRows, SCHEDULED_HE } from '../scheduled.js';
 import { recommend } from '../venue-commit.js';
 
 function kv(init = {}) {
@@ -43,20 +43,16 @@ const byName = j => Object.fromEntries(j.guests.map(g => [g.name, g]));
 const sentKV = (tok, idx) => Object.fromEntries([['wave:' + tok + ':1', '1'], ...idx.map(i => ['wsent:' + tok + ':1:' + PH(i), '1'])]);
 
 /* ── the rule itself ── */
-test('isScheduled: pending + nothing sent + (wave not out, or waiting in the late-invite queue)', () => {
+test('isScheduled: no answer + nothing sent (KV state, sheet date) + we will send to them', () => {
   assert.equal(SCHEDULED_HE, 'מתוזמן לשליחה');
-  assert.equal(isScheduled({ status: 'pending', sent: 'none' }, false), true);
-  assert.equal(isScheduled({ status: 'pending' }, false), true, 'no per-guest state at all (no KV): the wave decides');
-  assert.equal(isScheduled({ status: 'pending', sent: 'sent' }, false), false);
-  assert.equal(isScheduled({ status: 'pending', sent: 'failed' }, false), false, 'a failed send is "לא נמסר", never scheduled');
-  assert.equal(isScheduled({ status: 'pending', sent: 'retrying' }, false), false);
-  assert.equal(isScheduled({ status: 'pending', sheet_sent: true }, false), false, 'a send date in the sheet = it went out');
-  assert.equal(isScheduled({ status: 'pending', sent: 'none' }, true), false, 'wave went out and skipped this guest: stays מתלבטים (+ "טרם נשלח")');
-  assert.equal(isScheduled({ status: 'pending', sent: 'none', late_queued: true }, true), true, 'added after wave 1, late invite queued');
-  for (const st of ['confirmed', 'declined', 'undecided', 'awaiting_call']) assert.equal(isScheduled({ status: st, sent: 'none' }, false), false, st);
-  assert.equal(inviteOut([{ key: 'invite', status: 'scheduled' }]), false); assert.equal(inviteOut([{ key: 'invite', status: 'running' }]), false);
-  assert.equal(inviteOut([{ key: 'invite', status: 'sent' }]), true); assert.equal(inviteOut([{ key: 'invite', status: 'passed' }]), true);
-  assert.equal(inviteOut(undefined), false);
+  assert.equal(isScheduled({ status: 'pending', sent: 'none' }), true);
+  assert.equal(isScheduled({ status: 'pending' }), true, 'no per-guest state at all (no KV)');
+  assert.equal(isScheduled({ status: 'pending', sent: 'sent' }), false);
+  assert.equal(isScheduled({ status: 'pending', sent: 'failed' }), false, 'a failed send is "לא נמסר", never scheduled');
+  assert.equal(isScheduled({ status: 'pending', sent: 'retrying' }), false);
+  assert.equal(isScheduled({ status: 'pending', sheet_sent: true }), false, 'a send date in the sheet = it went out');
+  assert.equal(isScheduled({ status: 'pending', sent: 'none', never: true }), false, 'wrong number / opted out / no phone: nothing will be sent, stays מתלבטים');
+  for (const st of ['confirmed', 'declined', 'undecided', 'awaiting_call']) assert.equal(isScheduled({ status: st, sent: 'none' }), false, st);
 });
 
 test('buildDashboard before the first send: מתלבטים 0, every unanswered guest scheduled; the flag never leaks the sheet mark', () => {
@@ -79,25 +75,24 @@ test('buildDashboard after the first send (sheet dates): the unanswered are מת
   assert.ok(s.guests.every(g => g.scheduled === false));
 });
 
-test('applyScheduled: idempotent, recounts, a late-queued guest is scheduled after wave 1, a skipped one is not', () => {
+test('applyScheduled: idempotent, recounts; an unsent guest after wave 1 is scheduled, one we never message is not', () => {
   const snap = { sends: [{ key: 'invite', status: 'sent' }], totals: { pending: 3 }, guests: [
     { name: 'a', status: 'pending', phone: '0500000013', seats: 2, sent: 'sent' },
     { name: 'b', status: 'pending', phone: '0500000014', seats: 3, sent: 'none' },
     { name: 'c', status: 'pending', phone: '0500000015', seats: 1, sent: 'none' },
     { name: 'd', status: 'pending', phone: '0500000016', seats: 1, sent: 'failed', sent_code: '131026' }] };
   const norm = p => '972' + String(p).replace(/\D/g, '').replace(/^0/, '');
-  applyScheduled(snap, { lateQueued: new Set(['972500000014']), normPhone: norm });
-  applyScheduled(snap, { lateQueued: new Set(['972500000014']), normPhone: norm });
+  applyScheduled(snap, { never: new Set(['972500000015']), normPhone: norm });
+  applyScheduled(snap, { never: new Set(['972500000015']), normPhone: norm });
   assert.deepEqual(snap.guests.map(g => g.scheduled), [false, true, false, false]);
   assert.equal(snap.totals.scheduled, 1); assert.equal(snap.totals.scheduled_seats, 3); assert.equal(snap.totals.pending, 3);
 });
 
-test('sheet-only counts (personal area, ops, admin list): before the invitation day and with no send date = scheduled', () => {
+test('sheet-only counts (personal area, ops, admin list): while no guest of the event has a send date, the unanswered are scheduled', () => {
   const pre = guestsOf(NEW), post = guestsOf(NEW).map((r, i) => { if (i === 2) r[8] = '2026-11-01 10:00'; return r; });
-  assert.deepEqual(splitRows(pre, false), { pending: 0, scheduled: 3 });
-  assert.deepEqual(splitRows(pre, true), { pending: 3, scheduled: 0 }, 'the invitation day passed');
-  assert.deepEqual(splitRows(post, false), { pending: 3, scheduled: 0 }, 'one send date = the wave went out');
-  assert.equal(sheetInviteOut(evRow(NEW, day(5))), false); assert.equal(sheetInviteOut(evRow(NEW, day(-1))), true); assert.equal(sheetInviteOut(evRow(NEW, '')), false);
+  assert.deepEqual(splitRows(pre), { pending: 0, scheduled: 3 }, 'nothing sent (the invitation day passing alone changes nothing)');
+  assert.deepEqual(splitRows(post), { pending: 3, scheduled: 0 }, 'one send date = the wave went out; failures are not visible here, so all count as מתלבטים');
+  assert.deepEqual(splitRows(undefined), { pending: 0, scheduled: 0 });
   const biz = buildBizStats(snapPre()).events.find(e => e.token === NEW);
   assert.equal(biz.pending, 0); assert.equal(biz.scheduled, 3);
 });
@@ -129,12 +124,28 @@ test('/api/status after the first send: sent → מתלבטים, failed (131026)
   assert.equal(j.totals.pending, 3); assert.equal(j.totals.scheduled, 0);
 });
 
-test('/api/status: a guest added after wave 1 waits for the late invite → scheduled; once sent → מתלבטים', async () => {
+test('/api/status: a guest added after wave 1 (late invite still owed) → scheduled; once sent → מתלבטים', async () => {
   SNAP = snapPost();
   const e = env({ ...sentKV(NEW, [1, 2, 3, 4]), ['lateinv:' + NEW + ':' + PH(5)]: JSON.stringify({ name: 'אורח 5', why: 'outside-hours' }) });
   let j = await status(e, NEW);
   assert.equal(byName(j)['אורח 5'].scheduled, true); assert.equal(j.totals.scheduled, 1); assert.equal(j.totals.pending, 2);
-  await e.RATE.delete('lateinv:' + NEW + ':' + PH(5)); await e.RATE.put('wsent:' + NEW + ':1:' + PH(5), '1');
-  j = await status(e, NEW);
+  /* the late invite went out (a fresh Worker env: the board keeps a short cache of its own answer) */
+  j = await status(env({ ...sentKV(NEW, [1, 2, 3, 4, 5]) }), NEW);
   assert.equal(byName(j)['אורח 5'].scheduled, false); assert.equal(j.totals.scheduled, 0); assert.equal(j.totals.pending, 3);
+});
+
+test('/api/status: the invitation day passed but nothing went out (hold / pause) → still scheduled, מתלבטים 0', async () => {
+  SNAP = snapPost();
+  const e = env();
+  const j = await status(e, NEW);
+  assert.equal(j.sends.find(x => x.key === 'invite').status, 'passed');
+  assert.equal(j.totals.pending, 0); assert.equal(j.totals.scheduled, 3);
+});
+
+test('/api/status: wrong number ("טעות") or opted out after wave 1 → not scheduled (nothing will be sent), stays מתלבטים', async () => {
+  SNAP = snapPost();
+  const e = env({ ...sentKV(NEW, [1, 2, 3]), ['wrong:' + NEW + ':' + PH(4)]: '1', ['optout:' + PH(5)]: '1' });
+  const j = await status(e, NEW), g = byName(j);
+  assert.equal(g['אורח 4'].scheduled, false); assert.equal(g['אורח 5'].scheduled, false);
+  assert.equal(j.totals.scheduled, 0); assert.equal(j.totals.pending, 3);
 });
