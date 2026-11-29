@@ -16,9 +16,11 @@
 <script src="config.js?v=fcce2b8f"></script>
 <script src="assets/icons.js?v=46073626"></script>
 <script src="assets/terms.js?v=e1978e27"></script>
-<script src="assets/i18n.js?v=6f12b37c" defer></script>
+<script src="assets/i18n.js?v=45f9bcbf" defer></script>
 <script src="assets/tracking.js?v=b8a32330"></script>
 <script src="assets/guard.js?v=3d3ebda2"></script>
+<link rel="stylesheet" href="assets/controls.css?v=b692eef9">
+<script src="assets/dialog.js?v=c79cf1fa"></script>
 <script src="assets/theme3.js?v=02608264"></script>
 <script src="assets/pwa.js?v=1e98eb34"></script>
 <script src="assets/board-guide.js?v=4645b476"></script>
@@ -52,9 +54,11 @@
   body{font-family:'Heebo',sans-serif;color:var(--ink);line-height:1.55;-webkit-font-smoothing:antialiased;min-height:100vh}
   .wrap{max-width:560px;margin:0 auto;padding:0 16px}
   .top{position:relative}
-  /* 26/11 Richard: the floating language button covered the theme button; it now sits beside it */
-  .lng.flt{left:3.4rem!important;top:.8rem!important}
-  .theme-tog{position:absolute;top:.8rem;left:.9rem;z-index:2;border:1px solid rgba(199,174,122,.35);background:rgba(255,255,255,.08);color:#F8F4EA;border-radius:6px;width:36px;height:36px;font-size:1rem;cursor:pointer}
+  /* 29/11 the header tools: the theme button and the language globe side by side, in the corner, one flow (assets/i18n.js fills [data-lang-slot]) */
+  .hd-tools{position:absolute;top:.75rem;left:.7rem;z-index:6;display:flex;align-items:center;gap:.15rem;color:#F8F4EA;direction:ltr}
+  .theme-tog{color:inherit;border-radius:8px;width:34px;height:34px;font-size:1rem;cursor:pointer}
+  .theme-tog:focus-visible{outline:2px solid #C7AE7A;outline-offset:2px}
+  html.in-app .hd-tools{display:none}
   .brand{display:flex;align-items:center;justify-content:center;gap:.5rem}
   .brand img{width:30px;height:30px;object-fit:contain}
   .brand-t{font-size:.95rem;font-weight:600}
@@ -72,21 +76,13 @@
   .lg-seg button{font:inherit;font-size:.86rem;font-weight:600;min-height:40px;border:0;border-radius:6px;background:transparent;color:var(--ink2);cursor:pointer;transition:background .18s,color .18s}
   .lg-seg button[aria-selected=true]{background:var(--green);color:#fff}
   html[data-theme=dark] .lg-seg button[aria-selected=true]{color:#08170F}
-  html[data-theme=dark] .card.lg .btn:not(.sec){color:#08170F}
-  .card.lg .btn{margin-top:.8rem}.card.lg .btn:active{transform:scale(.98)}
   .card.lg .note{text-align:center}
   .card-b{padding:.9rem 1rem 1rem}
   .skel{color:transparent!important;background:var(--bg3);border-radius:4px;animation:sk 1.2s infinite}
   @keyframes sk{50%{opacity:.5}}
   /* login */
   .l{font-size:.8rem;font-weight:500;color:var(--ink2);display:block;margin:.6rem 0 .3rem}
-  .in{width:100%;min-height:46px;font:inherit;font-size:16px;padding:.5rem .8rem;border:1.5px solid var(--bdr);border-radius:6px;background:var(--card);color:var(--ink)}
-  .in:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px rgba(15,76,53,.12)}
   .in.code{text-align:center;letter-spacing:.4em;font-size:1.25rem;direction:ltr}
-  .btn{display:block;width:100%;font:inherit;font-size:1rem;font-weight:600;min-height:46px;padding:.6rem 1rem;border-radius:6px;border:none;background:var(--green);color:#fff;cursor:pointer;margin-top:.7rem;text-decoration:none;text-align:center}
-  html[data-theme=dark] .btn{color:#0A1A12}
-  .btn.sec{background:var(--green4);color:var(--green2);border:1.5px solid var(--bdr2)}
-  .btn:disabled{opacity:.55;cursor:default}
   [data-pwa-install]{font:inherit;font-size:.9rem;font-weight:600;min-height:40px;padding:.45rem 1rem;border-radius:6px;border:none;background:var(--green);color:#fff;cursor:pointer}
   html[data-theme=dark] [data-pwa-install]{color:#0A1A12}
   .ev-nums{display:flex;flex-wrap:wrap;gap:.3rem .9rem;font-size:.82rem;color:var(--ink2);margin:.35rem 0 .2rem}
@@ -101,19 +97,24 @@
   .ref-link input{flex:1;min-width:0;font:inherit;font-size:.86rem;padding:.5rem .7rem;border:1.5px solid var(--bdr);border-radius:8px;background:var(--bg2);color:var(--ink);direction:ltr;text-align:left}
   .ref-stats{font-size:.95rem;font-weight:700;margin:0 0 .1rem}
   .refbox-a{display:flex;gap:.5rem;flex-wrap:wrap}
-  .btn.sm{display:inline-block;width:auto;min-height:38px;font-size:.86rem;padding:.4rem .9rem;margin:0}
   .err{font-size:.8rem;color:var(--err);min-height:1.1em;margin-top:.5rem}
   .err.ok{color:var(--green)}
   .note{font-size:.76rem;color:var(--ink3);margin-top:.7rem;line-height:1.5}
   .note a,.fine a{color:var(--green2)}
   /* events */
   .ev{display:block;border:1.5px solid var(--bdr);border-radius:8px;padding:.8rem .9rem;margin-bottom:.6rem;text-decoration:none;color:inherit;background:var(--card)}
-  a.ev:hover{border-color:var(--bdr2)}
   .ev-t{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem}
   .ev-nm{font-family:'Frank Ruhl Libre',serif;font-weight:700;font-size:1.08rem}
   .ev-dt{font-size:.8rem;color:var(--ink3);font-variant-numeric:tabular-nums;white-space:nowrap}
   .ev-mt{font-size:.82rem;color:var(--ink2);margin-top:.15rem}
-  .ev-go{font-size:.82rem;color:var(--green2);font-weight:600;margin-top:.5rem;display:block}
+  /* buttons, fields and the switch are the board's (assets/controls.css); here only where they sit */
+  .acc-b{margin-top:.7rem;white-space:normal;height:auto;min-height:44px;padding-block:.5rem}
+  .card.lg .acc-b{margin-top:.8rem}
+  .ev-acts .ic-btn{white-space:normal;height:auto;min-height:36px;padding-block:.3rem}
+  .ev-go{margin-top:.7rem}
+  .ev-st{flex:none;white-space:nowrap}
+  .acc-h{font-family:'Frank Ruhl Libre','Heebo',serif;font-size:1.3rem;font-weight:700;margin:0 0 .8rem;color:var(--ink)}
+  html[data-theme=dark] .ev .ic-btn-primary{color:var(--ic-on)}
   .ev.past{background:var(--bg2);border-style:dashed;opacity:.85}
   .ev.past .ev-nm,.ev.past .ev-mt{color:var(--ink3)}
   .ev-acts{display:flex;gap:.45rem;flex-wrap:wrap;margin-top:.6rem}
@@ -133,9 +134,6 @@
   .row{display:flex;gap:.5rem;align-items:flex-end}.row .in{flex:1}
   .sw{display:flex;align-items:center;justify-content:space-between;gap:.8rem;margin-top:.9rem;padding-top:.8rem;border-top:1px solid var(--bdr)}
   .sw b{font-size:.92rem;display:block}.sw span{font-size:.78rem;color:var(--ink3);display:block;margin-top:.1rem}
-  .tog{position:relative;width:46px;height:26px;flex:none;border-radius:13px;border:none;background:var(--bdr);cursor:pointer;transition:background .2s}
-  .tog::after{content:'';position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
-  .tog[aria-checked=true]{background:var(--green)}.tog[aria-checked=true]::after{transform:translateX(-20px)}
   .foot{text-align:center;padding:1.2rem 0 0}
   .foot button,.foot a{font:inherit;font-size:.78rem;color:var(--ink3);background:none;border:none;cursor:pointer;text-decoration:none;margin:0 .5rem}
   button:not(:disabled):active{transform:scale(.98)}
@@ -148,7 +146,7 @@
 <body>
 
 <header class="top lux-head">
-  <button type="button" class="theme-tog" id="themeTog" aria-label="מצב תצוגה"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.6 6.6 0 0 0 9.7 9.7z"/></svg></button>
+  <div class="hd-tools"><button type="button" class="theme-tog" id="themeTog" aria-label="מצב תצוגה"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.6 6.6 0 0 0 9.7 9.7z"/></svg></button><span data-lang-slot></span></div>
   <div class="wrap">
     <div class="brand"><img src="assets/logo-gold.png" alt=""><span class="brand-t">אישורי <span>הגעה</span></span></div>
     <h1>האזור האישי</h1>
@@ -170,34 +168,34 @@
       </div>
       <div id="panePhone" role="tabpanel" aria-labelledby="tabPhone">
         <label class="l" for="phone">מספר הטלפון שאיתו רכשתם</label>
-        <input class="in" id="phone" inputmode="tel" autocomplete="tel" placeholder="050-0000000" dir="ltr">
+        <input class="ic-input in" id="phone" inputmode="tel" autocomplete="tel" placeholder="050-0000000" dir="ltr">
         <div id="pinWrap">
           <label class="l" for="pin">קוד הכניסה שלכם (4 ספרות)</label>
-          <input class="in code" id="pin" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="••••">
-          <button type="button" class="btn" id="pgo">כניסה</button>
+          <input class="ic-input in code" id="pin" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="••••">
+          <button type="button" class="ic-btn ic-btn-primary ic-btn-block acc-b" id="pgo">כניסה</button>
         </div>
         <div id="otpWrap" hidden>
-          <button type="button" class="btn" id="send">שליחת קוד לוואטסאפ</button>
+          <button type="button" class="ic-btn ic-btn-primary ic-btn-block acc-b" id="send">שליחת קוד לוואטסאפ</button>
           <div id="codeWrap" hidden>
             <label class="l" for="code">הקוד שקיבלתם</label>
-            <input class="in code" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
-            <button type="button" class="btn" id="go">כניסה</button>
+            <input class="ic-input in code" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
+            <button type="button" class="ic-btn ic-btn-primary ic-btn-block acc-b" id="go">כניסה</button>
           </div>
         </div>
         <p class="err" id="lerr" aria-live="polite"></p>
         <p class="note"><span id="pinNote">הקוד נשלח אליכם בוואטסאפ יחד עם הקישור ללוח הבקרה. <a href="#" id="toOtp" target="_blank" rel="noopener">שכחתי את הקוד</a></span><span id="otpNote" hidden>נשלח קוד חד-פעמי לוואטסאפ של המספר, ואם לא, למייל שרשום אצלנו. <a href="#" id="toPin">חזרה לכניסה עם קוד קבוע</a></span><a id="waHelp" href="#" hidden></a></p>
-        <a class="btn sec" id="noAcct" href="index.html#pricing">אין לי אירוע אצלכם</a>
+        <a class="ic-btn ic-btn-secondary ic-btn-block acc-b" id="noAcct" href="index.html#pricing">אין לי אירוע אצלכם</a>
         <!-- 18/11 Richard: anyone may look at a sample board: invented names, nothing can be changed -->
-        <a class="btn sec" id="demoBoard" href="dashboard.html?demo=1&sample=1">לוח בקרה לדוגמה</a>
+        <a class="ic-btn ic-btn-secondary ic-btn-block acc-b" id="demoBoard" href="dashboard.html?demo=1&sample=1">לוח בקרה לדוגמה</a>
       </div>
       <div id="paneMail" role="tabpanel" aria-labelledby="tabMail" hidden>
         <label class="l" for="mail">המייל שלכם</label>
-        <input class="in" id="mail" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" dir="ltr">
-        <button type="button" class="btn" id="msend">שליחת קוד למייל</button>
+        <input class="ic-input in" id="mail" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" dir="ltr">
+        <button type="button" class="ic-btn ic-btn-primary ic-btn-block acc-b" id="msend">שליחת קוד למייל</button>
         <div id="mcodeWrap" hidden>
           <label class="l" for="mcode">הקוד שקיבלתם במייל</label>
-          <input class="in code" id="mcode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
-          <button type="button" class="btn" id="mgo">כניסה</button>
+          <input class="ic-input in code" id="mcode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
+          <button type="button" class="ic-btn ic-btn-primary ic-btn-block acc-b" id="mgo">כניסה</button>
         </div>
         <p class="err" id="merr" aria-live="polite"></p>
         <p class="note">כבר רכשתם אירוע? ודאו שאתם נכנסים עם המספר שאיתו רכשתם, בלשונית "יש לי אירוע".</p>
@@ -211,17 +209,16 @@
       <h2 class="lg-t">ברוכים הבאים</h2>
       <p class="lg-p" id="nuMail"></p>
       <p class="lg-p">עוד אין אירוע בחשבון הזה. בוחרים חבילה, משלמים, והאירוע מופיע כאן.</p>
-      <a class="btn" href="index.html#pricing">הוספת אירוע</a>
+      <a class="ic-btn ic-btn-primary ic-btn-block acc-b" href="index.html#pricing">הוספת אירוע</a>
       <p class="note">כבר רכשתם אירוע? הוא רשום על מספר הטלפון שאיתו רכשתם. <a href="#" id="nuSwitch">כניסה עם המספר</a></p>
-      <button type="button" class="btn sec" id="nuOut" style="margin-top:.9rem">יציאה</button>
+      <button type="button" class="ic-btn ic-btn-secondary ic-btn-block acc-b" id="nuOut" style="margin-top:.9rem">יציאה</button>
     </div>
   </section>
 
   <div id="app" hidden>
     <!-- events -->
     <section class="card" id="evCard">
-      <div class="card-h">האירועים שלי</div>
-      <div class="card-b"><a class="btn sec" href="index.html#pricing" style="margin:0 0 .8rem">+ הוספת אירוע חדש</a><div id="evList"></div></div>
+      <div class="card-b"><h2 class="acc-h">האירועים שלי</h2><div id="evList"></div><a class="ic-btn ic-btn-secondary ic-btn-block" href="index.html#pricing"><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg><span>הוספת אירוע חדש</span></a></div>
     </section>
 
     <!-- credit -->
@@ -230,7 +227,7 @@
       <div class="card-b">
         <div class="bal">
           <div><div class="bal-v" id="balV">₪0</div><div class="bal-l">זיכוי למימוש בחבילות ובתוספות שלנו</div></div>
-          <a class="btn sm" id="redeem" href="#" target="_blank" rel="noopener" hidden>למימוש</a>
+          <a class="ic-btn ic-btn-primary ic-btn-sm" id="redeem" href="#" target="_blank" rel="noopener" hidden>למימוש</a>
         </div>
         <ul class="led" id="led" hidden></ul>
         <!-- 12/11 Richard: sharing with friends lives here too -->
@@ -242,10 +239,10 @@
             <button type="button" class="ref-opt" data-mode="commission"><b>20% עמלה לי</b><span>מכל חבילה שחבר סוגר דרככם</span></button>
           </div>
           <p class="fine" id="refLockNote" hidden style="margin:0 0 .5rem">הבחירה ננעלה אחרי ההפניה הראשונה.</p>
-          <div class="ref-link" id="refLinkRow" hidden><input id="refLinkIn" readonly aria-label="הקישור שלי"><button type="button" class="btn sm sec" id="refCopy">העתקה</button></div>
+          <div class="ref-link" id="refLinkRow" hidden><input id="refLinkIn" readonly aria-label="הקישור שלי"><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" id="refCopy">העתקה</button></div>
           <p class="ref-stats" id="refStats"></p>
           <p class="fine" id="refSub" style="margin:0 0 .6rem"></p>
-          <div class="refbox-a" style="justify-content:flex-end"><a class="btn sm sec" id="refKit" href="#">ערכת שיתוף לסטורי</a><a class="btn sm" id="refShare" target="_blank" rel="noopener" href="#">שיתוף בוואטסאפ</a><a class="btn sm sec" id="refRedeem" target="_blank" rel="noopener" href="#" hidden>למימוש</a></div>
+          <div class="refbox-a" style="justify-content:flex-end"><a class="ic-btn ic-btn-secondary ic-btn-sm" id="refKit" href="#">ערכת שיתוף לסטורי</a><a class="ic-btn ic-btn-primary ic-btn-sm" id="refShare" target="_blank" rel="noopener" href="#">שיתוף בוואטסאפ</a><a class="ic-btn ic-btn-secondary ic-btn-sm" id="refRedeem" target="_blank" rel="noopener" href="#" hidden>למימוש</a></div>
         </div>
         <p class="fine" id="creditFine">המלצת וידאו על אירוע שהסתיים = ₪30 · ביקורת בגוגל = ₪20. הזיכוי נרשם על שמכם ונשמר לאירוע הבא.</p>
       </div>
@@ -256,15 +253,15 @@
       <div class="card-h">פרטי קשר</div>
       <div class="card-b">
         <label class="l" for="email">מייל (לקוד כניסה ולחשבוניות)</label>
-        <input class="in" id="email" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" dir="ltr">
+        <input class="ic-input in" id="email" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" dir="ltr">
         <label class="l" for="phoneAlt">טלפון נוסף שאפשר לפנות אליו</label>
-        <input class="in" id="phoneAlt" inputmode="tel" placeholder="050-0000000" dir="ltr">
+        <input class="ic-input in" id="phoneAlt" inputmode="tel" placeholder="050-0000000" dir="ltr">
         <div class="sw">
           <div><b>לקבל מאיתנו דיוור ומבצעים</b><span>הודעות על האירוע עצמו נשלחות תמיד. <a href="terms.html#marketing" target="_blank" rel="noopener">תקנון</a></span></div>
-          <button type="button" class="tog" id="mkt" role="switch" aria-checked="false" aria-label="דיוור ומבצעים"></button>
+          <label class="ic-switch"><input type="checkbox" id="mkt" aria-label="דיוור ומבצעים"><i></i></label>
         </div>
         <p class="fine" id="myPin" hidden style="margin:0 0 .7rem"></p>
-        <button type="button" class="btn sec" id="saveContact">שמירה</button>
+        <button type="button" class="ic-btn ic-btn-secondary ic-btn-block acc-b" id="saveContact">שמירה</button>
         <p class="err" id="cerr" aria-live="polite"></p>
       </div>
     </section>
@@ -340,19 +337,21 @@
     var meta = [e.occasion, e.date ? dateHe(e.date) : '', [e.venue, e.city].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
     if (!e.past) {
       var n = e.date ? daysUntil(e.date) : null;
-      return '<a class="ev" href="' + esc(e.dashboard_url) + '">' +
-        '<div class="ev-t"><span class="ev-nm">' + esc(e.name || 'האירוע שלכם') + '</span>' + (n != null && n >= 0 && n <= 60 ? '<span class="ev-dt">' + (n === 0 ? 'היום' : 'בעוד ' + n + ' ימים') + '</span>' : '') + '</div>' +
-        '<div class="ev-mt">' + esc(meta || 'עוד לא הוגדרו תאריך ומקום') + '</div>' + evNums(e) + '<span class="ev-go">ללוח הבקרה של האירוע ›</span></a>';
+      /* 29/11 a card per event: name, when and where, how it stands, and one clear button to its board */
+      return '<article class="ev">' +
+        '<div class="ev-t"><span class="ev-nm">' + esc(e.name || 'האירוע שלכם') + '</span>' + (n != null && n >= 0 ? '<span class="ic-chip ic-chip-yes ev-st">' + (n === 0 ? 'היום' : n <= 60 ? 'בעוד ' + n + ' ימים' : 'פעיל') + '</span>' : '') + '</div>' +
+        '<div class="ev-mt">' + esc(meta || 'עוד לא הוגדרו תאריך ומקום') + '</div>' + evNums(e) +
+        '<a class="ic-btn ic-btn-primary ic-btn-block ev-go" href="' + esc(e.dashboard_url) + '"><span>ללוח הבקרה של האירוע</span>' + IshurIcons.chev('go') + '</a></article>';
     }
     var acts = '';
     var r = e.review || {};
-    if (e.next === 'score') acts = '<a class="btn sm" href="' + esc(e.feedback_url) + '">השאירו ביקורת</a>';
+    if (e.next === 'score') acts = '<a class="ic-btn ic-btn-primary ic-btn-sm" href="' + esc(e.feedback_url) + '">השאירו ביקורת</a>';
     else if (e.next === 'claim') {
-      if (!r.video) acts += '<a class="btn sm" href="' + esc(e.feedback_url) + '&step=video">' + IshurIcons.svg('video') + 'המלצת וידאו · ₪30</a>';
-      if (!r.google) acts += '<a class="btn sm sec" href="' + esc(e.feedback_url) + '&step=google">' + IshurIcons.svg('star') + 'ביקורת בגוגל · ₪20</a>';
+      if (!r.video) acts += '<a class="ic-btn ic-btn-primary ic-btn-sm" href="' + esc(e.feedback_url) + '&step=video">' + IshurIcons.svg('video') + 'המלצת וידאו · ₪30</a>';
+      if (!r.google) acts += '<a class="ic-btn ic-btn-secondary ic-btn-sm" href="' + esc(e.feedback_url) + '&step=google">' + IshurIcons.svg('star') + 'ביקורת בגוגל · ₪20</a>';
     } else if (e.next === 'done') acts = '<span class="tag ok">תודה על הביקורת ✓</span>';
     else if (r.scored) acts = '<span class="tag">תודה על המשוב</span>';
-    return '<div class="ev past"><div class="ev-t"><span class="ev-nm">' + esc(e.name || 'האירוע שלכם') + '</span><span class="ev-dt">הסתיים</span></div>' +
+    return '<div class="ev past"><div class="ev-t"><span class="ev-nm">' + esc(e.name || 'האירוע שלכם') + '</span><span class="ic-chip ic-chip-wait ev-st">הסתיים</span></div>' +
       '<div class="ev-mt">' + esc(meta) + '</div>' + (acts ? '<div class="ev-acts">' + acts + '</div>' : '') + '</div>';
   }
   function renderEvents(list) {
@@ -418,7 +417,7 @@
   function renderContact(c) {
     c = c || {};
     $('email').value = c.email || ''; $('phoneAlt').value = c.phone_alt ? '0' + String(c.phone_alt).slice(3) : '';
-    $('mkt').setAttribute('aria-checked', c.marketing ? 'true' : 'false');
+    $('mkt').checked = !!c.marketing;
   }
   var TOUR = [
     { el: '#evCard', title: 'האירועים שלי', text: 'כל אירוע שרכשתם מופיע כאן. לחיצה על אירוע קרוב פותחת את לוח הבקרה שלו: מי אישר, מי עדיין מתלבט, ומה יוצא מתי.' },
@@ -546,13 +545,12 @@
   $('phone').addEventListener('keydown', function (e) { if (e.key === 'Enter') { if ($('otpWrap').hidden) $('pin').focus(); else $('send').click(); } });
 
   /* ── contact ── */
-  $('mkt').addEventListener('click', function () { var on = $('mkt').getAttribute('aria-checked') === 'true'; $('mkt').setAttribute('aria-checked', on ? 'false' : 'true'); });
   $('saveContact').addEventListener('click', function () {
     var email = $('email').value.trim(), alt = $('phoneAlt').value.trim(); $('cerr').className = 'err';
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $('cerr').textContent = 'המייל לא נראה תקין'; return; }
     if (alt && !validPhone(alt)) { $('cerr').textContent = 'הטלפון הנוסף צריך להיות נייד ישראלי'; return; }
     var b = $('saveContact'); b.disabled = true;
-    api('account-contact', { session: ls(SKEY), email: email, phone_alt: alt, marketing: $('mkt').getAttribute('aria-checked') === 'true' }).then(function (j) {
+    api('account-contact', { session: ls(SKEY), email: email, phone_alt: alt, marketing: $('mkt').checked }).then(function (j) {
       b.disabled = false;
       if (j.ok) { $('cerr').className = 'err ok'; $('cerr').textContent = 'נשמר ✓'; ph('account_contact_saved', { marketing: j.contact && j.contact.marketing }); }
       else $('cerr').textContent = j.error === 'bad-email' ? 'המייל לא נראה תקין' : j.status === 403 ? 'פג תוקף הכניסה, היכנסו שוב' : 'לא הצלחנו לשמור. נסו שוב';

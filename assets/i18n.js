@@ -301,7 +301,7 @@
      { Hebrew: translation }. They are fetched once, when the language is chosen. ROWS above stays the first word on
      the board's own texts; the file covers everything else. A number inside a text is lifted out here too, so
      "3 מגיעים" in the file also answers "7 מגיעים". */
-  var DICT_V = '20261129g';
+  var DICT_V = '20261129h';
   var BASE = (function () { try { var cs = document.currentScript && document.currentScript.src; return cs ? cs.replace(/i18n\.js(\?.*)?$/, 'i18n/') : 'assets/i18n/'; } catch (e) { return 'assets/i18n/'; } })();
   var EXTRA = Object.create(null), LOADING = Object.create(null);
   function indexFile(obj) {
@@ -495,46 +495,60 @@
     }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
   }
 
-  /* ── the picker: a button with the current language, and a short list under it (our look, not a browser select) ── */
-  /* it sits on the dark header beside the light/dark button, so it wears the same quiet gold outline */
-  var CSS = '.lng{position:absolute;top:.85rem;left:calc(.85rem + 34px + .5rem);z-index:6;font-family:inherit}' +
-    '.lng-b{display:inline-flex;align-items:center;gap:.4rem;height:34px;font:inherit;font-size:.8rem;font-weight:500;padding:0 .65rem;border:1px solid rgba(199,174,122,.35);border-radius:8px;background:rgba(248,244,234,.08);color:#F8F4EA;cursor:pointer;line-height:1}' +
-    '.lng-b:hover{border-color:rgba(199,174,122,.8)}.lng-b:active{transform:scale(.97)}.lng-b:focus-visible,.lng-o:focus-visible{outline:2px solid #C7AE7A;outline-offset:2px}' +
-    '.lng-b svg{width:15px;height:15px;flex:none;opacity:.75}.lng-b .car{font-size:.6rem;opacity:.6}' +
-    '.lng-m{position:absolute;top:calc(100% + 6px);left:0;z-index:60;min-width:11rem;padding:.3rem;background:var(--card,#fff);border:1px solid var(--bdr,#e5e7eb);border-radius:8px;box-shadow:0 10px 30px rgba(15,46,34,.16);display:none}' +
+  /* ── the picker (29/11 Richard: "רק ככדור של השפה … ללא האותיות … בלי מסגרת, כמו השמש") ──
+     ONE frameless icon button: the globe, drawn like the theme button's sun (assets/theme3.js: 19px, 1.6 stroke,
+     currentColor), no letters, no caret, no border, no background. The language's name is in aria-label and title.
+     Where it sits, in this order: an element with [data-lang-slot] (the page's header tools) → right before the theme
+     button (#themeTog / #navTheme), in the same flow → a slim bar of its own at the top of the page that takes its own
+     room. It is never position:fixed and never floats over the page. The list it opens wears the look of assets/menu.js. */
+  var CSS = '.lng{position:relative;display:inline-flex;flex:none;font-family:inherit;color:inherit}' +
+    '.lng-b{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;margin:0;border:0;border-radius:8px;background:none;color:inherit;opacity:.8;cursor:pointer;line-height:1;-webkit-tap-highlight-color:transparent}' +
+    '.lng-b:hover,.lng-b[aria-expanded=true]{opacity:1}.lng-b:active{transform:scale(.92)}.lng-b:focus-visible{outline:2px solid #C7AE7A;outline-offset:2px}' +
+    '.lng-b svg{display:block;width:19px;height:19px;flex:none}' +
+    '.lng-m{position:absolute;top:calc(100% + 6px);left:0;z-index:9400;min-width:11.5rem;max-width:calc(100vw - 16px);padding:4px;background:var(--card,#fff);border:1px solid var(--line,var(--bdr,#E1E4DE));border-radius:8px;box-shadow:0 12px 32px rgba(15,46,34,.18);display:none;direction:rtl}' +
     '.lng.open .lng-m{display:block}' +
-    '.lng-o{display:flex;align-items:center;justify-content:space-between;gap:.8rem;width:100%;font:inherit;font-size:.88rem;padding:.5rem .65rem;border:0;border-radius:6px;background:transparent;color:var(--ink,#111827);cursor:pointer;text-align:start}' +
-    '.lng-o:hover{background:var(--green4,#F3F8F5)}.lng-o[aria-checked=true]{font-weight:600;color:var(--green,#0F4C35)}' +
-    '.lng-o .ck{visibility:hidden;color:var(--gold,#A8853C)}.lng-o[aria-checked=true] .ck{visibility:visible}' +
-    'html[data-theme=dark] .lng-o:hover{background:rgba(255,255,255,.07)}html[data-theme=dark] .lng-m{box-shadow:0 10px 30px rgba(0,0,0,.5)}';
-  var GLOBE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 2.6 15.3 0 18M12 3c-2.6 2.7-2.6 15.3 0 18"/></svg>';
+    '.lng-o{display:flex;align-items:center;justify-content:space-between;gap:.8rem;width:100%;min-height:44px;font:inherit;font-size:.92rem;padding:.4rem .7rem;border:0;border-radius:6px;background:transparent;color:var(--ink,#1B2620);cursor:pointer;text-align:start}' +
+    '.lng-o:hover,.lng-o:focus-visible{background:var(--green4,#F3F8F5);outline:none}.lng-o:focus-visible{box-shadow:inset 0 0 0 2px var(--green,#0F4C35)}.lng-o[aria-checked=true]{font-weight:600;color:var(--green2,#0F4C35)}' +
+    '.lng-o svg{width:16px;height:16px;flex:none;visibility:hidden;color:var(--gold,#A8853C)}.lng-o[aria-checked=true] svg{visibility:visible}' +
+    'html[data-theme=dark] .lng-o:hover,html[data-theme=dark] .lng-o:focus-visible{background:rgba(255,255,255,.07)}html[data-theme=dark] .lng-m{box-shadow:0 12px 32px rgba(0,0,0,.55)}' +
+    '.lng-bar{display:flex;justify-content:flex-end;align-items:center;min-height:42px;padding:4px 12px;color:var(--ink,#1B2620);direction:rtl}html[data-theme=dark] .lng-bar{color:var(--ink,#ECEFEA)}' +
+    'html.in-app .lng-bar{display:none}@media print{.lng,.lng-bar{display:none!important}}';
+  var GLOBE = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.5 3.5 5.3 3.5 8.5s-1.1 6-3.5 8.5c-2.4-2.5-3.5-5.3-3.5-8.5s1.1-6 3.5-8.5z"/></svg>';
+  var TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
   function paintPicker() {
     var w = document.getElementById('langPick'); if (!w) return;
-    /* on the header the button is short (the brand sits right beside it): the code of the language, the full name is in the list */
-    w.querySelector('.lng-n').textContent = ({ he: 'עב', yi: 'יי', ar: 'ع' })[lang] || lang.toUpperCase();
+    var b = w.querySelector('.lng-b'), nm = meta(lang).n, lab = 'שפה · Language: ' + nm;
+    b.setAttribute('aria-label', lab); b.title = lab;
     var os = w.querySelectorAll('.lng-o');
     for (var i = 0; i < os.length; i++) os[i].setAttribute('aria-checked', os[i].getAttribute('data-l') === lang ? 'true' : 'false');
   }
   function picker() {
-    var anchor = document.getElementById('themeTog');
     if (document.getElementById('langPick') || !document.body) return;
     /* 29/11 Richard: on the board the language is chosen in "קישורים והגדרות" (#boardLang), not at the top of the header */
     if (document.getElementById('boardLang')) { boardPick(); return; }
-    var floating = !anchor || !!document.querySelector('[data-i18n-float]') || !/dashboard/.test(location.pathname);
-    var st = document.createElement('style'); st.textContent = CSS + (floating ? '.lng.flt{position:fixed;top:.6rem;left:.6rem;z-index:8000}.lng.flt .lng-b{background:var(--card,#fff);color:var(--ink,#111827);border-color:var(--bdr,#e5e7eb);box-shadow:0 2px 10px rgba(15,46,34,.12)}html[data-theme=dark] .lng.flt .lng-b{background:#141D19;color:#F3F4F6;border-color:#2B3440}@media print{.lng{display:none}}' : ''); document.head.appendChild(st);
+    /* the board without that field (an older shell, or inside the app): no header button either; the app sets the language itself */
+    if (/dashboard/.test(location.pathname)) return;
+    var st = document.createElement('style'); st.id = 'lng-css'; st.textContent = CSS; document.head.appendChild(st);
     var w = document.createElement('div'); w.id = 'langPick'; w.className = 'lng'; w.setAttribute('data-noi18n', '');
-    var b = document.createElement('button'); b.type = 'button'; b.className = 'lng-b'; b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-label', 'שפה · Language');
-    b.innerHTML = GLOBE + '<span class="lng-n"></span><span class="car" aria-hidden="true">▾</span>';
-    var m = document.createElement('div'); m.className = 'lng-m'; m.setAttribute('role', 'menu');
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'lng-b'; b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false');
+    b.innerHTML = GLOBE;
+    var m = document.createElement('div'); m.className = 'lng-m'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'שפה · Language');
     LANGS.forEach(function (l) {
       var o = document.createElement('button'); o.type = 'button'; o.className = 'lng-o'; o.setAttribute('role', 'menuitemradio'); o.setAttribute('data-l', l.c); o.setAttribute('lang', l.c); o.setAttribute('dir', l.dir);
-      var n = document.createElement('span'); n.textContent = l.n; var c = document.createElement('span'); c.className = 'ck'; c.textContent = '✓'; c.setAttribute('aria-hidden', 'true');
-      o.appendChild(n); o.appendChild(c);
+      var n = document.createElement('span'); n.textContent = l.n;
+      o.appendChild(n); o.insertAdjacentHTML('beforeend', TICK);
       o.addEventListener('click', function () { close(); set(l.c); b.focus(); });
       m.appendChild(o);
     });
     function close() { w.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); }
-    b.addEventListener('click', function (e) { e.stopPropagation(); var on = !w.classList.contains('open'); w.classList.toggle('open', on); b.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) { var cur = m.querySelector('[aria-checked=true]') || m.firstChild; cur && cur.focus(); } });
+    /* the list opens under the globe and stays inside the screen, whichever corner the globe is in */
+    function place() {
+      m.style.left = '0px';
+      var r = b.getBoundingClientRect(), mw = m.offsetWidth, vw = document.documentElement.clientWidth;
+      var x = Math.max(8, Math.min(r.left, vw - mw - 8));
+      m.style.left = (x - r.left) + 'px';
+    }
+    b.addEventListener('click', function (e) { e.stopPropagation(); var on = !w.classList.contains('open'); w.classList.toggle('open', on); b.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) { place(); var cur = m.querySelector('[aria-checked=true]') || m.firstChild; cur && cur.focus(); } });
     document.addEventListener('click', function (e) { if (!w.contains(e.target)) close(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && w.classList.contains('open')) { close(); b.focus(); } });
     m.addEventListener('keydown', function (e) {
@@ -543,7 +557,10 @@
       os[(i + (e.key === 'ArrowDown' ? 1 : os.length - 1)) % os.length].focus();
     });
     w.appendChild(b); w.appendChild(m);
-    if (floating) { w.classList.add('flt'); document.body.appendChild(w); } else anchor.parentNode.insertBefore(w, anchor);
+    var slot = document.querySelector('[data-lang-slot]'), anchor = document.getElementById('themeTog') || document.getElementById('navTheme');
+    if (slot) slot.appendChild(w);
+    else if (anchor && anchor.parentNode && getComputedStyle(anchor).position !== 'absolute' && getComputedStyle(anchor).position !== 'fixed') anchor.parentNode.insertBefore(w, anchor);
+    else { var bar = document.createElement('div'); bar.className = 'lng-bar'; bar.setAttribute('data-noi18n', ''); bar.appendChild(w); document.body.insertBefore(bar, document.body.firstChild); }
     paintPicker();
   }
 

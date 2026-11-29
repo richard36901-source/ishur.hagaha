@@ -10,97 +10,92 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="config.js?v=fcce2b8f"></script>
-<script src="assets/i18n.js?v=6f12b37c" defer></script>
+<script src="assets/icons.js?v=46073626"></script>
+<script src="assets/theme3.js?v=02608264"></script>
+<script src="assets/subpage.js?v=9833cc02"></script>
+<script src="assets/i18n.js?v=45f9bcbf" defer></script>
 <script src="assets/ux.js?v=aaa1cf0c"></script>
 <script src="assets/guard.js?v=3d3ebda2"></script>
 <script src="assets/consent-gate.js?v=3d85bcae"></script>   <!-- 28/11 terms consent on entering the board: window.IshurConsent.ready / 'ishur:consent-ok' -->
+<script src="assets/dialog.js?v=c79cf1fa"></script>
+<link rel="stylesheet" href="assets/controls.css?v=b692eef9">
+<link rel="stylesheet" href="assets/subpage.css?v=09122768">
 <style>
-  :root{--green:#0F4C35;--green2:#0A3826;--green4:#F3F8F5;--gold:#A8853C;--ink:#111827;--ink2:#374151;--ink3:#6b7280;--bdr:#e5e7eb;--bdr2:rgba(15,76,53,.2);--bg2:#f9fafb;--card:#fff;--warn:#A8402F;--err-bg:#FBEDEA}
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:'Heebo',sans-serif;background:var(--bg2);color:var(--ink);line-height:1.5;-webkit-font-smoothing:antialiased}
-  .top{display:flex;align-items:center;gap:.8rem;padding:.6rem 1rem;background:var(--card);border-bottom:1px solid var(--bdr);position:sticky;top:0;z-index:5}
-  .top h1{font-family:'Rubik',sans-serif;font-size:1.05rem;font-weight:600}
-  .top .sub{font-size:.78rem;color:var(--ink3)}
-  .top .sp{flex:1}
-  .btn{font:inherit;font-size:.84rem;font-weight:600;padding:.45rem .95rem;border-radius:999px;border:1.5px solid var(--bdr);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;white-space:nowrap}
-  .btn.p{background:var(--green);color:#fff;border-color:transparent}
-  .btn.p.ok{background:var(--green4);color:var(--green2);border:1.5px solid var(--bdr2)}
-  .btn.p.saving{background:var(--gold)}
-  .wrap{max-width:860px;margin:0 auto;padding:1rem 1rem 4rem}
-  .sum{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--bdr);border:1px solid var(--bdr);border-radius:16px;overflow:hidden;margin-bottom:1rem}
-  @media(min-width:640px){.sum{grid-template-columns:repeat(4,1fr)}}
-  .k{background:var(--card);padding:.9rem .6rem;text-align:center}
-  .k b{display:block;font-family:'Rubik',sans-serif;font-size:1.35rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
-  .k span{font-size:.72rem;color:var(--ink3)}
-  .k.hi b{color:var(--green2)}
-  .k.bad b{color:var(--warn)}
-  .card{background:var(--card);border:1px solid var(--bdr);border-radius:16px;overflow:hidden;margin-bottom:1rem}
-  .card-h{padding:.75rem 1rem;border-bottom:1px solid var(--bdr);font-family:'Rubik',sans-serif;font-size:.8rem;font-weight:600;letter-spacing:.08em;color:var(--gold);display:flex;justify-content:space-between;align-items:center;gap:.5rem}
-  .row{display:grid;grid-template-columns:1fr 7.2rem;gap:.5rem;align-items:center;padding:.55rem 1rem;border-bottom:1px solid var(--bdr)}
-  .row:last-child{border-bottom:none}
-  .row .nm{font-size:.92rem;font-weight:500;min-width:0}
-  .row .nm input{width:100%;font:inherit;font-size:.92rem;font-weight:500;border:none;background:transparent;color:var(--ink);padding:.15rem 0}
-  .row .nm input:focus{outline:none;border-bottom:1px solid var(--green)}
-  .row .nt{grid-column:1/-1;font-size:.78rem;color:var(--ink3)}
-  .row .nt input{width:100%;font:inherit;font-size:.78rem;border:none;background:transparent;color:var(--ink3);padding:0}
-  .row .nt input:focus{outline:none;color:var(--ink2)}
-  .amt{display:flex;align-items:center;gap:.25rem;direction:ltr;justify-content:flex-end}
-  .amt input{width:6rem;font:inherit;font-size:.95rem;font-weight:600;text-align:right;padding:.35rem .5rem;border:1.5px solid var(--bdr);border-radius:10px;background:var(--bg2);color:var(--ink);font-variant-numeric:tabular-nums}
-  .amt input:focus{outline:none;border-color:var(--green);background:var(--card)}
-  .amt i{font-style:normal;color:var(--ink3);font-size:.85rem}
-  .row.ours{background:var(--green4)}
-  .row.ours .amt input{background:var(--card)}
-  .row .x{position:absolute}
-  .rowwrap{position:relative}
-  .del{font:inherit;font-size:.9rem;color:var(--ink3);background:none;border:none;cursor:pointer;padding:0 .3rem;line-height:1}
-  .del:hover{color:var(--warn)}
-  .nm-line{display:flex;align-items:center;gap:.3rem}
-  .add{padding:.6rem 1rem}
-  .gift{display:grid;grid-template-columns:1fr 7.2rem;gap:.5rem;align-items:center;padding:.6rem 1rem;border-bottom:1px solid var(--bdr)}
-  .gift:last-child{border-bottom:none}
-  .gift .l{font-size:.9rem;font-weight:500}
-  .gift .l small{display:block;font-size:.74rem;color:var(--ink3);font-weight:400}
-  .note{font-size:.74rem;color:var(--ink3);padding:.6rem 1rem}
-  .skel{background:linear-gradient(90deg,var(--bdr) 25%,#f3f4f6 37%,var(--bdr) 63%);background-size:400% 100%;animation:sh 1.2s infinite;color:transparent!important;border-radius:6px}
-  @keyframes sh{0%{background-position:100% 0}100%{background-position:0 0}}
-  .bad-tok{padding:3rem 1rem;text-align:center;color:var(--ink3)}
+  /* 29/11: the page wears the board's components (assets/controls.css) and the shared shell (assets/subpage.css).
+     Only the budget's own layout is here: one line of the list, and the amount field. */
+  .bg-tiles{border:1px solid var(--bdr);border-radius:8px;overflow:hidden;margin-bottom:1rem;grid-template-columns:repeat(2,1fr)}
+  @media(min-width:640px){.bg-tiles{grid-template-columns:repeat(4,1fr)}}
+  .bg-tiles .ic-tile-l{line-height:1.3}
+  .ic-tile.hi .ic-tile-v{color:var(--green2)}.ic-tile.bad .ic-tile-v{color:var(--warn)}
+  .bg-row{display:grid;grid-template-columns:minmax(0,1fr) 8.2rem 44px;gap:.4rem .5rem;align-items:center;padding:.6rem .5rem .6rem 1rem;padding-inline:1rem .5rem;border-bottom:1px solid var(--bdr)}
+  .bg-row.ours{background:var(--green4)}
+  .bg-row .f-name,.bg-row .f-notes{border-color:transparent;background:transparent;padding-inline:.4rem}
+  .bg-row .f-name,.bg-row .f-ours{font-weight:600}
+  .bg-row .f-ours{padding-inline:.4rem;font-size:16px;line-height:1.3}
+  .bg-row .f-notes{grid-column:1/-1;min-height:36px;font-size:.84rem;color:var(--ink2);padding-block:.25rem}
+  .bg-row .f-name:hover,.bg-row .f-notes:hover{border-color:var(--bdr)}
+  .bg-row .f-name:focus,.bg-row .f-notes:focus{background:var(--card);border-color:var(--green)}
+  .bg-row input[readonly]{background:transparent}
+  .bg-amt{position:relative;direction:ltr}
+  .bg-amt i{position:absolute;left:.65rem;top:50%;transform:translateY(-50%);font-style:normal;color:var(--ink3);font-size:.9rem;pointer-events:none}
+  .bg-amt input{padding-left:1.6rem;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;direction:ltr}
+  .bg-row .bg-del{color:var(--ink3)}
+  .bg-add{padding:.7rem 1rem}
+  .bg-gift{border-bottom:1px solid var(--bdr);padding:.5rem 1rem}.bg-gift .bg-amt{flex:none;width:8.2rem}
+  .bg-note{padding:.7rem 1rem;margin:0}
+  .bg-acts{justify-content:flex-start;margin:0 0 1rem}
+  @media (max-width:359px){.bg-row{grid-template-columns:minmax(0,1fr) 6.6rem 40px;padding-inline:.6rem .3rem}.bg-gift .bg-amt{width:6.6rem}}
+  @media print{
+    .bp-t{width:100%;border-collapse:collapse;font-size:10.5pt}
+    .bp-t th,.bp-t td{padding:2.2mm 2mm;border-bottom:.5pt solid #ccc;text-align:start;vertical-align:top}
+    .bp-t th{font-size:8.5pt;color:#555;background:#f1f1ee}
+    .bp-t td.n,.bp-t th.n{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .bp-t td small{display:block;color:#666;font-size:8.5pt}
+    .bp-t tr{break-inside:avoid}
+    .bp-t tfoot td{font-weight:700;border-top:1.2pt solid #0F2E22;border-bottom:0}
+    .bp-sum{display:flex;flex-wrap:wrap;gap:3mm 10mm;margin-top:6mm;font-size:10.5pt}.bp-sum b{font-variant-numeric:tabular-nums}
+  }
 </style>
 </head>
-<body>
-<div class="top">
-  <a class="btn" id="back" href="#">→ ללוח</a>
-  <div><h1 id="title">תקציב האירוע</h1><div class="sub" id="sub">&nbsp;</div></div>
-  <span class="sp"></span>
-  <button type="button" class="btn p ok" id="save" disabled>נשמר</button>
-</div>
+<body class="sp ic-scope">
+<header class="top sp-top">
+  <a class="sp-ic" id="back" href="#" aria-label="חזרה ללוח" title="חזרה ללוח"><svg class="ic-chev ic-chev-back" aria-hidden="true"><use href="#ic-chevron"/></svg></a>
+  <div class="sp-ttl"><h1 id="title">תקציב האירוע</h1><div class="sub" id="sub">&nbsp;</div></div>
+  <button type="button" class="sp-state ok" id="save" disabled>נשמר</button>
+  <div class="sp-tools"><button type="button" class="sp-ic" id="themeTog" aria-label="מצב תצוגה"></button><span data-lang-slot></span></div>
+</header>
 
-<div class="wrap" id="main" hidden>
-  <div class="sum">
-    <div class="k"><b id="kTotal">₪0</b><span>סך ההוצאות</span></div>
-    <div class="k"><b id="kPeople">0</b><span id="kPeopleL">מוזמנים</span></div>
-    <div class="k hi"><b id="kPer">₪0</b><span>עלות למוזמן</span></div>
-    <div class="k" id="kNetBox"><b id="kNet">₪0</b><span id="kNetL">מאזן</span></div>
+<div class="sp-wrap sp-noprint" id="main" hidden>
+  <div class="ic-tiles bg-tiles">
+    <div class="ic-tile"><b class="ic-tile-v" id="kTotal">₪0</b><span class="ic-tile-l">סך ההוצאות</span></div>
+    <div class="ic-tile"><b class="ic-tile-v" id="kPeople">0</b><span class="ic-tile-l" id="kPeopleL">מוזמנים</span></div>
+    <div class="ic-tile hi"><b class="ic-tile-v" id="kPer">₪0</b><span class="ic-tile-l">עלות למוזמן</span></div>
+    <div class="ic-tile" id="kNetBox"><b class="ic-tile-v" id="kNet">₪0</b><span class="ic-tile-l" id="kNetL">מאזן</span></div>
   </div>
 
-  <div class="card">
-    <div class="card-h"><span>הוצאות</span><span style="font-weight:400;letter-spacing:0;color:var(--ink3)">כתבו מחיר ליד כל סעיף. אפשר להוסיף, לשנות שם ולמחוק.</span></div>
+  <section class="ic-card">
+    <div class="ic-sec-h"><span>הוצאות</span></div>
+    <p class="sp-note bg-note" style="border-bottom:1px solid var(--bdr)">כתבו מחיר ליד כל סעיף. אפשר להוסיף, לשנות שם ולמחוק.</p>
     <div id="rows"></div>
-    <div class="add"><button type="button" class="btn" id="addRow">+ סעיף</button></div>
-  </div>
+    <div class="bg-add"><button type="button" class="ic-btn ic-btn-secondary" id="addRow"><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg><span>סעיף</span></button></div>
+  </section>
 
-  <div class="card">
-    <div class="card-h"><span>מתנות</span></div>
-    <div class="gift"><div class="l">סך המתנות שהתקבלו<small>עדכנו אחרי האירוע, או תוך כדי</small></div><div class="amt"><i>₪</i><input type="number" inputmode="numeric" min="0" id="gifts" placeholder="0"></div></div>
-    <div class="gift"><div class="l">כמה אנשים נתנו<small>לא חובה. נותן ממוצע מתנה לאדם</small></div><div class="amt"><input type="number" inputmode="numeric" min="0" id="giftsN" placeholder="0"></div></div>
-    <div class="note" id="giftNote"></div>
-  </div>
+  <section class="ic-card">
+    <div class="ic-sec-h"><span>מתנות</span></div>
+    <div class="ic-row bg-gift"><label class="ic-row-l" for="gifts">סך המתנות שהתקבלו<small>עדכנו אחרי האירוע, או תוך כדי</small></label><div class="bg-amt"><i>₪</i><input class="ic-input ic-num" type="number" inputmode="numeric" min="0" id="gifts" placeholder="0"></div></div>
+    <div class="ic-row bg-gift"><label class="ic-row-l" for="giftsN">כמה אנשים נתנו<small>לא חובה. נותן ממוצע מתנה לאדם</small></label><div class="bg-amt"><input class="ic-input ic-num" type="number" inputmode="numeric" min="0" id="giftsN" placeholder="0" style="padding-left:.75rem"></div></div>
+    <p class="sp-note bg-note" id="giftNote"></p>
+  </section>
 
-  <div class="card">
-    <div class="card-h"><span>איך זה מחושב</span></div>
-    <div class="note">עלות למוזמן = סך ההוצאות חלקי מספר המוזמנים (מי שאישרו הגעה; עד שיש אישורים, לפי כמות המוזמנים ברשימה). המאזן = מתנות פחות הוצאות. הנתונים נשמרים אצלנו ורק אתם רואים אותם.</div>
-  </div>
+  <section class="ic-card">
+    <div class="ic-sec-h"><span>איך זה מחושב</span></div>
+    <p class="sp-note bg-note">עלות למוזמן = סך ההוצאות חלקי מספר המוזמנים (מי שאישרו הגעה; עד שיש אישורים, לפי כמות המוזמנים ברשימה). המאזן = מתנות פחות הוצאות. הנתונים נשמרים אצלנו ורק אתם רואים אותם.</p>
+  </section>
+  <div class="ic-acts bg-acts"><button type="button" class="ic-btn ic-btn-secondary" id="print"><svg class="ic" aria-hidden="true"><use href="#ic-printer"/></svg><span>הדפסה / PDF</span></button></div>
 </div>
-<div class="bad-tok" id="bad" hidden>הקישור לא תקין. היכנסו מחדש דרך הלוח שלכם.</div>
+<div class="sp-pin sp-noprint" id="pin" hidden><span><span>סך ההוצאות</span> <b id="pTotal">₪0</b></span><span><span>עלות למוזמן</span> <b id="pPer">—</b></span></div>
+<div class="sp-empty" id="bad" hidden>הקישור לא תקין. היכנסו מחדש דרך הלוח שלכם.</div>
+<div class="sp-print" id="printDoc"></div>
 
 <script>
 (function () {
@@ -109,6 +104,7 @@
   var token = new URLSearchParams(location.search).get('t') || '';
   if (!/^[0-9a-f-]{36}$/.test(token)) { $('bad').hidden = false; return; }
   $('back').href = 'dashboard.html?t=' + encodeURIComponent(token);
+  var askConfirm = IshurSub.confirm;
 
   /* the list every couple starts with. Only our own line arrives with a price. */
   var DEFAULTS = [
@@ -145,37 +141,49 @@
     var net = (Number(gifts) || 0) - t;
     $('kNet').textContent = (net >= 0 ? '+' : '−') + fmt(Math.abs(net));
     $('kNetL').textContent = gifts ? (net >= 0 ? 'רווח (מתנות פחות הוצאות)' : 'הפסד (מתנות פחות הוצאות)') : 'מאזן, אחרי הזנת מתנות';
-    $('kNetBox').className = 'k ' + (gifts ? (net >= 0 ? 'hi' : 'bad') : '');
+    $('kNetBox').className = 'ic-tile ' + (gifts ? (net >= 0 ? 'hi' : 'bad') : '');
+    $('pTotal').textContent = fmt(t); $('pPer').textContent = people ? fmt(t / people) : '—';
+    paintPrint();
     var gn = Number(giftsN) || 0;
     $('giftNote').textContent = gifts && gn ? 'ממוצע מתנה: ' + fmt(gifts / gn) + ' לאדם · ' + (people ? 'עלות למוזמן: ' + fmt(t / people) : '') : (gifts && people ? 'מתנה ממוצעת נדרשת לכיסוי ההוצאות: ' + fmt(t / people) + ' לאדם' : '');
   }
 
   function paintRows() {
     $('rows').innerHTML = items.map(function (it, i) {
-      return '<div class="row' + (it.ours ? ' ours' : '') + '" data-i="' + i + '">' +
-        '<div class="nm"><div class="nm-line">' + (it.ours ? '' : '<button type="button" class="del" data-i="' + i + '" aria-label="מחיקה">✕</button>') +
-        '<input class="f-name" value="' + esc(it.name) + '" ' + (it.ours ? 'readonly' : '') + ' placeholder="שם הסעיף"></div></div>' +
-        '<div class="amt"><i>₪</i><input class="f-amt" type="number" inputmode="numeric" min="0" value="' + (it.amount ? it.amount : '') + '" placeholder="0" ' + (it.ours ? 'readonly' : '') + '></div>' +
-        '<div class="nt"><input class="f-notes" value="' + esc(it.notes || '') + '" placeholder="הערות (ספק, מקדמה, מה כלול)"></div>' +
+      return '<div class="row bg-row' + (it.ours ? ' ours' : '') + '" data-i="' + i + '">' +
+        (it.ours ? '<div class="f-ours">' + esc(it.name) + '</div>' : '<input class="ic-input f-name" value="' + esc(it.name) + '" maxlength="40" enterkeyhint="next" placeholder="שם הסעיף" aria-label="שם הסעיף">') +
+        '<div class="bg-amt"><i>₪</i><input class="ic-input ic-num f-amt" type="number" inputmode="numeric" pattern="[0-9]*" min="0" value="' + (it.amount ? it.amount : '') + '" placeholder="0" aria-label="מחיר" ' + (it.ours ? 'readonly' : '') + '></div>' +
+        (it.ours ? '<span></span>' : '<button type="button" class="ic-btn ic-btn-ghost ic-btn-icon del bg-del" data-i="' + i + '" aria-label="מחיקה" title="מחיקה">' + IshurIcons.svg('trash', 'ic ic-only') + '</button>') +
+        '<input class="ic-input f-notes" value="' + esc(it.notes || '') + '" maxlength="120" placeholder="הערות (ספק, מקדמה, מה כלול)" aria-label="הערות">' +
         '</div>';
     }).join('');
+  }
+  /* the printed budget: a plain table, built from the data on every change (the phone's share sheet prints what is in the page) */
+  function paintPrint() {
+    var t = total(), net = (Number(gifts) || 0) - t, T = IshurSub.tr;
+    $('printDoc').innerHTML = '<div class="sp-ph"><div><h1>' + esc($('title').textContent) + '</h1><div class="sp-pm">' + esc($('sub').textContent) + '</div></div><div class="sp-pb" data-noi18n>ishur.io</div></div>' +
+      '<table class="bp-t"><thead><tr><th>סעיף</th><th class="n">מחיר</th></tr></thead><tbody>' +
+      items.filter(function (it) { return it.name || it.amount; }).map(function (it) { return '<tr><td>' + esc(it.name) + (it.notes ? '<small>' + esc(it.notes) + '</small>' : '') + '</td><td class="n" data-noi18n>' + (it.amount ? fmt(it.amount) : '') + '</td></tr>'; }).join('') +
+      '</tbody><tfoot><tr><td>סך ההוצאות</td><td class="n" data-noi18n>' + fmt(t) + '</td></tr></tfoot></table>' +
+      '<div class="bp-sum"><span><span>' + esc(peopleLabel) + '</span>: <b data-noi18n>' + people.toLocaleString('he-IL') + '</b></span><span><span>עלות למוזמן</span>: <b data-noi18n>' + (people ? fmt(t / people) : '—') + '</b></span>' +
+      (gifts ? '<span><span>סך המתנות שהתקבלו</span>: <b data-noi18n>' + fmt(gifts) + '</b></span><span><span>מאזן</span>: <b data-noi18n>' + (net >= 0 ? '+' : '−') + fmt(Math.abs(net)) + '</b></span>' : '') + '</div>';
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
   function markDirty() {
-    dirty = true; $('save').disabled = false; $('save').className = 'btn p'; $('save').textContent = 'שינויים לא נשמרו';
+    dirty = true; $('save').disabled = false; $('save').className = 'sp-state dirty'; $('save').textContent = 'שינויים לא נשמרו';
     clearTimeout(saveT); saveT = setTimeout(save, 900);
   }
   function save() {
     if (!dirty) return;
-    $('save').className = 'btn p saving'; $('save').textContent = 'שומר…';
+    $('save').className = 'sp-state saving'; $('save').textContent = 'שומר…';
     var body = { token: token, items: items.map(function (it) { return { key: it.key, name: it.name, amount: Number(it.amount) || 0, notes: it.notes || '' }; }), gifts: Number(gifts) || 0, gifts_n: Number(giftsN) || 0 };
     fetch(CFG.endpoint('budget'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (!j || !j.ok) throw new Error('save');
-        dirty = false; $('save').disabled = true; $('save').className = 'btn p ok'; $('save').textContent = 'נשמר';
-      }).catch(function () { $('save').className = 'btn p'; $('save').textContent = 'לא נשמר, נסו שוב'; IshurUX.toast('השמירה נכשלה, נסו שוב'); });
+        dirty = false; $('save').disabled = true; $('save').className = 'sp-state ok'; $('save').textContent = 'נשמר';
+      }).catch(function () { $('save').className = 'sp-state dirty'; $('save').textContent = 'לא נשמר, נסו שוב'; IshurSub.toast('השמירה נכשלה, נסו שוב'); });
   }
   $('save').addEventListener('click', save);
 
@@ -192,14 +200,15 @@
     var i = Number(b.dataset.i);
     var it = items[i];
     var go = function () { items.splice(i, 1); paintRows(); paintSum(); markDirty(); };
-    if (it.amount) askConfirm('למחוק את "' + it.name + '"?', { title: 'מחיקת סעיף', ok: 'מחיקה', danger: true }).then(function (ok) { if (ok) go(); });
+    if (it.amount || it.name || it.notes) askConfirm('הסעיף והמחיר שלו יימחקו מהתקציב.', { title: 'למחוק את הסעיף?', name: it.name, ok: 'מחיקה', danger: true }).then(function (ok) { if (ok) go(); });
     else go();
   });
   $('addRow').addEventListener('click', function () {
     items.push({ key: 'c' + Date.now().toString(36), name: '', amount: 0, notes: '' });
     paintRows(); paintSum(); markDirty();
-    var last = $('rows').querySelector('.row:last-child .f-name'); if (last) last.focus();
+    var last = $('rows').querySelector('.row:last-child .f-name'); if (last) { last.focus(); try { last.scrollIntoView({ block: 'center' }); } catch (e) {} }
   });
+  $('print').addEventListener('click', function () { paintPrint(); window.print(); });
   $('gifts').addEventListener('input', function () { gifts = Number($('gifts').value) || 0; paintSum(); markDirty(); });
   $('giftsN').addEventListener('input', function () { giftsN = Number($('giftsN').value) || 0; paintSum(); markDirty(); });
 
@@ -225,7 +234,7 @@
     ours.ours = true; if (ourCost) ours.amount = ourCost;
     gifts = Number(b.gifts) || 0; giftsN = Number(b.gifts_n) || 0;
     $('gifts').value = gifts || ''; $('giftsN').value = giftsN || '';
-    $('main').hidden = false;
+    $('main').hidden = false; $('pin').hidden = false;
     paintRows(); paintSum();
   }).catch(function () { $('bad').hidden = false; });
 })();

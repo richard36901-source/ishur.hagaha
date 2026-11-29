@@ -1,0 +1,89 @@
+/* ============================================================================
+   ishur.io · assets/subpage.css · the shell of the board's own pages (29/11 Richard:
+   "שהעיצוב והסגנון בין כל הדפים שהלקוח עובר יהיה consistent")
+   ----------------------------------------------------------------------------
+   Seating, budget, the event schedule, the print list: pages a client opens from
+   the board. Everything a component is (buttons, cards, fields, chips, tiles, the
+   dialog, the toast, the chevron) is assets/controls.css — nothing of that is
+   repeated here. This file holds only what the component layer has no word for:
+     · the board's colours for a page that has no stylesheet of its own (light + dark)
+     · .sp-top   the compact letterhead: back · title · save state · theme · language
+     · .sp-bar   a bar of actions pinned to the bottom of a phone (thumb reach, safe area)
+     · .sp-pin   a pinned line of totals
+     · .sp-print / .sp-noprint and the A4 base for the printed documents
+   Behaviour: assets/subpage.js (theme before first paint, the header's back link,
+   IshurSub.confirm on the one dialog).
+   ========================================================================== */
+:root{--green:#0F4C35;--green2:#0A3826;--green4:#F3F8F5;--gold:#A8853C;--ink:#111827;--ink2:#374151;--ink3:#6b7280;
+  --bg2:#f9fafb;--bg3:#f3f4f6;--bdr:#e5e7eb;--bdr2:rgba(15,76,53,.2);--err:#dc2626;--err-bg:#fef2f2;--warn:#A8402F;--card:#fff;--paper:#FAF8F1}
+html[data-theme=dark]{--green:#4CAF82;--green2:#7BC9A4;--green4:#132B20;--gold:#C7AE7A;--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;
+  --bg2:#131714;--bg3:#1B211D;--bdr:#2A322C;--bdr2:rgba(124,201,164,.25);--err:#F08A8A;--err-bg:#3A2020;--warn:#E0806C;--card:#1A201C;--paper:#0F1311;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body.sp{margin:0;font-family:'Heebo',system-ui,sans-serif;background:var(--paper);color:var(--ink);line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:hidden;
+  padding-bottom:env(safe-area-inset-bottom)}
+
+/* ── the letterhead, compact: the board's pine and gold, one row ── */
+.sp-top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:.35rem;min-height:56px;
+  padding:calc(.4rem + env(safe-area-inset-top)) max(.6rem,env(safe-area-inset-right)) .4rem max(.6rem,env(safe-area-inset-left));
+  background:radial-gradient(130% 140% at 50% -30%,#17402F 0%,#0F2E22 60%,#0A2119 100%);border-bottom:1px solid rgba(199,174,122,.22);color:#F8F4EA}
+.sp-top .sp-ic{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:8px;background:none;color:inherit;opacity:.85;cursor:pointer;text-decoration:none;-webkit-tap-highlight-color:transparent}
+.sp-top .sp-ic:hover{opacity:1}.sp-top .sp-ic:active{transform:scale(.92)}
+.sp-top .sp-ic:focus-visible,.sp-top .sp-state:focus-visible{outline:2px solid #C7AE7A;outline-offset:-2px}
+.sp-top .sp-ic .ic-chev{width:20px;height:20px}
+.sp-top .sp-ic svg{display:block}
+.sp-ttl{flex:1 1 auto;min-width:0}
+.sp-ttl h1{margin:0;font-family:'Frank Ruhl Libre','Heebo',serif;font-size:1.08rem;font-weight:700;line-height:1.25;color:#F8F4EA;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-ttl .sub{margin:0;font-size:.76rem;line-height:1.3;color:#C7AE7A;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the save state: quiet when saved, gold while there is something to save. It is a button: a press saves now. */
+.sp-state{flex:none;display:inline-flex;align-items:center;min-height:32px;max-width:9.5rem;margin:0;padding:.2rem .6rem;border:1px solid rgba(199,174,122,.35);border-radius:8px;background:none;color:#F8F4EA;
+  font:inherit;font-size:.74rem;font-weight:600;line-height:1.2;cursor:pointer;text-align:center}
+.sp-state:disabled,.sp-state.ok{border-color:transparent;color:rgba(248,244,234,.7);cursor:default;opacity:1}
+.sp-state.dirty{border-color:#C7AE7A;color:#F3DFAE}
+.sp-state.saving{border-color:transparent;color:#C7AE7A;animation:spPulse 1s infinite}
+@keyframes spPulse{50%{opacity:.5}}
+.sp-tools{flex:none;display:flex;align-items:center;color:#F8F4EA}
+.sp-tools .sp-ic{width:34px;height:34px}
+html.in-app .sp-tools{display:none}
+html.in-app .sp-top{min-height:48px}
+@media (max-width:359px){.sp-state{max-width:6.2rem;font-size:.68rem;padding-inline:.4rem}.sp-top{gap:.15rem}}
+
+.sp-wrap{max-width:860px;margin:0 auto;padding:1rem max(1rem,env(safe-area-inset-right)) 2rem max(1rem,env(safe-area-inset-left))}
+.sp-note{font-size:.8rem;line-height:1.55;color:var(--ink3)}
+.sp-empty{padding:3rem 1rem;text-align:center;color:var(--ink3)}
+/* a section header carries gold on these pages too, like the board's cards */
+body.sp .ic-sec-h{color:var(--gold);letter-spacing:.1em}
+/* assets/ux.js puts its "עודכן HH:MM" stamp in the bottom corner of a page named budget: the pinned totals sit there */
+body.sp #ux-stamp{display:none!important}
+
+/* ── actions pinned to the bottom on a phone (the thumb's side of the screen) ── */
+.sp-bar{position:sticky;bottom:0;z-index:25;display:flex;align-items:center;gap:.4rem;padding:.45rem max(.6rem,env(safe-area-inset-right)) calc(.45rem + env(safe-area-inset-bottom)) max(.6rem,env(safe-area-inset-left));
+  background:var(--card);border-top:1px solid var(--bdr);box-shadow:0 -6px 18px rgba(10,33,25,.06)}
+html.in-app .sp-bar{bottom:84px;margin:0 .5rem;border:1px solid var(--bdr);border-radius:8px}
+.sp-bar .sp-grow{flex:1 1 auto;min-width:0}
+/* the toast clears a pinned bar */
+body.sp:has(.sp-bar:not([hidden]),.sp-pin:not([hidden]),.st-bar) .ic-toast{bottom:calc(4.6rem + env(safe-area-inset-bottom))}
+/* ── a pinned line of totals ── */
+.sp-pin{position:sticky;bottom:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;
+  padding:.55rem max(1rem,env(safe-area-inset-right)) calc(.55rem + env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left));background:var(--card);border-top:1px solid var(--bdr);box-shadow:0 -6px 18px rgba(10,33,25,.06);font-size:.84rem;color:var(--ink2)}
+.sp-pin b{font-family:Rubik,inherit;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+html.in-app .sp-pin{bottom:84px}
+
+/* ── print: the document, not the screen ── */
+.sp-print{display:none}
+@media print{
+  @page{size:A4;margin:12mm}
+  /* paper is white and ink is dark, whatever the screen's theme */
+  :root,html[data-theme=dark]{--green:#0F4C35;--green2:#0A3826;--green4:#F3F8F5;--gold:#A8853C;--ink:#111827;--ink2:#374151;--ink3:#6b7280;--bg2:#f9fafb;--bg3:#eeeeee;--bdr:#d1d5db;--card:#fff;--paper:#fff;--line:#D9DED8;--pine:#0F2E22;color-scheme:light}
+  html,body,body.sp{height:auto!important;min-height:0!important;overflow:visible!important;display:block!important;background:#fff!important;color:#111!important;padding:0!important}
+  .sp-top,.sp-bar,.sp-pin,.sp-noprint,.ic-dlg-bg,.ic-toast,.ux-toast,.lng-bar{display:none!important}
+  .sp-print{display:block!important;direction:rtl;font-family:'Heebo',Arial,sans-serif;color:#111;font-size:11pt;line-height:1.45}
+  html[dir=ltr] .sp-print{direction:ltr}
+  .sp-print *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sp-ph{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding-bottom:3mm;margin-bottom:4mm;border-bottom:1.5pt solid #0F2E22}
+  .sp-ph h1{margin:0;font-family:'Frank Ruhl Libre','Heebo',serif;font-size:17pt;font-weight:700;color:#0F2E22}
+  .sp-ph .sp-pm{font-size:9.5pt;color:#444}
+  .sp-ph .sp-pb{font-size:9pt;font-weight:600;color:#A8853C;white-space:nowrap}
+  .sp-pf{margin-top:5mm;font-size:8pt;color:#777}
+}

@@ -14,29 +14,31 @@
 /* 22/11 Richard: inside the app the language is chosen in חשבון, not by the button on each page */
 (function () { try { if (/[?&]app=1(&|$)/.test(location.search) || sessionStorage.getItem('ishur_in_app') === '1') { var s = document.createElement('style'); s.textContent = '#langPick{display:none!important}'; document.head.appendChild(s); } } catch (e) {} })();
 </script>
+<script src="assets/theme3.js?v=02608264"></script>
+<script src="assets/subpage.js?v=9833cc02"></script>
 <script src="assets/terms.js?v=e1978e27"></script>
-<script src="assets/i18n.js?v=6f12b37c" defer></script>
+<script src="assets/i18n.js?v=45f9bcbf" defer></script>
 <script src="assets/guard.js?v=3d3ebda2"></script>
 <script src="assets/consent-gate.js?v=3d85bcae"></script>   <!-- 28/11 terms consent on entering the board: window.IshurConsent.ready / 'ishur:consent-ok' -->
 <style>
   /* Richard 09/11: a check-list the hosts (or the venue's hostesses) print at the entrance — who is coming, how many, which table, a box to tick on arrival.
      The browser's print dialog saves it as PDF; nothing leaves the device. */
-  :root{--ink:#1B2420;--ink2:#4A554E;--ink3:#7A847C;--line:#D9DED8;--paper:#FAF8F1;--pine:#0F2E22;--gold:#A8853C}
-  *{box-sizing:border-box}
-  body{margin:0;font:14px/1.45 Heebo,sans-serif;color:var(--ink);background:var(--paper)}
-  .bar{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:.6rem 1rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
-  .bar b{font-size:1rem;margin-inline-end:auto}
-  .bar button,.bar a{font:inherit;font-size:.86rem;font-weight:600;height:38px;padding:0 .9rem;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:.4rem}
-  .bar button.p{background:var(--pine);color:#fff;border-color:var(--pine)}
-  .bar select{font:inherit;font-size:.86rem;height:38px;padding:0 .6rem;border-radius:10px;border:1px solid var(--line);background:#fff}
-  .bar label{display:inline-flex;align-items:center;gap:.35rem;font-size:.84rem}
-  .sheet{max-width:960px;margin:1rem auto;background:#fff;padding:1.2rem 1.4rem;border:1px solid var(--line);border-radius:12px}
+  /* 29/11: the header and the colours are the shared shell (assets/subpage.css), the controls are assets/controls.css; here the sheet itself */
+  :root{--line:#D9DED8;--pine:#0F2E22}
+  html[data-theme=dark]{--line:#2A322C;--pine:#7BC9A4}
+  body.sp{font-size:14px;line-height:1.45}
+  .bar{background:var(--card);border-bottom:1px solid var(--line);padding:.4rem max(.8rem,env(safe-area-inset-right)) .4rem max(.8rem,env(safe-area-inset-left));display:flex;gap:.3rem .7rem;align-items:center;flex-wrap:wrap}
+  .bar .sp-grow{flex:1 1 auto}
+  .bar .ic-check{font-size:.88rem}
+  .bar .im-btn{min-height:44px}
+  .sheet{max-width:960px;margin:1rem auto;background:var(--card);padding:1.2rem 1.4rem;border:1px solid var(--line);border-radius:8px;overflow-x:auto}
+  @media (max-width:640px){.sheet{margin:.6rem;padding:.9rem .8rem}th,td{padding:.42rem .3rem!important}}
   h1{font-size:1.25rem;margin:0 0 .15rem}.sub{color:var(--ink2);margin:0 0 .8rem;font-size:.9rem}
   .tot{display:flex;gap:1.2rem;flex-wrap:wrap;font-size:.86rem;color:var(--ink2);margin-bottom:.9rem}.tot b{color:var(--ink);font-size:1rem}
   h2{font-size:1rem;margin:1.1rem 0 .35rem;padding-bottom:.25rem;border-bottom:2px solid var(--pine);display:flex;justify-content:space-between;align-items:baseline}h2 span{font-weight:500;font-size:.8rem;color:var(--ink3)}
   table{width:100%;border-collapse:collapse;font-size:.9rem}
   th,td{padding:.42rem .5rem;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
-  th{font-size:.74rem;color:var(--ink3);font-weight:600;background:#F4F6F3}
+  th{font-size:.74rem;color:var(--ink3);font-weight:600;background:var(--bg3)}
   td.n{font-variant-numeric:tabular-nums;text-align:center;width:4.5rem}td.c{width:2.6rem;text-align:center}
   .box{display:inline-block;width:18px;height:18px;border:1.6px solid var(--ink2);border-radius:4px;vertical-align:middle}
   .st{font-size:.74rem;color:var(--ink3)}
@@ -49,22 +51,27 @@
   .foot{margin-top:1rem;font-size:.72rem;color:var(--ink3);display:flex;justify-content:space-between}
   @media print{
     @page{size:A4;margin:12mm}
-    body{background:#fff}.bar{display:none}.sheet{max-width:none;margin:0;border:0;padding:0;border-radius:0}
+    body{background:#fff}.bar{display:none}.sheet{max-width:none;margin:0;border:0;padding:0;border-radius:0;overflow:visible}
     h2{break-after:avoid}table{break-inside:auto}tr{break-inside:avoid}th{background:#eee}
   }
 </style>
-</head>
 <link rel="stylesheet" href="assets/controls.css?v=b692eef9">
-<body class="ic-scope">
+<link rel="stylesheet" href="assets/subpage.css?v=09122768">
+</head>
+<body class="sp ic-scope">
 <script src="assets/menu.js?v=0686c7dc" defer></script>
+<header class="top sp-top">
+  <a class="sp-ic" id="back" href="#" aria-label="חזרה ללוח" title="חזרה ללוח"><svg class="ic-chev ic-chev-back" aria-hidden="true"><use href="#ic-chevron"/></svg></a>
+  <div class="sp-ttl"><h1 id="ttl">רשימת מוזמנים להדפסה</h1></div>
+  <div class="sp-tools"><button type="button" class="sp-ic" id="themeTog" aria-label="מצב תצוגה"></button><span data-lang-slot></span></div>
+</header>
 <div class="bar">
-  <b id="ttl">רשימת מוזמנים להדפסה</b>
-  <label><input type="checkbox" id="onlyComing" checked> רק מגיעים</label>
-  <label><input type="checkbox" id="withMaybe"> <span id="withMaybeL">גם אולי</span></label>
-  <select id="group"><option value="table">לפי שולחן</option><option value="name">לפי א-ב</option></select>
-  <a id="qr" href="#" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#ic-qr"/></svg>ברקוד שולחנות</a>
-  <a id="back" href="#">‹ ללוח הבקרה</a>
-  <button type="button" class="p" id="print"><svg class="ic" aria-hidden="true"><use href="#ic-printer"/></svg>הדפסה / שמירה כ-PDF</button>
+  <label class="ic-check"><input type="checkbox" id="onlyComing" checked> <span>רק מגיעים</span></label>
+  <label class="ic-check"><input type="checkbox" id="withMaybe"> <span id="withMaybeL">גם אולי</span></label>
+  <select id="group" aria-label="סדר הרשימה"><option value="table">לפי שולחן</option><option value="name">לפי א-ב</option></select>
+  <span class="sp-grow"></span>
+  <a class="ic-btn ic-btn-secondary" id="qr" href="#" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#ic-qr"/></svg><span>ברקוד שולחנות</span></a>
+  <button type="button" class="ic-btn ic-btn-primary" id="print"><svg class="ic" aria-hidden="true"><use href="#ic-printer"/></svg><span>הדפסה / שמירה כ-PDF</span></button>
 </div>
 <div class="sheet" id="sheet"><div class="empty">טוען…</div></div>
 <script>

@@ -10,7 +10,7 @@
        an address never seen (a new ?v=) always comes from the network
      · /api/* GETs: network first, cache as the fallback
      · POSTs (the board's data) and cross-origin requests are never touched */
-const VERSION = 'ishur-dash-v46';
+const VERSION = 'ishur-dash-v47';
 const SHELL = [
   'dashboard.html', 'config.js', 'manifest.webmanifest',
   'assets/ux.js', 'assets/tracking.js', 'assets/guard.js', 'assets/consent-gate.js', 'assets/lead.js', 'assets/design-card.js', 'assets/pwa.js', 'assets/board-guide.js', 'assets/board-guide.css',
