@@ -237,9 +237,15 @@ async function noteOk(env, st, at) {
   if (st.fail || (await kget(env, K.fail))) { st.fail = null; await kdel(env, K.fail); }
   st.okAt = at;
 }
-function refresh(env, st, deps) {
-  if (st.inflight) return st.inflight;
-  st.inflight = (async () => {
+function refresh(env, st, deps, own = false) {
+  /* 29/11: an inflight read started by ANOTHER request rejects ("a promise created by a request that has since ended")
+     when that request finishes first. Esti's 4-button send lost 49 of 76 to this. A shared read that fails this
+     way is dropped and this request reads for itself, once. */
+  if (st.inflight && !own) {
+    const shared = st.inflight;
+    return shared.catch(() => { if (st.inflight === shared) st.inflight = null; return refresh(env, st, deps, true); });
+  }
+  const mine = st.inflight = (async () => {
     const now = Date.now();
     const fail = st.fail || (await kjson(env, K.fail));
     if (fail && now - fail.at < FAIL_BACKOFF_SEC * 1000) { st.fail = fail; return null; }
@@ -256,8 +262,8 @@ function refresh(env, st, deps) {
     const doc = JSON.stringify({ at: startedAt, raw });
     await Promise.all([kput(env, K.cache, doc, CACHE_TTL), kput(env, K.last, doc, LAST_TTL), noteOk(env, st, startedAt)]);
     return entry;
-  })().finally(() => { st.inflight = null; });
-  return st.inflight;
+  })().finally(() => { if (st.inflight === mine) st.inflight = null; });
+  return mine;
 }
 
 export async function readSnapshot(env, cls = 'background', deps = {}) {
