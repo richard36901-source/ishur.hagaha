@@ -1,0 +1,10 @@
+/* ============================================================================
+   ishur.io · next/assets/ic-admin.css · the back office on the design language (29/11)
+   ----------------------------------------------------------------------------
+   assets/controls.css draws its components from the page variables --green --green2 --green4 --bdr --bdr2 --bg2
+   --err. The back-office pages name the same colours --pine --line --rail --warn (light and dark, under
+   html[data-theme=dark]), so this file points one set at the other. Load it right after /assets/controls.css,
+   and put class="ic-ui" on <body> so assets/menu.js draws the select trigger of the design language and opens its
+   list centred on a phone. The sidebar (next/assets/adminbar.js) has its own look and is not touched.
+   ========================================================================== */
+:root{--green:var(--pine,#0F4C35);--green2:var(--pine,#0F4C35);--green4:var(--rail,#F0EFE9);--bdr:var(--line,#E1E4DE);--bdr2:var(--line,#E1E4DE);--bg2:var(--rail,#F0EFE9);--err:var(--warn,#A8402F)}
