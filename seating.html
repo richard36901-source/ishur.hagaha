@@ -267,7 +267,7 @@
     <div class="hd">
       <input type="search" class="ic-input" id="q" placeholder="חיפוש אורח" enterkeyhint="search" autocomplete="off">
       <div class="cnt" id="cnt"></div>
-      <div class="flt" id="flt"><button type="button" class="ic-chip" data-f="all" aria-pressed="true">הכל</button><button type="button" class="ic-chip" data-f="confirmed" aria-pressed="false">אישרו</button><button type="button" class="ic-chip" data-f="pending" aria-pressed="false">מתלבטים</button><button type="button" class="ic-chip" data-f="unseated" aria-pressed="false">בלי שולחן</button></div>
+      <div class="flt" id="flt"><button type="button" class="ic-chip" data-f="all" aria-pressed="true">הכל</button><button type="button" class="ic-chip" data-f="confirmed" aria-pressed="false">אישרו</button><button type="button" class="ic-chip" data-f="pending" aria-pressed="false">מתלבטים</button><button type="button" class="ic-chip" data-f="scheduled" aria-pressed="false" hidden>מתוזמן לשליחה</button><button type="button" class="ic-chip" data-f="unseated" aria-pressed="false">בלי שולחן</button></div>
     </div>
     <div class="tgt" id="tgt" hidden><span><span>נוגעים באורח והוא עובר לשולחן</span> <b id="tgtN" data-noi18n></b></span><button type="button" class="ic-btn ic-btn-secondary" id="tgtX">סיום</button></div>
     <div class="grps" id="grps"></div>
@@ -374,7 +374,7 @@
     var left = leftSeats();
     $('cnt').textContent = left + ' מוזמנים עדיין בלי שולחן · ' + guests.filter(function (g) { return g.table; }).length + ' משובצים';
     var lb = $('leftBadge'); lb.textContent = left; lb.hidden = !left;
-    $('list').innerHTML = guests.filter(function (g) { return (!q || g.name.indexOf(q) >= 0) && (!grpFilter || (groups[g.id] || '') === grpFilter) && (flt === 'all' || (flt === 'unseated' ? !g.table : flt === 'pending' ? (g.status === 'pending' || g.status === 'awaiting_call') : g.status === flt)); }).sort(function (a, b) { return (a.table ? 1 : 0) - (b.table ? 1 : 0); }).map(function (g) {
+    $('list').innerHTML = guests.filter(function (g) { return (!q || g.name.indexOf(q) >= 0) && (!grpFilter || (groups[g.id] || '') === grpFilter) && (flt === 'all' || (flt === 'unseated' ? !g.table : flt === 'scheduled' ? (g.status === 'pending' && !!g.scheduled) : flt === 'pending' ? ((g.status === 'pending' && !g.scheduled) || g.status === 'awaiting_call') : g.status === flt)); }).sort(function (a, b) { return (a.table ? 1 : 0) - (b.table ? 1 : 0); }).map(function (g) {
       var gl = groups[g.id] || '', sw = statusWord(g);
       return '<div class="g' + (g.table ? ' seated' : '') + (picked[g.id] ? ' picked' : '') + '" data-id="' + esc(g.id) + '"><label class="gsel"><input type="checkbox" data-pick="' + esc(g.id) + '"' + (picked[g.id] ? ' checked' : '') + ' aria-label="בחירה"></label><span class="av" data-noi18n>' + esc(initials(g.name)) + '</span><span class="gm"><span class="nm" data-noi18n>' + esc(g.name) + '</span><span class="pp">' + g.party + (g.party === 1 ? ' מקום' : ' מקומות') + (sw ? ' · ' + esc(sw) : '') + '</span></span>' + (g.table ? '<span class="at ic-badge" data-noi18n>' + esc(g.table) + '</span>' : '') + '<span class="gt' + (gl ? '' : ' none') + '" data-grp="' + esc(g.id) + '" title="קבוצה">' + esc(gl || '+ קבוצה') + '</span></div>';
     }).join('') || '<p class="sp-note" style="padding:1rem;margin:0">אין אורחים להצגה כאן.</p>';
@@ -1025,11 +1025,12 @@
       if (!d || d.ok === false) { $('sub').textContent = 'לא הצלחנו לטעון את האירוע'; var fl0 = $('floorLoad'); if (fl0) fl0.textContent = 'לא הצלחנו לטעון'; return; }
       DATA = d;
       if (window.IshurTerms) { IshurTerms.set(d.terms); var fp = document.querySelector('#flt [data-f="pending"]'); if (fp) fp.textContent = TT('מתלבטים'); }
+      { var fs = document.querySelector('#flt [data-f="scheduled"]'); if (fs) fs.hidden = !(d.guests || []).some(function (g) { return g.status === 'pending' && g.scheduled; }); }   /* 29/11: nothing sent yet = its own chip (worker/scheduled.js) */
       var ev = d.event || {};
       evSub = (ev.occasion_label ? 'ה' + ev.occasion_label + ' של ' : '') + (ev.name1 || '') + (ev.event_date ? ' · ' + new Date(ev.event_date).toLocaleDateString('he-IL') : '');
       evTitle = [ev.name1, ev.name2].filter(Boolean).join(' ו') || ev.occasion_label || '';
       $('sub').textContent = evSub;
-      guests = (d.guests || []).filter(function (g) { return g.id && g.status !== 'declined'; }).map(function (g) { return { id: g.id, name: g.name || 'ללא שם', party: Number(g.seats) || 1, status: g.status || 'pending', table: String(g.table || '').trim(), raw: g }; });
+      guests = (d.guests || []).filter(function (g) { return g.id && g.status !== 'declined'; }).map(function (g) { return { id: g.id, name: g.name || 'ללא שם', party: Number(g.seats) || 1, status: g.status || 'pending', scheduled: !!g.scheduled, table: String(g.table || '').trim(), raw: g }; });
       guests.forEach(function (g) { origTable[g.id] = g.table; });
       tables = ((p && p.tables) || []).map(function (t, i) { return { id: 'T' + i, name: t.name || String(i + 1), shape: t.shape, x: t.x, y: t.y, w: t.w, h: t.h, capManual: t.cap }; });
       groups = (p && p.groups && typeof p.groups === 'object') ? p.groups : {};
