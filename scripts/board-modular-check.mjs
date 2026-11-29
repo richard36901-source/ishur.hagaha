@@ -26,6 +26,7 @@ const BM = await import(path.join(root, 'worker/board-modules.js'));
 const SP = await import(path.join(root, 'worker/send-preview.js'));   /* 29/11: one send row as the guests get it — the worker's own builders */
 const GF = await import(path.join(root, 'worker/gifts.js'));   /* 29/11 ask 3: the board reads the worker's own gift verdict */
 const EDY = await import(path.join(root, 'worker/eventday.js'));
+const SCH = await import(path.join(root, 'worker/scheduled.js'));   /* 29/11 Richard: "מתוזמן לשליחה" until something was sent */
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((q, r) => { const p = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (!p.startsWith(root) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream' }); r.end(fs.readFileSync(p)); });
@@ -48,6 +49,7 @@ const phoneOf = i => '9725000000' + String(10 + i);
 const evRow = tok => { const r = Array(47).fill(''); if (tok === OFF) { r[1] = tok; r[2] = 'כהן'; r[3] = '0521234567'; r[5] = 'בר מצווה'; r[6] = day(60); r[7] = 'כן'; r[31] = 'הכל כלול'; r[34] = 'בר המצווה של יונתן'; r[39] = day(40); return r; } r[1] = tok; r[2] = 'שוהם'; r[3] = '0521234567'; r[4] = 'אולם הגן'; r[5] = 'חתונה'; r[6] = day(30); r[7] = 'כן'; r[31] = 'הכל כלול'; r[34] = 'החתונה של שוהם ודניאל'; r[39] = day(12); r[40] = day(20); return r; };
 const gRow = (tok, i) => { const r = Array(47).fill(''); r[2] = 'G' + i; r[3] = G[i][0]; r[4] = '0' + phoneOf(i).slice(3); r[5] = '1'; r[13] = G[i][2] ? String(G[i][2]) : ''; r[15] = G[i][1]; r[28] = tok; return r; };
 const raw = tok => ({ events: { values: [evRow(tok)] }, guests: { values: G.map((_, i) => gRow(tok, i)) } });
+let SENT1 = false;   /* 29/11: S. the invitation went out (wave 1 flag + every silent guest accepted by WhatsApp) */
 let env, added, calls, PARTS = false, HIDE = false, ME = [], STOP = {}, GADDQ = null, GIFT429 = false;   /* GADDQ: 29/11 ask 1, the guest-add query's answer */
 function reset() {
   env = { RATE: kv({
@@ -72,7 +74,7 @@ const extraQOf = async (e, tok) => { try { const q = JSON.parse((await e.RATE.ge
 const normPhone = p => String(p || '').replace(/\D/g, '').replace(/^0/, '972');
 /* the same lines as worker/index.js (/api/status → snapshot.followups) */
 async function statusOf(tok) {
-  const s = buildDashboard(tok, raw(tok), 0, { 1: 0, 2: 0 });
+  const s = buildDashboard(tok, raw(tok), 0, { 1: SENT1 ? 1 : 0, 2: 0 });
   for (const g of added[tok] || []) s.guests.push(g);
   const defs = await BM.modulesOf(env, tok, extraQOf);
   if (defs.length) {
@@ -85,6 +87,8 @@ async function statusOf(tok) {
   if (PARTS) s.venue = { commit: 0, recommended: 8 };
   s.media = { image_url: '', video_url: '', first_send: day(12), editable: true };
   if (s.guests[0]) { s.guests[0].sent = 'sent'; s.guests[0].delivery = 'read'; } if (s.guests[3]) { s.guests[3].sent = 'failed'; s.guests[3].sent_code = '131026'; }   /* the delivery tick and the not-delivered (i) */
+  if (SENT1) s.guests.forEach((g, i) => { if (i >= 5 && G[i] && !G[i][1]) g.sent = 'sent'; });
+  SCH.applyScheduled(s, { lateQueued: new Set(), normPhone });   /* = worker/index.js after the per-guest WhatsApp state */
   if (tok === OLD) s.terms = 'legacy';
   if (STOP[tok]) s.stop = STOP[tok];
   s.invoices = [{ url: 'https://example.invalid/inv.pdf', number: 1001, kind: 'רכישה', sum: 990 }];
@@ -563,7 +567,7 @@ ok(JSON.stringify(cs3.tiles.slice(0, 6)) === JSON.stringify(['מוזמנים', '
 ok(cs3.tileV.includes('bp-b1=2/1 רשומות') && cs3.tileV.includes('bp-b2=3/1 רשומות') && cs3.tileV.includes('bp-none=1/1 רשומות'), 'each tile carries people and records', cs3.tileV.join(' | '));
 ok(!cs3.word, 'the word "אישרו" is nowhere in the tiles, the chips or the rows');
 ok(cs3.chips[0].startsWith('הכל') && /^כותל · 1$/.test(cs3.chips[1]) && /^מסעדה · 1$/.test(cs3.chips[2]) && cs3.chips.some(c => /^לא מגיעים · 1$/.test(c)) && cs3.chips.some(c => /^מתלבטים · /.test(c)) && cs3.wrap === 'wrap' && cs3.fits, 'chips: הכל, then a chip per button with its count, לא מגיעים, מתלבטים; they wrap instead of scrolling sideways', cs3.chips.join(' | '));
-ok(cs3.pills.includes('מגיעים לכותל') && cs3.pills.includes('מגיעים מסעדה') && cs3.pills.includes('מגיעים · בלי בחירה') && cs3.pills.includes('לא מגיעים') && cs3.pills.includes('מתלבטים'), 'row chips: the chosen button as the status (the map\'s phrase, or "מגיעים " + label), לא מגיעים, מתלבטים for no answer', [...new Set(cs3.pills)].join(' | '));
+ok(cs3.pills.includes('מגיעים לכותל') && cs3.pills.includes('מגיעים מסעדה') && cs3.pills.includes('מגיעים · בלי בחירה') && cs3.pills.includes('לא מגיעים') && cs3.pills.includes('מתוזמן לשליחה') && !cs3.pills.includes('מתלבטים'), 'row chips: the chosen button as the status (the map\'s phrase, or "מגיעים " + label), לא מגיעים, and for no answer "מתוזמן לשליחה" (29/11: nothing was sent in this world yet — was מתלבטים)', [...new Set(cs3.pills)].join(' | '));
 await p.click('#kpis .kpi[data-f="bp-b2"]');
 await p.waitForTimeout(250);
 ok(await p.evaluate(() => document.querySelector('#kpis .kpi[data-f="bp-b2"]').getAttribute('aria-pressed') === 'true' && document.querySelector('#filters .filt.on').textContent.includes('מסעדה') && document.querySelectorAll('#rows .row').length === 1 && /יוסי אישר/.test(document.getElementById('rows').textContent)), 'tapping a status tile filters the list to it (pressed state on the tile, the chip on, one row)');
@@ -1073,6 +1077,59 @@ for (const [w, h, tag] of [[390, 844, '390'], [1440, 900, '1440']]) {
     ok(errs.length === 0, tag + ': ask 4 — no script errors on the client card', errs.join(' | '));
     await ctx.close();
   }
+}
+
+/* ═══ S. 29/11 Richard (permanent rule): "מתוזמן לשליחה" before anything was sent, מתלבטים only after ═══ */
+console.log('\nS. scheduled vs sent · 390×844 · light · Hebrew (+ the legacy-terms event)');
+{
+  const silent = G.map((x, i) => i).filter(i => !G[i][1]);   /* the guests without an answer in this world */
+  const look = pg => pg.evaluate(() => {
+    const tile = l => { const k = Array.from(document.querySelectorAll('#kpis .kpi')).find(x => (x.querySelector('.kpi-l') || {}).textContent === l); return k ? (k.querySelector('.kpi-v') || {}).textContent : null; };
+    const chips = Array.from(document.querySelectorAll('#filters [data-f]')).map(b => b.textContent.trim());
+    const pills = {}; document.querySelectorAll('#rows .row').forEach(r => { const n = ((r.querySelector('.row-n') || {}).textContent || '').replace(/\d+$/, '').trim(), st = (r.querySelector('.row-st .pill') || {}).textContent || ''; pills[n] = st.trim(); });   /* the name cell also holds the phone */
+    return { wait: tile('מתלבטים'), waitOld: tile('לא ענו'), sched: tile('מתוזמן לשליחה'), chips, pills, schedPill: !!document.querySelector('#rows .ic-chip-sched'), w: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 };
+  });
+  for (const [tok, tag] of [[EV, 'new words'], [OLD, 'legacy words']]) {
+    SENT1 = false;
+    o = await open(tok, { w: 390, h: 844 }); p = o.p;
+    let L = await look(p);
+    const waitTile = tok === OLD ? L.waitOld : L.wait;
+    ok(waitTile === '0', tag + ': before the first send the ' + (tok === OLD ? 'לא ענו' : 'מתלבטים') + ' tile is 0', JSON.stringify({ waitTile, sched: L.sched }));
+    ok(Number(L.sched) > 0, tag + ': a "מתוזמן לשליחה" tile counts the people waiting for the invitation', L.sched);
+    ok(L.chips.some(c => c === 'מתוזמן לשליחה · ' + silent.length) && L.chips.some(c => /^(מתלבטים|לא ענו) · 0$/.test(c)), tag + ': chips: מתוזמן לשליחה · ' + silent.length + ' and the no-answer chip at 0', L.chips.join(' | '));
+    ok(silent.every(i => L.pills[G[i][0]] === 'מתוזמן לשליחה') && L.schedPill, tag + ': every guest without an answer has the "מתוזמן לשליחה" pill (its own outline style)', JSON.stringify(silent.map(i => L.pills[G[i][0]])));
+    ok(L.pills[G[4][0]] === (tok === OLD ? 'לא בטוחים' : 'אולי'), tag + ': the unsure guest keeps its own word', L.pills[G[4][0]]);
+    const csv = await p.evaluate(() => (window.__ishurBoard.data().guests || []).map(g => window.__ishurBoard.status(g)));
+    ok(silent.every(i => csv[i] === 'מתוזמן לשליחה'), tag + ': the CSV status column says מתוזמן לשליחה (the same statusLabel)', csv.join(','));
+    ok(L.w, tag + ': 390px — no horizontal scroll with the extra tile');
+    if (shots) { await p.locator('#statusCard').scrollIntoViewIfNeeded(); await p.waitForTimeout(1500); } if (shots) await p.locator('#statusCard').screenshot({ path: path.join(shots, 'S-' + (tok === OLD ? 'legacy' : 'new') + '-before-first-send-390.png') }).catch(() => {});   /* the tiles */
+    if (shots) await p.locator('#guestsCard').screenshot({ path: path.join(shots, 'S-' + (tok === OLD ? 'legacy' : 'new') + '-before-list-390.png') }).catch(() => {});
+    await p.evaluate(() => { const b = document.querySelector('#filters [data-f="scheduled"]'); if (b) b.click(); }); await p.waitForTimeout(150);
+    const fl = await p.evaluate(() => Array.from(document.querySelectorAll('#rows .row .row-n')).map(x => x.textContent.replace(/\d+$/, '').trim()));
+    ok(fl.length === silent.length && silent.every(i => fl.includes(G[i][0])), tag + ': the chip filters exactly the scheduled guests', fl.join(','));
+    ok(o.errs.length === 0, tag + ': no script errors (before)', o.errs.join(' | '));
+    await o.close();
+
+    SENT1 = true;
+    o = await open(tok, { w: 390, h: 844 }); p = o.p;
+    L = await look(p);
+    const waitTile2 = tok === OLD ? L.waitOld : L.wait;
+    ok(Number(waitTile2) === silent.length && L.sched === null, tag + ': after the first send the no-answer tile counts them and the scheduled tile is gone', JSON.stringify({ waitTile2, sched: L.sched }));
+    ok(silent.every(i => L.pills[G[i][0]] === (tok === OLD ? 'לא ענו' : 'מתלבטים')) && !L.chips.some(c => /^מתוזמן/.test(c)), tag + ': after: their pill is ' + (tok === OLD ? 'לא ענו' : 'מתלבטים') + ', no scheduled chip', JSON.stringify(silent.map(i => L.pills[G[i][0]])));
+    ok(L.pills[G[3][0]] === 'לא מגיעים', tag + ': the failed (131026) guest who declined keeps its status');
+    if (shots) { await p.locator('#statusCard').scrollIntoViewIfNeeded(); await p.waitForTimeout(1500); } if (shots) await p.locator('#statusCard').screenshot({ path: path.join(shots, 'S-' + (tok === OLD ? 'legacy' : 'new') + '-after-first-send-390.png') }).catch(() => {});   /* the tiles */
+    ok(o.errs.length === 0, tag + ': no script errors (after)', o.errs.join(' | '));
+    await o.close();
+  }
+  SENT1 = false;
+  /* a guest whose invitation failed is never "scheduled" (the worker's rule, through the same statusOf) */
+  const s0 = await statusOf(EV);
+  s0.guests.push({ id: 'X1', name: 'x1', phone: '0500000091', status: 'pending', seats: 1, sent: 'failed', sent_code: '131026' }, { id: 'X2', name: 'x2', phone: '0500000092', status: 'pending', seats: 1, sent: 'retrying' }, { id: 'X3', name: 'x3', phone: '0500000093', status: 'pending', seats: 1, sent: 'none' });
+  const sched0 = s0.totals.scheduled, pend0 = s0.totals.pending;
+  SCH.applyScheduled(s0, { lateQueued: new Set(), normPhone });
+  const X = id => s0.guests.find(g => g.id === id);
+  ok(X('X1').scheduled === false && X('X2').scheduled === false && X('X3').scheduled === true && s0.totals.pending === pend0 + 2 && s0.totals.scheduled === sched0 + 1,
+    'before the first send: a failed (131026) or retrying guest is not "scheduled" (keeps its not-delivered handling); the untouched one is', JSON.stringify(s0.totals));
 }
 
 await browser.close(); server.close();

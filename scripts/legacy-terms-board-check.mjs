@@ -122,6 +122,7 @@ for (const [name, mode] of [['legacy', 'legacy'], ['current', '']]) {
   const body = (await p.evaluate(() => document.getElementById('main').textContent)).replace(/\s+/g, ' ');
   if (name === 'legacy') ok(!/אולי/.test(body), 'legacy board: the word "אולי" appears nowhere', (body.match(/.{25}אולי.{15}/) || [''])[0]);
   else ok(!/לא ענו|לא בטוחים|למי שלא ענה/.test(body), 'current board: no "לא ענו" / "לא בטוחים" / "למי שלא ענה" anywhere', (body.match(/.{25}(לא ענו|לא בטוחים|למי שלא ענה).{15}/) || [''])[0]);
+  ok(await p.evaluate(() => IshurTerms.t('מתוזמן לשליחה')) === 'מתוזמן לשליחה', 'the 29/11 "מתוזמן לשליחה" label is the same in both wordings (not in the old-words table)');
   ok(!o.errs.length, 'no script errors', o.errs.join(' | '));
   if (shots) await p.screenshot({ path: path.join(shots, `board-${name}-he.png`), fullPage: true });
   await o.close();
