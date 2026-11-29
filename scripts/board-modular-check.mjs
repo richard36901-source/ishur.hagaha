@@ -458,12 +458,17 @@ await p.waitForFunction(() => document.documentElement.getAttribute('dir') === '
 await p.evaluate(() => IshurBoard.closeSettings());
 await p.click('#acctBtn');
 let am = await p.evaluate(() => ({ open: !document.getElementById('acctMenu').hidden, href: document.getElementById('amEvents').getAttribute('href'), sw: document.querySelectorAll('#acctMenu [data-ev]').length, items: Array.from(document.querySelectorAll('#acctMenu .am-i')).map(e => e.textContent.trim()), wrap: document.getElementById('evSwitchWrap').hidden }));
-ok(am.open && am.href === 'account.html?t=' + EV && am.sw === 0 && am.wrap && am.items.length === 3, 'one event: the menu has האירועים שלי (→ the personal area, which signs in by phone + code), הגדרות, עזרה — and no switcher', JSON.stringify(am));
+ok(am.open && am.href === 'account.html?t=' + EV && am.sw === 0 && am.wrap && am.items.length === 4 && am.items[0].startsWith('האירועים שלי') && am.items[1] === 'הגדרות' && am.items[2] === 'סיור מודרך' && am.items[3] === 'עזרה', 'one event: the menu has האירועים שלי (→ the personal area, which signs in by phone + code), הגדרות, סיור מודרך (29/11: the guide is reachable from the account button), עזרה — and no switcher', JSON.stringify(am));
 await p.click('#acctMenu [data-go="settings"]');
 await p.waitForTimeout(350);   /* the dialog's short entrance */
 ok(await p.evaluate(() => { const d = document.getElementById('settingsDlg'), r = d.getBoundingClientRect(); return document.getElementById('acctMenu').hidden && IshurBoard.settingsOpen() && r.width > 0 && Math.abs(r.left + r.width / 2 - innerWidth / 2) <= 2 && Math.abs(r.top + r.height / 2 - innerHeight / 2) <= 2 && !!d.querySelector('.ic-dlg-x'); }), 'הגדרות opens the settings dialog (centred, ✕ in the corner)');
 ok(await p.evaluate(() => document.getElementById('myEventsLink').getAttribute('href') === 'account.html?t=' + new URLSearchParams(location.search).get('t')), 'the settings dialog has its own האירועים שלי row');
 ok(!calls.some(x => x.path === '/api/account/me'), 'without a personal-area session the board never asks for a list of events');
+await p.evaluate(() => IshurBoard.closeSettings());
+await p.click('#acctBtn'); await p.click('#acctMenu #amTour');
+await p.waitForFunction(() => window.IshurGuide && IshurGuide.current() && IshurGuide.current().ready, null, { timeout: 6000 }).catch(() => {});
+ok(await p.evaluate(() => document.getElementById('acctMenu').hidden && !!(IshurGuide.current() && IshurGuide.current().i === 0)), 'account button → סיור מודרך: the menu closes and the guided tour starts at its first step');
+await p.evaluate(() => IshurGuide.close());
 await o.close();
 /* a device signed in to the personal area, two events */
 ME = [EV, OFF]; o = await open(EV, { session: 'acct.test' }); p = o.p;

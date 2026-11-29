@@ -35,7 +35,7 @@
 <script src="assets/design-card.js?v=9e3430fe"></script>
 <script src="assets/theme3.js?v=02608264"></script>
 <script src="assets/pwa.js?v=1e98eb34"></script>
-<script src="assets/board-guide.js?v=4645b476"></script>
+<script src="assets/board-guide.js?v=bbdc1b70"></script>
 <script>IshurLead.init({ variant: 'v1' });</script>
 <script>
   /* apply the saved (or system) theme before first paint — no flash */
@@ -4044,6 +4044,8 @@
         return '<button type="button" class="ic-menu-i am-i" role="menuitem" data-ev="' + r.i + '"' + (isOpenEvent(r.e) ? ' aria-current="true"' : '') + '><span><span data-noi18n>' + esc(eventTitle(r.e)) + '</span><small>' + esc(d ? (IshurDate.pretty(d) || d) : '') + (d && d < ilToday() ? ' · <span>הסתיים</span>' : '') + '</small></span></button>';
       }).join('');
       h += '<hr><button type="button" class="ic-menu-i am-i" role="menuitem" data-go="settings">' + IshurIcons.svg('sliders') + '<span>הגדרות</span></button>' +
+        /* 29/11: the guided tour is also reachable from the account button (assets/board-guide.js listens for data-guide-open) */
+        (window.IshurGuide ? '<button type="button" class="ic-menu-i am-i" role="menuitem" id="amTour" data-guide-open="tour">' + IshurIcons.svg('play') + '<span>סיור מודרך</span></button>' : '') +
         '<a class="ic-menu-i am-i" role="menuitem" id="amHelp" target="_blank" rel="noopener" href="' + esc(($('wa') && $('wa').getAttribute('href')) || '#') + '">' + IshurIcons.svg('help') + '<span>עזרה</span></a>';
       menu.innerHTML = h;
     }
@@ -4057,6 +4059,7 @@
       var b = e.target.closest('[data-ev]');
       if (b) { close(false); var ev = myEvents[+b.dataset.ev]; if (ev && !isOpenEvent(ev)) openEvent(ev); return; }
       if (e.target.closest('[data-go="settings"]')) { close(false); openSettings(); return; }
+      if (e.target.closest('[data-guide-open]')) { close(false); return; }
       if (e.target.closest('a')) close(false);
     });
     menu.addEventListener('keydown', function (e) {

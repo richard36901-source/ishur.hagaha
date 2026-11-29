@@ -43,7 +43,7 @@
   var BASE = SRC.replace(/board-guide\.js(\?.*)?$/, '');
   /* the stamp on board-guide.css and on the video files. The page stamps this script by its content (scripts/stamp-assets.py);
      this file's own assets are not in the page, so bump BUILD whenever the css or a file under assets/guide/ changes. */
-  var BUILD = '20261129e', VER = BUILD;
+  var BUILD = '20261129f', VER = BUILD;
   var MEDIA = BASE + 'guide/';
   var PAD = 6, GAP = 12, EDGE = 8, RADIUS = 8;
 
