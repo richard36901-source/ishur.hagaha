@@ -1901,7 +1901,9 @@ async function addonQuote(env, token) {
     postpone:             { label: 'הודעת דחייה/עדכון',   n: total,      price: total ? up(R.msg * total + R.base) : 0 },   /* 12/11 Richard: priced like an extra send */
     cancel:               { label: 'הודעת ביטול',          n: total,      price: total ? up(R.msg * total + R.base) : 0 },
     selfreg:              { label: 'הפעלת הודעות לנרשמים מהקישור', n: selfCount, price: selfCount ? up(R.msg * selfCount * 3 + R.base) : 0 },
-  };
+  }
+  /* 29/11 Richard: an event that already had a call round gets the next one named for what it is */
+  try { if (env.RATE && (await env.RATE.get('callsaddon:' + token) || await env.RATE.get('callround:' + token))) items.calls.label = 'סבב שיחות נוסף למי שלא ענה'; } catch {};
   return termsQuote({ ok: true, token, total, unanswered, free_guests: R.freeGuests, items }, await termsOf(env, token));   /* 28/11 terms.js */
 }
 
