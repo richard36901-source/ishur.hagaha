@@ -1031,7 +1031,7 @@
     <div class="card-b">
       <div class="ic-block" id="giftBox" data-block="gift">
         <div class="blk-h"><h4 class="ic-block-t">קישור למתנה (ביט / פייבוקס) · חינם, לא חובה</h4><span class="blk-end"><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" data-guide="bit">הסבר לביט</button><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" data-guide="paybox">הסבר לפייבוקס</button></span></div>
-        <p class="ic-hint" style="margin:0 0 .5rem">כשהקישור פעיל הוא מצורף להודעות לאורחים. כבוי כברירת מחדל. <span>באילו הודעות בדיוק:</span> <a href="#journeyCard" data-jump="gift">התאמה אישית</a></p>
+        <p class="ic-hint" style="margin:0 0 .5rem">כשהקישור פעיל הוא מצורף להודעות לאורחים. כבוי כברירת מחדל.</p>
         <input id="giftBit" class="ic-input" placeholder="קישור ביט (bit.co.il)" style="margin-bottom:.4rem">
         <input id="giftPaybox" class="ic-input" placeholder="קישור פייבוקס (payboxapp.com)">
         <div class="ic-row"><span class="ic-row-l" id="giftOnL">לשלוח את הקישור לאורחים</span><label class="ic-switch"><input type="checkbox" id="giftOn" aria-labelledby="giftOnL"><i></i></label></div>
@@ -1193,7 +1193,7 @@
 <!-- 28/11 Richard: no browser-native dropdown or tick anywhere on the board: assets/menu.js takes every <select>, assets/controls.css every checkbox / radio / number field -->
 <script src="assets/menu.js?v=0686c7dc"></script>
 <script src="assets/terms.js?v=e1978e27"></script>
-<script src="assets/i18n.js?v=616ce7f4" defer></script>
+<script src="assets/i18n.js?v=6f12b37c" defer></script>
 <script>
 (function () {
   var CFG = window.ISHUR_CONFIG;
@@ -2609,6 +2609,7 @@
     }
     var movable = canMoveSends();
     var over = eventIsOver();
+    var pvOn = !!token && !demo;
     /* a redraw must not pull the keyboard out from under whoever is using it */
     var had = document.activeElement;
     var keep = had && had.classList && had.classList.contains('send-edit')
@@ -2634,9 +2635,10 @@
       var shown = info && openInfo[s.key];
       return '<div class="send' + (sent ? ' sent' : '') + (open || pick ? '' : ' locked') + '"' + (pick ? ' data-pick="' + esc(s.key) + '"' : '') + '>' +
              '<span class="send-d"></span>' +
-             '<span class="send-b"><span class="send-t">' + esc(s.label) + '</span>' +
+             /* 29/11: the row's body opens that send's preview (assets/board-modules.js IshurModules.openSend); the date button and the "i" stay outside it */
+             '<span class="send-b' + (pvOn ? ' ic-go" data-send-pv="' + esc(s.key) + '" role="button" tabindex="0"' : '"') + '><span class="send-bt"><span class="send-t">' + esc(s.label) + '</span>' +
              /* 25/11 track-board: the exact state from the worker ("נשלח ב-25/11 10:12 · 412 נמסרו", "מתוזמן ל-26/11 · מ-09:00") */
-             '<span class="send-w">' + esc(stateOf(s) || IshurDate.pretty(s.date) || s.date || 'עוד לא נקבע תאריך') + '</span></span>' +
+             '<span class="send-w">' + esc(stateOf(s) || IshurDate.pretty(s.date) || s.date || 'עוד לא נקבע תאריך') + '</span></span>' + (pvOn && window.IshurIcons && IshurIcons.chev ? IshurIcons.chev('go') : '') + '</span>' +
              (info ? '<button type="button" class="ic-help send-i" data-info="' + esc(s.key) + '" aria-expanded="' + (shown ? 'true' : 'false') + '" aria-label="תוצאות הסבב">i</button>' : '') +
              '<span class="send-a">' + act + '</span>' +
              (shown ? '<div class="send-x">' + esc(info) + '</div>' : '') + '</div>';
@@ -4403,6 +4405,6 @@
 })();
 </script>
 <!-- 28/11: the module sections, "מה נשלח לאורחים", the advanced settings and the "איך זה עובד" chat preview -->
-<script src="assets/board-modules.js?v=8bd00816"></script>
+<script src="assets/board-modules.js?v=4624d1f6"></script>
 </body>
 </html>

@@ -16,7 +16,8 @@
    The only write is 'set', through the same writer every answer uses.
    ========================================================================== */
 import { rsvpHe } from './team-log.js';
-import { btnMapOf, listParts } from './btn-map.js';
+import { btnMapOf, listParts, hideUnchosen } from './btn-map.js';
+import { termsOf } from './terms.js';
 
 export const METHODS = { call: 'שיחת טלפון', wa: 'וואטסאפ', link: 'קישור הרשמה', manual: 'סומן ידנית', unknown: 'לא ידוע', none: '' };
 
@@ -141,7 +142,12 @@ export async function handleAnswersLog(request, env, origin, d) {
   const ev = eventsOf(raw, d.ilDate()).find(e => e.token === token) || null;
   const { rows, counts } = listRows(raw, token, { filter: String(b.filter || 'all'), q: b.q });
   /* 28/11 btn-map.js: an event with its own buttons shows the part each confirmed guest chose */
-  let parts = null;
-  try { const bm = await btnMapOf(env, token); if (bm) { const ans = await listParts(env, token); parts = bm.labels; addParts(rows, ans, bm.labels, Object.fromEntries((bm.choices || []).map(c => [c.id, c.mean]))); } } catch {}
-  return d.okJson({ ok: true, event: ev, counts, parts, rows: rows.slice(0, 1500) }, origin);
+  /* 29/11 (Richard): the log names a status the way the event's board does. board = what the page's status words need:
+     the same parts shape /api/status gives the board (choices with their phrases, each guest's choice) and the event's
+     wording mode (terms.js) — the page runs them through the board's own code (IshurChoices.statusText, IshurTerms). */
+  let parts = null, board = { parts: null, terms: '' };
+  try { const bm = await btnMapOf(env, token); if (bm) { const ans = await listParts(env, token); parts = bm.labels; addParts(rows, ans, bm.labels, Object.fromEntries((bm.choices || []).map(c => [c.id, c.mean])));
+    board.parts = { labels: bm.labels, choices: bm.choices, answers: ans, hide_unchosen: await hideUnchosen(env, token) }; } } catch {}
+  try { board.terms = (await termsOf(env, token)) || ''; } catch {}
+  return d.okJson({ ok: true, event: ev, counts, parts, board, rows: rows.slice(0, 1500) }, origin);
 }

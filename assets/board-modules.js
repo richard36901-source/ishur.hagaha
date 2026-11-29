@@ -85,6 +85,22 @@
     '.jr-foot{display:flex;gap:.6rem;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-top:.8rem;padding-top:.7rem;border-top:1px solid var(--bdr)}' +
     '.jr-foot .jr-note{flex:1 1 16rem;margin:0}' +
     '@media (max-width:480px){.jr-top{gap:.4rem}.jr-top .jr-lock{white-space:normal;max-width:6.5rem;font-size:.7rem}.jr-detail{margin-inline-start:0}.mod-row{grid-template-columns:minmax(0,1fr) auto}.mod-row .c{grid-column:1/-1}}' +
+    /* 29/11 round 4: the four add-on rows, the gift switches, the approval dialog, a send row that opens its preview */
+    '.ic-dlg-f.wa-foot,.ic-dlg-f.wa-acts{flex-direction:row;border-top:1px solid var(--bdr);padding:.75rem 1rem;gap:.5rem}.ic-dlg-f.wa-acts button{flex:none}.jr-row{gap:.6rem}' +
+    '.jr-step .ic-row-l b{font-weight:600;margin-inline-end:.35rem}.jr-state{margin:.15rem 0 0;min-height:0;font-size:.8rem;color:var(--green2)}.jr-state:empty{display:none}' +
+    '.jr-done{margin:.4rem 0 0;padding:.5rem .65rem;border-radius:8px;background:var(--green4);color:var(--green2);font-size:.86rem;font-weight:600}' +
+    '.jr-acts{margin-top:.6rem}.jr-foot{display:block;margin:.8rem 0 0;padding-top:.7rem;border-top:1px solid var(--bdr)}' +
+    '.jr-opt .ic-input{flex:1;min-width:0}.jr-cnt{flex:none;min-width:2.6rem;border:0!important;background:none!important;padding:0!important;font-size:.72rem!important;color:var(--ink3);text-align:center;direction:ltr}' +
+    '.jr-detail .ic-btn-icon .ic{width:16px;height:16px}.jr-detail .jr-chips .ic-chip{cursor:pointer}' +
+    '.jr-warn-t{margin:0 0 .5rem;font-size:.95rem}.jr-warn-b{margin:0 0 .7rem;font-size:.88rem;line-height:1.55;color:var(--ink2)}' +
+    '#giftSwitches{margin-top:.9rem;padding-top:.9rem;border-top:1px solid var(--bdr)}#giftSwitches .ic-row{padding:.2rem 0}' +
+    '.send-b.ic-go{width:auto;padding:0;gap:.6rem}.send-b.ic-go .send-bt{flex:1;min-width:0}' +
+    '@media (hover:hover){.send-b.ic-go:hover .send-t{color:var(--green2)}}' +
+    '.wa-body{display:flex;flex-direction:column;gap:.6rem;padding:.7rem}.wa-body .wa-chat{border-radius:8px}.wa-under{display:flex;flex-direction:column;gap:.4rem}' +
+    '.wa-media{display:block;width:100%;max-height:13rem;object-fit:cover;border-radius:6px;margin:0 0 .35rem;background:#000}.wa-hdr{display:block;margin:0 0 .2rem}.wa-t{display:block}' +
+    '.wa-btns span[data-kind=link]{display:flex;align-items:center;justify-content:center;gap:.3rem}.wa-btns span .ic{width:14px;height:14px}' +
+    '.wa-notes:empty{display:none}.wa-note{display:flex;gap:.4rem;align-items:flex-start;margin:0 0 .25rem;font-size:.82rem;line-height:1.45;color:var(--ink2)}.wa-note .ic{flex:none;width:16px;height:16px;margin-top:.1rem}.wa-note[data-on="1"]{color:var(--green2)}' +
+    '.wa-call .wa-b.in{border-inline-start:3px solid var(--green2)}' +
     /* the chat */
     '.wa-bg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:95;display:flex;align-items:center;justify-content:center;padding:1rem}' +
     '.wa-pop{background:var(--card);color:var(--ink);border-radius:8px;width:100%;max-width:400px;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--bdr)}' +
@@ -198,7 +214,7 @@
   }
   function render() {
     var main = $('main'), anchor = $('modAnchor'); if (!main || !anchor) return;
-    if (syncTok()) { S = null; draft = null; PV = null; patch = {}; ui = {}; var jc = $('journeyCard'); if (jc) jc.hidden = true; loadSettings(); }
+    if (syncTok()) { S = null; draft = null; PV = null; SPV = {}; rowMsg = {}; patch = {}; ui = {}; var jc = $('journeyCard'); if (jc) jc.hidden = true; loadSettings(); }
     applyPatch();
     var on = {};
     steps().forEach(function (s) {
@@ -297,122 +313,211 @@
     }
   });
 
-  /* ═══ 2–3. settings: the journey, the advanced card, the guest-name choice ═══ */
-  var S = null;       /* the Worker's answer: { settings, journey, legacy_shuttle, limits, food_options, legal, intro } */
+  /* ═══ 2–3. settings: "התאמה אישית" (four add-ons), the gift switches, the guest-name choice ═══
+     29/11 (Richard): the section shows ONLY four rows — "כמה תהיו?" (on unless the client approves a warning), the
+     shuttle, food, the client's own question. Each row: label · "?" · switch; what a row needs opens right under it and
+     is saved by its own button. A save sends the SAVED questions with that one row changed, so an unsaved edit in
+     another row is never written by accident, and no row ever sends ask_seats but its own switch. */
+  var S = null;       /* the Worker's answer: { settings, journey, legacy_shuttle, limits, food_options, legal, intro, seats_off } */
   var PV = null;      /* /api/preview-messages: { messages:[{key,text,buttons,footer}], replies:{…}, thanks:{…} } */
-  var draft = null;   /* what the client is editing: { questions, gift_on_yes, gift_on_no, gift_on_thanks } */
+  var SPV = {};       /* /api/preview-messages {send:key}: one send row as the guests get it, kept per key */
+  var draft = null;   /* what the client is editing: { questions:{shuttle,food,custom} } */
   var JP = null;      /* the Worker's texts for the draft (a preview call; nothing is saved by it) */
-  var openDetail = {};
-  var dirty = false, pvTimer = null;
+  var dirty = {}, rowMsg = {}, pvTimer = null, seatsBusy = false;
+  var ROWS = ['shuttle', 'food', 'custom'];
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
-  function mkDraft() {
-    var s = S.settings || {}, q = s.questions || {};
-    draft = { questions: { shuttle: { on: !!(q.shuttle && q.shuttle.on), details: (q.shuttle && q.shuttle.details) || '' }, food: { on: !!(q.food && q.food.on), options: ((q.food && q.food.options) || S.food_options || []).slice() },
-      custom: { on: !!(q.custom && q.custom.on), q: (q.custom && q.custom.q) || '', buttons: ((q.custom && q.custom.buttons) || []).slice() } },
-      gift_on_yes: s.gift_on_yes !== false, gift_on_no: s.gift_on_no !== false, gift_on_thanks: s.gift_on_thanks !== false };
-    JP = S.journey || null; dirty = false;
+  function savedQ(k) { return (((S && S.settings) || {}).questions || {})[k] || {}; }
+  function mkRow(k) {
+    var q = savedQ(k);
+    if (k === 'shuttle') return { on: !!q.on, details: q.details || '', from: q.from || '', to: q.to || '', time: q.time || '', note: q.note || '' };
+    if (k === 'food') return { on: !!q.on, options: (q.options || S.food_options || []).slice() };
+    return { on: !!q.on, q: q.q || '', buttons: (q.buttons || []).slice() };
   }
+  function mkDraft() { draft = { questions: { shuttle: mkRow('shuttle'), food: mkRow('food'), custom: mkRow('custom') } }; JP = S.journey || null; dirty = {}; }
   function J() { return JP || (S && S.journey) || {}; }
   function giftActive() { var g = D().gifts || {}; return !!(g.on && (g.bit || g.paybox)); }
   function gnOn() { return !S || !S.settings || S.settings.guest_name !== false; }
+  function seatsOn() { return !S || !S.settings || S.settings.ask_seats !== false; }
   function lim(k, d) { return (S && S.limits && S.limits[k]) || d; }
-  function sw(id, on, dis, label) { return '<label class="ic-switch"><input type="checkbox" data-sw="' + id + '"' + (on ? ' checked' : '') + (dis ? ' disabled' : '') + ' aria-label="' + esc(label) + '"><i></i></label>'; }
-  function lock(why) { return '<span class="jr-lock">' + IC('check') + '<span>' + esc(why) + '</span></span>'; }
-  function help(k, label) { return '<button type="button" class="jr-help" data-help="' + k + '" aria-label="איך זה עובד" title="איך זה עובד" data-for="' + esc(label) + '">?</button>'; }
+  function forget() { PV = null; SPV = {}; }   /* what the previews show depends on the settings, the gift links and the name choice */
+  function sw(id, on, dis, label, attr) { return '<label class="ic-switch"><input type="checkbox" ' + (attr || 'data-sw') + '="' + id + '"' + (on ? ' checked' : '') + (dis ? ' disabled' : '') + ' aria-label="' + esc(label) + '"><i></i></label>'; }
+  function help(k, label) { return '<button type="button" class="ic-help" data-help="' + k + '" aria-label="איך זה עובד" title="איך זה עובד" data-for="' + esc(label) + '">?</button>'; }
+  function saveBtn(k) { return '<div class="ic-acts jr-acts"><button type="button" class="ic-btn ic-btn-primary ic-btn-sm" data-save="' + k + '"' + (B.over() ? ' disabled' : '') + '>שמירה</button></div>'; }
   function bubble(m, cls) {
     if (!m) return '';
-    return '<div class="wa-b ' + (cls || 'in') + '" data-noi18n>' + esc(m.text || '') + (m.footer ? '<span class="wa-ft">' + esc(m.footer) + '</span>' : '') +
-      (m.buttons && m.buttons.length ? '<div class="wa-btns">' + m.buttons.map(function (b, i) { return '<span data-i="' + i + '">' + esc(b) + '</span>'; }).join('') + '</div>' : '') + '</div>';
+    var kinds = m.button_kinds || [];
+    return '<div class="wa-b ' + (cls || 'in') + '"' + (m.raw ? '' : ' data-noi18n') + '><span class="wa-t">' + esc(m.text || '') + '</span>' + (m.footer ? '<span class="wa-ft">' + esc(m.footer) + '</span>' : '') +
+      (m.buttons && m.buttons.length ? '<div class="wa-btns">' + m.buttons.map(function (b, i) { return '<span data-i="' + i + '"' + (kinds[i] === 'link' ? ' data-kind="link"' : '') + '>' + (kinds[i] === 'link' ? IC('link') : '') + esc(b) + '</span>'; }).join('') + '</div>' : '') + '</div>';
+  }
+  /* a message with a picture, a film or a text header: the header sits above the text, as in WhatsApp */
+  function bubbleFull(m, cls) {
+    var h = bubble(m, cls); if (!h || !(m.video || m.image || m.header)) return h;
+    var media = m.video ? '<video class="wa-media" src="' + esc(m.video) + '" muted playsinline controls preload="metadata"></video>' : m.image ? '<img class="wa-media" src="' + esc(m.image) + '" alt="" loading="lazy">' : '';
+    return h.replace('<span class="wa-t">', media + (m.header ? '<b class="wa-hdr">' + esc(m.header) + '</b>' : '') + '<span class="wa-t">');
   }
   function miniPv(k) {
     var m = J()[k]; if (!m) return '';
-    var kind = m.kind === 'list' ? 'נשלח כרשימה נפתחת (יותר משלוש אפשרויות)' : 'נשלח עם כפתורי תשובה';
-    return '<div class="jr-pv"><small><span>כך האורח יקבל את השאלה</span><span> · </span><span>' + kind + '</span></small><div class="wa-chat" style="min-height:0;border-radius:8px">' + bubble(m) + '</div></div>';
+    var free = k === 'custom' && (m.buttons || []).length <= 1;
+    var kind = free ? 'האורח עונה בהודעה משלו' : m.kind === 'list' ? 'נשלח כרשימה נפתחת (יותר משלוש אפשרויות)' : 'נשלח עם כפתורי תשובה';
+    return '<div class="jr-pv" data-pvkind="' + (free ? 'text' : m.kind === 'list' ? 'list' : 'buttons') + '"><small><span>כך האורח יקבל את השאלה</span><span> · </span><span>' + kind + '</span></small><div class="wa-chat" style="min-height:0;border-radius:8px">' + bubble(m) + '</div></div>';
   }
-  function step(n, key, ttl, when, ctlHtml, helpKey, detail) {
-    return '<div class="jr-step" data-step="' + key + '"><div class="jr-top"><span class="jr-n">' + n + '</span><div class="jr-main"><b>' + ttl + '</b><span class="jr-when">' + when + '</span></div>' + ctlHtml + (helpKey ? help(helpKey, ttl.replace(/<[^>]+>/g, '')) : '<span></span>') + '</div>' + (detail || '') + '</div>';
+  function step(key, ttl, when, ctlHtml, helpKey, detail, badge) {
+    return '<div class="jr-step ic-block" data-step="' + key + '"><div class="ic-row jr-row"><span class="ic-row-l jr-main"><b>' + ttl + '</b>' + (badge || '') + '<small class="jr-when">' + when + '</small></span>' + help(helpKey, ttl) + ctlHtml + '</div>' +
+      '<p class="jr-state" data-msg="' + key + '" role="status">' + (rowMsg[key] ? '<span>' + esc(rowMsg[key]) + '</span>' : '') + '</p>' + (detail || '') + '</div>';
+  }
+  function fld(id, f, label, val, max, ph, type) {
+    return '<label class="ic-field"><span class="ic-label">' + label + '</span><input class="ic-input" id="' + id + '" data-f="' + f + '"' + (type ? ' type="' + type + '"' : '') + ' maxlength="' + max + '" placeholder="' + esc(ph || '') + '" value="' + esc(val) + '"></label>';
   }
   function detShuttle() {
-    var q = draft.questions.shuttle;
-    return '<div class="jr-detail" data-det="shuttle"' + (q.on ? '' : ' hidden') + '><label for="jrShuttleTxt">מאיפה ומתי (מופיע לאורחים בשאלה)</label><input class="jr-in" id="jrShuttleTxt" data-f="shuttle.details" maxlength="120" placeholder="למשל: מבאר שבע, תחנה מרכזית, 18:00" value="' + esc(q.details) + '">' + miniPv('shuttle') + '</div>';
+    var q = draft.questions.shuttle, old = q.details && !(q.from || q.to || q.time || q.note);
+    return '<div class="jr-detail" data-det="shuttle"' + (q.on ? '' : ' hidden') + '>' +
+      fld('jrShFrom', 'shuttle.from', 'מאיפה', q.from, 60, 'למשל: באר שבע, התחנה המרכזית') +
+      fld('jrShTo', 'shuttle.to', 'לאן', q.to, 60, 'מקום האירוע') +
+      fld('jrShTime', 'shuttle.time', 'שעה מוערכת', q.time, 5, '18:00', 'text" inputmode="numeric" dir="ltr') +
+      fld('jrShNote', 'shuttle.note', 'הערה (לא חובה)', q.note, 80, 'למשל: חזרה בסוף האירוע') +
+      (old ? fld('jrShuttleTxt', 'shuttle.details', 'הנוסח שנשמר עד עכשיו (יוחלף כשתמלאו את השדות למעלה)', q.details, 120, '') : '') +
+      miniPv('shuttle') + saveBtn('shuttle') + '</div>';
   }
   function detFood() {
     var q = draft.questions.food, max = lim('food', 10), ol = lim('option', 20);
     var rest = (S.food_options || []).filter(function (o) { return q.options.indexOf(o) < 0; });
-    return '<div class="jr-detail" data-det="food"' + (q.on ? '' : ' hidden') + '><label>האפשרויות שהאורחים יקבלו, לפי הסדר</label>' +
-      q.options.map(function (o, i) { return '<div class="jr-opt"><span data-noi18n>' + esc(o) + '</span><button type="button" class="jr-mini" data-fo="up" data-i="' + i + '" aria-label="הזזה למעלה"' + (i ? '' : ' disabled') + '>' + IC('up') + '</button><button type="button" class="jr-mini" data-fo="down" data-i="' + i + '" aria-label="הזזה למטה"' + (i < q.options.length - 1 ? '' : ' disabled') + '>' + IC('down') + '</button><button type="button" class="jr-mini" data-fo="del" data-i="' + i + '" aria-label="הסרה"' + (q.options.length > 2 ? '' : ' disabled') + '>✕</button></div>'; }).join('') +
-      (rest.length ? '<div class="jr-chips">' + rest.map(function (o) { return '<button type="button" data-fo="add" data-v="' + esc(o) + '"><span>+</span> <span data-noi18n>' + esc(o) + '</span></button>'; }).join('') + '</div>' : '') +
-      (q.options.length < max ? '<div class="jr-addrow"><input class="jr-in" id="jrFoodNew" maxlength="' + ol + '" placeholder="אפשרות משלכם"><button type="button" class="btn" data-fo="new">הוספה</button></div>' : '') +
-      '<p class="jr-note">בין 2 ל-' + max + ' אפשרויות, עד ' + ol + ' תווים לכל אחת. עד שלוש אפשרויות נשלחות ככפתורים, יותר מזה כרשימה נפתחת.</p>' + miniPv('food') + '</div>';
+    return '<div class="jr-detail" data-det="food"' + (q.on ? '' : ' hidden') + '><span class="ic-label">האפשרויות שהאורחים יקבלו, לפי הסדר</span>' +
+      q.options.map(function (o, i) { return '<div class="jr-opt"><span data-noi18n>' + esc(o) + '</span><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-fo="up" data-i="' + i + '" aria-label="הזזה למעלה"' + (i ? '' : ' disabled') + '>' + IC('up') + '</button><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-fo="down" data-i="' + i + '" aria-label="הזזה למטה"' + (i < q.options.length - 1 ? '' : ' disabled') + '>' + IC('down') + '</button><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-fo="del" data-i="' + i + '" aria-label="הסרה"' + (q.options.length > 2 ? '' : ' disabled') + '>' + IC('trash') + '</button></div>'; }).join('') +
+      (rest.length ? '<div class="jr-chips">' + rest.map(function (o) { return '<button type="button" class="ic-chip" data-fo="add" data-v="' + esc(o) + '"><span>+</span> <span data-noi18n>' + esc(o) + '</span></button>'; }).join('') + '</div>' : '') +
+      (q.options.length < max ? '<div class="jr-addrow"><input class="ic-input" id="jrFoodNew" maxlength="' + ol + '" placeholder="אפשרות משלכם"><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" data-fo="new">הוספה</button></div>' : '') +
+      '<p class="jr-note">בין 2 ל-' + max + ' אפשרויות, עד ' + ol + ' תווים לכל אחת. עד שלוש אפשרויות נשלחות ככפתורים, יותר מזה כרשימה נפתחת.</p>' + miniPv('food') + saveBtn('food') + '</div>';
   }
+  /* the own question's answers as the worker will keep them: trimmed, no doubles, no empty ones */
+  function cleanBtns(list) { var out = []; (list || []).forEach(function (v) { v = String(v || '').replace(/\s+/g, ' ').trim(); if (v && out.indexOf(v) < 0) out.push(v); }); return out; }
+  function cbMode(n) { return n >= 4 ? 'list' : n >= 2 ? 'buttons' : 'text'; }
+  var CB_MODE = { text: 'בלי כפתורים: האורחים יענו בהודעה משלהם', buttons: 'האורחים יקבלו כפתורי תשובה (עד שלושה)', list: 'האורחים יקבלו רשימה נפתחת (ארבעה עד שישה)' };
   function detCustom() {
-    var q = draft.questions.custom, ol = lim('option', 20);
-    return '<div class="jr-detail" data-det="custom"' + (q.on ? '' : ' hidden') + '><label for="jrCustomTxt">השאלה שלכם</label><input class="jr-in" id="jrCustomTxt" data-f="custom.q" maxlength="140" placeholder="למשל: תצטרכו חניה?" value="' + esc(q.q) + '">' +
-      '<label>כפתורי תשובה · לא חובה (בלי כפתורים האורח עונה בהודעה)</label><div class="jr-addrow"><input class="jr-in" data-f="custom.b0" maxlength="' + ol + '" placeholder="כפתור 1" value="' + esc(q.buttons[0] || '') + '"><input class="jr-in" data-f="custom.b1" maxlength="' + ol + '" placeholder="כפתור 2" value="' + esc(q.buttons[1] || '') + '"></div>' + miniPv('custom') + '</div>';
+    var q = draft.questions.custom, ol = lim('option', 20), max = lim('custom_buttons', 6), n = q.buttons.length;
+    return '<div class="jr-detail" data-det="custom"' + (q.on ? '' : ' hidden') + '>' + fld('jrCustomTxt', 'custom.q', 'השאלה שלכם', q.q, 140, 'למשל: תצטרכו חניה?') +
+      '<span class="ic-label">כפתורי תשובה · לא חובה</span>' +
+      q.buttons.map(function (b, i) { return '<div class="jr-opt" data-cbrow="' + i + '"><input class="ic-input" data-cb="' + i + '" maxlength="' + ol + '" aria-label="כפתור ' + (i + 1) + '" placeholder="כפתור ' + (i + 1) + '" value="' + esc(b) + '"><span class="jr-cnt" data-cbn="' + i + '" data-noi18n>' + String(b).length + '/' + ol + '</span>' +
+        '<button type="button" class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-cbx="up" data-i="' + i + '" aria-label="הזזה למעלה"' + (i ? '' : ' disabled') + '>' + IC('up') + '</button><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-cbx="down" data-i="' + i + '" aria-label="הזזה למטה"' + (i < n - 1 ? '' : ' disabled') + '>' + IC('down') + '</button><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-cbx="del" data-i="' + i + '" aria-label="הסרה">' + IC('trash') + '</button></div>'; }).join('') +
+      (n < max ? '<button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" data-cbx="add">' + IC('plus') + '<span>הוסף כפתור</span></button>' : '') +
+      '<p class="jr-note" data-cbmode="' + cbMode(cleanBtns(q.buttons).length) + '">' + CB_MODE[cbMode(cleanBtns(q.buttons).length)] + '</p>' +
+      '<p class="jr-note">עד ' + max + ' כפתורים, עד ' + ol + ' תווים לכל אחד. שניים או שלושה נשלחים ככפתורים, ארבעה עד שישה כרשימה נפתחת.</p>' + miniPv('custom') + saveBtn('custom') + '</div>';
   }
   function paintJourney() {
     var box = $('journeyBody'), card = $('journeyCard'); if (!box || !S || !draft) return;
     card.hidden = false;
-    var q = draft.questions, leg = S.legacy_shuttle, ga = giftActive(), over = B.over();
-    var needGift = ga ? '' : '<span> · </span><a href="#giftsCard" data-jump="gift">צריך קישור מתנה פעיל</a>';
-    var thanksPlan = !PV || !PV.thanks || PV.thanks.plan !== false;
+    var q = draft.questions, leg = S.legacy_shuttle, over = B.over(), so = S.seats_off || {};
     var h = '';
-    h += step(1, 'invite', 'ההזמנה', '<span>ההודעה הראשונה, לכל הרשימה.</span> <span id="jrGn">' + (gnOn() ? 'עם שם האורח' : 'הודעה כללית בלי שם') + '</span>' + (S.name_locked ? '' : '<span> · </span><a href="#ctGn" data-jump="name">לשינוי, מתחת לנוסח ההזמנה</a>'), lock('הנוסח: בכרטיס ההזמנה'), 'invite');
-    h += step(2, 'remind', esc(B.TT('תזכורת למתלבטים')), '<span>אותה הודעה שוב, בתאריכים של</span> <a href="#sendsCard" data-jump="sends">לוח השליחות</a>', lock('קבוע'), '');
-    h += step(3, 'count', 'אחרי "מגיע": כמה תהיו?', 'כך נספרים המקומות לאולם', lock('קבוע'), 'count');
-    h += step(4, 'shuttle', 'הסעה', leg ? 'השאלה כבר פעילה באירוע שלכם, בנוסח שסיכמנו איתכם. לשינוי הנוסח דברו איתנו.' : 'שאלה אחרי אישור הגעה: מי מצטרף להסעה', sw('shuttle', leg ? true : q.shuttle.on, !!leg || over, 'הסעה'), 'shuttle',
+    h += step('seats', 'אחרי "מגיע": כמה תהיו?', seatsOn() ? 'כך נספרים המקומות לאולם' : 'כבוי: נרשם המספר שכתוב ברשומה של כל אורח', sw('seats', seatsOn(), over || seatsBusy, 'אחרי "מגיע": כמה תהיו?'), 'count',
+      seatsOn() ? '' : '<p class="jr-done" data-seats-done data-noi18n>' + esc(so.done || '') + '</p>');
+    h += step('shuttle', 'הסעה', leg ? 'השאלה כבר פעילה באירוע שלכם, בנוסח שסיכמנו איתכם. לשינוי הנוסח דברו איתנו.' : 'שאלה אחרי אישור הגעה: מי מצטרף להסעה', sw('shuttle', leg ? true : q.shuttle.on, !!leg || over, 'הסעה'), 'shuttle',
       leg ? '<div class="jr-detail" data-det="shuttle-legacy"><div class="wa-chat" style="min-height:0;border-radius:8px">' + bubble({ text: leg.q, buttons: leg.buttons }) + '</div></div>' : detShuttle());
-    h += step(5, 'food', 'העדפות אוכל', 'שאלה אחרי אישור הגעה, עם האפשרויות שתבחרו', sw('food', q.food.on, over, 'העדפות אוכל'), 'food', detFood());
-    h += step(6, 'custom', 'שאלה משלכם', 'כל שאלה שתרצו, אחרי אישור הגעה', sw('custom', q.custom.on, over, 'שאלה משלכם'), 'custom', detCustom());
-    h += step(7, 'gift_yes', 'קישור מתנה אחרי אישור הגעה', 'שורה אחת בהודעת האישור, פעם אחת לכל אורח' + needGift, sw('gift_on_yes', draft.gift_on_yes && ga, !ga || over, 'קישור מתנה אחרי אישור הגעה'), 'gift_yes');
-    h += step(8, 'gift_no', 'קישור מתנה למי שלא מגיע', 'בתשובה למי שעונה "לא מגיע", פעם אחת לכל אורח' + needGift, sw('gift_on_no', draft.gift_on_no && ga, !ga || over, 'קישור מתנה למי שלא מגיע'), 'gift_no');
-    h += step(9, 'day', 'יום לפני ויום האירוע', 'למי שאישר הגעה: שעה, כתובת, ניווט ושולחן. כשקישור המתנה פעיל, כפתור המתנה מצורף להודעה אחת מהן.', lock('קבוע'), 'day');
-    h += step(10, 'thanks', 'תודה אחרי האירוע', thanksPlan ? 'יום אחרי האירוע, למי שאישר הגעה. תמיד עם שורה עלינו; אפשר לצרף גם את כפתור המתנה' + needGift : 'לא כלול בחבילת בסיס', thanksPlan ? sw('gift_on_thanks', draft.gift_on_thanks && ga, !ga || over, 'כפתור מתנה בהודעת התודה') : lock('לא בחבילה'), 'thanks');
-    h += '<div class="jr-foot"><p class="jr-note">השמירה לא שולחת שום דבר. שאלה חדשה תישאל את מי שיאשר הגעה מעכשיו והלאה (או יעדכן שוב את האישור שלו), וגם בשיחות של שיר. מי שכבר אישר לא יקבל אותה בדיעבד.</p><span id="jrMsg" style="font-size:.8rem;color:var(--ink3)"></span><button type="button" class="buy" id="jrSave"' + (over ? ' disabled' : '') + '>שמירה</button></div>';
-    var act = document.activeElement, keep = act && box.contains(act) && (act.id || act.getAttribute('data-f')) ? { id: act.id, f: act.getAttribute('data-f'), a: act.selectionStart } : null;
+    h += step('food', 'העדפות אוכל', 'שאלה אחרי אישור הגעה, עם האפשרויות שתבחרו', sw('food', q.food.on, over, 'העדפות אוכל'), 'food', detFood());
+    h += step('custom', 'שאלה משלכם', 'כל שאלה שתרצו, אחרי אישור הגעה', sw('custom', q.custom.on, over, 'שאלה משלכם'), 'custom', detCustom());
+    h += '<p class="jr-note jr-foot">שום דבר לא נשלח מכאן. שאלה חדשה תישאל רק את מי שיאשר הגעה מעכשיו והלאה; מי שכבר אישר לא יקבל אותה בדיעבד.</p>';
+    var act = document.activeElement, keep = act && box.contains(act) && (act.id || act.getAttribute('data-f') || act.getAttribute('data-cb')) ? { id: act.id, f: act.getAttribute('data-f'), cb: act.getAttribute('data-cb'), a: act.selectionStart } : null;
     box.innerHTML = h;
-    if (keep) { var el = keep.id ? $(keep.id) : box.querySelector('[data-f="' + keep.f + '"]'); if (el) { el.focus(); try { el.setSelectionRange(keep.a, keep.a); } catch (e) {} } }
+    if (keep) { var el = keep.id ? $(keep.id) : keep.cb != null ? box.querySelector('[data-cb="' + keep.cb + '"]') : box.querySelector('[data-f="' + keep.f + '"]'); if (el) { el.focus(); try { el.setSelectionRange(keep.a, keep.a); } catch (e) {} } }
     var gnNow = $('advGnNow'); if (gnNow) gnNow.textContent = gnOn() ? 'עם שם האורח' : 'הודעה כללית בלי שם';
   }
-  function touch(repaint) {
-    dirty = true; var m = $('jrMsg'); if (m) m.textContent = 'יש שינויים שלא נשמרו';
+  function say(k, text) { rowMsg[k] = text; var m = document.querySelector('#journeyBody [data-msg="' + k + '"]'); if (m) m.innerHTML = text ? '<span>' + esc(text) + '</span>' : ''; }
+  function refreshPv() {
     clearTimeout(pvTimer);
     pvTimer = setTimeout(function () {
       call('event-settings', { token: tok, preview: { questions: draft.questions } }).then(function (d) {
         if (!d || !d.ok || !d.journey) return;
         JP = d.journey;
-        ['shuttle', 'food', 'custom'].forEach(function (k) { var det = document.querySelector('.jr-detail[data-det="' + k + '"] .jr-pv'); if (det) det.outerHTML = miniPv(k); });
+        ROWS.forEach(function (k) { var det = document.querySelector('.jr-detail[data-det="' + k + '"] .jr-pv'); if (det) det.outerHTML = miniPv(k); });
       }).catch(function () {});
     }, 450);
-    if (repaint) { paintJourney(); var m2 = $('jrMsg'); if (m2) m2.textContent = 'יש שינויים שלא נשמרו'; }
+  }
+  function touch(k, repaint) {
+    dirty[k] = 1; refreshPv();
+    if (repaint) paintJourney();
+    say(k, 'יש שינויים שלא נשמרו');
   }
   /* what the saved settings mean for the board right now: the module sections follow without a reload */
   function syncSteps() {
     var d = D(), q = (S.settings || {}).questions || {}, leg = S.legacy_shuttle, out = [];
     if (leg) out.push({ key: 'shuttle', kind: 'yn', label: leg.label, q: leg.q, options: ['כן', 'לא'], legacy: true });
-    else if (q.shuttle && q.shuttle.on) out.push({ key: 'shuttle', kind: 'yn', label: 'הסעה', q: q.shuttle.details || '', options: ['כן', 'לא'] });
+    else if (q.shuttle && q.shuttle.on) out.push({ key: 'shuttle', kind: 'yn', label: 'הסעה', q: S.shuttle_line || q.shuttle.details || '', options: ['כן', 'לא'] });
     if (q.food && q.food.on) out.push({ key: 'food', kind: 'choice', label: 'העדפת אוכל', q: '', options: (q.food.options || []).slice() });
     if (q.custom && q.custom.on) out.push({ key: 'custom', kind: 'text', label: 'שאלה נוספת', q: q.custom.q || '', options: (q.custom.buttons || []).slice() });
     if (!out.length) { delete d.followups; return; }
     d.followups = { steps: out, answers: (d.followups && d.followups.answers) || {} };
   }
-  function saveJourney() {
-    var q = draft.questions, m = $('jrMsg'), b = $('jrSave');
-    if (q.custom.on && !q.custom.q.trim()) { m.textContent = 'כתבו את השאלה, או כבו אותה'; openDetail.custom = 1; var t = $('jrCustomTxt'); if (t) t.focus(); return; }
-    b.disabled = true; m.textContent = 'שומר…';
-    var body = { questions: q };
-    if (giftActive()) { body.gift_on_yes = draft.gift_on_yes; body.gift_on_no = draft.gift_on_no; body.gift_on_thanks = draft.gift_on_thanks; }
-    call('event-settings', { token: tok, settings: body }).then(function (d) {
-      b.disabled = false;
-      if (!d || !d.ok) { m.textContent = 'לא נשמר, נסו שוב'; return; }
-      S = d; mkDraft(); PV = null; syncSteps(); B.render(); paintJourney();
-      var m2 = $('jrMsg'); if (m2) m2.textContent = 'נשמר ✓';
-    }).catch(function () { b.disabled = false; m.textContent = 'לא נשמר, נסו שוב'; });
+  /* one row is saved: the saved questions with this row as it is on the screen */
+  function saveRow(k, doneText) {
+    var row = clone(draft.questions[k]);
+    if (k === 'custom') {
+      row.q = String(row.q || '').trim(); row.buttons = cleanBtns(row.buttons);
+      if (row.on && !row.q) { say(k, 'כתבו את השאלה, או כבו אותה'); var t = $('jrCustomTxt'); if (t) t.focus(); return; }
+      if (row.on && row.buttons.length === 1) { say(k, 'כפתור אחד לא מספיק: הוסיפו עוד אחד, או מחקו אותו והאורחים יענו בהודעה'); return; }
+    }
+    if (k === 'shuttle' && row.on && row.time && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(row.time)) { say(k, 'השעה לא תקינה: כתבו שעה ודקות'); return; }
+    var qs = { shuttle: clone(savedQ('shuttle')), food: clone(savedQ('food')), custom: clone(savedQ('custom')) }; qs[k] = row;
+    var b = document.querySelector('#journeyBody [data-save="' + k + '"]'); if (b) b.disabled = true;
+    say(k, 'שומר…');
+    call('event-settings', { token: tok, settings: { questions: qs } }).then(function (d) {
+      if (b) b.disabled = false;
+      if (!d || !d.ok) { say(k, 'לא נשמר, נסו שוב'); return; }
+      S = d; draft.questions[k] = mkRow(k); delete dirty[k]; JP = d.journey; forget();
+      rowMsg[k] = doneText || 'נשמר ✓';
+      syncSteps(); B.render(); paintJourney();
+      if (Object.keys(dirty).length) refreshPv();
+    }).catch(function () { if (b) b.disabled = false; say(k, 'לא נשמר, נסו שוב'); });
+  }
+  /* "כמה תהיו?": turning it off needs the client's tick on the worker's own sentence; back on is one tap */
+  function setSeats(on, proof, then) {
+    seatsBusy = true;
+    var body = { token: tok, settings: { ask_seats: on } }; if (proof) body.seats_off = proof;
+    call('event-settings', body).then(function (d) {
+      seatsBusy = false;
+      if (!d || !d.ok) { then(false); return; }
+      S.settings = d.settings; forget(); then(true);
+    }).catch(function () { seatsBusy = false; then(false); });
+  }
+  function seatsWarning() {
+    var so = S.seats_off || {}, done = false;
+    var dl = dlg({ id: 'seatsDlg', title: 'לפני שמכבים', html:
+      '<div data-seats-ask><p class="jr-warn-t"><b data-noi18n>' + esc(so.title || '') + '</b> <span class="ic-badge ic-badge-alert">לא מומלץ</span></p>' +
+      '<p class="jr-warn-b" data-noi18n>' + esc(so.body || '') + '</p>' +
+      '<label class="ic-check"><input type="checkbox" id="seatsOk"> <span data-noi18n>' + esc(so.approve || '') + '</span></label>' +
+      '<p class="jr-state" id="seatsErr" role="alert"></p></div>' +
+      '<div data-seats-ok hidden><p class="jr-done" data-noi18n>' + esc(so.done || '') + '</p><p class="jr-note">האישור נשמר אצלנו עם התאריך והשעה. אפשר להפעיל את השאלה מחדש בכל רגע.</p></div>',
+      foot: '<button type="button" class="ic-btn ic-btn-secondary" data-seats-no>ביטול</button><button type="button" class="ic-btn ic-btn-danger" data-seats-go disabled>אישור וכיבוי</button>',
+      onClose: function () { paintJourney(); if (done) say('seats', so.done || 'בוצע'); } });
+    var box = dl.el, ok = box.querySelector('#seatsOk'), go = box.querySelector('[data-seats-go]'), no = box.querySelector('[data-seats-no]'), err = box.querySelector('#seatsErr');
+    ok.addEventListener('change', function () { go.disabled = !ok.checked; });
+    no.addEventListener('click', function () { dl.close(); });
+    go.addEventListener('click', function () {
+      if (done) { dl.close(); return; }
+      if (!ok.checked) return;
+      go.disabled = true; err.textContent = '';
+      /* the sentence that is sent is the one the worker served (kept in S), never what the page shows */
+      setSeats(false, { ticked: true, text: so.approve }, function (saved) {
+        if (!saved) { go.disabled = false; err.textContent = 'לא נשמר, נסו שוב'; return; }
+        done = true;
+        box.querySelector('[data-seats-ask]').hidden = true; box.querySelector('[data-seats-ok]').hidden = false;
+        no.hidden = true; go.disabled = false; go.className = 'ic-btn ic-btn-primary'; go.textContent = 'סגירה'; go.setAttribute('data-seats-close', '');
+        box.setAttribute('data-done', '1');
+      });
+    });
   }
   function onJourneyClick(e) {
     var t = e.target; if (!t.closest) return;
-    if (t.closest('#jrSave')) { saveJourney(); return; }
+    var sv = t.closest('[data-save]'); if (sv) { saveRow(sv.getAttribute('data-save')); return; }
     var hb = t.closest('[data-help]'); if (hb) { openHelp(hb.getAttribute('data-help')); return; }
+    var cb = t.closest('[data-cbx]');
+    if (cb) {
+      var bs = draft.questions.custom.buttons, ci = Number(cb.getAttribute('data-i')), ca = cb.getAttribute('data-cbx');
+      if (ca === 'add' && bs.length < lim('custom_buttons', 6)) bs.push('');
+      else if (ca === 'del') bs.splice(ci, 1);
+      else if (ca === 'up' && ci > 0) bs.splice(ci - 1, 0, bs.splice(ci, 1)[0]);
+      else if (ca === 'down' && ci < bs.length - 1) bs.splice(ci + 1, 0, bs.splice(ci, 1)[0]);
+      else return;
+      touch('custom', true);
+      if (ca === 'add') { var ni = document.querySelector('#journeyBody [data-cb="' + (bs.length - 1) + '"]'); if (ni) ni.focus(); }
+      return;
+    }
     var fo = t.closest('[data-fo]'); if (!fo) return;
     var o = draft.questions.food.options, i = Number(fo.getAttribute('data-i')), act = fo.getAttribute('data-fo');
     if (act === 'up' && i > 0) o.splice(i - 1, 0, o.splice(i, 1)[0]);
@@ -421,22 +526,77 @@
     else if (act === 'add' && o.length < lim('food', 10)) o.push(fo.getAttribute('data-v'));
     else if (act === 'new') { var v = String(($('jrFoodNew') || {}).value || '').replace(/\s+/g, ' ').trim().slice(0, lim('option', 20)); if (!v || o.indexOf(v) > -1 || o.length >= lim('food', 10)) return; o.push(v); }
     else return;
-    touch(true);
+    touch('food', true);
   }
   function onJourneyChange(e) {
     var t = e.target, k = t.getAttribute && t.getAttribute('data-sw'); if (!k) return;
-    if (/^gift_on_/.test(k)) { draft[k] = t.checked; touch(false); return; }
-    draft.questions[k].on = t.checked;
+    if (k === 'seats') {
+      if (!t.checked) { t.checked = true; seatsWarning(); return; }   /* stays on until the approval is saved */
+      t.disabled = true; say('seats', 'שומר…');
+      setSeats(true, null, function (saved) { paintJourney(); say('seats', saved ? 'נשמר ✓ חוזרים לשאול כמה יגיעו' : 'לא נשמר, נסו שוב'); });
+      return;
+    }
+    var row = draft.questions[k], was = !!savedQ(k).on;
+    row.on = t.checked;
     var det = document.querySelector('.jr-detail[data-det="' + k + '"]'); if (det) det.hidden = !t.checked;   /* the details open right under the switch */
-    touch(false);
+    if (!t.checked) { if (was) saveRow(k, 'נשמר ✓ השאלה כבויה'); else { delete dirty[k]; say(k, ''); } return; }
+    /* the shuttle goes to the event's venue unless the client writes another place */
+    if (k === 'shuttle' && !row.to && !row.details) { var ev = D().event || {}; row.to = String(ev.venue_name || '').slice(0, 60); var ti = $('jrShTo'); if (ti) ti.value = row.to; }
+    dirty[k] = 1; refreshPv(); say(k, 'עוד לא נשמר: בדקו את הפרטים ולחצו שמירה');
   }
   function onJourneyInput(e) {
-    var f = e.target.getAttribute && e.target.getAttribute('data-f'); if (!f) return;
-    var q = draft.questions, v = e.target.value;
-    if (f === 'shuttle.details') q.shuttle.details = v;
-    else if (f === 'custom.q') q.custom.q = v;
-    else if (f === 'custom.b0' || f === 'custom.b1') { var b0 = f === 'custom.b0' ? v : (q.custom.buttons[0] || ''), b1 = f === 'custom.b1' ? v : (q.custom.buttons[1] || ''); q.custom.buttons = [b0, b1]; }
-    touch(false);
+    var el = e.target, f = el.getAttribute && el.getAttribute('data-f'), q = draft.questions, v = el.value;
+    if (el.hasAttribute && el.hasAttribute('data-cb')) {
+      var i = Number(el.getAttribute('data-cb')); q.custom.buttons[i] = v;
+      var c = document.querySelector('#journeyBody [data-cbn="' + i + '"]'); if (c) c.textContent = v.length + '/' + lim('option', 20);
+      var md = document.querySelector('#journeyBody [data-cbmode]'), mode = cbMode(cleanBtns(q.custom.buttons).length); if (md) { md.setAttribute('data-cbmode', mode); md.textContent = CB_MODE[mode]; if (window.IshurI18n && IshurI18n.apply) { try { IshurI18n.apply(md); } catch (x) {} } }
+      touch('custom', false); return;
+    }
+    if (!f) return;
+    var p = f.split('.');
+    if (p[0] === 'shuttle') q.shuttle[p[1]] = v; else if (f === 'custom.q') q.custom.q = v; else return;
+    touch(p[0], false);
+  }
+  /* ── the three gift switches, drawn into the gifts section (IshurModules.renderGiftSwitches(container)) ── */
+  var giftBound = null;
+  function giftHost() {
+    var h = $('giftSwitches'); if (h) return h;
+    var gb = $('giftBox'); if (!gb || !gb.parentNode) return null;
+    h = document.createElement('div'); h.id = 'giftSwitches'; gb.parentNode.insertBefore(h, gb.nextSibling); return h;
+  }
+  function renderGiftSwitches(c) {
+    c = c || giftHost(); if (!c || !S) return;
+    var ga = giftActive(), over = B.over(), s = S.settings || {}, plan = !PV || !PV.thanks || PV.thanks.plan !== false;
+    var row = function (k, ttl, when, helpKey, off) {
+      return '<div class="ic-row" data-gift="' + k + '"><span class="ic-row-l"><span>' + ttl + '</span><small>' + when + '</small></span>' + help(helpKey, ttl) + sw(k, s[k] !== false && ga && !off, !ga || over || !!off, ttl, 'data-gsw') + '</div>';
+    };
+    /* already drawn: only the state is refreshed, so a control the client is using is never replaced under the finger */
+    var have = c.querySelectorAll('[data-gsw]');
+    if (have.length === 3 && c.getAttribute('data-plan') === String(plan)) {
+      Array.prototype.forEach.call(have, function (el) { var k = el.getAttribute('data-gsw'), off = k === 'gift_on_thanks' && !plan; if (el.hasAttribute('data-busy')) return; el.checked = s[k] !== false && ga && !off; el.disabled = !ga || over || off; });
+      if (c.getAttribute('data-gift-switches') !== (ga ? 'on' : 'off')) { c.setAttribute('data-gift-switches', ga ? 'on' : 'off'); c.querySelector('[data-gift-msg]').innerHTML = ga ? '' : '<span>המתגים נפתחים אחרי שמוסיפים קישור מתנה ומסמנים לשלוח אותו.</span>'; }
+      return;
+    }
+    c.setAttribute('data-plan', String(plan));
+    c.setAttribute('data-gift-switches', ga ? 'on' : 'off');
+    c.innerHTML = '<div class="ic-block"><p class="ic-block-t">באילו הודעות קישור המתנה מצורף</p>' +
+      row('gift_on_yes', 'אחרי אישור הגעה', 'שורה אחת בהודעת האישור, פעם אחת לכל אורח', 'gift_yes') +
+      row('gift_on_no', 'למי שלא מגיע', 'בתשובה למי שעונה "לא מגיע", פעם אחת לכל אורח', 'gift_no') +
+      row('gift_on_thanks', 'בהודעת התודה אחרי האירוע', plan ? 'כפתור המתנה מצורף להודעת התודה, יום אחרי האירוע' : 'הודעת התודה לא כלולה בחבילת בסיס', 'thanks', !plan) +
+      '<p class="jr-state" data-gift-msg role="status">' + (ga ? '' : '<span>המתגים נפתחים אחרי שמוסיפים קישור מתנה ומסמנים לשלוח אותו.</span>') + '</p></div>';
+    if (giftBound !== c) {
+      giftBound = c;
+      c.addEventListener('change', function (e) {
+        var t = e.target, k = t.getAttribute && t.getAttribute('data-gsw'); if (!k) return;
+        var msg = c.querySelector('[data-gift-msg]'), want = t.checked, st = {}; st[k] = want;
+        t.disabled = true; t.setAttribute('data-busy', ''); msg.textContent = 'שומר…';
+        call('event-settings', { token: tok, settings: st }).then(function (d) {
+          t.disabled = false; t.removeAttribute('data-busy');
+          if (!d || !d.ok) { t.checked = !want; msg.textContent = 'לא נשמר, נסו שוב'; return; }
+          S.settings = d.settings; forget(); msg.textContent = 'נשמר ✓';
+        }).catch(function () { t.disabled = false; t.removeAttribute('data-busy'); t.checked = !want; msg.textContent = 'לא נשמר, נסו שוב'; });
+      });
+    }
   }
   function paintGn() {
     var on = gnOn(); window.__ishurGuestName = on;
@@ -444,7 +604,6 @@
     var gr = $('ctGnRow'); if (gr) { var lk = !!(S && S.name_locked); gr.hidden = lk; gr.style.display = lk ? 'none' : 'flex'; }   /* the row carries an inline display, so the hidden attribute alone did not hide it */
     var box = $('ctGn'); if (box) { box.hidden = false; box.querySelectorAll('input').forEach(function (r) { r.checked = (r.value === '1') === on; }); }
     var n = $('advGnNow'); if (n) n.textContent = on ? 'עם שם האורח' : 'הודעה כללית בלי שם';
-    var j = $('jrGn'); if (j) j.textContent = on ? 'עם שם האורח' : 'הודעה כללית בלי שם';
   }
   function startSettings() {
     if (!$('journeyBody')) return;
@@ -455,11 +614,11 @@
       if (!e.target || e.target.name !== 'ctGn') return;
       $('ctGnMsg').textContent = 'שומר…';
       call('event-settings', { token: tok, settings: { guest_name: e.target.type === 'checkbox' ? e.target.checked : e.target.value === '1' } }).then(function (d) {
-        if (d && d.ok) { S.settings.guest_name = d.settings.guest_name; PV = null; paintGn(); $('ctGnMsg').textContent = 'נשמר ✓'; try { document.dispatchEvent(new CustomEvent('ishur:guestname')); } catch (x) {} }
+        if (d && d.ok) { S.settings.guest_name = d.settings.guest_name; forget(); paintGn(); $('ctGnMsg').textContent = 'נשמר ✓'; try { document.dispatchEvent(new CustomEvent('ishur:guestname')); } catch (x) {} }
         else { paintGn(); $('ctGnMsg').textContent = 'לא נשמר, נסו שוב'; }
       }).catch(function () { paintGn(); $('ctGnMsg').textContent = 'לא נשמר, נסו שוב'; });
     });
-    document.addEventListener('ishur:gifts', function () { if (S && draft) paintJourney(); });
+    document.addEventListener('ishur:gifts', function () { forget(); if (S) renderGiftSwitches(); });
     loadSettings();
   }
   function loadSettings() {
@@ -467,112 +626,172 @@
     var t0 = tok;
     call('event-settings', { token: tok }).then(function (d) {
       if (!d || !d.ok || t0 !== tok) return;
-      S = d; mkDraft(); paintGn(); paintJourney(); B.render();
+      S = d; rowMsg = {}; mkDraft(); paintGn(); paintJourney(); renderGiftSwitches(); B.render();
+      loadPV().then(function () { if (t0 === tok) renderGiftSwitches(); });   /* whether the plan has a thank-you */
     }).catch(function () {});
   }
 
-  /* ═══ 4. "איך זה עובד": the chat a guest will see ═══════════════════════════ */
-  var INVITE_BTNS = ['מגיע', 'לא מגיע', 'עדיין לא ידוע'];   /* the same three the board's own "איך זה נראה למוזמנים" popup shows */
+  /* ═══ 4. the chat a guest will see ═══════════════════════════════════════════
+     One player for all of it: the "?" of every option, "איך זה נראה למוזמנים" under the invitation wording, and one row
+     of "לוח השליחות". Every text, picture and button comes from the Worker (/api/event-settings → journey,
+     /api/preview-messages → replies, messages and {send:key} → that one send). */
+  /* every popup of this file is the board's one dialog (assets/dialog.js): centred, ✕, Esc */
+  function dlg(o) {
+    if (window.IshurDialog) return IshurDialog.open(o);
+    var bg = document.createElement('div'); bg.className = 'ic-dlg-bg';
+    bg.innerHTML = '<div class="ic-dlg" role="dialog" aria-modal="true" id="' + esc(o.id || '') + '"><div class="ic-dlg-h"><h3>' + esc(o.title || '') + '</h3></div><div class="ic-dlg-b">' + (o.html || '') + '</div>' + (o.foot ? '<div class="ic-dlg-f">' + o.foot + '</div>' : '') + '<button type="button" class="ic-dlg-x" aria-label="סגירה">✕</button></div>';
+    function close() { document.removeEventListener('keydown', onKey, true); bg.remove(); if (o.onClose) o.onClose(); }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey, true);
+    bg.addEventListener('click', function (e) { if (e.target === bg || e.target.closest('.ic-dlg-x')) close(); });
+    document.body.appendChild(bg);
+    return { el: bg.firstChild, bg: bg, body: bg.querySelector('.ic-dlg-b'), foot: bg.querySelector('.ic-dlg-f'), close: close };
+  }
+  var INVITE_BTNS = ['מגיע', 'לא מגיע', 'עדיין לא ידוע'];   /* only when the Worker's own preview of the invitation could not be read */
   function loadPV() {
     if (PV) return Promise.resolve(PV);
     return call('preview-messages', { token: tok }).then(function (j) { PV = j && j.ok ? j : { messages: [], replies: {} }; return PV; }).catch(function () { return { messages: [], replies: {} }; });
   }
+  function loadSend(key) {
+    if (SPV[key]) return Promise.resolve(SPV[key]);
+    return call('preview-messages', { token: tok, send: key }).then(function (j) { if (j && j.ok) SPV[key] = j; return j && j.ok ? j : { messages: [], notes: [], why: 'failed' }; }).catch(function () { return { messages: [], notes: [], why: 'failed' }; });
+  }
   function msgOf(key) { return ((PV && PV.messages) || []).filter(function (m) { return m.key === key; })[0] || null; }
+  /* the invitation bubble of this event: the Worker's preview of the first send; the board's own text only as a fallback */
+  function inviteMsg() {
+    /* an event with its own answer buttons set by the team: the guests answer on that message, so the flow plays it */
+    var m = SPV.invite && (SPV.invite.alt || (SPV.invite.messages && SPV.invite.messages[0]));
+    if (m) return clone(m);
+    return { text: String(($('ctText') || {}).textContent || '').trim(), buttons: INVITE_BTNS, footer: '' };
+  }
   function scene(kind) {
     var R = (PV && PV.replies) || {}, j = J(), leg = S && S.legacy_shuttle;
-    var inviteTxt = String(($('ctText') || {}).textContent || '').trim();
-    var inv = function (tap) { return { side: 'in', text: inviteTxt, buttons: INVITE_BTNS, footer: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"', tap: tap }; };
-    var yes = [inv(0), { side: 'out', text: INVITE_BTNS[0] }, { side: 'in', text: R.ask_party }, { side: 'out', text: '2' }];
+    var inv = function (tap) { var m = inviteMsg(); m.side = 'in'; m.tap = tap; return m; };
+    var b0 = inviteMsg().buttons || INVITE_BTNS, yesTxt = b0[0] || INVITE_BTNS[0], noTxt = b0.length > 1 ? b0[b0.length > 2 ? 1 : b0.length - 1] : INVITE_BTNS[1];
+    var noAt = Math.max(0, b0.indexOf(noTxt));
+    /* after the tap on "coming": how many (and the count), or — when the event does not ask — the number on the record */
     var counted = { side: 'in', text: R.counted };
+    var yes = seatsOn() ? [inv(0), { side: 'out', text: yesTxt }, { side: 'in', text: R.ask_party }, { side: 'out', text: '2' }] : [inv(0), { side: 'out', text: yesTxt }];
     var q = function (m) { var tap = 0; return [{ side: 'in', text: m.text, buttons: m.buttons, tap: tap, cap: m.kind === 'list' ? 'רשימה נפתחת' : '' }, { side: 'out', text: (m.buttons || [])[tap] || '' }]; };
+    var free = function (m) { return [{ side: 'in', text: m.text, buttons: m.buttons }, { side: 'cap', text: 'האורח כותב את התשובה שלו' }]; };
     if (kind === 'invite') return { steps: [inv(-1)] };
-    /* 29/11 Richard: "איך זה נראה למוזמנים" — the whole flow of THIS event: the invitation with its real buttons (the
-       event's own ones included), a tap, how many, then every follow-up that is on, the gift line, the closing reply */
+    /* "איך זה נראה למוזמנים" — the whole flow of THIS event: the invitation with its real text, picture and buttons, a
+       tap, how many (when the event asks), then every follow-up that is on, the gift line, the closing reply */
     if (kind === 'flow') {
-      var d = D(), ct = d.custom_template, own = (d.parts && d.parts.buttons) || (ct && ct.status === 'APPROVED' && Array.isArray(ct.buttons) ? ct.buttons.map(function (b) { return b.text; }) : null);
-      var btns = own && own.length ? own : INVITE_BTNS;
-      var st = [{ side: 'in', text: inviteTxt, buttons: btns, footer: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"', tap: 0 }, { side: 'out', text: btns[0] }, { side: 'in', text: R.ask_party }, { side: 'out', text: '2' },
-        { side: 'in', text: R.counted + (R.gift_active && S.settings.gift_on_yes !== false ? '\n\n' + j.gift_yes : '') }];
+      var st = yes.concat([{ side: 'in', text: R.counted + (R.gift_active && S.settings.gift_on_yes !== false ? '\n\n' + j.gift_yes : '') }]);
       var asked = 0;
       steps().forEach(function (s2) {
         if (s2.legacy && leg) { st = st.concat(q({ text: leg.q, buttons: leg.buttons })); return; }
         var m = j[s2.key]; if (!m) return; asked++;
-        st = st.concat(s2.key === 'custom' && (m.buttons || []).length <= 1 ? [{ side: 'in', text: m.text, buttons: m.buttons }, { side: 'cap', text: 'האורח כותב את התשובה שלו' }] : q(m));
+        st = st.concat(s2.key === 'custom' && (m.buttons || []).length <= 1 ? free(m) : q(m));
       });
       if (asked) st.push({ side: 'in', text: j.done });
-      return { steps: st };
+      return { steps: st, note: seatsOn() ? '' : 'האירוע לא שואל כמה יגיעו: נרשם המספר שכתוב ברשומה של האורח.' };
     }
-    if (kind === 'count') return { steps: yes.concat([counted]) };
+    if (kind === 'count') return seatsOn() ? { steps: yes.concat([counted]) } : { steps: yes.concat([counted]), note: 'השאלה כבויה: נרשם המספר שכתוב ברשומה של האורח.' };
     if (kind === 'shuttle') return leg ? { steps: yes.concat([counted], q({ text: leg.q, buttons: leg.buttons })), shir: j.shuttle && j.shuttle.shir } : { steps: yes.concat([counted], q(j.shuttle), [{ side: 'in', text: j.done }]), shir: j.shuttle.shir };
     if (kind === 'food') return { steps: yes.concat([counted], q(j.food), [{ side: 'in', text: j.done }]), shir: j.food.shir };
-    if (kind === 'custom') { var c = j.custom, free = (c.buttons || []).length <= 1; return { steps: yes.concat([counted], free ? [{ side: 'in', text: c.text, buttons: c.buttons }, { side: 'cap', text: 'האורח כותב את התשובה שלו' }] : q(c), [{ side: 'in', text: j.done }]), shir: c.shir }; }
+    if (kind === 'custom') { var c = j.custom; return { steps: yes.concat([counted], (c.buttons || []).length <= 1 ? free(c) : q(c), [{ side: 'in', text: j.done }]), shir: c.shir }; }
     if (kind === 'gift_yes') return { steps: yes.concat([{ side: 'in', text: R.counted + (R.gift_active ? '\n\n' + j.gift_yes : '') }]), note: R.gift_active ? '' : 'אין כרגע קישור מתנה פעיל, ולכן השורה לא תצורף.' };
-    if (kind === 'gift_no') return { steps: [inv(1), { side: 'out', text: INVITE_BTNS[1] }, { side: 'in', text: R.decline_gift || R.declined }], note: R.decline_gift ? '' : 'אין כרגע קישור מתנה פעיל, ולכן זו התשובה הרגילה.' };
-    if (kind === 'day') { var a = [msgOf('daybefore'), msgOf('eventday')].filter(Boolean); return { steps: a.map(function (m) { return { side: 'in', text: m.text, buttons: m.buttons, footer: m.footer, cap: m.title }; }), note: a.length ? '' : 'ההודעות יוצגו כאן אחרי שיהיו תאריך, שעה וכתובת.' }; }
-    if (kind === 'thanks') { var t = msgOf('thanks'); return { steps: t ? [{ side: 'in', text: t.text, buttons: t.buttons, footer: t.footer }] : [], note: t ? '' : 'אין הודעת תודה בחבילה הזאת.' }; }
+    if (kind === 'gift_no') return { steps: [inv(noAt), { side: 'out', text: noTxt }, { side: 'in', text: R.decline_gift || R.declined }], note: R.decline_gift ? '' : 'אין כרגע קישור מתנה פעיל, ולכן זו התשובה הרגילה.' };
+    if (kind === 'day') { var a = [msgOf('daybefore'), msgOf('eventday')].filter(Boolean); return { steps: a.map(function (m) { return { side: 'in', text: m.text, buttons: m.buttons, button_kinds: m.button_kinds, footer: m.footer, cap: m.title }; }), note: a.length ? '' : 'ההודעות יוצגו כאן אחרי שיהיו תאריך, שעה וכתובת.' }; }
+    if (kind === 'thanks') { var t = msgOf('thanks'); return { steps: t ? [{ side: 'in', text: t.text, buttons: t.buttons, button_kinds: t.button_kinds, footer: t.footer }] : [], note: t ? '' : 'אין הודעת תודה בחבילה הזאת.' }; }
     return { steps: [] };
   }
-  function openHelp(kind) {
-    var bg = document.createElement('div'); bg.className = 'wa-bg'; bg.id = 'waHelp'; bg.setAttribute('data-kind', kind);
-    bg.innerHTML = '<div class="wa-pop" role="dialog" aria-modal="true" aria-labelledby="waT"><div class="wa-hd"><h3 id="waT">איך זה עובד</h3><button type="button" class="jr-mini" data-wx aria-label="סגירה">✕</button></div>' +
-      '<div class="wa-chat" id="waChat" aria-live="polite"></div><div class="wa-foot"><p class="wa-shir" id="waShir" hidden></p><p class="jr-note" id="waNote" style="margin:0">הדמיה עם פרטי האירוע שלכם. שום דבר לא נשלח מכאן.</p><div class="wa-acts"><button type="button" class="btn" data-wr>ניגון מחדש</button><button type="button" class="buy" data-wx>סגירה</button></div></div></div>';
-    document.body.appendChild(bg);
-    var chat = bg.querySelector('#waChat'), timers = [], reduce = false;
+  /* one row of the send schedule → the steps of its chat (or its call) and the note under it, from real state */
+  var NOTE = {
+    gift: ['כולל קישור מתנה (הוגדר)', 'קישור המתנה יישלח רק אם תוסיפו קישורי מתנה'],
+    table: ['כולל מספר שולחן לאורחים ששובצו', 'מספר השולחן יישלח רק לאורחים ששובצו לשולחן']
+  };
+  var WHY = { 'not-in-plan': 'אין הודעת תודה בחבילה הזאת.', 'guest-name-hold': 'ההודעה הזאת מחכה לנוסח בלי שם האורח, ולכן אי אפשר להציג אותה עדיין.', 'no-template-text': 'ההודעה תוצג כאן אחרי שיהיו לאירוע תאריך, שעה וכתובת.', failed: 'לא הצלחנו לטעון את התצוגה, נסו שוב.' };
+  function sendScene(p) {
+    var notes = (p.notes || []).map(function (n) { return { key: n.key, on: !!n.on, text: (NOTE[n.key] || [])[n.on ? 0 : 1] || '' }; }).filter(function (n) { return n.text; });
+    if (p.kind === 'call' && p.call) {
+      var c = p.call, st = [{ side: 'cap', text: 'שיחת טלפון: כך שיר פותחת' }, { side: 'in', text: c.opening }, { side: 'out', text: 'כן, מגיעים', raw: true }];
+      /* until Shir's prompt is updated she still asks on the phone, whatever the switch says: the board tells the truth */
+      st.push({ side: 'cap', text: c.ask_seats ? 'שיר שואלת כמה יגיעו' : c.prompt_ready ? 'שיר לא שואלת כמה יגיעו: נרשם המספר שכתוב ברשומה' : 'בשיחות שיר עדיין שואלת כמה יגיעו; אם לא נאמר מספר, נרשם המספר שכתוב ברשומה' });
+      (c.asks || []).forEach(function (a) { if (a.key === 'seats' || !a.text) return; st.push({ side: 'cap', text: 'ואז, לפי ההנחיה שהיא מקבלת:' }); st.push({ side: 'in', text: a.text }); });
+      return { steps: st, notes: [], call: true, note: 'הדמיה של השיחה עם פרטי האירוע שלכם. שום שיחה לא יוצאת מכאן.' };
+    }
+    var ms = p.messages || [];
+    var steps2 = ms.map(function (m) { var x = clone(m); x.side = 'in'; x.cap = ms.length > 1 ? (m.title || '') : ''; return x; });
+    if (p.alt && ms.length) { var al = clone(p.alt); al.side = 'in'; al.cap = 'ההודעה עם הכפתורים של האירוע, נשלחת בנפרד על ידי הצוות'; steps2.push(al); }
+    return { steps: steps2, notes: notes, note: ms.length ? '' : (WHY[p.why] || WHY.failed) };
+  }
+  /* the dialog and its player. load() → a promise of { steps, shir?, note?, notes? } */
+  function openChat(o) {
+    var d = dlg({ id: 'waHelp', title: o.title || 'איך זה עובד',
+      html: '<div class="wa-chat" id="waChat" aria-live="polite"></div><div class="wa-under"><div id="waNotes" class="wa-notes"></div><p class="wa-shir" id="waShir" hidden></p><p class="jr-note" id="waNote" style="margin:0">הדמיה עם פרטי האירוע שלכם. שום דבר לא נשלח מכאן.</p></div>',
+      foot: '<button type="button" class="ic-btn ic-btn-secondary" data-wr>ניגון מחדש</button><button type="button" class="ic-btn ic-btn-primary" data-wx>סגירה</button>',
+      onClose: function () { timers.forEach(clearTimeout); } });
+    var box = d.el, chat = box.querySelector('#waChat'), timers = [], reduce = false, sc = null;
+    if (d.foot) d.foot.classList.add('wa-foot');
+    if (d.body) d.body.classList.add('wa-body');
+    if (o.titleRaw) { var h3 = box.querySelector('.ic-dlg-h h3'); if (h3) h3.setAttribute('data-noi18n', ''); }
+    Object.keys(o.attrs || {}).forEach(function (k) { box.setAttribute(k, o.attrs[k]); });
     try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-    function close() { timers.forEach(clearTimeout); document.removeEventListener('keydown', onKey, true); bg.remove(); }
-    function onKey(e) { if (e.key === 'Escape') close(); }
-    document.addEventListener('keydown', onKey, true);
-    bg.addEventListener('click', function (e) { if (e.target === bg || e.target.closest('[data-wx]')) close(); else if (e.target.closest('[data-wr]')) play(); });
+    box.addEventListener('click', function (e) { if (e.target.closest('[data-wx]')) d.close(); else if (e.target.closest('[data-wr]') && sc) play(); });
     function add(html) { chat.insertAdjacentHTML('beforeend', html); chat.scrollTop = chat.scrollHeight; return chat.lastElementChild; }
     function one(s2) {
       if (s2.cap) add('<div class="wa-cap">' + esc(s2.cap) + '</div>');
       if (s2.side === 'cap') return add('<div class="wa-cap">' + esc(s2.text) + '</div>');
-      return add(bubble(s2, s2.side));
+      return add(bubbleFull(s2, s2.side));
     }
     function tap(el, s2) { if (el && s2.tap != null && s2.tap >= 0) { var b = el.querySelector('.wa-btns span[data-i="' + s2.tap + '"]'); if (b) b.classList.add('tap'); } }
-    var sc = null;
     function play() {
-      timers.forEach(clearTimeout); timers = []; chat.innerHTML = ''; bg.removeAttribute('data-done');
+      timers.forEach(clearTimeout); timers = []; chat.innerHTML = ''; box.removeAttribute('data-done');
       var list = sc.steps.filter(function (x) { return x && (x.text || x.side === 'cap'); });
-      if (reduce) { list.forEach(function (x) { tap(one(x), x); }); bg.setAttribute('data-done', '1'); return; }
+      if (reduce) { list.forEach(function (x) { tap(one(x), x); }); box.setAttribute('data-done', '1'); return; }
       var t = 250;
       list.forEach(function (x, i) {
         if (x.side === 'in') { timers.push(setTimeout(function () { add('<div class="wa-dots" data-dots><i></i><i></i><i></i></div>'); }, t)); t += 650; }
-        timers.push(setTimeout(function () { var d = chat.querySelector('[data-dots]'); if (d) d.remove(); var el = one(x); if (x.tap != null && x.tap >= 0) timers.push(setTimeout(function () { tap(el, x); }, 550)); }, t));
+        timers.push(setTimeout(function () { var dd = chat.querySelector('[data-dots]'); if (dd) dd.remove(); var el = one(x); if (x.tap != null && x.tap >= 0) timers.push(setTimeout(function () { tap(el, x); }, 550)); }, t));
         t += x.tap != null && x.tap >= 0 ? 1150 : 500;
-        if (i === list.length - 1) timers.push(setTimeout(function () { bg.setAttribute('data-done', '1'); }, t));
+        if (i === list.length - 1) timers.push(setTimeout(function () { box.setAttribute('data-done', '1'); }, t));
       });
-      if (!list.length) bg.setAttribute('data-done', '1');
+      if (!list.length) box.setAttribute('data-done', '1');
     }
     chat.innerHTML = '<div class="wa-cap">טוען…</div>';
-    loadPV().then(function () {
-      if (!document.body.contains(bg)) return;
-      sc = scene(kind);
-      if (sc.shir) { var sh = bg.querySelector('#waShir'); sh.hidden = false; sh.innerHTML = '<span>ובשיחה, שיר מקבלת את ההנחיה:</span> <b data-noi18n>' + esc(sc.shir) + '</b>'; }
-      if (sc.note) bg.querySelector('#waNote').textContent = sc.note;
+    o.load().then(function (res) {
+      if (!box.isConnected) return;
+      sc = res || { steps: [] };
+      if (sc.call) chat.classList.add('wa-call');
+      if (sc.shir) { var sh = box.querySelector('#waShir'); sh.hidden = false; sh.innerHTML = '<span>ובשיחה, שיר מקבלת את ההנחיה:</span> <b data-noi18n>' + esc(sc.shir) + '</b>'; }
+      if (sc.notes && sc.notes.length) box.querySelector('#waNotes').innerHTML = sc.notes.map(function (n) { return '<p class="wa-note" data-note="' + esc(n.key) + '" data-on="' + (n.on ? '1' : '0') + '">' + IC(n.on ? 'check' : 'clock') + '<span>' + esc(n.text) + '</span></p>'; }).join('');
+      if (sc.note) box.querySelector('#waNote').textContent = sc.note;
       play();
     });
-    bg.querySelector('[data-wx]').focus();
+    return d;
+  }
+  function openHelp(kind) {
+    return openChat({ attrs: { 'data-kind': kind }, load: function () { return Promise.all([loadPV(), loadSend('invite')]).then(function () { return scene(kind); }); } });
+  }
+  /* one row of "לוח השליחות": exactly and only that send */
+  function openSend(key, label) {
+    return openChat({ title: label || 'תצוגת ההודעה', attrs: { 'data-kind': 'send', 'data-send': key }, load: function () { return loadSend(key).then(sendScene); } });
   }
 
   /* a short explanation behind a "?" (data-tip): the long paragraphs of the settings live here, not on the page */
   function tip(text) {
-    var bg = document.createElement('div'); bg.className = 'wa-bg'; bg.id = 'tipPop';
-    bg.innerHTML = '<div class="wa-pop" role="dialog" aria-modal="true" aria-labelledby="tipT"><div class="wa-hd"><h3 id="tipT">הסבר</h3><button type="button" class="jr-mini" data-wx aria-label="סגירה">✕</button></div><div class="wa-foot" style="border-top:0"><p class="wa-shir" style="font-size:.9rem;color:var(--ink)"></p><div class="wa-acts"><button type="button" class="buy" data-wx>סגירה</button></div></div></div>';
-    bg.querySelector('p').textContent = text;
-    function close() { document.removeEventListener('keydown', onKey, true); bg.remove(); }
-    function onKey(e) { if (e.key === 'Escape') close(); }
-    document.addEventListener('keydown', onKey, true);
-    bg.addEventListener('click', function (e) { if (e.target === bg || e.target.closest('[data-wx]')) close(); });
-    document.body.appendChild(bg); bg.querySelector('.wa-acts [data-wx]').focus();
+    var d = dlg({ id: 'tipPop', title: 'הסבר', html: '<p class="wa-shir" style="font-size:.9rem;color:var(--ink)"></p>', foot: '<button type="button" class="ic-btn ic-btn-primary" data-wx>סגירה</button>' });
+    d.el.querySelector('.ic-dlg-b p').textContent = text;
+    if (d.foot) d.foot.classList.add('wa-acts');
+    d.el.addEventListener('click', function (e) { if (e.target.closest('[data-wx]')) d.close(); });
   }
   document.addEventListener('click', function (e) {
     var t = e.target; if (!t || !t.closest) return;
     var tp = t.closest('[data-tip]'); if (tp) { e.preventDefault(); if (tp.getAttribute('data-tip')) tip(tp.getAttribute('data-tip')); return; }
     var hb = t.closest('[data-help]'); if (hb && !hb.closest('#journeyBody') && live && S) { e.preventDefault(); openHelp(hb.getAttribute('data-help')); return; }
+    /* a send row's body opens that send's preview; its own buttons ("שינוי תאריך", the results "i") are not inside it */
+    var sr = t.closest('[data-send-pv]'); if (sr && live) { e.preventDefault(); openSend(sr.getAttribute('data-send-pv'), (sr.querySelector('.send-t') || sr).textContent.trim()); return; }
     var sb = t.closest('.ic-step [data-step]');
     if (sb) { var inp = sb.parentNode.querySelector('input'); if (!inp || inp.disabled) return; var v = (parseInt(inp.value, 10) || 0) + Number(sb.getAttribute('data-step')), mn = inp.min === '' ? -Infinity : Number(inp.min), mx = inp.max === '' ? Infinity : Number(inp.max);
       inp.value = String(Math.max(mn, Math.min(mx, v))); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var sr = e.target && e.target.matches && e.target.matches('[data-send-pv]') ? e.target : null; if (!sr || !live) return;
+    e.preventDefault(); openSend(sr.getAttribute('data-send-pv'), (sr.querySelector('.send-t') || sr).textContent.trim());
   });
 
   /* the button under the invitation wording plays the same chat (before the page's older static popup can open) */
@@ -582,7 +801,8 @@
     e.preventDefault(); e.stopImmediatePropagation(); openHelp('flow');
   }, true);
 
-  window.IshurMods = { tip: tip, render: render, controlsHtml: controlsHtml, summary: summary, openHelp: openHelp, state: function () { return { settings: S, draft: draft, journey: J(), preview: PV }; } };
+  window.IshurModules = window.IshurMods = { tip: tip, render: render, controlsHtml: controlsHtml, summary: summary, openHelp: openHelp, openSend: openSend, renderGiftSwitches: renderGiftSwitches, sendPreviewOn: function () { return live; },
+    state: function () { return { settings: S, draft: draft, journey: J(), preview: PV, sends: SPV }; } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startSettings); else startSettings();
   if (B.data()) B.render();
 })();

@@ -98,6 +98,9 @@
   @media (prefers-reduced-motion:reduce){*{transition:none !important}}
 </style>
 <script src="assets/icons.js?v=46073626"></script>
+<!-- 29/11: the same status words as the event's board: its wording mode (terms.js) and its own buttons (custom-buttons.js IshurChoices) -->
+<script src="assets/terms.js?v=e1978e27"></script>
+<script src="assets/custom-buttons.js?v=17345588"></script>
 </head>
 <body>
 <header class="head">
@@ -157,11 +160,23 @@
 
   /* 28/11: the choice made with the event's own invitation buttons */
   function choiceTag(r) { return ' <span class="how">' + (window.IshurIcons ? IshurIcons.svg('pin') : '') + esc(r.part_he) + '</span>'; }
+  /* 29/11 (Richard): the words of a status are the board's. BOARD = {parts, terms} from the worker: an event with its
+     own buttons reads "מגיעים לכותל" (IshurChoices.statusText, the board's own rule); a guest who never answered is
+     always "מתלבטים" and "not sure" is "אולי" — through IshurTerms, so the event that kept its older wording keeps it. */
+  var BOARD = { parts: null, terms: '' };
+  var ST_OF = { 'מגיע': 'confirmed', 'לא מגיע': 'declined', 'מתלבט': 'undecided' };
+  function TT(s) { return window.IshurTerms ? IshurTerms.t(s) : s; }
+  function ownWord(r) { return BOARD.parts && window.IshurChoices ? IshurChoices.statusText(BOARD, { id: r.id, status: ST_OF[r.rsvp] || 'pending' }) : null; }
+  function statusWord(r) {
+    var own = ownWord(r); if (own) return own;
+    return r.rsvp === 'מגיע' ? 'מגיעים' : r.rsvp === 'לא מגיע' ? 'לא מגיעים' : r.rsvp === 'מתלבט' ? TT('אולי') : TT('מתלבטים');
+  }
   function pill(r) {
-    if (r.rsvp === 'מגיע') return '<span class="pill p-yes">מגיעים' + (r.party ? ' · ' + r.party : '') + '</span>' + (r.part_he ? choiceTag(r) : '');
-    if (r.rsvp === 'לא מגיע') return '<span class="pill p-no">לא מגיעים</span>' + (r.part_he ? choiceTag(r) : '');
-    if (r.rsvp === 'מתלבט') return '<span class="pill p-maybe">אולי</span>' + (r.part_he ? choiceTag(r) : '');
-    return '<span class="pill p-none">מתלבטים</span>';
+    var own = ownWord(r), w = esc(statusWord(r)), tag = !own && r.part_he ? choiceTag(r) : '';
+    if (r.rsvp === 'מגיע') return '<span class="pill p-yes" data-status>' + w + (r.party ? ' · ' + r.party : '') + '</span>' + tag;
+    if (r.rsvp === 'לא מגיע') return '<span class="pill p-no" data-status>' + w + '</span>' + tag;
+    if (r.rsvp === 'מתלבט') return '<span class="pill p-maybe" data-status>' + w + '</span>' + tag;
+    return '<span class="pill p-none" data-status>' + w + '</span>';
   }
   function how(r) {
     if (!r.rsvp) return '<span class="how">' + esc(r.call_answer || (r.tries ? 'חויגו ' + r.tries : '')) + '</span>';
@@ -177,7 +192,7 @@
     }).join('') + '</tbody></table>';
   }
   function paintChips(counts) {
-    $('chips').innerHTML = FILTERS.map(function (f) { return '<button class="chip' + (f[0] === filter ? ' on' : '') + '" data-f="' + f[0] + '">' + f[1] + '<b>' + (counts && counts[f[0]] != null ? counts[f[0]] : '') + '</b></button>'; }).join('');
+    $('chips').innerHTML = FILTERS.map(function (f) { return '<button class="chip' + (f[0] === filter ? ' on' : '') + '" data-f="' + f[0] + '">' + esc(f[0] === 'undecided' || f[0] === 'none' ? TT(f[1]) : f[1]) + '<b>' + (counts && counts[f[0]] != null ? counts[f[0]] : '') + '</b></button>'; }).join('');
   }
 
   function loadEvents() {
@@ -199,15 +214,17 @@
     var t0 = token, f0 = filter, q0 = $('q').value.trim();
     api({ token: t0, filter: f0, q: q0 }).then(function (j) {
       if (!j || !j.ok || t0 !== token || f0 !== filter) return;
+      BOARD = { parts: (j.board && j.board.parts) || null, terms: (j.board && j.board.terms) || '' };
+      if (window.IshurTerms) IshurTerms.set(BOARD.terms);
       rows = j.rows || []; paintChips(j.counts); paint();
       var c = j.counts || {};
-      $('sumline').textContent = (j.event ? j.event.name + ' · ' : '') + c.all + ' אורחים · אישרו ' + c.confirmed + ' (' + c.seats + ' מקומות) · לא מגיעים ' + c.declined + ' · אולי ' + c.undecided + ' · מתלבטים ' + c.none;
+      $('sumline').textContent = (j.event ? j.event.name + ' · ' : '') + c.all + ' אורחים · אישרו ' + c.confirmed + ' (' + c.seats + ' מקומות) · לא מגיעים ' + c.declined + ' · ' + TT('אולי') + ' ' + c.undecided + ' · ' + TT('מתלבטים') + ' ' + c.none;
     });
   }
 
   function openProof(r) {
     cur = r;
-    $('dName').innerHTML = esc(r.name) + '<small>' + esc(pretty(r.phone)) + ' · ' + (r.rsvp ? esc(r.rsvp === 'מתלבט' ? 'אולי' : r.rsvp) + (r.party ? ' ' + r.party : '') + ' · ' + esc(r.method_he || 'מקור לא ידוע') : 'מתלבטים') + '</small>';
+    $('dName').innerHTML = esc(r.name) + '<small>' + esc(pretty(r.phone)) + ' · ' + (r.rsvp ? esc(statusWord(r)) + (r.party ? ' ' + r.party : '') + ' · ' + esc(r.method_he || 'מקור לא ידוע') : esc(statusWord(r))) + '</small>';
     $('fxN').value = r.party || r.invited || 1;
     $('dBody').innerHTML = '<div class="empty">טוען…</div>';
     if (!$('dlg').open) $('dlg').showModal();

@@ -266,11 +266,12 @@ export function shirFollowupVars(s) {
     ask_food: q.food.on ? 'כן' : '',
     food_options: q.food.on ? q.food.options.join(', ') : '',
     custom_question: q.custom.on ? q.custom.q : '',
+    custom_options: q.custom.on ? q.custom.buttons.join(', ') : '',   /* 29/11: the answers the client offers ('' = any answer) */
   };
   const lines = [];
   if (v.ask_shuttle) lines.push('הסעה: ' + (v.shuttle_details ? `יש הסעה (${v.shuttle_details}). לשאול אם מצטרפים.` : 'לשאול אם מצטרפים להסעה.'));
   if (v.ask_food) lines.push('אוכל: לשאול אם יש העדפה (' + v.food_options + ').');
-  if (v.custom_question) lines.push('שאלה של בעלי השמחה: ' + v.custom_question);
+  if (v.custom_question) lines.push('שאלה של בעלי השמחה: ' + v.custom_question + (v.custom_options ? ' (התשובות האפשריות: ' + v.custom_options + ')' : ''));
   v.followup_questions = lines.join(' | ');
   v.ask_seats = s && s.ask_seats === false ? '' : 'כן';   /* 29/11: empty = Shir does not ask how many are coming (the record's number is taken) */
   return v;
@@ -531,7 +532,9 @@ export async function handleEventSettings(request, env, origin, deps) {
   try { b = await request.json(); } catch { return deps.deny(400, 'bad-json', origin); }
   const tok = String(b.token || '').trim();
   if (!/^[0-9a-f-]{36}$/.test(tok) || !(await deps.tokenRecord(env, tok))) return deps.deny(404, 'unknown-token', origin);
-  if (await deps.overBudget(env, 'rl:evset:' + tok, 60, 3600)) return deps.deny(429, 'slow-down', origin);
+  /* 29/11: the live preview of an editor (a call per pause in typing) has its own budget, so it can never use up the saves */
+  const isPv = !!(b.preview && typeof b.preview === 'object' && !b.settings);
+  if (await deps.overBudget(env, (isPv ? 'rl:evsetpv:' : 'rl:evset:') + tok, isPv ? 400 : 60, 3600)) return deps.deny(429, 'slow-down', origin);
   let s = await getSettings(env, tok);
   /* 28/11: an event whose shuttle question is the older one (extraq:<token>, set by the team) shows it as ON; the new
      shuttle switch stays off for it, so the question is never asked twice */
@@ -573,7 +576,7 @@ export async function handleEventSettings(request, env, origin, deps) {
     intro: await introNow(env, tok),
     legal: { start: toHm(LEGAL.start), end: toHm(LEGAL.end), fri_start: toHm(LEGAL.fri_start), fri_end: toHm(LEGAL.fri_end) },
     food_options: FOOD_OPTIONS,
-    journey: journeyTexts(settings, tok), seats_off: SEATS_OFF, legacy_shuttle: legacy, name_locked: nameLocked,
+    journey: journeyTexts(settings, tok), shuttle_line: shuttleLine(settings.questions.shuttle), seats_off: SEATS_OFF, legacy_shuttle: legacy, name_locked: nameLocked,
     limits: { option: OPTION_MAX, food: FOOD_MAX, custom_buttons: CUSTOM_BTN_MAX },
   }, origin);
 }

@@ -371,11 +371,15 @@ export function inboundMetadata(hit, opts = {}) {
                  opts.override_agent_id to point at the inbound agent.
      lead      — the sales call. Wired, deliberately never dialled: see
                  runShirLeadDial in index.js for what is still missing. */
-export const FOLLOWUP_KEYS = ['followup_questions', 'ask_shuttle', 'shuttle_details', 'ask_food', 'food_options', 'custom_question'];
+/* 29/11: ask_seats ('כן' / '' = the event does not ask how many) and custom_options (the answers the client offers to
+   their own question) ride along; the script reads them only after its prompt is updated (docs/SHIR-ASK-SEATS.md) */
+export const FOLLOWUP_KEYS = ['followup_questions', 'ask_shuttle', 'shuttle_details', 'ask_food', 'food_options', 'custom_question', 'custom_options', 'ask_seats'];
 export function followupVars(f) {
   const x = f || {}, out = {};
   for (const k of FOLLOWUP_KEYS) out[k] = hostExtra(x[k] == null ? '' : x[k]);
   /* the combined line may be longer than hostExtra's 140: it is rebuilt from its parts by the caller, so keep it whole */
+  /* 29/11: from + to + time + note is longer than 140; it is cleaned text already (event-settings cleanText) */
+  if (x.shuttle_details) out.shuttle_details = String(x.shuttle_details).replace(/[{}<>\n\r]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 260);
   if (x.followup_questions) out.followup_questions = String(x.followup_questions).replace(/[{}<>\n\r]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600);
   return out;
 }

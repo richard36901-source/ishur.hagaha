@@ -23,6 +23,7 @@ const { chromium } = await import(PW);
 const { buildDashboard } = await import(path.join(root, 'worker/dashboard.js'));
 const ES = await import(path.join(root, 'worker/event-settings.js'));
 const BM = await import(path.join(root, 'worker/board-modules.js'));
+const SP = await import(path.join(root, 'worker/send-preview.js'));   /* 29/11: one send row as the guests get it — the worker's own builders */
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((q, r) => { const p = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (!p.startsWith(root) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream' }); r.end(fs.readFileSync(p)); });
@@ -89,7 +90,27 @@ async function statusOf(tok) {
 }
 const REPLIES = { ask_party: 'איזה כיף! כמה תהיו בסך הכל?', counted: 'נרשם, 2 מגיעים 🎉 נתראה!', yes_only: 'נרשם, תודה!', declined: 'חבל שלא תהיו, תודה שעדכנתם 🙏', maybe: 'אין לחץ', decline_gift: 'תודה שעדכנתם 🙏 אם תרצו לתת מתנה לבעלי השמחה, אפשר כאן:\nhttps://go.ishur.io/gift/aaaaaaaa', gift_active: true };
 const PVMSG = [{ key: 'daybefore', title: 'יום לפני האירוע', when: '', text: 'היי דנה, מחר החתונה של שוהם ודניאל', buttons: ['ניווט למקום'], footer: '' }, { key: 'thanks', title: 'תודה אחרי האירוע', when: '', text: 'היי דנה, תודה שהייתם איתנו', buttons: ['פרטי המתנה'], footer: '' }];
+/* 29/11: POST /api/preview-messages {send:key}. The waves and the calls are the WORKER'S OWN builders (send-preview.js) over
+   this check's KV, with the template texts "Meta holds" below; the day-before and the thank-you are fixtures whose notes
+   follow the event's real state here (the route itself is covered by worker/test/board-r4-flows.test.mjs). */
+const HOUSE3 = ['מגיע/ה', 'לא מגיע/ה', 'עדיין לא ידוע'];
+const TMPL = { hazmana_ishur: { body: 'שלום {{1}}! הוזמנתם ל{{2}} של {{3}} ב-{{4}} בשעה {{5}}, {{6}}. תגיעו?', footer: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"', buttons: HOUSE3, btypes: ['QUICK_REPLY', 'QUICK_REPLY', 'QUICK_REPLY'] },
+  ishur_parts_demo: { body: 'שלום {{1}}, לאן תגיעו?', footer: '', buttons: ['כותל', 'מסעדה', 'לא מגיע/ה'], btypes: ['QUICK_REPLY', 'QUICK_REPLY', 'QUICK_REPLY'] } };
+const EVID = [];
+async function sendPreview(tok, key) {
+  const sk = SP.sendKind(key); if (!sk) return { status: 400, json: { ok: false, error: 'bad-send' } };
+  const ev = evRow(tok);
+  if (PARTS) await env.RATE.put('btnmap:' + tok, JSON.stringify({ template: 'ishur_parts_demo', buttons: { 'כותל': { rsvp: 'מגיע', choice: 'b1' }, 'מסעדה': { rsvp: 'מגיע', choice: 'b2' }, 'לא מגיע/ה': { rsvp: 'לא מגיע', choice: null } }, choices: [{ id: 'b1', label: 'כותל', mean: 'yes' }, { id: 'b2', label: 'מסעדה', mean: 'yes' }] })); else await env.RATE.delete('btnmap:' + tok);
+  if (sk.kind === 'wave') { const wp = await SP.wavePreview(env, tok, ev, sk.wave, { tmplText: async name => TMPL[name] || null, customTemplateFor: async () => null, heDate: d => String(d).split('-').reverse().join('.'), guestNameOn: ((await ES.getSettings(env, tok)) || {}).guest_name !== false });
+    return { status: 200, json: { ok: true, send: key, kind: 'wave', messages: wp.message ? [wp.message] : [], ...(wp.alt ? { alt: wp.alt } : {}), why: wp.why || '', notes: [] } }; }
+  if (sk.kind === 'call') return { status: 200, json: { ok: true, send: key, kind: 'call', messages: [], notes: [], call: { ...SP.callPreview(ev, { settings: await ES.getSettings(env, tok), extraq: await extraQOf(env, tok), legacyOpening: true }), prompt_ready: !!(await env.RATE.get('cfg:shir_after_yes')) } } };
+  let gl = null; try { gl = JSON.parse((await env.RATE.get('giftlinks:' + tok)) || 'null'); } catch {}
+  const gift = !!(gl && gl.on && (gl.bit || gl.paybox));
+  if (sk.kind === 'day') return { status: 200, json: { ok: true, send: key, kind: 'day', messages: [{ ...PVMSG[0], button_kinds: ['link'] }], notes: [{ key: 'gift', on: gift }, { key: 'table', on: false }] } };
+  return { status: 200, json: { ok: true, send: key, kind: 'thanks', messages: [{ ...PVMSG[1], button_kinds: ['link'] }], notes: [{ key: 'gift', on: gift && ((await ES.getSettings(env, tok)) || {}).gift_on_thanks !== false }] } };
+}
 const deps = {
+  evidence: async (e, rq, body, rec) => { EVID.push(rec); },
   okJson: j => ({ status: 200, json: j }), deny: (st, error) => ({ status: st, json: { ok: false, error } }),
   tokenRecord: async (e, t) => ([EV, OLD, OFF].includes(t) ? { name: 'x' } : null), overBudget: async () => false, logEvent: async () => {}, extraQOf,
   guestOf: async (e, tok, gid) => { const i = G.findIndex((_, k) => 'G' + k === gid); if (i >= 0) return { guest_id: gid, phone: phoneOf(i), name: G[i][0] }; const a = (added[tok] || []).find(x => x.id === gid); return a ? { guest_id: gid, phone: a.phone, name: a.name } : null; },
@@ -100,6 +121,7 @@ async function answer(pathname, body) {
   if (pathname === '/api/status') return { status: 200, json: await statusOf(body.token) };
   if (pathname === '/api/event-settings') return ES.handleEventSettings(req, env, '', deps);
   if (pathname === '/api/guest-answer') return BM.handleGuestAnswer(req, env, '', deps);
+  if (pathname === '/api/preview-messages' && body.send !== undefined) return sendPreview(body.token, String(body.send));
   if (pathname === '/api/preview-messages') return { status: 200, json: { ok: true, guest: 'דנה', guest_name: true, name_mode: 'name', messages: PVMSG, thanks: { plan: true, gift: true }, replies: REPLIES } };
   if (pathname === '/api/guest-add') {
     if (body.query) return { status: 200, json: { ok: true, used: 0, left: 10, limit: 10, tier: { cap: 100, used: G.length, left: 100 - G.length } } };
@@ -153,7 +175,7 @@ const DEF_OPEN = ['mediaCard', 'pwaCard', 'statusCard', 'guestsCard', 'refCard']
 const defOk = st => { const vis = st.map(s => s.id); return JSON.stringify(st.filter(s => s.open).map(s => s.id).sort()) === JSON.stringify(DEF_OPEN.filter(id => vis.includes(id)).sort()) && st.some(s => !s.open); };
 const lastCall = pathname => [...calls].reverse().find(c => c.path === pathname);
 const noScroll = p => p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
-const maxRadius = p => p.evaluate(() => { let m = 0, who = ''; document.querySelectorAll('.mod-sec .card-b *, #journeyBody *, .wa-pop, .wa-pop *').forEach(e => { const cs = getComputedStyle(e); if (cs.borderRadius.includes('%')) return; if (e.closest('.ic-switch')) return; const r = Math.max(...cs.borderRadius.split(/[ /]+/).map(x => parseFloat(x) || 0)); if (r > m) { m = r; who = e.className || e.tagName; } }); return { m, who }; });
+const maxRadius = p => p.evaluate(() => { let m = 0, who = ''; document.querySelectorAll('.mod-sec .card-b *, #journeyBody *, #giftSwitches *, #waHelp, #waHelp *, #seatsDlg, #seatsDlg *').forEach(e => { const cs = getComputedStyle(e); if (cs.borderRadius.includes('%')) return; if (e.closest('.ic-switch')) return; const r = Math.max(...cs.borderRadius.split(/[ /]+/).map(x => parseFloat(x) || 0)); if (r > m) { m = r; who = e.className || e.tagName; } }); return { m, who }; });
 
 /* ═══ 0. the dictionaries: every new board text in all 8 languages, site and app ═══ */
 console.log('\n0. dictionaries');
@@ -237,7 +259,7 @@ await p.uncheck('input[name=ctGn]', { force: true });
 await p.waitForFunction(() => document.getElementById('ctGnMsg').textContent === 'נשמר ✓');
 c = lastCall('/api/event-settings');
 ok(JSON.stringify(c.body.settings) === JSON.stringify({ guest_name: false }) && (await ES.getSettings(env, EV)).guest_name === false && (await ES.getSettings(env, EV)).questions.shuttle.on === true, 'it saves only that setting, and the questions stay as they were', JSON.stringify(c.body.settings));
-ok(await p.evaluate(() => document.getElementById('jrGn').textContent === 'הודעה כללית בלי שם'), 'the read-only line in התאמה אישית follows');
+ok(await p.evaluate(() => !document.getElementById('jrGn') && !/שם האורח/.test(document.getElementById('journeyBody').textContent)), '29/11: התאמה אישית no longer carries a line about the guest-name choice (four add-on rows only)');
 /* gifts moved out of the links card */
 ok(await p.evaluate(() => !!document.querySelector('#giftsCard #giftBox') && !document.querySelector('#shareCard #giftBox') && !document.getElementById('advGift')), 'the gift links sit in מתנות וקישורים; no gift switch left in the advanced card');
 
@@ -293,29 +315,94 @@ ok(fold.running === 1 && fold.again <= 1 && fold.after === 0 && fold.open, 'a fo
 await p.evaluate(() => ['status', 'sends', 'gifts', 'addons', 'referral', 'install'].forEach(k => IshurBoard.close(k)));
 await p.waitForTimeout(450);
 
-/* the journey */
+/* "התאמה אישית" (29/11 Richard): ONLY four add-on rows — label · "?" · switch — and nothing else */
 await p.evaluate(() => IshurBoard.open('journey'));
-const steps = await p.$$eval('#journeyBody .jr-step', els => els.map(e => ({ k: e.dataset.step, sw: !!e.querySelector('[data-sw]'), lock: !!e.querySelector('.jr-lock'), help: !!e.querySelector('[data-help]') })));
-ok(JSON.stringify(steps.map(s => s.k)) === JSON.stringify(['invite', 'remind', 'count', 'shuttle', 'food', 'custom', 'gift_yes', 'gift_no', 'day', 'thanks']), 'the journey: ten steps in the order a guest meets them', steps.map(s => s.k).join(' '));
-ok(steps.every(s => s.sw || s.lock), 'every step has a switch or a lock');
-ok(await p.evaluate(() => ['shuttle', 'food'].every(k => document.querySelector('[data-sw="' + k + '"]').checked) && !document.querySelector('[data-sw="custom"]').checked && !document.querySelector('.jr-detail[data-det="shuttle"]').hidden && document.querySelector('.jr-detail[data-det="custom"]').hidden), 'switches show what is saved; details are open only under a switch that is on');
-/* turn the own question on → details right under it */
+const steps = await p.$$eval('#journeyBody .jr-step', els => els.map(e => { const kids = Array.from(e.querySelector('.ic-row').children); return { k: e.dataset.step, sw: !!e.querySelector('.ic-row > .ic-switch [data-sw]'), help: !!e.querySelector('.ic-row > .ic-help[data-help]'), label: !!e.querySelector('.ic-row > .ic-row-l b'), order: kids.map(c => (c.classList.contains('ic-row-l') ? 'label' : c.classList.contains('ic-help') ? '?' : c.classList.contains('ic-switch') ? 'switch' : 'x')).join(' ') }; }));
+ok(JSON.stringify(steps.map(s => s.k)) === JSON.stringify(['seats', 'shuttle', 'food', 'custom']), 'התאמה אישית: exactly four rows — how many · shuttle · food · own question', steps.map(s => s.k).join(' '));
+ok(steps.every(s => s.sw && s.help && s.label && s.order === 'label ? switch'), 'every row: label · "?" · switch', steps.map(s => s.order).join(' | '));
+ok(await p.evaluate(() => { const b = document.getElementById('journeyBody'); return !b.querySelector('.jr-lock') && !b.querySelector('[data-sw^="gift_on"], [data-gsw]') && !document.getElementById('jrSave') && !b.querySelector('[data-step="invite"], [data-step="remind"], [data-step="day"], [data-step="thanks"]') && /רק את מי שיאשר הגעה מעכשיו והלאה/.test(b.querySelector('.jr-foot').textContent) && !/שיר/.test(b.querySelector('.jr-foot').textContent); }), 'no standard-journey steps, no locked rows, no gift switches, no section-wide save; the note says a new question reaches only guests who confirm from now on');
+ok(await p.evaluate(() => document.querySelector('[data-sw="seats"]').checked && ['shuttle', 'food'].every(k => document.querySelector('[data-sw="' + k + '"]').checked) && !document.querySelector('[data-sw="custom"]').checked && !document.querySelector('.jr-detail[data-det="shuttle"]').hidden && document.querySelector('.jr-detail[data-det="custom"]').hidden), 'switches show what is saved ("כמה תהיו?" on by default); details are open only under a switch that is on');
+ok(await p.evaluate(() => Array.from(document.querySelectorAll('#journeyBody .jr-step .ic-row-l')).every(e => e.getBoundingClientRect().width > 200 && e.querySelector('b').getBoundingClientRect().height < 30)), 'the label takes the row\'s width (its title on one line), the "?" and the switch sit at the end');
+if (shots) await p.screenshot({ path: path.join(shots, 'A-four-rows-1440-light-he.png'), fullPage: true });
+/* the three gift switches moved into the gifts section */
+await p.evaluate(() => IshurBoard.open('gifts')); await p.waitForTimeout(450);
+const gsw = await p.$$eval('#giftsCard #giftSwitches [data-gsw]', els => els.map(e => [e.getAttribute('data-gsw'), e.checked, e.disabled, !!e.closest('.ic-switch')]));
+ok(JSON.stringify(gsw) === JSON.stringify([['gift_on_yes', true, false, true], ['gift_on_no', true, false, true], ['gift_on_thanks', true, false, true]]), 'the gifts section has the three gift switches (after a yes · to a no · in the thank-you)', JSON.stringify(gsw));
+await p.uncheck('#giftSwitches [data-gsw="gift_on_no"]', { force: true });
+await p.waitForFunction(() => document.querySelector('#giftSwitches [data-gift-msg]').textContent === 'נשמר ✓', null, { timeout: 5000 }).catch(() => {});
+c = lastCall('/api/event-settings');
+{ const sv = await ES.getSettings(env, EV); ok(JSON.stringify(c.body.settings) === JSON.stringify({ gift_on_no: false }) && sv.gift_on_no === false && sv.gift_on_yes !== false && sv.questions.shuttle.on && sv.ask_seats !== false, 'a gift switch saves at once, only itself, and says נשמר ✓', JSON.stringify(c.body.settings)); }
+await p.check('#giftSwitches [data-gsw="gift_on_no"]', { force: true });
+await p.waitForFunction(() => document.querySelector('#giftSwitches [data-gift-msg]').textContent === 'נשמר ✓', null, { timeout: 5000 }).catch(() => {});
+await p.evaluate(() => IshurBoard.close('gifts')); await p.waitForTimeout(450);
+/* "כמה תהיו?" off: a warning dialog, the worker's own sentence, a tick, then the evidence */
+const centred = sel => p.evaluate(q => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); return { dx: Math.round(Math.abs((r.left + r.right) / 2 - window.innerWidth / 2)), dy: Math.round(Math.abs((r.top + r.bottom) / 2 - window.innerHeight / 2)), x: !!e.querySelector('.ic-dlg-x'), modal: e.getAttribute('aria-modal') }; }, sel);
+await p.click('[data-sw="seats"]', { force: true });
+await p.waitForSelector('#seatsDlg');
+const warn = await p.evaluate(() => { const d = document.getElementById('seatsDlg'); return { text: d.textContent, sw: document.querySelector('[data-sw="seats"]').checked, go: d.querySelector('[data-seats-go]').disabled, badge: (d.querySelector('.ic-badge-alert') || {}).textContent, tick: d.querySelector('#seatsOk').checked }; });
+ok(warn.text.includes(ES.SEATS_OFF.body) && warn.text.includes(ES.SEATS_OFF.approve) && warn.badge === 'לא מומלץ' && /לא יישאל יותר כמה מגיעים/.test(warn.text) && /המספר שכתוב ברשומה/.test(warn.text), 'switching it off opens the warning: guests will not be asked, the record\'s number counts, marked לא מומלץ — the worker\'s own words');
+ok(warn.sw === true && warn.go === true && warn.tick === false && (await ES.getSettings(env, EV)).ask_seats !== false && EVID.length === 0, 'nothing changes yet: the switch is still on, confirm is disabled until the sentence is ticked, nothing saved');
+await p.waitForTimeout(350);   /* the dialog's short entry animation */
+{ const cz = await centred('#seatsDlg'); ok(cz && cz.dx <= 2 && cz.dy <= 2 && cz.x && cz.modal === 'true', 'the warning is a centred modal dialog with ✕', JSON.stringify(cz)); }
+if (shots) await p.screenshot({ path: path.join(shots, 'A-seats-warning-1440-light-he.png') });
+await p.click('#seatsDlg [data-seats-no]');
+ok(!(await p.$('#seatsDlg')) && await p.evaluate(() => document.querySelector('[data-sw="seats"]').checked) && (await ES.getSettings(env, EV)).ask_seats !== false, 'cancel: the dialog closes and the question stays on');
+await p.click('[data-sw="seats"]', { force: true });
+await p.waitForSelector('#seatsDlg');
+await p.check('#seatsDlg #seatsOk', { force: true });
+ok(await p.evaluate(() => !document.querySelector('#seatsDlg [data-seats-go]').disabled), 'ticking the sentence enables the confirm button');
+await p.click('#seatsDlg [data-seats-go]');
+await p.waitForSelector('#seatsDlg[data-done="1"]', { timeout: 5000 }).catch(() => {});
+c = lastCall('/api/event-settings');
+ok(JSON.stringify(c.body.settings) === JSON.stringify({ ask_seats: false }) && c.body.seats_off.ticked === true && c.body.seats_off.text === ES.SEATS_OFF.approve && (await ES.getSettings(env, EV)).ask_seats === false, 'confirm posts only ask_seats:false with the ticked sentence exactly as the worker served it', JSON.stringify(c.body));
+ok(EVID.length === 1 && EVID[0].kind === 'seats_off' && EVID[0].ticked === true && EVID[0].sentence.text === ES.SEATS_OFF.approve && /לא מומלץ/.test(EVID[0].sentence.shown), 'the worker hands the approval to the consent chain (seats_off, with the warning shown)', JSON.stringify(EVID.map(e => e.kind)));
+ok(await p.evaluate(done => { const d = document.getElementById('seatsDlg'); return d.querySelector('[data-seats-ask]').hidden && !d.querySelector('[data-seats-ok]').hidden && d.querySelector('[data-seats-ok]').textContent.includes(done); }, ES.SEATS_OFF.done), 'the dialog then says clearly: בוצע: מעכשיו לא נשאל כמה יגיעו');
+if (shots) await p.screenshot({ path: path.join(shots, 'A-seats-done-1440-light-he.png') });
+await p.click('#seatsDlg [data-seats-go]');
+ok(!(await p.$('#seatsDlg')) && await p.evaluate(done => { const r = document.querySelector('.jr-step[data-step="seats"]'); return !r.querySelector('[data-sw]').checked && r.querySelector('[data-seats-done]').textContent === done; }, ES.SEATS_OFF.done), 'the row is off and keeps the "בוצע" line');
+{ const sv = await ES.getSettings(env, EV); ok(sv.questions.shuttle.on && sv.questions.food.on && sv.guest_name === false, 'the other settings were not touched by it'); }
+await p.check('[data-sw="seats"]', { force: true });
+await p.waitForFunction(() => /נשמר ✓/.test(document.querySelector('[data-msg="seats"]').textContent), null, { timeout: 5000 }).catch(() => {});
+ok(!(await p.$('#seatsDlg')) && (await ES.getSettings(env, EV)).ask_seats === true && EVID.length === 2 && EVID[1].kind === 'seats_on' && await p.evaluate(() => document.querySelector('[data-sw="seats"]').checked), 'switching it back on: no warning, saved at once, recorded (seats_on)');
+/* the shuttle: from / to / estimated time / note right under the row, a live preview, an explicit save */
+ok(await p.evaluate(() => { const d = document.querySelector('.jr-detail[data-det="shuttle"]'); return d.parentNode.getAttribute('data-step') === 'shuttle' && ['#jrShFrom', '#jrShTo', '#jrShTime', '#jrShNote'].every(q => !!d.querySelector(q)) && d.querySelector('#jrShuttleTxt').value === 'מחיפה, מרכז חורב, 18:00' && !!d.querySelector('[data-save="shuttle"]'); }), 'the shuttle details sit under its row: מאיפה · לאן · שעה מוערכת · הערה (the older single line is still shown), with its own save');
+await p.fill('#jrShFrom', 'חיפה, מרכז חורב'); await p.fill('#jrShTo', 'אולם הגן'); await p.fill('#jrShTime', '18:00'); await p.fill('#jrShNote', 'חזרה בסוף האירוע');
+await p.waitForFunction(() => /מחיפה, מרכז חורב לאולם הגן, יציאה משוערת 18:00\. חזרה בסוף האירוע/.test((document.querySelector('.jr-detail[data-det="shuttle"] .jr-pv') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+ok(await p.evaluate(() => /מחיפה, מרכז חורב לאולם הגן, יציאה משוערת 18:00\. חזרה בסוף האירוע/.test(document.querySelector('.jr-detail[data-det="shuttle"] .jr-pv .wa-b').textContent)) && !(await ES.getSettings(env, EV)).questions.shuttle.from, 'the live preview is the worker\'s question for the unsaved fields; nothing is saved by typing');
+await p.click('[data-save="shuttle"]');
+await p.waitForFunction(() => document.querySelector('[data-msg="shuttle"]').textContent === 'נשמר ✓', null, { timeout: 5000 }).catch(() => {});
+{ const sh = (await ES.getSettings(env, EV)).questions.shuttle; ok(sh.on && sh.from === 'חיפה, מרכז חורב' && sh.to === 'אולם הגן' && sh.time === '18:00' && sh.note === 'חזרה בסוף האירוע' && ES.questionMessage('shuttle', await ES.getSettings(env, EV)).text === '🚌 יש הסעה לאירוע: מחיפה, מרכז חורב לאולם הגן, יציאה משוערת 18:00. חזרה בסוף האירוע\nתרצו להצטרף?', 'שמירה stores the four fields; the question the guests get is built from them, and the row says נשמר ✓', JSON.stringify(sh)); }
+/* the own question: text + up to six answer buttons */
 await p.check('[data-sw="custom"]', { force: true });
-ok(await p.evaluate(() => { const d = document.querySelector('.jr-detail[data-det="custom"]'); return !d.hidden && d.parentNode.getAttribute('data-step') === 'custom' && !!d.querySelector('#jrCustomTxt'); }), 'turning a question on opens its details inline');
-await p.fill('#jrCustomTxt', 'תצטרכו חניה?'); await p.fill('[data-f="custom.b0"]', 'כן'); await p.fill('[data-f="custom.b1"]', 'לא');
-await p.waitForFunction(() => /תצטרכו חניה\?/.test((document.querySelector('.jr-detail[data-det="custom"] .jr-pv') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+ok(await p.evaluate(() => { const d = document.querySelector('.jr-detail[data-det="custom"]'); return !d.hidden && d.parentNode.getAttribute('data-step') === 'custom' && !!d.querySelector('#jrCustomTxt') && !!d.querySelector('[data-cbx="add"]') && d.querySelector('[data-cbmode]').getAttribute('data-cbmode') === 'text'; }), 'turning the own question on opens its details inline: the question and "הוסף כפתור" (no buttons yet = a free-text answer)');
+await p.fill('#jrCustomTxt', 'תצטרכו חניה?');
+for (let i = 0; i < 6; i++) await p.click('.jr-detail[data-det="custom"] [data-cbx="add"]');
+ok(await p.evaluate(() => document.querySelectorAll('#journeyBody [data-cb]').length === 6 && !document.querySelector('#journeyBody [data-cbx="add"]') && Array.from(document.querySelectorAll('#journeyBody [data-cb]')).every(e => e.maxLength === 20)), '"הוסף כפתור" adds up to six, then it is gone; each takes at most 20 characters');
+for (const [i, v] of [[0, 'כן'], [1, 'לא'], [2, 'אולי'], [3, 'נגיע במונית']]) await p.fill('[data-cb="' + i + '"]', v);
+ok(await p.evaluate(() => document.querySelector('[data-cbn="3"]').textContent === '11/20' && document.querySelector('[data-cbn="0"]').textContent === '2/20' && document.querySelector('[data-cbmode]').getAttribute('data-cbmode') === 'list' && /רשימה נפתחת/.test(document.querySelector('[data-cbmode]').textContent)), 'a live counter per button; four filled buttons → the guests get a list');
+await p.waitForFunction(() => (document.querySelector('.jr-detail[data-det="custom"] .jr-pv') || { getAttribute() {} }).getAttribute('data-pvkind') === 'list', null, { timeout: 5000 }).catch(() => {});
+ok(await p.evaluate(() => { const v = document.querySelector('.jr-detail[data-det="custom"] .jr-pv'); return v.getAttribute('data-pvkind') === 'list' && Array.from(v.querySelectorAll('.wa-btns span')).map(e => e.textContent).join(',') === 'כן,לא,אולי,נגיע במונית'; }), 'and the worker\'s own preview of the draft is a list with the four answers');
+if (shots) await p.screenshot({ path: path.join(shots, 'A-six-button-editor-1440-light-he.png'), fullPage: true });
+await p.click('[data-cbx="del"][data-i="5"]'); await p.click('[data-cbx="del"][data-i="4"]'); await p.click('[data-cbx="del"][data-i="3"]');
+await p.click('[data-cbx="up"][data-i="2"]');
+ok(await p.evaluate(() => Array.from(document.querySelectorAll('#journeyBody [data-cb]')).map(e => e.value).join(',') === 'כן,אולי,לא' && document.querySelector('[data-cbmode]').getAttribute('data-cbmode') === 'buttons' && !!document.querySelector('#journeyBody [data-cbx="add"]')), 'delete and reorder work; three buttons → reply buttons');
+await p.waitForFunction(() => (document.querySelector('.jr-detail[data-det="custom"] .jr-pv') || { getAttribute() {} }).getAttribute('data-pvkind') === 'buttons', null, { timeout: 5000 }).catch(() => {});
 const livePv = await p.evaluate(() => Array.from(document.querySelectorAll('.jr-detail[data-det="custom"] .jr-pv .wa-btns span')).map(e => e.textContent));
-ok(JSON.stringify(livePv) === JSON.stringify(['כן', 'לא']),   /* 29/11: the own question's answers go out without a "דילוג" beside them */ 'the live preview is the worker\'s message for the unsaved draft', livePv.join(','));
+ok(JSON.stringify(livePv) === JSON.stringify(['כן', 'אולי', 'לא']), 'the live preview is the worker\'s message for the unsaved draft', livePv.join(','));
 ok((await ES.getSettings(env, EV)).questions.custom.on === false, 'and nothing was saved by previewing');
-/* food options: remove one, add our own, move it up */
+/* food options: remove one, add our own, move it up — saved by the food row's own button, the unsaved own question is not written with it */
 await p.click('.jr-detail[data-det="food"] [data-fo="del"][data-i="4"]');
 await p.fill('#jrFoodNew', 'כשר למהדרין'); await p.click('.jr-detail[data-det="food"] [data-fo="new"]');
 await p.click('.jr-detail[data-det="food"] [data-fo="up"][data-i="4"]');
-await p.click('#jrSave');
-await p.waitForFunction(() => document.getElementById('jrMsg').textContent === 'נשמר ✓', null, { timeout: 5000 }).catch(() => {});
+await p.click('[data-save="food"]');
+await p.waitForFunction(() => document.querySelector('[data-msg="food"]').textContent === 'נשמר ✓', null, { timeout: 5000 }).catch(() => {});
+{ const sv = await ES.getSettings(env, EV); ok(JSON.stringify(sv.questions.food.options) === JSON.stringify(['רגיל', 'צמחוני', 'טבעוני', 'כשר למהדרין', 'ללא גלוטן']) && sv.questions.custom.on === false && sv.questions.shuttle.from === 'חיפה, מרכז חורב', 'the food row\'s save stores its options in the chosen order — and neither the unsaved own question nor the shuttle fields change', JSON.stringify(sv.questions)); }
+ok(await p.evaluate(() => document.querySelector('[data-sw="custom"]').checked && document.getElementById('jrCustomTxt').value === 'תצטרכו חניה?' && document.querySelectorAll('#journeyBody [data-cb]').length === 3), 'the own question\'s draft is still on the screen after another row was saved');
+await p.click('[data-save="custom"]');
+await p.waitForFunction(() => document.querySelector('[data-msg="custom"]').textContent === 'נשמר ✓', null, { timeout: 5000 }).catch(() => {});
 const saved = await ES.getSettings(env, EV);
-ok(JSON.stringify(saved.questions.food.options) === JSON.stringify(['רגיל', 'צמחוני', 'טבעוני', 'כשר למהדרין', 'ללא גלוטן']) && saved.questions.custom.on && saved.questions.custom.q === 'תצטרכו חניה?' && JSON.stringify(saved.questions.custom.buttons) === JSON.stringify(['כן', 'לא']), 'שמירה stores the food options in the chosen order and the own question', JSON.stringify(saved.questions));
-ok(saved.guest_name === false && saved.gift_on_yes === true, 'and leaves the other settings alone');
+ok(saved.questions.custom.on && saved.questions.custom.q === 'תצטרכו חניה?' && JSON.stringify(saved.questions.custom.buttons) === JSON.stringify(['כן', 'אולי', 'לא']) && JSON.stringify(saved.questions.food.options) === JSON.stringify(['רגיל', 'צמחוני', 'טבעוני', 'כשר למהדרין', 'ללא גלוטן']), 'its own save stores the question and the buttons in order', JSON.stringify(saved.questions.custom));
+ok(saved.guest_name === false && saved.gift_on_yes === true && saved.ask_seats === true, 'and leaves the other settings alone');
 ok(await p.evaluate(() => !!document.getElementById('modCustom') && document.getElementById('modCustom').getAttribute('data-section') === 'modules-custom'), 'the new module section appears without a reload');
 await p.evaluate(() => IshurBoard.open('modules-food'));
 const foodOpts = await p.$$eval('#modFood [data-madd-ans] option', els => els.map(e => e.value));
@@ -328,6 +415,8 @@ await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 15000 }).catch(() =
 const serverShuttle = ES.questionMessage('shuttle', saved);
 const chat = await p.evaluate(() => ({ done: document.getElementById('waHelp').getAttribute('data-done'), b: Array.from(document.querySelectorAll('#waChat .wa-b')).map(e => ({ out: e.classList.contains('out'), t: e.childNodes[0].textContent, btns: Array.from(e.querySelectorAll('.wa-btns span')).map(x => x.textContent), tap: Array.from(e.querySelectorAll('.wa-btns span.tap')).map(x => x.textContent) })), shir: document.getElementById('waShir').textContent }));
 const qb = chat.b.find(b => b.t === serverShuttle.text);
+{ const cz = await centred('#waHelp'); ok(cz && cz.dx <= 2 && cz.dy <= 2 && cz.x && cz.modal === 'true', 'the "?" opens a centred modal dialog with ✕', JSON.stringify(cz)); }
+ok(/^שלום אורח יקר! הוזמנתם לחתונה של .+ תגיעו\?$/.test(chat.b[0].t) && JSON.stringify(chat.b[0].btns) === JSON.stringify(HOUSE3), 'its first bubble is the invitation as the worker previews this event\'s first send — the template text with the event\'s details, without the guest\'s name (the event sends without), its three buttons', chat.b[0].t);
 ok(chat.done === '1' && chat.b.length === 8, 'the popup plays to the end: invitation → מגיע → כמה תהיו → 2 → נרשם → the question → the tap → תודה', chat.b.map(b => (b.out ? '> ' : '< ') + b.t.slice(0, 18)).join(' | '));
 ok(!!qb && JSON.stringify(qb.btns) === JSON.stringify(serverShuttle.buttons.map(b => b.title)) && qb.tap[0] === serverShuttle.buttons[0].title, 'the question bubble and its buttons equal questionMessage() in the worker; the tapped button is marked', qb ? qb.t : 'missing');
 ok(chat.b.some(b => b.t === REPLIES.ask_party) && chat.b.some(b => b.t === REPLIES.counted) && chat.b.at(-1).t === ES.FOLLOWUP_DONE, 'the replies are the ones the server gave');
@@ -429,7 +518,9 @@ await p.evaluate(() => { IshurBoard.open('modules-shuttle'); IshurBoard.open('jo
 ok(await p.evaluate(() => document.getElementById('modShuttle').getAttribute('data-title') === 'הסעה מבאר שבע' && /במידה ותהיה הסעה מבאר שבע/.test(document.querySelector('#modShuttle .mod-q').textContent)), 'with her own title and question text');
 rows = await p.$$eval('#modShuttle .mod-list .mod-row', els => els.map(e => [e.querySelector('.n').childNodes[0].textContent, e.querySelector('[data-ma]').value]));
 ok(JSON.stringify(rows) === JSON.stringify([['יוסי אישר', 'כן'], ['רות אישרה', 'לא']]), 'it lists the answers the older question already collected', JSON.stringify(rows));
-ok(await p.evaluate(() => { const s = document.querySelector('[data-sw="shuttle"]'); return s.checked && s.disabled && /במידה ותהיה הסעה מבאר שבע/.test(document.querySelector('.jr-detail[data-det="shuttle-legacy"]').textContent); }), 'in the journey the shuttle switch is ON and locked, with her question');
+ok(await p.evaluate(() => { const s = document.querySelector('[data-sw="shuttle"]'); return s.checked && s.disabled && /במידה ותהיה הסעה מבאר שבע/.test(document.querySelector('.jr-detail[data-det="shuttle-legacy"]').textContent); }), 'in התאמה אישית the shuttle switch is ON and locked, with her question');
+ok(await p.evaluate(() => document.querySelectorAll('#journeyBody .jr-step').length === 4 && !document.querySelector('.jr-detail[data-det="shuttle"]') && !document.getElementById('jrShFrom') && !document.querySelector('[data-save="shuttle"]')), 'her event shows the same four rows; the shuttle has no fields to fill, so a second shuttle question can never be saved from here');
+ok((await ES.handleEventSettings({ json: async () => ({ token: OLD, settings: { questions: { shuttle: { on: true, from: 'x' } } } }) }, env, '', deps)).json.settings.questions.shuttle.on === false, 'and the worker keeps the new shuttle switch off for her event even if it is posted (never asked twice)');
 await p.fill('#modShuttle [data-mfind]', 'דנה');
 await setSel(p, '#modShuttle [data-mres] [data-ma]', 'כן');
 await p.waitForFunction(() => /דנה אישרה/.test(document.querySelector('#modShuttle .mod-list').textContent));
@@ -491,6 +582,97 @@ ok(await p.evaluate(() => Array.from(document.querySelectorAll('select,input[typ
 ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
 await o.close(); PARTS = false;
 
+/* ═══ B3. one row of "לוח השליחות" opens exactly that send (29/11) ═══ */
+console.log('\nB3. a send row opens its own preview');
+reset(); await seed();
+await env.RATE.put('evsettings:' + EV, JSON.stringify({ questions: { food: { on: true } } }));
+o = await open(EV); p = o.p;
+await p.evaluate(() => IshurBoard.open('sends')); await p.waitForTimeout(450);
+const sendRows = await p.$$eval('#sends .send', els => els.map(e => { const b = e.querySelector('.send-b'); return { key: b.getAttribute('data-send-pv'), role: b.getAttribute('role'), tab: b.getAttribute('tabindex'), chev: !!b.querySelector('.ic-chev'), cursor: getComputedStyle(b).cursor, editIn: !!b.querySelector('.send-edit, .send-i') }; }));
+ok(sendRows.length >= 3 && sendRows.every(r => r.key && r.role === 'button' && r.tab === '0' && r.chev && r.cursor === 'pointer' && !r.editIn), 'every send row\'s body is a keyboard-reachable button with the chevron; "שינוי תאריך" and the "i" are not inside it', JSON.stringify(sendRows.map(r => r.key)));
+ok(sendRows.some(r => r.key === 'invite') && sendRows.some(r => r.key === 'event_day'), 'the invitation and the address reminder are among the rows', sendRows.map(r => r.key).join(' '));
+const sendDlg = () => p.evaluate(() => { const d = document.getElementById('waHelp'); if (!d) return null; const r = d.getBoundingClientRect(); return { send: d.getAttribute('data-send'), done: d.getAttribute('data-done'), title: d.querySelector('.ic-dlg-h h3').textContent, dx: Math.round(Math.abs((r.left + r.right) / 2 - innerWidth / 2)), dy: Math.round(Math.abs((r.top + r.bottom) / 2 - innerHeight / 2)), x: !!d.querySelector('.ic-dlg-x'),
+  b: Array.from(d.querySelectorAll('#waChat .wa-b')).map(e => ({ out: e.classList.contains('out'), t: e.querySelector('.wa-t').textContent, ft: (e.querySelector('.wa-ft') || {}).textContent || '', btns: Array.from(e.querySelectorAll('.wa-btns span')).map(x => x.textContent), links: e.querySelectorAll('.wa-btns span[data-kind="link"]').length })),
+  caps: Array.from(d.querySelectorAll('#waChat .wa-cap')).map(e => e.textContent), notes: Array.from(d.querySelectorAll('#waNotes .wa-note')).map(e => [e.getAttribute('data-note'), e.getAttribute('data-on'), e.textContent]), note: d.querySelector('#waNote').textContent }; });
+/* the invitation row, by the keyboard */
+await p.focus('#sends [data-send-pv="invite"]'); await p.keyboard.press('Enter');
+await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 15000 }).catch(() => {});
+let sd = await sendDlg();
+ok(sd && sd.send === 'invite' && sd.done === '1' && sd.dx <= 2 && sd.dy <= 2 && sd.x, 'Enter on the invitation row opens a centred dialog with ✕ and plays it', JSON.stringify(sd && [sd.send, sd.done, sd.dx, sd.dy]));
+ok(sd.b.length === 1 && !sd.b[0].out && sd.b[0].t === SP.fillBody(TMPL.hazmana_ishur.body, ['דנה', 'חתונה', evRow(EV)[34], day(30).split('-').reverse().join('.'), evRow(EV)[36] || 'בשעות הערב', [evRow(EV)[38], evRow(EV)[37]].filter(Boolean).join(', ') || 'פרטים בהמשך']) && /^שלום דנה! הוזמנתם לחתונה של /.test(sd.b[0].t) && JSON.stringify(sd.b[0].btns) === JSON.stringify(HOUSE3) && sd.b[0].ft === TMPL.hazmana_ishur.footer, 'exactly and only that send: one bubble — the template\'s text with this event\'s details, its footer and its buttons', JSON.stringify(sd.b));
+ok(sd.title === 'ההזמנה ואישור ההגעה' && sd.notes.length === 0, 'the dialog is titled with the row\'s own label; an invitation has no gift / table note', sd.title);
+ok(calls.filter(x => x.path === '/api/preview-messages' && x.body.send === 'invite').length === 1, 'the text came from the server\'s per-send preview (one call, keyed by the send)');
+if (shots) await p.screenshot({ path: path.join(shots, 'B3-send-invite-1440-light-he.png') });
+await p.keyboard.press('Escape');
+ok(!(await p.$('#waHelp')), 'Esc closes it');
+/* the address reminder: the conditional note from real state — gift links are set on this event, nobody is seated */
+await p.click('#sends [data-send-pv="event_day"]');
+await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 15000 }).catch(() => {});
+sd = await sendDlg();
+ok(sd.send === 'event_day' && sd.b.length === 1 && sd.b[0].t === PVMSG[0].text && sd.b[0].links === 1, 'tapping the address-reminder row plays that message, its button shown as a link', JSON.stringify(sd.b));
+ok(JSON.stringify(sd.notes) === JSON.stringify([['gift', '1', 'כולל קישור מתנה (הוגדר)'], ['table', '0', 'מספר השולחן יישלח רק לאורחים ששובצו לשולחן']]), 'under the bubble: the gift link is included (set), the table number only for seated guests', JSON.stringify(sd.notes));
+if (shots) await p.screenshot({ path: path.join(shots, 'B3-send-eventday-notes-1440-light-he.png') });
+await p.click('#waHelp .wa-foot [data-wx]');
+/* a call round: Shir's opening and what she asks, from the call variables */
+await p.evaluate(() => IshurModules.openSend('calls', 'שיחה טלפונית למתלבטים'));
+await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 15000 }).catch(() => {});
+sd = await sendDlg();
+{ const cp = SP.callPreview(evRow(EV), { settings: await ES.getSettings(env, EV), extraq: null, legacyOpening: true });
+  ok(sd.send === 'calls' && sd.b[0].t === cp.opening && /מדברת שיר/.test(sd.b[0].t) && sd.b.some(b => b.t === cp.asks.find(a => a.key === 'food').text) && sd.caps.includes('שיר שואלת כמה יגיעו') && !/go\.ishur|https?:/.test(sd.b.map(b => b.t).join(' ')), 'a call round is a call-style transcript: Shir\'s real opening, that she asks how many, and the instruction she gets for the question that is on', JSON.stringify([sd.caps, sd.b.map(b => b.t.slice(0, 30))])); }
+if (shots) await p.screenshot({ path: path.join(shots, 'B3-send-call-1440-light-he.png') });
+await p.click('#waHelp .wa-foot [data-wx]');
+/* the row's own controls keep working without opening the dialog */
+if (await p.$('#sends .send-edit')) { await p.click('#sends .send-edit'); await p.waitForTimeout(250);
+  ok(!(await p.$('#waHelp')) && !!(await p.$('#dpop')), '"שינוי תאריך" still opens the date popup, not the preview'); await p.keyboard.press('Escape'); }
+else ok(false, 'a row with "שינוי תאריך" exists in this fixture');
+if (await p.$('#sends .send-i')) { await p.click('#sends .send-i'); await p.waitForTimeout(150); ok(!(await p.$('#waHelp')) && !!(await p.$('#sends .send-x')), 'the results "i" still opens the results line, not the preview'); }
+ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
+/* "כמה תהיו?" off → the flow and the call say so */
+await env.RATE.put('evsettings:' + EV, JSON.stringify({ ask_seats: false, questions: { food: { on: true } } }));
+await o.close(); o = await open(EV); p = o.p;
+await p.click('#pvBtn');
+await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 20000 }).catch(() => {});
+sd = await sendDlg();
+ok(sd && !sd.b.some(b => b.t === REPLIES.ask_party) && sd.b.some(b => b.t.startsWith(REPLIES.counted)) && /נרשם המספר שכתוב ברשומה/.test(sd.note) && sd.dx <= 2 && sd.dy <= 2, '"איך זה נראה למוזמנים" with the question off: no "כמה תהיו?", the count comes from the record, and the dialog says so', JSON.stringify(sd && sd.b.map(b => b.t.slice(0, 16))));
+await p.click('#waHelp .wa-foot [data-wx]');
+await p.evaluate(() => IshurModules.openSend('calls_r2', 'סבב 2'));
+await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 15000 }).catch(() => {});
+sd = await sendDlg();
+ok(sd.caps.some(c2 => /בשיחות שיר עדיין שואלת כמה יגיעו/.test(c2)) && !sd.caps.some(c2 => /לא שואלת/.test(c2)), 'the call transcript tells the truth while Shir\'s prompt is not updated yet: on the phone she still asks');
+await p.click('#waHelp .wa-foot [data-wx]');
+await env.RATE.put('cfg:shir_after_yes', '1');
+await p.evaluate(() => IshurModules.openSend('calls', 'סבב 1'));
+await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 15000 }).catch(() => {});
+sd = await sendDlg();
+ok(sd.caps.some(c2 => /שיר לא שואלת כמה יגיעו/.test(c2)) && !sd.caps.includes('שיר שואלת כמה יגיעו'), 'once the prompt change is applied (cfg:shir_after_yes) it says Shir does not ask how many');
+await p.click('#waHelp .wa-foot [data-wx]');
+await o.close();
+/* an event with no gift links: the other side of the note; the shuttle's "לאן" defaults to the venue */
+reset(); await seed();
+await env.RATE.delete('giftlinks:' + EV); await env.RATE.put('evsettings:' + EV, JSON.stringify({ questions: {} }));
+o = await open(EV); p = o.p;
+await p.evaluate(() => IshurBoard.open('sends')); await p.waitForTimeout(450);
+await p.click('#sends [data-send-pv="event_day"]');
+await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 15000 }).catch(() => {});
+sd = await sendDlg();
+ok(JSON.stringify(sd.notes.map(x => x.slice(0, 2).concat(x[2]))) === JSON.stringify([['gift', '0', 'קישור המתנה יישלח רק אם תוסיפו קישורי מתנה'], ['table', '0', 'מספר השולחן יישלח רק לאורחים ששובצו לשולחן']]), 'no gift links on the event → "קישור המתנה יישלח רק אם תוסיפו קישורי מתנה"', JSON.stringify(sd.notes));
+await p.click('#waHelp .wa-foot [data-wx]');
+await p.evaluate(() => { IshurBoard.open('gifts'); IshurBoard.open('journey'); }); await p.waitForTimeout(450);
+ok(await p.evaluate(() => Array.from(document.querySelectorAll('#giftSwitches [data-gsw]')).every(e => e.disabled && !e.checked) && /אחרי שמוסיפים קישור מתנה/.test(document.querySelector('#giftSwitches [data-gift-msg]').textContent)), 'without an active gift link the three gift switches are off and say why');
+ok(await p.evaluate(() => !document.querySelector('[data-sw="shuttle"]').checked && document.querySelector('.jr-detail[data-det="shuttle"]').hidden && !document.querySelector('[data-sw="food"]').checked && !document.querySelector('[data-sw="custom"]').checked), 'shuttle, food and the own question are off by default');
+await p.check('[data-sw="shuttle"]', { force: true });
+ok(await p.evaluate(() => !document.querySelector('.jr-detail[data-det="shuttle"]').hidden && document.getElementById('jrShTo').value === 'אולם הגן' && document.getElementById('jrShFrom').value === '' && !document.getElementById('jrShuttleTxt')), 'turning the shuttle on opens its details with "לאן" = the venue') ;
+ok(!((await ES.getSettings(env, EV)).questions.shuttle || {}).on, 'and it is not on for the guests until שמירה');
+await p.fill('#jrShFrom', 'באר שבע'); await p.click('[data-save="shuttle"]');
+await p.waitForFunction(() => document.querySelector('[data-msg="shuttle"]').textContent === 'נשמר ✓', null, { timeout: 5000 }).catch(() => {});
+ok(ES.questionMessage('shuttle', await ES.getSettings(env, EV)).text.includes('מבאר שבע לאולם הגן') && await p.evaluate(() => !!document.getElementById('modShuttle')), 'saved: the question carries from → to, and the shuttle section appears');
+/* a single answer button is refused with a clear line */
+await p.check('[data-sw="custom"]', { force: true }); await p.fill('#jrCustomTxt', 'מגיעים עם ילדים?'); await p.click('[data-cbx="add"]'); await p.fill('[data-cb="0"]', 'כן'); await p.click('[data-save="custom"]');
+ok(await p.evaluate(() => /כפתור אחד לא מספיק/.test(document.querySelector('[data-msg="custom"]').textContent)) && !((await ES.getSettings(env, EV)).questions.custom || {}).on, 'one answer button alone is not saved (the worker would drop it): the row says to add another or remove it');
+ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
+await o.close();
+reset(); await seed();
+
 /* ═══ C. reduced motion: the chat shows everything at once ═══ */
 console.log('\nC. reduced motion');
 o = await open(EV, { reduce: true }); p = o.p;
@@ -529,15 +711,15 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
   ok((dark === 'dark') === (theme === 'dark'), 'theme applied', String(dark));
   if (lang === 'en') {
     const tx = await p.evaluate(() => ({ dir: document.documentElement.getAttribute('dir'), j: document.querySelector('#journeyCard .sec-title').textContent.trim(), g: document.querySelector('#giftsCard .sec-title').textContent.trim(), s: document.querySelector('#modShuttle .sec-title').textContent.trim(),
-      heb: Array.from(document.querySelectorAll('#journeyBody .jr-main b, #journeyBody .jr-when, #journeyBody .jr-lock, #journeyBody .jr-note, #journeyBody label, .mod-sec .mod-box > b, .mod-sec .btn, .mod-sec .buy, #giftsCard .ic-block-t, #giftsCard .ic-row-l, #giftsCard .ic-btn, #settingsDlg .ic-block-t, #settingsDlg .ic-row-l, #settingsT, #ctGnRow .ic-row-l')).filter(e => !e.closest('[data-noi18n]')).map(e => Array.from(e.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('')).filter(t => /[֐-׿]/.test(t)) }));
+      heb: Array.from(document.querySelectorAll('#journeyBody .jr-main b, #journeyBody .jr-when, #journeyBody .jr-note, #journeyBody .ic-label, #journeyBody .ic-btn, #journeyBody .jr-state, #journeyBody .jr-pv small span, #giftSwitches .ic-row-l span, #giftSwitches small, #giftSwitches .ic-block-t, #journeyBody label, .mod-sec .mod-box > b, .mod-sec .btn, .mod-sec .buy, #giftsCard .ic-block-t, #giftsCard .ic-row-l, #giftsCard .ic-btn, #settingsDlg .ic-block-t, #settingsDlg .ic-row-l, #settingsT, #ctGnRow .ic-row-l')).filter(e => !e.closest('[data-noi18n]')).map(e => Array.from(e.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join('')).filter(t => /[֐-׿]/.test(t)) }));
     ok(tx.dir === 'ltr' && !/[֐-׿]/.test(tx.j + tx.g + tx.s), 'English: the section titles are translated', [tx.j, tx.g, tx.s].join(' | '));
     ok(tx.heb.length === 0, 'English: no Hebrew left in the new parts (labels, notes, buttons)', tx.heb.slice(0, 4).join(' | '));
   }
-  await p.click('.jr-step[data-step="gift_yes"] [data-help]');
+  await p.click('#giftSwitches [data-help="gift_yes"]');
   await p.waitForSelector('#waHelp[data-done="1"]', { timeout: 15000 }).catch(() => {});
-  const pop = await p.evaluate(() => { const e = document.querySelector('.wa-pop').getBoundingClientRect(); return { dx: Math.round(e.left + e.width / 2 - innerWidth / 2), dy: Math.round(e.top + e.height / 2 - innerHeight / 2), done: document.getElementById('waHelp').getAttribute('data-done'), bottom: Math.round(window.innerHeight - e.bottom), wide: Math.round(e.width), vw: window.innerWidth, gift: /go\.ishur\.io\/gift\/aaaaaaaa/.test(document.getElementById('waChat').textContent) }; });
+  const pop = await p.evaluate(() => { const e = document.getElementById('waHelp').getBoundingClientRect(); return { done: document.getElementById('waHelp').getAttribute('data-done'), bottom: Math.round(window.innerHeight - e.bottom), top: Math.round(e.top), dx: Math.round(Math.abs((e.left + e.right) / 2 - window.innerWidth / 2)), dy: Math.round(Math.abs((e.top + e.bottom) / 2 - window.innerHeight / 2)), wide: Math.round(e.width), vw: window.innerWidth, gift: /go\.ishur\.io\/gift\/aaaaaaaa/.test(document.getElementById('waChat').textContent) }; });
   ok(pop.done === '1' && pop.gift, 'the chat popup plays and carries the gift line the worker builds');
-  ok(pop.wide <= 416 && Math.abs(pop.dx) <= 2 && Math.abs(pop.dy) <= 2 && pop.bottom > 0, 'a centred dialog at every size (29/11 round 4: no bottom sheet on a phone)', JSON.stringify(pop));
+  ok(pop.dx <= 2 && pop.dy <= 2 && pop.bottom > 0 && pop.top > 0 && pop.wide < pop.vw && pop.wide <= 420, '29/11: a centred dialog on every screen, the phone too (never a bottom sheet)', JSON.stringify(pop));
   if (shots) await p.screenshot({ path: path.join(shots, `D-open-chat-${tag}.png`) });
   await p.click('#waHelp .wa-foot [data-wx]');
   if (shots) await p.screenshot({ path: path.join(shots, `D-open-${tag}.png`), fullPage: true });
@@ -608,7 +790,7 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
   const seen = [], big = new Set();
   const shot = async (name, opener, closer) => { await opener(); await p.waitForTimeout(350); const d = await dlgAt(p); if (d) { d.name = name; seen.push(d); await p.evaluate(() => { const ds = Array.from(document.querySelectorAll('[role=dialog][aria-modal=true]')).filter(e => e.offsetWidth); document.querySelectorAll('[data-e-top]').forEach(e => e.removeAttribute('data-e-top')); ds[ds.length - 1].setAttribute('data-e-top', '1'); }); const l2 = await lookAt(p, '[data-e-top]');   /* the dialog on top, not the first one in the page */ d.bad = l2.unknown.concat(multi(l2), l2.native, l2.glyph); Object.keys(l2.looks['btn/44'] || {}).forEach(k => big.add(k)); } else seen.push({ name, missing: true }); if (shots && theme === 'light') await p.screenshot({ path: path.join(shots, `E-dialog-${name}-${w}.png`) }); await closer(); await p.waitForTimeout(200); };
   const esc = async () => { await p.keyboard.press('Escape'); };
-  await shot('help-chat', () => p.click('.jr-step[data-step="shuttle"] [data-help]'), () => p.click('#waHelp .wa-hd [data-wx]'));
+  await shot('help-chat', () => p.click('.jr-step[data-step="shuttle"] [data-help]'), () => p.click('#waHelp .ic-dlg-x'));   /* the chat is the one dialog now: its ✕ */
   await shot('tip', () => p.click('#giftsCard [data-tip]'), esc);
   await shot('guide', () => p.click('[data-guide="waze"]'), esc);
   await shot('guest', () => p.click('#rows .row-n[data-gid="G6"]'), esc);

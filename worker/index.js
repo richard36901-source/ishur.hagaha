@@ -98,6 +98,7 @@ import { reviewCall, applyReview, callFromRetell, transcriptAnswer } from './cal
 import { handleApp, answerHook as appAnswerHook, morningRun as appMorningRun } from './app-push.js';
 /* 28/11 per-event old wording (terms.js): one event keeps the words it had before 26/11 */
 import { termsOf, applyTerms, termsQuote, handleEventTerms } from './terms.js';
+import { sendKind, wavePreview, callPreview } from './send-preview.js';   /* 29/11: one send row as a guest gets it */
 /* 28/11 consent.js: proof that the client accepted the terms — at purchase and on entering the board */
 import { appendRecord as consentAppend, whereOf as consentWhere, cleanClient as consentClean, handleConsent, handleConsentProof, waiting as consentWaiting, refusal as consentRefusal, purchaseTick, linkPurchase, noteList, setupGate, serveTermsVersion } from './consent.js';
 import { venueFor, parseCommit, writeCommit } from './venue-commit.js';
@@ -2609,11 +2610,17 @@ async function waGuestFile(env, from, doc) {
    ─────────────────────────────────────────────────────────────────────────── */
 
 /* 23/11: every headcount that comes out of a phone call passes here first (see safeCallParty in shir.js) */
-async function guardCallParty(env, body, guestId, partySize, src) {
+async function guardCallParty(env, body, guestId, partySize, src, result) {
   const g = safeCallParty(partySize, invitedFromCall(body));
   if (g.held) {
     await logEvent(env, { area: 'שיחות', action: 'מספר מגיעים חריג משיחה — לא נרשם, לבדיקה', ok: false, review: true, token: String(guestId || '').replace(/^G-([0-9a-f]{8}).*/, '$1'),
       detail: `${guestId} · נשמע ${g.reported}, הוזמנו ${invitedFromCall(body)} (עד ${g.limit}) · ${src}` }).catch(() => {});
+  }
+  /* 29/11 Richard: an event that turned "כמה תהיו?" off — Shir does not ask, so a phone "yes" that came without a number
+     takes the number written on the record (at least 1), the same as a WhatsApp yes. A held (odd) number stays held. */
+  if (g.party == null && !g.held && result && result.rsvp === 'מגיע') {
+    const tk = String((((body && body.call) || {}).metadata || {}).token || '');
+    if (tk && !(await seatsAsked(env, tk))) return invitedFromCall(body);
   }
   return g.party;
 }
@@ -3008,7 +3015,7 @@ async function processRetellEvent(env, body) {
       /* 25/11: the mark carries WHAT the tool wrote, so the end-of-call review can check it against the guest's words */
       await env.RATE.put('shirtool:' + action.call_id, String((action.result && action.result.rsvp) || '1'), { expirationTtl: 3 * 86400 });
     }
-    await writeCallResult(env, action.guest_id, action.result, await guardCallParty(env, body, action.guest_id, action.party_size, 'נרשם בשיחה'));
+    await writeCallResult(env, action.guest_id, action.result, await guardCallParty(env, body, action.guest_id, action.party_size, 'נרשם בשיחה', action.result));
     return okJsonPlain({ response: action.reply });
   }
 
@@ -3132,7 +3139,9 @@ async function processRetellEvent(env, body) {
   if (action.kind === 'end-untracked') return okJsonPlain({ ok: true });
 
   if (action.kind === 'end') {
-    await writeCallResult(env, action.guest_id, action.result, await guardCallParty(env, body, action.guest_id, action.party_size, 'סיכום השיחה'));
+    /* 29/11: the record's number stands in for a missing count only when the tool did not already record this call (a number the guest said mid-call must not be replaced at the end) */
+    const toolDone = action.call_id && env.RATE ? await env.RATE.get('shirtool:' + action.call_id).catch(() => null) : null;
+    await writeCallResult(env, action.guest_id, action.result, await guardCallParty(env, body, action.guest_id, action.party_size, 'סיכום השיחה', toolDone ? null : action.result));
   } else if (action.kind === 'end-no-outcome') {
     if (!toolRanHere) await writeCallResult(env, action.guest_id, action.result);
   }
@@ -6365,6 +6374,8 @@ async function drainPartyNudges(env) {
     const rsvpNow = row ? String(row[15] || '').trim() : '';
     const partyNow = row ? Number(row[16]) || 0 : 0;
     if (!row || rsvpNow !== 'מגיע' || partyNow > 1) { await env.RATE.delete(k.name).catch(() => {}); continue; }
+    /* 29/11: the event stopped asking "כמה תהיו?" after this reminder was armed — the client was told nobody is asked from now on */
+    if (st.token && !(await seatsAsked(env, st.token))) { await env.RATE.delete(k.name).catch(() => {}); continue; }
     const r = await sendText(env, st.phone, step.text, st.ch || 'guests', { who: 'שיר (מענה אוטומטי)', token: st.token }).catch(() => null);
     st.nudges = n + 1;
     await env.RATE.put(k.name, JSON.stringify(st), { expirationTtl: 86400 }).catch(() => {});
@@ -13232,14 +13243,14 @@ const WORKER = {
       const ev = ((raw && raw.events && raw.events.values) || []).find(r => String((r || [])[1] || '').trim() === tok);
       if (!ev) return deny(404, 'event-not-found', origin);
       const tmplText = async name => {
-        const ck = 'tmpltext2:' + name;
+        const ck = 'tmpltext3:' + name;   /* 29/11: + the button types (a link or an answer) */
         let t = null; try { t = JSON.parse((await env.RATE.get(ck)) || 'null'); } catch {}
         if (t) return t;
         try {
           const r = await fetch(`https://graph.facebook.com/v21.0/1378764257421712/message_templates?name=${encodeURIComponent(name)}&fields=name,status,category,components`, { headers: { Authorization: 'Bearer ' + env.WA_TOKEN_GUESTS } });
           const j = await r.json(); const x = (j.data || []).find(y => y.name === name); if (!x) return null;
           const comps = x.components || [], head = comps.find(c2 => c2.type === 'HEADER') || {};
-          t = { name, status: x.status || '', category: x.category || '', header: head.format === 'TEXT' ? head.text || '' : head.format ? '[' + head.format + ']' : '', header_format: String(head.format || ''), body: (comps.find(c2 => c2.type === 'BODY') || {}).text || '', footer: (comps.find(c2 => c2.type === 'FOOTER') || {}).text || '', buttons: ((comps.find(c2 => c2.type === 'BUTTONS') || {}).buttons || []).map(z => z.text) };
+          t = { name, status: x.status || '', category: x.category || '', header: head.format === 'TEXT' ? head.text || '' : head.format ? '[' + head.format + ']' : '', header_format: String(head.format || ''), body: (comps.find(c2 => c2.type === 'BODY') || {}).text || '', footer: (comps.find(c2 => c2.type === 'FOOTER') || {}).text || '', buttons: ((comps.find(c2 => c2.type === 'BUTTONS') || {}).buttons || []).map(z => z.text), btypes: ((comps.find(c2 => c2.type === 'BUTTONS') || {}).buttons || []).map(z => String(z.type || '')) };
           await env.RATE.put(ck, JSON.stringify(t), { expirationTtl: 6 * 3600 }).catch(() => {});
           return t;
         } catch { return null; }
@@ -13258,8 +13269,23 @@ const WORKER = {
       const add = async (key, title, when, name, params, withImage) => {
         if (name && !gnOn) { const d = decideGuestName({ name, params, on: false, twin: await anonTwin(env, name) }); if (d.action === 'hold') return; name = d.name; params = d.params; }
         const t = name ? await tmplText(name) : null; if (!t || !t.body) return;
-        out.push({ key, title, when, text: fill(t.body, params), buttons: t.buttons || [], footer: t.footer || '', image: withImage && image ? image : '' });
+        out.push({ key, title, when, text: fill(t.body, params), buttons: t.buttons || [], footer: t.footer || '', image: withImage && image ? image : '',
+          button_kinds: (t.buttons || []).map((x, i) => (/URL/i.test(String((t.btypes || [])[i] || '')) ? 'link' : 'reply')), header: String(t.header_format || '').toUpperCase() === 'TEXT' ? fill(t.header, params) : '' });
       };
+      /* 29/11 (Richard): {token, send:'<key>'} — one row of "לוח השליחות" exactly as this event sends it (send-preview.js).
+         The waves and the calls are answered here, before the lifecycle messages are built. */
+      const sk = b.send !== undefined ? sendKind(b.send) : null;
+      if (b.send !== undefined && !sk) return deny(400, 'bad-send', origin);
+      if (sk && sk.kind === 'wave') {
+        const wp = await wavePreview(env, tok, ev, sk.wave, { tmplText, customTemplateFor, heDate, guestNameOn: gnOn });
+        return okJson({ ok: true, send: String(b.send), kind: 'wave', guest: gnOn ? 'דנה' : '', guest_name: gnOn, template: wp.template, messages: wp.message ? [wp.message] : [], ...(wp.alt ? { alt: wp.alt } : {}), why: wp.why || '', notes: [] }, origin);
+      }
+      if (sk && sk.kind === 'call') {
+        const [st, xq, spoken, introRaw, o2] = await Promise.all([evSettings(env, tok).catch(() => null), extraQOf(env, tok).catch(() => null), env.RATE.get('callname:' + tok).catch(() => null), introNow(env, tok, ilDate()).catch(() => ''), env.RATE.get('cfg:opening_v2').catch(() => null)]);
+        return okJson({ ok: true, send: String(b.send), kind: 'call', messages: [], notes: [], call: { ...callPreview(ev, { settings: st, extraq: xq, hostSpoken: spoken || '', hostExtra: introRaw || '', legacyOpening: !o2 }),
+          /* Shir's prompt reads ask_seats only after the block of docs/SHIR-ASK-SEATS-2026-11-29.md is applied; cfg:shir_after_yes is set then. Until then she still asks on the phone, and the board says so. */
+          prompt_ready: !!(await env.RATE.get('cfg:shir_after_yes').catch(() => null)) } }, origin);
+      }
       try {
         const db = await dayBeforeMessageFor(env, ev, guest, deps, { date: heDate(date), time, address: venue });
         if (db && db.kind === 'combo') { const twin = image && env.RATE ? await env.RATE.get('tmplimg:' + db.template).catch(() => null) : null; await add('daybefore', 'יום לפני האירוע', 'יוצאת יום לפני, למי שאישר הגעה', db.template, db.params, !!twin); }
@@ -13282,6 +13308,15 @@ const WORKER = {
       } catch {}
       const replies = { ask_party: GUEST_REPLY.askParty, counted: GUEST_REPLY.counted(2), yes_only: GUEST_REPLY.yesOnly, declined: GUEST_REPLY.declined, maybe: GUEST_REPLY.maybe,
         decline_gift: giftActive(glPv) ? declineGiftText(glPv, tok) : '', gift_active: giftActive(glPv) };
+      if (sk && sk.kind === 'day') {
+        /* the gift link and the table number ride on these messages only when the event has them: the note under the bubble says which */
+        const dm = out.filter(m => m.key === 'daybefore' || m.key === 'eventday');
+        return okJson({ ok: true, send: 'event_day', kind: 'day', guest: gnOn ? 'דנה' : '', messages: dm, notes: [{ key: 'gift', on: giftActive(glPv) }, { key: 'table', on: seated }], why: dm.length ? '' : 'no-template-text' }, origin);
+      }
+      if (sk && sk.kind === 'thanks') {
+        const tm = out.filter(m => m.key === 'thanks');
+        return okJson({ ok: true, send: 'day_after', kind: 'thanks', guest: gnOn ? 'דנה' : '', messages: tm, notes: thanksInfo.plan ? [{ key: 'gift', on: giftActive(glPv) && thanksInfo.gift }] : [], why: tm.length ? '' : thanksInfo.plan ? 'no-template-text' : 'not-in-plan' }, origin);
+      }
       const liveInvite = (env.RATE && await env.RATE.get('invitetmpl').catch(() => null)) || 'hazmana_ishur';
       const nameMode = previewMode(gnOn, !gnOn && !!(await anonTwin(env, liveInvite)));
       return okJson({ ok: true, guest: gnOn ? 'דנה' : '', guest_name: gnOn, name_mode: nameMode, neutral: 'אורח יקר', seated, messages: out, thanks: thanksInfo, replies }, origin);
