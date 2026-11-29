@@ -264,3 +264,6 @@ body.ic-board .im-btn .im-ch,body.ic-ui .im-btn .im-ch{color:var(--ink3,#6b7280)
 /* a folding question (<details><summary>… <svg class="ic-chev">) turns its chevron up when open */
 details[open]>summary .ic-chev:not(.ic-chev-go):not(.ic-chev-back){transform:rotate(180deg)}
 summary>.ic-chev{margin-inline-start:auto}
+/* a component that is hidden with the hidden attribute stays hidden (its own display would otherwise win over the browser's) */
+.ic-btn[hidden],.ic-chip[hidden],.ic-help[hidden],.ic-go[hidden],.ic-opt[hidden],.ic-menu-i[hidden],.ic-switch[hidden],.ic-check[hidden],.ic-radio[hidden],.ic-select[hidden],.ic-tile[hidden]{display:none!important}
+button.ic-chip:disabled{opacity:.5;cursor:default}

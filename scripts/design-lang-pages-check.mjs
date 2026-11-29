@@ -28,6 +28,9 @@ const COMPONENTS = ['.ic-btn', '.ic-chip', '.ic-help', '.ic-menu-i', '.ic-opt', 
 const EXEMPT = [
   ['nav.ibar, .ibar-top, .ibar-menu, .ibar-tmenu, .ibar-sub, .ish-eye', 'the back-office sidebar, its pills and the hide-numbers eye: kept exactly as they are (owner 28/11)'],
   ['.sf', 'the shared site footer (scripts/build-footer.mjs) has no buttons; listed so a store badge link never counts'],
+  ['.wa-btns', 'index.html: a picture of WhatsApp\'s own reply buttons inside the phone mock-up (no action); drawn the way WhatsApp draws them, not as our button'],
+  ['svg .node', 'next/automations.html: the nodes of the automations map, an SVG diagram (role=button so a node can be focused and opened); a picture of the flow, not a control'],
+  ['.dp-d', 'index.html order wizard: the day cells of its own date picker (assets/popup.js), the same small grid cell as the date popover of assets/menu.js (.im-d); swapping the picker for menu.js would change behaviour'],
 ];
 
 /* ── stubbed back-office data: enough rows that the row buttons are drawn ── */
@@ -40,6 +43,9 @@ function api(pth) {
   if (/\/api\/crm\/leads\/board/.test(pth)) return { ok: true, monday: 'ok', items: LEADS, cursor: 1, statuses: ['חדש', 'בטיפול'], owners: ['שלו'] };
   if (/\/api\/crm\/leads\/changes/.test(pth)) return { ok: true, cursor: 2, items: [], deleted: [] };
   if (/callers/.test(pth)) return { ok: true, month: day(0).slice(0, 7), me: null, callers: [{ name: 'מוקדנית', phone: '972521112233', email: 'a@ishur.io', hours: 12, shifts: 3, conversations: 9, on_shift: false }], shifts: [] };
+  if (pth === '/api/floor') return JSON.parse(fs.readFileSync(ROOT + 'floor.fixture.json', 'utf8'));
+  if (pth === '/api/automations') return JSON.parse(fs.readFileSync(ROOT + 'automations.fixture.json', 'utf8'));
+  if (pth === '/api/partner/me') return { ok: true, partner: { name: 'דנה כהן', links: [{ mode: 'discount', link: 'https://ishur.io/?r=dana', visits: 14, closed: 2, saved: 180 }, { mode: 'commission', link: 'https://ishur.io/?c=dana', visits: 9, closed: 1, earned: 120, earned_pending: 0 }] } };
   if (pth === '/api/status') return { ok: true, money: { revenue_ils: 48210 }, funnel: { leads_new: 37, conversion: 14, paid_events: 6 }, guests: { total: 2140, awaiting_call: 12 }, generated_at: new Date().toISOString(), events: [] };
   return { ok: true, items: [], rows: [], events: [], list: [] };
 }
@@ -47,11 +53,12 @@ function api(pth) {
 /* ── the pages. kind: site | admin. open(p): popups / steps to show before measuring. min: components that must be counted ── */
 const LANDING = ['hatuna', 'bar-mitzvah', 'tel-aviv', 'jerusalem', 'haifa', 'rishon-lezion', 'petah-tikva', 'ramat-gan', 'netanya', 'beer-sheva', 'dayalot', 'hashvaa', 'kishur-kvutza', 'matanot', 'shihot', 'sidurei-hoshava'];
 const PAGES = [
-  { f: 'index.html', kind: 'site', min: 10 },
+  { f: 'index.html', kind: 'site', min: 10, open: async (p) => { await p.evaluate(async () => { for (const e of document.querySelectorAll('.fi')) { e.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 60)); } scrollTo(0, 0); }); await p.waitForTimeout(900); } },   /* the .fi blocks fade in as they are scrolled to */
   { f: 'index.html', tag: 'order-wizard', kind: 'site', min: 4, open: async (p) => { await p.evaluate(() => { const b = document.querySelector('[data-order]'); b && b.click(); }); await p.waitForTimeout(500); } },
   { f: 'order.html', kind: 'site', min: 1 },
   { f: 'thanks.html', kind: 'site', min: 0 },
-  { f: 'partner.html', kind: 'site', min: 1 },
+  { f: 'partner.html', kind: 'site', min: 0 },   /* without ?p= : the "link not recognised" card */
+  { f: 'partner.html?p=0123456789abcdef01234567', tag: 'me', kind: 'site', min: 3 },
   { f: 'terms.html', kind: 'site', min: 0 },
   { f: 'raffle-terms.html', kind: 'site', min: 0 },
   { f: 'faq.html', kind: 'site', min: 0, chev: 5 },
