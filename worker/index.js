@@ -840,6 +840,8 @@ async function handleGrowIpn(request, env, url) {
      guests add-on. Tied to the event by cField1=<token> on the link. */
   /* 03/11: a ₪49 design round carries its own code; it is ours by construction */
   if (designRoundRef(flat)) return processGrowPayment(env, flat);
+  /* 29/11 manage-pay: a free-title link of ours (ishur-pl:<id>) is never a design payment, whatever its title says */
+  if (customRefOf(flat)) return processGrowPayment(env, flat);
   if (isDesignPayment(flat)) return handleDesignPaid(env, flat);
 
   const isIshur = looksIshur(flat, ISHUR_GROW_PAGES);

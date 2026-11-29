@@ -82,9 +82,16 @@ test('giftsFromUs: only free items, and never a ref, a sum or who granted it', (
   for (const x of g) { assert.deepEqual(Object.keys(x).sort(), ['at', 'kind', 'label', 'n', 'scope']); }
   assert.ok(!JSON.stringify(g).includes('R-'), 'no payment ref'); assert.ok(!JSON.stringify(g).includes('admin'));
   assert.ok(!g.some(x => x.kind === 'calls' || x.kind === 'postpone'), 'paid add-ons are not gifts');
-  /* a manual call round with no bought round is a gift; with a bought one it is not */
-  assert.equal(giftsFromUs(classifyAddons({ callround: JSON.stringify({ at: '2026-12-01', guest_ids: ['a'], set_at: '2026-11-30T10:00:00Z' }) })).length, 1);
-  assert.equal(giftsFromUs(classifyAddons({ callround: JSON.stringify({ at: '2026-12-01', guest_ids: ['a'] }), callsaddon: JSON.stringify({ ref: 'R9', at: 'x', sum: 100 }) })).length, 0);
+  /* a round the team armed by hand has no ref (it may be the plan's own round): listed for the team, never a gift */
+  const cr = classifyAddons({ callround: JSON.stringify({ at: '2026-12-01', guest_ids: ['a'], set_at: '2026-11-30T10:00:00Z' }) });
+  assert.equal(cr[0].status, 'team'); assert.equal(giftsFromUs(cr).length, 0);
+  /* the client paid for the extra send, then the team scheduled it through the grant dialog (ref becomes 'admin'): still paid */
+  const regrant = classifyAddons({ extrasend: JSON.stringify({ at: 'x', scope: 'unanswered', ref: 'admin' }), invoices: [{ ref: '536647591', kind: 'שליחה נוספת', sum: 50 }] });
+  assert.equal(regrant[0].status, 'paid'); assert.equal(giftsFromUs(regrant).length, 0);
+  /* a package with 2 hostesses + 1 granted by the team: the gift is ONE hostess */
+  const host = classifyAddons({ paid: JSON.stringify({ tier: 300, hostess: 2 }), hostess: JSON.stringify({ n: 3, ref: 'admin', at: 'x' }) });
+  assert.deepEqual(giftsFromUs(host).map(g => [g.kind, g.n, g.label]), [['hostess', 1, 'דיילת אחת']]);
+  assert.ok(host.some(x => x.kind === 'hostess' && x.status === 'included' && x.n === 2));
 });
 
 /* ── pure: every description the admin mints is read back by the IPN as the same add-on ── */
@@ -219,6 +226,15 @@ test('IPN of a custom link: paid for THAT event, never a new event, nothing swit
   assert.equal([...e.RATE.m.keys()].filter(k => k.startsWith('token:')).length, before, 'no new event token');
   assert.equal(e.RATE.m.get('callsaddon:' + TOK), undefined, 'a free title that says "סבב שיחות" switches nothing on');
   assert.ok(JSON.parse(e.RATE.m.get('plrec:' + h.cField1.slice(9))).paid, 'the record knows it was paid');
+});
+test('IPN: a custom title that says "עיצוב הזמנה" is still our custom link (not the design flow)', async () => {
+  const e = env();
+  await post(e, '/api/admin/paylink', { token: TOK, spec: { mode: 'custom', title: 'עיצוב הזמנה נוסף', sum: 79 } });
+  const h = hookBodies()[0];
+  const ipn = await worker.fetch(new Request('https://go.ishur.io/api/grow-ipn?k=gk', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paymentDesc: h.description, paymentSum: '79', asmachta: 'A-778', payerPhone: '0501234567', fullName: 'דנה כהן', cField1: h.cField1, cField2: TOK }) }), e, ctx);
+  assert.equal(await ipn.text(), 'addon-applied');
+  assert.equal(e.RATE.m.get('design:' + TOK), undefined, 'the design flow was not opened');
 });
 test('status (the board): gifts_from_us lists the free grants only, no refs or sums', async () => {
   const e = env({ ['gaddbonus:' + TOK]: '2', ['callsaddon:' + TOK]: JSON.stringify({ ref: 'R-CALLS', at: '2026-11-21T10:00:00Z', sum: 172 }),

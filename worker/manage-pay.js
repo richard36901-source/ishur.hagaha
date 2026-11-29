@@ -45,8 +45,12 @@ export function classifyAddons(rec = {}) {
   const invBy = {}; for (const i of inv) if (i.ref) invBy[String(i.ref)] = i;
   const out = [];
   const sumOf = (ref, own) => { const s = Number(own) || 0; if (s) return s; const i = invBy[String(ref || '')]; return i && Number(i.sum) ? Number(i.sum) : null; };
-  const status = (ref, includedHint) => {
-    if (String(ref || '') === 'admin' && !invBy.admin) return 'free';
+  /* an admin record over a purchase of the same kind is NOT a gift: /api/grant-addon overwrites extrasend: / callsaddon:
+     with ref 'admin' when the team only schedules what the client paid for. The invoice of that kind says so. */
+  const INV_KIND = { extrasend: /שליחה נוספת/, calls: /סבב שיחות/, guests: /^תוספת$/, hostess: /דייל/ };
+  const paidKind = kind => !!INV_KIND[kind] && inv.some(i => INV_KIND[kind].test(String(i.kind || '')));
+  const status = (ref, includedHint, kind) => {
+    if (String(ref || '') === 'admin') return paidKind(kind) ? 'paid' : 'free';
     if (includedHint) return 'included';
     return 'paid';
   };
@@ -68,10 +72,10 @@ export function classifyAddons(rec = {}) {
   }
   /* calls: a plain ISO string = the old admin grant (free); JSON with ref 'admin' = free; sum '' with a payment ref = bought with the package */
   if (rec.callsaddon) {
-    if (!isJsonish(rec.callsaddon)) push({ kind: 'calls', label: 'סבב שיחות נוסף', at: String(rec.callsaddon).slice(0, 25), status: 'free', src: 'callsaddon' });
+    if (!isJsonish(rec.callsaddon)) push({ kind: 'calls', label: 'סבב שיחות נוסף', at: String(rec.callsaddon).slice(0, 25), status: paidKind('calls') ? 'paid' : 'free', src: 'callsaddon' });
     else {
       const c = jparse(rec.callsaddon) || {};
-      const st = status(c.ref, c.sum === '' && c.ref !== 'admin');
+      const st = status(c.ref, c.sum === '' && c.ref !== 'admin', 'calls');
       push({ kind: 'calls', label: 'סבב שיחות נוסף', scope: c.scope || '', at: c.at || '', status: st, sum: st === 'paid' ? sumOf(c.ref, c.sum) : null, ref: c.ref || '', src: 'callsaddon',
         note: c.client_decides ? 'הלקוח בוחר מועד' : c.start ? 'מתוזמן ל-' + c.start : '' });
     }
@@ -80,7 +84,8 @@ export function classifyAddons(rec = {}) {
   const cr = jparse(rec.callround);
   if (cr && cr.at) {
     const bought = out.some(x => x.kind === 'calls' && x.status !== 'free');
-    push({ kind: 'callround', n: (cr.guest_ids || []).length, label: 'סבב שיחות נוסף', at: cr.set_at || cr.at, status: bought ? 'included' : 'free', src: 'callround',
+    /* no ref: it is also how the team arms a round the plan already includes — listed for the team, never a gift on the board */
+    push({ kind: 'callround', n: (cr.guest_ids || []).length, label: 'סבב שיחות שנקבע ידנית', at: cr.set_at || cr.at, status: bought ? 'included' : 'team', src: 'callround',
       note: `ביום ${cr.at}${cr.done ? ' · בוצע' : ''}${bought ? ' · מבצע את הסבב שנרכש' : ''}` });
   }
   /* extra send: a plain ISO string = bought with the package (grantPurchaseAddons) */
@@ -89,7 +94,7 @@ export function classifyAddons(rec = {}) {
     else {
       const x = jparse(rec.extrasend) || {};
       const sc = x.scope === 'unanswered' || x.scope === 'noanswer' || x.scope === 'undecided' ? x.scope : 'all';
-      const st = status(x.ref);
+      const st = status(x.ref, false, 'extrasend');
       push({ kind: 'extrasend', scope: sc, label: 'שליחה נוספת ' + (SCOPE_HE[sc] || SCOPE_HE.all), at: x.at || '', status: st, sum: st === 'paid' ? sumOf(x.ref) : null, ref: x.ref || '', src: 'extrasend' });
     }
   }
@@ -101,10 +106,17 @@ export function classifyAddons(rec = {}) {
   if (sr) push({ kind: 'selfreg', label: 'הודעות לנרשמים מהקישור', at: sr.at || '', status: status(sr.ref), sum: sumOf(sr.ref), ref: sr.ref || '', src: 'selfregpaid' });
   const h = jparse(rec.hostess);
   if (h && Number(h.n) > 0) {
-    const paidHostInv = inv.some(i => /דייל/.test(String(i.kind || '')));
-    const st = String(h.ref || '') === 'admin' ? (paidHostInv ? 'paid' : 'free') : invBy[h.ref] ? 'paid' : h.quote != null ? 'included' : 'paid';
-    push({ kind: 'hostess', n: Number(h.n), label: Number(h.n) === 1 ? 'דיילת אחת' : `${Number(h.n)} דיילות`, at: h.at || '', status: st, sum: st === 'paid' ? sumOf(h.ref) : null, ref: h.ref || '', src: 'hostess',
-      note: paidHostInv && String(h.ref) === 'admin' ? 'חלק מהדיילות שולמו' : '' });
+    const paidHostInv = paidKind('hostess');
+    const pkgHost = Math.max(0, Number((jparse(rec.paid) || {}).hostess) || 0);   /* hostess.n accumulates: the package's own are inside it */
+    const hn = n => n === 1 ? 'דיילת אחת' : `${n} דיילות`;
+    if (String(h.ref || '') === 'admin') {
+      const free = paidHostInv ? 0 : Math.max(0, Number(h.n) - pkgHost);
+      if (free) push({ kind: 'hostess', n: free, label: hn(free), at: h.at || '', status: 'free', src: 'hostess' });
+      if (Number(h.n) - free > 0) push({ kind: 'hostess', n: Number(h.n) - free, label: hn(Number(h.n) - free), at: h.at || '', status: paidHostInv ? 'paid' : 'included', src: 'hostess', note: paidHostInv ? 'חלק מהדיילות שולמו' : '' });
+    } else {
+      const st = invBy[h.ref] ? 'paid' : h.quote != null || pkgHost ? 'included' : 'paid';
+      push({ kind: 'hostess', n: Number(h.n), label: hn(Number(h.n)), at: h.at || '', status: st, sum: st === 'paid' ? sumOf(h.ref) : null, ref: h.ref || '', src: 'hostess' });
+    }
   }
   const ht = jparse(rec.hostesstravel);
   if (ht && Number(ht.paid) > 0) push({ kind: 'hostess_travel', n: Number(ht.paid), label: 'נסיעות דיילת', at: ht.at || '', status: 'paid', sum: Number(ht.lastSum) || null, src: 'hostesstravel' });
@@ -116,7 +128,7 @@ export function classifyAddons(rec = {}) {
 
 /* the board's "קיבלתם מאיתנו במתנה": free items only, nothing internal */
 export function giftsFromUs(items) {
-  return (items || []).filter(x => x && x.status === 'free').map(x => ({ kind: x.kind === 'callround' ? 'calls' : x.kind, n: Number(x.n) || 0, scope: x.scope || '', at: String(x.at || '').slice(0, 10), label: x.label }))
+  return (items || []).filter(x => x && x.status === 'free' && x.kind !== 'callround').map(x => ({ kind: x.kind, n: Number(x.n) || 0, scope: x.scope || '', at: String(x.at || '').slice(0, 10), label: x.label }))
     /* one line per thing: a granted round and the round armed for it are the same gift */
     .filter((x, i, a) => !(x.kind === 'calls' && a.findIndex(y => y.kind === 'calls') !== i));
 }

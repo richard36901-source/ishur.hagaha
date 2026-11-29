@@ -1063,7 +1063,7 @@
   })();
   /* ── 29/11 תוספות ושדרוגים (worker/manage-pay.js): what the event got, the quick payment link, the fixed items ── */
   var payCache = {};
-  var ST_HE = { free: ['ic-chip-yes', 'בחינם (צוות)'], paid: ['ic-chip-wait', 'שולם'], included: ['ic-chip-maybe', 'כלול ברכישת החבילה'] };
+  var ST_HE = { free: ['ic-chip-yes', 'בחינם (צוות)'], paid: ['ic-chip-wait', 'שולם'], included: ['ic-chip-maybe', 'כלול ברכישת החבילה'], team: ['ic-chip-wait', 'נקבע ע״י הצוות'] };
   function nis(v) { var n = Number(v); return isFinite(n) && n > 0 ? '₪' + (Math.round(n * 100) / 100).toLocaleString('he-IL') : ''; }
   function idemKey() { return 'pl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
   function copyTxt(x) { return (navigator.clipboard ? navigator.clipboard.writeText(x) : Promise.reject()).then(function () { toast('הועתק'); }, function () { toast('לא הועתק, הקישור מוצג למטה'); }); }
@@ -1221,7 +1221,7 @@
         G('קישור תשלום מהיר', '<div id="plGate"></div>' +
           '<div class="mg-row"><label class="l" for="plTitle">כותרת</label><span class="v"><input id="plTitle" class="mg-in" maxlength="60" autocomplete="off" placeholder="למשל: הדפסת שלטים לשולחנות"></span><span class="a"></span></div>' +
           '<div class="mg-row"><label class="l" for="plSum">סכום ₪</label><span class="v"><input id="plSum" class="mg-in num" dir="ltr" inputmode="decimal" autocomplete="off" placeholder="0"></span><span class="a"></span></div>' +
-          '<div class="mg-row"><span class="l">שיוך</span><span class="v"><label class="ic-check"><input type="checkbox" id="plBind" checked> <span>קישור לאירוע הזה</span></label><span class="mg-note">התשלום נרשם על האירוע הזה גם אם משלם מספר אחר</span></span><span class="a"></span></div>' +
+          '<div class="mg-row"><span class="l">שיוך</span><span class="v"><label class="ic-check"><input type="checkbox" id="plBind" checked> <span>קוד האירוע בכותרת התשלום</span></label><span class="mg-note">התשלום תמיד נרשם על האירוע הזה (גם אם משלם מספר אחר). בלי הסימון, הלקוח לא רואה את קוד האירוע בעמוד התשלום.</span></span><span class="a"></span></div>' +
           '<p class="mg-note mg-pad pl-err" id="plErr" role="alert" hidden></p>' +
           A(mgB('data-pl="make"', 'link', 'צור קישור') + mgB('data-pl="send"', 'send', 'שלח ללקוח', 'p')) + '<div id="plOut"></div>',
           'כותרת חופשית לא מפעילה שום תוספת: התשלום נרשם על האירוע ומופקת חשבונית, וזהו. כדי שתשלום יפעיל תוספת (שליחה, סבב שיחות, שדרוג) שולחים אותה מ"קישורים מהירים".') +
@@ -1427,7 +1427,7 @@
       else if (!(await askConfirm('לתת ללקוח ' + b.textContent + '?', { title: 'תוספת חינם', ok: 'כן, לתת' }))) { b.disabled = false; return; }
       p = api('grant-addon', { token: t, kind: kind, n: n }).then(function (r) { return r.json(); }).then(function (j) { toast(j.ok ? (n ? 'נוספו ' + n + ' רשומות' : 'ניתן') : 'לא הצליח'); return api('client-flags', { tokens: [t] }).then(function (r) { return r.json(); }).then(function (f) { flags[t] = (f.flags || {})[t] || fl; render(); }); });
     }
-    p.catch(function () { toast('שגיאה'); }).then(function () { b.disabled = false; });
+    p.catch(function () { toast('שגיאה'); }).then(function () { b.disabled = false; if (/^(guests|extrasend|calls)$/.test(act)) { delete payCache[t]; if (popOf(t)) loadPay(t, true); } });   /* 29/11: a fresh grant shows in תוספות ושדרוגים */
   });
   /* 28/11 Richard: a click on a client row offers two quick ways in, the client's board or the manage popup */
   var menuT = null;
