@@ -1001,8 +1001,9 @@ for (const [w, h, tag] of [[390, 844, '390'], [1440, 900, '1440']]) {
     await env.RATE.put('giftlinks:' + EV, JSON.stringify(gl));
     o = await open(EV, { w, h }); p = o.p;
     await p.waitForTimeout(300);
-    const g3 = await p.evaluate(() => { IshurBoard.open('journey'); return { sum: document.querySelector('#giftsCard .sec-sum').textContent, sw: document.getElementById('giftOn').checked, need: !!document.querySelector('#journeyBody a[data-jump="gift"]'), gsw: Array.from(document.querySelectorAll('#journeyBody [data-sw^="gift_on_"]')).map(x => x.checked + '/' + x.disabled) }; });
-    ok(g3.sum === 'כבוי' && !g3.sw && g3.need && g3.gsw.length && g3.gsw.every(x => x === 'false/true'), tag + ': ask 3 — ' + name + ': the header says כבוי, the switch is off, the gift steps are locked with "צריך קישור מתנה פעיל"', JSON.stringify(g3));
+    /* after the r4-flows merge the three gift switches live in the gifts section (#giftSwitches), not in the journey */
+    const g3 = await p.evaluate(() => { IshurBoard.open('gifts'); const m = document.querySelector('#giftSwitches [data-gift-msg]'); return { sum: document.querySelector('#giftsCard .sec-sum').textContent, sw: document.getElementById('giftOn').checked, need: !!(m && /אחרי שמוסיפים קישור מתנה/.test(m.textContent)), gsw: Array.from(document.querySelectorAll('#giftSwitches [data-gsw]')).map(x => x.checked + '/' + x.disabled) }; });
+    ok(g3.sum === 'כבוי' && !g3.sw && g3.need && g3.gsw.length === 3 && g3.gsw.every(x => x === 'false/true'), tag + ': ask 3 — ' + name + ': the header says כבוי, the switch is off, the three gift switches are off and locked with "המתגים נפתחים אחרי שמוסיפים קישור מתנה"', JSON.stringify(g3));
     if (shots && name === 'on, no link') { await p.evaluate(() => IshurBoard.open('gifts')); await p.locator('#giftsCard').screenshot({ path: path.join(shots, 'Z3-gifts-no-link-' + tag + '.png') }); }
     await o.close();
   }
