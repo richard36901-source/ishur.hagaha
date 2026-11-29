@@ -17,6 +17,7 @@
 <script src="/config.js?v=fcce2b8f"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=6bdfe01d"></script>
+<script src="/assets/menu.js?v=0686c7dc"></script>   <!-- 29/11 design language: the template list and the owner picker are our dropdown -->
 <script src="/next/assets/adminbar.js?v=3cbc14e7" defer></script>
 <script>
   (function () {
@@ -27,7 +28,7 @@
     } catch (e) {}
   })();
 </script>
-<link rel="stylesheet" href="/assets/controls.css?v=8abc4bc0"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
 <style>
   :root{
     --pine:#0F2E22; --pine-deep:#0A2119; --gold:#A8853C; --gold-soft:#C7AE7A;
@@ -175,6 +176,7 @@
   .pop h3{font-size:.95rem;margin-bottom:.6rem}
   .pop p{font-size:.82rem;color:var(--ink2);line-height:1.55;margin-bottom:.5rem}
   .pop label{display:block;font-size:.72rem;color:var(--ink3);margin:.35rem 0 .15rem}
+  .pop .im-btn{width:100%;margin-bottom:.3rem}
   .pop select,.pop input{width:100%;font:inherit;font-size:.82rem;border:1px solid var(--line);border-radius:8px;padding:.42rem .6rem;margin-bottom:.3rem;background:var(--bg);color:var(--ink)}
   .tpv{white-space:pre-wrap;font-size:.82rem;line-height:1.5;background:var(--me);border-radius:8px;padding:.55rem .7rem;margin:.4rem 0 .5rem;color:var(--ink)}
   .tpv i{font-style:normal;color:var(--warn)}
@@ -228,7 +230,7 @@
   .msg .who{display:block;font-size:.66rem;opacity:.7;margin-top:.15rem}
 </style>
 </head>
-<body>
+<body class="ic-ui">
 <header class="head">
   <h1>ishur<i>.io</i> · אינבוקס</h1>
   <div class="head-btns">

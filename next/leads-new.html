@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="ishur ניהול">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
-<link rel="stylesheet" href="/assets/controls.css?v=8abc4bc0"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
 <script src="/config.js?v=fcce2b8f"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=6bdfe01d"></script>
@@ -24,6 +24,7 @@
 <script src="/assets/datepicker.js"></script>
 <script src="/assets/paylink-gen.js?v=db4e7e89"></script>
 <script src="/assets/playbook.js?v=d976dfd2"></script>
+<script src="/assets/menu.js?v=0686c7dc"></script>   <!-- 29/11 design language: every <select> on this page is our dropdown (the owner, the status pill via data-im="parent", the drawer) -->
 <script src="/next/assets/leads-crm.js?v=94f1aa69"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
@@ -81,10 +82,10 @@
   .ss.failed,.ss.conflict{color:var(--warn);background:var(--warn-s)}
   .stc{position:relative;display:block;border-radius:6px;color:#fff;font-size:.76rem;font-weight:600;text-align:center;padding:.22rem .5rem;line-height:1.25;background:#7A8A96;min-width:6.2rem;overflow:hidden;text-overflow:ellipsis}
   .stc select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font:inherit}
-  .stc:focus-within{outline:2px solid var(--pine);outline-offset:1px}
-  select.ow,input.pr,input.nt,.drawer select,.drawer input,.drawer textarea{font:inherit;font-size:.8rem;padding:.2rem .4rem;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ink);max-width:100%}
+  .stc:focus-within,.stc:focus-visible{outline:2px solid var(--pine);outline-offset:1px}
+  select.ow,.im-btn.ow,input.pr,input.nt,.drawer select,.drawer input,.drawer textarea{font:inherit;font-size:.8rem;padding:.2rem .4rem;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ink);max-width:100%}
   .crm tr:hover select.ow,.crm tr:hover input.pr,.crm tr:hover input.nt,select.ow:focus,input.pr:focus,input.nt:focus{border-color:var(--line);background:var(--card)}
-  select.ow{cursor:pointer}select.ow.none{color:var(--ink3)}
+  select.ow,.im-btn.ow{cursor:pointer}select.ow.none,.im-btn.ow.none{color:var(--ink3)}
   input.pr{width:5.2rem;direction:ltr;text-align:end;font-variant-numeric:tabular-nums}
   input.nt{width:11rem}
   .empty{color:var(--ink3);font-size:.85rem;padding:1.6rem;text-align:center;white-space:normal}
@@ -146,7 +147,7 @@
   .tl li.failed{color:var(--warn)}
 </style>
 </head>
-<body>
+<body class="ic-ui">
 <div class="gate" id="gate" hidden>
   <h2>כניסת ניהול</h2>
   <input type="password" id="keyIn" placeholder="מפתח גישה" autocomplete="off">
@@ -287,7 +288,7 @@
       cell('מחיר', '<input class="pr" data-f="price" inputmode="numeric" autocomplete="off" aria-label="מחיר" placeholder="₪" value="' + (l.price == null ? '' : esc(l.price)) + '">') +
       cell('מקור', '<span title="' + esc(l.source) + '">' + esc(l.source) + '</span>', '', !l.source) +
       cell('מודעה', esc(l.ad), '', !l.ad) +
-      cell('סטטוס', '<span class="stc" style="background:' + (ST_COLOR[l.status] || '#7A8A96') + (ST_DARK_TEXT[ST_COLOR[l.status]] ? ';color:#1B2620' : '') + '">' + esc(l.status || 'ללא') + '<select data-f="status" aria-label="סטטוס">' + (l.status ? '' : '<option value="" selected disabled>ללא</option>') + opts(STATUSES, l.status) + '</select></span>') +
+      cell('סטטוס', '<span class="stc" style="background:' + (ST_COLOR[l.status] || '#7A8A96') + (ST_DARK_TEXT[ST_COLOR[l.status]] ? ';color:#1B2620' : '') + '">' + esc(l.status || 'ללא') + '<select data-f="status" data-im="parent" aria-label="סטטוס">' + (l.status ? '' : '<option value="" selected disabled>ללא</option>') + opts(STATUSES, l.status) + '</select></span>') +
       cell('טיפול', '<select class="ow' + (l.owner ? '' : ' none') + '" data-f="owner" aria-label="טיפול">' + opts(OWNERS, l.owner, 'ללא') + '</select>') +
       cell('נגיעה אחרונה', '<span class="dim" title="' + esc(l.touch_text || '') + '">' + esc(L.relTime(l.touch_at)) + '</span>', '', !l.touch_at) +
       cell('הצעד הבא', esc([L.heDate(l.next), l.next_text].filter(Boolean).join(' · ')), '', !l.next && !l.next_text) +

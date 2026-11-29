@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="ishur ניהול">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
-<link rel="stylesheet" href="/assets/controls.css?v=8abc4bc0"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
 <script src="/config.js?v=fcce2b8f"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=6bdfe01d"></script>
@@ -29,7 +29,7 @@
 <script src="/assets/playbook.js?v=d976dfd2"></script>
 <script src="/assets/sendboard.js?v=8a8578ee"></script>
 <script src="/assets/callboard.js?v=7d6539bf"></script>
-<script src="/assets/callslog.js?v=d6f855e6"></script>
+<script src="/assets/callslog.js?v=8cc7364e"></script>
 <script src="/assets/week.js?v=45599c40"></script>
 <script src="/assets/menu.js?v=0686c7dc"></script>
 <style>
@@ -2013,7 +2013,8 @@
   $('aiTog').addEventListener('click', async function () {
     if (aiActive === null) return;
     var next = !aiActive;
-    if (!next && !(await askConfirm('הודעות נכנסות יקבלו רק קישור או מענה אנושי.', { title: 'לכבות את נועה?', ok: 'כן, לכבות', danger: true }))) return;
+    /* 29/11 fix: this page's own askConfirm takes ({ title, yes, body }, callback) — the old call passed (text, options) and threw, so "off" never went out */
+    if (!next && !(await new Promise(function (res) { askConfirm({ title: 'לכבות את נועה?', yes: 'כן, לכבות', body: 'הודעות נכנסות יקבלו רק קישור או מענה אנושי.' }, function (ok) { res(!!ok); }); }))) return;
     var b = $('aiTog'); b.disabled = true; $('aiState').textContent = 'רגע…';
     b.setAttribute('aria-checked', next ? 'true' : 'false');
     fetch(CFG.endpoint('brain'), {

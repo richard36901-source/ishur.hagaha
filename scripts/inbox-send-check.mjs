@@ -14,6 +14,13 @@ const server = http.createServer((q, r) => { const u = decodeURIComponent(new UR
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const BASE = 'http://127.0.0.1:' + server.address().port;
 const { chromium } = await import(process.env.PLAYWRIGHT_PATH || process.env.PW_PATH || 'playwright');
+/* 29/11 design language: the template list is our dropdown (assets/menu.js; the native <select> stays, hidden, with its value).
+   Open the trigger, choose the fixture template the way a user does, and see the trigger show it. */
+const pickTpl = async (p) => { const txt = await p.$eval('#tmplSel', (s) => [...s.options].find((o) => o.value === 'fixture_tpl').textContent.trim());
+  await p.click('#tmplSelBtn'); await p.waitForSelector('.im-pop .im-o');
+  await p.evaluate((t) => [...document.querySelectorAll('.im-pop .im-o')].find((o) => o.textContent.trim() === t).click(), txt);
+  const st = await p.evaluate(() => ({ v: document.getElementById('tmplSel').value, l: document.querySelector('#tmplSelBtn .im-l').textContent, hid: getComputedStyle(document.getElementById('tmplSel')).display === 'none' }));
+  ok('template dropdown: the trigger shows the chosen template and the hidden select holds it', st.v === 'fixture_tpl' && st.l === txt && st.hid, JSON.stringify(st)); };
 let b; try { b = await chromium.launch(); } catch (e) { b = await chromium.launch({ channel: 'chrome' }); }
 const res = []; const ok = (n, c, i = '') => { res.push(!!c); console.log((c ? 'ok   ' : 'FAIL ') + n + (i ? ' · ' + i : '')); };
 
@@ -201,7 +208,7 @@ for (const [w, h] of SIZES) for (const scheme of ['light', 'dark']) {
 
   /* 4d · a template in quiet hours, cancelled at the confirm: nothing confirmed, and the template window says it was not sent */
   { const { ctx, p, sends } = await open(w, h, scheme, 'quiet', { deep });
-    await p.click('#tmplBtn'); await p.waitForTimeout(500); await p.selectOption('#tmplSel', 'fixture_tpl'); await p.click('#popSend'); await p.waitForTimeout(500);
+    await p.click('#tmplBtn'); await p.waitForTimeout(500); await pickTpl(p); await p.click('#popSend'); await p.waitForTimeout(500);
     const c = await confirmBox(p);
     ok(`${L} template: the quiet-hours confirm is on top of the template window`, c.on && c.yesTop === 'qYes' && c.noTop === 'qNo', c.yesTop + ' / ' + c.noTop);
     await p.click('#qNo', { timeout: 3000 }).catch(() => {}); await p.waitForTimeout(400);

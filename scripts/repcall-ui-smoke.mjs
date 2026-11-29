@@ -75,7 +75,8 @@ const dial = r.reqs.find(x => x.action === 'dial');
 ok(dial && dial.phone === phone && phone === '972522222222' && dial.ref.type === 'lead' && dial.ref.name === 'יוסי כהן', 'confirm → POST action:dial with the row phone (normalised) and name', dial ? dial.phone + ' · ' + dial.ref.name : '');
 ok((await r.page.evaluate(() => window.rowClicks)) === 0, 'the click did not reach the row behind it');
 const box = await r.page.locator('[data-repcall]').first().boundingBox();
-ok(box && Math.round(box.width) === 32 && Math.round(box.height) === 32, 'the button is a 32×32 icon', box ? Math.round(box.width) + '×' + Math.round(box.height) : '');
+/* 29/11 design language: one icon-button size (ic-btn ic-btn-icon ic-btn-sm = 36×36; 44×44 under 700px) */
+ok(box && Math.round(box.width) === 36 && Math.round(box.height) === 36, 'the button is a 36×36 icon', box ? Math.round(box.width) + '×' + Math.round(box.height) : '');
 ok(dial && dial.rep_phone === undefined && dial.from === undefined, 'the page sends no rep phone and no caller id');
 ok((await r.page.locator('#repcall-bar').innerText()).includes('מצלצל אליך'), 'the live bar says the rep\'s phone is ringing');
 await r.page.locator('[data-repcall-end]').click();

@@ -150,7 +150,8 @@ for (const [vw, vh] of [[1440, 900], [1024, 768], [390, 844]]) for (const scheme
 
   /* 3 · filters: all there, pinned */
   if (phone) { ok(await page.$eval('#xF', e => getComputedStyle(e).display === 'none'), 'phone: filters folded behind "סינון"'); await page.click('[data-act=filters]'); }
-  const filt = await page.$$eval('#callsUnified [data-f]', fs => fs.filter(e => e.offsetParent).map(e => e.dataset.f).sort().join(','));
+  /* 29/11 design language: a <select> filter is drawn by assets/menu.js (the native one stays in the page, hidden, and keeps data-f); it counts when its trigger shows */
+  const filt = await page.$$eval('#callsUnified [data-f]', fs => fs.filter(e => e.offsetParent || (e.__im && e.__im.offsetParent)).map(e => e.dataset.f).sort().join(','));
   ok(filt === 'agent,from,kind,q,review,state,to', 'filters kept: agent, type, status, dates, search, "רק לבדיקה"', filt);
   ok(!!(await page.$('#callsUnified [data-act=csv]')), 'CSV export kept');
   if (phone) { await page.screenshot({ path: path.join(shots, tag + '-filters.png') }); await page.click('[data-act=filters]'); }
@@ -231,6 +232,14 @@ for (const [vw, vh] of [[1440, 900], [1024, 768], [390, 844]]) for (const scheme
   await page.waitForFunction(() => { const r = document.querySelectorAll('#xB .x-row[data-i]'); return r.length > 0 && r.length < 5; });
   ok((await page.$$eval('#xB .x-row[data-i] .c-who b', b => b.map(x => x.textContent))).includes('דוד מזרחי'), '"רק לבדיקה" still filters');
   await page.uncheck('#callsUnified input[data-f=review]'); await page.waitForFunction(() => document.querySelectorAll('#xB .x-row[data-i]').length > 30);
+  /* the status filter: our dropdown (assets/menu.js), picked the way a user does — open the trigger, choose "בתור" */
+  { const st = await page.evaluate(() => { const e = document.querySelector('#callsUnified select[data-f=state]'), t = e && e.__im; if (t) t.setAttribute('data-test-state', '1'); return { native: !!e && getComputedStyle(e).display !== 'none', trigger: !!t && !!t.offsetParent, h: t ? Math.round(t.getBoundingClientRect().height) : 0 }; });
+    ok(!st.native && st.trigger && st.h >= 44, 'the status filter is our dropdown: the native select is hidden, the trigger shows, 44px high', JSON.stringify(st));
+    await page.click('[data-test-state]'); await page.click('.im-pop .im-o:has-text("בתור")');
+    await page.waitForFunction(() => { const r = [...document.querySelectorAll('#xB .x-row[data-i]')]; return r.length > 0 && r.every(x => x.querySelector('.c-res .pill').textContent === 'בתור'); }, null, { timeout: 5000 }).catch(() => {});
+    const picked = await page.evaluate(() => ({ label: document.querySelector('[data-test-state] .im-l').textContent, value: document.querySelector('#callsUnified select[data-f=state]').value, pills: [...new Set([...document.querySelectorAll('#xB .x-row[data-i] .c-res .pill')].map(p => p.textContent))].join('|') }));
+    ok(picked.label === 'בתור' && picked.value === 'waiting' && picked.pills === 'בתור', 'picking "בתור" in the dropdown: the trigger shows it, the filter is applied (only queued rows)', JSON.stringify(picked));
+    await page.click('[data-test-state]'); await page.click('.im-pop .im-o:has-text("כל המצבים")'); await page.waitForFunction(() => document.querySelectorAll('#xB .x-row[data-i]').length > 30); }
   if (phone) await page.click('[data-act=filters]');
   /* 6 · CSV */
   const [d2] = await Promise.all([page.waitForEvent('download'), page.click('#callsUnified [data-act=csv]')]);

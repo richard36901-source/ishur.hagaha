@@ -43,6 +43,8 @@
     /* the segmented filters (.ic-seg): controls.css draws the frame; it has no rule for a <button> segment, so the segment is drawn here in the .ic-seg span look */
     '.clx .x-seg button{font:inherit;font-size:.78rem;min-height:44px;padding:0 .7rem;border:none;border-radius:6px;background:transparent;color:var(--x-ink2);cursor:pointer}' +
     '.clx .x-seg button[aria-pressed=true]{background:var(--x-card);color:var(--green2,var(--x-ink));font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}' +
+    /* 29/11: the status filter is the design language's dropdown (assets/menu.js draws .im-btn); in the calls log it takes the default 44px trigger height (controls.css: default 44 / compact 36) like every control on this bar */
+    'body .clx .im-btn{min-height:var(--ic-h,44px);font-size:.8rem}' +
     '.clx select,.clx input[type=date],.clx input[type=search]{font:inherit;font-size:.8rem;min-height:44px;padding:0 .6rem;border:1px solid var(--x-line);border-radius:8px;background:var(--x-card);color:var(--x-ink);min-width:0}' +
     '.clx input[type=search]{flex:1 1 11rem;max-width:22rem}.clx label.x-chk{font-size:.8rem}' +
     '.clx .x-row:focus-visible,.clx .x-seg button:focus-visible{outline:2px solid var(--gold-soft,#C7AE7A);outline-offset:1px}' +
@@ -325,7 +327,7 @@
       '<div class="x-f" id="xF">' +
       '<span class="x-seg ic-seg" data-f="agent" role="group" aria-label="סוכנת"><button type="button" data-v="" aria-pressed="true">הכל</button><button type="button" data-v="שיר" aria-pressed="false">שיר</button><button type="button" data-v="נועה" aria-pressed="false">נועה</button></span>' +
       '<span class="x-seg ic-seg" data-f="kind" role="group" aria-label="סוג"><button type="button" data-v="" aria-pressed="true">הכל</button><button type="button" data-v="guest" aria-pressed="false">אורחים</button><button type="button" data-v="lead" aria-pressed="false">לידים</button><button type="button" data-v="inbound" aria-pressed="false">נכנסות</button><button type="button" data-v="rep" aria-pressed="false">נציגות</button></span>' +
-      '<select aria-label="מצב" data-f="state" data-im="off"><option value="">כל המצבים</option><option value="waiting">בתור</option><option value="done">בוצע</option><option value="noanswer">לא ענה</option><option value="failed">נכשל</option><option value="review">לבדיקה</option><option value="capped">מיצה</option><option value="past">אירוע עבר</option></select>' +
+      '<select aria-label="מצב" data-f="state"><option value="">כל המצבים</option><option value="waiting">בתור</option><option value="done">בוצע</option><option value="noanswer">לא ענה</option><option value="failed">נכשל</option><option value="review">לבדיקה</option><option value="capped">מיצה</option><option value="past">אירוע עבר</option></select>' +
       '<input type="date" aria-label="מתאריך" data-f="from" data-im="off" value="' + f.from + '"><input type="date" aria-label="עד תאריך" data-f="to" data-im="off" value="' + f.to + '" max="' + today + '">' +
       '<label class="x-chk ic-check"><input type="checkbox" data-f="review"> <span>רק לבדיקה</span></label>' +
       '<input type="search" data-f="q" placeholder="שם, טלפון, אירוע" aria-label="חיפוש"></div></div>' +
