@@ -23,7 +23,7 @@ import { termsOf, termsSubevent } from './terms.js';
 
 export const SUBEVENT_KINDS = { shabbat: { he: 'שבת חתן', type_he: 'שבת חתן · הודעה אחת' } };
 export const SHABBAT_BUTTONS = ['מגיע/ה עם לינה', 'מגיע/ה בלי לינה', 'לא מגיע/ה'];
-export const STATUS_HE = { with_stay: 'מגיעים עם לינה', no_stay: 'מגיעים בלי לינה', no: 'לא מגיעים', undecided: 'אולי', none: 'מתלבטים' };
+export const STATUS_HE = { with_stay: 'מגיעים עם לינה', no_stay: 'מגיעים בלי לינה', no: 'לא מגיעים', undecided: 'אולי', none: 'מתלבטים', scheduled: 'מתוזמן לשליחה' };
 export const FALLBACK_NAME = 'אורחים יקרים';
 
 const clean = t => String(t || '').replace(/[‎‏]/g, '').trim();
@@ -92,9 +92,11 @@ export function applyShabbatReply(prev, parsed, raw, now = new Date().toISOStrin
 /* is this guest still in the middle of the conversation? (keeps shctx open) */
 export function shabbatOpen(rec) { return !rec || !!rec.await; }
 
-/* the dashboard summary. guests: [{phone,name}] (parent rows, live); rsvps: {phone: rec} */
-export function summarizeShabbat(guests, rsvps) {
-  const s = { with_stay: { guests: 0, people: 0 }, no_stay: { guests: 0, people: 0 }, no: { guests: 0 }, undecided: { guests: 0 }, no_reply: { guests: 0 }, total: 0 };
+/* the dashboard summary. guests: [{phone,name}] (parent rows, live); rsvps: {phone: rec}
+   tried: Set of phones the sub-event's message was sent or attempted to (shsent: / wst: / shfail:). Given → 29/11 Richard's rule:
+   no reply and nothing sent yet = 'scheduled' ("מתוזמן לשליחה"), not counted as מתלבטים. Omitted → the old counts. */
+export function summarizeShabbat(guests, rsvps, tried = null) {
+  const s = { with_stay: { guests: 0, people: 0 }, no_stay: { guests: 0, people: 0 }, no: { guests: 0 }, undecided: { guests: 0 }, no_reply: { guests: 0 }, scheduled: { guests: 0 }, total: 0 };
   const list = []; const seen = new Set();
   for (const g of guests || []) {
     const ph = String(g.phone || ''); if (!ph || seen.has(ph)) continue; seen.add(ph);
@@ -105,6 +107,7 @@ export function summarizeShabbat(guests, rsvps) {
     if (st === 'with_stay' || st === 'no_stay') { s[st].guests++; s[st].people += Math.max(1, Number(r.n) || 0); }
     else if (st === 'no') s.no.guests++;
     else if (st === 'undecided') s.undecided.guests++;
+    else if (tried && !tried.has(ph)) { st = 'scheduled'; s.scheduled.guests++; }
     else s.no_reply.guests++;
     list.push({ name: g.name || '', phone: mask(ph), status: st, status_he: STATUS_HE[st] || '', n: r && (st === 'with_stay' || st === 'no_stay') ? Math.max(1, Number(r.n) || 0) : 0, at: (r && r.at) || '' });
   }
@@ -435,8 +438,10 @@ export async function handleSubeventSummary(request, env, origin, d) {
   const rows = parentGuests(raw, sub.parent, d.normPhone);
   const recs = await d.kvPrefix(env, `shrsvp:${sub.token}:`);
   const rsvps = {}; for (const [ph, v] of Object.entries(recs)) { try { rsvps[ph] = JSON.parse(v); } catch {} }
-  const sum = summarizeShabbat(rows, rsvps);
-  const sentN = Object.keys(await d.kvPrefix(env, `shsent:${sub.token}:`)).length;
+  const sentKeys = Object.keys(await d.kvPrefix(env, `shsent:${sub.token}:`));
+  const triedKeys = [...Object.keys(await d.kvPrefix(env, `wst:${sub.token}:shabbat:`).catch(() => ({}))), ...Object.keys(await d.kvPrefix(env, `shfail:${sub.token}:`).catch(() => ({})))];   /* a failed send is not "scheduled" */
+  const sum = summarizeShabbat(rows, rsvps, new Set([...sentKeys, ...triedKeys]));   /* 29/11: nothing sent yet = מתוזמן לשליחה */
+  const sentN = sentKeys.length;
   const remN = Object.keys(await d.kvPrefix(env, `shrem:${sub.token}:`).catch(() => ({}))).length;
   const reminder = { at: sub.reminder_cancelled_at ? '' : (sub.reminder_at || ''), started_at: sub.reminder_started_at || '', completed_at: sub.reminder_completed_at || '', sent: remN };
   /* 28/11 terms.js: the words follow the parent event's flag */

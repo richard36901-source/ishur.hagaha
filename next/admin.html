@@ -29,7 +29,7 @@
 <script src="/assets/sendboard.js?v=a906804c"></script>
 <script src="/assets/callboard.js?v=0814fb0e"></script>
 <script src="/assets/callslog.js?v=95f9c8f1"></script>
-<script src="/assets/week.js?v=0930d421"></script>
+<script src="/assets/week.js?v=5306888d"></script>
 <style>
   :root{
     --pine:#0F2E22; --pine-deep:#0A2119; --gold:#A8853C; --gold-soft:#C7AE7A;
@@ -1586,7 +1586,7 @@
         '<td>' + e.guests + '</td>' +
         '<td>' + e.confirmed + '</td>' +
         '<td>' + e.seats + '</td>' +
-        '<td>' + e.pending + '</td>' +
+        '<td>' + e.pending + (e.scheduled ? '<br><small class="meta" title="עוד לא נשלח להם כלום">+' + e.scheduled + ' מתוזמן לשליחה</small>' : '') + '</td>' +   /* 29/11 worker/scheduled.js */
         '<td>' + (e.need_call || '') + '</td>' +
         '<td>' + (e.token ? '<button type="button" class="fbcopy" data-token="' + esc(e.token) + '" data-ev="' + esc(e.name || e.client || '') + '" title="העתקת הודעת סיום + קישור משוב">📋 משוב</button>' : '') + '</td>';
       var cls = [];

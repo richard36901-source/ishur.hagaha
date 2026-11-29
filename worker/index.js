@@ -28,6 +28,7 @@ import { handleD1Mirror, reconcile as d1Reconcile } from './d1mirror.js';   /* 2
 import * as audit from './audit.js';
 import { parseGuestFile, guestsFromRows, nextGuestSeq } from './parse.js';
 import { buildDashboard, buildCallQueue, callOutcome, buildBizStats, planKeyOf, isTestEventRow, planMaxCallTries } from './dashboard.js';
+import { applyScheduled, splitRows } from './scheduled.js';   /* 29/11 Richard: "מתוזמן לשליחה" until something was sent */
 import { logRow, logUpdate, flushSheetLogs, readTabTail, readTabAll, upsertClientRow, ilTime } from './sheetlogs.js';
 import { proxy as evProxy, appendTab, sheetId } from './evlog.js';
 import { installStagingGuard, wrapEmail, isStaging, isAllowedPhone } from './staging-guard.js';
@@ -13586,6 +13587,7 @@ const WORKER = {
       const gl = ((raw.guests && raw.guests.values) || []).filter(g => String(g[28] || '').trim() === token);
       const st = { guests: gl.length, coming: 0, diners: 0, not: 0, maybe: 0, none: 0, tables: 0 };
       for (const g of gl) { const r = String(g[15] || '').trim(); if (r === 'מגיע') { st.coming++; st.diners += Number(String(g[13] || '').trim()) || Number(String(g[5] || '').trim()) || 1; } else if (r === 'לא מגיע') st.not++; else if (r === 'מתלבט') st.maybe++; else st.none++; if (String(g[30] || '').trim()) st.tables++; }
+      { const sp = splitRows(gl); st.scheduled = sp.scheduled; st.none = Math.max(0, st.none - sp.scheduled); }   /* 29/11 scheduled.js */
       const [hold, holdtill, prio, order, ct] = await Promise.all(['hold:' + token, 'holdtill:' + token, 'waveprio:' + token, 'waveorder', 'customtmpl:' + token].map(k => env.RATE.get(k).catch(() => null)));
       let custom = null; try { const j = JSON.parse(ct || 'null'); if (j) custom = { name: j.name, status: j.status, text: j.text }; } catch {}
       let ordIdx = -1; try { ordIdx = JSON.parse(order || '[]').indexOf(token); } catch {}
@@ -16118,6 +16120,7 @@ const WORKER = {
         const hits = await Promise.all(waitIds.map(id => env.RATE.get('dialed:' + id).catch(() => null)));
         waitIds.forEach((id, i) => { if (hits[i]) sentWaves.dialed.add(id); });
       }
+      sentWaves.normPhone = normPhone;
       const snapshot = buildDashboard(token, raw, refCount, sentWaves);
       /* 12/11 security: the id the board puts in the links it hands to GUESTS (group RSVP link, table QR) */
       if (snapshot && snapshot.ok) snapshot.pub = await pubIdOf(env, token);
@@ -16191,6 +16194,13 @@ const WORKER = {
           return { st, code: st === 'sent' ? '' : String(code || dead || ''), delivery };
         }));
         snapshot.guests.forEach((g, i) => { g.sent = states[i].st; g.sent_code = states[i].code; g.delivery = states[i].delivery; });
+        /* 29/11 scheduled.js: a sent / failed / retrying guest is never "מתוזמן לשליחה"; nor one we will never message
+           (wrong number, opted out, blocked). Read only for the few unsent guests once something went out (before that, all unsent). */
+        const never = new Set(sentWaves.wrong instanceof Set ? sentWaves.wrong : []);
+        for (const g of snapshot.guests) if (g.id && !normPhone(g.phone || '')) never.add(String(g.id));   /* no phone: nothing will ever be sent */
+        const unsent = snapshot.guests.filter(g => g.status === 'pending' && (!g.sent || g.sent === 'none') && normPhone(g.phone || ''));
+        if (unsent.length && unsent.length <= 60) await Promise.all(unsent.map(async g => { const p = normPhone(g.phone); if (await phoneBlocked(env, p).catch(() => false)) never.add(p); }));
+        applyScheduled(snapshot, { never, normPhone });
         /* when the next automatic attempt is: today while the send window is open, otherwise the next send day */
         const nxt = (() => { const d = new Date(); for (let i = 0; i < 8; i++) { const iso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(d); if (!isNoContactDay(iso) && (i > 0 || sendWindowState().open)) return iso; d.setDate(d.getDate() + 1); } return ''; })();
         snapshot.next_attempt = nxt;

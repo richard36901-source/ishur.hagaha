@@ -17,7 +17,7 @@
 <script src="assets/theme3.js?v=02608264"></script>
 <script src="assets/subpage.js?v=9833cc02"></script>
 <script src="assets/terms.js?v=e1978e27"></script>
-<script src="assets/i18n.js?v=45f9bcbf" defer></script>
+<script src="assets/i18n.js?v=122a78df" defer></script>
 <script src="assets/guard.js?v=3d3ebda2"></script>
 <script src="assets/consent-gate.js?v=3d85bcae"></script>   <!-- 28/11 terms consent on entering the board: window.IshurConsent.ready / 'ishur:consent-ok' -->
 <style>
@@ -47,6 +47,7 @@
   /* 28/11 assets/terms.js: an event kept on the wording from before 26/11 (the page sets data-terms from /api/status) */
   html[data-terms="legacy"] tr.maybe td.name::after{content:" · מתלבט/ת"}
   html[data-terms="legacy"] tr.none td.name::after{content:" · לא ענה"}
+  tr.sched td.name::after{content:" · מתוזמן לשליחה";font-size:.72rem;color:var(--ink3)}   /* 29/11 Richard: no answer, nothing sent yet (both wordings) */
   .empty{padding:2rem;text-align:center;color:var(--ink3)}
   .foot{margin-top:1rem;font-size:.72rem;color:var(--ink3);display:flex;justify-content:space-between}
   @media print{
@@ -100,9 +101,9 @@
     var title = (ev.occasion_label || ev.occasion || 'האירוע') + ' · ' + (ev.name1 || '') + (ev.name2 ? ' ו' + ev.name2 : '');
     $('ttl').textContent = title;
     var h = '<h1>' + esc(title) + '</h1><p class="sub">' + esc(heDate(ev.event_date)) + (ev.reception_time ? ' · קבלת פנים ' + esc(ev.reception_time) : '') + (ev.venue_name ? ' · ' + esc(ev.venue_name) : '') + (ev.venue_city ? ', ' + esc(ev.venue_city) : '') + '</p>';
-    h += '<div class="tot"><span>מגיעים <b>' + coming + '</b></span><span>סועדים <b>' + seats + '</b></span>' + (data.totals ? '<span>לא מגיעים <b>' + (data.totals.declined || 0) + '</b></span><span>' + (window.IshurTerms ? IshurTerms.t('מתלבטים') : 'מתלבטים') + ' <b>' + ((data.totals.pending || 0) + (data.totals.awaiting_call || 0)) + '</b></span>' : '') + '<span>הגיעו בפועל: ________</span></div>';
+    h += '<div class="tot"><span>מגיעים <b>' + coming + '</b></span><span>סועדים <b>' + seats + '</b></span>' + (data.totals ? '<span>לא מגיעים <b>' + (data.totals.declined || 0) + '</b></span><span>' + (window.IshurTerms ? IshurTerms.t('מתלבטים') : 'מתלבטים') + ' <b>' + ((data.totals.pending || 0) + (data.totals.awaiting_call || 0)) + '</b></span>' + (data.totals.scheduled ? '<span>מתוזמן לשליחה <b>' + data.totals.scheduled + '</b></span>' : '') : '') + '<span>הגיעו בפועל: ________</span></div>';
     var row = function (g) {
-      var cls = g.status === 'undecided' ? 'maybe' : g.status === 'confirmed' ? '' : 'none';
+      var cls = g.status === 'undecided' ? 'maybe' : g.status === 'confirmed' ? '' : (g.status === 'pending' && g.scheduled) ? 'sched' : 'none';   /* 29/11: nothing sent yet */
       return '<tr class="' + cls + '"><td class="c"><span class="box"></span></td><td class="name">' + esc(g.name || '') + '</td><td class="n">' + (g.status === 'confirmed' ? (Number(g.seats) || 1) : '') + '</td>' + (by === 'name' ? '<td class="n">' + esc(g.table || '') + '</td>' : '') + '<td class="c"><span class="box"></span></td></tr>';
     };
     var head = '<tr><th>הגיעו</th><th>שם</th><th>כמה</th>' + (by === 'name' ? '<th>שולחן</th>' : '') + '<th>מתנה</th></tr>';

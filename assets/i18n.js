@@ -99,6 +99,7 @@
     ['לא מגיעים', 'Not coming', 'Absents', 'No asisten', 'קומען נישט', 'لن يحضروا', 'Не придут'],
     ['אולי', 'Not sure', 'Indécis', 'Indecisos', 'נישט זיכער', 'غير متأكدين', 'Не уверены'],
     ['מתלבטים', 'No answer', 'Sans réponse', 'Sin respuesta', 'נישט געענטפֿערט', 'لم يجيبوا', 'Не ответили'],
+    ['מתוזמן לשליחה', 'Scheduled to send', 'Envoi programmé', 'Envío programado', 'באַשטימט צו שיקן', 'مجدول للإرسال', 'Отправка запланирована'],   /* 29/11 Richard: no answer, nothing sent yet */
     ['נכשלו', 'Not delivered', 'Non remis', 'No entregados', 'נישט אָנגעקומען', 'لم تصلهم', 'Не доставлено'],
     ['הוספה', 'Add', 'Ajouter', 'Añadir', 'צולייגן', 'إضافة', 'Добавить'],
     ['התחייבות לאולם', 'Commitment to the venue', 'Engagement auprès de la salle', 'Compromiso con el salón', 'התחייבֿות צום זאַל', 'الالتزام للقاعة', 'Гарантия для зала'],
@@ -117,6 +118,7 @@
     ['הכל · {n}', 'All · {n}', 'Tous · {n}', 'Todos · {n}', 'אַלע · {n}', 'الكل · {n}', 'Все · {n}'],
     ['אישרו · {n}', 'Confirmed · {n}', 'Confirmés · {n}', 'Confirmados · {n}', 'באַשטעטיקט · {n}', 'أكّدوا · {n}', 'Придут · {n}'],
     ['אולי · {n}', 'Not sure · {n}', 'Indécis · {n}', 'Indecisos · {n}', 'נישט זיכער · {n}', 'غير متأكدين · {n}', 'Не уверены · {n}'],
+    ['מתוזמן לשליחה · {n}', 'Scheduled to send · {n}', 'Envoi programmé · {n}', 'Envío programado · {n}', 'באַשטימט צו שיקן · {n}', 'مجدول للإرسال · {n}', 'Отправка запланирована · {n}'],   /* 29/11: nothing sent yet */
     ['מתלבטים · {n}', 'No answer · {n}', 'Sans réponse · {n}', 'Sin respuesta · {n}', 'נישט געענטפֿערט · {n}', 'لم يجيبوا · {n}', 'Не ответили · {n}'],
     ['לא מגיעים · {n}', 'Not coming · {n}', 'Absents · {n}', 'No asisten · {n}', 'קומען נישט · {n}', 'لن يحضروا · {n}', 'Не придут · {n}'],
     ['נכשלו · {n}', 'Not delivered · {n}', 'Non remis · {n}', 'No entregados · {n}', 'נישט אָנגעקומען · {n}', 'لم تصلهم · {n}', 'Не доставлено · {n}'],
@@ -301,7 +303,7 @@
      { Hebrew: translation }. They are fetched once, when the language is chosen. ROWS above stays the first word on
      the board's own texts; the file covers everything else. A number inside a text is lifted out here too, so
      "3 מגיעים" in the file also answers "7 מגיעים". */
-  var DICT_V = '20261129h';
+  var DICT_V = '20261129i';
   var BASE = (function () { try { var cs = document.currentScript && document.currentScript.src; return cs ? cs.replace(/i18n\.js(\?.*)?$/, 'i18n/') : 'assets/i18n/'; } catch (e) { return 'assets/i18n/'; } })();
   var EXTRA = Object.create(null), LOADING = Object.create(null);
   function indexFile(obj) {

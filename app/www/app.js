@@ -54,7 +54,7 @@
   function haptic() { var h = plugin('Haptics'); if (h) h.impact({ style: 'LIGHT' }).catch(function () {}); }
 
   /* ── guests: the same rules the web board uses ── */
-  var STATUS = { confirmed: ['אישרו', 'yes'], declined: ['לא מגיעים', 'no'], undecided: ['אולי', 'maybe'], pending: ['מתלבטים', 'wait'] };
+  var STATUS = { confirmed: ['אישרו', 'yes'], declined: ['לא מגיעים', 'no'], undecided: ['אולי', 'maybe'], pending: ['מתלבטים', 'wait'], scheduled: ['מתוזמן לשליחה', 'sched'] };   /* 29/11: no answer, nothing sent yet (worker/scheduled.js) */
   function inviteWentOut() { return ((data && data.sends) || []).some(function (x) { return x.key === 'invite' && (x.status === 'sent' || x.status === 'passed'); }); }
   function notReached(g) {
     if (!g || g.status !== 'pending') return '';
@@ -64,7 +64,7 @@
     return '';
   }
   function normalize(d) {
-    (d.guests || []).forEach(function (g) { if (g.status === 'awaiting_call' || !STATUS[g.status]) g.status = 'pending'; });
+    (d.guests || []).forEach(function (g) { if (g.status === 'awaiting_call' || !STATUS[g.status]) g.status = 'pending'; if (g.status === 'pending' && g.scheduled) g.status = 'scheduled'; });
     return d;
   }
   /* Keep only what the screens show. Guest phones, gifts, invoices and the rest of the board's data are dropped
@@ -77,7 +77,7 @@
       event: { name1: e.name1, name2: e.name2, occasion: e.occasion, occasion_label: e.occasion_label, event_date: e.event_date, reception_time: e.reception_time, venue_name: e.venue_name, venue_city: e.venue_city },
       totals: { confirmed_seats: t.confirmed_seats },
       sends: (d.sends || []).map(function (s) { return { key: s.key, label: s.label, date: s.date, status: s.status, sent_n: s.sent_n, stats: s.stats ? { answered: s.stats.answered } : null }; }),
-      guests: (d.guests || []).map(function (g) { return { name: g.name, status: g.status, seats: g.seats, table: g.table, self: g.self, at: String(g.at || '').slice(0, 10), sent: g.sent, sent_code: g.sent_code }; })
+      guests: (d.guests || []).map(function (g) { return { name: g.name, status: g.status, seats: g.seats, table: g.table, self: g.self, at: String(g.at || '').slice(0, 10), sent: g.sent, sent_code: g.sent_code, scheduled: !!g.scheduled }; })
     };
   }
   function inFilter(g, k) { return k === 'all' ? true : k === 'failed' ? !!notReached(g) : g.status === k; }
@@ -191,21 +191,23 @@
       (dd == null ? '' : dd > 1 ? ' · בעוד ' + dd + ' ימים' : dd === 1 ? ' · מחר' : dd === 0 ? ' · היום' : '');
     $('evWhere').textContent = [e.venue_name, e.venue_city].filter(Boolean).join(' · ');
 
-    var all = count('all'), yes = count('confirmed'), maybe = count('undecided'), no = count('declined'), wait = count('pending'), fail = count('failed');
+    var all = count('all'), yes = count('confirmed'), maybe = count('undecided'), no = count('declined'), wait = count('pending'), fail = count('failed'), sched = count('scheduled');
     $('kpiSeats').textContent = t.confirmed_seats != null ? t.confirmed_seats : yes;
     $('kpiAll').textContent = all; $('kpiYes').textContent = yes; $('kpiMaybe').textContent = maybe;
     $('kpiWait').textContent = wait; $('kpiNo').textContent = no; $('kpiFail').textContent = fail;
+    if ($('kpiSched')) { $('kpiSched').textContent = sched; $('kpiSched').parentNode.hidden = !sched; }
     var pct = function (n) { return all ? (n / all * 100).toFixed(1) + '%' : '0'; };
     $('barYes').style.width = pct(yes); $('barMaybe').style.width = pct(maybe); $('barNo').style.width = pct(no);
-    $('barLbl').textContent = all ? (all - wait) + ' מתוך ' + all + ' הזמנות נענו' : '';
+    $('barLbl').textContent = all ? (all - wait - sched) + ' מתוך ' + all + ' הזמנות נענו' : '';
 
     var next = (data.sends || []).filter(function (s) { return s.status === 'scheduled'; })[0];
     $('nextCard').hidden = !next;
     if (next) { $('nextLbl').textContent = next.label; $('nextDate').textContent = heDay(next.date); }
     $('share').hidden = !data.pub;
 
-    ['all', 'confirmed', 'undecided', 'pending', 'declined', 'failed'].forEach(function (k) {
-      var b = document.querySelector('#filters [data-f=' + k + ']');
+    ['all', 'confirmed', 'undecided', 'pending', 'scheduled', 'declined', 'failed'].forEach(function (k) {
+      var b = document.querySelector('#filters [data-f=' + k + ']'); if (!b) return;
+      if (k === 'scheduled') b.hidden = !sched && filter !== 'scheduled';
       b.querySelector('.n').textContent = count(k); b.classList.toggle('on', k === filter); b.setAttribute('aria-selected', k === filter ? 'true' : 'false');
     });
     renderGuests();
