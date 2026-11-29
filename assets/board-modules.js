@@ -202,13 +202,13 @@
       : '<input class="mod-txt" data-madd-ans maxlength="300" placeholder="תשובה" value="' + esc(u.ans) + '">';
     return (s.q ? '<p class="mod-q" data-noi18n>' + esc(s.q) + '</p>' : '') +
       '<div class="mod-counts">' + chips + '</div>' + (c.n ? '' : '<p class="mod-empty" data-empty>עוד אין תשובות. השאלה נשלחת למי שמאשר הגעה.</p>') +
-      (list.length ? '<div class="mod-tools"><button type="button" class="btn" data-mx="csv">' + IC('download') + 'ייצוא לאקסל</button><button type="button" class="btn" data-mx="print">' + IC('printer') + 'הדפסה</button></div>' : '') +
+      (list.length ? '<div class="mod-tools"><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" data-mx="csv">' + IC('download') + 'ייצוא לאקסל</button><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" data-mx="print">' + IC('printer') + 'הדפסה</button></div>' : '') +
       '<div class="mod-list">' + list.map(function (g) { return rowHtml(g, s); }).join('') + '</div>' +
       (locked() ? '' :
         '<div class="mod-box"><b>סימון ידני לאורח מהרשימה</b><input type="search" class="mod-find" data-mfind placeholder="חיפוש אורח לפי שם או טלפון" value="' + esc(u.q) + '"><div data-mres>' + findHtml(s) + '</div></div>' +
         '<div class="mod-box"><b>הוספת מוזמן רק לכאן</b>' +
         '<div class="mod-addrow" style="margin:0 0 .45rem"><span style="font-size:.82rem">' + esc(title(s)) + '</span>' + addAns + '</div>' +
-        '<div class="gadd"><input data-madd-name placeholder="שם" autocomplete="off" value="' + esc(u.name) + '"><input data-madd-phone placeholder="טלפון" inputmode="tel" autocomplete="off" value="' + esc(u.phone) + '"><span class="ic-step"><button type="button" data-step="-1" aria-label="פחות">−</button><input data-madd-party type="number" min="1" max="20" aria-label="כמות" inputmode="numeric" value="' + esc(u.party) + '"><button type="button" data-step="1" aria-label="עוד">+</button></span><button type="button" class="buy" data-madd>הוספה</button></div>' +
+        '<div class="gadd"><input data-madd-name placeholder="שם" autocomplete="off" value="' + esc(u.name) + '"><input data-madd-phone placeholder="טלפון" inputmode="tel" autocomplete="off" value="' + esc(u.phone) + '"><span class="ic-step"><button type="button" data-step="-1" aria-label="פחות">−</button><input data-madd-party type="number" min="1" max="20" aria-label="כמות" inputmode="numeric" value="' + esc(u.party) + '"><button type="button" data-step="1" aria-label="עוד">+</button></span><button type="button" class="ic-btn ic-btn-primary ic-btn-sm" data-madd>הוספה</button></div>' +
         '<p class="jr-note" style="margin-top:.4rem">נוסף לרשימת המוזמנים הרגילה, מתוך המקומות שבחבילה, ומקבל הזמנה כמו כל מוזמן שמוסיפים.</p>' +
         '<p class="mod-msg" data-madd-msg></p></div>');
   }
