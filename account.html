@@ -15,7 +15,7 @@
 <script src="config.js?v=fcce2b8f"></script>
 <script src="assets/icons.js?v=46073626"></script>
 <script src="assets/terms.js?v=e1978e27"></script>
-<script src="assets/i18n.js?v=45f9bcbf" defer></script>
+<script src="assets/i18n.js?v=122a78df" defer></script>
 <script src="assets/tracking.js?v=b8a32330"></script>
 <script src="assets/guard.js?v=3d3ebda2"></script>
 <link rel="stylesheet" href="assets/controls.css?v=b692eef9">
@@ -330,7 +330,7 @@
   function evNums(e) {
     var s = e.stats || {};
     if (!s.total) return '<div class="ev-nums"><span>עוד לא הועלתה רשימת מוזמנים</span></div>';
-    return '<div class="ev-nums"><span><b>' + s.total + '</b> מוזמנים</span><span><b>' + s.yes + '</b> אישרו</span><span><b>' + s.no + '</b> לא מגיעים</span><span><b>' + s.pending + '</b>' + TT(' עדיין מתלבטים', e.terms) + '</span></div>';
+    return '<div class="ev-nums"><span><b>' + s.total + '</b> מוזמנים</span><span><b>' + s.yes + '</b> אישרו</span><span><b>' + s.no + '</b> לא מגיעים</span><span><b>' + s.pending + '</b>' + TT(' עדיין מתלבטים', e.terms) + '</span>' + (s.scheduled ? '<span><b>' + s.scheduled + '</b> מתוזמן לשליחה</span>' : '') + '</div>';   /* 29/11: nothing sent yet ≠ מתלבטים (worker/scheduled.js) */
   }
   function evCard(e) {
     var meta = [e.occasion, e.date ? dateHe(e.date) : '', [e.venue, e.city].filter(Boolean).join(', ')].filter(Boolean).join(' · ');

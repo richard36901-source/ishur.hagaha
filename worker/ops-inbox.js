@@ -16,6 +16,7 @@
    ========================================================================== */
 import { reasonOf, ilDayOf, addDays } from './ops.js';
 import { codeOf } from './send-board.js';
+import { splitRows, sheetInviteOut } from './scheduled.js';
 
 const DAY_MS = 864e5;
 export const WINDOW_MS = 24 * 3600e3;
@@ -211,9 +212,13 @@ export async function buildControl(env, d, now = Date.now()) {
     env.RATE ? env.RATE.get('pacer:last').then(v => JSON.parse(v || 'null')).catch(() => null) : null, d.snapshotCached(env).catch(() => null), names(env, 'hold:')]);
   const dir = directory(raw);
   const gCount = {}; for (const g of (raw && raw.guests && raw.guests.values) || []) { const t = String(g[28] || '').trim(); if (t) { const c = gCount[t] = gCount[t] || { guests: 0, pending: 0 }; c.guests++; if (!String(g[15] || '').trim()) c.pending++; } }
+  /* 29/11 scheduled.js: nothing sent yet = "מתוזמן לשליחה", not מתלבטים */
+  { const rowsBy = {}, evRow = {}; for (const g of (raw && raw.guests && raw.guests.values) || []) { const t = String(g[28] || '').trim(); if (t) (rowsBy[t] = rowsBy[t] || []).push(g); }
+    for (const r of (raw && raw.events && raw.events.values) || []) { const t = String((r || [])[1] || '').trim(); if (t) evRow[t] = r; }
+    for (const [t, c] of Object.entries(gCount)) { c.scheduled = splitRows(rowsBy[t], sheetInviteOut(evRow[t], today)).scheduled; c.pending = Math.max(0, c.pending - c.scheduled); } }
   const from = addDays(today, -3);
   const events = Object.values(dir.events).filter(e => e.active && (!e.date || e.date >= from)).map(e => ({ token: e.token, tok8: e.tok8, name: e.name, client: e.client, date: e.date, occasion: e.occasion,
-    hold: holds.has(e.token), cancel: e.cancel, guests: (gCount[e.token] || {}).guests || 0, pending: (gCount[e.token] || {}).pending || 0 })).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    hold: holds.has(e.token), cancel: e.cancel, guests: (gCount[e.token] || {}).guests || 0, pending: (gCount[e.token] || {}).pending || 0, scheduled: (gCount[e.token] || {}).scheduled || 0 })).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   return { ok: true, at: new Date(now).toISOString(), today, paused: paused == null ? null : !!paused, brain_active: noaOff ? false : brain ? !!brain.active : null,
     pacer: { last_tick_at: pacerLast ? pacerLast.at : null }, events, event_flags: d.EVENT_FLAGS || ['extrasend', 'hold', 'cancel', 'postponeok'] };
 }

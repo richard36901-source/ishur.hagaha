@@ -122,13 +122,15 @@ test('sub-event summary: status words follow the PARENT event flag (old: מתל�
   const e = env({ ['subevent:' + SUB_O]: JSON.stringify({ parent: OLD, kind: 'shabbat', name: 'שבת חתן' }), ['subevent:' + SUB_N]: JSON.stringify({ parent: NEW, kind: 'shabbat', name: 'שבת חתן' }) });
   const normPhone = p => '972' + String(p).replace(/\D/g, '').replace(/^0/, '');
   for (const s of [SUB_O, SUB_N]) await e.RATE.put(`shrsvp:${s}:${normPhone('0500000012')}`, JSON.stringify({ status: 'undecided', at: '2026-11-27T10:00:00Z' }));
+  /* 29/11 scheduled.js: the sub-event's message reached guest 3 (no answer = מתלבטים / לא ענו); guests 4 and 5 got nothing yet (מתוזמן לשליחה) */
+  for (const s of [SUB_O, SUB_N]) await e.RATE.put(`shsent:${s}:${normPhone('0500000013')}`, JSON.stringify({ at: '2026-11-27T09:00:00Z' }));
   const d = { deny: (s, why) => ({ status: s, why }), okJson: j => j, snapshotCached: async () => SNAP, eventRowOf: (raw, t) => raw.events.values.find(r => r[1] === t), normPhone,
     kvPrefix: async (env2, prefix) => Object.fromEntries([...env2.RATE.m.entries()].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k.slice(prefix.length), v])) };
   const get = s => handleSubeventSummary(new Request('https://go.ishur.io/api/subevent-summary?token=' + s), e, '', d);
   const old = (await get(SUB_O)).subevent, now = (await get(SUB_N)).subevent;
   const by = sv => Object.fromEntries(sv.guests.map(g => [g.status, g.status_he]));
-  assert.deepEqual(by(old), { undecided: 'מתלבטים', none: 'לא ענו' });
-  assert.deepEqual(by(now), { undecided: STATUS_HE.undecided, none: STATUS_HE.none }); assert.deepEqual(by(now), { undecided: 'אולי', none: 'מתלבטים' });
+  assert.deepEqual(by(old), { undecided: 'מתלבטים', none: 'לא ענו', scheduled: 'מתוזמן לשליחה' });
+  assert.deepEqual(by(now), { undecided: STATUS_HE.undecided, none: STATUS_HE.none, scheduled: STATUS_HE.scheduled }); assert.deepEqual(by(now), { undecided: 'אולי', none: 'מתלבטים', scheduled: 'מתוזמן לשליחה' });
   assert.equal(old.terms, 'legacy'); assert.equal(now.terms, undefined);
   assert.deepEqual(old.counts, now.counts);
   assert.equal(termsSubevent({ guests: [{ status: 'with_stay', status_he: 'מגיעים עם לינה' }] }, 'legacy').guests[0].status_he, 'מגיעים עם לינה');
@@ -179,7 +181,8 @@ test('/api/account/me: each event says which words it reads (the flagged one ter
   assert.equal(me.status, 200); assert.equal(me.events.length, 2);
   const by = Object.fromEntries(me.events.map(x => [x.token, x]));
   assert.equal(by[OLD].terms, 'legacy'); assert.equal('terms' in by[NEW], false);
-  assert.deepEqual(by[OLD].stats, { total: 5, yes: 1, no: 0, pending: 4 }); assert.deepEqual(by[OLD].stats, by[NEW].stats);
+  /* 29/11 Richard (scheduled.js): the invitation day is ahead and nothing was sent, so the three without an answer read "מתוזמן לשליחה"; pending keeps the unsure one */
+  assert.deepEqual(by[OLD].stats, { total: 5, yes: 1, no: 0, pending: 1, scheduled: 3 }); assert.deepEqual(by[OLD].stats, by[NEW].stats);
 });
 
 /* ── the switch ── */

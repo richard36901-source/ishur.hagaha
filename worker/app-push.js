@@ -70,7 +70,7 @@ export function buildPush(kind, x = {}, lang = 'he') {
   } else if (kind === 'daily') {
     title = ev ? 'סיכום יומי · ' + ev : 'סיכום יומי';
     const a = Number(x.answered) || 0;
-    body = [a ? (a === 1 ? 'תשובה חדשה אחת' : a + ' תשובות חדשות') : '', x.confirmed != null ? Number(x.confirmed) + ' מגיעים' : '', x.pending != null ? W.pending(Number(x.pending)) : ''].filter(Boolean).join(' · ') || 'אין שינוי מאתמול';
+    body = [a ? (a === 1 ? 'תשובה חדשה אחת' : a + ' תשובות חדשות') : '', x.confirmed != null ? Number(x.confirmed) + ' מגיעים' : '', x.pending != null ? W.pending(Number(x.pending)) : '', Number(x.scheduled) > 0 ? Number(x.scheduled) + ' מתוזמן לשליחה' : ''].filter(Boolean).join(' · ') || 'אין שינוי מאתמול';
   } else if (kind === 'failed') {
     title = ev || 'ההזמנות נשלחו';
     body = `ההזמנה לא הגיעה ל-${Number(x.failed) || 0} מוזמנים. אפשר לראות למי בלשונית מוזמנים.`;
@@ -210,7 +210,7 @@ export async function morningRun(env, d, { now = new Date(), send } = {}) {
         const ev = evs[0];
         if (!ev) { const rec = await read(env, phone); if (rec.held.length) { rec.held = []; await write(env, phone, rec); } continue; }
         const snap = d.buildDashboard(ev.token, raw) || {}; const t = snap.totals || {};
-        const r = await dailySummary(env, phone, { token: ev.token, event: ev.event_name || '', confirmed: t.confirmed_seats, pending: t.pending, terms: await termsOf(env, ev.token) }, send ? { now, send } : { now });
+        const r = await dailySummary(env, phone, { token: ev.token, event: ev.event_name || '', confirmed: t.confirmed_seats, pending: t.pending, scheduled: t.scheduled, terms: await termsOf(env, ev.token) }, send ? { now, send } : { now });
         sent += r.sent || 0;
       } catch {}
     }

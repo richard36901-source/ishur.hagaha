@@ -18,6 +18,7 @@
    plan name; an unknown/empty value falls back to פרמיום (the site default). */
 import { rowStateHe, firstSentAt } from './send-plan.js';   /* 25/11 track-board */
 import { addrDayOf, addrOnEventDay } from './eventday.js';   /* 29/11 the address reminder's day */
+import { applyScheduled, splitRows, sheetInviteOut } from './scheduled.js';   /* 29/11 Richard: "מתוזמן לשליחה" until something was sent */
 
 export function planKeyOf(ev) {
   const s = String((ev && ev[31]) || '').trim().toLowerCase();
@@ -180,7 +181,8 @@ export function buildBizStats(raw) {
       invoice: t(ev[9]),
       file_uploaded: t(ev[43]) === 'כן',
       guests: gl.length, confirmed, declined, undecided,
-      pending: Math.max(0, gl.length - confirmed - declined - undecided),
+      /* 29/11 scheduled.js: no answer splits into מתלבטים (something was sent) and מתוזמן לשליחה (nothing yet) */
+      ...splitRows(gl, sheetInviteOut(ev)),
       seats, need_call: needCall,
       cancelled: isCancelled,
     });
@@ -221,7 +223,7 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
     .map(r => {
       const g = i => String(r[i] ?? '').trim();
       const status = guestStatus(g(15), g(21));
-      return {
+      const o = {
         id: g(2),
         name: g(3),
         phone: g(4),
@@ -237,6 +239,9 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
         at: g(25).slice(0, 10),
         at_ts: g(25).slice(0, 19),   /* 18/11: full time of the last change, so the newest confirmations sort to the top of the board */
       };
+      /* 29/11 scheduled.js: a send date in I/J/K = an invitation reached WhatsApp. Non-enumerable: never sent to the page. */
+      Object.defineProperty(o, '_sheet_sent', { value: !!(g(8) || g(9) || g(10)), enumerable: false });
+      return o;
     });
 
   const totals = { invitations: guests.length, confirmed: 0, confirmed_seats: 0, declined: 0, undecided: 0, pending: 0, awaiting_call: 0 };
@@ -483,7 +488,7 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
     if (n && sent.delivered && sent.delivered[n] != null) x.delivered_n = sent.delivered[n];
     x.state_he = rowStateHe(x, { today: todayIso, stopped: !!sent.clientStop });
   }
-  return {
+  const snap = {
     ok: true,
     stop: sent.clientStop || null,
     pick_date: sends.filter(x => x.pick).map(x => x.key),
@@ -503,4 +508,7 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
     tier: { ...tier, events: paidEvents, referrals: refs },
     referral_code: token.slice(0, 8),
   };
+  /* 29/11 Richard (permanent rule): no answer + nothing sent yet = "מתוזמן לשליחה", not מתלבטים.
+     /api/status runs it again once the per-guest WhatsApp state is laid on. */
+  return applyScheduled(snap, { lateQueued: sent.lateQueued, normPhone: sent.normPhone });
 }

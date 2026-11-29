@@ -96,7 +96,9 @@ test('routes: messages / inbox / thread / control through the Worker', async () 
   assert.equal(th.role, 'lead'); assert.equal(th.messages.length, 1); assert.equal(th.window.open, true);
   assert.equal((await get(e, '/api/ops/thread?phone=')).status, 400);
   const c = await (await get(e, '/api/ops/control')).json();
-  assert.equal(c.events.length, 1); assert.equal(c.events[0].hold, true); assert.equal(c.events[0].guests, 2); assert.equal(c.events[0].pending, 1);
+  assert.equal(c.events.length, 1); assert.equal(c.events[0].hold, true); assert.equal(c.events[0].guests, 2);
+  /* 29/11 scheduled.js: no invitation day and no send date — the guest without an answer is "מתוזמן לשליחה", not מתלבטים */
+  assert.equal(c.events[0].pending, 0); assert.equal(c.events[0].scheduled, 1);
   assert.ok(![...e.RATE.m.keys()].some(k => k.startsWith('chg:')), 'reads write no change rows');
 });
 

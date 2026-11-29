@@ -12,7 +12,8 @@ export function recommend(t = {}) {
   const maybe = num(t.undecided_seats != null ? t.undecided_seats : t.undecided);
   const wait = num(t.pending_seats != null ? t.pending_seats : t.pending);
   const no = num(t.declined_seats != null ? t.declined_seats : t.declined);
-  const all = yes + maybe + wait + no;
+  const sched = num(t.scheduled_seats != null ? t.scheduled_seats : t.scheduled);   /* 29/11: not sent yet (scheduled.js) — still invited */
+  const all = yes + maybe + wait + no + sched;
   const ready = all > 0;
   return { ready, n: ready ? Math.round(all * RECOMMEND_SHARE) : null };
 }

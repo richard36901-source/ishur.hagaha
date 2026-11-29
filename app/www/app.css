@@ -88,6 +88,8 @@ html[data-theme=dark] .filters button.on{background:#2C7A5B;border-color:#2C7A5B
 .pill{flex:none;font-size:.78rem;font-weight:600;padding:.2rem .55rem;border-radius:6px}
 .pill.yes{color:var(--yes);background:var(--yes-bg)}.pill.maybe{color:var(--maybe);background:var(--maybe-bg)}
 .pill.no{color:var(--no);background:var(--no-bg)}.pill.wait{color:var(--wait);background:var(--wait-bg)}
+.pill.sched{color:var(--wait);background:transparent;border:1px dashed currentColor}   /* 29/11 "מתוזמן לשליחה": nothing sent yet */
+.kpi[hidden],.filters [hidden]{display:none}
 .empty{text-align:center;color:var(--ink3);padding:2rem 1rem;font-size:.95rem}
 
 .switch{display:flex;align-items:center;justify-content:space-between;min-height:48px;margin:0;font-size:1rem;font-weight:400;color:var(--ink);border-bottom:1px solid var(--line)}

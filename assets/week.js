@@ -474,6 +474,7 @@
         '<dt>מוזמנים</dt><dd>' + num(st.guests) + '</dd>' +
         '<dt>מגיעים</dt><dd>' + num(st.coming) + ' (' + num(st.diners) + ' סועדים)</dd>' +
         '<dt>לא מגיעים</dt><dd>' + num(st.not) + '</dd><dt>אולי</dt><dd>' + num(st.maybe) + '</dd><dt>מתלבטים</dt><dd>' + num(st.none) + '</dd>' +
+        (st.scheduled ? '<dt>מתוזמן לשליחה</dt><dd>' + num(st.scheduled) + '</dd>' : '') +   /* 29/11: nothing sent yet (worker/scheduled.js) */
         (st.tables ? '<dt>עם שולחן</dt><dd>' + num(st.tables) + '</dd>' : '') +
         '<dt>גלים</dt><dd>' + ['1', '2', '3'].filter(function (k) { return w[k]; }).map(function (k) { return 'גל ' + k + ': ' + dm(w[k]); }).join(' · ') + '</dd></dl>' +
         (d.custom && d.custom.text ? '<div class="wk-h">נוסח ההזמנה האישי · ' + esc(d.custom.status || '') + '</div><div class="wk-msg">' + esc(d.custom.text) + '</div>' : '') +

@@ -331,6 +331,8 @@
   .whypop p{margin:.1rem 0 0}
   
   html[data-theme=dark] .pill.maybe{background:#3A3120;color:#E2C98A}
+  /* 29/11 "מתוזמן לשליחה": neutral, an outline so it never reads as the grey מתלבטים pill */
+  .ic-chip-sched{background:transparent;border:1px dashed var(--bdr,#d1d5db);color:var(--ink3,#6b7280);white-space:nowrap}
   
   
   
@@ -1192,7 +1194,7 @@
 <!-- 28/11 Richard: no browser-native dropdown or tick anywhere on the board: assets/menu.js takes every <select>, assets/controls.css every checkbox / radio / number field -->
 <script src="assets/menu.js?v=0686c7dc"></script>
 <script src="assets/terms.js?v=e1978e27"></script>
-<script src="assets/i18n.js?v=45f9bcbf" defer></script>
+<script src="assets/i18n.js?v=122a78df" defer></script>
 <script>
 (function () {
   var CFG = window.ISHUR_CONFIG;
@@ -1298,7 +1300,9 @@
     confirmed: { label: 'אישרו', pill: 'yes' },
     declined:  { label: 'לא מגיעים', pill: 'no' },
     undecided: { get label() { return TT('אולי'); }, pill: 'maybe' },
-    pending:   { get label() { return TT('מתלבטים'); }, pill: 'wait' }
+    pending:   { get label() { return TT('מתלבטים'); }, pill: 'wait' },
+    /* 29/11 Richard (permanent rule): no answer and nothing was sent yet. Not counted as מתלבטים (worker/scheduled.js) */
+    scheduled: { label: 'מתוזמן לשליחה', pill: 'sched' }
   };
 
   /* awaiting_call is not a status of its own: whoever waits for a call has
@@ -1306,6 +1310,8 @@
   function normalize(d) {
     (d.guests || []).forEach(function (g) {
       if (g.status === 'awaiting_call') g.status = 'pending';
+      /* 29/11 Richard: the worker marks who nothing was sent to yet (scheduled: true). On the page that is a status of its own. */
+      if (g.status === 'pending' && g.scheduled) g.status = 'scheduled';
     });
     var t = d.totals = d.totals || {};
     if (t.awaiting_call) {
@@ -1323,6 +1329,8 @@
       t.declined_seats = sum('declined');
       t.pending_seats = sum('pending');
       t.undecided_seats = sum('undecided');
+      t.scheduled_seats = sum('scheduled');
+      t.scheduled = d.guests.filter(function (g) { return g.status === 'scheduled'; }).length;
       t.undecided = d.guests.filter(function (g) { return g.status === 'undecided'; }).length;
       t.total_people = d.guests.reduce(function (s, g) { return s + (g.seats || 1); }, 0);
     }
@@ -1565,8 +1573,8 @@
      SUBEV-HTML-START (pure; worker/test/subevent-dashboard.test.mjs renders it) */
   /* 28/11 assets/terms.js; kept inside this block so it stands on its own (worker/test/subevent-dashboard.test.mjs runs it without the page) */
   function svT(s, place) { return typeof IshurTerms !== 'undefined' ? IshurTerms.t(s, place) : s; }
-  var SUBEV_PILL = { with_stay: 'yes', no_stay: 'yes', no: 'no', undecided: 'maybe', none: 'wait' };
-  var SUBEV_ORDER = { with_stay: 0, no_stay: 1, undecided: 2, none: 3, no: 4 };
+  var SUBEV_PILL = { with_stay: 'yes', no_stay: 'yes', no: 'no', undecided: 'maybe', none: 'wait', scheduled: 'sched' };
+  var SUBEV_ORDER = { with_stay: 0, no_stay: 1, undecided: 2, none: 3, scheduled: 3.5, no: 4 };
   function subevDay(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(String(iso || '')); return m ? m[3] + '/' + m[2] : ''; }
   function subevWhen(iso) {
     if (!iso) return '';
@@ -1587,10 +1595,12 @@
       k((c.no_stay || {}).people || 0, 'מגיעים בלי לינה', ((c.no_stay || {}).guests || 0) + ' רשומות') +
       k((c.no || {}).guests || 0, 'לא מגיעים', 'רשומות') +
       k((c.undecided || {}).guests || 0, svT('אולי', 'sub'), 'רשומות') +
-      k((c.no_reply || {}).guests || 0, svT('מתלבטים'), 'מתוך ' + (c.total || 0)) + '</div>';
+      k((c.no_reply || {}).guests || 0, svT('מתלבטים'), 'מתוך ' + (c.total || 0)) +
+      ((c.scheduled || {}).guests ? k(c.scheduled.guests, 'מתוזמן לשליחה', 'רשומות') : '') + '</div>';   /* 29/11: nothing sent yet */
     var rl = subevReminderLine(sv.reminder);
     var n = function (key) { return all.filter(function (g) { return key === 'all' || g.status === key; }).length; };
     var opts = [['all', 'הכל'], ['with_stay', 'עם לינה'], ['no_stay', 'בלי לינה'], ['undecided', svT('אולי', 'sub')], ['none', svT('מתלבטים')], ['no', 'לא מגיעים']];
+    if ((c.scheduled || {}).guests) opts.splice(5, 0, ['scheduled', 'מתוזמן לשליחה']);
     var chips = '<div class="filters" data-sv-filters>' + opts.map(function (o) { return '<button type="button" class="ic-chip filt' + (st.filter === o[0] ? ' is-on on' : '') + '" data-sv-f="' + o[0] + '">' + o[1] + ' · ' + n(o[0]) + '</button>'; }).join('') + '</div>';
     var sorts = [['status', 'סטטוס'], ['name', 'שם'], ['n', 'כמות']];
     var sortBar = '<div class="filters" style="border-bottom:none;padding-bottom:0">' + '<span class="kpi-s" style="align-self:center">מיון:</span>' + sorts.map(function (o) { return '<button type="button" class="ic-chip filt' + (st.sort === o[0] ? ' is-on on' : '') + '" data-sv-s="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>';
@@ -1883,6 +1893,8 @@
       (ct ? tilesYes + tilesNo : kpi(t.confirmed_seats, 'אישרו', rc(t.confirmed), true, 'confirmed') + kpi(dv, 'לא מגיעים', rc(t.declined), false, 'declined')) +
       (!ct || ct.maybe || uv ? kpi(uv, TT('אולי'), rc(t.undecided), false, 'undecided') : '') +
       kpi(pv, TT('מתלבטים'), rc(t.pending != null && t.awaiting_call != null ? t.pending + t.awaiting_call : t.pending), false, 'pending') +
+      /* 29/11 Richard: before the first send nobody is מתלבט — they wait for the invitation (worker/scheduled.js) */
+      (t.scheduled ? kpi(t.scheduled_seats != null ? t.scheduled_seats : t.scheduled, 'מתוזמן לשליחה', rc(t.scheduled), false, 'scheduled') : '') +
       venueTile(data.venue);
     paintTilePressed();
 
@@ -2123,6 +2135,7 @@
     else { opts.push({ k: 'confirmed', l: 'אישרו', n: recs('confirmed', t.confirmed) }); }
     if (!bpOn() || CH().ofMean(data, 'maybe').length || recs('undecided', t.undecided)) opts.push({ k: 'undecided', l: TT('אולי'), n: recs('undecided', t.undecided) });
     opts.push({ k: 'pending', l: TT('מתלבטים'), n: recs('pending', t.pending) });
+    if (recs('scheduled', t.scheduled)) opts.push({ k: 'scheduled', l: 'מתוזמן לשליחה', n: recs('scheduled', t.scheduled) });   /* 29/11: nothing sent yet */
     if (!bpOn()) opts.push({ k: 'declined', l: 'לא מגיעים', n: recs('declined', t.declined) });
     opts.push({ k: 'failed', l: 'נכשלו', n: recs('failed', 0) });
     /* 25/11 הגדרות מתקדמות: one chip per follow-up question that is on */
@@ -4429,6 +4442,6 @@
 })();
 </script>
 <!-- 28/11: the module sections, "מה נשלח לאורחים", the advanced settings and the "איך זה עובד" chat preview -->
-<script src="assets/board-modules.js?v=c28b3c74"></script>
+<script src="assets/board-modules.js?v=bdbd6529"></script>
 </body>
 </html>

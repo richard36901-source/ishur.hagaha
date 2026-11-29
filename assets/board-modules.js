@@ -269,7 +269,7 @@
         return;
       }
       var d = D(); if (!d.guests) d.guests = [];
-      if (j.guest_id && !d.guests.some(function (g) { return g.id === j.guest_id; })) d.guests.push({ id: j.guest_id, name: name, phone: phone.replace(/\D/g, '').replace(/^0/, '972'), seats: party, status: 'pending' });
+      if (j.guest_id && !d.guests.some(function (g) { return g.id === j.guest_id; })) d.guests.push({ id: j.guest_id, name: name, phone: phone.replace(/\D/g, '').replace(/^0/, '972'), seats: party, status: j.sent ? 'pending' : 'scheduled', scheduled: !j.sent });   /* 29/11: not sent yet = מתוזמן לשליחה */
       if (j.guest_id) notePatch(j.guest_id, s.key, ans);
       ui[s.key] = { q: u.q, name: '', phone: '', party: '1', ans: ans };
       B.render();

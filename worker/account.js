@@ -25,6 +25,7 @@
    ========================================================================== */
 import { verifyIdToken, linkIdentity, phoneForIdentity, linkedTo, unlinkAll, PROVIDERS } from './identity.js';
 import { termsOf } from './terms.js';
+import { splitRows, sheetInviteOut } from './scheduled.js';   /* 29/11 "מתוזמן לשליחה" */
 
 /* 21/11 Richard: no credit for a Google review. Google's policy ("Rating Manipulation") forbids incentives and asking
    only satisfied customers, so a Google review is asked of everyone and earns nothing. The video testimonial is our
@@ -466,14 +467,18 @@ export async function handleAccount(request, env, origin, url, d) {
       ok: true, phone, today: d.today(), pin: await pinFor(env, phone),   /* 17/11: shown in the personal area, so a client who came in from the board link knows it */
       /* 12/11 Richard: each event card shows its numbers (invited / coming / not yet answered) */
       events: (() => {
-        const st = {};
+        const st = {}, rowsBy = {};
         for (const g of ((raw.guests && raw.guests.values) || [])) {
           const t = String((g || [])[28] || '').trim(); if (!t) continue;
           const s = st[t] || (st[t] = { total: 0, yes: 0, no: 0, pending: 0 });
           const r = String(g[15] || '').trim();
           s.total++; if (r === 'מגיע') s.yes++; else if (r === 'לא מגיע') s.no++; else s.pending++;
+          (rowsBy[t] = rowsBy[t] || []).push(g);
         }
-        return eventsView(evs, fbs, d.today()).map(e => ({ ...e, stats: st[e.token] || { total: 0, yes: 0, no: 0, pending: 0 }, ...(termsBy[e.token] ? { terms: termsBy[e.token] } : {}) }));
+        /* 29/11 scheduled.js: whoever nothing was sent to yet reads "מתוזמן לשליחה", not "עדיין מתלבטים" */
+        const evRow = {}; for (const r of ((raw.events && raw.events.values) || [])) { const t = String((r || [])[1] || '').trim(); if (t) evRow[t] = r; }
+        for (const [t, s] of Object.entries(st)) { s.scheduled = splitRows(rowsBy[t], sheetInviteOut(evRow[t], d.today())).scheduled; s.pending -= s.scheduled; }
+        return eventsView(evs, fbs, d.today()).map(e => ({ ...e, stats: st[e.token] || { total: 0, yes: 0, no: 0, pending: 0, scheduled: 0 }, ...(termsBy[e.token] ? { terms: termsBy[e.token] } : {}) }));
       })(),
       credit: { balance_ils: balance, entries: (ledger.entries || []).slice(-50).reverse().map(e => ({ kind: e.kind, kind_he: KIND_HE[e.kind] || e.kind, ils: e.ils, at: e.at, token8: String(e.token || '').slice(0, 8) })), redeem_url: `https://wa.me/${WA_NOA}?text=${encodeURIComponent(`היי נועה, יש לי ₪${balance} זיכוי באזור האישי ואני רוצה לממש`)}` },
       contact: { email: contact.email || '', phone_alt: contact.phone_alt || '', marketing: contact.marketing === true },

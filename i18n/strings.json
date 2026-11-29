@@ -9555,5 +9555,21 @@
   "where": [
    "table.html"
   ]
+ },
+ "מתוזמן לשליחה": {
+  "n": 0,
+  "where": [
+   "dashboard.html",
+   "app/www/index.html",
+   "app/www/app.js",
+   "checklist.html",
+   "account.html"
+  ]
+ },
+ "מתוזמן לשליחה · {n}": {
+  "n": 0,
+  "where": [
+   "dashboard.html"
+  ]
  }
 }
