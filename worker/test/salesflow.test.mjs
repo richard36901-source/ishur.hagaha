@@ -162,7 +162,7 @@ test('bundles: 300 records + hostesses → 2 hostesses, vip1990; under 300 → w
   o = buildOffer({ ...st, guests: 180 }, { now: NOW }); assert.equal(o.quote.bundle, 'winter1790'); assert.equal(o.quote.hostesses, 1); assert.equal(o.quote.sum, 1790);
   /* 03/11 20:20: above 700 the bundle is 2 hostesses ₪2,390 */
   o = buildOffer({ ...st, guests: 850 }, { now: NOW }); assert.equal(o.quote.bundle, 'winter2390'); assert.equal(o.quote.hostesses, 2); assert.equal(o.quote.sum, 2390);
-  const later = Date.parse('2026-12-05T08:00:00Z');
+  const later = Date.parse('2026-12-20T08:00:00Z');   /* 29/11: the winter deal runs to 15/12 */
   o = buildOffer({ ...st, guests: 650 }, { now: later }); assert.equal(o.quote.bundle, undefined); assert.equal(o.quote.plan, 'basic'); assert.equal(o.quote.sum, 699 + 1990);
   assert.equal(priceQuote({ plan: 'basic', records: 200, phone: P, name: 'דנה', bundle: 'winter1790', addons: { hostesses: 1 } }).ok, true, 'paylink accepts the bundle it names');
   assert.equal(priceQuote({ plan: 'basic', records: 300, phone: P, name: 'דנה', bundle: 'winter1990', addons: { hostesses: 2 } }).quote.sum, 1990, '03/11 20:20: the rule picks the bundle, any plan → ₪1,990');
@@ -445,7 +445,7 @@ test('offer snapshot, demo 650/1 round/hostesses/design: dream → how → stack
     '',
     'לפי מה שבחרתם, הכי משתלם לכם מבצע החורף: הכל כלול + 2 דיילות ב-₪1,990.',
     'ועיצוב ההזמנה במתנה 🎁',
-    'מבצע החורף עד 30/11.',
+    'מבצע החורף עד 15/12.',
     '',
     'כדי לבצע את ההזמנה תוכלו לעשות את זה כאן בקישור, או בשיחה טלפונית מול נציג:',
     o.link,
@@ -453,7 +453,7 @@ test('offer snapshot, demo 650/1 round/hostesses/design: dream → how → stack
   ].join('\n');
   assert.equal(o.text, expected);
   const at = s => o.text.indexOf(s);
-  assert.ok(at(OFFER_COPY.dream) === 0 && at('מה אתם מקבלים') < at('₪') && at('₪') < at('עד 30/11') && at('עד 30/11') < at(OFFER_COPY.cta), 'order: dream, stack, price, urgency, CTA');
+  assert.ok(at(OFFER_COPY.dream) === 0 && at('מה אתם מקבלים') < at('₪') && at('₪') < at('עד 15/12') && at('עד 15/12') < at(OFFER_COPY.cta), 'order: dream, stack, price, urgency, CTA');
   assert.ok(!/הנחה|מנוי|תשלום אחד|מחזירים את הכסף/.test(o.text), 'no banned words, no refund promise (terms: no refunds)');
   assert.ok(!o.text.includes('זוגות'), 'no proof line without a real number');
   assert.ok(buildOffer(st, { now: NOW, proof: 12 }).text.includes('\n12 זוגות סגרו איתנו החודש.\n'));

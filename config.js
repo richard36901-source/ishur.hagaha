@@ -159,10 +159,10 @@ window.ISHUR_CONFIG = (function () {
     /* Richard 03/11 20:20 (final): with hostesses it is ALWAYS a bundle. Up to
        700 records: 1 hostess ₪1,790, 2 hostesses ₪1,990. Above 700: 2 hostesses
        ₪2,390, 3 hostesses ₪2,590. Mirrors worker/paylink.js BUNDLES. */
-    winter1990: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 2, guests: [50, 100, 200, 300, 400, 500, 600, 700], total: 1990, label: 'הכל כלול + 2 דיילות עד 700 רשומות', note: 'מבצע חורף', until: '2026-11-30T23:59:59+02:00' },
-    winter1790: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 1, guests: [50, 100, 200, 300, 400, 500, 600, 700], total: 1790, label: 'הכל כלול + דיילת אחת עד 700 רשומות', note: 'מבצע חורף', until: '2026-11-30T23:59:59+02:00' },
-    winter2390: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 2, guests: [800, 900], total: 2390, label: 'הכל כלול + 2 דיילות מעל 700 רשומות', note: 'מבצע חורף', until: '2026-11-30T23:59:59+02:00' },
-    winter2590: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 3, guests: [800, 900], total: 2590, label: 'הכל כלול + 3 דיילות עד 800 רשומות', note: 'מבצע חורף', until: '2026-11-30T23:59:59+02:00' }
+    winter1990: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 2, guests: [50, 100, 200, 300, 400, 500, 600, 700], total: 1990, label: 'הכל כלול + 2 דיילות עד 700 רשומות', note: 'מבצע חורף', until: '2026-12-15T23:59:59+02:00' },
+    winter1790: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 1, guests: [50, 100, 200, 300, 400, 500, 600, 700], total: 1790, label: 'הכל כלול + דיילת אחת עד 700 רשומות', note: 'מבצע חורף', until: '2026-12-15T23:59:59+02:00' },
+    winter2390: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 2, guests: [800, 900], total: 2390, label: 'הכל כלול + 2 דיילות מעל 700 רשומות', note: 'מבצע חורף', until: '2026-12-15T23:59:59+02:00' },
+    winter2590: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 3, guests: [800, 900], total: 2590, label: 'הכל כלול + 3 דיילות עד 800 רשומות', note: 'מבצע חורף', until: '2026-12-15T23:59:59+02:00' }
   };
   function bundleFor(key) { return (key && BUNDLES[key]) || null; }
   /* a dated bundle stops applying the second its clock runs out (Richard 01/11:

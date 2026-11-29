@@ -30,7 +30,7 @@ export const OCCASION_HE = { wedding: 'חתונה', hina: 'חינה', bar: 'בר
    up to 700 → 1 hostess ₪1,790 / 2 hostesses ₪1,990; above 700 → 2 hostesses
    ₪2,390 / 3 hostesses ₪2,590 (3 exist only above 700). */
 const UP_TO_700 = [50, 100, 200, 300, 400, 500, 600, 700], ABOVE_700 = [800, 900];
-const WINTER_END = '2026-11-30T23:59:59+02:00';
+const WINTER_END = '2026-12-15T23:59:59+02:00';
 export const BUNDLES = {
   vip1990: { plan: 'premium', hostesses: 2, guests: [300, 400, 500], total: 1990, name: 'מבצע 1990 · הכל כלול + 2 דיילות' },
   winter1990: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 2, guests: UP_TO_700, total: 1990, name: 'מבצע 1990 · הכל כלול + 2 דיילות', until: WINTER_END },
