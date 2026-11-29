@@ -114,7 +114,8 @@ import { handleFutureLog } from './future-log.js';   /* 25/11 what is planned + 
 import { handleGuestCard } from './guest-card.js';   /* 25/11 one guest, everything */
 import { handleAnswersLog } from './answers-log.js';   /* 25/11 who answered, how, and the proof */   /* 24/11 the team's requests to Richard */
 import { cleanQuery, inboxSearch } from './inbox-search.js';   /* 23/11 inbox search box */
-import { handleInboxCompose } from './inbox-send.js';   /* 25/11 inbox composer: send, files, templates */
+import { handleInboxCompose } from './inbox-send.js';
+import { handleManagePay, readAddonKv, classifyAddons, giftsFromUs, customRefOf, CUSTOM_MARK } from './manage-pay.js';   /* 29/11 manage client: add-ons, gifts, payment links */   /* 25/11 inbox composer: send, files, templates */
 import { handleSubeventCreate, handleSubeventSend, handleSubeventRemind, handleSubeventSummary, continueSubevents, handleShabbatInbound, routeToSub, getSub, subsOf, SUBEVENT_KINDS } from './subevent.js';   /* 03/11 linked sub-events (שבת חתן) */
 import { cleanParam } from './whatsapp.js';   /* 02/11 audit: links that reach guests */
 import { withRun, isOff } from './ops-run.js';   /* 03/11 ops center: runs ledger + kill switches */
@@ -922,7 +923,11 @@ async function processGrowPayment(env, flat) {
      when its add-on words look like an add-on to an existing event */
   let purchase = null; try { purchase = await purchaseOf(env, flat); } catch {}
   const structured = !!purchase && purchase.source !== 'desc';
-  const addon = structured ? null : parseAddonDesc(flat.paymentDesc || flat.description || flat.productName || '');
+  /* 29/11 manage-pay: a free-title link from "ניהול לקוח" carries ishur-pl:<id> (cField1) and a record of which event
+     it is for. It is money for that event: invoiced, logged, nothing switched on, never a new event. */
+  let custom = null;
+  if (!structured && env.RATE) { const cid = customRefOf(flat); if (cid) { try { const pr = JSON.parse(await env.RATE.get('plrec:' + cid) || 'null'); if (pr && pr.token) custom = { kind: 'custom', id: cid, token: pr.token, tok8: String(pr.token).slice(0, 8), title: pr.title, desc: String(pr.desc || '').slice(0, 80) }; } catch {} } }
+  const addon = structured ? null : custom || parseAddonDesc(flat.paymentDesc || flat.description || flat.productName || '');
   if (addon) {
     if (env.RATE) await env.RATE.put('grow:' + ref, 'addon', { expirationTtl: 30 * 86400 });
     const ar = await applyAddon(env, { phone, name, sum, ref, addon, flat }).catch(e => ({ ok: false, why: String(e && e.message) }));
@@ -1907,6 +1912,123 @@ async function addonQuote(env, token) {
   return termsQuote({ ok: true, token, total, unanswered, free_guests: R.freeGuests, items }, await termsOf(env, token));   /* 28/11 terms.js */
 }
 
+/* 29/11 manage-pay deps: the upgrades the board would offer (same tier higher plans, the next tier on the same plan) */
+async function upgradeOptions(env, tok) {
+  const tr = await tokenRecord(env, tok); if (!tr) return [];
+  const raw = await readSnapshot(env, 'dashboard').catch(() => null);
+  const ev = ((raw && raw.events && raw.events.values) || []).find(r => String(r[1] || '').trim() === tok);
+  if (!ev) return [];
+  const curPlan = planKeyOf(ev), curTier = await tierWithPromo(env, tok, tierOf(ev));
+  const tiers = Object.keys(PKG_PRICES).map(Number).sort((x, y) => x - y);
+  const next = tiers.find(t => t > curTier);
+  const want = [...Object.keys(PLAN_RANK).filter(p => PLAN_RANK[p] > PLAN_RANK[curPlan]).map(p => [curTier, p]), ...(next ? [[next, curPlan]] : [])];
+  const out = [];
+  for (const [t, p] of want) { const u = await upgradeQuote(env, tok, t, p).catch(() => null); if (u && u.ok) out.push({ tier: u.tier, plan: u.plan, price: u.price, label: u.label }); }
+  return out;
+}
+/* APPROVED at Meta on the CLIENTS line's WABA (templateApproved reads the guests WABA). Cached 10 min. */
+async function clientTemplateApproved(env, name) {
+  const ck = 'tmplokc:' + name;
+  const c = env.RATE ? await env.RATE.get(ck).catch(() => null) : null;
+  if (c) return c === '1';
+  let ok = false;
+  try {
+    const r = await fetch(`https://graph.facebook.com/v21.0/${clientWaba(env)}/message_templates?name=${encodeURIComponent(name)}&fields=name,status`, { headers: { Authorization: 'Bearer ' + clientToken(env) } });
+    const j = await r.json(); ok = ((j.data || []).find(t => t.name === name) || {}).status === 'APPROVED';
+  } catch {}
+  if (env.RATE) await env.RATE.put(ck, ok ? '1' : '0', { expirationTtl: 600 }).catch(() => {});
+  return ok;
+}
+function managePayDeps(ctx) {
+  return {
+    okJson, deny, adminKeyOk, getUser: (e, m) => getUser(e, m), readSession: (e, t) => readSession(e, t), logEvent, tokenRecord,
+    addonQuote: (e, t) => addonQuote(e, t), upgradeOptions,
+    eventOf: async (e, t) => { const raw = await readSnapshot(e, 'dashboard').catch(() => null); const ev = ((raw && raw.events && raw.events.values) || []).find(r => String(r[1] || '').trim() === t); return ev ? { phone: String(ev[3] || ''), client: String(ev[2] || '') } : null; },
+    /* a fixed board item, optionally at a special price — the same description, so the payment activates it */
+    mintAddon: async (e, tok, { kind, scope, tier, plan, override }) => {
+      let item, desc;
+      if (kind === 'upgrade') {
+        const u = await upgradeQuote(e, tok, tier, plan); if (!u.ok) return { ok: false, why: u.why };
+        item = { label: u.label, n: u.tier, price: u.price }; desc = `תוספת: ${u.label} · ${tok.slice(0, 8)}`;
+      } else {
+        const q = await addonQuote(e, tok); item = q.items[kind === 'extrasend' ? 'extrasend_' + (scope === 'unanswered' ? 'unanswered' : 'all') : kind];
+        if (!item) return { ok: false, why: 'bad-kind' };
+        desc = `תוספת: ${item.label} · ${item.n} מוזמנים · ${tok.slice(0, 8)}`;
+      }
+      const price = override != null ? Number(override) : Number(item.price);
+      if (!(price > 0)) return { ok: false, why: 'nothing-to-buy' };
+      const r = await mintAddonPayLink(e, tok, { kind, scope: scope || 'all', item: { ...item, price }, desc });
+      return { ...r, desc };
+    },
+    /* a free title: its own Grow link, marked ishur-pl:<id> so the IPN finds the event and only invoices it */
+    mintCustom: async (e, tok, { id, sum, desc, name, phone }) => {
+      if (!e.GROW_LINK_HOOK) return { ok: false, why: 'no-hook' };
+      const mk = await hookFetch(e, e.GROW_LINK_HOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+        sum, description: desc, title: desc.replace(/ · [0-9a-f]{8}$/, ''), token: tok, kind: 'special', scope: 'all', label: desc, n: 0,
+        name: name || 'לקוח ishur', phone: String(phone || '').replace(/^972/, '0'), email: 'noreply@ishur.io',
+        successUrl: 'https://ishur.io/dashboard.html?t=' + tok, cancelUrl: 'https://ishur.io/dashboard.html?t=' + tok,
+        cField1: CUSTOM_MARK + id, cField2: tok }) }).catch(() => null);
+      let mj = null, mtxt = ''; try { mtxt = mk ? await mk.text() : ''; mj = JSON.parse(mtxt); } catch {}
+      const link = mj && (mj.url || mj.link || (mj.data && mj.data.url));
+      return link && /^https:\/\//.test(String(link)) ? { ok: true, url: String(link) } : { ok: false, why: 'make-failed', error: mtxt.slice(0, 160) };
+    },
+    /* the hostess: the client board's own path (date, city, travel and availability are checked there) */
+    mintHostess: async (e, tok) => {
+      const r = await WORKER.fetchMain(new Request('https://go.ishur.io/api/hostess-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ addon: true, link: true, token: tok }) }), e, ctx);
+      const j = await r.json().catch(() => null);
+      if (!j || !j.ok) return { ok: false, why: (j && j.why) || 'hostess-failed' };
+      return { ok: !!j.url || j.available === false, url: j.url || '', total: j.total, desc: j.desc || '', available: j.available };
+    },
+    sendText: (e, to, text, ch, c) => sendText(e, to, text, ch, c),
+    sendTemplate: (e, to, name, params, img, lang, ch, c) => sendClient(e, to, name, params, c),
+    paused: e => sendingPaused(e), blocked: (e, p) => phoneBlocked(e, p), clientTemplateApproved,
+  };
+}
+/* 29/11 manage-pay: one Grow link for one add-on of one event — /api/addon-pay (the client board) and the admin
+   "קישורים מהירים" (worker/manage-pay.js) mint through here, so a payment activates the same way from both.
+   item = {label, n, price}; desc = the add-on description parseAddonDesc reads back at payment. */
+async function mintAddonPayLink(env, tok, { kind, scope, item, desc }) {
+  /* Richard, 11/09: no Grow API — Make has a "create payment link" module.
+     GROW_LINK_HOOK is that scenario's webhook; it answers {url}. */
+  if (env.GROW_LINK_HOOK) {
+    const tr = await tokenRecord(env, tok) || {};
+    const mk = await hookFetch(env, env.GROW_LINK_HOOK, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sum: item.price, description: desc, title: desc.replace(/ · [0-9a-f]{8}$/, ''),   /* 12/11 Richard: the page shows the clean title; the token rides in cField1 */
+        token: tok, kind, scope, label: item.label, n: item.n,
+        name: String(tr.name || 'לקוח ishur'), /* Grow wants a local 05x number */ phone: String(tr.phone || '').replace(/^972/, '0'), /* Grow's module refuses an empty email; the buyer can change it on the page */ email: String(tr.email || 'noreply@ishur.io'),
+        successUrl: 'https://ishur.io/dashboard.html?t=' + tok + '&paid=' + kind,
+        cancelUrl: 'https://ishur.io/dashboard.html?t=' + tok,
+        cField1: tok, cField2: kind + ':' + scope,
+      }),
+    }).catch(() => null);
+    let mj = null, mtxt = '';
+    try { mtxt = mk ? await mk.text() : ''; mj = JSON.parse(mtxt); } catch {}
+    const mlink = mj && (mj.url || mj.link || (mj.data && mj.data.url));
+    if (mlink && /^https?:\/\//.test(String(mlink))) {
+      await logEvent(env, { area: 'תשלום', action: `קישור תשלום לתוספת נוצר (Make): ${item.label} · ₪${item.price}`, ok: true, token: tok }).catch(() => {});
+      return { ok: true, url: String(mlink), price: item.price };
+    }
+    await alert(env, 'תוספות', 'Make לא החזיר קישור תשלום', tok.slice(0, 8) + ': ' + (mk ? mk.status : 'no-response') + ' ' + mtxt.slice(0, 200), { key: 'paylink_fail:' + tok.slice(0, 8) });
+    if (!(env.GROW_API_KEY && env.GROW_PAGE_CODE && env.GROW_USER_ID)) return { ok: false, why: 'make-failed', make_status: mk ? mk.status : 0, make_body: mtxt.slice(0, 200) };
+  }
+  if (!(env.GROW_API_KEY && env.GROW_PAGE_CODE && env.GROW_USER_ID)) return { ok: false, why: 'no-grow-api' };
+  const form = new URLSearchParams({
+    pageCode: env.GROW_PAGE_CODE, userId: env.GROW_USER_ID, apiKey: env.GROW_API_KEY,
+    sum: String(item.price), description: desc, paymentNum: '1', maxPaymentNum: '1',
+    successUrl: 'https://ishur.io/dashboard.html?t=' + tok + '&paid=' + kind,
+    cancelUrl: 'https://ishur.io/dashboard.html?t=' + tok,
+    cField1: tok, cField2: kind + ':' + scope,
+  });
+  const r = await fetch('https://secure.meshulam.co.il/api/light/server/1.0/createPaymentProcess', { method: 'POST', body: form }).catch(() => null);
+  let j = null; try { j = r ? await r.json() : null; } catch {}
+  const link = j && j.data && j.data.url;
+  if (!link) { await alert(env, 'תוספות', 'יצירת קישור תשלום נכשלה', tok.slice(0, 8) + ': ' + JSON.stringify(j || {}).slice(0, 200), { key: 'paylink_fail:' + tok.slice(0, 8) }); return { ok: false, why: 'grow-failed' }; }
+  await logEvent(env, { area: 'תשלום', action: `קישור תשלום לתוספת נוצר: ${item.label} · ₪${item.price}`, ok: true, token: tok }).catch(() => {});
+  return { ok: true, url: link, price: item.price };
+}
+
 function parsePaidDesc_isAddon(d) { return /תוספת|הרחב|הוספת|add-?on|extra/i.test(d); }
 function parseAddonDesc(desc) {
   const d = String(desc || '');
@@ -1939,7 +2061,10 @@ async function applyAddon(env, { phone, name, sum, ref, addon, flat = {} }) {
     .sort((a, b) => String(a.event_date || '9').localeCompare(String(b.event_date || '9')));
   /* the description carries the event's first 8 token chars: a client with
      two events gets the add-on on the one they bought it for */
-  const ev = (addon.tok8 && mine.find(e => String(e.token || '').startsWith(addon.tok8))) || mine[0];
+  /* 29/11 a custom link names its event outright (the payer may have typed another phone on the Grow page) */
+  const named = addon.kind === 'custom' && addon.token ? rows.find(r => String(r[1] || '').trim() === addon.token) : null;
+  const ev = named ? { token: addon.token, event_name: String(named[34] || named[2] || '').trim(), event_date: String(named[6] || '').trim(), venue_city: String(named[37] || '').trim() }
+    : (addon.tok8 && mine.find(e => String(e.token || '').startsWith(addon.tok8))) || mine[0];
   const idx = ev ? rows.findIndex(r => String(r[1] || '').trim() === ev.token) : -1;
   if (!ev || idx < 0) {
     if (env.RATE) await env.RATE.put('addonpark:' + ref, JSON.stringify({ phone, name, sum, ref, addon, at: new Date().toISOString() }), { expirationTtl: 60 * 86400 });
@@ -1952,7 +2077,7 @@ async function applyAddon(env, { phone, name, sum, ref, addon, flat = {} }) {
   /* an add-on is money too: same invoice-receipt, same terms, same WhatsApp */
   try {
     const inv = await createInvoice(env, { name, phone, sum, ref, payMethod: String(flat.paymentType || flat.paymentMethod || '').trim(),
-      taxId: String(flat.payerId || flat.taxId || '').trim(), hostess: addon.kind === 'hostess' ? addon.n || 1 : 0, plan: addon.kind === 'hostess' ? (addon.n > 1 ? addon.n + ' דיילות לאירוע' : 'דיילת לאירוע') : addon.kind === 'extrasend' ? 'שליחה נוספת' : addon.kind === 'upgrade' ? `שדרוג ל-${addon.tier} ${PLAN_HE[addon.plan]}` : `תוספת ${addon.n} מוזמנים`, tier: 0, occasion: ev.event_name || '' });
+      taxId: String(flat.payerId || flat.taxId || '').trim(), hostess: addon.kind === 'hostess' ? addon.n || 1 : 0, plan: addon.kind === 'custom' ? String(addon.title || 'תשלום נוסף') : addon.kind === 'hostess' ? (addon.n > 1 ? addon.n + ' דיילות לאירוע' : 'דיילת לאירוע') : addon.kind === 'extrasend' ? 'שליחה נוספת' : addon.kind === 'upgrade' ? `שדרוג ל-${addon.tier} ${PLAN_HE[addon.plan]}` : `תוספת ${addon.n} מוזמנים`, tier: 0, occasion: ev.event_name || '' });
     if (inv.ok) {
       const email = String(flat.payerEmail || flat.email || '').trim();
       let wa = { ok: true, skipped: 'email' };
@@ -1964,14 +2089,21 @@ async function applyAddon(env, { phone, name, sum, ref, addon, flat = {} }) {
       await logEvent(env, { area: 'חשבוניות', action: `חשבונית ${inv.number} לתוספת הופקה`, ok: true, phone, token, ref,
         detail: `₪${sum} · ${email ? 'נשלחת למייל ' + email : 'אין מייל — ווצאפ ' + (wa.ok ? 'נשלח' : wa.error)} · ${inv.url}` });
       await logRow(env, 'invoices', { number: inv.number, kind: 'תוספת', name, phone, email, token: String(token).slice(0, 8),
-        plan: addon.kind === 'extrasend' ? 'שליחה נוספת' : addon.kind === 'upgrade' ? `שדרוג ל-${addon.tier} ${PLAN_HE[addon.plan]}` : `תוספת ${addon.n} מוזמנים`, sum, payMethod: String(flat.paymentType || '').trim(), ref, url: inv.url, wa: email ? '' : (wa.ok ? 'כן' : 'נכשל') });
-      if (env.RATE) await env.RATE.put('invoice:' + token + ':' + ref, JSON.stringify({ url: inv.url, number: inv.number, addon: true, at: new Date().toISOString(), kind: addon.kind === 'extrasend' ? 'שליחה נוספת' : addon.kind === 'upgrade' ? `שדרוג ל-${addon.tier}` : addon.kind === 'design' ? 'עיצוב הזמנה' : addon.kind === 'hostess' ? 'דיילות' : addon.kind === 'calls' ? 'סבב שיחות' : 'תוספת', sum: Number(sum) || null }), { expirationTtl: 400 * 86400 });
+        plan: addon.kind === 'custom' ? String(addon.title || 'תשלום נוסף') : addon.kind === 'extrasend' ? 'שליחה נוספת' : addon.kind === 'upgrade' ? `שדרוג ל-${addon.tier} ${PLAN_HE[addon.plan]}` : `תוספת ${addon.n} מוזמנים`, sum, payMethod: String(flat.paymentType || '').trim(), ref, url: inv.url, wa: email ? '' : (wa.ok ? 'כן' : 'נכשל') });
+      if (env.RATE) await env.RATE.put('invoice:' + token + ':' + ref, JSON.stringify({ url: inv.url, number: inv.number, addon: true, at: new Date().toISOString(), kind: addon.kind === 'custom' ? String(addon.title || 'תשלום נוסף') : addon.kind === 'extrasend' ? 'שליחה נוספת' : addon.kind === 'upgrade' ? `שדרוג ל-${addon.tier}` : addon.kind === 'design' ? 'עיצוב הזמנה' : addon.kind === 'hostess' ? 'דיילות' : addon.kind === 'calls' ? 'סבב שיחות' : 'תוספת', sum: Number(sum) || null }), { expirationTtl: 400 * 86400 });
       await sheetBatchWrite(env, [{ range: `אירועים!W${row}`, values: [[`${inv.number} · ${inv.url}`]] }]);
       await upsertClientRow(env, { clientId: 'C-' + String(phone).slice(-9), name, phone, token, eventName: ev.event_name || '', invoice: `${inv.number} · ${inv.url}` }).catch(() => {});
     } else if (inv.why !== 'not-configured') {
       await logEvent(env, { area: 'חשבוניות', action: 'חשבונית לתוספת לא הופקה', ok: false, review: true, phone, token, ref, detail: `${inv.why} ${inv.detail || ''}` });
     }
   } catch {}
+  if (addon.kind === 'custom') {
+    /* 29/11 manage-pay: paid + invoiced above; nothing is switched on */
+    if (env.RATE && addon.id) { try { const pr = JSON.parse(await env.RATE.get('plrec:' + addon.id) || 'null'); if (pr) await env.RATE.put('plrec:' + addon.id, JSON.stringify({ ...pr, paid: { at: new Date().toISOString(), ref, sum } }), { expirationTtl: 400 * 86400 }); } catch {} }
+    await logEvent(env, { area: 'תשלום', action: `תשלום נוסף התקבל: ${addon.title || ''}`, ok: true, phone, token, ref, detail: `₪${sum} · ${addon.desc}` });
+    await slackPost(env, `💳 *תשלום נוסף* · ${name || phone} · אירוע ${token.slice(0, 8)} · ${addon.title || ''} · ₪${sum}${flat._simulated ? ' · [בדיקה]' : ''}`, { oneoff: true });   /* oneoff: a payment */
+    return { ok: true, kind: 'custom', token };
+  }
   if (addon.kind === 'hostess') {
     /* the same hostess:<token> record the package path writes; travel is inside the sum (cField2) */
     const cf2 = String(flat.cField2 || flat.cfield2 || flat.customField2 || '');
@@ -14832,6 +14964,8 @@ const WORKER = {
     if (url.pathname === '/api/otp-send' && request.method === 'POST') {
       return handleOtpSend(request, env, origin);
     }
+    /* 29/11 manage client (manage-pay.js): what the event got, payment links, send one to the client */
+    if (/^\/api\/admin\/(event-addons|paylink|paylink-send)$/.test(url.pathname) && request.method === 'POST') return handleManagePay(request, env, origin, url.pathname, managePayDeps(ctx));
     /* 25/11 inbox composer (inbox-send.js): state / templates / media upload / send */
     if (/^\/api\/inbox\/(state|templates|media|send)$/.test(url.pathname) && request.method === 'POST') {
       return handleInboxCompose(request, env, origin, url.pathname, { okJson, deny, cors, adminKeyOk, getUser: (e, m) => getUser(e, m), readSession: (e, t) => readSession(e, t) });
@@ -15364,48 +15498,9 @@ const WORKER = {
       }
       /* Grow refuses a 0 price ("מחיר מוצר חובה"); say so instead of paging Slack */
       if (!(Number(item.price) > 0)) return okJson({ ok: false, why: 'nothing-to-buy', price: 0, n: item.n || 0, desc }, origin);
-      /* Richard, 11/09: no Grow API — Make has a "create payment link" module.
-         GROW_LINK_HOOK is that scenario's webhook; it answers {url}. */
-      if (env.GROW_LINK_HOOK) {
-        const mk = await hookFetch(env, env.GROW_LINK_HOOK, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            sum: item.price, description: desc, title: desc.replace(/ · [0-9a-f]{8}$/, ''),   /* 12/11 Richard: the page shows the clean title; the token rides in cField1 */
-            token: tok, kind, scope, label: item.label, n: item.n,
-            name: String((await tokenRecord(env, tok) || {}).name || 'לקוח ishur'), /* Grow wants a local 05x number */ phone: String((await tokenRecord(env, tok) || {}).phone || '').replace(/^972/, '0'), /* Grow's module refuses an empty email; the buyer can change it on the page */ email: String((await tokenRecord(env, tok) || {}).email || 'noreply@ishur.io'),
-            successUrl: 'https://ishur.io/dashboard.html?t=' + tok + '&paid=' + kind,
-            cancelUrl: 'https://ishur.io/dashboard.html?t=' + tok,
-            cField1: tok, cField2: kind + ':' + scope,
-          }),
-        }).catch(() => null);
-        let mj = null, mtxt = '';
-        try { mtxt = mk ? await mk.text() : ''; mj = JSON.parse(mtxt); } catch {}
-        const mlink = mj && (mj.url || mj.link || (mj.data && mj.data.url));
-        if (mlink && /^https?:\/\//.test(String(mlink))) {
-          await logEvent(env, { area: 'תשלום', action: `קישור תשלום לתוספת נוצר (Make): ${item.label} · ₪${item.price}`, ok: true, token: tok }).catch(() => {});
-          return okJson({ ok: true, url: String(mlink), price: item.price, desc }, origin);
-        }
-        await alert(env, 'תוספות', 'Make לא החזיר קישור תשלום', tok.slice(0, 8) + ': ' + (mk ? mk.status : 'no-response') + ' ' + mtxt.slice(0, 200), { key: 'paylink_fail:' + tok.slice(0, 8) });
-        if (!(env.GROW_API_KEY && env.GROW_PAGE_CODE && env.GROW_USER_ID)) {
-          return okJson({ ok: false, why: 'make-failed', make_status: mk ? mk.status : 0, make_body: mtxt.slice(0, 200), price: item.price, desc }, origin);
-        }
-      }
-      if (!(env.GROW_API_KEY && env.GROW_PAGE_CODE && env.GROW_USER_ID)) {
-        return okJson({ ok: false, why: 'no-grow-api', price: item.price, desc }, origin);
-      }
-      const form = new URLSearchParams({
-        pageCode: env.GROW_PAGE_CODE, userId: env.GROW_USER_ID, apiKey: env.GROW_API_KEY,
-        sum: String(item.price), description: desc, paymentNum: '1', maxPaymentNum: '1',
-        successUrl: 'https://ishur.io/dashboard.html?t=' + tok + '&paid=' + kind,
-        cancelUrl: 'https://ishur.io/dashboard.html?t=' + tok,
-        cField1: tok, cField2: kind + ':' + scope,
-      });
-      const r = await fetch('https://secure.meshulam.co.il/api/light/server/1.0/createPaymentProcess', { method: 'POST', body: form }).catch(() => null);
-      let j = null; try { j = r ? await r.json() : null; } catch {}
-      const link = j && j.data && j.data.url;
-      if (!link) { await alert(env, 'תוספות', 'יצירת קישור תשלום נכשלה', tok.slice(0, 8) + ': ' + JSON.stringify(j || {}).slice(0, 200), { key: 'paylink_fail:' + tok.slice(0, 8) }); return okJson({ ok: false, why: 'grow-failed', price: item.price, desc }, origin); }
-      await logEvent(env, { area: 'תשלום', action: `קישור תשלום לתוספת נוצר: ${item.label} · ₪${item.price}`, ok: true, token: tok }).catch(() => {});
-      return okJson({ ok: true, url: link, price: item.price, desc }, origin);
+      /* 29/11 manage-pay: the minting itself is mintAddonPayLink, shared with the admin "קישורים מהירים" */
+      const mres = await mintAddonPayLink(env, tok, { kind, scope, item, desc });
+      return okJson(mres.ok ? { ok: true, url: mres.url, price: mres.price, desc } : { ok: false, why: mres.why, price: item.price, desc, ...(mres.make_status != null ? { make_status: mres.make_status, make_body: mres.make_body } : {}) }, origin);
     }
     /* download a file a customer sent on WhatsApp (admin). Meta keeps media
        ~30 days; we keep the id in the inbound log. */
@@ -16212,6 +16307,8 @@ const WORKER = {
       if (env.RATE) {
         const [cp, pp, cm, sd] = await Promise.all(['msgaddon:' + token + ':cancel', 'msgaddon:' + token + ':postpone', 'cancelmsg:' + token, 'sentdate:' + token].map(k => env.RATE.get(k).catch(() => null)));
         snapshot.changes = { cancel_paid: !!cp, postpone_paid: !!pp, cancel_notice_sent: !!cm, invited_for: sd || '' };
+        /* 29/11 Richard: what the team gave for free — only labels and dates, never a ref, a sum or who (manage-pay.js) */
+        try { snapshot.gifts_from_us = giftsFromUs(classifyAddons(await readAddonKv(env, token))); } catch { snapshot.gifts_from_us = []; }
       }
       /* Richard, 10/09: the client must always see whether an invitation
          image/video is attached, and may swap it until 48h before the
