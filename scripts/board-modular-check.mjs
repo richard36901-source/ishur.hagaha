@@ -47,7 +47,7 @@ const phoneOf = i => '9725000000' + String(10 + i);
 const evRow = tok => { const r = Array(47).fill(''); if (tok === OFF) { r[1] = tok; r[2] = 'כהן'; r[3] = '0521234567'; r[5] = 'בר מצווה'; r[6] = day(60); r[7] = 'כן'; r[31] = 'הכל כלול'; r[34] = 'בר המצווה של יונתן'; r[39] = day(40); return r; } r[1] = tok; r[2] = 'שוהם'; r[3] = '0521234567'; r[4] = 'אולם הגן'; r[5] = 'חתונה'; r[6] = day(30); r[7] = 'כן'; r[31] = 'הכל כלול'; r[34] = 'החתונה של שוהם ודניאל'; r[39] = day(12); r[40] = day(20); return r; };
 const gRow = (tok, i) => { const r = Array(47).fill(''); r[2] = 'G' + i; r[3] = G[i][0]; r[4] = '0' + phoneOf(i).slice(3); r[5] = '1'; r[13] = G[i][2] ? String(G[i][2]) : ''; r[15] = G[i][1]; r[28] = tok; return r; };
 const raw = tok => ({ events: { values: [evRow(tok)] }, guests: { values: G.map((_, i) => gRow(tok, i)) } });
-let env, added, calls, PARTS = false, HIDE = false, ME = [], STOP = {}, GADDQ = null;   /* GADDQ: 29/11 ask 1, the guest-add query's answer */
+let env, added, calls, PARTS = false, HIDE = false, ME = [], STOP = {}, GADDQ = null, GIFT429 = false;   /* GADDQ: 29/11 ask 1, the guest-add query's answer */
 function reset() {
   env = { RATE: kv({
     ['evsettings:' + EV]: JSON.stringify({ questions: { shuttle: { on: true, details: 'מחיפה, מרכז חורב, 18:00' }, food: { on: true } } }),
@@ -112,6 +112,7 @@ async function answer(pathname, body) {
     const answers = chk ? await BM.setModuleAnswer(env, body.token, { guest_id: g.id, phone: g.phone, name: g.name }, chk.def, chk.value, 'manual') : null;
     return { status: 200, json: { ok: true, mode: body.mode || 'free', sent: false, why: 'with-wave', guest_id: g.id, answers } };
   }
+  if (pathname === '/api/giftlinks' && GIFT429) return { status: 429, json: { ok: false, error: 'slow-down' } };
   if (pathname === '/api/giftlinks') { let cur = {}; try { cur = JSON.parse((await env.RATE.get('giftlinks:' + body.token)) || '{}'); } catch {} return { status: 200, json: { ok: true, bit: '', paybox: '', on: false, ...cur, active: GF.giftActive(cur), stats: { open: 0, bit: 0, paybox: 0 } } }; }
   if (pathname === '/api/account/me') { if (body.session !== 'acct.test') return { status: 401, json: { ok: false, error: 'bad-session' } };
     return { status: 200, json: { ok: true, phone: '972521234567', today: day(0), events: ME.map(t => ({ token: t, name: t === OFF ? 'בר המצווה של יונתן' : 'החתונה של שוהם ודניאל', occasion: t === OFF ? 'בר מצווה' : 'חתונה', date: day(t === OFF ? 60 : 30), venue: 'אולם הגן', past: false })) } }; }
@@ -821,6 +822,13 @@ for (const [w, h, tag] of [[390, 844, '390'], [1440, 900, '1440']]) {
   await env.RATE.put('giftlinks:' + EV, JSON.stringify({ on: true, bit: 'https://www.bitpay.co.il/app/me/ABC', paybox: '' }));
   o = await open(EV, { w, h }); p = o.p; await p.waitForTimeout(300);
   ok(await p.evaluate(() => document.querySelector('#giftsCard .sec-sum').textContent === 'פעיל' && document.getElementById('giftOn').checked), tag + ': ask 3 — on with a real Bit link: פעיל');
+  await o.close();
+  /* ask 3, Shoham's view: the links read answers 429 (60 reads an hour) — the box must still show her link under "פעיל" */
+  GIFT429 = true;
+  o = await open(EV, { w, h }); p = o.p; await p.waitForTimeout(300);
+  const g429 = await p.evaluate(() => ({ sum: document.querySelector('#giftsCard .sec-sum').textContent, bit: document.getElementById('giftBit').value, on: document.getElementById('giftOn').checked }));
+  ok(g429.sum === 'פעיל' && g429.bit === 'https://www.bitpay.co.il/app/me/ABC' && g429.on, tag + ': ask 3 — a failed links read (429) no longer blanks the box under "פעיל"', JSON.stringify(g429));
+  GIFT429 = false;
   await o.close();
 }
 

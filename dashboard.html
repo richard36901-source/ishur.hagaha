@@ -1915,6 +1915,7 @@
     renderStop();
     renderViewer();
     if (window.IshurMods) IshurMods.render();   /* 28/11: a section per question that is on (assets/board-modules.js) */
+    try { giftFromData(); } catch (eG) {}   /* 29/11: the gift links from the board's data, so the box never disagrees with the header */
     decorateSections();
     /* 28/11 first-run video + guided tour (assets/board-guide.js); before pickPrompt, which asks whether it was seen */
     if (window.IshurGuide) IshurGuide.boardReady({ token: token, demo: demo, staff: !!(data.viewer && data.viewer.staff), over: eventIsOver() });
@@ -2899,6 +2900,7 @@
 
   /* 29/11: is the gift feature really on? The worker says (active); an older reply without it: on + a link */
   function gOn(g) { g = g || {}; return g.active != null ? !!g.active : !!(g.on && (g.bit || g.paybox)); }
+  var giftFromData = function () {};   /* set by the gift block below; called on every render */
   /* ── gift links (Bit / PayBox), under the navigation link ── */
   (function () {
     if (!$('giftBox')) return;
@@ -2914,16 +2916,27 @@
     }
     /* 29/11 Richard: "on" on the board = the worker's verdict (active: sending on AND a real Bit / PayBox link), so a switch
        that is on with no link reads as off, as the sender treats it */
-    function paint(j) { if (!j) return; $('giftBit').value = j.bit || ''; $('giftPaybox').value = j.paybox || ''; $('giftOn').checked = gOn(j); paintStats(j); }
+    /* 29/11 (Shoham: "פעיל" over an empty box): an error reply (429 slow-down after 60 reads an hour, unknown token) used to
+       blank the links and the switch while the header, from /api/status, still said פעיל. Errors never paint; the block is
+       painted from the board's own data (giftFromData, on every render) unless the client is typing in it. */
+    var giftDirty = false, giftTok = '';
+    function paint(j) { if (!j || j.ok === false || j.error) return; $('giftBit').value = j.bit || ''; $('giftPaybox').value = j.paybox || ''; $('giftOn').checked = gOn(j); paintStats(j); }
+    ['giftBit', 'giftPaybox', 'giftOn'].forEach(function (id) { $(id).addEventListener('input', function () { giftDirty = true; }); $(id).addEventListener('change', function () { giftDirty = true; }); });
+    giftFromData = function () {
+      if (!data || !data.gifts) return;
+      var t = (typeof tokenNow === 'function' ? tokenNow() : token) || ''; if (t !== giftTok) { giftTok = t; giftDirty = false; }
+      if (giftDirty) return;
+      $('giftBit').value = data.gifts.bit || ''; $('giftPaybox').value = data.gifts.paybox || ''; $('giftOn').checked = gOn(data.gifts);
+    };
     fetch(CFG.endpoint('giftlinks'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token }) })
-      .then(function (r) { return r.json(); }).then(paint).catch(function () {});
+      .then(function (r) { return r.json(); }).then(function (j) { if (!giftDirty) paint(j); }).catch(function () {});
     $('giftSave').addEventListener('click', function () {
       var bit = $('giftBit').value.trim(), pb = $('giftPaybox').value.trim(), on = $('giftOn').checked;
       if (on && !bit && !pb) { $('giftMsg').textContent = 'כדי להפעיל צריך לפחות קישור אחד'; return; }
       $('giftSave').disabled = true; $('giftMsg').textContent = 'שומר…';
       fetch(CFG.endpoint('giftlinks'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, bit: bit, paybox: pb, on: on }) })
         .then(function (r) { return r.json(); }).then(function (j) {
-          $('giftSave').disabled = false; paint(j);
+          $('giftSave').disabled = false; paint(j); if (j && j.ok) giftDirty = false;
           if (j && j.ok) { $('giftMsg').textContent = gOn(j) ? 'נשמר ✓ הקישור פעיל ומצורף להודעות שבחרתם' : 'נשמר ✓ (כבוי, לא נשלח לאורחים)';
             /* 28/11: the gift switches in "מה נשלח לאורחים" and this card's header follow at once */
             if (data) { data.gifts = { bit: j.bit || '', paybox: j.paybox || '', on: !!j.on, active: gOn(j) }; decorateSections(); } try { document.dispatchEvent(new CustomEvent('ishur:gifts')); } catch (x) {} }
