@@ -380,6 +380,13 @@
   .addon-t{font-size:.87rem;font-weight:500}
   .addon-d{font-size:.77rem;color:var(--ink3);line-height:1.5}
   .addon-a{flex-shrink:0;align-self:center}
+  /* 29/11 Richard: what the team gave this event for free, at the top of שדרוגים ותוספות (gifts_from_us from /api/status) */
+  .gifts-us{padding:.75rem 1rem;border-bottom:1px solid var(--bdr);background:var(--green4,#F3F8F5)}
+  html[data-theme=dark] .gifts-us{background:color-mix(in srgb,var(--green,#0F4C35) 18%,transparent)}
+  .gifts-us-h{font-size:.87rem;font-weight:600;margin:0 0 .3rem}
+  .gifts-us ul{list-style:none;margin:0;padding:0}
+  .gifts-us li{display:flex;justify-content:space-between;gap:.7rem;font-size:.82rem;line-height:1.7}
+  .gifts-us li .d{color:var(--ink3);font-variant-numeric:tabular-nums;direction:ltr}
   
   
   
@@ -1206,7 +1213,7 @@
 <!-- 28/11 Richard: no browser-native dropdown or tick anywhere on the board: assets/menu.js takes every <select>, assets/controls.css every checkbox / radio / number field -->
 <script src="assets/menu.js?v=0686c7dc"></script>
 <script src="assets/terms.js?v=e1978e27"></script>
-<script src="assets/i18n.js?v=122a78df" defer></script>
+<script src="assets/i18n.js?v=c4d61b73" defer></script>
 <script>
 (function () {
   var CFG = window.ISHUR_CONFIG;
@@ -3569,7 +3576,11 @@
     var dte = ev.event_date ? daysUntil(ev.event_date) : null;
     var over = eventIsOver();
 
-    $('addons').innerHTML = Object.keys(CFG.ADDONS).map(function (k) {
+    /* 29/11 Richard: gifts from the team first (labels come from the worker in this event's wording); hidden when there are none */
+    var gifts = (data.gifts_from_us || []).filter(function (g) { return g && g.label; });
+    var giftsHtml = gifts.length ? '<div class="gifts-us" id="giftsFromUs"><p class="gifts-us-h"><span aria-hidden="true">🎁</span> <span>קיבלתם מאיתנו במתנה</span></p><ul>' +
+      gifts.map(function (g) { var d = /^\d{4}-\d{2}-\d{2}$/.test(g.at || '') ? g.at.slice(8, 10) + '.' + g.at.slice(5, 7) + '.' + g.at.slice(2, 4) : ''; return '<li data-gift="' + esc(g.kind || '') + '"><span>' + esc(g.label) + '</span>' + (d ? '<span class="d">' + d + '</span>' : '') + '</li>'; }).join('') + '</ul></div>' : '';
+    $('addons').innerHTML = giftsHtml + Object.keys(CFG.ADDONS).map(function (k) {
       var a = CFG.ADDONS[k];
       var state = CFG.addonState(k, plan, dte);
       var price = k === 'design' ? (CFG.DESIGN_PRICE || 79) : guests ? (k === 'hostess' && CFG.hostessPrice ? CFG.hostessPrice(guests) : CFG.addonPrice(k, guests)) : null;

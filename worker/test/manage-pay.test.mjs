@@ -231,4 +231,15 @@ test('status (the board): gifts_from_us lists the free grants only, no refs or s
   assert.equal(r.status, 200, JSON.stringify(j).slice(0, 200));
   assert.deepEqual(j.gifts_from_us.map(x => [x.kind, x.n, x.scope]).sort(), [['extrasend', 0, 'unanswered'], ['guests', 2, '']]);
   const s = JSON.stringify(j.gifts_from_us); assert.ok(!/R-CALLS|172|admin|ref|sum/.test(s), s);
+  assert.equal(j.gifts_from_us.find(x => x.kind === 'extrasend').label, 'שליחה נוספת למתלבטים');
+  /* a legacy-terms event (Shoham) reads its old words */
+  const e2 = env({ ['gaddbonus:' + TOK]: '2', ['extrasend:' + TOK]: JSON.stringify({ at: '2026-11-22T10:00:00Z', scope: 'unanswered', ref: 'admin' }), ['terms:' + TOK]: 'legacy' });   /* fresh env: the board answer is cached per event */
+  const r2 = await worker.fetch(new Request('https://go.ishur.io/api/status', { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '1.2.3.4' }, body: JSON.stringify({ token: TOK, app: 'x', nonce, stamp_ts: ts, sig }) }), e2, ctx);
+  const j2 = await r2.json();
+  assert.equal(j2.gifts_from_us.find(x => x.kind === 'extrasend').label, 'שליחה נוספת ללא ענו');
+  assert.equal(j2.gifts_from_us.find(x => x.kind === 'guests').label, '2 רשומות נוספות');
+  /* nothing given → an empty list (the board hides the block) */
+  const e3 = env({ ['callsaddon:' + TOK]: JSON.stringify({ ref: 'R-CALLS', at: 'x', sum: 172 }) });
+  const r3 = await worker.fetch(new Request('https://go.ishur.io/api/status', { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '1.2.3.4' }, body: JSON.stringify({ token: TOK, app: 'x', nonce, stamp_ts: ts, sig }) }), e3, ctx);
+  assert.deepEqual((await r3.json()).gifts_from_us, []);
 });

@@ -98,7 +98,7 @@ import { noaChaseTick, noaChaseCallEnded, memoryBlock, getMemory } from './noa.j
 import { reviewCall, applyReview, callFromRetell, transcriptAnswer } from './callqa.js';
 import { handleApp, answerHook as appAnswerHook, morningRun as appMorningRun } from './app-push.js';
 /* 28/11 per-event old wording (terms.js): one event keeps the words it had before 26/11 */
-import { termsOf, applyTerms, termsQuote, handleEventTerms } from './terms.js';
+import { termsOf, applyTerms, termsQuote, handleEventTerms, termsText } from './terms.js';
 import { sendKind, wavePreview, callPreview } from './send-preview.js';   /* 29/11: one send row as a guest gets it */
 /* 28/11 consent.js: proof that the client accepted the terms — at purchase and on entering the board */
 import { appendRecord as consentAppend, whereOf as consentWhere, cleanClient as consentClean, handleConsent, handleConsentProof, waiting as consentWaiting, refusal as consentRefusal, purchaseTick, linkPurchase, noteList, setupGate, serveTermsVersion } from './consent.js';
@@ -11981,6 +11981,9 @@ function opsJob(env, name, fn, extra = {}) { return withRun(env, JOB_TO_ID[name]
 const tok8 = t => String(t || '').slice(0, 8);
 export { parsePaidDesc as _parsePaidDesc, referralVerify as _referralVerify, parseAddonDesc as _parseAddonDesc };
 export const CHANGE_ROUTES = {
+  /* 29/11 manage-pay: a payment link sent to a client from "ניהול לקוח" (refusals and repeats of the same click are not changes) */
+  '/api/admin/paylink-send': { kind: 'blast', when: (b, j) => !!(j && j.ok && !j.duplicate), summary: (b, j) => `קישור תשלום נשלח ללקוח · אירוע ${tok8(b.token)} · ${String((j.link && j.link.title) || '').slice(0, 40)} · ₪${(j.link && j.link.sum) ?? '?'}`,
+    details: (b, j) => ({ route: 'paylink-send', token: tok8(b.token), via: j.via, link_id: j.link && j.link.id, sum: j.link && j.link.sum, override: !!(j.link && j.link.override) }) },
   '/api/pause': { kind: 'pause', when: b => typeof b.paused === 'boolean', summary: b => (b.paused ? 'עצירה כללית הופעלה: כל השליחות הושהו' : 'עצירה כללית בוטלה: השליחות חזרו'),
     details: b => ({ paused: b.paused }), revert: b => ({ possible: true, how: 'toggle', payload: { pause: !b.paused } }) },
   '/api/brain-toggle': { kind: 'toggle', when: b => typeof b.active === 'boolean', summary: b => `נועה AI (מענה אוטומטי ב-4499) ${b.active ? 'הודלקה' : 'כובתה'}`, details: b => ({ noa_ai: b.active }) },
@@ -16308,7 +16311,7 @@ const WORKER = {
         const [cp, pp, cm, sd] = await Promise.all(['msgaddon:' + token + ':cancel', 'msgaddon:' + token + ':postpone', 'cancelmsg:' + token, 'sentdate:' + token].map(k => env.RATE.get(k).catch(() => null)));
         snapshot.changes = { cancel_paid: !!cp, postpone_paid: !!pp, cancel_notice_sent: !!cm, invited_for: sd || '' };
         /* 29/11 Richard: what the team gave for free — only labels and dates, never a ref, a sum or who (manage-pay.js) */
-        try { snapshot.gifts_from_us = giftsFromUs(classifyAddons(await readAddonKv(env, token))); } catch { snapshot.gifts_from_us = []; }
+        try { const tm = await termsOf(env, token); snapshot.gifts_from_us = giftsFromUs(classifyAddons(await readAddonKv(env, token))).map(g => ({ ...g, label: termsText(g.label, tm) })); } catch { snapshot.gifts_from_us = []; }   /* 28/11 terms.js: a legacy event reads its old words */
       }
       /* Richard, 10/09: the client must always see whether an invitation
          image/video is attached, and may swap it until 48h before the

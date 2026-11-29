@@ -290,6 +290,14 @@
   .mg-doc>.v{min-width:0;display:flex;flex-direction:column;gap:2px;font-size:14px;overflow-wrap:anywhere}
   .mg-doc>.v .cr-b{align-self:flex-start}
   .mg-doc>.a{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  /* 29/11 תוספות ושדרוגים: what the event got, the quick payment link, the fixed board items */
+  .mg-doc>.v .ic-chip{align-self:flex-start}
+  .pl-ov{width:96px;flex:none}
+  .pl-res{display:flex;flex-direction:column;gap:6px;margin:0 16px 14px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper);font-size:14px}
+  .pl-res a{overflow-wrap:anywhere;direction:ltr;text-align:start}
+  .pl-err{color:var(--critink)!important}
+  .pl-gate{margin:0 16px 12px;padding:8px 12px;border-radius:8px;background:var(--infobg);color:var(--infoink);font-size:13.5px}
+  @media (max-width:600px){ .pl-ov{width:100%} }
   #popCalls{padding:0 16px 8px;min-width:0}
   #popCalls .x-list{border-radius:8px}
   @media (max-width:600px){
@@ -899,6 +907,12 @@
     if (el.querySelector && el.querySelector('[data-img]')) return 'בוחרים קובץ תמונה והוא מחליף מיד את תמונת ההזמנה, גם אם ההזמנות כבר יצאו (השליחות הבאות יוצאות עם התמונה החדשה).' + ASK;
     if (el.id === 'popStyleBtn') return 'מחליף את נוסח ההזמנה. אם ההזמנה כבר יצאה, השינוי חל רק על מה שיישלח מעכשיו. נוסח אישי של הלקוח מוחלף.' + ASK;
     if (el.classList.contains('im-date')) return el.closest('.opsEdit') ? 'בוחרים תאריך חדש לאירוע. נשמר רק בלחיצה על "שמירה".' : 'משנה את התאריך של השליחה או הסבב הזה. נשמר מיד אחרי שמאשרים.';
+    if (d.pl === 'make') return 'יוצר קישור תשלום בכותרת ובסכום שכתבת ומציג אותו להעתקה. לא נשלח כלום ללקוח.';
+    if (d.pl === 'send') return 'יוצר את הקישור ושולח אותו ללקוח בוואטסאפ מהמספר של נועה (4499). לא בין 21:00 ל-09:00 ולא משישי 14:00 עד ראשון 06:00; מחוץ לחלון 24 השעות רק בתבנית מאושרת.' + ASK;
+    if (d.fx === 'copy') return 'יוצר קישור תשלום לפריט הזה (במחיר המיוחד אם כתבת) ומעתיק אותו. כשהלקוח משלם, התוספת מופעלת לבד כמו רכישה מהלוח. לא נשלח כלום.';
+    if (d.fx === 'send') return 'יוצר קישור תשלום לפריט הזה ושולח אותו ללקוח בוואטסאפ מהמספר של נועה. כשהלקוח משלם, התוספת מופעלת לבד.' + ASK;
+    if (d.hx === 'copy') return 'מעתיק את הקישור שכבר נוצר. לא נשלח כלום.';
+    if (d.hx === 'send') return 'שולח שוב את הקישור הזה ללקוח בוואטסאפ, לפי אותם כללי שעות וחלון.' + ASK;
     if (d.doc === 'invoice') return 'פותח את החשבונית בלשונית חדשה, באתר חברת החשבוניות. לא נשלח כלום ללקוח.';
     if (d.doc === 'proof') return 'פותח את עמוד האסמכתא של האירוע: כל אישור תקנון עם מועד, כתובת IP, מכשיר, גרסת התקנון וחתימת הרשומה. משם מורידים קובץ אחד לשמירה. הורדת הקובץ שם נרשמת ביומן.';
     if (d.doc === 'terms') return 'פותח בלשונית חדשה את נוסח התקנון השמור, בדיוק הגרסה שחלה על האירוע הזה.';
@@ -1047,6 +1061,107 @@
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') hide(); }, true);
     window.addEventListener('scroll', hide, true);
   })();
+  /* ── 29/11 תוספות ושדרוגים (worker/manage-pay.js): what the event got, the quick payment link, the fixed items ── */
+  var payCache = {};
+  var ST_HE = { free: ['ic-chip-yes', 'בחינם (צוות)'], paid: ['ic-chip-wait', 'שולם'], included: ['ic-chip-maybe', 'כלול ברכישת החבילה'] };
+  function nis(v) { var n = Number(v); return isFinite(n) && n > 0 ? '₪' + (Math.round(n * 100) / 100).toLocaleString('he-IL') : ''; }
+  function idemKey() { return 'pl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+  function copyTxt(x) { return (navigator.clipboard ? navigator.clipboard.writeText(x) : Promise.reject()).then(function () { toast('הועתק'); }, function () { toast('לא הועתק, הקישור מוצג למטה'); }); }
+  function paintPay(t) {
+    var c = payCache[t], add = document.getElementById('popAdd'), fix = document.getElementById('popFix'), hist = document.getElementById('popHist'), gate = document.getElementById('plGate');
+    if (!popOf(t) || !add) return;
+    if (!c || c.fail) { var m = '<p class="mg-note" data-pay-fail>' + (c && c.fail ? 'לא נטען. לסגור ולפתוח שוב את הלקוח.' : 'טוען…') + '</p>'; add.innerHTML = m; fix.innerHTML = m; hist.innerHTML = ''; return; }
+    var d = c.data, pk = d.package;
+    add.innerHTML = (pk ? '<div class="mg-doc" data-pkg><span class="l">החבילה</span><span class="v">' + esc([pk.tier ? pk.tier + ' רשומות' : '', pk.plan].filter(Boolean).join(' · ') || '—') + (pk.sum ? '<span class="mg-note">' + esc(nis(pk.sum)) + '</span>' : '') + '</span><span class="a"></span></div>' : '') +
+      (d.items.length ? d.items.map(function (x) {
+        var st = ST_HE[x.status] || ST_HE.paid;
+        var chip = '<span class="ic-chip ' + st[0] + '" data-st="' + esc(x.status) + '">' + esc(x.status === 'paid' && x.sum ? 'שולם ' + nis(x.sum) : st[1]) + '</span>';
+        var meta = [x.at ? heDT(x.at) : '', x.n && x.kind !== 'guests' && x.kind !== 'hostess' ? x.n + ' מוזמנים' : '', x.note || '', x.status === 'paid' && x.ref ? 'אסמכתא ' + x.ref : ''].filter(Boolean).join(' · ');
+        return '<div class="mg-doc" data-addon="' + esc(x.kind) + '"><span class="l">' + esc(x.label) + '</span><span class="v">' + chip + (meta ? '<span class="mg-note">' + esc(meta) + '</span>' : '') + '</span><span class="a"></span></div>';
+      }).join('') : '<p class="mg-note" data-empty>האירוע לא קיבל תוספות מעבר לחבילה, לא בחינם ולא בתשלום.</p>') +
+      (d.used && d.used.gadd ? '<p class="mg-note mg-pad">הוספת אורחים מהלוח: נוצלו ' + esc(d.used.gadd) + ' מתוך ' + esc(d.used.limit) + '.</p>' : '');
+    gate.innerHTML = d.gate && !d.gate.ok ? '<p class="pl-gate" data-gate="' + esc(d.gate.error) + '">שליחה ללקוח לא אפשרית כרגע: ' + esc(d.gate.he) + '</p>' : '';
+    fix.innerHTML = (d.fixed || []).map(function (x, i) {
+      var can = x.can !== false, price = x.hostess ? 'המחיר לפי תאריך ונסיעות' : can ? nis(x.price) : 'אין למי (0 מוזמנים)';
+      return '<div class="mg-doc" data-fix="' + esc(x.key) + '"><span class="l">' + esc(x.label) + '</span><span class="v"><span><b class="num">' + esc(price) + '</b>' + (x.n && !x.hostess && x.kind !== 'upgrade' ? ' · ' + esc(x.n) + ' מוזמנים' : '') + '</span>' +
+        (x.hostess || !can ? '' : '<input class="mg-in pl-ov num" dir="ltr" inputmode="numeric" data-ov="' + i + '" placeholder="מחיר מיוחד" aria-label="מחיר מיוחד ל' + esc(x.label) + '">') + '</span>' +
+        '<span class="a">' + (can ? '<button type="button" class="mg-btn ic-btn ic-btn-secondary ic-btn-sm" data-fx="copy" data-i="' + i + '">' + IC('copy') + '<span>העתק קישור</span></button>' +
+          (x.hostess ? '' : '<button type="button" class="mg-btn ic-btn ic-btn-secondary ic-btn-sm" data-fx="send" data-i="' + i + '">' + IC('send') + '<span>שלח ללקוח</span></button>') : '') + '</span></div>';
+    }).join('') || '<p class="mg-note">אין פריטים לאירוע הזה.</p>';
+    var h = d.history || [];
+    hist.innerHTML = h.length ? h.map(function (x) {
+      var sent = (x.sent || []).filter(function (s) { return s.ok; }), last = sent[sent.length - 1];
+      var state = last ? '<span class="ic-chip ic-chip-yes" data-hst="sent">נשלח ' + esc(heDT(last.at)) + '</span>' : '<span class="ic-chip ic-chip-wait" data-hst="made">נוצר</span>';
+      return '<div class="mg-doc" data-hist="' + esc(x.id) + '"><span class="l">' + esc(x.title || '') + '</span><span class="v">' + state +
+        '<span class="mg-note">' + esc([nis(x.sum) + (x.override ? ' (מחיר מיוחד, רגיל ' + nis(x.list_price) + ')' : ''), heDT(x.at), x.by || ''].filter(Boolean).join(' · ')) + '</span></span>' +
+        '<span class="a"><button type="button" class="mg-btn ic-btn ic-btn-secondary ic-btn-sm" data-hx="copy" data-id="' + esc(x.id) + '">' + IC('copy') + '<span>העתק</span></button>' +
+        '<button type="button" class="mg-btn ic-btn ic-btn-secondary ic-btn-sm" data-hx="send" data-id="' + esc(x.id) + '">' + IC('send') + '<span>שלח</span></button></span></div>';
+    }).join('') : '<p class="mg-note" data-empty>עוד לא נוצרו קישורי תשלום ללקוח הזה מכאן.</p>';
+  }
+  function loadPay(t, force) {
+    if (payCache[t] && !force && !payCache[t].fail) { paintPay(t); return Promise.resolve(); }
+    return api('admin/event-addons', { token: t }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      payCache[t] = j && j.ok ? { data: j } : { fail: true }; paintPay(t);
+    }).catch(function () { payCache[t] = { fail: true }; paintPay(t); });
+  }
+  function showLink(link) {
+    var out = document.getElementById('plOut'); if (!out) return;
+    out.innerHTML = '<div class="pl-res" data-made><span><b>' + esc(link.title) + '</b> · ' + esc(nis(link.sum)) + '</span><a href="' + esc(link.url) + '" target="_blank" rel="noopener">' + esc(link.url) + '</a>' +
+      '<span><button type="button" class="mg-btn ic-btn ic-btn-secondary ic-btn-sm" data-hx="copy" data-id="' + esc(link.id) + '">' + IC('copy') + '<span>העתק</span></button></span></div>';
+  }
+  function payWire(bg, t) {
+    var err = function (m) { var e = document.getElementById('plErr'); if (!e) return; e.textContent = m || ''; e.hidden = !m; };
+    var form = function () {
+      var title = (document.getElementById('plTitle').value || '').trim(), sum = Number(String(document.getElementById('plSum').value || '').replace(/[₪,\s]/g, ''));
+      if (title.length < 2) { err('כותבים כותרת (לפחות 2 תווים).'); document.getElementById('plTitle').focus(); return null; }
+      if (!(sum > 0) || sum > 20000) { err('כותבים סכום בשקלים, גדול מ-0.'); document.getElementById('plSum').focus(); return null; }
+      err(''); return { mode: 'custom', title: title, sum: Math.round(sum * 100) / 100, link_event: !!document.getElementById('plBind').checked };
+    };
+    var fixSpec = function (i) {
+      var x = ((payCache[t] && payCache[t].data.fixed) || [])[i]; if (!x) return null;
+      if (x.hostess) return { spec: { mode: 'hostess' }, title: x.label, sum: null };
+      var ovEl = bg.querySelector('[data-ov="' + i + '"]'), ovRaw = ovEl ? String(ovEl.value || '').replace(/[₪,\s]/g, '') : '';
+      if (ovRaw && !(Number(ovRaw) > 0 && Number(ovRaw) <= x.price)) { toast('מחיר מיוחד: בין 1 ל-' + x.price); if (ovEl) ovEl.focus(); return null; }
+      return { spec: { mode: 'fixed', key: x.key, override: ovRaw ? Math.round(Number(ovRaw)) : null }, title: x.label, sum: ovRaw ? Math.round(Number(ovRaw)) : x.price, list: x.price, ov: !!ovRaw };
+    };
+    var afterChange = function () { loadPay(t, true); };
+    var mint = function (spec) {
+      return api('admin/paylink', { token: t, spec: spec }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.ok) { toast('לא נוצר קישור' + (j && j.he ? ': ' + j.he : '')); return null; }
+        afterChange(); return j.link;
+      }).catch(function () { toast('לא נוצר קישור'); return null; });
+    };
+    var send = async function (body, what, sum, extra) {
+      var c = payCache[t] && payCache[t].data, cl = (c && c.client) || {};
+      var who = (cl.name || 'הלקוח') + (cl.phone_masked ? ' (' + cl.phone_masked + ')' : '');
+      if (!(await askConfirm('נשלח בוואטסאפ מהמספר של נועה אל ' + who + ':\n' + what + (sum ? ' · ' + nis(sum) : '') + (extra || ''), { title: 'לשלוח קישור תשלום ללקוח?', ok: 'שלח' }))) return;
+      var j = await api('admin/paylink-send', Object.assign({ token: t, idem: idemKey() }, body)).then(function (r) { return r.json(); }).catch(function () { return null; });
+      if (j && j.ok) { toast('נשלח ללקוח'); if (j.link) showLink(j.link); }
+      else toast('לא נשלח' + (j && j.he ? ': ' + j.he : ''));
+      if (j && j.link && !j.ok) showLink(j.link);
+      afterChange();
+    };
+    bg.addEventListener('click', async function (ev) {
+      var b = ev.target.closest('button[data-pl],button[data-fx],button[data-hx]'); if (!b || b.disabled) return;
+      b.disabled = true;
+      try {
+        if (b.dataset.pl) {
+          var spec = form(); if (!spec) return;
+          if (b.dataset.pl === 'make') { var l = await mint(spec); if (l) { showLink(l); copyTxt(l.url); } }
+          else await send({ spec: spec }, spec.title, spec.sum);
+        } else if (b.dataset.fx) {
+          var f = fixSpec(Number(b.dataset.i)); if (!f) return;
+          if (b.dataset.fx === 'copy') { var l2 = await mint(f.spec); if (l2) { showLink(l2); copyTxt(l2.url); } }
+          else await send({ spec: f.spec }, f.title, f.sum, f.ov ? '\nמחיר מיוחד (המחיר הרגיל ' + nis(f.list) + ')' : '');
+        } else if (b.dataset.hx) {
+          var x = ((payCache[t] && payCache[t].data.history) || []).filter(function (y) { return y.id === b.dataset.id; })[0];
+          if (!x) { var o = document.querySelector('#plOut a'); if (o && b.dataset.hx === 'copy') copyTxt(o.getAttribute('href')); return; }
+          if (b.dataset.hx === 'copy') copyTxt(x.url);
+          else await send({ id: x.id }, x.title, x.sum);
+        }
+      } finally { b.disabled = false; }
+    });
+  }
   function openManage(t) {
     var e = events.filter(function (x) { return x.token === t; })[0] || {};
     var fl = flags[t] || { active: true };
@@ -1099,8 +1214,20 @@
         G('שליחה ללקוח', A(mgB('data-act="link-dashboard"', 'send', 'שלח קישור ללוח') + mgB('data-act="link-upload"', 'send', 'שלח קישור להעלאה') + mgB('data-act="shir-demo"', 'call', 'שיחת דוגמה של שיר ללקוח'))) +
         G('העתקה', A(mgB('data-act="copy-upload"', 'copy', 'העתק קישור להעלאה') + mgB('data-act="fblinks"', 'copy', 'העתק הודעת משוב')))) +
       P('addons',
+        /* 29/11 Richard: what the event already got beyond its package (free from the team or paid), and payment links */
+        G('תוספות ושדרוגים', '<div class="mg-docl" id="popAdd"><p class="mg-note">טוען…</p></div>', '', '', 'popAddG') +
         G('תוספות בחינם', A(mgB('data-act="guests"', 'addp', 'הוספת רשומות', 'g') + mgB('data-act="extrasend"', 'repeat', 'שליחה נוספת', 'g') + mgB('data-act="calls"', 'call', 'סבב שיחות', 'g'))) +
-        G('סבב שיחות', A(mgB('data-ops="round-start"', 'play', 'הפעלת סבב שיחות') + mgB('data-ops="round-stop"', 'stop', 'עצירת סבב שיחות')), 'כל כפתור שואל לפני שהוא מבצע.')) +
+        G('סבב שיחות', A(mgB('data-ops="round-start"', 'play', 'הפעלת סבב שיחות') + mgB('data-ops="round-stop"', 'stop', 'עצירת סבב שיחות')), 'כל כפתור שואל לפני שהוא מבצע.') +
+        G('קישור תשלום מהיר', '<div id="plGate"></div>' +
+          '<div class="mg-row"><label class="l" for="plTitle">כותרת</label><span class="v"><input id="plTitle" class="mg-in" maxlength="60" autocomplete="off" placeholder="למשל: הדפסת שלטים לשולחנות"></span><span class="a"></span></div>' +
+          '<div class="mg-row"><label class="l" for="plSum">סכום ₪</label><span class="v"><input id="plSum" class="mg-in num" dir="ltr" inputmode="decimal" autocomplete="off" placeholder="0"></span><span class="a"></span></div>' +
+          '<div class="mg-row"><span class="l">שיוך</span><span class="v"><label class="ic-check"><input type="checkbox" id="plBind" checked> <span>קישור לאירוע הזה</span></label><span class="mg-note">התשלום נרשם על האירוע הזה גם אם משלם מספר אחר</span></span><span class="a"></span></div>' +
+          '<p class="mg-note mg-pad pl-err" id="plErr" role="alert" hidden></p>' +
+          A(mgB('data-pl="make"', 'link', 'צור קישור') + mgB('data-pl="send"', 'send', 'שלח ללקוח', 'p')) + '<div id="plOut"></div>',
+          'כותרת חופשית לא מפעילה שום תוספת: התשלום נרשם על האירוע ומופקת חשבונית, וזהו. כדי שתשלום יפעיל תוספת (שליחה, סבב שיחות, שדרוג) שולחים אותה מ"קישורים מהירים".') +
+        G('קישורים מהירים', '<div class="mg-docl" id="popFix"><p class="mg-note">טוען…</p></div>',
+          'אותם פריטים שהלקוח רואה בלוח תחת שדרוגים, באותו מחיר. מחיר מיוחד (הנחה) נכתב בשדה שליד הפריט, והתשלום עדיין מפעיל את התוספת.') +
+        G('קישורים שנוצרו', '<div class="mg-docl" id="popHist"><p class="mg-note">טוען…</p></div>')) +
       /* 28/11 Richard: "שבניהול לקוח יהיה קישור לחשבונית שלו, וגם לתקנון המאושר על ידו, וגם את הנתונים המשפטיים… וכמובן הקלטות שיחה מול המספר הזה" */
       P('docs',
         G('', A('<a class="mg-btn p ic-btn ic-btn-primary" id="popFile" href="client-file.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener">' + IC('file') + '<span>תיק לקוח · ציר זמן מלא</span></a>'), '', 'mg-top') +
@@ -1117,7 +1244,7 @@
     $('list').insertAdjacentHTML('beforeend', html);
     var bg = document.getElementById('pop');
     var nav = bg.querySelector('.mg-nav');
-    nav.addEventListener('click', function (ev) { var b = ev.target.closest('[data-mgcat]'); if (b) { mgShow(bg, b.dataset.mgcat); if (b.dataset.mgcat === 'docs') loadDocs(t); } });
+    nav.addEventListener('click', function (ev) { var b = ev.target.closest('[data-mgcat]'); if (b) { mgShow(bg, b.dataset.mgcat); if (b.dataset.mgcat === 'docs') loadDocs(t); if (b.dataset.mgcat === 'addons') loadPay(t); } });
     nav.addEventListener('keydown', function (ev) {
       var k = ev.key, i = MG_CATS.findIndex(function (c) { return c[0] === popCat; }), rtl = true;
       var step = k === 'ArrowDown' || k === (rtl ? 'ArrowLeft' : 'ArrowRight') ? 1 : k === 'ArrowUp' || k === (rtl ? 'ArrowRight' : 'ArrowLeft') ? -1 : 0;
@@ -1128,6 +1255,8 @@
     bg.addEventListener('click', function (ev) { if (ev.target === bg || ev.target.closest('[data-close]')) bg.remove(); });
     loadSummary(t);
     if (popCat === 'docs') loadDocs(t);
+    if (popCat === 'addons') loadPay(t);
+    payWire(bg, t);
     /* 17/11 Richard: the wording can be changed here at any time, also after the invitation went out (it then applies to what is sent from now on) */
     (function () {
       var sel = document.getElementById('popStyle'), note = document.getElementById('popStyleNote'); if (!sel) return;

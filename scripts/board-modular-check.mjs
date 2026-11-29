@@ -26,7 +26,9 @@ const BM = await import(path.join(root, 'worker/board-modules.js'));
 const SP = await import(path.join(root, 'worker/send-preview.js'));   /* 29/11: one send row as the guests get it — the worker's own builders */
 const GF = await import(path.join(root, 'worker/gifts.js'));   /* 29/11 ask 3: the board reads the worker's own gift verdict */
 const EDY = await import(path.join(root, 'worker/eventday.js'));
-const SCH = await import(path.join(root, 'worker/scheduled.js'));   /* 29/11 Richard: "מתוזמן לשליחה" until something was sent */
+const SCH = await import(path.join(root, 'worker/scheduled.js'));
+const MP = await import(path.join(root, 'worker/manage-pay.js'));   /* 29/11 the gifts from the team: the worker's own classification */
+const TRM = await import(path.join(root, 'worker/terms.js'));   /* 29/11 Richard: "מתוזמן לשליחה" until something was sent */
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((q, r) => { const p = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (!p.startsWith(root) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream' }); r.end(fs.readFileSync(p)); });
@@ -90,6 +92,7 @@ async function statusOf(tok) {
   if (SENT1) s.guests.forEach((g, i) => { if (i >= 5 && G[i] && !G[i][1]) g.sent = 'sent'; });
   SCH.applyScheduled(s, { normPhone });   /* = worker/index.js after the per-guest WhatsApp state */
   if (tok === OLD) s.terms = 'legacy';
+  s.gifts_from_us = MP.giftsFromUs(MP.classifyAddons(await MP.readAddonKv(env, tok))).map(g => ({ ...g, label: TRM.termsText(g.label, tok === OLD ? 'legacy' : '') }));   /* = worker/index.js /api/status */
   if (STOP[tok]) s.stop = STOP[tok];
   s.invoices = [{ url: 'https://example.invalid/inv.pdf', number: 1001, kind: 'רכישה', sum: 990 }];
   return s;
@@ -1152,6 +1155,51 @@ console.log('\nS. scheduled vs sent · 390×844 · light · Hebrew (+ the legacy
   const X = id => s0.guests.find(g => g.id === id);
   ok(X('X1').scheduled === false && X('X2').scheduled === false && X('X3').scheduled === true && s0.totals.pending === pend0 + 2 && s0.totals.scheduled === sched0 + 1,
     'before the first send: a failed (131026) or retrying guest is not "scheduled" (keeps its not-delivered handling); the untouched one is', JSON.stringify(s0.totals));
+}
+
+/* ═══ T. 29/11 Richard: "קיבלתם מאיתנו במתנה" at the top of שדרוגים ותוספות — free gifts only, hidden when none ═══ */
+console.log('\nT. gifts from the team');
+{
+  const GK = ['gaddbonus:', 'extrasend:', 'callsaddon:'];
+  const seed = async tok => { await env.RATE.put('gaddbonus:' + tok, '2'); await env.RATE.put('extrasend:' + tok, JSON.stringify({ at: day(-3) + 'T10:00:00Z', scope: 'unanswered', ref: 'admin' })); await env.RATE.put('callsaddon:' + tok, JSON.stringify({ ref: 'A-777', at: day(-2) + 'T10:00:00Z', sum: 172 })); };
+  const clear = async tok => { for (const k of GK) await env.RATE.delete(k + tok); };
+  const look = p => p.evaluate(() => { const c = document.getElementById('addonsCard'); if (c && c.classList.contains('sec-closed')) { const t = c.querySelector('.sec-tog'); if (t) t.click(); }
+    const g = document.getElementById('giftsFromUs'), first = document.querySelector('#addons > *');
+    return { has: !!g, top: !!g && first === g, shown: !!g && g.getClientRects().length > 0, head: g ? g.querySelector('.gifts-us-h').textContent.trim() : '', lines: g ? Array.from(g.querySelectorAll('li')).map(l => ({ k: l.dataset.gift, t: l.textContent.trim() })) : [], text: g ? g.textContent : '' }; });
+  for (const w of [390, 1440]) {
+    await seed(EV);
+    o = await open(EV, { w, h: w === 390 ? 844 : 900 }); p = o.p; await p.waitForTimeout(300);
+    let r = await look(p); await p.waitForTimeout(300); r = await look(p);
+    ok(r.has && r.top && r.shown, w + ': with gifts — the block is the first thing in שדרוגים ותוספות', JSON.stringify(r).slice(0, 200));
+    ok(/קיבלתם מאיתנו במתנה/.test(r.head) && /🎁/.test(r.head), w + ': the header line "🎁 קיבלתם מאיתנו במתנה"', r.head);
+    ok(r.lines.length === 2 && r.lines.some(l => l.k === 'guests' && /^2 רשומות נוספות/.test(l.t)) && r.lines.some(l => l.k === 'extrasend' && /^שליחה נוספת למתלבטים/.test(l.t)), w + ': one line per gift in plain Hebrew', JSON.stringify(r.lines));
+    ok(!r.lines.some(l => l.k === 'calls') && !/₪|A-777|172/.test(r.text), w + ': the PAID call round is not listed; no sums, no refs', r.text);
+    ok(await noScroll(p), w + ': no horizontal scroll with the gifts block');
+    const rad = await p.evaluate(() => { let m = 0; document.querySelectorAll('#giftsFromUs, #giftsFromUs *').forEach(e => { const v = parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0; if (v > m) m = v; }); return m; });
+    ok(rad <= 8, w + ': radius ≤ 8px in the gifts block', rad);
+    if (shots) await p.locator('#addonsCard').screenshot({ path: path.join(shots, 'G-gifts-' + w + '.png') }).catch(() => {});
+    ok(o.errs.length === 0, w + ': no script errors', o.errs.join(' | '));
+    await o.close();
+    await clear(EV);
+    o = await open(EV, { w, h: w === 390 ? 844 : 900 }); p = o.p; await p.waitForTimeout(300);
+    r = await look(p);
+    ok(!r.has, w + ': without gifts — no block at all');
+    await o.close();
+  }
+  /* English: the header and the lines translated, numbers kept */
+  await seed(EV);
+  o = await open(EV, { w: 390, h: 844, lang: 'en' }); p = o.p; await p.waitForTimeout(900);
+  let re = await look(p); await p.waitForTimeout(600); re = await look(p);
+  ok(/Our gift to you/.test(re.head) && re.lines.some(l => /^2 extra records/.test(l.t)) && re.lines.some(l => /^An extra send to those who haven’t replied/.test(l.t)) && !/[א-ת]/.test(re.text), 'English: the gifts read in English, no Hebrew left', JSON.stringify(re.lines) + ' ' + re.head);
+  if (shots) await p.locator('#addonsCard').screenshot({ path: path.join(shots, 'G-gifts-390-en.png') }).catch(() => {});
+  await o.close(); await clear(EV);
+  /* the legacy-terms event (Shoham) reads its old words */
+  await seed(OLD);
+  o = await open(OLD, { w: 1440, h: 900 }); p = o.p; await p.waitForTimeout(300);
+  let rl = await look(p); await p.waitForTimeout(300); rl = await look(p);
+  ok(rl.has && rl.lines.some(l => l.k === 'extrasend' && /^שליחה נוספת ללא ענו/.test(l.t)), 'legacy event: "שליחה נוספת ללא ענו" (its old words)', JSON.stringify(rl.lines));
+  ok(o.errs.length === 0, 'legacy event: no script errors', o.errs.join(' | '));
+  await o.close(); await clear(OLD);
 }
 
 await browser.close(); server.close();

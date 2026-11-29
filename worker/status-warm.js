@@ -30,7 +30,8 @@ export function statusWarmPlan(token) {
     gets: ['refcred:' + t8, 'ref:' + t8, 'wave:' + t + ':1', 'wave:' + t + ':2', 'wave:' + t + ':3', 'calldate:' + t, 'esc:' + t, 'nocalls:' + t, 'todadate:' + t,
       'extrasend:' + t, 'callsaddon:' + t, 'clientstop:' + t, 'callround:' + t, 'pubof:' + t, 'venuecommit:' + t, 'msgaddon:' + t + ':cancel', 'msgaddon:' + t + ':postpone',
       'cancelmsg:' + t, 'sentdate:' + t, 'vidok:' + t, 'hostess:' + t, 'hostessplan:' + t, 'hostesstravel:' + t, 'giftlinks:' + t, 'subevents:' + t, 'customtmpl:' + t,
-      'invoice:' + t, 'extraq:' + t, 'evsettings:' + t, 'btnmap:' + t, 'terms:' + t],
+      'invoice:' + t, 'extraq:' + t, 'evsettings:' + t, 'btnmap:' + t, 'terms:' + t,
+      /* 29/11 gifts_from_us (manage-pay.js readAddonKv) */ 'paid:' + t, 'gaddbonus:' + t, 'gadd:' + t, 'addon:' + t, 'selfregpaid:' + t, 'design:' + t],
     lists: [1, 2, 3].map(n => ({ prefix: `wsent:${t}:${n}:`, limit: 1000 })).concat([
       { prefix: 'wrong:' + t + ':', limit: 1000 }, { prefix: `s5d:${t}:`, limit: 1 }, { prefix: `s5t:${t}:`, limit: 1 }, { prefix: `s3t:${t}:`, limit: 1 },
       { prefix: 'invoice:' + t, limit: 50 }]),

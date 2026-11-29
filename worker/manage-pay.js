@@ -51,18 +51,19 @@ export function classifyAddons(rec = {}) {
     return 'paid';
   };
   const push = (o) => out.push({ n: 0, scope: '', at: '', sum: null, ref: '', ...o });
+  const recs = n => n === 1 ? 'רשומה נוספת אחת' : `${n} רשומות נוספות`;
 
   /* records: the admin grant writes BOTH addon:<t> (ref admin, n added) and gaddbonus:<t> (total granted) */
   const bonus = Math.max(0, parseInt(rec.gaddbonus, 10) || 0);
-  if (bonus) push({ kind: 'guests', n: bonus, label: `${bonus} רשומות נוספות`, status: 'free', src: 'gaddbonus' });
+  if (bonus) push({ kind: 'guests', n: bonus, label: recs(bonus), status: 'free', src: 'gaddbonus' });
   const ad = jparse(rec.addon);
   if (ad && Number(ad.n) > 0) {
     const upInv = ad.ref && invBy[ad.ref] && /^שדרוג/.test(String(invBy[ad.ref].kind || ''));
     if (String(ad.ref || '') === 'admin') {
-      if (!bonus) push({ kind: 'guests', n: Number(ad.n), label: `${Number(ad.n)} רשומות נוספות`, at: ad.at || '', status: 'free', src: 'addon' });   /* grants from before gaddbonus (20/11) */
+      if (!bonus) push({ kind: 'guests', n: Number(ad.n), label: recs(Number(ad.n)), at: ad.at || '', status: 'free', src: 'addon' });   /* grants from before gaddbonus (20/11) */
     } else if (!upInv) {
       const n = Math.max(0, Number(ad.n) - bonus);   /* addon.n is cumulative: granted records are inside it */
-      if (n) push({ kind: 'guests', n, label: `${n} רשומות נוספות`, at: ad.at || '', status: 'paid', sum: sumOf(ad.ref), ref: ad.ref || '', src: 'addon' });
+      if (n) push({ kind: 'guests', n, label: recs(n), at: ad.at || '', status: 'paid', sum: sumOf(ad.ref), ref: ad.ref || '', src: 'addon' });
     }
   }
   /* calls: a plain ISO string = the old admin grant (free); JSON with ref 'admin' = free; sum '' with a payment ref = bought with the package */
@@ -131,8 +132,9 @@ export async function readAddonKv(env, token) {
   rec.msg = { postpone: mp, cancel: mc };
   rec.invoices = [];
   try {
-    const l = await env.RATE.list({ prefix: 'invoice:' + token + ':', limit: 50 });
+    const l = await env.RATE.list({ prefix: 'invoice:' + token, limit: 50 });   /* the same listing the board already makes (status-warm.js) */
     for (const k of (l && l.keys) || []) {
+      if (!k.name.startsWith('invoice:' + token + ':')) continue;
       const v = jparse(await g(k.name)); if (!v) continue;
       rec.invoices.push({ ref: k.name.slice(('invoice:' + token + ':').length), kind: v.kind || '', sum: v.sum || null, at: v.at || '', number: v.number || '', url: v.url || '', addon: !!v.addon });
     }
