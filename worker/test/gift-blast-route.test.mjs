@@ -49,7 +49,7 @@ test('dry run (default): per-guest list, confirmed → ishur_toda_matana, declin
   const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hour12: false }).format());
   if (r.refused) { assert.ok(['outside-09-21', 'send-window-closed'].includes(r.refused), 'only a clock refusal is acceptable here: ' + r.refused + ' at ' + hour); return; }
   assert.equal(r.ok, true); assert.equal(r.dry, true);
-  assert.deepEqual(r.guests.map(g => [g.kind, g.template, g.action]), [['thanks', 'ishur_toda_matana', 'send'], ['declined', 'ishur_matana', 'send'], ['thanks', 'ishur_toda_matana', 'send']]);
+  assert.deepEqual(r.guests.map(g => [g.kind, g.template, g.action]), [['thanks', 'ishur_toda_matana_v3', 'send'], ['declined', 'ishur_matana', 'send'], ['thanks', 'ishur_toda_matana_v3', 'send']]);
   assert.ok(r.guests.every(g => /\*\*\*\*/.test(g.phone)), 'phones are masked');
   assert.equal(sent.length, 0, 'dry sends nothing');
   assert.equal(r.gift_links.page, 'https://go.ishur.io/gift/c1c5fcf5');
@@ -75,7 +75,7 @@ test('real run (stubbed Meta): sends with the gift button, marks each guest once
   for (const b of sent) {
     const btn = b.template.components.find(c => c.type === 'button');
     assert.deepEqual(btn.parameters, [{ type: 'text', text: 'c1c5fcf5' }]);
-    assert.ok(['ishur_toda_matana', 'ishur_matana'].includes(b.template.name));
+    assert.ok(['ishur_toda_matana_v3', 'ishur_matana'].includes(b.template.name));
   }
   assert.ok(e.RATE.m.has(`gift:${TOK}:972500000002`));
   assert.ok(e.RATE.m.has(`s3t:${TOK}:972500000001`), 'the day-after thank-you will not repeat');
