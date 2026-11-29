@@ -56,16 +56,22 @@ html.in-app .ig-m{padding-bottom:110px}
 /* ── the "?" button in the header ── */
 .ig-help{position:absolute;top:.85rem;right:.85rem;z-index:6;font-family:Heebo,system-ui,sans-serif}
 .ig-help.ig-float{position:fixed;top:auto;right:auto;bottom:calc(.9rem + env(safe-area-inset-bottom,0px));inset-inline-end:.9rem;z-index:45}
-.ig-hb{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;font:inherit;font-size:1rem;font-weight:600;line-height:1;border:1px solid rgba(199,174,122,.35);border-radius:8px;background:rgba(248,244,234,.06);color:#EDE6D3;cursor:pointer}
-.ig-hb:hover{border-color:rgba(199,174,122,.8)}
+.ig-hb:not(.ic-btn){display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;font:inherit;font-size:1rem;font-weight:600;line-height:1;border:1px solid rgba(199,174,122,.35);border-radius:8px;background:rgba(248,244,234,.06);color:#EDE6D3;cursor:pointer}
+.ig-hb:not(.ic-btn):hover{border-color:rgba(199,174,122,.8)}
 .ig-hb:active{transform:scale(.97)}
-.ig-float .ig-hb{width:44px;height:44px;background:#0F4C35;border-color:#C7AE7A;box-shadow:0 4px 14px rgba(8,26,19,.3)}
+.ig-float .ig-hb:not(.ic-btn){width:44px;height:44px;background:#0F4C35;border-color:#C7AE7A;box-shadow:0 4px 14px rgba(8,26,19,.3)}
 .ig-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:60;min-width:12.5rem;padding:.3rem;background:var(--card,#fff);border:1px solid var(--bdr,#e5e7eb);border-radius:8px;box-shadow:0 10px 30px rgba(8,26,19,.22);text-align:start}
 .ig-float .ig-menu{top:auto;bottom:calc(100% + 6px)}
 .ig-menu[hidden]{display:none}
-.ig-menu [role=menuitem]{display:block;box-sizing:border-box;width:100%;font:inherit;font-size:.9rem;font-weight:500;line-height:1.3;padding:.65rem .7rem;border:0;border-radius:6px;background:transparent;color:var(--ink,#111827);text-align:start;text-decoration:none;cursor:pointer}
+/* design-language pages (assets/controls.css): the button and the menu take the components' look; only the placement stays here */
+.ig-help.ig-in{position:relative;top:auto;right:auto;z-index:auto;direction:rtl}
+.ig-in .ig-menu{right:auto;left:0}
+.ig-ds.ig-float .ig-hb{box-shadow:0 4px 14px rgba(8,26,19,.3)}
+.ig-ds .ig-menu{padding:4px}
+.ig-ds .ig-menu .ic-menu-i[hidden]{display:none}
+.ig-menu:not(.ic-menu) [role=menuitem]{display:block;box-sizing:border-box;width:100%;font:inherit;font-size:.9rem;font-weight:500;line-height:1.3;padding:.65rem .7rem;border:0;border-radius:6px;background:transparent;color:var(--ink,#111827);text-align:start;text-decoration:none;cursor:pointer}
 .ig-menu [role=menuitem][hidden]{display:none}
-.ig-menu [role=menuitem]:hover{background:var(--green4,#F3F8F5)}
+.ig-menu:not(.ic-menu) [role=menuitem]:hover{background:var(--green4,#F3F8F5)}
 
 /* ── dark ── */
 html[data-theme=dark] .ig-card,html[data-theme=dark] .ig-mbox{background:var(--card,#1A201C);border-color:var(--bdr,#2A322C)}

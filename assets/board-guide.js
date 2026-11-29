@@ -432,13 +432,17 @@
   /* ══ the "?" button and its short menu ═════════════════════════════════════ */
   function helpButton() {
     if (document.getElementById('igHelp') || inApp() || preview()) return;
-    var host = document.querySelector('header.top') || document.querySelector('header');
-    var w = h('div', 'ig-help' + (host ? '' : ' ig-float'));
-    w.innerHTML = '<button type="button" class="ig-hb" id="igHelp" aria-haspopup="true" aria-expanded="false" aria-controls="igMenu" aria-label="עזרה והדרכה"><span aria-hidden="true">?</span></button>' +
-      '<div class="ig-menu" id="igMenu" role="menu" hidden>' +
-      '<button type="button" role="menuitem" data-guide-open="tour">סיור מודרך</button>' +
-      (VIDEO_ON ? '<button type="button" role="menuitem" data-guide-open="video">סרטון הכרות</button>' : '') +
-      '<a role="menuitem" data-ig-wa target="_blank" rel="noopener" hidden>דברו איתנו בוואטסאפ</a></div>';
+    /* a page on the design language (body.ic-scope, assets/controls.css): the "?" is one of its buttons, in the header's own button row
+       (.top-acts, next to the theme and account buttons) and its menu is an ic-menu. Other pages keep the guide's own look. */
+    var ds = document.body.classList.contains('ic-scope'), row = ds && document.querySelector('header .top-acts');
+    var host = row || document.querySelector('header.top') || document.querySelector('header');
+    var w = h('div', 'ig-help' + (row ? ' ig-in' : host ? '' : ' ig-float') + (ds ? ' ig-ds' : ''));
+    var bc = ds ? 'ic-btn ' + (host ? 'ic-btn-inverse ic-btn-sm' : 'ic-btn-primary') + ' ic-btn-icon ig-hb' : 'ig-hb', mc = ds ? 'ig-menu ic-menu' : 'ig-menu', ic = ds ? ' class="ic-menu-i"' : '';
+    w.innerHTML = '<button type="button" class="' + bc + '" id="igHelp" aria-haspopup="true" aria-expanded="false" aria-controls="igMenu" aria-label="עזרה והדרכה"><span aria-hidden="true">?</span></button>' +
+      '<div class="' + mc + '" id="igMenu" role="menu" hidden>' +
+      '<button type="button"' + ic + ' role="menuitem" data-guide-open="tour">סיור מודרך</button>' +
+      (VIDEO_ON ? '<button type="button"' + ic + ' role="menuitem" data-guide-open="video">סרטון הכרות</button>' : '') +
+      '<a' + ic + ' role="menuitem" data-ig-wa target="_blank" rel="noopener" hidden>דברו איתנו בוואטסאפ</a></div>';
     (host || document.body).appendChild(w);
     var b = w.querySelector('#igHelp'), m = w.querySelector('#igMenu');
     function shut(focus) { if (m.hidden) return; m.hidden = true; b.setAttribute('aria-expanded', 'false'); if (focus) refocus(b); }
@@ -475,7 +479,10 @@
   function busy() {
     var main = document.getElementById('main'); if (main && main.hidden) return true;
     if (window.IshurConsent && IshurConsent.state === 'asking') return true;
-    return !!document.querySelector('.dpop,.kpad,.ux-dlg,.icg,[aria-modal="true"]:not(.ig-card):not(.ig-mbox)');
+    /* only a window that is actually on screen: the board keeps its dialogs (#settingsDlg, #tierPop) in the page, hidden, between uses */
+    return Array.prototype.some.call(document.querySelectorAll('.dpop,.kpad,.ux-dlg,.icg,[aria-modal="true"]:not(.ig-card):not(.ig-mbox)'), function (el) {
+      return !el.closest('[hidden]') && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+    });
   }
   function boardReady(c) {
     c = c || {};
