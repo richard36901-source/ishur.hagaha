@@ -168,7 +168,8 @@
      .ic-menu / .ic-menu-i, the add-ons = .ic-chip (on = .is-on), the actions = .ic-btn (צור קישור primary 44, copy + WhatsApp
      secondary sm). An aria-disabled "צור קישור" still answers the click (it jumps to what is missing). A page that does not
      load controls.css (the retired admin.html / leads.html) keeps the old look below, in the old order. */
-  var CSS_IC = '.plg-tg b{color:inherit}';   /* the price on an add-on chip takes the chip's colour (filled when on) */
+  var CSS_IC = '.plg-tg b{color:inherit}' +   /* the price on an add-on chip takes the chip's colour (filled when on) */
+    '.plg-card .isel-btn,.plg-card .isel-native,.plg-card input{border-radius:8px}';   /* the date field of assets/datepicker.js inside the card: radius 8 like the rest (picker.css draws 9) */
   var LEGACY = '' +
     '.plg-ddb .ic-chev{display:none}' +
     '.plg-ddb{text-align:start;cursor:pointer;display:flex;align-items:center;justify-content:space-between}.plg-ddb::after{content:"";width:7px;height:7px;border:solid var(--ink3,#7F8C86);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px)}' +
