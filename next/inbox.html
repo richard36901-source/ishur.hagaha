@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
 <script src="/config.js?v=fcce2b8f"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
-<script src="/assets/ux.js?v=aaa1cf0c"></script>
+<script src="/assets/ux.js?v=6bdfe01d"></script>
 <script src="/next/assets/adminbar.js?v=3cbc14e7" defer></script>
 <script>
   (function () {
@@ -27,6 +27,7 @@
     } catch (e) {}
   })();
 </script>
+<link rel="stylesheet" href="/assets/controls.css"><link rel="stylesheet" href="/next/assets/ic-admin.css">
 <style>
   :root{
     --pine:#0F2E22; --pine-deep:#0A2119; --gold:#A8853C; --gold-soft:#C7AE7A;
@@ -40,6 +41,9 @@
     --me:#173425; --them:#1E2621; --on-ok:#0A2119;
     --paper:#131714;
   }
+  /* 29/11 design language: this page's accent is --ok (its --pine is the dark header), so the components take --ok; --rail for their quiet fills */
+  :root{--green:var(--ok);--green2:var(--ok);--ic-on:var(--on-ok);--rail:#F0EFE9}
+  html[data-theme=dark]{--rail:#1F2622}
   *{margin:0;padding:0;box-sizing:border-box}
   [hidden]{display:none !important}   /* our flex rules would otherwise beat the attribute */
   body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--ink);direction:rtl;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
@@ -48,8 +52,6 @@
   .head h1 i{font-style:normal;color:var(--gold-soft)}
   .head a{color:var(--gold-soft);font-size:.75rem;text-decoration:none}
   .head-btns{display:flex;gap:.5rem;align-items:center}
-  .hbtn{background:rgba(248,244,234,.08);border:1px solid rgba(199,174,122,.35);color:#F8F4EA;border-radius:99px;padding:.25rem .7rem;font:inherit;font-size:.72rem;cursor:pointer}
-  .hbtn:focus-visible{outline:2px solid var(--gold-soft);outline-offset:2px}
 
   .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 
@@ -59,26 +61,23 @@
   /* ── channel tabs ── */
   .tabs{display:flex;gap:.3rem;padding:.45rem .5rem;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;overflow-x:auto;scrollbar-width:none}
   .tabs::-webkit-scrollbar{display:none}
-  .tab{flex:1 1 0;min-width:max-content;background:var(--bg);border:1px solid var(--line);border-radius:11px;padding:.32rem .5rem;font:inherit;color:var(--ink2);cursor:pointer;text-align:center;line-height:1.18;white-space:nowrap}
+  .tab{flex:1 1 0;flex-direction:column;min-width:max-content;padding-block:.32rem;text-align:center;line-height:1.18;white-space:nowrap}
   .tab-t{display:block;font-size:.77rem;font-weight:600}
   .tab-s{display:block;font-size:.6rem;color:var(--ink3);margin-top:.05rem;direction:ltr;unicode-bidi:isolate}
   .tab-s.he{direction:rtl}
   .tab-n{display:inline-block;min-width:1.15rem;padding:0 .28rem;margin-inline-start:.28rem;border-radius:99px;background:rgba(15,46,34,.09);font-size:.64rem;font-weight:600}
   html[data-theme=dark] .tab-n{background:rgba(199,174,122,.16)}
-  .tab[aria-selected=true]{background:var(--ok);border-color:var(--ok);color:var(--on-ok);box-shadow:0 1px 4px rgba(15,76,53,.18)}
   .tab[aria-selected=true] .tab-s{color:var(--on-ok);opacity:.75}
   .tab[aria-selected=true] .tab-n{background:rgba(255,255,255,.22);color:var(--on-ok)}
   html[data-theme=dark] .tab[aria-selected=true] .tab-n{background:rgba(10,33,25,.18)}
-  .tab:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 
   .csearch{padding:.45rem .5rem;border-bottom:1px solid var(--line);background:var(--card)}
   .csearch input{width:100%;font:inherit;font-size:.9rem;padding:.45rem .6rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
   .csearch input:focus{outline:2px solid var(--ok);outline-offset:1px}
   .conv .cev{display:block;font-size:.74rem;color:var(--ink2);margin-top:.1rem}
-  .conv{display:block;width:100%;text-align:right;background:none;border:none;border-bottom:1px solid var(--line);padding:.65rem .9rem;cursor:pointer;font:inherit;color:var(--ink)}
+  .conv{display:block;width:100%;text-align:right;border-bottom:1px solid var(--line);padding:.65rem .9rem}
   .conv.on{background:rgba(15,76,53,.08)}
   html[data-theme=dark] .conv.on{background:rgba(76,175,130,.12)}
-  .conv:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
   .conv b{display:flex;justify-content:space-between;align-items:baseline;font-size:.85rem;font-weight:600;gap:.4rem}
   .conv b .cname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .conv b time{flex-shrink:0;font-weight:400;font-size:.68rem;color:var(--ink3)}
@@ -89,14 +88,14 @@
   /* nonrelevant tag (nr:<phone>) — grey, deliberately duller than .ch */
   /* 16/11: who handles the conversation (the call centre) */
   .own{font-size:.62rem;border-radius:99px;padding:.05rem .4rem;background:rgba(168,133,60,.16);color:var(--gold,#8A6D2F);margin-inline-start:.3rem;white-space:nowrap}html[data-theme=dark] .own{color:#E2C98A}
-  .ownf{display:flex;gap:4px;padding:.4rem .6rem;border-bottom:1px solid var(--line)}.ownf[hidden]{display:none}.ownf button{font:inherit;font-size:.74rem;font-weight:600;min-height:30px;padding:0 .7rem;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink2);cursor:pointer}.ownf button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+  .ownf{display:flex;gap:4px;padding:.4rem .6rem;border-bottom:1px solid var(--line)}.ownf[hidden]{display:none}
   .ownsel{font:inherit;font-size:.74rem;min-height:28px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);margin-inline-start:.4rem;padding:0 .3rem}
   .nr{font-size:.62rem;border-radius:99px;padding:.05rem .4rem;background:rgba(120,120,120,.14);color:var(--ink3);margin-inline-start:.3rem;white-space:nowrap}
   html[data-theme=dark] .nr{background:rgba(255,255,255,.1)}
 
   .pane{flex:1;display:flex;flex-direction:column;min-width:0}
   .pane-h{padding:.55rem 1rem;border-bottom:1px solid var(--line);background:var(--card);display:flex;align-items:flex-start;gap:.5rem}
-  .backb{display:none;flex-shrink:0;color:var(--ink2);border-color:var(--line);background:none;margin-top:.1rem}
+  .backb{display:none;flex-shrink:0;margin-top:.1rem}
   .pane-id{flex:1;min-width:0}
   .pane-name{display:flex;align-items:center;flex-wrap:wrap;gap:.1rem;font-size:.92rem;font-weight:600}
   .pane-name .ch{margin-inline-start:.35rem}
@@ -104,9 +103,7 @@
   .pane-phone{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;margin-top:.2rem}
   .pane-phone .p{color:var(--ink2);font-size:.76rem;direction:ltr;unicode-bidi:isolate;letter-spacing:.02em}
   .pane-since{font-size:.66rem;color:var(--ink3);margin-top:.18rem}
-  .copyb{display:inline-flex;align-items:center;gap:.25rem;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.12rem .45rem;font:inherit;font-size:.66rem;color:var(--ink2);cursor:pointer;white-space:nowrap}
-  .copyb:hover{border-color:var(--gold);color:var(--ink)}
-  .copyb:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .copyb{gap:.25rem;white-space:nowrap}
   .copyb.done{background:rgba(15,76,53,.12);border-color:var(--ok);color:var(--ok)}
   .copyb.bad{border-color:var(--warn);color:var(--warn)}
   .copyb svg{width:.78rem;height:.78rem;flex-shrink:0}
@@ -136,8 +133,7 @@
   .msg .tick.read{color:#34B7F1}
   .msg .tick.failed{color:var(--warn);letter-spacing:0}
   .msg .fail{display:block;color:var(--warn);font-size:.68rem;font-weight:600;margin-top:.2rem}
-  .msg .resend{display:inline-block;margin-top:.25rem;font:inherit;font-size:.7rem;font-weight:600;padding:.18rem .55rem;border-radius:999px;border:1px solid var(--ok);background:var(--card);color:var(--ok);cursor:pointer}
-  .msg .resend:disabled{opacity:.5;cursor:default}
+  .msg .resend{margin-top:.25rem;white-space:normal}
   .msg .who{display:block;font-size:.64rem;color:var(--ink3);margin-top:.1rem}
   .msg .vid,.msg .pic{display:block;width:100%;max-width:340px;border-radius:9px;margin:-.1rem 0 .35rem;background:#000}
   .msg .pic{background:none;object-fit:cover;max-height:360px}
@@ -162,18 +158,13 @@
   .att .info b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .att .info small{color:var(--ink3)}
   .att .info .err{color:var(--warn);font-weight:600}
-  .att .x{background:none;border:1px solid var(--line);border-radius:8px;color:var(--ink2);font:inherit;font-size:.74rem;padding:.25rem .6rem;cursor:pointer}
   .composer{display:flex;gap:.45rem;align-items:flex-end;padding:.6rem 1rem;padding-bottom:calc(.6rem + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card);flex-shrink:0}
   .composer textarea{flex:1;font:inherit;font-size:.86rem;border:1px solid var(--line);border-radius:8px;padding:.5rem .7rem;resize:none;min-height:2.6rem;max-height:9rem;background:var(--bg);color:var(--ink)}
   .composer textarea:disabled{opacity:.7}
-  .composer button{font:inherit;font-size:.85rem;font-weight:600;border:none;border-radius:8px;min-height:2.6rem;padding:0 1rem;cursor:pointer}
-  .composer button:disabled{opacity:.5;cursor:default}
-  .composer button:focus-visible,.composer textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-  #attBtn{background:none;border:1px solid var(--line);color:var(--ink2);padding:0 .65rem;display:inline-flex;align-items:center}
+  .composer button{flex-shrink:0}
+  .composer textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   #attBtn svg{width:1.1rem;height:1.1rem}
-  #send{background:var(--ok);color:var(--on-ok)}
-  #tmplBtn{background:none;border:1px solid var(--line);color:var(--ink2)}
-  #tmplBtn.prime{background:var(--ok);border-color:var(--ok);color:var(--on-ok)}
+  #tmplBtn.prime{background:var(--green);border-color:var(--green);color:var(--ic-on)}
 
   /* popups */
   .pop-bg{position:fixed;inset:0;background:rgba(15,46,34,.55);display:none;z-index:1000}
@@ -189,30 +180,23 @@
   .tpv i{font-style:normal;color:var(--warn)}
   .pop .msgline{font-size:.76rem;min-height:1.1rem;color:var(--warn)}
   .pop-btns{display:flex;gap:.5rem;justify-content:flex-end;margin-top:.5rem}
-  .pop-btns button{font:inherit;font-size:.82rem;border-radius:8px;padding:.45rem .95rem;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink)}
-  .pop-btns .go{background:var(--ok);color:var(--on-ok);border-color:var(--ok)}
-  .pop-btns .go:disabled{opacity:.5}
-  #qpop .pop-btns button{min-height:44px}
   @media (max-width:640px){#qpop .pop-btns button{flex:1}}
   /* 28/11 a message the server has not accepted never looks sent: its own bubble, its own words */
   .msg.local{opacity:.82}
   .msg.notsent{opacity:1;background:var(--card);border:1.5px dashed var(--warn);box-shadow:none}
   .msg.notsent::before{display:none}
   .msg .pend{display:block;color:var(--ink3);font-size:.68rem;font-weight:600;margin-top:.2rem}
-  .msg .lact{display:inline-block;margin:.3rem 0 0 .35rem;font:inherit;font-size:.74rem;font-weight:600;min-height:32px;padding:.2rem .7rem;border-radius:8px;border:1px solid var(--ok);background:var(--card);color:var(--ok);cursor:pointer}
-  .msg .lact.drop{border-color:var(--line);color:var(--ink2)}
-  @media (max-width:640px){.msg .lact{min-height:40px}}
+  .msg .lact{margin:.3rem 0 0 .35rem;white-space:normal}
 
   .gate{max-width:340px;margin:4rem auto;text-align:center;padding:0 1rem}
   .gate input{width:100%;border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;font:inherit;margin:.8rem 0 .5rem;text-align:center;direction:ltr;background:var(--card);color:var(--ink)}
-  .gate button{width:100%;border:none;border-radius:10px;background:var(--pine);color:var(--paper);padding:.7rem;font:inherit;font-weight:600;cursor:pointer}
   .gate p.err{color:var(--warn);font-size:.8rem;min-height:1.2rem;margin-top:.4rem}
   @media (max-width:640px){
     .list{width:100%;border:none}
     .pane{display:none}
     body.open .list{display:none}
     body.open .pane{display:flex}
-    .backb{display:inline-block}
+    .backb{display:inline-flex}
     .tab{padding:.32rem .42rem}
     .tab-t{font-size:.74rem}
     .tab-s{font-size:.56rem}
@@ -222,7 +206,6 @@
     .composer{padding:.55rem .6rem;padding-bottom:calc(.55rem + env(safe-area-inset-bottom));gap:.4rem}
     .composer textarea,.csearch input,.pop select,.pop input,.gate input{font-size:16px}
     .composer textarea{min-width:0;min-height:2.75rem;max-height:7.5rem;padding:.55rem .7rem}
-    .composer button{min-height:2.75rem;padding:0 .8rem;flex-shrink:0}
     .pane{min-height:0}
     .pane-h{padding:.5rem .6rem}
     .thread{padding:.75rem .6rem}
@@ -236,13 +219,12 @@
   button:not(:disabled):active{transform:scale(.97)}
   @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
   .aisw{font-size:.72rem;font-weight:500;color:var(--ink2);margin-inline-start:.5rem;white-space:nowrap;cursor:pointer}
-  .msg .lz{margin:0 0 .3rem}.msg .lzb{font:inherit;font-size:.82rem;font-weight:600;min-height:40px;padding:0 .9rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
+  .msg .lz{margin:0 0 .3rem}
   .msg .aud{display:block;width:250px;max-width:100%;height:40px;margin:.15rem 0 .3rem}.msg .vn{display:block;font-size:.72rem;color:var(--ink3)}
   .msg .q{display:block;border-inline-start:3px solid var(--gold,#A8853C);background:rgba(127,127,127,.12);border-radius:6px;padding:.25rem .45rem;margin:0 0 .3rem;font-size:.78rem;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .msg .card{display:block;border:1px solid var(--line);border-radius:8px;padding:.4rem .55rem;margin:0 0 .3rem;text-decoration:none;color:inherit;font-weight:600}.msg .card small{display:block;font-weight:400;font-size:.74rem;color:var(--ink3)}
   .msg.has-rx{margin-bottom:.85rem}.msg .rx{position:absolute;bottom:-.8rem;inset-inline-start:.5rem;background:var(--card);border:1px solid var(--line);border-radius:999px;font-size:.82rem;line-height:1;padding:.14rem .34rem}
   .msg .media{margin-top:.3rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
-  .msg .media .dl{font:inherit;font-size:.72rem;padding:.15rem .55rem;border-radius:6px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
   .msg .who{display:block;font-size:.66rem;opacity:.7;margin-top:.15rem}
 </style>
 </head>
@@ -250,8 +232,8 @@
 <header class="head">
   <h1>ishur<i>.io</i> · אינבוקס</h1>
   <div class="head-btns">
-    <button class="hbtn" id="themeTog" aria-label="מצב כהה / בהיר">🌙</button>
-    <button class="hbtn" id="refresh">רענון</button>
+    <button class="hbtn ic-btn ic-btn-inverse ic-btn-sm ic-btn-icon" id="themeTog" aria-label="מצב כהה / בהיר">🌙</button>
+    <button class="hbtn ic-btn ic-btn-inverse ic-btn-sm" id="refresh">רענון</button>
     <a href="admin.html">→ מרכז הבקרה</a>
   </div>
 </header>
@@ -259,39 +241,39 @@
 <div class="gate" id="gate" hidden>
   <h2 style="font-family:'Frank Ruhl Libre',serif;color:var(--gold)">כניסת ניהול</h2>
   <input type="password" id="keyIn" placeholder="מפתח גישה" autocomplete="off">
-  <button id="keyGo">כניסה</button>
+  <button id="keyGo" class="ic-btn ic-btn-primary ic-btn-block">כניסה</button>
   <p class="err" id="keyErr"></p>
 </div>
 
 <div class="split" id="split" hidden>
   <div class="list" id="listCol">
     <div class="tabs" role="tablist" aria-label="סינון לפי מספר">
-      <button class="tab" role="tab" id="tabAll" data-ch="all" aria-selected="true" aria-controls="convList" tabindex="0">
+      <button class="tab ic-chip is-on" role="tab" id="tabAll" data-ch="all" aria-selected="true" aria-controls="convList" tabindex="0">
         <span class="tab-t">הכל<span class="tab-n" id="cAll">·</span></span>
         <span class="tab-s he">כל השיחות</span>
       </button>
-      <button class="tab" role="tab" id="tabClient" data-ch="client" aria-selected="false" aria-controls="convList" tabindex="-1">
+      <button class="tab ic-chip" role="tab" id="tabClient" data-ch="client" aria-selected="false" aria-controls="convList" tabindex="-1">
         <span class="tab-t">נועה<span class="tab-n" id="cClient">·</span></span>
         <span class="tab-s he">מספר הלקוחות</span>
       </button>
-      <button class="tab" role="tab" id="tabGuests" data-ch="guests" aria-selected="false" aria-controls="convList" tabindex="-1">
+      <button class="tab ic-chip" role="tab" id="tabGuests" data-ch="guests" aria-selected="false" aria-controls="convList" tabindex="-1">
         <span class="tab-t">אורחים<span class="tab-n" id="cGuests">·</span></span>
         <span class="tab-s">055-972-6673</span>
       </button>
     </div>
-    <div class="ownf" id="ownF" hidden role="group" aria-label="סינון לפי מטפלת"><button data-of="all" aria-pressed="true">כולם</button><button data-of="mine" aria-pressed="false" id="ofMine">שלי</button><button data-of="none" aria-pressed="false">לא משויך</button></div>
+    <div class="ownf" id="ownF" hidden role="group" aria-label="סינון לפי מטפלת"><button class="ic-chip" data-of="all" aria-pressed="true">כולם</button><button class="ic-chip" data-of="mine" aria-pressed="false" id="ofMine">שלי</button><button class="ic-chip" data-of="none" aria-pressed="false">לא משויך</button></div>
     <div class="csearch"><input type="search" id="convQ" placeholder="חיפוש: טלפון, שם או שם אירוע" aria-label="חיפוש שיחה" autocomplete="off" enterkeyhint="search"></div>
     <div id="convList" role="tabpanel" aria-labelledby="tabAll"></div>
   </div>
   <div class="pane">
     <div class="pane-h" hidden id="paneH">
-      <button class="hbtn backb" id="backBtn" aria-label="חזרה לרשימת השיחות">→</button>
+      <button class="hbtn backb ic-btn ic-btn-ghost ic-btn-icon" id="backBtn" aria-label="חזרה לרשימת השיחות"><svg class="ic-chev ic-chev-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></button>
       <div class="pane-id">
-        <div class="pane-name"><b id="pName" dir="auto"></b><span class="ch" id="pKind"></span><span class="nr" id="pNr" hidden>לא רלוונטי</span><select id="pOwn" class="ownsel" hidden aria-label="מי מטפלת בשיחה"></select> <label class="aisw" title="כשכבוי, נועה לא עונה בשיחה הזאת אף פעם. עדכוני מערכת ממשיכים לצאת"><input type="checkbox" id="aiSw"> נועה עונה כאן</label></div>
+        <div class="pane-name"><b id="pName" dir="auto"></b><span class="ch" id="pKind"></span><span class="nr" id="pNr" hidden>לא רלוונטי</span><select id="pOwn" class="ownsel" hidden aria-label="מי מטפלת בשיחה"></select> <label class="aisw" title="כשכבוי, נועה לא עונה בשיחה הזאת אף פעם. עדכוני מערכת ממשיכים לצאת"><span class="ic-switch"><input type="checkbox" id="aiSw" aria-label="נועה עונה כאן"><i></i></span> נועה עונה כאן</label></div>
         <div class="pane-sub" id="pWa" hidden></div>
         <div class="pane-phone">
           <span class="p" id="pPhone"></span>
-          <button class="copyb" id="copyPhone" type="button">
+          <button class="copyb ic-btn ic-btn-secondary ic-btn-sm" id="copyPhone" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
             <span id="copyLbl">העתקה</span>
           </button>
@@ -308,14 +290,14 @@
     <div class="att" id="att" hidden>
       <span id="attPv"></span>
       <div class="info"><b id="attName" dir="auto"></b><small id="attMeta"></small></div>
-      <button type="button" class="x" id="attX">הסרה</button>
+      <button type="button" class="x ic-btn ic-btn-ghost ic-btn-sm" id="attX">הסרה</button>
     </div>
     <div class="composer" id="composer" hidden>
-      <button type="button" id="attBtn" title="צירוף קובץ" aria-label="צירוף קובץ: תמונה, סרטון, שמע או מסמך"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.1l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button>
+      <button type="button" class="ic-btn ic-btn-secondary ic-btn-icon" id="attBtn" title="צירוף קובץ" aria-label="צירוף קובץ: תמונה, סרטון, שמע או מסמך"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.1l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button>
       <input type="file" id="attIn" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,audio/aac,audio/amr,audio/mpeg,audio/mp4,audio/ogg,.m4a,.mp3,.ogg,.aac,.amr,application/pdf,text/plain,.doc,.docx,.xls,.xlsx,.ppt,.pptx">
       <textarea id="txt" placeholder="כתבו תשובה…" aria-label="הודעה" rows="1" dir="auto" enterkeyhint="send"></textarea>
-      <button type="button" id="tmplBtn" title="שליחת תבנית מאושרת">תבנית</button>
-      <button type="button" id="send">שליחה</button>
+      <button type="button" class="ic-btn ic-btn-secondary" id="tmplBtn" title="שליחת תבנית מאושרת">תבנית</button>
+      <button type="button" class="ic-btn ic-btn-primary" id="send">שליחה</button>
     </div>
   </div>
 </div>
@@ -330,8 +312,8 @@
   <div id="tmplParams"></div>
   <div class="msgline" id="tmplMsg"></div>
   <div class="pop-btns">
-    <button type="button" id="popCancel">ביטול</button>
-    <button type="button" class="go" id="popSend">שליחה</button>
+    <button type="button" class="ic-btn ic-btn-secondary" id="popCancel">ביטול</button>
+    <button type="button" class="go ic-btn ic-btn-primary" id="popSend">שליחה</button>
   </div>
 </div>
 
@@ -339,8 +321,8 @@
   <h3 id="qH">שעות שקט</h3>
   <p id="qTxt"></p>
   <div class="pop-btns">
-    <button type="button" id="qNo">ביטול</button>
-    <button type="button" class="go" id="qYes">שלח בכל זאת</button>
+    <button type="button" class="ic-btn ic-btn-secondary" id="qNo">ביטול</button>
+    <button type="button" class="go ic-btn ic-btn-primary" id="qYes">שלח בכל זאת</button>
   </div>
 </div>
 
@@ -472,7 +454,7 @@
   function paintTabs() {
     tabs.forEach(function (t) {
       var on = t.getAttribute('data-ch') === channel;
-      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.setAttribute('aria-selected', on ? 'true' : 'false'); t.classList.toggle('is-on', on);
       t.tabIndex = on ? 0 : -1;
       if (on) $('convList').setAttribute('aria-labelledby', t.id);
     });
@@ -572,7 +554,7 @@
       var nm = dispName(c);
       var unknown = !(c.name && String(c.name).trim()) && !(c.wa_name && String(c.wa_name).trim());
       var b = document.createElement('button');
-      b.className = 'conv' + (current === c.phone ? ' on' : '');
+      b.className = 'conv ic-go' + (current === c.phone ? ' on' : '');
       b.innerHTML = '<b><span class="cname"><span dir="auto">' + esc(nm) + '</span>' +
         (unknown ? '<span class="cnum">' + esc(fmtPhone(c.phone)) + '</span>' : '') +
         (c.kind ? '<span class="ch">' + esc(c.kind) + '</span>' : '') +
@@ -703,10 +685,10 @@
           /* shown inside the conversation, like on the phone: a photo and a voice note load by themselves, a video on a tap */
           var mk = m.type === 'sticker' ? 'image' : m.type, ready = MEDIA[m.media.id];
           media = ready ? mediaTag(mk, ready, m) : '<div class="lz' + (mk === 'video' ? ' tap' : '') + '" data-mid="' + esc(m.media.id) + '" data-ch="' + esc(m.ch || 'client') + '" data-kind="' + mk + '"' + (m.voice ? ' data-voice="1"' : '') + '>' +
-            (mk === 'video' ? '<button type="button" class="lzb">▶ הצגת הסרטון</button>' : '<span class="sk" style="height:' + (mk === 'audio' ? '2.6rem;width:230px' : '150px;width:220px') + '"></span>') + '</div>';
+            (mk === 'video' ? '<button type="button" class="lzb ic-btn ic-btn-secondary ic-btn-sm">▶ הצגת הסרטון</button>' : '<span class="sk" style="height:' + (mk === 'audio' ? '2.6rem;width:230px' : '150px;width:220px') + '"></span>') + '</div>';
         } else if (m.media && m.media.id) {
           media = '<div class="media"><span>📎 ' + esc(m.media.name || KIND[m.type] || 'קובץ') + (m.media.mime ? ' <small>' + esc(m.media.mime) + '</small>' : '') + '</span> ' +
-            '<button type="button" class="dl" data-id="' + esc(m.media.id) + '" data-ch="' + esc(m.ch || 'client') + '" data-name="' + esc(m.media.name || (m.type + '-' + m.ts)) + '">הורדה</button></div>';
+            '<button type="button" class="dl ic-btn ic-btn-secondary ic-btn-sm" data-id="' + esc(m.media.id) + '" data-ch="' + esc(m.ch || 'client') + '" data-name="' + esc(m.media.name || (m.type + '-' + m.ts)) + '">הורדה</button></div>';
         } else if (KIND[m.type]) {
           media = '<div class="media"><span>📎 ' + KIND[m.type] + ' <small>לא זמין להורדה, נשלח לפני שהאינבוקס שמר קבצים</small></span></div>';
         }
@@ -729,10 +711,10 @@
           '<span class="txt">' + esc(text).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, '<br>') + '</span>' +
           (!m.media ? media : '') +   /* a message with media shows it once, above the text */
           (m.footer ? '<span class="foot">' + esc(m.footer) + '</span>' : '') +
-          (m.status === 'failed' || m.ok === false ? '<span class="fail">ⓘ ' + esc(explainErr(m.error)) + '</span>' + (canResend(m) ? '<button type="button" class="resend" data-ts="' + m.ts + '">↻ שלח שוב</button>' : '') : '') +
+          (m.status === 'failed' || m.ok === false ? '<span class="fail">ⓘ ' + esc(explainErr(m.error)) + '</span>' + (canResend(m) ? '<button type="button" class="resend ic-btn ic-btn-secondary ic-btn-sm" data-ts="' + m.ts + '">↻ שלח שוב</button>' : '') : '') +
           (m.local === 'sending' ? '<span class="pend">🕓 שולח… עוד לא נשלח</span>' : '') +
           (m.local === 'confirm' ? '<span class="pend">⏸ עוד לא נשלח: מחכה לאישור שלכם (שעות שקט)</span>' : '') +
-          (m.local === 'failed' ? '<span class="fail" role="alert">' + (m.unknown ? '⚠ לא ברור אם נשלח. ' : '✕ לא נשלח. ') + esc(m.reason || 'סיבה לא ידועה.') + '</span>' + (m.canRetry ? '<button type="button" class="lact retry">↻ שליחה חוזרת</button>' : '') + '<button type="button" class="lact drop">הסרה</button>' : '') +
+          (m.local === 'failed' ? '<span class="fail" role="alert">' + (m.unknown ? '⚠ לא ברור אם נשלח. ' : '✕ לא נשלח. ') + esc(m.reason || 'סיבה לא ידועה.') + '</span>' + (m.canRetry ? '<button type="button" class="lact retry ic-btn ic-btn-secondary ic-btn-sm">↻ שליחה חוזרת</button>' : '') + '<button type="button" class="lact drop ic-btn ic-btn-ghost ic-btn-sm">הסרה</button>' : '') +
           (m.phone_app && !m.app_auto ? '<small class="who">מהטלפון (וואטסאפ)</small>' : m.who && m.dir === 'out' ? '<small class="who">' + esc(m.who) + '</small>' : '') +
           '<span class="meta"><time>' + esc(hhmm(new Date(m.ts))) + '</time>' + tick + '</span>' + (rx ? '<span class="rx" title="תגובה">' + esc(rx) + '</span>' : '');
         if (rx) el.classList.add('has-rx');

@@ -20,8 +20,7 @@
     '.sbx .sb-type{font-weight:600;font-size:.84rem;min-width:7.5rem}' +
     '.sbx .sb-main{font-variant-numeric:tabular-nums;font-size:.84rem;flex:1}' +
     '.sbx .sb-main b{font-size:.98rem}' +
-    '.sbx .sb-i{font:inherit;border:1px solid var(--line,#E1E4DE);background:transparent;color:var(--ink2,#4E5C55);width:26px;height:26px;border-radius:50%;cursor:pointer;flex:none;font-size:.8rem;line-height:1}' +
-    '.sbx .sb-i:hover,.sbx .sb-i:focus-visible{border-color:var(--sb-gold);outline:none}' +
+    '.sbx .sb-i{flex:none}' +
     '.sbx .sb-bar{display:flex;height:6px;border-radius:99px;overflow:hidden;background:var(--sb-rail);margin:.35rem 0 .3rem}' +
     '.sbx .sb-bar i{display:block;height:100%}' +
     '.sbx .sb-chips{display:flex;gap:.25rem;flex-wrap:wrap}' +
@@ -39,18 +38,25 @@
     '.sbx .sb-plan{width:100%;border-collapse:collapse;font-size:.78rem;font-variant-numeric:tabular-nums}.sbx .sb-plan td,.sbx .sb-plan th{padding:.25rem .3rem;border-top:1px solid var(--line,#E1E4DE);text-align:right}' +
     '.sbx .sb-plan tr.over td{color:var(--sb-bad);font-weight:600}.sbx .sb-alert{color:var(--sb-bad);font-weight:600;font-size:.8rem;margin:.3rem 0 0}' +
     /* the ⓘ sheet */
-    '.sb-bg{position:fixed;inset:0;background:rgba(15,46,34,.45);display:flex;align-items:center;justify-content:center;padding:1rem;z-index:90}' +
-    '.sb-sh{background:var(--card,#fff);color:var(--ink,#1B2620);border:1px solid var(--line,#E1E4DE);border-radius:16px;width:100%;max-width:640px;max-height:84vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.3)}' +
-    '.sb-sh header{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.8rem 1rem;border-bottom:1px solid var(--line,#E1E4DE)}' +
-    '.sb-sh header b{font-size:.98rem}.sb-sh header button{border:none;background:var(--rail,#F0EFE9);color:inherit;width:32px;height:32px;border-radius:50%;cursor:pointer;font-size:1rem}' +
+    '.sb-bg{z-index:90}.sb-sh{max-width:640px}.sb-sh header b{font-size:.98rem}' +
     '.sb-tabs{display:flex;gap:.3rem;flex-wrap:wrap;padding:.55rem 1rem;border-bottom:1px solid var(--line,#E1E4DE)}' +
-    '.sb-tabs button{font:inherit;font-size:.74rem;padding:.2rem .6rem;border-radius:99px;border:1px solid var(--line,#E1E4DE);background:transparent;color:inherit;cursor:pointer}' +
-    '.sb-tabs button[aria-pressed=true]{background:var(--ink,#1B2620);color:var(--card,#fff);border-color:var(--ink,#1B2620)}' +
     '.sb-list{overflow:auto;padding:.2rem 1rem 1rem;flex:1}' +
     '.sb-p{display:grid;grid-template-columns:1fr auto;gap:.1rem .6rem;padding:.45rem 0;border-bottom:1px solid var(--line,#E1E4DE);font-size:.82rem}' +
     '.sb-p .ph{direction:ltr;unicode-bidi:embed;font-variant-numeric:tabular-nums;color:var(--ink3,#7F8C86);font-size:.76rem}' +
     '.sb-p .w{grid-column:1/-1;font-size:.74rem;color:var(--ink2,#4E5C55)}.sb-p .t{font-size:.74rem;color:var(--ink3,#7F8C86);text-align:left;white-space:nowrap}' +
-    '@media (max-width:600px){.sbx .sb-type{min-width:0;width:100%}.sb-sh{max-height:92vh}}';
+    '@media (max-width:600px){.sbx .sb-type{min-width:0;width:100%}}';
+  /* 29/11: the info button, the people popup, its close and its tabs are the design language (assets/controls.css: .ic-help,
+     .ic-dlg-bg / .ic-dlg / .ic-dlg-x, .ic-chip). A page that does not load controls.css yet keeps the old look below. */
+  var LEGACY = '' +
+    '.sbx .sb-i{font:inherit;border:1px solid var(--line,#E1E4DE);background:transparent;color:var(--ink2,#4E5C55);width:26px;height:26px;border-radius:50%;cursor:pointer;flex:none;font-size:.8rem;line-height:1}' +
+    '.sbx .sb-i:hover,.sbx .sb-i:focus-visible{border-color:var(--sb-gold);outline:none}' +
+    '.sb-bg{position:fixed;inset:0;background:rgba(15,46,34,.45);display:flex;align-items:center;justify-content:center;padding:1rem;z-index:90}' +
+    '.sb-sh{background:var(--card,#fff);color:var(--ink,#1B2620);border:1px solid var(--line,#E1E4DE);border-radius:16px;width:100%;max-width:640px;max-height:84vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.3)}' +
+    '.sb-sh header{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.8rem 1rem;border-bottom:1px solid var(--line,#E1E4DE)}' +
+    '.sb-sh header b{font-size:.98rem}.sb-sh header button{border:none;background:var(--rail,#F0EFE9);color:inherit;width:32px;height:32px;border-radius:50%;cursor:pointer;font-size:1rem}' +
+    '.sb-tabs button{font:inherit;font-size:.74rem;padding:.2rem .6rem;border-radius:99px;border:1px solid var(--line,#E1E4DE);background:transparent;color:inherit;cursor:pointer}' +
+    '.sb-tabs button[aria-pressed=true]{background:var(--ink,#1B2620);color:var(--card,#fff);border-color:var(--ink,#1B2620)}' +
+    '@media (max-width:600px){.sb-sh{max-height:92vh}}';
 
   var BUCKETS = [
     ['delivered', 'נמסר, לא נקרא'], ['read', 'נמסר ונקרא'], ['no_status', 'נשלח, בלי סטטוס'], ['failed', 'נכשל'],
@@ -84,7 +90,7 @@
   function ph(p) { var d = String(p || '').replace(/\D/g, ''); if (d.indexOf('972') === 0) { var l = '0' + d.slice(3); return l.length === 10 ? l.slice(0, 3) + '-' + l.slice(3, 6) + '-' + l.slice(6) : l; } return d; }
   function when(ts) { if (!ts) return ''; var d = new Date(ts); return isNaN(d) ? '' : d.toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }); }
   function dmy(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : ''; }
-  function injectCss() { if (document.getElementById('sbx-css')) return; var s = document.createElement('style'); s.id = 'sbx-css'; s.textContent = CSS; document.head.appendChild(s); }
+  function injectCss() { if (document.getElementById('sbx-css')) return; var s = document.createElement('style'); s.id = 'sbx-css'; s.textContent = CSS + (document.querySelector('link[href*="controls.css"]') ? '' : LEGACY); document.head.appendChild(s); }
   /* pages without their own night switch follow the OS, same rule as admin.html:499 */
   function themeFromOs() {
     if (document.documentElement.getAttribute('data-theme')) return;
@@ -101,7 +107,7 @@
       var A = t.audience || Z, p2 = function (n) { return A ? Math.max(0, Math.min(100, n / A * 100)) : 0; };
       var state = !Y && t.pending.total ? 'מתוכנן' + (t.due ? ' ל-' + dmy(t.due) : '') : !Y ? 'עוד לא יצא' : 'נמסרו <b>' + X + '</b> מתוך <b>' + A + '</b>' + (t.failed.total ? ' · ' + t.failed.total + ' נכשלו' : '');
       return '<div class="sb-row sb-s"><div class="sb-top"><span class="sb-type">' + esc(t.he) + '</span><span class="sb-main">' + state + '</span>' +
-        (t.people ? '<button type="button" class="sb-i" data-e="' + ei + '" data-t="' + ti + '" aria-label="פירוט · ' + esc(t.he) + '">ⓘ</button>' : '') + '</div>' +
+        (t.people ? '<button type="button" class="sb-i ic-help" data-e="' + ei + '" data-t="' + ti + '" aria-label="פירוט · ' + esc(t.he) + '">ⓘ</button>' : '') + '</div>' +
         '<div class="sb-bar" aria-hidden="true"><i style="width:' + p2(X) + '%;background:var(--sb-ok)"></i><i style="width:' + p2(t.failed.total) + '%;background:var(--sb-bad)"></i></div></div>';
     }
     var bar = '<div class="sb-bar" aria-hidden="true">' +
@@ -136,17 +142,17 @@
     var aud = t.audience !== Z ? ' <span style="color:var(--sb-mute);font-size:.74rem">(קהל ההודעה: ' + t.audience + ')</span>' : '';
     return '<div class="sb-row"><div class="sb-top"><span class="sb-type">' + esc(t.he) + '</span>' +
       '<span class="sb-main">נמסרו <b>' + X + '</b> / נשלחו <b>' + Y + '</b> / מתוך <b>' + Z + '</b> מוזמנים' + aud + '</span>' +
-      (t.people ? '<button type="button" class="sb-i" data-e="' + ei + '" data-t="' + ti + '" aria-label="מי בכל קבוצה · ' + esc(t.he) + '">ⓘ</button>' : '') +
+      (t.people ? '<button type="button" class="sb-i ic-help" data-e="' + ei + '" data-t="' + ti + '" aria-label="מי בכל קבוצה · ' + esc(t.he) + '">ⓘ</button>' : '') +
       '</div>' + bar + '<div class="sb-chips">' + chips.join('') + '</div></div>';
   }
 
   function sheet(ev, t) {
-    var bg = document.createElement('div'); bg.className = 'sb-bg';
+    var bg = document.createElement('div'); bg.className = 'sb-bg ic-dlg-bg';
     var first = BUCKETS.filter(function (b) { return (t.people[b[0]] || []).length; })[0];
     var cur = first ? first[0] : 'delivered';
-    bg.innerHTML = '<div class="sb-sh" role="dialog" aria-modal="true" aria-label="' + esc(ev.name + ' · ' + t.he) + '">' +
-      '<header><b>' + esc(ev.name) + ' · ' + esc(t.he) + '</b><button type="button" aria-label="סגירה">✕</button></header>' +
-      '<div class="sb-tabs">' + BUCKETS.map(function (b) { var n = (t.people[b[0]] || []).length; return n ? '<button type="button" data-b="' + b[0] + '" aria-pressed="' + (b[0] === cur) + '">' + b[1] + ' ' + n + '</button>' : ''; }).join('') + '</div>' +
+    bg.innerHTML = '<div class="sb-sh ic-dlg ic-dlg-wide" role="dialog" aria-modal="true" aria-label="' + esc(ev.name + ' · ' + t.he) + '">' +
+      '<header class="ic-dlg-h"><b>' + esc(ev.name) + ' · ' + esc(t.he) + '</b><button type="button" class="ic-dlg-x" aria-label="סגירה">✕</button></header>' +
+      '<div class="sb-tabs">' + BUCKETS.map(function (b) { var n = (t.people[b[0]] || []).length; return n ? '<button type="button" class="ic-chip" data-b="' + b[0] + '" aria-pressed="' + (b[0] === cur) + '">' + b[1] + ' ' + n + '</button>' : ''; }).join('') + '</div>' +
       '<div class="sb-list"></div></div>';
     function paint() {
       var list = (t.people[cur] || []).slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });

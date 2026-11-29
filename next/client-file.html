@@ -8,6 +8,7 @@
 <title>תיק לקוח · ishur.io</title>
 <link rel="icon" type="image/png" sizes="128x128" href="/assets/favicon.png">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
+<link rel="stylesheet" href="/assets/controls.css"><link rel="stylesheet" href="/next/assets/ic-admin.css">
 <!-- 28/11 תיק לקוח: one client's full record (worker/client-file.js, POST /api/client-file).
      Link contract (docs/CLIENT-FILE-2026-11-28.md):
        /next/client-file.html?t=<event token>          the file of that event's client
@@ -17,13 +18,13 @@
      Signed-in team only (roles admin / client_comms); the Worker writes every opening to the audit log. -->
 <script src="/config.js?v=fcce2b8f"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
-<script src="/assets/ux.js?v=aaa1cf0c"></script>
+<script src="/assets/ux.js?v=6bdfe01d"></script>
 <script src="/assets/icons.js?v=46073626"></script>
 <script src="/assets/menu.js?v=0686c7dc"></script>
 <script src="/next/assets/adminbar.js?v=3cbc14e7" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
-<script src="/assets/rec-player.js?v=09f000c3"></script>
-<script src="/assets/callslog.js?v=95f9c8f1"></script>
+<script src="/assets/rec-player.js?v=a459fe6a"></script>
+<script src="/assets/callslog.js?v=d6f855e6"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
   :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--pine-s:rgba(15,76,53,.08);--gold:#B4884A;--gold-s:rgba(180,136,74,.14);--warn:#A8402F;--warn-s:rgba(168,64,47,.10);--good:#2E7D5B;--good-s:rgba(46,125,91,.12);--rail:#F0EFE9;--in:#F0EFE9;--out:#E3F1EA;--ok:#0F4C35}
@@ -35,12 +36,7 @@
   h1{font-family:'Frank Ruhl Libre',serif;color:var(--pine);font-size:1.5rem;margin:0 0 .1rem}
   .sub{color:var(--ink3);font-size:.8rem;margin:0 0 .8rem}
   button,select,input{font:inherit;color:inherit}
-  .btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:.42rem .8rem;cursor:pointer;display:inline-flex;align-items:center;gap:.1rem;min-height:36px;white-space:nowrap}
-  .btn:hover{border-color:var(--ink3)}
-  .btn.pri{background:var(--pine);border-color:var(--pine);color:var(--card);font-weight:600}
-  .btn.on{background:var(--pine-s);border-color:var(--pine);color:var(--pine);font-weight:600}
-  .btn:disabled{opacity:.5;cursor:default}
-  .btn:focus-visible,input:focus-visible,select:focus-visible,.e:focus-visible,a:focus-visible{outline:2px solid var(--pine);outline-offset:2px}
+  input:focus-visible,select:focus-visible,.e:focus-visible,a:focus-visible{outline:2px solid var(--pine);outline-offset:2px}
   input[type=search],input[type=text],input[type=date],select{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:.42rem .65rem;min-height:36px;max-width:100%}
 
   /* identity */
@@ -61,10 +57,9 @@
   .fb input[type=search]{flex:1 1 180px;min-width:0}
   .fb .cnt{color:var(--ink3);font-size:.78rem;margin-top:.35rem;display:flex;gap:.8rem;flex-wrap:wrap;align-items:center}
   .xp{position:relative}
-  .xpm{position:absolute;inset-inline-end:0;top:calc(100% + 4px);background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:.35rem;min-width:250px;z-index:30;display:none}
+  .xpm{position:absolute;inset-inline-end:0;top:calc(100% + 4px);min-width:250px;z-index:30;display:none}
   .xpm.open{display:block}
-  .xpm button{display:block;width:100%;text-align:start;border:0;background:none;padding:.5rem .6rem;border-radius:6px;cursor:pointer}
-  .xpm button:hover:not(:disabled){background:var(--rail)} .xpm button:disabled{color:var(--ink3);cursor:default}
+  .xpm .ic-menu-i:hover:not(:disabled){background:var(--rail)}
   .xpm .rng{display:flex;gap:.3rem;padding:.3rem .6rem;align-items:center;font-size:.8rem;color:var(--ink3)} .xpm .rng input{min-height:32px;padding:.2rem .4rem;flex:1;min-width:0}
 
   /* timeline */
@@ -73,7 +68,7 @@
   .e{display:grid;grid-template-columns:22px 46px 30px minmax(0,1fr);gap:0 .45rem;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.55rem .65rem;margin-bottom:.35rem;scroll-margin-top:170px}
   .e.hit{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold-s)}
   .e.sel{border-color:var(--pine)}
-  .e .ck{padding-top:.15rem} .e .ck input{width:16px;height:16px;accent-color:var(--pine);margin:0}
+  .e .ck{align-items:flex-start;min-height:0;padding-top:.1rem}
   .e .tm{color:var(--ink3);font-size:.8rem;font-variant-numeric:tabular-nums;padding-top:.1rem}
   .e .ic-w{width:28px;height:28px;border-radius:8px;background:var(--rail);color:var(--ink2);display:flex;align-items:center;justify-content:center}
   .e .ic-w .ic{margin:0;width:16px;height:16px}
@@ -101,9 +96,7 @@
   .bub img,.bub video{display:block;max-width:100%;max-height:320px;border-radius:6px;margin-bottom:.3rem;background:var(--rail)}
   .bub .file{display:inline-flex;align-items:center;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:.35rem .6rem;color:var(--ink);text-decoration:none;margin-bottom:.3rem;max-width:100%;overflow-wrap:anywhere}
   .bub .gone{font-size:.78rem;color:var(--warn)}
-  .more{font-size:.78rem;color:var(--pine);background:none;border:0;padding:.2rem 0;cursor:pointer;margin-top:.2rem;display:inline-flex;align-items:center}
-  .more .ic{width:14px;height:14px;margin-inline-end:.2rem;transition:transform .15s}
-  .more[aria-expanded=true] .ic{transform:rotate(180deg)}
+  .more{margin-top:.2rem}
   .xt{display:none;margin-top:.35rem;border-top:1px dashed var(--line);padding-top:.4rem;font-size:.8rem;color:var(--ink2)}
   .xt.open{display:block}
   .xt dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.1rem .7rem;margin:0}
@@ -113,7 +106,7 @@
   .turn.agent{background:var(--out);margin-inline-start:auto} .turn.user{background:var(--in)} .turn small{display:block;color:var(--ink3);font-size:.7rem}
   .sk{height:64px;border-radius:8px;margin-bottom:.35rem;background:linear-gradient(90deg,var(--rail) 25%,var(--card) 37%,var(--rail) 63%);background-size:400% 100%;animation:sk 1.3s ease infinite}
   @keyframes sk{0%{background-position:100% 0}100%{background-position:0 0}}
-  @media (prefers-reduced-motion:reduce){.sk{animation:none}.more .ic{transition:none}}
+  @media (prefers-reduced-motion:reduce){.sk{animation:none}}
   .note{border:1px solid var(--line);border-radius:8px;padding:.6rem .8rem;color:var(--ink2);font-size:.84rem;margin:.5rem 0;background:var(--card)}
   .note.warn{border-color:var(--warn);color:var(--warn);background:var(--warn-s)}
   .end{text-align:center;color:var(--ink3);font-size:.8rem;padding:1rem 0}
@@ -122,7 +115,7 @@
   .pk{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.9rem 1rem;min-width:0;display:flex;flex-direction:column;gap:.55rem}
   .pk h2{font-size:1rem;margin:0;display:flex;align-items:center} .pk p{margin:0;color:var(--ink2);font-size:.86rem} .pk .hint{color:var(--ink3);font-size:.78rem}
   .pk .opts{display:flex;gap:.5rem;flex-wrap:wrap} .pk .opts label{display:flex;flex-direction:column;font-size:.76rem;color:var(--ink3);gap:.15rem;min-width:0;flex:1 1 130px} .pk .opts input,.pk .opts select{width:100%}
-  .pk .chk{display:flex;align-items:center;gap:.4rem;font-size:.88rem} .pk .chk input{width:16px;height:16px;accent-color:var(--pine);margin:0}
+  .pk .chk{display:flex;align-items:center;gap:.4rem;font-size:.88rem}
   .prog{display:flex;flex-direction:column;gap:.3rem;font-size:.82rem;color:var(--ink2)} .prog .bar{height:4px;border-radius:2px;background:var(--rail);overflow:hidden} .prog .bar i{display:block;height:100%;width:35%;background:var(--pine);border-radius:2px;animation:pg 1.2s ease-in-out infinite}
   @keyframes pg{0%{margin-inline-start:-35%}100%{margin-inline-start:100%}}
   @media (prefers-reduced-motion:reduce){.prog .bar i{animation:none;width:100%;opacity:.5}}
@@ -145,13 +138,13 @@
   }
 </style>
 </head>
-<body>
+<body class="ic-ui">
 <div class="wrap">
   <h1>תיק לקוח</h1>
   <p class="sub">כל מה שתועד על הלקוח: הודעות, שיחות, פעולות בלוח, תשלומים ואישורים. ציר הזמן נטען רק כשמבקשים אותו. כל פתיחה והורדה נרשמות.</p>
   <div id="cf"></div>
 </div>
-<script src="/assets/client-file.js?v=ff8e7d75"></script>
+<script src="/assets/client-file.js?v=139d7f21"></script>
 <script>
   (function () {
     var q = new URLSearchParams(location.search), key = '';

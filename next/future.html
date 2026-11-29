@@ -13,17 +13,19 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
 <script src="/config.js?v=fcce2b8f"></script>
-<script src="/assets/ux.js?v=aaa1cf0c"></script>
+<script src="/assets/ux.js?v=6bdfe01d"></script>
 <script src="/next/assets/adminbar.js?v=3cbc14e7" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
-<script src="/assets/rec-player.js?v=09f000c3"></script>
-<script src="/assets/guest-card.js?v=ad818853"></script>
+<script src="/assets/rec-player.js?v=a459fe6a"></script>
+<script src="/assets/guest-card.js?v=496c0dfb"></script>
+<link rel="stylesheet" href="/assets/controls.css"><link rel="stylesheet" href="/next/assets/ic-admin.css">
+<script src="/assets/menu.js"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
   /* 25/11 Richard: the log of what is ABOUT to happen (every planned send round and call, from the same projection the
      senders use) and the calls happening now. POST /api/future-log (worker/future-log.js). */
-  :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--pine-s:rgba(15,76,53,.09);--warn:#A8402F;--warn-s:rgba(168,64,47,.10);--good:#2E7D5B;--good-s:rgba(46,125,91,.12);--amber:#9A5B00;--soft:#F4F2EC;--ok:#0F4C35}
-  html[data-theme=dark]{--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;--paper:#131714;--card:#1A201C;--line:#2A322C;--pine:#7BC9A4;--pine-s:rgba(123,201,164,.14);--good:#7BC9A4;--warn:#E58C7C;--amber:#E3AA4C;--soft:#202722;--ok:#7BC9A4}
+  :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--pine-s:rgba(15,76,53,.09);--warn:#A8402F;--warn-s:rgba(168,64,47,.10);--good:#2E7D5B;--good-s:rgba(46,125,91,.12);--amber:#9A5B00;--soft:#F4F2EC;--ok:#0F4C35;--rail:#F0EFE9}
+  html[data-theme=dark]{--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;--paper:#131714;--card:#1A201C;--line:#2A322C;--pine:#7BC9A4;--pine-s:rgba(123,201,164,.14);--good:#7BC9A4;--warn:#E58C7C;--amber:#E3AA4C;--soft:#202722;--ok:#7BC9A4;--rail:#232A25}
   *{box-sizing:border-box}
   body{margin:0;background:var(--paper);color:var(--ink);font-family:'Heebo',sans-serif;font-size:14px;line-height:1.45}
   .wrap{max-width:1100px;margin:0 auto;padding:1rem 1rem 4rem}
@@ -31,12 +33,7 @@
   h2{font-size:.95rem;margin:1.2rem 0 .5rem;color:var(--ink2)}
   .top{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin-bottom:.7rem}
   .tabs{display:flex;gap:.3rem}
-  .tab{font:inherit;font-size:.85rem;border:1px solid var(--line);background:var(--card);color:var(--ink2);border-radius:8px;padding:.4rem .8rem;cursor:pointer}
-  .tab.on{background:var(--pine);border-color:var(--pine);color:#fff}
-  html[data-theme=dark] .tab.on{color:#131714}
   .bar{display:flex;gap:.45rem;flex-wrap:wrap;align-items:center;margin:.4rem 0 .6rem}
-  select,.btn{font:inherit;font-size:.85rem;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:.4rem .6rem}
-  .btn{cursor:pointer}
   #ev{flex:1 1 16rem;min-width:0}
   .cnt{font-size:.8rem;color:var(--ink3)}
   .day{font-size:.8rem;font-weight:600;color:var(--ink3);margin:.9rem 0 .3rem}
@@ -53,8 +50,6 @@
   .crow .s{font-size:.8rem;color:var(--ink2)}
   .crow .s.w{color:var(--warn)}
   .gl{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.4rem}
-  .gbtn{font:inherit;font-size:.78rem;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px;padding:.15rem .5rem;cursor:pointer}
-  .gbtn:hover{border-color:var(--pine)}
   details summary{cursor:pointer;font-size:.8rem;color:var(--ink2);margin-top:.3rem}
   pre{font:inherit;font-size:.82rem;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-radius:8px;padding:.5rem .6rem;margin:.3rem 0 0}
   .live{display:inline-flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--ink3)}
@@ -66,20 +61,20 @@
   @media (max-width:640px){.row{grid-template-columns:1fr auto}.row .tp{grid-column:1/-1}.row .ev{grid-column:1/-1}}
 </style>
 </head>
-<body>
+<body class="ic-ui">
 <div class="wrap" id="main">
   <div class="top">
     <h1>מה מתוכנן</h1>
     <div class="tabs" role="tablist">
-      <button class="tab on" data-tab="plan" role="tab">שליחות ושיחות מתוכננות</button>
-      <button class="tab" data-tab="live" role="tab">שיחות חיות</button>
+      <button class="ic-chip is-on tab on" data-tab="plan" role="tab">שליחות ושיחות מתוכננות</button>
+      <button class="ic-chip tab" data-tab="live" role="tab">שיחות חיות</button>
     </div>
   </div>
   <section id="planView">
     <div class="bar">
       <select id="ev" aria-label="אירוע"><option value="">כל האירועים (גבול עליון)</option></select>
       <select id="days" aria-label="טווח"><option value="7">7 ימים</option><option value="14" selected>14 יום</option><option value="30">30 יום</option></select>
-      <button class="btn" id="refresh" type="button">רענון</button>
+      <button class="ic-btn ic-btn-secondary ic-btn-sm btn" id="refresh" type="button">רענון</button>
       <span class="cnt" id="cnt"></span>
     </div>
     <div class="notes" id="notes"></div>
@@ -99,7 +94,7 @@
 <div class="gate" id="gate" hidden>
   <b>כניסת אדמין</b>
   <input id="key" type="password" placeholder="מפתח אדמין" autocomplete="current-password">
-  <button class="btn" id="go" type="button">כניסה</button>
+  <button class="ic-btn ic-btn-primary btn" id="go" type="button">כניסה</button>
 </div>
 <script>
 (function () {
@@ -144,7 +139,7 @@
         (c.queued ? (c.next_at ? '<div class="s">הסבב הבא: ' + esc(c.next_he) + '</div>' : '<div class="s w">לא יחויג: ' + esc(c.blocked_he || 'חלון החיוג סגור') + '</div>') : '') +
         (c.round_day ? '<div class="s">סבב שיחות מתוכנן ' + esc(dayHe(c.round_day)) + ' · עד ' + esc(c.round_n) + ' אורחים מתלבטים</div>' : '') +
         ((c.guests || []).length ? '<details><summary>מי בתור (' + c.guests.length + ')</summary><div class="gl">' + c.guests.map(function (g) {
-          return '<button type="button" class="gbtn" data-guest-card data-token="' + esc(c.token) + '" data-guest="' + esc(g.guest_id) + '">' + esc(g.name) + ' · ' + esc((Number(g.tries) || 0) + 1) + '/' + esc(g.max_tries) + '</button>';
+          return '<button type="button" class="ic-chip gbtn" data-guest-card data-token="' + esc(c.token) + '" data-guest="' + esc(g.guest_id) + '">' + esc(g.name) + ' · ' + esc((Number(g.tries) || 0) + 1) + '/' + esc(g.max_tries) + '</button>';
         }).join('') + '</div></details>' : '') + '</div>';
     }).join('') : '<div class="empty">אין שיחות מתוכננות.</div>';
   }
@@ -156,7 +151,7 @@
   }
   function callRow(c, liveNow) {
     var who = c.guest || c.name || '';
-    var g = c.guest_id && c.token ? '<button type="button" class="gbtn" data-guest-card data-token="' + esc(c.token) + '" data-guest="' + esc(c.guest_id) + '">' + esc(who || 'אורח') + '</button>' : esc(who || (c.phone ? '0' + String(c.phone).slice(3) : 'שיחה נכנסת'));
+    var g = c.guest_id && c.token ? '<button type="button" class="ic-chip gbtn" data-guest-card data-token="' + esc(c.token) + '" data-guest="' + esc(c.guest_id) + '">' + esc(who || 'אורח') + '</button>' : esc(who || (c.phone ? '0' + String(c.phone).slice(3) : 'שיחה נכנסת'));
     if (liveNow) return '<div class="crow"><div class="h"><span class="live"><i></i></span>' + g + '<span class="s">' + esc(c.event || c.tok8 || '') + '</span><span class="s">' + mmss(c.seconds) + ' · ' + (c.status === 'registered' ? 'מחייגת' : 'בשיחה') + '</span></div></div>';
     return '<div class="crow"><div class="h">' + g + '<span class="s">' + esc(c.event || '') + '</span><span class="s">' + esc(when(c.ts)) + ' · ' + mmss(c.duration_s) + ' · ' + esc(c.outcome || c.answer || c.disconnection || 'ללא תוצאה') + '</span></div>' +
       (c.has_recording && window.IshurRec ? IshurRec.html({ id: c.call_id, name: c.recording_name, duration_s: c.duration_s }) : '') +
@@ -177,7 +172,7 @@
   document.querySelector('.tabs').addEventListener('click', function (e) {
     var b = e.target.closest('.tab'); if (!b) return;
     tab = b.dataset.tab;
-    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (x) { x.classList.toggle('on', x === b); });
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (x) { x.classList.toggle('on', x === b); x.classList.toggle('is-on', x === b); });
     $('planView').hidden = tab !== 'plan'; $('liveView').hidden = tab !== 'live';
     clearInterval(liveTimer);
     if (tab === 'live') { loadLive(); liveTimer = setInterval(loadLive, 10000); }

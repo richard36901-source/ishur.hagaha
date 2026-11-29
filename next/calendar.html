@@ -15,11 +15,13 @@
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
 <script src="/config.js?v=fcce2b8f"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
-<script src="/assets/ux.js?v=aaa1cf0c"></script>
+<script src="/assets/ux.js?v=6bdfe01d"></script>
 <script src="/next/assets/adminbar.js?v=3cbc14e7" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/next/assets/lite.js?v=b509896c"></script>
-<script src="/assets/pnl-journal.js?v=244661a5"></script>
+<script src="/assets/pnl-journal.js?v=cc1a9944"></script>
+<link rel="stylesheet" href="/assets/controls.css"><link rel="stylesheet" href="/next/assets/ic-admin.css">
+<script src="/assets/menu.js"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
   :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--gold:#B4884A;--warn:#A8402F;--good:#2E7D5B;--rail:#F0EFE9;--blue:#2F6FED}
@@ -32,10 +34,7 @@
   /* toolbar, Apple Calendar manners: month title, ‹ › , היום, segmented filter, search */
   .tb{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.8rem}
   .mth{font-family:'Frank Ruhl Libre',serif;font-size:1.35rem;min-width:9rem}
-  .nav{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
-  .nav button{font:inherit;font-size:1rem;padding:.3rem .75rem;border:none;background:transparent;color:var(--ink);cursor:pointer}
-  .nav button+button{border-inline-start:1px solid var(--line)}
-  .nav button:hover{background:var(--rail)}
+  .nav{display:inline-flex;gap:.35rem}
   .seg{display:inline-flex;background:var(--rail);border-radius:10px;padding:3px;gap:2px}
   .seg button{font:inherit;font-size:.8rem;font-weight:500;padding:.3rem .7rem;border:none;border-radius:8px;background:transparent;color:var(--ink2);cursor:pointer}
   .seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -47,7 +46,7 @@
   .dow{display:grid;grid-template-columns:repeat(7,1fr);border-bottom:1px solid var(--line)}
   .dow span{padding:.45rem 0;text-align:center;font-size:.72rem;font-weight:600;color:var(--ink3);text-transform:uppercase}
   .grid{display:grid;grid-template-columns:repeat(7,1fr)}
-  .cell{min-height:96px;border-inline-end:1px solid var(--line);border-bottom:1px solid var(--line);padding:.35rem .4rem;cursor:pointer;position:relative;transition:background .12s}
+  .cell{min-height:96px;border-inline-end:1px solid var(--line);border-bottom:1px solid var(--line);padding:.35rem .4rem;cursor:pointer;position:relative;transition:background .12s;display:block;justify-content:flex-start;text-align:start;background:none}
   .cell:nth-child(7n){border-inline-end:none}
   .cell:hover{background:var(--rail)}
   .cell.sel{background:rgba(15,76,53,.07);box-shadow:inset 0 0 0 2px var(--pine)}
@@ -67,7 +66,6 @@
   html[data-theme=dark] .cell.today .d,html[data-theme=dark] .lyr button[aria-pressed=true]{color:#0A2119!important}
   html[data-theme=dark] .pill.host{background:#2B2750;color:#C9C3F5}html[data-theme=dark] .pill.win{background:#17382A;color:#8FD3AE}html[data-theme=dark] .pill.loss{background:#3F211D;color:#F2A79C}
   .lyr button[aria-pressed=true]{background:var(--pine,#0F2E22);border-color:transparent;color:#fff}
-  .nav button{display:inline-grid;place-items:center}
   .lay{grid-template-columns:1fr !important}
   .tb{flex-wrap:wrap}
   .lay>div{min-width:0;overflow-x:auto}
@@ -112,7 +110,6 @@
   .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:.3rem;vertical-align:middle}
   .gate{max-width:22rem;margin:4rem auto;text-align:center}
   .gate input{font:inherit;width:100%;padding:.6rem;border:1px solid var(--line);border-radius:10px;margin:.5rem 0}
-  .gate button{font:inherit;padding:.5rem 1.2rem;border-radius:999px;border:none;background:var(--pine);color:#fff;cursor:pointer}
   .err{color:var(--warn);font-size:.82rem;min-height:1.2em}
   .sbsec{margin:0 0 1.1rem}
   .sbsec h2{font-family:'Frank Ruhl Libre',serif;font-size:1.15rem;color:var(--pine);margin:0 0 .45rem;display:flex;align-items:baseline;gap:.6rem;flex-wrap:wrap}
@@ -124,15 +121,12 @@
   .hcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
   .hc{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:.75rem .85rem}
   .hc h3{font-size:.98rem;margin:0 0 .15rem}.hc .m{font-size:.8rem;color:var(--ink3)}.hc ul{list-style:none;margin:.45rem 0 0;padding:0;font-size:.86rem}.hc li{padding:.22rem 0;border-top:1px solid var(--line)}
-  .hbtn{font:inherit;font-size:.8rem;font-weight:600;min-height:34px;padding:0 .8rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
-  .hbtn[aria-pressed=true]{background:var(--pine);border-color:transparent;color:#fff}html[data-theme=dark] .hbtn[aria-pressed=true]{color:#0A2119}
-  .hbtn.x{color:var(--warn)}
   .hadd{display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 .7rem}.hadd input{font:inherit;font-size:.9rem;min-height:38px;padding:0 .7rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);flex:1;min-width:150px}
   .hrow{display:flex;gap:.5rem;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:.55rem 0;border-top:1px solid var(--line);font-size:.9rem}.hrow:first-child{border-top:0}
   .hrow .acts{display:flex;gap:.35rem;flex-wrap:wrap}
   .hlog{width:100%;border-collapse:collapse;font-size:.84rem}.hlog th,.hlog td{text-align:start;padding:.4rem .5rem;border-bottom:1px solid var(--line)}.hlog th{font-size:.74rem;color:var(--ink3)}
   .hdlg{position:fixed;inset:0;margin:auto;height:fit-content;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:1rem 1.1rem;width:min(520px,calc(100vw - 32px));max-height:85vh;max-height:85dvh;overflow:auto}.hdlg::backdrop{background:rgba(10,20,15,.45)}
-  .hdlg h2{font-size:1.1rem;margin:0 0 .6rem}.hdlg h3{font-size:.95rem;margin:.9rem 0 .3rem}.hdlg .kv{display:flex;justify-content:space-between;gap:1rem;font-size:.88rem;padding:.2rem 0}.hdlg .kv span{color:var(--ink3)}
+  .hdlg h2{font-size:1.1rem;margin:0 0 .6rem;padding-inline-end:2.5rem}.hdlg h3{font-size:.95rem;margin:.9rem 0 .3rem}.hdlg .kv{display:flex;justify-content:space-between;gap:1rem;font-size:.88rem;padding:.2rem 0}.hdlg .kv span{color:var(--ink3)}
   .pin{font:inherit;font-size:.84rem;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 .4rem}html[data-theme=dark] .pin{color-scheme:dark}
   .tb{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:0 0 .7rem}
   .legend b{font-weight:600}
@@ -146,8 +140,7 @@
     .tb{position:sticky;top:0;z-index:20;margin:0 -16px .4rem;padding:calc(.4rem + env(safe-area-inset-top)) 16px .4rem;background:var(--paper);flex-wrap:nowrap;justify-content:space-between;border-bottom:1px solid var(--line)}
     body.has-sub .tb{top:calc(54px + env(safe-area-inset-top));padding-top:.4rem}
     .mth{min-width:0;font-size:1.3rem;order:-1}
-    .nav{border-radius:8px}
-    .nav button{min-width:44px;min-height:44px;padding:0 .6rem}
+    .nav button{min-width:44px;min-height:44px}
     .cal{overflow:hidden;border-radius:8px;overscroll-behavior-x:contain;touch-action:pan-y}
     .dow,.grid{grid-template-columns:repeat(7,minmax(0,1fr))}
     .dow span{padding:.35rem 0;font-size:.7rem}
@@ -190,17 +183,17 @@
   }
 </style>
 </head>
-<body>
+<body class="ic-ui">
 <div class="gate" id="gate" hidden>
   <h2>כניסת ניהול</h2>
   <input type="password" id="keyIn" placeholder="מפתח גישה" autocomplete="off">
-  <button id="keyGo">כניסה</button>
+  <button class="ic-btn ic-btn-primary" id="keyGo">כניסה</button>
   <p class="err" id="keyErr"></p>
 </div>
 <main class="wrap" id="main" hidden>
   <h1>דיילות</h1>
   <div class="tb">
-    <span class="nav"><button id="prev" aria-label="חודש קודם" title="חודש קודם"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button id="today">היום</button><button id="next" aria-label="חודש הבא" title="חודש הבא"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></span>
+    <span class="nav"><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" id="prev" aria-label="חודש קודם" title="חודש קודם"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="ic-btn ic-btn-secondary ic-btn-sm" id="today">היום</button><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" id="next" aria-label="חודש הבא" title="חודש הבא"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></span>
     <span class="mth" id="mth"></span>
   </div>
   <div class="cal">
@@ -213,7 +206,7 @@
   <section class="hs"><h2>ממתינים לשיבוץ</h2><div id="hNeed"></div></section>
   <section class="hs"><h2>שכר ונוכחות · <span id="payM"></span></h2><div id="hPay"><p class="empty">טוען…</p></div></section>
   <section class="hs"><h2>דיילים ודיילות</h2>
-    <div class="hadd"><input id="sName" placeholder="שם הדיילת" maxlength="40"><input id="sPhone" placeholder="נייד" dir="ltr" inputmode="tel"><select id="sG" aria-label="דייל או דיילת" style="font:inherit;font-size:.9rem;min-height:38px;padding:0 .6rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)"><option value="f">דיילת</option><option value="m">דייל</option></select><button class="hbtn" id="sAdd" aria-pressed="true">הוספה</button></div>
+    <div class="hadd"><input id="sName" placeholder="שם הדיילת" maxlength="40"><input id="sPhone" placeholder="נייד" dir="ltr" inputmode="tel"><select id="sG" aria-label="דייל או דיילת"><option value="f">דיילת</option><option value="m">דייל</option></select><button class="ic-btn ic-btn-sm ic-btn-primary hbtn" id="sAdd" aria-pressed="true">הוספה</button></div>
     <div class="hcards" id="hStaff"></div></section>
   <section class="hs"><h2>יומן נוכחות</h2><div id="hLogWrap"><table class="hlog" id="hLog"><thead><tr><th>תאריך</th><th>דיילת</th><th>מה</th><th>שעה (שרת)</th><th>הוכחה</th><th>אירוע</th></tr></thead><tbody></tbody></table><p class="empty" id="hLogEmpty" hidden>עוד אין דיווחים.</p></div></section>
 </main>
@@ -250,29 +243,29 @@
     for (var b = 0; b < first.getUTCDay(); b++) html += '<div class="cell out"></div>';
     for (var i = 1; i <= n; i++) {
       var iso = month + '-' + String(i).padStart(2, '0'), list = evs[iso] || [], off = H.off && H.off[iso];
-      html += '<div class="cell' + (iso === today ? ' today' : '') + (iso === pick ? ' pick' : '') + (off ? ' noh' : '') + '" data-d="' + iso + '" tabindex="0" role="button"><span class="d">' + i + '</span>' +
+      html += '<div class="ic-tile cell' + (iso === today ? ' today' : '') + (iso === pick ? ' pick' : '') + (off ? ' noh' : '') + '" data-d="' + iso + '" tabindex="0" role="button"><span class="d">' + i + '</span>' +
         '<span class="dots" aria-hidden="true">' + list.slice(0, 3).map(function (e) { return '<i class="' + kindOf(e) + '"></i>'; }).join('') + '</span>' +
         list.slice(0, 3).map(function (e) { return '<span class="pill ' + kindOf(e) + '" title="' + esc(evLabel(e)) + '">' + esc(evLabel(e)) + '</span>'; }).join('') +
         (list.length > 3 ? '<span class="pill off">+' + (list.length - 3) + ' נוספים</span>' : '') + (off ? '<span class="pill off">אין דיילות ביום הזה</span>' : '') + '</div>';
     }
     $('grid').innerHTML = html; paintAgenda();
     var need = (H.events || []).filter(function (e) { return e.need && e.date >= today && (e.assigned || []).length < e.need; });
-    $('hNeed').innerHTML = need.length ? need.map(function (e) { return '<div class="hrow"><span><b>' + esc(e.name) + '</b> · ' + dmy(e.date) + (e.city ? ' · ' + esc(e.city) : '') + ' · ' + (e.assigned || []).length + ' מתוך ' + e.need + ' דיילות' + (e.state === 'bought' ? ' · ממתין לפרטי האירוע מהלקוח' : '') + '</span><span class="acts">' + (/^https:\/\/go\.ishur\.io\/dashboard\.html\?t=[0-9a-f-]{36}$/.test(String(e.board || '')) ? '<a class="hbtn" style="display:inline-grid;place-items:center;text-decoration:none" href="' + esc(e.board) + '" target="_blank" rel="noopener">לוח האירוע</a>' : '') + '<button class="hbtn" data-open="' + e.date + '">שיבוץ</button></span></div>'; }).join('') : '<p class="empty">כל האירועים עם דיילות משובצים.</p>';
+    $('hNeed').innerHTML = need.length ? need.map(function (e) { return '<div class="hrow"><span><b>' + esc(e.name) + '</b> · ' + dmy(e.date) + (e.city ? ' · ' + esc(e.city) : '') + ' · ' + (e.assigned || []).length + ' מתוך ' + e.need + ' דיילות' + (e.state === 'bought' ? ' · ממתין לפרטי האירוע מהלקוח' : '') + '</span><span class="acts">' + (/^https:\/\/go\.ishur\.io\/dashboard\.html\?t=[0-9a-f-]{36}$/.test(String(e.board || '')) ? '<a class="ic-btn ic-btn-sm ic-btn-secondary hbtn" href="' + esc(e.board) + '" target="_blank" rel="noopener">לוח האירוע</a>' : '') + '<button class="ic-btn ic-btn-sm ic-btn-secondary hbtn" data-open="' + e.date + '">שיבוץ</button></span></div>'; }).join('') : '<p class="empty">כל האירועים עם דיילות משובצים.</p>';
     var st = H.staff || [];
     $('hStaff').innerHTML = st.length ? st.map(function (s) {
       var mine = (H.events || []).filter(function (e) { return e.date >= today && (e.assigned || []).indexOf(s.phone) >= 0; });
       var un = (s.unavail || []).filter(function (d) { return d >= today; });
       var link = (S.staff || []).filter(function (x) { return x.phone === s.phone; })[0];
-      var bl = function (e) { return /^https:\/\/go\.ishur\.io\/dashboard\.html\?t=[0-9a-f-]{36}$/.test(String(e.board || '')) ? ' <a href="' + esc(e.board) + '" target="_blank" rel="noopener" style="color:var(--pine)">ללוח האירוע ›</a>' : ''; };
+      var bl = function (e) { return /^https:\/\/go\.ishur\.io\/dashboard\.html\?t=[0-9a-f-]{36}$/.test(String(e.board || '')) ? ' <a href="' + esc(e.board) + '" target="_blank" rel="noopener" style="color:var(--pine)">ללוח האירוע <svg class="ic-chev ic-chev-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></a>' : ''; };
       return '<div class="hc"><h3>' + esc(s.name) + ' <span class="m" style="font-weight:400">· ' + (s.g === 'm' ? 'דייל' : 'דיילת') + '</span></h3><div class="m" dir="ltr" style="text-align:right">' + esc(fmtPhone(s.phone)) + '</div>' +
         '<ul>' + (mine.length ? mine.map(function (e) { return '<li>' + dmy(e.date) + ' · ' + esc(e.name) + (e.city ? ' · ' + esc(e.city) : '') + bl(e) + '</li>'; }).join('') : '<li class="m">אין אירועים משובצים</li>') +
         (un.length ? '<li class="m">לא זמינה: ' + un.map(dmy).join(', ') + '</li>' : '') + '</ul>' +
-        (function () { var py = (P && P.pay && P.pay[s.phone]) || { mode: 'event', rate: 0 }; return '<div style="display:flex;gap:.35rem;align-items:center;flex-wrap:wrap;margin-top:.5rem;font-size:.84rem"><span class="m">שכר:</span><select data-rate="' + esc(s.phone) + '" aria-label="לפי שעה או לפי אירוע" style="font:inherit;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 .4rem"><option value="hour"' + (py.mode === 'hour' ? ' selected' : '') + '>לשעה</option><option value="event"' + (py.mode === 'event' ? ' selected' : '') + '>לאירוע</option></select><input data-rate="' + esc(s.phone) + '" type="number" min="0" step="1" value="' + (py.rate || '') + '" placeholder="₪" aria-label="תעריף" style="font:inherit;width:5.5rem;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 .5rem"></div>'; })() +
-        '<div class="acts" style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.5rem">' + (link && link.checkin ? '<button class="hbtn" data-copy="' + esc(link.checkin) + '">העתקת קישור דיווח</button>' : '') + (link && /^https:\/\/wa\.me\//.test(link.wa || '') ? '<a class="hbtn" style="display:inline-grid;place-items:center;text-decoration:none" target="_blank" rel="noopener" href="' + esc(link.wa) + '">שליחת הקישור בוואטסאפ</a>' : '') + '<button class="hbtn x" data-rm="' + esc(s.phone) + '">הסרה</button></div></div>';
+        (function () { var py = (P && P.pay && P.pay[s.phone]) || { mode: 'event', rate: 0 }; return '<div style="display:flex;gap:.35rem;align-items:center;flex-wrap:wrap;margin-top:.5rem;font-size:.84rem"><span class="m">שכר:</span><select data-rate="' + esc(s.phone) + '" aria-label="לפי שעה או לפי אירוע"><option value="hour"' + (py.mode === 'hour' ? ' selected' : '') + '>לשעה</option><option value="event"' + (py.mode === 'event' ? ' selected' : '') + '>לאירוע</option></select><input data-rate="' + esc(s.phone) + '" type="number" min="0" step="1" value="' + (py.rate || '') + '" placeholder="₪" aria-label="תעריף" style="font:inherit;width:5.5rem;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 .5rem"></div>'; })() +
+        '<div class="acts" style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.5rem">' + (link && link.checkin ? '<button class="ic-btn ic-btn-sm ic-btn-secondary hbtn" data-copy="' + esc(link.checkin) + '">העתקת קישור דיווח</button>' : '') + (link && /^https:\/\/wa\.me\//.test(link.wa || '') ? '<a class="ic-btn ic-btn-sm ic-btn-secondary hbtn" target="_blank" rel="noopener" href="' + esc(link.wa) + '">שליחת הקישור בוואטסאפ</a>' : '') + '<button class="ic-btn ic-btn-sm ic-btn-danger hbtn x" data-rm="' + esc(s.phone) + '">הסרה</button></div></div>';
     }).join('') : '<p class="empty">עוד לא נוספו דיילות. מוסיפים שם ונייד למעלה.</p>';
     var lg = S.log || [];
     $('hLogEmpty').hidden = !!lg.length; $('hLog').hidden = !lg.length;
-    $('hLog').querySelector('tbody').innerHTML = lg.slice(0, 60).map(function (x) { return '<tr><td>' + esc(dmy(x.day)) + '</td><td>' + esc(x.name) + '</td><td>' + esc(x.kind_he || '') + '</td><td>' + esc(x.received || x.time || '') + '</td><td>' + (x.photo && /^\/api\/staff[a-z-]*\?[\w=&%.:-]+$/.test(x.photo) ? '<a class="hbtn" style="display:inline-grid;place-items:center;text-decoration:none;min-height:28px" target="_blank" rel="noopener" href="' + esc(SBASE + x.photo) + '">צילום</a>' : esc(x.text || '')) + '</td><td>' + esc(x.event || '') + '</td></tr>'; }).join('');
+    $('hLog').querySelector('tbody').innerHTML = lg.slice(0, 60).map(function (x) { return '<tr><td>' + esc(dmy(x.day)) + '</td><td>' + esc(x.name) + '</td><td>' + esc(x.kind_he || '') + '</td><td>' + esc(x.received || x.time || '') + '</td><td>' + (x.photo && /^\/api\/staff[a-z-]*\?[\w=&%.:-]+$/.test(x.photo) ? '<a class="ic-btn ic-btn-sm ic-btn-secondary hbtn" target="_blank" rel="noopener" href="' + esc(SBASE + x.photo) + '">צילום</a>' : esc(x.text || '')) + '</td><td>' + esc(x.event || '') + '</td></tr>'; }).join('');
     if (openDay && $('dlg').open) dayDlg(openDay);
   }
   /* the phone's agenda: the picked day's events under the grid (Apple Calendar month view) */
@@ -282,9 +275,9 @@
     var p = pick.split('-'), h = '<h2>' + esc(DAYF.format(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])))) + '</h2>' + (off ? '<p class="ag-off">אין דיילות ביום הזה</p>' : '');
     h += list.length ? '<div class="ag-list">' + list.map(function (e) {
       var st = e.assigned && e.assigned.length ? e.assigned.map(nameOf).join(', ') : e.need ? e.need + ' דיילות, לא שובצו' : 'בלי דיילת';
-      return '<button type="button" class="ag-row" data-ag="' + esc(e.tok8 || '') + '"><span class="t">' + esc(e.time || '') + '</span><span class="bar ' + kindOf(e) + '"></span><span class="b"><span class="n">' + esc(e.name) + '</span><span class="m">' + esc([e.city, st].filter(Boolean).join(' · ')) + '</span></span><svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>';
+      return '<button type="button" class="ic-go ag-row" data-ag="' + esc(e.tok8 || '') + '"><span class="t">' + esc(e.time || '') + '</span><span class="bar ' + kindOf(e) + '"></span><span class="b"><span class="n">' + esc(e.name) + '</span><span class="m">' + esc([e.city, st].filter(Boolean).join(' · ')) + '</span></span><svg class="ic-chev ic-chev-go chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></button>';
     }).join('') + '</div>' : '<p class="empty">אין אירועים ביום הזה.</p>';
-    h += '<button type="button" class="hbtn ag-day" data-agday="1">זמינות וסימון היום</button>';
+    h += '<button type="button" class="ic-btn ic-btn-sm ic-btn-secondary hbtn ag-day" data-agday="1">זמינות וסימון היום</button>';
     $('agenda').innerHTML = h;
   }
   function pickDay(iso) { pick = iso; [].forEach.call($('grid').querySelectorAll('.cell[data-d]'), function (c) { c.classList.toggle('pick', c.dataset.d === iso); }); paintAgenda(); }
@@ -298,16 +291,16 @@
   function dayDlg(iso) {
     openDay = iso; var list = byDay()[iso] || [], off = H.off && H.off[iso], st = H.staff || [];
     var kv = function (k, v) { return v ? '<div class="kv"><span>' + k + '</span><b>' + esc(v) + '</b></div>' : ''; };
-    var h = '<h2>' + dmy(iso) + '/' + iso.slice(0, 4) + '</h2>';
+    var h = '<button type="button" class="ic-dlg-x" data-x aria-label="סגירה">✕</button><h2>' + dmy(iso) + '/' + iso.slice(0, 4) + '</h2>';
     h += list.length ? list.map(function (e) {
       var safe = /^https:\/\/go\.ishur\.io\/dashboard\.html\?t=[0-9a-f-]{36}$/.test(String(e.board || '')) ? e.board : '';
       return '<h3>' + esc(e.name) + '</h3>' + kv('סוג האירוע', e.occasion) + kv('מקום', [e.venue, e.city].filter(Boolean).join(', ')) + kv('שעה', e.time) + kv('לקוח', e.buyer) + kv('טלפון', fmtPhone(e.phone)) +
         kv('דיילות', e.need ? e.need + ' נרכשו' + (e.state === 'bought' ? ' · ממתין לפרטי האירוע' : '') : 'לא נרכשו') +
-        (st.length ? '<div class="acts" style="display:flex;gap:.35rem;flex-wrap:wrap;margin:.4rem 0">' + st.map(function (s) { var on = (e.assigned || []).indexOf(s.phone) >= 0, na = (s.unavail || []).indexOf(iso) >= 0; return '<button class="hbtn" data-as="' + e.tok8 + '|' + s.phone + '" aria-pressed="' + on + '"' + (na && !on ? ' disabled title="לא זמינה ביום הזה"' : '') + '>' + esc(s.name) + (na ? ' · לא זמינה' : '') + '</button>'; }).join('') + '</div>' : '<p class="empty" style="padding:.3rem 0;text-align:start">מוסיפים דיילות בתחתית המסך כדי לשבץ.</p>') +
-        (safe ? '<a class="hbtn" style="display:inline-grid;place-items:center;text-decoration:none" href="' + esc(safe) + '" target="_blank" rel="noopener">ללוח הבקרה של הלקוח ›</a>' : '');
+        (st.length ? '<div class="acts" style="display:flex;gap:.35rem;flex-wrap:wrap;margin:.4rem 0">' + st.map(function (s) { var on = (e.assigned || []).indexOf(s.phone) >= 0, na = (s.unavail || []).indexOf(iso) >= 0; return '<button class="ic-btn ic-btn-sm ' + (on ? 'ic-btn-primary' : 'ic-btn-secondary') + ' hbtn" data-as="' + e.tok8 + '|' + s.phone + '" aria-pressed="' + on + '"' + (na && !on ? ' disabled title="לא זמינה ביום הזה"' : '') + '>' + esc(s.name) + (na ? ' · לא זמינה' : '') + '</button>'; }).join('') + '</div>' : '<p class="empty" style="padding:.3rem 0;text-align:start">מוסיפים דיילות בתחתית המסך כדי לשבץ.</p>') +
+        (safe ? '<a class="ic-btn ic-btn-sm ic-btn-secondary hbtn" href="' + esc(safe) + '" target="_blank" rel="noopener">ללוח הבקרה של הלקוח <svg class="ic-chev ic-chev-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></a>' : '');
     }).join('') : '<p class="empty">אין אירועים ביום הזה.</p>';
-    if (st.length) h += '<h3>זמינות ביום הזה</h3><div class="acts" style="display:flex;gap:.35rem;flex-wrap:wrap">' + st.map(function (s) { var na = (s.unavail || []).indexOf(iso) >= 0; return '<button class="hbtn" data-av="' + s.phone + '" aria-pressed="' + !na + '">' + esc(s.name) + ' · ' + (na ? 'לא זמינה' : 'זמינה') + '</button>'; }).join('') + '</div>';
-    h += '<div style="display:flex;gap:.5rem;justify-content:space-between;margin-top:1rem;flex-wrap:wrap"><button class="hbtn" id="dOff" data-on="' + (off ? '0' : '1') + '">' + (off ? 'ביטול "אין דיילות ביום הזה"' : 'סימון: אין דיילות ביום הזה') + '</button><button class="hbtn" id="dX">סגירה</button></div>';
+    if (st.length) h += '<h3>זמינות ביום הזה</h3><div class="acts" style="display:flex;gap:.35rem;flex-wrap:wrap">' + st.map(function (s) { var na = (s.unavail || []).indexOf(iso) >= 0; return '<button class="ic-btn ic-btn-sm ' + (na ? 'ic-btn-secondary' : 'ic-btn-primary') + ' hbtn" data-av="' + s.phone + '" aria-pressed="' + !na + '">' + esc(s.name) + ' · ' + (na ? 'לא זמינה' : 'זמינה') + '</button>'; }).join('') + '</div>';
+    h += '<div style="display:flex;gap:.5rem;justify-content:space-between;margin-top:1rem;flex-wrap:wrap"><button class="ic-btn ic-btn-sm ic-btn-secondary hbtn" id="dOff" data-on="' + (off ? '0' : '1') + '">' + (off ? 'ביטול "אין דיילות ביום הזה"' : 'סימון: אין דיילות ביום הזה') + '</button><button class="ic-btn ic-btn-sm ic-btn-secondary hbtn" id="dX">סגירה</button></div>';
     $('dlg').innerHTML = h; if (!$('dlg').open) $('dlg').showModal();
   }
   function setH(d) { if (d && d.ok) { H = d; paint(); } }
@@ -315,7 +308,7 @@
   $('grid').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { var c = e.target.closest('.cell[data-d]'); if (c) { e.preventDefault(); if (PHONE.matches) pickDay(c.dataset.d); else dayDlg(c.dataset.d); } } });
   $('hNeed').addEventListener('click', function (e) { var b = e.target.closest('[data-open]'); if (b) { month = b.dataset.open.slice(0, 7); pick = b.dataset.open; paint(); loadPay(); dayDlg(b.dataset.open); } });
   $('dlg').addEventListener('click', function (e) {
-    if (e.target === $('dlg') || e.target.closest('#dX')) { $('dlg').close(); openDay = null; return; }
+    if (e.target === $('dlg') || e.target.closest('#dX,[data-x]')) { $('dlg').close(); openDay = null; return; }
     var a = e.target.closest('[data-as]'); if (a) { a.disabled = true; var p = a.dataset.as.split('|'); var ev = (H.events || []).filter(function (x) { return x.tok8 === p[0] && x.date === openDay; })[0] || {}; api('journalHostess', { assign: { tok8: p[0], phone: p[1], on: a.getAttribute('aria-pressed') !== 'true', date: openDay, name: ev.name || '', city: ev.city || '' } }).then(function (d) { setH(d); loadPay(); }); return; }
     var v = e.target.closest('[data-av]'); if (v) { v.disabled = true; api('journalHostess', { set_avail: { phone: v.dataset.av, date: openDay, on: v.getAttribute('aria-pressed') !== 'true' } }).then(setH); return; }
     var o = e.target.closest('#dOff'); if (o) { o.disabled = true; api('journalHostess', { set_off: { date: openDay, on: o.dataset.on === '1' } }).then(setH); }
@@ -344,11 +337,11 @@
             '<td><input type="time" class="pin" data-f="in" value="' + esc(s.in) + '" aria-label="שעת הגעה"></td><td><input type="time" class="pin" data-f="out" value="' + esc(s.out) + '" aria-label="שעת עזיבה"></td><td>' + (s.hours || '') + '</td>' +
             '<td><select class="pin" data-f="mode" aria-label="לפי שעה או לפי אירוע"><option value="hour"' + (s.mode === 'hour' ? ' selected' : '') + '>לשעה</option><option value="event"' + (s.mode === 'event' ? ' selected' : '') + '>לאירוע</option></select> <input type="number" class="pin" data-f="rate" min="0" step="1" value="' + (s.rate || '') + '" placeholder="₪" aria-label="תעריף" style="width:5.2rem"></td>' +
             '<td><b>' + (s.amount ? nis(s.amount) : '') + '</b>' + (s.missing === 'hours' ? '<span class="m" style="display:block;font-size:.74rem;color:var(--ink3)">חסרות שעות</span>' : s.missing === 'rate' ? '<span class="m" style="display:block;font-size:.74rem;color:var(--ink3)">חסר תעריף</span>' : '') + '</td>' +
-            '<td><button class="hbtn" data-paid="' + (s.paid ? '0' : '1') + '" aria-pressed="' + !!s.paid + '"' + (!s.amount && !s.paid ? ' disabled' : '') + '>' + (s.paid ? 'שולם ✓' : 'סימון שולם') + '</button></td></tr>';
+            '<td><button class="ic-btn ic-btn-sm ' + (s.paid ? 'ic-btn-primary' : 'ic-btn-secondary') + ' hbtn" data-paid="' + (s.paid ? '0' : '1') + '" aria-pressed="' + !!s.paid + '"' + (!s.amount && !s.paid ? ' disabled' : '') + '>' + (s.paid ? 'שולם ✓' : 'סימון שולם') + '</button></td></tr>';
         }).join('') + '</tbody></table></div>' +
-        '<div class="acts" style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin-top:.55rem">' + (t.due ? '<button class="hbtn" data-payall="' + esc(t.phone) + '">סימון כל החודש כשולם</button>' : '') +
-        '<label class="hbtn" style="display:inline-grid;place-items:center">' + (rc ? 'החלפת קבלה' : 'העלאת קבלה') + '<input type="file" accept="image/*,application/pdf" data-rcpt="' + esc(t.phone) + '" hidden></label>' +
-        (rc && /^\/api\/hostess-receipt\?ref=[\w%:.-]+&sig=[0-9a-f]{32}$/.test(rc.url) ? '<a class="hbtn" style="display:inline-grid;place-items:center;text-decoration:none" target="_blank" rel="noopener" href="' + esc(SBASE + rc.url) + '">צפייה בקבלה</a>' : '') + '</div></div>';
+        '<div class="acts" style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin-top:.55rem">' + (t.due ? '<button class="ic-btn ic-btn-sm ic-btn-secondary hbtn" data-payall="' + esc(t.phone) + '">סימון כל החודש כשולם</button>' : '') +
+        '<label class="ic-btn ic-btn-sm ic-btn-secondary hbtn">' + (rc ? 'החלפת קבלה' : 'העלאת קבלה') + '<input type="file" accept="image/*,application/pdf" data-rcpt="' + esc(t.phone) + '" hidden></label>' +
+        (rc && /^\/api\/hostess-receipt\?ref=[\w%:.-]+&sig=[0-9a-f]{32}$/.test(rc.url) ? '<a class="ic-btn ic-btn-sm ic-btn-secondary hbtn" target="_blank" rel="noopener" href="' + esc(SBASE + rc.url) + '">צפייה בקבלה</a>' : '') + '</div></div>';
     }).join('') : '<p class="empty">אין שיבוצים בחודש הזה. משבצים דייל או דיילת לאירוע בלוח, והמשמרת מופיעה כאן.</p>';
   }
   $('hPay').addEventListener('change', function (e) {

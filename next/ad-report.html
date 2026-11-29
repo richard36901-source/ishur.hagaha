@@ -17,8 +17,9 @@
 <script src="/config.js?v=fcce2b8f"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/next/assets/lite.js?v=b509896c"></script>
-<script src="/assets/ux.js?v=aaa1cf0c"></script>
+<script src="/assets/ux.js?v=6bdfe01d"></script>
 <script src="/next/assets/adminbar.js?v=3cbc14e7" defer></script>
+<link rel="stylesheet" href="/assets/controls.css"><link rel="stylesheet" href="/next/assets/ic-admin.css">
 <style>
   :root{
     --pine:#0F2E22; --pine-deep:#0A2119; --gold:#A8853C; --gold-soft:#C7AE7A;
@@ -30,6 +31,7 @@
   html[data-theme=dark]{
     --bg:#131714;--card:#1A201C;--line:#2A322C;--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;
     --gold:#C7AE7A;--ok:#4CAF82;--warn:#F08A8A;--amber:#E2B65A;--chip:#222A24;
+    --rail:#232A25;--green:#7BC9A4;--green2:#7BC9A4;--green4:#232A25;
   }
   html[data-theme=dark] h2{color:#7BC9A4}
   *{margin:0;padding:0;box-sizing:border-box}
@@ -47,10 +49,6 @@
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1rem 1.1rem;margin-bottom:.7rem}
   .card p.d{font-size:.78rem;color:var(--ink3);margin-bottom:.7rem}
   .row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
-  .btn{border:none;border-radius:10px;background:var(--pine);color:var(--paper);padding:.55rem 1.1rem;font:inherit;font-weight:600;font-size:.84rem;cursor:pointer}
-  .btn.ghost{background:var(--card);color:var(--ink2);border:1px solid var(--line)}
-  .btn:disabled{opacity:.5;cursor:default}
-  button:not(:disabled):active{transform:scale(.97)}
   .st{font-size:.78rem;min-height:1.1rem;margin-top:.5rem;color:var(--ink3)}
   .st.err{color:var(--warn)}
   .pill{display:inline-block;font-size:.7rem;font-weight:700;border-radius:99px;padding:.15rem .6rem;background:var(--chip);color:var(--ink3)}
@@ -63,9 +61,7 @@
   /* archive list */
   .arch{list-style:none}
   .arch li{margin-bottom:.25rem}
-  .arch button{width:100%;text-align:right;border:1px solid transparent;border-radius:10px;background:none;padding:.5rem .7rem;font:inherit;font-size:.86rem;color:var(--ink2);cursor:pointer;direction:rtl}
-  .arch button:hover{background:var(--chip)}
-  .arch button.on{background:var(--chip);border-color:var(--gold-soft);color:var(--ink);font-weight:600}
+  .arch .ic-menu-i{display:block}
   .arch button small{display:block;font-size:.68rem;color:var(--ink3);font-weight:400}
 
   /* report */
@@ -97,7 +93,6 @@
   .gate{max-width:340px;margin:4rem auto;text-align:center;padding:0 1rem}
   .gate h2{border:none;margin:0;color:var(--pine)}
   .gate input{width:100%;border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;font:inherit;margin:.8rem 0 .5rem;text-align:center;direction:ltr;background:var(--card);color:var(--ink)}
-  .gate button{width:100%;border:none;border-radius:10px;background:var(--pine);color:var(--paper);padding:.7rem;font:inherit;font-weight:600;cursor:pointer}
   .gate p.err{min-height:1.2rem;margin-top:.4rem;color:var(--warn);font-size:.8rem}
 
   /* print: the report alone, black on white, one page per report */
@@ -117,7 +112,7 @@
   }
 </style>
 </head>
-<body>
+<body class="ic-ui">
 <script>
   (function () {
     try {
@@ -135,7 +130,7 @@
 <div class="gate" id="gate" hidden>
   <h2>כניסת ניהול</h2>
   <input type="password" id="keyIn" placeholder="מפתח גישה" autocomplete="off">
-  <button id="keyGo">כניסה</button>
+  <button class="ic-btn ic-btn-primary ic-btn-block" id="keyGo">כניסה</button>
   <p class="err" id="keyErr"></p>
 </div>
 
@@ -156,7 +151,7 @@
             <div class="s" id="repSub"></div>
           </div>
           <div class="row no-print">
-            <button class="btn" id="printBtn" disabled>הדפס / שמור PDF</button>
+            <button class="ic-btn ic-btn-secondary ic-btn-sm btn" id="printBtn" disabled>הדפס / שמור PDF</button>
           </div>
         </div>
         <div id="repBody"><p class="empty">הדוח יופיע כאן.</p></div>
@@ -208,7 +203,8 @@
       var li = document.createElement('li');
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = d === current ? 'on' : '';
+      b.className = 'ic-menu-i' + (d === current ? ' on' : '');
+      if (d === current) b.setAttribute('aria-current', 'true');
       b.innerHTML = esc(heDate(d)) + (i === 0 ? '<small>האחרון</small>' : '');
       b.addEventListener('click', function () { loadReport(d); });
       li.appendChild(b); ul.appendChild(li);

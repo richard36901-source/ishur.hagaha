@@ -15,15 +15,17 @@
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
 <script src="/config.js?v=fcce2b8f"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
-<script src="/assets/ux.js?v=aaa1cf0c"></script>
+<script src="/assets/ux.js?v=6bdfe01d"></script>
 <script src="/next/assets/adminbar.js?v=3cbc14e7" defer></script>
-<script src="/assets/repcall.js?v=7bcab1e5"></script>
+<script src="/assets/repcall.js?v=632696fa"></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/next/assets/lite.js?v=b509896c"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+<link rel="stylesheet" href="/assets/controls.css"><link rel="stylesheet" href="/next/assets/ic-admin.css">
 <style>
   :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--warn:#A8402F;--good:#2E7D5B;--rail:#F0EFE9}
   html[data-theme=dark]{--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;--paper:#131714;--card:#1A201C;--line:#2A322C;--pine:#7BC9A4;--warn:#E58C7C;--good:#6FC39B;--rail:#232A25}
+  [hidden]{display:none!important}   /* the ic-btn display would otherwise beat the attribute (#rcBtn, #rcAckBtn) */
   *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:'Heebo',sans-serif;font-size:15px;line-height:1.5}
   .wrap{max-width:1100px;margin:0 auto;padding:1.2rem 16px 3rem}
   h1{font-family:'Frank Ruhl Libre',serif;font-size:1.6rem;color:var(--pine);margin:0 0 1rem}
@@ -32,8 +34,6 @@
   .hcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
   .hc h3{font-size:1rem;margin:0 0 .15rem}.m{font-size:.8rem;color:var(--ink3)}
   .big{font-size:1.5rem;font-weight:700;line-height:1.2;margin:.35rem 0 .1rem}
-  .hbtn{font:inherit;font-size:.84rem;font-weight:600;min-height:38px;padding:0 .9rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
-  .hbtn.p{background:var(--pine);border-color:transparent;color:#fff}html[data-theme=dark] .hbtn.p{color:#0A2119}.hbtn.x{color:var(--warn)}.hbtn:active{transform:scale(.97)}
   .hadd{display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 .7rem}.hadd input{font:inherit;font-size:.9rem;min-height:38px;padding:0 .7rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);flex:1;min-width:150px}
   .on{display:inline-flex;align-items:center;gap:.35rem;font-size:.78rem;font-weight:600;color:var(--good)}.on i{width:8px;height:8px;border-radius:50%;background:var(--good)}
   .hlog{width:100%;border-collapse:collapse;font-size:.86rem}.hlog th,.hlog td{text-align:start;padding:.45rem .5rem;border-bottom:1px solid var(--line)}.hlog th{font-size:.74rem;color:var(--ink3)}
@@ -41,23 +41,23 @@
   .me{display:flex;gap:1rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
   .gate{max-width:22rem;margin:4rem auto;text-align:center}.gate[hidden]{display:none}
   .acts{display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.6rem}
-  .ibtn{font:inherit;font-style:italic;font-weight:700;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink3);cursor:pointer}
+  h1 .ibtn{vertical-align:middle}
   .info{font-size:.84rem;color:var(--ink2);border:1px solid var(--line);border-radius:8px;background:var(--card);padding:.7rem .9rem;margin:0 0 .8rem;max-width:70ch}
 </style>
 </head>
 <body>
 <div class="gate" id="gate" hidden><p class="empty">נדרשת כניסה. <a href="/next/login.html">לכניסה</a></p></div>
 <main class="wrap" id="main" hidden>
-  <h1>מוקד <button class="ibtn" id="iBtn" aria-label="איך זה עובד" aria-expanded="false">i</button></h1>
+  <h1>מוקד <button class="ibtn ic-help" id="iBtn" aria-label="איך זה עובד" aria-expanded="false">i</button></h1>
   <p class="info" id="info" hidden>כל מוקדנית מזוהה לפי הטלפון שלה ולפי חשבון הגוגל שאיתו היא נכנסת. היא מדווחת כניסה ויציאה ממשמרת והשעון סופר. שיחת וואטסאפ משויכת למוקדנית מתוך האינבוקס. חיוג מוקלט: מצלצל קודם לנייד שרשום כאן ואז ללקוח, והשיחה נשמרת ביומן השיחות. מנהל מפעיל ומכבה כאן למטה.</p>
-  <section class="hs" id="meBox" hidden><div class="hc me"><div><h3 id="meName"></h3><div id="meState" class="m"></div></div><button class="hbtn p" id="meBtn"></button></div></section>
+  <section class="hs" id="meBox" hidden><div class="hc me"><div><h3 id="meName"></h3><div id="meState" class="m"></div></div><button class="hbtn p ic-btn ic-btn-primary ic-btn-sm" id="meBtn"></button></div></section>
   <section class="hs" id="rcBox" hidden><h2>חיוג מוקלט</h2>
-    <div class="hc"><div><h3 id="rcState"></h3><div class="m" id="rcWhy"></div><div class="m" id="rcKeep"></div></div><button class="hbtn" id="rcBtn" hidden></button></div>
-    <div class="hc"><div><h3>אישור הקלטה</h3><div class="m" id="rcAckMe"></div><div class="m" id="rcAcks"></div></div><button class="hbtn p" id="rcAckBtn" hidden>אישור</button></div>
-    <div class="hc" id="rcNoticeBox" hidden><div><h3>הודעת "השיחה מוקלטת" ללקוח</h3><div class="m" id="rcNotice"></div></div><button class="hbtn" id="rcNoticeBtn"></button></div></section>
+    <div class="hc"><div><h3 id="rcState"></h3><div class="m" id="rcWhy"></div><div class="m" id="rcKeep"></div></div><button class="hbtn ic-btn ic-btn-secondary ic-btn-sm" id="rcBtn" hidden></button></div>
+    <div class="hc"><div><h3>אישור הקלטה</h3><div class="m" id="rcAckMe"></div><div class="m" id="rcAcks"></div></div><button class="hbtn p ic-btn ic-btn-primary ic-btn-sm" id="rcAckBtn" hidden>אישור</button></div>
+    <div class="hc" id="rcNoticeBox" hidden><div><h3>הודעת "השיחה מוקלטת" ללקוח</h3><div class="m" id="rcNotice"></div></div><button class="hbtn ic-btn ic-btn-secondary ic-btn-sm" id="rcNoticeBtn"></button></div></section>
   <section class="hs"><h2>המוקדניות · <span id="mon"></span></h2><div class="hcards" id="cards"><p class="empty">טוען…</p></div></section>
   <section class="hs"><h2>הוספת מוקדנית</h2>
-    <div class="hadd"><input id="cName" placeholder="שם" maxlength="40"><input id="cPhone" placeholder="הנייד שממנו היא מחייגת" dir="ltr" inputmode="tel"><input id="cMail" placeholder="חשבון הגוגל שלה (מייל)" dir="ltr" type="email"><button class="hbtn p" id="cAdd">הוספה</button></div>
+    <div class="hadd"><input id="cName" placeholder="שם" maxlength="40"><input id="cPhone" placeholder="הנייד שממנו היא מחייגת" dir="ltr" inputmode="tel"><input id="cMail" placeholder="חשבון הגוגל שלה (מייל)" dir="ltr" type="email"><button class="hbtn p ic-btn ic-btn-primary ic-btn-sm" id="cAdd">הוספה</button></div>
     <p class="m">המייל נדרש כדי שהיא תוכל להיכנס ולדווח משמרת בעצמה. אותו מייל צריך להיות מאושר גם ב"משתמשים והרשאות".</p></section>
   <section class="hs"><h2>משמרות החודש</h2><div style="overflow:auto"><table class="hlog" id="log"><thead><tr><th>תאריך</th><th>מוקדנית</th><th>כניסה</th><th>יציאה</th><th>שעות</th></tr></thead><tbody></tbody></table></div><p class="empty" id="logEmpty" hidden>עוד אין משמרות החודש.</p></section>
 </main>
@@ -108,7 +108,7 @@
     $('cards').innerHTML = d.callers.length ? d.callers.map(function (c) {
       return '<div class="hc"><h3>' + esc(c.name) + (c.on_shift ? ' <span class="on"><i></i>במשמרת מ-' + hm(c.since) + '</span>' : '') + '</h3><div class="m" dir="ltr" style="text-align:right">' + esc(fmtPhone(c.phone)) + (c.email ? ' · ' + esc(c.email) : '') + '</div>' +
         '<div class="big">' + c.hours + ' <span class="m" style="font-weight:400">שעות החודש</span></div><div class="m">' + c.shifts + ' משמרות · ' + c.conversations + ' שיחות וואטסאפ משויכות</div>' + (c.stale ? '<div class="m" style="color:var(--warn)">משמרת פתוחה יותר מ-12 שעות, נספרת עד 12</div>' : '') + (c.email ? '' : '<div class="m" style="color:var(--warn)">חסר מייל, לא תוכל לדווח משמרת בעצמה</div>') +
-        '<div class="acts"><button class="hbtn" data-clock="' + esc(c.phone) + '" data-on="' + (c.on_shift ? '0' : '1') + '">' + (c.on_shift ? 'סגירת משמרת' : 'פתיחת משמרת') + '</button><button class="hbtn x" data-rm="' + esc(c.phone) + '">הסרה</button></div></div>';
+        '<div class="acts"><button class="hbtn ic-btn ic-btn-secondary ic-btn-sm" data-clock="' + esc(c.phone) + '" data-on="' + (c.on_shift ? '0' : '1') + '">' + (c.on_shift ? 'סגירת משמרת' : 'פתיחת משמרת') + '</button><button class="hbtn x ic-btn ic-btn-danger ic-btn-sm" data-rm="' + esc(c.phone) + '">הסרה</button></div></div>';
     }).join('') : '<p class="empty">עוד אין מוקדניות. מוסיפים למטה שם, נייד ומייל.</p>';
     var names = {}; d.callers.forEach(function (c) { names[c.phone] = c.name; });
     $('logEmpty').hidden = !!d.shifts.length; $('log').hidden = !d.shifts.length;

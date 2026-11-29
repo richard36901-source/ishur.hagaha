@@ -13,6 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="ishur ניהול">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
+<link rel="stylesheet" href="/assets/controls.css"><link rel="stylesheet" href="/next/assets/ic-admin.css">
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
   :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--gold:#B4884A;--warn:#A8402F;--good:#2E7D5B;--rail:#F0EFE9}
@@ -27,24 +28,21 @@
   .msg.bad{color:var(--warn)}
   .who{font-weight:600;direction:ltr;unicode-bidi:plaintext;word-break:break-all}
   .acts{display:flex;gap:.5rem;justify-content:center;margin-top:.9rem}
-  .btn{font:inherit;font-size:.88rem;padding:.5rem .95rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}
-  .btn.p{background:var(--pine);color:var(--card);border-color:var(--pine)}
-  .btn:focus-visible,.i:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-  .i{position:absolute;top:.6rem;left:.6rem;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--ink3);font:600 .8rem 'Heebo',sans-serif;cursor:pointer}
+  .i{position:absolute;top:.6rem;left:.6rem}
   .info{margin-top:1rem;padding-top:.8rem;border-top:1px solid var(--line);text-align:right;font-size:.82rem;color:var(--ink2)}
   [hidden]{display:none!important}
 </style>
 </head>
-<body>
+<body class="ic-ui">
 <main class="box">
-  <button class="i" id="iBtn" type="button" aria-label="מידע" aria-expanded="false" aria-controls="info">i</button>
+  <button class="ic-help i" id="iBtn" type="button" aria-label="מידע" aria-expanded="false" aria-controls="info">i</button>
   <h1>ishur.io</h1>
   <p class="sub">כניסה לצוות</p>
   <div id="gbtn"></div>
   <div id="signed" hidden>
     <div>מחובר/ת</div>
     <div class="who" id="who"></div>
-    <div class="acts"><a class="btn p" id="go" href="/next/admin.html">המשך</a><button class="btn" id="out" type="button">יציאה</button></div>
+    <div class="acts"><a class="ic-btn ic-btn-primary btn p" id="go" href="/next/admin.html">המשך</a><button class="ic-btn ic-btn-secondary btn" id="out" type="button">יציאה</button></div>
   </div>
   <div class="msg" id="msg" role="status" aria-live="polite"></div>
   <div class="info" id="info" hidden>נכנסים עם חשבון Google. רק כתובות שהבעלים אישר יכולות להיכנס. הכניסה נשמרת במכשיר הזה ל-30 יום, ואפשר לצאת בכל רגע.</div>

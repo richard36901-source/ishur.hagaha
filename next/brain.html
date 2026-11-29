@@ -17,6 +17,7 @@
 <script src="/config.js?v=fcce2b8f"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/next/assets/adminbar.js?v=3cbc14e7" defer></script>
+<link rel="stylesheet" href="/assets/controls.css"><link rel="stylesheet" href="/next/assets/ic-admin.css">
 <style>
   :root{
     --pine:#0F2E22; --pine-deep:#0A2119; --gold:#A8853C; --gold-soft:#C7AE7A;
@@ -31,6 +32,7 @@
     --ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;
     --gold:#C7AE7A;--ok:#4CAF82;--warn:#F08A8A;
     --chip:#222A24;
+    --rail:#232A25;--green:#7BC9A4;--green2:#7BC9A4;--green4:#232A25;
   }
   html[data-theme=dark] h2{color:#7BC9A4}
   *{margin:0;padding:0;box-sizing:border-box}
@@ -52,38 +54,25 @@
   textarea.mono{direction:rtl}
   .qa-row{display:grid;grid-template-columns:1fr 1.6fr auto;gap:.45rem;margin-bottom:.45rem;align-items:start}
   .qa-row textarea{min-height:2.4rem}
-  .del{border:none;background:var(--chip);color:var(--warn);border-radius:8px;width:30px;height:30px;cursor:pointer;font-size:.9rem;margin-top:.2rem}
-  .btn{border:none;border-radius:10px;background:var(--pine);color:var(--paper);padding:.55rem 1.2rem;font:inherit;font-weight:600;font-size:.85rem;cursor:pointer}
-  .btn:disabled{opacity:.5;cursor:default}
-  .btn.ghost{background:var(--card);color:var(--ink2);border:1px solid var(--line)}
-  button:not(:disabled):active{transform:scale(.97)}
+  .del{margin-top:.2rem}
   .row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-top:.8rem}
   .status{font-size:.76rem;color:var(--ink3);min-height:1.1rem}
   .status.ok{color:var(--ok)} .status.err{color:var(--warn)}
   .pill{display:inline-flex;align-items:center;gap:.35rem;font-size:.7rem;font-weight:700;border-radius:99px;padding:.15rem .6rem;background:var(--chip);color:var(--ink3)}
   .pill.on{background:rgba(15,76,53,.12);color:var(--ok)}
   .pill.off{background:rgba(168,64,47,.1);color:var(--warn)}
-  /* iOS switch, same as the admin board */
-  .sw{position:relative;display:inline-block;width:46px;height:26px;vertical-align:middle}
-  .sw input{opacity:0;width:0;height:0}
-  .sw i{position:absolute;inset:0;background:var(--line);border-radius:99px;transition:.18s;cursor:pointer}
-  .sw i:before{content:'';position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:3px;inset-inline-start:3px;transition:.18s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
-  .sw input:checked+i{background:var(--ok)}
-  .sw input:checked+i:before{transform:translateX(-20px)}
-  html[dir=rtl] .sw input:checked+i:before{transform:translateX(-20px)}
   .meta{font-size:.72rem;color:var(--ink3);margin-top:.3rem}
   .gate{max-width:340px;margin:4rem auto;text-align:center;padding:0 1rem}
   .gate h2{border:none;margin:0;color:var(--pine);display:block}
   .gate input{width:100%;border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;font:inherit;margin:.8rem 0 .5rem;text-align:center;direction:ltr;background:var(--card);color:var(--ink)}
-  .gate button{width:100%;border:none;border-radius:10px;background:var(--pine);color:var(--paper);padding:.7rem;font:inherit;font-weight:600;cursor:pointer}
   .gate p.err{min-height:1.2rem;margin-top:.4rem;color:var(--warn);font-size:.8rem}
   .spin{display:inline-block;width:13px;height:13px;border:2px solid var(--gold-pale);border-top-color:var(--gold);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-inline-end:.35rem}
   @keyframes sp{to{transform:rotate(360deg)}}
-  @media (prefers-reduced-motion:reduce){.spin{animation:none}button{transition:none!important}button:not(:disabled):active{transform:none}}
+  @media (prefers-reduced-motion:reduce){.spin{animation:none}button{transition:none!important}}
   @media (max-width:640px){.qa-row{grid-template-columns:1fr;} .del{justify-self:end}}
 </style>
 </head>
-<body>
+<body class="ic-ui">
 <script>
   (function () {
     try {
@@ -101,7 +90,7 @@
 <div class="gate" id="gate" hidden>
   <h2>כניסת ניהול</h2>
   <input type="password" id="keyIn" placeholder="מפתח גישה" autocomplete="off">
-  <button id="keyGo">כניסה</button>
+  <button class="ic-btn ic-btn-primary ic-btn-block" id="keyGo">כניסה</button>
   <p class="err" id="keyErr"></p>
   <p style="font-size:.75rem;margin-top:.6rem"><a href="/admin-login.html" style="color:var(--gold)">או כניסה עם קוד לטלפון</a></p>
 </div>
@@ -118,7 +107,7 @@
   <!-- ══ נועה ══ -->
   <h2>נועה · שירות בוואטסאפ
     <span class="pill" id="noaPill">טוען…</span>
-    <label class="sw" title="מענה חכם פעיל / כבוי"><input type="checkbox" id="noaActive"><i></i></label>
+    <label class="ic-switch sw" title="מענה חכם פעיל / כבוי"><input type="checkbox" id="noaActive" aria-label="מענה חכם פעיל / כבוי"><i></i></label>
     <em>נשמר ללשונית "מוח שירות" בגיליון. נועה קוראת משם, עם קאש של עד 3 דקות.</em>
   </h2>
   <div class="card">
@@ -127,7 +116,7 @@
 
     <label class="fld">שאלות ותשובות (הידע שלה)</label>
     <div id="qaList"></div>
-    <button class="btn ghost" id="qaAdd" type="button">+ שאלה חדשה</button>
+    <button class="ic-btn ic-btn-secondary ic-btn-sm btn ghost" id="qaAdd" type="button">+ שאלה חדשה</button>
 
     <label class="fld" for="noaReview">קישור ביקורת גוגל (להודעת סוף-אירוע)</label>
     <input type="url" id="noaReview" placeholder="https://g.page/r/…">
@@ -135,7 +124,7 @@
     <input type="url" id="noaTestim" placeholder="https://www.videoask.com/…">
 
     <div class="row">
-      <button class="btn" id="noaSave" type="button">שמירת המוח של נועה</button>
+      <button class="ic-btn ic-btn-primary btn" id="noaSave" type="button">שמירת המוח של נועה</button>
       <span class="status" id="noaStatus"></span>
     </div>
   </div>
@@ -147,7 +136,7 @@
     <textarea id="noaOutPrompt" class="tall mono" placeholder="טוען…"></textarea>
     <p class="meta" id="noaOutMeta"></p>
     <div class="row">
-      <button class="btn" id="noaOutSave" type="button">שמירת נועה · יוצאת</button>
+      <button class="ic-btn ic-btn-primary btn" id="noaOutSave" type="button">שמירת נועה · יוצאת</button>
       <span class="status" id="noaOutStatus"></span>
     </div>
   </div>
@@ -159,7 +148,7 @@
     <textarea id="noaInPrompt" class="tall mono" placeholder="טוען…"></textarea>
     <p class="meta" id="noaInMeta"></p>
     <div class="row">
-      <button class="btn" id="noaInSave" type="button">שמירת נועה · נכנסת</button>
+      <button class="ic-btn ic-btn-primary btn" id="noaInSave" type="button">שמירת נועה · נכנסת</button>
       <span class="status" id="noaInStatus"></span>
     </div>
   </div>
@@ -171,7 +160,7 @@
     <textarea id="shirOutPrompt" class="tall mono" placeholder="טוען…"></textarea>
     <p class="meta" id="shirOutMeta"></p>
     <div class="row">
-      <button class="btn" id="shirOutSave" type="button">שמירת שיר · יוצאת</button>
+      <button class="ic-btn ic-btn-primary btn" id="shirOutSave" type="button">שמירת שיר · יוצאת</button>
       <span class="status" id="shirOutStatus"></span>
     </div>
   </div>
@@ -183,7 +172,7 @@
     <textarea id="shirInPrompt" class="tall mono" placeholder="טוען…"></textarea>
     <p class="meta" id="shirInMeta"></p>
     <div class="row">
-      <button class="btn" id="shirInSave" type="button">שמירת שיר · נכנסת</button>
+      <button class="ic-btn ic-btn-primary btn" id="shirInSave" type="button">שמירת שיר · נכנסת</button>
       <span class="status" id="shirInStatus"></span>
     </div>
   </div>
@@ -225,7 +214,7 @@
     var row = document.createElement('div'); row.className = 'qa-row';
     var tq = document.createElement('textarea'); tq.value = q || ''; tq.placeholder = 'שאלה';
     var ta = document.createElement('textarea'); ta.value = a || ''; ta.placeholder = 'תשובה';
-    var del = document.createElement('button'); del.type = 'button'; del.className = 'del'; del.textContent = '✕';
+    var del = document.createElement('button'); del.type = 'button'; del.className = 'ic-btn ic-btn-ghost ic-btn-sm ic-btn-icon del'; del.textContent = '✕'; del.setAttribute('aria-label', 'מחיקת השורה');
     del.title = 'מחיקת השורה'; del.addEventListener('click', function () { row.remove(); });
     row.appendChild(tq); row.appendChild(ta); row.appendChild(del);
     return row;

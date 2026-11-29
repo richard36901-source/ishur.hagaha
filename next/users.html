@@ -14,6 +14,8 @@
 <meta name="apple-mobile-web-app-title" content="ishur ניהול">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
+<link rel="stylesheet" href="/assets/controls.css"><link rel="stylesheet" href="/next/assets/ic-admin.css">
+<script src="/assets/menu.js"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
   :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--gold:#B4884A;--warn:#A8402F;--good:#2E7D5B;--rail:#F0EFE9;--on:rgba(46,125,91,.14)}
@@ -25,7 +27,6 @@
   h1{font-family:'Frank Ruhl Libre',serif;color:var(--pine);font-size:1.6rem;margin:0}
   h2{font-size:1rem;margin:1.6rem 0 .6rem;display:flex;align-items:center;gap:.5rem}
   .me{margin-inline-start:auto;color:var(--ink3);font-size:.82rem;direction:ltr}
-  .i{width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--ink3);font:600 .72rem 'Heebo',sans-serif;cursor:pointer;flex:none}
   .note{background:var(--rail);border-radius:8px;padding:.6rem .8rem;font-size:.84rem;color:var(--ink2);margin-bottom:.7rem}
   .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.8rem .9rem;margin-bottom:.55rem}
   .card.off{opacity:.55}
@@ -36,17 +37,11 @@
   .seen{margin-inline-start:auto;color:var(--ink3);font-size:.78rem}
   .row{display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;margin-top:.5rem}
   .lbl{font-size:.76rem;color:var(--ink3);width:3.6rem;flex:none}
-  .chip{font:inherit;font-size:.8rem;padding:.28rem .65rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink2);cursor:pointer;min-height:32px}
-  .chip[aria-pressed=true]{background:var(--on);border-color:var(--good);color:var(--good);font-weight:600}
   .chip:disabled{cursor:default;opacity:.7}
-  .btn{font:inherit;font-size:.82rem;padding:.4rem .8rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer;min-height:34px}
-  .btn.p{background:var(--pine);color:var(--card);border-color:var(--pine)}
-  .btn.d{color:var(--warn);border-color:var(--warn)}
-  .btn:disabled{opacity:.5;cursor:default}
-  .btn:focus-visible,.chip:focus-visible,.i:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   .acts{display:flex;gap:.4rem;margin-top:.65rem}
   .add{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
-  input,select{font:inherit;padding:.45rem .7rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:36px}
+  input:not([type=checkbox]){font:inherit;padding:.45rem .7rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:36px}
   input[type=email]{direction:ltr;text-align:left;flex:1 1 220px}
   input[type=text]{flex:1 1 140px}
   .tbl{width:100%;border-collapse:collapse;font-size:.85rem;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
@@ -64,9 +59,9 @@
 </style>
 <script src="/next/assets/adminbar.js?v=3cbc14e7" defer></script>
 </head>
-<body>
+<body class="ic-ui">
 <div class="wrap">
-  <div class="head"><h1>משתמשים</h1><button class="i" type="button" data-i="iUsers" aria-label="מידע">i</button><span class="me" id="me"></span></div>
+  <div class="head"><h1>משתמשים</h1><button class="ic-help i" type="button" data-i="iUsers" aria-label="מידע">i</button><span class="me" id="me"></span></div>
   <div class="note" id="iUsers" hidden>כל מי שמופיע כאן ופעיל יכול להיכנס עם חשבון Google שלו. לכל אחד מסמנים אילו עמודים ואילו שכבות ביומן הוא רואה. בעלים רואה הכול. כיבוי משתמש מוציא אותו מכל המכשירים מיד.</div>
   <div id="gate" class="empty" hidden></div>
   <div id="main" hidden>
@@ -75,14 +70,14 @@
     <form class="card add" id="addForm">
       <input type="email" id="addEmail" placeholder="email@gmail.com" autocomplete="off" required aria-label="כתובת Google">
       <input type="text" id="addName" placeholder="שם" maxlength="60" aria-label="שם">
-      <button class="btn p" type="submit">הוספה</button>
+      <button class="ic-btn ic-btn-primary btn p" type="submit">הוספה</button>
     </form>
-    <h2>פעולות אחרונות <button class="i" type="button" data-i="iActs" aria-label="מידע">i</button></h2>
+    <h2>פעולות אחרונות <button class="ic-help i" type="button" data-i="iActs" aria-label="מידע">i</button></h2>
     <div class="note" id="iActs" hidden>כל שינוי שנעשה מהמערכת אחרי כניסה עם Google נרשם כאן במילים: מי, מה השתנה ומתי (למשל סימון אורח כמגיע, הקפאת שליחות, שינוי תאריך שליחה). צפייה, רענון אוטומטי ולחיצות במסך לא מוצגים. הרשומות נשמרות חצי שנה.</div>
     <div class="add" style="margin-bottom:.6rem">
       <select id="fUser" aria-label="משתמש"><option value="">כל המשתמשים</option></select>
       <select id="fDays" aria-label="תקופה"><option value="1">היום</option><option value="7" selected>7 ימים</option><option value="30">30 יום</option><option value="90">90 יום</option></select>
-      <label style="display:inline-flex;gap:.35rem;align-items:center;font-size:.85rem"><input type="checkbox" id="fAll"> גם צפיות ולחיצות</label>
+      <label class="ic-check" style="font-size:.85rem"><input type="checkbox" id="fAll"> <span>גם צפיות ולחיצות</span></label>
     </div>
     <div class="scroll" id="acts"></div>
   </div>
@@ -112,10 +107,10 @@
   function view(u) { var d = draft[u.email] || {}; return { pages: d.pages !== undefined ? d.pages : u.pages, layers: d.layers !== undefined ? d.layers : u.layers }; }
   function chips(u, kind, defs, val) {
     var owner = u.role === 'owner', all = owner || val === 'all';
-    var h = '<button type="button" class="chip" data-k="' + kind + '" data-v="*" aria-pressed="' + all + '"' + (owner ? ' disabled' : '') + '>הכול</button>';
+    var h = '<button type="button" class="ic-chip chip" data-k="' + kind + '" data-v="*" aria-pressed="' + all + '"' + (owner ? ' disabled' : '') + '>הכול</button>';
     defs.forEach(function (p) {
       var on = all || (Array.isArray(val) && val.indexOf(p.id) >= 0);
-      h += '<button type="button" class="chip" data-k="' + kind + '" data-v="' + esc(p.id) + '" aria-pressed="' + on + '"' + (owner ? ' disabled' : '') + '>' + esc(p.label) + '</button>';
+      h += '<button type="button" class="ic-chip chip" data-k="' + kind + '" data-v="' + esc(p.id) + '" aria-pressed="' + on + '"' + (owner ? ' disabled' : '') + '>' + esc(p.label) + '</button>';
     });
     return h;
   }
@@ -129,8 +124,8 @@
         '<div class="row"><span class="lbl">עמודים</span>' + chips(u, 'pages', PAGES, v.pages) + '</div>' +
         '<div class="row"><span class="lbl">יומן</span>' + chips(u, 'layers', LAYERS, v.layers) + '</div>' +
         (u.role === 'owner' && self ? '' : '<div class="acts">' +
-          (u.role === 'owner' ? '' : '<button type="button" class="btn p" data-act="save"' + (dirty ? '' : ' disabled') + '>שמירה</button>') +
-          '<button type="button" class="btn' + (u.active ? ' d' : '') + '" data-act="' + (u.active ? 'off' : 'on') + '">' + (u.active ? 'הסרה' : 'החזרה') + '</button></div>') +
+          (u.role === 'owner' ? '' : '<button type="button" class="ic-btn ic-btn-sm ic-btn-primary btn p" data-act="save"' + (dirty ? '' : ' disabled') + '>שמירה</button>') +
+          '<button type="button" class="ic-btn ic-btn-sm ' + (u.active ? 'ic-btn-danger btn d' : 'ic-btn-secondary btn') + '" data-act="' + (u.active ? 'off' : 'on') + '">' + (u.active ? 'הסרה' : 'החזרה') + '</button></div>') +
         '</div>';
     }).join('') || '<div class="empty">אין משתמשים</div>';
     var sel = $('fUser'), cur = sel.value;

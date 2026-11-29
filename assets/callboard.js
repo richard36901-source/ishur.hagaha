@@ -105,29 +105,34 @@
     'html[data-theme=dark] .cbx{--c-ok:#7BC9A4;--c-bad:#F08A8A;--c-rail:#232A25}' +
     'html[data-theme=dark] body{--bg:#131714;--card:#1A201C;--line:#2A322C;--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C}' +
     '.cbx .cb-tb{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.55rem}' +
-    '.cbx .cb-seg{display:inline-flex;background:var(--c-rail);border-radius:10px;padding:3px;gap:2px}' +
-    '.cbx .cb-seg button{font:inherit;font-size:.78rem;font-weight:500;padding:.28rem .7rem;border:none;border-radius:8px;background:transparent;color:var(--ink2,#4A554E);cursor:pointer}' +
-    '.cbx .cb-seg button[aria-pressed=true]{background:var(--card,#fff);color:var(--ink,#1B2420);box-shadow:0 1px 3px rgba(0,0,0,.12)}' +
     '.cbx .cb-win{font-size:.78rem;color:var(--ink2,#4A554E)}.cbx .cb-win b.o{color:var(--c-ok)}.cbx .cb-win b.c{color:var(--c-bad)}' +
     '.cbx .cb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:.6rem}' +
-    '.cbx .cb-ev{background:var(--card,#fff);border:1px solid var(--line,#E3E1D8);border-radius:14px;padding:.75rem .9rem}' +
+    '.cbx .cb-ev{background:var(--card,#fff);border:1px solid var(--line,#E3E1D8);border-radius:8px;padding:.75rem .9rem}' +
     '.cbx .cb-h{display:flex;justify-content:space-between;gap:.6rem;align-items:baseline}.cbx .cb-h b{font-size:.96rem}.cbx .cb-h span{font-size:.74rem;color:var(--c-mute)}' +
     '.cbx .cb-k{display:grid;grid-template-columns:repeat(6,1fr);gap:.25rem;margin:.5rem 0}' +
-    '.cbx .cb-k div{background:var(--c-rail);border-radius:9px;padding:.3rem .2rem;text-align:center}.cbx .cb-k b{display:block;font-size:1.05rem;font-variant-numeric:tabular-nums}.cbx .cb-k span{font-size:.64rem;color:var(--c-mute)}' +
+    '.cbx .cb-k div{background:var(--c-rail);border-radius:8px;padding:.3rem .2rem;text-align:center}.cbx .cb-k b{display:block;font-size:1.05rem;font-variant-numeric:tabular-nums}.cbx .cb-k span{font-size:.64rem;color:var(--c-mute)}' +
     '@media (max-width:520px){.cbx .cb-k{grid-template-columns:repeat(3,1fr)}}' +
     '.cbx .cb-chips{display:flex;gap:.25rem;flex-wrap:wrap;margin:.2rem 0}' +
-    '.cbx .cb-c{font-size:.7rem;padding:.08rem .5rem;border-radius:99px;background:var(--c-rail);color:var(--ink2,#4A554E)}.cbx .cb-c.ok{color:var(--c-ok)}.cbx .cb-c.bad{color:var(--c-bad)}.cbx .cb-c.gold{color:#8A5A00}html[data-theme=dark] .cbx .cb-c.gold{color:#E3AA4C}' +
+    '.cbx .cb-c{font-size:.7rem;padding:.08rem .5rem;border-radius:8px;background:var(--c-rail);color:var(--ink2,#4A554E)}.cbx .cb-c.ok{color:var(--c-ok)}.cbx .cb-c.bad{color:var(--c-bad)}.cbx .cb-c.gold{color:#8A5A00}html[data-theme=dark] .cbx .cb-c.gold{color:#E3AA4C}' +
     '.cbx .cb-m{font-size:.76rem;color:var(--ink2,#4A554E);margin-top:.25rem}.cbx .cb-warn{font-size:.74rem;color:var(--c-bad);margin-top:.25rem}' +
     '.cbx details{margin-top:.4rem}.cbx summary{cursor:pointer;font-size:.76rem;color:var(--c-gold)}' +
     '.cbx .cb-call{display:grid;grid-template-columns:1fr auto;gap:.1rem .5rem;padding:.4rem 0;border-top:1px solid var(--line,#E3E1D8);font-size:.78rem}' +
     '.cbx .cb-call .ph{direction:ltr;unicode-bidi:embed;color:var(--c-mute);font-size:.72rem}.cbx .cb-call .a{display:flex;gap:.3rem}' +
-    '.cbx .cb-call button{font:inherit;font-size:.7rem;padding:.15rem .5rem;border-radius:99px;border:1px solid var(--line,#E3E1D8);background:transparent;color:inherit;cursor:pointer}' +
-    '.cbx .cb-call audio{grid-column:1/-1;width:100%;height:32px}' +
+    '.cbx .cb-call audio{grid-column:1/-1;width:100%;height:32px}.cbx .cb-call .recp{grid-column:1/-1}' +
     '.cbx .cb-empty{color:var(--c-mute);font-size:.82rem;padding:.6rem 0}' +
-    '.cb-bg{position:fixed;inset:0;background:rgba(15,46,34,.45);display:flex;align-items:center;justify-content:center;padding:1rem;z-index:90}' +
-    '.cb-sh{background:var(--card,#fff);color:var(--ink,#1B2420);border-radius:16px;width:100%;max-width:640px;max-height:84vh;display:flex;flex-direction:column;overflow:hidden}' +
-    '.cb-sh header{display:flex;justify-content:space-between;align-items:center;padding:.8rem 1rem;border-bottom:1px solid var(--line,#E3E1D8)}.cb-sh header button{border:none;background:var(--rail,#F0EFE9);color:inherit;width:32px;height:32px;border-radius:50%;cursor:pointer}' +
+    '.cbx .cb-seg{display:inline-flex;flex-wrap:wrap;gap:.3rem}.cbx .cb-call .ic-btn svg{width:12px;height:12px;fill:currentColor}' +
+    '.cb-bg{z-index:90}.cb-sh{max-width:640px}' +
     '.cb-sh pre{white-space:pre-wrap;font:inherit;font-size:.82rem;line-height:1.8;padding:1rem;overflow:auto;margin:0}';
+  /* 29/11: range = .ic-chip[aria-pressed], row actions = .ic-btn secondary sm, the transcript popup = .ic-dlg-bg / .ic-dlg /
+     .ic-dlg-x (assets/controls.css). A page that does not load controls.css (the retired admin.html) keeps the old look below. */
+  var LEGACY = '' +
+    '.cbx .cb-seg{display:inline-flex;background:var(--c-rail);border-radius:10px;padding:3px;gap:2px}' +
+    '.cbx .cb-seg button{font:inherit;font-size:.78rem;font-weight:500;padding:.28rem .7rem;border:none;border-radius:8px;background:transparent;color:var(--ink2,#4A554E);cursor:pointer}' +
+    '.cbx .cb-seg button[aria-pressed=true]{background:var(--card,#fff);color:var(--ink,#1B2420);box-shadow:0 1px 3px rgba(0,0,0,.12)}' +
+    '.cbx .cb-call button{font:inherit;font-size:.7rem;padding:.15rem .5rem;border-radius:99px;border:1px solid var(--line,#E3E1D8);background:transparent;color:inherit;cursor:pointer}' +
+    '.cb-bg{position:fixed;inset:0;background:rgba(15,46,34,.45);display:flex;align-items:center;justify-content:center;padding:1rem;z-index:90}' +
+    '.cb-sh{background:var(--card,#fff);color:var(--ink,#1B2420);border-radius:8px;width:100%;max-width:640px;max-height:84vh;display:flex;flex-direction:column;overflow:hidden}' +
+    '.cb-sh header{display:flex;justify-content:space-between;align-items:center;padding:.8rem 1rem;border-bottom:1px solid var(--line,#E3E1D8)}.cb-sh header button{border:none;background:var(--rail,#F0EFE9);color:inherit;width:32px;height:32px;border-radius:50%;cursor:pointer}';
 
   var REACH_HE = { answered: 'ענה', noanswer: 'לא ענה', voicemail: 'תא קולי', dnc: 'לא להתקשר' };
   var OUT_HE = { coming: 'מגיע', not_coming: 'לא מגיע', redial: 'לחייג שוב', maybe: 'אולי', transfer: 'להעביר לריצארד', dnc: 'לא להתקשר' };
@@ -151,17 +156,17 @@
       (e.guests.length ? '<details><summary>' + e.guests.length + ' בתור · ניסיונות לכל אורח</summary>' + e.guests.map(function (g) { return '<div class="cb-call"><div>' + esc(g.name || 'ללא שם') + ' <span class="ph">' + ph(g.phone) + '</span></div><div>' + g.tries + '/' + g.max_tries + ' · ' + ({ waiting: 'בתור', past: 'אירוע עבר', capped: 'מוצה', blocked: 'חסום' }[g.state]) + '</div></div>'; }).join('') + '</details>' : '') +
       (e.calls.length ? '<details><summary>' + e.calls.length + ' שיחות · הקלטה ותמלול</summary>' + e.calls.map(function (c, j) {
         return '<div class="cb-call"><div><b>' + esc(c.name || 'ללא שם') + '</b> <span class="ph">' + ph(c.phone) + '</span> · ' + esc(REACH_HE[c.reach] || '') + (c.outcome ? ' · ' + esc(OUT_HE[c.outcome] || '') : '') + ' · ' + sec(c.duration_s) + (c.cost ? ' · ' + ils(c.cost) : '') + '<br><span class="ph">' + when(c.at) + (c.reason ? ' · ' + esc(c.reason) : '') + '</span></div>' +
-          '<div class="a">' + (c.recording ? '<button type="button" data-rec="' + i + ':' + j + '">▶ הקלטה</button>' : '') + (c.transcript || c.id ? '<button type="button" data-tr="' + i + ':' + j + '">תמלול</button>' : '') + '</div></div>';
+          '<div class="a">' + (c.recording ? '<button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" data-rec="' + i + ':' + j + '"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>הקלטה</button>' : '') + (c.transcript || c.id ? '<button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" data-tr="' + i + ':' + j + '">תמלול</button>' : '') + '</div></div>';
       }).join('') + '</details>' : '') + '</div>';
   }
 
   function mount(el, opt) {
     opt = opt || {};
-    if (!document.getElementById('cbx-css')) { var s = document.createElement('style'); s.id = 'cbx-css'; s.textContent = CSS; document.head.appendChild(s); }
+    if (!document.getElementById('cbx-css')) { var s = document.createElement('style'); s.id = 'cbx-css'; s.textContent = CSS + (document.querySelector('link[href*="controls.css"]') ? '' : LEGACY); document.head.appendChild(s); }
     if (!document.documentElement.getAttribute('data-theme')) { var t = null; try { t = localStorage.getItem('ishur_theme'); } catch (e) {} if (!t && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark'; if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); }
     el.classList.add('cbx');
     var range = 'today', board = null, dayCache = {}, last = null;
-    el.innerHTML = '<div class="cb-tb"><span class="cb-seg" role="group" aria-label="טווח"><button type="button" data-r="today" aria-pressed="true">היום</button><button type="button" data-r="7" aria-pressed="false">7 ימים</button><button type="button" data-r="all" aria-pressed="false">הכל</button></span><span class="cb-win"></span></div><div class="cb-body"><p class="cb-empty">טוען…</p></div>';
+    el.innerHTML = '<div class="cb-tb"><span class="cb-seg" role="group" aria-label="טווח"><button type="button" class="ic-chip" data-r="today" aria-pressed="true">היום</button><button type="button" class="ic-chip" data-r="7" aria-pressed="false">7 ימים</button><button type="button" class="ic-chip" data-r="all" aria-pressed="false">הכל</button></span><span class="cb-win"></span></div><div class="cb-body"><p class="cb-empty">טוען…</p></div>';
     var body = el.querySelector('.cb-body');
     function days() {
       var today = ilDay(Date.now()), out = [];
@@ -205,12 +210,12 @@
         rb.disabled = true; rb.textContent = 'טוען…';
         fetch((opt.base || 'https://go.ishur.io') + c.recording, { headers: { 'X-Admin-Key': opt.adminKey || '' } })   /* 12/11 security: header, not URL */
           .then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); })
-          .then(function (bl) { var a = document.createElement('audio'); a.controls = true; a.src = URL.createObjectURL(bl); rb.closest('.cb-call').appendChild(a); a.play().catch(function () {}); rb.remove(); })
+          .then(function (bl) { var a = document.createElement('audio'); a.controls = true; a.src = URL.createObjectURL(bl); rb.closest('.cb-call').appendChild(a); if (window.IshurRec && IshurRec.upgrade) IshurRec.upgrade(a); a.play().catch(function () {}); rb.remove(); })
           .catch(function () { rb.textContent = 'אין הקלטה'; });
         return;
       }
-      var bg = document.createElement('div'); bg.className = 'cb-bg';
-      bg.innerHTML = '<div class="cb-sh" role="dialog" aria-modal="true"><header><b>' + esc((c.name || 'שיחה') + ' · ' + when(c.at)) + '</b><button type="button" aria-label="סגירה">✕</button></header><pre>' + esc(c.transcript || c.summary || 'אין תמלול ביומן.') + '</pre></div>';
+      var bg = document.createElement('div'); bg.className = 'cb-bg ic-dlg-bg';
+      bg.innerHTML = '<div class="cb-sh ic-dlg ic-dlg-wide" role="dialog" aria-modal="true"><header class="ic-dlg-h"><b class="ic-dlg-t">' + esc((c.name || 'שיחה') + ' · ' + when(c.at)) + '</b><button type="button" class="ic-dlg-x" aria-label="סגירה">✕</button></header><pre class="ic-dlg-b">' + esc(c.transcript || c.summary || 'אין תמלול ביומן.') + '</pre></div>';
       bg.addEventListener('click', function (ev2) { if (ev2.target === bg || ev2.target.closest('header button')) bg.remove(); });
       document.body.appendChild(bg);
       /* the audit row keeps 2000 chars; the full transcript comes from Retell */

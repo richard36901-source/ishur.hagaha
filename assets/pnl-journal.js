@@ -35,14 +35,14 @@
     for (var i = 0; i < lead; i++) cells += '<div class="pj-c pj-x"></div>';
     for (var d = 1; d <= n; d++) {
       var date = month + '-' + String(d).padStart(2, '0'), l = by[date], tn = date > today ? 'none' : toneOf(l);
-      cells += '<button type="button" class="pj-c pj-' + tn + (date === today ? ' pj-today' : '') + (date === st.day ? ' pj-sel' : '') + (date > today ? ' pj-fut' : '') + '" data-pj-day="' + date + '" aria-pressed="' + (date === st.day) + '">' +
+      cells += '<button type="button" class="pj-c ic-tile pj-' + tn + (date === today ? ' pj-today' : '') + (date === st.day ? ' pj-sel' : '') + (date > today ? ' pj-fut' : '') + '" data-pj-day="' + date + '" aria-pressed="' + (date === st.day) + '">' +
         '<span class="pj-d">' + d + '</span>' +
         (l && l.rev > 0 && date <= today ? '<span class="pj-chip pj-in">₪' + n0(l.rev) + ' · ' + l.pay + (l.pay === 1 ? ' עסקה' : ' עסקאות') + '</span>' : '') +
         (tn !== 'none' ? '<span class="pj-chip pj-net">' + (tn === 'profit' ? '✓ ' : '✕ ') + signed(l.net) + '</span>' : (l && (l.rev > 0 || l.total > 0) && date <= today ? '<span class="pj-chip">₪0</span>' : '')) +
         '</button>';
     }
     for (var z = (lead + n) % 7; z && z < 7; z++) cells += '<div class="pj-c pj-x"></div>';
-    return '<div class="pj"><div class="pj-main"><div class="pj-nav"><b>' + MONTHS[mo] + ' ' + y + '</b><span class="pj-seg"><button type="button" data-pj-nav="-1" aria-label="חודש קודם" title="חודש קודם"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" data-pj-nav="0">היום</button><button type="button" data-pj-nav="1" aria-label="חודש הבא" title="חודש הבא"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></span></div>' +
+    return '<div class="pj"><div class="pj-main"><div class="pj-nav"><b>' + MONTHS[mo] + ' ' + y + '</b><span class="pj-seg pj-mnav"><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-pj-nav="-1" aria-label="חודש קודם" title="חודש קודם"><svg class="ic-chev ic-chev-back" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></button><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" data-pj-nav="0">היום</button><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-pj-nav="1" aria-label="חודש הבא" title="חודש הבא"><svg class="ic-chev ic-chev-go" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></button></span></div>' +
       '<div class="pj-grid">' + DOW.map(function (x) { return '<div class="pj-h">' + x + '</div>'; }).join('') + cells + '</div>' +
       '<p class="pj-leg"><i class="pj-profit"></i>יום ברווח <i class="pj-loss"></i>יום בהפסד <i></i>בלי פעילות · הצבע לפי הרווח אחרי מע״מ וכל ההוצאות של אותו יום</p></div>' +
       '<div class="pj-aside">' + sideHtml(lines, month) + '</div></div>';
@@ -111,13 +111,13 @@
       series: [{ k: 'inc', label: 'הכנסות', tone: 'a' }, { k: 'out', label: 'הוצאות ומע״מ', tone: 'b' }, { k: 'net', label: 'רווח אחרי מע״מ', tone: 'hi' }] });
   }
   function panelHtml(lines, st) {
-    var seg = function (items, cur, attr) { return '<span class="pj-seg">' + items.map(function (x) { return '<button type="button" ' + attr + '="' + x[0] + '" aria-pressed="' + (x[0] === cur) + '">' + x[1] + '</button>'; }).join('') + '</span>'; };
+    var seg = function (items, cur, attr) { return '<span class="pj-seg">' + items.map(function (x) { return '<button type="button" class="ic-chip" ' + attr + '="' + x[0] + '" aria-pressed="' + (x[0] === cur) + '">' + x[1] + '</button>'; }).join('') + '</span>'; };
     var cal = st.view === 'cal', r = cal ? { from: st.month + '-01', to: st.month + '-' + String(new Date(Date.UTC(+st.month.slice(0, 4), +st.month.slice(5, 7), 0)).getUTCDate()).padStart(2, '0') } : rangeOf(st.range, st.today);
     if (r.to > st.today) r.to = st.today;
     if (r.all) { var first = lines.filter(function (l) { return l.rev > 0 || l.total > 0; }).map(function (l) { return l.date; }).sort()[0]; if (first) r.from = first; }   /* all time starts at the first day with any money */
     var t = totals(lines, r.from, r.to);
     var head = '<div class="pj-bar">' + seg(VIEWS, st.view, 'data-pj-view') + (cal ? '' : seg(RANGES, st.range, 'data-pj-range')) + '<span class="pj-rl">' + dm(r.from) + ' – ' + dm(r.to) + '</span>' +
-      '<button type="button" class="pj-i" data-pj-info aria-label="הסבר על החישוב" aria-expanded="' + (!!st.info) + '">i</button></div>' +
+      '<button type="button" class="pj-i ic-help" data-pj-info aria-label="הסבר על החישוב" aria-expanded="' + (!!st.info) + '">i</button></div>' +
       (st.info ? '<div class="pj-info">הכנסות = מה שהלקוחות שילמו, כולל מע״מ. הוצאות = פרסום במטא, וואטסאפ, שיחות, עמלות הסליקה של Grow והוצאות קבועות ביום החיוב שלהן. מע״מ לתשלום = המע״מ שבתוך ההכנסות (מע״מ עסקאות בלבד). רווח אחרי מע״מ = הכנסות פחות מע״מ ופחות כל ההוצאות. ≈ = עמלה לפי התעריף עד שנקראת העמלה בפועל.</div>' : '');
     var body = cal ? render(lines, st) : st.view === 'list' ? listHtml(lines, r.from, r.to) : chartHtml(lines, r.from, r.to);
     return '<div class="pj-panel">' + head + (cal ? '' : tilesHtml(t)) + body + '</div>';
@@ -128,7 +128,7 @@
     var dl = null; lines.forEach(function (l) { if (l.date === day) dl = l; });
     var row = function (k, v, cls) { return '<div class="pj-r' + (cls ? ' ' + cls : '') + '"><span>' + k + '</span><b>' + v + '</b></div>'; };
     var has = dl && (dl.rev > 0 || dl.total > 0);
-    var h = '<div class="pj-dh"><h3>' + esc(day.slice(8, 10) + '/' + day.slice(5, 7) + '/' + day.slice(0, 4)) + '</h3><button type="button" class="pj-x2" data-pj-close aria-label="סגירה">✕</button></div>';
+    var h = '<div class="pj-dh"><h3>' + esc(day.slice(8, 10) + '/' + day.slice(5, 7) + '/' + day.slice(0, 4)) + '</h3><button type="button" class="pj-x2 ic-dlg-x" data-pj-close aria-label="סגירה">✕</button></div>';
     if (!has) return h + '<p class="pj-note">אין הכנסות או הוצאות ביום הזה.</p>';
     h += '<div class="pj-big pj-' + (dl.net > 0 ? 'profit' : dl.net < 0 ? 'loss' : 'none') + '"><b>' + signed(dl.net) + '</b><span>רווח אחרי מע״מ</span></div>';
     if ((dl.deals || []).length) h += '<div class="pj-sec">הכנסות</div>' + dl.deals.map(function (x) { return '<div class="pj-deal"><div><b>' + esc(x.name || 'לקוח') + '</b><span>' + esc(String(x.desc || '')) + '</span><span>' + esc(METHOD[x.method] || '') + (x.fee ? ' · עמלה ₪' + n2(x.fee) : '') + '</span></div><b>₪' + n2(x.sum) + '</b></div>'; }).join('');
@@ -145,8 +145,6 @@
   var CSS = '.pj{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;margin:0 0 14px;align-items:start}' +
     '@media (max-width:900px){.pj{grid-template-columns:1fr}}' +
     '.pj-panel{margin:0 0 16px}.pj-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}.pj-rl{font-size:.78rem;color:var(--ink3,#7A8279);margin-inline-start:auto}' +
-    '.pj-seg button{font:inherit;font-size:.82rem;font-weight:600;min-height:34px;padding:0 .8rem;background:var(--card,#fff);color:var(--ink,#1B2620);cursor:pointer}.pj-seg button[aria-pressed=true]{background:var(--pine,#0F2E22);color:#fff}' +
-    '.pj-i{font:inherit;font-size:.78rem;font-weight:700;font-style:italic;width:26px;height:26px;border-radius:50%;border:1px solid var(--line,#E3E1D8);background:var(--card,#fff);color:var(--ink3,#7A8279);cursor:pointer}' +
     '.pj-info{font-size:.78rem;line-height:1.6;color:var(--ink2,#4A554C);border:1px solid var(--line,#E3E1D8);border-radius:8px;background:var(--card,#fff);padding:.6rem .8rem;margin:0 0 10px;max-width:70ch}' +
     '.pj-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:0 0 12px}@media (max-width:820px){.pj-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}' +
     '.pj-t{border:1px solid var(--line,#E3E1D8);border-radius:8px;background:var(--card,#fff);padding:.7rem .8rem;display:flex;flex-direction:column;gap:.1rem;min-width:0}.pj-t b{font-size:1.35rem;line-height:1.15;color:var(--pine,#0F2E22)}.pj-t span{font-size:.76rem;color:var(--ink3,#7A8279)}.pj-t small{font-size:.7rem;color:var(--ink3,#7A8279)}' +
@@ -154,24 +152,22 @@
     '.pj-tw{overflow:auto;border:1px solid var(--line,#E3E1D8);border-radius:8px;background:var(--card,#fff);max-height:520px}.pj-tbl{border-collapse:collapse;width:100%;font-size:.82rem}.pj-tbl th{position:sticky;top:0;background:var(--card,#fff);font-size:.7rem;color:var(--ink3,#7A8279);text-align:start;padding:.5rem .6rem;border-bottom:1px solid var(--line,#E3E1D8);white-space:nowrap}.pj-tbl td{padding:.45rem .6rem;border-bottom:1px solid rgba(0,0,0,.05);white-space:nowrap}.pj-tbl tbody tr{cursor:pointer}.pj-tbl tbody tr:hover{background:rgba(0,0,0,.03)}.pj-pos{color:#0F4C35}.pj-neg{color:#8E2F22}' +
     '.pj-chart{border:1px solid var(--line,#E3E1D8);border-radius:8px;background:var(--card,#fff);padding:.6rem .6rem .4rem}.pj-chart svg{display:block;width:100%;height:auto}.pj-gl{stroke:rgba(0,0,0,.08);stroke-width:1}.pj-axl{stroke:var(--ink3,#7A8279);stroke-width:1}.pj-ax{font-size:10px;fill:var(--ink3,#7A8279)}.pj-bi{fill:#1F7A52}.pj-bo{fill:#C56A5B}.pj-b1{fill:#7F8C85}.pj-b2{fill:#C4CCC7}.pj-bh{fill:#1F7A52}.pj-bn{fill:#C0503F}.pj-ln{fill:none;stroke:#A8853C;stroke-width:1.6}.pj-ld{fill:#A8853C}.pj-hit{fill:transparent;cursor:pointer;outline:none}.pj-hit:hover,.pj-hit:focus{fill:rgba(0,0,0,.05)}' +
     '.pj-leg i.pj-k1{background:#7F8C85}.pj-leg i.pj-k2{background:#C4CCC7}.pj-leg i.pj-kh{background:#1F7A52}.pj-leg i.pj-kl{background:#A8853C;height:.2rem;border:0;vertical-align:middle}' +
-    'html[data-theme=dark] .pj-seg button[aria-pressed=true],html[data-theme=dark] .pj-today .pj-d{color:#0A2119}html[data-theme=dark] .pj-big.pj-profit{background:#17382A}html[data-theme=dark] .pj-big.pj-profit b{color:#8FD3AE}html[data-theme=dark] .pj-big.pj-loss{background:#3F211D}html[data-theme=dark] .pj-big.pj-loss b{color:#F2A79C}html[data-theme=dark] .pj-pos{color:#8FD3AE}html[data-theme=dark] .pj-neg{color:#F2A79C}html[data-theme=dark] .pj-tbl td{border-bottom-color:rgba(255,255,255,.06)}html[data-theme=dark] .pj-tbl tbody tr:hover,html[data-theme=dark] .pj-hit:hover{background:rgba(255,255,255,.05);fill:rgba(255,255,255,.07)}html[data-theme=dark] .pj-chip.pj-in{color:#E2C98A}' +
+    'html[data-theme=dark] .pj-today .pj-d{color:#0A2119}html[data-theme=dark] .pj-big.pj-profit{background:#17382A}html[data-theme=dark] .pj-big.pj-profit b{color:#8FD3AE}html[data-theme=dark] .pj-big.pj-loss{background:#3F211D}html[data-theme=dark] .pj-big.pj-loss b{color:#F2A79C}html[data-theme=dark] .pj-pos{color:#8FD3AE}html[data-theme=dark] .pj-neg{color:#F2A79C}html[data-theme=dark] .pj-tbl td{border-bottom-color:rgba(255,255,255,.06)}html[data-theme=dark] .pj-tbl tbody tr:hover,html[data-theme=dark] .pj-hit:hover{background:rgba(255,255,255,.05);fill:rgba(255,255,255,.07)}html[data-theme=dark] .pj-chip.pj-in{color:#E2C98A}' +
     '.pj-tip{position:fixed;z-index:9999;background:#13241c;color:#fff;font-size:12.5px;line-height:1.55;padding:7px 10px;border-radius:8px;white-space:pre;pointer-events:none;direction:rtl;text-align:right}.pj-leg i.pj-li{background:#1F7A52}.pj-leg i.pj-lo{background:#C56A5B}' +
     'html[data-theme=dark] .pj-t.pj-profit{background:#17382A}html[data-theme=dark] .pj-t.pj-profit b{color:#8FD3AE}html[data-theme=dark] .pj-t.pj-loss{background:#3F211D}html[data-theme=dark] .pj-t.pj-loss b{color:#F2A79C}html[data-theme=dark] .pj-gl{stroke:rgba(255,255,255,.1)}' +
     '.pj-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 8px}.pj-nav b{font-size:1.05rem;color:var(--pine,#0F2E22)}' +
-    '.pj-seg{display:inline-flex;border:1px solid var(--line,#E3E1D8);border-radius:8px;overflow:hidden;background:var(--card,#fff)}.pj-seg button{display:inline-grid;place-items:center;border:0!important;border-radius:0!important;border-inline-start:1px solid var(--line,#E3E1D8)!important}.pj-seg button:first-child{border-inline-start:0!important}' +
-    '.pj-nav button{font:inherit;font-size:.82rem;font-weight:600;min-width:36px;min-height:34px;padding:0 .7rem;border:1px solid var(--line,#E3E1D8);border-radius:8px;background:var(--card,#fff);color:var(--ink,#1B2620);cursor:pointer}' +
+    '.pj-seg{display:inline-flex;flex-wrap:wrap;gap:.3rem}' +
     '.pj-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line,#E3E1D8);border-radius:8px;overflow:hidden;background:var(--line,#E3E1D8);gap:1px}' +
     '.pj-h{background:var(--card,#fff);text-align:center;font-size:.72rem;font-weight:600;color:var(--ink3,#7A8279);padding:.4rem 0}' +
-    '.pj-c{font:inherit;text-align:start;border:0;background:var(--card,#fff);min-height:84px;padding:.4rem .45rem;display:flex;flex-direction:column;gap:.25rem;cursor:pointer;color:var(--ink,#1B2620)}' +
+    '.pj-c{font:inherit;text-align:start;border:0;border-radius:0;background:var(--card,#fff);min-height:84px;padding:.4rem .45rem;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:.25rem;cursor:pointer;color:var(--ink,#1B2620)}' +
     '.pj-x{cursor:default}.pj-fut{opacity:.55}.pj-d{font-size:.86rem;font-weight:700}' +
     '.pj-c.pj-profit{background:#EAF4EE}.pj-c.pj-loss{background:#FBECEA}' +
     '.pj-today .pj-d{background:var(--pine,#0F2E22);color:#fff;border-radius:999px;min-width:1.6rem;height:1.6rem;display:inline-grid;place-items:center;align-self:flex-start}' +
-    '.pj-sel{outline:2px solid var(--pine,#0F2E22);outline-offset:-2px}.pj-c:focus-visible{outline:2px solid var(--gold,#A8853C);outline-offset:-2px}' +
     '.pj-chip{font-size:.7rem;font-weight:600;border-radius:6px;padding:.12rem .35rem;background:rgba(0,0,0,.05);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}' +
     '.pj-chip.pj-in{background:rgba(168,133,60,.16);color:#6E5520}.pj-profit .pj-net{background:#CFE8D8;color:#0F4C35}.pj-loss .pj-net{background:#F6D3CE;color:#8E2F22}' +
     '.pj-leg{font-size:.7rem;color:var(--ink3,#7A8279);margin:.4rem 0 0}.pj-leg i{display:inline-block;width:.7rem;height:.7rem;border-radius:3px;border:1px solid var(--line,#E3E1D8);margin:0 .3rem 0 .6rem;vertical-align:-1px}.pj-leg i.pj-profit{background:#CFE8D8}.pj-leg i.pj-loss{background:#F6D3CE}' +
     '.pj-dlg{position:fixed;inset:0;margin:auto;height:fit-content;border:1px solid var(--line,#E3E1D8);border-radius:8px;background:var(--card,#fff);color:var(--ink,#1B2620);padding:1rem 1.1rem;width:min(460px,calc(100vw - 32px));max-height:85vh;overflow:auto}.pj-dlg::backdrop{background:rgba(10,20,15,.45)}' +
-    '.pj-dh{display:flex;align-items:center;justify-content:space-between;margin:0 0 .6rem}.pj-dh h3{margin:0;font-size:1.05rem;color:var(--pine,#0F2E22)}.pj-x2{font:inherit;width:36px;height:36px;border:1px solid var(--line,#E3E1D8);border-radius:8px;background:none;color:inherit;cursor:pointer}' +
+    '.pj-dh{display:flex;align-items:center;justify-content:space-between;margin:0 0 .6rem}.pj-dh h3{margin:0;font-size:1.05rem;color:var(--pine,#0F2E22)}' +
     '.pj-sec{font-size:.72rem;font-weight:700;color:var(--ink3,#7A8279);margin:.8rem 0 .2rem}' +
     '.pj-deal{display:flex;justify-content:space-between;gap:.8rem;padding:.4rem 0;border-bottom:1px solid rgba(0,0,0,.06);font-size:.84rem}.pj-deal div{display:flex;flex-direction:column;min-width:0}.pj-deal span{font-size:.74rem;color:var(--ink3,#7A8279)}.pj-deal>b{white-space:nowrap}' +
     '.pj-side,.pj-det{border:1px solid var(--line,#E3E1D8);border-radius:8px;background:var(--card,#fff);padding:.8rem .9rem;margin:0 0 10px}' +
@@ -182,8 +178,21 @@
     '.pj-note{font-size:.7rem;color:var(--ink3,#7A8279);margin:.4rem 0 0}' +
     'html[data-theme=dark] .pj-c.pj-profit{background:#17382A}html[data-theme=dark] .pj-c.pj-loss{background:#3F211D}html[data-theme=dark] .pj-profit .pj-net{background:#235A40;color:#CFE8D8}html[data-theme=dark] .pj-loss .pj-net{background:#6A2E26;color:#F6D3CE}html[data-theme=dark] .pj-big.pj-profit{background:#17382A}html[data-theme=dark] .pj-big.pj-profit b{color:#8FD3AE}html[data-theme=dark] .pj-big.pj-loss{background:#3F211D}html[data-theme=dark] .pj-big.pj-loss b{color:#F2A79C}html[data-theme=dark] .pj-chip.pj-in{color:#E1C98F}';
   function ilToday() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date()); }
+  /* 29/11: month arrows + היום = .ic-btn secondary sm (the one chevron, go / back), view + range = .ic-chip[aria-pressed],
+     a day = .ic-tile[aria-pressed], "i" = .ic-help, the day popup's ✕ = .ic-dlg-x (assets/controls.css). A page that does not
+     load controls.css (the retired admin.html) keeps the old look below. */
+  var CSS_IC = '.pj-dh{padding-inline-end:2.75rem}.pj-dlg .ic-dlg-x{top:.5rem;inset-inline-end:.5rem}';
+  var LEGACY = '' +
+    '.ic-chev-go{transform:rotate(90deg)}.ic-chev-back{transform:rotate(-90deg)}html[dir=ltr] .ic-chev-go{transform:rotate(-90deg)}html[dir=ltr] .ic-chev-back{transform:rotate(90deg)}' +
+    '.pj-seg button{font:inherit;font-size:.82rem;font-weight:600;min-height:34px;padding:0 .8rem;background:var(--card,#fff);color:var(--ink,#1B2620);cursor:pointer}.pj-seg button[aria-pressed=true]{background:var(--pine,#0F2E22);color:#fff}' +
+    '.pj-i{font:inherit;font-size:.78rem;font-weight:700;font-style:italic;width:26px;height:26px;border-radius:50%;border:1px solid var(--line,#E3E1D8);background:var(--card,#fff);color:var(--ink3,#7A8279);cursor:pointer}' +
+    'html[data-theme=dark] .pj-seg button[aria-pressed=true]{color:#0A2119}' +
+    '.pj-seg{display:inline-flex;gap:0;border:1px solid var(--line,#E3E1D8);border-radius:8px;overflow:hidden;background:var(--card,#fff)}.pj-seg button{display:inline-grid;place-items:center;border:0!important;border-radius:0!important;border-inline-start:1px solid var(--line,#E3E1D8)!important}.pj-seg button:first-child{border-inline-start:0!important}' +
+    '.pj-nav button{font:inherit;font-size:.82rem;font-weight:600;min-width:36px;min-height:34px;padding:0 .7rem;border:1px solid var(--line,#E3E1D8);border-radius:8px;background:var(--card,#fff);color:var(--ink,#1B2620);cursor:pointer}' +
+    '.pj-sel{outline:2px solid var(--pine,#0F2E22);outline-offset:-2px}.pj-c:focus-visible{outline:2px solid var(--gold,#A8853C);outline-offset:-2px}' +
+    '.pj-x2{font:inherit;width:36px;height:36px;border:1px solid var(--line,#E3E1D8);border-radius:8px;background:none;color:inherit;cursor:pointer}';
   var cssDone = false;
-  function ensureCss() { ensureTip(); if (cssDone || !root.document) return; cssDone = true; var st0 = root.document.createElement('style'); st0.textContent = CSS; root.document.head.appendChild(st0); }
+  function ensureCss() { ensureTip(); if (cssDone || !root.document) return; cssDone = true; var st0 = root.document.createElement('style'); st0.textContent = CSS + (root.document.querySelector('link[href*="controls.css"]') ? CSS_IC : LEGACY); root.document.head.appendChild(st0); }
   function mount(host, getLines) {
     var doc = root.document; if (!host || host.dataset.pj) return null;
     host.dataset.pj = '1';
