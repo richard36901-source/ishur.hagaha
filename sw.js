@@ -11,7 +11,7 @@
      · /api/* GETs: network first, cache as the fallback
      · POSTs (the board's data) and cross-origin requests are never touched
      · 29/11: the self-hosted fonts.css and the two Heebo files dashboard.html preloads are in the shell */
-const VERSION = 'ishur-dash-v50';
+const VERSION = 'ishur-dash-v51';
 const SHELL = [
   'dashboard.html', 'config.js', 'manifest.webmanifest',
   'assets/ux.js', 'assets/tracking.js', 'assets/guard.js', 'assets/consent-gate.js', 'assets/lead.js', 'assets/design-card.js', 'assets/pwa.js', 'assets/board-guide.js', 'assets/board-guide.css',
