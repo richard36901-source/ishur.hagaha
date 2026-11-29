@@ -567,6 +567,14 @@
   @media (max-width:640px){#guestsCard .card-h .gl-acts{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 28px),transparent);padding-inline-end:28px}
     html[dir=ltr] #guestsCard .card-h .gl-acts{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}}
   @media (min-width:641px){#guestsCard .card-h .gl-acts{flex-wrap:wrap;overflow:visible;justify-content:flex-end}}
+  /* 29/11 (Richard: "אלה כפתורים חשובים"): on a phone all seven list actions are visible at once — a 2-column grid
+     of the standard buttons, no sideways scroller, no fading edge */
+  @media (max-width:640px){
+    #guestsCard .card-h .gl-acts{display:grid;grid-template-columns:1fr 1fr;gap:.4rem;width:100%;overflow:visible;-webkit-mask-image:none;mask-image:none;padding-inline-end:0}
+    html[dir=ltr] #guestsCard .card-h .gl-acts{-webkit-mask-image:none;mask-image:none}
+    #guestsCard .card-h .gl-acts .ic-btn{justify-content:center;width:100%;min-width:0}
+    #guestsCard .card-h .gl-acts #listMsg{grid-column:1/-1}
+  }
   /* 12/11 Richard: the guide buttons sit at the far (left) end of the label line */
   .guide-row{display:flex;align-items:center;gap:.5rem;font-size:.86rem;font-weight:600;margin-bottom:.3rem}
   .guide-end{margin-inline-start:auto;display:inline-flex;gap:.3rem;flex:0 0 auto}

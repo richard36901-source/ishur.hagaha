@@ -716,8 +716,12 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
   ok(st.some(s => s.id === 'modShuttle') && st.some(s => s.id === 'modFood'), 'module sections present');
   ok(await p.evaluate(() => document.querySelectorAll('input[name=ctGn]').length === 1 && !document.getElementById('advGuestName')), 'the guest-name control exists once');
   ok(await noScroll(p), 'no horizontal scroll (folded)');
-  { const ga = await p.evaluate(() => { const e = document.querySelector('#guestsCard .gl-acts'), cs = getComputedStyle(e); return { wrap: cs.flexWrap, ox: cs.overflowX, mask: (cs.maskImage || cs.webkitMaskImage || 'none') !== 'none' }; });
-    ok(w <= 640 ? (ga.wrap === 'nowrap' && ga.ox === 'auto' && ga.mask) : ga.wrap === 'wrap', w <= 640 ? 'guests actions: one scrolling row with a fading edge' : 'guests actions wrap on a wide screen', JSON.stringify(ga)); }
+  /* 29/11 (Richard): every list action is visible — on a phone a 2-column grid (no scroller, no fade), on a wide screen a wrapping row */
+  { const ga = await p.evaluate(() => { const e = document.querySelector('#guestsCard .gl-acts'), cs = getComputedStyle(e), r = e.getBoundingClientRect();
+      const btns = [...e.querySelectorAll('.ic-btn')].filter(b => b.offsetParent);
+      return { disp: cs.display, cols: cs.gridTemplateColumns.split(' ').length, wrap: cs.flexWrap, mask: (cs.maskImage || cs.webkitMaskImage || 'none') !== 'none', n: btns.length,
+        inside: btns.every(b => { const q = b.getBoundingClientRect(); return q.left >= r.left - 1 && q.right <= r.right + 1 && q.right <= innerWidth && q.left >= 0; }) }; });
+    ok(w <= 640 ? (ga.disp === 'grid' && ga.cols === 2 && !ga.mask && ga.n >= 7 && ga.inside) : (ga.wrap === 'wrap' && ga.inside), w <= 640 ? 'guests actions: all visible in a 2-column grid, none cut off' : 'guests actions wrap on a wide screen, none cut off', JSON.stringify(ga)); }
   if (shots) await p.screenshot({ path: path.join(shots, `D-folded-${tag}.png`), fullPage: true });
   await p.evaluate(() => IshurBoard.keys().forEach(k => IshurBoard.open(k)));
   await p.waitForTimeout(lang === 'he' ? 150 : 500);
