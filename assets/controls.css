@@ -232,28 +232,28 @@ button.ic-tile{cursor:pointer}button.ic-tile:focus-visible{outline:2px solid var
 .ic-opt:disabled{opacity:.5;cursor:default}
 .ic-opt:focus-visible{outline:2px solid var(--green2,#0A3826);outline-offset:2px}
 
-/* ════ TEMPORARY ALIASES ════ older class names still written by assets/board-modules.js (another branch is rebuilding
+/* ════ TEMPORARY ALIASES ════ older class names still written by assets/board-modules.js. They apply only on the board (<body class="ic-scope ic-board">), so another page's own .btn is never touched (another branch is rebuilding
    it on the components above). Same look as the canonical component; new code must not use these names. ════ */
-body.ic-scope .btn,body.ic-scope .buy{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;box-sizing:border-box;height:var(--ic-h-sm);min-width:var(--ic-h-sm);max-width:100%;margin:0;padding:0 .75rem;
+body.ic-board .btn,body.ic-board .buy{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;box-sizing:border-box;height:var(--ic-h-sm);min-width:var(--ic-h-sm);max-width:100%;margin:0;padding:0 .75rem;
   border:1.5px solid var(--green,#0F4C35);border-radius:var(--ic-r);font:inherit;font-size:.82rem;font-weight:600;line-height:1.2;letter-spacing:0;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background-color .15s,border-color .15s,color .15s,transform .15s}
-body.ic-scope .btn{background:var(--card,#fff);color:var(--green2,#0A3826)}
-body.ic-scope .buy{background:var(--green,#0F4C35);color:var(--ic-on)}
-body.ic-scope .btn .ic,body.ic-scope .buy .ic{margin:0}
-body.ic-scope .btn:disabled,body.ic-scope .buy:disabled{opacity:.5;cursor:default;pointer-events:none}
-body.ic-scope .jr-help{position:relative;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:28px;height:28px;padding:0;border:1px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--ink2,#374151);font-size:.85rem;font-weight:700;line-height:1}
-body.ic-scope .jr-mini{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:var(--ic-h-sm);height:var(--ic-h-sm);padding:0;border:1.5px solid var(--green,#0F4C35);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--green2,#0A3826);font-size:.82rem;font-weight:600}
-body.ic-scope .jr-mini .ic{margin:0}
-body.ic-scope .wa-hd .jr-mini{width:44px;height:44px;margin:-8px;margin-inline-start:0;border:0;background:none;color:var(--ink3,#6b7280);font-size:1.05rem;font-weight:400}
-body.ic-scope .wa-bg{z-index:60;align-items:center;padding:max(1rem,env(safe-area-inset-top)) 1rem max(1rem,env(safe-area-inset-bottom));background:rgba(10,33,25,.5)}
-body.ic-scope .wa-pop{max-width:26rem;max-height:min(88vh,calc(100dvh - 2rem));border:1px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);border-bottom:1px solid var(--bdr,#e5e7eb);box-shadow:var(--ic-shadow)}
+body.ic-board .btn{background:var(--card,#fff);color:var(--green2,#0A3826)}
+body.ic-board .buy{background:var(--green,#0F4C35);color:var(--ic-on)}
+body.ic-board .btn .ic,body.ic-board .buy .ic{margin:0}
+body.ic-board .btn:disabled,body.ic-board .buy:disabled{opacity:.5;cursor:default;pointer-events:none}
+body.ic-board .jr-help{position:relative;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:28px;height:28px;padding:0;border:1px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--ink2,#374151);font-size:.85rem;font-weight:700;line-height:1}
+body.ic-board .jr-mini{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:var(--ic-h-sm);height:var(--ic-h-sm);padding:0;border:1.5px solid var(--green,#0F4C35);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--green2,#0A3826);font-size:.82rem;font-weight:600}
+body.ic-board .jr-mini .ic{margin:0}
+body.ic-board .wa-hd .jr-mini{width:44px;height:44px;margin:-8px;margin-inline-start:0;border:0;background:none;color:var(--ink3,#6b7280);font-size:1.05rem;font-weight:400}
+body.ic-board .wa-bg{z-index:60;align-items:center;padding:max(1rem,env(safe-area-inset-top)) 1rem max(1rem,env(safe-area-inset-bottom));background:rgba(10,33,25,.5)}
+body.ic-board .wa-pop{max-width:26rem;max-height:min(88vh,calc(100dvh - 2rem));border:1px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);border-bottom:1px solid var(--bdr,#e5e7eb);box-shadow:var(--ic-shadow)}
 
-/* ── assets/menu.js on the client screens: its trigger is the select / date trigger of this file, and on a phone its
+/* ── assets/menu.js on a page that opts in with <body class="… ic-board"> (the board; seating / budget / schedule add the class when they move to the components): its trigger is the select / date trigger of this file, and on a phone its
       list / calendar opens CENTRED like every other popup (menu.js alone docks it to the bottom) ── */
-body.ic-scope .im-btn{min-height:var(--ic-h-sm);border:1.5px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--ink,#111827)}
-body.ic-scope .im-btn[aria-expanded=true]{border-color:var(--green,#0F4C35)}
-body.ic-scope .im-btn .im-ch{color:var(--ink3,#6b7280)}
+body.ic-board .im-btn{min-height:var(--ic-h-sm);border:1.5px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--ink,#111827)}
+body.ic-board .im-btn[aria-expanded=true]{border-color:var(--green,#0F4C35)}
+body.ic-board .im-btn .im-ch{color:var(--ink3,#6b7280)}
 @media (max-width:768px){
-  body.ic-scope .im-pop{left:50%!important;right:auto!important;top:50%!important;bottom:auto!important;width:min(340px,calc(100vw - 2rem))!important;max-height:72vh;transform:translate(-50%,-50%)!important;border-width:1px;border-radius:var(--ic-r);padding:6px 8px}
+  body.ic-board .im-pop{left:50%!important;right:auto!important;top:50%!important;bottom:auto!important;width:min(340px,calc(100vw - 2rem))!important;max-height:72vh;transform:translate(-50%,-50%)!important;border-width:1px;border-radius:var(--ic-r);padding:6px 8px}
 }
 /* a go-to row with a second line under its label */
 .ic-go .ic-row-l{flex:1 1 auto;min-width:0;font-weight:600}

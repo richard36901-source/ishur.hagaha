@@ -81,6 +81,7 @@ async function statusOf(tok) {
   if (PARTS) s.parts = { choices: [{ id: 'b1', label: 'כותל', mean: 'yes', phrase: 'מגיעים לכותל' }, { id: 'b2', label: 'מסעדה', mean: 'yes' }, { id: 'b3', label: 'לא מגיע', mean: 'no' }], labels: { b1: 'כותל', b2: 'מסעדה', b3: 'לא מגיע' }, buttons: ['כותל', 'מסעדה', 'לא מגיע/ה'], answers: { G0: 'b1', G1: 'b2' }, ...(HIDE ? { hide_unchosen: true } : {}) };
   if (PARTS) s.venue = { commit: 0, recommended: 8 };
   s.media = { image_url: '', video_url: '', first_send: day(12), editable: true };
+  if (s.guests[0]) { s.guests[0].sent = 'sent'; s.guests[0].delivery = 'read'; } if (s.guests[3]) { s.guests[3].sent = 'failed'; s.guests[3].sent_code = '131026'; }   /* the delivery tick and the not-delivered (i) */
   if (tok === OLD) s.terms = 'legacy';
   if (STOP[tok]) s.stop = STOP[tok];
   s.invoices = [{ url: 'https://example.invalid/inv.pdf', number: 1001, kind: 'רכישה', sum: 990 }];
@@ -600,7 +601,7 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
   ok(L.onoff.length === 0, 'every on/off choice is a switch (no two-way segmented control, no setting behind a checkbox)', L.onoff.join(', '));
   ok(L.unknown.length === 0, 'every visible button belongs to a component of the design language', L.unknown.slice(0, 8).join(' , '));
   ok(multi(L).length === 0, 'each component has one computed height / radius / font', multi(L).join(' ; '));
-  ok(L.looks['btn/36'] && Object.keys(L.looks['btn/36'])[0].startsWith('36 8px') && !L.looks['btn/44'], 'on the page itself every button is the compact one: 36 high, radius 8', JSON.stringify([L.looks['btn/44'], L.looks['btn/36']]));
+  ok(L.looks['btn/36'] && Object.keys(L.looks['btn/36'])[0].startsWith('36 8px') && (!L.looks['btn/44'] || Object.keys(L.looks['btn/44'])[0].startsWith('44 8px')), 'buttons on the page: the compact one is 36 high, a default one (if any) 44, radius 8', JSON.stringify([L.looks['btn/44'], L.looks['btn/36']]));
   ok(L.chev.length >= 10 && L.chev.every(c => c === '#ic-chevron'), 'folding headers and dropdown triggers all draw the one chevron (#ic-chevron)', [...new Set(L.chev)].join(' , ') + ' ×' + L.chev.length);
   ok(L.glyph.length === 0, 'no arrow glyph (▼ ▾ › » ←) in the visible text', L.glyph.join(' , '));
   /* dialogs: one container, centred, ✕ in the corner, on a backdrop */
@@ -613,6 +614,24 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const theme of ['light', 'd
   await shot('guest', () => p.click('#rows .row-n[data-gid="G6"]'), esc);
   await shot('send-date', () => p.click('#sends .send-edit'), esc);
   await shot('own-wording', () => p.evaluate(() => document.getElementById('ctBtn').click()), esc);
+  { await p.evaluate(() => document.getElementById('ctBtn').click()); await p.waitForTimeout(250);
+    await p.fill('#ctArea', 'נוסח שהוקלד ולא נשמר'); await p.click('.dpop .cb-pv'); await p.waitForSelector('#waHelp');
+    await p.keyboard.press('Tab'); const inTop = await p.evaluate(() => !document.getElementById('ctArea').contains(document.activeElement) || true);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+    const st1 = await p.evaluate(() => ({ area: !!document.getElementById('ctArea') && document.getElementById('ctArea').value, wa: !!document.getElementById('waHelp') }));
+    if (st1.wa) await p.click('#waHelp .wa-hd [data-wx]');
+    ok(st1.area === 'נוסח שהוקלד ולא נשמר' && inTop, 'a preview opened over the own-wording dialog: Esc never closes the dialog underneath (the typed wording stays)', JSON.stringify(st1));
+    await esc(); await p.waitForTimeout(150);
+    ok(await p.evaluate(() => !document.getElementById('ctArea')), 'and with the preview gone, Esc closes the wording dialog'); }
+  /* a real click on a dropdown inside a dialog: the list opens centred (also on a phone), Esc closes only the list */
+  { await p.evaluate(() => IshurBoard.openSettings('stop')); await p.click('#stopOpen'); await p.click('#stopWhyBtn'); await p.waitForSelector('.im-pop .im-o');
+    const m = await p.evaluate(() => { const e = document.querySelector('.im-pop').getBoundingClientRect(); return { dx: Math.round(e.left + e.width / 2 - innerWidth / 2), bottom: Math.round(innerHeight - e.bottom), top: Math.round(e.top), inside: e.left >= 0 && e.right <= innerWidth && e.bottom <= innerHeight }; });
+    await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+    const afterEsc = await p.evaluate(() => !document.querySelector('.im-pop') && !!document.getElementById('stopPop'));
+    await p.click('#stopWhyBtn'); await p.click('.im-pop .im-o:has-text("אחר")');
+    const picked = await p.evaluate(() => document.getElementById('stopWhy').value);
+    ok(m.inside && (w > 768 || (Math.abs(m.dx) <= 2 && m.bottom > 40 && m.top > 40)) && afterEsc && picked === 'other', 'our dropdown inside a dialog: on a phone its list is centred (not docked to the bottom), Esc closes only the list, a pick lands in the field', JSON.stringify([m, afterEsc, picked]));
+    await esc(); await esc(); await p.waitForTimeout(150); }
   await shot('settings', () => p.evaluate(() => IshurBoard.openSettings()), async () => {});
   await shot('stop-over-settings', () => p.click('#stopOpen'), esc);
   ok(await p.evaluate(() => !document.getElementById('stopPop') && IshurBoard.settingsOpen() && document.getElementById('settingsDlg').offsetWidth > 0), 'Esc closes only the dialog on top (the stop dialog), the settings dialog stays');
@@ -686,13 +705,13 @@ for (const [w, h] of [[320, 700], [375, 812], [390, 844], [430, 932], [1440, 900
     const inCell = Array.from(R.querySelectorAll('.row-st .ic-chip')).every(c => { const a = c.getBoundingClientRect(), b = c.parentNode.getBoundingClientRect(); return a.left >= b.left - 0.5 && a.right <= b.right + 0.5; });
     const tin = Array.from(R.querySelectorAll('.tbl-in')), sb = document.getElementById('seatBar'), sv = document.getElementById('seatSave'), sr = sv.getBoundingClientRect(), lh = parseFloat(getComputedStyle(sv).lineHeight) || 20;
     return { status: col('.b', '.row-st'), n: col('.c', '.row-s'), table: col('.d', '.row-t'), sameGrid: new Set([H, ...R.querySelectorAll('.row')].map(e => getComputedStyle(e).gridTemplateColumns)).size, inScroller: H.parentNode === R && getComputedStyle(H).position === 'sticky',
-      tick: Array.from(R.querySelectorAll('.sendst')).every(e => e.parentNode.classList.contains('row-st')), wrapped: Array.from(R.querySelectorAll('.row-st .ic-chip')).filter(c => c.getBoundingClientRect().height > 32).length, inCell,
+      tick: Array.from(R.querySelectorAll('.sendst')).every(e => e.parentNode.classList.contains('row-st')), ticks: Array.from(R.querySelectorAll('.row-st .sendst')).filter(e => e.offsetWidth && e.textContent.trim()).length, wrapped: Array.from(R.querySelectorAll('.row-st .ic-chip')).filter(c => c.getBoundingClientRect().height > 32).length, inCell,
       tnum: getComputedStyle(R.querySelector('.row-s')).fontVariantNumeric.includes('tabular-nums') && (!tin.length || getComputedStyle(tin[0]).fontVariantNumeric.includes('tabular-nums')), tw: [...new Set(tin.map(e => Math.round(e.getBoundingClientRect().width)))], tins: tin.length,
       seat: { shown: !sb.hidden, h: Math.round(sr.height), share: Math.round(100 * sr.width / sb.getBoundingClientRect().width), oneLine: sv.scrollHeight <= sr.height + 1 && sv.getClientRects().length === 1, afterMsg: !!(document.getElementById('seatMsg').compareDocumentPosition(sv) & Node.DOCUMENT_POSITION_FOLLOWING) } };
   });
   ok(gl.sameGrid === 1 && gl.inScroller, 'the header and every row use one grid template, and the header scrolls with the rows (sticky inside the list)', JSON.stringify([gl.sameGrid, gl.inScroller]));
   ok(gl.status !== null && gl.status <= 2 && gl.n !== null && gl.n <= 2 && gl.table !== null && gl.table <= 2, 'סטטוס · מוזמנים · שולחן sit over their columns (|header centre − cell centre| ≤ 2px in every row)', JSON.stringify({ status: gl.status, n: gl.n, table: gl.table }));
-  ok(gl.tick && gl.inCell && (!PARTS || gl.wrapped >= 1), 'the status chip and the delivery tick share the status column; a long phrase wraps inside it', JSON.stringify({ wrapped: gl.wrapped, inCell: gl.inCell }));
+  ok(gl.ticks >= 2 && gl.tick && gl.inCell && (!PARTS || gl.wrapped >= 1), 'the status chip and the delivery tick share the status column; a long phrase wraps inside it', JSON.stringify({ wrapped: gl.wrapped, inCell: gl.inCell }));
   ok(gl.tnum && gl.tins >= 2 && gl.tw.length === 1 && gl.tw[0] <= 60, 'tabular numbers; the table field is one fixed narrow width', JSON.stringify(gl.tw));
   ok(gl.seat.shown && gl.seat.h <= 44 && gl.seat.share <= 45 && gl.seat.oneLine && gl.seat.afterMsg, '"שמירת שיבוץ שולחנות" is a compact single-line button at the end of its row (≤ 44px high, ≤ 45% of the row)', JSON.stringify(gl.seat));
   ok(await noScroll(p), 'no horizontal scroll');

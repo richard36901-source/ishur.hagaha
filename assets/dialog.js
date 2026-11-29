@@ -47,6 +47,8 @@
     box.setAttribute('aria-modal', 'true');
     var d = push(box, close || function () { var bg = box.closest('.ic-dlg-bg'); (bg || box).remove(); });
     xBtn(box, d.close);
+    /* a popup that redraws its whole content keeps its ✕ */
+    if (!box._icMo) { try { box._icMo = new MutationObserver(function () { if (box.isConnected && !box.querySelector(':scope > .ic-dlg-x')) { var t = stack.filter(function (x) { return x.el === box; })[0]; if (t) xBtn(box, t.close); } }); box._icMo.observe(box, { childList: true }); } catch (e) {} }
     var bg = box.parentNode && box.parentNode.classList && box.parentNode.classList.contains('ic-dlg-bg') ? box.parentNode : null;
     if (bg && !bg._icBg) { bg._icBg = 1; bg.addEventListener('mousedown', function (e) { bg._down = e.target === bg; }); bg.addEventListener('click', function (e) { if (e.target === bg && bg._down !== false) { var t = top(); if (t && t.el === box) t.close(); } }); }
     return d;
@@ -73,6 +75,10 @@
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' && e.key !== 'Tab') return;
     var d = top(); if (!d || !vis(d.el)) return;
+    /* a popup that is not in the stack (one that manages itself, e.g. the chat preview of assets/board-modules.js) is open
+       above the top dialog: the key belongs to it */
+    var all = Array.prototype.filter.call(document.querySelectorAll('[role=dialog][aria-modal=true]'), vis), last = all[all.length - 1];
+    if (last && last !== d.el && !d.el.contains(last) && (d.el.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
     if (menuOpen()) return;   /* our own dropdown / calendar is open over the dialog: the key is its own */
     if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); d.close(); return; }
     var f = Array.prototype.filter.call(d.el.querySelectorAll(FOCUS), vis); if (!f.length) { e.preventDefault(); return; }

@@ -45,6 +45,6 @@ phone install qr globe palette bus chair printer wallet calendar refresh downloa
 
 ## Temporary aliases (same look, older names; new code must not use them)
 
-Written only by `assets/board-modules.js` and mapped in `controls.css` under "TEMPORARY ALIASES" (prefix `body.ic-scope`): `.btn` → secondary sm · `.buy` → primary sm · `.jr-help` → `.ic-help` · `.jr-mini` → secondary icon sm · `.wa-bg/.wa-pop` → the dialog (centred, also on phones). `assets/menu.js` keeps its own `.im-btn` / `.im-pop`; on a page with `body.ic-scope` the trigger takes the select look and the list opens centred on phones.
+Written only by `assets/board-modules.js` and mapped in `controls.css` under "TEMPORARY ALIASES" (prefix `body.ic-board`, the board only: `<body class="ic-scope ic-board">`): `.btn` → secondary sm · `.buy` → primary sm · `.jr-help` → `.ic-help` · `.jr-mini` → secondary icon sm · `.wa-bg/.wa-pop` → the dialog (centred, also on phones). `assets/menu.js` keeps its own `.im-btn` / `.im-pop`; on a page with `body.ic-board` the trigger takes the select look and the list opens centred on phones.
 
 The regression net: `scripts/board-modular-check.mjs` section E fails when a visible button on the board is not one of these components, when a component has two computed looks, when a native control shows, when an arrow glyph is in the text, or when a dialog is not the centred one.
