@@ -27,6 +27,12 @@
      <input type="date"> on the page opens our own menu (the date fields of
      assets/datepicker.js keep theirs).
    Labels built with .ic-check / .ic-radio / .ic-switch / .ic-seg are at least 44px tall.
+
+   29/11 (round 4): this file is THE design language of the client screens. Every component has one look and one
+   generic class name; the full list, with do / don't, is docs/DESIGN-LANGUAGE.md and the living page is
+   design-system.html. Buttons .ic-btn · chevron .ic-chev · fields .ic-input / .ic-textarea / .ic-select / .ic-date ·
+   chips .ic-chip · tiles .ic-tile · cards .ic-card + .ic-sec-h · dialog .ic-dlg (assets/dialog.js) · toast .ic-toast ·
+   help .ic-help · badge .ic-badge. On / off is ALWAYS .ic-switch (never .ic-seg, which is for 3+ exclusive choices).
    ========================================================================== */
 .ic-scope input[type=checkbox]:not(.ic-raw),.ic-check input[type=checkbox],
 .ic-scope input[type=radio]:not(.ic-raw),.ic-radio input[type=radio]{
@@ -73,3 +79,182 @@ html[dir=ltr] .ic-switch input:checked+i::after{transform:translateX(18px)}
 .ic-step button:focus-visible{outline:2px solid var(--green2,#0F4C35);outline-offset:-2px}
 .ic-step input{width:3rem;border:0!important;border-radius:0!important;text-align:center;font:inherit;background:transparent;color:var(--ink,#111);min-width:0;padding:0}
 @media (prefers-reduced-motion:reduce){.ic-switch i,.ic-switch i::after,.ic-scope input,.ic-check input,.ic-radio input{transition:none}}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   29/11 round 4 · the component layer. Low specificity (one class), colours from
+   the page's variables with fallbacks, logical properties (RTL + LTR), radius 8px.
+   ════════════════════════════════════════════════════════════════════════════ */
+:root{--ic-r:8px;--ic-h:44px;--ic-h-sm:36px;--ic-danger:#A8402F;--ic-on:#fff;--ic-shadow:0 24px 60px rgba(10,33,25,.3)}
+html[data-theme=dark]{--ic-danger:#C05A48;--ic-on:#08170F;--ic-shadow:0 24px 60px rgba(0,0,0,.6)}
+
+/* ── buttons: one system. kind = -primary | -secondary | -ghost | -danger ; size = default 44 | -sm 36 ; -icon = square ; -block = full width ── */
+.ic-btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;box-sizing:border-box;height:var(--ic-h);min-width:var(--ic-h);max-width:100%;margin:0;padding:0 1rem;
+  border:1.5px solid transparent;border-radius:var(--ic-r);background:transparent;color:var(--green2,#0A3826);
+  font:inherit;font-size:.9rem;font-weight:600;line-height:1.2;letter-spacing:0;text-decoration:none;text-align:center;white-space:nowrap;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;transition:background-color .15s,border-color .15s,color .15s,transform .15s}
+.ic-btn .ic,.ic-btn .ic-chev{margin:0;flex:none}
+.ic-btn-sm{height:var(--ic-h-sm);min-width:var(--ic-h-sm);padding:0 .75rem;font-size:.82rem}
+.ic-btn-primary{background:var(--green,#0F4C35);border-color:var(--green,#0F4C35);color:var(--ic-on)}
+.ic-btn-secondary{background:var(--card,#fff);border-color:var(--green,#0F4C35);color:var(--green2,#0A3826)}
+.ic-btn-ghost{padding-inline:.6rem;color:var(--green2,#0A3826)}
+.ic-btn-danger{background:var(--ic-danger);border-color:var(--ic-danger);color:#fff}
+/* on the dark header of a page: the same button, light on dark */
+.ic-btn-inverse{background:rgba(248,244,234,.08);border:1px solid rgba(199,174,122,.35);color:#F8F4EA}
+.ic-btn-inverse:focus-visible{outline-color:#C7AE7A}
+.ic-btn-icon{width:var(--ic-h);padding:0}.ic-btn-icon.ic-btn-sm{width:var(--ic-h-sm)}
+.ic-btn-block{display:flex;width:100%}
+.ic-btn:focus-visible{outline:2px solid var(--green2,#0A3826);outline-offset:2px}
+.ic-btn:active{transform:scale(.97)}
+.ic-btn:disabled,.ic-btn[aria-disabled=true]{opacity:.5;cursor:default;pointer-events:none}
+@media (hover:hover){
+  .ic-btn-primary:hover{background:var(--green2,#0A3826);border-color:var(--green2,#0A3826)}
+  .ic-btn-secondary:hover,.ic-btn-ghost:hover{background:var(--green4,#F3F8F5)}
+  .ic-btn-danger:hover{filter:brightness(.92)}
+}
+/* a row of buttons at the end of a block / a dialog */
+.ic-acts{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.5rem}
+
+/* ── the one chevron (assets/icons.js #ic-chevron): <svg class="ic-chev" aria-hidden="true"><use href="#ic-chevron"/></svg>
+      or IshurIcons.chev('go'). It points down; -up / -go (forward: left in RTL) / -back turn it; an open trigger
+      ([aria-expanded=true]) turns its chevron up. No ▼ ▾ › » in text. ── */
+.ic-chev{display:inline-block;flex:none;width:16px;height:16px;vertical-align:-.2em;overflow:visible;fill:none;stroke:currentColor;stroke-width:2;transition:transform .2s cubic-bezier(.2,.7,.2,1)}
+.ic-chev-up,[aria-expanded=true]>.ic-chev:not(.ic-chev-go):not(.ic-chev-back){transform:rotate(180deg)}
+.ic-chev-go{transform:rotate(90deg)}.ic-chev-back{transform:rotate(-90deg)}
+html[dir=ltr] .ic-chev-go{transform:rotate(-90deg)}html[dir=ltr] .ic-chev-back{transform:rotate(90deg)}
+/* a "go to" row: label at the start, chevron at the end */
+.ic-go{display:flex;align-items:center;gap:.5rem;width:100%;min-height:var(--ic-h);box-sizing:border-box;padding:.3rem 0;border:0;background:none;color:var(--ink,#111827);font:inherit;font-size:.9rem;text-align:start;text-decoration:none;cursor:pointer}
+.ic-go>.ic-chev{margin-inline-start:auto;color:var(--ink3,#6b7280)}
+.ic-go:focus-visible{outline:2px solid var(--green2,#0A3826);outline-offset:2px;border-radius:var(--ic-r)}
+
+/* ── text fields, the select trigger (assets/menu.js draws .im-btn the same) and the date trigger ── */
+.ic-input,.ic-textarea,.ic-select,.ic-date{box-sizing:border-box;width:100%;min-width:0;min-height:var(--ic-h);margin:0;padding:.5rem .75rem;border:1.5px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);
+  background:var(--card,#fff);color:var(--ink,#111827);font:inherit;font-size:16px;line-height:1.3;text-align:start;transition:border-color .15s,box-shadow .15s}
+.ic-textarea{min-height:6rem;resize:vertical;line-height:1.5}
+.ic-select,.ic-date{display:inline-flex;align-items:center;justify-content:space-between;gap:.4rem;width:auto;max-width:100%;cursor:pointer;font-size:.9rem}
+.ic-select>.ic-chev,.ic-date>.ic{margin:0;color:var(--ink3,#6b7280)}
+.ic-input:focus,.ic-textarea:focus,.ic-select:focus-visible,.ic-date:focus-visible,.ic-select[aria-expanded=true],.ic-date[aria-expanded=true]{outline:none;border-color:var(--green,#0F4C35);box-shadow:0 0 0 3px var(--bdr2,rgba(15,76,53,.2))}
+.ic-input:disabled,.ic-textarea:disabled,.ic-select:disabled,.ic-date:disabled{opacity:.55;cursor:default}
+.ic-input[readonly],.ic-textarea[readonly]{background:var(--bg2,#f9fafb)}
+.ic-input::placeholder,.ic-textarea::placeholder{color:var(--ink3,#6b7280)}
+.ic-field{display:block;margin:0 0 .6rem}.ic-label{display:block;margin:0 0 .3rem;font-size:.82rem;font-weight:600;color:var(--ink2,#374151)}
+.ic-hint{margin:.3rem 0 0;font-size:.78rem;line-height:1.5;color:var(--ink3,#6b7280)}
+/* a labelled row: text at the start, the control (a switch, a button, a select) at the end */
+.ic-row{display:flex;align-items:center;gap:.6rem;min-height:var(--ic-h)}
+.ic-row>.ic-row-l{flex:1 1 auto;min-width:0;font-size:.9rem;font-weight:600;color:var(--ink,#111827)}
+.ic-row>.ic-row-l small{display:block;font-size:.78rem;font-weight:400;line-height:1.45;color:var(--ink3,#6b7280)}
+
+/* ── chip: a status chip (span) and a filter chip (button) share the geometry ── */
+.ic-chip{display:inline-flex;align-items:center;justify-content:center;gap:.3rem;box-sizing:border-box;min-height:28px;max-width:100%;margin:0;padding:.15rem .6rem;border:1px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);
+  background:var(--card,#fff);color:var(--ink2,#374151);font:inherit;font-size:.76rem;font-weight:500;line-height:1.25;text-align:center;text-decoration:none;white-space:normal;overflow-wrap:anywhere}
+button.ic-chip,a.ic-chip{position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .15s,border-color .15s,color .15s}
+button.ic-chip::after,a.ic-chip::after{content:"";position:absolute;inset:-8px 0}   /* 28px to the eye, 44px to the finger */
+button.ic-chip:focus-visible,a.ic-chip:focus-visible{outline:2px solid var(--green2,#0A3826);outline-offset:2px}
+.ic-chip.is-on,.ic-chip[aria-pressed=true]{background:var(--green,#0F4C35);border-color:var(--green,#0F4C35);color:var(--ic-on)}
+.ic-chip-yes{background:var(--green4,#F3F8F5);border-color:transparent;color:var(--green2,#0A3826)}
+.ic-chip-no{background:var(--err-bg,#fef2f2);border-color:transparent;color:var(--err,#dc2626)}
+.ic-chip-maybe{background:#FBF3DF;border-color:transparent;color:#8A6D2F}
+.ic-chip-wait{background:var(--bg3,#f3f4f6);border-color:transparent;color:var(--ink3,#6b7280)}
+html[data-theme=dark] .ic-chip-yes{background:#1D4533;color:#A6E3C3}
+html[data-theme=dark] .ic-chip-maybe{background:#3A3120;color:#E2C98A}
+
+/* ── badge: a small count or tag beside a title ── */
+.ic-badge{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:20px;height:20px;padding:0 .4rem;border-radius:6px;background:var(--green4,#F3F8F5);color:var(--green2,#0A3826);font-size:.7rem;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;vertical-align:middle}
+.ic-badge-gold{background:rgba(168,133,60,.15);color:#8A6D2F}html[data-theme=dark] .ic-badge-gold{color:#E2C98A}
+.ic-badge-alert{background:var(--err-bg,#fef2f2);color:var(--err,#dc2626)}
+
+/* ── "?" help button: 28px to the eye, 44px to the finger ── */
+.ic-help{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;width:28px;height:28px;margin:0;padding:0;border:1px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);
+  background:var(--card,#fff);color:var(--ink2,#374151);font:inherit;font-size:.85rem;font-weight:700;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ic-help::before{content:"";position:absolute;inset:-8px}
+.ic-help:focus-visible{outline:2px solid var(--green2,#0A3826);outline-offset:2px}
+@media (hover:hover){.ic-help:hover{border-color:var(--green2,#0A3826);color:var(--green2,#0A3826)}}
+
+/* ── tile: a number with a label (a tile that filters is a <button class="ic-tile" aria-pressed>) ── */
+.ic-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:1px;background:var(--bdr,#e5e7eb)}
+.ic-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;min-height:72px;margin:0;padding:.8rem .5rem;border:0;border-radius:0;background:var(--card,#fff);color:var(--ink,#111827);font:inherit;text-align:center}
+.ic-tile-v{font-family:Rubik,inherit;font-size:1.45rem;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.ic-tile-l{margin-top:.15rem;font-size:.74rem;color:var(--ink3,#6b7280)}
+button.ic-tile{cursor:pointer}button.ic-tile:focus-visible{outline:2px solid var(--green2,#0A3826);outline-offset:-2px}
+.ic-tile[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--green2,#0A3826)}
+
+/* ── card + section header (a folding header: the whole row is the trigger, the chevron sits at the end) ── */
+.ic-card{box-sizing:border-box;margin:0 0 1rem;border:1px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--ink,#111827);overflow:hidden}
+.ic-card-b{padding:1rem}
+.ic-sec-h{display:flex;align-items:center;gap:.5rem;box-sizing:border-box;min-height:46px;padding:.6rem 1rem;border-bottom:1px solid var(--bdr,#e5e7eb);color:var(--green2,#0A3826);font-size:.78rem;font-weight:600;letter-spacing:.06em}
+.ic-sec-h>.ic-chev,.ic-sec-h>.ic-sec-end{margin-inline-start:auto}
+.ic-sec-sum{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;letter-spacing:0;color:var(--ink3,#6b7280)}
+/* a sub-block inside a card or the settings dialog: small caps title, hairline above */
+.ic-block{padding:.9rem 0;border-top:1px solid var(--bdr,#e5e7eb)}.ic-block:first-child{padding-top:0;border-top:0}.ic-block:last-child{padding-bottom:0}
+.ic-block-t{margin:0 0 .5rem;font-size:.72rem;font-weight:700;letter-spacing:.08em;color:var(--ink3,#6b7280)}
+
+/* ── dialog: centred on every screen, ✕ in the corner, backdrop, internal scroll, safe areas. Behaviour (Esc, focus
+      trap, stacking) is assets/dialog.js: IshurDialog.open({title, html}) or IshurDialog.adopt(box, close). ── */
+.ic-dlg-bg{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;box-sizing:border-box;
+  padding:max(1rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) max(1rem,env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left));
+  background:rgba(10,33,25,.5);overscroll-behavior:contain;animation:icDlgBg .15s ease-out both}
+.ic-dlg{position:relative;display:flex;flex-direction:column;box-sizing:border-box;width:100%;max-width:26rem;max-height:min(88vh,calc(100dvh - 2rem));margin:0;padding:0;border:1px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);
+  background:var(--card,#fff);color:var(--ink,#111827);box-shadow:var(--ic-shadow);text-align:start;overflow:hidden;animation:icDlgIn .18s cubic-bezier(.2,.7,.2,1) both}
+.ic-dlg-wide{max-width:34rem}
+.ic-dlg-h{display:flex;align-items:center;gap:.5rem;flex:none;min-height:52px;box-sizing:border-box;padding:.5rem 1rem;padding-inline-end:3.25rem;border-bottom:1px solid var(--bdr,#e5e7eb)}
+.ic-dlg-h h2,.ic-dlg-h h3,.ic-dlg-t{margin:0;font-family:Rubik,inherit;font-size:1rem;font-weight:600;line-height:1.3;color:var(--ink,#111827)}
+.ic-dlg-x{position:absolute;top:4px;inset-inline-end:4px;z-index:2;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:var(--ic-r);background:none;color:var(--ink3,#6b7280);font:inherit;font-size:1.05rem;line-height:1;cursor:pointer}
+.ic-dlg-x:focus-visible{outline:2px solid var(--green2,#0A3826);outline-offset:-4px}
+@media (hover:hover){.ic-dlg-x:hover{color:var(--ink,#111827)}}
+.ic-dlg-b{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:1rem}
+.ic-dlg-f{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.5rem;padding:.75rem 1rem;border-top:1px solid var(--bdr,#e5e7eb)}
+/* a dialog with no header / body parts of its own (older popups): it scrolls as one block and keeps room for the ✕ */
+.ic-dlg-plain{display:block;overflow-y:auto;overscroll-behavior:contain;padding:1rem}
+.ic-dlg-plain>h3:first-child,.ic-dlg-plain>h2:first-child,.ic-dlg-plain>:first-child h3{padding-inline-end:2.5rem}
+@keyframes icDlgBg{from{opacity:0}to{opacity:1}}
+@keyframes icDlgIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ── toast ── */
+.ic-toast{position:fixed;inset-inline:0;bottom:calc(1.2rem + env(safe-area-inset-bottom));z-index:9999;width:max-content;max-width:min(90vw,26rem);margin-inline:auto;box-sizing:border-box;padding:.6rem 1rem;border-radius:var(--ic-r);
+  background:var(--ink,#111827);color:var(--card,#fff);font-size:.86rem;line-height:1.4;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.2);opacity:0;transform:translateY(12px);transition:opacity .2s,transform .2s;pointer-events:none}
+.ic-toast.is-on{opacity:1;transform:none}
+
+@media (prefers-reduced-motion:reduce){.ic-btn,.ic-chev,.ic-chip,.ic-toast,.ic-input,.ic-textarea{transition:none}.ic-dlg,.ic-dlg-bg{animation:none}.ic-btn:active{transform:none}}
+/* a disabled switch inside .ic-scope: the scope's "disabled tick" rule must not un-hide the real input */
+.ic-switch input[type=checkbox]:disabled{opacity:0}
+
+/* ── menu (a popover list of actions: the account menu, a guest's ⋯ menu, the event switcher) and an option card ── */
+.ic-menu{box-sizing:border-box;padding:4px;border:1px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--ink,#111827);box-shadow:0 10px 30px rgba(15,46,34,.18)}
+.ic-menu-i{display:flex;align-items:center;gap:.5rem;box-sizing:border-box;width:100%;min-height:var(--ic-h);margin:0;padding:.3rem .6rem;border:0;border-radius:6px;background:none;color:var(--ink,#111827);font:inherit;font-size:.9rem;font-weight:400;line-height:1.3;text-align:start;text-decoration:none;cursor:pointer}
+.ic-menu-i small{display:block;font-size:.74rem;color:var(--ink3,#6b7280)}
+.ic-menu-i:focus-visible{outline:none;background:var(--green4,#F3F8F5)}
+.ic-menu-i[aria-current=true]{font-weight:600;color:var(--green2,#0A3826)}
+.ic-menu-i:disabled{opacity:.5;cursor:default}
+@media (hover:hover){.ic-menu-i:hover{background:var(--green4,#F3F8F5)}}
+/* one of a few exclusive options, each with a title and a line under it: <button class="ic-opt" aria-pressed> <b>…</b><span>…</span> */
+.ic-opt{display:block;box-sizing:border-box;width:100%;min-height:var(--ic-h);margin:0;padding:.6rem .8rem;border:1.5px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--ink,#111827);font:inherit;text-align:start;cursor:pointer}
+.ic-opt>b{display:block;font-size:.9rem;font-weight:600}.ic-opt>span{display:block;font-size:.76rem;color:var(--ink3,#6b7280)}
+.ic-opt[aria-pressed=true]{border-color:var(--green,#0F4C35);background:var(--green4,#F3F8F5)}
+.ic-opt:disabled{opacity:.5;cursor:default}
+.ic-opt:focus-visible{outline:2px solid var(--green2,#0A3826);outline-offset:2px}
+
+/* ════ TEMPORARY ALIASES ════ older class names still written by assets/board-modules.js. They apply only on the board (<body class="ic-scope ic-board">), so another page's own .btn is never touched (another branch is rebuilding
+   it on the components above). Same look as the canonical component; new code must not use these names. ════ */
+body.ic-board .btn,body.ic-board .buy{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;box-sizing:border-box;height:var(--ic-h-sm);min-width:var(--ic-h-sm);max-width:100%;margin:0;padding:0 .75rem;
+  border:1.5px solid var(--green,#0F4C35);border-radius:var(--ic-r);font:inherit;font-size:.82rem;font-weight:600;line-height:1.2;letter-spacing:0;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background-color .15s,border-color .15s,color .15s,transform .15s}
+body.ic-board .btn{background:var(--card,#fff);color:var(--green2,#0A3826)}
+body.ic-board .buy{background:var(--green,#0F4C35);color:var(--ic-on)}
+body.ic-board .btn .ic,body.ic-board .buy .ic{margin:0}
+body.ic-board .btn:disabled,body.ic-board .buy:disabled{opacity:.5;cursor:default;pointer-events:none}
+body.ic-board .jr-help{position:relative;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:28px;height:28px;padding:0;border:1px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--ink2,#374151);font-size:.85rem;font-weight:700;line-height:1}
+body.ic-board .jr-mini{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:var(--ic-h-sm);height:var(--ic-h-sm);padding:0;border:1.5px solid var(--green,#0F4C35);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--green2,#0A3826);font-size:.82rem;font-weight:600}
+body.ic-board .jr-mini .ic{margin:0}
+body.ic-board .wa-hd .jr-mini{width:44px;height:44px;margin:-8px;margin-inline-start:0;border:0;background:none;color:var(--ink3,#6b7280);font-size:1.05rem;font-weight:400}
+body.ic-board .wa-bg{z-index:60;align-items:center;padding:max(1rem,env(safe-area-inset-top)) 1rem max(1rem,env(safe-area-inset-bottom));background:rgba(10,33,25,.5)}
+body.ic-board .wa-pop{max-width:26rem;max-height:min(88vh,calc(100dvh - 2rem));border:1px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);border-bottom:1px solid var(--bdr,#e5e7eb);box-shadow:var(--ic-shadow)}
+
+/* ── assets/menu.js on a page that opts in with <body class="… ic-board"> (the board; seating / budget / schedule add the class when they move to the components): its trigger is the select / date trigger of this file, and on a phone its
+      list / calendar opens CENTRED like every other popup (menu.js alone docks it to the bottom) ── */
+body.ic-board .im-btn{min-height:var(--ic-h-sm);border:1.5px solid var(--bdr,#e5e7eb);border-radius:var(--ic-r);background:var(--card,#fff);color:var(--ink,#111827)}
+body.ic-board .im-btn[aria-expanded=true]{border-color:var(--green,#0F4C35)}
+body.ic-board .im-btn .im-ch{color:var(--ink3,#6b7280)}
+@media (max-width:768px){
+  body.ic-board .im-pop{left:50%!important;right:auto!important;top:50%!important;bottom:auto!important;width:min(340px,calc(100vw - 2rem))!important;max-height:72vh;transform:translate(-50%,-50%)!important;border-width:1px;border-radius:var(--ic-r);padding:6px 8px}
+}
+/* a go-to row with a second line under its label */
+.ic-go .ic-row-l{flex:1 1 auto;min-width:0;font-weight:600}
+.ic-go small{display:block;font-size:.78rem;font-weight:400;line-height:1.45;color:var(--ink3,#6b7280)}

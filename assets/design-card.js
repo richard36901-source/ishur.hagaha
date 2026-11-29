@@ -20,7 +20,7 @@
     '.dz-row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-top:.6rem}.dz-img{display:block;max-width:100%;max-height:360px;border-radius:12px;border:1px solid var(--bdr);margin:0 auto}' +
     '.dz-pdf{display:inline-block;padding:.7rem 1rem;border:1px solid var(--bdr);border-radius:10px;color:var(--green);text-decoration:none}.dz-cnt{font-size:.8rem;color:var(--ink3)}' +
     '.dz-hist{margin-top:.7rem;font-size:.82rem;color:var(--ink3)}.dz-hist summary{cursor:pointer}.dz-hist li{margin:.25rem 0}.dz-msg{font-size:.8rem;color:var(--ink3);min-height:1em}.dz-msg.err{color:var(--err)}' +
-    '.dz-sec{background:var(--green4);color:var(--green2)}.dz-add{display:inline-flex;align-items:center;gap:.35rem;border:1px dashed var(--bdr2);background:none;border-radius:10px;padding:.45rem .8rem;font:inherit;font-size:.82rem;cursor:pointer;color:var(--ink2)}';
+    '';
 
   /* state = /api/design-flow 'state' answer + ui: { editing, changing, refs:[{id,url}], msg, err, busy } */
   function render(s, ui) {
@@ -34,14 +34,14 @@
         h += '<p class="dz-ok" data-dz="sent">' + ic('sparkle') + 'נשלח, נחזור עם עיצוב ראשון</p>' +
           '<p class="dz-p" style="white-space:pre-wrap">' + esc(s.brief.text) + '</p>' +
           ((s.brief.refs || []).length ? '<div class="dz-refs">' + s.brief.refs.map(function (r) { return '<span class="dz-ref"><img src="' + esc(r.url) + '" alt="תמונת השראה"></span>'; }).join('') + '</div>' : '') +
-          (s.brief_editable ? '<div class="dz-row"><button type="button" class="buy dz-sec" data-act="edit">עריכת הבקשה</button></div>' : '');
+          (s.brief_editable ? '<div class="dz-row"><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" data-act="edit">עריכת הבקשה</button></div>' : '');
       } else {
         var refs = ui.refs || (s.brief && s.brief.refs) || [];
         h += '<p class="dz-p"><b>מה תרצו בהזמנה?</b> שמות, סגנון, צבעים, נוסח, וכל מה שחשוב לכם. אפשר לצרף עד ' + MAX_REFS + ' תמונות השראה.</p>' +
           '<textarea class="dz-ta" id="dzText" maxlength="3000" placeholder="לדוגמה: דנה ואבי · 12.12 · אולם הגן · סגנון מינימליסטי, ירוק זית ושמנת · נוסח חם וקליל">' + esc(ui.text != null ? ui.text : (s.brief && s.brief.text) || '') + '</textarea>' +
           '<div class="dz-refs">' + refs.map(function (r, i) { return '<span class="dz-ref"><img src="' + esc(r.url) + '" alt="תמונת השראה ' + (i + 1) + '"><button type="button" data-act="unref" data-i="' + i + '" aria-label="הסרת התמונה">×</button></span>'; }).join('') + '</div>' +
-          '<div class="dz-row">' + (refs.length < MAX_REFS ? '<input type="file" id="dzFile" accept="image/jpeg,image/png,image/webp" multiple hidden><button type="button" class="dz-add" data-act="pick">＋ תמונות השראה (' + refs.length + '/' + MAX_REFS + ')</button>' : '') +
-          '<button type="button" class="buy" data-act="send"' + (ui.busy ? ' disabled' : '') + '>' + (hasBrief ? 'שמירת השינויים' : 'שליחה') + '</button></div>';
+          '<div class="dz-row">' + (refs.length < MAX_REFS ? '<input type="file" id="dzFile" accept="image/jpeg,image/png,image/webp" multiple hidden><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm dz-add" data-act="pick">＋ תמונות השראה (' + refs.length + '/' + MAX_REFS + ')</button>' : '') +
+          '<button type="button" class="ic-btn ic-btn-primary ic-btn-sm" data-act="send"' + (ui.busy ? ' disabled' : '') + '>' + (hasBrief ? 'שמירת השינויים' : 'שליחה') + '</button></div>';
       }
     } else {
       h += preview(last) + (last.note ? '<p class="dz-p" style="margin-top:.5rem">' + ic('chat') + esc(last.note) + '</p>' : '');
@@ -49,13 +49,13 @@
         h += '<p class="dz-p" style="margin-top:.6rem">גרסה ' + last.n + ' מחכה לכם. מה דעתכם?</p>';
         if (ui.changing) {
           h += '<textarea class="dz-ta" id="dzComment" maxlength="2000" placeholder="מה לשנות? כמה שיותר מדויק, כך נדייק בסבב אחד">' + esc(ui.comment || '') + '</textarea>' +
-            '<div class="dz-row"><button type="button" class="buy" data-act="changes-send"' + (ui.busy ? ' disabled' : '') + '>שליחת ההערות</button><button type="button" class="buy dz-sec" data-act="changes-cancel">ביטול</button>' + counter + '</div>';
+            '<div class="dz-row"><button type="button" class="ic-btn ic-btn-primary ic-btn-sm" data-act="changes-send"' + (ui.busy ? ' disabled' : '') + '>שליחת ההערות</button><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" data-act="changes-cancel">ביטול</button>' + counter + '</div>';
         } else {
-          h += '<div class="dz-row"><button type="button" class="buy" data-act="approve"' + (ui.busy ? ' disabled' : '') + '>' + ic('check') + 'מאשר/ת</button>' +
-            (s.can_request_changes ? '<button type="button" class="buy dz-sec" data-act="changes">' + ic('pen') + 'יש לי הערות</button>' : '') + counter + '</div>';
+          h += '<div class="dz-row"><button type="button" class="ic-btn ic-btn-primary ic-btn-sm" data-act="approve"' + (ui.busy ? ' disabled' : '') + '>' + ic('check') + 'מאשר/ת</button>' +
+            (s.can_request_changes ? '<button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" data-act="changes">' + ic('pen') + 'יש לי הערות</button>' : '') + counter + '</div>';
           /* 12/11 Richard: while a round is left the client writes notes; the purchase shows only when they are used up */
           if (!s.can_request_changes) h += '<p class="dz-p" style="margin-top:.6rem">סבבי התיקונים הכלולים נוצלו. אפשר לרכוש סבב תיקונים נוסף.</p>' +
-            '<div class="dz-row"><button type="button" class="buy dz-sec" data-act="buy"' + (ui.busy ? ' disabled' : '') + '>רכישת סבב נוסף · ₪' + esc(s.round_price || 49) + '</button></div>';
+            '<div class="dz-row"><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" data-act="buy"' + (ui.busy ? ' disabled' : '') + '>רכישת סבב נוסף · ₪' + esc(s.round_price || 49) + '</button></div>';
         }
       } else if (s.status === 'changes_requested') {
         h += '<p class="dz-ok" style="margin-top:.6rem">' + ic('pen') + 'קיבלנו את ההערות, נחזור עם גרסה מתוקנת</p><div class="dz-row">' + counter + '</div>';
