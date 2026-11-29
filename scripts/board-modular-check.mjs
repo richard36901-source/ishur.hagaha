@@ -23,6 +23,8 @@ const { chromium } = await import(PW);
 const { buildDashboard } = await import(path.join(root, 'worker/dashboard.js'));
 const ES = await import(path.join(root, 'worker/event-settings.js'));
 const BM = await import(path.join(root, 'worker/board-modules.js'));
+const GF = await import(path.join(root, 'worker/gifts.js'));   /* 29/11 ask 3: the board reads the worker's own gift verdict */
+const EDY = await import(path.join(root, 'worker/eventday.js'));
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((q, r) => { const p = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (!p.startsWith(root) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream' }); r.end(fs.readFileSync(p)); });
@@ -45,7 +47,7 @@ const phoneOf = i => '9725000000' + String(10 + i);
 const evRow = tok => { const r = Array(47).fill(''); if (tok === OFF) { r[1] = tok; r[2] = 'כהן'; r[3] = '0521234567'; r[5] = 'בר מצווה'; r[6] = day(60); r[7] = 'כן'; r[31] = 'הכל כלול'; r[34] = 'בר המצווה של יונתן'; r[39] = day(40); return r; } r[1] = tok; r[2] = 'שוהם'; r[3] = '0521234567'; r[4] = 'אולם הגן'; r[5] = 'חתונה'; r[6] = day(30); r[7] = 'כן'; r[31] = 'הכל כלול'; r[34] = 'החתונה של שוהם ודניאל'; r[39] = day(12); r[40] = day(20); return r; };
 const gRow = (tok, i) => { const r = Array(47).fill(''); r[2] = 'G' + i; r[3] = G[i][0]; r[4] = '0' + phoneOf(i).slice(3); r[5] = '1'; r[13] = G[i][2] ? String(G[i][2]) : ''; r[15] = G[i][1]; r[28] = tok; return r; };
 const raw = tok => ({ events: { values: [evRow(tok)] }, guests: { values: G.map((_, i) => gRow(tok, i)) } });
-let env, added, calls, PARTS = false, HIDE = false, ME = [], STOP = {};
+let env, added, calls, PARTS = false, HIDE = false, ME = [], STOP = {}, GADDQ = null;   /* GADDQ: 29/11 ask 1, the guest-add query's answer */
 function reset() {
   env = { RATE: kv({
     ['evsettings:' + EV]: JSON.stringify({ questions: { shuttle: { on: true, details: 'מחיפה, מרכז חורב, 18:00' }, food: { on: true } } }),
@@ -77,7 +79,7 @@ async function statusOf(tok) {
     if (defs.some(d => d.legacy)) { for (const a of Object.values(ans)) a.shuttle = ''; for (const [gid, a] of Object.entries(await BM.legacyAnswersById(env, tok, s.guests, normPhone))) ans[gid] = { food: '', custom: '', via: '', ...(ans[gid] || {}), shuttle: a }; }
     s.followups = { steps: defs.map(d => ({ key: d.key, label: d.legacy ? d.label : ES.Q_LABEL[d.key], q: d.q, kind: d.kind, options: d.options, ...(d.legacy ? { legacy: true } : {}) })), answers: ans };
   }
-  try { s.gifts = JSON.parse((await env.RATE.get('giftlinks:' + tok)) || 'null') || { bit: '', paybox: '', on: false }; } catch { s.gifts = { on: false }; }
+  try { s.gifts = GF.giftView(JSON.parse((await env.RATE.get('giftlinks:' + tok)) || 'null')); } catch { s.gifts = GF.giftView(null); }   /* = worker/index.js /api/status */
   if (PARTS) s.parts = { choices: [{ id: 'b1', label: 'כותל', mean: 'yes', phrase: 'מגיעים לכותל' }, { id: 'b2', label: 'מסעדה', mean: 'yes' }, { id: 'b3', label: 'לא מגיע', mean: 'no' }], labels: { b1: 'כותל', b2: 'מסעדה', b3: 'לא מגיע' }, buttons: ['כותל', 'מסעדה', 'לא מגיע/ה'], answers: { G0: 'b1', G1: 'b2' }, ...(HIDE ? { hide_unchosen: true } : {}) };
   if (PARTS) s.venue = { commit: 0, recommended: 8 };
   s.media = { image_url: '', video_url: '', first_send: day(12), editable: true };
@@ -102,7 +104,7 @@ async function answer(pathname, body) {
   if (pathname === '/api/guest-answer') return BM.handleGuestAnswer(req, env, '', deps);
   if (pathname === '/api/preview-messages') return { status: 200, json: { ok: true, guest: 'דנה', guest_name: true, name_mode: 'name', messages: PVMSG, thanks: { plan: true, gift: true }, replies: REPLIES } };
   if (pathname === '/api/guest-add') {
-    if (body.query) return { status: 200, json: { ok: true, used: 0, left: 10, limit: 10, tier: { cap: 100, used: G.length, left: 100 - G.length } } };
+    if (body.query) return { status: 200, json: GADDQ || { ok: true, used: 0, left: 10, limit: 10, tier: { cap: 100, used: G.length, left: 100 - G.length } } };
     const chk = body.answer ? BM.checkAnswer(await BM.modulesOf(env, body.token, extraQOf), body.answer) : null;
     if (chk && chk.error) return { status: 422, json: { ok: false, error: chk.error } };
     const g = { id: 'G-new-' + ((added[body.token] || []).length + 1), name: body.name, phone: normPhone(body.phone), seats: Number(body.party) || 1, status: 'pending' };
@@ -110,7 +112,7 @@ async function answer(pathname, body) {
     const answers = chk ? await BM.setModuleAnswer(env, body.token, { guest_id: g.id, phone: g.phone, name: g.name }, chk.def, chk.value, 'manual') : null;
     return { status: 200, json: { ok: true, mode: body.mode || 'free', sent: false, why: 'with-wave', guest_id: g.id, answers } };
   }
-  if (pathname === '/api/giftlinks') { let cur = {}; try { cur = JSON.parse((await env.RATE.get('giftlinks:' + body.token)) || '{}'); } catch {} return { status: 200, json: { ok: true, bit: '', paybox: '', on: false, ...cur, stats: { open: 0, bit: 0, paybox: 0 } } }; }
+  if (pathname === '/api/giftlinks') { let cur = {}; try { cur = JSON.parse((await env.RATE.get('giftlinks:' + body.token)) || '{}'); } catch {} return { status: 200, json: { ok: true, bit: '', paybox: '', on: false, ...cur, active: GF.giftActive(cur), stats: { open: 0, bit: 0, paybox: 0 } } }; }
   if (pathname === '/api/account/me') { if (body.session !== 'acct.test') return { status: 401, json: { ok: false, error: 'bad-session' } };
     return { status: 200, json: { ok: true, phone: '972521234567', today: day(0), events: ME.map(t => ({ token: t, name: t === OFF ? 'בר המצווה של יונתן' : 'החתונה של שוהם ודניאל', occasion: t === OFF ? 'בר מצווה' : 'חתונה', date: day(t === OFF ? 60 : 30), venue: 'אולם הגן', past: false })) } }; }
   if (pathname === '/api/guest-rsvp') { const g = G.findIndex((_, k) => 'G' + k === body.guest_id); if (g >= 0) { G[g][1] = body.outcome; G[g][2] = body.party || 0; } return { status: 200, json: { ok: true, outcome: body.outcome, party: body.party, ...(body.choice !== undefined ? { choice: body.choice } : {}) } }; }
@@ -191,14 +193,17 @@ await p.evaluate(() => IshurBoard.open('invite'));
 /* the module lists the answers */
 await p.evaluate(() => IshurBoard.open('modules-shuttle'));
 let rows = await p.$$eval('#modShuttle .mod-list .mod-row', els => els.map(e => [e.querySelector('.n').childNodes[0].textContent, e.querySelector('[data-ma]').value]));
-ok(JSON.stringify(rows) === JSON.stringify([['דנה אישרה', 'כן'], ['יוסי אישר', 'כן'], ['רות אישרה', 'לא']]), 'the shuttle section lists who answered what', JSON.stringify(rows));
+/* 29/11 Richard (ask 2): the section lists ONLY who said yes to the shuttle; רות's "לא" is counted on its tile, not listed */
+ok(JSON.stringify(rows) === JSON.stringify([['דנה אישרה', 'כן'], ['יוסי אישר', 'כן']]), 'the shuttle section lists only who said כן (a "לא" is counted on its tile, not listed)', JSON.stringify(rows));
 const chips = await p.$$eval('#modShuttle .mod-chip', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
 ok(chips.some(c => /^כן\s*2\s*רשומות\s*·\s*5\s*מקומות$/.test(c)) && chips.some(c => /^לא\s*1\s*רשומות\s*·\s*1\s*מקומות$/.test(c)) && chips.some(c => /^טרם ענו\s*0\s*רשומות/.test(c)), 'shuttle tiles: כן / לא / טרם ענו, records and seats each', chips.join(' | '));
 { const fd = await p.evaluate(() => { IshurBoard.open('modules-food'); const m = document.getElementById('modFood'); return { sum: m.querySelector('.sec-sum').textContent, tiles: Array.from(m.querySelectorAll('.mod-chip')).map(e => e.textContent.replace(/\s+/g, ' ').trim()), note: /לפי רשומה/.test(m.textContent) }; });
   ok(fd.sum === '1 רשומות · 2 אנשים' && fd.tiles.length === 6 && fd.tiles.some(t => /^טבעוני\s*1\s*רשומות\s*·\s*2\s*אנשים$/.test(t)) && fd.tiles.some(t => /^צמחוני\s*0\s*רשומות\s*·\s*0\s*אנשים$/.test(t)) && fd.tiles.some(t => /^טרם ענו\s*2\s*רשומות\s*·\s*4\s*אנשים$/.test(t)) && fd.note, 'food: the total on the header, a tile per offered option (also at zero) + not answered yet, and it says the count is per record', JSON.stringify(fd)); }
 if (shots) await p.screenshot({ path: path.join(shots, 'A-module-shuttle-1440-light-he.png') });
-/* manual set from the module */
-await setSel(p, '#modShuttle .mod-row[data-gid="G2"] [data-ma]', 'כן');
+/* manual set from the module: רות ("לא") is not in the list, the find box still reaches her */
+await p.fill('#modShuttle [data-mfind]', 'רות');
+ok(await p.evaluate(() => !!document.querySelector('#modShuttle [data-mres] .mod-row[data-gid="G2"] [data-ma]') && document.querySelector('#modShuttle [data-mres] .mod-row[data-gid="G2"] [data-ma]').value === 'לא'), 'a guest who said "לא" is found by the find box (not a dead end)');
+await setSel(p, '#modShuttle [data-mres] .mod-row[data-gid="G2"] [data-ma]', 'כן');
 await p.waitForFunction(() => document.querySelector('#modShuttle .mod-row[data-gid="G2"] [data-ma]').getAttribute('data-cur') === 'כן');
 let c = lastCall('/api/guest-answer');
 ok(c && c.body.token === EV && c.body.guest_id === 'G2' && c.body.key === 'shuttle' && c.body.value === 'כן', 'manual set in the module posts {token, guest_id, key, value}', JSON.stringify(c && c.body));
@@ -253,8 +258,12 @@ await p.click('.im-pop .im-o:has-text("לא")');
 await p.waitForFunction(() => document.querySelector('#modShuttle .mod-row[data-gid="G0"] [data-ma]').getAttribute('data-cur') === 'לא', null, { timeout: 5000 }).catch(() => {});
 c = lastCall('/api/guest-answer');
 ok(c.body.guest_id === 'G0' && c.body.value === 'לא', 'picking an answer in our own dropdown saves it', JSON.stringify(c.body));
-await setSel(p, '#modShuttle .mod-row[data-gid="G0"] [data-ma]', 'כן');
-await p.waitForFunction(() => document.querySelector('#modShuttle .mod-row[data-gid="G0"] [data-ma]').getAttribute('data-cur') === 'כן');
+/* 29/11 ask 2: a "לא" leaves the list, so דנה is set back to כן through the find box */
+await p.waitForFunction(() => !document.querySelector('#modShuttle .mod-list .mod-row[data-gid="G0"]'), null, { timeout: 5000 }).catch(() => {});
+await p.fill('#modShuttle [data-mfind]', 'דנה');
+await setSel(p, '#modShuttle [data-mres] .mod-row[data-gid="G0"] [data-ma]', 'כן');
+await p.waitForFunction(() => (document.querySelector('#modShuttle .mod-list .mod-row[data-gid="G0"] [data-ma]') || {}).getAttribute?.('data-cur') === 'כן');
+await p.fill('#modShuttle [data-mfind]', '');
 /* the stepper */
 await p.click('#modFood .ic-step [data-step="1"]'); await p.click('#modFood .ic-step [data-step="1"]'); await p.click('#modFood .ic-step [data-step="-1"]');
 ok(await p.evaluate(() => document.querySelector('#modFood [data-madd-party]').value === '2'), 'the count stepper works (+ + −)');
@@ -428,7 +437,7 @@ ok(st.some(s => s.id === 'modShuttle' && s.key === 'modules-shuttle'), 'the shut
 await p.evaluate(() => { IshurBoard.open('modules-shuttle'); IshurBoard.open('journey'); });
 ok(await p.evaluate(() => document.getElementById('modShuttle').getAttribute('data-title') === 'הסעה מבאר שבע' && /במידה ותהיה הסעה מבאר שבע/.test(document.querySelector('#modShuttle .mod-q').textContent)), 'with her own title and question text');
 rows = await p.$$eval('#modShuttle .mod-list .mod-row', els => els.map(e => [e.querySelector('.n').childNodes[0].textContent, e.querySelector('[data-ma]').value]));
-ok(JSON.stringify(rows) === JSON.stringify([['יוסי אישר', 'כן'], ['רות אישרה', 'לא']]), 'it lists the answers the older question already collected', JSON.stringify(rows));
+ok(JSON.stringify(rows) === JSON.stringify([['יוסי אישר', 'כן']]), 'it lists who said כן to the older question (29/11: not the "לא" answers)', JSON.stringify(rows));
 ok(await p.evaluate(() => { const s = document.querySelector('[data-sw="shuttle"]'); return s.checked && s.disabled && /במידה ותהיה הסעה מבאר שבע/.test(document.querySelector('.jr-detail[data-det="shuttle-legacy"]').textContent); }), 'in the journey the shuttle switch is ON and locked, with her question');
 await p.fill('#modShuttle [data-mfind]', 'דנה');
 await setSel(p, '#modShuttle [data-mres] [data-ma]', 'כן');
@@ -760,6 +769,115 @@ await p.click('#appSetOpen');
 ok(await p.evaluate(() => IshurBoard.settingsOpen() && !document.getElementById('set-invoices').hidden && !!document.querySelector('#settingsDlg #boardLang')), 'the row reopens the settings dialog (language, my events, invoices, stop)');
 ok(o.errs.length === 0, 'no script errors', o.errs.join(' | '));
 await o.close();
+
+/* ═══ Z. 29/11 Richard's asks ═══ */
+console.log('\nZ. 29/11 asks: the add-guests counter, gifts active only with a real link, the address-reminder day');
+for (const [w, h, tag] of [[390, 844, '390'], [1440, 900, '1440']]) {
+  /* ask 1 (a): Shoham's case — the package is full, 6 of the 10 free extras used: "6/10" on the folded header and inside */
+  GADDQ = { ok: true, used: 6, left: 4, limit: 10, bonus: 0, tier: { cap: 8, used: 8, left: 0 } };
+  o = await open(EV, { w, h }); p = o.p;
+  await p.waitForFunction(() => /\d/.test((document.querySelector('#gaddCard .sec-sum') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+  let ga = await p.evaluate(() => { const c = document.getElementById('gaddCard'); return { shown: getComputedStyle(c).display !== 'none' && !c.hidden, folded: c.classList.contains('sec-closed'), sum: c.querySelector('.sec-sum').textContent, sumVis: getComputedStyle(c.querySelector('.sec-sum')).display !== 'none' }; });
+  ok(ga.shown && ga.folded && ga.sum === '6/10' && ga.sumVis, tag + ': ask 1 — folded "הוספת מוזמנים" shows 6/10 on its header', JSON.stringify(ga));
+  if (shots) await p.locator('#gaddCard').screenshot({ path: path.join(shots, 'Z1-add-guests-folded-' + tag + '.png') });
+  await p.evaluate(() => IshurBoard.open('add-guests'));
+  ga = await p.evaluate(() => { const e = document.getElementById('gaddCount'); return { t: e.textContent, vis: getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0 }; });
+  ok(ga.t === '6/10' && ga.vis, tag + ': ask 1 — and 6/10 inside the open section', JSON.stringify(ga));
+  if (shots) await p.locator('#gaddCard').screenshot({ path: path.join(shots, 'Z1-add-guests-open-' + tag + '.png') });
+  ok(await noScroll(p), tag + ': no horizontal scroll');
+  await o.close();
+  /* ask 1 (b): records granted by the team (bonus 10) while the package still has seats — the card shows, 0/20 */
+  GADDQ = { ok: true, used: 0, left: 20, limit: 20, bonus: 10, tier: { cap: 100, used: 8, left: 92 } };
+  o = await open(EV, { w, h }); p = o.p;
+  await p.waitForFunction(() => /\d/.test((document.querySelector('#gaddCard .sec-sum') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+  ga = await p.evaluate(() => { const c = document.getElementById('gaddCard'); return { shown: getComputedStyle(c).display !== 'none', sum: c.querySelector('.sec-sum').textContent }; });
+  ok(ga.shown && ga.sum === '0/20', tag + ': ask 1 — with granted records the card shows 0/20 even while the package has seats', JSON.stringify(ga));
+  await o.close();
+  /* ask 1 (c): no grant and seats left in the package — the 26/11 rule stands: the package box adds, this card stays hidden */
+  GADDQ = { ok: true, used: 0, left: 10, limit: 10, bonus: 0, tier: { cap: 100, used: 8, left: 92 } };
+  o = await open(EV, { w, h }); p = o.p; await p.waitForTimeout(300);
+  ok(await p.evaluate(() => getComputedStyle(document.getElementById('gaddCard')).display === 'none' && !document.getElementById('tierAdd').hidden), tag + ': ask 1 — no grant + package seats left: still the package box (26/11 rule)');
+  await o.close();
+  GADDQ = null;
+
+  /* ask 2: screenshot of the shuttle list (only כן) */
+  o = await open(EV, { w, h }); p = o.p;
+  await p.evaluate(() => IshurBoard.open('modules-shuttle'));
+  const sr = await p.$$eval('#modShuttle .mod-list .mod-row', els => els.map(e => e.querySelector('[data-ma]').value));
+  ok(sr.length > 0 && sr.every(v => v === 'כן'), tag + ': ask 2 — every listed shuttle guest said כן', JSON.stringify(sr));
+  if (shots) await p.locator('#modShuttle').screenshot({ path: path.join(shots, 'Z2-shuttle-yes-only-' + tag + '.png') });
+  await o.close();
+
+  /* ask 3: the switch is on but there is no link → כבוי everywhere; a link the sender does not use (pay.bit.co.il) → כבוי too */
+  for (const [gl, name] of [[{ on: true, bit: '', paybox: '' }, 'on, no link'], [{ on: true, bit: 'https://pay.bit.co.il/x', paybox: '' }, 'on, a link no send uses']]) {
+    await env.RATE.put('giftlinks:' + EV, JSON.stringify(gl));
+    o = await open(EV, { w, h }); p = o.p;
+    await p.waitForTimeout(300);
+    const g3 = await p.evaluate(() => { IshurBoard.open('journey'); return { sum: document.querySelector('#giftsCard .sec-sum').textContent, sw: document.getElementById('giftOn').checked, need: !!document.querySelector('#journeyBody a[data-jump="gift"]'), gsw: Array.from(document.querySelectorAll('#journeyBody [data-sw^="gift_on_"]')).map(x => x.checked + '/' + x.disabled) }; });
+    ok(g3.sum === 'כבוי' && !g3.sw && g3.need && g3.gsw.length && g3.gsw.every(x => x === 'false/true'), tag + ': ask 3 — ' + name + ': the header says כבוי, the switch is off, the gift steps are locked with "צריך קישור מתנה פעיל"', JSON.stringify(g3));
+    if (shots && name === 'on, no link') { await p.evaluate(() => IshurBoard.open('gifts')); await p.locator('#giftsCard').screenshot({ path: path.join(shots, 'Z3-gifts-no-link-' + tag + '.png') }); }
+    await o.close();
+  }
+  await env.RATE.put('giftlinks:' + EV, JSON.stringify({ on: true, bit: 'https://www.bitpay.co.il/app/me/ABC', paybox: '' }));
+  o = await open(EV, { w, h }); p = o.p; await p.waitForTimeout(300);
+  ok(await p.evaluate(() => document.querySelector('#giftsCard .sec-sum').textContent === 'פעיל' && document.getElementById('giftOn').checked), tag + ': ask 3 — on with a real Bit link: פעיל');
+  await o.close();
+}
+
+/* ask 4: the client card in the admin ("מצב האירוע"): the address reminder has a date picker — the day before or the event day,
+   never Shabbat. next/clients.html is the live admin page (clients.html redirects to it); its /api/ calls are answered here. */
+{
+  const nextSun = (() => { for (let i = 3; i < 12; i++) { const d = day(i); if (new Date(d + 'T12:00:00Z').getUTCDay() === 0) return d; } })();
+  const sat = EDY.addrDayOf(null, nextSun) === nextSun ? new Date(Date.parse(nextSun + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10) : '';
+  const fri = new Date(Date.parse(nextSun + 'T12:00:00Z') - 2 * 864e5).toISOString().slice(0, 10);
+  const T4 = 'cccccccc-2222-3333-4444-555555555555';
+  const r4 = evRow(T4); r4[6] = nextSun;
+  const st4 = buildDashboard(T4, { events: { values: [r4] }, guests: { values: [] } }, 0, {});
+  const moves = [];
+  for (const [w, h, tag] of [[390, 844, '390'], [1440, 900, '1440']]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h } }); const pg = await ctx.newPage(); const errs = [];
+    pg.on('pageerror', e => errs.push(String(e)));
+    await pg.route('**/*', async route => {
+      const rq = route.request(), u = new URL(rq.url());
+      if (u.origin === base) return route.continue();
+      if (!u.pathname.startsWith('/api/')) return route.abort();
+      let b = {}; try { b = JSON.parse(rq.postData() || '{}'); } catch {}
+      let j = { ok: false, error: 'not-in-this-check' };
+      if (u.pathname === '/api/status' && b.view === 'biz') j = { ok: true, events: [{ token: T4, client: 'שוהם', name: 'החתונה של שוהם ודניאל', occasion: 'חתונה', date: nextSun, phone: '0521234567', paid: true }], subevents: [] };
+      else if (u.pathname === '/api/status') j = st4;
+      else if (u.pathname === '/api/board-move') { moves.push(b); const why = EDY.addrDayCheck({ date: b.date, eventDate: nextSun, today: day(0), hm: '10:00' }); j = why ? { ok: false, error: why, why_he: EDY.ADDR_DAY_HE[why] } : { ok: true, type: 'addr', date: b.date }; }
+      return route.fulfill({ status: 200, json: j, headers: { 'Access-Control-Allow-Origin': '*' } });
+    });
+    await pg.goto(`${base}/next/clients.html?embed=1&key=test-key`);
+    /* the event row: on a wide screen a click opens "ניהול לקוח"; on a short row it offers it in the sheet */
+    await pg.waitForSelector('.cr[data-t]', { timeout: 8000 }).catch(() => {});
+    await pg.evaluate(() => { const r = document.querySelector('.cr[data-t]'); if (r) r.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 10 })); });
+    await pg.waitForTimeout(200);
+    await pg.evaluate(() => { const b = Array.from(document.querySelectorAll('[data-cr="manage"]')).find(x => x.offsetParent); if (b) b.click(); });
+    await pg.waitForSelector('#popSum input[data-move="addr"]', { state: 'attached', timeout: 8000 }).catch(() => {});
+    await pg.evaluate(() => { const b = document.querySelector('[data-mgcat="state"]'); if (b) b.click(); });   /* the "מצב האירוע" tab of the popup */
+    await pg.waitForTimeout(200);
+    const a = await pg.evaluate(() => { const i = document.querySelector('#popSum input[data-move="addr"]'); const foot = Array.from(document.querySelectorAll('#popSum .meta')).map(e => e.textContent).find(t => /שינוי תאריך נשמר מיד/.test(t)) || ''; return i ? { v: i.value, min: i.min, max: i.max, type: i.type, vis: (() => { const td = i.closest('td'), th = document.querySelector('#popSum input[data-move="thanks"]'); const sig = el => Array.from(el.closest('td').children).map(c => c.tagName + '.' + c.className).filter(x => !/addr-note|^SPAN\.meta$/.test(x)).join('|'); return td.getBoundingClientRect().width > 0 && !!th && sig(i) === sig(th); })(), foot, oldLink: /\(הגדרות\)/.test(document.getElementById('popSum').textContent) } : null; });
+    ok(!!a && a.vis && a.type === 'date' && a.max === nextSun && a.v === nextSun && /יום לפני האירוע או ביום האירוע עצמו, לא בשבת/.test(a.foot) && !/= תאריך האירוע/.test(a.foot) && !a.oldLink, tag + ': ask 4 — "תזכורת עם הכתובת" has the same date picker as the other rows (a Sunday event: the day before is Shabbat → the event day), the footnote says the rule', JSON.stringify(a));
+    const setAddr = v => pg.evaluate(x => { const i = document.querySelector('#popSum input[data-move="addr"]'); i.value = x; i.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+    const n0 = moves.length;
+    await setAddr(sat); await pg.waitForTimeout(150);
+    let nt = await pg.evaluate(() => ({ note: document.querySelector('#popSum [data-addr-note]').textContent, dlg: !!document.querySelector('.ux-dlg'), v: document.querySelector('#popSum input[data-move="addr"]').value }));
+    ok(sat && /לא שולחים בשבת/.test(nt.note) && !nt.dlg && nt.v === nextSun && moves.length === n0, tag + ': ask 4 — a Shabbat date is refused in the picker with a short Hebrew note, nothing posted', JSON.stringify(nt));
+    if (shots) await pg.locator('#popSum').screenshot({ path: path.join(shots, 'Z4-addr-shabbat-' + tag + '.png') });
+    await setAddr(fri); await pg.waitForTimeout(150);
+    nt = await pg.evaluate(() => document.querySelector('#popSum [data-addr-note]').textContent);
+    ok(/יום לפני האירוע או ביום האירוע/.test(nt) && moves.length === n0, tag + ': ask 4 — two days before is refused too (the wording says "מחר" / "היום")', nt);
+    await setAddr(nextSun); await pg.waitForSelector('.ux-dlg', { timeout: 3000 }).catch(() => {});
+    const dl = await pg.evaluate(() => (document.querySelector('.ux-dlg') || {}).textContent || '');
+    await pg.evaluate(() => { const b = Array.from(document.querySelectorAll('.ux-dlg button')).find(x => /שנה/.test(x.textContent)); if (b) b.click(); });
+    await pg.waitForTimeout(300);
+    const mv = moves[moves.length - 1];
+    ok(/ביום האירוע/.test(dl) && mv && mv.type === 'addr' && mv.date === nextSun && mv.admin_key === 'test-key', tag + ': ask 4 — the event day asks to confirm and posts board-move {type:addr, date}', JSON.stringify(mv));
+    ok(errs.length === 0, tag + ': ask 4 — no script errors on the client card', errs.join(' | '));
+    await ctx.close();
+  }
+}
 
 await browser.close(); server.close();
 console.log(`\n${n - fail} passed, ${fail} failed`);

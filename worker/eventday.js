@@ -251,3 +251,46 @@ export function retryDayAllowed(eventDate, today) {
   const tomorrow = new Date(Date.parse(t + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
   return d > tomorrow;
 }
+
+/* ── 29/11 Richard: the address reminder's day, chosen on the client card ("מצב האירוע") ────────────────────────
+   What the engine really does without a choice: the ONE D-1 message (ishur_lifnei_* / ishur_yom_lifnei: date, time,
+   address, nav, table, gift) the day before, and on the event day only what D-1 did not carry (ishur_yom_combo_*).
+   The D-1 wording says "מחר" and the event-day wording says "היום", and no approved address template says neither,
+   so the only two days that can be sent truthfully are the day before and the event day itself. KV addrdate:<token>.
+     · the event day → the D-1 stage is skipped; the event-day message carries everything (eventDayNeeded, no s5d mark)
+     · the day before (or nothing, or a day that no longer fits a moved event) → as always
+   Never on Shabbat (Friday 14:00 → Sunday 06:00, shabbatHold) or a no-contact day. */
+const ISO_D = /^\d{4}-\d{2}-\d{2}$/;
+const addDay = (iso, n) => new Date(Date.parse(iso + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+export function addrOnEventDay(addrDate, eventDate) {
+  const a = String(addrDate || '').slice(0, 10), e = String(eventDate || '').slice(0, 10);
+  return ISO_D.test(a) && ISO_D.test(e) && a === e;
+}
+/* '' = the date may be stored; otherwise the reason. hm = 'HH:MM' now (Israel). */
+export function addrDayCheck({ date, eventDate, today, hm = '00:00', noContact = () => false }) {
+  const d = String(date || '').slice(0, 10), e = String(eventDate || '').slice(0, 10);
+  if (!ISO_D.test(d) || !ISO_D.test(e)) return 'bad-date';
+  if (d < today) return 'date-in-past';
+  if (d > e) return 'after-event';
+  if (d !== e && d !== addDay(e, -1)) return 'only-day-before-or-event-day';
+  const wd = new Date(d + 'T12:00:00Z').getUTCDay();
+  if (wd === 6) return 'shabbat';
+  if (wd === 5 && d === today && String(hm) >= '14:00') return 'shabbat';
+  if (noContact(d)) return 'no-contact-day';
+  if (d === today && String(hm) >= '19:00') return 'too-late-today';
+  return '';
+}
+export const ADDR_DAY_HE = {
+  'bad-date': 'תאריך לא תקין', 'date-in-past': 'התאריך כבר עבר', 'after-event': 'אחרי האירוע',
+  'only-day-before-or-event-day': 'אפשר רק יום לפני האירוע או ביום האירוע (ההודעה אומרת "מחר" או "היום")',
+  shabbat: 'לא שולחים בשבת (שישי מ-14:00 עד ראשון 06:00)', 'no-contact-day': 'זה יום חג, לא שולחים הודעות',
+  'too-late-today': 'מאוחר מדי להיום', 'no-eventday-template': 'נוסח יום האירוע עוד לא אושר במטא, נשארים עם יום לפני',
+};
+/* the day the address reminder really goes out: the event day when chosen (or when the day before is Shabbat), else the day before */
+export function addrDayOf(addrDate, eventDate) {
+  const e = String(eventDate || '').slice(0, 10);
+  if (!ISO_D.test(e)) return e;
+  if (addrOnEventDay(addrDate, e)) return e;
+  const d1 = addDay(e, -1);
+  return new Date(d1 + 'T12:00:00Z').getUTCDay() === 6 ? e : d1;
+}

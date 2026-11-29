@@ -992,7 +992,7 @@
 
   <!-- add guests, one at a time, up to 10 free (Richard 11/09) -->
   <section class="card" id="gaddCard">
-    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center"><span>הוספת מוזמנים <span class="gift-tag">במתנה</span></span><span id="gaddCount" style="font-size:.8rem;color:var(--ink3);font-weight:400">–</span></div>
+    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center"><span>הוספת מוזמנים <span class="gift-tag">במתנה</span></span><span id="gaddCount" data-noi18n dir="ltr" style="font-size:.8rem;color:var(--ink3);font-weight:400">–</span></div>
     <div class="card-b">
       <p style="font-size:.85rem;color:var(--ink2);margin:0 0 .7rem">שכחתם מישהו? עד 10 מוזמנים נוספים בחינם. ממלאים שם, טלפון וכמה מגיעים, ולוחצים שליחה. אם ההזמנות כבר יצאו, ההזמנה נשלחת אליהם מיד.</p>
       <div class="gadd">
@@ -2897,6 +2897,8 @@
     });
   })();
 
+  /* 29/11: is the gift feature really on? The worker says (active); an older reply without it: on + a link */
+  function gOn(g) { g = g || {}; return g.active != null ? !!g.active : !!(g.on && (g.bit || g.paybox)); }
   /* ── gift links (Bit / PayBox), under the navigation link ── */
   (function () {
     if (!$('giftBox')) return;
@@ -2904,13 +2906,15 @@
     function paintStats(j) {
       var st = (j && j.stats) || {}, el = $('giftStats');
       if (!el) { el = document.createElement('div'); el.id = 'giftStats'; el.style.cssText = 'font-size:.8rem;color:var(--ink2);margin-top:.5rem;line-height:1.5'; $('giftBox').appendChild(el); }
-      if (!j || !j.on || !(st.open || st.bit || st.paybox)) { el.hidden = true; return; }
+      if (!j || !gOn(j) || !(st.open || st.bit || st.paybox)) { el.hidden = true; return; }
       el.hidden = false; el.textContent = '';
       var a = document.createElement('div'); a.textContent = 'פתחו את קישור המתנה: ' + (st.open || 0) + ' · נגעו בביט: ' + (st.bit || 0) + ' · נגעו בפייבוקס: ' + (st.paybox || 0);
       var b = document.createElement('div'); b.style.color = 'var(--ink3)'; b.textContent = 'זה מי שנכנס לקישור, לא מי ששילם בפועל.';
       el.appendChild(a); el.appendChild(b);
     }
-    function paint(j) { if (!j) return; $('giftBit').value = j.bit || ''; $('giftPaybox').value = j.paybox || ''; $('giftOn').checked = !!j.on; paintStats(j); }
+    /* 29/11 Richard: "on" on the board = the worker's verdict (active: sending on AND a real Bit / PayBox link), so a switch
+       that is on with no link reads as off, as the sender treats it */
+    function paint(j) { if (!j) return; $('giftBit').value = j.bit || ''; $('giftPaybox').value = j.paybox || ''; $('giftOn').checked = gOn(j); paintStats(j); }
     fetch(CFG.endpoint('giftlinks'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token }) })
       .then(function (r) { return r.json(); }).then(paint).catch(function () {});
     $('giftSave').addEventListener('click', function () {
@@ -2920,16 +2924,16 @@
       fetch(CFG.endpoint('giftlinks'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, bit: bit, paybox: pb, on: on }) })
         .then(function (r) { return r.json(); }).then(function (j) {
           $('giftSave').disabled = false; paint(j);
-          if (j && j.ok) { $('giftMsg').textContent = j.on ? 'נשמר ✓ הקישור פעיל ומצורף להודעות שבחרתם' : 'נשמר ✓ (כבוי, לא נשלח לאורחים)';
+          if (j && j.ok) { $('giftMsg').textContent = gOn(j) ? 'נשמר ✓ הקישור פעיל ומצורף להודעות שבחרתם' : 'נשמר ✓ (כבוי, לא נשלח לאורחים)';
             /* 28/11: the gift switches in "מה נשלח לאורחים" and this card's header follow at once */
-            if (data) { data.gifts = { bit: j.bit || '', paybox: j.paybox || '', on: !!j.on }; decorateSections(); } try { document.dispatchEvent(new CustomEvent('ishur:gifts')); } catch (x) {} }
+            if (data) { data.gifts = { bit: j.bit || '', paybox: j.paybox || '', on: !!j.on, active: gOn(j) }; decorateSections(); } try { document.dispatchEvent(new CustomEvent('ishur:gifts')); } catch (x) {} }
           else $('giftMsg').textContent = j && j.error === 'not-a-gift-link' ? 'זה לא קישור של ביט או פייבוקס' : 'לא נשמר, נסו שוב';
         }).catch(function () { $('giftSave').disabled = false; $('giftMsg').textContent = 'לא נשמר, נסו שוב'; });
     });
   })();
 
   /* ── add a guest from the dashboard ── */
-  var gaLeft = null;
+  var gaLeft = null, gaGranted = false;
   function taPaint(t) {
     var box = $('tierAdd'); if (!box) return;
     if (!t || !t.cap || t.left <= 0 || demo) { box.hidden = true; return; }
@@ -2960,10 +2964,15 @@
     if (!j) return;
     if (j.tier) taPaint(j.tier);
     if (j.used == null || j.limit == null) return;   /* an error/limit reply carries no counters */
-    /* 26/11 Richard: the 10 free extras show only once the package's own seats are all used (until then the package box adds guests) */
-    var gc = $('gaddCard'); if (gc) gc.classList.toggle('ga-off', !!(j.tier && j.tier.cap && j.tier.left > 0));
+    /* 26/11 Richard: the 10 free extras show only once the package's own seats are all used (until then the package box adds guests).
+       29/11 Richard ("אין 0/10 או 6/10"): records the team granted (bonus) are this card's allowance, so with a grant it always shows. */
+    if (j.bonus != null) gaGranted = Number(j.bonus) > 0;   /* only the query carries it; an add's reply keeps the last answer */
+    var gc = $('gaddCard'), granted = gaGranted;
+    if (gc) gc.classList.toggle('ga-off', !granted && !!(j.tier && j.tier.cap && j.tier.left > 0));
     gaLeft = j.left;
-    $('gaddCount').textContent = j.used + ' מתוך ' + j.limit;
+    $('gaddCount').textContent = j.used + '/' + j.limit;
+    /* 29/11: the count arrives after the sections were decorated — the folded header shows it too */
+    var gsm = gc && gc.querySelector('.card-h .sec-sum'); if (gsm) gsm.textContent = secSummary('gaddCard');
     var full = j.left <= 0;
     ['gaName', 'gaPhone', 'gaParty', 'gaSend'].forEach(function (id) { $(id).disabled = full; });
     if (full) $('gaMsg').textContent = 'הגעתם ל-' + j.limit + ' מוזמנים נוספים. לעוד מקומות, הגדלת חבילה בתוספות למטה.';
@@ -3086,8 +3095,8 @@
       var t = (data && data.totals) || {};
       if (id === 'statusCard') { var tp = t.total_people != null ? t.total_people : t.invitations; return tp ? (t.confirmed_seats || 0) + ' אישרו מתוך ' + tp : ''; }
       if (id === 'sendsCard') { var nx = (data.sends || []).filter(function (x) { return x.status === 'scheduled' && x.date; }).map(function (x) { return x.date; }).sort()[0]; return nx ? 'הבא: ' + nx.slice(8, 10) + '/' + nx.slice(5, 7) : ''; }
-      if (id === 'giftsCard') { var g = data.gifts || {}; return g.on ? 'פעיל' : 'כבוי'; }
-      if (id === 'gaddCard') { return ($('gaddCount') && /\d/.test($('gaddCount').textContent)) ? $('gaddCount').textContent : ''; }
+      if (id === 'giftsCard') { return gOn(data.gifts) ? 'פעיל' : 'כבוי'; }
+      if (id === 'gaddCard') { return ($('gaddCount') && /\d/.test($('gaddCount').textContent)) ? $('gaddCount').textContent.replace(/\s+/g, '') : ''; }
       if (window.IshurMods && IshurMods.summary) return IshurMods.summary(id) || '';
     } catch (e) {}
     return '';
@@ -4403,6 +4412,6 @@
 })();
 </script>
 <!-- 28/11: the module sections, "מה נשלח לאורחים", the advanced settings and the "איך זה עובד" chat preview -->
-<script src="assets/board-modules.js?v=8bd00816"></script>
+<script src="assets/board-modules.js?v=492130aa"></script>
 </body>
 </html>

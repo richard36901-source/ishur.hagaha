@@ -24,6 +24,12 @@
 const LINK_RE = /^https:\/\/(www\.)?(bit\.co\.il|bitpay\.co\.il|app\.bitpay\.co\.il|paybox\.co\.il|payboxapp\.com|links\.payboxapp\.com)\//i;
 export function cleanLink(u) { const s = String(u || '').trim(); return s && LINK_RE.test(s.replace(/^http:/i, 'https:')) ? s.replace(/^http:/i, 'https:') : ''; }
 export function giftActive(gl) { return !!(gl && gl.on && (cleanLink(gl.bit) || cleanLink(gl.paybox))); }
+/* 29/11 Richard (Shoham's board said "פעיל"): what the board shows is the sender's own verdict. active = sending is on
+   AND at least one real Bit / PayBox link — the same test every gift send makes. The stored on/bit/paybox stay as typed. */
+export function giftView(gl) {
+  const g = gl && typeof gl === 'object' ? gl : {};
+  return { bit: String(g.bit || ''), paybox: String(g.paybox || ''), on: !!g.on, active: giftActive(g) };
+}
 export function giftKey(token, phone) { return `gift:${token}:${String(phone || '').replace(/\D/g, '')}`; }
 export function giftSlug(token) { return String(token || '').slice(0, 8); }
 export function giftPageUrl(token) { return 'https://go.ishur.io/gift/' + giftSlug(token); }

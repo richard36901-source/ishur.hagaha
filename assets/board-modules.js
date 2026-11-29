@@ -125,6 +125,9 @@
   }
   function notePatch(gid, k, v) { if (!patch[gid]) patch[gid] = {}; patch[gid][k] = { v: v, at: Date.now() }; applyPatch(); }
   function ansOf(g, k) { var a = answers()[g.id]; return (a && a[k]) || ''; }
+  /* 29/11 Richard: a section lists only who said yes to it — the shuttle: "כן"; food / own question: a chosen option.
+     A "לא" is counted on its tile, never listed (the section is not the guest list again). */
+  function listed(g, s) { var v = ansOf(g, s.key); if (!v) return false; return s.kind === 'yn' ? v === 'כן' : v !== 'לא'; }
   function title(s) { return s.key === 'custom' ? 'שאלה נוספת' : (s.label || 'הסעה'); }   /* for the own-buttons section: its label */
   function seats(g) { return Number(g.seats) || 1; }
   function guests() { return (D().guests || []).filter(function (g) { return g.id; }); }
@@ -166,7 +169,7 @@
   function findHtml(s) {
     var q = String((ui[s.key] || {}).q || '').trim().toLowerCase(); if (!q) return '';
     var dg = q.replace(/\D/g, '');
-    var hit = guests().filter(function (g) { return !ansOf(g, s.key) && ((g.name || '').toLowerCase().indexOf(q) > -1 || (dg && String(g.phone || '').replace(/\D/g, '').indexOf(dg) > -1)); }).slice(0, 8);
+    var hit = guests().filter(function (g) { return !listed(g, s) && ((g.name || '').toLowerCase().indexOf(q) > -1 || (dg && String(g.phone || '').replace(/\D/g, '').indexOf(dg) > -1)); }).slice(0, 8);
     return hit.length ? hit.map(function (g) { return rowHtml(g, s); }).join('') : '<div class="mod-empty">לא נמצא אורח בלי תשובה שמתאים לחיפוש.</div>';
   }
   function bodyHtml(s) {
@@ -179,7 +182,7 @@
     var tile = function (lab, x, raw) { return '<span class="mod-chip"' + (raw ? ' data-wait' : ' data-opt="' + esc(lab) + '"') + '><span' + (raw ? '' : ' data-noi18n') + '>' + esc(lab) + '</span><b>' + x.n + '</b><span>רשומות</span><span>·</span><b>' + x.seats + '</b><span>' + (s.key === 'shuttle' ? 'מקומות' : 'אנשים') + '</span></span>'; };
     var chips = keysT.map(function (v) { return tile(v, c.by[v] || { n: 0, seats: 0 }); }).join('') + (keysT.length || wait.n ? tile('טרם ענו', wait, true) : '') +
       (c.n && s.key !== 'shuttle' ? '<p class="jr-note" style="flex-basis:100%;margin:.2rem 0 0">לפי רשומה: התשובה היא של הרשומה כולה, ו"אנשים" הוא מספר המאשרים בה.</p>' : '');
-    var list = guests().filter(function (g) { return ansOf(g, s.key); });
+    var list = guests().filter(function (g) { return listed(g, s); });
     var opts = s.options || [];
     var addAns = opts.length
       ? '<select class="mod-sel" data-madd-ans aria-label="' + esc(title(s)) + '">' + opts.map(function (o) { return '<option data-noi18n value="' + esc(o) + '"' + (o === u.ans ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>'
@@ -257,7 +260,7 @@
       var m2 = $(MOD_ID[s.key]) && $(MOD_ID[s.key]).querySelector('[data-madd-msg]'); if (m2) m2.textContent = j.sent ? 'נוסף וההזמנה נשלחה ✓' : 'נוסף ✓ ההזמנה תישלח עם כולם';
     }).catch(function () { btn.disabled = false; msg.textContent = 'לא הצלחנו להוסיף, נסו שוב'; });
   }
-  function exportRows(s) { return guests().filter(function (g) { return ansOf(g, s.key); }).map(function (g) { return [g.name || '', g.phone || '', seats(g), ansOf(g, s.key), B.status(g)]; }); }
+  function exportRows(s) { return guests().filter(function (g) { return listed(g, s); }).map(function (g) { return [g.name || '', g.phone || '', seats(g), ansOf(g, s.key), B.status(g)]; }); }
   var HEAD = ['שם', 'טלפון', 'כמות', 'תשובה', 'סטטוס'];
   function exportCsv(s) {
     var cell = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
@@ -313,7 +316,7 @@
     JP = S.journey || null; dirty = false;
   }
   function J() { return JP || (S && S.journey) || {}; }
-  function giftActive() { var g = D().gifts || {}; return !!(g.on && (g.bit || g.paybox)); }
+  function giftActive() { var g = D().gifts || {}; return g.active != null ? !!g.active : !!(g.on && (g.bit || g.paybox)); }   /* 29/11: the worker's verdict (gifts.js giftView) */
   function gnOn() { return !S || !S.settings || S.settings.guest_name !== false; }
   function lim(k, d) { return (S && S.limits && S.limits[k]) || d; }
   function sw(id, on, dis, label) { return '<label class="ic-switch"><input type="checkbox" data-sw="' + id + '"' + (on ? ' checked' : '') + (dis ? ' disabled' : '') + ' aria-label="' + esc(label) + '"><i></i></label>'; }

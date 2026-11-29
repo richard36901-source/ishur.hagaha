@@ -31,3 +31,19 @@ test('ask 5: the board row reads the bounded time', () => {
   assert.equal(x.sent_at, '2026-11-29 09:32');
   assert.match(x.state_he, /^נשלח ב-29\/11 09:32/);
 });
+
+import { giftView, giftActive } from '../gifts.js';
+import { giftLinkOk } from '../links.js';
+test('ask 3: the board shows gifts as active only when sending is on AND a real Bit / PayBox link exists', () => {
+  const bit = 'https://www.bitpay.co.il/app/share-info?i=-D0SvMDc&j=true';   /* Shoham's stored link: a real one */
+  assert.deepEqual(giftView({ on: true, bit, paybox: '' }), { bit, paybox: '', on: true, active: true });
+  assert.equal(giftView({ on: true, bit: '', paybox: '' }).active, false, 'on without a link');
+  assert.equal(giftView({ on: false, bit, paybox: '' }).active, false, 'a link with sending off');
+  assert.equal(giftView(null).active, false);
+  assert.deepEqual(giftView(null), { bit: '', paybox: '', on: false, active: false });
+  /* a link the save route lets through (subdomain of an allowed host) but no gift send uses: off on the board too */
+  const sub = 'https://pay.bit.co.il/abc';
+  assert.equal(giftLinkOk(sub), true);
+  assert.equal(giftActive({ on: true, bit: sub }), false);
+  assert.equal(giftView({ on: true, bit: sub }).active, false);
+});
