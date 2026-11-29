@@ -10034,10 +10034,14 @@ async function resendInvitation(env, guestPhone) {
   }
 
   /* never answered, or still undecided → the normal invitation, buttons and all */
-  const wa = await sendTemplate(env, phone, 'hazmana_ishur',
+  /* 29/11: the live invitation (KV invitetmpl, in the event's chosen style), as the waves send it. The old fixed
+     'hazmana_ishur' is refused by Meta (132001) — Elad's 17-guest retry failed whole on it. */
+  const baseInv = (env.RATE && await env.RATE.get('invitetmpl').catch(() => null)) || 'hazmana_ishur';
+  const invTmpl = await styledTemplate(env, guest.token, 'text', baseInv).catch(() => baseInv);
+  const wa = await sendTemplate(env, phone, invTmpl,
     [gname, occasion, hosts, date, time, venue], '', 'he', 'guests',
     { occasion, wave: 'resend', token: guest.token });
-  if (wa.ok) await addEvCost(env, guest.token, msgCost('hazmana_ishur'));
+  if (wa.ok) await addEvCost(env, guest.token, msgCost(invTmpl));
   return { ok: wa.ok, mode: 'with-buttons', rsvp: rsvp || 'לא ענה', why: wa.error };
 }
 
