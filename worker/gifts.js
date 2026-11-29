@@ -159,7 +159,7 @@ const QR_BLOCK = `<div id="qr" hidden><p>במחשב? סרקו עם הטלפון:
 const SITE = 'https://ishur.io';
 const GIFT_HEAD = `<link rel="icon" type="image/png" sizes="128x128" href="${SITE}/assets/favicon.png"><link rel="apple-touch-icon" href="${SITE}/assets/icons/icon-192.png">
 <meta name="theme-color" content="#F8F4EA" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0E1512" media="(prefers-color-scheme: dark)">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700&family=Heebo:wght@400;500;600;700&display=swap" rel="stylesheet">`;
+<link rel="stylesheet" href="${SITE}/assets/fonts.css">`;
 const GIFT_CSS = `:root{--bg:#F8F4EA;--card:#fff;--ink:#111827;--ink2:#374151;--mute:#6b7280;--bdr:#E3E1D8;--acc:#0F4C35;--acc2:#0A3826;--on:#fff;--gold:#A8853C;--logo-d:none;--logo-l:block}
 @media (prefers-color-scheme:dark){:root{--bg:#0E1512;--card:#16201B;--ink:#F1F3F0;--ink2:#CFD6D1;--mute:#9AA59E;--bdr:#27332C;--acc:#7FD1A8;--acc2:#9BDDBB;--on:#0E1512;--gold:#C7AE7A;--logo-d:block;--logo-l:none}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}

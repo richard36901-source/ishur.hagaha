@@ -123,8 +123,7 @@ TEMPLATE = """<!DOCTYPE html>
 <meta property="og:url" content="https://ishur.io/{slug}.html">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="he_IL">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700&family=Heebo:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/fonts.css?v=0">
 <script type="application/ld+json">{jsonld}</script>
 <style>
   :root{{--pine:#0F2E22;--navy:#16233A;--green:#0F4C35;--gold:#A8853C;--gold-soft:#C7AE7A;

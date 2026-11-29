@@ -15,11 +15,10 @@
 <meta name="apple-mobile-web-app-title" content="ishur">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<!-- 28/11 board-speed: the font sheet no longer holds the first paint (a second host: three round trips on a phone). The text shows in the system font and swaps, as display=swap already did once the sheet arrived. -->
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
-<noscript><link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Heebo:wght@300;400;500;600;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
+<!-- 29/11 fonts are self-hosted (assets/fonts.css, no second host): the 6 KB sheet comes over the same connection as controls.css, and the two Heebo files the first paint needs are preloaded. font-display:swap as before. -->
+<link rel="preload" as="font" type="font/woff2" href="assets/fonts/heebo-hebrew-v28.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="assets/fonts/heebo-latin-v28.woff2" crossorigin>
+<link rel="stylesheet" href="assets/fonts.css?v=f448ce5f">
 
 <script src="config.js?v=fcce2b8f"></script>
 <script src="assets/icons.js?v=46073626"></script>
