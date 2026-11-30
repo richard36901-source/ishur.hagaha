@@ -386,3 +386,17 @@ test('planner 09/11: a dropped day-before never enters the rolled plan, and day-
   assert.equal(d0.out, 32);
   assert.equal(d1.rolled.filter(x => x.type === 'daybefore').length, 0);
 });
+
+/* 30/11 (Richard, Aviv Pitusi): edextra taxi → the table guest gets ishur_yom_combo_tx first, ishur_yom_combo_t while it waits at Meta */
+test('edextra taxi: the taxi twin first, the plain table combo as fallback, no-table guests unaffected', async () => {
+  const ev = []; ev[1] = 'f85d36d5-3cdb-492f-8951-3e4859c9c92d'; ev[36] = '19:30'; ev[37] = 'נס ציונה'; ev[38] = 'VIA';
+  const base = { giftOn: async () => false, navOn: async () => true, guestEventName: () => 'החתונה של תאיר ואביב', edExtra: async () => ({ taxi: true, table_only: true }) };
+  const all = await eventDayMessageFor({}, ev, { phone: '972500000000', name: 'דנה', table: '12' }, { ...base, comboUsable: async () => true });
+  assert.equal(all.template, 'ishur_yom_combo_tx');
+  assert.deepEqual(all.params, ['דנה', 'החתונה של תאיר ואביב', '19:30', 'VIA, נס ציונה', '12']);
+  assert.equal(all.components.length, 1);
+  const wait = await eventDayMessageFor({}, ev, { phone: '972500000000', name: 'דנה', table: '12' }, { ...base, comboUsable: async (e, n) => n !== 'ishur_yom_combo_tx' });
+  assert.equal(wait.template, 'ishur_yom_combo_t');
+  const noTaxi = await eventDayMessageFor({}, ev, { phone: '972500000000', name: 'דנה', table: '12' }, { ...base, edExtra: async () => ({}), comboUsable: async () => true });
+  assert.equal(noTaxi.template, 'ishur_yom_combo_t');
+});

@@ -224,7 +224,11 @@ async function resolveFamily(env, day, ev, guest, deps, fields) {
   const giftOn = !!(await deps.giftOn(env, token));
   const gift = giftOn && deps.giftLinks ? (giftKindOf(await deps.giftLinks(env, token), deps.cleanLink) || 'both') : 'both';
   const nav = deps.navOn ? !!(await deps.navOn(env, token)) : true;
-  for (const name of familyCandidates({ day, nav, hasTable: !!table, giftOn, gift })) {
+  /* 30/11 (Richard, Aviv Pitusi): an event with edextra:<token>.taxi gets the taxi-line twin of the event-day table message first */
+  const extra = deps.edExtra ? (await deps.edExtra(env, token).catch(() => null)) || {} : {};
+  let names = familyCandidates({ day, nav, hasTable: !!table, giftOn, gift });
+  if (day === 'day' && extra.taxi) names = names.flatMap(n => n === 'ishur_yom_combo_t' ? ['ishur_yom_combo_tx', n] : [n]);
+  for (const name of names) {
     if (!(await deps.comboUsable(env, name))) continue;
     return { kind: 'combo', template: name, params: familyParams(name, fields), components: familyComponents(name, token), mark: carriedMark(name, { table }), hasTable: !!table, giftOn, nav };
   }

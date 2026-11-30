@@ -5778,8 +5778,15 @@ async function navOnFor(env, token) {
   const raw = env.RATE ? await env.RATE.get('navlink:' + token).catch(() => null) : null;
   return !!(raw && navLinkOk(raw));
 }
+/* 30/11 (Richard, Aviv Pitusi 1/12): per-event event-day extras, KV edextra:<token> = {table_only, taxi}.
+   table_only → only a confirmed guest WITH a table gets the event-day message; no table = nothing at all.
+   taxi → the table message carries the *2073 taxi line (ishur_yom_combo_tx, when Meta approved it). */
+async function edExtraOf(env, token) {
+  try { return env.RATE ? JSON.parse((await env.RATE.get('edextra:' + token)) || 'null') || {} : {}; } catch { return {}; }
+}
 async function eventDayMessage(env, ev, guest, job = null) {
   return eventDayMessageFor(env, ev, guest, {
+    edExtra: edExtraOf,
     navOn: navOnFor,
     comboUsable: (e, name) => giftVariantUsable(e, name),
     giftOn: async (e, tok) => giftActive(await giftLinksOf(e, tok)),
@@ -5795,6 +5802,7 @@ async function eventDayPendingCount(env, token, gRows) {
   const giftOn = giftActive(await giftLinksOf(env, token).catch(() => null)), navOn = await navOnFor(env, token).catch(() => false);
   for (const g of gRows || []) {
     if (String(g[28] || '').trim() !== token || String(g[15] || '').trim() !== 'מגיע') continue;
+    if (!String(g[30] || '').trim() && (await edExtraOf(env, token)).table_only) continue;   /* 30/11 table-only event */
     const p = normPhone(g[4] || ''); if (!p || seen.has(p)) continue; seen.add(p);
     if (await env.RATE.get(edMarkKey(token, p)).catch(() => null)) continue;
     if (!eventDayNeeded({ dbMark: await env.RATE.get(`s5d:${token}:${p}`).catch(() => null), table: String(g[30] || '').trim(), giftOn, navOn })) continue;
@@ -6055,6 +6063,7 @@ async function runEventDayBlasts(env, { dry = false, only = '' } = {}) {
     for (const p of people) {
       if (pastEventDayCutoff(evRow && evRow[36], ilTime())) { lateCut = people.length - sent - failed - skipped - heldCap - waitTmpl - toTable; break; }   /* the cutoff passed mid-run */
       const mk = `s5e:${token}:${p.phone}`;
+      if (!p.table && (await edExtraOf(env, token)).table_only) { skipped++; continue; }   /* 30/11 table-only event */
       if (await env.RATE.get(mk)) { skipped++; continue; }
       /* 03/11 R2: one event-day message per guest — the table stage (or an earlier tick) already sent it */
       const edk = edMarkKey(token, p.phone);
@@ -7535,6 +7544,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
     let cut = false;
     const seenPhones = new Set();
     const edJob = dry ? null : await eventDayJobOf(env, token);
+    const edTableOnly = !!(await edExtraOf(env, token)).table_only;
     for (const g of gRows) {
       if (String(g[28] || '').trim() !== token) continue;
       if (budget && budget.left <= 0) { cut = true; break; }
@@ -7543,6 +7553,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
       const table = String(g[30] || '').trim();
       const rsvp = String(g[15] || '').trim();
       if (!phone || rsvp !== 'מגיע' || seenPhones.has(phone)) continue;
+      if (edTableOnly && !table) continue;   /* 30/11: this event sends the event-day message only to guests with a table */
       seenPhones.add(phone);
       /* 08/11 (Richard): ONE message across D-1 + the day — only what D-1 did not carry */
       const dbMark = env.RATE ? await env.RATE.get(`s5d:${token}:${normPhone(phone)}`).catch(() => null) : null;
