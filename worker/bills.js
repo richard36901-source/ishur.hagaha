@@ -113,20 +113,23 @@ export function callsSection({ rollup = null, today, asOf, rollupError = '' }) {
   for (const e of rollup.by_event || []) {
     const k = e.key === 'lead' ? 'noa' : e.key === 'inbound' ? 'inbound' : e.key === 'rep' ? 'rep' : 'shir';
     const x = g[k]; x.calls += e.calls || 0; x.minutes += e.minutes || 0; x.retell_ils = r2(x.retell_ils + (e.retell || 0));
-    if (e.telnyx == null) x.telnyx_ils = null; else if (x.telnyx_ils != null) x.telnyx_ils = r2(x.telnyx_ils + e.telnyx);
+    /* the rollup keeps Telnyx null without a rate, but a rep's call carries Telnyx's own reported cost, inside `total` */
+    const tel = e.telnyx != null ? e.telnyx : (k === 'rep' ? r2((e.total || 0) - (e.retell || 0)) : null);
+    if (tel == null) x.telnyx_ils = null; else if (x.telnyx_ils !== null) x.telnyx_ils = r2((x.telnyx_ils || 0) + tel);
   }
   const rateKnown = rollup.telnyx_rate_per_min != null;
-  const groups = Object.entries(g).map(([key, x]) => ({ key, ...x, telnyx_ils: rateKnown ? x.telnyx_ils : null, total_ils: r2(x.retell_ils + (rateKnown ? x.telnyx_ils || 0 : 0)), telnyx_estimated: rateKnown }));
+  const groups = Object.entries(g).map(([key, x]) => ({ key, ...x, telnyx_ils: x.calls ? x.telnyx_ils : 0, total_ils: r2(x.retell_ils + (x.telnyx_ils || 0)), telnyx_estimated: rateKnown && key !== 'rep' }));
   return { vendor: 'calls', he: 'שיחות', period: month, source: 'יומן השיחות (Retell ₪ אמיתי לכל שיחה' + (rateKnown ? '; Telnyx לפי דקות × תעריף = הערכה)' : '; Telnyx: אין תעריף מוגדר)'), as_of: asOf,
-    estimated: rateKnown, groups, total: { retell_ils: r2(groups.reduce((t, x) => t + x.retell_ils, 0)), telnyx_ils: rateKnown ? r2(groups.reduce((t, x) => t + (x.telnyx_ils || 0), 0)) : null, calls: groups.reduce((t, x) => t + x.calls, 0) },
+    estimated: rateKnown || !!rollup.partial, partial: !!rollup.partial, missing_days: rollup.missing_days || [], groups,
+    total: { retell_ils: r2(groups.reduce((t, x) => t + x.retell_ils, 0)), telnyx_ils: groups.some((x) => x.telnyx_ils == null) ? null : r2(groups.reduce((t, x) => t + (x.telnyx_ils || 0), 0)), calls: groups.reduce((t, x) => t + x.calls, 0) },
     error: rateKnown ? '' : 'עלות Telnyx לשיחה: אין נתון (TELNYX_ILS_PER_MIN לא מוגדר)', note: 'שיר מול נועה לפי הסוכן שחייג (נועה = לידים). שיחות נכנסות ונציגות בשורה נפרדת.' };
 }
-function blank(he) { return { he, calls: 0, minutes: 0, retell_ils: 0, telnyx_ils: 0 }; }
+function blank(he) { return { he, calls: 0, minutes: 0, retell_ils: 0, telnyx_ils: undefined }; }
 
 /* ── prepaid vendors ── balance, burn, days left, next top-up. A top-up is already paid: usage after it is not owed. */
 export function prepaidRow(vendor, { bal = null, burnPerDayNative = null, burnSource = '', lastTopup = null, today, asOf, lowThreshold = null }) {
   const t = PAY_TERMS[vendor];
-  const base = { vendor, he: t.he, method: 'prepaid', method_he: t.method_he, last_payment: lastTopup, as_of: asOf };
+  const base = { vendor, he: t.he, method: 'prepaid', method_he: t.method_he, last_payment: lastTopup, as_of: asOf, has_api: vendor === 'telnyx' };
   if (!bal || bal.amount == null) {
     return { ...base, balance: null, currency: (bal && bal.currency) || 'USD', source: bal ? (bal.source === 'manual' ? 'הוזן ידנית' : 'API') : 'אין מקור', estimated: false,
       burn_per_day: burnPerDayNative, burn_source: burnSource, days_left: null, due: null, due_estimated: true,
@@ -143,24 +146,24 @@ export function prepaidRow(vendor, { bal = null, burnPerDayNative = null, burnSo
 }
 
 /* ── Meta ads ── account = Graph ad account object (minor units already divided) */
-export function adsSection({ account = null, accountError = '', threshold = null, monthSpend = null, shalevSpend = null, lastCharge = null, funding = '', today, asOf }) {
+export function adsSection({ account = null, accountError = '', failedCharge = null, threshold = null, monthSpend = null, shalevSpend = null, lastCharge = null, funding = '', today, asOf }) {
   const base = { vendor: 'meta_ads', he: PAY_TERMS.meta_ads.he, account: META_AD_ACCOUNT, method: 'postpaid', method_he: funding ? 'כרטיס/אמצעי: ' + funding : PAY_TERMS.meta_ads.method_he, as_of: asOf, shalev_campaign: SHALEV_CAMPAIGN };
   if (!account) return { ...base, owed: null, error: 'אין נתון: ' + (accountError || 'חשבון המודעות לא נקרא'), source: 'Meta Graph', estimated: false, due: null, status_ok: null, month_spend: monthSpend, shalev_spend: shalevSpend, last_payment: lastCharge };
   const owed = nn(account.balance), status = Number(account.account_status);
   const near = threshold != null && owed != null && owed >= threshold * 0.8;
   return { ...base, source: 'Meta Graph · ad account', estimated: false, currency: account.currency || 'ILS', owed, owed_ils: owed, amount_spent_total: nn(account.amount_spent), spend_cap: nn(account.spend_cap),
     account_status: status, status_ok: status === 1, disable_reason: account.disable_reason ?? null, is_prepay: account.is_prepay_account ?? null,
-    threshold, near_threshold: near, month_spend: monthSpend, shalev_spend: shalevSpend, last_payment: lastCharge,
+    failed_charge: failedCharge, threshold, near_threshold: near, month_spend: monthSpend, shalev_spend: shalevSpend, last_payment: lastCharge,
     due: near ? today : nextMonthFirst(today), due_estimated: true,
     due_he: threshold != null ? `כשהיתרה מגיעה לסף ₪${threshold} או ב-${nextMonthFirst(today).split('-').reverse().join('/')}, המוקדם מביניהם` : 'בתחילת החודש הבא או כשמגיעים לסף (הסף לא נקרא)',
     error: '' };
 }
-export const ADS_STATUS_HE = { 1: 'פעיל', 2: 'מושבת', 3: 'חוב לא שולם', 7: 'בבדיקת סיכון', 8: 'ממתין לסגירה', 9: 'בתקופת חסד', 100: 'ממתין לסגירה', 101: 'סגור', 201: 'כל פעיל', 202: 'כל סגור' };
+export const ADS_STATUS_HE = { 1: 'פעיל', 2: 'מושבת', 3: 'חוב לא שולם', 7: 'בבדיקת סיכון', 8: 'ממתין להסדר תשלום', 9: 'בתקופת חסד', 100: 'ממתין לסגירה', 101: 'סגור', 201: 'כל פעיל', 202: 'כל סגור' };
 
 /* ── Cloudflare usage over the plan (the $5 plan itself is a fixed subscription, not shown) ── */
 export function cloudflareRow({ cf = null, today, asOf }) {
   const base = { vendor: 'cloudflare', he: PAY_TERMS.cloudflare.he, method_he: PAY_TERMS.cloudflare.method_he, period: monthOf(today), due: nextMonthFirst(today), due_estimated: true, as_of: asOf };
-  if (!cf || cf.amount == null || cf.error) return { ...base, usd: null, ils: null, source: 'Cloudflare GraphQL', estimated: false, error: 'אין נתון: ' + ((cf && (cf.error || (cf.extra && cf.extra.why))) || 'לא נקרא') };
+  if (!cf || cf.amount == null || cf.error || cf.currency !== 'requests_mtd') return { ...base, usd: null, ils: null, source: 'Cloudflare GraphQL', estimated: false, error: 'אין נתון: ' + ((cf && (cf.error || (cf.extra && cf.extra.why))) || (cf && cf.amount != null ? 'יש רק ערך ידני, לא שימוש שנקרא' : 'לא נקרא')) };
   const req = Number(cf.amount) || 0, over = Math.max(0, req - CF_INCLUDED), usd = r2(over / 1e6 * CF_USD_PER_M);
   return { ...base, requests_mtd: req, included: CF_INCLUDED, usd, ils: r2(usd * USD_ILS), source: 'Cloudflare GraphQL (בקשות לוורקר החודש) × מחירון', estimated: true, checked_at: cf.checked_at,
     error: '', note: 'רק בקשות לוורקר; KV ואחסון לא נספרים כאן' };
@@ -201,7 +204,8 @@ export function redFlags({ wa, calls, ads, cf, prepaid = [], billing = {}, today
   const add = (vendor, he) => f.push({ level: 'red', vendor, he });
   if (ads) {
     if (ads.owed == null) add('meta_ads', 'מודעות: ' + ads.error);
-    else if (!ads.status_ok) add('meta_ads', `חשבון המודעות לא פעיל: ${ADS_STATUS_HE[ads.account_status] || ads.account_status}${ads.disable_reason ? ' (סיבה ' + ads.disable_reason + ')' : ''}`);
+    if (ads.failed_charge) add('meta_ads', `מטא לא הצליחה לגבות ב-${ads.failed_charge.day} (${ads.failed_charge.type}) — לבדוק אמצעי תשלום`);
+    if (ads.owed != null && !ads.status_ok) add('meta_ads', `חשבון המודעות לא פעיל: ${ADS_STATUS_HE[ads.account_status] || ads.account_status}${ads.disable_reason ? ' (סיבה ' + ads.disable_reason + ')' : ''}`);
   }
   if (billing.client) add('meta_wa', 'נועה 4499: מטא מחזירה 131042 (בעיית תשלום) — שליחות מ-4499 נכשלות');
   if (billing.retell) add('retell', 'Retell: נגמרו הקרדיטים (שיחות נגמרות ב-credit_exhausted)');
@@ -209,7 +213,7 @@ export function redFlags({ wa, calls, ads, cf, prepaid = [], billing = {}, today
   if (calls && calls.total == null) add('calls', 'שיחות: ' + calls.error);
   if (cf && cf.ils == null) add('cloudflare', 'Cloudflare: ' + cf.error);
   for (const p of prepaid) {
-    if (p.balance == null) { add(p.vendor, p.he + ': ' + p.error); continue; }
+    if (p.balance == null) { if (p.has_api) add(p.vendor, p.he + ': ' + p.error); continue; }   /* Retell/Anthropic have no balance API: "אין נתון" on the row, not a standing red */
     if (p.balance <= 0) add(p.vendor, p.he + ': היתרה נגמרה');
     else if (p.low_threshold != null && p.balance < p.low_threshold) add(p.vendor, `${p.he}: יתרה נמוכה (${p.balance} ${p.currency})`);
     else if (p.days_left != null && p.days_left <= 7) add(p.vendor, `${p.he}: היתרה תיגמר בעוד כ-${p.days_left} ימים (הערכה)`);
@@ -226,6 +230,17 @@ async function graph(d, env, path) {
   if (!r.ok || !r.data || r.data.error) return { ok: false, err: (r.data && r.data.error && r.data.error.message) || 'graph ' + r.status };
   return { ok: true, data: r.data };
 }
+/* Meta activities → the last successful charge (date only: the amount's unit is not documented, so it is not shown) and the
+   latest failed/declined charge, if it is newer than the last success. Exact event types, never a loose /charge/ match. */
+export const CHARGE_OK = 'ad_account_billing_charge';
+export const CHARGE_BAD = /^ad_account_billing_(charge_failed|decline|chargeback)$/;
+export function billingEvents(rows) {
+  const by = (re) => (rows || []).filter((x) => re(String(x.event_type || ''))).sort((x, y) => String(y.event_time).localeCompare(String(x.event_time)))[0] || null;
+  const ok = by((t) => t === CHARGE_OK), bad = by((t) => CHARGE_BAD.test(t));
+  const lastCharge = ok ? { day: ilDayOf(Date.parse(ok.event_time)), ils: null, source: 'Meta activities (תאריך בלבד)' } : null;
+  const failedCharge = bad && (!ok || String(bad.event_time) > String(ok.event_time)) ? { day: ilDayOf(Date.parse(bad.event_time)), type: bad.event_type } : null;
+  return { lastCharge, failedCharge };
+}
 export async function readAds(env, d, today) {
   const minor = (v) => (v == null || v === '' ? null : Number(v) / 100);
   const acct = await graph(d, env, `/${META_AD_ACCOUNT}?fields=balance,amount_spent,spend_cap,currency,account_status,disable_reason,is_prepay_account`);
@@ -235,7 +250,7 @@ export async function readAds(env, d, today) {
     graph(d, env, `/${META_AD_ACCOUNT}?fields=funding_source_details`),
     graph(d, env, `/${META_AD_ACCOUNT}/adspaymentcycle`),
     graph(d, env, `/${META_AD_ACCOUNT}/insights?level=campaign&fields=campaign_id,spend&time_range=${tr}&limit=200`),
-    graph(d, env, `/${META_AD_ACCOUNT}/activities?fields=event_type,event_time,extra_data&limit=100`),
+    graph(d, env, `/${META_AD_ACCOUNT}/activities?fields=event_type,event_time&since=${Math.floor(Date.parse(addDays(today, -62) + 'T00:00:00Z') / 1000)}&limit=500`),
   ]);
   const a = acct.ok ? acct.data : null;
   const account = a ? { ...a, balance: minor(a.balance), amount_spent: minor(a.amount_spent), spend_cap: minor(a.spend_cap) } : null;
@@ -243,24 +258,56 @@ export async function readAds(env, d, today) {
   const threshold = c0 && c0.threshold_amount != null ? minor(c0.threshold_amount) : null;
   let monthSpend = null, shalevSpend = null;
   if (ins.ok) { const rows = (ins.data && ins.data.data) || []; monthSpend = r2(rows.reduce((t, x) => t + (Number(x.spend) || 0), 0)); shalevSpend = r2(rows.filter((x) => String(x.campaign_id) === SHALEV_CAMPAIGN).reduce((t, x) => t + (Number(x.spend) || 0), 0)); }
-  let lastCharge = null;
-  if (act.ok) {
-    const ch = ((act.data && act.data.data) || []).filter((x) => /billing_charge|charge/i.test(String(x.event_type || ''))).sort((x, y) => String(y.event_time).localeCompare(String(x.event_time)))[0];
-    if (ch) { const ex = jp(ch.extra_data) || {}; const amt = nn(ex.new_value ?? ex.amount); lastCharge = { day: ilDayOf(Date.parse(ch.event_time)), ils: amt != null && amt > 1000 ? r2(amt / 100) : amt, source: 'Meta activities', amount_known: amt != null }; }
-  }
-  return { account, accountError: acct.ok ? '' : acct.err, threshold, thresholdError: cyc.ok ? '' : cyc.err, monthSpend, monthSpendError: ins.ok ? '' : ins.err, shalevSpend, lastCharge, lastChargeError: act.ok ? '' : act.err,
+  const { lastCharge, failedCharge } = act.ok ? billingEvents((act.data && act.data.data) || []) : { lastCharge: null, failedCharge: null };
+  return { account, accountError: acct.ok ? '' : acct.err, failedCharge, threshold, thresholdError: cyc.ok ? '' : cyc.err, monthSpend, monthSpendError: ins.ok ? '' : ins.err, shalevSpend, lastCharge, lastChargeError: act.ok ? '' : act.err,
     funding: fund.ok && fund.data.funding_source_details ? String(fund.data.funding_source_details.display_string || '') : '' };
 }
 
+/* the month's calls, one audit read per day — but a day that is over by two days does not change any more, so its
+   rollup is kept (KV billcalls:<day>) and read once. A cold month fills at most MAX_FILL past days per request and says
+   partial (with the days still missing); today and yesterday are always read live. */
+export const MAX_FILL = 8;
+export function mergeRollups(list) {
+  const by = {}; let rate = null;
+  for (const r of list) { if (r.telnyx_rate_per_min != null) rate = r.telnyx_rate_per_min;
+    for (const e of r.by_event || []) { const k = e.key === 'lead' || e.key === 'inbound' || e.key === 'rep' ? e.key : 'guest:' + e.key; const x = by[k] = by[k] || { key: e.key, calls: 0, minutes: 0, retell: 0, telnyx: 0, total: 0 };
+      x.calls += e.calls || 0; x.minutes += e.minutes || 0; x.retell = r2(x.retell + (e.retell || 0)); x.total = r2(x.total + (e.total || 0)); x.telnyx = e.telnyx == null || x.telnyx == null ? null : r2(x.telnyx + e.telnyx); } }
+  return { telnyx_rate_per_min: rate, by_event: Object.values(by) };
+}
+export async function monthCalls(env, d, calls, today, now) {
+  const yday = addDays(today, -1), days = [];
+  for (let x = today.slice(0, 8) + '01'; x <= today; x = addDays(x, 1)) days.push(x);
+  const got = [], missing = []; let filled = 0;
+  for (const day of days.slice().reverse()) {
+    const live = day >= yday;
+    if (!live && env.RATE) { const c = jp(await env.RATE.get('billcalls:' + day).catch(() => null)); if (c) { got.push(c); continue; } }
+    if (!live && filled >= MAX_FILL) { missing.push(day); continue; }
+    const r = await calls(env, d, { from: day, to: day }, now);
+    const slim = { telnyx_rate_per_min: r.telnyx_rate_per_min ?? null, by_event: (r.by_event || []).map((e) => ({ key: e.key, calls: e.calls, minutes: e.minutes, retell: e.retell, telnyx: e.telnyx, total: e.total })) };
+    got.push(slim);
+    if (!live) { filled++; if (env.RATE) await env.RATE.put('billcalls:' + day, JSON.stringify(slim), { expirationTtl: 400 * 86400 }).catch(() => {}); }
+  }
+  return { ...mergeRollups(got), partial: missing.length > 0, missing_days: missing.sort() };
+}
+
+/* who may read it: the shared admin key (automation), or a signed-in person with the admin role (roles.js). Other
+   signed-in roles (sales, staff) get 403: these are the owner's bills. */
+export async function billsAllowed(env, request, rolesOf) {
+  const who = request.headers.get('x-ishur-user');   /* set only by authGate (auth.js) */
+  if (!who) return true;
+  const roles = await rolesOf(env, who).catch(() => []);
+  return roles.includes('admin');
+}
+
 export async function buildBills(env, d, { fresh = false, now = Date.now(), deps = {} } = {}) {
-  if (!fresh && env.RATE) { const c = jp(await env.RATE.get(CACHE_KEY).catch(() => null)); if (c && now - Date.parse(c.at) < CACHE_MS) return { ...c, cached: true }; }
+  if (!fresh && env.RATE) { const c = jp(await env.RATE.get(CACHE_KEY).catch(() => null)); if (c && now - Date.parse(c.at) < (c.calls && c.calls.partial ? 5 * 60e3 : CACHE_MS)) return { ...c, cached: true }; }   /* a half-filled calls month is retried after 5 min */
   const today = d.ilDate(new Date(now)), asOf = new Date(now).toISOString(), month = monthOf(today);
   const bal = deps.buildBalances || buildBalances, calls = deps.buildCallCosts || buildCallCosts, inc = deps.buildIncomeDays || buildIncomeDays;
   const kv = (p) => (d.kvPrefix ? d.kvPrefix(env, p).catch(() => ({})) : Promise.resolve({}));
   const prevMonths = [0, 1, 2].map((i) => { const [y, m] = month.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 - i, 1)); return t.toISOString().slice(0, 7); });
   const [B, R, wacost, wastat, shircost, vx, share, ads, billClient, billRetell, income] = await Promise.all([
     bal(env, d, {}).catch((e) => ({ vendors: [], error: String(e && e.message || e) })),
-    calls(env, d, { from: month + '-01', to: today }, now).then((x) => ({ r: x })).catch((e) => ({ err: String(e && e.message || e) })),
+    monthCalls(env, d, calls, today, now).then((x) => ({ r: x })).catch((e) => ({ err: String(e && e.message || e) })),
     kv('wacost:'), kv('wastat:'), kv('shircost:'),
     loadVexp(env, prevMonths), loadShare(env),
     readAds(env, d, today).catch((e) => ({ account: null, accountError: String(e && e.message || e) })),

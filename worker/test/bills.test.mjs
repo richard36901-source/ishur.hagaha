@@ -80,10 +80,12 @@ test('adsSection: owed from balance, status, due; no account → null + error', 
 });
 
 test('cloudflareRow: only requests above the 10M plan cost money (estimate)', () => {
-  assert.equal(cloudflareRow({ cf: { amount: 4_000_000 }, today, asOf }).usd, 0);
-  const c = cloudflareRow({ cf: { amount: 13_000_000 }, today, asOf });
+  assert.equal(cloudflareRow({ cf: { amount: 4_000_000, currency: 'requests_mtd' }, today, asOf }).usd, 0);
+  const c = cloudflareRow({ cf: { amount: 13_000_000, currency: 'requests_mtd' }, today, asOf });
   assert.equal(c.usd, 0.9); assert.equal(c.estimated, true);
   assert.equal(cloudflareRow({ cf: { amount: null, error: 'no token' }, today, asOf }).ils, null);
+  /* a manual Cloudflare row is dollars typed in, not a request count: never priced as usage */
+  assert.equal(cloudflareRow({ cf: { amount: 5, currency: 'USD', source: 'manual' }, today, asOf }).ils, null);
 });
 
 test('paidThisMonth / lastTopup / incomeMonth', () => {
@@ -106,7 +108,8 @@ test('upcoming + redFlags: unknown amounts kept as missing, problems red, passed
   assert.equal(up.rows[0].vendor, 'telnyx');
   const f = redFlags({ wa, ads, prepaid, calls: { total: { retell_ils: 1 } }, billing: { client: true }, today, upcomingRows: [{ vendor: 'x', he: 'X', due: '2026-11-01' }] });
   const v = f.map((x) => x.vendor);
-  assert.ok(v.includes('meta_ads') && v.includes('meta_wa') && v.includes('telnyx') && v.includes('retell') && v.includes('x'));
+  assert.ok(v.includes('meta_ads') && v.includes('meta_wa') && v.includes('telnyx') && v.includes('x'));
+  assert.ok(!v.includes('retell'), 'no balance API = אין נתון on the row, not red');
   assert.ok(f.every((x) => x.level === 'red' && x.he));
   assert.ok(f.find((x) => x.vendor === 'meta_wa').he.includes('131042'));
   const badStatus = redFlags({ ads: { owed: 5, status_ok: false, account_status: 2 }, today });
@@ -129,7 +132,7 @@ test('buildBills: all sources down → amounts null, red flags, nothing invented
   assert.equal(b.cloudflare.ils, null);
   assert.equal(b.totals.income.gross, null);
   assert.equal(b.totals.upcoming.ils, 0); assert.ok(b.totals.upcoming.missing >= 2);
-  for (const v of ['meta_ads', 'meta_wa', 'calls', 'telnyx', 'retell', 'cloudflare', 'income']) assert.ok(b.flags.some((f) => f.vendor === v), 'flag for ' + v);
+  for (const v of ['meta_ads', 'meta_wa', 'calls', 'telnyx', 'cloudflare', 'income']) assert.ok(b.flags.some((f) => f.vendor === v), 'flag for ' + v);
   assert.ok(env.RATE._m.has(CACHE_KEY));
 });
 
@@ -149,7 +152,8 @@ test('buildBills: real-shaped inputs → numbers with sources; the cache is used
       { vendor: 'telnyx', amount: 25, currency: 'USD', source: 'api', checked_at: asOf, low_threshold: 10 },
       { vendor: 'meta_wa', amount: 3, currency: 'USD', source: 'api', checked_at: asOf, extra: { wabas: [{ name: 'guests', spend_mtd: 2 }, { name: 'client', spend_mtd: 1 }] } },
       { vendor: 'retell', amount: null, currency: 'USD', source: 'manual', extra: {} }, { vendor: 'cloudflare', amount: 2e6, currency: 'requests_mtd', source: 'api' }] }),
-    buildCallCosts: async () => ({ telnyx_rate_per_min: null, by_day: [], by_event: [{ key: 'aaaa1111', calls: 4, minutes: 4, retell: 10.36, telnyx: null }] }),
+    /* per-day contract: monthCalls asks one day at a time */
+    buildCallCosts: async (e, dd, { from }) => ({ telnyx_rate_per_min: null, by_day: [], by_event: from === '2026-11-19' ? [{ key: 'aaaa1111', calls: 4, minutes: 4, retell: 10.36, telnyx: null, total: 10.36 }] : [] }),
     buildIncomeDays: async () => ({ income: { '2026-11-03': { revenue: 590, payments: 2 } } }) };
   const b = await buildBills(env, d, { now: Date.parse(asOf), deps, fresh: true });
   assert.equal(b.ads.owed, 432.1); assert.equal(b.ads.month_spend, 200.5); assert.equal(b.ads.shalev_spend, 50);
@@ -157,12 +161,14 @@ test('buildBills: real-shaped inputs → numbers with sources; the cache is used
   assert.match(b.ads.method_he, /Visa/);
   assert.equal(b.whatsapp.ils, 11.1);
   assert.equal(b.calls.groups.find((g) => g.key === 'shir').retell_ils, 10.36);
+  assert.equal(b.calls.partial, true); assert.deepEqual(b.calls.missing_days, ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-08', '2026-11-09', '2026-11-10']);
+  assert.ok(env.RATE._m.has('billcalls:2026-11-11') && !env.RATE._m.has('billcalls:2026-11-19'));   /* past days sealed, yesterday/today never
   const tel = b.prepaid.find((p) => p.vendor === 'telnyx');
   assert.equal(tel.balance, 25); assert.equal(tel.last_payment.day, '2026-11-04');
   assert.equal(b.totals.paid.ils, 74);
   assert.equal(b.totals.income.gross, 590);
   assert.ok(!b.flags.some((f) => f.vendor === 'meta_ads'));
-  assert.ok(b.flags.some((f) => f.vendor === 'retell'));   /* no balance known for Retell = red, not 0 */
+  assert.equal(b.prepaid.find((p) => p.vendor === 'retell').balance, null);   /* unknown stays null, never 0 */
   const n = graphCalls;
   const again = await buildBills(env, d, { now: Date.parse(asOf) + 60e3, deps });
   assert.equal(again.cached, true); assert.equal(graphCalls, n);
@@ -175,5 +181,85 @@ test('GET /api/ops/bills without a valid admin key → 403, no vendor read', asy
   const req = new Request('https://go.ishur.io/api/ops/bills', { method: 'GET' });
   const r = await handleOps(req, { RATE: memKV() }, '', new URL(req.url), d);
   assert.equal(r.status, 403);
+  assert.equal(read, false);
+});
+
+/* ── real shapes: the real call reader over stubbed audit rows, the real balances with an empty env ── */
+import { buildCallCosts as realCallCosts } from '../ops-calls.js';
+
+import { billingEvents, monthCalls, billsAllowed, mergeRollups } from '../bills.js';
+
+const ts = Date.parse('2026-11-19T10:00:00Z');
+const auditRows = [
+  { ts, kind: 'call', area: 'שיר', phone: '972501111111', token: 'aaaa1111-0000-0000-0000-000000000000', cost: 3.7, data: { agent: 'שיר', duration_s: 70, call_id: 'c1' } },
+  { ts, kind: 'call', area: 'נועה', phone: '972502222222', token: '', cost: 1.85, data: { agent: 'נועה', duration_s: 40, call_id: 'c2' } },
+  { ts, kind: 'call', area: 'נציגה', phone: '972503333333', token: '', cost: 0.4, data: { agent: 'דנה', kind: 'rep', duration_s: 90, call_id: 'c3' } },
+];
+const auditD = { ilDate: () => today, auditQuery: async (e, q) => (q.from === '20261119' ? auditRows : []) };
+
+test('real buildCallCosts rows → callsSection: Shir/Noa by agent, rep Telnyx cost kept although no rate', async () => {
+  const r = await monthCalls({ RATE: memKV() }, auditD, realCallCosts, today, Date.parse(asOf));
+  const c = callsSection({ rollup: r, today, asOf });
+  const g = Object.fromEntries(c.groups.map((x) => [x.key, x]));
+  assert.equal(g.shir.retell_ils, 3.7); assert.equal(g.shir.calls, 1);
+  assert.equal(g.noa.retell_ils, 1.85);
+  assert.equal(g.rep.retell_ils, 0); assert.equal(g.rep.telnyx_ils, 0.4); assert.equal(g.rep.total_ils, 0.4);
+  assert.equal(g.shir.telnyx_ils, null);   /* no TELNYX rate in env → unknown, not 0 */
+  assert.equal(c.total.telnyx_ils, null);
+});
+
+test('monthCalls: a sealed day is not read again', async () => {
+  const env = { RATE: memKV() }; let reads = 0;
+  const cc = async (e, dd, { from }) => { reads++; return { telnyx_rate_per_min: null, by_event: from === '2026-11-05' ? [{ key: 'lead', calls: 1, minutes: 1, retell: 2, telnyx: null, total: 2 }] : [] }; };
+  const D = { ilDate: () => '2026-11-06' };
+  const a = await monthCalls(env, D, cc, '2026-11-06', 0);
+  assert.equal(reads, 6); assert.equal(a.partial, false);
+  reads = 0;
+  const b = await monthCalls(env, D, cc, '2026-11-06', 0);
+  assert.equal(reads, 2);   /* only today and yesterday */
+  assert.deepEqual(mergeRollups([b]).by_event.find((e) => e.key === 'lead').retell, 2);
+});
+
+test('real buildBalances with no secrets → every vendor row null/manual; bills shows אין נתון, never a number', async () => {
+  const env = { RATE: memKV() };
+  const d = { ilDate: () => today, kvPrefix: async () => ({}), metaAds: async () => null, snapshotCached: async () => null, clientWaba: () => '1060242146337688', clientToken: () => undefined };
+  const b = await buildBills(env, d, { now: Date.parse(asOf), fresh: true, deps: { buildCallCosts: async () => ({ telnyx_rate_per_min: null, by_event: [] }), buildIncomeDays: async () => ({ income: {} }) } });
+  assert.equal(b.whatsapp.ils, null);
+  assert.ok(b.prepaid.every((p) => p.balance === null));
+  assert.equal(b.cloudflare.ils, null);
+  assert.equal(b.ads.owed, null);
+  assert.ok(b.flags.some((f) => f.vendor === 'telnyx'));
+});
+
+test('billingEvents: exact charge type; failed newer than success → flagged; failed older → not', () => {
+  const ok = { event_type: 'ad_account_billing_charge', event_time: '2026-11-10T08:00:00+0000' };
+  const bad = { event_type: 'ad_account_billing_charge_failed', event_time: '2026-11-15T08:00:00+0000' };
+  const other = { event_type: 'update_ad_account_spend_limit', event_time: '2026-11-18T08:00:00+0000' };
+  const a = billingEvents([other, ok, bad]);
+  assert.equal(a.lastCharge.day, '2026-11-10'); assert.equal(a.lastCharge.ils, null);
+  assert.equal(a.failedCharge.day, '2026-11-15');
+  const b = billingEvents([{ ...bad, event_time: '2026-11-01T08:00:00+0000' }, ok]);
+  assert.equal(b.failedCharge, null);
+  assert.equal(billingEvents([other]).lastCharge, null);
+  const ads = adsSection({ account: { balance: 1, account_status: 1 }, failedCharge: a.failedCharge, today, asOf });
+  assert.match(redFlags({ ads, today })[0].he, /לא הצליחה לגבות/);
+});
+
+test('billsAllowed: shared key yes; signed-in admin yes; signed-in sales no', async () => {
+  const rolesOf = async (e, who) => (who === 'boss@x' ? ['dev', 'admin'] : ['sales']);
+  const req = (u) => new Request('https://go.ishur.io/api/ops/bills', { headers: u ? { 'x-ishur-user': u } : {} });
+  assert.equal(await billsAllowed({}, req(''), rolesOf), true);
+  assert.equal(await billsAllowed({}, req('boss@x'), rolesOf), true);
+  assert.equal(await billsAllowed({}, req('rep@x'), rolesOf), false);
+});
+
+test('GET /api/ops/bills as a signed-in sales user → 403 admin-only, no vendor read', async () => {
+  let read = false;
+  const d = { adminKeyOk: async () => true, deny: (s, e) => new Response(JSON.stringify({ ok: false, error: e }), { status: s }), cors: () => ({}), okJson: (o) => new Response(JSON.stringify(o)),
+    ilDate: () => today, metaAds: async () => { read = true; return null; } };
+  const env = { RATE: memKV({ 'staffrole:rep@x.com': JSON.stringify({ roles: ['sales'] }) }) };
+  const req = new Request('https://go.ishur.io/api/ops/bills', { method: 'GET', headers: { 'x-admin-key': 'k', 'x-ishur-user': 'rep@x.com' } });
+  const r = await handleOps(req, env, '', new URL(req.url), d);
+  assert.equal(r.status, 403); assert.equal((await r.json()).error, 'admin-only');
   assert.equal(read, false);
 });

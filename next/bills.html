@@ -93,7 +93,7 @@
 (function () {
   var CFG = window.ISHUR_CONFIG;
   var $ = function (id) { return document.getElementById(id); };
-  var key = ''; try { key = localStorage.getItem('ishur_calls_key') || ''; } catch (e) {}
+  var key = '', sess = ''; try { key = localStorage.getItem('ishur_calls_key') || ''; sess = localStorage.getItem('ishur_session') || ''; } catch (e) {}
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function ils(v) { return v == null ? 'אין נתון' : '₪' + Number(v).toLocaleString('he-IL', { maximumFractionDigits: 2 }); }
   function nat(v, cur) { return v == null ? '' : '<span class="ltr">' + Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + esc(cur || '') + '</span>'; }
@@ -105,8 +105,9 @@
   function base() { return (CFG && CFG.endpoint) ? CFG.endpoint('status').replace(/\/api\/status$/, '') : 'https://go.ishur.io'; }
   function load(fresh) {
     $('asof').textContent = 'טוען…';
-    return fetch(base() + '/api/ops/bills' + (fresh ? '?fresh=1' : ''), { method: 'GET', headers: { 'x-admin-key': key } })
-      .then(function (r) { if (r.status === 403) { $('gate').hidden = false; $('main').hidden = true; throw new Error('403'); } return r.json(); })
+    var h = {}; if (key) h['x-admin-key'] = key; if (sess) h['x-ishur-session'] = sess;   /* the same pair rec-player.js sends */
+    return fetch(base() + '/api/ops/bills' + (fresh ? '?fresh=1' : ''), { method: 'GET', headers: h })
+      .then(function (r) { if (r.status === 401) { location.href = '/next/login.html'; throw new Error('403'); } if (r.status === 403) { $('gate').hidden = false; $('main').hidden = true; throw new Error('403'); } return r.json(); })
       .then(function (j) { if (!j || !j.ok) { $('asof').textContent = 'לא הצלחנו לקרוא כרגע. נסו שוב בעוד רגע.'; return; } paint(j); })
       .catch(function (e) { if (String(e.message) !== '403') $('asof').textContent = 'לא הצלחנו לקרוא כרגע. נסו שוב בעוד רגע.'; });
   }
@@ -136,7 +137,7 @@
     $('calls').innerHTML = '<div class="card' + (c.total == null ? ' red' : '') + '"><div class="h"><b>' + esc(c.he) + ' · ' + esc(c.period) + '</b><span class="amt">' + (c.total ? ils(c.total.retell_ils + (c.total.telnyx_ils || 0)) : 'אין נתון') + '</span></div>' +
       ((c.groups || []).length ? '<table class="tbl"><tr><th>מי</th><th>שיחות</th><th>Retell</th><th>Telnyx</th></tr>' + c.groups.map(function (g) {
         return '<tr><td>' + esc(g.he) + '</td><td class="n">' + esc(g.calls) + ' · ' + esc(g.minutes) + ' דק׳</td><td class="n">' + ils(g.retell_ils) + '</td><td class="n">' + (g.telnyx_ils == null ? 'אין נתון' : ils(g.telnyx_ils) + EST) + '</td></tr>';
-      }).join('') + '</table>' : '') + (c.note ? '<div class="meta">' + esc(c.note) + ' השיחות משולמות מהיתרות מראש למטה.</div>' : '') + src(c) + errl(c.error) + '</div>';
+      }).join('') + '</table>' : '') + (c.note ? '<div class="meta">' + esc(c.note) + ' השיחות משולמות מהיתרות מראש למטה.</div>' : '') + src(c) + errl(c.error) + (c.partial ? '<div class="err">חלק מהימים עוד לא נקראו (' + esc((c.missing_days || []).length) + '), הסכום חלקי. הדף יקרא אותם בפתיחה הבאה.</div>' : '') + '</div>';
     $('prepaid').innerHTML = (j.prepaid || []).map(function (p) {
       var red = redOf[p.vendor];
       return '<div class="card' + (red ? ' red' : '') + '"><div class="h"><b>' + esc(p.he) + '</b><span class="amt">' + (p.balance == null ? 'אין נתון' : nat(p.balance, p.currency) + (p.estimated ? EST : '')) + '</span></div>' +
@@ -153,6 +154,7 @@
       '<tr><td>מתוכה הקמפיין של שלו (קריאה בלבד)</td><td class="n">' + ils(a.shalev_spend) + '</td></tr>' +
       '<tr><td>סף החיוב</td><td class="n">' + (a.threshold == null ? 'אין נתון' : ils(a.threshold)) + '</td></tr>' +
       '<tr><td>תשלום אחרון למטא</td><td class="n">' + (a.last_payment ? dm(a.last_payment.day) + (a.last_payment.ils != null ? ' · ' + ils(a.last_payment.ils) : '') : 'אין נתון') + '</td></tr>' +
+      (a.failed_charge ? '<tr class="red"><td>חיוב שנכשל</td><td class="n">' + dm(a.failed_charge.day) + '</td></tr>' : '') +
       '<tr><td>מצב החשבון</td><td class="n">' + (a.status_ok == null ? 'אין נתון' : a.status_ok ? 'פעיל' : '<span class="tag red">לא פעיל</span>') + '</td></tr>' +
       '<tr><td>סה״כ הוצא מאז ומעולם</td><td class="n">' + ils(a.amount_spent_total) + '</td></tr>' +
       '<tr><td>מתי ייגבה</td><td>' + esc(a.due_he || 'אין נתון') + ' ' + EST + '</td></tr></table>' +
@@ -169,7 +171,7 @@
   $('refresh').addEventListener('click', function () { load(true); });
   $('go').addEventListener('click', function () { key = $('key').value.trim(); try { localStorage.setItem('ishur_calls_key', key); } catch (e) {} $('gate').hidden = true; $('main').hidden = false; load(false); });
   $('key').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('go').click(); });
-  if (key) load(false); else { $('gate').hidden = false; $('main').hidden = true; }
+  if (key || sess) load(false); else { $('gate').hidden = false; $('main').hidden = true; }
 })();
 </script>
 </body>
