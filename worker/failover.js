@@ -17,7 +17,8 @@
    second number. Only codes scoped to the SENDING PHONE NUMBER fail over:
      131048  spam rate limit — restrictions on how many messages THIS number may send
      131056  pair rate limit — too many from this sender number to this recipient (B is a new pair)
-     130429  throughput (messages per second) reached on this number
+     130429  throughput reached — Meta's page says "for the app"; our judgement, matching the
+             existing per-number cap handling in index.js, is that MPS is metered per number
      131045  phone number registration error
      133010  phone number not registered on the platform
      133000  a previous deregistration attempt failed (number state)
@@ -34,7 +35,8 @@
                 existing retry path handles them
    Departures from the 30/11 brief: 131042, 80007, 368, 131031 were listed as
    fail-over examples, but Meta scopes them to the WABA, which both numbers
-   share — a second send would fail the same way. */
+   share — a second send would fail the same way. 130472 was listed too; it is
+   the recipient's marketing experiment (per user), so it is skipped. */
 export const FAILOVER_CODES = new Set(['131048', '131056', '130429', '131045', '133010', '133000']);
 export const NO_FAILOVER_CODES = new Set([
   '131026', '131021', '131047', '131049', '131050', '130472', '131030',
