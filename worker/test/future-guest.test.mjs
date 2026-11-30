@@ -63,13 +63,16 @@ test('nextCallAt: the first open minute, not today when already tried today', ()
 
 test('buildFuture: upper bound across events, exact per guest for one event; calls queue + next ring', async () => {
   const raw = RAW();
+  /* 30/11/26: the event day moves so its day-before never lands on Fri/Sat (no Shabbat sends), else this test fails on some weeks */
+  const EVOFF = [6, 7, 8, 9, 10, 11, 12].find(n => ![5, 6].includes(new Date(add(TODAY, n - 1) + 'T12:00:00Z').getUTCDay()));
+  raw.events.values = [evRow({ date: add(TODAY, EVOFF) })];
   const env = { RATE: kv({ ['optout:972502222222']: '1', [`wsent:${TOK}:1:972503333333`]: '1' }) };
   const all = await buildFuture(env, deps(raw), { days: 14 });
   assert.equal(all.ok, true);
   const w1 = all.sends.find(s => s.type === 'w1');
   assert.equal(w1.count, 4, 'upper bound: everyone not declined'); assert.equal(w1.exact, false);
   assert.equal(w1.day, add(TODAY, 1)); assert.equal(w1.template, 'hazmana_ishur');
-  assert.ok(all.sends.some(s => s.type === 'daybefore' && s.day === add(TODAY, 5)));
+  assert.ok(all.sends.some(s => s.type === 'daybefore' && s.day === add(TODAY, EVOFF - 1)));
   const one = await buildFuture(env, deps(raw), { days: 14, token: TOK });
   const w1x = one.sends.find(s => s.type === 'w1');
   assert.equal(w1x.count, 2, 'one opted out, one already sent'); assert.equal(w1x.exact, true);
