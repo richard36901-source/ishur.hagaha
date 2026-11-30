@@ -26,6 +26,8 @@ test('validate: kind, token, resend needs items', () => {
   assert.equal(validateJob({ kind: 'btnmap', token: 'abc' }).error, 'bad-token');
   assert.equal(validateJob({ kind: 'resend', token: T }).error, 'no-items');
   assert.ok(validateJob({ kind: 'btnmap', token: T }).job);
+  assert.ok(validateJob({ kind: 'confirmed', token: T }).job, 'confirmed: items filled on the first run');
+  assert.deepEqual(validateJob({ kind: 'confirmed', token: T }).job.items, []);
 });
 
 test('a job does not run before its time, outside hours, or on Shabbat', async () => {

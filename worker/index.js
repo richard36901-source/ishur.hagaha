@@ -10144,6 +10144,41 @@ async function msgPerformanceDigest(env) {
    a second time would overwrite what they already told us. So the reply states
    what we have on record and asks for nothing.
    ─────────────────────────────────────────────────────────────────────────── */
+/* 30/11 (Richard, Liraz Biton): a reminder about the event to a guest who already said מגיע — no RSVP buttons
+   (ishur_hazmana_shuv, approved: the details plus "כבר עדכנתם אותנו: מגיעים"). Sent by the one-off job kind 'confirmed'
+   (worker/oneoff.js), by token + guest id, so a guest on two lists only gets this event's details. A guest who is no
+   longer מגיע by send time is skipped. */
+export async function sendConfirmedReminder(env, token, gid) {
+  if (await sendingPaused(env)) return { ok: false, error: 'paused', stop: true };
+  if (!sendWindowState().open) return { ok: false, error: 'outside-hours', stop: true };
+  const raw = await readSnapshot(env, 'send');
+  if (!raw) return { ok: false, error: snapMiss(env) };
+  const r = ((raw.guests && raw.guests.values) || []).find(x => String((x || [])[28] || '').trim() === token && String((x || [])[2] || '').trim() === gid);
+  if (!r) return { ok: false, skip: true, error: 'not-a-guest' };
+  if (String(r[15] || '').trim() !== 'מגיע') return { ok: false, skip: true, error: 'not-confirmed' };
+  const phone = normPhone(r[4] || '');
+  if (!phone) return { ok: false, skip: true, error: 'no-phone' };
+  if (await phoneBlocked(env, phone)) return { ok: false, skip: true, error: 'opted-out' };
+  if (await wrongNum(env, token, phone)) return { ok: false, skip: true, error: 'wrong-number' };
+  const ev = ((raw.events && raw.events.values) || []).find(x => String((x || [])[1] || '').trim() === token);
+  if (!ev) return { ok: false, error: 'event-not-found' };
+  if (String(ev[27] || '').trim() === 'כן') return { ok: false, skip: true, error: 'cancelled' };
+  const evDay = String(ev[6] || '').trim().slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(evDay) && evDay < ilDate()) return { ok: false, skip: true, error: 'event-passed' };
+  const gname = String(r[3] || '').trim() || 'אורח יקר';
+  const occasion = String(ev[5] || '').trim() || 'אירוע';
+  const hosts = eventHosts(ev) || 'בעלי השמחה';
+  const date = heDate(evDay);
+  const time = String(ev[36] || '').trim() || 'בשעות הערב';
+  const venue = [String(ev[38] || '').trim(), String(ev[37] || '').trim()].filter(Boolean).join(', ') || 'פרטים בהמשך';
+  const party = Number(String(r[13] || '').trim()) || Number(String(r[5] || '').trim()) || 0;
+  const said = party > 1 ? `מגיעים, ${party} אורחים` : 'מגיעים';
+  const wa = await sendTemplate(env, phone, 'ishur_hazmana_shuv', [gname, occasion, hosts, date, time, venue, said], '', 'he', 'guests',
+    { occasion, wave: 'confirmed-reminder', token });
+  if (wa.ok) await addEvCost(env, token, msgCost('ishur_hazmana_shuv'));
+  return { ok: !!wa.ok, error: wa.error };
+}
+
 async function resendInvitation(env, guestPhone) {
   const phone = normPhone(guestPhone);
   if (!phone) return { ok: false, why: 'no-phone' };
@@ -11476,15 +11511,18 @@ function oneoffDeps() {
   };
   return {
     now: () => Date.now(), shabbatHold, logEvent, slackPost: (env, t) => slackPost(env, t, { oneoff: true }),
-    expandItems: async (env, job) => job.kind === 'btnmap' ? (await guestsOf(env, job.token)).map(r => String(r[2] || '').trim()).filter(Boolean) : [],
+    expandItems: async (env, job) => job.kind === 'btnmap' ? (await guestsOf(env, job.token)).map(r => String(r[2] || '').trim()).filter(Boolean)
+      : job.kind === 'confirmed' ? (await guestsOf(env, job.token)).filter(r => String(r[15] || '').trim() === 'מגיע').map(r => String(r[2] || '').trim()).filter(Boolean) : [],
     isOpen: async (env, job, item) => {
       const rows = await guestsOf(env, job.token);
       const g = job.kind === 'btnmap' ? rows.find(r => String(r[2] || '').trim() === item) : rows.find(r => normPhone(r[4] || '') === normPhone(item));
       if (!g) return true;
       const rsvp = String(g[15] || '').trim();
+      if (job.kind === 'confirmed') return true;   /* sendConfirmedReminder itself skips one who is no longer מגיע */
       return rsvp !== 'מגיע' && rsvp !== 'לא מגיע';
     },
     sendItem: async (env, job, item) => {
+      if (job.kind === 'confirmed') { const r = await sendConfirmedReminder(env, job.token, item); return { ok: !!r.ok, error: r.error, skip: !!r.skip, stop: !!r.stop }; }
       if (job.kind === 'resend') { const r = await resendInvitation(env, item); return { ok: !!(r && r.ok), error: r && (r.why || r.error) }; }
       const req = new Request('https://go.ishur.io/api/btnmap', { method: 'POST', body: JSON.stringify({ admin_key: env.ADMIN_KEY, token: job.token, action: 'send', guest_id: item, dry: false }) });
       const res = await handleBtnMap(req, env, '', { isAdmin, deny, okJson, logEvent, readSnapshot: e => readSnapshot(e, 'write'), sendTemplate, templateApproved, normPhone });

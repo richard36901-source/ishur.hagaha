@@ -2,8 +2,8 @@
    not from a Claude session that may be asleep.
 
    KV oneoff:<id> = {
-     id, kind: 'btnmap' | 'resend', token, at (ISO, not before), note,
-     items: [guest_id | phone] (empty for btnmap = every guest of the event, filled on the first run),
+     id, kind: 'btnmap' | 'resend' | 'confirmed', token, at (ISO, not before), note,
+     items: [guest_id | phone] (empty for btnmap = every guest of the event, for confirmed = every מגיע guest, filled on the first run),
      only_open: true → skip a guest who answered מגיע / לא מגיע since,
      status: 'pending' | 'running' | 'done' | 'cancelled',
      results: { <item>: { ok, error?, skip?, tries } }, created_at, done_at
@@ -17,7 +17,7 @@
 
 export const PER_TICK = 25;
 export const MAX_TRIES = 3;
-const KINDS = new Set(['btnmap', 'resend']);
+const KINDS = new Set(['btnmap', 'resend', 'confirmed']);   /* confirmed (30/11): an event reminder without buttons to every guest who is מגיע at send time */
 
 export function ilHour(ms) {
   return Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hourCycle: 'h23' }).format(new Date(ms)));
