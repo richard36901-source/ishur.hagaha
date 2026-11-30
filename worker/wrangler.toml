@@ -53,6 +53,8 @@ WA_PHONE_ID_CLIENT_NEW = "1404834546041914"
 WA_PHONE_ID_CLIENT = "1218978741299669"
 # 01/11: second guests number 055-3089799 on the same WABA 1378764257421712 — doubles the daily 250 cap; the Worker spreads guest sends across all ids here.
 WA_PHONE_IDS_GUESTS = "1409632775565601"
+# 30/11 (Richard): a guest template that failed on one guest number is sent once from the other (failover.js). "off" disables.
+GUEST_FAILOVER = "on"
 # 11/11 (Richard): shared safety margin under the business cap 20 → 10 (budget.js guestBudgetMargin)
 GUEST_BUDGET_MARGIN = "10"
 # 12/11 Richard: WhatsApp Manager shows the guest WABA 1378764257421712 at tier 10,000/24h (history 250 → 2,000 → 10,000);
@@ -173,6 +175,8 @@ CLIENT_PORTFOLIO = "off"
 WA_PHONE_ID_CLIENT_NEW = "1404834546041914"
 WA_PHONE_ID_CLIENT = "1218978741299669"
 WA_PHONE_IDS_GUESTS = "1409632775565601"
+# 30/11 (Richard): a guest template that failed on one guest number is sent once from the other (failover.js). "off" disables.
+GUEST_FAILOVER = "on"
 GUEST_BUDGET_MARGIN = "10"
 ADMIN_PHONES = "972545764327,972526979535"
 OUTREACH_ENABLED = "off"

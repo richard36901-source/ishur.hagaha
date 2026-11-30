@@ -21,7 +21,8 @@ import { isStaging, isAllowedPhone, BLOCKED as STAGING_BLOCKED } from './staging
 import { noteDailySend } from './wavenote.js';
 import { putLog } from './calendar-log.js';   /* 25/11 every log entry carries the calendar's metadata */
 import { toHebrewReply, trySendInGuestLang } from './guest-lang.js';
-import { applyGuestName } from './guest-name.js';   /* 26/11 the per-event guest-name switch */
+import { applyGuestName } from './guest-name.js';
+import { failoverOn, failoverCode, failoverBlocked, codeOf, FO_TTL, foClaimKey, foChildKey, foSrcKey } from './failover.js';   /* 30/11 guest-number failover */   /* 26/11 the per-event guest-name switch */
 /* index.js registers the event-name resolver (it owns the sheet snapshot); whatsapp.js stays import-free of index.js */
 export const waveNoteDeps = { eventName: null };
 import { capacity, numberState, rollingUsed, nextFreeAt, readHourBuckets, bumpHourBucket, cachedTiers, tierLimit, epochHour } from './budget.js';
@@ -158,9 +159,17 @@ export async function pinGuestPhone(env, to, pid) {
   if (!env.RATE || !to || !isGuestPhone(env, pid)) return;
   await env.RATE.put('gph:' + normPhone(to), String(pid), { expirationTtl: 120 * 86400 }).catch(() => {});
 }
-export async function pickGuestPhone(env, { template = true, to = '', pinned = '', preview = false } = {}) {
+export async function pickGuestPhone(env, { template = true, to = '', pinned = '', preview = false, only = '' } = {}) {
   const ids = guestPhoneIds(env);
   if (!guestsReady(env) || !ids.length) return '';
+  /* 30/11 failover: exactly this number, only while it is not held and has room — never fall back to another one */
+  if (only) {
+    if (!isGuestPhone(env, only)) return '';
+    if (!env.RATE) return String(only);
+    const c = await guestCapacity(env);
+    const r = c.numbers.find(x => x.id === String(only));
+    return r && !r.held && r.remaining > 0 && c.remaining > 0 ? r.id : '';
+  }
   if (!env.RATE) return ids[0];
   const pin = (pinned && isGuestPhone(env, pinned)) ? String(pinned) : await guestPinnedPhone(env, to);
   /* a reply inside the guest's window: the number they wrote to, no matter
@@ -183,6 +192,16 @@ export async function pickGuestPhone(env, { template = true, to = '', pinned = '
   /* a reply with no known number: any number not held, else the least used */
   const byUse = cap.numbers.slice().sort((a, b) => a.used - b.used);
   return ((byUse.find(r => !r.held) || byUse[0]) || { id: ids[0] }).id;
+}
+/* 30/11 failover: the other guest number with room (not `from`, not held), least used first; '' when none */
+export async function pickFailoverPhone(env, from) {
+  const ids = guestPhoneIds(env).filter(x => x !== String(from || ''));
+  if (!ids.length || !guestsReady(env)) return '';
+  if (!env.RATE) return ids[0];
+  const c = await guestCapacity(env);
+  if (c.remaining <= 0) return '';
+  const open = c.numbers.filter(r => r.id !== String(from || '') && !r.held && r.remaining > 0).sort((a, b) => a.used - b.used);
+  return open.length ? open[0].id : '';
 }
 export async function guestBudgetLeft(env) {
   if (!env.RATE) return 0;
@@ -420,8 +439,11 @@ async function post(env, body, channel, ctx) {
      and the budget; a free-form reply goes out on the number the guest wrote
      to (gph: pin or the webhook's phone_id), budget or not. */
   const isTmpl = body.type === 'template';
-  const phoneId = channel === 'guests' ? await pickGuestPhone(env, { template: isTmpl, to: body.to, pinned: ctx && ctx.phone_id, preview: !!(ctx && ctx.preview) }) : pickPhone(env, channel);
+  const foOnly = channel === 'guests' && isTmpl && ctx && ctx.fo_only ? String(ctx.fo_only) : '';
+  const phoneId = channel === 'guests' ? await pickGuestPhone(env, { template: isTmpl, to: body.to, pinned: ctx && ctx.phone_id, preview: !!(ctx && ctx.preview), only: foOnly }) : pickPhone(env, channel);
   const token = pickToken(env, channel);
+  /* 30/11 failover: the forced second number has no room / is held → nothing leaves, no budget note */
+  if (foOnly && !phoneId) return { ok: false, error: 'failover-no-room', held: true };
   if (channel === 'guests' && token && !phoneId) {
     /* one journal line a day, not one per guest: the batch stops, the rest waits */
     try {
@@ -473,6 +495,15 @@ async function post(env, body, channel, ctx) {
       const logKey = 'log:' + String(body.to || '') + ':' + ts;
       if (res.ok && res.id) await env.RATE.put('wamid2log:' + res.id, logKey, { expirationTtl: 14 * 86400 }).catch(() => {});
       /* counted once per recipient per 24h (noteGuestTemplate); a probe send is not counted */
+      /* 30/11 failover: the exact body, so a failed status can replay it from the other number; a failover is marked as such */
+      if (res.ok && res.id && channel === 'guests' && isTmpl && !(ctx && (ctx.probe || ctx.preview))) {
+        if (foOnly) await env.RATE.put(foChildKey(res.id), String((ctx && ctx.fo_from) || '1'), { expirationTtl: FO_TTL }).catch(() => {});
+        else if (failoverOn(env) && guestPhoneIds(env).length > 1) {
+          const c = ctx && typeof ctx === 'object' ? ctx : {};
+          await env.RATE.put(foSrcKey(res.id), JSON.stringify({ to: String(body.to || ''), pid: phoneId, template: body.template,
+            ctx: { token: c.token || '', wave: c.wave || '', occasion: c.occasion || '', who: c.who || '', name: c.name || '' } }), { expirationTtl: FO_TTL }).catch(() => {});
+        }
+      }
       if (res.ok && channel === 'guests') { if (isTmpl) { if (!(ctx && ctx.probe)) await noteGuestTemplate(env, phoneId, body.to); if (!(await guestPinnedPhone(env, body.to))) await pinGuestPhone(env, body.to, phoneId); } if (res.id) await env.RATE.put('wamidpid:' + res.id, phoneId, { expirationTtl: 3 * 86400 }).catch(() => {}); }
       await putLog(env, logKey,
         ({
@@ -598,7 +629,72 @@ async function post(env, body, channel, ctx) {
       }
     }
   } catch {}
+  /* 30/11 failover, synchronous: Meta refused the template at send time with a code scoped to
+     THIS number → the same body once from the other guest number. The caller gets the second
+     result (its wamid), so its own bookkeeping (wamid:/wsent:) lands on what actually went out. */
+  if (!res.ok && !res.held && channel === 'guests' && isTmpl && !foOnly && !(ctx && (ctx.probe || ctx.preview))
+      && failoverOn(env) && guestPhoneIds(env).length > 1 && failoverCode(codeOf(res.error))) {
+    const code = codeOf(res.error);
+    const why = await failoverBlocked(env, normPhone(body.to)).catch(() => 'error');
+    const alt = why ? '' : await pickFailoverPhone(env, phoneId);
+    if (!alt) {
+      try { await logEvent(env, { area: 'שליחה', action: 'מעבר למספר השני לא בוצע', ok: false, phone: String(body.to || ''), token: ctx && ctx.token ? String(ctx.token) : '', detail: `${phoneId} · ${code} · ${why || 'אין מספר אחר עם מקום'}` }); } catch {}
+      return res;
+    }
+    const r2 = await post(env, body, 'guests', { ...(ctx && typeof ctx === 'object' ? ctx : {}), fo_only: alt, fo_from: phoneId, fo_code: code });
+    try { await logEvent(env, { area: 'שליחה', action: r2.ok ? 'נשלח שוב מהמספר השני (failover)' : 'גם המספר השני נכשל (failover)', ok: !!r2.ok, phone: String(body.to || ''), token: ctx && ctx.token ? String(ctx.token) : '', detail: `${phoneId} → ${alt} · קוד ${code} · בשליחה${r2.ok ? '' : ' · ' + String(r2.error || '')}` }); } catch {}
+    return { ...r2, failover: { from: phoneId, to: alt, code, first_error: res.error } };
+  }
   return res;
+}
+
+/* 30/11 failover, asynchronous: the status webhook said `failed` for a guest template.
+   Replays the stored body (fosrc:<wamid>) once from the other guest number. Returns
+   { sent, skip?, from, to, id, error }. deps: guards (failover.js failoverBlocked) +
+   `now`. Bookkeeping on success: wamid:<new> = wamid:<old> (so a later failure of the
+   failover takes the normal retry path), the board's wst: back to 'sent', wferr: cleared,
+   the guest pinned to the new number (their reply window is with it). */
+export async function failoverGuestSend(env, { wamid, code, pid } = {}, deps = {}) {
+  const c = String(code || '');
+  if (!env || !env.RATE || !wamid) return { sent: false, skip: 'no-kv' };
+  if (!failoverOn(env)) return { sent: false, skip: 'off' };
+  if (guestPhoneIds(env).length < 2) return { sent: false, skip: 'one-number' };
+  if (!failoverCode(c)) return { sent: false, skip: 'code' };
+  if (await env.RATE.get(foChildKey(wamid)).catch(() => null)) return { sent: false, skip: 'is-failover' };
+  if (await env.RATE.get(foClaimKey(wamid)).catch(() => null)) return { sent: false, skip: 'done' };
+  let src = null; try { src = JSON.parse((await env.RATE.get(foSrcKey(wamid))) || 'null'); } catch {}
+  if (!src || !src.template || !src.to) return { sent: false, skip: 'no-source' };
+  const from = String(pid || src.pid || '');
+  const tok = String((src.ctx && src.ctx.token) || '');
+  const why = await failoverBlocked(env, normPhone(src.to), deps).catch(() => 'error');
+  if (why) {
+    try { await logEvent(env, { area: 'שליחה', action: 'מעבר למספר השני לא בוצע', ok: false, phone: src.to, token: tok, detail: `${from} · ${c} · ${why} · ${String(wamid).slice(-12)}` }); } catch {}
+    return { sent: false, skip: why };
+  }
+  /* claim before sending — a duplicate webhook delivery cannot send twice */
+  await env.RATE.put(foClaimKey(wamid), new Date().toISOString(), { expirationTtl: FO_TTL }).catch(() => {});
+  const alt = await pickFailoverPhone(env, from);
+  if (!alt) {
+    try { await logEvent(env, { area: 'שליחה', action: 'מעבר למספר השני לא בוצע', ok: false, phone: src.to, token: tok, detail: `${from} · ${c} · אין מספר אחר עם מקום` }); } catch {}
+    return { sent: false, skip: 'no-room', from };
+  }
+  const res = await post(env, { to: src.to, type: 'template', template: src.template }, 'guests', { ...(src.ctx || {}), fo_only: alt, fo_from: from, fo_code: c });
+  if (res.ok && res.id) {
+    try {
+      const mraw = await env.RATE.get('wamid:' + wamid);
+      const m = mraw ? JSON.parse(mraw) : null;
+      if (m) {
+        await env.RATE.put('wamid:' + res.id, mraw, { expirationTtl: FO_TTL });
+        if (m.token && m.phone) {
+          await env.RATE.put(`wst:${m.token}:${m.wave || 1}:${m.phone}`, 'sent', { expirationTtl: 120 * 86400 });
+          await env.RATE.delete(`wferr:${m.token}:${m.wave || 1}:${m.phone}`);
+        }
+      }
+    } catch {}
+    await pinGuestPhone(env, src.to, alt);
+  }
+  try { await logEvent(env, { area: 'שליחה', action: res.ok ? 'נשלח שוב מהמספר השני (failover)' : 'גם המספר השני נכשל (failover)', ok: !!res.ok, phone: src.to, token: tok, ref: String(wamid).slice(-12), detail: `${from} → ${alt} · קוד ${c} · אחרי סטטוס failed${res.ok ? '' : ' · ' + String(res.error || '')}` }); } catch {}
+  return { sent: !!res.ok, from, to: alt, id: res.id || '', error: res.error || '' };
 }
 
 /* A real WhatsApp button (interactive CTA URL) inside the 24h window — what a
