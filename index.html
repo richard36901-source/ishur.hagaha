@@ -1377,6 +1377,9 @@ footer{background:var(--pine-deep);border-top:1px solid rgba(168,133,60,.14)}
 #events,#features,#pricing{background:var(--cream)}
 .mtab{background:var(--cream)}
 .ev-card,.feat,.price-pick .plan-opt{border-color:#EAE4D6}
+/* 01/12 Richard: in dark mode the cream frame read as a white box — the dark border token instead */
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ev-card:not(.on):not(:hover),:root:not([data-theme="light"]) .feat,:root:not([data-theme="light"]) .price-pick .plan-opt:not(.rec):not(:hover){border-color:var(--bdr)}}
+:root[data-theme="dark"] .ev-card:not(.on):not(:hover),:root[data-theme="dark"] .feat,:root[data-theme="dark"] .price-pick .plan-opt:not(.rec):not(:hover){border-color:var(--bdr)}
 
 /* ── what's included: this room's accent is navy, not green ─────────────── */
 #features .feat-acc-hdr{color:var(--navy-t)}
