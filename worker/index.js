@@ -4599,7 +4599,14 @@ async function handleWaWebhook(request, env, url) {
         }
       }
     }
-    if (parsed.kind === 'party') continue; // a number with no open question
+    /* 01/12 Richard (שליו רביבו, שוהם ושי): a guest who changes their mind or their count must be updated in the
+       system and on the board. A bare number with no open question is the new count; a bare 0 / "אפס" is a no. */
+    if (guest && ch === 'guests') {
+      const raw0 = String((msg.text && msg.text.body) || '').replace(/[\u200e\u200f]/g, '').trim();
+      if (/^(0|אפס)[.!]?$/.test(raw0)) parsed = { kind: 'rsvp', outcome: 'לא מגיע' };
+      else if (parsed.kind === 'party') parsed = { kind: 'rsvp', outcome: 'מגיע', party: parsed.party };
+    }
+    if (parsed.kind === 'party') continue; // a number with no open question, outside a guest's chat
 
     if (parsed.kind === 'rsvp') {
       /* never confirm what the sheet did not take */
