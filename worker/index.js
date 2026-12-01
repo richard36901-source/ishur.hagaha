@@ -5757,9 +5757,13 @@ async function urgentGuestSends(env, evRows, gRows, today) {
     if (date === tomorrow && env.RATE && await env.RATE.get('daybefore:' + token)) continue;
     if (date === tomorrow && env.RATE && addrOnEventDay(await env.RATE.get('addrdate:' + token).catch(() => null), date)) continue;   /* 29/11: no D-1 for it */
     const giftOn = giftActive(await giftLinksOf(env, token)), navOn = await navOnFor(env, token);
+    /* 01/12: a table-only event sends its event-day message only to guests WITH a table. Counting the others reserved
+       the whole tick for messages that never go out, and every wave of every event stood still (Aviv, 346 guests). */
+    const tableOnly = date === today && !!(await edExtraOf(env, token)).table_only;
     const seen = new Set();
     for (const g of gRows) {
       if (String(g[28] || '').trim() !== token || String(g[15] || '').trim() !== 'מגיע') continue;
+      if (tableOnly && !String(g[30] || '').trim()) continue;
       const ph = normPhone(g[4] || ''); if (!ph || seen.has(ph)) continue; seen.add(ph);
       const dbMark = env.RATE ? await env.RATE.get(`s5d:${token}:${ph}`) : null;
       if (date === tomorrow) { if (!dbMark) n++; continue; }
