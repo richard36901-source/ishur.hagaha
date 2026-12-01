@@ -39,7 +39,7 @@ import { safeCallParty, invitedFromCall } from './shir.js';   /* 23/11 headcount
 import { callWindowState, msUntilCallWindow, sendWindowState, isNoContactDay, buildCallPayload, introFor, retellToCallResult, verifyRetellSignature, ilDate, shouldDial, inboundLookup, inboundVariables, inboundMetadata, inboundCallVerdict, leadFromRow, noaInboundVariables, openingLine } from './shir.js';
 import { mondayMarkWon, mondayUpsertLead, mondayGql, mondayFindLead, mondayLeadNotes } from './monday.js';
 import { mergeLeads, sortLeads, countByStatus, applyLeadUpdate, eventsFromSnapshot, groupsOf, LEAD_STATUSES, LEAD_OWNERS, LEAD_GROUPS } from './leads.js';
-import { clientWaba, clientToken, clientOnPortfolio, clientPhoneId, isGuestPhone, guestPhoneIds } from './whatsapp.js';
+import { clientWaba, clientToken, clientOnPortfolio, clientPhoneId, isGuestPhone, guestPhoneIds, failoverGuestSend } from './whatsapp.js';
 import { sendCtaUrl, sendReplyButtons, sendList, guestCapacity, guestCapScope, pinGuestPhone, guestPortfolioBudget } from './whatsapp.js';
 import { fitBatch, dynamicPace } from './budget.js';
 import * as tguard from './templateguard.js';
@@ -4065,11 +4065,32 @@ async function handleWaWebhook(request, env, url) {
           if (st.status !== 'failed') continue;
           const err = (st.errors && st.errors[0]) || {};
           if (st.id && await seenOnce(env, 'wafail:' + st.id)) continue;
+          /* 30/11 (Richard): a guest template that failed on one of Shir's numbers goes once more from
+             the other number — only for codes scoped to the sending number (failover.js), inside guest
+             hours, never a second time. When it went out, the guest is NOT reopened below (that would
+             send a third copy next tick); its wamid: record moved to the new message instead. */
+          let foRes = null;
+          try {
+            const fpid = String(((ch.value || {}).metadata || {}).phone_number_id || '');
+            if (st.id && env.RATE && isGuestPhone(env, fpid)) {
+              const m0 = JSON.parse((await env.RATE.get('wamid:' + st.id)) || 'null');
+              let edOk = true;
+              if (m0 && (m0.wave === 'seating' || m0.wave === 'eventday')) {
+                let em = null; try { em = JSON.parse((await env.RATE.get('evmeta:' + m0.token)) || 'null'); } catch {}
+                edOk = !em || eventDayRetryAllowed({ date: em.date, time: em.time }, ilDate(), ilTime());
+              }
+              if (edOk) foRes = await failoverGuestSend(env, { wamid: st.id, code: String(err.code || ''), pid: fpid }, { shabbatHold, sendWindowState, isNoContactDay });
+            }
+          } catch {}
           /* was this a wave invitation? then the guest is NOT sent — reopen them */
-          let retry = '';
+          let retry = foRes && foRes.sent ? ` · נשלח שוב מהמספר השני (${foRes.from} → ${foRes.to})` : '';
           try {
             const m = st.id && env.RATE ? JSON.parse(await env.RATE.get('wamid:' + st.id) || 'null') : null;
-            if (m && m.gk) {
+            if (m && m.gk && foRes && foRes.sent) {
+              /* the failover is out: keep the guest closed, still hold number A on a cap code */
+              const code0 = String(err.code || '');
+              if (code0 === '131048' || code0 === '130429') await holdCappedGuestNumber(env, foRes.from);
+            } else if (m && m.gk) {
               const fk = `wfail:${m.token}:${m.wave}:${m.phone}`;
               const code = String(err.code || '');
               await env.RATE.put(`wferr:${m.token}:${m.wave}:${m.phone}`, code, { expirationTtl: 30 * 86400 }).catch(() => {});
@@ -4106,13 +4127,7 @@ async function handleWaWebhook(request, env, url) {
                 /* 02/11: hold the number with a growing backoff (10m → 20m → 40m … ≤ 6h); the
                    health check may not lift it before `wacapuntil` — Meta says AVAILABLE and then
                    rejects the very next burst with 131048 */
-                if (pidHit) {
-                  const nHits = (Number(await env.RATE.get('wacapn:' + pidHit).catch(() => 0)) || 0) + 1;
-                  const backoff = Math.min(6 * 3600, 600 * Math.pow(2, nHits - 1));
-                  await env.RATE.put('wacapn:' + pidHit, String(nHits), { expirationTtl: 24 * 3600 }).catch(() => {});
-                  await env.RATE.put('wacapuntil:' + pidHit, String(Date.now() + backoff * 1000), { expirationTtl: backoff + 60 }).catch(() => {});
-                  await env.RATE.put('wacap:' + pidHit, new Date().toISOString(), { expirationTtl: 24 * 3600 }).catch(() => {});
-                }
+                if (pidHit) await holdCappedGuestNumber(env, pidHit);
                 /* the global hold only when every number is capped (or there is just one) */
                 const allHeld = ids.length <= 1 || (await Promise.all(ids.map(id => env.RATE.get('wacap:' + id).catch(() => null)))).every(Boolean);
                 if (allHeld && !await env.RATE.get('wacap:guests')) {
@@ -6009,6 +6024,17 @@ async function handleWaveRest(request, env, origin) {
   for (const r of rest.slice(0, 600)) { await env.RATE.put(`lateinv:${token}:${r.phone}`, JSON.stringify({ name: r.name, at, why: 'wave-rest' }), { expirationTtl: 7 * 86400 }); n++; }
   await logEvent(env, { area: 'שליחה', action: `שלח לשאר · ${n} הזמנות נכנסו לתור (גל 1 שננטש)`, ok: true, token, detail: 'אישור מנהל במרכז הבקרה' }).catch(() => {});
   return okJson({ ok: true, applied: true, n, name }, origin);
+}
+/* 02/11: hold a capped guest number with a growing backoff (10m → 20m → 40m … ≤ 6h); the health check
+   may not lift it before `wacapuntil` — Meta says AVAILABLE and then rejects the next burst with 131048.
+   30/11: a function, so the failover path holds the number it left too. */
+async function holdCappedGuestNumber(env, pidHit) {
+  if (!env.RATE || !pidHit) return;
+  const nHits = (Number(await env.RATE.get('wacapn:' + pidHit).catch(() => 0)) || 0) + 1;
+  const backoff = Math.min(6 * 3600, 600 * Math.pow(2, nHits - 1));
+  await env.RATE.put('wacapn:' + pidHit, String(nHits), { expirationTtl: 24 * 3600 }).catch(() => {});
+  await env.RATE.put('wacapuntil:' + pidHit, String(Date.now() + backoff * 1000), { expirationTtl: backoff + 60 }).catch(() => {});
+  await env.RATE.put('wacap:' + pidHit, new Date().toISOString(), { expirationTtl: 24 * 3600 }).catch(() => {});
 }
 async function noteGuestSend(env, wa, token, wave, phone, gk) {
   if (!env.RATE || !wa || !wa.ok || !wa.id) return;
