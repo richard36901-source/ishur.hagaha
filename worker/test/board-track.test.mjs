@@ -170,8 +170,8 @@ test('client picks the calls round day: past / late / after the event / no add-o
 test('state line: sent with time and delivered, scheduled with the hour, waiting for a date, calls, stopped', () => {
   assert.equal(rowStateHe({ key: 'invite', status: 'sent', date: '2026-11-25', sent_at: '2026-11-25 10:12', delivered_n: 412, sent_n: 420 }), 'נשלח ב-25/11 10:12 · 412 נמסרו');
   assert.equal(rowStateHe({ key: 'invite', status: 'sent', date: '2026-11-25', sent_n: 420 }), 'נשלח ב-25/11 · 420 נשלחו');
-  assert.equal(rowStateHe({ key: 'reminder', status: 'scheduled', date: '2026-11-26' }), 'מתוזמן ל-26/11 · מ-09:00');
-  assert.equal(rowStateHe({ key: 'calls', status: 'scheduled', date: '2026-11-27', auto: true }), 'מתוזמן ל-27/11 · מ-10:00');
+  assert.equal(rowStateHe({ key: 'reminder', status: 'scheduled', date: '2026-11-26' }), 'מתוזמן ל-26/11 · 09:00–20:00');
+  assert.equal(rowStateHe({ key: 'calls', status: 'scheduled', date: '2026-11-27', auto: true }), 'מתוזמן ל-27/11 · 10:00–13:00');
   assert.equal(rowStateHe({ key: 'extra', status: 'scheduled', date: '' }), 'ממתין לבחירת תאריך');
   assert.equal(rowStateHe({ key: 'calls2', status: 'sent', date: '2026-11-20', stats: { dialed: 30, answered: 12 } }), 'בוצע ב-20/11 · חויגו 30 · ענו 12');
   assert.equal(rowStateHe({ key: 'reminder', status: 'scheduled', date: '2026-11-26' }, { stopped: true }), 'נעצר לבקשתכם');
@@ -213,7 +213,7 @@ test('delivered count: one key, bumped by the status webhook; none yet → null 
   assert.equal(await deliveredCount({ RATE }, TOK, 1), 2);
   const src = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
   assert.match(src, /\(st\.status === 'delivered' \|\| st\.status === 'read'\) && cur2 !== 'delivered' && cur2 !== 'read'\) await bumpDelivered\(env, m2\.token, m2\.wave \|\| 1\)/);
-  assert.equal(rowStateHe({ key: 'event_day', status: 'scheduled', date: '2026-12-20', auto: true }), 'מתוזמן ל-20/12');
+  assert.equal(rowStateHe({ key: 'event_day', status: 'scheduled', date: '2026-12-20', auto: true }), 'מתוזמן ל-20/12 · 09:00 עד לפני האירוע');
 });
 function prefs(storage) {
   const ctx = { window: { localStorage: storage } };

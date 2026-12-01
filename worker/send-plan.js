@@ -111,13 +111,18 @@ export function rowStateHe(row, ctx = {}) {
     return `נשלח${when ? ' ב-' + when : ''}` + (n ? ` · ${n} נמסרו` : sentN ? ` · ${sentN} נשלחו` : '');
   }
   if (s.status === 'running') {
-    if (call) return `בתהליך · שיחות עד 20:30${s.queued ? ' · ממתינים ' + s.queued : ''}`;
-    return `בשליחה עכשיו${Number(s.sent_n) ? ' · נשלחו ' + s.sent_n : ''}`;
+    if (call) return `בתהליך · שיחות עד ${winEnd(true, day)}${s.queued ? ' · ממתינים ' + s.queued : ''}`;
+    return `בשליחה עכשיו · עד ${winEnd(false, day)}${Number(s.sent_n) ? ' · נשלחו ' + s.sent_n : ''}`;
   }
   if (s.status === 'passed') return `המועד עבר (${dm(day)})`;
-  /* message rounds open at 09:00, calls at 10:00; the event-day / thank-you messages keep their own timing, so no hour */
-  if (s.key === 'event_day' || s.key === 'day_after') return `מתוזמן ל-${dm(day)}`;
-  return `מתוזמן ל-${dm(day)} · מ-${call ? '10:00' : '09:00'}`;
+  /* 01/12 (Richard): every row shows the whole window, so the client sees it runs all day, not only at 09:00 */
+  if (s.key === 'event_day') return `מתוזמן ל-${dm(day)} · 09:00 עד לפני האירוע`;
+  return `מתוזמן ל-${dm(day)} · ${call ? '10:00' : '09:00'}–${winEnd(call, day)}`;
+}
+/* window end shown to the client: messages 20:00, calls 20:30, Friday 13:00 */
+function winEnd(call, day) {
+  const fri = /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(day + 'T12:00:00Z').getUTCDay() === 5;
+  return fri ? '13:00' : call ? '20:30' : '20:00';
 }
 
 /* POST /api/calls-addon-date {token, date} — the client picks the day of a calls round the team added with
