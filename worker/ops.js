@@ -1123,7 +1123,13 @@ export async function handleOps(request, env, origin, url, d) {
       }
       case 'shir': { const r = await shirAdmin(env, d, String(q('agent') || 'shir_out')); return json(r.body, r.status); }
       case 'call-costs': return json(await buildCallCosts(env, d, { from: q('from'), to: q('to') }));
-      default: return json({ ok: false, error: 'unknown-ops-route', routes: ['realtime', 'capacity', 'calendar', 'plan', 'balances', 'registry', 'code', 'toggle', 'live', 'runs', 'run', 'brain', 'brain-run', 'brain-decision', 'run-log', 'edit', 'changes', 'revert', 'messages', 'inbox', 'thread', 'control', 'finance', 'invoice-resend', 'ads', 'templates', 'template-variant', 'feedback', 'raffle', 'raffle/verify', 'raffle/draw', 'calls', 'call', 'call-rounds', 'call-round', 'manual-calls', 'shir', 'call-costs'] }, 404);
+      /* 30/11 bills.js: usage not paid yet (WhatsApp, calls, prepaid balances, Meta ads), read-only, cached 45 min */
+      case 'bills': {
+        const B = await import('./bills.js');
+        if (!(await B.billsAllowed(env, request, (await import('./roles.js')).rolesOf))) return json({ ok: false, error: 'admin-only' }, 403);
+        return json(await B.buildBills(env, d, { fresh: String(q('fresh') || '') === '1' }));
+      }
+      default: return json({ ok: false, error: 'unknown-ops-route', routes: ['realtime', 'capacity', 'calendar', 'plan', 'balances', 'registry', 'code', 'toggle', 'live', 'runs', 'run', 'brain', 'brain-run', 'brain-decision', 'run-log', 'edit', 'changes', 'revert', 'messages', 'inbox', 'thread', 'control', 'finance', 'invoice-resend', 'ads', 'templates', 'template-variant', 'feedback', 'raffle', 'raffle/verify', 'raffle/draw', 'calls', 'call', 'call-rounds', 'call-round', 'manual-calls', 'shir', 'call-costs', 'bills'] }, 404);
     }
   } catch (e) {
     return json({ ok: false, error: 'ops-failed', why: String((e && e.message) || e).slice(0, 300) }, 500);

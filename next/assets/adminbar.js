@@ -42,7 +42,8 @@
       { href: 'admin.html?view=money', label: 'כספים · רווח והפסד' },
       { href: 'admin.html?view=camp', label: 'קמפיינים' },
       { href: 'ad-report.html', label: 'דוח מודעות מלא' },
-      { href: 'report.html', label: 'דוח תקופתי' } ] },   /* 16/11: activity + profit and loss + what needs attention, saves as a branded PDF */
+      { href: 'report.html', label: 'דוח תקופתי' },   /* 16/11: activity + profit and loss + what needs attention, saves as a branded PDF */
+      { href: 'bills.html', label: 'חשבונות לתשלום' } ] },   /* 30/11 usage not paid yet + due dates (worker/bills.js) */
     { href: 'leads.html', label: 'מכירות', icon: ic.sales, sub: [
       { href: 'leads.html', label: 'לידים' },
       { href: 'leads.html#script', label: 'תסריטי שיחה' },
