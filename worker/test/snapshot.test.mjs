@@ -146,7 +146,7 @@ test('own write: a call_result (guest reply / Shir) patches rsvp+party by guest_
     await noteHookWrite(e, JSON.stringify({ event_type: 'call_result', guest_id: 'G-3', rsvp: 'מגיע', party: '4', tries: '__keep__' }));
     mock.timers.tick(1000);
     const g = await readSnapshot(e, 'guest');
-    assert.equal(statusCalls, 1); assert.equal(rsvpOf(g, 'G-3'), 'מגיע'); assert.equal(g.guests.values[2][16], '4');
+    assert.equal(statusCalls, 1); assert.equal(rsvpOf(g, 'G-3'), 'מגיע'); assert.equal(g.guests.values[2][13], '4');
     await readSnapshot(e, 'dial'); assert.equal(statusCalls, 2, 'tries/call_status are Make-computed → the dialer refetches');
     /* any other HOOK_EVENTS payload (guest file, event form) → dirty for everyone fresh */
     mock.timers.tick(1000); await noteHookWrite(e, JSON.stringify({ event_type: 'guests_file', token: 'tok-a' })); mock.timers.tick(1000);

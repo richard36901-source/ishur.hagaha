@@ -216,7 +216,7 @@ export async function noteHookWrite(env, payload) {
   if (!b || b.event_type !== 'call_result' || !b.guest_id) return markSnapDirty(env, 'all');
   const cells = {};
   if (b.rsvp != null && b.rsvp !== '__keep__') cells[15] = String(b.rsvp);
-  if (b.party != null && b.party !== '__keep__') cells[16] = String(b.party);
+  if (b.party != null && b.party !== '__keep__') cells[13] = String(b.party);   /* 01/12: N, the column the writer fills and every reader uses (was Q: a new count showed only after a refresh) */
   if (Object.keys(cells).length) await addPatch(env, [{ k: 'guests', match: [2, String(b.guest_id).trim()], cells }]);
   await markSnapDirty(env, 'act');
 }

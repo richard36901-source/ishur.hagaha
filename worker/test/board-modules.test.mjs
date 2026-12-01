@@ -31,7 +31,7 @@ let realFetch, sent = [], sheetWrites = [], guestRsvp = '';
 function snapshot() {
   const ev = Array(50).fill(''); ev[1] = TOK; ev[2] = 'לקוח'; ev[5] = 'חתונה'; ev[6] = '2099-01-01'; ev[7] = 'כן'; ev[34] = 'שוהם ושי'; ev[8] = '100';
   const g = Array(31).fill(''); g[28] = TOK; g[2] = 'G9'; g[3] = 'דנה'; g[4] = '0501113333'; g[15] = guestRsvp;
-  const g2 = Array(31).fill(''); g2[28] = TOK; g2[2] = 'G10'; g2[3] = 'יוסי'; g2[4] = '0502224444'; g2[15] = 'מגיע'; g2[16] = '3';
+  const g2 = Array(31).fill(''); g2[28] = TOK; g2[2] = 'G10'; g2[3] = 'יוסי'; g2[4] = '0502224444'; g2[15] = 'מגיע'; g2[13] = '3';
   return { events: { values: [ev] }, guests: { values: [g, g2] } };
 }
 before(() => {

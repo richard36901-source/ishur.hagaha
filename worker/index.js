@@ -6527,7 +6527,7 @@ async function drainPartyNudges(env) {
     const gid = k.name.slice('awaitparty:'.length);
     const row = gRowsPN.find(g => String(g[2] || '').trim() === gid);
     const rsvpNow = row ? String(row[15] || '').trim() : '';
-    const partyNow = row ? Number(row[16]) || 0 : 0;
+    const partyNow = row ? Number(row[13]) || 0 : 0;   /* 01/12: N, the count column */
     if (!row || rsvpNow !== 'מגיע' || partyNow > 1) { await env.RATE.delete(k.name).catch(() => {}); continue; }
     /* 29/11: the event stopped asking "כמה תהיו?" after this reminder was armed — the client was told nobody is asked from now on */
     if (st.token && !(await seatsAsked(env, st.token))) { await env.RATE.delete(k.name).catch(() => {}); continue; }
