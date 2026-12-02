@@ -357,6 +357,7 @@ export function composePlan(inp) {
    Numbers (sent / failed / per number) are realtime's own (inp.rt = buildRealtime over the same audit rows);
    calls are /api/ops/call-rounds' own (inp.call_rounds). Pure. ── */
 const closeHM = (today, kind) => (dowOf(today) === 5 ? '13:00' : '20:30');
+export const TELNYX_PAY_URL = 'https://portal.telnyx.com/';
 export function todayStatus(items, ctx) {
   const { rt = null, call_rounds: rounds = null, now = Date.now(), today, paused = false, sendLaterToday = true, callLaterToday = true, nextCallDay = null, snapshot_ok = true } = ctx;
   /* a lead-sends row with nothing sent is not a plan (leads are answered when they write) — it is not counted */
@@ -389,6 +390,12 @@ export function todayStatus(items, ctx) {
   if ((cc['131042'] || 0) > 0 || (rt && rt.noa && rt.noa.billing_131042) || (ctx.lead_sends && ctx.lead_sends.billing_131042)) {
     add({ code: '131042', needs_you: true, self_heals: false, title_he: `נועה 4499: ${cc['131042'] || 0} הודעות ללידים נכשלו היום (131042)`, cause_he: 'מטא חוסמת שליחה מ-4499 בגלל בעיית תשלום בחשבון ה-WhatsApp', fix_he: 'לעדכן אמצעי תשלום ב-WhatsApp Manager של 4499. לא מתקן את עצמו.' });
   }
+  /* 02/12 (Richard): Telnyx ran dry at 10:50 and 297 dials were refused before anyone knew. bill:telnyx is written by
+     telnyxBalanceWatch() every pacer tick; popup + fix_url make the dashboard open a dialog with a straight link. */
+  const tb = ctx.telnyx;
+  if (tb && tb.low) add({ code: 'telnyx_balance', needs_you: true, self_heals: false, popup: true, fix_url: TELNYX_PAY_URL, fix_label_he: 'לטעינת יתרה ב-Telnyx',
+    title_he: tb.empty ? `Telnyx: היתרה נגמרה ($${Number(tb.available).toFixed(2)}) — שיר לא מחייגת` : `Telnyx: יתרה נמוכה ($${Number(tb.available).toFixed(2)}) — השיחות של שיר ייעצרו בקרוב`,
+    cause_he: tb.empty ? 'כל חיוג נדחה אצל הספק עד שתיטען יתרה' : 'פחות מ-$3 בחשבון', fix_he: 'לטעון יתרה ב-Telnyx. השיחות ממשיכות לבד אחרי הטעינה.' });
   if (paused) add({ code: 'paused', needs_you: true, self_heals: false, title_he: 'השליחה עצורה (עצירה כללית)', cause_he: 'מישהו לחץ על "עצור הכל"', fix_he: 'לשחרר במסך השליטה כשמוכנים.' });
   const why = rt && rt.queue && rt.queue.sends && rt.queue.sends.why;
   if (why === 'off:d_pacer') add({ code: 'pacer_off', needs_you: true, self_heals: false, title_he: 'הפייסר כבוי — שום דבר לא יוצא לבד', cause_he: 'auto:off:d_pacer', fix_he: 'להדליק במסך האוטומציות.' });
@@ -519,13 +526,13 @@ export async function gatherPlan(env, d, fns, { now = Date.now(), from, to, buil
   const [outQ, stQ] = todayQ || [{ items: [], truncated: true }, { items: [], truncated: true }];
   const boardHit = await kjson(env, BOARD_KEY);
   const boardFresh = boardHit && boardHit.data && now - boardHit.at < BOARD_MAX_MS;
-  const [cap, board, subs, rounds, rt, paused, bill, asg, ...runsRes] = await Promise.all([
+  const [cap, board, subs, rounds, rt, paused, bill, telnyx, asg, ...runsRes] = await Promise.all([
     to >= today ? timed('capacity', () => fns.buildCapacity(env, d, now, horizon)) : null,
     boardFresh ? boardHit.data : buildBoard && d.sendBoardData ? timed('send_board', () => d.sendBoardData(env, { days: 3, detail: false })) : (boardHit && boardHit.data) || null,
     timed('subevents', () => subsNow(env, d, raw)),
     to >= today && fns.buildCallRounds ? timed('call_rounds', () => fns.buildCallRounds(env, d, now)) : null,
     fns.buildRealtime ? timed('realtime', () => fns.buildRealtime(env, d, now, { outQ, stQ })) : null,
-    d.sendingPaused(env).catch(() => false), kget(env, 'billingalert:client'),
+    d.sendingPaused(env).catch(() => false), kget(env, 'billingalert:client'), kjson(env, 'bill:telnyx'),
     timed('hostesses', async () => { const { makeStore } = await import('./store.js'); const r = await makeStore(env).list('hostess_assignments', { limit: 500 }); return (r && r.items) || []; }),
     ...PLAN_CRONS.map(c => timed('runs:' + c.id, () => listRuns(env, { automation_id: c.id, from: new Date(ilDayStartMs(from)).toISOString(), to: new Date(ilDayStartMs(to) + 864e5).toISOString(), limit: 200 }))),
   ]);
@@ -550,6 +557,7 @@ export async function gatherPlan(env, d, fns, { now = Date.now(), from, to, buil
   const crons = PLAN_CRONS.map((c, i) => ({ ...c, name_he: CRON_HE[c.id] || NAME_HE[c.id] || c.id, runs: (runsRes[i] && runsRes[i].items) || [] }));
   return { today, now, events, sends, calls_done: callsDone, lead_sends: { by_day: leadByDay, billing_131042: !!bill }, capacity: cap && cap.ok ? cap : null, board, subs: subs || [], subrecs, call_rounds: rounds, rt,
     paused: !!paused, send_window: sendWin, call_window: callWin, sends_why: sendsWhy, next_tick_at: cronNext('*/10 * * * *', new Date(now)), crons, assignments: asg || [], isNoContactDay: d.isNoContactDay,
+    telnyx: telnyx || null,
     snapshot_ok: !!raw, audit_truncated: truncated, past_days_missing: pastMiss,
     sources: { snapshot: !!raw, capacity: !!(cap && cap.ok), send_board: !!board, send_board_age_s: boardHit ? Math.round((now - boardHit.at) / 1000) : null, call_rounds: !!rounds, realtime: !!rt, hostesses: !!asg, errors, ms } };
 }

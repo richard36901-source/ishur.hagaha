@@ -332,5 +332,6 @@ function boot() {
   route();
   mountSide();
   import('./lazy/notify.js').then((m) => m.mountBell({ api, MOCK })).catch(() => {});   /* Phase 5 header bell */
+  import('./lazy/urgent.js').then((m) => m.mountUrgent({ api, poll })).catch(() => {});   /* 02/12 red popup: Telnyx balance */
 }
 boot();

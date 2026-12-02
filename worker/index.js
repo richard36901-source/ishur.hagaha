@@ -128,7 +128,7 @@ import { handleOps, brainFns, buildCapacity, buildSendLive, planFns } from './op
 import { readLogValues, plannedMarks, putLog, logMeta, listLogKeys } from './calendar-log.js';   /* 21/11 the calendar's read of the message log, old days kept */
 import { parkPayment, drainParked } from './parked-payments.js';   /* 22/11 a payment that arrived without the payer's phone waits, then runs as a real payment */
 import { cleanItems, itemsToKeep } from './seatplan-items.js';   /* 22/11 the hall's chuppah, bar, stage… kept with the table map */
-import { precomputePlans } from './ops-plan.js';   /* 04/11 the סקירה plan, precomputed every tick into plan:<period> */
+import { precomputePlans, TELNYX_PAY_URL } from './ops-plan.js';   /* 04/11 the סקירה plan, precomputed every tick into plan:<period> */
 import { handleRaffle } from './raffle.js';
 import { handleMondayWebhook, reconcileLeads } from './leads-sync.js';   /* 16/11 leads screen ⇄ monday */
 import { handleOneoff, drainOneoffs } from './oneoff.js';   /* 29/11 one-off guest sends run by the Worker itself */
@@ -3354,6 +3354,8 @@ async function runShirDispatch(env, { max = 25, force = false, quiet = false } =
     }
     return { ok: true, dialed: 0, closed: win.why, queued: queue.length };
   }
+  /* 02/12: no balance at the carrier = every dial refused. Do not dial into it; the watch has already shouted. */
+  if (!force) { const tb = await telnyxBalanceWatch(env); if (tb && tb.empty) return { ok: true, dialed: 0, skipped: 'telnyx-empty', queued: queue.length }; }
   const day = ilDate();
   /* 08/11: 37 of 94 calls on 04/11 died at the carrier (telephony_provider_permission_denied) — the
      dispatcher fired 25 calls at once every tick and ~12 of each burst were refused. Never start more
@@ -8348,6 +8350,7 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
     { expirationTtl: 3 * 86400 }).catch(() => {});
   /* 04/11 "מתוכנן מול בוצע": today / week / month composed once per tick into KV plan:<period> (ops-plan.js), so the
      סקירה answers from KV instead of 49 s of live reads. Last on purpose: it never delays a send or a dial. */
+  if (part === 'all') try { out.telnyx = await step('telnyx_balance', () => telnyxBalanceWatch(env)); } catch {}
   if (part === 'all') try {
     out.plan = await step('plan_precompute', async () => { const r = await precomputePlans(env, opsDeps(), planFns()); return { ok: r.ok, ms: r.ms, errors: r.errors, line: r.plans.today && r.plans.today.status ? r.plans.today.status.line_he : '' }; });
   } catch (e) { out.plan = { ok: false, why: String((e && e.message) || e) }; }
@@ -10523,10 +10526,39 @@ async function retellBillingGuard(env, r) {
   } catch { return false; }
 }
 
+/* 02/12 (Richard): the once-a-day check missed a balance that ran out mid-morning. This reads the Telnyx balance on
+   every pacer tick and before every dial tick, keeps it in bill:telnyx (the dashboard popup reads it through the plan),
+   shouts P0 in Slack once per 2h while it is low, and says so once when it is back. Never throws. */
+async function telnyxBalanceWatch(env) {
+  try {
+    if (!env.TELNYX_KEY || !env.RATE) return null;
+    const r = await fetch('https://api.telnyx.com/v2/balance', { headers: { Authorization: 'Bearer ' + env.TELNYX_KEY } });
+    const d = r.ok ? ((await r.json()) || {}).data : null;
+    if (!d) return null;
+    const a = billNum(d.available_credit), av = a != null ? a : billNum(d.balance);
+    if (av == null) return null;
+    const st = telnyxBalanceState(av);
+    await env.RATE.put('bill:telnyx', JSON.stringify(st), { expirationTtl: 26 * 3600 });
+    const flagged = await env.RATE.get('bill:telnyx:alerted');
+    if (st.low && !flagged) {
+      await env.RATE.put('bill:telnyx:alerted', '1', { expirationTtl: 2 * 3600 });
+      await alert(env, 'Telnyx', st.empty ? 'היתרה נגמרה — שיר לא מחייגת' : 'יתרה נמוכה — השיחות ייעצרו בקרוב', '$' + av.toFixed(2), { key: 'telnyx_balance', sev: 'P0', action: 'לטעון יתרה: ' + TELNYX_PAY_URL });
+    } else if (!st.low && flagged) {
+      await env.RATE.delete('bill:telnyx:alerted');
+      await slackPost(env, `✅ *יתרת Telnyx חזרה* · $${av.toFixed(2)} · שיר ממשיכה לחייג`, { key: 'telnyx_balance' });
+    }
+    return st;
+  } catch { return null; }
+}
+export function telnyxBalanceState(av, now = Date.now()) {
+  return { available: av, low: av < 3, empty: av <= 0, at: new Date(now).toISOString() };
+}
+
 async function handleBillingCheck(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
   if (!isAdmin(env, body.admin_key)) return deny(403, 'bad-admin-key', origin);
+  if (body.telnyx_now) return okJson({ ok: true, telnyx: await telnyxBalanceWatch(env) }, origin);   /* the popup's check-again button */
   const res = await checkBilling(env, { dry: body.dry !== false }).catch(e => ({ ok: false, error: String(e && e.message) }));
   return okJson(res, origin);
 }

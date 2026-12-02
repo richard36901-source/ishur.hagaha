@@ -307,6 +307,10 @@ export const AUTOMATIONS = [
     conditions: ['כל פעימה, אחרון בפעימה (לא מעכב שליחות וחיוגים)', 'לוח השליחה (סימוני אורחים) נבנה מחדש רק כשהמטמון שלו מעל 30 דקות', 'ימים שעברו נשמרים פעם אחת (plan:day:<יום>)'],
     audience: '—', kv_markers: { global: ['plan:today', 'plan:week', 'plan:month', 'plan:day:<יום>', 'plan:subs'] },
     source: S(6638, "await step('plan_precompute'"), evidence: [E(548, 'export async function precomputePlans', 'איסוף אחד לשלוש התקופות, נכתב ל-KV', 'worker/ops-plan.js')] },
+  { id: 'telnyx_balance', name_he: 'יתרת Telnyx · בדיקה כל 10 דקות (פופאפ בדשבורד + סלאק)', layer: 2, from: ['d_pacer'], kind: 'internal', added: '2026-12-02',
+    conditions: ['כל פעימה, וגם לפני כל פעימת חיוג', 'מתחת ל-$3: התראה אדומה בסלאק (פעם בשעתיים) ופופאפ בדשבורד', 'יתרה 0 ומטה: שיר לא מחייגת עד שנטענת יתרה'],
+    audience: '—', kv_markers: { global: ['bill:telnyx', 'bill:telnyx:alerted'] },
+    source: S(8353, "await step('telnyx_balance'"), evidence: [E(10532, 'async function telnyxBalanceWatch', 'קורא יתרה, שומר ל-KV, מתריע ועוצר חיוג כשריק')] },
 
   /* ═════════════ layer 2 · direct every-10-minutes jobs ═════════════ */
   { id: 'event_day_blast', name_he: 'הודעת יום האירוע (edblast)', layer: 2, from: ['t_cron10'], kind: 'send_guest', routes: ['/api/event-day'],
