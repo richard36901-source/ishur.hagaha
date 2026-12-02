@@ -99,6 +99,7 @@ import { reviewCall, applyReview, callFromRetell, transcriptAnswer } from './cal
 import { handleApp, answerHook as appAnswerHook, morningRun as appMorningRun } from './app-push.js';
 /* 28/11 per-event old wording (terms.js): one event keeps the words it had before 26/11 */
 import { termsOf, applyTerms, termsQuote, handleEventTerms, termsText } from './terms.js';
+import { handleGuestDraft } from './gldraft.js';
 import { sendKind, wavePreview, callPreview } from './send-preview.js';   /* 29/11: one send row as a guest gets it */
 /* 28/11 consent.js: proof that the client accepted the terms — at purchase and on entering the board */
 import { appendRecord as consentAppend, whereOf as consentWhere, cleanClient as consentClean, handleConsent, handleConsentProof, waiting as consentWaiting, refusal as consentRefusal, purchaseTick, linkPurchase, noteList, setupGate, serveTermsVersion } from './consent.js';
@@ -14923,6 +14924,7 @@ const WORKER = {
           return consentAppend(e, rec.token, { ...rec, actor: { kind: (a && a.kind) || 'client', label: actorLabel(a), via: (a && a.via) || '', session: (a && a.session) || '' }, where: consentWhere(rq, e), client: consentClean(body.client) }, { logEvent }); } });
     }
     /* 28/11 terms.js: the team keeps one event on the wording it had before 26/11 (or puts it back on the current one) */
+    if (url.pathname === '/api/guest-draft' && request.method === 'POST') return handleGuestDraft(request, env, origin, { okJson, deny, tokenRecord, overBudget });   /* 02/12: the typed guest list, kept per event */
     if (url.pathname === '/api/event-terms' && request.method === 'POST') return handleEventTerms(request, env, origin, { okJson, deny, isAdmin, tokenRecord, logEvent });
     /* 28/11 consent.js: the client's tick (purchase, board) and the team's proof of it */
     if (url.pathname === '/api/consent' && request.method === 'POST') return handleConsent(request, env, origin, consentDeps());

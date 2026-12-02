@@ -444,15 +444,57 @@
         var real = all.filter(function (r) { return !blankRow(r); });
         if (!real.length) { root.localStorage.removeItem(KEY); saved.textContent = ''; return; }
         root.localStorage.setItem(KEY, draftPack(all, now));
-        saved.textContent = 'נשמר במכשיר הזה · ' + hm(now || Date.now());
+        if (!remoteOk) saved.textContent = 'נשמר במכשיר הזה · ' + hm(now || Date.now());
       } catch (e) {
-        if (canSave) { canSave = false; saved.textContent = 'במכשיר הזה השמירה האוטומטית לא זמינה. כדאי להוריד כאקסל לפני שיוצאים מהדף.'; }
+        if (canSave) { canSave = false; if (!remoteOk) saved.textContent = 'במכשיר הזה השמירה האוטומטית לא זמינה. כדאי להוריד כאקסל לפני שיוצאים מהדף.'; }
       }
+    }
+    /* 02/12 (Richard): the same draft is kept on our side per event (POST /api/guest-draft, worker/gldraft.js), so a
+       cleared browser or another device continues the list. The copy in this browser stays as the fallback. */
+    var remoteOk = false, pushT = null, lastPushed = '';
+    function draftUrl() {
+      try { var c = root.CFG; if (c && c.endpoint) return String(c.endpoint('status') || '').replace(/\/api\/status$/, '/api/guest-draft'); } catch (e) {}
+      return '';
+    }
+    function pushNow(keepalive) {
+      clearTimeout(pushT);
+      var url = draftUrl(); if (!url || !token || !root.fetch) return;
+      var now = Date.now(), body = draftPack(mrows.concat(typing()), now), sig = body.replace(/"at":\d+/, '');
+      if (sig === lastPushed) return;
+      root.fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: !!keepalive,
+        body: JSON.stringify({ token: token, action: 'put', draft: JSON.parse(body) }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (!j || !j.ok) return;
+          lastPushed = sig; remoteOk = true;
+          saved.textContent = j.n ? 'נשמר אצלנו · ' + hm(now) + ' · אפשר לצאת ולהמשיך מכל מכשיר' : '';
+        }).catch(function () { remoteOk = false; });
+    }
+    function push() { clearTimeout(pushT); pushT = setTimeout(function () { pushNow(false); }, 1500); }
+    function pull() {
+      var url = draftUrl(); if (!url || !token || !root.fetch) return;
+      root.fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, action: 'get' }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (!j || !j.ok) return;
+          remoteOk = true;
+          var sd = j.draft ? draftUnpack(JSON.stringify(j.draft)) : null;
+          var local = null; try { local = draftUnpack(root.localStorage.getItem(KEY)); } catch (e) {}
+          var localAt = local && local.rows.length ? local.at : 0;
+          if (sd && sd.rows.length && sd.at > localAt && !(typeof cur !== 'undefined' && cur)) {
+            /* the copy on our side is newer (another device, or this browser was cleared) */
+            mrows = sd.rows; try { root.localStorage.setItem(KEY, draftPack(mrows, sd.at)); } catch (e) {}
+            lastPushed = draftPack(mrows, 0).replace(/"at":\d+/, '');
+            drawn = true; ed.hidden = false; $('glmOpen').hidden = true; render();
+            saved.textContent = 'המשכנו מהמקום שעצרתם · נשמר אצלנו ' + hm(sd.at);
+            track('manual_restored_remote', { n: sd.rows.length });
+          } else if (localAt) pushNow(false);   /* this browser holds the newer list: our side catches up */
+        }).catch(function () {});
     }
     /* a new guest half-typed in the open form: leaving the page must not lose it */
     function typing() { return (typeof cur !== 'undefined' && cur && curNew && mrows.indexOf(cur) < 0) ? [{ name: fN.value, phone: fP.value, count: cur.count }] : []; }
-    function save() { clearTimeout(saveT); saveT = setTimeout(function () { store(Date.now()); }, 300); }
-    function flush() { clearTimeout(saveT); store(Date.now()); }
+    function save() { clearTimeout(saveT); saveT = setTimeout(function () { store(Date.now()); }, 300); push(); }
+    function flush() { clearTimeout(saveT); store(Date.now()); pushNow(true); }
 
     function summary() {
       var c = manualCheck(mrows);
@@ -668,7 +710,7 @@
       }
       clearTimeout(rsT); rs._armed = false; rs.textContent = rsLabel;
       mrows = []; try { root.localStorage.removeItem(KEY); } catch (e) {}
-      saved.textContent = ''; track('manual_reset', {}); render();
+      saved.textContent = ''; track('manual_reset', {}); render(); pushNow(false);
     });
 
     $('glmExcel').addEventListener('click', function () {
@@ -696,6 +738,7 @@
       saved.textContent = 'המשכנו מהמקום שעצרתם · נשמר ' + hm(d.at);
       track('manual_restored', { n: d.rows.length });
     }
+    pull();
   }
 
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init);
