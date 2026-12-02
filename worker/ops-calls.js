@@ -153,6 +153,11 @@ export function eligibleRoundIds(raw, token) {
 }
 
 /* the round cards (pure: everything already read) */
+/* 02/12 (Richard: "למה חויג לכזה הרבה", 672 on a card that had 253 calls): a dial the carrier refused never rang, and
+   the QA reviewer's line (agent בקרה) is a note on a call already counted. Neither is a dial. */
+export const carrierRefused = r => /^telephony_provider_|^error_|concurrency/.test(String((r && r.disconnection) || ''));
+export const realDial = r => !!r && r.agent !== 'בקרה' && !carrierRefused(r);
+
 export function roundCards({ queue = [], raw = null, today, todayRows = [], triedToday = new Set(), gates = {}, perEvent = {}, capacityLeft = 0, addons = new Set() }) {
   const by = {};
   const card = (tok, ev = {}) => by[tok] = by[tok] || { token: tok, tok8: tok.slice(0, 8), name: ev.name || '', date: ev.date || '', plan: ev.plan || '', max_tries: ev.max_tries ?? null,
@@ -174,6 +179,7 @@ export function roundCards({ queue = [], raw = null, today, todayRows = [], trie
   for (const r of todayRows) {
     if (r.kind !== 'guest' || !r.token) continue;
     const c = by[r.token] || card(r.token, { name: r.event });
+    if (!realDial(r)) { if (carrierRefused(r)) c.refused_today = (c.refused_today || 0) + 1; continue; }
     c.dialed_today++; if (r.duration_s > 0 && !['voicemail', 'no_answer', 'failed'].includes(r.outcome)) c.answered_today++;
     c.cost_today = r2(c.cost_today + r.cost.total); c.outcomes_today[r.outcome] = (c.outcomes_today[r.outcome] || 0) + 1;
   }
@@ -275,7 +281,7 @@ export async function buildCallRounds(env, d, now = Date.now(), { ticksLeft = 0 
   const events = roundCards({ queue, raw, today, todayRows, triedToday, gates, perEvent, capacityLeft, addons });
   const global = whyNotDialing({ ...gates, queued: 1, remaining: 1, capacityLeft }).filter(w => !['empty', 'done-today', 'all-capped'].includes(w.code));
   return { ok: true, today, at: new Date(now).toISOString(), source: raw ? 'snapshot' : 'snapshot-unreadable', window: gates.window, capacity_left_today: capacityLeft, ticks_left: ticksLeft, pace_per_tick: d.PACE_CALLS || 6, daily_cap: cap,
-    global_why: global, totals: { queued: events.reduce((n, e) => n + e.queued, 0), remaining_today: events.reduce((n, e) => n + e.remaining_today, 0), dialed_today: todayRows.filter(r => r.kind === 'guest').length, lead_calls_today: todayRows.filter(r => r.kind === 'lead').length },
+    global_why: global, totals: { queued: events.reduce((n, e) => n + e.queued, 0), remaining_today: events.reduce((n, e) => n + e.remaining_today, 0), dialed_today: todayRows.filter(r => r.kind === 'guest' && realDial(r)).length, refused_today: todayRows.filter(r => r.kind === 'guest' && carrierRefused(r)).length, lead_calls_today: todayRows.filter(r => r.kind === 'lead').length },
     events };
 }
 

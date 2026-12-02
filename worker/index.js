@@ -145,7 +145,7 @@ import { handleClientStop, handleClientStopLift, clientStopOf, publicStop } from
 import { handleNoticePreview, handleNoticeSchedule, handleNoticeCancel, runGuestNotices, NOTICE_TEMPLATES, publicNotice, isPending } from './guest-notice.js';   /* 26/11 track-cancel */
 import { handleGuestAnswer, modulesOf, checkAnswer, setModuleAnswer, legacyAnswersById } from './board-modules.js';   /* 28/11: the board's module sections (manual answers, add a guest with an answer) */
 import { actorOf, actorLabel, boardActor } from './actor.js';   /* 25/11 track-board: who did it on the client board (team vs client, PIN vs link) */   /* 25/11 track-board: the client's red stop button */
-import { normAudience, audienceIncludes, parseAddon, dateGuard, ilHM, addonDialOk, addonDayReady, handleCallsAddonDate, deliveredCount, bumpDelivered, firstSentAt } from './send-plan.js';   /* 25/11 track-board: audience + day of an added round, the board's state line */
+import { normAudience, audienceIncludes, parseAddon, dateGuard, ilHM, addonDialOk, addonDayReady, addonOwesDial, addonUnserved, handleCallsAddonDate, deliveredCount, bumpDelivered, firstSentAt } from './send-plan.js';   /* 25/11 track-board: audience + day of an added round, the board's state line */
 
 const ROUTES = {
   '/api/lead':   { secret: 'HOOK_LEADS',  limit: 12,  window: 3600 },
@@ -3095,6 +3095,8 @@ async function processRetellEvent(env, body) {
         cost: action.cost_cents ? (action.cost_cents / 100).toFixed(2) : '', reason: String(call.disconnection_reason || ''), id: cid,
       };
       if (inbound) await logRow(env, 'calls', rec); else await logUpdate(env, 'calls', cid, rec);
+      /* 02/12: when did this event last get a call that really rang (not refused at the carrier, not a voicemail skip) — the bought-round watchdog reads it */
+      if (!inbound && !isNoa && meta.token && action.kind !== 'skip' && env.RATE) await env.RATE.put('callreal:' + String(meta.token), new Date().toISOString(), { expirationTtl: 30 * 86400 }).catch(() => {});
       /* 08/11: a call the carrier refused is not a try — tell Slack once an hour so the cause (Telnyx limits) gets fixed */
       if (action.kind === 'skip' && /^not-connected/.test(action.why || '') && !(await seenOnce(env, `notconn:${new Date().toISOString().slice(0, 13)}`))) {
         await alert(env, 'שיחות', 'שיחות לא חוברו אצל ספק הטלפוניה — לא נספרו כניסיון, יחויגו שוב', String(call.disconnection_reason || ''), { key: 'calls_notconn', sev: 'P1' }).catch(() => {});
@@ -3342,8 +3344,10 @@ async function runShirDispatch(env, { max = 25, force = false, quiet = false } =
   try { const off = new Set(Object.keys(await kvPrefix(env, 'nocalls:'))); if (off.size) queue = queue.filter(g => !off.has(g.token)); } catch {}
   /* 25/11 track-board: a client stop takes the whole event out; a calls add-on round waits for its day (or the
      client's pick) and rings only the audience the team chose */
+  let addonRecs = {};
   try {
     const [stops, addons] = await Promise.all([kvPrefix(env, 'clientstop:'), kvPrefix(env, 'callsaddon:')]);
+    addonRecs = addons || {};
     const today0 = ilDate();
     queue = queue.filter(g => !stops[g.token] && addonDialOk(addons[g.token], g, today0));
   } catch {}
@@ -3398,7 +3402,13 @@ async function runShirDispatch(env, { max = 25, force = false, quiet = false } =
   }
   for (const g of queue) {
     if (dialed.length >= cap) break;
-    if (!shouldDial(g, day)) continue;
+    if (!shouldDial(g, day)) {
+      /* 02/12: at the cap, but the round the client bought has not rung this guest yet (send-plan.js addonOwesDial) */
+      const st = addonRecs[g.token];
+      if (!st || !g.capped || !env.RATE) continue;
+      const [dd, served] = await Promise.all([env.RATE.get('dialed:' + g.guest_id).catch(() => null), env.RATE.get('addoncall:' + g.token + ':' + g.guest_id).catch(() => null)]);
+      if (!addonOwesDial(st, { tries: g.tries, cap: g.max_tries, dialedDay: dd, served: !!served, eventDate: g.event_date, today: day })) continue;
+    }
     if (env.RATE && await env.RATE.get('hold:' + g.token)) { blocked++; continue; }
     /* 03/11 ops call center: a round stopped for this event (POST /api/ops/call-round action stop) */
     if (env.RATE && await env.RATE.get('callstop:' + g.token)) { blocked++; continue; }
@@ -3435,6 +3445,7 @@ async function runShirDispatch(env, { max = 25, force = false, quiet = false } =
       await env.RATE.put(dayKey, '1', { expirationTtl: 2 * 86400 });
       await env.RATE.put('dialed:' + g.guest_id, day, { expirationTtl: 120 * 86400 });
       await env.RATE.put('calldate:' + g.token, day, { expirationTtl: 60 * 86400 });
+      if (addonRecs[g.token]) await env.RATE.put('addoncall:' + g.token + ':' + g.guest_id, day, { expirationTtl: 120 * 86400 }).catch(() => {});   /* 02/12: the bought round has rung this guest */
       /* 04/11 brain call_round_not_dialing: when did this event last get a dial */
       await env.RATE.put('calllast:' + g.token, new Date().toISOString(), { expirationTtl: 30 * 86400 }).catch(() => {});
       dialed.push(g.guest_id);

@@ -80,6 +80,36 @@ export function addonDialOk(stored, g, today) {
   return audienceIncludes(normAudience(spec.scope, { calls: true }), g.rsvp);
 }
 
+/* 02/12 (Richard, יהונתן אשר זגורי): a bought call round is ONE MORE call to each guest it covers, whatever the tries
+   counter says. His guests each had a carrier-refused dial of 23/11 counted as a try, so the round he paid for on
+   01/12 found everybody "used up" and nobody was dialled for two days. A guest at the cap is still owed the call when
+   no dial went out to them since the purchase day. Never started on the event day itself. */
+export function ilDayOf(iso) {
+  const t = Date.parse(String(iso || '')); if (!t) return '';
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(t));
+}
+export function addonOwesDial(stored, { tries, cap, dialedDay, served, eventDate, today } = {}) {
+  const spec = parseAddon(stored);
+  const bought = spec ? ilDayOf(spec.at) : '';
+  if (!bought) return false;
+  if ((Number(tries) || 0) < (Number(cap) || 0)) return false;   /* not at the cap: the ordinary queue dials them */
+  if (served) return false;
+  if (eventDate && String(eventDate).slice(0, 10) <= today) return false;
+  const dd = String(dialedDay || '').slice(0, 10);
+  return !dd || dd < bought;
+}
+/* the watchdog's question: was this bought round given at least one real call since it was bought? */
+export function addonUnserved(stored, { realAt, now, today, eventDate, minWaitMs = 2 * 3600e3 } = {}) {
+  const spec = parseAddon(stored);
+  const boughtMs = spec ? Date.parse(spec.at) || 0 : 0;
+  if (!boughtMs) return false;
+  if (!addonDayReady(stored, today)) return false;
+  if (!eventDate || String(eventDate).slice(0, 10) < today) return false;
+  if (now - boughtMs < minWaitMs) return false;
+  const real = Date.parse(String(realAt || '')) || 0;
+  return !(real && real >= boughtMs);
+}
+
 /* the engine's add-on escalation: is the bought round's own day here? */
 export function addonDayReady(stored, today) {
   const spec = parseAddon(stored);

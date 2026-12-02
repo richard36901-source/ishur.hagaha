@@ -456,3 +456,27 @@ test('call_round_kick: approved → runShirDispatch (max 6); dry → preview onl
   const real = await pb.run(c, f, { dry: false, log: () => {} });
   assert.equal(real.ok, true); assert.deepEqual(h.kicks, [{ max: 6, quiet: true }]);
 });
+
+/* ── 02/12 calls_addon_not_served: יהונתן אשר זגורי paid for a call round on 01/12 and not one call went out ── */
+const ZAG = 'ffb78392-0000-4000-8000-0000000000dd';
+const WED1130 = Date.parse('2026-12-02T09:30:00Z');   /* 11:30 Israel */
+function addonHarness({ kvx = {}, evDate = '2026-12-03', flagged = 39 } = {}) {
+  const ev = Array(40).fill(''); ev[1] = ZAG; ev[6] = evDate; ev[7] = 'כן'; ev[31] = 'פרמיום'; ev[34] = 'יהונתן אשר זגורי';
+  const guests = Array.from({ length: flagged }, (_, i) => { const g = Array(30).fill(''); g[2] = 'G' + i; g[21] = 'נדרשת שיחה'; g[28] = ZAG; g[29] = '2'; return g; });
+  return harness({ kvInit: { ['callsaddon:' + ZAG]: J({ ref: '538364281', at: '2026-12-01T05:51:16.642Z', sum: '50' }), ...kvx },
+    snap: { events: { values: [ev] }, guests: { values: guests } }, env: { RETELL_KEY: 'r', SHIR_FROM: '+972' } });
+}
+test('calls_addon_not_served: a bought round with no real call since the purchase is a P0 with the event and the count', async () => {
+  const h = addonHarness(); await h.run({ now: WED1130, only: 'calls_addon_not_served' });
+  const f = finding(h, 'calls_addon_not_served:ffb78392');
+  assert.ok(f, 'finding exists'); assert.equal(f.severity, 'P0'); assert.match(f.title_he, /יהונתן אשר זגורי.*39 ממתינים.*03\/12/);
+});
+test('calls_addon_not_served: quiet after a real call, when acknowledged, before 11:00, when nobody waits, and after the event', async () => {
+  const quiet = async (o, at) => { const h = addonHarness(o); await h.run({ now: at || WED1130, only: 'calls_addon_not_served' }); return finding(h, 'calls_addon_not_served:ffb78392'); };
+  assert.equal(await quiet({ kvx: { ['callreal:' + ZAG]: '2026-12-01T09:00:00Z' } }), null);
+  assert.ok(await quiet({ kvx: { ['callreal:' + ZAG]: '2026-11-25T12:00:00Z' } }), 'a call from before the purchase does not count');
+  assert.equal(await quiet({ kvx: { ['addonack:' + ZAG]: '1' } }), null);
+  assert.equal(await quiet({}, Date.parse('2026-12-02T08:30:00Z')), null);   /* 10:30 */
+  assert.equal(await quiet({ flagged: 0 }), null);
+  assert.equal(await quiet({ evDate: '2026-12-01' }), null);
+});

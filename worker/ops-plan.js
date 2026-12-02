@@ -251,7 +251,7 @@ export function composePlan(inp) {
     if (cellOf[today] && (dialed > 0 || queued > 0)) {
       let status, reason = '';
       if (dialed > 0 && (rem === 0 || !callLaterToday)) { status = 'done'; reason = `${dialed} חיוגים · ${ev.answered_today || 0} נענו${outs ? ' · ' + outs : ''}${rem && !callLaterToday ? ' · ' + rem + ' נשארו ל' + (nextCallDay ? ddmm(nextCallDay) : 'מחר') : ''}`; }
-      else if (dialed > 0) { status = 'in_progress'; reason = `${dialed} חיוגים מתוך ${dialed + rem} · ${ev.answered_today || 0} נענו${outs ? ' · ' + outs : ''} · נשארו ${rem} — ממשיכה לבד`; }
+      else if (dialed > 0) { status = 'in_progress'; reason = `${dialed} חיוגים מתוך ${dialed + rem} · ${ev.answered_today || 0} נענו${outs ? ' · ' + outs : ''}${ev.refused_today ? ` · ${ev.refused_today} נדחו אצל הספק (לא נספרו)` : ''} · נשארו ${rem} — ממשיכה לבד`; }
       else if (codes.has('event-passed') || codes.has('all-capped') || (codes.has('empty') && !queued)) continue;
       else if (!callLaterToday) { status = 'missed'; reason = (ev.why || []).filter(w => w.code !== 'window').map(w => w.he).concat(WHY_CALL[callWin.why] || (inp.paused ? '' : 'חלון השיחות סגור')).filter(Boolean).join(' · '); }
       else if (ev.will_dial || codes.has('window')) { status = 'waiting'; reason = ev.stopped ? 'הסבב נעצר ידנית' : ''; }

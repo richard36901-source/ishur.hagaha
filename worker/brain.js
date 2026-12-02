@@ -31,6 +31,7 @@ import { withRun, listRuns } from './ops-run.js';
 import { listNotes, overdueNotes } from './teamnotes.js';
 import { recordChange, actorOf } from './changes.js';   /* 03/11 change log */
 import { shouldDial } from './shir.js';
+import { parseAddon, addonUnserved } from './send-plan.js';   /* 02/12 bought call round watchdog */
 import { getSettings as getEvSettings, eventCallWindowOpen } from './event-settings.js';   /* 25/11 per-event call hours */
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
@@ -378,6 +379,38 @@ export const CHECKS = [
         title_he: `סבב שיחות ${name || tok.slice(0, 8)}: ${dialable.length} בתור ו-0 חיוגים ב-60 דקות`, detail: 'סיבה: ' + why.join(' · '),
         evidence: [`queued=${gs.length}`, `dialable=${dialable.length}`, lastTxt, round ? `callround.at=${round.at || '—'}` : addon ? 'callsaddon' : 'plan=' + (c.d.planKeyOf ? c.d.planKeyOf(ev) : '?'), `pacer.calls=${JSON.stringify(s.calls).slice(0, 120)}`],
         data: { token: tok, queued: gs.length, dialable: dialable.length, reasons: why } });
+    }
+    return out;
+  } },
+
+  /* 02/12 (Richard, יהונתן אשר זגורי: paid ₪50 for a call round on 01/12, not one call in two days, nobody was told):
+     a bought call round (callsaddon:<token>) whose event has not happened, whose day has come, and which has not had
+     one REAL call (callreal:<token>, written by the Retell webhook for a call that rang) two hours after it was bought.
+     P0, inside call hours. The check above cannot see this: guests at the tries cap look like "nothing to dial".
+     addonack:<token> silences one event after a human has dealt with it. */
+  { id: 'calls_addon_not_served', name_he: 'סבב שיחות ששולם לא יצא', every_min: 10, async run(c) {
+    const clock = ilClock(c.now);
+    if (clock.dow === 'Sat' || clock.h < 11 || clock.h >= 20) return [];   /* an hour after the window opens: the dialer had its chance */
+    const addons = c.d.kvPrefix ? await c.d.kvPrefix(c.env, 'callsaddon:').catch(() => ({})) : {};
+    const toks = Object.keys(addons || {}); if (!toks.length) return [];
+    const raw = await c.snapshot(); if (!raw) return [];
+    const out = [];
+    for (const tok of toks) {
+      const ev = ((raw.events && raw.events.values) || []).find(e => String(e[1] || '').trim() === tok);
+      if (!ev || String(ev[27] || '').trim() === 'כן') continue;
+      const eventDate = String(ev[6] || '').trim().slice(0, 10);
+      const realAt = await kget(c.env, 'callreal:' + tok);
+      if (!addonUnserved(addons[tok], { realAt, now: c.now, today: c.today, eventDate })) continue;
+      if (await kget(c.env, 'addonack:' + tok) || await kget(c.env, 'hold:' + tok) || await kget(c.env, 'callstop:' + tok) || await kget(c.env, 'clientstop:' + tok) || await kget(c.env, 'nocalls:' + tok)) continue;
+      const flagged = ((raw.guests && raw.guests.values) || []).filter(g => String((g || [])[28] || '').trim() === tok && String(g[21] || '').trim() === 'נדרשת שיחה').length;
+      if (!flagged) continue;   /* nobody is waiting for a call: nothing was owed */
+      const spec = parseAddon(addons[tok]) || {};
+      const name = String(ev[34] || ev[2] || '').trim();
+      out.push({ id: 'calls_addon_not_served:' + tok.slice(0, 8), status: 'fail', severity: 'P0',
+        title_he: `סבב שיחות ששולם לא יצא: ${name || tok.slice(0, 8)} · ${flagged} ממתינים לשיחה · האירוע ב-${eventDate.slice(8, 10)}/${eventDate.slice(5, 7)}`,
+        detail: `הסבב נקנה ב-${String(spec.at || '').slice(0, 16).replace('T', ' ')} ומאז לא הייתה לאירוע אף שיחה שצלצלה. לבדוק במסך השיחות למה האורחים לא מחויגים.`,
+        evidence: [`flagged=${flagged}`, `bought=${spec.at || ''}`, `callreal=${realAt || 'אין'}`, `event=${eventDate}`],
+        data: { token: tok, flagged, bought: spec.at || '', event_date: eventDate } });
     }
     return out;
   } },
