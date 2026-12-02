@@ -453,7 +453,7 @@
        cleared browser or another device continues the list. The copy in this browser stays as the fallback. */
     var remoteOk = false, pushT = null, lastPushed = '';
     function draftUrl() {
-      try { var c = root.CFG; if (c && c.endpoint) return String(c.endpoint('status') || '').replace(/\/api\/status$/, '/api/guest-draft'); } catch (e) {}
+      try { var c = root.ISHUR_CONFIG; if (c && c.endpoint) { var u = String(c.endpoint('guest-draft') || ''); return /\/api\/guest-draft$/.test(u) ? u : ''; } } catch (e) {}
       return '';
     }
     function pushNow(keepalive) {
