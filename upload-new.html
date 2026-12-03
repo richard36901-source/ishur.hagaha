@@ -569,6 +569,8 @@
 
   <!-- ══ step 2 · event setup ═══════════════════════════════════════════ -->
   <section class="view" id="setupView">
+    <!-- Richard 03/12: step 2 can go back to the guest list -->
+    <button type="button" id="backToList" style="display:block;margin:0 0 .7rem;padding:.35rem 0;background:none;border:0;color:var(--green);font:inherit;font-size:.85rem;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px">→ חזרה לשלב 1 · רשימת המוזמנים</button>
     <h1>הגדרת האירוע</h1>
     <p class="lede">הפרטים האלה נכנסים להודעה שהמוזמנים מקבלים.</p>
     <p id="planLine" hidden style="text-align:center;font-size:.82rem;background:rgba(15,76,53,.07);border:1px solid rgba(15,76,53,.25);border-radius:99px;padding:.3rem 1rem;display:inline-block;margin:0 auto .6rem;color:#0F4C35;font-weight:600"></p>
@@ -874,6 +876,8 @@
     }
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
+
+  $('backToList').addEventListener('click', function () { show('formView'); });
 
   function fail(text, title, why, extra) {
     $('errText').textContent = text;
