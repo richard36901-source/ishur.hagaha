@@ -451,18 +451,24 @@
     }
     /* 02/12 (Richard): the same draft is kept on our side per event (POST /api/guest-draft, worker/gldraft.js), so a
        cleared browser or another device continues the list. The copy in this browser stays as the fallback. */
-    var remoteOk = false, pushT = null, lastPushed = '';
+    var remoteOk = false, pushT = null, lastPushed = '', pulled = false, hadRows = false;
     function draftUrl() {
       try { var c = root.ISHUR_CONFIG; if (c && c.endpoint) { var u = String(c.endpoint('guest-draft') || ''); return /\/api\/guest-draft$/.test(u) ? u : ''; } } catch (e) {}
       return '';
     }
-    function pushNow(keepalive) {
+    function pushNow(keepalive, clear) {
       clearTimeout(pushT);
       var url = draftUrl(); if (!url || !token || !root.fetch) return;
       var now = Date.now(), body = draftPack(mrows.concat(typing()), now), sig = body.replace(/"at":\d+/, '');
-      if (sig === lastPushed) return;
+      var pack = JSON.parse(body), n = (pack.rows || []).length;
+      /* 03/12 (Revital): an empty page must never erase the list kept on our side. Empty goes out only from the
+         reset button, and nothing goes out before the saved list was read unless this page holds rows. */
+      if (!n && !clear) return;
+      if (!pulled && !n) return;
+      if (sig === lastPushed && !clear) return;
+      if (n) hadRows = true;
       root.fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: !!keepalive,
-        body: JSON.stringify({ token: token, action: 'put', draft: JSON.parse(body) }) })
+        body: JSON.stringify({ token: token, action: 'put', draft: pack, clear: clear === true }) })
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (!j || !j.ok) return;
@@ -477,7 +483,8 @@
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (!j || !j.ok) return;
-          remoteOk = true;
+          remoteOk = true; pulled = true;
+          if (!j.draft && j.backup && j.backup.n && !mrows.length) offerRestore(j.backup.n);
           var sd = j.draft ? draftUnpack(JSON.stringify(j.draft)) : null;
           var local = null; try { local = draftUnpack(root.localStorage.getItem(KEY)); } catch (e) {}
           var localAt = local && local.rows.length ? local.at : 0;
@@ -490,6 +497,28 @@
             track('manual_restored_remote', { n: sd.rows.length });
           } else if (localAt) pushNow(false);   /* this browser holds the newer list: our side catches up */
         }).catch(function () {});
+    }
+    /* 03/12: a list that was erased is kept on our side; one tap brings it back */
+    function offerRestore(n) {
+      saved.textContent = '';
+      var b = doc.createElement('button'); b.type = 'button';
+      b.textContent = 'נמחקה רשימה של ' + n + ' מוזמנים · לחצו כאן לשחזור';
+      b.style.cssText = 'background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer';
+      b.addEventListener('click', function () {
+        var url = draftUrl(); if (!url) return;
+        root.fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, action: 'restore' }) })
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            var sd = j && j.draft ? draftUnpack(JSON.stringify(j.draft)) : null;
+            if (!sd || !sd.rows.length) { saved.textContent = ''; return; }
+            mrows = sd.rows; try { root.localStorage.setItem(KEY, draftPack(mrows, sd.at)); } catch (e) {}
+            lastPushed = draftPack(mrows, 0).replace(/"at":\d+/, '');
+            drawn = true; ed.hidden = false; $('glmOpen').hidden = true; render();
+            saved.textContent = 'הרשימה שוחזרה · ' + sd.rows.length + ' מוזמנים';
+            track('manual_restored_backup', { n: sd.rows.length });
+          }).catch(function () {});
+      });
+      saved.appendChild(b);
     }
     /* a new guest half-typed in the open form: leaving the page must not lose it */
     function typing() { return (typeof cur !== 'undefined' && cur && curNew && mrows.indexOf(cur) < 0) ? [{ name: fN.value, phone: fP.value, count: cur.count }] : []; }
@@ -704,13 +733,16 @@
     var rs = $('glmReset'), rsT = null, rsLabel = rs.textContent;
     rs.addEventListener('click', function () {
       if (!rs._armed) {
-        rs._armed = true; rs.textContent = 'למחוק את כל הרשימה? לחצו שוב';
+        rs._armed = true; rs._at = Date.now(); rs.textContent = 'למחוק את כל הרשימה? לחצו שוב';
         rsT = setTimeout(function () { rs._armed = false; rs.textContent = rsLabel; }, 4000);
         return;
       }
+      if (Date.now() - (rs._at || 0) < 900) return;   /* 03/12: a double tap is not a confirmation */
       clearTimeout(rsT); rs._armed = false; rs.textContent = rsLabel;
+      var gone = mrows.filter(function (r) { return !blankRow(r); }).length;
       mrows = []; try { root.localStorage.removeItem(KEY); } catch (e) {}
-      saved.textContent = ''; track('manual_reset', {}); render(); pushNow(false);
+      saved.textContent = ''; track('manual_reset', { n: gone }); render(); pulled = true; pushNow(false, true);
+      if (gone) setTimeout(function () { offerRestore(gone); }, 1200);
     });
 
     $('glmExcel').addEventListener('click', function () {
