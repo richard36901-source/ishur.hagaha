@@ -514,7 +514,7 @@
             mrows = sd.rows; try { root.localStorage.setItem(KEY, draftPack(mrows, sd.at)); } catch (e) {}
             lastPushed = draftPack(mrows, 0).replace(/"at":\d+/, '');
             drawn = true; ed.hidden = false; $('glmOpen').hidden = true; render();
-            saved.textContent = 'הרשימה שוחזרה · ' + sd.rows.length + ' מוזמנים';
+            saved.textContent = 'הרשימה שוחזרה · ' + sd.rows.filter(function (r) { return !blankRow(r); }).length + ' מוזמנים';
             track('manual_restored_backup', { n: sd.rows.length });
           }).catch(function () {});
       });
