@@ -444,17 +444,17 @@ const ACTIONS = {
       return { fixed: { id, in: tin, out: tout, hours: hoursBetween(tin, tout) }, person: await freshMonth(env, me, pid, String(cur.date).slice(0, 7), ctx) };
     }
     if (!(await env.RATE.get('caller:' + phone).catch(() => null))) return { ok: false, error: 'unknown-person' };
-    const old = Number(b.in_ts) || 0; let was = null;
+    const old = Number(b.in_ts) || 0, remove = b.remove === true; let was = null, s = null, tin = 0, tout = 0;
+    if (remove && !old) return { ok: false, error: 'bad-input' };
+    /* everything is checked before the stored shift is touched: a refused correction changes nothing */
+    if (!remove) { s = { date: String(b.date || ''), from: normHm(b.in), to: normHm(b.out) }; const err = shiftError(s); if (err) return { ok: false, error: err };
+      tin = ilEpoch(s.date, s.from); tout = ilEpoch(s.date, s.to); if (tin > ctx.now) return { ok: false, error: 'future' }; }
     ctx.fresh = ctx.fresh || { shift: [], gone: [] };
     if (old) { const ok = `callshiftlog:${ilMonth(old)}:${phone}:${old}`; const hit = await env.RATE.getWithMetadata(ok).catch(() => null);
       if (!hit || hit.value == null) return { ok: false, error: 'unknown-shift' };
       const m = hit.metadata || {}; was = { in: ilHm(Number(m.in) || old), out: m.out ? ilHm(Number(m.out)) : '' };
       await env.RATE.delete(ok); ctx.fresh.gone.push({ phone, in: old }); }
-    if (b.remove === true) { if (!old) return { ok: false, error: 'bad-input' }; await audit(env, ilMonth(old), { at, by, pid, date: ilDay(old), was, now: null, reason }); return { fixed: { removed: true }, person: await freshMonth(env, me, pid, ilMonth(old), ctx) }; }
-    const s = { date: String(b.date || ''), from: normHm(b.in), to: normHm(b.out) }, err = shiftError(s);
-    if (err) return { ok: false, error: err };
-    const tin = ilEpoch(s.date, s.from), tout = ilEpoch(s.date, s.to);
-    if (tin > ctx.now) return { ok: false, error: 'future' };
+    if (remove) { await audit(env, ilMonth(old), { at, by, pid, date: ilDay(old), was, now: null, reason }); return { fixed: { removed: true }, person: await freshMonth(env, me, pid, ilMonth(old), ctx) }; }
     await logShift(env, phone, tin, tout, 'fix:' + by);
     ctx.fresh.shift.push({ phone, in: tin, out: tout, by: 'fix:' + by });
     await audit(env, ilMonth(tin), { at, by, pid, date: s.date, was, now: { in: s.from, out: s.to }, reason });
@@ -489,7 +489,7 @@ export async function crewRoute(request, env, origin, d = {}) {
   if (action !== 'read' && d.overBudget && await d.overBudget(env, 'rl:crew:' + (me.pid || me.email || 'owner'), 240, 3600)) return deny(429, 'slow-down', origin);
   const now = d.now || Date.now(), cfg = normCfg(await kvJson(env, 'crewcfg'));
   const ctx = { now, today: ilDay(now), nowHm: ilHm(now), cfg };
-  const out = await ACTIONS[action](env, me, b, ctx);
+  let out; try { out = await ACTIONS[action](env, me, b, ctx); } catch { return deny(500, 'failed', origin); }
   if (out === null) return deny(403, 'not-allowed', origin);
   if (out.ok === false) return okJson(out, origin);
   const opts = { managerSeesPay: cfg.manager_sees_pay };

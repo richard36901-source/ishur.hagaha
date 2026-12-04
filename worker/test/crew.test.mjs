@@ -347,3 +347,12 @@ test('route: a hostess paid by the hour — an event still ahead is priced as an
   assert.equal((await crewRoute(new Request('https://x/api/crew', { method: 'POST', body: '[]' }), { RATE: st, ADMIN_KEY: 'k' }, '', {})).status, 400);
   assert.equal((await crewRoute(new Request('https://x/api/crew', { method: 'POST', body: '{}' }), { ADMIN_KEY: 'k' }, '', {})).status, 503);
 });
+test('route: a refused correction changes nothing — the stored shift is still there', async () => {
+  const st = world(); const tin = ilEpoch('2027-01-11', '10:00'), k = `callshiftlog:2027-01:${DANA}:${tin}`; await st.put(k, '1', { metadata: { in: tin, out: tin + 5 * 3600e3, by: 'dana@x.co' } });
+  for (const [b, err] of [[{ date: '2027-01-11', in: '15:00', out: '10:00' }, 'bad-hours'], [{ date: '2027-01-20', in: '10:00', out: '12:00' }, 'future'], [{ date: 'x', in: '10:00', out: '12:00' }, 'bad-date'], [{ date: '2027-01-11', in: '02:00', out: '23:00' }, 'too-long']]) {
+    assert.equal((await call(st, MANAGER, { action: 'fix', pid: 'r' + DANA, in_ts: tin, reason: 'בדיקה', ...b })).j.error, err);
+    assert.deepEqual(st.meta.get(k), { in: tin, out: tin + 5 * 3600e3, by: 'dana@x.co' }, err);
+  }
+  assert.equal(st.m.get('crewaudit:2027-01'), undefined, 'and nothing was written to the audit list');
+  assert.equal((await call(st, MANAGER, { action: 'fix', pid: 'r' + DANA, remove: true, reason: 'בדיקה' })).j.error, 'bad-input');
+});

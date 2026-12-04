@@ -1,0 +1,352 @@
+/* ============================================================================
+   ishur.io · assets/crew.js · the staff page (crew.html), 04/12/2026
+   ----------------------------------------------------------------------------
+   One page for the four roles. The server (worker/crew.js) decides who is asking
+   and what she may see; this file only draws what came back: the tabs are
+   me.screens, the buttons are me.can. Nothing here is a permission check.
+     hostess   crew.html?s=<her personal link id>   (the same id as staff.html)
+     team      the back-office session in localStorage (ishur_calls_key)
+   Screens: week · avail · hours · calendar · team · settings  (location.hash)
+   No answer is kept in the browser (pay data stays on the server).
+   ========================================================================== */
+(function () {
+  'use strict';
+  var CFG = window.ISHUR_CONFIG || {}, $ = function (id) { return document.getElementById(id); };
+  var sid = ((location.search.match(/[?&]s=([0-9a-f]{24})(?:&|$)/i) || [])[1] || '').toLowerCase();
+  var key = ''; try { key = localStorage.getItem('ishur_calls_key') || ''; } catch (e) {}
+  var API = CFG.endpoint ? CFG.endpoint('crew') : '/api/crew';
+  var S = { me: null, today: '', view: '', arg: '', month: '', calFrom: '', calMode: 'week', events: null, seq: 0 };
+  var DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'], DAY1 = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
+  var MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+  var TABS = { week: ['השבוע', 'M4 5h16v15H4zM4 9h16M8 3v4M16 3v4'], avail: ['זמינות', 'M5 12l4 4 10-10'], hours: ['שעות ושכר', 'M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z'],
+    calendar: ['שיבוץ', 'M4 5h16v15H4zM4 9h16M9 13h2M13 13h2M9 16h2'], team: ['צוות', 'M9 11a3 3 0 100-6 3 3 0 000 6zM3 19c0-3 3-5 6-5s6 2 6 5M17 11a2.5 2.5 0 100-5M21 19c0-2-1.5-3.6-4-4.4'], settings: ['הגדרות', 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'] };
+  var FLAG = { overlap: 'כבר משובצת בשעות האלה', shabbat: 'שבת או שישי אחרי 13:00', holiday: 'חג או ערב חג', unavailable: 'סומן "לא זמינה"', 'same-day': 'אירוע נוסף באותו יום' };
+  var SOFT = { 'bad-hours': 'שעת הסיום צריכה להיות אחרי שעת ההתחלה', 'too-long': 'משמרת עד 12 שעות', 'past-date': 'אפשר לשנות רק מהיום והלאה', 'bad-date': 'צריך לבחור תאריך', 'bad-range': 'צריך שעת התחלה ושעת סיום', 'reason-required': 'צריך לכתוב סיבה לתיקון', future: 'אי אפשר לדווח שעות שעוד לא היו', 'unknown-shift': 'המשמרת כבר לא קיימת, רעננו', 'unknown-person': 'האדם הזה כבר לא ברשימה', 'too-many': 'יותר מדי תאריכים, מוחקים ישנים קודם' };
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function first(n) { return String(n || '').split(' ')[0]; }
+  function dm(date) { return date.slice(8, 10) + '/' + date.slice(5, 7); }
+  function dowOf(date) { var p = date.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); }
+  function addDays(date, n) { var p = date.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)).toISOString().slice(0, 10); }
+  function hmTs(ts) { return new Date(ts).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }); }
+  function num(n) { return (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('he-IL'); }
+  function ils(n) { return '₪' + (Math.round(Number(n) || 0)).toLocaleString('he-IL'); }
+  function monthHe(m) { return MONTHS[Number(m.slice(5, 7)) - 1] + ' ' + m.slice(0, 4); }
+  function monthAdd(m, n) { var y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1 + n; return new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7); }
+  function fmtPhone(p) { var d = String(p || '').replace(/\D/g, ''); if (d.indexOf('972') === 0) { var l = '0' + d.slice(3); return l.length === 10 ? l.slice(0, 3) + '-' + l.slice(3, 6) + '-' + l.slice(6) : l; } return d; }
+  function can(a) { return !!(S.me && S.me.can && S.me.can.indexOf(a) >= 0); }
+  function span(s) { return s.from && s.to ? s.from + '–' + s.to : s.from || ''; }
+  function flagsHe(f) { return (f || []).map(function (x) { return FLAG[x] || ''; }).filter(Boolean).join(' · '); }
+
+  var toastT = null;
+  function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, 2600); }
+
+  /* → the answer, or {ok:false, status} when nothing came back */
+  function api(body) {
+    body = body || {}; if (sid) body.s = sid; else body.admin_key = key;
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) {
+      return r.json().then(function (j) { if (j && typeof j === 'object') { j.status = r.status; return j; } return { ok: false, status: r.status }; }, function () { return { ok: false, status: r.status }; });
+    }).catch(function () { return { ok: false, status: 0 }; });
+  }
+  /* one request per tap: the button is off until the real answer lands */
+  function busy(btn, p) { if (btn) { if (btn.disabled) return Promise.resolve(null); btn.disabled = true; } return p.then(function (j) { if (btn) btn.disabled = false; return j; }); }
+  function said(j) { if (!j || j.ok) return false; if (j.error && SOFT[j.error]) toast(SOFT[j.error]); else toast('לא נשמר כרגע, נסו שוב'); return true; }
+
+  /* ── frame ── */
+  function skeleton() { $('view').innerHTML = '<div class="sk" style="height:2rem;width:45%"></div><div class="sk" style="height:6rem"></div><div class="sk" style="height:3.4rem"></div><div class="sk" style="height:3.4rem"></div><div class="sk" style="height:3.4rem"></div>'; }
+  function gate() { $('app').hidden = true; $('gate').hidden = false; $('gateT').innerHTML = sid ? 'הקישור לא מזוהה. בקשו מאיתנו קישור חדש.' : 'נדרשת כניסה. <a class="link" href="/next/login.html">לכניסה</a>'; }
+  function frame(j) {
+    S.me = j.me; S.today = j.today;
+    $('meName').textContent = j.me.name || ''; $('meRole').textContent = j.me.role_he || '';
+    var tabs = j.me.screens || [];
+    $('tabs').innerHTML = tabs.map(function (v) { var t = TABS[v]; return '<a href="#' + v + '" data-tab="' + v + '"' + (v === S.view ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + t[1] + '"/></svg><span>' + t[0] + '</span></a>'; }).join('');
+    $('tabs').hidden = tabs.length < 2; $('app').hidden = false; $('gate').hidden = true;
+  }
+  function parseHash() { var h = (location.hash || '').replace(/^#/, ''), i = h.indexOf(':'); return { view: i < 0 ? h : h.slice(0, i), arg: i < 0 ? '' : h.slice(i + 1) }; }
+  function go() {
+    var h = parseHash(); S.view = TABS[h.view] ? h.view : 'week'; S.arg = h.arg;
+    if (S.me && S.me.screens.indexOf(S.view) < 0 && !(S.view === 'avail' && S.arg && can('avail.any'))) { S.view = S.me.screens[0] || 'week'; S.arg = ''; }
+    load(true);
+  }
+  function readBody() {
+    var b = { action: 'read', view: S.view };
+    if (S.view === 'avail' && S.arg) b.pid = S.arg;
+    if (S.view === 'hours' && S.month) b.month = S.month;
+    if (S.view === 'calendar' && S.calFrom) { b.from = S.calFrom; b.to = addDays(S.calFrom, S.calMode === 'month' ? 41 : 6); }
+    if (S.view === 'team') { b.from = S.today || undefined; b.to = S.today || undefined; }
+    return b;
+  }
+  function load(withSkeleton) {
+    var seq = ++S.seq; if (withSkeleton) skeleton();
+    return api(readBody()).then(function (j) {
+      if (seq !== S.seq) return;
+      if (!j.ok) {
+        if (j.status === 403 && S.view !== 'week') { location.hash = '#week'; return; }   /* a screen that is not hers: back to her week */
+        if (j.status === 403) return gate();
+        $('view').innerHTML = '<div class="card"><p>הדף לא נטען כרגע.</p><div class="acts"><button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="reload">לנסות שוב</button></div></div>'; return;
+      }
+      frame(j); paint(j);
+    });
+  }
+  function paint(j) {
+    var v = $('view');
+    v.innerHTML = ({ week: weekView, avail: availView, hours: hoursView, calendar: calView, team: teamView, settings: settingsView }[j.view] || weekView)(j);
+    S.last = j;
+    if (j.view === 'calendar' && can('shift.assign') && key && S.events === null) loadEvents();
+  }
+
+  /* ── השבוע ── */
+  function dayRows(days, shifts, fmt, emptyText) {
+    return days.map(function (d) {
+      var mine = shifts.filter(function (s) { return s.date === d.date; });
+      return '<div class="day' + (d.date === S.today ? ' today' : '') + '"><div class="d"><b>' + (d.date === S.today ? 'היום' : 'יום ' + DAYS[d.dow]) + '</b><span>' + dm(d.date) + '</span></div><div>' +
+        (mine.length ? '<div class="chips">' + mine.map(fmt).join('') + '</div>' : '<div class="none">' + (d.holiday ? 'חג' : emptyText) + '</div>') + '</div></div>';
+    }).join('');
+  }
+  function weekView(j) {
+    var role = S.me.role, h = '';
+    if (j.people) {   /* owner / manager: who works when */
+      var names = {}; j.people.forEach(function (p) { names[p.pid] = p.name; });
+      var on = Object.keys(j.on_shift || {});
+      h += '<h1>השבוע</h1><div class="card"><h3>במשמרת עכשיו</h3>' + (on.length ? '<div class="chips" style="margin-top:.4rem">' + on.map(function (pid) { return '<span class="on"><i></i>' + esc(names[pid] || '') + ' · מ-' + hmTs(j.on_shift[pid].since) + '</span>'; }).join('') + '</div>' : '<div class="m">אין מוקדנית במשמרת כרגע.</div>') + '</div>';
+      h += '<div class="card">' + dayRows(j.days, j.shifts, function (s) { return s.kind === 'rep' ? '<span class="chip"><b>' + esc(names[s.pid] || '') + '</b><span class="hm" dir="ltr">' + esc(span(s)) + '</span></span>' : '<span class="chip h"><b>' + esc(names[s.pid] || '') + '</b>' + esc(s.name || 'אירוע') + '</span>'; }, 'אין שיבוץ') + '</div>';
+      h += '<div class="acts"><a class="link" href="#calendar">לשיבוץ משמרות</a><a class="link" href="/next/team.html">מוקד</a><a class="link" href="/next/calendar.html">דיילות ואירועים</a></div>';
+      return h;
+    }
+    h += '<h1>היי ' + esc(first(S.me.name)) + '</h1>';
+    if (role === 'rep') {
+      var os = j.on_shift;
+      h += '<div class="card"><h3 id="clockState">' + (os ? '<span class="on"><i></i>במשמרת מ-' + hmTs(os.since) + '</span>' : 'לא במשמרת') + '</h3><div class="m">השעות נספרות מהכניסה עד היציאה.</div>' +
+        '<button class="ic-btn ' + (os ? 'ic-btn-secondary' : 'ic-btn-primary') + ' cw-main" data-act="clock" data-on="' + (os ? '0' : '1') + '">' + (os ? 'יציאה מהמשמרת' : 'כניסה למשמרת') + '</button></div>';
+      h += '<h2>המשמרות שלי</h2><div class="card">' + dayRows(j.days, j.shifts, function (s) { return '<span class="chip"><b class="hm" dir="ltr">' + esc(span(s)) + '</b>' + (s.note ? esc(s.note) : '') + '</span>'; }, 'אין משמרת') + '</div>';
+      h += '<div class="acts"><a class="link" href="/next/leads.html">לתור הלידים והשיחות</a></div>';
+      return h;
+    }
+    /* hostess: her events, and the attendance report she already knows (staff.html, with a live photo) */
+    var today = j.shifts.filter(function (s) { return s.date === S.today; }), report = 'staff.html?s=' + encodeURIComponent(sid);
+    if (today.length) h += '<div class="card"><h3>האירוע היום: ' + esc(today[0].name || '') + '</h3><div class="m">' + esc(today[0].city || '') + '</div><a class="ic-btn ic-btn-primary cw-main" href="' + report + '">דיווח הגעה ועזיבה</a></div>';
+    h += '<h2>האירועים שלי</h2>';
+    h += j.shifts.length ? j.shifts.map(function (s) { return '<div class="card row"><div><h3>' + esc(s.name || 'אירוע') + '</h3><div class="m">' + esc(s.city || '') + '</div></div><div style="text-align:end"><b>' + (s.date === S.today ? 'היום' : 'יום ' + DAYS[dowOf(s.date)]) + '</b><div class="m num">' + dm(s.date) + '</div></div></div>'; }).join('') : '<p class="empty">אין אירועים משובצים בשבועיים הקרובים.</p>';
+    if (!today.length) h += '<div class="acts"><a class="link" href="' + report + '">לדף דיווח הנוכחות</a></div>';
+    return h;
+  }
+
+  /* ── זמינות ── */
+  function slotKind(v) { return v === 'off' ? 'off' : v === 'on' ? 'on' : Array.isArray(v) ? 'hours' : 'free'; }
+  function seg(name, cur, opts) { return '<div class="ic-seg" role="radiogroup">' + opts.map(function (o) { return '<label><input type="radio" name="' + name + '" value="' + o[0] + '"' + (o[0] === cur ? ' checked' : '') + '><span>' + o[1] + '</span></label>'; }).join('') + '</div>'; }
+  function hoursRow(id, r, show) { r = r || { from: '10:00', to: '16:00' }; return '<div class="hrs form" id="' + id + '"' + (show ? '' : ' hidden') + '><label>משעה<input type="time" class="f" value="' + esc(r.from) + '"></label><label>עד שעה<input type="time" class="t" value="' + esc(r.to) + '"></label><button class="ic-btn ic-btn-primary ic-btn-sm" data-act="av-save">שמירה</button></div>'; }
+  function availView(j) {
+    var a = j.avail || { weekly: {}, ex: {} }, other = S.me.pid !== j.pid, h = '';
+    if (other) { var p = ((S.people || []).filter(function (x) { return x.pid === j.pid; })[0] || {}); h += '<a class="link" href="#team">→ לצוות</a><h1>הזמינות של ' + esc(p.name || '') + '</h1>'; }
+    else h += '<h1>הזמינות שלי</h1><p class="m" style="margin:-.5rem 0 .8rem">לפי זה משבצים אותך. אפשר לשנות מהיום והלאה.</p>';
+    h += '<h2>שבוע רגיל</h2><div class="card">';
+    for (var d = 0; d < 7; d++) { var w = a.weekly[d], k = slotKind(w);
+      h += '<div class="av" data-dow="' + d + '"><div class="t"><b>יום ' + DAYS[d] + '</b>' + seg('w' + d, k, [['free', 'כל היום'], ['hours', 'בשעות'], ['off', 'לא']]) + '</div>' + hoursRow('wh' + d, Array.isArray(w) ? w[0] : null, k === 'hours') + '</div>'; }
+    h += '</div><h2>תאריכים מסוימים</h2>';
+    var ex = Object.keys(a.ex).filter(function (x) { return x >= S.today; }).sort();
+    h += ex.length ? '<div class="card">' + ex.map(function (date) { var v = a.ex[date], k2 = slotKind(v);
+      return '<div class="row" style="padding:.35rem 0"><div><b>יום ' + DAYS[dowOf(date)] + ' <span class="num">' + dm(date) + '</span></b><div class="m' + (k2 === 'off' ? ' st-off' : '') + '">' + (k2 === 'off' ? 'לא זמינות' : k2 === 'on' ? 'זמינות כל היום' : '<span dir="ltr" class="hm">' + v.map(span).join(', ') + '</span>') + '</div></div><button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="ex-clear" data-date="' + date + '">ביטול</button></div>'; }).join('') + '</div>' : '<p class="empty">אין תאריכים מיוחדים. אפשר להוסיף יום חופש או יום עם שעות אחרות.</p>';
+    h += '<div class="card" id="exForm"><div class="form"><label>תאריך<input type="date" id="exDate" min="' + S.today + '"></label>' + seg('exKind', 'off', [['off', 'לא זמינות'], ['hours', 'בשעות'], ['on', 'כל היום']]) + hoursRow('exHours', null, false).replace('data-act="av-save"', 'data-act="noop" hidden') +
+      '<button class="ic-btn ic-btn-primary" data-act="ex-add">הוספת תאריך</button><div class="note" id="exNote"></div></div></div>';
+    return h;
+  }
+  function availPatch(btn, patch) {
+    var b = { action: 'avail-set', patch: patch }; if (S.view === 'avail' && S.arg) b.pid = S.arg;
+    return busy(btn, api(b)).then(function (j) { if (!j || said(j)) { load(false); return; } S.last.avail = j.avail; var y = window.scrollY; $('view').innerHTML = availView(S.last); window.scrollTo(0, y); toast('נשמר'); });
+  }
+
+  /* ── שעות ושכר ── */
+  function monthBar(m) { return '<div class="mon"><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-act="month" data-n="-1" aria-label="החודש הקודם">›</button><b>' + monthHe(m) + '</b><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-act="month" data-n="1" aria-label="החודש הבא"' + (m >= S.today.slice(0, 7) ? ' disabled' : '') + '>‹</button></div>'; }
+  function payTiles(p, hours) {
+    var h = '<div class="tiles t3"><div class="tile"><div class="k">שעות החודש</div><div class="v">' + num(hours) + '</div></div>';
+    if (p) h += p.missing_rate ? '<div class="tile"><div class="k">שכר</div><div class="s" style="margin-top:.3rem">עוד לא הוגדר תעריף</div></div>' :
+      '<div class="tile"><div class="k">הרווחת החודש</div><div class="v">' + ils(p.earned) + '</div><div class="s">' + (p.mode === 'hour' ? ils(p.rate) + ' לשעה' : ils(p.rate) + ' לאירוע') + '</div></div><div class="tile"><div class="k">בדרך ל־</div><div class="v">' + ils(p.on_track) + '</div><div class="s">' + (p.planned ? 'כולל משמרות שעוד מתוכננות' + (p.estimate ? ' (הערכה)' : '') : 'אין עוד משמרות מתוכננות') + '</div></div>';
+    return h + '</div>';
+  }
+  function rowsTable(person, editable) {
+    if (!person.rows.length) return '<p class="empty">אין שעות בחודש הזה.</p>';
+    var host = person.role === 'hostess';
+    return '<div class="scroll"><table class="tbl"><thead><tr><th>תאריך</th>' + (host ? '<th>אירוע</th>' : '') + '<th>כניסה</th><th>יציאה</th><th class="n">שעות</th>' + (editable ? '<th></th>' : '') + '</tr></thead><tbody>' + person.rows.map(function (r, i) {
+      return '<tr><td class="n" style="text-align:start">' + dm(r.date) + '</td>' + (host ? '<td>' + esc(r.event || '') + '</td>' : '') + '<td class="hm">' + (r.from || '—') + '</td><td class="hm">' + (r.open ? '<span class="on"><i></i>במשמרת</span>' : r.to || (r.ahead ? '' : '—')) + '</td><td class="n">' + (r.ahead && !r.hours ? '<span class="m">מתוכנן</span>' : num(r.hours)) + (r.manual ? ' <span class="m" title="תוקן ידנית">✎</span>' : '') + '</td>' +
+        (editable ? '<td class="n">' + (r.open ? '' : '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="fix-open" data-pid="' + person.pid + '" data-i="' + i + '">תיקון</button>') + '</td>' : '') + '</tr>';
+    }).join('') + '</tbody></table></div>';
+  }
+  function auditList(list, withBy) {
+    if (!list || !list.length) return '';
+    return '<h2>תיקוני שעות</h2><div class="card">' + list.map(function (a) { var was = a.was ? (a.was.in || '—') + '–' + (a.was.out || '—') : 'לא דווח', now = a.now ? (a.now.in || '—') + '–' + (a.now.out || '—') : 'הוסר';
+      return '<div class="row" style="padding:.35rem 0;align-items:flex-start"><div><b class="num">' + dm(a.date) + '</b> <span dir="ltr" class="hm">' + esc(was) + '</span> ← <span dir="ltr" class="hm">' + esc(now) + '</span><div class="m">' + esc(a.reason || '') + (withBy && a.name ? ' · ' + esc(a.name) : '') + (withBy && a.by ? ' · תיקון של ' + esc(String(a.by).split('@')[0]) : '') + '</div></div></div>'; }).join('') + '</div>';
+  }
+  function hoursView(j) {
+    S.month = j.month; var h = '<h1>' + (j.mine ? 'שעות ושכר' : 'שעות הצוות') + '</h1>' + monthBar(j.month);
+    if (j.mine) return h + payTiles(j.mine.pay, j.mine.hours) + '<div class="card">' + rowsTable(j.mine, false) + '</div>' + auditList(j.audit, false);
+    var names = {}; j.people.forEach(function (p) { names[p.pid] = p.name; });
+    h += j.people.length ? j.people.map(function (p) {
+      return '<details class="card" data-person="' + p.pid + '"><summary><div><h3>' + esc(p.name) + '</h3><div class="m">' + (p.role === 'rep' ? 'מוקדנית' : 'דיילת') + ' · ' + p.shifts + ' משמרות</div></div><div style="text-align:end"><div class="big">' + num(p.hours) + ' <small>שעות</small></div>' + (p.pay && !p.pay.missing_rate ? '<div class="m num">' + ils(p.pay.earned) + ' · בדרך ל־' + ils(p.pay.on_track) + '</div>' : p.pay ? '<div class="m">אין תעריף</div>' : '') + '</div></summary>' +
+        rowsTable(p, can('hours.fix')) + (can('hours.fix') && p.role === 'rep' ? '<div class="acts"><button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="fix-open" data-pid="' + p.pid + '" data-i="-1">הוספת משמרת שלא דווחה</button></div>' : '') + '<div class="fixbox"></div></details>';
+    }).join('') : '<p class="empty">עוד אין אנשי צוות. מוסיפים מוקדנית במסך המוקד ודיילת במסך הלקוחות.</p>';
+    if (!j.sees_pay) h += '<p class="m">סכומי השכר גלויים לבעלים בלבד.</p>';
+    return h + auditList((j.audit || []).map(function (a) { return Object.assign({}, a, { name: names[a.pid] || '' }); }), true);
+  }
+  function fixForm(p, i) {
+    var r = i >= 0 ? p.rows[i] : null, host = p.role === 'hostess';
+    return '<div class="ask" style="display:block"><b>' + (r ? 'תיקון ' + dm(r.date) : 'משמרת שלא דווחה') + '</b><div class="form">' + (r ? '' : '<label>תאריך<input type="date" class="fd" max="' + S.today + '" value="' + S.today + '"></label>') +
+      '<div class="f2"><label>כניסה<input type="time" class="fi" value="' + esc(r && r.from || '') + '"></label><label>יציאה<input type="time" class="fo" value="' + esc(r && r.to || '') + '"></label></div><label>סיבת התיקון<input type="text" class="fr" maxlength="120" placeholder="למשל: שכחה לצאת מהמשמרת"></label>' +
+      '<div class="acts"><button class="ic-btn ic-btn-primary ic-btn-sm" data-act="fix-save" data-pid="' + p.pid + '" data-i="' + i + '">שמירת התיקון</button>' + (r && !host ? '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="fix-remove" data-pid="' + p.pid + '" data-i="' + i + '">הסרת המשמרת</button>' : '') + '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="fix-close">ביטול</button></div><div class="note">התיקון נרשם עם השם שלך והסיבה.</div></div></div>';
+  }
+
+  /* ── שיבוץ ── */
+  function weekStart(date) { return addDays(date, -dowOf(date)); }
+  function loadEvents() {
+    S.events = [];
+    fetch(CFG.endpoint('journalHostess'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: key }) }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.ok && Array.isArray(j.events)) { S.events = j.events; if (S.view === 'calendar' && S.last && S.last.view === 'calendar') { var y = window.scrollY; $('view').innerHTML = calView(S.last); window.scrollTo(0, y); } }
+    }).catch(function () {});
+  }
+  function calView(j) {
+    S.calFrom = j.from; S.people = j.people;
+    var names = {}; j.people.forEach(function (p) { names[p.pid] = p.name; });
+    var reps = j.people.filter(function (p) { return p.role === 'rep'; }), hosts = j.people.filter(function (p) { return p.role === 'hostess'; });
+    var month = S.calMode === 'month', title = month ? monthHe(addDays(j.from, 10).slice(0, 7)) : dm(j.from) + '–' + dm(addDays(j.from, 6));
+    var h = '<h1>שיבוץ משמרות</h1><div class="mon"><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-act="cal-nav" data-n="-1" aria-label="הקודם">›</button><b class="num">' + title + '</b><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-act="cal-nav" data-n="1" aria-label="הבא">‹</button></div>' +
+      '<div class="row" style="margin-bottom:.7rem">' + seg('calMode', S.calMode, [['week', 'שבוע'], ['month', 'חודש']]) + '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="cal-today">היום</button></div>';
+    if (month) {
+      var mid = addDays(j.from, 10).slice(0, 7);
+      h += '<div class="grid">' + DAY1.map(function (d) { return '<div class="wd">' + d + '</div>'; }).join('') + j.days.map(function (d) {
+        var ss = j.shifts.filter(function (s) { return s.date === d.date; }), r = ss.filter(function (s) { return s.kind === 'rep'; }).length, ho = ss.length - r, warn = ss.some(function (s) { return (s.flags || []).length; });
+        return '<button class="cell' + (d.date.slice(0, 7) !== mid ? ' out' : '') + (d.date === S.today ? ' today' : '') + (d.rep_closed ? ' closed' : '') + '" data-act="cal-day" data-date="' + d.date + '" aria-label="' + dm(d.date) + '"><span class="dn">' + Number(d.date.slice(8)) + '</span>' + (r ? '<span class="ct">' + r + ' מוקד</span>' : '') + (ho ? '<span class="ct">' + ho + ' דיילות</span>' : '') + (warn ? '<span class="ct w">לבדוק</span>' : '') + '</button>';
+      }).join('') + '</div><p class="m" style="margin-top:.6rem">לחיצה על יום פותחת את השבוע שלו.</p>';
+      return h;
+    }
+    h += j.days.map(function (d) {
+      var ss = j.shifts.filter(function (s) { return s.date === d.date; }), evs = (S.events || []).filter(function (e) { return e.date === d.date && (e.need > 0 || (e.assigned || []).length); });
+      var off = j.people.filter(function (p) { var a = (j.avail[p.pid] || {})[d.date]; return a && a.state === 'off'; }).map(function (p) { return p.name; });
+      var x = '<div class="card" data-day="' + d.date + '"><div class="row"><div><h3>' + (d.date === S.today ? 'היום · ' : '') + 'יום ' + DAYS[d.dow] + ' <span class="num m">' + dm(d.date) + '</span></h3>' + (d.holiday ? '<div class="m">חג או ערב חג: אין משמרות מוקד</div>' : d.dow === 6 ? '<div class="m">שבת: אין משמרות מוקד</div>' : '') + '</div>' +
+        (d.rep_closed || d.date < S.today || !reps.length ? '' : '<button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="shift-open" data-date="' + d.date + '">משמרת מוקד</button>') + '</div>';
+      if (ss.length) x += '<div class="chips" style="margin-top:.5rem">' + ss.map(function (s) {
+        var f = flagsHe(s.flags);
+        return '<span class="chip' + (s.kind === 'hostess' ? ' h' : '') + (f ? ' flag' : '') + '"' + (f ? ' title="' + esc(f) + '"' : '') + '><b>' + esc(names[s.pid] || '') + '</b>' + (s.kind === 'rep' ? '<span class="hm" dir="ltr">' + esc(span(s)) + '</span>' : esc(s.name || 'אירוע')) + (f ? '<span class="flagt">' + esc(f) + '</span>' : '') +
+          '<button class="x" data-act="' + (s.kind === 'rep' ? 'shift-del' : 'host-off') + '" data-id="' + esc(s.id) + '" data-date="' + s.date + '" data-pid="' + s.pid + '" data-name="' + esc(s.name || '') + '" aria-label="הסרת ' + esc(names[s.pid] || '') + '">×</button></span>';
+      }).join('') + '</div>';
+      x += evs.map(function (e) {
+        var have = (e.assigned || []).length, free = hosts.filter(function (p) { return (e.assigned || []).indexOf(p.phone) < 0; });
+        return '<div class="row" style="margin-top:.55rem;flex-wrap:wrap"><div><b>' + esc(e.name || 'אירוע') + '</b><div class="m">' + esc([e.city, e.time].filter(Boolean).join(' · ')) + ' · ' + have + ' מתוך ' + (e.need || have) + ' דיילות</div></div>' +
+          (free.length ? '<div class="form" style="margin:0"><select data-act="host-on" data-tok8="' + esc(e.tok8) + '" data-date="' + e.date + '" data-name="' + esc(e.name || '') + '" data-city="' + esc(e.city || '') + '" aria-label="שיבוץ דיילת"><option value="">שיבוץ דיילת</option>' + free.map(function (p) { var a = (j.avail[p.pid] || {})[e.date]; return '<option value="' + p.pid + '">' + esc(p.name) + (a && a.state === 'off' ? ' (לא זמינה)' : '') + '</option>'; }).join('') + '</select></div>' : '') + '</div>';
+      }).join('');
+      if (!ss.length && !evs.length) x += '<div class="m" style="margin-top:.3rem">אין שיבוץ</div>';
+      if (off.length) x += '<div class="m" style="margin-top:.45rem">לא זמינות: ' + esc(off.join(', ')) + '</div>';
+      return x + '<div class="slot"></div></div>';
+    }).join('');
+    if (!reps.length && !hosts.length) h += '<p class="empty">עוד אין אנשי צוות לשבץ.</p>';
+    return h;
+  }
+  function shiftForm(date, j) {
+    var reps = j.people.filter(function (p) { return p.role === 'rep'; });
+    return '<div class="ask" style="display:block"><div class="form"><label>מוקדנית<select class="sp">' + reps.map(function (p) { var a = (j.avail[p.pid] || {})[date]; return '<option value="' + p.pid + '">' + esc(p.name) + (a ? (a.state === 'off' ? ' (לא זמינה)' : ' (' + a.ranges.map(span).join(', ') + ')') : '') + '</option>'; }).join('') + '</select></label>' +
+      '<div class="f2"><label>משעה<input type="time" class="sf" value="10:00"></label><label>עד שעה<input type="time" class="st" value="' + (dowOf(date) === 5 ? '13:00' : '14:00') + '"></label></div><label>הערה (לא חובה)<input type="text" class="sn" maxlength="80"></label>' +
+      '<div class="acts"><button class="ic-btn ic-btn-primary ic-btn-sm" data-act="shift-save" data-date="' + date + '">שמירת המשמרת</button><button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="slot-close">ביטול</button></div><div class="note bad"></div></div></div>';
+  }
+  function askAnyway(slot, text, onYes) {
+    slot.innerHTML = '<div class="ask"><span>' + esc(text) + '</span><button class="ic-btn ic-btn-primary ic-btn-sm" data-yes>לשבץ בכל זאת</button><button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="slot-close">ביטול</button></div>';
+    slot.querySelector('[data-yes]').addEventListener('click', function () { onYes(this); });
+  }
+
+  /* ── צוות ── */
+  function teamView(j) {
+    S.people = j.people;
+    var h = '<h1>הצוות</h1>';
+    h += j.people.length ? j.people.map(function (p) {
+      var pay = j.pay && j.pay[p.pid], x = '<div class="card" data-person="' + p.pid + '"><div class="row"><div><h3>' + esc(p.name) + '</h3><div class="m">' + (p.role === 'rep' ? 'מוקדנית' : 'דיילת') + ' · <span dir="ltr">' + esc(fmtPhone(p.phone)) + '</span></div></div><a class="ic-btn ic-btn-secondary ic-btn-sm" href="#avail:' + p.pid + '">זמינות</a></div>';
+      if (can('pay.rates')) x += '<div class="form"><div class="f2"><label>שכר לפי<select class="pm"><option value="hour"' + (pay && pay.mode === 'hour' ? ' selected' : '') + '>שעה</option><option value="event"' + (!pay || pay.mode !== 'hour' ? ' selected' : '') + '>' + (p.role === 'rep' ? 'משמרת' : 'אירוע') + '</option></select></label><label>תעריף (₪)<input type="number" class="pr" inputmode="decimal" min="0" step="1" value="' + (pay && pay.rate ? pay.rate : '') + '" placeholder="0"></label></div><div class="acts" style="margin-top:0"><button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="rate-save" data-pid="' + p.pid + '">שמירת התעריף</button></div></div>';
+      else if (pay) x += '<div class="m" style="margin-top:.4rem">' + (pay.rate ? ils(pay.rate) + (pay.mode === 'hour' ? ' לשעה' : p.role === 'rep' ? ' למשמרת' : ' לאירוע') : 'אין תעריף') + '</div>';
+      return x + '</div>';
+    }).join('') : '<p class="empty">עוד אין אנשי צוות.</p>';
+    return h + '<div class="acts"><a class="link" href="/next/team.html">הוספת מוקדנית (מסך המוקד)</a><a class="link" href="/next/clients.html#staff">הוספת דיילת (מסך הלקוחות)</a></div>';
+  }
+
+  /* ── הגדרות (בעלים) ── */
+  function settingsView(j) {
+    var c = j.cfg || {};
+    return '<h1>הגדרות צוות</h1><div class="card row"><div><h3>המנהלת רואה סכומי שכר</h3><div class="m">כבוי: היא רואה שעות ומשמרות, בלי תעריפים וסכומים.</div></div><label class="ic-switch"><input type="checkbox" id="cfgPay"' + (c.manager_sees_pay ? ' checked' : '') + ' aria-label="המנהלת רואה סכומי שכר"><i></i></label></div>' +
+      '<div class="card"><h3>אורך אירוע להערכת שכר</h3><div class="m">לדיילת בשכר שעתי, אירוע שעוד לא היה מחושב לפי מספר השעות הזה.</div><div class="form"><div class="f2"><label>שעות<input type="number" id="cfgHours" min="1" max="16" step="1" inputmode="numeric" value="' + (c.event_hours || 6) + '"></label><div style="align-self:end"><button class="ic-btn ic-btn-secondary" data-act="cfg-hours">שמירה</button></div></div></div></div>' +
+      '<h2>מי רואה מה</h2><div class="card"><div class="scroll"><table class="tbl"><thead><tr><th>תפקיד</th><th>מסכים</th><th>שכר</th></tr></thead><tbody>' +
+      '<tr><td>בעלים</td><td>הכול</td><td>רואה וקובע</td></tr><tr><td>מנהלת</td><td>השבוע, שיבוץ, צוות, שעות</td><td>' + (c.manager_sees_pay ? 'רואה' : 'לא רואה') + '</td></tr><tr><td>מוקדנית</td><td>המשמרות, הזמינות והשעות שלה</td><td>רק שלה</td></tr><tr><td>דיילת</td><td>האירועים, הזמינות והשעות שלה</td><td>רק שלה</td></tr></tbody></table></div></div>';
+  }
+
+  /* ── actions ── */
+  function personOf(pid) { return ((S.last && S.last.people) || []).filter(function (p) { return p.pid === pid; })[0]; }
+  function onClick(e) {
+    var tab = e.target.closest('[data-tab]');
+    if (tab && tab.dataset.tab === S.view && !S.arg) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }   /* the selected tab again: back to the top */
+    var b = e.target.closest('[data-act]'); if (!b || b.tagName === 'SELECT') return;
+    var act = b.dataset.act, j = S.last;
+    if (act === 'reload') return load(true);
+    if (act === 'clock') {
+      var on = b.dataset.on === '1';
+      return busy(b, api({ action: 'clock', on: on })).then(function (r) { if (!r || said(r)) return; j.on_shift = r.on_shift; $('view').innerHTML = weekView(j); toast(on ? 'נכנסת למשמרת' : 'יצאת מהמשמרת' + (r.closed ? ' · ' + num(r.closed.hours) + ' שעות' : '')); });
+    }
+    if (act === 'av-save') { var row = b.closest('.av'), box = b.closest('.hrs'); if (!row) return; return availPatch(b, { dow: Number(row.dataset.dow), value: [{ from: box.querySelector('.f').value, to: box.querySelector('.t').value }] }); }
+    if (act === 'ex-clear') return availPatch(b, { date: b.dataset.date, value: null });
+    if (act === 'ex-add') {
+      var date = $('exDate').value, kind = (document.querySelector('input[name=exKind]:checked') || {}).value || 'off', hb = $('exHours');
+      if (!date) { $('exNote').textContent = 'צריך לבחור תאריך'; $('exNote').className = 'note bad'; return; }
+      return availPatch(b, { date: date, value: kind === 'hours' ? [{ from: hb.querySelector('.f').value, to: hb.querySelector('.t').value }] : kind });
+    }
+    if (act === 'month') { S.month = monthAdd(S.month, Number(b.dataset.n)); return load(true); }
+    if (act === 'fix-open') { var card = b.closest('[data-person]'), p = personOf(b.dataset.pid); if (card && p) card.querySelector('.fixbox').innerHTML = fixForm(p, Number(b.dataset.i)); return; }
+    if (act === 'fix-close') { b.closest('.fixbox').innerHTML = ''; return; }
+    if (act === 'fix-save' || act === 'fix-remove') {
+      var pp = personOf(b.dataset.pid), i = Number(b.dataset.i), r = i >= 0 ? pp.rows[i] : null, fb = b.closest('.fixbox');
+      var body = { action: 'fix', pid: pp.pid, reason: fb.querySelector('.fr').value.trim() };
+      if (pp.role === 'hostess') { body.tok8 = r.tok8; body.in = fb.querySelector('.fi').value; body.out = fb.querySelector('.fo').value; }
+      else { if (r) body.in_ts = r.in; if (act === 'fix-remove') body.remove = true; else { body.date = r ? r.date : fb.querySelector('.fd').value; body.in = fb.querySelector('.fi').value; body.out = fb.querySelector('.fo').value; } }
+      return busy(b, api(body)).then(function (x) { if (!x || said(x)) return; toast('התיקון נשמר'); load(false).then(function () { var d = document.querySelector('[data-person="' + pp.pid + '"]'); if (d) d.open = true; }); });
+    }
+    if (act === 'cal-nav') { var n = Number(b.dataset.n); if (S.calMode === 'month') { var mid = addDays(S.calFrom, 10).slice(0, 7); S.calFrom = weekStart(monthAdd(mid, n) + '-01'); } else S.calFrom = addDays(S.calFrom, 7 * n); return load(true); }
+    if (act === 'cal-today') { S.calFrom = S.calMode === 'month' ? weekStart(S.today.slice(0, 7) + '-01') : weekStart(S.today); return load(true); }
+    if (act === 'cal-day') { S.calMode = 'week'; S.calFrom = weekStart(b.dataset.date); return load(true); }
+    if (act === 'shift-open') { var slot = b.closest('[data-day]').querySelector('.slot'); slot.innerHTML = shiftForm(b.dataset.date, j); return; }
+    if (act === 'slot-close') { b.closest('.slot').innerHTML = ''; return; }
+    if (act === 'shift-save') {
+      var sl = b.closest('.slot'), sb = { action: 'shift-set', pid: sl.querySelector('.sp').value, date: b.dataset.date, from: sl.querySelector('.sf').value, to: sl.querySelector('.st').value, note: sl.querySelector('.sn').value };
+      var send = function (btn) { return busy(btn, api(sb)).then(function (x) {
+        if (!x) return;
+        if (x.error === 'confirm') { sb.force = true; return askAnyway(sl, flagsHe(x.conflicts) + '.', send); }
+        if (x.error === 'conflict') { var nt = sl.querySelector('.note'); if (nt) nt.textContent = 'לא נשמר: ' + flagsHe(x.conflicts); else toast('לא נשמר: ' + flagsHe(x.conflicts)); return; }
+        if (said(x)) return; toast('המשמרת נשמרה'); load(false); }); };
+      return send(b);
+    }
+    if (act === 'shift-del' || act === 'host-off') {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'להסיר?'; b.style.color = 'var(--warn)'; b.style.fontSize = '.8rem'; setTimeout(function () { if (b.isConnected) { b.dataset.sure = ''; b.textContent = '×'; b.style.color = ''; b.style.fontSize = ''; } }, 3000); return; }
+      var del = act === 'shift-del' ? { action: 'shift-del', id: b.dataset.id, date: b.dataset.date } : { action: 'host-assign', pid: b.dataset.pid, tok8: b.dataset.id.split(':')[0], date: b.dataset.date, name: b.dataset.name, on: false };
+      return busy(b, api(del)).then(function (x) { if (!x || said(x)) return; toast('הוסר'); if (act === 'host-off') S.events = null; load(false); });
+    }
+    if (act === 'rate-save') {
+      var pc = b.closest('[data-person]');
+      return busy(b, api({ action: 'rate-set', pid: b.dataset.pid, mode: pc.querySelector('.pm').value, rate: pc.querySelector('.pr').value })).then(function (x) { if (!x || said(x)) return; toast('התעריף נשמר'); });
+    }
+    if (act === 'cfg-hours') return busy(b, api({ action: 'cfg-set', cfg: { event_hours: Number($('cfgHours').value) } })).then(function (x) { if (!x || said(x)) return; $('cfgHours').value = x.cfg.event_hours; toast('נשמר'); });
+  }
+  function onChange(e) {
+    var t = e.target, j = S.last;
+    if (t.name && /^w[0-6]$/.test(t.name)) { var d = Number(t.name.slice(1)); $('wh' + d).hidden = t.value !== 'hours'; if (t.value !== 'hours') availPatch(null, { dow: d, value: t.value === 'off' ? 'off' : null }); return; }
+    if (t.name === 'exKind') { $('exHours').hidden = t.value !== 'hours'; return; }
+    if (t.name === 'calMode') { S.calMode = t.value; S.calFrom = t.value === 'month' ? weekStart((S.calFrom > S.today ? S.calFrom : S.today).slice(0, 7) + '-01') : weekStart(S.today); load(true); return; }
+    if (t.id === 'cfgPay') { t.disabled = true; api({ action: 'cfg-set', cfg: { manager_sees_pay: t.checked } }).then(function (x) { t.disabled = false; if (!x || !x.ok) { t.checked = !t.checked; said(x); return; } j.cfg = x.cfg; $('view').innerHTML = settingsView(j); toast('נשמר'); }); return; }
+    if (t.dataset && t.dataset.act === 'host-on' && t.value) {
+      var slot = t.closest('[data-day]').querySelector('.slot'), hb = { action: 'host-assign', pid: t.value, tok8: t.dataset.tok8, date: t.dataset.date, name: t.dataset.name, city: t.dataset.city, on: true };
+      var send = function (btn) { t.disabled = true; return busy(btn, api(hb)).then(function (x) { t.disabled = false;
+        if (!x) return; if (x.error === 'confirm') { hb.force = true; t.value = ''; return askAnyway(slot, flagsHe(x.conflicts) + '.', send); }
+        if (said(x)) { t.value = ''; return; } toast('שובצה'); S.events = null; load(false); }); };
+      send(null);
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    document.addEventListener('click', onClick); document.addEventListener('change', onChange);
+    window.addEventListener('hashchange', go);
+    if (!sid && !key) return gate();
+    go();
+    /* the clock and the board stay current while the page is open and visible */
+    setInterval(function () { if (!document.hidden && S.me && S.view === 'week' && !document.querySelector('.slot .ask, .fixbox .ask')) load(false); }, 60000);
+  });
+})();
