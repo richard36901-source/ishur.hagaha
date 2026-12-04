@@ -32,6 +32,7 @@ import { listNotes, overdueNotes } from './teamnotes.js';
 import { recordChange, actorOf } from './changes.js';   /* 03/11 change log */
 import { shouldDial } from './shir.js';
 import { parseAddon, addonUnserved } from './send-plan.js';   /* 02/12 bought call round watchdog */
+import { payWatch } from './pay-direct.js';   /* 04/12 paid, no event row */
 import { getSettings as getEvSettings, eventCallWindowOpen } from './event-settings.js';   /* 25/11 per-event call hours */
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
@@ -153,6 +154,14 @@ export const CHECKS = [
       detail: `תור כתיבות ממתין: ${st.outbox.size}${since ? ` · מאז ${since.slice(11, 16)} UTC` : ''} · מסכים מציגים נתונים ישנים, שליחות וחיוגים ממתינים`,
       evidence: [`reader.ok=${st.reader.ok} fails=${st.reader.fails} since=${st.reader.failing_since || '—'}`, `writer.ok=${st.writer.ok} fails=${st.writer.fails}`, `outbox=${st.outbox.size}`, `cache_at=${st.reader.cache_at || '—'}`],
       data: { outbox: st.outbox.size, reader: st.reader, writer: st.writer } }];
+  } },
+
+  /* 04/12 pay-direct.js: a payment that reached the writer and has no row in אירועים 5 minutes later (Make down, out of credits
+     or the scenario switched off: the hook still answers 200, so make_down cannot see it). Slack key stuck:paid:<ref>. */
+  { id: 'paid_no_row', name_he: 'שולם ואין שורת אירוע בגיליון (אחרי 5 דקות)', every_min: 5, async run(c) {
+    const r = await payWatch(c.env, { now: c.now, fetchSnapshot: c.d.fetchSnapshot, fetcher: c.d.fetch });
+    c.log(r.log);
+    return r.findings;
   } },
 
   { id: 'noa_billing', name_he: 'נועה 4499: שגיאת חיוב 131042', every_min: 10, async run(c) {

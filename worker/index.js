@@ -141,6 +141,7 @@ import { runBrain } from './brain.js';   /* 03/11 ops brain: checks + playbooks 
 import { withCfg, paceSends, paceSendsMax, dailyCallCap } from './cfg.js';   /* 03/11 edit-in-place settings (cfg:<key>) */
 import { JOB_TO_ID, AUTOMATIONS } from './automations-registry.js';
 import { readSnapshot, snapInfo, snapWhy, sheetWrite, drainSheetQueue, noteSheetWrite, noteHookWrite, markSnapDirty, makeStatus } from './snapshot.js';   /* 04/11 Make burn */
+import { payDirectWrite, payTokenFor } from './pay-direct.js';   /* 04/12: the event row of a paid order without Make (off until cfg:pay_direct is on) */
 import { handleClientStop, handleClientStopLift, clientStopOf, publicStop } from './client-stop.js';
 import { handleNoticePreview, handleNoticeSchedule, handleNoticeCancel, runGuestNotices, NOTICE_TEMPLATES, publicNotice, isPending } from './guest-notice.js';   /* 26/11 track-cancel */
 import { handleGuestAnswer, modulesOf, checkAnswer, setModuleAnswer, legacyAnswersById } from './board-modules.js';   /* 28/11: the board's module sections (manual answers, add a guest with an answer) */
@@ -939,7 +940,7 @@ async function processGrowPayment(env, flat) {
     return new Response(ar.ok ? 'addon-applied' : 'addon-parked', { status: 200 });
   }
 
-  const token = (forced && /^[0-9a-f-]{36}$/.test(String(flat._token || ''))) ? String(flat._token) : crypto.randomUUID();
+  const token = (forced && /^[0-9a-f-]{36}$/.test(String(flat._token || ''))) ? String(flat._token) : ((await payTokenFor(env, ref)) || crypto.randomUUID());   /* 04/12 pay-direct: a retry of the same payment keeps its first token */
   const isNewClient = env.RATE ? !(await env.RATE.get('client:' + phone)) : true;
   /* Richard 04/10: every payment, one line in Slack, at once */
   try {
@@ -1006,18 +1007,20 @@ async function processGrowPayment(env, flat) {
     paidAt: new Date().toISOString(),
   };
 
-  let ok = false;
-  if (env.HOOK_GROW) {
+  /* 04/12 pay-direct.js: with cfg:pay_direct on the worker writes the event row itself; off (the default) this is the post to Make as before */
+  const pd = await payDirectWrite(env, clean, { logEvent, alert, makePost: async () => {
+    if (!env.HOOK_GROW) return false;
     const r = await hookFetch(env, env.HOOK_GROW, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(clean),
     }).catch(() => null);
-    ok = !!r && r.status === 200;
-  }
+    return !!r && r.status === 200;
+  } });
+  const ok = !!pd.ok;
   /* if the writer failed, forget the dedupe key so Grow's retry works */
   if (!ok && env.RATE) await env.RATE.delete('grow:' + ref);
-  if (!ok) await alert(env, 'תשלום Grow', 'Make לא קלט את התשלום (writer-failed)', `ref=${ref} phone=${phone} sum=${sum}`, { oneoff: true });   /* oneoff: one payment ref */
-  else await logEvent(env, { area: 'תשלום', action: 'תשלום נקלט → נשלח למייק לכתיבה בגיליון', ok: true, phone, ref, token,
+  if (!ok && pd.via !== 'direct') await alert(env, 'תשלום Grow', 'Make לא קלט את התשלום (writer-failed)', `ref=${ref} phone=${phone} sum=${sum}`, { oneoff: true });   /* oneoff: one payment ref */
+  else if (ok && pd.via !== 'direct') await logEvent(env, { area: 'תשלום', action: 'תשלום נקלט → נשלח למייק לכתיבה בגיליון', ok: true, phone, ref, token,
     detail: `${name} · ₪${sum} · ${payMethod} · ${isNewClient ? 'לקוח חדש' : 'לקוח חוזר'}` });
 
   /* paid → the client gets their personal upload link on WhatsApp, right now.
