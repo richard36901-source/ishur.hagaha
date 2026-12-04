@@ -71,7 +71,9 @@ test('buildFuture: upper bound across events, exact per guest for one event; cal
   assert.equal(all.ok, true);
   const w1 = all.sends.find(s => s.type === 'w1');
   assert.equal(w1.count, 4, 'upper bound: everyone not declined'); assert.equal(w1.exact, false);
-  assert.equal(w1.day, add(TODAY, 1)); assert.equal(w1.template, 'hazmana_ishur');
+  /* 04/12/26 (Richard approved): on a Friday "tomorrow" is Shabbat, and the first wave rightly waits for Sunday */
+  const W1DAY = [1, 2].map(n => add(TODAY, n)).find(d => new Date(d + 'T12:00:00Z').getUTCDay() !== 6);
+  assert.equal(w1.day, W1DAY); assert.equal(w1.template, 'hazmana_ishur');
   assert.ok(all.sends.some(s => s.type === 'daybefore' && s.day === add(TODAY, EVOFF - 1)));
   const one = await buildFuture(env, deps(raw), { days: 14, token: TOK });
   const w1x = one.sends.find(s => s.type === 'w1');
