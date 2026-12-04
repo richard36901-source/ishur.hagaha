@@ -266,7 +266,7 @@
   /* ── הגדרות (בעלים) ── */
   function settingsView(j) {
     var c = j.cfg || {};
-    return '<h1>הגדרות צוות</h1><div class="card row"><div><h3>המנהלת רואה סכומי שכר</h3><div class="m">כבוי: היא רואה שעות ומשמרות, בלי תעריפים וסכומים.</div></div><label class="ic-switch"><input type="checkbox" id="cfgPay"' + (c.manager_sees_pay ? ' checked' : '') + ' aria-label="המנהלת רואה סכומי שכר"><i></i></label></div>' +
+    return '<h1>הגדרות צוות</h1><div class="card row"><div><h3>המנהלת רואה סכומי שכר</h3><div class="m">כשזה כבוי היא רואה שעות ומשמרות בלבד. תעריפים קובע רק הבעלים.</div></div><label class="ic-switch"><input type="checkbox" id="cfgPay"' + (c.manager_sees_pay ? ' checked' : '') + ' aria-label="המנהלת רואה סכומי שכר"><i></i></label></div>' +
       '<div class="card"><h3>אורך אירוע להערכת שכר</h3><div class="m">לדיילת בשכר שעתי, אירוע שעוד לא היה מחושב לפי מספר השעות הזה.</div><div class="form"><div class="f2"><label>שעות<input type="number" id="cfgHours" min="1" max="16" step="1" inputmode="numeric" value="' + (c.event_hours || 6) + '"></label><div style="align-self:end"><button class="ic-btn ic-btn-secondary" data-act="cfg-hours">שמירה</button></div></div></div></div>' +
       '<h2>מי רואה מה</h2><div class="card"><div class="scroll"><table class="tbl"><thead><tr><th>תפקיד</th><th>מסכים</th><th>שכר</th></tr></thead><tbody>' +
       '<tr><td>בעלים</td><td>הכול</td><td>רואה וקובע</td></tr><tr><td>מנהלת</td><td>השבוע, שיבוץ, צוות, שעות</td><td>' + (c.manager_sees_pay ? 'רואה' : 'לא רואה') + '</td></tr><tr><td>מוקדנית</td><td>המשמרות, הזמינות והשעות שלה</td><td>רק שלה</td></tr><tr><td>דיילת</td><td>האירועים, הזמינות והשעות שלה</td><td>רק שלה</td></tr></tbody></table></div></div>';

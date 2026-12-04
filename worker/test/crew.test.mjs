@@ -356,3 +356,20 @@ test('route: a refused correction changes nothing — the stored shift is still 
   assert.equal(st.m.get('crewaudit:2027-01'), undefined, 'and nothing was written to the audit list');
   assert.equal((await call(st, MANAGER, { action: 'fix', pid: 'r' + DANA, remove: true, reason: 'בדיקה' })).j.error, 'bad-input');
 });
+
+/* ── §7 the wiring: the same route through the worker's own fetch (authGate, then the line in index.js) ── */
+test('wiring: POST /api/crew through the worker — a staff link is a hostess, a Google session is the role of that person, a forged x-ishur-user is dropped, no credentials is out', async () => {
+  const { default: worker } = await import('../index.js'); const { createSession } = await import('../auth.js');
+  const env = { ADMIN_KEY: 'k', RATE: world() }, ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
+  const post = async (body, headers = {}) => { const r = await worker.fetch(new Request('https://go.ishur.io/api/crew', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://ishur.io', ...headers }, body: J(body) }), env, ctx);
+    let j = {}; try { j = await r.json(); } catch {} return { status: r.status, j }; };
+  const link = await post({ s: SID_H }); assert.equal(link.status, 200); assert.equal(link.j.me.role, 'hostess');
+  for (const [email, role] of [[OWNER, 'owner'], [MANAGER, 'manager'], ['dana@x.co', 'rep']]) {
+    const r = await post({ session: await createSession(env, email) }); assert.equal(r.status, 200, email); assert.equal(r.j.me.role, role, email);
+  }
+  assert.equal((await post({})).status, 403, 'nobody');
+  assert.equal((await post({ s: 'f'.repeat(24) })).status, 403, 'an unknown link');
+  const forged = await post({ s: SID_H }, { 'x-ishur-user': OWNER }); assert.equal(forged.j.me && forged.j.me.role, 'hostess', 'a header sent by the client never makes an owner');
+  assert.equal((await post({}, { 'x-ishur-user': OWNER })).status, 403);
+  const noPage = await post({ session: await createSession(env, 'noa@x.co') }); assert.equal(noPage.status, 403, 'signed in, but not on the staff list');
+});
