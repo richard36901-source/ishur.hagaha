@@ -57,7 +57,7 @@ import { logEvent, flushEventLog, readLogTail, OWNER_PHONE, stream } from './evl
 import { recordHit, recordPurchase, trafficReport } from './traffic.js';
 import { slackQuietHours, slackSend, flushSlackQueue, slackPost, slackResolve, alert, URGENT_ALERT_RE, SLACK_FOOTERS, slackFormat } from './slack.js';
 import { slackDigest } from './slack-gate.js';   /* 04/11 the 09:00 morning digest (registry: slack_digest) */
-import { normPhone, isWaPhone, isIlMobile, sendingPaused, okJson, seenOnce, safeEqual, isAdmin, isTestPhone, kvPrefix, ALLOWED_ORIGINS, cors, deny, sha256Hex, memOver, memCount, makeWriterBody, guestNameKey } from './lib.js';
+import { normPhone, isWaPhone, isIlMobile, sendingPaused, okJson, seenOnce, safeEqual, isAdmin, isTestPhone, kvPrefix, kvPrefixKeys, kvPrefixPar, ALLOWED_ORIGINS, cors, deny, sha256Hex, memOver, memCount, makeWriterBody, guestNameKey } from './lib.js';
 import { authGate, handleAuth, isSessionToken, readSession, getUser } from './auth.js';
 import { quietRead, teamActionAfter, describedPath, rsvpHe } from './team-log.js';
 import { alertDateSet, hostessReminders, arrivalOf } from './hostess-alerts.js';
@@ -5567,7 +5567,7 @@ async function templateDetails(env, name) {
 }
 function subeventDeps() {
   return { isAdmin, okJson, deny, logEvent, eventRowOf, ilDate, normPhone, cleanParam, phoneBlocked, wrongNum, guestCapacity, sendingPaused, sendWindowState, isNoContactDay,
-    sendTemplate, noteGuestSend, templateDetails, kvPrefix, fetchSnapshot: (env) => readSnapshot(env, 'send'), snapshotCached: (env) => snapshotCached(env, 'dashboard'),
+    sendTemplate, noteGuestSend, templateDetails, kvPrefix, kvPrefixKeys, kvPrefixPar, fetchSnapshot: (env) => readSnapshot(env, 'send'), snapshotCached: (env) => snapshotCached(env, 'dashboard'),
     /* 04/11 the pacer half (continueSubevents) */
     isOff, recordChange: (e, x) => recordChange(e, x), slackPost: (e, t, o) => slackPost(e, t, o) };
 }

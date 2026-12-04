@@ -91,6 +91,31 @@ export async function kvPrefix(env, prefix) {
   return out;
 }
 
+/* 04/12 (Zagori's sub-event board took 23 s): kvPrefix reads every value one after the other. These two are for
+   pages a client waits on: names only (no value reads), and values read 40 at a time. */
+export async function kvPrefixKeys(env, prefix) {
+  const out = [];
+  if (!env.RATE || !env.RATE.list) return out;
+  let cursor;
+  for (let i = 0; i < 10; i++) {
+    const page = await env.RATE.list({ prefix, cursor, limit: 1000 }).catch(() => null);
+    if (!page) break;
+    for (const k of page.keys) out.push(k.name.slice(prefix.length));
+    if (page.list_complete) break;
+    cursor = page.cursor;
+  }
+  return out;
+}
+export async function kvPrefixPar(env, prefix) {
+  const names = await kvPrefixKeys(env, prefix), out = {};
+  for (let i = 0; i < names.length; i += 40) {
+    const part = names.slice(i, i + 40);
+    const vals = await Promise.all(part.map(n => env.RATE.get(prefix + n)));
+    part.forEach((n, j) => { out[n] = vals[j]; });
+  }
+  return out;
+}
+
 export const ALLOWED_ORIGINS = [
   'https://ishur.io',
   'https://www.ishur.io',

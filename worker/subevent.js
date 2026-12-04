@@ -436,13 +436,16 @@ export async function handleSubeventSummary(request, env, origin, d) {
   if (!raw) return d.deny(502, 'reader-failed', origin);
   const ev = d.eventRowOf(raw, sub.parent) || [];
   const rows = parentGuests(raw, sub.parent, d.normPhone);
-  const recs = await d.kvPrefix(env, `shrsvp:${sub.token}:`);
+  /* 04/12: the five reads run together; four of them need the key names only (was ~500 reads in a row, 23 s) */
+  const keysOf = (prefix) => (d.kvPrefixKeys ? d.kvPrefixKeys(env, prefix) : d.kvPrefix(env, prefix).then(Object.keys)).catch(() => []);
+  const [recs, sentKeys, wstKeys, failKeys, remKeys] = await Promise.all([
+    (d.kvPrefixPar || d.kvPrefix)(env, `shrsvp:${sub.token}:`),
+    keysOf(`shsent:${sub.token}:`), keysOf(`wst:${sub.token}:shabbat:`), keysOf(`shfail:${sub.token}:`), keysOf(`shrem:${sub.token}:`)]);
   const rsvps = {}; for (const [ph, v] of Object.entries(recs)) { try { rsvps[ph] = JSON.parse(v); } catch {} }
-  const sentKeys = Object.keys(await d.kvPrefix(env, `shsent:${sub.token}:`));
-  const triedKeys = [...Object.keys(await d.kvPrefix(env, `wst:${sub.token}:shabbat:`).catch(() => ({}))), ...Object.keys(await d.kvPrefix(env, `shfail:${sub.token}:`).catch(() => ({})))];   /* a failed send is not "scheduled" */
+  const triedKeys = [...wstKeys, ...failKeys];   /* a failed send is not "scheduled" */
   const sum = summarizeShabbat(rows, rsvps, new Set([...sentKeys, ...triedKeys]));   /* 29/11: nothing sent yet = מתוזמן לשליחה */
   const sentN = sentKeys.length;
-  const remN = Object.keys(await d.kvPrefix(env, `shrem:${sub.token}:`).catch(() => ({}))).length;
+  const remN = remKeys.length;
   const reminder = { at: sub.reminder_cancelled_at ? '' : (sub.reminder_at || ''), started_at: sub.reminder_started_at || '', completed_at: sub.reminder_completed_at || '', sent: remN };
   /* 28/11 terms.js: the words follow the parent event's flag */
   return d.okJson({ ok: true, subevent: termsSubevent({ token: sub.token, kind: sub.kind, kind_he: SUBEVENT_KINDS[sub.kind].he, name: sub.name, parent: sub.parent, hosts: String(ev[34] || '').trim(), sent: sentN, reminder, ...sum }, await termsOf(env, sub.parent)) }, origin);
