@@ -30,13 +30,13 @@ export const normEmail = v => { const e = String(v || '').trim().toLowerCase(); 
 
 /* ── §2 I/O ─────────────────────────────────────────────────────────────── */
 async function listCallers(env, kvPrefix) { const kv = await kvPrefix(env, 'caller:'); return Object.entries(kv).map(([phone, v]) => ({ phone, ...(pj(v) || {}) })).filter(c => c.name).sort((a, b) => a.name.localeCompare(b.name, 'he')); }
-async function clock(env, phone, on, by, now) {
+export async function clock(env, phone, on, by, now) {
   const k = 'callshift:' + phone, cur = pj(await env.RATE.get(k).catch(() => null) || 'null');
   if (on) { if (cur && now - cur.in < MAX_SHIFT_MS) return { in: cur.in, already: true }; if (cur) await logShift(env, phone, cur.in, cur.in + MAX_SHIFT_MS, 'auto'); await env.RATE.put(k, JSON.stringify({ in: now, by })); return { in: now }; }
   if (!cur) return { none: true };
   const s = closeShift(cur.in, now); await logShift(env, phone, s.in, s.out, by); await env.RATE.delete(k); return { closed: s };
 }
-async function logShift(env, phone, inTs, outTs, by) { await env.RATE.put(`callshiftlog:${ilMonth(inTs)}:${phone}:${inTs}`, '1', { expirationTtl: 3 * 365 * 86400, metadata: { in: inTs, out: outTs, by: String(by || '').slice(0, 60) } }); }
+export async function logShift(env, phone, inTs, outTs, by) { await env.RATE.put(`callshiftlog:${ilMonth(inTs)}:${phone}:${inTs}`, '1', { expirationTtl: 3 * 365 * 86400, metadata: { in: inTs, out: outTs, by: String(by || '').slice(0, 60) } }); }
 export async function handleCallers(request, env, origin, d) {
   let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
   if (!d.isAdmin(env, b.admin_key)) return d.deny(403, 'bad-admin-key', origin);

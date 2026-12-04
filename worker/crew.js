@@ -1,0 +1,497 @@
+/* ============================================================================
+   ishur.io · crew.js · the staff module (04/12/2026, Richard: "manage all staff
+   from our own system")
+   ----------------------------------------------------------------------------
+   Four roles: owner (ריצארד), manager (שלו), rep (מוקדנית), hostess (דיילת).
+   One page (crew.html) and one route (POST /api/crew {action, ...}).
+
+   WHO IS ASKING — the channel decides the role, never a field the client sends:
+     · body.s = a hostess's personal link id (staffsid:<sid>, staff.js)  → hostess,
+       always, even when that phone belongs to an owner or a manager
+     · a Google session (auth.js authGate swaps it for the admin key and sets
+       x-ishur-user)  → owner (user.role 'owner') · manager (roles.js 'admin') ·
+       rep (a caller:<phone> record with that email) · anyone else: refused
+     · the admin key with no signed-in user (a script, an admin phone session)
+       → owner. isAdmin() alone is NOT a role check: it is true for every
+       signed-in person.
+   Every action goes through ACTIONS → can(role, action); an unknown action is refused.
+   "Her own" data takes the person from the identity above; a pid in the body is ignored.
+
+   REUSED, not forked (team.html and calendar.html keep reading the same keys):
+     hostess  staff: hostunavail: hostassign: hostshift: hostshiftidx hostpay: stafflog:
+     rep      caller: callshift: callshiftlog:
+   NEW keys:
+     crewavail:<pid>       {weekly:{0..6: 'off'|[{from,to}]}, ex:{date: 'on'|'off'|[{from,to}]}}
+     crewshift:<YYYY-MM>   [{id, pid, date, from, to, note, by, at}]   planned rep shifts
+     crewpay:<phone>       {mode:'hour'|'event', rate}                 a rep's pay rule
+     crewcfg               {manager_sees_pay:false, event_hours:6}
+     crewaudit:<YYYY-MM>   [{at, by, pid, date, was, now, reason}]     hand corrections
+   pid = 'h'+phone (hostess) · 'r'+phone (rep).
+   Month rule (as the existing screens): a rep shift belongs to the month it starts
+   in (Israel time); a hostess shift to its event date.
+   §1 permissions · §2 Israel time · §3 availability · §4 conflicts · §5 hours and
+   earnings (all pure, test/crew.test.mjs) · §6 I/O
+   ========================================================================== */
+import { okJson, deny, isAdmin, kvPrefix } from './lib.js';
+import { normEmail, getUser, SEED_USERS } from './auth.js';
+import { rolesOf } from './roles.js';
+import { closeShift, hoursOf, MAX_SHIFT_MS, ilMonth, clock, logShift } from './callers.js';
+import { normPay, normHm, hoursBetween, payData, syncShift } from './hostess-pay.js';
+import { isNoContactDay } from './shir.js';
+
+/* ── §1 permissions ───────────────────────────────────────────────────────── */
+export const ROLES = ['owner', 'manager', 'rep', 'hostess'];
+export const ROLE_HE = { owner: 'בעלים', manager: 'מנהלת', rep: 'מוקדנית', hostess: 'דיילת' };
+/* action → who. 'cfg' = the manager only when the owner's setting allows it.
+   A fifth role (the code already has designs and finance pages: a designer, an accountant) is one more column here
+   and one more line in SCREENS; nothing else reads role names. */
+const P = {
+  'week.own':        { owner: 1, manager: 1, rep: 1, hostess: 1 },
+  'avail.own':       { rep: 1, hostess: 1 },
+  'hours.own':       { rep: 1, hostess: 1 },
+  'pay.own':         { rep: 1, hostess: 1 },
+  'clock.self':      { rep: 1 },
+  'checkin.event':   { hostess: 1 },
+  'queue.calls':     { owner: 1, manager: 1, rep: 1 },
+  'events.assigned': { owner: 1, manager: 1, hostess: 1 },
+  'team.view':       { owner: 1, manager: 1 },
+  'shift.assign':    { owner: 1, manager: 1 },
+  'avail.any':       { owner: 1, manager: 1 },
+  'hours.all':       { owner: 1, manager: 1 },
+  'hours.fix':       { owner: 1, manager: 1 },
+  'pay.all':         { owner: 1, manager: 'cfg' },
+  'pay.rates':       { owner: 1 },
+  'settings.owner':  { owner: 1 },
+};
+export const ACTION_IDS = Object.keys(P);
+export function can(role, action, opts = {}) {
+  const row = Object.prototype.hasOwnProperty.call(P, action) ? P[action] : null;
+  if (!row || !ROLES.includes(role)) return false;
+  const v = row[role];
+  if (v === 'cfg') return !!(opts && opts.managerSeesPay === true);
+  return v === 1;
+}
+/* the tabs each role gets, in order (five at most) */
+export const SCREENS = {
+  owner:   ['week', 'calendar', 'team', 'hours', 'settings'],
+  manager: ['week', 'calendar', 'team', 'hours'],
+  rep:     ['week', 'avail', 'hours'],
+  hostess: ['week', 'avail', 'hours'],
+};
+export const permsOf = (role, opts) => ACTION_IDS.filter(a => can(role, a, opts));
+
+/* ── §2 Israel time ───────────────────────────────────────────────────────── */
+const TZ = 'Asia/Jerusalem';
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, MONTH_RE = /^\d{4}-\d{2}$/;
+const partsOf = ts => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ts)).map(x => [x.type, x.value]));
+export const ilDay = (ts = Date.now()) => { const p = partsOf(ts); return `${p.year}-${p.month}-${p.day}`; };
+export const ilHm = (ts = Date.now()) => { const p = partsOf(ts); return `${p.hour}:${p.minute}`; };
+const offsetAt = ts => { const p = partsOf(ts); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ts / 1000) * 1000; };
+/* an Israel wall-clock date + time → the moment (summer and winter time both) */
+export function ilEpoch(date, hm = '00:00') {
+  const [y, m, d] = String(date).split('-').map(Number), [h, mi] = String(hm).split(':').map(Number);
+  const wall = Date.UTC(y, m - 1, d, h || 0, mi || 0);
+  return wall - offsetAt(wall - offsetAt(wall));
+}
+export const validDate = v => { if (!DATE_RE.test(String(v || ''))) return false; const [y, m, d] = v.split('-').map(Number), t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d; };
+export const addDays = (date, n) => { const [y, m, d] = date.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };   /* a calendar date, not a moment: UTC maths is exact here */
+export const dowOf = date => { const [y, m, d] = date.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); };   /* 0 = Sunday … 6 = Saturday */
+export const weekStart = date => addDays(date, -dowOf(date));
+export const monthEnd = month => { const [y, m] = month.split('-').map(Number); return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`; };
+export const minOf = hm => { const v = normHm(hm); return v ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : -1; };
+
+/* ── §3 availability ──────────────────────────────────────────────────────── */
+const MAX_EX = 200;
+/* [{from,to}] → valid, sorted, merged; null when nothing valid is left. A range ends after it starts (no overnight ranges). */
+export function normRanges(v) {
+  const rs = (Array.isArray(v) ? v : []).map(r => ({ a: minOf(r && r.from), b: minOf(r && r.to) })).filter(r => r.a >= 0 && r.b > r.a).sort((x, y) => x.a - y.a);
+  const out = [];
+  for (const r of rs) { const last = out[out.length - 1]; if (last && r.a <= last.b) last.b = Math.max(last.b, r.b); else out.push({ ...r }); }
+  const hm = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+  return out.length ? out.slice(0, 4).map(r => ({ from: hm(r.a), to: hm(r.b) })) : null;
+}
+const normSlot = (v, allowOn) => (v === 'off' ? 'off' : allowOn && v === 'on' ? 'on' : normRanges(v));
+export function normAvail(raw, today = '') {
+  const out = { weekly: {}, ex: {} }, r = raw && typeof raw === 'object' ? raw : {};
+  for (let d = 0; d < 7; d++) { const s = normSlot((r.weekly || {})[d], false); if (s) out.weekly[d] = s; }
+  const from = today ? addDays(today, -7) : '';
+  for (const date of Object.keys(r.ex || {}).filter(validDate).filter(x => !from || x >= from).sort().slice(0, MAX_EX)) { const s = normSlot(r.ex[date], true); if (s) out.ex[date] = s; }
+  return out;
+}
+/* what one day looks like: free all day, off, or only inside these ranges. An exception beats the weekly pattern. */
+export function availOn(avail, date) {
+  const a = avail || {}, ex = (a.ex || {})[date];
+  if (ex === 'off') return { state: 'off', ranges: [], source: 'exception' };
+  if (ex === 'on') return { state: 'free', ranges: [], source: 'exception' };
+  if (Array.isArray(ex)) return { state: 'ranges', ranges: ex, source: 'exception' };
+  const w = (a.weekly || {})[dowOf(date)];
+  if (w === 'off') return { state: 'off', ranges: [], source: 'weekly' };
+  if (Array.isArray(w)) return { state: 'ranges', ranges: w, source: 'weekly' };
+  return { state: 'free', ranges: [], source: 'default' };
+}
+/* is she available for the whole of from–to on that date? No times given = the whole day counts. */
+export function covers(avail, date, from = '', to = '') {
+  const d = availOn(avail, date);
+  if (d.state === 'free') return true;
+  if (d.state === 'off') return false;
+  const a = minOf(from), b = minOf(to);
+  if (a < 0 || b < 0) return true;   /* an event with no hours yet: she works part of that day, so it is not a clash */
+  return d.ranges.some(r => minOf(r.from) <= a && minOf(r.to) >= (b > a ? b : 1440));
+}
+/* one change to the record. patch = {dow, value} (the weekly pattern) or {date, value} (one date; value null = back to the pattern).
+   Only today and later can be changed. → {ok, avail} | {ok:false, error} */
+export function planAvail(cur, patch, today) {
+  const a = normAvail(cur, today), p = patch || {};
+  if (p.dow !== undefined && p.dow !== null) {
+    const d = Number(p.dow); if (!Number.isInteger(d) || d < 0 || d > 6) return { ok: false, error: 'bad-day' };
+    if (p.value === null || p.value === 'free') delete a.weekly[d];
+    else { const s = normSlot(p.value, false); if (!s) return { ok: false, error: 'bad-range' }; a.weekly[d] = s; }
+    return { ok: true, avail: a };
+  }
+  if (!validDate(p.date)) return { ok: false, error: 'bad-date' };
+  if (p.date < today) return { ok: false, error: 'past-date' };
+  if (p.value === null) delete a.ex[p.date];
+  else { const s = normSlot(p.value, true); if (!s) return { ok: false, error: 'bad-range' }; if (!a.ex[p.date] && Object.keys(a.ex).length >= MAX_EX) return { ok: false, error: 'too-many' }; a.ex[p.date] = s; }
+  return { ok: true, avail: a };
+}
+
+/* ── §4 shifts and conflicts ──────────────────────────────────────────────── */
+export const FRIDAY_END = 13 * 60;   /* the same Friday close as the call window (shir.js) */
+/* a rep works the phones, so her shifts follow the contact rules: nothing on Saturday (Shabbat and Motzei Shabbat),
+   Friday only until 13:00, nothing on a holiday or its eve. Hostess shifts are events and are not limited here. */
+export function shabbatClash(date, to = '') {
+  const d = dowOf(date);
+  if (d === 6) return true;
+  return d === 5 && minOf(to) > FRIDAY_END;
+}
+export const overlaps = (a, b) => a.date === b.date && minOf(a.from) < minOf(b.to) && minOf(b.from) < minOf(a.to);
+/* a planned rep shift is valid when the date is real and it ends after it starts, the same day */
+export function shiftError(s) {
+  if (!s || !validDate(s.date)) return 'bad-date';
+  const a = minOf(s.from), b = minOf(s.to);
+  if (a < 0 || b < 0 || b <= a) return 'bad-hours';
+  if (b - a > MAX_SHIFT_MS / 60000) return 'too-long';
+  return '';
+}
+export const HARD = ['overlap', 'shabbat', 'holiday'];   /* never saved · the rest ('unavailable', 'same-day') need the manager's "anyway" */
+export const CONFLICT_HE = { overlap: 'כבר משובצת בשעות האלה', shabbat: 'שבת או שישי אחרי 13:00', holiday: 'חג או ערב חג', unavailable: 'סימנה שהיא לא זמינה', 'same-day': 'משובצת לאירוע נוסף באותו יום' };
+/* shift = {kind:'rep'|'hostess', id, pid, date, from, to}; others = the same person's other shifts; isHoliday(date) */
+export function conflictsOf(shift, { avail = null, others = [], isHoliday = isNoContactDay } = {}) {
+  const out = [], mine = others.filter(o => o.pid === shift.pid && o.id !== shift.id);
+  if (shift.kind === 'rep') {
+    if (mine.some(o => o.kind === 'rep' && overlaps(shift, o))) out.push('overlap');
+    if (shabbatClash(shift.date, shift.to)) out.push('shabbat');
+    if (isHoliday(shift.date)) out.push('holiday');
+    if (!covers(avail, shift.date, shift.from, shift.to)) out.push('unavailable');
+  } else {
+    if (mine.some(o => o.kind === 'hostess' && o.date === shift.date)) out.push('same-day');
+    if (!covers(avail, shift.date, shift.from, shift.to)) out.push('unavailable');
+  }
+  return out;
+}
+export const blocking = list => list.filter(c => HARD.includes(c));
+
+/* ── §5 hours and earnings ────────────────────────────────────────────────── */
+const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+export const plannedHours = s => { const a = minOf(s.from), b = minOf(s.to); return a < 0 || b <= a ? 0 : r2((b - a) / 60); };
+/* a rep's month: closed shifts that START in the month (Israel time) + the open one, capped like callers.js.
+   shifts = [{in, out}] ms · open = {in} | null */
+export function repMonth(shifts, open, month, now = Date.now()) {
+  const rows = [];
+  for (const s of shifts || []) { const c = closeShift(s.in, s.out); if (ilMonth(c.in) !== month) continue; rows.push({ in: c.in, out: c.out, date: ilDay(c.in), from: ilHm(c.in), to: ilHm(c.out), hours: hoursOf(c.ms), capped: c.capped, by: String(s.by || '') }); }
+  const on = open && Number(open.in) ? Number(open.in) : 0;
+  if (on && ilMonth(on) === month) rows.push({ in: on, out: 0, date: ilDay(on), from: ilHm(on), to: '', hours: hoursOf(Math.min(Math.max(0, now - on), MAX_SHIFT_MS)), open: true, by: '' });
+  rows.sort((a, b) => a.in - b.in);
+  return { rows, shifts: rows.length, hours: r2(rows.reduce((n, r) => n + r.hours, 0)) };
+}
+/* what was earned and where the month is heading.
+   pay = {mode:'hour'|'event', rate} · worked / planned = [{hours}] (one row per shift or event).
+   A planned hostess event with no hours yet is priced at eventHours when she is paid by the hour (an estimate). */
+export function earnings(pay, worked, planned, { eventHours = 0 } = {}) {
+  const p = normPay(pay), amt = h => (p.mode === 'hour' ? r2(h * p.rate) : p.rate);
+  const earned = r2((worked || []).reduce((n, w) => n + (p.rate ? amt(Number(w.hours) || 0) : 0), 0));
+  let estimate = false, ahead = 0;
+  for (const s of planned || []) { let h = Number(s.hours) || 0; if (!h && p.mode === 'hour' && eventHours) { h = eventHours; estimate = true; } ahead += p.rate ? amt(h) : 0; }
+  return { mode: p.mode, rate: p.rate, earned, planned: r2(ahead), on_track: r2(earned + ahead), estimate, missing_rate: !p.rate };
+}
+/* is a planned rep shift still ahead of now? (a later day of this month, or today and not started) */
+export const stillAhead = (s, today, nowHm) => s.date > today || (s.date === today && minOf(s.from) > minOf(nowHm));
+export const normCfg = c => ({ manager_sees_pay: !!(c && c.manager_sees_pay === true), event_hours: Math.max(1, Math.min(16, Number(c && c.event_hours) || 6)) });
+
+/* ── §6 I/O ───────────────────────────────────────────────────────────────── */
+const pj = v => { try { return JSON.parse(v); } catch { return null; } };
+const kvJson = async (env, k) => pj((await env.RATE.get(k).catch(() => null)) || 'null');
+const SID_RE = /^[0-9a-f]{24}$/, PID_RE = /^[hr]9725\d{8}$/, TOK8_RE = /^[0-9a-f]{8}$/;
+const rid = () => [...crypto.getRandomValues(new Uint8Array(6))].map(b => b.toString(16).padStart(2, '0')).join('');
+const clean = (v, n) => String(v == null ? '' : v).replace(/[<>]/g, '').trim().slice(0, n);
+
+/* → {role, pid, phone, name, email} or null. See the header: the channel decides. */
+export async function whoIs(request, env, body) {
+  const b = body || {};
+  if (b.s !== undefined && b.s !== null && b.s !== '') {
+    const sid = String(b.s).toLowerCase(); if (!SID_RE.test(sid)) return null;
+    const phone = await env.RATE.get('staffsid:' + sid).catch(() => null); const st = phone ? await kvJson(env, 'staff:' + phone) : null;
+    return st ? { role: 'hostess', pid: 'h' + phone, phone, name: String(st.name || ''), email: '' } : null;
+  }
+  if (!isAdmin(env, b.admin_key)) return null;
+  const email = normEmail(request.headers.get('x-ishur-user') || '');
+  if (!email) return { role: 'owner', pid: '', phone: '', name: 'מנהל', email: '' };
+  const user = (await getUser(env, email)) || SEED_USERS.find(u => u.email === email) || null;
+  if (user && user.active === false) return null;
+  const name = String((user && user.name) || email.split('@')[0]);
+  if (user && user.role === 'owner') return { role: 'owner', pid: '', phone: '', name, email };
+  if ((await rolesOf(env, user || email)).includes('admin')) return { role: 'manager', pid: '', phone: '', name, email };
+  const callers = await kvPrefix(env, 'caller:');
+  for (const [phone, v] of Object.entries(callers)) { const c = pj(v); if (c && c.active !== false && normEmail(c.email) === email) return { role: 'rep', pid: 'r' + phone, phone, name: String(c.name || name), email }; }
+  return null;
+}
+async function people(env) {
+  const [st, ca] = await Promise.all([kvPrefix(env, 'staff:'), kvPrefix(env, 'caller:')]);
+  const out = [];
+  for (const [phone, v] of Object.entries(st)) { const x = pj(v); if (x && x.name && /^9725\d{8}$/.test(phone)) out.push({ pid: 'h' + phone, role: 'hostess', phone, name: String(x.name), g: x.g === 'm' ? 'm' : 'f' }); }
+  for (const [phone, v] of Object.entries(ca)) { const x = pj(v); if (x && x.name && x.active !== false && /^9725\d{8}$/.test(phone)) out.push({ pid: 'r' + phone, role: 'rep', phone, name: String(x.name), g: 'f' }); }
+  return out.sort((a, b) => a.name.localeCompare(b.name, 'he'));
+}
+/* availability as stored + the dates the hostess screen (calendar.html) marked "cannot work" */
+async function availOf(env, pid, today) {
+  const a = normAvail(await kvJson(env, 'crewavail:' + pid), today);
+  if (pid[0] === 'h') for (const date of (await kvJson(env, 'hostunavail:' + pid.slice(1))) || []) if (validDate(date) && a.ex[date] !== 'on' && !Array.isArray(a.ex[date])) a.ex[date] = 'off';
+  return a;
+}
+async function saveAvail(env, pid, avail, today) {
+  const a = normAvail(avail, today);
+  if (pid[0] === 'h') {   /* a hostess's full days off live in the key the hostess screen reads and writes */
+    const off = Object.keys(a.ex).filter(d => a.ex[d] === 'off').sort().slice(0, 200), k = 'hostunavail:' + pid.slice(1);
+    if (off.length) await env.RATE.put(k, JSON.stringify(off), { expirationTtl: 500 * 86400 }); else await env.RATE.delete(k);
+    for (const d of off) delete a.ex[d];
+  }
+  await env.RATE.put('crewavail:' + pid, JSON.stringify(a), { expirationTtl: 3 * 365 * 86400 });
+}
+const monthsBetween = (from, to) => { const out = []; let m = from.slice(0, 7); while (m <= to.slice(0, 7) && out.length < 4) { out.push(m); const [y, mo] = m.split('-').map(Number); m = new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7); } return out; };
+async function repPlanned(env, from, to) {
+  const out = [];
+  for (const m of monthsBetween(from, to)) for (const s of (await kvJson(env, 'crewshift:' + m)) || []) if (s && s.date >= from && s.date <= to) out.push({ kind: 'rep', id: String(s.id), pid: String(s.pid), date: s.date, from: s.from, to: s.to, note: String(s.note || '') });
+  return out;
+}
+/* every hostess shift (one per hostess per event), through the index key hostess-pay.js keeps */
+async function hostessShifts(env, from, to) {
+  const ids = ((await kvJson(env, 'hostshiftidx')) || []).filter(id => /^[0-9a-f]{8}:9725\d{8}$/.test(String(id))), out = [];
+  await Promise.all(ids.map(async id => { const s = await kvJson(env, 'hostshift:' + id); if (!s || !validDate(s.date) || s.date < from || s.date > to) return; const [tok8, phone] = id.split(':');
+    out.push({ kind: 'hostess', id, tok8, pid: 'h' + phone, date: s.date, from: normHm(s.in), to: normHm(s.out), name: String(s.name || ''), city: String(s.city || '') }); }));
+  return out;
+}
+async function repWorked(env, month) {
+  const out = []; let cursor;
+  for (let i = 0; i < 5; i++) { const page = await env.RATE.list({ prefix: 'callshiftlog:' + month + ':', cursor, limit: 1000 }).catch(() => null); if (!page) break;
+    for (const k of page.keys || []) { const p = k.name.split(':'), m = k.metadata || {}; out.push({ phone: p[2], in: Number(m.in) || Number(p[3]) || 0, out: Number(m.out) || 0, by: String(m.by || '') }); }
+    if (page.list_complete) break; cursor = page.cursor; }
+  return out;
+}
+async function audit(env, month, line) {
+  const k = 'crewaudit:' + month, cur = (await kvJson(env, k)) || [];
+  cur.push(line); await env.RATE.put(k, JSON.stringify(cur.slice(-500)), { expirationTtl: 7 * 365 * 86400 });
+}
+const sortShifts = list => list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : minOf(a.from) - minOf(b.from)));
+
+/* one person's month: hours, rows, and (only when `withPay`) the pay block */
+async function monthOf(env, person, month, ctx, withPay) {
+  const { today, nowHm, now, cfg } = ctx, phone = person.phone;
+  let rows, hours, pay, worked, planned;
+  if (person.role === 'rep') {
+    /* what this request just changed is laid over the listing (KV list() lags its own writes): removed first, then the new rows */
+    const fresh = ctx.fresh || {}, gone = new Set((fresh.gone || []).filter(x => x.phone === phone).map(x => x.in)), added = (fresh.shift || []).filter(x => x.phone === phone);
+    const logs = (ctx.repLog || (ctx.repLog = await repWorked(env, month))).filter(s => s.phone === phone && !gone.has(s.in) && !added.some(a => a.in === s.in)).concat(added);
+    const open = await kvJson(env, 'callshift:' + phone);
+    const m = repMonth(logs, open, month, now); hours = m.hours;
+    rows = m.rows.map(({ by, ...r }) => ({ ...r, manual: by.startsWith('fix:') }));   /* who corrected it is in the audit list the leads see, not on her row */
+    const plan = (ctx.repPlan || (ctx.repPlan = await repPlanned(env, month + '-01', monthEnd(month)))).filter(s => s.pid === person.pid && stillAhead(s, today, nowHm));
+    worked = rows.map(r => ({ hours: r.hours })); planned = plan.map(s => ({ hours: plannedHours(s) }));
+    pay = normPay(await kvJson(env, 'crewpay:' + phone));
+  } else {
+    const data = ctx.hostPay || (ctx.hostPay = await payData(env, { month, kvPrefix, fresh: ctx.hostFresh || {} }));
+    const mine = data.shifts.filter(s => s.phone === phone); pay = data.pay[phone] || normPay(null);
+    const done = s => s.date < today || (s.date === today && s.hours > 0);
+    rows = mine.map(s => ({ id: s.id, tok8: s.tok8, date: s.date, from: s.in, to: s.out, hours: s.hours, event: s.event, city: s.city, manual: s.in_manual || s.out_manual, ahead: !done(s) }));
+    hours = r2(mine.reduce((n, s) => n + s.hours, 0));
+    worked = mine.filter(done).map(s => ({ hours: s.hours })); planned = mine.filter(s => !done(s)).map(s => ({ hours: s.hours }));
+  }
+  const out = { pid: person.pid, role: person.role, name: person.name, month, hours, shifts: rows.length, rows };
+  if (withPay) out.pay = earnings(pay, worked, planned, { eventHours: person.role === 'hostess' ? cfg.event_hours : 0 });
+  return out;
+}
+
+/* after a correction: that person's month with the change already in it (KV list() lags its own writes) */
+async function freshMonth(env, me, pid, month, ctx) {
+  const p = (await people(env)).find(x => x.pid === pid); if (!p) return null;
+  return monthOf(env, p, month, ctx, can(me.role, 'pay.all', { managerSeesPay: ctx.cfg.manager_sees_pay }));
+}
+
+/* action → the permission it needs (`own`: for herself; `any`: for someone else) and what it does */
+const ACTIONS = {
+  read: async (env, me, b, ctx) => {
+    const view = String(b.view || 'week'), { today, cfg } = ctx, seesPay = can(me.role, 'pay.all', { managerSeesPay: cfg.manager_sees_pay });
+    const lead = can(me.role, 'team.view');
+    if (view === 'week') {
+      if (!can(me.role, 'week.own')) return null;
+      const from = today, to = addDays(today, 13);
+      const days = []; for (let i = 0; i < 14; i++) { const date = addDays(today, i); days.push({ date, dow: dowOf(date), holiday: isNoContactDay(date) }); }
+      if (lead) { const [ppl, rep, host] = await Promise.all([people(env), repPlanned(env, from, to), hostessShifts(env, from, to)]);
+        const open = {}; await Promise.all(ppl.filter(p => p.role === 'rep').map(async p => { const o = await kvJson(env, 'callshift:' + p.phone); if (o && o.in) open[p.pid] = { since: Number(o.in) }; }));
+        return { view, days, people: ppl.map(({ pid, role, name }) => ({ pid, role, name })), shifts: sortShifts([...rep, ...host]), on_shift: open }; }
+      const all = me.role === 'rep' ? await repPlanned(env, from, to) : await hostessShifts(env, from, to);
+      const out = { view, days, shifts: sortShifts(all.filter(s => s.pid === me.pid)), avail: await availOf(env, me.pid, today) };
+      if (me.role === 'rep') { const o = await kvJson(env, 'callshift:' + me.phone); out.on_shift = o && o.in ? { since: Number(o.in) } : null; }
+      return out;
+    }
+    if (view === 'avail') {
+      const pid = lead ? String(b.pid || '') : me.pid;
+      if (!(lead ? can(me.role, 'avail.any') : can(me.role, 'avail.own')) || !PID_RE.test(pid)) return null;
+      if (lead && !(await people(env)).some(p => p.pid === pid)) return null;
+      return { view, pid, avail: await availOf(env, pid, today) };
+    }
+    if (view === 'hours') {
+      const month = MONTH_RE.test(String(b.month || '')) ? b.month : today.slice(0, 7);
+      const log = ((await kvJson(env, 'crewaudit:' + month)) || []);
+      if (!lead) { if (!can(me.role, 'hours.own')) return null;
+        const mine = await monthOf(env, me, month, ctx, can(me.role, 'pay.own'));
+        return { view, month, mine, audit: log.filter(a => a.pid === me.pid).map(({ at, date, was, now, reason }) => ({ at, date, was, now, reason })) }; }
+      if (!can(me.role, 'hours.all')) return null;
+      const ppl = await people(env), list = []; for (const p of ppl) list.push(await monthOf(env, p, month, ctx, seesPay));
+      return { view, month, people: list, audit: log.slice(-100).reverse(), sees_pay: seesPay };
+    }
+    if (view === 'calendar' || view === 'team') {
+      if (!lead) return null;
+      const from = validDate(b.from) ? b.from : weekStart(today); let to = validDate(b.to) && b.to >= from ? b.to : addDays(from, 6); if (to > addDays(from, 41)) to = addDays(from, 41);
+      const ppl = await people(env), [rep, host] = await Promise.all([repPlanned(env, from, to), hostessShifts(env, from, to)]);
+      const shifts = sortShifts([...rep, ...host]), avail = {}, av = {};
+      for (const p of ppl) { av[p.pid] = await availOf(env, p.pid, today); avail[p.pid] = {}; for (let d = from; d <= to; d = addDays(d, 1)) { const x = availOn(av[p.pid], d); if (x.state !== 'free') avail[p.pid][d] = { state: x.state, ranges: x.ranges }; } }
+      for (const s of shifts) s.flags = conflictsOf(s, { avail: av[s.pid], others: shifts });
+      const days = []; for (let d = from; d <= to; d = addDays(d, 1)) days.push({ date: d, dow: dowOf(d), holiday: isNoContactDay(d), rep_closed: dowOf(d) === 6 || isNoContactDay(d) });
+      const out = { view, from, to, days, people: ppl.map(({ pid, role, name, phone }) => ({ pid, role, name, phone })), shifts, avail };
+      if (view === 'team' && seesPay) { out.pay = {}; for (const p of ppl) out.pay[p.pid] = normPay(await kvJson(env, (p.role === 'rep' ? 'crewpay:' : 'hostpay:') + p.phone)); }
+      return out;
+    }
+    if (view === 'settings') return can(me.role, 'settings.owner') ? { view, cfg } : null;
+    return null;
+  },
+  'avail-set': async (env, me, b, ctx) => {
+    const lead = can(me.role, 'avail.any'), pid = lead ? String(b.pid || '') : me.pid;
+    if (!(lead || can(me.role, 'avail.own')) || !PID_RE.test(pid)) return null;
+    if (lead && !(await people(env)).some(p => p.pid === pid)) return null;
+    const plan = planAvail(await availOf(env, pid, ctx.today), b.patch, ctx.today);
+    if (!plan.ok) return { ok: false, error: plan.error };
+    await saveAvail(env, pid, plan.avail, ctx.today);
+    return { pid, avail: plan.avail };
+  },
+  clock: async (env, me, b, ctx) => {
+    if (!can(me.role, 'clock.self')) return null;
+    const r = await clock(env, me.phone, !!b.on, me.email || 'crew', ctx.now);
+    return { on_shift: b.on ? { since: Number(r.in) } : null, closed: r.closed ? { in: r.closed.in, out: r.closed.out, hours: hoursOf(r.closed.ms) } : null };
+  },
+  'shift-set': async (env, me, b, ctx) => {
+    if (!can(me.role, 'shift.assign')) return null;
+    const s = { kind: 'rep', id: rid(), pid: String(b.pid || ''), date: String(b.date || ''), from: normHm(b.from), to: normHm(b.to), note: clean(b.note, 80) };
+    if (!/^r9725\d{8}$/.test(s.pid) || !(await people(env)).some(p => p.pid === s.pid)) return { ok: false, error: 'unknown-person' };
+    const err = shiftError(s); if (err) return { ok: false, error: err };
+    if (s.date < ctx.today) return { ok: false, error: 'past-date' };
+    const k = 'crewshift:' + s.date.slice(0, 7), cur = ((await kvJson(env, k)) || []).filter(x => x && x.id);
+    const flags = conflictsOf(s, { avail: await availOf(env, s.pid, ctx.today), others: cur.map(x => ({ ...x, kind: 'rep' })) });
+    if (blocking(flags).length) return { ok: false, error: 'conflict', conflicts: flags };
+    if (flags.length && b.force !== true) return { ok: false, error: 'confirm', conflicts: flags };
+    cur.push({ id: s.id, pid: s.pid, date: s.date, from: s.from, to: s.to, note: s.note, by: me.email || me.name, at: new Date(ctx.now).toISOString() });
+    await env.RATE.put(k, JSON.stringify(cur.slice(-600)), { expirationTtl: 3 * 365 * 86400 });
+    return { shift: { ...s, flags } };
+  },
+  'shift-del': async (env, me, b) => {
+    if (!can(me.role, 'shift.assign')) return null;
+    if (!validDate(b.date) || !/^[0-9a-f]{12}$/.test(String(b.id || ''))) return { ok: false, error: 'bad-input' };
+    const k = 'crewshift:' + b.date.slice(0, 7), cur = (await kvJson(env, k)) || [], next = cur.filter(x => x && x.id !== b.id);
+    if (next.length !== cur.length) { if (next.length) await env.RATE.put(k, JSON.stringify(next), { expirationTtl: 3 * 365 * 86400 }); else await env.RATE.delete(k); }
+    return { removed: cur.length - next.length };
+  },
+  /* a hostess on an event: the same two keys the hostess screen writes (hostassign + the pay shift) */
+  'host-assign': async (env, me, b, ctx) => {
+    if (!can(me.role, 'shift.assign')) return null;
+    const pid = String(b.pid || ''), tok8 = String(b.tok8 || ''), date = String(b.date || ''), on = b.on !== false;
+    if (!/^h9725\d{8}$/.test(pid) || !TOK8_RE.test(tok8) || !validDate(date)) return { ok: false, error: 'bad-input' };
+    const phone = pid.slice(1); if (!(await env.RATE.get('staff:' + phone).catch(() => null))) return { ok: false, error: 'unknown-person' };
+    const k = 'hostassign:' + tok8, cur = new Set((await kvJson(env, k)) || []);
+    if (on && !cur.has(phone)) {
+      const others = await hostessShifts(env, date, date);
+      const flags = conflictsOf({ kind: 'hostess', id: tok8 + ':' + phone, pid, date, from: '', to: '' }, { avail: await availOf(env, pid, ctx.today), others });
+      if (flags.length && b.force !== true) return { ok: false, error: 'confirm', conflicts: flags };
+      cur.add(phone);
+    } else if (!on) cur.delete(phone);
+    if (cur.size) await env.RATE.put(k, JSON.stringify([...cur].slice(0, 12)), { expirationTtl: 500 * 86400 }); else await env.RATE.delete(k);
+    await syncShift(env, { tok8, phone, on: cur.has(phone), date, name: clean(b.name, 80), city: clean(b.city, 40) });
+    return { assigned: [...cur] };
+  },
+  /* a hand correction of worked hours, always with a reason, always written to the audit list */
+  fix: async (env, me, b, ctx) => {
+    if (!can(me.role, 'hours.fix')) return null;
+    const pid = String(b.pid || ''), reason = clean(b.reason, 120), by = me.email || me.name;
+    if (!PID_RE.test(pid)) return { ok: false, error: 'bad-input' };
+    if (reason.length < 2) return { ok: false, error: 'reason-required' };
+    const phone = pid.slice(1), at = new Date(ctx.now).toISOString();
+    if (pid[0] === 'h') {
+      const id = String(b.tok8 || '') + ':' + phone, k = 'hostshift:' + id, cur = TOK8_RE.test(String(b.tok8 || '')) ? await kvJson(env, k) : null;
+      if (!cur) return { ok: false, error: 'unknown-shift' };
+      const tin = normHm(b.in), tout = normHm(b.out); if ((b.in && !tin) || (b.out && !tout)) return { ok: false, error: 'bad-hours' };
+      const n = { ...cur }; if (tin) n.in = tin; else delete n.in; if (tout) n.out = tout; else delete n.out;
+      await env.RATE.put(k, JSON.stringify(n), { expirationTtl: 3 * 365 * 86400 });
+      await audit(env, String(cur.date).slice(0, 7), { at, by, pid, date: cur.date, was: { in: normHm(cur.in), out: normHm(cur.out) }, now: { in: tin, out: tout }, reason });
+      ctx.hostFresh = { shift: { [id]: n } };
+      return { fixed: { id, in: tin, out: tout, hours: hoursBetween(tin, tout) }, person: await freshMonth(env, me, pid, String(cur.date).slice(0, 7), ctx) };
+    }
+    if (!(await env.RATE.get('caller:' + phone).catch(() => null))) return { ok: false, error: 'unknown-person' };
+    const old = Number(b.in_ts) || 0; let was = null;
+    ctx.fresh = ctx.fresh || { shift: [], gone: [] };
+    if (old) { const ok = `callshiftlog:${ilMonth(old)}:${phone}:${old}`; const hit = await env.RATE.getWithMetadata(ok).catch(() => null);
+      if (!hit || hit.value == null) return { ok: false, error: 'unknown-shift' };
+      const m = hit.metadata || {}; was = { in: ilHm(Number(m.in) || old), out: m.out ? ilHm(Number(m.out)) : '' };
+      await env.RATE.delete(ok); ctx.fresh.gone.push({ phone, in: old }); }
+    if (b.remove === true) { if (!old) return { ok: false, error: 'bad-input' }; await audit(env, ilMonth(old), { at, by, pid, date: ilDay(old), was, now: null, reason }); return { fixed: { removed: true }, person: await freshMonth(env, me, pid, ilMonth(old), ctx) }; }
+    const s = { date: String(b.date || ''), from: normHm(b.in), to: normHm(b.out) }, err = shiftError(s);
+    if (err) return { ok: false, error: err };
+    const tin = ilEpoch(s.date, s.from), tout = ilEpoch(s.date, s.to);
+    if (tin > ctx.now) return { ok: false, error: 'future' };
+    await logShift(env, phone, tin, tout, 'fix:' + by);
+    ctx.fresh.shift.push({ phone, in: tin, out: tout, by: 'fix:' + by });
+    await audit(env, ilMonth(tin), { at, by, pid, date: s.date, was, now: { in: s.from, out: s.to }, reason });
+    return { fixed: { in: tin, out: tout, hours: hoursOf(tout - tin) }, person: await freshMonth(env, me, pid, ilMonth(tin), ctx) };
+  },
+  'rate-set': async (env, me, b) => {
+    if (!can(me.role, 'pay.rates')) return null;
+    const pid = String(b.pid || ''); if (!PID_RE.test(pid)) return { ok: false, error: 'bad-input' };
+    const phone = pid.slice(1), p = normPay({ mode: b.mode, rate: b.rate });
+    if (!(await env.RATE.get((pid[0] === 'h' ? 'staff:' : 'caller:') + phone).catch(() => null))) return { ok: false, error: 'unknown-person' };
+    await env.RATE.put((pid[0] === 'h' ? 'hostpay:' : 'crewpay:') + phone, JSON.stringify(p));
+    return { pid, pay: p };
+  },
+  'cfg-set': async (env, me, b, ctx) => {
+    if (!can(me.role, 'settings.owner')) return null;
+    const next = normCfg({ ...ctx.cfg, ...(b.cfg && typeof b.cfg === 'object' ? b.cfg : {}) });
+    await env.RATE.put('crewcfg', JSON.stringify(next));
+    return { cfg: next };
+  },
+};
+export const ROUTE_ACTIONS = Object.keys(ACTIONS);
+
+/* POST /api/crew {action, ...}  ·  a hostess sends {s: <her link id>}; the team sends the session like every admin page */
+export async function crewRoute(request, env, origin, d = {}) {
+  let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return deny(400, 'bad-json', origin);
+  if (!env.RATE) return deny(503, 'kv-not-bound', origin);
+  const me = await whoIs(request, env, b);
+  if (!me) return deny(403, 'no-access', origin);
+  const action = String(b.action || 'read');
+  if (!Object.prototype.hasOwnProperty.call(ACTIONS, action)) return deny(400, 'unknown-action', origin);
+  if (action !== 'read' && d.overBudget && await d.overBudget(env, 'rl:crew:' + (me.pid || me.email || 'owner'), 240, 3600)) return deny(429, 'slow-down', origin);
+  const now = d.now || Date.now(), cfg = normCfg(await kvJson(env, 'crewcfg'));
+  const ctx = { now, today: ilDay(now), nowHm: ilHm(now), cfg };
+  const out = await ACTIONS[action](env, me, b, ctx);
+  if (out === null) return deny(403, 'not-allowed', origin);
+  if (out.ok === false) return okJson(out, origin);
+  const opts = { managerSeesPay: cfg.manager_sees_pay };
+  return okJson({ ok: true, me: { role: me.role, role_he: ROLE_HE[me.role], name: me.name, pid: me.pid, screens: SCREENS[me.role], can: permsOf(me.role, opts) }, today: ctx.today, now, ...out }, origin);
+}

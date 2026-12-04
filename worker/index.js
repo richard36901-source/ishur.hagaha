@@ -64,6 +64,7 @@ import { alertDateSet, hostessReminders, arrivalOf } from './hostess-alerts.js';
 import { swrHook, swrBust, OVERVIEW } from './swr.js';
 import { clientFlags } from './speed.js';   /* 26/11 track-speed: + the overview reads, swrBust on an admin change */
 import { handleCallers } from './callers.js';
+import { crewRoute } from './crew.js';   /* 04/12 the staff module: roles, availability, shifts, hours, earnings (crew.html) */
 import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from './rep-calls.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
 import { rolesOf as staffRolesOf } from './roles.js';
 import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment } from './teamissues.js';
@@ -16056,6 +16057,7 @@ const WORKER = {
       return okJson({ ok: true, style: cur, sent, custom: custom ? { status: custom.status, text: String(custom.text || '').slice(0, 1024) } : null,
         styles: Object.entries(INV_STYLES).map(([k2, v2]) => ({ key: k2, he: v2.he, note: v2.note, body: v2.body || '', ready: !OWN_TEMPLATE(k2) || (!!ok2[styleTmplName(k2, 'text')] && !!ok2[styleTmplName(k2, 'img')]) })) }, origin); }
     if (url.pathname === '/api/leads-monday' && request.method === 'POST') return handleLeadsMonday(request, env, origin, { okJson, deny, isAdmin, gql: mondayGql, findLead: mondayFindLead });
+    if (url.pathname === '/api/crew' && request.method === 'POST') return crewRoute(request, env, origin, { overBudget });
     if (url.pathname === '/api/callers' && request.method === 'POST') return handleCallers(request, env, origin, { okJson, deny, isAdmin, normPhone, kvPrefix, rolesOf: staffRolesOf });
     /* 28/11 recorded outbound calls of the human reps: the switch cfg:rep_calls is OFF by default (rep-calls.js) */
     if (url.pathname === '/api/rep-call' && request.method === 'POST') return handleRepCall(request, env, origin, repCallDeps());
