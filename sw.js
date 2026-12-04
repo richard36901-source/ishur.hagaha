@@ -11,7 +11,7 @@
      · /api/* GETs: network first, cache as the fallback
      · POSTs (the board's data) and cross-origin requests are never touched
      · 29/11: the self-hosted fonts.css and the two Heebo files dashboard.html preloads are in the shell */
-const VERSION = 'ishur-dash-v51';
+const VERSION = 'ishur-dash-v52';
 const SHELL = [
   'dashboard.html', 'config.js', 'manifest.webmanifest',
   'assets/ux.js', 'assets/tracking.js', 'assets/guard.js', 'assets/consent-gate.js', 'assets/lead.js', 'assets/design-card.js', 'assets/pwa.js', 'assets/board-guide.js', 'assets/board-guide.css',
@@ -36,11 +36,17 @@ async function sameFile(a, b) {
   const [ta, tb] = await Promise.all([a.clone().text(), b.clone().text()]);
   return ta === tb;
 }
+/* 04/12 (Zagori): the current page is usually fetched before the page that is opening exists as a client, so the one
+   message was sent to nobody and a returning client stayed on the old page until the next open. It is now said three
+   times (at once, after 1.5 s, after 4 s); the page reloads at most once a minute, so repeats are harmless. */
 async function tellBoards(path) {
-  try {
-    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const cl of list) cl.postMessage({ type: 'ishur-shell-update', path, version: VERSION });
-  } catch (err) {}
+  for (const wait of [0, 1500, 2500]) {
+    try {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const cl of list) cl.postMessage({ type: 'ishur-shell-update', path, version: VERSION });
+    } catch (err) {}
+  }
 }
 
 async function networkFirst(req) {
