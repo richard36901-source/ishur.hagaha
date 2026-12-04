@@ -1648,7 +1648,8 @@
     return '<section class="card"><div class="card-h">' + e(sv.name || sv.kind_he) + '</div>' +
       '<div class="card-b" style="font-size:.85rem;color:var(--ink2)">אותה רשימת מוזמנים של האירוע הראשי, הודעה אחת ותשובות נפרדות. <a href="dashboard.html?t=' + encodeURIComponent(sv.parent || '') + '">חזרה לאירוע הראשי</a></div></section>' +
       '<section class="card"><div class="card-h">המצב</div>' + kp +
-      (rl ? '<p class="list-sum" data-sv-rem style="padding-bottom:.6rem">' + e(rl) + (sv.sent ? ' · ההודעה יצאה ל-' + sv.sent : '') + '</p>' : (sv.sent ? '<p class="list-sum" style="padding-bottom:.6rem">ההודעה יצאה ל-' + sv.sent + '</p>' : '')) + '</section>' +
+      /* 04/12 Richard ("תעיף את זה"): the client's board carries no "sent to N" numbers; only a reminder that is still planned is mentioned */
+      (rl && !/נשלחה/.test(rl) ? '<p class="list-sum" data-sv-rem style="padding-bottom:.6rem">' + e(rl) + '</p>' : '') + '</section>' +
       '<section class="card"><div class="card-h">המוזמנים</div>' + chips +
       '<div class="gsearch-w"><input class="gsearch" type="search" data-sv-q placeholder="חיפוש לפי שם או טלפון" value="' + e(st.query || '') + '"></div>' + sortBar +
       '<p class="list-sum">' + (list.length ? list.length + ' רשומות · ' + people + ' מגיעים' : '') + '</p>' +

@@ -82,3 +82,11 @@ test('after the send is complete, a guest it never reached is מתלבטים, no
   const h = subeventHtml({ ...sv, counts: { ...sv.counts, scheduled: { guests: 0 } } }, st());
   assert.ok(!h.includes('מתוזמן לשליחה') && !h.includes('לא נשלח'), 'no such card or chip when nobody is scheduled');
 });
+
+/* 04/12 Richard: "תעיף את זה" — no sent-count line on the client's sub-event board */
+test('the board never prints how many the message or the reminder went out to', () => {
+  const done = subeventHtml({ ...sv, sent: 176, reminder: { at: '2026-11-05T10:00', started_at: 'x', completed_at: 'y', sent: 139 } }, st());
+  assert.ok(!/יצאה ל-|תזכורת: נשלחה|176|139/.test(done));
+  const planned = subeventHtml({ ...sv, sent: 176 }, st());
+  assert.ok(planned.includes('תזכורת: מתוכננת 05/11 מ-10:00') && !/יצאה ל-|176/.test(planned));
+});
