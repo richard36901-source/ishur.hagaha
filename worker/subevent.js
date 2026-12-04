@@ -95,9 +95,9 @@ export function shabbatOpen(rec) { return !rec || !!rec.await; }
 /* the dashboard summary. guests: [{phone,name}] (parent rows, live); rsvps: {phone: rec}
    tried: Set of phones the sub-event's message was sent or attempted to (shsent: / wst: / shfail:). Given → 29/11 Richard's rule:
    no reply and nothing sent yet = 'scheduled' ("מתוזמן לשליחה"), not counted as מתלבטים. Omitted → the old counts. */
-/* 04/12 Richard ("מה זה מתוזמן"): once the one message has finished going out, a guest it never reached is not
-   "scheduled" (nothing more is planned) — the row says לא נשלח. closed = the send is complete. */
-export const UNSENT_HE = 'לא נשלח';
+/* 04/12 Richard ("מה זה מתוזמן" → "תסמן אותם כמתלבטים"): once the one message has finished going out, a guest it
+   never reached is not "scheduled" (nothing more is planned). The client's board shows them as מתלבטים, like
+   everyone who has not answered. closed = the send is complete. */
 export function summarizeShabbat(guests, rsvps, tried = null, closed = false) {
   const s = { with_stay: { guests: 0, people: 0 }, no_stay: { guests: 0, people: 0 }, no: { guests: 0 }, undecided: { guests: 0 }, no_reply: { guests: 0 }, scheduled: { guests: 0 }, total: 0 };
   const list = []; const seen = new Set();
@@ -110,9 +110,9 @@ export function summarizeShabbat(guests, rsvps, tried = null, closed = false) {
     if (st === 'with_stay' || st === 'no_stay') { s[st].guests++; s[st].people += Math.max(1, Number(r.n) || 0); }
     else if (st === 'no') s.no.guests++;
     else if (st === 'undecided') s.undecided.guests++;
-    else if (tried && !tried.has(ph)) { st = 'scheduled'; s.scheduled.guests++; }
+    else if (tried && !closed && !tried.has(ph)) { st = 'scheduled'; s.scheduled.guests++; }
     else s.no_reply.guests++;
-    list.push({ name: g.name || '', phone: mask(ph), status: st, status_he: (st === 'scheduled' && closed ? UNSENT_HE : STATUS_HE[st]) || '', n: r && (st === 'with_stay' || st === 'no_stay') ? Math.max(1, Number(r.n) || 0) : 0, at: (r && r.at) || '' });
+    list.push({ name: g.name || '', phone: mask(ph), status: st, status_he: STATUS_HE[st] || '', n: r && (st === 'with_stay' || st === 'no_stay') ? Math.max(1, Number(r.n) || 0) : 0, at: (r && r.at) || '' });
   }
   return { counts: s, guests: list };
 }
@@ -452,7 +452,7 @@ export async function handleSubeventSummary(request, env, origin, d) {
   const remN = remKeys.length;
   const reminder = { at: sub.reminder_cancelled_at ? '' : (sub.reminder_at || ''), started_at: sub.reminder_started_at || '', completed_at: sub.reminder_completed_at || '', sent: remN };
   /* 28/11 terms.js: the words follow the parent event's flag */
-  return d.okJson({ ok: true, subevent: termsSubevent({ token: sub.token, kind: sub.kind, kind_he: SUBEVENT_KINDS[sub.kind].he, name: sub.name, parent: sub.parent, hosts: String(ev[34] || '').trim(), sent: sentN, reminder, ...(closed ? { unsent_he: UNSENT_HE } : {}), ...sum }, await termsOf(env, sub.parent)) }, origin);
+  return d.okJson({ ok: true, subevent: termsSubevent({ token: sub.token, kind: sub.kind, kind_he: SUBEVENT_KINDS[sub.kind].he, name: sub.name, parent: sub.parent, hosts: String(ev[34] || '').trim(), sent: sentN, reminder, ...sum }, await termsOf(env, sub.parent)) }, origin);
 }
 
 /* the inbound hook: returns true when the message was handled here */
