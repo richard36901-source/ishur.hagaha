@@ -1581,6 +1581,7 @@
     if (!subs.length) { if (box) box.hidden = true; return; }
     if (!box) { box = document.createElement('section'); box.id = 'subLinkCard'; box.className = 'card'; $('sendsCard').parentNode.insertBefore(box, $('sendsCard')); }
     box.hidden = false;
+    subs.forEach(function (x) { subMark(x.token); });   /* 04/12: this device now knows these links are sub-events, so they open straight away */
     box.innerHTML = '<div class="card-h">אירועים מקושרים</div><div class="card-b">' + subs.map(function (x) {
       return '<p style="margin:.3rem 0"><a href="dashboard.html?t=' + encodeURIComponent(x.token) + '">' + escH(x.name || x.kind_he) + '</a> · אותה רשימת מוזמנים, תשובות נפרדות</p>';
     }).join('') + '</div>';
@@ -1672,10 +1673,18 @@
     draw();
     try { document.title = (sv.name || 'תת-אירוע') + ' · ishur.io'; } catch (e) {}
   }
+  /* 04/12 Richard: "why does it load in full, all the others load fine". A sub-event's link used to draw the normal
+     board's outline, ask for the normal board (404), and only then ask for its own data. Now the device remembers that
+     the link is a sub-event and keeps its last first screen (the numbers and the first 15 rows, phones already masked
+     by the server), so it opens at once and the current data replaces it. */
+  function subKey(tok) { return 'ishur_sub:' + String(tok || '').slice(0, 8); }
+  function subMark(tok) { try { if (tok && !localStorage.getItem(subKey(tok))) localStorage.setItem(subKey(tok), '1'); } catch (e) {} }
+  function subKnown(tok) { try { var v = localStorage.getItem(subKey(tok)); if (!v) return null; if (v === '1') return {}; var o = JSON.parse(v); return o && typeof o === 'object' ? o : {}; } catch (e) { return null; } }
+  function subKeep(tok, sv) { try { var c = {}; for (var k in sv) c[k] = sv[k]; c.guests = (sv.guests || []).slice(0, 15); c._part = true; localStorage.setItem(subKey(tok), JSON.stringify(c)); } catch (e) {} }
   function trySubevent(tok) {
     return fetch(CFG.endpoint('status').replace(/\/api\/status$/, '/api/subevent-summary') + '?token=' + encodeURIComponent(tok))
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { if (j && j.ok && j.subevent) { if (window.IshurTerms) IshurTerms.set(j.subevent.terms); renderSubevent(j.subevent); return true; } return false; })   /* 28/11: the sub-event board follows its parent event's wording */
+      .then(function (j) { if (j && j.ok && j.subevent) { if (window.IshurTerms) IshurTerms.set(j.subevent.terms); renderSubevent(j.subevent); subKeep(tok, j.subevent); return true; } return false; })   /* 28/11: the sub-event board follows its parent event's wording */
       ['catch'](function () { return false; });
   }
 
@@ -4380,7 +4389,18 @@
 
   /* ── entry ── */
 
-  if (token) {
+  var subFirst = token ? subKnown(token) : null;
+  if (token && subFirst) {
+    /* 04/12: a link this device knows as a sub-event: its last screen at once, then the current data */
+    showApp();
+    if (subFirst.name) { try { if (window.IshurTerms) IshurTerms.set(subFirst.terms); renderSubevent(subFirst); } catch (eS) {} }
+    trySubevent(token).then(function (ok) {
+      if (ok) return;
+      if (subFirst.name) return;   /* no connection right now: the last screen stays */
+      try { localStorage.removeItem(subKey(token)); } catch (eR) {}
+      loadData({ token: token }, false);
+    });
+  } else if (token) {
     /* 28/11 board-speed: the sections fold as this device left them and hold their height BEFORE the data is asked for */
     /* not inside the app: there the cards are dealt over the app's tabs once the page is ready, a different outline */
     try { if (!IN_APP) { decorateSections(); if (window.IshurSkeleton) IshurSkeleton.wait(secTok()); } } catch (eSk) {}

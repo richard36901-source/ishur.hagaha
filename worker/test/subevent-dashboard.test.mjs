@@ -49,3 +49,23 @@ test('the sub-event board lifts the loading outline when it draws', () => {
   assert.ok(/IshurSkeleton\.done\(/.test(fn), 'IshurSkeleton.done is called in renderSubevent');
   assert.ok(fn.indexOf('IshurSkeleton.done(') < fn.indexOf('draw();'), 'before the first draw');
 });
+
+/* 04/12 Richard: a sub-event link must open like every other board, not after a full load */
+test('a sub-event link opens straight to its own board: known on the device, last screen kept without the full list', () => {
+  const helpers = html.slice(html.indexOf('function subKey(tok)'), html.indexOf('function trySubevent(tok)'));
+  const store = new Map(), localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
+  const { subMark, subKnown, subKeep, subKey } = new Function('localStorage', helpers + '\nreturn { subMark, subKnown, subKeep, subKey };')(localStorage);
+  const tok = 'ab699ac0-7a64-4a9a-abd3-0d541ad5041a';
+  assert.equal(subKnown(tok), null, 'unknown link: the normal path');
+  subMark(tok); assert.deepEqual(subKnown(tok), {}, 'marked by the parent board, nothing to paint yet');
+  const big = { ...sv, token: tok, guests: Array.from({ length: 195 }, (_, i) => ({ name: 'א' + i, phone: '050-****-' + String(i).padStart(3, '0'), status: 'none', n: 0, at: '' })) };
+  subKeep(tok, big);
+  const kept = subKnown(tok);
+  assert.equal(kept.name, sv.name); assert.deepEqual(kept.counts, sv.counts); assert.equal(kept.guests.length, 15, 'only the first screen stays on the device');
+  assert.ok(!/05\d{8}/.test(store.get(subKey(tok))), 'no full phone on the device');
+  assert.equal(big.guests.length, 195, 'the live copy is not cut');
+  subMark(tok); assert.equal(subKnown(tok).guests.length, 15, 'marking again never wipes the kept screen');
+  const entry = html.slice(html.indexOf('var subFirst = token ? subKnown(token) : null;'), html.indexOf('/* 28/11 board-speed: the sections fold'));
+  assert.ok(entry.length > 0 && !/IshurSkeleton\.wait|loadData\(\{ token: token \}, false\);\s*\}\s*else if \(token\) \{\s*$/.test(entry.split('trySubevent')[0]), 'no normal-board outline and no normal-board request first');
+  assert.ok(/renderSubLinks[\s\S]{0,700}subMark\(x\.token\)/.test(html), 'the parent board marks its sub-events');
+});
