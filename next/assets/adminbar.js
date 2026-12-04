@@ -70,6 +70,7 @@
     { href: 'live.html', label: 'לוג חי' },
     { href: 'future.html', label: 'מה מתוכנן · שיחות חיות' },   /* 25/11 future log + live calls */
     { href: 'users.html', label: 'משתמשים והרשאות' },
+    { href: '/crew.html', label: 'צוות ומשמרות' },   /* 04/12 the staff page: my week, availability, hours; planning and the team for the leads (worker/crew.js) */
     { href: 'login.html', label: 'החשבון שלי · התנתקות' },
   ];
   function keyOf(href) { var m = /[?&]view=([a-z]+)/.exec(href); return href.split('?')[0].split('#')[0].split('/').pop() + '?' + (m ? m[1] : ''); }

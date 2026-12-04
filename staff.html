@@ -49,6 +49,7 @@
     <p class="err" id="err"></p>
   </div>
   <div class="card" id="done" hidden><p class="ok" id="okT"></p><p class="note" id="okN"></p><div class="row"><button class="big" id="again">חזרה</button></div></div>
+  <p class="note" id="crewL" hidden style="text-align:center;margin:0 0 .9rem"><a id="crewA" href="crew.html" style="color:var(--green);font-weight:600">האירועים, הזמינות והשעות שלי</a></p>
   <div class="card" id="logC" hidden><p style="font-size:.78rem;color:var(--gold);font-weight:600;letter-spacing:.08em;margin-bottom:.3rem">הדיווחים שלי היום</p><div id="log"></div></div>
 </main>
 <script>
@@ -64,6 +65,7 @@
     fetch(URL_, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ s: sid }) }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.ok) { $('bad').hidden = false; return; }
       $('hi').textContent = 'היי ' + String(j.name || '').split(' ')[0];
+      $('crewA').href = 'crew.html?s=' + sid; $('crewL').hidden = false;
       $('evn').textContent = j.event ? 'האירוע היום: ' + j.event : 'דיווח נוכחות';
       $('logC').hidden = !(j.today || []).length;
       $('log').innerHTML = (j.today || []).map(function (x) { return '<div class="li"><span>' + (x.kind_he || '') + (x.photo ? '' : ' (בלי צילום)') + '</span><span>' + x.time + '</span></div>'; }).join('');
