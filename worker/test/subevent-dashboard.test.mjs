@@ -40,3 +40,12 @@ test('reminder line: planned / in progress / sent', () => {
   assert.equal(subevReminderLine({ at: '2026-11-05T10:00', started_at: 'x', completed_at: 'y', sent: 30 }), 'תזכורת: נשלחה 30');
   assert.equal(subevReminderLine({}), '');
 });
+
+/* 04/12 Zagori: the sub-event board loaded its data and stayed blank, because the loading outline (html.sk-wait, 29/11)
+   was lifted only by the normal board's render. */
+test('the sub-event board lifts the loading outline when it draws', () => {
+  const fn = html.slice(html.indexOf('function renderSubevent(sv)'), html.indexOf('function trySubevent(tok)'));
+  assert.ok(fn.length > 0 && fn.length < 3000, 'renderSubevent found');
+  assert.ok(/IshurSkeleton\.done\(/.test(fn), 'IshurSkeleton.done is called in renderSubevent');
+  assert.ok(fn.indexOf('IshurSkeleton.done(') < fn.indexOf('draw();'), 'before the first draw');
+});

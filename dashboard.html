@@ -1656,6 +1656,8 @@
   /* SUBEV-HTML-END */
   function renderSubevent(sv) {
     showApp();
+    /* 04/12: this board replaces the page's sections, so the loading outline must be lifted here too; since 29/11 it stayed on and hid every number (Zagori) */
+    try { if (window.IshurSkeleton) IshurSkeleton.done(sv.token); } catch (eSk) {}
     var main = $('main'), st = { filter: 'all', sort: 'status', query: '' };
     var draw = function (keepFocus) {
       main.innerHTML = subeventHtml(sv, st);
