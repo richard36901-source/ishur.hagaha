@@ -110,7 +110,7 @@ import { suggest as lineupSuggest, clean as lineupClean, ics as lineupIcs, feedK
 import { handleAccount, handleReviewClaim, sendLoginCode, adminSendPin, reviewState, readLedger, ledgerBalance, emailFromLeads, readContact, validEmail, pinFor, resetPin, boardLockOn, boardSessionOk, mintSession as mintAcctSession, verifySession as verifyAcctSession } from './account.js';   /* 12/11 personal-area */
 import { sendEmail as sendPlainEmail } from './outreach.js';
 import { navLinkOk, giftLinkOk } from './links.js';
-import { isTeamNote, saveNote, listNotes, closeNote } from './teamnotes.js';
+import { isTeamNote, saveNote, listNotes, closeNote, noteKey, classifyNote, noteIssue, linkNote } from './teamnotes.js';
 import { handleFutureLog } from './future-log.js';   /* 25/11 what is planned + live calls */
 import { handleGuestCard } from './guest-card.js';   /* 25/11 one guest, everything */
 import { handleAnswersLog } from './answers-log.js';   /* 25/11 who answered, how, and the proof */   /* 24/11 the team's requests to Richard */
@@ -4274,8 +4274,7 @@ async function handleWaWebhook(request, env, url) {
           /* 24/11: a request the team wrote to Richard from the client line is kept as an open request (teamnotes.js) */
           const noteText = eBody || String((msg[msg.type] && msg[msg.type].caption) || '').slice(0, 1200);   /* a picture's words are its caption */
           if (isTeamNote({ peer, owner: env.OWNER_PHONE || OWNER_PHONE, ch: echoCh, appAuto, text: noteText })) {
-            const nk = await saveNote(env, { id: msg.id, ts: ets, text: noteText, type: msg.type }).catch(() => null);
-            if (nk) await logEvent(env, { area: 'צוות', action: 'בקשה מהצוות נרשמה', ok: true, ref: nk, detail: noteText.slice(0, 200) }).catch(() => {});
+            await keepTeamNote(env, { id: msg.id, ts: ets, text: noteText, type: msg.type }).catch(() => null);
           }
           if (echoCh === 'client' && !appAuto) await crmTouch(env, peer, { dir: 'out', text: eBody, ch: 'client', at: new Date(ets).toISOString(), who: 'phone', id: msg.id ? 'wa:' + msg.id : undefined }).catch(() => {});
           await logRow(env, echoCh === 'guests' ? 'msg_guests' : 'msg_clients', {
@@ -4724,6 +4723,53 @@ async function linearTriageIssue(env, title, body) {
     await logEvent(env, { area: 'לינאר', action: 'יצירת משימה נכשלה', ok: false, review: true, detail: String(e && e.message).slice(0, 200) }).catch(() => {});
     return { ok: false, why: String(e && e.message).slice(0, 200) };
   }
+}
+
+/* 04/12 Richard: the team's requests live in Linear as the permanent queue (teamnotes.js). One issue per
+   note that is a task, label "בקשות שלו", state Todo; the local routine noa-notes-scan pulls them. The
+   KV note is always kept first, so the six-hour Slack alert works whatever Linear does.
+   On only where TEAMNOTE_LINEAR = "on" (staging first; production when Richard says go). */
+const TEAMNOTE_LABEL = '02814a0a-3b27-4e5b-b32a-36114f90ac4a';   /* "בקשות שלו" in team AutoScalehq */
+async function linearTeamNoteIssue(env, note) {
+  if (!env.LINEAR_API_KEY) return { ok: false, why: 'no-key' };
+  try {
+    let stateId = env.RATE ? await env.RATE.get('linear:todo-state').catch(() => null) : null;
+    if (!stateId) {
+      const d = await linearGql(env, `query($t:String!){ team(id:$t){ states{ nodes{ id type position } } } }`, { t: LINEAR.team });
+      stateId = ((d.team.states.nodes || []).filter(x => x.type === 'unstarted').sort((a, c) => a.position - c.position)[0] || {}).id || '';
+      if (stateId && env.RATE) await env.RATE.put('linear:todo-state', stateId, { expirationTtl: 30 * 86400 }).catch(() => {});
+    }
+    const it = noteIssue(note);
+    const input = { teamId: LINEAR.team, title: it.title, description: it.description, labelIds: [TEAMNOTE_LABEL] };
+    if (stateId) input.stateId = stateId;
+    const d = await linearGql(env, `mutation($i:IssueCreateInput!){ issueCreate(input:$i){ issue{ id identifier url } } }`, { i: input });
+    return { ok: true, ...d.issueCreate.issue };
+  } catch (e) {
+    await logEvent(env, { area: 'לינאר', action: 'בקשה מהצוות לא נפתחה בלינאר', ok: false, review: true, ref: note.key, detail: String(e && e.message).slice(0, 200) }).catch(() => {});
+    return { ok: false, why: String(e && e.message).slice(0, 200) };
+  }
+}
+/* one team note, from the phone echo (or the staging test route): kept in KV, and when it is a task, opened in Linear.
+   Meta delivers a webhook again when the answer was slow: the same message must not open a second issue or reopen a closed note. */
+async function keepTeamNote(env, { id, ts, text, type }) {
+  if (!env || !env.RATE) return null;
+  const key = noteKey(ts, id);
+  const mid = String(id || '').replace(/[^A-Za-z0-9]/g, '').slice(-40);
+  if (await env.RATE.get(key).catch(() => null) || (mid && await env.RATE.get('tnid:' + mid).catch(() => null))) return { key, dup: true };
+  const nk = await saveNote(env, { id, ts, text, type }).catch(() => null);
+  if (!nk) return null;
+  if (mid) await env.RATE.put('tnid:' + mid, nk, { expirationTtl: 7 * 86400 }).catch(() => {});
+  await logEvent(env, { area: 'צוות', action: 'בקשה מהצוות נרשמה', ok: true, ref: nk, detail: String(text).slice(0, 200) }).catch(() => {});
+  const c = classifyNote(text);
+  let issue = null;
+  if (c.task && env.TEAMNOTE_LINEAR === 'on') {
+    issue = await linearTeamNoteIssue(env, { key: nk, text, at: ts, type, marked: c.marked });
+    if (issue.ok) {
+      await linkNote(env, nk, issue).catch(() => {});
+      await logEvent(env, { area: 'צוות', action: 'בקשה מהצוות נפתחה בלינאר', ok: true, ref: nk, detail: issue.identifier }).catch(() => {});
+    }
+  }
+  return { key: nk, task: c.task, marked: c.marked, issue };
 }
 
 /* 12/11 Richard: a design request must not be missed — Shalev is tagged in Slack and gets a Linear task
@@ -13328,6 +13374,18 @@ const WORKER = {
       for (const [k, v] of Object.entries((b.kv && typeof b.kv === 'object') ? b.kv : {}).slice(0, 400)) { if (v === null) await env.RATE.delete(k).catch(() => {}); else await env.RATE.put(k, typeof v === 'string' ? v : JSON.stringify(v)); n++; }
       const got = {}; for (const k of (Array.isArray(b.get) ? b.get : []).slice(0, 20)) got[k] = await env.RATE.get(String(k)).catch(() => null);
       return okJson({ ok: true, staging: true, events: b.snapshot ? b.snapshot.events.values.length : undefined, guests: b.snapshot ? ((b.snapshot.guests || {}).values || []).length : undefined, kv: n, values: got }, origin);
+    }
+    /* 04/12 staging only: a team note as if Shalev wrote it from Noa's phone (staging receives no Meta webhook).
+       Goes through the same isTeamNote + keepTeamNote as the real echo. Nothing is sent to anyone. */
+    if (url.pathname === '/api/staging-teamnote' && request.method === 'POST') {
+      if (!isStaging(env)) return deny(404, 'not-staging', origin);
+      let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      const owner = env.OWNER_PHONE || OWNER_PHONE, text = String(b.text || '').slice(0, 1200);
+      if (!isTeamNote({ peer: owner, owner, ch: 'client', appAuto: false, text })) return okJson({ ok: true, note: false }, origin);
+      const ts = Date.now();
+      const r = await keepTeamNote(env, { id: String(b.id || 'stgtest' + ts), ts, text, type: String(b.type || 'text') });
+      return okJson({ ok: true, note: true, linear_on: env.TEAMNOTE_LINEAR === 'on', has_key: !!env.LINEAR_API_KEY, ...(r || {}) }, origin);
     }
     if (url.pathname === '/api/staging-probe' && request.method === 'POST') {
       if (!isStaging(env)) return deny(404, 'not-staging', origin);
