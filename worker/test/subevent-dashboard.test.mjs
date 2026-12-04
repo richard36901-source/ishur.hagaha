@@ -69,3 +69,19 @@ test('a sub-event link opens straight to its own board: known on the device, las
   assert.ok(entry.length > 0 && !/IshurSkeleton\.wait|loadData\(\{ token: token \}, false\);\s*\}\s*else if \(token\) \{\s*$/.test(entry.split('trySubevent')[0]), 'no normal-board outline and no normal-board request first');
   assert.ok(/renderSubLinks[\s\S]{0,700}subMark\(x\.token\)/.test(html), 'the parent board marks its sub-events');
 });
+
+/* 04/12 Richard: "מה זה מתוזמן" on a board whose message went out a month ago */
+test('after the send is complete, a guest it never reached reads לא נשלח, not מתוזמן לשליחה', async () => {
+  const { summarizeShabbat, UNSENT_HE } = await import('../subevent.js');
+  const rows = [{ phone: '972501111111', name: 'א' }, { phone: '972502222222', name: 'ב' }];
+  const tried = new Set(['972501111111']);
+  const open = summarizeShabbat(rows, {}, tried), done = summarizeShabbat(rows, {}, tried, true);
+  assert.equal(open.guests[1].status_he, 'מתוזמן לשליחה'); assert.equal(done.guests[1].status_he, UNSENT_HE);
+  assert.equal(done.guests[1].status, 'scheduled'); assert.deepEqual(done.counts, open.counts, 'the counts do not move');
+  assert.equal(done.guests[0].status_he, 'מתלבטים');
+  const sv2 = { ...sv, unsent_he: UNSENT_HE, counts: { ...sv.counts, scheduled: { guests: 1 } }, guests: [...sv.guests, { name: 'חדש', phone: '050-****-005', status: 'scheduled', status_he: UNSENT_HE, n: 0, at: '' }] };
+  const h = subeventHtml(sv2, st());
+  assert.ok(h.includes('<div class="kpi-l">לא נשלח</div>') && h.includes('data-sv-f="scheduled">לא נשלח · 1<') && !h.includes('מתוזמן לשליחה'));
+  const h0 = subeventHtml({ ...sv2, unsent_he: undefined, guests: sv2.guests.map(g => g.status === 'scheduled' ? { ...g, status_he: 'מתוזמן לשליחה' } : g) }, st());
+  assert.ok(h0.includes('<div class="kpi-l">מתוזמן לשליחה</div>'), 'a send still on its way keeps the word');
+});
