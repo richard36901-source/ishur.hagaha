@@ -36,14 +36,15 @@
      · the first token minted for a reference is kept (paydirect:tok:<ref>), so a
        retry after an unknown outcome reuses it instead of minting a second event.
      · ON means "instead of Make", never "as well as": Make's addRow does not
-       dedupe. Make is the fallback only when nothing was written and this is the
-       first attempt for the reference (no token, 401/403, the pre-read failed).
+       dedupe. Make is the fallback only when nothing was written (no token,
+       401/403, the pre-read failed) and no append for this reference was ever
+       sent with an unknown outcome (paydirect:sent:<ref>).
        A timeout / 5xx on the append may have been applied: it is re-read, and if
        the row is still not there the answer is a failure (Grow retries, Slack is
        told) and never a second writer.
 
    Watchdog (payWatch, brain check paid_no_row): every payment that reaches the
-   writer is noted in paypend:index, in BOTH modes. Still no row with that
+   writer is noted under paypend:<ref>, in BOTH modes. Still no row with that
    reference or token 5 minutes later → one P1 line in Slack (key stuck:paid:…,
    which passes the strict gate). It closes by itself when the row appears. A
    failed read is "unknown": nothing opens and nothing closes.
@@ -60,7 +61,8 @@ export const EVENTS_TAB = 'אירועים';
 export const LEADS_TAB = 'לידים - לא סגרו';
 export const CFG_KEY = 'cfg:pay_direct';
 export const STICKY_PREFIX = 'paydirect:tok:';
-export const PEND_KEY = 'paypend:index';
+export const PEND_PREFIX = 'paypend:';
+export const SENT_PREFIX = 'paydirect:sent:';
 export const WATCH_AFTER_MS = 5 * 60e3;
 export const PEND_MAX_AGE_MS = 30 * 86400e3;
 const PEND_MAX = 200;
@@ -160,36 +162,29 @@ async function readLeads(env, token, fetcher) {
   return g.status === 200 && g.json && Array.isArray(g.json.values) ? g.json.values : null;
 }
 
-/* ── the watch list (one KV key, no list()) ──────────────────────────────── */
+/* ── the watch list: one KV key per payment reference (no shared key to lose an update on) ── */
+const pendKey = ref => PEND_PREFIX + keyPart(ref);
+async function pendGet(env, key) { try { const v = JSON.parse((await env.RATE.get(key)) || 'null'); return v && typeof v === 'object' && v.ref ? v : null; } catch { return null; } }
+const pendPut = (env, e) => env.RATE.put(pendKey(e.ref), JSON.stringify(e), { expirationTtl: 35 * 86400 });
+/* every payment still waiting for its row (list() may lag a write by a minute; the check only acts on entries 5 minutes old) */
 async function pendLoad(env) {
-  if (!env || !env.RATE) return [];
-  try { const v = JSON.parse((await env.RATE.get(PEND_KEY)) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+  if (!env || !env.RATE || typeof env.RATE.list !== 'function') return [];
+  let names = [];
+  try { const l = await env.RATE.list({ prefix: PEND_PREFIX, limit: PEND_MAX }); names = ((l && l.keys) || []).map(k => k.name); } catch { return []; }
+  return (await Promise.all(names.map(n => pendGet(env, n)))).filter(Boolean);
 }
-async function pendSave(env, list) {
-  if (!env || !env.RATE) return;
-  if (!list.length) { await env.RATE.delete(PEND_KEY).catch(() => {}); return; }
-  await env.RATE.put(PEND_KEY, JSON.stringify(list.slice(-PEND_MAX)), { expirationTtl: 35 * 86400 }).catch(() => {});
-}
-/* one entry per payment reference: a retry that minted another token replaces the entry, it does not add one */
+/* one entry per reference: a retry that minted another token replaces the entry and keeps its age */
 async function pendNote(env, clean, now) {
-  const key = refKey(clean.ref);
-  if (!key) return;
-  const all = await pendLoad(env);
-  const list = all.filter(e => e.ref !== key);
-  const old = all.find(e => e.ref === key);
-  list.push({ ref: key, token: s(clean.token), name: s(clean.name).slice(0, 60), sum: s(clean.sum).slice(0, 12), at: old ? old.at : now, ...(old && old.alerted ? { alerted: true } : {}) });
-  await pendSave(env, list);
+  const ref = refKey(clean.ref);
+  if (!ref || !env || !env.RATE) return;
+  const old = await pendGet(env, pendKey(ref));
+  await pendPut(env, { ref, token: s(clean.token), name: s(clean.name).slice(0, 60), sum: s(clean.sum).slice(0, 12), at: old ? old.at : now, ...(old && old.alerted ? { alerted: true } : {}) });
 }
-async function pendDrop(env, ref) {
-  const key = refKey(ref);
-  const list = await pendLoad(env);
-  const next = list.filter(e => e.ref !== key);
-  if (next.length !== list.length) await pendSave(env, next);
-}
+async function pendDrop(env, ref) { if (env && env.RATE && refKey(ref)) await env.RATE.delete(pendKey(ref)); }
 
 /* ── the writer ──────────────────────────────────────────────────────────── */
 /* → {ok:true,row,dup?} · {fallback:why} (nothing written, Make may take it) · {ok:false,why} */
-async function directWrite(env, clean, fetcher) {
+async function directWrite(env, clean, fetcher, mark) {
   const token = await writeToken(env, fetcher).catch(() => null);
   if (!token) return { fallback: 'no-google-token' };
   const before = await readEvents(env, token, fetcher);
@@ -199,9 +194,10 @@ async function directWrite(env, clean, fetcher) {
   if (hit.row) return { ok: true, dup: true, row: hit.row, by: hit.by };
   const leads = await readLeads(env, token, fetcher).catch(() => null);
   const row = eventRow(clean, leads ? leadFill(clean, leadMatches(leads, clean.phone)) : {});
+  await mark.sending();
   const a = await google(env, token, `values/${range(EVENTS_TAB, 'A1')}:append`, { method: 'POST',
     qs: 'valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS', body: { values: [row] } }, fetcher);
-  if (a.auth) return { fallback: 'google-refused' };
+  if (a.auth) { await mark.refused(); return { fallback: 'google-refused' }; }
   if (a.status === 200 && a.json && a.json.updates && Number(a.json.updates.updatedRows) >= 1) {
     const m = /!\D*(\d+)/.exec(String(a.json.updates.updatedRange || ''));
     return { ok: true, row: m ? Number(m[1]) : 0, leads: leads ? undefined : 'not-read' };
@@ -230,14 +226,19 @@ export async function payDirectWrite(env, clean, deps = {}) {
   let out;
   try {
     out = await withRun(env, 'pay_direct', async (run) => {
-      const sticky = STICKY_PREFIX + keyPart(clean.ref);
-      const first = !(await env.RATE.get(sticky).catch(() => null));
-      if (first) await env.RATE.put(sticky, base.token, { expirationTtl: 30 * 86400 }).catch(() => {});
+      const sticky = STICKY_PREFIX + keyPart(clean.ref), sentKey = SENT_PREFIX + keyPart(clean.ref);
+      if (!(await env.RATE.get(sticky).catch(() => null))) await env.RATE.put(sticky, base.token, { expirationTtl: 30 * 86400 }).catch(() => {});
+      /* an append for this reference already left once and nobody saw how it ended */
+      const sentBefore = !!(await env.RATE.get(sentKey).catch(() => null));
+      const mark = {
+        sending: () => env.RATE.put(sentKey, new Date(now).toISOString(), { expirationTtl: 30 * 86400 }).catch(() => {}),
+        refused: () => (sentBefore ? null : env.RATE.delete(sentKey).catch(() => {})),   /* 401/403: this one certainly wrote nothing */
+      };
       let r;
-      try { r = await directWrite(env, clean, fetcher); } catch (e) { r = { ok: false, why: 'threw:' + String(e && e.message).slice(0, 80) }; }
+      try { r = await directWrite(env, clean, fetcher, mark); } catch (e) { r = { ok: false, why: 'threw:' + String(e && e.message).slice(0, 80) }; }
       if (r.fallback) {
-        /* nothing was written here. Make takes it only on the first attempt: after an earlier unknown outcome a second writer could double the row. */
-        if (!first) { run.count('failed'); return { ok: false, via: 'direct', why: r.fallback + ':retry-not-sent-to-make' }; }
+        /* nothing was written now. Make takes it, unless an earlier append may have landed: a second writer could double the row. */
+        if (sentBefore) { run.count('failed'); return { ok: false, via: 'direct', why: r.fallback + ':retry-not-sent-to-make' }; }
         const ok = await makePost();
         run.count('fallback');
         return { ok, via: 'make-fallback', why: r.fallback };
@@ -254,7 +255,7 @@ export async function payDirectWrite(env, clean, deps = {}) {
       await log(env, { area: 'תשלום', action: out.dup ? 'שורת האירוע כבר בגיליון — לא נכתבה שוב (ישיר, בלי Make)' : 'שורת האירוע נכתבה לגיליון ישירות (בלי Make)', ok: true, ...base,
         detail: `שורה ${out.row || '?'}${out.by ? ' · זוהה לפי ' + (out.by === 'ref' ? 'אסמכתא' : 'טוקן') : ''}${out.confirmed_by ? ' · אומת בקריאה חוזרת' : ''}${out.leads ? ' · לשונית הלידים לא נקראה, בלי העשרה' : ''}` });
     } else if (out.via === 'make-fallback') {
-      await log(env, { area: 'תשלום', action: 'כתיבה ישירה לא התאפשרה — התשלום הועבר ל-Make', ok: !!out.ok, review: !out.ok, ...base, detail: s(out.why) });
+      await log(env, { area: 'תשלום', action: 'כתיבה ישירה לא התאפשרה — התשלום הועבר ל-Make', ok: !!out.ok, review: true, ...base, detail: s(out.why) });
     } else if (!out.ok) {
       await log(env, { area: 'תשלום', action: 'כתיבת שורת האירוע לגיליון נכשלה (ישיר, בלי Make)', ok: false, review: true, ...base, detail: s(out.why) });
       if (deps.alert) await deps.alert(env, 'תשלום Grow', 'שורת האירוע של תשלום לא נכתבה לגיליון (כתיבה ישירה נכשלה). Grow ינסה שוב; אם לא — להריץ ipn-replay', `ref=${base.ref} phone=${base.phone} sum=${s(clean.sum)} · ${s(out.why)}`, { oneoff: true, important: true });
@@ -282,7 +283,9 @@ async function watchRows(env, d) {
   }
   return null;
 }
-const finding = e => ({ id: 'paid_no_row:' + keyPart(e.ref), status: 'fail', severity: 'P1', slack_key: 'stuck:paid:' + keyPart(e.ref),
+/* Slack's 24-hour mute (slack.js muteKey) reads every digit as "#": the key spells the reference's digits as letters, so two payments never share a mute */
+export const slackKeyOf = ref => 'stuck:paid:' + keyPart(ref).replace(/\d/g, d => 'ghijklmnop'[d]);
+const finding = e => ({ id: 'paid_no_row:' + keyPart(e.ref), status: 'fail', severity: 'P1', slack_key: slackKeyOf(e.ref),
   title_he: `שולם ואין אירוע: ${e.name || 'לקוח'}${e.sum ? ' · ₪' + e.sum : ''} — שורת האירוע לא הגיעה לגיליון`,
   detail: `התשלום התקבל ב-${new Date(e.at).toISOString().slice(0, 16).replace('T', ' ')} UTC ואין שורה ב"אירועים" עם האסמכתא או הטוקן. הלקוח רואה "עדיין מכינים". לבדוק ש-Make (7150277) פעיל, ולהריץ ipn-replay עם הטוקן ${s(e.token).slice(0, 8)}.`,
   evidence: [`ref=${e.ref}`, `token=${s(e.token).slice(0, 8)}`, `paid_at=${new Date(e.at).toISOString()}`],
@@ -300,17 +303,18 @@ export async function payWatch(env, deps = {}) {
     /* unknown: what is already open stays open, nothing new opens */
     return { findings: list.filter(e => e.alerted).map(finding), log: 'תשלומים: הגיליון לא נקרא — לא נפתח ולא נסגר דבר' };
   }
-  const next = []; const findings = []; let changed = false, found = 0;
+  const findings = []; let found = 0;
   for (const e of list) {
-    if (findPaidRow(rows, e).row) { found++; changed = true; continue; }
-    if (now - (Number(e.at) || 0) > PEND_MAX_AGE_MS) { changed = true; continue; }
-    if (due(e)) { if (!e.alerted) { e.alerted = true; changed = true; } findings.push(finding(e)); }
-    next.push(e);
-  }
-  if (changed) {
-    /* a payment that landed while the sheet was being read is kept */
-    const fresh = (await pendLoad(env)).filter(e => !list.some(o => o.ref === e.ref));
-    await pendSave(env, [...next, ...fresh]);
+    if (findPaidRow(rows, e).row || now - (Number(e.at) || 0) > PEND_MAX_AGE_MS) {
+      if (findPaidRow(rows, e).row) found++;
+      /* a retry may have replaced the entry with another token while the sheet was being read: only the entry that was checked is dropped */
+      const cur = await pendGet(env, pendKey(e.ref));
+      if (!cur || cur.token === e.token) await pendDrop(env, e.ref).catch(() => {});
+      continue;
+    }
+    if (!due(e)) continue;
+    if (!e.alerted) await pendPut(env, { ...e, alerted: true }).catch(() => {});
+    findings.push(finding(e));
   }
   return { findings, log: `תשלומים: ${list.length} נבדקו · ${found} קיבלו שורה · ${findings.length} בלי שורה מעל 5 דקות` };
 }

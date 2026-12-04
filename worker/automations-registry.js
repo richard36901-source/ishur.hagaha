@@ -442,7 +442,7 @@ export const AUTOMATIONS = [
     trigger: { cron: '', il: 'כל תשלום Grow שעבר זיהוי וכפילות', via: 'POST /api/grow-ipn → processGrowPayment → payDirectWrite' },
     conditions: ['KV cfg:pay_direct = {"value":"on"} וגם GOOGLE_SA מוגדר; אחרת התשלום הולך ל-Make (7150277) כמו תמיד', 'אין שורה עם אותה אסמכתא (AT) או אותו טוקן (B) בקריאה טרייה מגוגל', 'Make רק כגיבוי, ורק כשלא נכתב דבר ובניסיון הראשון', 'בלי שורה אחרי 5 דקות → בדיקת המוח paid_no_row (סלאק)'],
     audience: 'פנימי (גיליון אירועים)',
-    source: S(220, 'export async function payDirectWrite', 'worker/pay-direct.js'), evidence: [E(1011, 'const pd = await payDirectWrite(env, clean', 'מטפל התשלום קורא לכותב הישיר')] },
+    source: S(216, 'export async function payDirectWrite', 'worker/pay-direct.js'), evidence: [E(1011, 'const pd = await payDirectWrite(env, clean', 'מטפל התשלום קורא לכותב הישיר')] },
   { id: 'brain_agent', name_he: 'המוח · הסלמה לסוכן חיצוני', layer: 3, from: ['brain_health'], kind: 'slack', added: '2026-11-03',
     trigger: { cron: '', il: 'ממצא בלי פלייבוק', via: 'escalate → claude.ai routine trigger' },
     conditions: ['רק ממצאים שאף פלייבוק לא מטפל בהם', 'הסוכן כותב את ההיגיון שלו ל-/api/ops/run-log'], audience: 'סוכן חיצוני + סלאק',

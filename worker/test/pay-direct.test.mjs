@@ -6,9 +6,9 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../index.js';
-import { payDirectWrite, payDirectOn, payTokenFor, payWatch, eventRow, leadMatches, leadFill, findPaidRow, refKey, COL, CFG_KEY, PEND_KEY, WATCH_AFTER_MS } from '../pay-direct.js';
+import { payDirectWrite, payDirectOn, payTokenFor, payWatch, eventRow, leadMatches, leadFill, findPaidRow, refKey, COL, CFG_KEY, PEND_PREFIX, WATCH_AFTER_MS, slackKeyOf } from '../pay-direct.js';
 import { runBrain, CHECKS } from '../brain.js';
-import { slackImportant } from '../slack.js';
+import { slackImportant, slackSend, slackResolve } from '../slack.js';
 import * as reg from '../automations-registry.js';
 
 const MIN = 60e3;
@@ -74,7 +74,7 @@ function harness(store = {}, sheetInit = {}, extra = {}, opt = {}) {
   return h;
 }
 const runsOf = (e, aid) => [...e.RATE.m.entries()].filter(([k]) => k.startsWith('opsrun:')).map(([, v]) => JSON.parse(v)).filter(r => r.automation_id === aid);
-const pend = e => JSON.parse(e.RATE.m.get(PEND_KEY) || '[]');
+const pend = e => [...e.RATE.m.entries()].filter(([k]) => k.startsWith(PEND_PREFIX)).map(([, v]) => JSON.parse(v));
 
 /* ── the row ─────────────────────────────────────────────────────────────── */
 test('the event row has exactly the columns Make\'s addRow writes (A B C D H I Z AF AG AT), everything else is left alone', () => {
@@ -235,7 +235,7 @@ test('ON: Google refuses (403) on the first attempt → nothing was written, Mak
     const out = await h.write(cleanOf());
     assert.deepEqual(out, { ok: true, via: 'make-fallback', why: 'google-refused' }, where);
     assert.equal(h.made.length, 1); assert.equal(h.g.events.length, 0);
-    assert.match(h.logs[0].action, /הועבר ל-Make/);
+    assert.match(h.logs[0].action, /הועבר ל-Make/); assert.equal(h.logs[0].review, true, 'a fallback is always shown for review: the switch is on and Google did not take the write');
     assert.equal(pend(h.e).length, 1, 'a row Make was asked to write is watched');
   }
 });
@@ -260,6 +260,23 @@ test('ON: a retry (the reference already has a token) that cannot read the sheet
   assert.equal(h.made.length, 0); assert.equal(h.alerts.length, 2);
 });
 
+test('ON: Google refuses and Make is down too → the retry asks Make AGAIN (a refusal wrote nothing, so the fallback stays open)', async () => {
+  const h = harness(ON);
+  h.g.appendMode = '403'; h.makeOk = false;
+  const first = await h.write(cleanOf());
+  assert.deepEqual(first, { ok: false, via: 'make-fallback', why: 'google-refused' });
+  h.makeOk = true;   /* Make is back, Google still refuses */
+  const retry = await h.write(cleanOf());
+  assert.deepEqual(retry, { ok: true, via: 'make-fallback', why: 'google-refused' });
+  assert.equal(h.made.length, 2); assert.equal(h.g.events.length, 0);
+  /* and a refusal AFTER an append with an unknown outcome is not handed to Make */
+  const h2 = harness(ON);
+  h2.g.appendMode = '500'; await h2.write(cleanOf());
+  h2.g.appendMode = '403';
+  const r2 = await h2.write(cleanOf());
+  assert.equal(r2.ok, false); assert.match(r2.why, /google-refused:retry-not-sent-to-make/); assert.equal(h2.made.length, 0);
+});
+
 test('a KV that throws, or deps that throw, never crash the payment path', async () => {
   const h = harness(ON, {}, {}, { failPut: k => k.startsWith('paypend') || k.startsWith('paydirect') || k.startsWith('opsrun') });
   const out = await h.write(cleanOf(), { logEvent: async () => { throw new Error('journal down'); } });
@@ -281,7 +298,7 @@ test('watchdog: nothing before 5 minutes, one finding after, kept while the shee
   r = await watch(T + WATCH_AFTER_MS + 1000);
   assert.equal(r.findings.length, 1);
   const f = r.findings[0];
-  assert.equal(f.id, 'paid_no_row:GROW-7001'); assert.equal(f.status, 'fail'); assert.equal(f.severity, 'P1'); assert.equal(f.slack_key, 'stuck:paid:GROW-7001');
+  assert.equal(f.id, 'paid_no_row:GROW-7001'); assert.equal(f.status, 'fail'); assert.equal(f.severity, 'P1'); assert.equal(f.slack_key, 'stuck:paid:GROW-nggh');
   assert.match(f.title_he, /שולם ואין אירוע: דנה כהן · ₪299/);
   assert.equal(slackImportant('🚨 *מוח · ' + f.title_he + '*', { key: f.slack_key }), true, 'the key passes the strict Slack gate');
   assert.deepEqual((await watch(T + 20 * MIN)).findings.map(x => x.id), ['paid_no_row:GROW-7001'], 'same id on every tick: one open finding');
@@ -340,12 +357,12 @@ test('brain check paid_no_row: one Slack line when it opens, silent while open, 
   await tick(T + 2 * MIN);
   assert.equal(slack.length, 0);
   await tick(T + 10 * MIN);
-  assert.equal(slack.length, 1); assert.equal(slack[0].key, 'stuck:paid:GROW-7001'); assert.match(slack[0].t, /שולם ואין אירוע/);
+  assert.equal(slack.length, 1); assert.equal(slack[0].key, 'stuck:paid:GROW-nggh'); assert.match(slack[0].t, /שולם ואין אירוע/);
   await tick(T + 20 * MIN); await tick(T + 30 * MIN);
   assert.equal(slack.length, 1, 'one alert');
   const row = Array(46).fill(''); row[1] = TOK; row[45] = 'GROW-7001'; h.g.events.push(row);
   await tick(T + 40 * MIN);
-  assert.deepEqual(resolved, ['stuck:paid:GROW-7001']);
+  assert.deepEqual(resolved, ['stuck:paid:GROW-nggh']);
   assert.equal(JSON.parse(h.e.RATE.m.get('brain:finding:paid_no_row:GROW-7001')).state, 'resolved');
 });
 
@@ -358,6 +375,36 @@ afterEach(() => { globalThis.fetch = realFetch; });
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
 const ipn = (e, body) => worker.fetch(new Request('https://go.ishur.io/api/grow-ipn?k=gk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), e, ctx);
 const PAY = { paymentDesc: '100 מוזמנים בסיס', paymentSum: '99', asmachta: 'GROW-8801', payerPhone: '0501234567', fullName: 'רון לוי' };
+
+test('the real Slack gate in strict mode: two payments with all-digit references and the same payer text → two lines, two separate closes', async () => {
+  const h = harness({}, {}, { SLACK_ALERT_HOOK: 'https://hook', SLACK_STRICT: '1' });
+  const posts = [];
+  G.other = (u, init) => { if (u === 'https://hook') posts.push(JSON.parse(init.body).text); return json({}); };
+  const T = Date.parse('2026-12-04T10:00:00Z');
+  await h.write(cleanOf({ ref: '48211907', name: '', token: TOK }), { now: T });
+  await h.write(cleanOf({ ref: '48211908', name: '', token: TOK2 }), { now: T });
+  assert.notEqual(slackKeyOf('48211907'), slackKeyOf('48211908'));
+  assert.doesNotMatch(slackKeyOf('48211907'), /\d/, 'no digit left for the mute to collapse');
+  const d = { ilDate: () => '2026-12-04', fetch: h.g.fetch, auditQueryEx: async () => ({ items: [] }), snapshotCached: async () => null,
+    slackSend: (e, t, o) => slackSend(e, t, o), resolveSlack: (e, k) => slackResolve(e, k) };
+  const tick = now => runBrain(h.e, d, { only: 'paid_no_row', now, sleep: async () => {} });
+  await tick(T + 10 * MIN);
+  assert.equal(posts.filter(t => /שולם ואין אירוע/.test(t)).length, 2, 'each payment gets its own line');
+  await tick(T + 20 * MIN);
+  assert.equal(posts.filter(t => /שולם ואין אירוע/.test(t)).length, 2, 'and only one');
+  const row = Array(46).fill(''); row[1] = TOK; row[45] = 48211907; h.g.events.push(row);
+  /* closes are read from the gate's own state: the "נפתר" line itself is not urgent, so at night it waits for 09:00 */
+  const open = ref => h.e.RATE.m.has('slackstate:' + slackKeyOf(ref));
+  assert.equal(open('48211907') && open('48211908'), true);
+  await tick(T + 30 * MIN);
+  assert.equal(open('48211907'), false, 'the first closes alone'); assert.equal(open('48211908'), true);
+  assert.equal(pend(h.e).length, 1);
+  const row2 = Array(46).fill(''); row2[1] = TOK2; row2[45] = 48211908; h.g.events.push(row2);
+  await tick(T + 40 * MIN);
+  assert.equal(open('48211908'), false);
+  assert.equal(pend(h.e).length, 0);
+});
+
 
 test('/api/grow-ipn, switch ON: the payment lands as one row in the sheet, Make is not posted to, and the same notice again adds nothing', async () => {
   const e = envOf(ON, { GROW_KEY: 'gk', HOOK_GROW: 'https://hook.test/growin', ADMIN_KEY: 'k' });
@@ -402,5 +449,5 @@ test('/api/grow-ipn, switch OFF (the default): Make gets the same clean payload 
   assert.equal(c.token, e.RATE.m.get('grow:GROW-8801'));
   assert.equal(G.calls.filter(x => x.u.includes('sheets.googleapis.com')).length, 0);
   assert.equal(G.events.length, 0);
-  assert.equal(JSON.parse(e.RATE.m.get(PEND_KEY)).length, 1, 'the watchdog is told about the payment in the Make-only mode too');
+  assert.equal(pend(e).length, 1, 'the watchdog is told about the payment in the Make-only mode too');
 });
