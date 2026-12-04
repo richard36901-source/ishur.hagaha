@@ -20,6 +20,7 @@
    Caches are module-level (per isolate, in memory, not KV):
      live state 2 min · snapshot + timeline 10 min. body.fresh=true skips them.
    ========================================================================== */
+import { dayBeforeSendDay } from './eventday.js';   /* 04/12 */
 import { AUTOMATIONS, WINDOWS, NUMBERS, CRONS, edges, baseTemplate } from './automations-registry.js';
 import { isAdmin, okJson, deny, kvPrefix, normPhone } from './lib.js';
 import { sendWindowState, callWindowState, ilDate, isNoContactDay } from './shir.js';
@@ -190,7 +191,7 @@ async function timeline(env, deps, days = 7) {
     /* report7 — index.js:4921, 0..7 days before, flag report7: */
     if (!(await kget(env, 'report7:' + token))) { const d = firstEngineDay(ilDay(date, -7) > today ? ilDay(date, -7) : today, date); if (d) push(d, { node: 'report7', he: 'דוח שבוע-לפני', template: 'ishur_doch', count: 1, number: cNum }); }
     /* day-before — index.js:5233, daysLeft 0..1, only מגיע */
-    if (fileUp && !(await kget(env, 'daybefore:' + token))) { const d = firstEngineDay(ilDay(date, -1) > today ? ilDay(date, -1) : today, date); if (d) push(d, { node: 'day_before', he: 'תזכורת יום-לפני', template: 'ishur_yom_lifnei', count: uniq(guests, g => String(g[15] || '').trim() === 'מגיע'), upper_bound: true, number: gNum }); }
+    if (fileUp && !(await kget(env, 'daybefore:' + token))) { const dbd = dayBeforeSendDay(date) || ilDay(date, -1); const d = firstEngineDay(dbd > today ? dbd : today, date); if (d) push(d, { node: 'day_before', he: 'תזכורת יום-לפני', template: 'ishur_yom_lifnei', count: uniq(guests, g => String(g[15] || '').trim() === 'מגיע'), upper_bound: true, number: gNum }); }
     /* seating — index.js:5063, only on the day */
     if (dayList.includes(date) && engineDay(date) && !(await kget(env, 'seat:' + token))) push(date, { node: 'seating', he: 'השולחן שלך', template: 'ishur_shulchan', count: uniq(guests, g => String(g[15] || '').trim() === 'מגיע' && String(g[30] || '').trim()), upper_bound: true, number: gNum });
     /* thank-you + wrap-up — index.js:4968, 1..14 days after */

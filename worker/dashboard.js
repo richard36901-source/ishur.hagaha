@@ -303,6 +303,11 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
      dialled to 95 / 46 and went back to "בתהליך"). A guest of an opened extra round keeps, for the plan's rounds, the
      tries they had before it (job.prev), or all of the plan's tries when that was not recorded; what happens to them
      now belongs to the extra round's own row. */
+  /* 04/12: sent.callRealKnown = the caller read callreal:<token>; sent.callReal = when a call of this event last really
+     rang ('' = never). The gate applies to rounds from 02/12 on (the mark did not exist before) of events not yet over. */
+  const realDay = String(sent.callReal || '').slice(0, 10);
+  const evOver = /^\d{4}-\d{2}-\d{2}$/.test(c(6).slice(0, 10)) && c(6).slice(0, 10) < todayIso;
+  const realGate = day => !!sent.callRealKnown && !evOver && /^\d{4}-\d{2}-\d{2}$/.test(String(day || '')) && day >= '2026-12-02' && day <= todayIso;
   const xr = sent.callRound && sent.callRound.done ? sent.callRound : null;
   const xrIds = new Set((xr && xr.ids) || []);
   const planCap = planMaxCallTries(planKeyOf(ev)) || 0;
@@ -372,9 +377,13 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
   if (!sent.noCalls && sent.callsAddon && (sent.callsAddonAt || sent.callsAddonPick) && planCap > 0 && !sent.callRound) {
     const at = String(sent.callsAddonAt || '').slice(0, 10);
     const waitA = guests.filter(g => planWaits(g) && g.tries <= planCap).length;
-    const rang = guests.filter(g => g.tries > planCap);
+    /* 04/12 Richard ("בוצע · חויגו 106" on a round that never rang): the round is done only after a call of this event
+       really rang on or after its day (callreal:<token>, written since 02/12). Until then it stays "בתהליך" and counts
+       nobody — tries left over from older rounds are not this round's calls. */
+    const noRing = realGate(at) && !(realDay && realDay >= at);
+    const rang = noRing ? [] : guests.filter(g => g.tries > planCap);
     const ans = rang.filter(g => /^ענה($| - )/.test(g.call_ans) && (g.status === 'confirmed' || g.status === 'declined' || g.status === 'undecided'));
-    const stA = at > todayIso ? 'scheduled' : (waitA && at === todayIso) ? 'running' : (rang.length || at < todayIso) ? 'sent' : 'running';
+    const stA = at > todayIso ? 'scheduled' : (waitA && at === todayIso) ? 'running' : noRing ? 'running' : (rang.length || at < todayIso) ? 'sent' : 'running';
     sends.push({ key: 'calls2', label: 'סבב שיחות נוסף (למתלבטים ולמי שענה אולי)', date: at, status: at ? stA : 'scheduled', auto: true, queued: stA === 'sent' ? 0 : waitA, addon: true, ...(at ? {} : { pick: true }),
       stats: { dialed: rang.length, answered: ans.length, confirmed: ans.filter(g => g.status === 'confirmed').length, declined: ans.filter(g => g.status === 'declined').length,
         undecided: ans.filter(g => g.status === 'undecided').length, no_answer: rang.length - ans.length, waiting: stA === 'sent' ? 0 : waitA, later: 0, later_confirmed: 0, later_declined: 0, later_undecided: 0 } });
@@ -386,7 +395,8 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
   const sameDay = sent.callRound && sends.some(r => r.key === 'calls' && r.date === String(sent.callRound.at).slice(0, 10));
   if (sent.callRound && sent.callRound.at && !sameDay) {
     const cr = sent.callRound;
-    const st = cr.done ? ((queued2(guests) && !(String(cr.at).slice(0, 10) < todayIso)) ? 'running' : 'sent') : (cr.at <= todayIso ? 'running' : 'scheduled');   /* 25/11: an extra round of a past day is done */
+    let st = cr.done ? ((queued2(guests) && !(String(cr.at).slice(0, 10) < todayIso)) ? 'running' : 'sent') : (cr.at <= todayIso ? 'running' : 'scheduled');   /* 25/11: an extra round of a past day is done */
+    if (st === 'sent' && realGate(String(cr.at).slice(0, 10)) && !(realDay && realDay >= String(cr.at).slice(0, 10))) st = 'running';   /* 04/12: flagged is not dialled */
     sends.push({ key: 'calls2', label: 'סבב שיחות נוסף (למתלבטים ולמי שענה אולי)', date: cr.at, status: st, auto: true, queued: cr.n });
   }
   /* the event-day message: 'sent' once the engine stamped it (s5t markers),

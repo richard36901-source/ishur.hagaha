@@ -312,6 +312,14 @@
    "fr": "Un événement bientôt ? Ces confirmations de présence peuvent aussi être les vôtres 🎉",
    "es": "¿Tienen un evento pronto? Estas confirmaciones de asistencia también pueden ser suyas 🎉",
    "pt": "Têm um evento em breve? Estas confirmações de presença também podem ser suas 🎉"
+  },
+  "היי {{#}}, תזכורת קטנה: ביום ראשון חוגגים את {{#}}! 🎉": {
+   "en": "Hi {{#}}, a quick reminder: on Sunday we celebrate {{#}}! 🎉",
+   "ru": "Здравствуйте, {{#}}! Небольшое напоминание: в воскресенье празднуем {{#}}! 🎉",
+   "ar": "مرحبًا {{#}}، تذكير صغير: يوم الأحد نحتفل بـ{{#}}! 🎉",
+   "fr": "Bonjour {{#}}, petit rappel : dimanche, nous célébrons {{#}} ! 🎉",
+   "es": "Hola {{#}}, un pequeño recordatorio: ¡el domingo celebramos {{#}}! 🎉",
+   "pt": "Olá {{#}}, um lembrete rápido: no domingo celebramos {{#}}! 🎉"
   }
  },
  "buttons": {
@@ -479,6 +487,7 @@
   }
  },
  "skip": [
-  "ishur_shabat_hatan_reminder", "ishur_yom_combo_tx"
+  "ishur_shabat_hatan_reminder",
+  "ishur_yom_combo_tx"
  ]
 }

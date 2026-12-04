@@ -27,6 +27,7 @@
      §2 handleSendBoard(request, env, origin, deps) ← the route; I/O via deps
    ========================================================================== */
 
+import { dayBeforeSendDay } from './eventday.js';   /* 04/12 */
 import { planVsCapacity } from './budget.js';
 import { giftActive } from './gifts.js';
 import { subeventBoard } from './subevent.js';   /* 03/11 linked sub-events */
@@ -110,7 +111,7 @@ export function typeOf({ template, wave, at }, ev) {
   if (w === 'seating') return 'table';
   const t = String(template || '');
   /* 09/11: the D-1 / event-day family — a _t* name carries the table, so it IS the table message */
-  if (/^ishur_lifnei_/.test(t)) return 'daybefore';
+  if (/^ishur_(lifnei|rishon)_/.test(t)) return 'daybefore';
   if (/^ishur_yom_(combo|plain)_t/.test(t)) return 'table';
   if (/^ishur_yom_(combo|plain)_/.test(t)) return 'eventday';
   if (w === 'eventday') return 'eventday';
@@ -161,7 +162,7 @@ function dueDate(type, ev) {
     case 'w1': return ev.waves[1] || null;
     case 'w2': return ev.waves[2] || null;
     case 'w3': return ev.waves[3] || null;
-    case 'daybefore': return add(ev.date, -1);
+    case 'daybefore': return dayBeforeSendDay(ev.date) || add(ev.date, -1);   /* 04/12: Friday for a Sunday event */
     case 'table': return ev.date || null;
     case 'eventday': return ev.eventday ? (ev.eventday.at || ev.date) : null;
     case 'thanks': return ev.plan === 'basic' ? null : add(ev.date, 1);

@@ -41,10 +41,27 @@ export function navPageUrl(token) { return 'https://go.ishur.io/nav/' + navSlug(
 /* R1: the day-before stage may run only BEFORE the event date. daysLeft = 1
    normally; >1 never happened (the window was 0..1). A Sunday event whose
    Friday/Saturday had no engine run loses its reminder — by decision. */
-export function dayBeforeAllowed(today, eventDate) {
+/* 04/12 Richard ("בשישי לשלוח אז, שיהיה קבוע"): the reminder of a SUNDAY event goes out on FRIDAY, because its day
+   before is Shabbat. The wording for it says "ביום ראשון" instead of "מחר" (the ishur_rishon_* family). The switch is
+   ON only while Meta has those templates approved (KV d2ready, refreshed by the daily engine, loaded per request by
+   cfg.js withCfg → setFridayDayBefore). OFF = exactly as before: no reminder, the event-day message carries all. */
+let FRIDAY = false;
+export function setFridayDayBefore(on) { FRIDAY = !!on; }
+export function fridayDayBeforeOn() { return FRIDAY; }
+/* the ONE day the day-before reminder of an event may go out: D-1, or the Friday before a Sunday event when on */
+export function dayBeforeSendDay(eventDate, { friday = FRIDAY } = {}) {
+  const e = String(eventDate || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(e)) return '';
+  const back = n => new Date(Date.parse(e + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
+  return friday && new Date(e + 'T12:00:00Z').getUTCDay() === 0 ? back(2) : back(1);
+}
+/* is this the early (Friday) send of a Sunday event? */
+export function dayBeforeEarly(today, eventDate, opts) {
+  return !!today && today === dayBeforeSendDay(eventDate, opts) && Math.round((Date.parse(String(eventDate).slice(0, 10)) - Date.parse(today)) / 864e5) === 2;
+}
+export function dayBeforeAllowed(today, eventDate, opts) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(eventDate || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(String(today || ''))) return false;
-  const daysLeft = Math.round((Date.parse(eventDate) - Date.parse(today)) / 864e5);
-  return daysLeft === 1;
+  return today === dayBeforeSendDay(eventDate, opts);
 }
 export function dayBeforeDropped(today, eventDate) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(eventDate || '')) && String(today || '') >= eventDate;
@@ -129,6 +146,7 @@ export async function eventDayMessageFor(env, ev, guest, deps, { job = null } = 
 const GIFT_KEYS = { both: 'g', bit: 'gb', paybox: 'gp' };
 export function familyName(day, nav, key) {
   if (day === 'd1') return nav ? 'ishur_lifnei_combo_' + (key || 'n') : (key ? 'ishur_lifnei_plain_' + key : 'ishur_yom_lifnei');
+  if (day === 'd2') return nav ? 'ishur_rishon_combo_' + (key || 'n') : 'ishur_rishon_plain_' + (key || 's');   /* 04/12: Friday, for a Sunday event */
   return nav ? 'ishur_yom_combo_' + (key || 'n') : 'ishur_yom_plain_' + (key || 's');
 }
 /* richest first; a table guest never loses the table; the generic gift wording only as fallback;
@@ -144,11 +162,11 @@ export function familyCandidates({ day, nav, hasTable, giftOn, gift = 'both' }) 
   return [...new Set(nav ? [...fam(true), ...fam(false)] : fam(false))];
 }
 const parseName = name => {
-  const m = /^ishur_(lifnei|yom)_(combo|plain)_([a-z]+)$/.exec(String(name || ''));
+  const m = /^ishur_(lifnei|yom|rishon)_(combo|plain)_([a-z]+)$/.exec(String(name || ''));
   if (name === 'ishur_yom_lifnei') return { day: 'd1', nav: false, table: false, gift: false };
   if (!m) return null;
   const k = m[3];
-  return { day: m[1] === 'lifnei' ? 'd1' : 'day', nav: m[2] === 'combo', table: k.startsWith('t'), gift: /g/.test(k) };
+  return { day: m[1] === 'yom' ? 'day' : 'd1', nav: m[2] === 'combo', table: k.startsWith('t'), gift: /g/.test(k) };
 };
 export function familyParams(name, f) {
   const p = parseName(name) || {};
@@ -235,7 +253,7 @@ async function resolveFamily(env, day, ev, guest, deps, fields) {
   return { kind: 'legacy', why: 'combo-not-approved', hasTable: !!table, giftOn, nav };
 }
 /* the D-1 resolver */
-export async function dayBeforeMessageFor(env, ev, guest, deps, { date = '', time = '', address = '' } = {}) {
+export async function dayBeforeMessageFor(env, ev, guest, deps, { date = '', time = '', address = '', early = false } = {}) {
   const clean = deps.cleanParam || (x => String(x || '').trim());
   const fields = {
     guestName: clean(String((guest && guest.name) || '').trim() || 'אורח יקר'),
@@ -243,7 +261,7 @@ export async function dayBeforeMessageFor(env, ev, guest, deps, { date = '', tim
     date: clean(date), time: clean(time || 'בשעות הערב'), address: clean(address), table: clean(String((guest && guest.table) || '').trim()),
   };
   if (!fields.address || !fields.date) return { kind: 'legacy', why: 'no-address' };
-  return resolveFamily(env, 'd1', ev, guest, deps, fields);
+  return resolveFamily(env, early ? 'd2' : 'd1', ev, guest, deps, fields);   /* early: the "ביום ראשון" wording; a 'legacy' answer must NOT be sent (it says "מחר") */
 }
 
 /* 25/11 Richard: an invitation Meta refused (per-user marketing cap, experiment…) is tried again the next day,
@@ -296,5 +314,6 @@ export function addrDayOf(addrDate, eventDate) {
   if (!ISO_D.test(e)) return e;
   if (addrOnEventDay(addrDate, e)) return e;
   const d1 = addDay(e, -1);
-  return new Date(d1 + 'T12:00:00Z').getUTCDay() === 6 ? e : d1;
+  if (new Date(d1 + 'T12:00:00Z').getUTCDay() !== 6) return d1;
+  return FRIDAY ? addDay(e, -2) : e;   /* 04/12: a Sunday event → Friday while the "ביום ראשון" wording is approved */
 }

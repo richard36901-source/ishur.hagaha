@@ -19,6 +19,7 @@
    ========================================================================== */
 import { isClientStopped } from './client-stop.js';   /* 25/11 track-board */
 import { setSendWindow } from './shir.js';
+import { setFridayDayBefore } from './eventday.js';   /* 04/12 the day-before of a Sunday event goes out on Friday */
 
 export const CFG_PREFIX = 'cfg:';
 export const NOA_CHASE_ON_CONFIRM = 'noa_chase:on:richard';
@@ -99,6 +100,7 @@ export function effective(vals = {}) {
 /* env copy with the overrides applied (and the send window set for this isolate) */
 export async function withCfg(env, opts = {}) {
   if (!env || !env.RATE) return env;
+  try { setFridayDayBefore(!!(await env.RATE.get('d2ready'))); } catch { setFridayDayBefore(false); }
   let vals = {};
   try { vals = await loadCfg(env, opts); } catch { return env; }
   setSendWindow(vals.send_window || null);

@@ -437,7 +437,39 @@ export const CHECKS = [
       evidence: [`plan:today at=${new Date(hit.at).toISOString()}`, `status=${it.status}`, `done_n=${it.done_n}`, `planned_n=${it.planned_n}`, `planned_at=${it.planned_at}`],
       data: { item_id: it.id, kind: it.kind, done_n: it.done_n, planned_n: it.planned_n, deep_link: it.deep_link || '' } }));
   } },
+  /* 04/12 Richard ("אין בדיקה יומית של מתוכנן מול מה שבאמת יצא · תטפל"): once the day's windows have closed, everything
+     that was planned for today (plan:today) and did not go out in full → ONE Slack line with the list. It stays open
+     for the evening and closes by itself the next morning. Slack key stuck:daygap:<day> (passes the strict gate). */
+  { id: 'day_plan_gap', name_he: 'סוף יום: מתוכנן מול מה שבאמת יצא', every_min: 10, async run(c) {
+    if (!dayClosed(ilClock(c.now))) return [];
+    const hit = await kjson(c.env, 'plan:today'); const plan = hit && hit.data;
+    if (!plan || plan.today !== c.today || c.now - (Number(hit.at) || 0) > 25 * MIN) { c.log('אין תוכנית טרייה להיום (plan:today) — לא נבדק'); return []; }
+    const gaps = dayGapItems(plan, { today: c.today, now: c.now });
+    c.log(`סוף יום: ${gaps.length} שורות שתוכננו להיום ולא יצאו במלואן`);
+    if (!gaps.length) return [];
+    const line = it => `• ${it.label_he}: ${Number(it.done_n) || 0} מתוך ${Number(it.planned_n) || 0}${it.reason_he ? ' · ' + String(it.reason_he).slice(0, 120) : ''}`;
+    return [{ id: 'day_plan_gap:' + c.today, status: 'fail', severity: 'P1', slack_key: 'stuck:daygap:' + c.today,
+      title_he: `סוף יום: ${gaps.length} דברים שתוכננו להיום לא יצאו במלואם`, detail: gaps.slice(0, 12).map(line).join('\n') + (gaps.length > 12 ? `\nועוד ${gaps.length - 12}` : ''),
+      evidence: [`plan:today at=${new Date(hit.at).toISOString()}`, ...gaps.slice(0, 12).map(it => `${it.id} status=${it.status} ${it.done_n}/${it.planned_n}`)],
+      data: { day: c.today, n: gaps.length, items: gaps.slice(0, 40).map(it => ({ id: it.id, kind: it.kind, done_n: it.done_n, planned_n: it.planned_n, status: it.status })) } }];
+  } },
 ];
+
+/* day_plan_gap, pure. The day is closed once nothing more can go out: Sun–Thu from 20:40, Friday from 13:10; never on Shabbat. */
+export function dayClosed(clock) {
+  if (!clock || clock.dow === 'Sat') return false;
+  const mins = clock.h * 60 + clock.m;
+  return clock.dow === 'Fri' ? mins >= 13 * 60 + 10 : mins >= 20 * 60 + 40;
+}
+/* what was planned for today and did not go out in full: missed, started and not finished, or due and never started.
+   A round that dialled and rolls its rest to the next call day is "done" in the plan and is not a gap. */
+export function dayGapItems(plan, { today = '', now = Date.now() } = {}) {
+  const days = (plan && plan.days) || [];
+  const d0 = days.find(d => d && d.day === (today || (plan && plan.today))) || days[0] || { items: [] };
+  return (d0.items || []).filter(it => ['send', 'subevent_reminder', 'call', 'lead_sends', 'cron'].includes(it.kind)
+    && (it.status === 'missed' || it.status === 'in_progress' || (it.status === 'waiting' && Date.parse(it.planned_at) <= now))
+    && (it.kind === 'cron' || (Number(it.planned_n) || 0) > (Number(it.done_n) || 0)));
+}
 
 /* planned_not_progressing, pure: what SHOULD be moving right now */
 export function stuckCandidates(plan, { sendOpen = false, callOpen = false, paused = false, now = Date.now() } = {}) {

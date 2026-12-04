@@ -25,7 +25,7 @@ export function kindOf({ template, wave }) {
   if (w === '1') return { key: 'w1', he: 'גל 1' };
   if (w === '2') return { key: 'w2', he: 'גל 2 · תזכורת' };
   if (w === '3') return { key: 'w3', he: 'גל 3' };
-  if (w === 'daybefore' || /^ishur_lifnei_|^ishur_yom_lifnei/.test(t)) return { key: 'daybefore', he: 'תזכורת יום לפני' };
+  if (w === 'daybefore' || /^ishur_lifnei_|^ishur_rishon_|^ishur_yom_lifnei/.test(t)) return { key: 'daybefore', he: 'תזכורת יום לפני' };
   if (w === 'seating' || /^ishur_shulchan|^ishur_yom_(combo|plain)_t/.test(t)) return { key: 'table', he: 'מספרי שולחנות' };
   if (w === 'eventday' || /^ishur_yom_/.test(t)) return { key: 'eventday', he: 'יום האירוע' };
   if (w === 'gift' || /^ishur_matana/.test(t)) return { key: 'gift', he: 'קישור מתנה' };

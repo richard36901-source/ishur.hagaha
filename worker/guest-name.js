@@ -41,7 +41,7 @@ export const anonName = name => String(name || '') + ANON_SUFFIX;
 
 /* {{1}} is the guest's name. Covers the caller-chosen names and their twins:
    _v2, _img/_vid(_u), the styled invitations, _yn, _ab<n>, _img (tmplimg), _f, _r<n>. */
-const NAME_FIRST_RE = /^(hazmana_ishur|ishur_hazmana_shuv|ishur_yom_lifnei|ishur_lifnei_(combo|plain)_|ishur_yom_(combo|plain)_|ishur_shulchan|ishur_bitul|ishur_dchiya|ishur_matana|ishur_toda_|ishur_shabat_hatan|ishur_parts_)/;
+const NAME_FIRST_RE = /^(hazmana_ishur|ishur_hazmana_shuv|ishur_yom_lifnei|ishur_lifnei_(combo|plain)_|ishur_rishon_(combo|plain)_|ishur_yom_(combo|plain)_|ishur_shulchan|ishur_bitul|ishur_dchiya|ishur_matana|ishur_toda_|ishur_shabat_hatan|ishur_parts_)/;
 /* known to carry no name: the old event-day message ({{1}} = the time), the client's own wording (no variables),
    the no-name copies themselves */
 const NO_NAME_RE = /^(ishur_yom_haerua|ishur_c_[0-9a-f]{8}_\d+)|_anon$/;

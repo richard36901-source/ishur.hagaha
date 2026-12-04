@@ -43,7 +43,7 @@ import { clientWaba, clientToken, clientOnPortfolio, clientPhoneId, isGuestPhone
 import { sendCtaUrl, sendReplyButtons, sendList, guestCapacity, guestCapScope, pinGuestPhone, guestPortfolioBudget } from './whatsapp.js';
 import { fitBatch, dynamicPace } from './budget.js';
 import * as tguard from './templateguard.js';
-import { eventDayMessageFor, edMarkKey, ED_MARK_TTL, dayBeforeAllowed, dayBeforeDropped, addrOnEventDay, addrDayCheck, ADDR_DAY_HE, navTarget, COMBO_NAMES, dayBeforeMessageFor, eventDayNeeded, eventStarted, retryDayAllowed, pastEventDayCutoff, eventDayOver, eventDayRetryAllowed, EVENT_DAY_CUTOFF_MIN } from './eventday.js';
+import { eventDayMessageFor, edMarkKey, ED_MARK_TTL, dayBeforeAllowed, dayBeforeDropped, dayBeforeSendDay, dayBeforeEarly, setFridayDayBefore, addrOnEventDay, addrDayCheck, ADDR_DAY_HE, navTarget, COMBO_NAMES, dayBeforeMessageFor, eventDayNeeded, eventStarted, retryDayAllowed, pastEventDayCutoff, eventDayOver, eventDayRetryAllowed, EVENT_DAY_CUTOFF_MIN } from './eventday.js';
 import { giftActive, giftView, giftKey, declineGiftText, eventDayGiftSlot, eventHasSeating, giftVariantName, giftButtonComponent, giftSlug, planGiftBlast, giftPageHtml, cleanLink, giftRoute, giftCountable, giftHitKey, giftStats, GIFT_HIT_TTL, GIFT_METHODS } from './gifts.js';
 import { waveNoteDeps } from './whatsapp.js';
 import { sendText, sendImage, sendTemplate, sendOtpTemplate, inviteText, parseInboundReply, extractInbound, findGuestByPhone, partyFromText, guestIntent, isQuestion, touchConversation, convPutOpts, guestsReady } from './whatsapp.js';
@@ -5588,6 +5588,19 @@ async function templateInfo(env, name) {
   if (env.RATE) await env.RATE.put(ck, JSON.stringify(info), { expirationTtl: 600 }).catch(() => {});
   return info;
 }
+/* 04/12 Richard: the day-before of a Sunday event goes out on Friday — only while Meta has the "ביום ראשון" wording
+   approved as UTILITY (the nav carrier and the plain carrier). KV d2ready is the switch every screen and the engine
+   read (cfg.js withCfg → eventday.js). Not approved (or re-categorised) → the switch drops and all is as before. */
+async function refreshFridayReady(env) {
+  if (!env.RATE || !env.WA_TOKEN_GUESTS) return false;
+  let ok = false;
+  try { ok = (await giftVariantUsable(env, 'ishur_rishon_combo_n')) && (await giftVariantUsable(env, 'ishur_rishon_plain_s')); } catch {}
+  const was = !!(await env.RATE.get('d2ready').catch(() => null));
+  if (ok) await env.RATE.put('d2ready', ilDate()).catch(() => {}); else await env.RATE.delete('d2ready').catch(() => {});
+  if (ok !== was) await logEvent(env, { area: 'שליחה', action: ok ? 'תזכורת לאירועי יום ראשון: יוצאת בשישי (הנוסחים אושרו במטא)' : 'תזכורת לאירועי יום ראשון: חזרה להודעת יום האירוע (נוסח לא מאושר)', ok, review: !ok }).catch(() => {});
+  setFridayDayBefore(ok);
+  return ok;
+}
 async function giftVariantUsable(env, name, { allowMarketing = false } = {}) {
   if (!name || !env.WA_TOKEN_GUESTS) return false;
   const t = await templateInfo(env, name);
@@ -5781,10 +5794,12 @@ async function urgentGuestSends(env, evRows, gRows, today) {
   for (const ev of evRows) {
     const token = String(ev[1] || '').trim(); const date = String(ev[6] || '').trim().slice(0, 10);
     if (!token || String(ev[7] || '').trim() !== 'כן' || String(ev[27] || '').trim() === 'כן' || String(ev[43] || '').trim() !== 'כן') continue;
-    if (date !== today && date !== tomorrow) continue;
+    /* 04/12: the day-before day is D-1, or the Friday before a Sunday event (dayBeforeAllowed) */
+    const dbToday = date !== today && dayBeforeAllowed(today, date);
+    if (date !== today && !dbToday) continue;
     if (env.RATE && await env.RATE.get('hold:' + token)) continue;
-    if (date === tomorrow && env.RATE && await env.RATE.get('daybefore:' + token)) continue;
-    if (date === tomorrow && env.RATE && addrOnEventDay(await env.RATE.get('addrdate:' + token).catch(() => null), date)) continue;   /* 29/11: no D-1 for it */
+    if (dbToday && env.RATE && await env.RATE.get('daybefore:' + token)) continue;
+    if (dbToday && env.RATE && addrOnEventDay(await env.RATE.get('addrdate:' + token).catch(() => null), date)) continue;   /* 29/11: no D-1 for it */
     const giftOn = giftActive(await giftLinksOf(env, token)), navOn = await navOnFor(env, token);
     /* 01/12: a table-only event sends its event-day message only to guests WITH a table. Counting the others reserved
        the whole tick for messages that never go out, and every wave of every event stood still (Aviv, 346 guests). */
@@ -5795,7 +5810,7 @@ async function urgentGuestSends(env, evRows, gRows, today) {
       if (tableOnly && !String(g[30] || '').trim()) continue;
       const ph = normPhone(g[4] || ''); if (!ph || seen.has(ph)) continue; seen.add(ph);
       const dbMark = env.RATE ? await env.RATE.get(`s5d:${token}:${ph}`) : null;
-      if (date === tomorrow) { if (!dbMark) n++; continue; }
+      if (dbToday) { if (!dbMark) n++; continue; }
       if (env.RATE && await env.RATE.get(edMarkKey(token, ph))) continue;
       if (eventDayNeeded({ dbMark, table: String(g[30] || '').trim(), giftOn, navOn })) n++;
     }
@@ -7813,6 +7828,8 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
     if (fileUp && !addrDay && dayBeforeAllowed(today, date) &&
         !(env.RATE && await env.RATE.get('daybefore:' + token))) {
       let sent = 0, failed = 0, would = 0, cut = false; const seen = new Set();
+      /* 04/12: a Sunday event on Friday. Only the "ביום ראשון" wording may go; a guest it does not cover is left for the event-day message */
+      const early = dayBeforeEarly(today, date); let noWording = 0;
       for (const g of guests) {
         if (budget && budget.left <= 0) { cut = true; break; }
         const phone = String(g[4] || '').trim();
@@ -7829,7 +7846,8 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
         const dbm = await dayBeforeMessageFor(env, ev, { phone, name: gname, table: String(g[30] || '').trim() }, {
           comboUsable: (e, n) => giftVariantUsable(e, n), giftOn: async (e, tok) => giftActive(await giftLinksOf(e, tok)),
           giftLinks: (e, tok) => giftLinksOf(e, tok), cleanLink, guestEventName, cleanParam, navOn: navOnFor,
-        }, { date: heDate(date), time, address: venue });
+        }, { date: heDate(date), time, address: venue, early });
+        if (early && dbm.kind !== 'combo') { noWording++; continue; }   /* never the "מחר" wording two days before */
         if (dbm.kind === 'combo') {
           /* 12/11 Richard: the D-1 carries the invitation image once Meta approved the _img twin of this template */
           const imgTwin = invite && env.RATE ? await env.RATE.get('tmplimg:' + dbm.template).catch(() => null) : null;
@@ -7861,8 +7879,9 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
         else failed++;
         if (wa.ok && abv.test_id && wa.id) await ab.recordOutcome(env, { test_id: abv.test_id, arm: abv.arm, wamid: wa.id, phone, token, msg_type: 'daybefore' });
       }
-      if (dry) { if (would) out.push({ token, type: 'day_before', would_send: would }); }
+      if (dry) { if (would) out.push({ token, type: 'day_before', would_send: would, ...(early ? { early: true } : {}) }); }
       else {
+        if (noWording && !(await seenOnce(env, `d2nowording:${token}:${today}`))) await logEvent(env, { area: 'שליחה', action: 'תזכורת שישי לאירוע של יום ראשון: אין נוסח מאושר לחלק מהאורחים', ok: false, review: true, token, detail: `${noWording} אורחים מאושרים יקבלו רק את הודעת יום האירוע` }).catch(() => {});
         if (sent) await addEvCost(env, token, sent * msgCost('ishur_yom_lifnei'));
         /* the day-before flag closes only on a clean, complete pass (finding #5) */
         if (!cut && !failed && env.RATE) await env.RATE.put('daybefore:' + token, today, { expirationTtl: 30 * 86400 });
@@ -11969,7 +11988,7 @@ async function buildCalendarMonth(env, month) {
     if (ev.w[2]) plan(ev.w[2], 3, notDeclined);
     const conf = gl.filter(g => g.rsvp === 'מגיע');
     if (ev.date) {
-      const dm1 = new Date(Date.parse(ev.date) - 864e5).toISOString().slice(0, 10);
+      const dm1 = dayBeforeSendDay(ev.date) || new Date(Date.parse(ev.date) - 864e5).toISOString().slice(0, 10);   /* 04/12 */
       const dp1 = new Date(Date.parse(ev.date) + 864e5).toISOString().slice(0, 10);
       plan(dm1, 'daybefore', conf);
       plan(ev.date, 'shulchan', conf.filter(g => g.table));
@@ -12197,6 +12216,7 @@ const WORKER = {
        slot now carries the heartbeat: if the engine has not run in 30 hours,
        say so, because a silent engine is the failure nobody notices. */
     if (String(event.cron || '').startsWith('0 4 ')) {
+      ctx.waitUntil(refreshFridayReady(env).catch(() => {}));   /* 04/12 the Friday reminder of Sunday events: is its wording approved? */
       ctx.waitUntil(repCallsDaily(env, repCallDeps()).catch(() => {}));
       ctx.waitUntil(audit.job(env, 'clientFileArchive', () => clientFileArchive(env, clientFileDeps())).catch(() => {}));   /* 28/11 client-file.js: finished days → R2 (7 years), two per morning until it has caught up */   /* 28/11 rep-calls: stuck calls closed, recordings past the retention setting removed */
       ctx.waitUntil(withRun(env, 'heartbeat', async () => {
@@ -16346,6 +16366,7 @@ const WORKER = {
         /* who Shir already dialed, so the board can tell "did not answer" from
            "still waiting for a call" */
         try { const cr = JSON.parse((await env.RATE.get('callround:' + token)) || 'null'); if (cr) sentWaves.callRound = { at: cr.at, n: (cr.guest_ids || []).length, done: !!cr.done, flagged: cr.flagged || 0, ids: cr.done ? (cr.guest_ids || []) : undefined, prev: cr.done ? (cr.prev || null) : undefined }; } catch {}
+        try { sentWaves.callReal = ilDate(new Date((await env.RATE.get('callreal:' + token)) || 0)) ; if (sentWaves.callReal < '2026-01-01') sentWaves.callReal = ''; sentWaves.callRealKnown = true; } catch {}   /* 04/12: "בוצע" on an extra round needs a call that really rang */
         sentWaves.dialed = new Set();
         const waitIds = ((raw.guests && raw.guests.values) || [])
           .filter(r => String(r[28] || '').trim() === token && String(r[21] || '').trim() === 'נדרשת שיחה')

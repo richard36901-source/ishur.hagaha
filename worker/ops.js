@@ -40,6 +40,7 @@
      buildCallQueue, retellListCalls, metaAds, auditQuery, auditQueryEx,
      auditRecord, slackPost, PACE_SENDS, PACE_CALLS, PACE_CALLBACKS
    ========================================================================== */
+import { dayBeforeSendDay } from './eventday.js';   /* 04/12 */
 import { AUTOMATIONS, KILL_SWITCH_IDS, opsMeta, BALANCE_LOW } from './automations-registry.js';
 import { cronNext } from './automations.js';
 import { typeOf, codeOf, phoneLabel, eventsFromRaw } from './send-board.js';
@@ -229,7 +230,7 @@ export function projectItems({ events, guests, flags = {}, today, days = 14, isN
     /* 03/11 R1: the day-before goes out on D-1 only. Not sent by then (cap,
        hold, window, a Saturday D-1) → dropped, never moved onto the event day */
     if (!f.daybefore) {
-      const db = addDays(ev.date, -1);
+      const db = dayBeforeSendDay(ev.date);   /* 04/12: Friday for a Sunday event (eventday.js) */
       if (db >= today && engineDay(db, isNoContactDay)) push(db, 'daybefore', uniq(gl, g => g.rsvp === 'מגיע'));
       else if (ev.date >= today && ev.date <= last) { const n = uniq(gl, g => g.rsvp === 'מגיע'); if (n > 0) items.push({ day: ev.date, token: ev.token, tok8: ev.token.slice(0, 8), name: ev.name || '', type: 'daybefore', count: n, held: !!f.hold, upper_bound: true, dropped: true }); }
     }
