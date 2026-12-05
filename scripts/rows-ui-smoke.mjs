@@ -129,7 +129,7 @@ const blocked = [];
 async function open(url, viewport, scheme) {
   patch = {}; remote = []; editAnswer = null;
   const cx = await browser.newContext({ viewport, locale: 'he-IL', colorScheme: scheme });
-  await cx.addInitScript((sc) => { try { localStorage.setItem('ishur_calls_key', 'test-key'); localStorage.setItem('ishur_theme', sc); } catch (e) {} }, scheme);
+  await cx.addInitScript((sc) => { try { localStorage.setItem('ishur_calls_key', 'test-key'); localStorage.setItem('ishur_theme', sc); localStorage.setItem('ishur_leads_view', 'all'); /* 05/12 this file checks the full monday table; the short row (the default since 05/12) is checked in leads-popup-check.mjs */ } catch (e) {} }, scheme);
   const page = await cx.newPage();
   const errs = [];
   page.on('pageerror', e => errs.push(e.message));

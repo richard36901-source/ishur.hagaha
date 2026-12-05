@@ -497,17 +497,31 @@ export async function crmLeadOfBoardItem(env, store, id) {
   return store.upsert('leads', { id: leadIdOf(phone), phone, name: clean(bl.name, 60), status: st || 'new', source: 'manual', tags: [], monday_item_id: itemIdOf(id) });
 }
 
+/* 05/12 Richard: what went out in the offer is written beside the lead by the send itself, never typed: the words that were
+   sent on WhatsApp, the sum and the lines of the pay link, and from them the package and with/without calls */
+export async function offerSentNote(env, id, lead, text, who, now = Date.now()) {
+  if (!env.RATE) return null;
+  const q = lead && lead.quote && lead.quote.url && text.includes(lead.quote.url) ? lead.quote : null;
+  const had = await callFactsOf(env, id);
+  const offer = { at: new Date(now).toISOString(), who: clean(who, 40), text: String(text).slice(0, 1500), ...(q ? { sum: q.sum, description: q.description, url: q.url } : {}) };
+  const next = { ...had, offer };
+  if (q && PLAN_HE[q.plan]) { next.pkg = PLAN_HE[q.plan]; const ln = (q.lines || []).map(x => String((x && x.key) || '') + ' ' + String((x && x.label) || '')).join(' '); next.calls = /בלי שיחות|ללא שיחות/.test(ln + ' ' + (q.description || '')) ? 'בלי שיחות' : q.plan !== 'basic' || /calls|שיחות/.test(ln) ? 'עם שיחות' : 'בלי שיחות'; }
+  await env.RATE.put(factsKey(id), JSON.stringify(next));
+  return next;
+}
 /* 05/12 the update popup of the leads screen: ONE save for a call. The words, the status and the next call go to monday through
    the same door as an inline edit (editLead: conflict check, the signed-in name on the note); the fixed fields (event, guests,
    records, date) are written into the note and kept on our lead for the offer form; "ניסינו להשיג" goes out through its own
    route (hours, Shabbat, cooldown are decided there). body: {outcome, note, status, next, base, facts:{event,guests,records,event_date}, call:true, reach:true} */
+export const REC_PKGS = Object.values(PLAN_HE), REC_CALLS = ['עם שיחות', 'בלי שיחות'];
 export const CALL_OUTCOMES = ['ענה', 'לא ענה', 'תפוס', 'מספר שגוי'];
 export function callNoteOf(b) {
   const f = b && b.facts && typeof b.facts === 'object' ? b.facts : {};
-  const facts = { event: clean(f.event, 40), guests: recordsOf(f.guests), records: recordsOf(f.records), event_date: dayOrEmpty(f.event_date) };
+  const facts = { event: clean(f.event, 40), guests: recordsOf(f.guests), records: recordsOf(f.records), event_date: dayOrEmpty(f.event_date),
+    pkg: REC_PKGS.includes(String(f.pkg || '')) ? String(f.pkg) : '', calls: REC_CALLS.includes(String(f.calls || '')) ? String(f.calls) : '' };   /* 05/12 Richard: the package that was recommended, with or without calls */
   for (const k of Object.keys(facts)) if (!facts[k]) delete facts[k];
   const outcome = CALL_OUTCOMES.includes(String((b && b.outcome) || '')) ? String(b.outcome) : '';
-  const line = [facts.event && 'אירוע: ' + facts.event, facts.guests && 'מוזמנים: ' + facts.guests, facts.records && 'רשומות: ' + facts.records, facts.event_date && 'תאריך האירוע: ' + facts.event_date.split('-').reverse().join('.')].filter(Boolean).join(' · ');
+  const line = [facts.event && 'אירוע: ' + facts.event, facts.guests && 'מוזמנים: ' + facts.guests, facts.records && 'רשומות: ' + facts.records, facts.event_date && 'תאריך האירוע: ' + facts.event_date.split('-').reverse().join('.'), facts.pkg && 'חבילה שהומלצה: ' + facts.pkg, facts.calls && 'שיחות: ' + facts.calls].filter(Boolean).join(' · ');
   /* the board cuts a note at 600: the free words give way, never the fixed fields at the end */
   const room = Math.max(0, 600 - (outcome ? outcome.length + 10 : 0) - (line ? line.length + 3 : 0));
   const text = [outcome && 'שיחה: ' + outcome, clean(b && b.note, Math.min(480, room)), line].filter(Boolean).join(' · ');
@@ -924,7 +938,10 @@ export async function handleCrm(request, env, origin, url, d) {
           if (!isPost) return json({ ok: false, error: 'POST-only' }, 405);
           const cl = await crmLeadOfBoardItem(env, store, b);
           if (!cl) return json({ ok: false, error: 'no-phone', why: 'לליד אין מספר טלפון תקין' }, 404);
-          return res(c === 'quote' ? await quoteLead(env, d, store, cl, body) : await sendLead(env, d, store, cl, { ...body, who }));
+          if (c === 'quote') return res(await quoteLead(env, d, store, cl, body));
+          const sr = await sendLead(env, d, store, cl, { ...body, who });
+          if (sr.body && sr.body.sent) await offerSentNote(env, b, cl, String(body.text || ''), who).catch(() => {});
+          return res(sr);
         }
         if (!b) {
           if (isPost) {

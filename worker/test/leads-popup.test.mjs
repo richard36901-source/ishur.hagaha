@@ -143,3 +143,22 @@ test('the board owns the status: an offer on a row that monday holds as "סגר"
   assert.equal(own.lead.status, 'closed');
   assert.equal(mutations().length, 0, 'nothing was written to monday');
 });
+
+test('05/12 the recommended package and with/without calls are fixed fields of a call; what was sent in an offer is written by the send itself', async () => {
+  const { offerSentNote, callFactsOf, REC_PKGS } = await import('../crm.js');
+  const a = callNoteOf({ outcome: 'ענה', note: 'x', facts: { pkg: 'פרמיום', calls: 'עם שיחות' } });
+  assert.equal(a.text, 'שיחה: ענה · x · חבילה שהומלצה: פרמיום · שיחות: עם שיחות'); assert.deepEqual(a.facts, { pkg: 'פרמיום', calls: 'עם שיחות' });
+  assert.deepEqual(callNoteOf({ note: 'x', facts: { pkg: 'זהב', calls: 'אולי' } }).facts, {}, 'only our own packages and the two answers');
+  assert.deepEqual(REC_PKGS, ['בסיס', 'פרמיום', 'הכל כלול']);
+  const e = env(); await e.RATE.put('leadfacts:101', JSON.stringify({ event: 'חתונה' }));
+  const quote = { url: 'https://pay.example/abc', sum: 990, description: '300 רשומות בסיס', plan: 'basic', lines: [{ key: 'pkg', label: '300 רשומות בסיס' }, { key: 'calls', label: 'שיחות AI למתלבטים' }] };
+  await offerSentNote(e, 'm101', { quote }, 'היי דנה\nhttps://pay.example/abc', 'שלו', Date.parse('2026-12-06T10:00:00Z'));
+  let f = await callFactsOf(e, 'm101');
+  assert.deepEqual([f.event, f.pkg, f.calls, f.offer.sum, f.offer.description, f.offer.who, f.offer.at], ['חתונה', 'בסיס', 'עם שיחות', 990, '300 רשומות בסיס', 'שלו', '2026-12-06T10:00:00.000Z']);
+  assert.ok(f.offer.text.includes('https://pay.example/abc'));
+  await offerSentNote(e, 'm101', { quote: { ...quote, lines: [quote.lines[0]] } }, 'הודעה בלי הקישור', 'שלו');
+  f = await callFactsOf(e, 'm101');
+  assert.equal(f.offer.sum, undefined, 'a text without the pay link is kept as text only'); assert.equal(f.pkg, 'בסיס', 'and the package stays');
+  const one = await (async () => { await board(e); return (await get(e, '/api/crm/leads/m101')).json(); })();
+  assert.equal(one.facts.offer.text, 'הודעה בלי הקישור');
+});

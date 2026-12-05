@@ -161,7 +161,7 @@ for (const scheme of ['light', 'dark']) {
 
   /* the phone number is the call */
   const ph = await page.$(R + ' button.ph[data-call]');
-  ok(!!ph && /052/.test(await ph.textContent()) && await shown(page, R + ' a[href^="tel:"]') === 1, 'the number in the row is a button (the call); the call icon is still there');
+  ok(!!ph && /052/.test(await ph.textContent()) && await shown(page, R + ' a[href^="tel:"]') === 0, 'the number in the row is a button (the call); 05/12 Richard: no second call button beside it');
   await page.evaluate(() => { window.__nav = []; window.open = (u, t) => { window.__nav.push([u, t]); return null; }; });   /* a headless browser has no dialler: the request to dial is recorded instead */
   await ph.click(); await page.waitForSelector('#lup.in'); await page.waitForTimeout(300);
   ok(await page.$eval('#luForm', f => f.classList.contains('call')) && /סיכום שיחה/.test(await page.$eval('#luForm .ttl', t => t.textContent)) && (await page.$eval('#luN', t => t.textContent)) === 'דנה לוי', 'a click on the number opens the call summary of that lead');
@@ -200,6 +200,40 @@ for (const scheme of ['light', 'dark']) {
   ok(sv.length === 1 && sv[0].b.outcome === 'ענה' && sv[0].b.status === 'נשלח פרטים' && sv[0].b.note === 'סגרנו על חבילת בסיס', 'a call summary from the phone is saved in one request', JSON.stringify(sv[0] && sv[0].b).slice(0, 200));
   await page.click('#lup [data-luclose]'); await page.waitForTimeout(350);
   ok(await shown(page, '#lup') === 0 && await shown(page, '#lsheet') === 1 && (await page.$eval('#lsheet .stc', e => e.innerText.trim())) === 'נשלח פרטים' && await page.evaluate(() => getComputedStyle(document.documentElement).overflow === 'hidden'), 'closing the window returns to the sheet, which shows the new status');
+  ok(!errs.length, 'no page errors', errs.join(' | '));
+  await cx.close();
+}
+/* 05/12 Richard: the short row is the default on a wide screen: 8 columns, no sideways scroll, the name opens the lead's card,
+   the card holds what the row no longer shows, the call form has the recommended package and with/without calls */
+{
+  console.log('\n— short row + card · 1440 light');
+  const { page, cx, errs } = await open({ width: 1440, height: 900 }, 'light');
+  const R = '#rows .lead[data-p="m1"]'; await page.waitForSelector(R);
+  const vis = sel => page.$$eval(sel, cs => cs.filter(c => c.getClientRects().length).map(c => (c.getAttribute('data-l') || c.textContent || '').trim()));
+  if (shots) await page.screenshot({ path: path.join(shots, 'short-row.png') });
+  const heads = await vis('#hd > *');
+  ok(JSON.stringify(heads.slice().sort()) === JSON.stringify(['שם', 'סטטוס', 'טלפון', 'מתי לחייג', 'עדכונים', 'טיפול', 'מחיר'].sort()), 'the short row has 7 columns', heads.join(' · '));
+  ok(await page.$eval('#list', l => l.scrollWidth <= l.clientWidth + 1), 'no sideways scroll in the list', String(await page.$eval('#list', l => l.scrollWidth + '/' + l.clientWidth)));
+  ok(await page.$eval(R, r => { const b = r.getBoundingClientRect(), l = document.getElementById('list').getBoundingClientRect(); return b.left >= l.left - 1 && b.right <= l.right + 1; }), 'a row ends inside the list');
+  await page.click(R + ' .n .t'); await page.waitForSelector('#lup.in'); await page.waitForTimeout(300);
+  ok((await page.$eval('#luN', t => t.textContent)) === 'דנה לוי', 'a click on the name opens the lead\'s card');
+  const side = await page.$eval('#luS', e => e.innerText);
+  ok(['חבילה שהומלצה', 'שיחות', 'מקור', 'נוצר', 'כניסות לאתר', 'פעולה אחרונה', 'נועה תחייג', 'ניסינו להשיג'].every(k => side.includes(k)), 'the card holds what the row no longer shows', side.replace(/\s+/g, ' ').slice(0, 300));
+  await page.click('#lup [data-luclose]'); await page.waitForTimeout(300);
+  await page.click('#hd [data-sort="status"]'); await page.waitForTimeout(200);
+  const order = await page.$$eval('#rows .lead .c-st', cs => cs.map(c => c.innerText.trim().split('\n')[0])), want = STATUSES.filter(x => order.includes(x));
+  ok(JSON.stringify([...new Set(order)]) === JSON.stringify(want), 'a sort by status follows the order of the status list', order.join(','));
+  await page.evaluate(() => { window.open = () => null; }); await page.click(R + ' button.ph[data-call]'); await page.waitForSelector('#lup.in'); await page.waitForTimeout(300);
+  /* the page dresses a select as its own menu: the choice is made the way a person makes it */
+  const pick = async (k, v) => { await page.click('#luForm label:has(select[data-c="' + k + '"]) .im-btn'); await page.click('.im-pop >> text="' + v + '"'); await page.waitForTimeout(150); };
+  await pick('pkg', 'פרמיום'); await pick('calls', 'בלי שיחות');
+  if (shots) await page.screenshot({ path: path.join(shots, 'card-call-form.png') }); await page.fill('#luForm textarea[data-c="note"]', 'המלצתי על פרמיום');
+  const c0 = calls.length; await page.click('#lup [data-usave]'); await page.waitForTimeout(450);
+  const sv = calls.slice(c0).filter(c => /call-log$/.test(c.name));
+  ok(sv.length === 1 && sv[0].b.facts.pkg === 'פרמיום' && sv[0].b.facts.calls === 'בלי שיחות', 'the recommended package and with/without calls are saved with the update', JSON.stringify(sv.map(c => c.b.facts)));
+  await page.click('#lup [data-luclose]'); await page.waitForTimeout(300);
+  await page.click('#viewTog'); await page.waitForTimeout(150);
+  ok((await vis('#hd > *')).length >= 21, '"כל העמודות" brings the monday columns back');
   ok(!errs.length, 'no page errors', errs.join(' | '));
   await cx.close();
 }
