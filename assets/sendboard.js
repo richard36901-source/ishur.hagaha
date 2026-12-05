@@ -98,8 +98,13 @@
         (n.held ? '<br><span style="color:var(--sb-bad)">בתקרה' + (n.held_until ? ' עד ' + esc(hm(n.held_until)) : ' (עד שמטא תשחרר)') + '</span>' : '') +
         (n.frees_at ? '<br><span style="color:var(--sb-mute)">המקום הבא מתפנה ' + esc(hm(n.frees_at)) + '</span>' : '') + '</div>';
     }).join('');
-    var rows = (c.plan || []).map(function (d, i) {
-      return '<tr class="' + (d.over ? 'over' : '') + '"><td>' + dmy(d.day) + '</td><td>' + d.planned + '</td><td>' + d.capacity + '</td><td>' + (d.over ? 'חסרים ' + d.short_by + ' — יחכו בתור' : new Date(d.day + 'T12:00:00Z').getUTCDay() === 6 ? 'שבת · לא יוצא, עובר ליום ראשון' : (closed && i === 0 && d.planned) ? esc(closed.st) : 'נכנס') + '</td></tr>';
+    /* a Saturday sends nothing: its planned count moves to the next day's row, and that row is checked against its room again */
+    var carry = 0, rows = (c.plan || []).map(function (d, i) {
+      var sat = new Date(d.day + 'T12:00:00Z').getUTCDay() === 6;
+      if (sat) { carry += d.planned; return '<tr><td>' + dmy(d.day) + '</td><td>' + d.planned + '</td><td>·</td><td>שבת · לא יוצא' + (d.planned ? ', עובר ליום ראשון' : '') + '</td></tr>'; }
+      var got = carry, planned = d.planned + got, over = planned > d.capacity; carry = 0;
+      return '<tr class="' + (over ? 'over' : '') + '"><td>' + dmy(d.day) + '</td><td>' + planned + (got ? ' <span style="color:var(--sb-mute)">(' + got + ' מהשבת)</span>' : '') + '</td><td>' + d.capacity + '</td><td>' +
+        (over ? 'חסרים ' + (planned - d.capacity) + ' — יחכו בתור' : (closed && i === 0 && planned) ? esc(closed.st) : 'נכנס') + '</td></tr>';
     }).join('');
     return '<div class="sb-cap' + (c.warning ? ' warn' : '') + '"><div class="sb-caph"><b>תקרת שליחה לאורחים</b><span>נשארו <b>' + c.remaining + '</b> מתוך ' + c.limit + ' · נוצלו ' + c.used + ' ב-24 שעות</span><span style="color:var(--sb-mute);font-size:.74rem">' + scope + '</span></div>' +
       '<div class="sb-nums">' + nums + '</div>' +
