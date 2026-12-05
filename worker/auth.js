@@ -50,10 +50,9 @@ export const MENU = [
     { href: 'leads.html', label: 'לידים' }, { href: 'leads.html#script', label: 'תסריטי שיחה' }, { href: 'leads.html#paylink', label: 'קישורים' },
     { href: 'clients.html#referrals', label: 'הפניות ושגרירים' }, { href: 'team.html', label: 'מוקד' } ] },
   { id: 'clients', label: 'לקוחות', tabs: [
-    { href: 'clients.html', label: 'לקוחות' }, { href: 'clients.html#designs', label: 'עיצובים' }, { href: 'admin.html?view=feedback', label: 'משוב' } ] },
+    { href: 'clients.html', label: 'לקוחות' }, { href: 'clients.html#designs', label: 'עיצובים' }, { href: 'admin.html?view=feedback', label: 'משוב' }, { href: 'calendar.html', label: 'דיילות', page: 'journal' } ] },
   { id: 'sends', label: 'שליחות ושיחות', tabs: [
     { href: 'admin.html?view=week', label: 'השבוע' }, { href: 'inbox.html', label: 'אינבוקס' }, { href: 'admin.html?view=calls', label: 'יומן שיחות' } ] },
-  { id: 'journal', label: 'דיילות', tabs: [] },
   { id: 'control', label: 'שליטה', tabs: [], corner: true },
   { id: 'system', label: 'מערכת', tabs: [], corner: true },
 ];

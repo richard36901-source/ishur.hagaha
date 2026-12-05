@@ -53,14 +53,14 @@
     { href: 'clients.html', label: 'לקוחות', icon: ic.people, sub: [
       { href: 'clients.html', label: 'לקוחות' },
       { href: 'clients.html#designs', label: 'עיצובים' },
-      { href: 'admin.html?view=feedback', label: 'משוב' } ] },
+      { href: 'admin.html?view=feedback', label: 'משוב' },
+      { href: 'calendar.html', label: 'דיילות' } ] },   /* 05/12 Richard: the hostess screen moved under לקוחות */
     { href: 'admin.html?view=week', label: 'שליחות ושיחות', short: 'שליחות', icon: ic.calls, sub: [
       { href: 'admin.html?view=week', label: 'השבוע' },
       { href: 'inbox.html', label: 'אינבוקס' },
       { href: 'admin.html?view=calls', label: 'יומן שיחות' } ] },   /* 28/11 Richard: 'מוקד חי' removed from the menu (the page file stays) */
     /* 16/11 Richard: ONE journal with layers (sends, costs and profit, hostesses) and filters, instead of a calendar per subject */
     /* 16/11 evening, Richard: this screen is only hostesses now (events with and without a hostess, assignment, availability); sends live under שליחות ושיחות */
-    { href: 'calendar.html', label: 'דיילות', icon: ic.host },
   ];
   /* behind the ☰: control + the system pages (same tab), then the outside tools */
   var CONTROL = [
