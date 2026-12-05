@@ -39,6 +39,19 @@ function ilDay(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(now);
 }
 
+/* 05/12 (Richard: "גם לפי שעה"): the hour of the day in Israel, 0-23, summer and winter alike. A funnel step keeps it
+   as the key's metadata, so the list that counts the day's steps also says at which hours they happened. */
+export function ilHour(now = new Date()) {
+  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hourCycle: 'h23' }).format(now));
+  return Number.isInteger(h) && h >= 0 && h <= 23 ? h : 0;
+}
+/* the keys of one day's step → 24 counts, or null when no key carries an hour (the days from before the hour was kept) */
+export function hoursOf(keys) {
+  const out = new Array(24).fill(0); let any = false;
+  for (const k of keys || []) { const h = k && k.metadata ? Number(k.metadata.h) : NaN; if (Number.isInteger(h) && h >= 0 && h <= 23) { out[h]++; any = true; } }
+  return any ? out : null;
+}
+
 function emptyDay() {
   return {
     views: 0,           // page views
@@ -99,7 +112,7 @@ export async function recordHit(env, { vid, path, src, kind }) {
      vanished (09/09, seen on the first real click). A put has no race,
      and one key per visitor also makes the number mean people, not taps. */
   if (kind === 'pay' || kind === 'popup' || kind === 'lead') {
-    await env.RATE.put(`t:e:${day}:${kind}:${vid}`, '1', { expirationTtl: DAY_TTL }).catch(() => {});
+    await env.RATE.put(`t:e:${day}:${kind}:${vid}`, '1', { expirationTtl: DAY_TTL, metadata: { h: ilHour() } }).catch(() => {});
     return { ok: true };
   }
 
@@ -155,9 +168,11 @@ export async function trafficReport(env, days = 14) {
   for (let i = n - 1; i >= 0; i--) {
     const day = ilDay(new Date(Date.now() - i * 86400e3));
     const d = await readJson(env, 't:d:' + day, null);
+    let leadH = null;
     const stepCount = async (kind) => {
       if (!env.RATE || !env.RATE.list) return 0;
       const page = await env.RATE.list({ prefix: `t:e:${day}:${kind}:`, limit: 1000 }).catch(() => null);
+      if (kind === 'lead' && page) leadH = hoursOf(page.keys);
       /* test payments (TEST-… refs) never count as real buyers (06/10) */
       return page ? page.keys.filter(k => !/:TEST-/i.test(k.name)).length : 0;
     };
@@ -176,6 +191,7 @@ export async function trafficReport(env, days = 14) {
       purchase: purchaseN + (d ? d.purchase || 0 : 0),
       pages: d ? d.pages || {} : {},
       src: d ? d.src || {} : {},
+      ...(leadH ? { lead_h: leadH } : {}),   /* 05/12: leads per hour of the day, only on days that have the hour */
     });
   }
 
