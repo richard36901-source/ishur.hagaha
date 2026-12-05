@@ -319,6 +319,17 @@
      owner, price, last action, "ניסינו להשיג"); the event and the amount are under the name. "כל העמודות" brings the monday columns back. */
   .vtog{display:none}
   .stsel{display:none}
+  .lu-acts .lu-ib{width:44px;min-width:44px;height:44px;padding:0;justify-content:center}
+  .lead.due{background:color-mix(in srgb,var(--warn) 13%,var(--card))!important;border-inline-start-color:var(--warn)}
+  .lead.due .n .t{color:var(--warn)}
+  @media (min-width:821px){
+    /* the card does not scroll: only the list of updates does */
+    .lu-main{display:flex;flex-direction:column;overflow:hidden}
+    .lu-main>#luO,.lu-main>#luF,.lu-main>h4{flex:none}
+    .lu-main>#luFeed{flex:1;min-height:90px;overflow-y:auto;overscroll-behavior:contain;padding-inline-end:4px}
+    .lu-main:has(#luO:not(:empty)){display:block;overflow-y:auto}
+    .lu-form textarea{min-height:64px;height:64px}
+  }
   .lu-kv.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch}
   .lu-kv.tiles .kt{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-width:0}
   .lu-kv.tiles dt{font-size:11.5px;margin-bottom:2px}.lu-kv.tiles dd{font-size:14.5px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -569,7 +580,7 @@
   function visible() {
     var rows = leads.filter(match);
     if (sort.k !== 'status') return L.sortLeads(rows, sort.k, sort.dir);
-    var en = function (l) { return Date.parse(entered(l) || '') || 0; };   /* second key: who came in last is on top */
+    var en = function (l) { return Date.parse(enteredAt(l) || '') || 0; };   /* second key: who came in last is on top */
     var ix = function (l) { var i = STATUSES.indexOf(l.status); return i < 0 ? 999 : i; }, m = sort.dir === 'asc' ? 1 : -1;
     return rows.map(function (l, i) { return [l, i]; }).sort(function (a, b) { return (ix(a[0]) - ix(b[0])) * m || en(b[0]) - en(a[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; });
   }
@@ -631,6 +642,10 @@
   /* the lead's controls, drawn once and used by the row and by the sheet (same classes + data-p, so one set of handlers serves both).
      data-p is the lead's id; data-f is the field the control edits. */
   function entered(l) { return l.first_at || String(l.created_at || '').slice(0, 10); }
+  /* the moment a lead came in: a day without an hour (monday's date column) takes the hour from the item's own creation on that day; no hour is shown when none is known */
+  function ilDay(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }); }
+  function enteredAt(l) { var f = String(l.first_at || ''), c = String(l.created_at || ''); if (f.length > 10) return f; if (c.length > 10 && (!f || ilDay(c) === f)) return c; return f || c; }
+  function enteredHe(l) { var t = enteredAt(l); return !t ? '—' : t.length > 10 ? heTime(t) : heDate(t); }
   function cbOn(l) { return l.callback && l.callback.he && l.callback.state !== 'past' ? l.callback : null; }
   function subLine(l) { return [l.event || 'ללא סוג', entered(l) ? 'נכנס ' + heDate(entered(l)) : '', L.sourceKind(l.source)].filter(Boolean).join(' · '); }
   function factsOf(l) { return [l.stage, l.guests != null ? l.guests + ' רשומות' : '', l.package].filter(Boolean).join(' · '); }
@@ -660,7 +675,7 @@
   function rowHtml(l) {
       var id = esc(l.id), cb = cbOn(l), facts = factsOf(l), last = L.lastNoteLine(l.notes);
       var evLink = l.client_token ? '<a class="act ic-btn ic-btn-secondary ic-btn-sm" href="/dashboard.html?t=' + esc(l.client_token) + '" target="_blank" rel="noopener">האירוע</a>' : '';
-      return '<div class="lead' + (l.client_token ? ' won' : '') + '" data-p="' + id + '">' +
+      return '<div class="lead' + (l.client_token ? ' won' : '') + (isDue(l) ? ' due' : '') + '" data-p="' + id + '">' +
         '<div class="n" data-tog="' + id + '" tabindex="0" title="' + esc(facts) + '"><span class="t">' + esc(l.name || 'ללא שם') + (l.client_token ? '<span class="paid">שילם</span>' : '') + '<span data-ss>' + stateHtml(l.id) + '</span></span>' +
           '<small class="fx' + (cb ? ' cb' : '') + '">' + esc(cb ? cb.he : facts) + '</small><small class="ms' + (cb ? ' cb' : '') + '">' + esc(cb ? cb.he.replace(/^ביקש\/ה שנחזור:\s*/, 'לחזור: ') : subLine(l)) + '</small></div>' +
         '<div class="cell c-mp" data-l="סטטוס"><span class="mp" style="' + stStyle(l.status) + '">' + esc(l.status || 'ללא') + '</span></div>' +
@@ -673,7 +688,7 @@
         '<div class="cell note" data-l="הערות">' + (last ? '<span class="tx" title="' + esc(l.notes) + '">' + esc(last) + '</span>' : '<span class="e">אין הערות</span>') + '</div>' +
         cell('em', 'מייל', l.email ? '<a class="tx" dir="ltr" href="mailto:' + esc(l.email) + '">' + esc(l.email) + '</a>' : '<span class="e">—</span>') +
         cell('la', 'פעולה אחרונה', '<span class="tx" title="' + esc(l.touch_at ? heTime(l.touch_at) : '') + '">' + esc(L.relTime(l.touch_at) || '—') + '</span>') +
-        cell('cr', 'נוצר', txt(heDate(l.created_at)), 'num') + cell('fi', 'נכנס לראשונה', txt(heDate(l.first_at)) + '<span class="ent" title="מתי הליד נכנס">' + esc(entered(l) ? heTime(entered(l)) : '—') + '</span>', 'num') +
+        cell('cr', 'נוצר', txt(heDate(l.created_at)), 'num') + cell('fi', 'נכנס לראשונה', txt(heDate(l.first_at)) + '<span class="ent" title="מתי הליד נכנס">' + esc(enteredHe(l)) + '</span>', 'num') +
         cell('fu', 'מתי לחייג', fuHtml(l) + (l.next_text ? '<small class="nx" title="' + esc(l.next_text) + '">' + esc(l.next_text) + '</small>' : '')) +
         cell('pr', 'מחיר', prHtml(l)) +
         cell('up', 'עדכונים', updBtn(l) + txt(l.touch_text)) +
@@ -821,10 +836,11 @@
   }
   function lupActs(l) {
     var d = p972(l.phone), q = QUOTE[l.id];
-    return (d ? '<button type="button" class="ic-btn ic-btn-secondary" data-call="' + esc(l.id) + '">' + IC_CALL + 'חיוג ' + esc(fmtPhone(d)) + '</button><a class="ic-btn ic-btn-secondary" data-chat href="inbox.html#p=' + d + '">' + IC_CHAT + 'אינבוקס</a>' : '') +
-      '<button type="button" class="ic-btn ic-btn-secondary" data-offer="' + esc(l.id) + '"' + (d ? '' : ' disabled title="אין לליד מספר טלפון"') + '>' + IC_PAY + (q ? 'הצעה חדשה' : 'הצעה וקישור תשלום') + '</button>' +
-      (l.client_token ? '<a class="ic-btn ic-btn-secondary" href="/dashboard.html?t=' + esc(l.client_token) + '" target="_blank" rel="noopener">' + IC_BOARD + 'האירוע</a>' : '') +
-      (d ? '<a class="ic-btn ic-btn-secondary" href="client-file.html?p=' + d + '" target="_blank" rel="noopener">' + IC_BOARD + 'תיק</a>' : '');
+    function ib(tag, attrs, icon, he) { return '<' + tag + ' class="ic-btn ic-btn-secondary lu-ib" ' + attrs + ' title="' + he + '" aria-label="' + he + '">' + icon + '</' + tag + '>'; }
+    return (d ? '<button type="button" class="ic-btn ic-btn-secondary" data-call="' + esc(l.id) + '" title="חיוג לליד">' + IC_CALL + esc(fmtPhone(d)) + '</button>' + ib('a', 'data-chat href="inbox.html#p=' + d + '"', IC_CHAT, 'השיחה עם הליד באינבוקס') : '') +
+      ib('button', 'type="button" data-offer="' + esc(l.id) + '"' + (d ? '' : ' disabled'), IC_PAY, d ? (q ? 'הצעה חדשה וקישור תשלום' : 'הצעה וקישור תשלום') : 'אין לליד מספר טלפון') +
+      (l.client_token ? ib('a', 'href="/dashboard.html?t=' + esc(l.client_token) + '" target="_blank" rel="noopener"', IC_BOARD, 'לוח האירוע') : '') +
+      (d ? ib('a', 'href="client-file.html?p=' + d + '" target="_blank" rel="noopener"', IC_BOARD, 'תיק הלקוח') : '');
   }
   function lupSide(l) {
     var f = FACTS[l.id] || {}, q = QUOTE[l.id];
