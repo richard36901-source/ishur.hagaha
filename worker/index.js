@@ -142,6 +142,7 @@ import { runBrain } from './brain.js';   /* 03/11 ops brain: checks + playbooks 
 import { withCfg, paceSends, paceSendsMax, dailyCallCap } from './cfg.js';   /* 03/11 edit-in-place settings (cfg:<key>) */
 import { JOB_TO_ID, AUTOMATIONS } from './automations-registry.js';
 import { readSnapshot, snapInfo, snapWhy, sheetWrite, drainSheetQueue, noteSheetWrite, noteHookWrite, markSnapDirty, makeStatus } from './snapshot.js';   /* 04/11 Make burn */
+import { handleAdminAction, crmMoneyGate } from './admin-actions.js';   /* 05/12 the owner's own buttons: call round, resend to the refused, invoice number, waiting for payment */
 import { payDirectWrite, payTokenFor } from './pay-direct.js';   /* 04/12: the event row of a paid order without Make (off until cfg:pay_direct is on) */
 import { handleClientStop, handleClientStopLift, clientStopOf, publicStop } from './client-stop.js';
 import { handleNoticePreview, handleNoticeSchedule, handleNoticeCancel, runGuestNotices, NOTICE_TEMPLATES, publicNotice, isPending } from './guest-notice.js';   /* 26/11 track-cancel */
@@ -8028,6 +8029,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
 
 /* test-only handles (02/11 audit): the lifecycle stages are exercised end to
    end against a fake sheet + fake Meta in test/audit-send-pipeline.test.mjs */
+export { drainCallRounds as _drainCallRounds };   /* 05/12 admin-actions.test.mjs: the stored round is read by the real drain */
 export { staleSentByEvent as _staleSentByEvent, runDailyEngine as _runDailyEngine, lateInvite as _lateInvite, resendInvitation as _resendInvitation, eventDayRecipients as _eventDayRecipients, runEventDayBlasts as _runEventDayBlasts };
 
 /* ══ the pacer ═══════════════════════════════════════════════════════════════
@@ -12535,6 +12537,7 @@ const WORKER = {
     if (url.pathname.startsWith('/api/raffle/')) return handleRaffle(request, env, origin, url, { okJson, deny, normPhone, overBudget, fetchSnapshot: e => readSnapshot(e, 'dashboard'), getBrain: e => getBrain(e), slackSend: (e, t, o) => slackSend(e, t, o), sendText: (e, to, text, ch, c) => sendText(e, to, text, ch, c) });
     if (url.pathname === '/webhooks/monday-leads') return handleMondayWebhook(request, env, url);
     if (url.pathname === '/webhooks/monday-tried-reach') return handleMondayReach(request, env, url, opsDeps(), { store: crmStoreOrNull(env) });   /* 25/11 monday button → "ניסינו להשיג" */
+    if (url.pathname.startsWith('/api/crm/')) { const no = await crmMoneyGate(request, env, origin, url.pathname, { access: crewAccess, deny }); if (no) return no; }   /* 05/12 "סימון שולם": the owner only */
     if (url.pathname.startsWith('/api/crm/')) return handleCrm(request, env, origin, url, crmDeps(ctx));
     /* 25/11 Richard: the answers log - every guest's answer, how it was given, and the proof (WhatsApp lines / call recording) */
     /* 26/11 track-speed: the answers log and the future log are routed before the shared hook below; same copy rules */
@@ -13500,6 +13503,7 @@ const WORKER = {
     if (url.pathname === '/api/brain-toggle' && request.method === 'POST') {
       return handleBrainToggle(request, env, origin);
     }
+    if (url.pathname === '/api/admin/action' && request.method === 'POST') return handleAdminAction(request, env, origin, { access: crewAccess, okJson, deny, logEvent, snapshot: e => readSnapshot(e, 'dial'), undelivered: (e, raw) => undeliveredByEvent(e, raw), blastsOff: e => isOff(e, 'manual_blasts') });   /* 05/12 */
     if (url.pathname === '/api/oneoff' && request.method === 'POST') return handleOneoff(request, env, origin, { isAdmin, deny, okJson, logEvent });   /* 29/11 */
     if (url.pathname === '/api/btnmap' && request.method === 'POST') {   /* 28/11: an event's own answer buttons (btn-map.js) */
       { const off = await manualBlastsOff(request, env, origin); if (off) return off; }   /* the manual-sends off switch covers it */

@@ -1237,7 +1237,20 @@
           A('<a class="mg-btn ic-btn ic-btn-secondary" id="popCallsAll" href="admin.html?view=calls&ev=' + esc(String(t).slice(0, 8)) + '" target="_blank" rel="noopener">' + IC('call') + '<span>כל השיחות של האירוע</span></a>'))) +
       P('actions',
         /* 12/11 אדמין אחד: what used to need the ops screen. Every button asks first. */
-        G('חשבון', A(mgB('data-ops="mark_paid"', 'cash', 'סימון שולם')), 'החשבוניות ושליחת חשבונית מחדש: בקטגוריה "מסמכים ותיעוד".', '', 'popOps') +
+        /* 05/12 Richard: the routine operations he used to ask a developer for (worker/admin-actions.js, POST /api/admin/action).
+           Every button asks first; nothing is sent or dialled from here, the schedulers do it in their own hours. */
+        G('סבב שיחות נוסף בתאריך', '<p class="mg-note mg-pad" id="aaRound" hidden></p>' +
+          '<div class="mg-row"><label class="l" for="aaAt">תאריך</label><span class="v"><input id="aaAt" class="mg-in" type="date"></span><span class="a"></span></div>' +
+          '<div class="mg-row"><label class="l" for="aaScope">למי</label><span class="v"><select id="aaScope" class="mg-in"><option value="noanswer">מי שלא ענה בכלל</option><option value="open">כל מי שאין לו תשובה סופית (לא ענו + אולי)</option></select></span><span class="a"></span></div>' +
+          A(mgB('data-aa="call-round"', 'call', 'קביעת סבב שיחות', 'p') + mgB('data-aa="call-round-cancel" id="aaRoundX" hidden', 'x', 'ביטול הסבב שנקבע', 'd')),
+          'האורחים נכנסים לתור של שיר ביום שנבחר (א׳ עד ה׳) והיא מחייגת רק בשעות השיחות. מי שכבר ענה מגיע או לא מגיע לא מקבל שיחה.', '', 'aaCalls') +
+        G('שליחה חוזרת', A(mgB('data-aa="retry-failed"', 'repeat', 'שליחה חוזרת למי שלא קיבל')),
+          'מי שההודעה אליו נדחתה חוזר לתור, וההודעה יוצאת בחלון השליחה הקרוב. מספרים שנפסלו סופית לא נשלחים שוב.', '', 'aaRetry') +
+        G('חשבון', A(mgB('data-ops="mark_paid"', 'cash', 'סימון שולם')) +
+          '<div id="aaMoney" hidden><p class="mg-note mg-pad" id="aaPay"></p>' +
+          '<div class="mg-row"><label class="l" for="aaInv">מספר חשבונית</label><span class="v"><input id="aaInv" class="mg-in num" dir="ltr" maxlength="20" autocomplete="off"></span><span class="a"></span></div>' +
+          A(mgB('data-aa="invoice-number"', 'doc', 'שמירת מספר חשבונית') + mgB('data-aa="pay-wait"', 'cash', 'ממתין לתשלום')) + '</div>',
+          'החשבוניות ושליחת חשבונית מחדש: בקטגוריה "מסמכים ותיעוד".', '', 'popOps') +
         G('רשימה ושליחות', A(mgB('data-act="reset"', 'reset', 'איפוס רשימה להעלאה מחדש') + mgB('data-act="active"', 'power', fl.active ? 'סמן לא פעיל' : 'סמן פעיל') + stopBtns + mgB('data-act="clear-sends"', 'ban', 'ביטול מועדי שליחה', 'd'))) +
         G('ביטול', A(mgB('data-act="hold"', fl.hold ? 'play' : 'ban', fl.hold ? 'חידוש הלקוח' : 'ביטול לקוח', fl.hold ? '' : 'd') + mgB('data-ops="cancel"', 'x', 'ביטול האירוע', 'd')), 'פעולות שעוצרות את השליחות ללקוח. כל אחת מבקשת אישור.', 'dz')) +
       '</div></div></div></div>';
@@ -1316,6 +1329,39 @@
         }
         if (j && j.ok) { toast(j.unchanged ? 'אין שינוי' : 'נשמר'); form.hidden = true; load(); loadSummary(t); }
         else toast('לא נשמר' + (j && (j.he || j.error) ? ': ' + (j.he || j.error) : ''));
+      });
+      /* 05/12 admin actions: what is pending for this event, and which buttons this person may press (the server decides again) */
+      var aaDm = function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.slice(8, 10) + '/' + d.slice(5, 7) : ''; };
+      var aaWait = false;
+      var aaPaint = function () {
+        return post('/api/admin/action', { token: t, action: 'status' }).then(function (j) {
+          var q = function (id) { return bg.querySelector('#' + id); };
+          var lead = !!(j && j.ok && j.role && j.role.lead), owner = !!(j && j.ok && j.role && j.role.owner);
+          q('aaCalls').hidden = !lead; q('aaRetry').hidden = !lead; q('aaMoney').hidden = !owner;
+          var mp = bg.querySelector('[data-ops="mark_paid"]'); if (mp) mp.hidden = !owner;   /* the server refuses anyone else */
+          if (!j || !j.ok) return;
+          var r = j.round, pend = r && !r.done;
+          q('aaRound').hidden = !r; q('aaRound').textContent = r ? (pend ? 'נקבע סבב ל-' + aaDm(r.at) + ' · ' + r.n + ' אורחים' : 'הסבב האחרון נפתח ב-' + aaDm(r.at) + ' · ' + r.n + ' אורחים') + (r.by ? ' · ' + r.by : '') : '';
+          q('aaRoundX').hidden = !pend;
+          if (owner) {
+            aaWait = !!j.pay_wait;
+            q('aaPay').textContent = (aaWait ? 'מסומן: ממתין לתשלום' : '') + (aaWait && j.invoice_number ? ' · ' : '') + (j.invoice_number ? 'חשבונית ' + j.invoice_number : '');
+            q('aaPay').hidden = !aaWait && !j.invoice_number;
+            var pw = bg.querySelector('[data-aa="pay-wait"] span'); if (pw) pw.textContent = aaWait ? 'הסרת ״ממתין לתשלום״' : 'ממתין לתשלום';
+          }
+        }).catch(function () {});
+      };
+      (function () { var at = bg.querySelector('#aaAt'); if (at) { var n = new Date(Date.now() + 864e5); at.min = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date()); at.value = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(n); } })();
+      aaPaint();
+      bg.addEventListener('click', async function (ev) {
+        var b = ev.target.closest('button[data-aa]'); if (!b || b.disabled) return;
+        var act = b.dataset.aa, body = { token: t, action: act };
+        if (act === 'call-round') { body.at = bg.querySelector('#aaAt').value; body.scope = bg.querySelector('#aaScope').value; if (!body.at) { toast('צריך לבחור תאריך'); return; } }
+        if (act === 'invoice-number') { body.number = bg.querySelector('#aaInv').value.trim(); if (!body.number) { toast('צריך מספר חשבונית'); return; } }
+        if (act === 'pay-wait') body.on = !aaWait;
+        b.disabled = true;
+        try { if (await twoStep('/api/admin/action', body, 'לבצע?')) { if (act === 'invoice-number') bg.querySelector('#aaInv').value = ''; await aaPaint(); } } catch (err) { toast('לא בוצע'); }
+        b.disabled = false;
       });
       bg.addEventListener('click', async function (ev) {
         var b = ev.target.closest('button[data-ops]'); if (!b) return;
