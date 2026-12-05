@@ -28,7 +28,7 @@ import { callOutcome, planKeyOf, planMaxCallTries } from './dashboard.js';
 import { findGuestByPhone } from './whatsapp.js';
 
 /* ── the calling window, in Israel time ──
-   Sun-Thu 10:00-20:30 · Fri 09:30-13:00 · Sat: nothing. */
+   Sun-Thu 10:00-20:30 · Fri: nothing (05/12) · Sat: nothing. */
 export function callWindowState(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Jerusalem', weekday: 'short',
@@ -38,10 +38,9 @@ export function callWindowState(now = new Date()) {
   const day = get('weekday');                    // Sun … Sat
   const mins = Number(get('hour')) * 60 + Number(get('minute'));
   if (day === 'Sat') return { open: false, why: 'shabbat' };
-  if (day === 'Fri') {
-    return mins >= 9 * 60 + 30 && mins <= 13 * 60
-      ? { open: true } : { open: false, why: 'friday-window' };
-  }
+  /* 05/12 Richard: no calls on Friday at all, messages only. Data 22/10–04/12: 5.1% of Friday dials ended with a final
+     answer (6.6–14.7% on the other days), and 71% of those who picked up hung up within 12 seconds. */
+  if (day === 'Fri') return { open: false, why: 'friday-window' };
   return mins >= 10 * 60 && mins <= 20 * 60 + 30
     ? { open: true } : { open: false, why: 'hours' };
 }

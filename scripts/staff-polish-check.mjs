@@ -77,7 +77,7 @@ console.log('C · rep and hostess: my day, my month');
   const t = await open('/crew.html?as=rep#week', '[data-act=clock]'); await t.page.waitForFunction(() => !/…/.test(document.getElementById('view').textContent));
   const h = await t.page.$eval('[data-act=clock]', e => e.getBoundingClientRect().height), txt = await t.page.textContent('#view');
   ok(h >= 54 && (await t.page.locator('[data-act=clock]').count()) === 1 && /המשמרת הבאה: היום/.test(txt), 'rep: one big clock button and her next shift', h + ' ' + txt.slice(0, 120));
-  ok(/שעות החודש\s*9\.5/.test(txt) && /הרווחת החודש\s*₪475/.test(txt) && (await t.page.locator('.day').count()) === 3, 'rep: her month in hours and ₪; only the days she works are listed', txt.slice(0, 300));
+  ok(/שעות החודש\s*9 שעות 30 דקות/.test(txt) && /הרווחת החודש\s*₪475/.test(txt) && (await t.page.locator('.day').count()) === 3, 'rep: her month in hours and ₪; only the days she works are listed', txt.slice(0, 300));
   await t.page.click('[data-act=clock]'); await t.page.waitForSelector('[data-act=clock][data-on="0"]'); await t.page.click('[data-act=clock]'); await t.page.waitForSelector('[data-act=clock][data-on="1"]'); await t.page.waitForFunction(() => !/…/.test(document.getElementById('view').textContent));
   ok(/שעות החודש/.test(await t.page.textContent('#view')) && !t.errs.length, 'rep: the summary is still there after clocking in and out', t.errs.join('|')); await t.cx.close();
   state.store = await world();

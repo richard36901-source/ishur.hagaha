@@ -93,6 +93,8 @@ html[dir=rtl] .chip .x{margin:-.15rem 0 -.15rem -.6rem}
 /* forms */
 .form{display:grid;gap:.6rem;margin-top:.6rem}
 .f2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.tile .v small{font-size:.8rem;font-weight:400;color:var(--ink3)}
+.rated{margin-top:.5rem}.rated>summary{display:flex;align-items:center;justify-content:space-between;gap:.5rem;list-style:none;cursor:pointer}.rated>summary::-webkit-details-marker{display:none}.rated[open]>summary .ic-btn{display:none}.rated>.form{margin-top:.5rem}
 .form.rate{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end}
 .row.doc{margin-top:.7rem;padding-top:.6rem;border-top:1px solid var(--line);flex-wrap:wrap}
 .row.doc .acts{margin-top:0}

@@ -101,7 +101,7 @@ export function cronFires(c, days) {
 const PEND_REASON = { hold: 'החזקה (hold)', cap: 'מכסה', window: 'חלון סגור', queue: 'בתור', reopened: 'נכשל ונפתח לשליחה חוזרת', scheduled: 'מתוכנן' };
 const dominantPending = p => { const o = Object.entries(p || {}).filter(([k, v]) => k !== 'total' && v > 0).sort((a, b) => b[1] - a[1])[0]; return o ? PEND_REASON[o[0]] || o[0] : ''; };
 const WHY_SEND = { paused: 'עצירה כללית', 'off:d_pacer': 'הפייסר כבוי', cap: 'מכסה', 'wacap:guests': 'כל המספרים בתקרה', shabbat: 'שבת', 'friday-window': 'חלון שישי נסגר (13:00)', hours: 'חלון סגור', 'window-closed': 'חלון סגור' };
-const WHY_CALL = { paused: 'עצירה כללית', shabbat: 'שבת', 'friday-window': 'חלון שיחות שישי נסגר', hours: 'חלון השיחות סגור' };
+const WHY_CALL = { paused: 'עצירה כללית', shabbat: 'שבת', 'friday-window': 'אין שיחות בשישי', hours: 'חלון השיחות סגור' };
 const tot0 = () => ({ planned: 0, done: 0, in_progress: 0, waiting: 0, missed: 0 });
 const bump = (t, st) => { t.planned++; t[st]++; };
 

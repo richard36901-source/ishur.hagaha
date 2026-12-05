@@ -37,7 +37,7 @@ const E = (line, symbol, claim, file = IX) => ({ file, line, symbol, claim });
 /* Israel windows, from shir.js — quoted, not recomputed */
 export const WINDOWS = {
   send: { he: 'א׳–ה׳ 09:00–20:30 · ו׳ 09:00–13:00 · שבת: אין', source: S(58, 'export function sendWindowState', 'worker/shir.js') },
-  call: { he: 'א׳–ה׳ 10:00–20:30 · ו׳ 09:30–13:00 · שבת: אין', source: S(32, 'export function callWindowState', 'worker/shir.js') },
+  call: { he: 'א׳–ה׳ 10:00–20:30 · ו׳: אין · שבת: אין', source: S(32, 'export function callWindowState', 'worker/shir.js') },
   no_contact_days: { he: 'חגים וערבי חג מרשימה קשיחה — אין הודעות ואין שיחות', source: S(94, 'export function isNoContactDay', 'worker/shir.js') },
   slack_quiet: { he: 'התראות סלאק לא דחופות נאספות 21:00–09:00 ויוצאות ב-09:00', source: S(17, 'export function slackQuietHours', 'worker/slack.js') },
 };

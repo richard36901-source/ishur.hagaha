@@ -31,6 +31,12 @@
   function addDays(date, n) { var p = date.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)).toISOString().slice(0, 10); }
   function hmTs(ts) { return new Date(ts).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }); }
   function num(n) { return (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('he-IL'); }
+  /* hours as people say them: "32 שעות 41 דקות" (Richard 05/12/26) */
+  function hparts(n) { var m = Math.round((Number(n) || 0) * 60); return [Math.floor(m / 60), m % 60]; }
+  function hrs(n) { var p = hparts(n), sm = function (t) { return '<small>' + t + '</small>'; };
+    if (!p[0] && !p[1]) return '0 ' + sm('שעות');
+    return (p[0] ? (p[0] === 1 ? sm('שעה') : p[0].toLocaleString('he-IL') + ' ' + sm('שעות')) : '') + (p[0] && p[1] ? ' ' : '') + (p[1] ? (p[1] === 1 ? sm('דקה') : p[1] + ' ' + sm('דקות')) : ''); }
+  function hclock(n) { var p = hparts(n); return p[0] + ':' + (p[1] < 10 ? '0' : '') + p[1]; }
   function ils(n) { return '₪' + (Math.round(Number(n) || 0)).toLocaleString('he-IL'); }
   function monthHe(m) { return MONTHS[Number(m.slice(5, 7)) - 1] + ' ' + m.slice(0, 4); }
   function monthAdd(m, n) { var y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1 + n; return new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7); }
@@ -124,7 +130,7 @@
   function myTiles() {
     var m = S.sum; if (m === false) return '';
     if (!m) return '<div class="tiles">' + tile('שעות החודש', '…') + tile('הרווחת החודש', '…') + '</div>';
-    return '<div class="tiles">' + tile('שעות החודש', num(m.hours), '', '#hours') + (m.pay ? (m.pay.missing_rate ? tile('שכר החודש', '—', 'עוד לא הוגדר תעריף', '#hours') : tile('הרווחת החודש', ils(m.pay.earned), 'בדרך ל־' + ils(m.pay.on_track), '#hours')) : '') + '</div>';
+    return '<div class="tiles">' + tile('שעות החודש', hrs(m.hours), '', '#hours') + (m.pay ? (m.pay.missing_rate ? tile('שכר החודש', '—', 'עוד לא הוגדר תעריף', '#hours') : tile('הרווחת החודש', ils(m.pay.earned), 'בדרך ל־' + ils(m.pay.on_track), '#hours')) : '') + '</div>';
   }
   function dayRows(days, shifts, fmt, emptyText, extra) {
     return days.map(function (d) {
@@ -146,7 +152,7 @@
         tile('במשמרת עכשיו', on.length, on.length ? on.map(function (pid) { return '<span class="on"><i></i>' + esc(names[pid] || '') + ' · מ-' + hmTs(j.on_shift[pid].since) + '</span>'; }).join(' ') : 'אין מוקדנית במשמרת כרגע.') +
         tile('משובצות היום', todays.length, todays.length ? repsT + ' במוקד · ' + (todays.length - repsT) + ' באירועים' : 'אין שיבוץ היום', '#calendar') +
         (miss ? tile('אירועים בלי דיילת', miss.length, miss.length ? 'הקרוב: ' + esc(miss[0].name || 'אירוע') + ' · ' + dayName(miss[0].date) + ' <span class="num">' + dm(miss[0].date) + '</span>' : 'כל האירועים בשבועיים הקרובים משובצים', '/next/calendar.html', miss.length ? 'warn' : '') : key && S.events === null ? tile('אירועים בלי דיילת', '…') : '') +
-        (m === false ? '' : !m ? tile('שעות החודש', '…') : tile('שעות החודש', num(m.hours), m.pay ? ils(m.pay.earned) + ' עד היום · בדרך ל־' + ils(m.pay.on_track) : m.team + ' בצוות', '#hours')) + '</div>';
+        (m === false ? '' : !m ? tile('שעות החודש', '…') : tile('שעות החודש', hrs(m.hours), m.pay ? ils(m.pay.earned) + ' עד היום · בדרך ל־' + ils(m.pay.on_track) : m.team + ' בצוות', '#hours')) + '</div>';
       if (m && m.norate && can('pay.rates')) h += '<a class="flagrow" href="#team">' + (m.norate === 1 ? 'לעובדת אחת עוד אין תעריף' : 'ל־' + m.norate + ' עובדות עוד אין תעריף') + ' · לקביעת תעריף</a>';
       var extra = function (d) { return (miss || []).filter(function (e) { return e.date === d.date; }).map(function (e) { return '<a class="chip miss" href="/next/calendar.html"><b>' + esc(e.name || 'אירוע') + '</b>' + missHe(missOf(e)) + '</a>'; }).join(''); };
       var busy = j.days.filter(function (d) { return d.date === today || j.shifts.some(function (s) { return s.date === d.date; }) || extra(d); });
@@ -204,7 +210,7 @@
   /* ── שעות ושכר ── */
   function monthBar(m) { return '<div class="mon"><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-act="month" data-n="-1" aria-label="החודש הקודם">›</button><b>' + monthHe(m) + '</b><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-act="month" data-n="1" aria-label="החודש הבא"' + (m >= S.today.slice(0, 7) ? ' disabled' : '') + '>‹</button></div>'; }
   function payTiles(p, hours) {
-    var mins = Math.round((Number(hours) || 0) * 60), h = '<div class="tiles t3"><div class="tile"><div class="k">שעות החודש</div><div class="v">' + num(hours) + '</div>' + (mins % 60 ? '<div class="s">' + Math.floor(mins / 60) + ' שעות ו־' + (mins % 60) + ' דקות</div>' : '') + '</div>';
+    var h = '<div class="tiles t3"><div class="tile"><div class="k">שעות החודש</div><div class="v">' + hrs(hours) + '</div></div>';
     if (p) h += p.missing_rate ? '<div class="tile"><div class="k">שכר החודש</div><div class="v">—</div><div class="s">עוד לא הוגדר תעריף</div></div>' :
       '<div class="tile"><div class="k">הרווחת החודש</div><div class="v">' + ils(p.earned) + '</div><div class="s">' + (p.mode === 'hour' ? ils(p.rate) + ' לשעה' : ils(p.rate) + ' לאירוע') + '</div></div><div class="tile"><div class="k">בדרך ל־</div><div class="v">' + ils(p.on_track) + '</div><div class="s">' + (p.planned ? 'כולל משמרות שעוד מתוכננות' + (p.estimate ? ' (הערכה)' : '') : 'אין עוד משמרות מתוכננות') + '</div></div>';
     return h + '</div>';
@@ -213,7 +219,7 @@
     if (!person.rows.length) return '<p class="empty">אין שעות בחודש הזה.</p>';
     var host = person.role === 'hostess';
     return '<div class="scroll"><table class="tbl"><thead><tr><th>תאריך</th>' + (host ? '<th>אירוע</th>' : '') + '<th>כניסה</th><th>יציאה</th><th class="n">שעות</th>' + (editable ? '<th></th>' : '') + '</tr></thead><tbody>' + person.rows.map(function (r, i) {
-      return '<tr><td class="n" style="text-align:start">' + dm(r.date) + '</td>' + (host ? '<td>' + esc(r.event || '') + '</td>' : '') + '<td class="hm">' + (r.from || '—') + '</td><td class="hm">' + (r.open ? '<span class="on"><i></i>במשמרת</span>' : r.to || (r.ahead ? '' : '—')) + '</td><td class="n">' + (r.ahead && !r.hours ? '<span class="m">מתוכנן</span>' : num(r.hours)) + (r.manual ? ' <span class="m" title="תוקן ידנית">✎</span>' : '') + '</td>' +
+      return '<tr><td class="n" style="text-align:start">' + dm(r.date) + '</td>' + (host ? '<td>' + esc(r.event || '') + '</td>' : '') + '<td class="hm">' + (r.from || '—') + '</td><td class="hm">' + (r.open ? '<span class="on"><i></i>במשמרת</span>' : r.to || (r.ahead ? '' : '—')) + '</td><td class="n">' + (r.ahead && !r.hours ? '<span class="m">מתוכנן</span>' : hclock(r.hours)) + (r.manual ? ' <span class="m" title="תוקן ידנית">✎</span>' : '') + '</td>' +
         (editable ? '<td class="n">' + (r.open ? '' : '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="fix-open" data-pid="' + person.pid + '" data-i="' + i + '">תיקון</button>') + '</td>' : '') + '</tr>';
     }).join('') + '</tbody></table></div>';
   }
@@ -226,9 +232,9 @@
     S.month = j.month; var h = '<h1>' + (j.mine ? 'שעות ושכר' : 'שעות הצוות') + '</h1>' + monthBar(j.month);
     if (j.mine) return h + payTiles(j.mine.pay, j.mine.hours) + '<div class="card">' + rowsTable(j.mine, false) + '</div>' + auditList(j.audit, false);
     var names = {}, tot = { h: 0, e: 0, t: 0, no: 0 }; j.people.forEach(function (p) { names[p.pid] = p.name; tot.h += p.hours; if (p.pay) { if (p.pay.missing_rate) tot.no++; else { tot.e += p.pay.earned; tot.t += p.pay.on_track; } } });
-    if (j.people.length) h += '<div class="tiles">' + tile('סך השעות החודש', num(tot.h), j.people.length + ' בצוות') + (j.sees_pay ? tile('שכר עד היום', ils(tot.e), 'צפי לסוף החודש ' + ils(tot.t) + (tot.no ? ' · ' + tot.no + ' בלי תעריף' : '')) : '') + '</div>';
+    if (j.people.length) h += '<div class="tiles">' + tile('סך השעות החודש', hrs(tot.h), j.people.length + ' בצוות') + (j.sees_pay ? tile('שכר עד היום', ils(tot.e), 'צפי לסוף החודש ' + ils(tot.t) + (tot.no ? ' · ' + tot.no + ' בלי תעריף' : '')) : '') + '</div>';
     h += j.people.length ? j.people.map(function (p) {
-      return '<details class="card" data-person="' + p.pid + '"><summary><div><h3>' + esc(p.name) + '</h3><div class="m">' + (p.role === 'rep' ? 'מוקדנית' : 'דיילת') + ' · ' + p.shifts + ' משמרות</div></div><div style="text-align:end"><div class="big">' + num(p.hours) + ' <small>שעות</small></div>' + (p.pay && !p.pay.missing_rate ? '<div class="m num">' + ils(p.pay.earned) + ' · בדרך ל־' + ils(p.pay.on_track) + '</div>' : p.pay ? '<div class="m st-off">אין תעריף</div>' : '') + '</div></summary>' +
+      return '<details class="card" data-person="' + p.pid + '"><summary><div><h3>' + esc(p.name) + '</h3><div class="m">' + (p.role === 'rep' ? 'מוקדנית' : 'דיילת') + ' · ' + p.shifts + ' משמרות</div></div><div style="text-align:end"><div class="big">' + hrs(p.hours) + '</div>' + (p.pay && !p.pay.missing_rate ? '<div class="m num">' + ils(p.pay.earned) + ' · בדרך ל־' + ils(p.pay.on_track) + '</div>' : p.pay ? '<div class="m st-off">אין תעריף</div>' : '') + '</div></summary>' +
         rowsTable(p, can('hours.fix')) + (can('hours.fix') && p.role === 'rep' ? '<div class="acts"><button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="fix-open" data-pid="' + p.pid + '" data-i="-1">הוספת משמרת שלא דווחה</button></div>' : '') + '<div class="fixbox"></div></details>';
     }).join('') : '<p class="empty">עוד אין אנשי צוות, אז אין שעות להציג. מוסיפים מוקדנית במסך המוקד ודיילת במסך הדיילות.</p>';
     if (!j.sees_pay && j.people.length) h += '<p class="m">סכומי השכר גלויים לבעלים בלבד.</p>';
@@ -307,7 +313,7 @@
       h += '<div class="tiles c3">' + tile('בצוות', j.people.length) + tile('בלי תעריף', noRate, '', '', noRate ? 'warn' : '') + tile('בלי הסכם', noDoc) + '</div>'; }
     h += j.people.length ? j.people.map(function (p) {
       var pay = j.pay && j.pay[p.pid], x = '<div class="card" data-person="' + p.pid + '"><div class="row"><div><h3>' + esc(p.name) + '</h3><div class="m">' + (p.role === 'rep' ? 'מוקדנית' : 'דיילת') + ' · <span dir="ltr">' + esc(fmtPhone(p.phone)) + '</span>' + (owner ? '<span class="st-off norate"' + (pay && pay.rate ? ' hidden' : '') + '> · אין תעריף</span>' : '') + '</div></div><a class="ic-btn ic-btn-secondary ic-btn-sm" href="#avail:' + p.pid + '">זמינות</a></div>';
-      if (can('pay.rates')) x += '<div class="form rate"><label>שכר לפי<select class="pm"><option value="hour"' + (pay && pay.mode === 'hour' ? ' selected' : '') + '>שעה</option><option value="event"' + (!pay || pay.mode !== 'hour' ? ' selected' : '') + '>' + (p.role === 'rep' ? 'משמרת' : 'אירוע') + '</option></select></label><label>תעריף (₪)<input type="number" class="pr" inputmode="decimal" min="0" step="1" value="' + (pay && pay.rate ? pay.rate : '') + '" placeholder="עוד לא נקבע"></label><button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="rate-save" data-pid="' + p.pid + '">שמירה</button></div>';
+      if (can('pay.rates')) x += '<details class="rated"><summary><span class="m">שכר: ' + (pay && pay.rate ? '<b class="num">' + ils(pay.rate) + '</b>' + (pay.mode === 'hour' ? ' לשעה' : p.role === 'rep' ? ' למשמרת' : ' לאירוע') : '<span class="st-off">עוד לא נקבע</span>') + '</span><span class="ic-btn ic-btn-secondary ic-btn-sm">' + (pay && pay.rate ? 'שינוי' : 'קביעת תעריף') + '</span></summary><div class="form rate"><label>שכר לפי<select class="pm"><option value="hour"' + (pay && pay.mode === 'hour' ? ' selected' : '') + '>שעה</option><option value="event"' + (!pay || pay.mode !== 'hour' ? ' selected' : '') + '>' + (p.role === 'rep' ? 'משמרת' : 'אירוע') + '</option></select></label><label>תעריף (₪)<input type="number" class="pr" inputmode="decimal" min="0" step="1" value="' + (pay && pay.rate ? pay.rate : '') + '" placeholder="עוד לא נקבע"></label><button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="rate-save" data-pid="' + p.pid + '">שמירה</button></div></details>';
       if (can('pay.rates')) { var dc = j.docs && j.docs[p.pid];
         x += '<div class="row doc"><div class="m">הסכם: ' + (dc ? esc(dc.name || 'קובץ') + ' · ' + dm(String(dc.at).slice(0, 10)) : 'עוד לא הועלה') + '</div><div class="acts" style="margin-top:0">' +
           (dc ? '<button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="doc-open" data-pid="' + p.pid + '">הצגה</button>' : '') +

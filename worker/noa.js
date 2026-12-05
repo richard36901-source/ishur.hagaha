@@ -8,8 +8,8 @@
                             טיפול != נועה → KV nq:<phone972>; marks טיפול=נועה
                             and עדכונים="נועה לקחה · DD/MM".
      cadenceNextAt          pure: day 0 / +1 / +3 / +7 / +14 from first_at,
-                            hour bands rotate 10–12 / 13–16 / 17–20 (Fri
-                            09:30–13:00), never Saturday or a no-contact day,
+                            hour bands rotate 10–12 / 13–16 / 17–20, never
+                            Friday, Saturday or a no-contact day,
                             max 5 attempts.
      drainNoaChase          like runShirLeadDial but from nq: entries whose
                             next_at <= now; why:'chase' + {{memory}}.
@@ -50,7 +50,6 @@ export const MAX_ATTEMPTS = 5;
 export const DAY_OFFSETS = [0, 1, 3, 7, 14];
 /* hour bands in Israel minutes-of-day; rotate by attempt index */
 export const BANDS = [[10 * 60, 12 * 60], [13 * 60, 16 * 60], [17 * 60, 20 * 60]];
-export const FRIDAY_BAND = [9 * 60 + 30, 13 * 60];
 
 const on = env => String((env && env.NOA_CHASE) || '') === 'on';
 
@@ -109,14 +108,14 @@ export function cadenceNextAt(attempts, now = new Date(), windowFn = callWindowS
   const rot = n % BANDS.length;
   for (let i = 0; i < 40; i++, day = addDays(day, 1)) {
     const wd = ilWeekday(day);
-    if (wd === 'Sat' || isNoContactDay(day)) continue;
-    const bands = wd === 'Fri' ? [FRIDAY_BAND] : [...BANDS.slice(rot), ...BANDS.slice(0, rot)];
+    if (wd === 'Fri' || wd === 'Sat' || isNoContactDay(day)) continue;   /* no calls on Friday (Richard 05/12/26) */
+    const bands = [...BANDS.slice(rot), ...BANDS.slice(0, rot)];
     for (const [start, end] of bands) {
       let t = Math.max(floor, ilDateAt(day, start).getTime());
       const endMs = ilDateAt(day, end).getTime();
       if (t > endMs) continue;             // this band is already behind us today
       /* step inside the band until the real window says open (it always
-         should — the bands sit inside Sun–Thu 10:00–20:30 / Fri 09:30–13:00) */
+         should — the bands sit inside Sun–Thu 10:00–20:30) */
       for (let k = 0; k < 24 && t <= endMs; k++, t += 10 * 60000) {
         if (windowFn(new Date(t)).open) return new Date(t).toISOString();
       }

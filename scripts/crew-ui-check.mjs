@@ -90,14 +90,14 @@ const tabsOf = dom => [...dom.matchAll(/data-tab="(\w+)"/g)].map(m => m[1]).join
 const PAGES = [
   ['hostess', '?s=' + SID, 'week', ['היי הילה', 'האירוע היום: בר מצווה לוי', 'דיווח הגעה ועזיבה', 'staff.html?s=' + SID, 'האירועים שלי'], 'week,avail,hours'],
   ['hostess', '?s=' + SID, 'avail', ['הזמינות שלי', 'שבוע רגיל', 'name="w6"', 'id="exDate"', 'לא זמינות', '18/01'], 'week,avail,hours'],
-  ['hostess', '?s=' + SID, 'hours', ['שעות ושכר', 'ינואר 2027', 'הרווחת החודש', '₪450', 'בדרך ל', '₪900', 'חתונת כהן', '5.5'], 'week,avail,hours'],
+  ['hostess', '?s=' + SID, 'hours', ['שעות ושכר', 'ינואר 2027', 'הרווחת החודש', '₪450', 'בדרך ל', '₪900', 'חתונת כהן', '5:30'], 'week,avail,hours'],
   ['rep', '?as=rep', 'week', ['היי דנה', 'data-act="clock"', 'כניסה למשמרת', 'המשמרות שלי', '16:00–18:00', 'לידים חמים', '10:00–14:00'], 'week,avail,hours'],
   ['rep', '?as=rep', 'avail', ['הזמינות שלי', 'value="10:00"', 'value="15:00"', '19/01', 'data-act="ex-add"'], 'week,avail,hours'],
-  ['rep', '?as=rep', 'hours', ['שעות החודש', '9.5', '₪475', '₪50 לשעה', 'בדרך ל', '₪875', 'תיקוני שעות', 'שכחה לצאת מהמשמרת'], 'week,avail,hours'],
+  ['rep', '?as=rep', 'hours', ['שעות החודש', '9 <small>שעות</small> 30 <small>דקות</small>', '₪475', '₪50 לשעה', 'בדרך ל', '₪875', 'תיקוני שעות', 'שכחה לצאת מהמשמרת'], 'week,avail,hours'],
   ['manager', '?as=manager', 'week', ['השבוע', 'במשמרת עכשיו', 'דנה לדוגמה', 'מאיה לדוגמה', 'הילה לדוגמה', 'בר מצווה לוי', 'href="#calendar"'], 'week,calendar,team,hours'],
   ['manager', '?as=manager', 'calendar', ['שיבוץ משמרות', 'data-act="shift-open"', 'data-act="shift-del"', 'חתונת פרץ', 'data-act="host-on"', 'שבת: אין משמרות מוקד', 'name="calMode"'], 'week,calendar,team,hours'],
   ['manager', '?as=manager', 'team', ['הצוות', 'דנה לדוגמה', 'מוקדנית', 'דיילת', 'href="#avail:r' + DANA + '"', '050-000-0011'], 'week,calendar,team,hours'],
-  ['manager', '?as=manager', 'hours', ['שעות הצוות', 'דנה לדוגמה', '9.5', 'data-act="fix-open"', 'סכומי השכר גלויים לבעלים בלבד', 'תיקוני שעות'], 'week,calendar,team,hours'],
+  ['manager', '?as=manager', 'hours', ['שעות הצוות', 'דנה לדוגמה', '9 <small>שעות</small> 30 <small>דקות</small>', 'data-act="fix-open"', 'סכומי השכר גלויים לבעלים בלבד', 'תיקוני שעות'], 'week,calendar,team,hours'],
   ['owner', '?as=owner', 'week', ['השבוע', 'במשמרת עכשיו'], 'week,calendar,team,hours,settings'],
   ['owner', '?as=owner', 'calendar', ['שיבוץ משמרות', 'data-act="shift-open"'], 'week,calendar,team,hours,settings'],
   ['owner', '?as=owner', 'team', ['הצוות', 'data-act="rate-save"', 'value="50"', 'value="450"'], 'week,calendar,team,hours,settings'],
@@ -182,7 +182,7 @@ else {
   ok(JSON.parse(store.m.get('crewaudit:2027-01')).length === 2 && !/₪/.test((await t.page.textContent('#view')).replace(/תעריף \(₪\)/g, '')), 'manager: with a reason it is saved and listed; still no amounts');
   ok(!(await t.page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) && !t.errs.length, 'manager screens: no sideways scroll, no errors', t.errs.join(' | ')); await t.cx.close();
   /* owner: a rate, the pay switch, dark */
-  t = await open('?as=owner', 'team', { dark: true }); await t.page.fill(`[data-person="r${MAYA}"] .pr`, '48'); await t.page.selectOption(`[data-person="r${MAYA}"] .pm`, 'hour'); await t.page.click(`[data-person="r${MAYA}"] [data-act=rate-save]`);
+  t = await open('?as=owner', 'team', { dark: true }); ok(!(await t.page.isVisible(`[data-person="r${MAYA}"] .pr`)), 'owner: the rate form is closed until it is tapped'); await t.page.click(`[data-person="r${MAYA}"] .rated summary`); await t.page.fill(`[data-person="r${MAYA}"] .pr`, '48'); await t.page.selectOption(`[data-person="r${MAYA}"] .pm`, 'hour'); await t.page.click(`[data-person="r${MAYA}"] [data-act=rate-save]`);
   await t.page.waitForFunction(() => document.getElementById('toast').classList.contains('show')); ok(store.m.get('crewpay:' + MAYA) === J({ mode: 'hour', rate: 48 }), 'owner: a rate is saved'); await t.shot('owner-team-dark');
   /* owner: the agreement of one worker — upload, open (the same bytes come back), delete */
   { const card = `[data-person="r${MAYA}"]`, bytes = Buffer.from('%PDF-1.4 agreement check');

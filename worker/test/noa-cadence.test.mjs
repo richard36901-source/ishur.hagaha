@@ -62,14 +62,15 @@ test('never Saturday: +1 from a Friday lands on Sunday', () => {
   assert.equal(ilMins(n), 13 * 60, 'attempt #2 keeps its 13–16 band on the day it moved to');
 });
 
-test('Friday attempts sit in 09:30–13:00 whatever the rotation says', () => {
-  /* Thursday 05/11 first attempt → +1 = Friday 06/11 */
+test('never Friday: +1 from a Thursday lands on Sunday (no calls on Friday, Richard 05/12/26)', () => {
+  /* Thursday 05/11 first attempt → +1 = Friday 06/11 → moved to Sunday 08/11 */
   const thu = ilDateAt('2026-11-05', 11 * 60);
   const n = cadenceNextAt([{ at: thu.toISOString() }], new Date(thu.getTime() + 60000), callWindowState, { first_at: thu.toISOString() });
-  assert.equal(ilDay(n), '2026-11-06');
-  assert.equal(ilWeekday(ilDay(n)), 'Fri');
-  assert.equal(ilMins(n), 9 * 60 + 30, il(n));
+  assert.equal(ilDay(n), '2026-11-08', il(n));
+  assert.equal(ilWeekday(ilDay(n)), 'Sun');
+  assert.equal(ilMins(n), 13 * 60, 'attempt #2 keeps its 13–16 band');
   assert.equal(callWindowState(new Date(n)).open, true);
+  for (const m of [9 * 60 + 30, 11 * 60, 12 * 60 + 59]) assert.equal(callWindowState(ilDateAt('2026-11-06', m)).open, false, 'Friday is closed at ' + m);
 });
 
 test('never a no-contact day: Rosh Hashana 2026 is skipped (and the Shabbat inside it)', () => {
