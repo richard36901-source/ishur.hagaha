@@ -32,7 +32,7 @@
    26/11 files (teamfiles.js): comment {files:[keys]} (text may then be empty), attach {id, files} (the opener,
    onto the opening message, right after create), file-delete {id, key} (the uploader or an admin; logged).
    ========================================================================== */
-import { normEmail, getUser } from './auth.js';
+import { normEmail, getUser, hiddenTabs } from './auth.js';
 import { rolesOf, isLead, pagesFor, teamList, planRoles, setRoles, PAGE_OF, ROLES, ROLE_HE, cleanRoles } from './roles.js';
 import { listNotes, closeNote } from './teamnotes.js';
 import { resolveFiles, filesOf, deleteError } from './teamfiles.js';
@@ -209,7 +209,7 @@ export async function handleTeam(request, env, origin, d) {
     const items = visible(merged).filter(r => r.status !== 'closed' || now - Date.parse(r.updated_at || 0) < 30 * 86400e3);
     if (op === 'list') return reply({ items, all }, merged);
     const user = await getUser(env, who).catch(() => null);
-    return reply({ me: { email: who, name: await nameOf(env, who), roles, lead }, pages: pagesFor(roles, user), page_of: PAGE_OF,
+    return reply({ me: { email: who, name: await nameOf(env, who), roles, lead }, pages: pagesFor(roles, user), page_of: PAGE_OF, hide: hiddenTabs(user),
       roles_all: ROLES.map(r => ({ id: r, he: ROLE_HE[r] })), team: await teamList(env), types: TYPES, status_he: STATUS_HE, items, all }, merged);
   }
   if (op === 'events') {

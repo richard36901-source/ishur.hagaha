@@ -38,6 +38,10 @@
   .row{display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;margin-top:.5rem}
   .lbl{font-size:.76rem;color:var(--ink3);width:3.6rem;flex:none}
   .chip:disabled{cursor:default;opacity:.7}
+  .sec{margin-top:.7rem;padding-top:.6rem;border-top:1px solid var(--line, rgba(0,0,0,.08))}
+  .sec .row{margin-top:0}
+  .sec .tabs{margin-top:.45rem;padding-inline-start:1.1rem}
+  .sech{font-weight:700}
   input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   .acts{display:flex;gap:.4rem;margin-top:.65rem}
   .add{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
@@ -90,7 +94,7 @@
   var session = ''; try { session = localStorage.getItem('ishur_session') || ''; } catch (e) {}
   var LOGIN = '/next/login.html?back=' + encodeURIComponent('/next/users.html');
   var ERR = { 'last-owner': 'חייב להישאר בעלים פעיל אחד', 'bad-email': 'כתובת לא תקינה', 'owner-only': 'לבעלים בלבד' };
-  var users = [], PAGES = [], LAYERS = [], me = null, draft = {};
+  var users = [], PAGES = [], LAYERS = [], MENU = [], me = null, draft = {};
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function toast(t, bad) { var el = $('toast'); el.textContent = t; el.className = 'toast on' + (bad ? ' bad' : ''); setTimeout(function () { el.className = 'toast'; }, 2000); }
   function post(name, body) {
@@ -104,7 +108,45 @@
   });
 
   /* what is on screen for one user: the stored record plus unsaved ticks */
-  function view(u) { var d = draft[u.email] || {}; return { pages: d.pages !== undefined ? d.pages : u.pages, layers: d.layers !== undefined ? d.layers : u.layers }; }
+  function view(u) { var d = draft[u.email] || {}; return { pages: d.pages !== undefined ? d.pages : u.pages, layers: d.layers !== undefined ? d.layers : u.layers, hide: d.hide !== undefined ? d.hide : (u.hide || []) }; }
+  /* 05/12 the same sections as the side rail; under each, the tabs of the row below the top bar */
+  function pageIds() { return PAGES.map(function (p) { return p.id; }); }
+  function pagesList(val) { return val === 'all' ? pageIds() : (Array.isArray(val) ? val.slice() : []); }
+  function sections(u, v) {
+    var owner = u.role === 'owner', pg = owner ? pageIds() : pagesList(v.pages), hide = owner ? [] : v.hide, dis = owner ? ' disabled' : '';
+    var all = pg.length === pageIds().length && !hide.length;
+    var h = '<div class="row"><span class="lbl">הכול</span><button type="button" class="ic-chip chip" data-sec="*" aria-pressed="' + all + '"' + dis + '>הכול</button></div>';
+    MENU.forEach(function (m) {
+      var on = pg.indexOf(m.id) >= 0;
+      h += '<div class="sec"><div class="row"><button type="button" class="ic-chip chip sech" data-sec="' + esc(m.id) + '" aria-pressed="' + on + '"' + dis + '>' + esc(m.label) + '</button>' + (m.corner ? '<span class="lbl">בתפריט ☰</span>' : '') + '</div>';
+      if (m.tabs.length) h += '<div class="row tabs">' + m.tabs.map(function (t) {
+        var ton = on && hide.indexOf(t.href) < 0 && (!t.page || pg.indexOf(t.page) >= 0);
+        return '<button type="button" class="ic-chip chip" data-tab="' + esc(t.href) + '" data-of="' + esc(m.id) + '" aria-pressed="' + ton + '"' + (owner || !on ? ' disabled' : '') + '>' + esc(t.label) + '</button>'; }).join('') + '</div>';
+      h += '</div>';
+    });
+    return h;
+  }
+  /* one tap → the next {pages, hide}. A tab that belongs to another page id (the money screens) switches that page with it. */
+  /*ACCESS*/
+  function nextAccess(v, tap, MENU, ids) {
+    var pg = v.pages === 'all' ? ids.slice() : (Array.isArray(v.pages) ? v.pages.slice() : []), hide = (v.hide || []).slice();
+    var has = function (id) { return pg.indexOf(id) >= 0; }, set = function (id, on) { var i = pg.indexOf(id); if (on && i < 0) pg.push(id); if (!on && i >= 0) pg.splice(i, 1); };
+    var unhide = function (href) { var i = hide.indexOf(href); if (i >= 0) hide.splice(i, 1); }, doHide = function (href) { if (hide.indexOf(href) < 0) hide.push(href); };
+    if (tap.sec === '*') { var full = pg.length === ids.length && !hide.length; pg = full ? [] : ids.slice(); hide = []; }
+    else if (tap.sec) { var m = MENU.filter(function (x) { return x.id === tap.sec; })[0], on = !has(tap.sec); set(tap.sec, on);
+      (m ? m.tabs : []).forEach(function (t) { unhide(t.href); if (t.page) set(t.page, on); }); }
+    else if (tap.tab) { var m2 = MENU.filter(function (x) { return x.id === tap.of; })[0], t2 = m2 && m2.tabs.filter(function (x) { return x.href === tap.tab; })[0];
+      if (t2 && has(m2.id)) {
+        var mates = t2.page ? m2.tabs.filter(function (x) { return x.page === t2.page; }) : [];
+        var shown = hide.indexOf(t2.href) < 0 && (!t2.page || has(t2.page));
+        if (!t2.page) { if (shown) doHide(t2.href); else unhide(t2.href); }
+        else if (shown) { doHide(t2.href); if (!mates.some(function (x) { return hide.indexOf(x.href) < 0; })) { set(t2.page, false); mates.forEach(function (x) { unhide(x.href); }); } }
+        else { if (!has(t2.page)) { set(t2.page, true); mates.forEach(function (x) { doHide(x.href); }); } unhide(t2.href); }
+      } }
+    pg = ids.filter(has);
+    return { pages: pg.length === ids.length ? 'all' : pg, hide: hide };
+  }
+  /*END*/
   function chips(u, kind, defs, val) {
     var owner = u.role === 'owner', all = owner || val === 'all';
     var h = '<button type="button" class="ic-chip chip" data-k="' + kind + '" data-v="*" aria-pressed="' + all + '"' + (owner ? ' disabled' : '') + '>הכול</button>';
@@ -121,8 +163,8 @@
         '<div class="top"><span class="name">' + esc(u.name || u.email.split('@')[0]) + '</span><span class="mail">' + esc(u.email) + '</span>' +
         '<span class="tag">' + (u.role === 'owner' ? 'בעלים' : 'צוות') + '</span>' + (u.active ? '' : '<span class="tag">כבוי</span>') +
         '<span class="seen">' + (u.last_login ? 'כניסה אחרונה ' + esc(when(u.last_login)) : 'עוד לא נכנס/ה') + '</span></div>' +
-        '<div class="row"><span class="lbl">עמודים</span>' + chips(u, 'pages', PAGES, v.pages) + '</div>' +
-        '<div class="row"><span class="lbl">יומן</span>' + chips(u, 'layers', LAYERS, v.layers) + '</div>' +
+        (MENU.length ? sections(u, v) : '<div class="row"><span class="lbl">עמודים</span>' + chips(u, 'pages', PAGES, v.pages) + '</div>') +
+        '<div class="row"><span class="lbl">שכבות ביומן</span>' + chips(u, 'layers', LAYERS, v.layers) + '</div>' +
         (u.role === 'owner' && self ? '' : '<div class="acts">' +
           (u.role === 'owner' ? '' : '<button type="button" class="ic-btn ic-btn-sm ic-btn-primary btn p" data-act="save"' + (dirty ? '' : ' disabled') + '>שמירה</button>') +
           '<button type="button" class="ic-btn ic-btn-sm ' + (u.active ? 'ic-btn-danger btn d' : 'ic-btn-secondary btn') + '" data-act="' + (u.active ? 'off' : 'on') + '">' + (u.active ? 'הסרה' : 'החזרה') + '</button></div>') +
@@ -135,12 +177,13 @@
   function take(d) {
     if (!d) return false;
     if (!d.ok) { toast(ERR[d.error] || 'לא נשמר', true); return false; }
-    users = d.users || []; PAGES = d.all_pages || PAGES; LAYERS = d.all_layers || LAYERS; render(); return true;
+    users = d.users || []; PAGES = d.all_pages || PAGES; LAYERS = d.all_layers || LAYERS; MENU = d.menu || MENU; render(); return true;
   }
   $('users').addEventListener('click', function (ev) {
     var b = ev.target.closest('button'); if (!b || b.disabled) return;
     var card = b.closest('.card'), email = card.getAttribute('data-email');
     var u = users.filter(function (x) { return x.email === email; })[0]; if (!u) return;
+    if (b.hasAttribute('data-sec') || b.hasAttribute('data-tab')) { var na = nextAccess(view(u), { sec: b.getAttribute('data-sec'), tab: b.getAttribute('data-tab'), of: b.getAttribute('data-of') }, MENU, pageIds()); draft[email] = draft[email] || {}; draft[email].pages = na.pages; draft[email].hide = na.hide; render(); return; }
     if (b.hasAttribute('data-k')) {
       var kind = b.getAttribute('data-k'), val = b.getAttribute('data-v'), defs = (kind === 'pages' ? PAGES : LAYERS).map(function (p) { return p.id; });
       var cur = view(u)[kind], list = cur === 'all' ? defs.slice() : (Array.isArray(cur) ? cur.slice() : []), next;
@@ -183,7 +226,7 @@
   post('me', {}).then(function (d) {
     if (!d) return;
     if (!d.ok || !d.user) { location.replace(LOGIN); return; }
-    me = d.user; $('me').textContent = me.email; PAGES = d.all_pages || []; LAYERS = d.all_layers || [];
+    me = d.user; $('me').textContent = me.email; PAGES = d.all_pages || []; LAYERS = d.all_layers || []; MENU = d.menu || [];
     if (me.role !== 'owner') { $('gate').hidden = false; $('gate').textContent = 'העמוד הזה פתוח לבעלים בלבד'; return; }
     $('main').hidden = false;
     return post('users', { action: 'list' }).then(function (u) { if (take(u)) loadActs(); });
