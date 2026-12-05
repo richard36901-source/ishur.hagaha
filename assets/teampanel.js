@@ -96,7 +96,9 @@
       '.tp-tab:focus-visible{outline:2px solid var(--tp-gold);outline-offset:2px}' +
       '.tp-badge{writing-mode:horizontal-tb;min-width:1.2rem;height:1.2rem;padding:0 .3rem;border-radius:8px;background:var(--tp-warn);color:#fff;font-size:.7rem;line-height:1.2rem;text-align:center}' +
       '.tp{position:fixed;left:0;top:0;bottom:0;width:min(380px,100vw);z-index:70;background:var(--tp-bg);color:var(--tp-ink);border-right:1px solid var(--tp-line);box-shadow:4px 0 24px rgba(0,0,0,.14);display:flex;flex-direction:column;font-size:14px;line-height:1.45}' +
-      '.tp[hidden],.tp-tab[hidden],.tp-tabs[hidden],.tp-sw[hidden]{display:none}' +
+      '.tp[hidden],.tp-tab[hidden],.tp-tabs[hidden],.tp-sw[hidden],.tp-tab.tp-off{display:none}' +
+      '.tp-dock{position:relative}.tp-dot{position:absolute;top:3px;inset-inline-end:3px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:#D8402F;color:#fff;font:700 10px/16px system-ui,sans-serif;font-style:normal;text-align:center}' +
+      '@media (max-width:768px){.ibar-more.tp-dock .tp-dot{top:4px;inset-inline-end:calc(50% - 22px)}}' +
       '.tp-hd{display:flex;align-items:center;gap:.4rem;padding:.7rem .8rem;border-bottom:1px solid var(--tp-line)}' +
       '.tp-hd h2{flex:1;margin:0;font:700 1.02rem "Frank Ruhl Libre",serif;color:var(--tp-pine)}' +
       '.tp-btn{font:inherit;font-size:.82rem;font-weight:600;min-height:34px;padding:0 .75rem;border:1px solid var(--tp-line);border-radius:8px;background:var(--tp-card);color:var(--tp-ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:.3rem}' +
@@ -160,12 +162,23 @@
         '.tp{width:100vw;bottom:0;border-right:none;z-index:70}}' +
       '@media (prefers-reduced-motion:no-preference){.tp{animation:tpIn .16s ease-out}@keyframes tpIn{from{transform:translateX(-12px)}to{transform:none}}}';
 
-    var tab, panel, body, tabsBox, allSw;
+    var tab, panel, body, tabsBox, allSw, docks = [];
     function mount() {
       var st = el('style'); st.textContent = css; document.head.appendChild(st);
       tab = el('button', 'tp-tab'); tab.type = 'button'; tab.setAttribute('aria-label', 'משימות צוות'); tab.hidden = true;
       tab.appendChild(el('span', '', 'משימות'));
       tab.addEventListener('click', function () { setOpen(true); });
+      /* 05/12 Richard: on the computer the tasks button sits next to the moon; on the phone it is a slot of the bottom bar.
+         The floating tab on the left stays only where there is no bar. */
+      var corner = document.querySelector('.ibar-corner'), more = document.querySelector('.ibar-in .ibar-more');
+      if (corner && more) {
+        var TI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 4.9M3.5 12l1.2 1.2L7 10.9M3.5 18l1.2 1.2L7 16.9"/></svg>';
+        var ci = el('button', 'ibar-ico tp-dock'); ci.type = 'button'; ci.innerHTML = TI; ci.title = 'משימות צוות'; ci.setAttribute('aria-label', 'משימות צוות');
+        var bi = el('button', 'ibar-more tp-dock'); bi.type = 'button'; bi.innerHTML = TI + '<span>משימות</span>'; bi.setAttribute('aria-label', 'משימות צוות');
+        [ci, bi].forEach(function (b) { b.addEventListener('click', function (e) { e.stopPropagation(); setOpen(panel.hidden); }); docks.push(b); });
+        corner.insertBefore(ci, corner.querySelector('.ibar-ico:not(.ish-eye)')); more.parentNode.insertBefore(bi, more);
+        tab.classList.add('tp-off');
+      }
       panel = el('aside', 'tp'); panel.hidden = true; panel.setAttribute('aria-label', 'משימות צוות');
       var hd = el('div', 'tp-hd'); hd.appendChild(el('h2', '', 'משימות צוות'));
       allSw = el('label', 'tp-sw'); var cb = el('input'); cb.type = 'checkbox'; cb.addEventListener('change', function () { S.all = cb.checked; S.tab = S.all ? 'all' : 'assigned'; refresh(); }); allSw.appendChild(cb); allSw.appendChild(el('span', '', 'הכל')); allSw.hidden = true; hd.appendChild(allSw);
@@ -186,6 +199,7 @@
     function badge() {
       var old = tab.querySelector('.tp-badge'); if (old) old.remove();
       var n = (S.counts && S.counts.badge) || 0;
+      docks.forEach(function (d) { var o = d.querySelector('.tp-dot'); if (o) o.remove(); if (n) { var x = el('i', 'tp-dot', n > 9 ? '9+' : String(n)); x.setAttribute('aria-label', n + ' ממתינות לך'); d.appendChild(x); } });
       if (n) { var b = el('span', 'tp-badge', n > 9 ? '9+' : String(n)); b.setAttribute('aria-label', n + ' ממתינות לך'); tab.appendChild(b); }
     }
     function renderTabs() {
@@ -676,6 +690,7 @@
     var started = false;
     function start(j) {
       S.me = j.me; S.team = j.team || []; S.items = j.items || []; S.counts = j.counts || {}; S.types = j.types || {}; S.sh = j.status_he || {};
+      try { var adm = (j.me && j.me.roles || []).indexOf('admin') > -1; document.documentElement.classList.toggle('ibar-adm', adm); if (adm) localStorage.setItem('ishur_adm', '1'); else localStorage.removeItem('ishur_adm'); } catch (e) {}
       var sig = JSON.stringify([j.pages || [], j.page_of || {}, j.hide || []]);
       if (sig !== rolesSig) { roleNodes.forEach(function (n) { if (n.parentNode) n.parentNode.removeChild(n); }); roleNodes = []; rolesSig = sig; try { applyRoles(j); } catch (e) {} }
       if (started) { if (S.me.lead) allSw.hidden = false; if (S.view === 'list') render(); else badge(); return; }

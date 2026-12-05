@@ -73,6 +73,22 @@
     { href: '/crew.html', label: 'צוות ומשמרות' },   /* 04/12 the staff page: my week, availability, hours; planning and the team for the leads (worker/crew.js) */
     { href: 'login.html', label: 'החשבון שלי · התנתקות' },
   ];
+  /* 05/12 Richard: the management pages sit in the rail, pinned to its bottom, only for him and Shalev (role admin);
+     the ☰ keeps the rest. On the phone there is no room in the bar, so there they stay behind "עוד". */
+  var MGMT = [
+    { href: 'admin.html?view=ctl', label: 'שליטה', icon: ic.ops },
+    { href: 'brain.html', label: 'המוח', icon: ic.brain },
+    { href: 'automations.html', label: 'אוטומציות', icon: ic.flow },
+    { href: '/crew.html', label: 'צוות ומשמרות', icon: ic.host },
+    { href: 'users.html', label: 'משתמשים והרשאות', short: 'משתמשים', icon: ic.rules },
+  ];
+  var REST = [
+    { href: 'live.html', label: 'לוג חי' },
+    { href: 'future.html', label: 'מה מתוכנן · שיחות חיות' },
+    { href: 'login.html', label: 'החשבון שלי · התנתקות' },
+  ];
+  /* a person's session: the tasks panel answers who she is and sets the flag; the plain key (no person) is the owner's */
+  try { var k0 = localStorage.getItem('ishur_calls_key') || ''; if (localStorage.getItem('ishur_adm') === '1' || (k0 && !/^us\./.test(k0))) document.documentElement.classList.add('ibar-adm'); } catch (e) {}
   function keyOf(href) { var m = /[?&]view=([a-z]+)/.exec(href); return href.split('?')[0].split('#')[0].split('/').pop() + '?' + (m ? m[1] : ''); }
   var HERE = keyOf((location.pathname.split('/').pop() || 'admin.html') + location.search);
   /* a section's chooser can also point INSIDE a page (clients.html#staff, leads.html#script): the full key keeps the #part */
@@ -98,7 +114,6 @@
     { group: 'לידים ותפעול' },
     { href: M + '18432553641', label: 'לידים · מאנדיי' },
     { href: M + '18434975667', label: 'עיצובי הזמנות · מאנדיי' },
-    { href: M + '18433947622', label: 'דיילות · מאנדיי' },
     { href: 'https://linear.app/autoscalehq/project/ishurio', label: 'משימות · Linear' },
     { group: 'וואטסאפ ומטא' },
     { href: 'https://business.facebook.com/latest/whatsapp_manager/overview?business_id=2361932944259784&asset_id=1060242146337688', label: 'נועה 4499 · WhatsApp Manager' },
@@ -114,7 +129,6 @@
     { href: 'https://app.greeninvoice.co.il/', label: 'מורנינג · חשבוניות' },
     { group: 'שלנו' },
     { href: RULES_URL, label: 'החוקים · Linear' },
-    { href: 'https://ishur.io', label: 'האתר' },
     { group: 'תשתית' },
     { href: 'https://dash.cloudflare.com/', label: 'Cloudflare · הוורקר' },
     { href: 'https://github.com/', label: 'GitHub · האתר' },
@@ -141,10 +155,14 @@
     '.ibar-brand em{font-style:normal;color:#C7AE7A}.ibar-brand .bs{display:none}' +
     '.ibar a .ls{display:none}' +
     '.ibar-more{display:none}' +
-    '.ibar-col{display:flex;align-items:center;gap:.7rem;min-height:44px;margin:.4rem .55rem calc(.6rem + env(safe-area-inset-bottom));padding:0 .75rem;background:none;border:0;border-radius:8px;color:rgba(248,244,234,.6);font:inherit;font-size:.82rem;cursor:pointer;white-space:nowrap}' +
+    '.ibar-hd{display:flex;align-items:center;justify-content:space-between;gap:.25rem;padding:.6rem .55rem 0}.ibar-hd a.ibar-brand{margin:0;flex:1 1 auto;min-width:0}' +
+    '.ibar-col{display:grid;place-items:center;flex:0 0 auto;width:40px;height:40px;padding:0;background:none;border:0;border-radius:8px;color:rgba(248,244,234,.6);cursor:pointer}' +
+    '.ibar-mg{display:none;flex-direction:column;gap:1px;padding:.45rem .55rem calc(.55rem + env(safe-area-inset-bottom));border-top:1px solid rgba(199,174,122,.22)}html.ibar-adm .ibar-mg{display:flex}' +
+    '.ibar-mg a{min-height:38px;font-size:.84rem;color:rgba(248,244,234,.68)}.ibar-mg a svg{width:18px;height:18px}.ibar-mg a.on{color:#E2C98A;background:rgba(199,174,122,.14);font-weight:600}' +
+    'html.ibar-c .ibar-hd{flex-direction:column;padding-inline:0}html.ibar-c .ibar-mg a{justify-content:center;padding:0}' +
     '.ibar-col:hover{color:#F8F4EA;background:rgba(248,244,234,.07)}.ibar-col svg{width:20px;height:20px;flex-shrink:0;transition:transform .18s}' +
-    'html.ibar-c .ibar .lf,html.ibar-c .ibar-col span,html.ibar-c .ibar-brand .bl{display:none}html.ibar-c .ibar-brand .bs{display:inline}' +
-    'html.ibar-c .ibar-in > a,html.ibar-c .ibar-col{justify-content:center;padding:0}html.ibar-c .ibar-col svg{transform:scaleX(-1)}' +
+    'html.ibar-c .ibar .lf,html.ibar-c .ibar-brand .bl{display:none}html.ibar-c .ibar-brand .bs{display:inline}' +
+    'html.ibar-c .ibar-in > a{justify-content:center;padding:0}html.ibar-c .ibar-col svg{transform:scaleX(-1)}' +
     'html.ibar-c .ibar-in > a .ibar-dot{top:4px;inset-inline-end:4px}' +
     '.ibar-dot{position:absolute;top:50%;margin-top:-8.5px;inset-inline-end:.6rem;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:#D8402F;color:#fff;font:700 10.5px/17px system-ui,sans-serif;font-style:normal;text-align:center;box-shadow:0 0 0 2px #0A2119}' +
     '.ibar-sub .ibar-dot{top:-5px;margin-top:0;inset-inline-end:-5px}' +
@@ -185,7 +203,7 @@
     '@media (max-width:768px){' +
       '.ibar{top:auto;left:0;width:auto;height:auto;flex-direction:row;border-left:0;border-top:1px solid rgba(199,174,122,.28);padding-bottom:env(safe-area-inset-bottom);background:rgba(10,33,25,.96);transition:none}' +
       '.ibar-in{flex-direction:row;gap:0;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);overflow:visible}' +
-      '.ibar a.ibar-brand,.ibar-col,.ibar-corner>:not(.ish-eye){display:none!important}' +
+      '.ibar-hd,.ibar-mg,.ibar-corner>:not(.ish-eye){display:none!important}' +
       '.ibar-more{display:flex;background:none;border:none;font:inherit;cursor:pointer}' +
       '.ibar-in > a,.ibar-more,html.ibar-c .ibar-in > a{flex:1 1 0;min-width:0;min-height:54px;justify-content:center;flex-direction:column;gap:.2rem;align-items:center;font-size:.66rem;font-weight:500;color:rgba(248,244,234,.6);padding:.4rem .1rem .3rem;border:0;border-radius:0;background:none;-webkit-tap-highlight-color:transparent}' +
       '.ibar-in > a span,.ibar-more span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
@@ -260,7 +278,7 @@
     brand.className = 'ibar-brand';
     brand.innerHTML = '<span class="bl" dir="ltr">ishur<em>.io</em></span><span class="bs" dir="ltr">i<em>.</em></span>';
     brand.setAttribute('aria-label', 'ishur.io');
-    inner.appendChild(brand);
+    var hd = document.createElement('div'); hd.className = 'ibar-hd'; hd.appendChild(brand); nav.appendChild(hd);
 
     INTERNAL.forEach(function (i) { var a = link(i, current); a.title = i.label; inner.appendChild(a); });
 
@@ -290,9 +308,9 @@
     top.appendChild(corner);
     var tmenu = document.createElement('div');
     tmenu.className = 'ibar-tmenu';
-    var fill = function (box) {
-      var g0 = document.createElement('div'); g0.className = 'g'; g0.textContent = 'שליטה ומערכת'; box.appendChild(g0);
-      CONTROL.forEach(function (t) { var a = document.createElement('a'); a.href = t.href; a.className = 'tl'; a.textContent = t.label; if (keyOf(t.href) === HERE) a.style.color = '#C7AE7A'; box.appendChild(a); });
+    var fill = function (box, all) {
+      var g0 = document.createElement('div'); g0.className = 'g'; g0.textContent = all ? 'שליטה ומערכת' : 'מערכת'; box.appendChild(g0);
+      (all ? CONTROL : REST).forEach(function (t) { var a = document.createElement('a'); a.href = t.href; a.className = 'tl'; a.textContent = t.label; if (keyOf(t.href) === HERE) a.style.color = '#C7AE7A'; box.appendChild(a); });
       var g1 = document.createElement('div'); g1.className = 'g'; g1.textContent = 'גיליון ואוטומציה'; box.appendChild(g1);
       EXTERNAL.forEach(function (t) { var a = document.createElement('a'); a.href = t.href; a.target = '_blank'; a.rel = 'noopener'; a.className = 'tl'; a.textContent = t.label; box.appendChild(a); });
       TOOLS.forEach(function (t) {
@@ -300,7 +318,7 @@
         var a = document.createElement('a'); a.href = t.href; a.target = '_blank'; a.rel = 'noopener'; a.className = 'tl'; a.textContent = t.label; box.appendChild(a);
       });
     };
-    fill(tmenu);
+    fill(tmenu, false);
     tools.addEventListener('click', function (e) {
       e.stopPropagation();
       var on = tmenu.classList.toggle('on');
@@ -320,7 +338,7 @@
     var menu = document.createElement('div');
     menu.className = 'ibar-menu';
     var mt = document.createElement('a'); mt.href = '#'; mt.className = 'tl'; mt.textContent = 'תצוגה כהה / בהירה'; mt.addEventListener('click', function (e) { e.preventDefault(); flipTheme(); }); menu.appendChild(mt);
-    fill(menu);
+    fill(menu, true);
 
     more.addEventListener('click', function (e) {
       e.stopPropagation();
@@ -332,9 +350,12 @@
     /* collapse the rail to icons only (desktop), remembered in this browser */
     var col = document.createElement('button');
     col.type = 'button'; col.className = 'ibar-col';
-    var paintCol = function () { var c = document.documentElement.classList.contains('ibar-c'); col.innerHTML = chev + '<span>' + (c ? 'הרחבה' : 'כיווץ') + '</span>'; col.setAttribute('aria-label', c ? 'הרחבת התפריט' : 'כיווץ התפריט'); col.title = c ? 'הרחבת התפריט' : 'כיווץ התפריט'; col.setAttribute('aria-expanded', c ? 'false' : 'true'); };
+    var paintCol = function () { var c = document.documentElement.classList.contains('ibar-c'); col.innerHTML = chev; col.setAttribute('aria-label', c ? 'הרחבת התפריט' : 'כיווץ התפריט'); col.title = c ? 'הרחבת התפריט' : 'כיווץ התפריט'; col.setAttribute('aria-expanded', c ? 'false' : 'true'); };
     col.addEventListener('click', function () { var c = document.documentElement.classList.toggle('ibar-c'); try { if (c) localStorage.setItem(CK, '1'); else localStorage.removeItem(CK); } catch (e) {} paintCol(); });
-    paintCol(); nav.appendChild(col);
+    paintCol(); hd.appendChild(col);
+    var mg = document.createElement('div'); mg.className = 'ibar-mg'; mg.setAttribute('aria-label', 'ניהול');
+    MGMT.forEach(function (i) { var a = link(i, current); a.title = i.label; mg.appendChild(a); });
+    nav.appendChild(mg);
 
     var sec = INTERNAL.filter(function (i) { return i.sub && isOn(i); })[0];
     var DOTS = {};   /* part of a page -> how many things wait there (a red dot on its button and on its section) */
@@ -461,7 +482,7 @@
   try {
     if (/[?&]embed=1/.test(location.search) || document.querySelector('script[data-teampanel]')) return;
     if (!window.IshurRec && !document.querySelector('script[src*="rec-player.js"]')) { var rp = document.createElement('script'); rp.src = '/assets/rec-player.js?v=3'; rp.defer = true; document.head.appendChild(rp); }   /* 26/11: our player replaces every <audio controls> */
-    var s = document.createElement('script'); s.src = '/assets/teampanel.js?v=6'; s.defer = true; s.setAttribute('data-teampanel', '1');
+    var s = document.createElement('script'); s.src = '/assets/teampanel.js?v=7'; s.defer = true; s.setAttribute('data-teampanel', '1');
     (document.head || document.documentElement).appendChild(s);
   } catch (e) {}
 })();
