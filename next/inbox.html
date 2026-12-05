@@ -18,7 +18,7 @@
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
 <script src="/assets/menu.js?v=0686c7dc"></script>   <!-- 29/11 design language: the template list and the owner picker are our dropdown -->
-<script src="/next/assets/adminbar.js?v=6c37de79" defer></script>
+<script src="/next/assets/adminbar.js?v=bc6cb0da" defer></script>
 <script>
   (function () {
     try {
@@ -95,6 +95,9 @@
   html[data-theme=dark] .nr{background:rgba(255,255,255,.1)}
 
   .pane{flex:1;display:flex;flex-direction:column;min-width:0}
+  /* 05/12: #p=…&only=1 (from a lead or client card): this one conversation, without the list of the others */
+  html.only-one .list{display:none!important}
+  html.only-one .pane{display:flex!important}
   .pane-h{padding:.55rem 1rem;border-bottom:1px solid var(--line);background:var(--card);display:flex;align-items:flex-start;gap:.5rem}
   .backb{display:none;flex-shrink:0;margin-top:.1rem}
   .pane-id{flex:1;min-width:0}
@@ -366,6 +369,7 @@
   /* ── the same admin key the control room uses ── */
   /* 28/11: inbox.html#p=972… (the chat bubble on the לקוחות / לידים rows) opens that person's conversation.
      A hash, not a query, so the phone never reaches a server log. Read before the ?key= cleanup below rewrites the URL. */
+  function syncOnly() { document.documentElement.classList.toggle('only-one', /(?:^#|&)only=1(?:&|$)/.test(String(location.hash || '')) && !!hashPhone()); }
   function hashPhone() { var m = String(location.hash || '').match(/(?:^#|&)p=(\d{9,15})/); if (!m) return ''; var d = m[1]; if (/^0\d{8,9}$/.test(d)) d = '972' + d.slice(1); return d; }
   var deepPhone = hashPhone();
   var qk = new URLSearchParams(location.search).get('key');
@@ -1304,7 +1308,8 @@
     var tick = 0;
     timer = setInterval(function () { tick++; loadThread(); if (tick % 3 === 0) loadConvs(); }, 10000);
   }
-  window.addEventListener('hashchange', function () { var p = hashPhone(); if (p && p !== current && adminKey) openConv({ phone: p }); });
+  syncOnly();
+  window.addEventListener('hashchange', function () { syncOnly(); var p = hashPhone(); if (p && p !== current && adminKey) openConv({ phone: p }); });
   boot();
 })();
 </script>

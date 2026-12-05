@@ -200,12 +200,18 @@
     'body[data-page="leads.html"][data-sub="paylink"] #sales>:not(.plg-card):not(h2:has(+ .plg-card)){display:none}' +
     /* 16/11 Richard: the big green banner repeats the bar on every page; it stays for print (the PDF report carries the brand) */
     '@media screen{header.head{display:none!important}}' +
-    '@media print{.ibar,.ibar-top,.ibar-menu,.ibar-tmenu{display:none!important}body{padding-right:0!important}}' +
+    '@media print{.ibar,.ibar-top,.ibar-menu,.ibar-tmenu,.ibar-amenu{display:none!important}body{padding-right:0!important}}' +
     '.ibar-tmenu{display:none;position:fixed;z-index:61;background:#0F2E22;border:1px solid rgba(199,174,122,.4);border-radius:8px;padding:.35rem;box-shadow:0 8px 30px rgba(0,0,0,.35);min-width:15rem;max-height:75vh;overflow:auto;direction:rtl;font-family:Heebo,system-ui,sans-serif}' +
     '.ibar-tmenu.on{display:block}' +
     '.ibar-tmenu .g,.ibar-menu .g{font-size:.66rem;letter-spacing:.06em;color:#C7AE7A;padding:.55rem .8rem .2rem}' +
     '.ibar-tmenu a,.ibar-menu .tl{display:block;padding:.5rem .8rem;font-size:.82rem;color:rgba(248,244,234,.85);text-decoration:none;border-radius:6px}' +
     '.ibar-tmenu a:hover{background:rgba(199,174,122,.12);color:#F8F4EA}' +
+    /* 05/12 night, Richard: alerts and install-as-app live INSIDE the account icon. Its menu: the account link + the two rows (every row 44px) */
+    '.ibar-amenu{display:none;position:fixed;z-index:61;background:#0F2E22;border:1px solid rgba(199,174,122,.4);border-radius:8px;padding:.35rem;box-shadow:0 8px 30px rgba(0,0,0,.35);min-width:15rem;max-width:calc(100vw - 16px);box-sizing:border-box;direction:rtl;font-family:Heebo,system-ui,sans-serif}' +
+    '.ibar-amenu.on{display:block}.ibar-aslot{display:contents}' +
+    '.ibar-arow,.ibar-menu a.ibar-arow{display:flex;align-items:center;gap:.6rem;width:100%;min-height:44px;margin:0;padding:0 .8rem;box-sizing:border-box;font:inherit;font-size:.86rem;font-weight:400;line-height:1.3;color:rgba(248,244,234,.85);background:none;border:0;border-radius:6px;text-decoration:none;text-align:start;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+    '.ibar-arow svg{width:19px;height:19px;flex-shrink:0}' +
+    '.ibar-arow:hover,.ibar-arow:active{background:rgba(199,174,122,.12);color:#F8F4EA}.ibar-arow:focus-visible{outline:2px solid #C7AE7A;outline-offset:-2px}' +
     '.ibar-menu{display:none;position:fixed;z-index:61;left:0;right:0;bottom:calc(56px + env(safe-area-inset-bottom));background:#0F2E22;border:1px solid rgba(199,174,122,.4);border-radius:8px 8px 0 0;padding:.3rem;box-shadow:0 8px 30px rgba(0,0,0,.35);max-height:70vh;overflow:auto;direction:rtl;font-family:Heebo,system-ui,sans-serif}' +
     '.ibar-menu.on{display:block}' +
     '.ibar-menu a{display:flex;align-items:center;gap:.5rem;min-height:44px;padding:0 .8rem;font-size:.86rem;color:rgba(248,244,234,.85);text-decoration:none;border-radius:6px}' +
@@ -320,13 +326,38 @@
     tools.innerHTML = bars;
     tools.classList.add('ibar-tools');
     /* 05/12 evening, Richard: the ☰ (system pages and the outside tools) shows only inside ניהול, only for him and Shalev; everyone keeps a plain way to the account and sign-out */
-    var acct = document.createElement('a'); acct.className = 'ibar-ico ibar-acct'; acct.href = rel('login.html'); acct.title = 'החשבון שלי · התנתקות'; acct.setAttribute('aria-label', 'החשבון שלי · התנתקות');
-    acct.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-3.6 3.8-5.6 7.5-5.6s6.700 2 7.500 5.600"/></svg>';
+    /* 05/12 night, Richard ("שני אלה צריכים להיות בתוך האייקון של החשבון"): the account icon opens a small menu: the account
+       and sign-out link, alerts (assets/staff-alerts.js) and install as an app (assets/staff-install.js). The two scripts put
+       their rows into the slot; on the phone, where the corner is hidden, the same slot sits in "עוד" under the account link. */
+    var person = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-3.6 3.8-5.6 7.5-5.6s6.700 2 7.500 5.600"/></svg>';
+    var acct = document.createElement('button'); acct.type = 'button'; acct.className = 'ibar-ico ibar-acct'; acct.title = 'החשבון שלי'; acct.setAttribute('aria-label', 'החשבון שלי');
+    acct.setAttribute('aria-haspopup', 'true'); acct.setAttribute('aria-expanded', 'false'); acct.innerHTML = person;
+    var amenu = document.createElement('div'); amenu.className = 'ibar-amenu'; amenu.id = 'ibarAcctMenu'; amenu.setAttribute('role', 'group'); amenu.setAttribute('aria-label', 'החשבון שלי'); acct.setAttribute('aria-controls', 'ibarAcctMenu');
+    var alink = document.createElement('a'); alink.className = 'ibar-arow'; alink.href = rel('login.html'); alink.innerHTML = person + '<span>החשבון שלי · התנתקות</span>'; amenu.appendChild(alink);
+    var aslot = document.createElement('div'); aslot.className = 'ibar-aslot'; aslot.setAttribute('data-acct-slot', ''); amenu.appendChild(aslot);
+    var arows = function () { return [].filter.call(amenu.querySelectorAll('a,button'), function (x) { return x.offsetParent !== null; }); };
+    var closeAcct = function (back) { if (!amenu.classList.contains('on')) return; amenu.classList.remove('on'); acct.setAttribute('aria-expanded', 'false'); if (back) acct.focus(); };
+    acct.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (amenu.classList.contains('on')) return closeAcct(false);
+      tmenu.classList.remove('on'); tools.setAttribute('aria-expanded', 'false');
+      amenu.classList.add('on'); acct.setAttribute('aria-expanded', 'true');
+      var r = acct.getBoundingClientRect(); amenu.style.top = (r.bottom + 4) + 'px'; amenu.style.left = Math.max(8, Math.min(r.left, innerWidth - amenu.offsetWidth - 8)) + 'px';
+      var f = arows()[0]; if (f) f.focus();
+    });
+    document.addEventListener('click', function () { closeAcct(false); });
+    document.addEventListener('keydown', function (e) {
+      if (!amenu.classList.contains('on')) return;
+      if (e.key === 'Escape') { e.preventDefault(); return closeAcct(true); }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      var rows = arows(), i = rows.indexOf(document.activeElement); if (!rows.length) return;
+      e.preventDefault(); rows[(i + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length].focus();
+    });
     corner.appendChild(theme); corner.appendChild(acct); corner.appendChild(tools);
     /* 05/12 night, Richard: a button for every worker to put the system on the home screen (assets/staff-install.js) */
-    if (!document.getElementById('siJs')) { var sij = document.createElement('script'); sij.id = 'siJs'; sij.src = '/assets/staff-install.js'; document.head.appendChild(sij); }
+    if (!document.getElementById('siJs')) { var sij = document.createElement('script'); sij.id = 'siJs'; sij.src = '/assets/staff-install.js?v=2'; document.head.appendChild(sij); }
     /* the bell: alerts to this worker's own computer and phone when a customer answers her conversation (assets/staff-alerts.js) */
-    if (!document.getElementById('saJs')) { var saj = document.createElement('script'); saj.id = 'saJs'; saj.src = '/assets/staff-alerts.js'; document.head.appendChild(saj); }
+    if (!document.getElementById('saJs')) { var saj = document.createElement('script'); saj.id = 'saJs'; saj.src = '/assets/staff-alerts.js?v=2'; document.head.appendChild(saj); }
     top.appendChild(corner);
     var tmenu = document.createElement('div');
     tmenu.className = 'ibar-tmenu';
@@ -342,7 +373,7 @@
     };
     fill(tmenu, false);
     tools.addEventListener('click', function (e) {
-      e.stopPropagation();
+      e.stopPropagation(); closeAcct(false);
       var on = tmenu.classList.toggle('on');
       if (on) { var r = tools.getBoundingClientRect(); tmenu.style.top = (r.bottom + 4) + 'px'; tmenu.style.left = Math.max(8, Math.min(r.left, innerWidth - tmenu.offsetWidth - 8)) + 'px'; }
       tools.setAttribute('aria-expanded', on ? 'true' : 'false');
@@ -366,6 +397,13 @@
       e.stopPropagation();
       menu.classList.toggle('on');
     });
+    /* the alerts and install rows follow the account entry: the account menu on the computer, "עוד" on the phone */
+    var mq = window.matchMedia ? matchMedia('(max-width:768px)') : null;
+    var seat = function () {
+      if (mq && mq.matches) { closeAcct(false); var la = menu.querySelector('a.tl[href$="login.html"]'); if (la) la.parentNode.insertBefore(aslot, la.nextSibling); else menu.appendChild(aslot); }
+      else amenu.appendChild(aslot);
+    };
+    seat(); if (mq) { if (mq.addEventListener) mq.addEventListener('change', seat); else if (mq.addListener) mq.addListener(seat); }
     document.addEventListener('click', function () { menu.classList.remove('on'); });
 
     nav.appendChild(inner);
@@ -434,6 +472,7 @@
     })();
     document.body.appendChild(menu);
     document.body.appendChild(tmenu);
+    document.body.appendChild(amenu);
     try { document.dispatchEvent(new CustomEvent('ishur:bar')); } catch (e) {}
   }
 

@@ -304,7 +304,7 @@ export async function whoIs(request, env, body) {
   for (const [phone, v] of Object.entries(callers)) { const c = pj(v); if (c && c.active !== false && normEmail(c.email) === email) return { role: 'rep', pid: 'r' + phone, phone, name: String(c.name || name), email }; }
   return null;
 }
-async function people(env) {
+export async function people(env) {
   const [st, ca] = await Promise.all([kvPrefix(env, 'staff:'), kvPrefix(env, 'caller:')]);
   const out = [];
   for (const [phone, v] of Object.entries(st)) { const x = pj(v); if (x && x.name && /^9725\d{8}$/.test(phone)) out.push({ pid: 'h' + phone, role: 'hostess', phone, name: String(x.name), g: x.g === 'm' ? 'm' : 'f' }); }
@@ -353,7 +353,7 @@ async function audit(env, month, line) {
 const sortShifts = list => list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : minOf(a.from) - minOf(b.from)));
 
 /* one person's month: hours, rows, and (only when `withPay`) the pay block */
-async function monthOf(env, person, month, ctx, withPay) {
+export async function monthOf(env, person, month, ctx, withPay) {
   const { today, nowHm, now, cfg } = ctx, phone = person.phone;
   let rows, hours, pay, worked, planned;
   if (person.role === 'rep') {

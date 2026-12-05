@@ -1,5 +1,6 @@
 /* 05/12/2026 Richard: a button for the workers to put the system on the home screen (needed for alerts on an iPhone).
-   Loaded by next/assets/adminbar.js (every back-office page) and by crew.html (a rep or a hostess has no rail).
+   Loaded by next/assets/adminbar.js (every back-office page: since 05/12 night a row inside the account menu, slot [data-acct-slot])
+   and by crew.html (a rep or a hostess has no rail: a button with words).
    Android / desktop Chrome: the browser's own install prompt. iPhone: the three steps in a small sheet.
    Nothing shows when the page already runs from the home screen. */
 (function () {
@@ -23,7 +24,7 @@
     '.si-row{display:flex;gap:.5rem;justify-content:flex-start}.si-row button{min-height:44px;padding:0 1rem;border-radius:8px;border:1px solid var(--line,#d9d4c8);background:none;color:inherit;font:inherit;font-weight:600;cursor:pointer}.si-row .go{background:#0F4C35;border-color:#0F4C35;color:#fff}';
   var ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.2"/><path d="M12 7.5v6M9.4 11.2l2.6 2.600 2.600-2.600M10.500 18h3"/></svg>';
   function css() { if (document.getElementById('si-css')) return; var s = document.createElement('style'); s.id = 'si-css'; s.textContent = CSS; document.head.appendChild(s); }
-  function close() { var b = document.getElementById('siBack'); if (b) b.remove(); if (btn) btn.focus(); }
+  function close() { var b = document.getElementById('siBack'); if (b) b.remove(); var a = document.querySelector('.ibar-acct'); if (btn && btn.offsetParent !== null) btn.focus(); else if (a && a.offsetParent !== null) a.focus(); }
   function steps() {
     if (iosOther) return '<p>באייפון ההוספה למסך הבית עובדת מספארי.</p><ol><li>פותחים את הכתובת הזו ב<b>ספארי</b></li><li>לוחצים על כפתור השיתוף בתחתית</li><li>בוחרים <b>"הוספה למסך הבית"</b> ואז <b>"הוסף"</b></li></ol>';
     if (isIOS) return '<ol><li>לוחצים על כפתור השיתוף בתחתית ספארי</li><li>בוחרים <b>"הוספה למסך הבית"</b></li><li>לוחצים <b>"הוסף"</b></li></ol><p>אחרי זה פותחים את המערכת מהסמל שבמסך הבית.</p>';
@@ -43,15 +44,15 @@
     document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { document.removeEventListener('keydown', esc); close(); } });
     document.body.appendChild(back); (back.querySelector('[data-si-go]') || back.querySelector('[data-si-x]')).focus();
   }
-  function make(withText) {
-    css(); var b = document.createElement('button'); b.type = 'button'; b.id = 'siBtn'; b.className = 'si-btn' + (withText ? ' txt' : '');
-    b.title = 'הוספה למסך הבית'; b.setAttribute('aria-label', 'הוספה למסך הבית'); b.innerHTML = ICON + (withText ? '<span>למסך הבית</span>' : '');
+  function make(withText, row) {
+    css(); var b = document.createElement('button'); b.type = 'button'; b.id = 'siBtn'; b.className = row ? 'ibar-arow' : 'si-btn' + (withText ? ' txt' : '');
+    b.title = 'הוספה למסך הבית'; if (!row) b.setAttribute('aria-label', 'הוספה למסך הבית'); b.innerHTML = ICON + (row ? '<span>התקנה כאפליקציה</span>' : withText ? '<span>למסך הבית</span>' : '');
     b.addEventListener('click', open); return b;
   }
   function mount() {
     if (standalone || document.getElementById('siBtn')) return true;
-    var acct = document.querySelector('.ibar-acct');
-    if (acct) { btn = make(false); btn.classList.add('ibar-ico'); acct.parentNode.insertBefore(btn, acct); return true; }
+    var slot = document.querySelector('[data-acct-slot]');
+    if (slot) { btn = make(false, true); slot.appendChild(btn); return true; }
     var role = document.getElementById('meRole');
     if (onCrew && role && !document.documentElement.classList.contains('cw-adm') && role.textContent) { btn = make(true); role.parentNode.parentNode.appendChild(btn); return true; }
     return false;

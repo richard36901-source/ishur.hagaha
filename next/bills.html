@@ -15,8 +15,9 @@
 <link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
 <script src="/config.js?v=409112cb"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
-<script src="/next/assets/adminbar.js?v=6c37de79" defer></script>
+<script src="/next/assets/adminbar.js?v=bc6cb0da" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
+<script src="/assets/pnl-journal.js?v=cc1a9944"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
   /* 30/11 Richard: what was used and not paid yet (WhatsApp, calls, prepaid balances, Meta ads), what was paid against
@@ -56,7 +57,36 @@
   .gate{max-width:360px;margin:4rem auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:1.2rem}
   .gate input{width:100%;font:inherit;padding:.6rem;border:1px solid var(--line);border-radius:8px;margin:.5rem 0;background:var(--card);color:var(--ink)}
   .ltr{direction:ltr;unicode-bidi:isolate}
-  @media (max-width:640px){.tbl .hide-sm{display:none}}
+  /* 05/12 Richard: "מבולגן, לסדר שיהיה ברור יותר, כולל גרפים, כולל הוצאות צוות". The page reads top-down: the month in
+     short → where the money goes → by month → what to pay soon → staff → each vendor's detail, closed by default. */
+  .tw{overflow-x:auto}
+  .mix{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.5rem .8rem}
+  .mix-row{display:grid;grid-template-columns:minmax(0,13rem) minmax(0,1fr) auto;gap:.2rem .7rem;align-items:center;padding:.4rem 0;border-top:1px solid var(--line)}
+  .mix-row:first-child{border-top:0}
+  .mix-l{font-size:.86rem}
+  .mix-track{height:14px;background:var(--soft);border-radius:4px;overflow:hidden}
+  .mix-bar{display:block;height:100%;background:var(--pine);border-radius:4px;min-width:2px}
+  .mix-row.staff .mix-bar{background:var(--amber)}
+  .mix-row.none .mix-bar{display:none}
+  .mix-v{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;text-align:end}
+  .mix-v small{font-weight:400;color:var(--ink3);margin-inline-start:.3rem}
+  .mix-sum{display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;padding:.5rem 0 .2rem;border-top:1px solid var(--line);font-weight:700}
+  .kpi.neg .v{color:var(--warn)} .kpi.pos .v{color:var(--pine)}
+  details.fold{background:var(--card);border:1px solid var(--line);border-radius:8px;margin:.4rem 0}
+  details.fold.red{border-color:var(--warn)}
+  details.fold>summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.4rem .8rem;cursor:pointer;list-style:none;font-weight:600}
+  details.fold>summary::-webkit-details-marker{display:none}
+  details.fold>summary::before{content:'';flex:0 0 auto;width:.45rem;height:.45rem;border-inline-end:2px solid var(--ink3);border-bottom:2px solid var(--ink3);transform:rotate(45deg);margin-inline-end:.2rem;transition:transform .15s}
+  details.fold[open]>summary::before{transform:rotate(-45deg)}
+  details.fold>summary .st{flex:1 1 auto;min-width:0}
+  details.fold>summary:focus-visible{outline:2px solid var(--pine);outline-offset:2px}
+  details.fold .in{padding:0 .5rem .5rem}
+  details.fold .in .card{border:0;border-top:1px solid var(--line);border-radius:0;padding:.5rem .3rem;margin:0;background:transparent}
+  details.fold .in .card.red{background:var(--warn-s)}
+  @media (prefers-reduced-motion:reduce){details.fold>summary::before{transition:none}}
+  html[data-theme=dark] .pj-gl{stroke:rgba(255,255,255,.1)}
+  @media (max-width:640px){.tbl .hide-sm{display:none}#refresh,.gate .ic-btn{min-height:44px}.gate input{min-height:44px}
+    .mix-row{grid-template-columns:minmax(0,1fr) auto}.mix-track{grid-column:1 / -1;grid-row:2}}
 </style>
 </head>
 <body class="ic-ui">
@@ -69,20 +99,25 @@
   <div class="flags" id="flags"></div>
   <h2>החודש בקצרה</h2>
   <div class="kpis" id="kpis"></div>
+  <h2>לאן הולך הכסף החודש</h2>
+  <div id="mix"></div>
+  <div id="histbox" hidden>
+    <h2>תשלומים לספקים לפי חודש</h2>
+    <div id="hist"></div>
+  </div>
   <h2>לשלם ב-30 הימים הקרובים</h2>
   <div id="upcoming"></div>
-  <h2>וואטסאפ · שיר ונועה</h2>
-  <div id="wa"></div>
-  <h2>שיחות · שיר ונועה</h2>
-  <div id="calls"></div>
-  <h2>יתרות מראש</h2>
-  <div id="prepaid"></div>
-  <h2>מודעות מטא</h2>
-  <div id="ads"></div>
-  <h2>עוד שימוש בתשלום</h2>
-  <div id="other"></div>
-  <h2>שולם החודש</h2>
-  <div id="paid"></div>
+  <div id="staffbox">
+    <h2>צוות החודש · מוקדניות ודיילות</h2>
+    <div id="staff"></div>
+  </div>
+  <h2>פירוט לפי ספק</h2>
+  <details class="fold" id="d-wa"><summary><span class="st">וואטסאפ · שיר ונועה</span><span class="amt" id="s-wa"></span></summary><div class="in" id="wa"></div></details>
+  <details class="fold" id="d-calls"><summary><span class="st">שיחות · שיר ונועה</span><span class="amt" id="s-calls"></span></summary><div class="in" id="calls"></div></details>
+  <details class="fold" id="d-prepaid"><summary><span class="st">יתרות מראש</span><span class="amt" id="s-prepaid"></span></summary><div class="in" id="prepaid"></div></details>
+  <details class="fold" id="d-ads"><summary><span class="st">מודעות מטא</span><span class="amt" id="s-ads"></span></summary><div class="in" id="ads"></div></details>
+  <details class="fold" id="d-other"><summary><span class="st">עוד שימוש בתשלום</span><span class="amt" id="s-other"></span></summary><div class="in" id="other"></div></details>
+  <details class="fold" id="d-paid"><summary><span class="st">שולם החודש</span><span class="amt" id="s-paid"></span></summary><div class="in" id="paid"></div></details>
 </div>
 <div class="gate" id="gate" hidden>
   <b>כניסת אדמין</b>
@@ -101,7 +136,17 @@
   function when(ts) { var d = new Date(ts); return isNaN(d) ? '' : d.toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
   var EST = '<span class="tag est">הערכה</span>';
   function src(o) { return '<div class="meta">מקור: ' + esc(o.source || '') + (o.as_of || o.checked_at ? ' · נכון ל-' + esc(when(o.checked_at || o.as_of)) : '') + '</div>'; }
-  function errl(e) { return e ? '<div class="err">' + esc(e) + '</div>' : ''; }
+  /* 05/12 no technical text for the reader: a reason that carries English (a key name, a vendor's API answer) is replaced
+     by one plain line; names of the vendors themselves may stay. */
+  var BRAND = /Cloudflare|Retell|Telnyx|Anthropic|Meta|Make|monday|WhatsApp|ishur|SIM|API|USD|ILS|EUR/gi;
+  var VEND = { cloudflare: 'Cloudflare', meta_wa: 'וואטסאפ (מטא)', meta_ads: 'מודעות מטא', retell: 'Retell', telnyx: 'Telnyx', anthropic: 'Anthropic', calls: 'שיחות', income: 'הכנסות החודש', make: 'Make' };
+  function tech(s) { return /[A-Za-z_]{3,}|#\d+/.test(String(s || '').replace(BRAND, '')); }
+  function plain(e, who) { if (!e) return ''; var s = String(e); if (!tech(s)) return s;
+    s = s.replace(/\s*\([^)]*[A-Za-z][^)]*\)/g, '');   /* the technical reason usually sits in brackets: drop it, keep the sentence */
+    return tech(s) ? ('אין נתון מ-' + who + ' כרגע').replace('מ-מטא', 'ממטא') : s; }
+  function errl(e, who) { return e ? '<div class="err">' + esc(plain(e, who || 'הספק')) + '</div>' : ''; }
+  function fold(id, red, sum) { $('d-' + id).classList.toggle('red', !!red); $('s-' + id).innerHTML = sum; }
+  function hrs(v) { return Number(v || 0).toLocaleString('he-IL', { maximumFractionDigits: 1 }); }
   function base() { return (CFG && CFG.endpoint) ? CFG.endpoint('status').replace(/\/api\/status$/, '') : 'https://go.ishur.io'; }
   function load(fresh) {
     $('asof').textContent = 'טוען…';
@@ -114,43 +159,81 @@
   function paint(j) {
     $('asof').textContent = 'נכון ל-' + when(j.at) + (j.cached ? ' (מהזיכרון, מתעדכן כל 45 דק׳)' : '') + ' · דולר = ₪' + j.usd_ils;
     var F = j.flags || [];
-    $('flags').innerHTML = F.length ? F.map(function (f) { return '<div class="f">● ' + esc(f.he) + '</div>'; }).join('') : '<div class="ok">אין בעיות פתוחות מול הספקים.</div>';
+    $('flags').innerHTML = F.length ? F.map(function (f) { return '<div class="f">● ' + esc(plain(f.he, VEND[f.vendor] || 'הספק')) + '</div>'; }).join('') : '<div class="ok">אין בעיות פתוחות מול הספקים.</div>';
     var redOf = {}; F.forEach(function (f) { redOf[f.vendor] = true; });
     var t = j.totals || {}, up = t.upcoming || {}, inc = t.income || {}, paid = t.paid || {};
-    var used = [j.whatsapp && j.whatsapp.ils, j.calls && j.calls.total && (j.calls.total.retell_ils + (j.calls.total.telnyx_ils || 0)), j.ads && j.ads.owed_ils];
-    $('kpis').innerHTML = [
-      { l: 'הכנסות החודש (כולל מע״מ)', v: ils(inc.gross), s: inc.gross == null ? 'אין נתון' : 'בלי מע״מ ' + ils(inc.ex_vat) + ' · ' + (inc.payments || 0) + ' תשלומים' },
-      { l: 'שולם לספקים החודש', v: ils(paid.ils), s: 'מתוכו שימוש ' + ils(paid.usage_ils) + ' · בלי מטא' },
-      { l: 'לשלם ב-30 יום', v: ils(up.ils), s: (up.missing ? up.missing + ' שורות בלי סכום · ' : '') + 'הערכה' },
-      { l: 'מודעות: חוב פתוח למטא', v: ils(j.ads && j.ads.owed_ils), s: j.ads && j.ads.month_spend != null ? 'הוצאה החודש ' + ils(j.ads.month_spend) : 'אין נתון להוצאה החודש' },
-    ].map(function (k) { return '<div class="kpi"><div class="l">' + esc(k.l) + '</div><div class="v">' + k.v + '</div><div class="s">' + esc(k.s) + '</div></div>'; }).join('');
-    $('upcoming').innerHTML = (up.rows || []).length ? '<div class="card"><table class="tbl"><tr><th>ספק</th><th>סכום</th><th>מתי</th><th class="hide-sm">למה</th></tr>' + up.rows.map(function (u) {
+    var M = t.month || {}, mix = j.expense_mix || { rows: [] }, st = j.staff || null;
+    var part = M.partial ? 'חלקי: ' + (M.missing ? M.missing + ' סעיפים בלי נתון' : 'יש עובדות בלי תעריף') : 'כל הסעיפים נקראו';
+    var K = [
+      { l: 'הכנסות החודש (בלי מע״מ)', v: ils(M.income_ex_vat), s: inc.gross == null ? 'אין נתון' : 'כולל מע״מ ' + ils(inc.gross) + ' · ' + (inc.payments || 0) + ' תשלומים' },
+      { l: 'הוצאות החודש עד היום', v: ils(M.expenses) + EST, s: part },
+      { l: 'נשאר (הכנסות פחות הוצאות)', v: ils(M.profit) + (M.profit == null ? '' : EST), s: 'לפני מס ולפני עמלות סליקה', c: M.profit == null ? '' : M.profit < 0 ? 'neg' : 'pos' },
+    ];
+    if (!j.staff_hidden) K.push({ l: 'עלות הצוות עד היום', v: ils(M.staff) + (st && st.partial ? EST : ''), s: M.staff == null ? 'אין נתון על הצוות כרגע' : 'מתוכנן עוד עד סוף החודש ' + ils(M.staff_planned) });
+    $('kpis').innerHTML = K.map(function (k) { return '<div class="kpi ' + (k.c || '') + '"><div class="l">' + esc(k.l) + '</div><div class="v">' + k.v + '</div><div class="s">' + esc(k.s) + '</div></div>'; }).join('');
+    /* where the money goes: one bar per category, the widest = the biggest */
+    var top = Math.max.apply(null, mix.rows.map(function (r) { return r.ils || 0; }).concat([0]));
+    $('mix').innerHTML = mix.rows.length ? '<div class="mix" role="list" aria-label="הוצאות החודש לפי סוג">' + mix.rows.map(function (r) {
+      var pct = mix.ils && r.ils ? Math.round(r.ils / mix.ils * 100) : 0;
+      return '<div class="mix-row' + (r.staff ? ' staff' : '') + (r.ils ? '' : ' none') + '" role="listitem" data-k="' + esc(r.key) + '"><span class="mix-l">' + esc(r.he) + '</span><span class="mix-track"><i class="mix-bar" style="width:' + (top && r.ils ? Math.max(1, r.ils / top * 100).toFixed(1) : 0) + '%"></i></span>' +
+        '<span class="mix-v">' + ils(r.ils) + (r.ils != null && r.estimated ? EST : '') + (r.ils ? ' <small>' + pct + '%</small>' : '') + '</span></div>';
+    }).join('') + '<div class="mix-sum"><span>סה״כ הוצאות החודש עד היום</span><span>' + ils(mix.ils) + EST + '</span></div>' +
+      '<div class="meta">שיחות = השימוש של החודש (לא הטעינות). מודעות = מה שהוצא החודש (לא החוב הפתוח). כלים = מנויים קבועים וקבלות אמיתיות.' + (j.ads && j.ads.shalev_spend ? ' המודעות כוללות את הקמפיין של שלו (' + ils(j.ads.shalev_spend) + ').' : '') + (mix.partial ? ' סעיף שכתוב בו "אין נתון" לא נכנס לסכום.' : '') + '</div></div>' : '<div class="empty">אין נתון.</div>';
+    /* six months of real receipts */
+    var H = j.by_month || {}, hm = H.months || [];
+    $('histbox').hidden = !(H.has_data && window.IshurJournal && IshurJournal.chartBars);
+    if (!$('histbox').hidden) {
+      IshurJournal.ensureCss();
+      var tones = ['a', 'b', 'hi'];
+      $('hist').innerHTML = IshurJournal.chartBars({ aria: 'תשלומים לספקים לפי חודש', unit: '₪', buckets: hm.map(function (m) { return { label: m.label, title: m.label + ' · סה״כ ₪' + Math.round(m.ils).toLocaleString('he-IL'), v: m.v }; }),
+        series: (H.series || []).map(function (x, i) { return { k: x.k, label: x.he, tone: tones[i] || 'a' }; }) }) +
+        '<div class="meta" id="histsum">' + hm.map(function (m) { return esc(m.label) + ': <b>' + ils(Math.round(m.ils)) + '</b>'; }).join(' · ') + '</div>' +
+        '<div class="meta">לפי ' + esc(H.source || '') + ', ביום החיוב. ' + esc(H.excludes_he || '') + '.</div>';
+    }
+    /* staff */
+    $('staffbox').hidden = !!j.staff_hidden;
+    if (!j.staff_hidden) {
+      $('staff').innerHTML = !st || st.error ? '<div class="empty">' + esc((st && plain(st.error, 'הצוות')) || 'אין נתון על הצוות כרגע') + '</div>' : st.roles.map(function (r) {
+        var unit = r.key === 'hostess' ? 'אירועים' : 'משמרות';
+        return '<div class="card" data-role="' + esc(r.key) + '"><div class="h"><b>' + esc(r.he) + ' · ' + hrs(r.hours) + ' שעות</b><span class="amt">' + ils(r.earned) + (r.missing_rate ? EST : '') + '</span></div>' +
+          (r.people.length ? '<div class="tw"><table class="tbl"><tr><th>שם</th><th>שעות</th><th class="hide-sm">' + unit + '</th><th>הרוויחה עד היום</th><th>מתוכנן עוד החודש</th></tr>' + r.people.map(function (p) {
+            return '<tr><td>' + esc(p.name) + '</td><td class="n">' + hrs(p.hours) + '</td><td class="n hide-sm">' + esc(p.shifts) + '</td><td class="n">' + (p.missing_rate ? '<span class="tag red">חסר תעריף</span>' : ils(p.earned)) + '</td><td class="n">' + (p.missing_rate ? '' : ils(p.planned) + (p.estimated ? EST : '')) + '</td></tr>';
+          }).join('') + '</table></div>' : '<div class="meta">אין שעות רשומות החודש.</div>') +
+          (r.missing_rate ? '<div class="err">' + r.missing_rate + ' בלי תעריף: השעות שלהן לא נכנסו לסכום. את התעריף מזינים במסך הצוות.</div>' : '') +
+          (r.people.length ? '<div class="meta">מתוכנן עוד עד סוף החודש: ' + ils(r.planned) + '</div>' : '') + '</div>';
+      }).join('') + '<div class="meta">מקור: ' + esc(st.source) + '</div>';
+    }
+    $('upcoming').innerHTML = (up.rows || []).length ? '<div class="card"><div class="tw"><table class="tbl"><tr><th>ספק</th><th>סכום</th><th>מתי</th><th class="hide-sm">למה</th></tr>' + up.rows.map(function (u) {
       var late = u.due && u.due < j.today;
       return '<tr class="' + (late || u.ils == null ? 'red' : '') + '"><td>' + esc(u.he) + '</td><td class="n">' + ils(u.ils) + (u.estimated ? EST : '') + '</td><td class="n">' + (u.due ? dm(u.due) : 'אין נתון') + (late ? ' <span class="tag red">עבר</span>' : '') + '</td><td class="hide-sm">' + esc(u.why) + '</td></tr>';
-    }).join('') + '</table><div class="meta">תאריכי החיוב לא נמסרים ב-API של הספקים: הם לפי מחזור החיוב של כל ספק, ולכן הערכה.</div></div>' : '<div class="empty">אין תשלום צפוי.</div>';
+    }).join('') + '</table></div><div class="meta">תאריכי החיוב לא נמסרים ב-API של הספקים: הם לפי מחזור החיוב של כל ספק, ולכן הערכה.</div></div>' : '<div class="empty">אין תשלום צפוי.</div>';
     var w = j.whatsapp || {};
     $('wa').innerHTML = '<div class="card' + (redOf.meta_wa ? ' red' : '') + '"><div class="h"><b>' + esc(w.he) + ' · ' + esc(w.period) + '</b><span class="amt">' + ils(w.ils) + (w.estimated ? EST : '') + '</span></div>' +
       '<table class="tbl"><tr><th>חשבון</th><th>החודש</th><th class="hide-sm">הודעות בתשלום</th></tr>' + (w.accounts || []).map(function (a) {
-        return '<tr class="' + (a.ils == null ? 'red' : '') + '"><td>' + esc(a.he) + '</td><td class="n">' + ils(a.ils) + (a.usd != null ? ' · ' + nat(a.usd, 'USD') : '') + (a.error ? '<div class="err">' + esc(a.error) + '</div>' : '') + '</td><td class="n hide-sm">' + (a.volume != null ? esc(a.volume) : '') + '</td></tr>';
-      }).join('') + '</table><div class="meta">איך משלמים: ' + esc(w.method_he) + ' · חיוב צפוי ' + dm(w.due) + ' ' + EST + '</div>' + src(w) + errl(w.error) + '</div>';
+        return '<tr class="' + (a.ils == null ? 'red' : '') + '"><td>' + esc(a.he) + '</td><td class="n">' + ils(a.ils) + (a.usd != null ? ' · ' + nat(a.usd, 'USD') : '') + (a.error ? '<div class="err">' + esc(plain(a.error, 'מטא')) + '</div>' : '') + '</td><td class="n hide-sm">' + (a.volume != null ? esc(a.volume) : '') + '</td></tr>';
+      }).join('') + '</table><div class="meta">איך משלמים: ' + esc(w.method_he) + ' · חיוב צפוי ' + dm(w.due) + ' ' + EST + '</div>' + src(w) + errl(w.error, 'מטא') + '</div>';
+    fold('wa', redOf.meta_wa, ils(w.ils) + (w.estimated ? EST : ''));
     var c = j.calls || {};
     $('calls').innerHTML = '<div class="card' + (c.total == null ? ' red' : '') + '"><div class="h"><b>' + esc(c.he) + ' · ' + esc(c.period) + '</b><span class="amt">' + (c.total ? ils(c.total.retell_ils + (c.total.telnyx_ils || 0)) : 'אין נתון') + '</span></div>' +
       ((c.groups || []).length ? '<table class="tbl"><tr><th>מי</th><th>שיחות</th><th>Retell</th><th>Telnyx</th></tr>' + c.groups.map(function (g) {
         return '<tr><td>' + esc(g.he) + '</td><td class="n">' + esc(g.calls) + ' · ' + esc(g.minutes) + ' דק׳</td><td class="n">' + ils(g.retell_ils) + '</td><td class="n">' + (g.telnyx_ils == null ? 'אין נתון' : ils(g.telnyx_ils) + EST) + '</td></tr>';
-      }).join('') + '</table>' : '') + (c.note ? '<div class="meta">' + esc(c.note) + ' השיחות משולמות מהיתרות מראש למטה.</div>' : '') + src(c) + errl(c.error) + (c.partial ? '<div class="err">חלק מהימים עוד לא נקראו (' + esc((c.missing_days || []).length) + '), הסכום חלקי. הדף יקרא אותם בפתיחה הבאה.</div>' : '') + '</div>';
+      }).join('') + '</table>' : '') + (c.note ? '<div class="meta">' + esc(c.note) + ' השיחות משולמות מהיתרות מראש למטה.</div>' : '') + src(c) + errl(c.error, 'Telnyx') + (c.partial ? '<div class="err">חלק מהימים עוד לא נקראו (' + esc((c.missing_days || []).length) + '), הסכום חלקי. הדף יקרא אותם בפתיחה הבאה.</div>' : '') + '</div>';
+    fold('calls', c.total == null, c.total ? ils(c.total.retell_ils + (c.total.telnyx_ils || 0)) : 'אין נתון');
     $('prepaid').innerHTML = (j.prepaid || []).map(function (p) {
       var red = redOf[p.vendor];
       return '<div class="card' + (red ? ' red' : '') + '"><div class="h"><b>' + esc(p.he) + '</b><span class="amt">' + (p.balance == null ? 'אין נתון' : nat(p.balance, p.currency) + (p.estimated ? EST : '')) + '</span></div>' +
         '<div class="meta">' + (p.balance_ils != null ? 'בשקלים ' + ils(p.balance_ils) + ' · ' : '') + (p.burn_per_day != null ? 'שימוש ביום ' + nat(p.burn_per_day, p.currency) + ' (' + esc(p.burn_source) + ') ' + EST : 'קצב השימוש לא ידוע') +
         (p.days_left != null ? ' · נגמרת בעוד כ-' + p.days_left + ' ימים (' + dm(p.due) + ') ' + EST : '') + '</div>' +
         '<div class="meta">איך משלמים: ' + esc(p.method_he) + ' · טעינה אחרונה: ' + (p.last_payment ? dm(p.last_payment.day) + ' · ' + nat(p.last_payment.amount, p.last_payment.currency) : 'אין נתון') + '</div>' +
-        (p.note ? '<div class="meta">' + esc(p.note) + '</div>' : '') + src(p) + errl(p.error) + '</div>';
+        (p.note ? '<div class="meta">' + esc(p.note) + '</div>' : '') + src(p) + errl(p.error, p.he) + '</div>';
     }).join('');
+    var low = (j.prepaid || []).filter(function (p) { return redOf[p.vendor]; }).length;
+    fold('prepaid', low, low ? '<span class="tag red">' + low + ' דורשות טיפול</span>' : (j.prepaid || []).length + ' יתרות');
     var a = j.ads || {}, ae = a.errors || {};
     $('ads').innerHTML = '<div class="card' + (redOf.meta_ads ? ' red' : '') + '"><div class="h"><b>' + esc(a.he) + ' <span class="ltr tag">' + esc(a.account) + '</span></b><span class="amt">' + ils(a.owed_ils) + '</span></div>' +
       '<table class="tbl">' +
       '<tr><td>חוב פתוח (עוד לא נגבה)</td><td class="n">' + ils(a.owed_ils) + '</td></tr>' +
-      '<tr><td>הוצאה החודש</td><td class="n">' + ils(a.month_spend) + (ae.month_spend ? '<div class="err">' + esc(ae.month_spend) + '</div>' : '') + '</td></tr>' +
+      '<tr><td>הוצאה החודש</td><td class="n">' + ils(a.month_spend) + (ae.month_spend ? '<div class="err">' + esc(plain(ae.month_spend, 'מטא')) + '</div>' : '') + '</td></tr>' +
       '<tr><td>מתוכה הקמפיין של שלו (קריאה בלבד)</td><td class="n">' + ils(a.shalev_spend) + '</td></tr>' +
       '<tr><td>סף החיוב</td><td class="n">' + (a.threshold == null ? 'אין נתון' : ils(a.threshold)) + '</td></tr>' +
       '<tr><td>תשלום אחרון למטא</td><td class="n">' + (a.last_payment ? dm(a.last_payment.day) + (a.last_payment.ils != null ? ' · ' + ils(a.last_payment.ils) : '') : 'אין נתון') + '</td></tr>' +
@@ -158,15 +241,18 @@
       '<tr><td>מצב החשבון</td><td class="n">' + (a.status_ok == null ? 'אין נתון' : a.status_ok ? 'פעיל' : '<span class="tag red">לא פעיל</span>') + '</td></tr>' +
       '<tr><td>סה״כ הוצא מאז ומעולם</td><td class="n">' + ils(a.amount_spent_total) + '</td></tr>' +
       '<tr><td>מתי ייגבה</td><td>' + esc(a.due_he || 'אין נתון') + ' ' + EST + '</td></tr></table>' +
-      '<div class="meta">איך משלמים: ' + esc(a.method_he) + '</div>' + src(a) + errl(a.error) + '</div>';
+      '<div class="meta">איך משלמים: ' + esc(a.method_he) + '</div>' + src(a) + errl(a.error, 'מטא') + '</div>';
+    fold('ads', redOf.meta_ads, 'חוב פתוח ' + ils(a.owed_ils));
     var cf = j.cloudflare || {}, mk = j.make || {};
     $('other').innerHTML = '<div class="card' + (cf.ils == null ? ' red' : '') + '"><div class="h"><b>' + esc(cf.he) + '</b><span class="amt">' + ils(cf.ils) + (cf.estimated ? EST : '') + '</span></div>' +
-      (cf.requests_mtd != null ? '<div class="meta">' + Number(cf.requests_mtd).toLocaleString('he-IL') + ' בקשות החודש מתוך ' + Number(cf.included).toLocaleString('he-IL') + ' בחבילה. ' + esc(cf.note || '') + '</div>' : '') + src(cf) + errl(cf.error) + '</div>' +
+      (cf.requests_mtd != null ? '<div class="meta">' + Number(cf.requests_mtd).toLocaleString('he-IL') + ' בקשות החודש מתוך ' + Number(cf.included).toLocaleString('he-IL') + ' בחבילה. ' + esc(cf.note || '') + '</div>' : '') + src(cf) + errl(cf.error, 'Cloudflare') + '</div>' +
       '<div class="card"><div class="h"><b>' + esc(mk.he) + '</b><span class="amt">' + ils(mk.ils) + '</span></div><div class="meta">' + esc(mk.note) + ' · ' + esc(mk.method_he) + '</div>' +
       ((mk.rows || []).length ? '<table class="tbl">' + mk.rows.map(function (r) { return '<tr><td>' + dm(r.day) + '</td><td>' + esc(r.label) + '</td><td class="n">' + ils(r.ils) + '</td></tr>'; }).join('') + '</table>' : '') + src(mk) + '</div>';
+    fold('other', cf.ils == null, cf.ils == null ? 'אין נתון' : ils((cf.ils || 0) + (mk.ils || 0)));
     $('paid').innerHTML = (paid.rows || []).length ? '<div class="card"><table class="tbl"><tr><th>יום</th><th>חיוב</th><th>סכום</th></tr>' + paid.rows.map(function (r) {
       return '<tr><td class="n">' + dm(r.day) + '</td><td>' + esc(r.label) + (r.usage ? ' <span class="tag">שימוש</span>' : '') + '</td><td class="n">' + ils(r.ils) + ' · ' + nat(r.amount, r.currency) + '</td></tr>';
     }).join('') + '</table><div class="meta">מקור: ' + esc(paid.source) + '</div></div>' : '<div class="empty">לא נמצאו חיובים החודש בקבלות. ' + esc(paid.source || '') + '</div>';
+    fold('paid', false, ils(paid.ils));
   }
   $('refresh').addEventListener('click', function () { load(true); });
   $('go').addEventListener('click', function () { key = $('key').value.trim(); try { localStorage.setItem('ishur_calls_key', key); } catch (e) {} $('gate').hidden = true; $('main').hidden = false; load(false); });

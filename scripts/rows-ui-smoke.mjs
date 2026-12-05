@@ -205,9 +205,9 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
   else {
     /* 28/11: the phone row is the name, one quiet line, the state pill and the two icons */
     const cr = await page.evaluate((RS) => { const r = document.querySelector(RS), vis = (e) => e.getClientRects().length > 0; return { kids: [...r.children].filter(vis).map(c => c.className), sub: r.querySelector('.c-n .ms').textContent, fx: vis(r.querySelector('.c-n .fx')), num: vis(r.querySelector('.cr-ph .num')), pill: r.querySelector('.c-st .cr-b').textContent, ic: [...r.querySelectorAll('.cr-ic')].map(a => Math.round(a.getBoundingClientRect().width) + 'x' + Math.round(a.getBoundingClientRect().height)), hs: [...document.querySelectorAll('#list .cr[data-t]')].map(x => x.getBoundingClientRect().height) }; }, RS);
-    ok(cr.kids.join() === 'c-n,c-ph,c-st' && !cr.fx && !cr.num, 'phone row: the name, the state pill and the two icons, nothing else', cr.kids.join());
+    ok(cr.kids.join() === 'c-n,c-ph,c-st' && !cr.fx && cr.num, 'phone row: the name, the state pill, the number (05/12: it is the dial control) and the chat icon, nothing else', cr.kids.join());
     ok(/^חתונה · \d\d\.\d\d\.\d\d · 289\/448$/.test(cr.sub), 'phone row: one quiet line, occasion · event date · confirmations', cr.sub);
-    ok(cr.pill === 'הזמנות יצאו' && cr.ic.join() === '44x44,44x44', 'phone row: state pill, chat + call at 44px', cr.pill + ' ' + cr.ic.join());
+    ok(cr.pill === 'הזמנות יצאו' && cr.ic.join() === '44x44', 'phone row: state pill, chat at 44px (05/12: no call icon, the number dials)', cr.pill + ' ' + cr.ic.join());
     ok(Math.max(...cr.hs) <= 72 && Math.min(...cr.hs) >= 56, 'phone row height 56–72px', cr.hs.join());
     const sub = await page.evaluate(() => { const x = document.querySelector('#list .cr.sub'); return [...x.querySelectorAll('a.cr-lk')].filter(a => a.getClientRects().length && a.getBoundingClientRect().height >= 44).length; });
     ok(sub === 2, 'the sub-event row keeps its two links, 44px');
@@ -249,7 +249,7 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
      Short rows (≤ 1023px): a tap offers both in a sheet. */
   const openManageOf = async (tok) => {
     if (desk) await page.click('#list .cr[data-t="' + tok + '"] [data-go=manage]');
-    else { await page.click('#list .cr[data-t="' + tok + '"] .c-n'); await page.waitForSelector('#crMenu:not([hidden])'); await page.click('#crMenu [data-cr=manage]'); }
+    else await page.click('#list .cr[data-t="' + tok + '"] .c-n');   /* 05/12 Richard: a tap on the row opens the window on every width */
     await page.waitForSelector('#pop .pop');
   };
   if (desk) {
@@ -258,8 +258,13 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
     ok(go.at === 'הדשבורד של הלקוח' && go.aa === go.at && go.mt === 'ניהול לקוח' && go.ma === go.mt, 'row: both icons have a title and an aria-label');
     ok(go.text === '' && go.svg && [go.a, go.m].every(b => b.w >= 36 && b.w <= 40 && b.h >= 36 && b.h <= 40), 'row: icon only, 36–40px', go.a.w + 'x' + go.a.h);
     ok(go.a.right > go.nameRight && go.m.right > go.nameRight, 'row: the two icons sit before the client name (the right edge)');
-    const fl = await page.$eval(RS + ' a[data-go=file]', a => { const q = a.getBoundingClientRect(), m = a.previousElementSibling; return { href: a.getAttribute('href'), target: a.target, title: a.title, aria: a.getAttribute('aria-label'), w: q.width, h: q.height, third: m && m.dataset.go === 'manage' && a.parentNode.children.length === 3, text: a.textContent.trim() }; });
-    ok(fl.href === 'client-file.html?t=' + EVENTS[0].token && fl.target === '_blank' && fl.third && fl.text === '' && fl.w >= 36 && fl.w <= 40 && fl.h >= 36 && /ציר זמן מלא/.test(fl.title) && /מסמך תיעוד/.test(fl.title) && fl.aria === 'תיק לקוח · ציר זמן מלא', 'row: a third icon, the client file (client-file.html?t=<token>), in a new tab, with its tooltip', JSON.stringify(fl).slice(0, 160));
+    /* 05/12 Richard: rarely used row actions under three dots. The third icon is the menu; the client file is inside it. */
+    const mo = await page.$eval(RS + ' button[data-go=more]', b => { const q = b.getBoundingClientRect(), m = b.previousElementSibling; return { title: b.title, aria: b.getAttribute('aria-label'), w: q.width, h: q.height, third: m && m.dataset.go === 'manage' && b.parentNode.children.length === 3, text: b.textContent.trim(), fileInRow: !!b.closest('.cr').querySelector('[data-go=file]') }; });
+    ok(mo.third && mo.text === '' && mo.w >= 36 && mo.w <= 40 && mo.h >= 36 && /תיק לקוח/.test(mo.title) && mo.aria === 'עוד פעולות' && !mo.fileInRow, 'row: the third icon is the three dots (more actions), with its tooltip; the client file is not a row icon', JSON.stringify(mo).slice(0, 160));
+    await page.click(RS + ' button[data-go=more]'); await page.waitForSelector('#crMenu:not([hidden])');
+    const fl = await page.$eval('#crMenu [data-cr=file]', a => ({ href: a.getAttribute('href'), target: a.target, title: a.title, text: a.textContent }));
+    ok(fl.href === 'client-file.html?t=' + EVENTS[0].token && fl.target === '_blank' && /ציר זמן מלא/.test(fl.text) && /מסמך תיעוד/.test(fl.title) && !(await page.$('#pop')), 'three dots: the client file (client-file.html?t=<token>), in a new tab, with its tooltip; the sheet stays closed', JSON.stringify(fl).slice(0, 160));
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
     await page.click(RS + ' .c-dt'); await page.waitForSelector('#pop .pop');
     ok(await shown(page, '#crMenu') === 0 && await shown(page, '#crScrim') === 0, 'a click on the row opens "ניהול לקוח", no chooser popup');
     ok(await page.$eval('#pop .pop', p => p.dataset.t) === EVENTS[0].token, 'the row click opened this client');
@@ -271,22 +276,13 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
     await page.waitForSelector('#pop .pop'); await page.waitForTimeout(700);
     ok(await shown(page, '#crMenu') === 0, 'the manage icon opens the sheet, no chooser popup');
   } else {
+    /* 05/12 Richard: a tap anywhere on the short row opens "ניהול לקוח" itself; the chooser on the way is gone */
     await page.click(RS + ' .c-n');
-    await page.waitForSelector('#crMenu:not([hidden])');
-    const dash = await page.$eval('#crMenu [data-cr=dash]', a => a.getAttribute('href'));
-    ok(dash === '/dashboard.html?t=' + EVENTS[0].token, 'chooser: דשבורד → the client board', dash);
-    ok((await page.$eval('#crMenu', m => m.textContent)).includes('ניהול לקוח'), 'chooser: ניהול לקוח button');
-    ok(await page.$eval('#crMenu [data-cr=file]', a => a.getAttribute('href')) === 'client-file.html?t=' + EVENTS[0].token && await page.$eval('#crMenu [data-cr=file]', a => a.target === '_blank' && a.getBoundingClientRect().height >= 44 && a.textContent.includes('תיק לקוח · ציר זמן מלא')), 'chooser: "תיק לקוח · ציר זמן מלא" opens the client file of this event in a new tab');
-    const mx = await page.$eval('#crMenu', m => m.innerText);
-    ok(/052-1234567/.test(mx) && mx.includes('₪379') && mx.includes('פרו') && mx.includes('היה מעולה'), 'chooser: what the short row leaves out (phone, plan, paid, feedback) is in its header', mx.replace(/\s+/g, ' ').slice(0, 120));
-    ok(await noHScroll(page), 'no horizontal scroll with the chooser open');
-    await page.waitForTimeout(300);
-    const cm = await page.evaluate(() => { const m = document.getElementById('crMenu'), r = m.getBoundingClientRect(), b = m.querySelector('[data-cr=manage]'), q = b.getBoundingClientRect(); return { bottom: Math.round(r.bottom), vh: innerHeight, minH: Math.min(...[...m.querySelectorAll('[data-cr]')].map(x => x.getBoundingClientRect().height)), hit: b.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)) }; });
-    ok(cm.bottom === cm.vh && cm.minH >= 44 && cm.hit, 'chooser: a bottom sheet over the tab bar, 44px rows, its buttons can be tapped', JSON.stringify(cm));
-    if (shots) await page.screenshot({ path: path.join(shots, 'clients-chooser-' + tag + '.png') });
-    await page.click('#crMenu [data-cr=manage]');
     await page.waitForSelector('#pop .pop'); await page.waitForTimeout(700);
-    ok(!(await page.$('#crMenu:not([hidden])')), 'chooser closes');
+    ok(await shown(page, '#crMenu') === 0 && await shown(page, '#crScrim') === 0, 'phone: a tap on the row opens "ניהול לקוח", no chooser on the way');
+    const mx = await page.$eval('#pop .pop', m => m.innerText);
+    ok(/052-1234567/.test(mx) && mx.includes('₪379') && mx.includes('פרו') && mx.includes('היה מעולה'), 'the window: what the short row leaves out (phone, plan, paid, feedback)', mx.replace(/\s+/g, ' ').slice(0, 120));
+    ok(await noHScroll(page), 'no horizontal scroll with the window open');
   }
   ok(await page.$eval('#pop .pop', p => p.dataset.t) === EVENTS[0].token, 'ניהול לקוח opens the manage popup for that client');
   const inv = await inventory(page);
@@ -406,7 +402,7 @@ if (want('leads')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const 
   ok(n0 === 4, 'lead rows render', n0);
   const R = '#rows .lead[data-p="m972521111111"]';
   const r = await page.$(R);
-  ok(await r.$eval('a[data-chat]', a => a.getAttribute('href')) === 'inbox.html#p=972521111111', 'chat bubble → inbox with the phone');
+  ok(await r.$eval('a[data-chat]', a => a.getAttribute('href')) === 'inbox.html#p=972521111111&only=1', 'chat bubble → inbox with the phone, this conversation only');
   ok(await r.$eval('a[href^="tel:"]', a => a.getAttribute('href')) === 'tel:+972521111111', 'phone icon is a tel: link');
   ok(await shown(page, R + ' a[data-chat]') === 1 && await shown(page, R + ' a[href^="tel:"]') === 1, 'both icons are on screen in the row');
   if (desk) {
@@ -497,7 +493,7 @@ if (want('phone')) for (const scheme of ['light', 'dark']) {
   ok(row.pill === 'שיחה חוזרת' && row.pillBg === 'rgb(157, 80, 221)', 'status pill in the monday colour of the status', row.pill + ' ' + row.pillBg);
   ok(row.order, 'RTL: name first, then the pill, the icons at the row\'s end');
   ok(row.ic.length === 2 && row.ic.every(x => x === '44x44'), 'chat + call icons, 44px targets', row.ic.join());
-  ok(await page.$eval(R + ' a[data-chat]', a => a.getAttribute('href')) === 'inbox.html#p=' + P, 'chat icon → the inbox on this lead');
+  ok(await page.$eval(R + ' a[data-chat]', a => a.getAttribute('href')) === 'inbox.html#p=' + P + '&only=1', 'chat icon → the inbox on this lead only');
   ok(await page.$eval(R + ' a[href^="tel:"]', a => a.getAttribute('href')) === 'tel:+' + P, 'call icon → tel:');
   ok(await shown(page, '#rows .lead[data-p="m12345"] .lic') === 0 && await shown(page, '#rows .lead[data-p="m12345"] .mp') === 1, 'a lead without a real phone: no icons, the row still there');
   ok(await shown(page, 'select, input[type=date]') === 0, 'no native select or date input on screen');
@@ -547,7 +543,7 @@ if (want('phone')) for (const scheme of ['light', 'dark']) {
   ok(/052/.test(sh.phone) && sh.event === 'חתונה' && sh.source === 'מטא', 'sheet: phone, event, source', [sh.phone, sh.event, sh.source].join(' · '));
   ok(sh.st === 'שיחה חוזרת' && sh.ow === 'שלו' && sh.fu && sh.pr && sh.reach === 'ניסינו להשיג', 'sheet: status, owner, when to call, price, "ניסינו להשיג"', [sh.st, sh.ow, sh.fu, sh.pr, sh.reach].join(' · '));
   ok(sh.notes.includes('לחזור אחרי 18:00') && sh.add, 'sheet: the notes and "add a note"', sh.notes);
-  ok(sh.chat === 'inbox.html#p=' + P && sh.tel === 'tel:+' + P && sh.wa === 'https://wa.me/' + P, 'sheet: inbox, call and WhatsApp', [sh.chat, sh.tel, sh.wa].join(' '));
+  ok(sh.chat === 'inbox.html#p=' + P + '&only=1' && sh.tel === 'tel:+' + P && sh.wa === 'https://wa.me/' + P, 'sheet: inbox, call and WhatsApp', [sh.chat, sh.tel, sh.wa].join(' '));
   ok(await page.$eval('#lsheet .ls-q a[data-file]', (a, P) => a.getAttribute('href') === 'client-file.html?p=' + P && a.target === '_blank' && a.textContent.trim() === 'תיק' && /ציר|מסמך תיעוד/.test(a.title) && a.getBoundingClientRect().height >= 44, P), 'sheet: "תיק" opens the client file by the lead\'s phone (client-file.html?p=<972…>) in a new tab');
   ok(sh.text.includes('dana@example.com') && sh.text.includes('fb / paid / AS04') && sh.text.includes('שלח טופס'), 'sheet: the lead\'s mail, raw source and stage');
   await page.waitForTimeout(300);
@@ -686,7 +682,7 @@ if (want('more')) {
       const { page, cx, errs } = await open('/next/clients.html', { width: vw, height: vh }, 'light');
       await page.waitForSelector('#list .cr[data-t]'); await page.waitForTimeout(500);
       if (vw > 1023) await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] [data-go=manage]');
-      else { await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] .c-n'); await page.waitForSelector('#crMenu:not([hidden])'); await page.click('#crMenu [data-cr=manage]'); }
+      else await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] .c-n');   /* 05/12: a tap on the row opens the window on every width */
       await page.waitForSelector('#pop .pop'); await page.click('#pop [data-mgcat="addons"]'); await page.click('#pop [data-act="extrasend"]');
       await page.waitForSelector('.im-btn.im-date:not(#pop .im-btn)'); await page.waitForTimeout(300);
       ok(await shown(page, 'input[type=date]') === 0, vw + ': the add-round dialog has no native date input');
@@ -715,11 +711,12 @@ if (want('more')) {
       ok(!o.errs.length, 'no page errors', o.errs.join(' | ')); await o.cx.close();
       o = await open('/next/clients.html', { width: vw, height: 900 }, 'light');
       await o.page.waitForSelector('#list .cr[data-t]'); await o.page.waitForFunction(() => document.documentElement.classList.contains('repcall-on')); await o.page.waitForTimeout(400);
-      const cb = await o.page.$eval('#list .cr[data-t="' + EVENTS[0].token + '"] .repcall-btn', b => ({ vis: b.getClientRects().length > 0, d: b.dataset.repcall, type: b.dataset.rcType, token: b.dataset.rcToken, id: b.dataset.rcId }));
-      ok(cb.vis && cb.d === '972521234567' && cb.type === 'client' && cb.token === EVENTS[0].token && cb.id === EVENTS[0].token, vw + ' clients row: the recorded-dial button carries the event token', JSON.stringify(cb));
-      ok(await inside(o.page, '#list .cr', '#list .cr-list') && await noHScroll(o.page), vw + ' clients: with the button every cell is still inside the list');
-      await o.page.evaluate((t) => { const b = document.querySelector('#list .cr[data-t="' + t + '"] .repcall-btn'); b.addEventListener('click', e => e.stopImmediatePropagation(), { once: true, capture: true }); b.click(); }, EVENTS[0].token); await o.page.waitForTimeout(150);
-      ok(!(await o.page.$('#pop')), vw + ' clients: a click on the button does not open the sheet');
+      /* 05/12 Richard: no dial button on the clients list; the number itself starts the recorded dial */
+      const cb = await o.page.evaluate((t) => { const got = []; window.IshurRepCall.dial = (x) => { got.push(x); return Promise.resolve(null); }; document.querySelector('#list .cr[data-t="' + t + '"] a[data-dial]').click(); const g = got[0] || {}; return { btn: document.querySelectorAll('#list .repcall-btn').length, n: got.length, type: g.type, token: g.token, id: g.id, phone: g.phone }; }, EVENTS[0].token);
+      ok(cb.btn === 0 && cb.n === 1 && cb.phone === EVENTS[0].phone && cb.type === 'client' && cb.token === EVENTS[0].token && cb.id === EVENTS[0].token, vw + ' clients row: no recorded-dial button; a click on the number starts the recorded dial with the event token', JSON.stringify(cb));
+      ok(await inside(o.page, '#list .cr', '#list .cr-list') && await noHScroll(o.page), vw + ' clients: every cell is still inside the list');
+      await o.page.waitForTimeout(150);
+      ok(!(await o.page.$('#pop')), vw + ' clients: a click on the number does not open the sheet');
       ok(!o.errs.length, 'no page errors', o.errs.join(' | ')); await o.cx.close();
     }
     let o = await open('/next/leads.html', { width: 390, height: 844 }, 'light');
@@ -732,10 +729,9 @@ if (want('more')) {
     ok(!o.errs.length, 'no page errors', o.errs.join(' | ')); await o.cx.close();
     o = await open('/next/clients.html', { width: 390, height: 844 }, 'light');
     await o.page.waitForSelector('#list .cr[data-t]'); await o.page.waitForFunction(() => document.documentElement.classList.contains('repcall-on')); await o.page.waitForTimeout(400);
-    ok(await shown(o.page, '#list .repcall-btn') === 0, '390 clients: the short row keeps its two icons');
-    await o.page.click('#list .cr[data-t="' + EVENTS[0].token + '"] .c-n'); await o.page.waitForSelector('#crMenu:not([hidden])'); await o.page.waitForTimeout(300);
-    const mb = await o.page.$eval('#crMenu .repcall-btn', b => { const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, token: b.dataset.rcToken, hit: b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) }; });
-    ok(mb.w >= 44 && mb.h >= 44 && mb.token === EVENTS[0].token && mb.hit, '390 clients: the recorded dial is in the row\'s sheet, 44px, with the event token', JSON.stringify(mb));
+    ok(await shown(o.page, '#list .repcall-btn') === 0, '390 clients: no recorded-dial button in the short row');
+    const mb = await o.page.evaluate((t) => { const got = []; window.IshurRepCall.dial = (x) => { got.push(x); return Promise.resolve(null); }; const a = document.querySelector('#list .cr[data-t="' + t + '"] a[data-dial]'), r = a.getBoundingClientRect(); const hit = a.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); a.click(); return { h: r.height, token: got[0] && got[0].token, n: got.length, hit, pop: !!document.getElementById('pop') }; }, EVENTS[0].token);
+    ok(mb.h >= 44 && mb.n === 1 && mb.token === EVENTS[0].token && mb.hit && !mb.pop, '390 clients: the number in the row starts the recorded dial, 44px, with the event token', JSON.stringify(mb));
     ok(!o.errs.length, 'no page errors', o.errs.join(' | ')); await o.cx.close();
     repOn = false;
   }
@@ -760,7 +756,7 @@ if (want('docs')) for (const [vw, vh, scheme] of [[1440, 900, 'light'], [390, 84
   const { page, cx, errs } = await open('/next/clients.html', { width: vw, height: vh }, scheme);
   await page.waitForSelector('#list .cr[data-t]'); await page.waitForTimeout(500);
   if (vw > 1023) await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] [data-go=manage]');
-  else { await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] .c-n'); await page.waitForSelector('#crMenu:not([hidden])'); await page.click('#crMenu [data-cr=manage]'); }
+  else await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] .c-n');   /* 05/12: a tap on the row opens the window on every width */
   await page.waitForSelector('#pop .pop'); const c0 = calls.length;
   await page.click('#pop [data-mgcat="docs"]'); await page.waitForSelector('#popCons [data-cons="status"]'); await page.waitForTimeout(400);
   const cp = calls.slice(c0).filter(c => c.name === 'consent-proof');

@@ -19,7 +19,7 @@
 <script src="/assets/ux.js?v=d856c0a4"></script>
 <script src="/assets/menu.js?v=0686c7dc"></script>
 <script src="/assets/addround.js?v=a05aa272"></script>
-<script src="/next/assets/adminbar.js?v=6c37de79" defer></script>
+<script src="/next/assets/adminbar.js?v=bc6cb0da" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=b509896c"></script>
@@ -180,6 +180,10 @@
   .cr-ph{display:inline-flex;align-items:center;gap:0;white-space:nowrap}
   .cr-own{font-size:.62rem;border-radius:99px;padding:.05rem .4rem;background:rgba(168,133,60,.16);color:var(--gold,#8A6D2F);margin-inline-start:.3rem;white-space:nowrap}html[data-theme=dark] .cr-own{color:#E2C98A}
   .cr-ph .num{direction:ltr;unicode-bidi:embed;color:var(--ink2);margin-inline-end:4px}
+  /* 05/12 Richard: the number itself dials (recorded dial for whoever may, the phone's dialler otherwise); no separate call button */
+  a.num[data-dial]{display:inline-flex;align-items:center;min-height:32px;padding:0 4px;border-radius:6px;color:var(--ink2);text-decoration:none;cursor:pointer}
+  a.num[data-dial]:hover{background:var(--wash);color:var(--pine);text-decoration:underline}
+  a.num[data-dial]:focus-visible{outline:2px solid var(--pine)}
   .cr-ic{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:6px;color:var(--ink3);text-decoration:none}
   .cr-ic:hover{background:var(--wash);color:var(--pine)}
   .cr-ic:focus-visible{outline:2px solid var(--pine)}
@@ -194,6 +198,12 @@
   .cr-fb{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin-top:-2px}
   .cr-fb span{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;background:var(--warnbg);color:var(--warnink);border-radius:6px;padding:3px 8px;max-width:100%}
   .cr-fb svg{flex:none}
+  .cr-fb .fq{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .mg-fb{padding:10px 16px 12px;border-top:1px solid var(--line)}
+  .mg-fb:first-of-type{border-top:0}
+  .mg-fb .fs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14px;color:var(--ink)}
+  .mg-fb .fs svg{color:var(--warnink)}
+  .mg-fb .fn{margin:6px 0 0;font-size:14px;line-height:1.5;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
   .cr.sub{grid-template-columns:minmax(140px,1.5fr) minmax(0,2.5fr) auto;cursor:default;background:var(--paper);padding-inline-start:34px;border-inline-start:3px solid var(--line)}
   .c-sa{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
   /* the row's quick choice: דשבורד / ניהול לקוח */
@@ -212,18 +222,16 @@
   @media (min-width:601px){.cr-scrim{background:transparent}}
   /* the widths come from what is left beside the 224px side bar: all nine columns from 1330px, seven down to 1024px, the short rows under that */
   @media (max-width:1329px){
-    .cr-hd,.cr{grid-template-columns:114px minmax(110px,1.5fr) 68px minmax(100px,1fr) 84px minmax(88px,.9fr) 70px}
-    .cr-ph .num{display:none}   /* the two icons column took the room of the number; it is in the sheet's header */
+    .cr-hd,.cr{grid-template-columns:114px minmax(96px,1.5fr) 132px minmax(92px,1fr) 78px minmax(84px,.9fr) 64px;gap:10px}
+    .cr-ph .num{font-size:13px;margin-inline-end:0}
+    /* the number took the room beside it: who handles the client sits under the number */
+    .cr-ph{display:inline-grid;grid-template-columns:auto auto;align-items:center}
+    .cr-own{grid-row:2;grid-column:1/-1;justify-self:start;margin:-4px 4px 0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
     .cr-hd .h-pk,.cr-hd .h-ad,.cr .c-pk,.cr .c-ad{display:none}
   }
   /* 28/11 Richard: two icon buttons open the row (the client's board, the manage sheet); no popup on the way */
   .c-go{display:flex;gap:2px}
   .c-n .cr-s.ms,.cr-mx,.cr-menu .cr-fb{display:none}
-  .cr-mr:empty{display:none}
-  .cr-mr{margin-top:6px}
-  .cr-mr .repcall-btn{width:44px;height:44px}
-  @media (min-width:1330px){html.repcall-on .cr-hd,html.repcall-on .cr:not(.sub){grid-template-columns:114px minmax(110px,1.5fr) 190px minmax(100px,1fr) 84px minmax(96px,.9fr) 88px 72px 80px}}   /* room for the recorded-dial icon */
-  @media (min-width:1024px) and (max-width:1329px){html.repcall-on .cr-hd,html.repcall-on .cr:not(.sub){grid-template-columns:114px minmax(110px,1.5fr) 100px minmax(100px,1fr) 84px minmax(88px,.9fr) 70px}}
   .flt{display:contents}
   .ux-toast{pointer-events:none}
   .sends .im-date{height:36px;padding:0 .45rem;font-size:.8rem;border-radius:6px;gap:8px}
@@ -235,13 +243,14 @@
   @media (max-width:1023px){
     .cr-hd{display:none}
     .cr{grid-template-columns:minmax(0,1fr) auto auto;gap:6px;padding:0 12px;padding-inline-end:2px;min-height:60px}
-    .cr .c-go,.cr .c-dt,.cr .c-rs,.cr .c-pk,.cr .c-pd,.cr .c-ad,.cr>.cr-fb,.cr .c-st .cr-s,.cr .c-n .cr-s.fx,.cr-ph .num,.cr .c-ph>.cr-s{display:none}
+    .cr .c-go,.cr .c-dt,.cr .c-rs,.cr .c-pk,.cr .c-pd,.cr .c-ad,.cr>.cr-fb,.cr .c-st .cr-s,.cr .c-n .cr-s.fx,.cr .c-ph>.cr-s{display:none}
     .cr .c-n .cr-s.ms{display:block}
-    .cr .repcall-btn{display:none!important}
+    a.num[data-dial]{min-height:44px;font-size:13.5px}
+    .cr-own{margin-top:-12px}
+    .cr-b{max-width:104px}
     .cr .c-n{order:1}.cr .c-st{order:2}.cr .c-ph{order:3}
     .c-n b{font-size:15px}
     .cr-ic{width:44px;height:44px}
-    .cr-b{max-width:118px}
     .cr.sub{grid-template-columns:minmax(0,1fr);gap:6px;padding:10px 12px;padding-inline-start:20px}
     .cr.sub>div:nth-child(2){display:none}
     .c-sa{justify-content:flex-start}
@@ -251,6 +260,10 @@
     .cr-menu .cr-fb span{display:block;white-space:normal}
     .cr-menu .cr-fb svg{display:inline;vertical-align:-2px;margin-inline-end:4px}
     .cr-menu .cr-fb b{display:inline}
+  }
+  @media (max-width:600px){
+    .cr .c-st{align-self:start;margin-top:6px}
+    .cr .c-n .cr-s.ms{width:calc(100vw - 184px);max-width:none}   /* the row less the number and the chat icon */
   }
   @media (max-width:768px){
     .wrap{padding:8px 12px 1.5rem}
@@ -664,6 +677,7 @@
     chat: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/>',
     call: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
     board: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+    dots: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
     manage: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     file: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 12h8M8 16h5"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
@@ -696,7 +710,8 @@
   /* a sheet phone (05…, 972…, with dashes) → 972 digits, '' when it is not a phone */
   function d972(p) { var d = String(p || '').replace(/\D/g, ''); if (/^0\d{8,9}$/.test(d)) d = '972' + d.slice(1); return /^972\d{8,9}$/.test(d) ? d : ''; }
   function phoneShow(p) { var d = d972(p); if (!d) return esc(p || '—'); var l = '0' + d.slice(3); return l.length === 10 ? l.slice(0, 3) + '-' + l.slice(3) : l; }
-  function repCall(e) { return window.IshurRepCall ? IshurRepCall.button({ phone: e.phone, type: 'client', id: e.token, token: e.token, name: e.client || '', event: e.name || '' }) : ''; }
+  /* 05/12 Richard: no separate dial button. The number is the dial control: a tel: link, which the list's click handler turns into the recorded dial (assets/repcall.js, it asks first) when the server lets this person dial. */
+  function dialNum(p, cls) { var d = d972(p); return '<a class="num' + (cls ? ' ' + cls : '') + '" data-dial dir="ltr" href="tel:+' + d + '" title="חיוג" aria-label="חיוג ' + phoneShow(p) + '">' + phoneShow(p) + '</a>'; }
   /* 05/12 who handles the client: the owner of the conversation, as set in the inbox (read only here) */
   var CONV_OWN = {};
   function ownTag(d) { var o = CONV_OWN[d]; return o && o.name ? '<span class="cr-own" title="מי מטפלת בשיחה. משייכים בתיבת ההודעות.">' + esc(o.name) + '</span>' : ''; }
@@ -708,9 +723,8 @@
   }
   function phoneCell(p, e) {
     var d = d972(p); if (!d) return '<span class="cr-s">' + esc(p || '—') + '</span>';
-    return '<span class="cr-ph"><span class="num">' + phoneShow(p) + '</span>' + ownTag(d) +
-      '<a class="cr-ic" data-chat href="inbox.html#p=' + d + '" title="פתיחת השיחה באינבוקס" aria-label="השיחה באינבוקס">' + IC('chat', 17) + '</a>' +
-      '<a class="cr-ic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC('call', 17) + '</a>' + (e ? repCall(e) : '') + '</span>';
+    return '<span class="cr-ph">' + dialNum(p) + ownTag(d) +
+      '<a class="cr-ic" data-chat href="inbox.html#p=' + d + '" title="פתיחת השיחה באינבוקס" aria-label="השיחה באינבוקס">' + IC('chat', 17) + '</a></span>';
   }
   function dmy(d) { var s = String(d || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(2, 4) : String(d || ''); }
   function todayIL() { return new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); }
@@ -738,13 +752,26 @@
     if (!e.file_uploaded) return ['warn', 'אין רשימה', sends];
     return ['', 'לפני האירוע', list + ' · ' + sends];
   }
+  /* 05/12 Richard: feedback shows only when the client left one (a score or a note). An opened form with no answer is not feedback. */
+  function fbOf(t) { return (fb[t] || []).filter(function (x) { return x && (x.nps || x.exp || String(x.note || '').trim()); }); }
+  function fbScore(x) { return [x.nps ? 'ימליץ ' + x.nps : '', x.exp ? 'חוויה ' + x.exp : ''].filter(Boolean).join(' · '); }
+  function fbWho(x) { return x.who === 2 ? 'בן/בת זוג' : 'הלקוח'; }
+  function fbDate(x) { return x.at ? String(x.at).slice(0, 10).split('-').reverse().join('.') : ''; }
   function fbLine(t) {
-    var xs = fb[t] || []; if (!xs.length) return '';
+    var xs = fbOf(t); if (!xs.length) return '';
     return '<div class="cr-fb">' + xs.map(function (x) {
-      return '<span>' + IC('star', 13) + '<b>' + (x.who === 2 ? 'בן/בת זוג' : 'הלקוח') + '</b> ' +
-        esc(x.nps ? 'ימליץ ' + x.nps + '/10 · חוויה ' + x.exp + '/10' : 'פתח/ה את הטופס') +
-        (x.clicked_clip ? ' · לחץ על המלצה' : '') + (x.note ? ' · "' + esc(x.note.slice(0, 160)) + '"' : '') +
-        (x.at ? ' · ' + esc(String(x.at).slice(0, 10).split('-').reverse().join('.')) : '') + '</span>';
+      var note = String(x.note || '').trim(), short = note.length > 60 ? note.slice(0, 60) + '…' : note;
+      return '<span title="' + esc([fbWho(x) + ': ' + fbScore(x), note].filter(Boolean).join(' · ')) + '">' + IC('star', 13) + '<b>' + fbWho(x) + '</b> ' + esc(fbScore(x)) +
+        (note ? '<span class="fq">' + (fbScore(x) ? ' · ' : '') + '"' + esc(short) + '"</span>' : '') + '</span>';
+    }).join('') + '</div>';
+  }
+  /* the same in "ניהול לקוח", with the whole note */
+  function fbBlock(t) {
+    var xs = fbOf(t); if (!xs.length) return '';
+    return '<div class="mg-g" id="popFb"><h3 class="mg-gt">משוב מהלקוח</h3>' + xs.map(function (x) {
+      var note = String(x.note || '').trim();
+      return '<div class="mg-fb"><div class="fs">' + IC('star', 15) + '<b>' + fbWho(x) + '</b><span class="num">' + esc(fbScore(x) || 'כתב/ה בלי ציון') + '</span>' + (fbDate(x) ? '<span class="mg-note num">' + esc(fbDate(x)) + '</span>' : '') + '</div>' +
+        (note ? '<p class="fn" dir="auto">' + esc(note) + '</p>' : '') + '</div>';
     }).join('') + '</div>';
   }
   function rowHtml(e) {
@@ -753,7 +780,7 @@
     var ad = [fl.video ? ['video', 'וידאו'] : null, fl.addon ? ['addp', '+' + fl.addon + ' מוזמנים'] : null, fl.extrasend ? ['repeat', 'שליחה נוספת'] : null, fl.calls ? ['call', 'סבב שיחות'] : null].filter(Boolean);
     return '<div class="cr' + (fl.active ? '' : ' off') + '" data-t="' + esc(t) + '" tabindex="0" aria-haspopup="dialog" aria-label="' + esc((e.client || e.name || '') + ' · פתיחה') + '">' +
       '<div class="c-go"><a class="cr-go ic-btn ic-btn-ghost ic-btn-icon ic-btn-sm" data-go="dash" href="/dashboard.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener" title="הדשבורד של הלקוח" aria-label="הדשבורד של הלקוח">' + IC('board', 18) + '</a><button type="button" class="cr-go ic-btn ic-btn-ghost ic-btn-icon ic-btn-sm" data-go="manage" title="ניהול לקוח" aria-label="ניהול לקוח">' + IC('manage', 18) + '</button>' +
-        '<a class="cr-go ic-btn ic-btn-ghost ic-btn-icon ic-btn-sm" data-go="file" href="client-file.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener" title="תיק לקוח · ציר זמן מלא: כל ההודעות, השיחות, התשלומים והפעולות של הלקוח בלוח, עם מי ביצע כל פעולה, ואפשרות להוריד מסמך תיעוד" aria-label="תיק לקוח · ציר זמן מלא">' + IC('file', 18) + '</a></div>' +
+        '<button type="button" class="cr-go ic-btn ic-btn-ghost ic-btn-icon ic-btn-sm" data-go="more" aria-haspopup="menu" title="עוד פעולות: דשבורד, ניהול לקוח, תיק לקוח" aria-label="עוד פעולות">' + IC('dots', 18) + '</button></div>' +
       '<div class="c-n"><b dir="auto">' + esc(e.client || e.name || '—') + '</b><span class="cr-s fx" dir="auto">' + esc(e.name || e.occasion || '') + '</span><span class="cr-s ms" dir="auto">' + esc([e.occasion || e.name || '', e.date ? dmy(e.date) : '', g ? c + '/' + g : 'אין רשימה'].filter(Boolean).join(' · ')) + '</span></div>' +
       '<div class="c-ph">' + phoneCell(e.phone, e) + '</div>' +
       '<div class="c-st"><span class="cr-b ' + st[0] + '">' + esc(st[1]) + '</span>' + (st[2] ? '<span class="cr-s" title="' + esc(st[2]) + '">' + esc(st[2]) + '</span>' : '') + '</div>' +
@@ -951,7 +978,7 @@
       'link-upload': 'שולח ללקוח הודעת וואטסאפ אחת מהמספר של נועה עם הקישור להעלאת רשימת המוזמנים והגדרות האירוע. אם הלקוח כתב לנו ב-24 השעות האחרונות ההודעה יוצאת עם כפתור, אחרת בתבנית מאושרת. כשיש מייל שמור, הקישור נשלח גם אליו.' + NOW,
       'shir-demo': 'שיר מתקשרת עכשיו לטלפון של הלקוח עם שיחת אישור הגעה לדוגמה, לפי פרטי האירוע שלו. רק בין 10:00 ל-20:00.' + ASK,
       'copy-upload': 'מעתיק הודעה מוכנה עם הקישור להעלאת הרשימה והגדרות האירוע. לא נשלח כלום: מדביקים אותה בוואטסאפ ידנית.',
-      fblinks: 'מעתיק את הודעת סיום האירוע עם הקישור לטופס המשוב של האירוע הזה. לא נשלח כלום: מדביקים אותה בוואטסאפ ידנית.',
+      fblinks: 'מעתיק הודעה שמבקשת מהלקוח משוב, עם הקישור לטופס המשוב של האירוע הזה. לא נשלח כלום: מדביקים אותה בוואטסאפ ידנית.',
       guests: 'מוסיף לחבילה של הלקוח מקום לעוד רשומות מוזמנים, בלי חיוב ובלי חשבונית. שואל כמה רשומות להוסיף.',
       extrasend: 'נותן ללקוח סבב הודעות נוסף לאורחים, בלי חיוב ובלי חשבונית.' + (soft ? ' שואל מתי הסבב ייצא (תאריך, או שהלקוח יבחר) ולמי.' : ASK),
       calls: 'נותן ללקוח סבב שיחות של שיר לאורחים, בלי חיוב ובלי חשבונית.' + (soft ? ' שואל מתי הסבב ייצא (תאריך, או שהלקוח יבחר) ולמי.' : ASK),
@@ -1188,7 +1215,7 @@
       : mgB('data-act="freeze"', fl.hold ? 'play' : 'pause', fl.hold ? 'שחרור הקפאת שליחות' : 'הקפאת שליחות');
     var html = '<div class="pop-bg" id="pop"><div class="card pop mg" data-t="' + esc(t) + '" role="dialog" aria-modal="true" aria-labelledby="mgTitle">' +
       '<header class="mg-h"><div class="mg-hm"><h2 id="mgTitle"><span dir="auto">' + esc(e.client || e.name || '—') + '</span> <span class="mg-ev" dir="auto">· ' + esc(e.name || e.occasion || '') + '</span></h2>' +
-        '<div class="mg-sub"><span class="cr-b ' + st[0] + '">' + esc(st[1]) + '</span>' + (e.date ? '<span>' + IC('cal', 15) + '<span class="num">' + esc(dmy(e.date)) + '</span></span>' : '') + (plan ? '<span>' + plan + '</span>' : '') + (e.phone ? '<span>' + IC('call', 15) + '<span dir="ltr" class="num">' + esc(phoneShow(e.phone)) + '</span></span>' : '') + '</div></div>' +
+        '<div class="mg-sub"><span class="cr-b ' + st[0] + '">' + esc(st[1]) + '</span>' + (e.date ? '<span>' + IC('cal', 15) + '<span class="num">' + esc(dmy(e.date)) + '</span></span>' : '') + (plan ? '<span>' + plan + '</span>' : '') + (e.phone ? '<span>' + IC('call', 15) + (d972(e.phone) ? dialNum(e.phone) : '<span dir="ltr" class="num">' + esc(phoneShow(e.phone)) + '</span>') + '</span>' : '') + '</div></div>' +
         '<button type="button" class="mg-x ic-dlg-x" data-close aria-label="סגירה">' + IC('x', 20) + '</button></header>' +
       '<div class="mg-b"><nav class="mg-nav" role="tablist" aria-label="קטגוריות" aria-orientation="vertical">' + MG_CATS.map(function (c) { var on = popCat === c[0]; return '<button type="button" class="ic-menu-i" role="tab" id="mgt-' + c[0] + '" data-mgcat="' + c[0] + '" aria-controls="mgp-' + c[0] + '" aria-selected="' + on + '"' + (on ? '' : ' tabindex="-1"') + '>' + IC(c[2]) + '<span>' + c[1] + '</span></button>'; }).join('') + '</nav>' +
       '<div class="mg-main">' +
@@ -1211,7 +1238,7 @@
             '<label>תאריך האירוע<input name="event_date" type="date"></label>' +
             '<div class="acts"><button class="btn p ic-btn ic-btn-primary" type="submit">שמירה</button><button class="btn ic-btn ic-btn-secondary ic-btn-sm" type="button" data-ops="edit">סגירה</button></div>' +
             '<div class="meta">נשמר רק מה שמילאת או שינית. שדה ריק נשאר כמו שהוא.</div>' +
-          '</form>') + ref) +
+          '</form>') + ref + fbBlock(t)) +
       P('state', '<div class="mg-g" id="popSum"><h3>מצב האירוע</h3><div class="meta">טוען…</div></div>' +
         G('התקדמות השליחות', '<div id="popSb"><div class="meta">טוען…</div></div>')) +
       P('invite',
@@ -1222,7 +1249,9 @@
         G('פתיחה', A('<a class="mg-btn p ic-btn ic-btn-primary" href="/dashboard.html?t=' + t + '" target="_blank">' + IC('board') + '<span>הדשבורד שלו</span></a>' +
           '<a class="mg-btn ic-btn ic-btn-secondary" href="/upload.html?t=' + t + '" target="_blank">' + IC('upload') + '<span>העלאה והגדרות</span></a>')) +
         G('שליחה ללקוח', A(mgB('data-act="link-dashboard"', 'send', 'שלח קישור ללוח') + mgB('data-act="link-upload"', 'send', 'שלח קישור להעלאה') + mgB('data-act="shir-demo"', 'call', 'שיחת דוגמה של שיר ללקוח'))) +
-        G('העתקה', A(mgB('data-act="copy-upload"', 'copy', 'העתק קישור להעלאה') + mgB('data-act="fblinks"', 'copy', 'העתק הודעת משוב')))) +
+        G('העתקה', A(mgB('data-act="copy-upload"', 'copy', 'העתק קישור להעלאה'))) +
+        /* 05/12 Richard asked for a "request feedback" send. No route sends this text today (client-link sends only the board / upload link), so it stays a copy. */
+        G('משוב', A(mgB('data-act="fblinks"', 'copy', 'העתק הודעת בקשת משוב')), 'ההודעה מועתקת עם הקישור לטופס המשוב של האירוע. מדביקים אותה ללקוח בוואטסאפ.')) +
       P('addons',
         /* 29/11 Richard: what the event already got beyond its package (free from the team or paid), and payment links */
         G('תוספות ושדרוגים', '<div class="mg-docl" id="popAdd"><p class="mg-note">טוען…</p></div>', '', '', 'popAddG') +
@@ -1432,7 +1461,7 @@
       var fbMsg = 'איזה כיף שהיה! 🎉 ' + (e.name || 'האירוע') + ' מאחוריכם, ותודה שסמכתם עלינו ברגע הכי חשוב.\n\n' +
         'נשמח לעשר שניות מכם: שתי שאלות קצרות על איך היה איתנו. זה עוזר לנו להשתפר לזוגות הבאים 💚\n' +
         'https://ishur.io/feedback.html?t=' + t + '\n\nמזל טוב מכל הלב,\nצוות ishur.io';
-      try { await navigator.clipboard.writeText(fbMsg); toast('הודעת המשוב הועתקה, הדבק בוואטסאפ'); } catch (e2) { prompt('העתק:', fbMsg); }
+      try { await navigator.clipboard.writeText(fbMsg); toast('הודעת בקשת המשוב הועתקה, הדבק בוואטסאפ'); } catch (e2) { prompt('העתק:', fbMsg); }
       b.disabled = false; return;
     } else if (act === 'hold') {
       /* Richard 14/10: stop every send and call for this event without touching the sheet; reversible */
@@ -1488,7 +1517,7 @@
   /* 28/11 Richard: a click on a client row offers two quick ways in, the client's board or the manage popup */
   var menuT = null;
   document.body.insertAdjacentHTML('beforeend', '<div class="cr-scrim" id="crScrim" hidden></div><div class="cr-menu ic-menu" id="crMenu" role="menu" aria-labelledby="crMenuN" hidden>' +
-    '<div class="cr-mh"><b id="crMenuN" dir="auto"></b><span class="cr-s" id="crMenuS" dir="auto"></span><span class="cr-mx" id="crMenuX" dir="auto"></span><div id="crMenuF"></div><div class="cr-mr" id="crMenuR"></div></div>' +
+    '<div class="cr-mh"><b id="crMenuN" dir="auto"></b><span class="cr-s" id="crMenuS" dir="auto"></span><span class="cr-mx" id="crMenuX" dir="auto"></span><div id="crMenuF"></div></div>' +
     '<a class="cr-mi ic-menu-i" data-cr="dash" role="menuitem" target="_blank" rel="noopener" href="#"><span class="ii">' + IC('board', 19) + '</span><b>דשבורד</b><small>הלוח של הלקוח, בלשונית חדשה</small></a>' +
     '<button type="button" class="cr-mi ic-menu-i" data-cr="manage" role="menuitem"><span class="ii">' + IC('manage', 19) + '</span><b>ניהול לקוח</b><small>פרטים, קישורים, תוספות ופעולות</small></button>' +
     '<a class="cr-mi ic-menu-i" data-cr="file" role="menuitem" target="_blank" rel="noopener" href="#" title="כל ההודעות, השיחות, התשלומים והפעולות של הלקוח בלוח, עם מי ביצע כל פעולה, ואפשרות להוריד מסמך תיעוד"><span class="ii">' + IC('file', 19) + '</span><b>תיק לקוח · ציר זמן מלא</b><small>הודעות, שיחות, תשלומים ופעולות, עם מסמך תיעוד</small></a></div>');
@@ -1505,7 +1534,6 @@
     var mfl = flags[t] || { active: true }, mst = rowState(e, mfl);
     $('crMenuX').textContent = [d972(e.phone) ? phoneShow(e.phone) : '', [e.plan || '', e.tier ? 'עד' : '', e.tier || ''].filter(Boolean).join(' '), e.sum ? '₪' + e.sum : '', mst[2]].filter(Boolean).join(' · ');
     $('crMenuF').innerHTML = fbLine(t);
-    $('crMenuR').innerHTML = shortRows() ? repCall(e) : '';   /* the recorded dial, which the short row leaves out */
     menu.querySelector('[data-cr=dash]').setAttribute('href', '/dashboard.html?t=' + encodeURIComponent(t));
     menu.querySelector('[data-cr=file]').setAttribute('href', 'client-file.html?t=' + encodeURIComponent(t));
     menu.hidden = false; scrim.hidden = false;
@@ -1517,20 +1545,31 @@
     }
     requestAnimationFrame(function () { menu.classList.add('in'); menu.querySelector('[data-cr=manage]').focus({ preventScroll: true }); });
   }
-  /* wide screens: the two icons at the row's start are the way in, a click elsewhere on the row opens "ניהול לקוח".
-     Up to 1023px (the short rows) a tap offers both in the sheet. */
-  function shortRows() { return window.matchMedia('(max-width:1023px)').matches; }
-  function openRow(r, x) { if (shortRows()) openMenu(r, x); else openManage(r.dataset.t); }
+  /* 05/12 Richard: a click anywhere on the row opens "ניהול לקוח", on every width, unless the click is on a link, a button
+     or another action. The three dots hold the ways in that are used less (the board, the client file). */
+  function openRow(r) { openManage(r.dataset.t); }
   $('list').addEventListener('click', function (ev) {
+    /* the number dials: the recorded dial when the server lets this person (it asks before it dials), the tel: link otherwise */
+    var ph = ev.target.closest('a[data-dial]');
+    if (ph) {
+      var host = ph.closest('[data-t]'), RC = window.IshurRepCall;
+      if (host && RC && RC.can && RC.can()) {
+        ev.preventDefault();
+        var ce = events.filter(function (z) { return z.token === host.dataset.t; })[0] || {};
+        RC.dial({ phone: ce.phone, type: 'client', id: ce.token, token: ce.token, name: ce.client || '', event: ce.name || '' });
+      }
+      return;
+    }
     if (ev.target.closest('#pop')) return;
     var go = ev.target.closest('[data-go=manage]'); if (go) { openManage(go.closest('.cr').dataset.t); return; }
-    if (ev.target.closest('a,button,input,select,label')) return;
-    var r = ev.target.closest('.cr[data-t]'); if (r) openRow(r, ev.clientX);
+    var more = ev.target.closest('[data-go=more]'); if (more) { var mr = more.closest('.cr'); if (menuT === mr.dataset.t) closeMenu(); else openMenu(mr, ev.clientX || null); return; }
+    if (ev.target.closest('a,button,input,select,label,[data-act],[data-ops]')) return;
+    var r = ev.target.closest('.cr[data-t]'); if (r) openRow(r);
   });
   $('list').addEventListener('keydown', function (ev) {
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
     var r = ev.target.closest && ev.target.closest('.cr[data-t]'); if (!r || ev.target !== r) return;
-    ev.preventDefault(); openRow(r, null);
+    ev.preventDefault(); openRow(r);
   });
   menu.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-cr]'); if (!b) return;

@@ -18,7 +18,7 @@
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
 <script src="/assets/menu.js?v=0686c7dc"></script>
-<script src="/next/assets/adminbar.js?v=6c37de79" defer></script>
+<script src="/next/assets/adminbar.js?v=bc6cb0da" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=b509896c"></script>
@@ -319,6 +319,10 @@
      owner, price, last action, "ניסינו להשיג"); the event and the amount are under the name. "כל העמודות" brings the monday columns back. */
   .vtog{display:none}
   .stsel{display:none}
+  #luChat{flex:1 1 auto;min-height:320px;display:flex}
+  #luChat[hidden]{display:none}
+  #luChat iframe{flex:1;width:100%;min-height:320px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+  .lu-ib[aria-pressed=true]{background:var(--ink);color:var(--bg)}
   .lu-acts .lu-ib{width:44px;min-width:44px;height:44px;padding:0;justify-content:center}
   .lead.due{background:color-mix(in srgb,var(--warn) 13%,var(--card))!important;border-inline-start-color:var(--warn)}
   .lead.due .n .t{color:var(--warn)}
@@ -637,7 +641,7 @@
   function phoneCell(l) {
     var d = p972(l.phone);
     if (!d) return '<span class="ph">' + esc(l.phone_text || '') + '</span>';
-    return '<span class="lph"><button type="button" class="ph" data-call="' + esc(l.id) + '" title="חיוג ורישום סיכום השיחה">' + fmtPhone(d) + '</button><a class="lic" data-chat href="inbox.html#p=' + d + '" title="פתיחת השיחה באינבוקס" aria-label="השיחה באינבוקס">' + IC_CHAT + '</a><a class="lic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC_CALL + '</a>' + repCall(l) + '</span>';
+    return '<span class="lph"><button type="button" class="ph" data-call="' + esc(l.id) + '" title="חיוג ורישום סיכום השיחה">' + fmtPhone(d) + '</button><a class="lic" data-chat href="inbox.html#p=' + d + '&only=1" title="פתיחת השיחה באינבוקס" aria-label="השיחה באינבוקס">' + IC_CHAT + '</a><a class="lic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC_CALL + '</a>' + repCall(l) + '</span>';
   }
   /* the lead's controls, drawn once and used by the row and by the sheet (same classes + data-p, so one set of handlers serves both).
      data-p is the lead's id; data-f is the field the control edits. */
@@ -746,7 +750,7 @@
       '<div class="ls-b" id="lsB">' +
       (cb ? '<p class="cbline' + (cb.state === 'past' ? ' past' : '') + '" data-f="callback">' + esc(cb.he) + '</p>' : '') +
       '<div class="ls-q">' +
-        (d ? '<a class="ic-btn ic-btn-secondary" data-chat href="inbox.html#p=' + d + '">' + IC_CHAT + 'אינבוקס</a><a class="ic-btn ic-btn-secondary" href="tel:+' + d + '">' + IC_CALL + 'חיוג</a><a class="wa ic-btn ic-btn-secondary" href="https://wa.me/' + d + '" target="_blank" rel="noopener">' + IC_SEND + 'וואטסאפ</a>' : '') +
+        (d ? '<a class="ic-btn ic-btn-secondary" data-chat href="inbox.html#p=' + d + '&only=1">' + IC_CHAT + 'אינבוקס</a><a class="ic-btn ic-btn-secondary" href="tel:+' + d + '">' + IC_CALL + 'חיוג</a><a class="wa ic-btn ic-btn-secondary" href="https://wa.me/' + d + '" target="_blank" rel="noopener">' + IC_SEND + 'וואטסאפ</a>' : '') +
         (l.client_token ? '<a class="ic-btn ic-btn-secondary" data-ev href="/dashboard.html?t=' + esc(l.client_token) + '" target="_blank" rel="noopener">' + IC_BOARD + 'האירוע</a>' : '') +
         (d ? '<a class="ic-btn ic-btn-secondary" data-file href="client-file.html?p=' + d + '" target="_blank" rel="noopener" title="כל ההודעות, השיחות, התשלומים והפעולות של הלקוח בלוח, עם מי ביצע כל פעולה, ואפשרות להוריד מסמך תיעוד">' + IC_BOARD.replace('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>', '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 12h8M8 16h5"/>') + 'תיק</a>' : '') +
         '<a class="ic-btn ic-btn-secondary" href="#paylink" data-pay="' + esc(l.id) + '" role="button" title="פותח את טופס קישור התשלום עם השם והטלפון של הליד. לא נשלח כלום.">' + IC_PAY + 'תשלום</a>' +
@@ -837,7 +841,7 @@
   function lupActs(l) {
     var d = p972(l.phone), q = QUOTE[l.id];
     function ib(tag, attrs, icon, he) { return '<' + tag + ' class="ic-btn ic-btn-secondary lu-ib" ' + attrs + ' title="' + he + '" aria-label="' + he + '">' + icon + '</' + tag + '>'; }
-    return (d ? '<button type="button" class="ic-btn ic-btn-secondary" data-call="' + esc(l.id) + '" title="חיוג לליד">' + IC_CALL + esc(fmtPhone(d)) + '</button>' + ib('a', 'data-chat href="inbox.html#p=' + d + '"', IC_CHAT, 'השיחה עם הליד באינבוקס') : '') +
+    return (d ? '<button type="button" class="ic-btn ic-btn-secondary" data-call="' + esc(l.id) + '" title="חיוג לליד">' + IC_CALL + esc(fmtPhone(d)) + '</button>' + ib('button', 'type="button" data-luchat="' + d + '" aria-pressed="false"', IC_CHAT, 'השיחה עם הליד, כאן בכרטיס') + ib('a', 'data-chat href="inbox.html#p=' + d + '&only=1" target="_blank" rel="noopener"', IC_BOARD, 'פתיחת השיחה באינבוקס') : '') +
       ib('button', 'type="button" data-offer="' + esc(l.id) + '"' + (d ? '' : ' disabled'), IC_PAY, d ? (q ? 'הצעה חדשה וקישור תשלום' : 'הצעה וקישור תשלום') : 'אין לליד מספר טלפון') +
       (l.client_token ? ib('a', 'href="/dashboard.html?t=' + esc(l.client_token) + '" target="_blank" rel="noopener"', IC_BOARD, 'לוח האירוע') : '') +
       (d ? ib('a', 'href="client-file.html?p=' + d + '" target="_blank" rel="noopener"', IC_BOARD, 'תיק הלקוח') : '');
@@ -871,10 +875,10 @@
     if (!lupP) return;
     var l = by(lupP); if (!l) { closeLup(); toast('הליד הוסר במאנדיי'); return; }
     if (all || !$('luH')) {
-      lupIn.innerHTML = '<div class="lu-h" id="luH"></div><div class="lu-acts" id="luA"></div><div class="lu-b"><div class="lu-main"><div id="luO"></div><div id="luF"></div><h4>כל העדכונים</h4><div id="luFeed"></div></div><aside class="lu-side" id="luS"></aside></div>';
+      lupIn.innerHTML = '<div class="lu-h" id="luH"></div><div class="lu-acts" id="luA"></div><div class="lu-b"><div class="lu-main"><div id="luO"></div><div id="luF"></div><div id="luChat" hidden></div><h4 id="luFeedH">כל העדכונים</h4><div id="luFeed"></div></div><aside class="lu-side" id="luS"></aside></div>';
       $('luF').innerHTML = lupForm(l); paintOffer();
     }
-    $('luH').innerHTML = lupHead(l); $('luA').innerHTML = lupActs(l); $('luFeed').innerHTML = feedHtml(l);
+    $('luH').innerHTML = lupHead(l); $('luA').innerHTML = lupActs(l); $('luFeed').innerHTML = feedHtml(l); (function () { var cb = lupIn.querySelector('[data-luchat]'), cx = $('luChat'); if (cb && cx && !cx.hidden) { if (cx.getAttribute('data-for') === String(l.id)) cb.setAttribute('aria-pressed', 'true'); else lupChat(false); } if (cx) cx.setAttribute('data-for', String(l.id)); })();
     var a = document.activeElement; if (!($('luS').contains(a) && dirty(a))) $('luS').innerHTML = lupSide(l);
   }
   var DRAFT = {};   /* per lead: a call summary that was typed and not saved (Esc, a click outside, Back) */
@@ -890,6 +894,16 @@
     lupEl.hidden = false; document.documentElement.style.overflow = 'hidden'; void lupEl.offsetWidth; lupEl.classList.add('in');
     var ta = lupIn.querySelector('textarea[data-c="note"]'); if (ta && window.innerWidth > 820) ta.focus({ preventScroll: true });
   }
+  /* 05/12 (Richard): the conversation with this lead inside the card: the inbox page itself, narrowed to this one person */
+  function lupChat(on, d) {
+    var box = $('luChat'), b = lupIn && lupIn.querySelector('[data-luchat]'); if (!box) return;
+    if (on && d) box.innerHTML = '<iframe title="השיחה עם הליד" src="inbox.html?embed=1#p=' + d + '&only=1" loading="lazy"></iframe>'; else box.innerHTML = '';
+    box.hidden = !on; $('luFeed').hidden = on; $('luFeedH').hidden = on; if (b) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-luchat]'); if (!b) return;
+    lupChat(b.getAttribute('aria-pressed') !== 'true', b.getAttribute('data-luchat'));
+  });
   function closeLup() {
     if (!lupP) return;
     var ds = lupSt && readForm(), did = lupP;

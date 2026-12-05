@@ -1128,7 +1128,7 @@ export async function handleOps(request, env, origin, url, d) {
       case 'bills': {
         const B = await import('./bills.js');
         if (!(await B.billsAllowed(env, request, (await import('./roles.js')).rolesOf))) return json({ ok: false, error: 'admin-only' }, 403);
-        return json(await B.buildBills(env, d, { fresh: String(q('fresh') || '') === '1' }));
+        return json(await B.buildBills(env, d, { fresh: String(q('fresh') || '') === '1', seesStaff: await B.staffAllowed(env, request, key) }));   /* 05/12 staff pay: the owner, or the manager while his switch is on */
       }
       default: return json({ ok: false, error: 'unknown-ops-route', routes: ['realtime', 'capacity', 'calendar', 'plan', 'balances', 'registry', 'code', 'toggle', 'live', 'runs', 'run', 'brain', 'brain-run', 'brain-decision', 'run-log', 'edit', 'changes', 'revert', 'messages', 'inbox', 'thread', 'control', 'finance', 'invoice-resend', 'ads', 'templates', 'template-variant', 'feedback', 'raffle', 'raffle/verify', 'raffle/draw', 'calls', 'call', 'call-rounds', 'call-round', 'manual-calls', 'shir', 'call-costs', 'bills'] }, 404);
     }

@@ -21,14 +21,17 @@
      · vexp:<YYYY-MM>               real vendor charges (Make's receipt scan) → "paid this month", last top-up
      · buildIncomeDays (ops-money)  income per day → income this month
      · Meta Graph, ad account       balance (owed), amount_spent, spend_cap, status; extra reads fail soft
+     · crew.js people + monthOf     05/12 staff pay of the month (reps, hostesses): hours, earned, planned. Owner only:
+                                    buildBills({seesStaff}) takes it out for anyone else (viewFor), cache included
+     · fixedcosts + vexp            05/12 expense_mix (one ₪ per category) and by_month (six months of real receipts)
 
    Every row: { source, as_of, estimated, error } — a number nobody can read is null and shown "אין נתון".
    §1 pure (test/bills.test.mjs) · §2 I/O
    ========================================================================== */
 import { buildBalances, META_AD_ACCOUNT } from './ops.js';
 import { buildCallCosts } from './ops-calls.js';
-import { buildIncomeDays, SHALEV_CAMPAIGN, VAT_RATE } from './ops-money.js';
-import { loadVexp, loadShare, rowIls, chargeLabel, isCallVendor } from './vendorexp.js';
+import { buildIncomeDays, SHALEV_CAMPAIGN, VAT_RATE, normFixed, fixedForMonth, FIXED_DEFAULTS } from './ops-money.js';
+import { loadVexp, loadShare, rowIls, chargeLabel, isCallVendor, monthFixedItems } from './vendorexp.js';
 
 export const USD_ILS = 3.7;                      /* the one flat rate the money pages use */
 export const CACHE_KEY = 'bills:cache';
@@ -198,6 +201,73 @@ export function upcoming({ wa, ads, cf, prepaid = [], today }) {
   return { until: end, rows: out.sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9'))), ils: r2(known.reduce((t, x) => t + x.ils, 0)), missing: out.length - known.length };
 }
 
+/* ── 05/12 staff (Richard: "to understand and analyse expenses, including staff: מוקדניות, דיילות") ──
+   months = one crew.js monthOf(…, withPay) answer per worker: {role, name, hours, shifts, pay: earnings()}.
+   A worker with work and no rate keeps her hours and gets earned null + missing_rate: no number is invented, and the
+   role total says it is partial. No phone, no rate, no event (client) name leaves here. */
+export const STAFF_HE = { rep: 'מוקדניות', hostess: 'דיילות' };
+export function staffSection({ months = null, month = '', error = '' } = {}) {
+  if (!months) return { month, roles: [], earned: null, planned: null, hours: null, partial: false, estimated: false, source: 'אין מקור', error: error || 'אין נתון על הצוות כרגע' };
+  const roles = Object.keys(STAFF_HE).map((key) => {
+    const people = months.filter((m) => m && m.role === key).map((m) => {
+      const p = m.pay || {}, hours = r2(m.hours), shifts = Number(m.shifts) || 0, planned = r2(p.planned), worked = hours > 0 || shifts > 0;
+      const missing = !!p.missing_rate || !m.pay;
+      return { name: String(m.name || ''), hours, shifts, earned: missing ? null : r2(p.earned), planned: missing ? null : planned, missing_rate: missing, estimated: !!p.estimate, worked };
+    }).filter((x) => x.worked || (x.planned || 0) > 0).map(({ worked, ...x }) => x).sort((a, b) => (b.earned || 0) - (a.earned || 0) || b.hours - a.hours || a.name.localeCompare(b.name, 'he'));
+    const known = people.filter((x) => !x.missing_rate);
+    return { key, he: STAFF_HE[key], people, earned: r2(known.reduce((t, x) => t + x.earned, 0)), planned: r2(known.reduce((t, x) => t + x.planned, 0)), hours: r2(people.reduce((t, x) => t + x.hours, 0)),
+      shifts: people.reduce((t, x) => t + x.shifts, 0), missing_rate: people.length - known.length, estimated: people.some((x) => x.estimated) };
+  });
+  return { month, roles, earned: r2(roles.reduce((t, x) => t + x.earned, 0)), planned: r2(roles.reduce((t, x) => t + x.planned, 0)), hours: r2(roles.reduce((t, x) => t + x.hours, 0)),
+    partial: roles.some((x) => x.missing_rate > 0), estimated: roles.some((x) => x.estimated), source: 'שעון המשמרות ותעריפי השכר שהוזנו', error: '' };
+}
+
+/* ── where the month's money goes: one ₪ number per category. A category nobody could read is null (never 0) and the
+   total is then partial. Tools = the fixed rows with the real receipts in their place (vendorexp monthFixedItems), so
+   Make / Cloudflare / monday are counted once. Calls = this month's usage, not the top-ups. Ads = spend, not the open debt. ── */
+export function expenseMix({ wa = null, calls = null, ads = null, fixedItems = null, staff = null, month = '' } = {}) {
+  const role = (k) => (staff && !staff.error ? (staff.roles || []).find((x) => x.key === k) || null : null);
+  const callsIls = calls && calls.total ? r2(calls.total.retell_ils + (calls.total.telnyx_ils || 0)) : null;
+  const fx = fixedItems || null, rep = role('rep'), host = role('hostess');
+  const rows = [
+    { key: 'whatsapp', he: 'וואטסאפ', ils: wa ? nn(wa.ils) : null, estimated: !!(wa && wa.estimated) },
+    { key: 'calls', he: 'שיחות', ils: callsIls, estimated: !!(calls && calls.total && (calls.estimated || calls.total.telnyx_ils == null)) },
+    { key: 'ads', he: 'מודעות מטא', ils: ads ? nn(ads.month_spend) : null, estimated: false },
+    { key: 'tools', he: 'כלים קבועים (Make, Cloudflare, monday ועוד)', ils: fx ? r2(fx.reduce((t, x) => t + (Number(x.ils) || 0), 0)) : null, estimated: !!(fx && fx.some((x) => x.approx || x.unknown)) },
+    { key: 'staff_rep', he: 'צוות · מוקדניות', ils: rep ? rep.earned : null, estimated: !!(rep && (rep.missing_rate > 0 || rep.estimated)), staff: true },
+    { key: 'staff_hostess', he: 'צוות · דיילות', ils: host ? host.earned : null, estimated: !!(host && (host.missing_rate > 0 || host.estimated)), staff: true },
+  ];
+  return mixTotals({ month, rows });
+}
+const mixTotals = (m) => { const known = m.rows.filter((x) => x.ils != null); return { ...m, ils: r2(known.reduce((t, x) => t + x.ils, 0)), missing: m.rows.length - known.length, partial: known.length < m.rows.length, estimated: m.rows.some((x) => x.estimated) }; };
+
+/* ── the last months of REAL vendor receipts (vexp), per category. Meta (ads, WhatsApp) is not billed by receipt to the
+   inbox and staff pay is not a receipt, so neither is here: the page says so. ── */
+export const lastMonths = (month, n) => Array.from({ length: n }, (_, i) => { const [y, m] = month.split('-').map(Number); return new Date(Date.UTC(y, m - 1 - (n - 1 - i), 1)).toISOString().slice(0, 7); });
+export function byMonth(vexp, share, months) {
+  const rows = (months || []).map((m) => {
+    const v = { calls: 0, make: 0, tools: 0 };
+    for (const r of (vexp || {})[m] || []) { const k = isCallVendor(r.vendor) ? 'calls' : r.vendor === 'make' ? 'make' : 'tools'; v[k] = r2(v[k] + rowIls(r, share)); }
+    return { month: m, label: m.slice(5) + '/' + m.slice(2, 4), v, ils: r2(v.calls + v.make + v.tools) };
+  });
+  return { months: rows, series: [{ k: 'calls', he: 'שיחות (טעינות Retell ו-Telnyx)' }, { k: 'make', he: 'Make' }, { k: 'tools', he: 'כלים אחרים' }], has_data: rows.some((x) => x.ils > 0), source: 'קבלות הספקים שהגיעו לתיבה', excludes_he: 'בלי מטא (מודעות ווואטסאפ) ובלי שכר הצוות' };
+}
+
+/* ── the month in short: income without VAT, every expense that is known, what is left, and the staff part ── */
+export function monthSummary({ income = null, mix = null, staff = null } = {}) {
+  const inc = income && income.gross != null ? nn(income.ex_vat) : null, exp = mix ? mix.ils : null;
+  return { income_ex_vat: inc, expenses: exp, profit: inc == null || exp == null ? null : r2(inc - exp), staff: staff && !staff.error ? staff.earned : null, staff_planned: staff && !staff.error ? staff.planned : null,
+    partial: !!(mix && mix.partial) || !!(staff && staff.partial), missing: mix ? mix.missing : 0, estimated: true };
+}
+/* what one viewer gets. Staff pay is the owner's (crew.js 'pay.all'): without it the staff section, the two staff rows of
+   the mix and the staff part of every total are taken out, so no subtraction on the page gives the staff cost back. */
+export function viewFor(out, seesStaff) {
+  if (seesStaff || !out || !out.ok) return out;
+  const { staff, ...rest } = out;
+  const mix = out.expense_mix ? mixTotals({ month: out.expense_mix.month, rows: out.expense_mix.rows.filter((x) => !x.staff) }) : null;
+  return { ...rest, staff_hidden: true, expense_mix: mix, totals: { ...out.totals, month: monthSummary({ income: out.totals && out.totals.income, mix, staff: null }) } };
+}
+
 /* ── red flags ── */
 export function redFlags({ wa, calls, ads, cf, prepaid = [], billing = {}, today, upcomingRows = [] }) {
   const f = [];
@@ -299,22 +369,50 @@ export async function billsAllowed(env, request, rolesOf) {
   return roles.includes('admin');
 }
 
-export async function buildBills(env, d, { fresh = false, now = Date.now(), deps = {} } = {}) {
-  if (!fresh && env.RATE) { const c = jp(await env.RATE.get(CACHE_KEY).catch(() => null)); if (c && now - Date.parse(c.at) < (c.calls && c.calls.partial ? 5 * 60e3 : CACHE_MS)) return { ...c, cached: true }; }   /* a half-filled calls month is retried after 5 min */
+/* the staff month through crew.js's own readers (the same numbers the staff screen shows). crew.js is loaded on demand. */
+export async function readStaff(env, today, now) {
+  if (!env.RATE) throw new Error('no kv');
+  const C = await import('./crew.js');
+  const month = monthOf(today), ctx = { today, nowHm: C.ilHm(now), now, cfg: C.normCfg(jp(await env.RATE.get('crewcfg').catch(() => null))) };
+  const months = [];
+  for (const p of await C.people(env)) months.push(await C.monthOf(env, p, month, ctx, true));   /* one after the other: ctx keeps the shared reads */
+  return months;
+}
+/* the fixed rows of the month. Read-only: unlike loadFixed (ops-money) nothing is seeded into KV from here. */
+export async function readFixed(env, month) {
+  const raw = env.RATE ? jp(await env.RATE.get('fixedcosts').catch(() => null)) : null;
+  const legacy = env.RATE ? jp(await env.RATE.get('fixedcost:' + month).catch(() => null)) : null;
+  return fixedForMonth((Array.isArray(raw) ? raw : FIXED_DEFAULTS(month)).map((x) => normFixed(x)), month, Array.isArray(legacy) ? legacy : []).items;
+}
+/* may this request see staff pay? The shared admin key is the owner (crew.js whoIs); a signed-in person is asked there. */
+export async function staffAllowed(env, request, key) {
+  try {
+    if (!request.headers.get('x-ishur-user')) return true;
+    const acc = await (await import('./crew.js')).accessOf(request, env, key);
+    return !!(acc && acc.pay);
+  } catch { return false; }
+}
+
+export async function buildBills(env, d, { fresh = false, now = Date.now(), deps = {}, seesStaff = false } = {}) {
+  if (!fresh && env.RATE) { const c = jp(await env.RATE.get(CACHE_KEY).catch(() => null)); if (c && c.expense_mix && now - Date.parse(c.at) < (c.calls && c.calls.partial ? 5 * 60e3 : CACHE_MS)) return viewFor({ ...c, cached: true }, seesStaff); }   /* a half-filled calls month is retried after 5 min */
   const today = d.ilDate(new Date(now)), asOf = new Date(now).toISOString(), month = monthOf(today);
   const bal = deps.buildBalances || buildBalances, calls = deps.buildCallCosts || buildCallCosts, inc = deps.buildIncomeDays || buildIncomeDays;
   const kv = (p) => (d.kvPrefix ? d.kvPrefix(env, p).catch(() => ({})) : Promise.resolve({}));
   const prevMonths = [0, 1, 2].map((i) => { const [y, m] = month.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 - i, 1)); return t.toISOString().slice(0, 7); });
-  const [B, R, wacost, wastat, shircost, vx, share, ads, billClient, billRetell, income] = await Promise.all([
+  const hist = lastMonths(month, 6);   /* the chart's six months; the burn below still reads its own three */
+  const [B, R, wacost, wastat, shircost, vx6, share, ads, billClient, billRetell, income, staffRead, fixedRec] = await Promise.all([
     bal(env, d, {}).catch((e) => ({ vendors: [], error: String(e && e.message || e) })),
     monthCalls(env, d, calls, today, now).then((x) => ({ r: x })).catch((e) => ({ err: String(e && e.message || e) })),
     kv('wacost:'), kv('wastat:'), kv('shircost:'),
-    loadVexp(env, prevMonths), loadShare(env),
+    loadVexp(env, hist), loadShare(env),
     readAds(env, d, today).catch((e) => ({ account: null, accountError: String(e && e.message || e) })),
     env.RATE ? env.RATE.get('billingalert:client').catch(() => null) : null,
     env.RATE ? env.RATE.get('billretell').catch(() => null) : null,
     (async () => { const raw = d.snapshotCached ? await d.snapshotCached(env).catch(() => null) : null; return inc(env, d, { raw }); })().catch((e) => ({ error: String(e && e.message || e) })),
+    (deps.readStaff || readStaff)(env, today, now).then((months) => ({ months })).catch(() => ({ months: null })),
+    (deps.readFixed || readFixed)(env, month).catch(() => null),
   ]);
+  const vx = Object.fromEntries(prevMonths.map((m) => [m, vx6[m] || []]));
   const V = Object.fromEntries(((B && B.vendors) || []).map((v) => [v.vendor, v]));
   const strip = (o, p) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k.replace(p, ''), v]));
   const wa = waSection({ metaWa: V.meta_wa || null, wacost: strip(wacost, /^wacost:/), wastat: strip(wastat, /^wastat:/), today, asOf });
@@ -340,13 +438,17 @@ export async function buildBills(env, d, { fresh = false, now = Date.now(), deps
   const up = upcoming({ wa, ads: adsSec, cf, prepaid, today });
   const flags = redFlags({ wa, calls: callSec, ads: adsSec, cf, prepaid, billing: { client: !!billClient, retell: !!billRetell }, today, upcomingRows: up.rows });
   if (income && income.error) flags.push({ level: 'red', vendor: 'income', he: 'הכנסות החודש: אין נתון (' + String(income.error).slice(0, 80) + ')' });
+  const staff = staffSection({ months: staffRead.months, month });
+  const mix = expenseMix({ wa, calls: callSec, ads: { month_spend: ads.monthSpend ?? null }, fixedItems: fixedRec ? monthFixedItems(fixedRec, vx[month] || [], share) : null, staff, month });
+  const incomeM = income && !income.error ? { ...incomeMonth(income.income, today), source: 'תשלומי Grow + גיליון (buildIncomeDays)', truncated: !!income.truncated } : { gross: null, error: 'אין נתון' };
   const out = { ok: true, at: asOf, today, month, usd_ils: USD_ILS,
+    staff, expense_mix: mix, by_month: byMonth(vx6, share, hist),
     whatsapp: wa, calls: callSec, prepaid, ads: { ...adsSec, errors: { threshold: ads.thresholdError || '', month_spend: ads.monthSpendError || '', last_payment: ads.lastChargeError || '' } }, cloudflare: cf,
     make: { he: PAY_TERMS.make.he, method_he: PAY_TERMS.make.method_he, rows: makeExtra, ils: r2(makeExtra.reduce((t, r) => t + r.ils, 0)), source: 'vexp (קבלות)', note: 'נגבה ברגע הקנייה, אין חוב פתוח' },
     totals: { paid: { ...paid, source: 'vexp (קבלות מהתיבה, Make) · תשלומים למטא לא נמצאים כאן', meta_ads_last: adsSec.last_payment || null },
-      income: income && !income.error ? { ...incomeMonth(income.income, today), source: 'תשלומי Grow + גיליון (buildIncomeDays)', truncated: !!income.truncated } : { gross: null, error: 'אין נתון' },
+      income: incomeM, month: monthSummary({ income: incomeM, mix, staff }),
       upcoming: up },
     flags, sources_error: B && B.error ? B.error : '' };
   if (env.RATE) await env.RATE.put(CACHE_KEY, JSON.stringify(out), { expirationTtl: Math.ceil(CACHE_MS / 1000) + 60 }).catch(() => {});
-  return { ...out, cached: false };
+  return viewFor({ ...out, cached: false }, seesStaff);
 }

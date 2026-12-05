@@ -14,8 +14,8 @@ const nis = n => '₪' + r2(n).toLocaleString('en-US', { maximumFractionDigits: 
 const HE_MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 export const REPORT_URL = 'https://ishur.io/next/report.html';
 export const ilDay = (ts = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(ts));
-/* every third day, counted from a fixed date so the rhythm does not restart each month */
-export function isReportDay(dayIso) { const t = Date.parse(String(dayIso) + 'T12:00:00Z'); return Number.isFinite(t) && Math.round(t / 86400e3) % 3 === 0; }
+/* 05/12/2026 (Richard): Tuesday and Friday, in place of every third day */
+export function isReportDay(dayIso) { const t = Date.parse(String(dayIso) + 'T12:00:00Z'); if (!Number.isFinite(t)) return false; const dow = new Date(t).getUTCDay(); return dow === 2 || dow === 5; }
 export function monthIncome(income, month, upToDay) {
   const out = { revenue: 0, vat: 0, fees: 0, payments: 0, days_with_income: 0, last3: 0, fee_estimated: false };
   const from3 = new Date(Date.parse(upToDay + 'T12:00:00Z') - 2 * 86400e3).toISOString().slice(0, 10);
@@ -32,7 +32,23 @@ export function reportText(m, month, day, { truncated = false } = {}) {
   return [title, '', `• הכנסות החודש: ${nis(m.revenue)} · ${m.payments} תשלומים`, `• בשלושת הימים האחרונים: ${nis(m.last3)}`, `• אחרי מע״מ: ${nis(m.after_vat)} (מע״מ לתשלום ${nis(m.vat)})`,
     `• עמלות סליקה: ${nis(m.fees)}${m.fee_estimated ? ' (חלקן הערכה)' : ''}`, truncated ? '• שים לב: ' + (typeof truncated === 'string' ? truncated : 'יומן התשלומים נקרא חלקית, ייתכן שחסר תשלום') : '', '', 'מה לעשות: הוצאות ורווח בדוח המלא', REPORT_URL].filter((l, i, a) => l !== '' || (i > 0 && a[i - 1] !== '')).join('\n');
 }
-export const reportHtml = text => '<div dir="rtl" style="font-family:Heebo,Arial,sans-serif;font-size:16px;line-height:1.7;color:#1B2620">' + String(text).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])).replace(/\*([^*]+)\*/g, '<b>$1</b>').replace(/(https:\/\/ishur\.io\/[^\s<]+)/g, '<a href="$1">$1</a>').replace(/\n/g, '<br>') + '</div>';
+/* the mail: a title, one table row per number, the note, and one button to the full report (05/12 Richard: tidy, not one long line) */
+export function reportHtml(text) {
+  const esc = v => String(v).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const lines = String(text).split('\n').map(l => l.trim()).filter(Boolean);
+  const title = esc((lines.shift() || '').replace(/[*📊]/g, '').trim());
+  let rows = '', notes = '', link = '';
+  for (const l of lines) {
+    if (/^https:\/\/ishur\.io\//.test(l)) { link = l; continue; }
+    const m = /^•\s*([^:]+):\s*(.+)$/.exec(l);
+    if (m && !/^שים לב/.test(m[1])) rows += '<tr><td style="padding:10px 12px;border-bottom:1px solid #E3E1D8;color:#5d6b63">' + esc(m[1]) + '</td><td style="padding:10px 12px;border-bottom:1px solid #E3E1D8;font-weight:700;text-align:left" dir="ltr">' + esc(m[2]) + '</td></tr>';
+    else notes += '<p style="margin:10px 0 0;font-size:14px;color:#5d6b63">' + esc(l.replace(/^•\s*/, '')) + '</p>';
+  }
+  return '<div dir="rtl" style="font-family:Heebo,Arial,sans-serif;font-size:16px;line-height:1.6;color:#1B2620;max-width:520px;margin:0 auto">' +
+    '<h2 style="font-size:19px;margin:0 0 12px;color:#0F4C35">' + title + '</h2>' +
+    (rows ? '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;border:1px solid #E3E1D8;border-radius:8px">' + rows + '</table>' : '') + notes +
+    (link ? '<p style="margin:16px 0 0"><a href="' + esc(link) + '" style="display:inline-block;background:#0F4C35;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:700">לדוח המלא</a></p>' : '') + '</div>';
+}
 
 /* the payment log is read newest first; a cut read matters to this month only if it stopped before reaching the 1st */
 export function monthCut(inc, month) {

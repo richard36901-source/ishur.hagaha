@@ -80,7 +80,7 @@ async function open(viewport, scheme) {
 }
 async function openAddons(page, tok, desk) {
   if (desk) await page.click('#list .cr[data-t="' + tok + '"] [data-go=manage]');
-  else { await page.click('#list .cr[data-t="' + tok + '"] .c-n'); await page.waitForSelector('#crMenu:not([hidden])'); await page.click('#crMenu [data-cr=manage]'); }
+  else await page.click('#list .cr[data-t="' + tok + '"] .c-n');   /* 05/12 Richard: a tap on the row opens the window on every width, no chooser on the way */
   await page.waitForSelector('#pop .pop'); await page.click('#pop [data-mgcat="addons"]');
   await page.waitForSelector('#popAdd .mg-doc, #popAdd [data-empty]'); await page.waitForTimeout(200);
 }

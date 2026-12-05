@@ -269,6 +269,22 @@ for (const scheme of ['light', 'dark']) {
   ok(!errs.length, 'no page errors', errs.join(' | '));
   await cx.close(); repCan = false;
 }
+/* 05/12 the conversation inside the card, and the inbox narrowed to one person */
+{
+  console.log('\n— chat in the card · 1440 dark');
+  const { page, cx, errs } = await open({ width: 1440, height: 900 }, 'dark');
+  await page.route('**/next/inbox.html*', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>inbox stub</title>' }));
+  await page.waitForSelector('#rows .lead[data-p="m1"] .n'); await page.click('#rows .lead[data-p="m1"] .n'); await page.waitForSelector('#lup.in');
+  ok(await page.$eval('#luA a[data-chat]', a => a.getAttribute('href')) === 'inbox.html#p=972521111111&only=1', 'the card links to the inbox on this lead only');
+  ok(await shown(page, '#luChat') === 0 && await shown(page, '#luFeed') === 1, 'the conversation is closed until asked for');
+  await page.click('#luA [data-luchat]'); await page.waitForTimeout(200);
+  const fr = await page.$eval('#luChat iframe', f => [f.getAttribute('src'), Math.round(f.getBoundingClientRect().height)]);
+  ok(fr[0] === 'inbox.html?embed=1#p=972521111111&only=1' && fr[1] >= 300 && await shown(page, '#luFeed') === 0 && await page.$eval('#luA [data-luchat]', b => b.getAttribute('aria-pressed')) === 'true', 'the chat button shows this lead\'s conversation inside the card', fr.join(' '));
+  await page.click('#luA [data-luchat]'); await page.waitForTimeout(150);
+  ok(await page.$('#luChat iframe') === null && await shown(page, '#luFeed') === 1, 'a second click brings the updates back');
+  ok(!errs.length, 'no page errors', errs.join(' | '));
+  await cx.close();
+}
 await browser.close(); server.close();
 console.log('\n' + (n - fail) + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

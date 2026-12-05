@@ -122,11 +122,13 @@ export function callOutcome(outcome, tries, maxTries = 3) {
 }
 
 /* Test/demo events never count toward business numbers: name/notes say
-   "בדיקה", the token starts with TEST-, or the client phone is one of ours. */
+   "בדיקה", the client name starts with "דמו", the token starts with TEST-, or the client phone is one of ours. */
 const TEST_EVENT_PHONES = ['0500005201', '0500000000', '0578888888'];
 export function isTestEventRow(r) {
   const t = s => String(s ?? '').trim();
   if (/בדיקה/.test(t(r[2])) || /בדיקה/.test(t(r[34]))) return true;
+  /* 05/12 (Richard): the demo event ("דמו נועה ויונתן", made by us for the demo board) is not a sale */
+  if (/^דמו(\s|$)/.test(t(r[2])) || /^דמו(\s|$)/.test(t(r[34]))) return true;
   if (/^TEST-/i.test(t(r[1]))) return true;
   let ph = t(r[3]).replace(/\D/g, '');
   if (ph.startsWith('972')) ph = '0' + ph.slice(3);
