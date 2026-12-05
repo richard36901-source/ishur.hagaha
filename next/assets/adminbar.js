@@ -323,6 +323,8 @@
     var acct = document.createElement('a'); acct.className = 'ibar-ico ibar-acct'; acct.href = rel('login.html'); acct.title = 'החשבון שלי · התנתקות'; acct.setAttribute('aria-label', 'החשבון שלי · התנתקות');
     acct.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-3.6 3.8-5.6 7.5-5.6s6.700 2 7.500 5.600"/></svg>';
     corner.appendChild(theme); corner.appendChild(acct); corner.appendChild(tools);
+    /* 05/12 night, Richard: a button for every worker to put the system on the home screen (assets/staff-install.js) */
+    if (!document.getElementById('siJs')) { var sij = document.createElement('script'); sij.id = 'siJs'; sij.src = '/assets/staff-install.js'; document.head.appendChild(sij); }
     top.appendChild(corner);
     var tmenu = document.createElement('div');
     tmenu.className = 'ibar-tmenu';
