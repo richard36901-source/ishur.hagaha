@@ -44,7 +44,7 @@ export const LAYERS = [
    sit under נתונים). user.hide = the tabs this person does not get in that row. */
 export const MENU = [
   { id: 'data', label: 'נתונים', tabs: [
-    { href: 'admin.html', label: 'סקירה' }, { href: 'admin.html?view=money', label: 'כספים · רווח והפסד', page: 'money' }, { href: 'admin.html?view=camp', label: 'קמפיינים' },
+    { href: 'admin.html', label: 'סקירה' }, { href: 'today.html', label: 'מה חסר היום' }, { href: 'admin.html?view=money', label: 'כספים · רווח והפסד', page: 'money' }, { href: 'admin.html?view=camp', label: 'קמפיינים' },
     { href: 'ad-report.html', label: 'דוח מודעות מלא' }, { href: 'report.html', label: 'דוח תקופתי', page: 'money' }, { href: 'bills.html', label: 'חשבונות לתשלום', page: 'money' } ] },
   { id: 'sales', label: 'מכירות', tabs: [
     { href: 'leads.html', label: 'לידים' }, { href: 'leads.html#script', label: 'תסריטי שיחה' }, { href: 'leads.html#paylink', label: 'קישורים' },
