@@ -50,7 +50,7 @@ export function reword(text, level, { hasButtons = false } = {}) {
   }
   if (level >= 2) {
     lines = lines.map(l => /מתנה/.test(l) ? giftLine(l)
-      : l.replace(/תזכורת קטנה:\s*מחר חוגגים את/g, 'עדכון לקראת האירוע מחר,').replace(/מחכים לראותכם היום ב/g, 'עדכון ליום האירוע של ').replace(/חוגגים/g, 'מתקיים'));
+      : l.replace(/תזכורת קטנה:\s*מחר חוגגים את/g, 'עדכון לקראת האירוע מחר,').replace(/תזכורת קטנה:\s*ביום ראשון חוגגים את/g, 'עדכון לקראת האירוע ביום ראשון,').replace(/מחכים לראותכם היום ב/g, 'עדכון ליום האירוע של ').replace(/חוגגים/g, 'מתקיים'));
   }
   if (level >= 3) {
     const vars = lines.filter(l => placeholders(l).length);

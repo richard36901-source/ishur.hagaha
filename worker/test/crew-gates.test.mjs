@@ -67,3 +67,12 @@ test('a rep shift: Friday after 13:00 and all of Saturday, evening included, are
   assert.equal(shabbatClash('2026-12-11', '13:00'), false); assert.equal(shabbatClash('2026-12-11', '13:30'), true);
   assert.equal(shabbatClash('2026-12-12', '21:30'), true, 'Motzei Shabbat'); assert.equal(shabbatClash('2026-12-13', '20:30'), false);
 });
+
+/* 05/12 the Sunday-event reminder (ishur_rishon_*): the guard's reworded copies read as Hebrew at every level and keep every variable */
+import { reword, placeholders } from '../templateguard.js';
+test('template guard: a Sunday reminder is reworded like the day-before one', () => {
+  const body = 'היי {{1}}, תזכורת קטנה: ביום ראשון חוגגים את {{2}}! 🎉\n📅 בתאריך {{3}} בשעה {{4}}\n📍 הכתובת: {{5}}\nשמרו את ההודעה עם הפרטים, ונתראה שם. מחכים לראותכם!';
+  assert.equal(reword(body, 2).split('\n')[0], 'היי {{1}}, עדכון לקראת האירוע ביום ראשון, {{2}}.');
+  for (const lv of [1, 2, 3]) assert.equal(placeholders(reword(body, lv)).join(), placeholders(body).join());
+  assert.ok(!/מתקיים את/.test(reword(body, 2)));
+});

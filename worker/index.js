@@ -5675,6 +5675,9 @@ function guardWatchList() {
   for (const k of ['n', 't', 'g', 'gb', 'gp', 'tg', 'tgb', 'tgp']) fam.push('ishur_lifnei_combo_' + k, 'ishur_yom_combo_' + k);
   for (const k of ['t', 'g', 'gb', 'gp', 'tg', 'tgb', 'tgp']) fam.push('ishur_lifnei_plain_' + k);
   for (const k of ['s', 't', 'g', 'gb', 'gp', 'tg', 'tgb', 'tgp']) fam.push('ishur_yom_plain_' + k);
+  /* 05/12 the Friday reminder of Sunday events (eventday.js 'd2'): Meta filed six of the sixteen under marketing on its own */
+  for (const k of ['n', 't', 'g', 'gb', 'gp', 'tg', 'tgb', 'tgp']) fam.push('ishur_rishon_combo_' + k);
+  for (const k of ['s', 't', 'g', 'gb', 'gp', 'tg', 'tgb', 'tgp']) fam.push('ishur_rishon_plain_' + k);
   return [...fam, 'ishur_yom_lifnei', 'ishur_shulchan', 'hazmana_ishur', 'ishur_hazmana_shuv', 'ishur_bitul', 'ishur_dchiya', 'ishur_toda_orach_u'];
 }
 /* ══ 18/11 Richard: "תרווח את זה קצת" — a blank line above the table line and after the navigation line in the day-before
@@ -5698,6 +5701,9 @@ function spacedFamily() {
   for (const k of ['n', 't', 'g', 'gb', 'gp', 'tg', 'tgb', 'tgp']) fam.push('ishur_lifnei_combo_' + k, 'ishur_yom_combo_' + k);
   for (const k of ['t', 'g', 'gb', 'gp', 'tg', 'tgb', 'tgp']) fam.push('ishur_lifnei_plain_' + k);
   for (const k of ['s', 't', 'g', 'gb', 'gp', 'tg', 'tgb', 'tgp']) fam.push('ishur_yom_plain_' + k);
+  /* 05/12 the Friday reminder of Sunday events (eventday.js 'd2'): Meta filed six of the sixteen under marketing on its own */
+  for (const k of ['n', 't', 'g', 'gb', 'gp', 'tg', 'tgb', 'tgp']) fam.push('ishur_rishon_combo_' + k);
+  for (const k of ['s', 't', 'g', 'gb', 'gp', 'tg', 'tgb', 'tgp']) fam.push('ishur_rishon_plain_' + k);
   return fam;
 }
 async function handleTemplateSpaced(request, env, origin) {
