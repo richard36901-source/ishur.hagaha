@@ -286,3 +286,28 @@ test('opening the popup (action status) is a read for the action log; every othe
   assert.equal(quietRead('/api/admin/action', { action: 'status' }), true);
   for (const a of ['call-round', 'call-round-cancel', 'retry-failed', 'invoice-number', 'pay-wait', '']) assert.equal(quietRead('/api/admin/action', { action: a }), false, a);
 });
+
+/* the same gates through the Worker's own sign-in: a Google session keeps its identity all the way in (the sign-in gate
+   drops an x-ishur-user a client sends, so only a real session proves the role), and the batch route cannot carry the route */
+test('real Worker, signed in: a rep and a stranger are refused; the manager schedules but touches no money; "סימון שולם" stops at the gate for her', async () => {
+  const { createSession } = await import('../auth.js');
+  snapshot = snap();
+  const U = (email, name, role, pages) => ['user:' + email, J({ email, name, role, pages, layers: [], active: true })];
+  const e = wenv(Object.fromEntries([U(OWNER, 'ריצארד', 'owner', 'all'), U(MANAGER, 'שלו', 'staff', 'all'), U(REP, 'דנה', 'staff', ['sales']), U('noa@x.co', 'נועה', 'staff', ['journal']), ...Object.entries(STAFF)]));
+  const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
+  const post = async (path, body) => { const r = await worker.fetch(new Request('https://go.ishur.io' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://ishur.io' }, body: J(body) }), e, ctx); let j = {}; try { j = await r.json(); } catch {} return { status: r.status, j }; };
+  const rep = await createSession(e, REP), stranger = await createSession(e, 'noa@x.co'), mgr = await createSession(e, MANAGER), own = await createSession(e, OWNER);
+  for (const s of [rep, stranger]) for (const action of Object.keys(NEEDS)) { const r = await post('/api/admin/action', { session: s, token: TOK, action, at: THU, number: '7' }); assert.equal(r.status, 403, action); }
+  const m1 = await post('/api/admin/action', { session: mgr, token: TOK, action: 'call-round', at: THU });
+  assert.equal(m1.status, 200, J(m1.j)); assert.equal(m1.j.confirm_required, WORDS['call-round']);
+  for (const action of ['invoice-number', 'pay-wait']) { const r = await post('/api/admin/action', { session: mgr, token: TOK, action, number: '7', confirm: WORDS[action] }); assert.equal(r.status, 403, action); assert.equal(r.j.error, 'not-allowed'); }
+  assert.deepEqual((await post('/api/admin/action', { session: mgr, token: TOK, action: 'status' })).j.role, { owner: false, lead: true });
+  assert.deepEqual((await post('/api/admin/action', { session: own, token: TOK, action: 'status' })).j.role, { owner: true, lead: true });
+  const o1 = await post('/api/admin/action', { session: own, token: TOK, action: 'invoice-number', number: '7' }); assert.equal(o1.j.confirm_required, WORDS['invoice-number']);
+  for (const s of [mgr, rep]) { const r = await post(`/api/crm/clients/${TOK}/action`, { session: s, action: 'mark_paid' }); assert.equal(r.status, 403); assert.equal(r.j.error, 'not-allowed'); }
+  const o2 = await post(`/api/crm/clients/${TOK}/action`, { session: own, action: 'mark_paid' }); assert.notEqual(o2.j.error, 'not-allowed', 'the owner gets past the gate: ' + J(o2.j));
+  const batch = await post('/api/admin/home', { session: rep, calls: [{ p: '/api/admin/action', m: 'POST', b: { token: TOK, action: 'status' } }] });
+  assert.equal(batch.status, 200); for (const r of batch.j.results) assert.equal(r.s, 400, 'not a batchable read');
+  assert.equal([...e.RATE.m.keys()].some(k => /^(callround|paywait|invoice):/.test(k)), false, 'nothing was written');
+  assert.deepEqual(outbound, []);
+});
