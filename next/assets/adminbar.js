@@ -39,6 +39,7 @@
   var INTERNAL = [
     { href: 'admin.html', label: 'נתונים', icon: ic.ads, sub: [
       { href: 'admin.html', label: 'סקירה' },
+      { href: 'today.html', label: 'מה חסר היום' },   /* 05/12 the red lines of today in one place (assets/missing.js) */
       { href: 'admin.html?view=money', label: 'כספים · רווח והפסד' },
       { href: 'admin.html?view=camp', label: 'קמפיינים' },
       { href: 'ad-report.html', label: 'דוח מודעות מלא' },
