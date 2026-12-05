@@ -9,8 +9,9 @@
      call-round-cancel owner/manager  deletes a callround:<token> that has not opened yet
      retry-failed      owner/manager  drops wferr:/gday: of the refused guests and wave:<token>:<w>, sets pacer:pending
                                       (exactly the reopen step of the daily auto-retry; strikes and dead numbers are kept)
-     invoice-number    owner          invoice:<token> when it is empty, else invoice:<token>:m<number>  (never overwrites)
-     pay-wait          owner          paywait:<token> = {at, by}   (a label only: it blocks and opens nothing)
+     invoice-number    owner          invoice:<token>:m<number>   (beside the issued invoice, like invoice-make's extra ones; the
+                                      issued invoice:<token> is never touched, so no reader takes a typed number for a document)
+     pay-wait          owner          paywait:<token> = {at, by}   (a label only: it blocks and opens nothing; shown only while unpaid)
 
    Rules held here, whatever the screen does:
    · isAdmin() is true for every signed-in person, so the role comes from crew.js accessOf(): sending and calling =
@@ -28,7 +29,7 @@
            blastsOff(env) → bool, now() → ms }
    ========================================================================== */
 import { planKeyOf, planMaxCallTries } from './dashboard.js';
-import { isNoContactDay } from './shir.js';
+import { isNoContactDay, sendWindowState } from './shir.js';
 import { dateGuard, ilHM } from './send-plan.js';
 import { retryDayAllowed } from './eventday.js';
 import { normPhone, isIlMobile } from './lib.js';
@@ -61,6 +62,11 @@ const ddmm = d => (DATE_RE.test(String(d || '')) ? `${d.slice(8, 10)}/${d.slice(
 const cell = (r, i) => String((r || [])[i] ?? '').trim();
 export const whoOf = acc => String((acc && acc.me && (acc.me.name || acc.me.email)) || 'מנהל').slice(0, 40) + (acc && acc.me && acc.me.email ? ` (${acc.me.email})` : '');
 
+/* the day the pacer will really send on: today while the send window is open (or still opens today), else the next day it opens */
+export function nextSendDay(now) {
+  for (let i = 0; i <= 5 * 96; i++) { const t = now + i * 15 * 60e3; if (sendWindowState(new Date(t)).open) return ilDay(t); }
+  return '';
+}
 /* ── the event, read from the snapshot (pure) ── */
 export function eventOf(raw, token) {
   const ev = ((raw && raw.events && raw.events.values) || []).find(r => cell(r, 1) === token);
@@ -103,7 +109,7 @@ export async function planRound(env, raw, token, b, { today, hm }) {
   if (dowOf(at) >= 5) return { error: 'not-call-day' };        /* Friday and Shabbat: the brief is Sun–Thu */
   if (isNoContactDay(at)) return { error: 'no-contact-day' };
   if (DATE_RE.test(ev.date) && at > ev.date) return { error: 'after-event' };
-  if (await env.RATE.get('nocalls:' + token).catch(() => null)) return { error: 'event-stopped' };
+  for (const k of ['nocalls:', 'callstop:']) if (await env.RATE.get(k + token).catch(() => null)) return { error: 'event-stopped' };   /* the dialer skips both */
   /* a plan without calls of its own is dialled only through its add-on record (send-plan.js addonDialOk), which this round does not move */
   if (!ev.ownCap) return { error: 'no-calls-in-plan' };
   const cur = jp(await env.RATE.get('callround:' + token).catch(() => null));
@@ -115,16 +121,18 @@ export async function planRound(env, raw, token, b, { today, hm }) {
 }
 
 /* ── retry-failed: who is reopened (never the dead numbers) ── */
-export async function planRetry(env, raw, token, d, { today }) {
+export async function planRetry(env, raw, token, d, { today, now }) {
   if (d.blastsOff && await d.blastsOff(env)) return { error: 'blasts-off' };
   const ev = eventOf(raw, token); if (ev) ev.token = token;
   const gate = await eventGate(env, ev, today); if (gate) return { error: gate };
-  if (!retryDayAllowed(ev.date, today)) return { error: 'too-close' };
+  /* 25/11 rule: no invitation again on the day before the event or on its day. Pressed at night, the message leaves on the next send day */
+  const sendDay = nextSendDay(now) || today;
+  if (!retryDayAllowed(ev.date, sendDay)) return { error: 'too-close' };
   const all = ((await d.undelivered(env, raw)) || {})[token];
   const list = ((all && all.list) || []).filter(g => g && g.phone && /^[123]$/.test(String(g.wave)));
   const open = list.filter(g => g.kind !== 'dead'), dead = list.length - open.length;
   if (!open.length) return { error: 'nobody', dead };
-  return { ev, open, dead, waves: [...new Set(open.map(g => String(g.wave)))].sort() };
+  return { ev, open, dead, sendDay, waves: [...new Set(open.map(g => String(g.wave)))].sort() };
 }
 
 export async function handleAdminAction(request, env, origin, d) {
@@ -143,12 +151,18 @@ export async function handleAdminAction(request, env, origin, d) {
   const confirmed = String(b.confirm ?? '') === WORDS[action];
   const journal = row => d.logEvent(env, { ok: true, token, ...row, detail: `${who} · ${row.detail || ''}`.slice(0, 400) }).catch(() => {});
 
+  const manualNums = async () => { const l = await env.RATE.list({ prefix: `invoice:${token}:m`, limit: 50 }).catch(() => ({ keys: [] })); return (l.keys || []).map(k => k.name.slice(`invoice:${token}:m`.length)).filter(Boolean); };
   if (action === 'status') {
     const [round, wait, inv] = await Promise.all([env.RATE.get('callround:' + token), acc.owner ? env.RATE.get('paywait:' + token) : null, acc.owner ? env.RATE.get('invoice:' + token) : null].map(p => Promise.resolve(p).catch(() => null)));
     const r = jp(round), i = jp(inv);
+    let money = {};
+    if (acc.owner) {
+      /* "ממתין לתשלום" is a label of an unpaid event: once the event is marked paid it is not shown (the key just ages out) */
+      const ev = jp(wait) ? eventOf(await d.snapshot(env).catch(() => null), token) : null;
+      money = { pay_wait: !!(jp(wait) && !(ev && ev.paid)), invoice_number: i ? String(i.number || i.num || '') : '', manual_numbers: await manualNums() };
+    }
     return d.okJson({ ok: true, role: { owner: !!acc.owner, lead: !!acc.lead },
-      round: r ? { at: String(r.at || ''), n: (r.guest_ids || []).length, done: !!r.done, by: String(r.by || '') } : null,
-      ...(acc.owner ? { pay_wait: !!jp(wait), invoice_number: i ? String(i.number || i.num || '') : '' } : {}) }, origin);
+      round: r ? { at: String(r.at || ''), n: (r.guest_ids || []).length, done: !!r.done, by: String(r.by || '') } : null, ...money }, origin);
   }
 
   if (action === 'invoice-number') {
@@ -156,13 +170,12 @@ export async function handleAdminAction(request, env, origin, d) {
     if (!INV_RE.test(number)) return no('bad-number');
     const main = jp(await env.RATE.get('invoice:' + token).catch(() => null));
     const mainNum = main ? String(main.number || main.num || '') : '';
-    if (mainNum === number) return d.okJson({ ok: true, applied: true, unchanged: true, number }, origin);
-    if (!confirmed) return ask(`לרשום חשבונית מספר ${number} על האירוע?`, main ? `על האירוע כבר רשומה חשבונית${mainNum ? ' ' + mainNum : ''}. היא נשארת, והמספר החדש נרשם לידה.` : 'נרשם מספר בלבד. לא מופקת חשבונית ולא נשלח דבר ללקוח.');
-    const rec = { number, at: new Date(now).toISOString(), manual: true, by: who, ...(main ? { addon: true, kind: 'מספר חשבונית ידני' } : {}) };
-    const k = main ? `invoice:${token}:m${number}` : 'invoice:' + token;
-    await env.RATE.put(k, JSON.stringify(rec), { expirationTtl: INV_TTL });
-    await journal({ area: 'תשלום', action: 'מספר חשבונית נרשם ידנית', ref: number, detail: `חשבונית ${number}${main ? ' (נוספת)' : ''}` });
-    return d.okJson({ ok: true, applied: true, number, added: !!main }, origin);
+    const k = `invoice:${token}:m${number}`;
+    if (mainNum === number || await env.RATE.get(k).catch(() => null)) return d.okJson({ ok: true, applied: true, unchanged: true, number }, origin);
+    if (!confirmed) return ask(`לרשום חשבונית מספר ${number} על האירוע?`, (mainNum ? `על האירוע כבר רשומה חשבונית ${mainNum}. היא נשארת, והמספר החדש נרשם לידה. ` : '') + 'נרשם מספר בלבד. לא מופקת חשבונית ולא נשלח דבר ללקוח.');
+    await env.RATE.put(k, JSON.stringify({ number, at: new Date(now).toISOString(), manual: true, addon: true, kind: 'מספר חשבונית ידני', by: who }), { expirationTtl: INV_TTL });
+    await journal({ area: 'תשלום', action: 'מספר חשבונית נרשם ידנית', ref: number, detail: `חשבונית ${number}` });
+    return d.okJson({ ok: true, applied: true, number }, origin);
   }
 
   /* everything below reads the list */
@@ -171,7 +184,7 @@ export async function handleAdminAction(request, env, origin, d) {
 
   if (action === 'pay-wait') {
     const ev = eventOf(raw, token); if (!ev) return no('not-found');
-    const cur = !!jp(await env.RATE.get('paywait:' + token).catch(() => null));
+    const cur = !!jp(await env.RATE.get('paywait:' + token).catch(() => null)) && !ev.paid;
     const on = typeof b.on === 'boolean' ? b.on : !cur;
     if (on && ev.paid) return no('already-paid');
     if (on === cur) return d.okJson({ ok: true, applied: true, unchanged: true, pay_wait: cur }, origin);
@@ -203,15 +216,15 @@ export async function handleAdminAction(request, env, origin, d) {
   }
 
   /* retry-failed */
-  const p = await planRetry(env, raw, token, d, { today });
+  const p = await planRetry(env, raw, token, d, { today, now });
   if (p.error) return no(p.error, p.error === 'nobody' && p.dead ? { he: `אין למי: ${p.dead} מספרים שנפסלו סופית לא נשלחים שוב`, dead: p.dead } : {});
   if (!confirmed) return ask(`לשלוח שוב למי שלא קיבל ב${p.ev.name}?`,
-    `${p.open.length} אורחים (גל ${p.waves.join(', ')}) חוזרים לתור. ההודעה יוצאת בחלון השליחה הקרוב, לא בלילה ולא בשבת.` + (p.dead ? ` ${p.dead} מספרים שנפסלו סופית לא נשלחים שוב.` : ''));
+    `${p.open.length} אורחים (גל ${p.waves.join(', ')}) חוזרים לתור. ההודעה יוצאת ${p.sendDay === today ? 'היום, בחלון השליחה' : 'ב-' + ddmm(p.sendDay) + ', כשחלון השליחה נפתח'}, לא בלילה ולא בשבת.` + (p.dead ? ` ${p.dead} מספרים שנפסלו סופית לא נשלחים שוב.` : ''));
   for (const g of p.open) for (const k of [`wferr:${token}:${g.wave}:${g.phone}`, `gday:${g.phone}:${today}`]) await env.RATE.delete(k).catch(() => {});
   for (const w of p.waves) await env.RATE.delete(`wave:${token}:${w}`).catch(() => {});
   await env.RATE.put('pacer:pending', today, { expirationTtl: 86400 }).catch(() => {});
   await journal({ area: 'שליחה', action: 'שליחה חוזרת למי שנכשל נקבעה', detail: `${p.ev.name} · ${p.open.length} אורחים · גל ${p.waves.join(', ')}${p.dead ? ` · ${p.dead} פסולים לא נכללו` : ''}` });
-  return d.okJson({ ok: true, applied: true, reopened: p.open.length, waves: p.waves, dead: p.dead }, origin);
+  return d.okJson({ ok: true, applied: true, reopened: p.open.length, waves: p.waves, dead: p.dead, send_day: p.sendDay }, origin);
 }
 
 /* ── "סימון שולם" (crm.js mark_paid) opens every send of the event: the owner only (05/12).

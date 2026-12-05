@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import worker, { _drainCallRounds } from '../index.js';
-import { handleAdminAction, crmMoneyGate, roundGuests, WORDS, NEEDS, WHY_HE } from '../admin-actions.js';
+import { handleAdminAction, crmMoneyGate, roundGuests, nextSendDay, WORDS, NEEDS, WHY_HE } from '../admin-actions.js';
+import { todayStatus } from '../ops-plan.js';
+import { quietRead } from '../team-log.js';
 import { accessOf } from '../crew.js';
 import { okJson, deny } from '../lib.js';
 
@@ -46,10 +48,10 @@ const snap = (over = {}) => ({ events: { values: [eventRow(over), eventRow({ tok
 const STAFF = { ['caller:972501111111']: J({ name: 'דנה', email: REP, active: true }) };
 
 /* ── handler level: the real role resolution, spies instead of the sheet ── */
-function rig({ store = {}, raw = snap(), undelivered = {}, blastsOff = false } = {}) {
+function rig({ store = {}, raw = snap(), undelivered = {}, blastsOff = false, now = NOW } = {}) {
   const RATE = kv({ ...STAFF, ...store }), log = [];
   const env = { RATE, ADMIN_KEY: 'k' };
-  const d = { access: accessOf, okJson, deny, logEvent: async (e, row) => { log.push(row); }, snapshot: async () => raw, undelivered: async () => undelivered, blastsOff: async () => blastsOff, now: () => NOW };
+  const d = { access: accessOf, okJson, deny, logEvent: async (e, row) => { log.push(row); }, snapshot: async () => raw, undelivered: async () => undelivered, blastsOff: async () => blastsOff, now: () => now };
   const call = async (who, body) => { const r = await handleAdminAction(new Request('https://x/api/admin/action', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(who ? { 'x-ishur-user': who } : {}) }, body: J({ admin_key: 'k', token: TOK, ...body }) }), env, '', d); return { status: r.status, j: await r.json().catch(() => ({})) }; };
   return { RATE, log, call, env, d };
 }
@@ -110,6 +112,7 @@ test('call round: refused on Friday, Shabbat, a past date, a day after the event
   await no({ store: { ['hold:' + TOK]: '1' } }, {}, 'event-stopped');
   await no({ store: { ['clientstop:' + TOK]: '{}' } }, {}, 'event-stopped');
   await no({ store: { ['nocalls:' + TOK]: '1' } }, {}, 'event-stopped');
+  await no({ store: { ['callstop:' + TOK]: '1' } }, {}, 'event-stopped');
   await no({ raw: snap({ plan: 'בסיס' }) }, {}, 'no-calls-in-plan');
   await no({ raw: null }, {}, 'no-list');
 });
@@ -142,21 +145,37 @@ test('resend to the refused: refused when nobody is left, on a past event, from 
   await no({ blastsOff: true }, 'blasts-off');
 });
 
-test('invoice number: written once when the event has none; an existing invoice is never overwritten; bad numbers refused', async () => {
+test('resend to the refused, pressed at night: the day-before rule is asked about the day the message will really leave', async () => {
+  const NIGHT = Date.parse('2026-11-03T19:00:00Z');   /* Tue 21:00 IL: the window is closed, the pacer sends on Wed 04/11 */
+  assert.equal(nextSendDay(NOW), TODAY); assert.equal(nextSendDay(NIGHT), '2026-11-04');
+  assert.equal(nextSendDay(Date.parse('2026-11-06T13:00:00Z')), '2026-11-08', 'Friday afternoon → Sunday, never Shabbat');
+  const one = { [TOK]: { list: [{ phone: '972501111111', wave: '1', kind: 'held' }] } };
+  const thu = rig({ undelivered: one, now: NIGHT, raw: snap({ date: '2026-11-05' }) });
+  assert.equal((await thu.call(OWNER, { action: 'retry-failed', confirm: WORDS['retry-failed'] })).j.error, 'too-close', 'Wed is the day before a Thursday event');
+  assert.equal(thu.log.length, 0);
+  const day = rig({ undelivered: one, raw: snap({ date: '2026-11-05' }) });
+  assert.equal((await day.call(OWNER, { action: 'retry-failed' })).j.confirm_required, WORDS['retry-failed'], 'the same event in the morning, two days ahead, is fine');
+  const fri = rig({ undelivered: one, now: NIGHT, raw: snap({ date: '2026-11-06' }) });
+  const pre = await fri.call(OWNER, { action: 'retry-failed' }); assert.match(pre.j.body, /ב-04\/11/);
+  assert.equal((await fri.call(OWNER, { action: 'retry-failed', confirm: pre.j.confirm_required })).j.send_day, '2026-11-04');
+});
+
+test('invoice number: kept beside the issued invoice (invoice:<token>:m<number>); invoice:<token> is never created or changed; bad numbers refused', async () => {
   const r = rig();
   assert.equal((await r.call(OWNER, { action: 'invoice-number', number: 'a b<c' })).j.error, 'bad-number');
   const a = await twoStep(r, OWNER, { action: 'invoice-number', number: '20431' });
   assert.equal(a.pre.j.applied, false); assert.equal(a.res.j.applied, true);
-  const rec = JSON.parse(r.RATE.m.get('invoice:' + TOK)); assert.equal(rec.number, '20431'); assert.equal(rec.manual, true); assert.match(rec.by, /richardtomskiy/);
+  assert.equal(r.RATE.m.has('invoice:' + TOK), false, 'a typed number never stands in for an issued invoice');
+  const rec = JSON.parse(r.RATE.m.get(`invoice:${TOK}:m20431`)); assert.equal(rec.number, '20431'); assert.equal(rec.manual, true); assert.equal(rec.url, undefined); assert.match(rec.by, /richardtomskiy/);
   assert.equal(r.log[0].area, 'תשלום'); assert.match(r.log[0].detail, /richardtomskiy@gmail\.com/);
-  assert.equal((await r.call(OWNER, { action: 'invoice-number', number: '20431' })).j.unchanged, true);
+  assert.equal((await r.call(OWNER, { action: 'invoice-number', number: '20431' })).j.unchanged, true); assert.equal(r.log.length, 1);
   const real = J({ url: 'https://inv.example/1', number: '555', id: 'x', at: '2026-11-01T00:00:00Z' });
   const r2 = rig({ store: { ['invoice:' + TOK]: real } });
+  assert.equal((await r2.call(OWNER, { action: 'invoice-number', number: '555' })).j.unchanged, true, 'the issued number is already there');
   const b = await twoStep(r2, OWNER, { action: 'invoice-number', number: '556' });
-  assert.equal(b.res.j.added, true); assert.equal(r2.RATE.m.get('invoice:' + TOK), real, 'the issued invoice is untouched');
-  assert.equal(JSON.parse(r2.RATE.m.get(`invoice:${TOK}:m556`)).number, '556');
-  const st = await r2.call(OWNER, { action: 'status' }); assert.equal(st.j.invoice_number, '555');
-  assert.equal((await r2.call(MANAGER, { action: 'status' })).j.invoice_number, undefined, 'the manager is not shown money');
+  assert.match(b.pre.j.body, /555/); assert.equal(b.res.j.applied, true); assert.equal(r2.RATE.m.get('invoice:' + TOK), real, 'the issued invoice is untouched');
+  const st = await r2.call(OWNER, { action: 'status' }); assert.equal(st.j.invoice_number, '555'); assert.deepEqual(st.j.manual_numbers, ['556']);
+  const ms = (await r2.call(MANAGER, { action: 'status' })).j; assert.equal(ms.invoice_number, undefined); assert.equal(ms.manual_numbers, undefined, 'the manager is not shown money');
 });
 
 test('waiting for payment: a label the owner sets and removes; refused on an event already marked paid', async () => {
@@ -167,6 +186,8 @@ test('waiting for payment: a label the owner sets and removes; refused on an eve
   const b = await twoStep(r, OWNER, { action: 'pay-wait', on: false }); assert.equal(b.res.j.pay_wait, false); assert.equal(r.RATE.m.has('paywait:' + TOK), false);
   assert.equal(r.log.length, 2);
   const paid = rig(); assert.equal((await paid.call(OWNER, { action: 'pay-wait', on: true, confirm: WORDS['pay-wait'] })).j.error, 'already-paid'); assert.equal(paid.RATE.m.has('paywait:' + TOK), false);
+  /* marked paid afterwards ("סימון שולם"): the label is no longer shown, without anyone removing it */
+  const later = rig({ store: { ['paywait:' + TOK]: J({ at: 'x', by: 'y' }) } }); assert.equal((await later.call(OWNER, { action: 'status' })).j.pay_wait, false);
 });
 
 test('"סימון שולם" (crm mark_paid) is the owner\'s: the gate stops everyone else and lets every other crm request through', async () => {
@@ -227,22 +248,27 @@ test('real Worker: resend to the refused reads the real undelivered list, reopen
 test('missing today: red first (needs-you problems, then P0/P1 failures), and a brain finding the plan already says is dropped', () => {
   const ctx = { window: {} }; vm.runInNewContext(readFileSync(new URL('../../assets/missing.js', import.meta.url), 'utf8'), ctx);
   const merge = (p, b) => JSON.parse(JSON.stringify(ctx.window.IshurMissing.merge(p, b)));   /* arrays made in the vm realm have another Array prototype */
-  const plan = { status: { line_he: 'היום: 2 מתוך 5 בוצעו', problems: [
-    { code: 'guest_failed', needs_you: false, self_heals: true, title_he: '3 הודעות לאורחים נכשלו היום', cause_he: 'מספר שגוי', fix_he: 'מטופל לבד' },
-    { code: 'telnyx_balance', needs_you: true, title_he: 'Telnyx: היתרה נגמרה', cause_he: 'כל חיוג נדחה', fix_he: 'לטעון יתרה', fix_url: 'https://portal.telnyx.com/', fix_label_he: 'לטעינת יתרה ב-Telnyx' },
-    { code: 'make', needs_you: true, title_he: 'Make לא עונה', cause_he: '', fix_he: 'להיכנס ל-Make' }] } };
+  /* the plan side is what the real todayStatus() answers for: Telnyx empty, Make not reading, 3 guest sends refused today */
+  const status = todayStatus([], { now: NOW, today: TODAY, telnyx: { low: true, empty: true, available: 0 },
+    rt: { make: { reader: { ok: false }, writer: { ok: true } }, wa: { totals: { rejected_today: 3 }, numbers: [{ role: 'guests', rejected_today: 3, failed_by_code: { 131049: 3 } }] } } });
+  assert.deepEqual(status.problems.map(p => p.code), ['make', 'telnyx_balance', 'guest_failed']);
+  const plan = { status };
   const brain = { findings: { open: [
     { id: 'make_down', status: 'fail', severity: 'P1', title_he: 'Make מושהה' },
     { id: 'balances_low:telnyx', status: 'warn', severity: 'P2', title_he: 'יתרה נמוכה: telnyx' },
-    { id: 'template_watch:ishur_rishon_a', status: 'warn', severity: 'P2', title_he: 'תבנית ממתינה מעל 24 שעות', detail: 'ishur_rishon_a' },
+    { id: 'template_watch:pending:ishur_rishon_a:he', status: 'warn', severity: 'P2', title_he: 'תבנית ממתינה מעל 24 שעות', detail: 'ishur_rishon_a' },
+    { id: 'template_watch:rejected:ishur_rishon_b:he', status: 'fail', severity: 'P2', title_he: 'תבנית ishur_rishon_b נדחתה במטא' },
     { id: 'day_plan_gap:2026-11-03', status: 'fail', severity: 'P1', title_he: 'סוף יום: 2 שליחות לא יצאו' },
     { id: 'calls_addon_not_served:abcd1234', status: 'fail', severity: 'P0', title_he: 'סבב שיחות ששולם לא יצא' },
     { id: 'old', status: 'ok', severity: 'P1', title_he: 'נסגר' }] } };
   const out = merge(plan, brain);
-  assert.deepEqual(out.map(x => x.title), ['Telnyx: היתרה נגמרה', 'Make לא עונה', 'סבב שיחות ששולם לא יצא', 'סוף יום: 2 שליחות לא יצאו', '3 הודעות לאורחים נכשלו היום', 'תבנית ממתינה מעל 24 שעות']);
-  assert.deepEqual(out.map(x => x.red), [true, true, true, true, false, false]);
-  assert.equal(out[0].href, 'https://portal.telnyx.com/'); assert.equal(out[3].href, 'brain.html');
-  assert.deepEqual(merge(null, null), []); assert.equal(merge(null, brain).length, 5, 'without the plan the brain findings still show');
+  assert.deepEqual(out.map(x => [x.red, x.src, x.title.slice(0, 22)]), [
+    [true, 'plan', 'Make לא עונה — הגיליון'], [true, 'plan', 'Telnyx: היתרה נגמרה ($'],
+    [true, 'brain', 'סבב שיחות ששולם לא יצא'], [true, 'brain', 'סוף יום: 2 שליחות לא י'], [true, 'brain', 'תבנית ishur_rishon_b נ'],
+    [false, 'plan', '3 הודעות לאורחים נכשלו'], [false, 'brain', 'תבנית ממתינה מעל 24 שע']]);
+  assert.equal(out[1].href, 'https://portal.telnyx.com/'); assert.equal(out[3].href, 'brain.html');
+  assert.equal(out.some(x => /Make מושהה|יתרה נמוכה/.test(x.title)), false, 'make_down and balances_low:telnyx are already said by the plan');
+  assert.deepEqual(merge(null, null), []); assert.equal(merge(null, brain).length, 6, 'without the plan every open brain finding shows');
 });
 
 test('the back-office pages: Hebrew RTL, corners of 8px at most, and the buttons exist once each', () => {
@@ -254,4 +280,9 @@ test('the back-office pages: Hebrew RTL, corners of 8px at most, and the buttons
   for (const a of ['call-round', 'call-round-cancel', 'retry-failed', 'invoice-number', 'pay-wait']) assert.equal(cl.split(`data-aa="${a}"`).length - 1, a === 'pay-wait' ? 2 : 1, a);
   assert.match(cl, /b\.disabled = true;\n\s+try \{ if \(await twoStep\('\/api\/admin\/action'/, 'the button is disabled while the request is in flight');
   assert.match(readFileSync(new URL('../../next/assets/adminbar.js', import.meta.url), 'utf8'), /today\.html/);
+});
+
+test('opening the popup (action status) is a read for the action log; every other action is not', () => {
+  assert.equal(quietRead('/api/admin/action', { action: 'status' }), true);
+  for (const a of ['call-round', 'call-round-cancel', 'retry-failed', 'invoice-number', 'pay-wait', '']) assert.equal(quietRead('/api/admin/action', { action: a }), false, a);
 });

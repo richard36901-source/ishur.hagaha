@@ -22,7 +22,7 @@
       var id = String(f.id || ''), base = id.split(':')[0];
       if (have[SAME[id]] || have[SAME[base]]) return;
       var sev = SEV[f.severity] == null ? 3 : SEV[f.severity];
-      var red = f.status === 'fail' && sev <= 1;
+      var red = f.status === 'fail' && (sev <= 1 || base === 'template_watch');   /* a template Meta refused stops a send: red whatever its grade */
       out.push({ red: red, rank: (red ? 1 : 6) + sev / 10, title: String(f.title_he), text: String(f.detail || ''), href: 'brain.html', label: 'למוח', src: 'brain' });
     });
     out.sort(function (a, b) { return a.rank - b.rank; });

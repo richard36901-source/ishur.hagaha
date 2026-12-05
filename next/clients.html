@@ -1345,8 +1345,8 @@
           q('aaRoundX').hidden = !pend;
           if (owner) {
             aaWait = !!j.pay_wait;
-            q('aaPay').textContent = (aaWait ? 'מסומן: ממתין לתשלום' : '') + (aaWait && j.invoice_number ? ' · ' : '') + (j.invoice_number ? 'חשבונית ' + j.invoice_number : '');
-            q('aaPay').hidden = !aaWait && !j.invoice_number;
+            q('aaPay').textContent = (aaWait ? 'מסומן: ממתין לתשלום' : '') + (aaWait && j.invoice_number ? ' · ' : '') + (j.invoice_number ? 'חשבונית ' + j.invoice_number : '') + ((j.manual_numbers || []).length ? ((aaWait || j.invoice_number) ? ' · ' : '') + 'נרשם ידנית: ' + j.manual_numbers.join(', ') : '');
+            q('aaPay').hidden = !aaWait && !j.invoice_number && !(j.manual_numbers || []).length;
             var pw = bg.querySelector('[data-aa="pay-wait"] span'); if (pw) pw.textContent = aaWait ? 'הסרת ״ממתין לתשלום״' : 'ממתין לתשלום';
           }
         }).catch(function () {});
