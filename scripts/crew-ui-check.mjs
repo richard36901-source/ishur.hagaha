@@ -233,6 +233,24 @@ else {
   t = await open('?as=manager', 'calendar'); await t.page.waitForSelector('[data-act=cal-link][data-scope=rep]'); await t.page.click('[data-act=cal-link][data-scope=rep]'); await t.page.waitForSelector('#calCard');
   ok([...store.m.values()].includes('all:rep'), 'manager: the reps team calendar gets its own address'); ok(!t.errs.length, 'manager calendar: no errors', t.errs.join(' | ')); await t.cx.close();
 }
+/* 05/12: the automatic plan for hostesses, by event */
+{
+  store = await world(); const t = await open('?as=owner', 'calendar:host'); await t.page.waitForSelector('[data-act=hplan-open]');
+  const keys = () => [...store.m.keys()].filter(k => k.startsWith('hostassign:')).sort().map(k => k + '=' + store.m.get(k)).join(' ');
+  const before = keys();
+  await t.page.waitForFunction(() => document.querySelector('#view').textContent.includes('חתונת פרץ'));   /* the events list has arrived */
+  await t.page.click('[data-act=hplan-open]'); await t.page.waitForSelector('#hplanCard .hpw');
+  ok((await t.page.locator('#hplanCard .hpw').count()) === 2 && /חסרה בהם דיילת/.test(await t.page.textContent('#hplanCard')), 'hostess plan: the form shows a priority per hostess and how many events miss one');
+  await t.page.click('[data-act=hplan-preview]'); await t.page.waitForSelector('#hplanOut h4');
+  const txt = await t.page.textContent('#hplanOut'); ok(/חתונת פרץ/.test(txt) && /הילה/.test(txt) && /שיר/.test(txt) && /אירועים לדיילת אחרי ההצעה/.test(txt), 'hostess plan: the proposal names the event and both hostesses', txt.slice(0, 200));
+  ok(keys() === before, 'hostess plan: a proposal saves nothing');
+  const sb = t.page.locator('[data-act=hplan-save]'); const want = Number(/\d+/.exec(await sb.textContent())[0]);
+  await sb.click(); await t.page.waitForFunction(() => !document.getElementById('hplanCard'));
+  const got = JSON.parse(store.m.get('hostassign:dddddddd') || '[]'); ok(want === 2 && got.length === 2 && got.includes(HILA) && got.includes(SHIR), 'hostess plan: saving assigns exactly the proposed hostesses (2)', got);
+  ok(!!store.m.get('hostshift:dddddddd:' + HILA) && !!store.m.get('hostshift:dddddddd:' + SHIR), 'hostess plan: each one gets her shift for pay and for her own week');
+  ok(!t.errs.length, 'hostess plan: no errors', t.errs.join(' | ')); await t.shot('owner-hostess-plan');
+  await t.cx.close();
+}
   await browser.close();
 }
 server.close(); fs.rmSync(tmp, { recursive: true, force: true });

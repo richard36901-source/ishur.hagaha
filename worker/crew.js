@@ -230,6 +230,29 @@ export function buildPlan({ dates = [], slots = [], people = [], weights = {}, a
   }
   return { shifts, gaps, hours };
 }
+/* 05/12 hostesses: one event = one shift, so the plan goes by event. An event that still misses hostesses gets the free
+   hostess with the lowest load (events she already has in the window ÷ her priority 1–3). Never one who marked the day
+   as not available, never the same hostess on two events of one day, never one who is already on the event.
+   events = [{tok8, date, name, city, need, assigned:[phone]}] · existing = hostess shifts {pid, date, id} · → {assign, gaps, load} */
+export function buildHostPlan({ events = [], people = [], weights = {}, avail = {}, existing = [] } = {}) {
+  const assign = [], gaps = [], load = {}; for (const p of people) load[p.pid] = 0;
+  for (const e of existing) if (load[e.pid] !== undefined) load[e.pid]++;
+  const w = pid => Number(weights[pid]) || 2;
+  const list = [...events].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : String(a.tok8).localeCompare(String(b.tok8))));
+  for (const ev of list) {
+    const have = new Set((ev.assigned || []).map(ph => 'h' + ph));
+    let need = Math.max(0, Math.min(12, Math.round(Number(ev.need) || 0)) - have.size);
+    while (need > 0) {
+      const all = [...existing, ...assign.map(a => ({ kind: 'hostess', pid: a.pid, date: a.date, id: a.tok8 + ':' + a.pid.slice(1) }))];
+      const free = people.filter(p => !have.has(p.pid) && !conflictsOf({ kind: 'hostess', id: ev.tok8 + ':' + p.pid.slice(1), pid: p.pid, date: ev.date, from: '', to: '' }, { avail: avail[p.pid], others: all }).length);
+      if (!free.length) break;
+      free.sort((a, b) => load[a.pid] / w(a.pid) - load[b.pid] / w(b.pid) || w(b.pid) - w(a.pid) || a.name.localeCompare(b.name, 'he'));
+      const p = free[0]; assign.push({ pid: p.pid, tok8: ev.tok8, date: ev.date, name: String(ev.name || ''), city: String(ev.city || '') }); have.add(p.pid); load[p.pid]++; need--;
+    }
+    if (need > 0) gaps.push({ tok8: ev.tok8, date: ev.date, name: String(ev.name || ''), missing: need });
+  }
+  return { assign, gaps, load };
+}
 /* a rep's month: closed shifts that START in the month (Israel time) + the open one, capped like callers.js.
    shifts = [{in, out}] ms · open = {in} | null */
 export function repMonth(shifts, open, month, now = Date.now()) {
@@ -476,6 +499,36 @@ const ACTIONS = {
     const k = 'crewshift:' + b.date.slice(0, 7), cur = (await kvJson(env, k)) || [], next = cur.filter(x => x && x.id !== b.id);
     if (next.length !== cur.length) { if (next.length) await env.RATE.put(k, JSON.stringify(next), { expirationTtl: 3 * 365 * 86400 }); else await env.RATE.delete(k); }
     return { removed: cur.length - next.length };
+  },
+  /* 05/12 the automatic plan for hostesses. The events and how many hostesses each bought come from the page (it reads them
+     from /api/journal-hostess, leads only); who is already assigned is read here, never taken from the page. Nothing is saved. */
+  'host-plan': async (env, me, b, ctx) => {
+    if (!can(me.role, 'shift.assign')) return null;
+    const from = validDate(b.from) ? b.from : weekStart(ctx.today); let to = validDate(b.to) && b.to >= from ? b.to : addDays(from, 6); if (to > addDays(from, 41)) to = addDays(from, 41);
+    const hosts = (await people(env)).filter(p => p.role === 'hostess'), saved = (await kvJson(env, 'crewplan')) || {};
+    const weights = normWeights(b.weights !== undefined ? b.weights : saved.host_weights, hosts.map(p => p.pid));
+    if (b.weights !== undefined) await env.RATE.put('crewplan', JSON.stringify({ ...saved, host_weights: weights, host_by: me.email || me.name, host_at: new Date(ctx.now).toISOString() }));
+    if (b.cfg === true) return { from, to, weights };
+    const events = [];
+    for (const x of Array.isArray(b.events) ? b.events.slice(0, 60) : []) {
+      const tok8 = String((x && x.tok8) || ''), date = String((x && x.date) || ''), need = Math.max(0, Math.min(12, Math.round(Number(x && x.need) || 0)));
+      if (!TOK8_RE.test(tok8) || !validDate(date) || date < from || date > to || date < ctx.today || !need) continue;
+      events.push({ tok8, date, need, name: clean(x.name, 80), city: clean(x.city, 40), assigned: ((await kvJson(env, 'hostassign:' + tok8)) || []).filter(ph => /^9725\d{8}$/.test(String(ph))) });
+    }
+    const avail = {}; for (const p of hosts) avail[p.pid] = await availOf(env, p.pid, ctx.today);
+    const plan = buildHostPlan({ events, people: hosts, weights, avail, existing: await hostessShifts(env, addDays(from, -28), to) });
+    return { from, to, weights, assign: plan.assign, gaps: plan.gaps, load: plan.load };
+  },
+  /* saves a proposal through the same door as a hand assignment, with no "anyway": a clash or a day off is skipped */
+  'host-plan-save': async (env, me, b, ctx) => {
+    if (!can(me.role, 'shift.assign')) return null;
+    let saved = 0, skipped = 0;
+    for (const x of Array.isArray(b.assign) ? b.assign.slice(0, 40) : []) {
+      if (!x || !validDate(String(x.date || '')) || String(x.date) < ctx.today) { skipped++; continue; }
+      const r = await ACTIONS['host-assign'](env, me, { pid: x.pid, tok8: x.tok8, date: x.date, name: x.name, city: x.city, on: true }, ctx);
+      if (r && r.ok !== false && Array.isArray(r.assigned)) saved++; else skipped++;
+    }
+    return { saved, skipped };
   },
   /* a hostess on an event: the same two keys the hostess screen writes (hostassign + the pay shift) */
   'host-assign': async (env, me, b, ctx) => {

@@ -195,7 +195,7 @@ test('route: who is asking is decided by the channel — link = hostess, Google 
 });
 test('route: every action is checked server-side for every role (the matrix of the route itself)', async () => {
   /* what each role may call at all; 200 = allowed (the answer may still be ok:false for bad input), 403 = refused */
-  const ALLOW = { read: ['owner', 'manager', 'rep', 'hostess'], 'avail-set': ['owner', 'manager', 'rep', 'hostess'], clock: ['rep'], 'shift-set': ['owner', 'manager'], 'shift-del': ['owner', 'manager'], 'plan-build': ['owner', 'manager'], 'plan-save': ['owner', 'manager'], 'cal-link': ['owner', 'manager', 'rep', 'hostess'], 'host-assign': ['owner', 'manager'], fix: ['owner', 'manager'], 'rate-set': ['owner'], 'cfg-set': ['owner'] };
+  const ALLOW = { read: ['owner', 'manager', 'rep', 'hostess'], 'avail-set': ['owner', 'manager', 'rep', 'hostess'], clock: ['rep'], 'shift-set': ['owner', 'manager'], 'shift-del': ['owner', 'manager'], 'plan-build': ['owner', 'manager'], 'plan-save': ['owner', 'manager'], 'cal-link': ['owner', 'manager', 'rep', 'hostess'], 'host-assign': ['owner', 'manager'], 'host-plan': ['owner', 'manager'], 'host-plan-save': ['owner', 'manager'], fix: ['owner', 'manager'], 'rate-set': ['owner'], 'cfg-set': ['owner'] };
   assert.deepEqual([...ROUTE_ACTIONS].sort(), Object.keys(ALLOW).sort());
   const WHO = { owner: OWNER, manager: MANAGER, rep: 'dana@x.co', hostess: SID_H };
   for (const action of ROUTE_ACTIONS) for (const role of ROLES) {
@@ -427,4 +427,39 @@ test('calendar feed route: only a known address answers; a rep sees only her own
   const tok = await _ct(env, 'r972500000001'); assert.equal(await _ct(env, 'r972500000001'), tok, 'one address per worker');
   const a = await get(tok); assert.equal(a.status, 200); assert.ok(/text\/calendar/.test(a.type)); assert.ok(a.text.includes('20261207T080000Z') && !a.text.includes('20261208'), 'only her own');
   const tok2 = await _ct(env, 'r972500000001', true); assert.notEqual(tok2, tok); assert.equal((await get(tok)).status, 404); assert.equal((await get(tok2)).status, 200);
+});
+
+/* ── 05/12 the automatic plan for hostesses (by event) ── */
+import { buildHostPlan as _bhp } from '../crew.js';
+test('hostess plan: fills what is missing, never a day off, never two events on one day, never the one already there', () => {
+  const people = [{ pid: 'h972500000021', name: 'הילה' }, { pid: 'h972500000022', name: 'שיר' }];
+  const events = [{ tok8: 'aaaaaaaa', date: '2027-01-21', name: 'חתונה א', need: 2, assigned: ['972500000021'] }, { tok8: 'bbbbbbbb', date: '2027-01-21', name: 'חתונה ב', need: 1, assigned: [] }, { tok8: 'cccccccc', date: '2027-01-28', name: 'חתונה ג', need: 1, assigned: [] }];
+  const existing = [{ kind: 'hostess', id: 'aaaaaaaa:972500000021', pid: 'h972500000021', date: '2027-01-21' }];
+  const avail = { h972500000022: { weekly: {}, ex: { '2027-01-28': 'off' } } };
+  const r = _bhp({ events, people, avail, existing });
+  assert.deepEqual(r.assign.map(a => a.tok8 + ' ' + a.pid), ['aaaaaaaa h972500000022', 'cccccccc h972500000021']);
+  assert.deepEqual(r.gaps, [{ tok8: 'bbbbbbbb', date: '2027-01-21', name: 'חתונה ב', missing: 1 }], 'both are busy that day: reported, not forced');
+  assert.deepEqual(r.load, { h972500000021: 2, h972500000022: 1 });
+});
+test('hostess plan: priority 3 gets about three times the events of priority 1; an event that is full gets nobody', () => {
+  const people = [{ pid: 'h972500000021', name: 'הילה' }, { pid: 'h972500000022', name: 'שיר' }];
+  const events = Array.from({ length: 8 }, (_, i) => ({ tok8: String(i).repeat(8), date: '2027-02-' + String(i + 1).padStart(2, '0'), name: 'אירוע ' + i, need: 1, assigned: [] }));
+  const r = _bhp({ events, people, weights: { h972500000021: 3, h972500000022: 1 }, avail: {} });
+  assert.deepEqual([r.load.h972500000021, r.load.h972500000022], [6, 2]); assert.equal(r.gaps.length, 0);
+  const full = _bhp({ events: [{ tok8: 'aaaaaaaa', date: '2027-02-01', need: 1, assigned: ['972500000022'] }], people, avail: {} });
+  assert.deepEqual([full.assign.length, full.gaps.length], [0, 0]);
+});
+test('hostess plan route: a proposal saves nothing; saving goes through the hand-assignment door and skips a clash', async () => {
+  const st = world({ 'hostassign:aaaaaaaa': J([HILA]) });
+  const ev = [{ tok8: 'aaaaaaaa', date: '2027-01-21', name: 'חתונת כהן', city: 'אשדוד', need: 2, assigned: [] }, { tok8: 'bbbbbbbb', date: '2027-01-10', name: 'עבר', need: 1 }, { tok8: 'XYZ', date: '2027-01-22', need: 1 }, { tok8: 'cccccccc', date: '2027-01-22', name: 'בלי צורך', need: 0 }];
+  let r = await call(st, MANAGER, { action: 'host-plan', from: '2027-01-17', to: '2027-01-23', events: ev });
+  assert.deepEqual(r.j.assign.map(a => [a.tok8, a.pid, a.name, a.city]), [['aaaaaaaa', 'h' + SHIR, 'חתונת כהן', 'אשדוד']], 'the stored assignment (Hila) is used, not the list the page sent; past, malformed and need-0 events are dropped');
+  assert.deepEqual(JSON.parse(st.m.get('hostassign:aaaaaaaa')), [HILA], 'a proposal writes no assignment'); assert.equal(st.m.get('hostshift:aaaaaaaa:' + SHIR), undefined);
+  r = await call(st, MANAGER, { action: 'host-plan', from: '2027-01-17', to: '2027-01-23', cfg: true, weights: { ['h' + SHIR]: 3, junk: 9 } });
+  assert.deepEqual(r.j.weights, { ['h' + HILA]: 2, ['h' + SHIR]: 3 }); assert.deepEqual(JSON.parse(st.m.get('crewplan')).host_weights, { ['h' + HILA]: 2, ['h' + SHIR]: 3 });
+  await call(st, SID_S, { action: 'avail-set', patch: { date: '2027-01-21', value: 'off' } });   /* Shir marks the day off between the proposal and the save */
+  r = await call(st, MANAGER, { action: 'host-plan-save', assign: [{ pid: 'h' + SHIR, tok8: 'aaaaaaaa', date: '2027-01-21', name: 'חתונת כהן', city: 'אשדוד' }, { pid: 'h' + SHIR, tok8: 'dddddddd', date: '2027-01-25', name: 'בר מצווה' }, { pid: 'h' + SHIR, tok8: 'eeeeeeee', date: '2027-01-05' }, { pid: 'r' + DANA, tok8: 'ffffffff', date: '2027-01-26' }] });
+  assert.deepEqual([r.j.saved, r.j.skipped], [1, 3], 'the day off, the past date and the rep are skipped');
+  assert.deepEqual(JSON.parse(st.m.get('hostassign:aaaaaaaa')), [HILA]); assert.deepEqual(JSON.parse(st.m.get('hostassign:dddddddd')), [SHIR]); assert.equal(JSON.parse(st.m.get('hostshift:dddddddd:' + SHIR)).date, '2027-01-25');
+  assert.equal((await call(st, 'dana@x.co', { action: 'host-plan', events: ev })).status, 403); assert.equal((await call(st, SID_H, { action: 'host-plan-save', assign: [] })).status, 403);
 });
