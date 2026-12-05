@@ -45,7 +45,7 @@ export const LAYERS = [
 export const MENU = [
   { id: 'data', label: 'נתונים', tabs: [
     { href: 'admin.html', label: 'סקירה' }, { href: 'today.html', label: 'מה חסר היום' }, { href: 'admin.html?view=money', label: 'כספים · רווח והפסד', page: 'money' }, { href: 'admin.html?view=camp', label: 'קמפיינים' },
-    { href: 'ad-report.html', label: 'דוח מודעות מלא' }, { href: 'leads-stats.html', label: 'ניתוח לידים', page: 'sales' }, { href: 'report.html', label: 'דוח תקופתי', page: 'money' }, { href: 'bills.html', label: 'חשבונות לתשלום', page: 'money' } ] },
+    { href: 'ad-report.html', label: 'דוח מודעות מלא' }, { href: 'leads-stats.html', label: 'ניתוח לידים' }, { href: 'report.html', label: 'דוח תקופתי', page: 'money' }, { href: 'bills.html', label: 'חשבונות לתשלום', page: 'money' } ] },
   { id: 'sales', label: 'מכירות', tabs: [
     { href: 'leads.html', label: 'לידים' }, { href: 'leads.html#script', label: 'תסריטי שיחה' }, { href: 'leads.html#paylink', label: 'קישורים' },
     { href: 'clients.html#referrals', label: 'הפניות ושגרירים' }, { href: 'team.html', label: 'מוקד' } ] },
