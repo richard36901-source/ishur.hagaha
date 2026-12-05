@@ -386,6 +386,8 @@ const ACTIONS = {
   },
   clock: async (env, me, b, ctx) => {
     if (!can(me.role, 'clock.self')) return null;
+    /* 05/12 Richard: the phones are closed from Friday 13:00 until Sunday, and on a holiday. Going off shift is always allowed. */
+    if (b.on && (dowOf(ctx.today) === 6 || (dowOf(ctx.today) === 5 && minOf(ctx.nowHm) >= FRIDAY_END) || isNoContactDay(ctx.today))) return { ok: false, error: 'closed' };
     const r = await clock(env, me.phone, !!b.on, me.email || 'crew', ctx.now);
     return { on_shift: b.on ? { since: Number(r.in) } : null, closed: r.closed ? { in: r.closed.in, out: r.closed.out, hours: hoursOf(r.closed.ms) } : null };
   },
