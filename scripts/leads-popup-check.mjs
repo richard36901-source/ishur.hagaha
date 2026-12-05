@@ -25,7 +25,7 @@ function answer(p, b, method) {
   if (name === 'crm/leads/changes') return { ok: true, monday: 'ok', cursor: Date.now(), synced_at: new Date().toISOString(), items: [], deleted: [] };
   if (name === 'leads-monday') return { ok: true, updates: [{ text: 'עדכון ממאנדיי', who: 'נועה', at: '2026-12-02T09:00:00Z' }] };
   if (name === 'leads') return { ok: true, leads: [] };
-  if (name === 'rep-call') return { ok: true, can_dial: false, reason: 'role' };
+  if (name === 'rep-call') { if (!repCan) return { ok: true, can_dial: false, reason: 'role' }; if (b && b.action === 'dial') return { ok: true, call: { id: 'c1', state: 'ringing_rep', name: 'דנה לוי', to: b.phone } }; if (b && b.action === 'get') return { ok: true, call: { id: 'c1', state: 'ringing_rep', name: 'דנה לוי' } }; return { ok: true, can_dial: true }; }
   const m = /^crm\/leads\/(m\d+)(?:\/(call-log|quote|send|tried-reach))?$/.exec(name);
   if (m) {
     const l = LEADS.find(x => x.id === m[1]); if (!l) return { __status: 404, ok: false, error: 'not-found' };
@@ -43,6 +43,7 @@ function answer(p, b, method) {
   }
   return { ok: true };
 }
+let repCan = false;
 let browser; try { browser = await chromium.launch(); } catch (e) { browser = await chromium.launch({ channel: 'chrome' }); }
 async function open(viewport, scheme) {
   reset();
@@ -201,6 +202,31 @@ for (const scheme of ['light', 'dark']) {
   ok(await shown(page, '#lup') === 0 && await shown(page, '#lsheet') === 1 && (await page.$eval('#lsheet .stc', e => e.innerText.trim())) === 'נשלח פרטים' && await page.evaluate(() => getComputedStyle(document.documentElement).overflow === 'hidden'), 'closing the window returns to the sheet, which shows the new status');
   ok(!errs.length, 'no page errors', errs.join(' | '));
   await cx.close();
+}
+/* 05/12 the recorded line: a person who MAY dial gets one recorded dial and no phone dialler; the call bar is above the window;
+   a typed summary that was closed without a save comes back */
+{
+  console.log('\n— recorded dial + draft · 1440 light'); repCan = true;
+  const { page, cx, errs } = await open({ width: 1440, height: 900 }, 'light');
+  await page.waitForSelector('#rows .lead[data-p="m1"] button.ph[data-call]'); await page.waitForFunction(() => window.IshurRepCall && window.IshurRepCall.can());
+  await page.evaluate(() => { window.__nav = []; window.open = (u, t) => { window.__nav.push([u, t]); return null; }; });
+  await page.click('#rows .lead[data-p="m1"] button.ph[data-call]'); await page.waitForSelector('#lup.in');
+  const yes = await page.waitForSelector('.ux-confirm button.ok, .ux-dlg button.ok, [data-ux-ok], .ux-confirm .ic-btn-primary', { timeout: 4000 }).catch(() => null);
+  ok(!!yes, 'the recorded dial asks first ("חיוג מוקלט"), above the updates window');
+  if (yes) { await yes.click(); await page.waitForSelector('#repcall-bar', { timeout: 4000 }).catch(() => null); }
+  const dials = calls.filter(c => c.name === 'rep-call' && c.b && c.b.action === 'dial');
+  ok(dials.length === 1 && dials[0].b.phone === '972521111111' && dials[0].b.ref.type === 'lead', 'one recorded dial to the lead\'s number', JSON.stringify(dials.map(d => d.b)));
+  ok((await page.evaluate(() => window.__nav)).length === 0, 'the phone\'s own dialler is NOT asked when the recorded line is allowed');
+  await page.waitForTimeout(450);   /* the question fades out */
+  const top = await page.evaluate(() => { const b = document.getElementById('repcall-bar'); if (!b) return 'no bar'; const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e && b.contains(e) ? 'bar' : (e ? e.tagName + '#' + e.id + '.' + e.className : 'none') + ' z=' + getComputedStyle(b).zIndex; });
+  ok(top === 'bar', 'the live-call bar is on top of the updates window', top);
+  await page.fill('#luForm textarea[data-c="note"]', 'מילים שלא נשמרו'); await page.click('#lup [data-oc="לא ענה"]');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(350);
+  ok(await shown(page, '#lup') === 0, 'Esc closes the window');
+  await page.click('#rows .lead[data-p="m1"] .upb'); await page.waitForSelector('#lup.in'); await page.waitForTimeout(300);
+  ok((await page.$eval('#luForm textarea[data-c="note"]', t => t.value)) === 'מילים שלא נשמרו' && await page.$eval('#lup [data-oc="לא ענה"]', b => b.classList.contains('on') || b.getAttribute('aria-pressed') === 'true'), 'the unsaved words and the call result are back when the window is opened again');
+  ok(!errs.length, 'no page errors', errs.join(' | '));
+  await cx.close(); repCan = false;
 }
 await browser.close(); server.close();
 console.log('\n' + (n - fail) + ' passed, ' + fail + ' failed');

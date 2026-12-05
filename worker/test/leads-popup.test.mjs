@@ -123,3 +123,23 @@ test('the offer and the send on a board row: m<id> is resolved to our lead of th
   assert.equal(s.ok, false); assert.ok(['lead-hours', 'needs_template'].includes(s.error), s.error);
   assert.equal(calls.filter(c => /graph\.facebook\.com/.test(c.u)).length, 0, 'nothing was sent');
 });
+
+test('a call note makes NO lead record: the fixed fields are kept beside the board row and come back with the lead; a long note never cuts them', async () => {
+  const e = env(); const b = await board(e); const l = b.items.find(x => x.id === 'm101'); calls = [];
+  let r = await post(e, '/api/crm/leads/m101/call-log', { outcome: 'ענה', note: 'רוצה הצעה', base: l.rev, call: true, facts: { event: 'חתונה', guests: 300, records: 150 } });
+  assert.equal(r.status, 200); assert.deepEqual((await r.json()).facts, { event: 'חתונה', guests: 300, records: 150 });
+  r = await get(e, '/api/crm/leads/L972501234567'); assert.equal((await r.json()).ok, false, 'no lead record was made by a call note');
+  const one = await (await get(e, '/api/crm/leads/m101')).json();
+  assert.deepEqual(one.facts, { event: 'חתונה', guests: 300, records: 150 });
+  assert.ok(one.activities.some(a => a.kind === 'call'), 'the call is on the timeline without a record');
+  const long = callNoteOf({ outcome: 'מספר שגוי', note: 'א'.repeat(900), facts: { event: 'ב'.repeat(40), guests: 9999, records: 9999, event_date: '2027-03-04' } });
+  assert.ok(long.text.length <= 600, String(long.text.length)); assert.ok(long.text.endsWith('תאריך האירוע: 04.03.2027'));
+});
+
+test('the board owns the status: an offer on a row that monday holds as "סגר" makes our record closed, never "חדש"', async () => {
+  const e = env(); M.items.set('105', item(105, 'רון', { status: 'סגר', phone: '052-111-2233' })); await board(e); calls = [];
+  await post(e, '/api/crm/leads/m105/quote', { plan: 'basic', records: 100, occasion: 'wedding' });
+  const own = await (await get(e, '/api/crm/leads/L972521112233')).json();
+  assert.equal(own.lead.status, 'closed');
+  assert.equal(mutations().length, 0, 'nothing was written to monday');
+});

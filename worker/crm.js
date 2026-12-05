@@ -490,7 +490,11 @@ export function leadSendOpen(ts) { const c = ilClock(ts); return c.dow !== 'Sat'
 export async function crmLeadOfBoardItem(env, store, id) {
   const bl = await storedLead(env, itemIdOf(id)).catch(() => null), phone = bl ? phoneOf(bl.phone) : '';
   if (!phone) return null;
-  return (await store.get('leads', leadIdOf(phone))) || store.upsert('leads', { id: leadIdOf(phone), phone, name: clean(bl.name, 60), status: 'new', source: 'manual', tags: [], monday_item_id: itemIdOf(id) });
+  /* the board owns the status: a record made here, or an old one, takes it, so a send can never push a stale "חדש" over "סגר" */
+  const st = MONDAY_TO_STATUS[String(bl.status || '')] || '';
+  const had = await store.get('leads', leadIdOf(phone));
+  if (had) return st && st !== had.status ? store.upsert('leads', { id: had.id, status: st }) : had;
+  return store.upsert('leads', { id: leadIdOf(phone), phone, name: clean(bl.name, 60), status: st || 'new', source: 'manual', tags: [], monday_item_id: itemIdOf(id) });
 }
 
 /* 05/12 the update popup of the leads screen: ONE save for a call. The words, the status and the next call go to monday through
@@ -504,9 +508,15 @@ export function callNoteOf(b) {
   for (const k of Object.keys(facts)) if (!facts[k]) delete facts[k];
   const outcome = CALL_OUTCOMES.includes(String((b && b.outcome) || '')) ? String(b.outcome) : '';
   const line = [facts.event && 'אירוע: ' + facts.event, facts.guests && 'מוזמנים: ' + facts.guests, facts.records && 'רשומות: ' + facts.records, facts.event_date && 'תאריך האירוע: ' + facts.event_date.split('-').reverse().join('.')].filter(Boolean).join(' · ');
-  const text = [outcome && 'שיחה: ' + outcome, clean(b && b.note, 480), line].filter(Boolean).join(' · ');
+  /* the board cuts a note at 600: the free words give way, never the fixed fields at the end */
+  const room = Math.max(0, 600 - (outcome ? outcome.length + 10 : 0) - (line ? line.length + 3 : 0));
+  const text = [outcome && 'שיחה: ' + outcome, clean(b && b.note, Math.min(480, room)), line].filter(Boolean).join(' · ');
   return { facts, outcome, text };
 }
+/* the fixed fields of a call live beside the board row, not in a lead record: a call note must never make a new record that
+   the stats or any automatic job could count as a new lead */
+const factsKey = id => 'leadfacts:' + itemIdOf(id);
+export async function callFactsOf(env, id) { try { return (env.RATE && JSON.parse((await env.RATE.get(factsKey(id))) || 'null')) || {}; } catch { return {}; } }
 async function callLog(env, d, store, id, b, who) {
   const { facts, outcome, text } = callNoteOf(b);
   const fields = {};
@@ -518,14 +528,11 @@ async function callLog(env, d, store, id, b, who) {
   if (r.status !== 200) return r;
   const lead = r.body.lead, phone = lead ? phoneOf(lead.phone) : '';
   let kept = {};
-  if (phone) {
-    try {
-      const lid = leadIdOf(phone), had = await store.get('leads', lid);
-      kept = { ...((had && had.call_facts) || {}), ...facts };
-      if (Object.keys(facts).length || !had) await store.upsert('leads', { id: lid, ...(had ? {} : { phone, name: clean(lead.name, 60), status: 'new', source: 'manual', tags: [], monday_item_id: itemIdOf(id) }), ...(Object.keys(kept).length ? { call_facts: kept } : {}) });
-      if (b.call === true) await store.appendActivity({ entity_type: 'lead', entity_id: lid, kind: 'call', dir: 'out', text: 'שיחה' + (outcome ? ': ' + outcome : ''), meta: { who, via: 'leads-screen' } });
-    } catch { /* our own record only; monday already holds the update */ }
-  }
+  try {
+    kept = { ...(await callFactsOf(env, id)), ...facts };
+    if (Object.keys(facts).length && env.RATE) await env.RATE.put(factsKey(id), JSON.stringify(kept));
+    if (phone && b.call === true) await store.appendActivity({ entity_type: 'lead', entity_id: leadIdOf(phone), kind: 'call', dir: 'out', text: 'שיחה' + (outcome ? ': ' + outcome : ''), meta: { who, via: 'leads-screen' } });
+  } catch { /* our own record only; monday already holds the update */ }
   let reach = null;
   if (b.reach === true && phone && d.triedReach) { try { const x = await d.triedReach(env, { id, who, store }); reach = (x && x.body) || null; } catch { reach = { ok: false, state: 'failed' }; } }
   return { status: 200, body: { ...r.body, facts: kept, reach } };

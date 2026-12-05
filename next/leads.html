@@ -314,6 +314,7 @@
   .lsh .ls-upd{display:flex;width:100%;min-height:44px;margin:8px 0 2px;font-size:14px}
   .lu-bg{position:fixed;inset:0;z-index:260;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(15,20,17,.5);opacity:0;transition:opacity .18s}
   .lu-bg.in{opacity:1}
+  .repcall-bar{z-index:270!important}   /* the live-call bar stays above the updates window */
   .lu{display:flex;flex-direction:column;width:100%;max-width:980px;height:min(760px,calc(100vh - 48px));height:min(760px,calc(100dvh - 48px));background:var(--card);color:var(--ink);border-radius:8px;box-shadow:0 24px 64px rgba(0,0,0,.3);overflow:hidden}
   .lu-h{flex:none;display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
   .lu-h .t{min-width:0;flex:1}
@@ -786,6 +787,7 @@
     $('luH').innerHTML = lupHead(l); $('luA').innerHTML = lupActs(l); $('luFeed').innerHTML = feedHtml(l);
     var a = document.activeElement; if (!($('luS').contains(a) && dirty(a))) $('luS').innerHTML = lupSide(l);
   }
+  var DRAFT = {};   /* per lead: a call summary that was typed and not saved (Esc, a click outside, Back) */
   function readForm() { var s = lupSt; [].forEach.call(lupIn.querySelectorAll('#luForm [data-c]'), function (el) { var k = el.getAttribute('data-c'); if ((k === 'event' || k === 'guests' || k === 'records') && el.value === el.defaultValue) return; s[k] = el.type === 'checkbox' ? el.checked : el.value; }); return s; }
   function drawForm() { var l = by(lupP); if (!l) return; var a = document.activeElement, k = a && $('luF').contains(a) ? a.getAttribute('data-c') : ''; $('luF').innerHTML = lupForm(l); if (k) { var n = $('luF').querySelector('[data-c="' + k + '"]'); if (n && n.focus) n.focus({ preventScroll: true }); } }
   function openLup(id, mode) {
@@ -793,12 +795,16 @@
     if (lupP === id) { if (mode === 'call' && lupMode !== 'call') { readForm(); lupMode = 'call'; drawForm(); } return; }
     lupFrom = lupP ? lupFrom : document.activeElement; lupP = id; lupMode = mode || ''; lupBusy = false; OFFER = null;
     lupSt = { outcome: '', note: '', status: '', next: '', event: null, guests: null, records: null, reach: false, msg: '' };
+    var dr = DRAFT[id]; if (dr) { for (var dk in dr) if (dk !== 'mode') lupSt[dk] = dr[dk]; if (!lupMode) lupMode = dr.mode || ''; }   /* words that were typed and not saved come back */
     loadMup(id); paintLup(true);
     lupEl.hidden = false; document.documentElement.style.overflow = 'hidden'; void lupEl.offsetWidth; lupEl.classList.add('in');
     var ta = lupIn.querySelector('textarea[data-c="note"]'); if (ta && window.innerWidth > 820) ta.focus({ preventScroll: true });
   }
   function closeLup() {
-    if (!lupP) return; lupP = null; lupSt = null; OFFER = null;
+    if (!lupP) return;
+    var ds = lupSt && readForm(), did = lupP;
+    if (ds && (String(ds.note || '').trim() || ds.outcome || ds.status || ds.next)) DRAFT[did] = { outcome: ds.outcome, note: ds.note, status: ds.status, next: ds.next, reach: ds.reach, mode: lupMode }; else delete DRAFT[did];
+    lupP = null; lupSt = null; OFFER = null;
     lupEl.classList.remove('in'); if (!sheetP) document.documentElement.style.overflow = '';
     setTimeout(function () { if (!lupP) { lupEl.hidden = true; lupIn.innerHTML = ''; } }, 200);
     if (lupFrom && lupFrom.focus && document.contains(lupFrom)) { try { lupFrom.focus({ preventScroll: true }); } catch (e) {} }
@@ -833,7 +839,7 @@
       lupBusy = false; if (lupP !== id) return;
       var st = L.saveState(status, j);
       if (st === 'saved') {
-        setLead(j.lead); if (j.facts) FACTS[id] = j.facts;
+        delete DRAFT[id]; setLead(j.lead); if (j.facts) FACTS[id] = j.facts;
         if (j.reach) { var lab = L.reachLabel(j.reach); reachSt[id] = { cls: lab.cls, he: lab.he }; }
         toast('העדכון נשמר' + (body.status ? ' · סטטוס: ' + body.status : '') + (j.reach ? ' · ' + L.reachLabel(j.reach).he : ''));
         lupSt = { outcome: '', note: '', status: '', next: '', event: null, guests: null, records: null, reach: false, msg: '' }; lupMode = '';
