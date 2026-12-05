@@ -44,6 +44,7 @@
 import { mondayGql, digitsIl } from './monday.js';
 import { safeEqual } from './lib.js';
 import { LEAD_STATUSES, LEAD_OWNERS } from './leads.js';
+import { logStatus, markSince } from './lead-status-log.js';   /* 05/12 when a status changed (lead-stats.js reads it) */
 import { callbackOfLead } from './tried-reach.js';   /* a cycle by design: only functions cross it, at call time */
 
 export const BOARD = '18432553641';
@@ -210,6 +211,11 @@ async function loadBoard(env, now = Date.now()) {
 }
 /* 28/11: something beside monday's own columns changed for this lead (the callback it asked for, tried-reach.js):
    give the mirror entry a new rev so an open page gets the lead again on its next /changes poll */
+/* 05/12 lead-stats.js: the mirror as it is stored, with no monday request at all */
+export async function boardLeads(env, now = Date.now()) {
+  const { items, snap } = await loadBoard(env, now);
+  return { items: [...items.values()].map(pub), at: snap.at || 0 };
+}
 export async function touchLead(env, itemId, now = Date.now()) {
   if (!env.RATE || !itemId) return 0;
   const lead = await storedLead(env, String(itemId));
@@ -283,12 +289,13 @@ export async function reconcileLeads(env, { gql = mondayGql, now = Date.now(), f
     const board = await readBoard(env, gql);
     const { items: cur, snap, revs } = await loadBoard(env, now);
     const first = !snap.at;
-    const next = {}, changes = [];
+    const next = {}, changes = [], moved = [];
     for (const it of board.items) {
       const inc = itemToLead(it), id = String(it.id), had = cur.get(id);
       const merged = mergeLead(had, inc, now);
       next[id] = merged;
       if (!had || !sameLead(had, merged)) changes.push([id, { lead: merged }]);
+      if (had && (had.status || '') !== (merged.status || '')) moved.push([id, had, merged]);
     }
     for (const [id, had] of cur) {
       if (next[id]) continue;
@@ -301,6 +308,10 @@ export async function reconcileLeads(env, { gql = mondayGql, now = Date.now(), f
     await env.RATE.put(K.snap, JSON.stringify({ started, at, items: next, labels: board.labels }));
     const meta = (await kvJson(env, K.meta)) || {};
     await env.RATE.put(K.meta, JSON.stringify({ started, at, count: Object.keys(next).length, reload_at: bulk && changes.length ? at : meta.reload_at || 0 }));
+    /* 05/12 lead-status-log.js: a status this read found changed (a webhook that never came). Never on the first read,
+       never for a lead not seen before; the time is monday's own "last updated" when it moved, and is marked approximate. */
+    await markSince(env, now);
+    if (!first) for (const [id, had, merged] of moved) { const m = ms(merged.m_at); await logStatus(env, id, had.status, merged.status, { now, at: m > ms(had.m_at) && m <= now ? m : now, via: 'recon', approx: true }); }
     return { ok: true, items: board.items.length, changed: changes.length, bulk, first };
   } catch (e) { return { ok: false, why: String((e && e.message) || e).slice(0, 200) }; }
   finally { await env.RATE.delete(K.lock).catch(() => {}); }
@@ -344,6 +355,7 @@ export async function handleMondayWebhook(request, env, url, { gql = mondayGql, 
   const merged = mergeLead(had, read.lead, now);
   const changed = !had || !sameLead(had, merged);
   if (changed) await writeChange(env, itemId, { lead: merged }, now);
+  if (had && (had.status || '') !== (merged.status || '')) { await markSince(env, now); await logStatus(env, itemId, had.status, merged.status, { now, via: 'webhook' }); }   /* 05/12 lead-status-log.js */
   return jres({ ok: true, id: leadId(itemId), changed });
 }
 
@@ -384,6 +396,7 @@ export async function editLead(env, id, body, { gql = mondayGql, now = Date.now(
   const held = {}; for (const k of Object.keys(fields)) held[HELD[k]] = after[HELD[k]];
   after.hold = { at: now, floor: ms(current.m_at), f: held };
   const rev = await writeChange(env, itemId, { lead: after }, now);
+  if (fields.status !== undefined && (current.status || '') !== fields.status) await logStatus(env, itemId, current.status, fields.status, { now, via: 'screen' });   /* 05/12 lead-status-log.js */
   /* the local timeline (the drawer). A failure here does not undo what monday accepted. */
   if (store && current.phone) {
     const eid = 'L' + current.phone;

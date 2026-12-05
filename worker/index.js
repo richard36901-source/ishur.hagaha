@@ -73,6 +73,7 @@ import { handleTeamUpload, handleTeamFile } from './teamfiles.js';   /* 26/11 fi
 import { inboundExtras } from './wa-extras.js';
 import { STYLES as INV_STYLES, normStyle, OWN_TEMPLATE, styledTemplate, eventStyle, refreshStatus as styleStatus, submitAll as styleSubmit, forgetStyle, approvedMap, tmplName as styleTmplName } from './invite-styles.js';
 import { handleLeadsMonday } from './leads-monday.js';
+import { handleLeadStats } from './lead-stats.js';   /* 05/12 lead analytics: when leads come in and close, calls and time per lead (next/leads-stats.html) */
 import { periodicReport, monthIncome, reportText, monthCut, ilDay as reportDay } from './periodic-report.js';
 import { handleHostessPay, handleReceiptUpload, handleReceiptGet, syncShift, hostessDayMessages } from './hostess-pay.js';
 import { checkinUrl } from './staff.js';
@@ -16077,6 +16078,8 @@ const WORKER = {
       const ok2 = await approvedMap(env), cur = (await eventStyle(env, itok)) || 'happy';
       return okJson({ ok: true, style: cur, sent, custom: custom ? { status: custom.status, text: String(custom.text || '').slice(0, 1024) } : null,
         styles: Object.entries(INV_STYLES).map(([k2, v2]) => ({ key: k2, he: v2.he, note: v2.note, body: v2.body || '', ready: !OWN_TEMPLATE(k2) || (!!ok2[styleTmplName(k2, 'text')] && !!ok2[styleTmplName(k2, 'img')]) })) }, origin); }
+    /* 05/12 lead analytics, read-only; the owner and the manager only (names and phones), asked inside with crew.js accessOf */
+    if (url.pathname === '/api/lead-stats' && request.method === 'POST') return handleLeadStats(request, env, origin, { okJson, deny, isAdmin, access: crewAccess, auditQueryEx: (e, q) => audit.queryEx(e, q), store: crmStoreOrNull });
     if (url.pathname === '/api/leads-monday' && request.method === 'POST') return handleLeadsMonday(request, env, origin, { okJson, deny, isAdmin, gql: mondayGql, findLead: mondayFindLead });
     if (url.pathname === '/api/crew' && request.method === 'POST') return crewRoute(request, env, origin, { overBudget });
     if (url.pathname === '/api/crew-doc' && request.method === 'POST') return crewDocRoute(request, env, origin);

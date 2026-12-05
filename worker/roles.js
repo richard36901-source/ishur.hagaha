@@ -38,7 +38,7 @@ export const ROLE_PAGES = {
 export const PAGE_OF = {
   'admin.html': 'data', 'today.html': 'data', 'admin.html?view=camp': 'data', 'ad-report.html': 'data',
   'admin.html?view=money': 'money', 'report.html': 'money', 'budget.html': 'money', 'bills.html': 'money',   /* 30/11 bills: the API itself is admin-only (bills.js billsAllowed) */
-  'leads.html': 'sales', 'leads.html#script': 'sales', 'leads.html#paylink': 'sales', 'clients.html#referrals': 'sales', 'team.html': 'sales', 'outreach.html': 'sales', 'leads-new.html': 'sales',
+  'leads.html': 'sales', 'leads.html#script': 'sales', 'leads.html#paylink': 'sales', 'clients.html#referrals': 'sales', 'team.html': 'sales', 'outreach.html': 'sales', 'leads-new.html': 'sales', 'leads-stats.html': 'sales',   /* 05/12 lead analytics: the page; the API itself answers the owner and the manager only (lead-stats.js) */
   'clients.html': 'clients', 'clients.html#designs': 'clients', 'client-file.html': 'clients',   /* 28/11 תיק לקוח: the page; the API itself asks for admin / client_comms (client-file.js) */
   'admin.html?view=feedback': 'clients',
   'admin.html?view=week': 'sends', 'inbox.html': 'sends', 'admin.html?view=calls': 'sends', 'floor.html': 'sends', 'answers.html': 'sends', 'calls.html': 'sends',
