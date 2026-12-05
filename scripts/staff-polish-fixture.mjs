@@ -92,6 +92,7 @@ export async function serve(state) {
       if (mail) { headers['x-ishur-user'] = mail; b.admin_key = 'k'; }
       const req = () => new Request('http://x' + p, { method: 'POST', headers, body: J(b) });
       calls.push({ path: p, ...b });
+      if (p === '/api/crew' && state.crewDown && /calendar\.html/.test(String(q.headers.referer || ''))) { state.crewDownHits = (state.crewDownHits || 0) + 1; return send(state.crewDown, 'application/json', J({ ok: false, error: 'no-access' })); }
       if (p === '/api/crew') return pass(await crewRoute(req(), env(), '', { now: NOW }));
       if (p === '/api/hostess-pay') { if (state.payDown) return send(500, 'application/json', J({ ok: false })); return pass(await handleHostessPay(req(), env(), '', { okJson, deny, isAdmin, kvPrefix, access: accessOf })); }
       if (p === '/api/journal-hostess') {

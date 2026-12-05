@@ -16,6 +16,8 @@
 //   H  hostess screen at 390px: same measures as A, with a pay card open
 //   I  "mark the month paid", un-marking a paid shift and removing a hostess each need a second tap; the first changes nothing
 //   J  the pay route not answering: the screen stays, one calm line and a retry button
+//   K  the staff route (who am I) answering 401, 403 or 500 to the hostess screen: the screen opens with no key gate and pay shows
+//      exactly what the pay route itself allows (owner: the ₪1,780 tile and rate fields; manager with the switch off: no ₪)
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os';
 import { world, serve, NOW, SID, DANA, HILA, SHIR, TAMAR } from './staff-polish-fixture.mjs';
 const { chromium } = await import(process.env.PW_PATH || path.join(os.homedir(), '.ship-studio/playwright-env/node_modules/playwright/index.mjs'));
@@ -132,6 +134,12 @@ console.log('J · the pay route not answering');
 { state.payDown = true; const t = await open('/next/calendar.html?as=owner', '#grid .cell[data-d]'); await t.page.waitForSelector('[data-payretry]');
   ok((await t.page.locator('#main').isVisible()) && !(await t.page.locator('#gate').isVisible()) && /השכר לא נטען כרגע/.test(await t.page.innerText('#hPay')) && (await t.page.locator('#hSum .tile').count()) === 2, 'the screen stays; one calm line, a retry button, no ₪ tile');
   state.payDown = false; await t.page.click('[data-payretry]'); await t.page.waitForSelector('details.pay'); ok((await t.page.locator('#hSum .tile').count()) === 3, 'retry brings the pay back'); await t.cx.close(); }
+
+console.log('K · the staff route not answering the hostess screen');
+for (const code of [401, 403, 500]) { state.crewDown = code; state.crewDownHits = 0; const t = await open('/next/calendar.html?as=owner', '#grid .cell[data-d]'); await t.page.waitForSelector('details.pay');
+  ok(state.crewDownHits > 0 && (await t.page.locator('#main').isVisible()) && !(await t.page.locator('#gate').isVisible()) && /₪1,780/.test(await t.page.innerText('#hSum')) && (await t.page.locator('#hStaff input[data-rate]').count()) === 3, `owner, staff route ${code}: the screen opens and pay is what the pay route answers`); await t.cx.close(); }
+{ state.crewDown = 500; state.crewDownHits = 0; const t = await open('/next/calendar.html?as=manager', '#grid .cell[data-d]');
+  ok(state.crewDownHits > 0 && (await t.page.locator('#main').isVisible()) && !(await t.page.locator('#gate').isVisible()) && !/₪/.test(await t.page.innerText('#main')) && (await t.page.locator('#hStaff input[data-rate]').count()) === 0, 'manager (pay switch off), staff route 500: the screen opens, still no ₪ and no rate field'); await t.cx.close(); state.crewDown = 0; }
 
 function J(v) { return JSON.stringify(v); }
 await browser.close(); srv.close();
