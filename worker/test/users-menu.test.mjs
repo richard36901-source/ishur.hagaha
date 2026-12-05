@@ -50,3 +50,34 @@ test('taps: "everything" gives all pages with nothing hidden, and takes it all a
   assert.deepEqual(tap({ pages: 'all', hide: [] }, { tab: 'team.html', of: 'sales' }), { pages: 'all', hide: ['team.html'] });
   assert.equal(TAB_HREFS.length, new Set(TAB_HREFS).size);
 });
+
+/* ── 05/12 what a worker may DO in client management ── */
+import { actGroupOf as _ag, allowedActs as _aa, actBlocked as _ab, planUserChange as _puc, publicUser as _pu, authGate as _gate, createSession as _cs } from '../auth.js';
+test('actions: the three groups by route and by the action in the body; a read is never an action', () => {
+  assert.equal(_ag('/api/resend', {}), 'guest_send'); assert.equal(_ag('/api/guests-reset', {}), 'delete'); assert.equal(_ag('/api/grant-addon', {}), 'payment');
+  assert.equal(_ag('/api/admin/action', { action: 'call-round' }), 'guest_send'); assert.equal(_ag('/api/admin/action', { action: 'pay-wait' }), 'payment'); assert.equal(_ag('/api/admin/action', { action: 'status' }), '');
+  assert.equal(_ag('/api/event-cost', { action: 'list' }), ''); assert.equal(_ag('/api/event-cost', { action: 'add' }), 'payment'); assert.equal(_ag('/api/client-file', { action: 'delete-note' }), 'delete');
+  assert.equal(_ag('/api/inbox/send', {}), '', 'answering a conversation is the work itself'); assert.equal(_ag('/api/crew', { action: 'shift-del' }), '');
+});
+test('actions: the owner and a person with every page keep all three; a worker starts with none; the owner\'s choice is kept', () => {
+  assert.deepEqual(_aa({ role: 'owner' }).length, 3); assert.deepEqual(_aa({ role: 'staff', pages: 'all' }).length, 3);
+  assert.deepEqual(_aa({ role: 'staff', pages: ['sales'] }), []); assert.deepEqual(_aa({ role: 'staff', pages: ['sales'], acts: ['delete', 'x'] }), ['delete']);
+  assert.deepEqual(_aa({ role: 'staff', pages: 'all', acts: [] }), [], 'an explicit empty list beats the default'); assert.deepEqual(_aa({ role: 'staff', pages: [], active: false, acts: 'all' }), []);
+  assert.equal(_ab({ role: 'staff', pages: ['clients'] }, '/api/resend', {}), 'guest_send'); assert.equal(_ab({ role: 'staff', pages: ['clients'], acts: ['guest_send'] }, '/api/resend', {}), '');
+  const owner = { role: 'owner', email: 'o@x.io' }, ex = { email: 'w@x.io', role: 'staff', pages: ['clients'], layers: [] };
+  const r = _puc(owner, { email: 'w@x.io', acts: ['payment', 'nope'] }, ex, [owner, ex]); assert.deepEqual(r.user.acts, ['payment']);
+  assert.equal(_puc(owner, { email: 'w@x.io', name: 'ו' }, ex, [owner, ex]).user.acts, undefined, 'nothing stored until the owner chooses');
+  assert.equal(_pu({ email: 'a@x.io', role: 'staff', pages: 'all', layers: 'all' }).acts, 'all'); assert.deepEqual(_pu(ex).acts, []);
+});
+test('actions: the gate refuses a blocked action before any handler, lets a read and an allowed action through', async () => {
+  const m = new Map(), RATE = { get: async k => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, v); }, delete: async k => { m.delete(k); }, list: async () => ({ keys: [], list_complete: true }) };
+  const env = { RATE, ADMIN_KEY: 'K' };
+  m.set('user:w@x.io', JSON.stringify({ email: 'w@x.io', role: 'staff', pages: ['clients'], layers: [], active: true }));
+  const sess = await _cs(env, 'w@x.io'); const tok = typeof sess === 'string' ? sess : sess.token || sess.session;
+  const req = (path, body) => new Request('https://go.ishur.io' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': '50' }, body: JSON.stringify({ admin_key: tok, ...body }) });
+  let g = await _gate(req('/api/resend', { token: 't' }), env, null, {}); assert.ok(g.response, 'refused'); assert.equal(g.response.status, 403); assert.equal((await g.response.json()).error, 'action-blocked');
+  g = await _gate(req('/api/event-cost', { action: 'list' }), env, null, {}); assert.ok(!g.response && g.user);
+  g = await _gate(req('/api/inbox/send', { text: 'x' }), env, null, {}); assert.ok(!g.response && g.user);
+  m.set('user:w@x.io', JSON.stringify({ email: 'w@x.io', role: 'staff', pages: ['clients'], layers: [], active: true, acts: ['guest_send'] }));
+  g = await _gate(req('/api/resend', { token: 't' }), env, null, {}); assert.ok(!g.response && g.user, 'opened by the owner');
+});

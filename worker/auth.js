@@ -135,6 +135,43 @@ export function canLayer(user, layerId) {
   if (user.role === 'owner' || user.layers === 'all') return true;
   return Array.isArray(user.layers) && user.layers.includes(layerId);
 }
+/* ── 05/12/2026 Richard: "להגביל מה כל עובד יכול לעשות בניהול לקוח". Three groups of actions a signed-in person may be
+   kept from. `acts` on the user record = the groups she MAY do: 'all' or a list. With nothing stored: the owner and a
+   person with every page keep everything (nobody loses what she does today); anyone else starts with none of the three,
+   and the owner opens what he wants on the users screen. Checked in the gate below, before the request reaches a handler,
+   so a hidden button is never the only lock. A request that only reads is never refused. */
+export const ACTS = [
+  { id: 'guest_send', label: 'שליחה וחיוג לאורחים' },
+  { id: 'delete', label: 'מחיקה ואיפוס' },
+  { id: 'payment', label: 'תשלומים, הטבות ועלויות' },
+];
+const ACT_IDS = ACTS.map(a => a.id);
+const ACT_PATHS = {
+  guest_send: ['/api/resend', '/api/wave-retry', '/api/wave-rest', '/api/oneoff', '/api/oneoff-invite', '/api/sms-blast', '/api/gift-blast', '/api/subevent-send', '/api/subevent-remind', '/api/call-round', '/api/ops/call-round', '/api/shir-dispatch', '/api/send-date'],
+  delete: ['/api/guests-reset', '/api/guest-remove-dup', '/api/ads-delete'],
+  payment: ['/api/grant-addon', '/api/promo', '/api/event-cost', '/api/fixedcost', '/api/ledger', '/api/vendor-expense'],
+};
+const ACT_OF = Object.fromEntries(Object.entries(ACT_PATHS).flatMap(([g, list]) => list.map(p => [p, g])));
+const DELETE_VERB = /^(delete|remove|del|wipe|reset|purge)([-_.:]|$)/i, DELETE_PATHS = new Set(['/api/admin/action', '/api/client-file', '/api/event', '/api/event-change', '/api/client-flags']);
+/* the owner's own buttons in ניהול לקוח (admin-actions.js): each by its action */
+const ADMIN_ACTION = { 'call-round': 'guest_send', 'retry-failed': 'guest_send', 'invoice-number': 'payment', 'pay-wait': 'payment' };
+const READ_VERB = /^(list|status|preview|get|read|info|check|summary|dry)$/i;
+export function actGroupOf(path, body) {
+  const p = String(path || ''), verb = String((body && (body.action || body.op)) || '');
+  if (READ_VERB.test(verb) || (body && body.dry === true)) return '';
+  if (p === '/api/admin/action') return ADMIN_ACTION[verb] || (DELETE_VERB.test(verb) ? 'delete' : '');
+  if (ACT_OF[p]) return ACT_OF[p];
+  if (DELETE_PATHS.has(p) && DELETE_VERB.test(verb)) return 'delete';
+  return '';
+}
+export function allowedActs(user) {
+  if (!user || user.active === false) return [];
+  if (user.role === 'owner') return [...ACT_IDS];
+  if (user.acts === 'all') return [...ACT_IDS];
+  if (Array.isArray(user.acts)) return ACT_IDS.filter(id => user.acts.includes(id));
+  return user.pages === 'all' ? [...ACT_IDS] : [];
+}
+export const actBlocked = (user, path, body) => { const g = actGroupOf(path, body); return g && !allowedActs(user).includes(g) ? g : ''; };
 export const allowedPages = user => PAGE_IDS.filter(id => canSee(user, id));
 export const allowedLayers = user => LAYER_IDS.filter(id => canLayer(user, id));
 
@@ -151,6 +188,7 @@ export function planUserChange(actor, patch, existing, all = [], now = Date.now(
     role: p.role !== undefined ? (p.role === 'owner' ? 'owner' : 'staff') : (existing && existing.role) || 'staff',
     pages: p.pages !== undefined ? listOf(p.pages, PAGE_IDS) : existing ? existing.pages : [],
     layers: p.layers !== undefined ? listOf(p.layers, LAYER_IDS) : existing ? existing.layers : [],
+    ...(p.acts !== undefined ? { acts: listOf(p.acts, ACT_IDS) } : existing && existing.acts !== undefined ? { acts: existing.acts } : {}),
     hide: p.hide !== undefined ? [...new Set((Array.isArray(p.hide) ? p.hide : []).map(String))].filter(h => TAB_HREFS.includes(h)) : (existing && Array.isArray(existing.hide) ? existing.hide : []),
     active: p.active !== undefined ? p.active !== false : existing ? existing.active !== false : true,
     created_at: (existing && existing.created_at) || new Date(now).toISOString(),
@@ -161,7 +199,7 @@ export function planUserChange(actor, patch, existing, all = [], now = Date.now(
   if (wasOwner && !staysOwner && !all.some(u => u && u.email !== email && u.role === 'owner' && u.active !== false)) return { ok: false, error: 'last-owner' };
   return { ok: true, user: next };
 }
-export const publicUser = u => (u ? { email: u.email, name: u.name || '', role: u.role, pages: u.pages, layers: u.layers, hide: hiddenTabs(u), active: u.active !== false, created_at: u.created_at || null, last_login: u.last_login || null } : null);
+export const publicUser = u => (u ? { email: u.email, name: u.name || '', role: u.role, pages: u.pages, layers: u.layers, acts: (x => (x.length === ACT_IDS.length ? 'all' : x))(allowedActs(u)), hide: hiddenTabs(u), active: u.active !== false, created_at: u.created_at || null, last_login: u.last_login || null } : null);
 
 export function ilDay(ts = Date.now()) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(ts)); }
 const randHex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -345,6 +383,10 @@ async function gate(request, env, ctx, d) {
       init = { headers, body: s };
     }
     const isRead = path === '/api/admin/home' || (typeof d.isRead === 'function' && d.isRead(path, 'POST', body || {}));
+    /* 05/12 an action this person is kept from stops here, with its own answer (the page says so in words) */
+    if (request.method === 'POST' && !isRead) { const g = actBlocked(user, path, body || {}); if (g) {
+      const job = logAction(env, { u: user.email, a: 'blocked:' + g, p: path }).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+      return { response: new Response(JSON.stringify({ ok: false, error: 'action-blocked', group: g, message_he: 'הפעולה הזו לא פתוחה למשתמש שלך. פנו לריצארד.' }), { status: 403, headers: { 'Content-Type': 'application/json', ...cors(request.headers.get('Origin') || '') } }) }; } }
     if (request.method === 'POST' && !isRead) {
       const job = logAction(env, { u: user.email, a: actionName(path, body), p: path }).catch(() => {});
       if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
@@ -391,7 +433,7 @@ export async function handleAuth(request, env, origin, url, d = {}) {
   if (path === 'logout') { await destroySession(env, token); return okJson({ ok: true }, origin); }
   const me = await readSession(env, token);
   if (!me) return deny(401, 'no-session', origin);
-  if (path === 'me') return okJson({ ok: true, user: publicUser(me), pages: allowedPages(me), layers: allowedLayers(me), all_pages: PAGES, all_layers: LAYERS, menu: MENU, enforce: await enforceOn(env) }, origin);
+  if (path === 'me') return okJson({ ok: true, user: publicUser(me), pages: allowedPages(me), layers: allowedLayers(me), all_pages: PAGES, all_layers: LAYERS, all_acts: ACTS, menu: MENU, enforce: await enforceOn(env) }, origin);
 
   if (path === 'users') {
     if (me.role !== 'owner') return deny(403, 'owner-only', origin);
@@ -409,7 +451,7 @@ export async function handleAuth(request, env, origin, url, d = {}) {
       all = [...all.filter(u => u.email !== plan.user.email), plan.user];
     } else if (action !== 'list') return deny(400, 'bad-action', origin);
     all.sort((x, y) => (x.role === y.role ? x.email.localeCompare(y.email) : x.role === 'owner' ? -1 : 1));
-    return okJson({ ok: true, users: all.map(publicUser), all_pages: PAGES, all_layers: LAYERS, menu: MENU }, origin);
+    return okJson({ ok: true, users: all.map(publicUser), all_pages: PAGES, all_layers: LAYERS, all_acts: ACTS, menu: MENU }, origin);
   }
   /* the full per-user log: screens opened and buttons pressed, sent by the bar in small batches */
   if (path === 'track') {

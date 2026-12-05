@@ -49,6 +49,8 @@
     css(); btn = document.createElement('button'); btn.type = 'button'; btn.id = 'saBtn'; btn.className = 'ibar-ico sa-btn'; btn.innerHTML = BELL; btn.addEventListener('click', click);
     acct.parentNode.insertBefore(btn, acct); paint(); refresh(); return true;
   }
+  /* 05/12 an action the owner closed for this worker (worker/auth.js actBlocked): the server answers 403 'action-blocked'; say it in words on any page */
+  try { var f0 = window.fetch; window.fetch = function () { return f0.apply(this, arguments).then(function (r) { if (r && r.status === 403) { try { r.clone().json().then(function (j) { if (j && j.error === 'action-blocked') tip(j.message_he || 'הפעולה הזו לא פתוחה למשתמש שלך.'); })['catch'](function () {}); } catch (e) {} } return r; }); }; } catch (e) {}
   var n = 0, iv = setInterval(function () { if (mount() || ++n > 40) clearInterval(iv); }, 250);
   window.IshurStaffAlerts = { refresh: refresh };
 })();
