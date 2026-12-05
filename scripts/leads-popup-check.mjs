@@ -17,7 +17,7 @@ const STATUSES = ['חדש', 'נשלח פרטים', 'לא ענה', 'שיחה חו
 const COLORS = { status: { 'חדש': '#579BFC', 'נשלח פרטים': '#FDAB3D', 'לא ענה': '#E2445C', 'שיחה חוזרת': '#9D50DD', 'סגר': '#00C875', 'לא רלוונטי': '#C4C4C4' }, owner: { 'שלו': '#FF158A', 'ריצארד': '#0086C0' } };
 const mk = (id, name, phone, o = {}) => ({ id, item_id: id.slice(1), name, phone, phone_text: '', event: 'חתונה', guests: 300, visits: 2, stage: 'שלח טופס', package: '', price: null, source: 'fb / paid', ad: '', status: 'שיחה חוזרת', owner: 'שלו', dial: false, notes: '', next: '', touch_text: '', group: 'לידים', created_at: '2026-12-01T08:00:00Z', first_at: '2026-12-01', m_at: '2026-12-01T08:00:00Z', touch_at: '2026-12-01T08:00:00Z', email: '', client_token: '', ...o });
 let LEADS, calls, saveAnswer, sendAnswer, FACTS;
-const reset = () => { LEADS = [mk('m1', 'דנה לוי', '972521111111', { notes: '01.12 שלו · דיברנו, רוצה הצעה\nנכתב במאנדיי: לחזור בערב' }), mk('m2', 'יוסי כהן', '972522222222', { status: 'חדש', guests: null }), mk('m3', 'בלי טלפון', '', { phone_text: '12345', status: 'חדש' })]; calls = []; saveAnswer = null; sendAnswer = null; FACTS = { m1: { records: 150 } }; };
+const reset = () => { LEADS = [mk('m1', 'דנה לוי', '972521111111', { notes: '01.12 שלו · דיברנו, רוצה הצעה\nנכתב במאנדיי: לחזור בערב' }), mk('m2', 'יוסי כהן', '972522222222', { status: 'חדש', guests: null, first_at: '2026-12-03T09:30:00Z', touch_text: 'נועה · 28/11 · ' + 'טקסט ארוך מאוד של עדכון אחרון '.repeat(8) }), mk('m3', 'בלי טלפון', '', { phone_text: '12345', status: 'חדש' })]; calls = []; saveAnswer = null; sendAnswer = null; FACTS = { m1: { records: 150 } }; };
 function answer(p, b, method) {
   const name = p.replace(/^\/api\//, '').split('?')[0];
   calls.push({ name, method, b });
@@ -121,7 +121,7 @@ for (const scheme of ['light', 'dark']) {
   ok(/לא נשמר/.test(await page.$eval('#luForm .lu-msg', m => m.textContent)) && (await page.$eval('#luForm textarea[data-c="note"]', t => t.value)) === 'עדכון שלא נשמר', 'a save that fails says so and keeps the words in the form');
   /* monday changed the status meanwhile */
   saveAnswer = (l) => ({ __status: 409, ok: false, error: 'conflict', fields: ['status'], lead: { ...l, status: 'סגר' } });
-  await page.click('#lup [data-cst="חדש"]'); await page.click('#lup [data-usave]'); await page.waitForTimeout(400);
+  await page.click('#lup [data-stopen]'); await page.click('#lup [data-cst="חדש"]'); await page.click('#lup [data-usave]'); await page.waitForTimeout(400);
   ok(/השתנו במאנדיי/.test(await page.$eval('#luForm .lu-msg', m => m.textContent)) && (await page.$eval('#luH .mp', e => e.textContent)) === 'סגר' && (await page.$eval('#luForm textarea[data-c="note"]', t => t.value)) === 'עדכון שלא נשמר', 'a status changed in monday meanwhile: the window shows monday\'s value and keeps the words');
   /* "ניסינו להשיג" with the save */
   await page.fill('#luForm textarea[data-c="note"]', 'ניסיון שני'); await page.check('#luForm [data-c="reach"]');
@@ -194,7 +194,7 @@ for (const scheme of ['light', 'dark']) {
   const [rad, who] = await maxRadius(page, '#lup'); ok(rad <= 8, 'radius ≤ 8px', rad + 'px ' + who);
   if (shots) await page.screenshot({ path: path.join(shots, 'lup-390-' + scheme + '.png') });
   const c0 = calls.length;
-  await page.click('#lup [data-oc="ענה"]'); await page.fill('#luForm textarea[data-c="note"]', 'סגרנו על חבילת בסיס'); await page.click('#lup [data-cst="נשלח פרטים"]');
+  await page.click('#lup [data-oc="ענה"]'); await page.fill('#luForm textarea[data-c="note"]', 'סגרנו על חבילת בסיס'); await page.click('#lup [data-stopen]'); await page.click('#lup [data-cst="נשלח פרטים"]');
   await page.click('#lup [data-usave]'); await page.waitForTimeout(450);
   const sv = posts('call-log', c0);
   ok(sv.length === 1 && sv[0].b.outcome === 'ענה' && sv[0].b.status === 'נשלח פרטים' && sv[0].b.note === 'סגרנו על חבילת בסיס', 'a call summary from the phone is saved in one request', JSON.stringify(sv[0] && sv[0].b).slice(0, 200));
@@ -206,21 +206,25 @@ for (const scheme of ['light', 'dark']) {
 /* 05/12 Richard: the short row is the default on a wide screen: 8 columns, no sideways scroll, the name opens the lead's card,
    the card holds what the row no longer shows, the call form has the recommended package and with/without calls */
 {
-  console.log('\n— short row + card · 1440 light');
-  const { page, cx, errs } = await open({ width: 1440, height: 900 }, 'light');
+  console.log('\n— short row + card · 1440 dark');
+  const { page, cx, errs } = await open({ width: 1440, height: 900 }, 'dark');
   const R = '#rows .lead[data-p="m1"]'; await page.waitForSelector(R);
   const vis = sel => page.$$eval(sel, cs => cs.filter(c => c.getClientRects().length).map(c => (c.getAttribute('data-l') || c.textContent || '').trim()));
   if (shots) await page.screenshot({ path: path.join(shots, 'short-row.png') });
   const heads = await vis('#hd > *');
-  ok(JSON.stringify(heads.slice().sort()) === JSON.stringify(['שם', 'סטטוס', 'טלפון', 'מתי לחייג', 'עדכונים', 'טיפול', 'מחיר'].sort()), 'the short row has 7 columns', heads.join(' · '));
+  ok(JSON.stringify(heads.slice().sort()) === JSON.stringify(['שם', 'סטטוס', 'טלפון', 'נכנס לראשונה', 'מתי לחייג', 'עדכונים', 'טיפול', 'מחיר'].sort()), 'the short row has 8 columns', heads.join(' · '));
   ok(await page.$eval('#list', l => l.scrollWidth <= l.clientWidth + 1), 'no sideways scroll in the list', String(await page.$eval('#list', l => l.scrollWidth + '/' + l.clientWidth)));
   ok(await page.$eval(R, r => { const b = r.getBoundingClientRect(), l = document.getElementById('list').getBoundingClientRect(); return b.left >= l.left - 1 && b.right <= l.right + 1; }), 'a row ends inside the list');
+  const line = await page.evaluate(() => { const x = e => Math.round(e.getBoundingClientRect().right); const hs = [...document.querySelectorAll('#hd > *')].filter(e => e.getClientRects().length).map(x).sort((a, b) => b - a); return [...document.querySelectorAll('#rows .lead')].map(r => [...r.children].filter(e => e.getClientRects().length).map(x).sort((a, b) => b - a)).every(cs => cs.length === hs.length && cs.every((v, i) => Math.abs(v - hs[i]) <= 2)); });
+  const pos = await page.evaluate(() => { const x = e => Math.round(e.getBoundingClientRect().right); const v = p => [...p.children].filter(e => e.getClientRects().length).map(e => (e.className || e.tagName).toString().split(' ').slice(0, 2).join('.') + ':' + x(e)).join(' '); return 'HD ' + v(document.getElementById('hd')) + ' || ' + [...document.querySelectorAll('#rows .lead')].map(v).join(' || '); });
+  ok(line, 'every cell of every row starts in line with its column header, also with a very long update text', pos);
+  const names = await page.$$eval('#rows .lead .n .t', ts => ts.map(t => t.textContent.trim().slice(0, 8)));
+  ok(names[0].startsWith('יוסי') && /\d\d:\d\d/.test(await page.$eval('#rows .lead[data-p="m2"] .c-fi .ent', e => e.textContent)), 'the page opens sorted by status ("חדש" first), the newest entry on top, with the day and hour it came in', names.join(',') + ' · ' + await page.$eval('#rows .lead[data-p="m2"] .c-fi .ent', e => e.textContent));
   await page.click(R + ' .n .t'); await page.waitForSelector('#lup.in'); await page.waitForTimeout(300);
   ok((await page.$eval('#luN', t => t.textContent)) === 'דנה לוי', 'a click on the name opens the lead\'s card');
   const side = await page.$eval('#luS', e => e.innerText);
   ok(['חבילה שהומלצה', 'שיחות', 'מקור', 'נוצר', 'כניסות לאתר', 'פעולה אחרונה', 'נועה תחייג', 'ניסינו להשיג'].every(k => side.includes(k)), 'the card holds what the row no longer shows', side.replace(/\s+/g, ' ').slice(0, 300));
   await page.click('#lup [data-luclose]'); await page.waitForTimeout(300);
-  await page.click('#hd [data-sort="status"]'); await page.waitForTimeout(200);
   const order = await page.$$eval('#rows .lead .c-st', cs => cs.map(c => c.innerText.trim().split('\n')[0])), want = STATUSES.filter(x => order.includes(x));
   ok(JSON.stringify([...new Set(order)]) === JSON.stringify(want), 'a sort by status follows the order of the status list', order.join(','));
   await page.evaluate(() => { window.open = () => null; }); await page.click(R + ' button.ph[data-call]'); await page.waitForSelector('#lup.in'); await page.waitForTimeout(300);
