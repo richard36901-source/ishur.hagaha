@@ -178,6 +178,7 @@
   .cr-s{display:block;font-size:12.5px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .num{font-variant-numeric:tabular-nums}
   .cr-ph{display:inline-flex;align-items:center;gap:0;white-space:nowrap}
+  .cr-own{font-size:.62rem;border-radius:99px;padding:.05rem .4rem;background:rgba(168,133,60,.16);color:var(--gold,#8A6D2F);margin-inline-start:.3rem;white-space:nowrap}html[data-theme=dark] .cr-own{color:#E2C98A}
   .cr-ph .num{direction:ltr;unicode-bidi:embed;color:var(--ink2);margin-inline-end:4px}
   .cr-ic{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:6px;color:var(--ink3);text-decoration:none}
   .cr-ic:hover{background:var(--wash);color:var(--pine)}
@@ -456,7 +457,7 @@
   function load() {
     /* 26/11 track-speed: the referrals, partners and designs tabs and the feedback do not need the event list; they start
        with it instead of after it, and the list itself is drawn the moment the events arrive (the flags fill in after). */
-    loadRefs(); loadPartners(); loadDesigns();
+    loadRefs(); loadPartners(); loadDesigns(); loadOwners();
     var fbP = api('feedback-list', {}).then(function (r) { return r.json(); }).catch(function () { return null; });
     api('status', { view: 'biz' }).then(function (r) {
       if (r.status === 403) { if (/^sess\./.test(adminKey) && (window.__k403 = (window.__k403 || 0) + 1) < 4) { setTimeout(load, 2500); return null; } localStorage.removeItem('ishur_calls_key'); gate('המפתח לא נכון'); return null; }
@@ -696,9 +697,18 @@
   function d972(p) { var d = String(p || '').replace(/\D/g, ''); if (/^0\d{8,9}$/.test(d)) d = '972' + d.slice(1); return /^972\d{8,9}$/.test(d) ? d : ''; }
   function phoneShow(p) { var d = d972(p); if (!d) return esc(p || '—'); var l = '0' + d.slice(3); return l.length === 10 ? l.slice(0, 3) + '-' + l.slice(3) : l; }
   function repCall(e) { return window.IshurRepCall ? IshurRepCall.button({ phone: e.phone, type: 'client', id: e.token, token: e.token, name: e.client || '', event: e.name || '' }) : ''; }
+  /* 05/12 who handles the client: the owner of the conversation, as set in the inbox (read only here) */
+  var CONV_OWN = {};
+  function ownTag(d) { var o = CONV_OWN[d]; return o && o.name ? '<span class="cr-own" title="מי מטפלת בשיחה. משייכים בתיבת ההודעות.">' + esc(o.name) + '</span>' : ''; }
+  function loadOwners() {
+    api('callers', {}).then(function (r) { return r.status === 200 ? r.json() : null; }).then(function (d) {
+      if (!d || !d.ok || !d.owners) return; CONV_OWN = d.owners;
+      [].forEach.call(document.querySelectorAll('.cr-ph'), function (ph) { var a = ph.querySelector('a[data-chat]'), m = a && /#p=(\d+)/.exec(a.getAttribute('href') || ''); if (!m || ph.querySelector('.cr-own')) return; var t = ownTag(m[1]); if (t) ph.querySelector('.num').insertAdjacentHTML('afterend', t); });
+    }).catch(function () {});
+  }
   function phoneCell(p, e) {
     var d = d972(p); if (!d) return '<span class="cr-s">' + esc(p || '—') + '</span>';
-    return '<span class="cr-ph"><span class="num">' + phoneShow(p) + '</span>' +
+    return '<span class="cr-ph"><span class="num">' + phoneShow(p) + '</span>' + ownTag(d) +
       '<a class="cr-ic" data-chat href="inbox.html#p=' + d + '" title="פתיחת השיחה באינבוקס" aria-label="השיחה באינבוקס">' + IC('chat', 17) + '</a>' +
       '<a class="cr-ic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC('call', 17) + '</a>' + (e ? repCall(e) : '') + '</span>';
   }
