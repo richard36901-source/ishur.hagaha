@@ -68,7 +68,28 @@
 
   /* 02/11 (Richard): the cap, per number, and the next 3 days vs the room */
   function hm(ms) { if (!ms) return ''; var d = new Date(ms); return isNaN(d) ? '' : d.toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }); }
-  function capHtml(c) {
+  /* when the send window is closed: the next time it opens (Sun-Thu 09:00-20:30, Fri 09:00-13:00), as Hebrew text */
+  function nextOpenHe(now) {
+    var DAYS = { Sun: 'ראשון', Mon: 'שני', Tue: 'שלישי', Wed: 'רביעי', Thu: 'חמישי', Fri: 'שישי', Sat: 'שבת' };
+    var f = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+    function at(ms) { var o = {}; f.formatToParts(new Date(ms)).forEach(function (x) { o[x.type] = x.value; }); return { d: o.weekday, m: (Number(o.hour) % 24) * 60 + Number(o.minute) }; }
+    var t0 = now || Date.now(), d0 = at(t0).d;
+    for (var i = 0; i < 4 * 24 * 4; i++) {
+      var a = at(t0 + i * 15 * 6e4);
+      if (a.d !== 'Sat' && a.m >= 540 && a.m <= (a.d === 'Fri' ? 780 : 1230)) return (a.d === d0 && i < 96 ? 'היום' : 'יום ' + DAYS[a.d]) + ' 09:00';
+    }
+    return '';
+  }
+  function closedOf(d) {
+    var g = (d && d.gates) || {};
+    if (g.paused) return { he: 'כל השליחות מושהות', st: 'מושהה' };
+    if (g.window && g.window.open === false) {
+      var nx = nextOpenHe(), why = { shabbat: 'שבת', 'friday-window': 'שישי אחרי 13:00', hours: 'מחוץ לשעות השליחה' }[g.window.why] || 'חלון השליחה סגור';
+      return { he: why + ' · לא יוצא עכשיו' + (nx ? ' · יוצא מ' + nx : ''), st: nx ? 'יוצא ' + nx : 'ממתין לחלון השליחה', nx: nx };
+    }
+    return null;
+  }
+  function capHtml(c, closed) {
     if (!c) return '';
     var scope = c.scope === 'number' ? 'לכל מספר בנפרד' : 'משותפת לכל המספרים (תיק עסקי אחד)';
     var nums = (c.numbers || []).map(function (n) {
@@ -77,8 +98,8 @@
         (n.held ? '<br><span style="color:var(--sb-bad)">בתקרה' + (n.held_until ? ' עד ' + esc(hm(n.held_until)) : ' (עד שמטא תשחרר)') + '</span>' : '') +
         (n.frees_at ? '<br><span style="color:var(--sb-mute)">המקום הבא מתפנה ' + esc(hm(n.frees_at)) + '</span>' : '') + '</div>';
     }).join('');
-    var rows = (c.plan || []).map(function (d) {
-      return '<tr class="' + (d.over ? 'over' : '') + '"><td>' + dmy(d.day) + '</td><td>' + d.planned + '</td><td>' + d.capacity + '</td><td>' + (d.over ? 'חסרים ' + d.short_by + ' — יחכו בתור' : 'נכנס') + '</td></tr>';
+    var rows = (c.plan || []).map(function (d, i) {
+      return '<tr class="' + (d.over ? 'over' : '') + '"><td>' + dmy(d.day) + '</td><td>' + d.planned + '</td><td>' + d.capacity + '</td><td>' + (d.over ? 'חסרים ' + d.short_by + ' — יחכו בתור' : new Date(d.day + 'T12:00:00Z').getUTCDay() === 6 ? 'שבת · לא יוצא, עובר ליום ראשון' : (closed && i === 0 && d.planned) ? esc(closed.st) : 'נכנס') + '</td></tr>';
     }).join('');
     return '<div class="sb-cap' + (c.warning ? ' warn' : '') + '"><div class="sb-caph"><b>תקרת שליחה לאורחים</b><span>נשארו <b>' + c.remaining + '</b> מתוך ' + c.limit + ' · נוצלו ' + c.used + ' ב-24 שעות</span><span style="color:var(--sb-mute);font-size:.74rem">' + scope + '</span></div>' +
       '<div class="sb-nums">' + nums + '</div>' +
@@ -181,6 +202,7 @@
      them fit in the room left now, what is frozen, and what is due in the next 7 days. */
   function addDays(iso, n) { var t = Date.parse(iso + 'T12:00:00Z'); return new Date(t + n * 864e5).toISOString().slice(0, 10); }
   function priorityHtml(d) {
+    var closed = closedOf(d);
     var today = d.today || new Date().toISOString().slice(0, 10), tomorrow = addDays(today, 1), week = addDays(today, 7);
     var items = [], frozen = [], future = [];
     (d.events || []).forEach(function (ev) {
@@ -205,11 +227,11 @@
     var frees = (c.numbers || []).map(function (x) { return x.frees_at; }).filter(Boolean).sort()[0];
     var rows = items.map(function (it, i) {
       cum += it.n; var fits = cum <= room, part = !fits && cum - it.n < room;
-      var st = fits ? '<span class="sb-c ok">יוצא עכשיו</span>' : part ? '<span class="sb-c wait">' + (room - (cum - it.n)) + ' עכשיו, ' + (cum - room) + ' כשיתפנה מקום</span>' : '<span class="sb-c wait">ממתין למקום' + (frees ? ' · מתפנה ' + esc(hm(frees)) : '') + '</span>';
+      var st = closed ? '<span class="sb-c wait">' + esc(closed.st) + '</span>' : fits ? '<span class="sb-c ok">יוצא עכשיו</span>' : part ? '<span class="sb-c wait">' + (room - (cum - it.n)) + ' עכשיו, ' + (cum - room) + ' כשיתפנה מקום</span>' : '<span class="sb-c wait">ממתין למקום' + (frees ? ' · מתפנה ' + esc(hm(frees)) : '') + '</span>';
       return '<tr><td><b>' + (i + 1) + '</b></td><td>' + esc(it.ev.name) + '<br><span style="color:var(--sb-mute)">' + dmy(it.ev.date) + ' · ' + esc(it.why) + '</span></td><td>' + esc(it.t.he) + '</td><td><b>' + it.n + '</b></td><td>' + st + '</td></tr>';
     }).join('');
     var total = items.reduce(function (a, x) { return a + x.n; }, 0);
-    var head = '<div class="sb-caph"><b>סדר עדיפות לשליחה · היום</b><span>ממתינות <b>' + total + '</b> · מקום פנוי עכשיו <b>' + room + '</b>' + (total > room && frees ? ' · המקום הבא מתפנה ' + esc(hm(frees)) : '') + '</span></div>';
+    var head = closed ? '<div class="sb-caph"><b>סדר עדיפות לשליחה</b><span>' + esc(closed.he) + ' · ממתינות <b>' + total + '</b></span></div>' : ('<div class="sb-caph"><b>סדר עדיפות לשליחה · היום</b><span>ממתינות <b>' + total + '</b> · מקום פנוי עכשיו <b>' + room + '</b>' + (total > room && frees ? ' · המקום הבא מתפנה ' + esc(hm(frees)) : '') + '</span></div>');
     var body = rows ? '<table class="sb-plan"><thead><tr><th>#</th><th>אירוע</th><th>מה</th><th>כמה</th><th>מצב</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p class="sb-empty">אין שליחות שממתינות היום.</p>';
     var fr = frozen.length ? '<p class="sb-note" style="margin:.5rem 0 0"><b>מוקפאים (לא יוצאים עד שחרור):</b> ' + frozen.map(function (x) { return esc(x.ev.name) + ' · ' + esc(x.t.he) + ' ' + x.n; }).join(' · ') + '</p>' : '';
     future.sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; });
@@ -224,9 +246,9 @@
     if (d.__fixture) note = '<p class="sb-note"><b>נתוני דוגמה</b> · הנתיב /api/send-board עוד לא פרוס, אז מוצג קובץ שנבנה מנתונים חיים ב-' + esc(when(d.fixture && d.fixture.built_at)) + '. ' + esc((d.fixture && d.fixture.note) || '') + '</p>';
     else note = '<p class="sb-note">מקור: סטטוסי מסירה של מטא (wa_status) מול ההודעות שיצאו (wa_out), לפי מזהה ההודעה · ' + esc(d.window_days || '') + ' ימי יומן' + (d.cached ? ' · מהמטמון' : '') + ' · עודכן ' + esc(when(d.generated_at)) + '</p>';
     /* 16/11: the order of sends and the cap live under שליחות ושיחות (only: 'plan'); a client's popup shows only that client's progress (simple) */
-    if (opt.only === 'plan') { el.innerHTML = priorityHtml(d) + capHtml(d.cap); return; }
+    if (opt.only === 'plan') { el.innerHTML = priorityHtml(d) + capHtml(d.cap, closedOf(d)); return; }
     if (opt.simple) note = '';
-    else { if (!opt.token) note += priorityHtml(d); note += capHtml(d.cap); }
+    else { if (!opt.token) note += priorityHtml(d); note += capHtml(d.cap, closedOf(d)); }
     /* 03/11: linked sub-events (שבת חתן): one message type each, own markers */
     var subs = (d.subevents || []).filter(function (x) { return !opt.token || x.token.slice(0, 8) === String(opt.token).slice(0, 8) || x.parent.slice(0, 8) === String(opt.token).slice(0, 8); });
     var subHtml = subs.length ? '<div class="sb-grid">' + subs.map(function (x) {

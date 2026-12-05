@@ -13,6 +13,7 @@
     '.wk-day{background:var(--wk-rail);border-radius:8px;padding:.5rem;min-height:120px;max-height:74vh;overflow-y:auto;overscroll-behavior:contain}' +
     '.wk-day.today{background:transparent;box-shadow:inset 0 0 0 2px var(--gold,#A8853C)}' +
     '.wk-day.past{opacity:.62}' +
+    '.wk-old{margin-top:.6rem;border-top:1px solid var(--line,#e5e0d6);padding-top:.4rem;opacity:.7}.wk-old>summary{cursor:pointer;font-size:.8rem;font-weight:600;padding:.35rem 0;color:var(--mute,#6b665c)}' +
     '.wk-done{font-size:.76rem;font-weight:600;color:var(--wk-ok);background:rgba(46,125,91,.12);border:1px solid rgba(46,125,91,.35);border-radius:8px;padding:.3rem .5rem;margin:0 0 .4rem;text-align:center}' +
     '.wk-dh{display:flex;justify-content:space-between;align-items:baseline;gap:.3rem;padding:.1rem .2rem .45rem}' +
     '.wk-dh b{font-size:.9rem}.wk-dh span{font-size:.7rem;color:var(--wk-mute);font-variant-numeric:tabular-nums}' +
@@ -246,8 +247,10 @@
   function nOf(it) { return it.kind === 'call' ? (it.planned_n || it.done_n || 0) : Math.max(it.planned_n || 0, it.done_n || 0); }
   function listHtml() {
     var h = '<div class="wk-list">', any = false;
+    var oldN = 0, old = '';
     (plan.days || []).forEach(function (day, di) {
       var gs = dayItems(day); if (!gs.length) return; any = true;
+      var isOld = weekOff === 0 && day.past, h0 = h; if (isOld) { oldN++; h = ''; }
       h += '<div class="wk-lh' + (day.today ? ' today' : '') + '"><b>' + esc(day.dow_he) + (day.today ? ' · היום' : '') + '</b><span>' + esc(dm(day.day)) + '</span></div>';
       gs.forEach(function (g) {
         g.items.forEach(function (it) {
@@ -257,7 +260,10 @@
             '<span class="wk-lq">' + (it.done_n ? num(it.done_n) + ' / ' : '') + num(nOf(it)) + '</span><span class="wk-s ' + st.c + '">' + esc(st.t) + (st.f ? ' · <span class="wk-s bad">' + esc(st.f) + '</span>' : '') + '</span></button>';
         });
       });
+      if (isOld) { old += h; h = h0; }
     });
+    /* this week: days that passed are folded away, the list opens on today */
+    if (oldN) h += '<details class="wk-old"><summary>ימים שעברו השבוע (' + oldN + ')</summary>' + old + '</details>';
     return h + (any ? '' : '<div class="wk-empty">אין שליחות או שיחות בשבוע הזה</div>') + '</div>';
   }
   function shown(it) { return (it.kind === 'send' && it.type !== 'reply') || it.kind === 'call' || it.kind === 'lead_sends'; }
