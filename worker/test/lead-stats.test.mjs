@@ -247,3 +247,22 @@ test('the route with nothing stored yet: an honest empty answer', async () => {
   assert.deepEqual([j.ok, j.summary.leads, j.rows, j.coverage.synced_at, j.coverage.log_since], [true, 0, [], 0, 0]);
   assert.deepEqual((await boardLeads(ENV(st))).items, []);
 });
+
+/* the same gate through the worker's own fetch: the route is wired, a Google session keeps its identity all the way in,
+   and the page's way of signing (the session in admin_key) works */
+test('wiring: POST /api/lead-stats through the worker — the owner and the manager get the numbers, a rep and a stranger are refused by the role gate, the batch route does not carry it', async () => {
+  const { default: worker } = await import('../index.js'); const { createSession } = await import('../auth.js');
+  const st = kv({ ...PEOPLE, ['user:' + WHO.owner]: J({ email: WHO.owner, name: 'ריצארד', role: 'owner', pages: 'all', layers: [], active: true }) }), env = ENV(st), ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
+  await reconcileLeads(env, { gql: monday([{ id: '1', name: 'דנה כהן', status: 'סגר', phone: '050-123-4567', created_at: '2026-12-01T08:00:00Z' }]).gql, now: Date.now() - 60e3 });
+  const post = async (path, body) => { const r = await worker.fetch(new Request('https://go.ishur.io' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://ishur.io' }, body: J(body) }), env, ctx); const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch {} return { status: r.status, j, t }; };
+  const S = {}; for (const who of Object.keys(WHO)) S[who] = await createSession(env, WHO[who]);
+  const realFetch = globalThis.fetch; globalThis.fetch = async () => { throw new Error('no request may leave'); };
+  try {
+    for (const who of ['owner', 'manager']) { const r = await post('/api/lead-stats', { admin_key: S[who] }); assert.equal(r.status, 200, who + ' ' + r.t.slice(0, 200)); assert.deepEqual([r.j.ok, r.j.summary.leads, r.j.rows[0].name, r.j.rows[0].phone], [true, 1, 'דנה כהן', '972501234567'], who); }
+    for (const who of ['rep', 'nobody']) for (const body of [{ admin_key: S[who] }, { session: S[who] }]) { const r = await post('/api/lead-stats', body); assert.equal(r.status, 403, who); assert.equal(r.j.error, 'not-allowed', who + ': refused by the role gate, not by the key'); assert.ok(!/97250|דנה כהן/.test(r.t)); }
+    assert.equal((await post('/api/lead-stats', { admin_key: 'us.' + 'f'.repeat(64) })).status, 403, 'a session nobody holds');
+    assert.equal((await post('/api/lead-stats', {})).status, 403);
+    const get = await worker.fetch(new Request('https://go.ishur.io/api/lead-stats?admin_key=k', { headers: { 'X-Admin-Key': 'k' } }), env, ctx); assert.notEqual(get.status, 200, 'never a GET: nothing about a lead on an address');
+    const home = await post('/api/admin/home', { admin_key: S.rep, want: ['lead-stats'] }); assert.ok(!/97250|דנה כהן/.test(home.t), 'the batch route does not serve it');
+  } finally { globalThis.fetch = realFetch; }
+});

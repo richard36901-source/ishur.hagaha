@@ -39,6 +39,7 @@
   .fld{display:flex;flex-direction:column;gap:.2rem;font-size:.76rem;color:var(--ink3);min-width:0}
   .fld input[type=date],.fld select,.q{font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:8px;min-height:44px;padding:.4rem .6rem;max-width:100%}
   .fld input:focus-visible,.fld select:focus-visible,.q:focus-visible{outline:2px solid var(--pine);outline-offset:1px}
+  .bar .ic-seg label{min-height:44px}
   .note{font-size:.84rem;color:var(--ink2);background:var(--rail);border:1px solid var(--line);border-radius:8px;padding:.55rem .7rem;margin:.6rem 0 0}
   .note.busy{color:var(--amber)}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:.5rem;margin-top:.7rem}
@@ -113,6 +114,7 @@
       <div class="two"><div class="panel"><h3 style="margin-top:0">לפי יום בשבוע</h3><div id="aDow"></div></div><div class="panel"><h3 style="margin-top:0">לפי שעה ביום (שעון ישראל)</h3><div class="scroll"><div class="hours" id="aHour"></div></div></div></div>
       <div class="panel" style="margin-top:.8rem"><h3 style="margin-top:0">יום ושעה יחד: כמה לידים נכנסו בכל משבצת</h3><div class="scroll" id="aHeat"></div><p class="meta" id="aNote" style="margin:.4rem 0 0"></p></div>
       <h2>מתי לידים נסגרים</h2>
+      <p class="meta" style="margin:-.2rem 0 .5rem">הסגירות של הלידים שנכנסו בטווח שנבחר, לפי היום והשעה שבהם נסגרו.</p>
       <div id="wNone" class="empty" hidden></div>
       <div id="wFull">
         <div class="two"><div class="panel"><h3 style="margin-top:0">לפי יום בשבוע</h3><div id="wDow"></div></div><div class="panel"><h3 style="margin-top:0">לפי שעה ביום (שעון ישראל)</h3><div class="scroll"><div class="hours" id="wHour"></div></div></div></div>

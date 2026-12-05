@@ -112,14 +112,14 @@ for (const [name, o] of [['390-light', { w: 390 }], ['390-dark', { w: 390, dark:
   const info = await t.page.evaluate(() => ({ kpis: document.querySelectorAll('#kpis .kpi').length, heat: document.querySelectorAll('table.heat').length, cells: document.querySelectorAll('#aHeat td').length, sum: [...document.querySelectorAll('#aHeat td')].reduce((s, td) => s + (Number(td.textContent) || 0), 0),
     dow: [...document.querySelectorAll('#aDow .brow b')].reduce((s, b) => s + Number(b.textContent), 0), rows: document.querySelectorAll('#rows tr').length, theme: document.documentElement.getAttribute('data-theme') || 'light', bg: getComputedStyle(document.body).backgroundColor,
     bad: /undefined|NaN|\[object/.test(document.getElementById('main').innerText), gap: document.getElementById('gap').textContent, radius: Math.max(...[...document.querySelectorAll('#main *')].map(e => parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0)),
-    small: [...document.querySelectorAll('#main button, #main input, #main select, #main a.back, #main .ic-seg label')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 40 && e.type !== 'radio').map(e => e.tagName + ':' + Math.round(e.getBoundingClientRect().height)) }));
+    small: [...document.querySelectorAll('#main button, #main input, #main select, #main a.back, #main .ic-seg label')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 44 && e.type !== 'radio').map(e => e.tagName + ':' + Math.round(e.getBoundingClientRect().height)) }));
   const total = await leadsN(t.page);
   ok(info.kpis === 9 && info.heat === 2 && info.cells === 168 && total === 120 && info.dow === 120 && info.sum > 0 && info.sum <= 120 && info.rows === 120 && !info.bad, name + ': cards, both heat grids (7×24), the weekday bars add up to the leads, a table row per lead', J(info));
   ok((o.dark ? info.theme === 'dark' && info.bg !== 'rgb(251, 250, 247)' : info.theme === 'light') && info.radius <= 8, name + ': theme follows the device, no corner over 8px', info.theme + ' ' + info.bg + ' r' + info.radius);
   ok(await noSide(t.page), name + ': no sideways page scroll', await wide(t.page));
   { const g = await t.page.evaluate(() => { const b = document.querySelector('.ibar'), m = document.getElementById('main').getBoundingClientRect(), r = b && getComputedStyle(b).display !== 'none' ? b.getBoundingClientRect() : null; return { rail: r ? [Math.round(r.left), Math.round(r.right)] : null, main: [Math.round(m.left), Math.round(m.right)], pad: getComputedStyle(document.body).paddingRight, media: matchMedia('screen and (min-width:769px)').matches }; });
     if (o.w >= 769) ok(g.rail && g.main[1] <= g.rail[0], name + ': the side rail does not cover the page', J(g)); }
-  ok(!info.small.length, name + ': controls are at least 40px tall (44 with their frame)', info.small.join(','));
+  ok(!info.small.length, name + ': every control is at least 44px tall', info.small.join(','));
   ok(/אין תיעוד/.test(info.gap) && /20\.11\.26/.test(info.gap) && /22\.10\.26/.test(info.gap), name + ': the gap line says what is missing and since when', info.gap);
   ok(!t.errs.length, name + ': no console or network errors', t.errs.join(' | '));
   if (name === '390-light') {
