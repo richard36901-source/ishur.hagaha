@@ -536,6 +536,15 @@ const ACTIONS = {
     await env.RATE.put((pid[0] === 'h' ? 'hostpay:' : 'crewpay:') + phone, JSON.stringify(p));
     return { pid, pay: p };
   },
+  /* 05/12 the calendar address: a worker gets her own; the leads also get the two team calendars. reset = a new address, the old one stops */
+  'cal-link': async (env, me, b) => {
+    const lead = can(me.role, 'team.view'), want = String(b.scope || 'me');
+    let scope = '';
+    if (want === 'rep' || want === 'host') { if (!lead) return null; scope = 'all:' + want; }
+    else if (me.pid && PID_RE.test(me.pid) && can(me.role, 'avail.own')) scope = me.pid;
+    else return { ok: false, error: 'no-calendar' };
+    return { scope: want === 'me' ? 'me' : want, path: '/api/crew-cal/' + (await calToken(env, scope, b.reset === true)) + '.ics' };
+  },
   'cfg-set': async (env, me, b, ctx) => {
     if (!can(me.role, 'settings.owner')) return null;
     const next = normCfg({ ...ctx.cfg, ...(b.cfg && typeof b.cfg === 'object' ? b.cfg : {}) });
@@ -606,4 +615,51 @@ export async function crewDocRoute(request, env, origin) {
   if (!hit || !hit.value) return okJson({ ok: false, error: 'no-doc' }, origin);
   const h = new Headers(okJson({}, origin).headers); h.set('Content-Type', (hit.metadata && hit.metadata.type) || 'application/octet-stream'); h.set('Cache-Control', 'private, no-store'); h.set('X-Content-Type-Options', 'nosniff'); h.set('Content-Disposition', 'inline');
   return new Response(hit.value, { headers: h });
+}
+
+/* ── §7 a calendar feed per worker (05/12/2026, Richard: "לכל עובדת יהיה את היומן שלה ... לא יוכלו לערוך אותו") ──────
+   A subscription address (iCalendar) the phone's calendar reads by itself: read-only by its nature.
+     KV crewcal:<token>      the scope: a pid (her own shifts) · 'all:rep' · 'all:host' (the two team calendars of the leads)
+     KV crewcaltok:<scope>   the token of that scope (one address per scope; "reset" makes a new one and the old stops working)
+   The address is the secret: 32 random hex. A feed holds hours, the event's name and city, and (team calendars only) the
+   worker's first name. Never a phone number, never money, never a guest. */
+const CAL_RE = /^[0-9a-f]{32}$/;
+const icsEsc = v => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').replace(/([\;,])/g, '\\$1').replace(/\d{7,}/g, '').trim();
+const icsUtc = ms => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+const icsDay = date => date.replace(/-/g, '');
+export function icsOf({ title = 'ishur', shifts = [], names = null, eventHours = 6, now = Date.now() } = {}) {
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ishur.io//crew//HE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:' + icsEsc(title), 'X-WR-TIMEZONE:Asia/Jerusalem', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
+  for (const s of shifts) {
+    const who = names ? String(names[s.pid] || '').split(' ')[0] : '';
+    const what = s.kind === 'rep' ? 'משמרת מוקד' : (s.name || 'אירוע');
+    L.push('BEGIN:VEVENT', 'UID:' + icsEsc(String(s.id).replace(/[^0-9a-z:]/gi, '').replace(/:9725\d{8}$/, m => ':' + m.slice(-4))) + '-' + s.date + '@ishur.io', 'DTSTAMP:' + icsUtc(now));
+    const a = minOf(s.from), b = minOf(s.to);
+    if (a >= 0) { const st = ilEpoch(s.date, s.from), en = b > a ? ilEpoch(s.date, s.to) : st + (s.kind === 'rep' ? 4 : eventHours) * 3600e3; L.push('DTSTART:' + icsUtc(st), 'DTEND:' + icsUtc(en)); }
+    else L.push('DTSTART;VALUE=DATE:' + icsDay(s.date), 'DTEND;VALUE=DATE:' + icsDay(addDays(s.date, 1)));
+    L.push('SUMMARY:' + icsEsc((who ? who + ' · ' : '') + what), ...(s.kind !== 'rep' && s.city ? ['LOCATION:' + icsEsc(s.city)] : []), 'TRANSP:OPAQUE', 'END:VEVENT');
+  }
+  L.push('END:VCALENDAR');
+  return L.join('\r\n') + '\r\n';
+}
+export async function calToken(env, scope, reset = false) {
+  let tok = await env.RATE.get('crewcaltok:' + scope).catch(() => null);
+  if (tok && CAL_RE.test(tok) && !reset) return tok;
+  if (tok) await env.RATE.delete('crewcal:' + tok).catch(() => {});
+  tok = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
+  await env.RATE.put('crewcal:' + tok, scope); await env.RATE.put('crewcaltok:' + scope, tok);
+  return tok;
+}
+/* GET /api/crew-cal/<token>.ics — no session: the address itself is the key */
+export async function crewCalRoute(request, env, d = {}) {
+  const m = /\/api\/crew-cal\/([0-9a-f]{32})\.ics$/.exec(new URL(request.url).pathname);
+  const no = () => new Response('not found', { status: 404, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
+  if (!m || !env.RATE) return no();
+  const scope = await env.RATE.get('crewcal:' + m[1]).catch(() => null); if (!scope) return no();
+  const now = d.now || Date.now(), today = ilDay(now), from = addDays(today, -14), to = addDays(today, 120), cfg = normCfg(await kvJson(env, 'crewcfg'));
+  let shifts = [], names = null, title = 'ishur · המשמרות שלי';
+  if (scope === 'all:rep' || scope === 'all:host') { names = {}; for (const p of await people(env)) names[p.pid] = p.name;
+    shifts = scope === 'all:rep' ? await repPlanned(env, from, to) : await hostessShifts(env, from, to); title = scope === 'all:rep' ? 'ishur · מוקדניות' : 'ishur · דיילות'; }
+  else if (PID_RE.test(scope)) shifts = (scope[0] === 'r' ? await repPlanned(env, from, to) : await hostessShifts(env, from, to)).filter(s => s.pid === scope);
+  else return no();
+  return new Response(icsOf({ title, shifts: sortShifts(shifts), names, eventHours: cfg.event_hours, now }), { status: 200, headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, max-age=900', 'X-Robots-Tag': 'noindex, nofollow', 'Content-Disposition': 'inline; filename="ishur.ics"' } });
 }

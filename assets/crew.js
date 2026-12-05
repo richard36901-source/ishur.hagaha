@@ -141,7 +141,8 @@
         (mine.length || more ? '<div class="chips">' + mine.map(fmt).join('') + more + '</div>' : '<div class="none">' + (d.holiday ? 'חג' : emptyText) + '</div>') + '</div></div>';
     }).join('');
   }
-  function weekView(j) {
+  function weekView(j) { var out = weekView0(j); if (S.me.role === 'hostess' && out.indexOf('id="calBox"') < 0) out += '<div class="acts"><button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="cal-link" data-scope="me">היומן שלי בנייד</button></div><div id="calBox"></div>'; return out; }
+  function weekView0(j) {
     var role = S.me.role, h = '', today = S.today;
     if (j.people) {   /* owner / manager: what needs her today, then who works when */
       var names = {}; j.people.forEach(function (p) { names[p.pid] = p.name; });
@@ -171,7 +172,7 @@
         '<button class="ic-btn ' + (os ? 'ic-btn-secondary' : 'ic-btn-primary') + ' cw-main" data-act="clock" data-on="' + (os ? '0' : '1') + '">' + (os ? 'יציאה מהמשמרת' : 'כניסה למשמרת') + '</button><div class="m cw-hint">השעות נספרות מהכניסה עד היציאה.</div></div>';
       h += myTiles();
       h += '<h2>המשמרות שלי</h2>' + (withShift.length ? '<div class="card">' + dayRows(withShift, j.shifts, function (s) { return '<span class="chip"><b class="hm" dir="ltr">' + esc(span(s)) + '</b>' + (s.note ? esc(s.note) : '') + '</span>'; }, 'אין משמרת') + '</div>' : '<p class="empty">אין משמרות מתוכננות בשבועיים הקרובים. כשמעדכנים זמינות, קל יותר לשבץ אותך.</p>');
-      h += '<div class="acts"><a class="ic-btn ic-btn-secondary ic-btn-sm" href="/next/leads.html">לתור הלידים והשיחות</a><a class="ic-btn ic-btn-secondary ic-btn-sm" href="#avail">הזמינות שלי</a></div>';
+      h += '<div class="acts"><a class="ic-btn ic-btn-secondary ic-btn-sm" href="/next/leads.html">לתור הלידים והשיחות</a><a class="ic-btn ic-btn-secondary ic-btn-sm" href="#avail">הזמינות שלי</a><button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="cal-link" data-scope="me">היומן שלי בנייד</button></div><div id="calBox"></div>';
       return h;
     }
     /* hostess: her events, and the attendance report she already knows (staff.html, with a live photo) */
@@ -275,7 +276,7 @@
     }
     /* 05/12 night, Richard: the week is built for him from the workers' availability, with a priority per worker; he edits by hand after, and copies the whole week as text for the workers' group */
     h += '<div class="row planbar" style="margin-bottom:.7rem;flex-wrap:wrap;gap:.5rem;justify-content:flex-start">' + (host || !reps.length ? '' : '<button class="ic-btn ic-btn-primary ic-btn-sm" data-act="plan-open">שיבוץ אוטומטי לשבוע</button>') +
-      '<button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="week-copy">העתקת הלו״ז לקבוצה</button><button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="avail-msg">הודעת "עדכנו זמינות"</button></div><div id="planBox"></div>';
+      '<button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="week-copy">העתקת הלו״ז לקבוצה</button><button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="avail-msg">הודעת "עדכנו זמינות"</button><button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="cal-link" data-scope="' + (host ? 'host' : 'rep') + '">יומן ' + (host ? 'הדיילות' : 'המוקדניות') + ' בנייד</button></div><div id="planBox"></div>';
     var past = j.days.filter(function (d) { return d.date < S.today; }).length, fold = past > 0 && past < j.days.length && !S.calPast;
     if (fold) h += '<button class="ic-btn ic-btn-ghost ic-btn-sm cw-past" data-act="cal-past">' + (past === 1 ? 'יום אחד שעבר השבוע' : past + ' ימים שעברו השבוע') + ' · הצגה</button>';
     h += j.days.filter(function (d) { return !fold || d.date >= S.today; }).map(function (d) {
@@ -418,6 +419,16 @@
     if (act === 'shift-open') { var slot = b.closest('[data-day]').querySelector('.slot'); slot.innerHTML = shiftForm(b.dataset.date, j); return; }
     if (act === 'slot-close') { b.closest('.slot').innerHTML = ''; return; }
     if (act === 'plan-open') return busy(b, api({ action: 'plan-build', from: j.from, cfg: true })).then(function (r) { if (!r || said(r)) return; var box = $('planBox'); if (box) { box.innerHTML = planForm(r, j); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
+    /* 05/12 a calendar address: the phone's own calendar reads it by itself; nobody can change a shift from there */
+    if (act === 'cal-link') {
+      var sc = b.dataset.scope || 'me', reset = b.dataset.reset === '1';
+      return busy(b, api({ action: 'cal-link', scope: sc, reset: reset })).then(function (r) { if (!r || said(r)) return; var base = /^https?:/.test(API) ? API.replace(/\/api\/crew.*$/, '') : location.origin, url = base + r.path, box = $(sc === 'me' ? 'calBox' : 'planBox'); if (!box) return;
+        S.calUrl = url;
+        box.innerHTML = '<div class="card" id="calCard"><h3>' + (sc === 'me' ? 'המשמרות שלי ביומן של הנייד' : sc === 'host' ? 'יומן הדיילות' : 'יומן המוקדניות') + '</h3><div class="m">היומן מתעדכן לבד כשהשיבוץ משתנה. הוא לקריאה בלבד: אי אפשר לשנות ממנו משמרת. הקישור אישי, לא מעבירים אותו הלאה.</div>' +
+          '<div class="acts" style="margin-top:.6rem"><a class="ic-btn ic-btn-primary ic-btn-sm" href="' + esc(url.replace(/^https?:/, 'webcal:')) + '">הוספה ליומן</a><button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="cal-copy">העתקת הקישור</button><button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="cal-link" data-scope="' + sc + '" data-reset="1">קישור חדש (הישן יפסיק לעבוד)</button></div></div>';
+        if (reset) toast('נוצר קישור חדש'); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+    }
+    if (act === 'cal-copy') return copyText(S.calUrl || '', 'הקישור הועתק');
     if (act === 'plan-close') { var pb = $('planBox'); if (pb) pb.innerHTML = ''; S.plan = null; return; }
     if (act === 'plan-preview') {
       var card = $('planCard'), slots = [].map.call(card.querySelectorAll('.pslot'), function (r) { return { from: r.querySelector('.pf').value, to: r.querySelector('.pt').value, count: Number(r.querySelector('.pc').value) || 1 }; }).filter(function (x) { return x.from && x.to; }), weights = {};

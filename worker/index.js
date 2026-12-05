@@ -64,7 +64,7 @@ import { alertDateSet, hostessReminders, arrivalOf } from './hostess-alerts.js';
 import { swrHook, swrBust, OVERVIEW } from './swr.js';
 import { clientFlags } from './speed.js';   /* 26/11 track-speed: + the overview reads, swrBust on an admin change */
 import { handleCallers } from './callers.js';
-import { crewRoute, crewDocRoute, accessOf as crewAccess } from './crew.js';   /* 04/12 the staff module: roles, availability, shifts, hours, earnings (crew.html) */
+import { crewRoute, crewDocRoute, crewCalRoute, accessOf as crewAccess } from './crew.js';   /* 04/12 the staff module: roles, availability, shifts, hours, earnings (crew.html) */
 import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from './rep-calls.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
 import { rolesOf as staffRolesOf } from './roles.js';
 import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment } from './teamissues.js';
@@ -12490,6 +12490,7 @@ const WORKER = {
       if (g) return deny(403, g.error, origin);
     }
     /* dev-staging 12/11: which worker is this — smoke.sh and promote.sh read it */
+    if (request.method === 'GET' && url.pathname.startsWith('/api/crew-cal/')) return crewCalRoute(request, env);   /* 05/12 a worker's own calendar feed: the address is the key */
     if (url.pathname === '/api/health' && request.method === 'GET') {
       return okJson({ ok: true, staging: isStaging(env), worker: isStaging(env) ? 'ishur-webhooks-staging' : 'ishur-webhooks',
         version: String((env.CF_VERSION_METADATA && env.CF_VERSION_METADATA.id) || '').slice(0, 8), commit: String(BUILD_INFO.commit || '').slice(0, 8), branch: BUILD_INFO.branch || '', crons: isStaging(env) ? 'off' : 'on' }, origin);

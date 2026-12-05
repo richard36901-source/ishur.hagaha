@@ -195,7 +195,7 @@ test('route: who is asking is decided by the channel — link = hostess, Google 
 });
 test('route: every action is checked server-side for every role (the matrix of the route itself)', async () => {
   /* what each role may call at all; 200 = allowed (the answer may still be ok:false for bad input), 403 = refused */
-  const ALLOW = { read: ['owner', 'manager', 'rep', 'hostess'], 'avail-set': ['owner', 'manager', 'rep', 'hostess'], clock: ['rep'], 'shift-set': ['owner', 'manager'], 'shift-del': ['owner', 'manager'], 'plan-build': ['owner', 'manager'], 'plan-save': ['owner', 'manager'], 'host-assign': ['owner', 'manager'], fix: ['owner', 'manager'], 'rate-set': ['owner'], 'cfg-set': ['owner'] };
+  const ALLOW = { read: ['owner', 'manager', 'rep', 'hostess'], 'avail-set': ['owner', 'manager', 'rep', 'hostess'], clock: ['rep'], 'shift-set': ['owner', 'manager'], 'shift-del': ['owner', 'manager'], 'plan-build': ['owner', 'manager'], 'plan-save': ['owner', 'manager'], 'cal-link': ['owner', 'manager', 'rep', 'hostess'], 'host-assign': ['owner', 'manager'], fix: ['owner', 'manager'], 'rate-set': ['owner'], 'cfg-set': ['owner'] };
   assert.deepEqual([...ROUTE_ACTIONS].sort(), Object.keys(ALLOW).sort());
   const WHO = { owner: OWNER, manager: MANAGER, rep: 'dana@x.co', hostess: SID_H };
   for (const action of ROUTE_ACTIONS) for (const role of ROLES) {
@@ -404,4 +404,27 @@ test('auto plan: priority 3 gets about three times the hours of priority 1; exis
 test('auto plan: slots and weights are cleaned', () => {
   assert.deepEqual(_ns([{ from: '9:00', to: '13:00', count: 9 }, { from: '15:00', to: '14:00' }, null]), [{ from: '09:00', to: '13:00', count: 6 }]);
   assert.deepEqual(_nw({ a: 3, b: 7 }, ['a', 'b', 'c']), { a: 3, b: 2, c: 2 });
+});
+
+/* ── 05/12 the calendar feed ── */
+import { icsOf as _ics, calToken as _ct, crewCalRoute as _ccr } from '../crew.js';
+test('calendar feed: hours in UTC, an event without hours is a whole day, team feed carries the first name, never a phone', () => {
+  const t = _ics({ title: 'x', names: { r972500000001: 'דנה כהן', h972500000002: 'שיר לוי' }, now: Date.UTC(2026, 11, 5), shifts: [
+    { kind: 'rep', id: 'abcdefabcdef', pid: 'r972500000001', date: '2026-12-07', from: '10:00', to: '15:00' },
+    { kind: 'hostess', id: 'dddddddd:972500000002', pid: 'h972500000002', date: '2026-12-10', from: '', to: '', name: 'חתונת פרץ; 0541234567', city: 'נתניה' }] });
+  assert.ok(t.includes('DTSTART:20261207T080000Z') && t.includes('DTEND:20261207T130000Z'), 'Israel winter time is UTC+2');
+  assert.ok(t.includes('DTSTART;VALUE=DATE:20261210') && t.includes('DTEND;VALUE=DATE:20261211'));
+  assert.ok(t.includes('SUMMARY:דנה · משמרת מוקד') && t.includes('SUMMARY:שיר · חתונת פרץ') && t.includes('LOCATION:נתניה'));
+  assert.ok(!/9725\d{8}|0541234567|כהן|לוי/.test(t)); assert.ok(t.startsWith('BEGIN:VCALENDAR\r\n') && t.endsWith('END:VCALENDAR\r\n'));
+  const own = _ics({ shifts: [{ kind: 'rep', id: 'abcdefabcdef', pid: 'r972500000001', date: '2026-12-07', from: '10:00', to: '15:00' }] }); assert.ok(own.includes('SUMMARY:משמרת מוקד'));
+});
+test('calendar feed route: only a known address answers; a rep sees only her own shifts; reset kills the old address', async () => {
+  const m = new Map(), RATE = { get: async k => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, v); }, delete: async k => { m.delete(k); }, list: async ({ prefix }) => ({ keys: [...m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })), list_complete: true }) };
+  const env = { RATE }, now = Date.UTC(2026, 11, 6, 10);
+  m.set('crewshift:2026-12', JSON.stringify([{ id: 'aaaaaaaaaaaa', pid: 'r972500000001', date: '2026-12-07', from: '10:00', to: '15:00' }, { id: 'bbbbbbbbbbbb', pid: 'r972500000002', date: '2026-12-08', from: '10:00', to: '15:00' }]));
+  const get = async tok => { const r = await _ccr(new Request('https://x/api/crew-cal/' + tok + '.ics'), env, { now }); return { status: r.status, text: await r.text(), type: r.headers.get('Content-Type') }; };
+  assert.equal((await get('0'.repeat(32))).status, 404);
+  const tok = await _ct(env, 'r972500000001'); assert.equal(await _ct(env, 'r972500000001'), tok, 'one address per worker');
+  const a = await get(tok); assert.equal(a.status, 200); assert.ok(/text\/calendar/.test(a.type)); assert.ok(a.text.includes('20261207T080000Z') && !a.text.includes('20261208'), 'only her own');
+  const tok2 = await _ct(env, 'r972500000001', true); assert.notEqual(tok2, tok); assert.equal((await get(tok)).status, 404); assert.equal((await get(tok2)).status, 200);
 });

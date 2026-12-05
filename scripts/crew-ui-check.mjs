@@ -223,6 +223,16 @@ else {
   ok(!t.errs.length, 'auto plan: no errors', t.errs.join(' | '));
   await t.cx.close();
 }
+/* 05/12 night: the calendar address of a worker and of the team */
+{
+  store = await world();
+  let t = await open('?as=rep', 'week'); await t.page.waitForSelector('[data-act=cal-link][data-scope=me]'); await t.page.click('[data-act=cal-link][data-scope=me]'); await t.page.waitForSelector('#calCard a[href^="webcal:"]');
+  const href = await t.page.getAttribute('#calCard a[href^="webcal:"]', 'href'); ok(/\/api\/crew-cal\/[0-9a-f]{32}\.ics$/.test(href), 'rep: her calendar address is shown');
+  const toks = [...store.m.keys()].filter(k => k.startsWith('crewcal:')); ok(toks.length === 1 && /^r9725\d{8}$/.test(store.m.get(toks[0])), 'rep: the address belongs to her own shifts only');
+  ok(!t.errs.length, 'rep calendar: no errors', t.errs.join(' | ')); await t.cx.close();
+  t = await open('?as=manager', 'calendar'); await t.page.waitForSelector('[data-act=cal-link][data-scope=rep]'); await t.page.click('[data-act=cal-link][data-scope=rep]'); await t.page.waitForSelector('#calCard');
+  ok([...store.m.values()].includes('all:rep'), 'manager: the reps team calendar gets its own address'); ok(!t.errs.length, 'manager calendar: no errors', t.errs.join(' | ')); await t.cx.close();
+}
   await browser.close();
 }
 server.close(); fs.rmSync(tmp, { recursive: true, force: true });
