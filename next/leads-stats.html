@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ניתוח לידים · ishur.io</title>
+<link rel="icon" type="image/png" sizes="128x128" href="/assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/next/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ishur ניהול">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
+<script src="/config.js?v=409112cb"></script>
+<script src="/assets/ux.js?v=6bdfe01d"></script>
+<script src="/next/assets/adminbar.js?v=2cf99161" defer></script>
+<script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+<style>
+  /* 05/12 Richard: on which days and hours leads come in and close, and for each lead when it came in, how many calls,
+     how long until it closed or became "לא רלוונטי". POST /api/lead-stats (worker/lead-stats.js), the owner and the
+     manager only. Read-only. The date range and the two segments are answered by the server; search and sorting
+     happen here. Nothing typed on this page goes into the address. */
+  :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--line2:#EEF0EB;--pine:#0F4C35;--pine-s:#E7F0EB;--warn:#A8402F;--warn-s:#FBEAE6;--amber:#9A5B00;--rail:#F3F2EE;--heat:15,76,53}
+  html[data-theme=dark]{--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;--paper:#131714;--card:#1A201C;--line:#2A322C;--line2:#232A25;--pine:#7BC9A4;--pine-s:#1C2E25;--warn:#E58C7C;--warn-s:#3A2320;--amber:#E3AA4C;--rail:#1F2622;--heat:123,201,164}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:'Heebo',sans-serif;font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1240px;margin:0 auto;padding:1.1rem 1rem 4rem}
+  .top{display:flex;align-items:baseline;gap:.7rem;flex-wrap:wrap;margin:0 0 .8rem}
+  h1{font-family:'Frank Ruhl Libre',serif;color:var(--pine);font-size:1.55rem;letter-spacing:-.01em;margin:0}
+  h2{font-size:1rem;margin:1.6rem 0 .5rem;color:var(--ink)}
+  h3{font-size:.8rem;font-weight:600;color:var(--ink3);margin:.9rem 0 .35rem}
+  .back{color:var(--pine);font-size:.88rem;text-decoration:none;display:inline-flex;align-items:center;min-height:44px}
+  .back:hover{text-decoration:underline}
+  .meta{font-size:.8rem;color:var(--ink3)}
+  .bar{display:flex;flex-wrap:wrap;gap:.6rem .8rem;align-items:flex-end;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.7rem .8rem}
+  .fld{display:flex;flex-direction:column;gap:.2rem;font-size:.76rem;color:var(--ink3);min-width:0}
+  .fld input[type=date],.fld select,.q{font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:8px;min-height:44px;padding:.4rem .6rem;max-width:100%}
+  .fld input:focus-visible,.fld select:focus-visible,.q:focus-visible{outline:2px solid var(--pine);outline-offset:1px}
+  .note{font-size:.84rem;color:var(--ink2);background:var(--rail);border:1px solid var(--line);border-radius:8px;padding:.55rem .7rem;margin:.6rem 0 0}
+  .note.busy{color:var(--amber)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:.5rem;margin-top:.7rem}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.7rem .8rem;min-width:0}
+  .kpi .l{font-size:.78rem;color:var(--ink3)}
+  .kpi .v{font-size:1.3rem;font-weight:700;font-variant-numeric:tabular-nums;margin-top:.15rem;overflow-wrap:anywhere}
+  .kpi .s{font-size:.74rem;color:var(--ink3);margin-top:.15rem}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.7rem .8rem;min-width:0}
+  .two{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem}
+  @media (min-width:900px){.two{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}}
+  /* the bar rows: a label, a bar, the number */
+  .brow{display:grid;grid-template-columns:3.2rem 1fr 2.4rem;gap:.5rem;align-items:center;font-size:.84rem;padding:.14rem 0}
+  .brow .t{height:14px;background:var(--rail);border-radius:3px;overflow:hidden}
+  .brow .t i{display:block;height:100%;background:var(--pine);border-radius:3px}
+  .brow b{font-variant-numeric:tabular-nums;text-align:end;font-weight:600}
+  .brow.top1 span{font-weight:700;color:var(--pine)}
+  .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+  .hours{display:grid;grid-template-columns:repeat(24,minmax(22px,1fr));gap:2px;align-items:end;min-width:600px;height:120px}
+  .hours .c{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:.68rem;color:var(--ink3);font-variant-numeric:tabular-nums}
+  .hours .c i{display:block;width:100%;background:var(--pine);border-radius:3px 3px 0 0;min-height:1px}
+  .hours .c b{font-weight:600;color:var(--ink);font-size:.7rem;min-height:1em}
+  .hours .c.top1 span{color:var(--pine);font-weight:700}
+  table.heat{border-collapse:separate;border-spacing:2px;min-width:640px;width:100%;font-size:.72rem;font-variant-numeric:tabular-nums}
+  table.heat th{font-weight:500;color:var(--ink3);padding:0 .1rem;text-align:center}
+  table.heat th.d{text-align:start;white-space:nowrap;padding-inline-end:.4rem;font-size:.8rem;color:var(--ink2)}
+  table.heat td{height:26px;min-width:22px;text-align:center;border-radius:3px;background:rgba(var(--heat),calc(var(--a,0)*.85 + .04));color:var(--ink)}
+  table.heat td.hi{color:#fff;font-weight:600}
+  html[data-theme=dark] table.heat td.hi{color:#0E1410}
+  .tools{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:.2rem 0 .5rem}
+  .q{flex:1 1 220px;min-width:0}
+  table.tbl{border-collapse:collapse;width:100%;min-width:1040px;font-size:.84rem}
+  .tbl th{padding:0;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap}
+  .tbl th button{font:inherit;font-size:.76rem;font-weight:600;color:var(--ink3);background:none;border:0;min-height:44px;padding:0 .45rem;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;width:100%;text-align:start}
+  .tbl th button:hover,.tbl th[aria-sort] button{color:var(--pine)}
+  .tbl th button:focus-visible{outline:2px solid var(--pine);outline-offset:-2px;border-radius:4px}
+  .tbl td{padding:.45rem;border-bottom:1px solid var(--line2);vertical-align:top}
+  .tbl td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .tbl td .sub{display:block;font-size:.72rem;color:var(--ink3)}
+  .ltr{direction:ltr;unicode-bidi:isolate;display:inline-block}
+  .st{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 .4rem;font-size:.78rem;white-space:nowrap}
+  .st.won{border-color:var(--pine);color:var(--pine);font-weight:600}
+  .st.lost{border-color:var(--warn);color:var(--warn)}
+  .dim{color:var(--ink3)}
+  .empty{color:var(--ink3);padding:1.4rem;text-align:center;border:1px dashed var(--line);border-radius:8px;margin-top:.7rem}
+  .gate{max-width:420px;margin:4rem auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:1.2rem;text-align:center}
+  .gate a{color:var(--pine)}
+  .sk{height:64px;border-radius:8px;background:var(--rail);margin-top:.7rem}
+  @media (prefers-reduced-motion:no-preference){.sk{animation:pulse 1.2s ease-in-out infinite alternate}@keyframes pulse{to{opacity:.55}}}
+</style>
+</head>
+<body class="ic-ui" data-page="leads-stats.html">
+<div class="gate" id="gate" hidden><p id="gateT"></p><p><a href="/next/leads.html">חזרה ללידים</a></p></div>
+<main class="wrap" id="main">
+  <div class="top"><h1>ניתוח לידים</h1><span class="meta" id="meta"></span><a class="back" href="/next/leads.html">לרשימת הלידים</a></div>
+  <div class="bar" role="group" aria-label="סינון">
+    <label class="fld">מתאריך כניסה<input type="date" id="from"></label>
+    <label class="fld">עד תאריך<input type="date" id="to"></label>
+    <div class="fld">טווח מהיר
+      <span class="ic-seg" id="quick"><label><input type="radio" name="quick" value="7"><span>7 ימים</span></label><label><input type="radio" name="quick" value="30"><span>30 ימים</span></label><label><input type="radio" name="quick" value="90"><span>90 ימים</span></label><label><input type="radio" name="quick" value="" checked><span>הכול</span></label></span></div>
+    <label class="fld">מקור<select id="src"><option value="">כל המקורות</option></select></label>
+    <div class="fld">סגירה
+      <span class="ic-seg" id="outc"><label><input type="radio" name="outc" value="" checked><span>כולם</span></label><label><input type="radio" name="outc" value="won"><span>סגרו</span></label><label><input type="radio" name="outc" value="notwon"><span>לא סגרו</span></label></span></div>
+  </div>
+  <p class="note busy" id="busy" role="status" aria-live="polite" hidden></p>
+  <p class="note" id="gap" hidden></p>
+  <div id="load"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>
+  <div id="body" hidden>
+    <div class="kpis" id="kpis"></div>
+    <div id="none" class="empty" hidden></div>
+    <div id="full">
+      <h2>מתי נכנסים לידים</h2>
+      <div class="two"><div class="panel"><h3 style="margin-top:0">לפי יום בשבוע</h3><div id="aDow"></div></div><div class="panel"><h3 style="margin-top:0">לפי שעה ביום (שעון ישראל)</h3><div class="scroll"><div class="hours" id="aHour"></div></div></div></div>
+      <div class="panel" style="margin-top:.8rem"><h3 style="margin-top:0">יום ושעה יחד: כמה לידים נכנסו בכל משבצת</h3><div class="scroll" id="aHeat"></div><p class="meta" id="aNote" style="margin:.4rem 0 0"></p></div>
+      <h2>מתי לידים נסגרים</h2>
+      <div id="wNone" class="empty" hidden></div>
+      <div id="wFull">
+        <div class="two"><div class="panel"><h3 style="margin-top:0">לפי יום בשבוע</h3><div id="wDow"></div></div><div class="panel"><h3 style="margin-top:0">לפי שעה ביום (שעון ישראל)</h3><div class="scroll"><div class="hours" id="wHour"></div></div></div></div>
+        <div class="panel" style="margin-top:.8rem"><h3 style="margin-top:0">יום ושעה יחד: כמה סגירות בכל משבצת</h3><div class="scroll" id="wHeat"></div></div>
+      </div>
+      <p class="meta" id="wNote" style="margin:.4rem 0 0"></p>
+      <h2>כל ליד: מהכניסה ועד הסגירה</h2>
+      <div class="tools"><input type="search" class="q" id="q" placeholder="חיפוש: שם, טלפון, מקור, סטטוס" autocomplete="off" aria-label="חיפוש בטבלה"><span class="meta" id="shown"></span></div>
+      <div class="panel scroll" style="padding:0 .3rem"><table class="tbl" id="tbl"><thead><tr id="hd"></tr></thead><tbody id="rows"></tbody></table></div>
+      <p class="meta" style="margin:.5rem 0 0">שיחות = שיחות של נועה לליד ושיחות מוקלטות של נציגות, עד רגע הסגירה. "ניסינו להשיג" = לחיצות על הכפתור במסך הלידים. שיחות נכנסות לא משויכות לליד. ≈ = זמן משוער.</p>
+    </div>
+  </div>
+</main>
+<script>
+(function () {
+  'use strict';
+  var CFG = window.ISHUR_CONFIG || {}, $ = function (id) { return document.getElementById(id); };
+  var key = ''; try { key = localStorage.getItem('ishur_calls_key') || ''; } catch (e) {}
+  var URL_ = (CFG.endpoint ? CFG.endpoint('lead-stats') : 'https://go.ishur.io/api/lead-stats');
+  var DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+  var data = null, sort = { k: 'at', dir: -1 }, seq = 0, srcWanted = '';
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var DF = new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: '2-digit' });
+  var TF = new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  function fd(ts) { return ts ? DF.format(new Date(ts)) : ''; }
+  function ft(ts) { return ts ? TF.format(new Date(ts)) : ''; }
+  function num(n, d) { return n == null ? '—' : (Math.round(n * Math.pow(10, d || 0)) / Math.pow(10, d || 0)).toLocaleString('he-IL'); }
+  /* a length of time in the largest unit that reads well */
+  function dur(ms) {
+    if (ms == null) return '—';
+    var m = ms / 60000;
+    if (m < 1) return 'פחות מדקה';
+    if (m < 90) return num(m) + ' דק׳';
+    if (m < 48 * 60) return num(m / 60, 1) + ' שעות';
+    return num(m / 1440, 1) + ' ימים';
+  }
+  function phone(p) { p = String(p || ''); if (/^972\d{8,9}$/.test(p)) { p = '0' + p.slice(3); return p.slice(0, 3) + '-' + p.slice(3, 6) + '-' + p.slice(6); } return p; }
+  function showGate(text, login) { $('main').hidden = true; $('gate').hidden = false; $('gateT').innerHTML = esc(text) + (login ? ' <a href="/next/login.html">לכניסה</a>' : ''); }
+
+  /* ── drawing ── */
+  function dowRows(el, g) {
+    var max = Math.max.apply(null, g.dow.concat([1])), top = g.n ? g.dow.indexOf(Math.max.apply(null, g.dow)) : -1;
+    el.innerHTML = g.dow.map(function (n, i) { return '<div class="brow' + (i === top ? ' top1' : '') + '"><span>' + DAYS[i] + '</span><div class="t"><i style="width:' + (n / max * 100).toFixed(1) + '%"></i></div><b>' + n + '</b></div>'; }).join('');
+  }
+  function hourCols(el, g) {
+    var max = Math.max.apply(null, g.hour.concat([1])), mx = Math.max.apply(null, g.hour), top = mx ? g.hour.indexOf(mx) : -1;
+    el.innerHTML = g.hour.map(function (n, h) { return '<div class="c' + (h === top ? ' top1' : '') + '" title="' + h + ':00 · ' + n + '"><b>' + (n || '') + '</b><i style="height:' + (n / max * 72).toFixed(1) + 'px"></i><span>' + h + '</span></div>'; }).join('');
+  }
+  function heat(el, g, what) {
+    var max = 1; g.cells.forEach(function (r) { r.forEach(function (n) { if (n > max) max = n; }); });
+    var h = '<table class="heat"><caption class="meta" style="caption-side:bottom;text-align:start;padding-top:.3rem">' + what + ' לפי יום (שורה) ושעה (עמודה). המספר בכל משבצת הוא הכמות; משבצת ריקה = אפס.</caption><thead><tr><th></th>';
+    for (var i = 0; i < 24; i++) h += '<th scope="col">' + i + '</th>';
+    h += '</tr></thead><tbody>';
+    g.cells.forEach(function (r, d) {
+      h += '<tr><th scope="row" class="d">' + DAYS[d] + '</th>' + r.map(function (n) { var a = n / max; return '<td' + (a > .55 ? ' class="hi"' : '') + ' style="--a:' + a.toFixed(3) + '">' + (n || '') + '</td>'; }).join('') + '</tr>';
+    });
+    el.innerHTML = h + '</tbody></table>';
+  }
+  function kpi(l, v, s) { return '<div class="kpi"><div class="l">' + l + '</div><div class="v">' + v + '</div>' + (s ? '<div class="s">' + s + '</div>' : '') + '</div>'; }
+  function bestTxt(d, h) { return '<span style="font-size:1.05rem;display:block">' + (d ? 'יום ' + DAYS[d.i] + ' · ' + d.n + ' לידים' : '—') + '</span><span style="font-size:1.05rem;display:block">' + (h ? 'בשעה ' + h.i + ':00 · ' + h.n + ' לידים' : '') + '</span>'; }
+  function cards(s) {
+    var pc = function (p) { return p == null ? '' : ' · ' + num(p, 1) + '%'; };
+    $('kpis').innerHTML =
+      kpi('לידים בטווח', num(s.leads), s.open + ' עדיין פתוחים') +
+      kpi('סגרו', num(s.won) + pc(s.won_pct), 'מתוך הלידים בטווח') +
+      kpi('לא רלוונטי', num(s.not_relevant) + pc(s.not_relevant_pct), 'אבודים בסך הכול: ' + s.lost + (s.lost_pct == null ? '' : ' (' + num(s.lost_pct, 1) + '%)')) +
+      kpi('זמן עד סגירה · חציון', dur(s.close_median_ms), 'ממוצע ' + dur(s.close_avg_ms) + ' · לפי ' + s.close_known + ' מתוך ' + s.won + ' שסגרו') +
+      kpi('זמן עד "אבוד" · חציון', dur(s.lost_median_ms), 'לפי ' + s.lost_known + ' מתוך ' + s.lost) +
+      kpi('תגובה ראשונה · חציון', dur(s.first_median_ms), 'מהכניסה עד המגע הראשון שלנו · ' + s.first_known + ' לידים') +
+      kpi('ניסיונות חיוג לליד', num(s.calls_per_won, 1) + ' / ' + num(s.calls_per_lost, 1), 'ממוצע לליד שסגר / לליד אבוד') +
+      kpi('הכי הרבה כניסות', bestTxt(s.best_arr_dow, s.best_arr_hour), '') +
+      kpi('הכי הרבה סגירות', bestTxt(s.best_won_dow, s.best_won_hour), 'לפי סגירות שהרגע שלהן מתועד');
+  }
+  var COLS = [
+    ['name', 'שם', function (r) { return r.name; }], ['phone', 'טלפון', function (r) { return r.phone; }], ['at', 'נכנס', function (r) { return r.at; }],
+    ['sk', 'מקור', function (r) { return r.sk + ' ' + r.source; }], ['status', 'סטטוס', function (r) { return r.status; }],
+    ['calls', 'שיחות', function (r) { return r.calls; }], ['answered', 'נענו', function (r) { return r.answered; }], ['reach', 'ניסינו להשיג', function (r) { return r.reach; }],
+    ['wa_in', 'וואטסאפ מהליד', function (r) { return r.wa_in; }], ['wa_out', 'וואטסאפ מאיתנו', function (r) { return r.wa_out; }],
+    ['first_ms', 'תגובה ראשונה', function (r) { return r.first_ms; }], ['dur_ms', 'זמן עד סגירה / אבוד', function (r) { return r.dur_ms; }]];
+  var KIND = { wa: 'וואטסאפ', call: 'שיחה', reach: 'ניסיון להשיג' }, SRC = { log: 'נרשם ברגע השינוי', payment: 'לפי התשלום', screen: 'לפי שינוי במסך הלידים' };
+  function head() {
+    $('hd').innerHTML = COLS.map(function (c) { var on = sort.k === c[0]; return '<th scope="col"' + (on ? ' aria-sort="' + (sort.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '><button type="button" data-k="' + c[0] + '">' + c[1] + (on ? ' <span aria-hidden="true">' + (sort.dir > 0 ? '▲' : '▼') + '</span>' : '') + '</button></th>'; }).join('');
+  }
+  function table() {
+    if (!data) return;
+    var q = $('q').value.trim().toLowerCase(), digits = q.replace(/\D/g, '').replace(/^0/, '');
+    var rows = data.rows.filter(function (r) { return !q || (r.name + ' ' + r.source + ' ' + r.sk + ' ' + r.status).toLowerCase().indexOf(q) >= 0 || (digits.length >= 3 && r.phone.indexOf(digits) >= 0); });
+    var get = COLS.filter(function (c) { return c[0] === sort.k; })[0][2];
+    rows.sort(function (a, b) {
+      var x = get(a), y = get(b), xe = x == null || x === '', ye = y == null || y === '';
+      if (xe || ye) return xe && ye ? 0 : xe ? 1 : -1;   /* no value: always at the bottom */
+      return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'he')) * sort.dir;
+    });
+    var cap = 400, n = function (v) { return v == null ? '<span class="dim">—</span>' : v; };
+    $('rows').innerHTML = rows.slice(0, cap).map(function (r) {
+      return '<tr><td>' + esc(r.name || '—') + '</td><td class="n"><span class="ltr">' + esc(phone(r.phone) || '—') + '</span></td>' +
+        '<td class="n">' + fd(r.at) + (r.hour ? ' ' + ft(r.at) : '<span class="sub">שעה לא ידועה</span>') + '</td>' +
+        '<td>' + esc(r.sk) + (r.source && r.source !== r.sk ? '<span class="sub">' + esc(r.source.slice(0, 40)) + '</span>' : '') + '</td>' +
+        '<td><span class="st ' + (r.kind === 'won' ? 'won' : r.kind === 'lost' ? 'lost' : '') + '">' + esc(r.status || '—') + '</span></td>' +
+        '<td class="n">' + r.calls + '</td><td class="n">' + r.answered + '</td><td class="n">' + r.reach + '</td><td class="n">' + n(r.wa_in) + '</td><td class="n">' + n(r.wa_out) + '</td>' +
+        '<td class="n">' + (r.first_ms == null ? '<span class="dim">—</span>' : dur(r.first_ms) + '<span class="sub">' + (KIND[r.first_kind] || '') + '</span>') + '</td>' +
+        '<td class="n">' + (r.kind === 'open' ? '<span class="dim">פתוח</span>' : r.dur_ms == null ? '<span class="dim">לא ידוע</span>' : (r.end_approx ? '≈ ' : '') + dur(r.dur_ms) + '<span class="sub">' + fd(r.end_at) + ' · ' + (SRC[r.end_src] || '') + '</span>') + '</td></tr>';
+    }).join('') || '<tr><td colspan="' + COLS.length + '" class="dim" style="text-align:center;padding:1.2rem">אין ליד שמתאים לחיפוש</td></tr>';
+    $('shown').textContent = rows.length > cap ? 'מוצגים ' + cap + ' מתוך ' + rows.length : rows.length + ' לידים';
+    head();
+  }
+  function render(j) {
+    data = j; var s = j.summary, c = j.coverage;
+    $('load').hidden = true; $('body').hidden = false;
+    $('meta').textContent = c.synced_at ? 'הלוח נקרא לאחרונה ' + fd(c.synced_at) + ' ' + ft(c.synced_at) : '';
+    var sel = $('src'); sel.innerHTML = '<option value="">כל המקורות</option>' + j.sources.map(function (x) { return '<option value="' + esc(x.k) + '">' + esc(x.k) + ' (' + x.n + ')</option>'; }).join('');
+    if (srcWanted && !j.sources.some(function (x) { return x.k === srcWanted; })) sel.innerHTML += '<option value="' + esc(srcWanted) + '">' + esc(srcWanted) + ' (0)</option>';
+    sel.value = srcWanted;
+    var gap = [];
+    if (c.ended > c.ended_known) gap.push('ל-' + (c.ended - c.ended_known) + ' מתוך ' + c.ended + ' לידים שנסגרו או אבדו אין תיעוד של מתי זה קרה, ולכן הם לא נכללים בזמנים.');
+    gap.push(c.log_since ? 'מ-' + fd(c.log_since) + ' כל שינוי סטטוס נרשם ברגע שהוא קורה.' : 'שינויי סטטוס יירשמו ברגע שהם קורים החל מהשינוי הבא.');
+    gap.push('שיחות נספרות מ-' + fd(Date.parse(c.calls_since + 'T12:00:00Z')) + '.');
+    if (j.undated) gap.push(j.undated + ' לידים בלי תאריך כניסה לא מוצגים.');
+    $('gap').hidden = false; $('gap').textContent = gap.join(' ');
+    cards(s);
+    var none = !s.leads;
+    $('none').hidden = !none; $('full').hidden = none;
+    if (none) { $('none').textContent = !c.total ? (c.synced_at ? 'אין עדיין לידים בלוח.' : 'הלוח עוד לא נקרא. פותחים פעם אחת את רשימת הלידים וחוזרים לכאן.') : 'אין לידים שמתאימים לסינון. אפשר להרחיב את טווח התאריכים.'; return; }
+    dowRows($('aDow'), j.arrivals); hourCols($('aHour'), j.arrivals); heat($('aHeat'), j.arrivals, 'כניסות לידים');
+    $('aNote').textContent = j.arrivals.no_hour ? j.arrivals.no_hour + ' לידים נכנסו למאנדיי בדיעבד, בלי שעה: הם נספרים ביום בשבוע בלבד.' : '';
+    var w = j.closings, wn = !w.n;
+    $('wNone').hidden = !wn; $('wFull').hidden = wn;
+    if (wn) $('wNone').textContent = s.won ? 'יש ' + s.won + ' סגירות בטווח, אבל לאף אחת אין תיעוד של הרגע שבו נסגרה.' : 'אין סגירות בטווח שנבחר.';
+    else { dowRows($('wDow'), w); hourCols($('wHour'), w); heat($('wHeat'), w, 'סגירות'); }
+    $('wNote').textContent = !wn && s.won > w.n ? 'מוצגות ' + w.n + ' מתוך ' + s.won + ' סגירות: לשאר אין תיעוד של רגע הסגירה.' : '';
+    table();
+  }
+
+  /* ── loading ── */
+  function filters() { return { from: $('from').value, to: $('to').value, source: srcWanted, outcome: (document.querySelector('input[name=outc]:checked') || {}).value || '' }; }
+  function load() {
+    if (!key) return showGate('נדרשת כניסה כדי לראות את המסך.', true);
+    var my = ++seq, tries = 0, lastPending = -1, stuck = 0;
+    if (!data) { $('load').hidden = false; $('body').hidden = true; }
+    (function ask() {
+      var body = filters(); body.admin_key = key;
+      fetch(URL_, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        .then(function (r) { if (r.status === 401) { location.href = '/next/login.html'; return null; } if (r.status === 403) { showGate('המסך הזה פתוח לבעלים ולמנהלת בלבד.', false); return null; } return r.json(); })
+        .then(function (j) {
+          if (!j || my !== seq) return;
+          if (!j.ok) { $('load').hidden = true; $('busy').hidden = false; $('busy').textContent = 'הנתונים לא נטענו כרגע. אפשר לנסות שוב בעוד רגע.'; return; }
+          render(j);
+          var p = j.pending || {}, left = (p.call_days || 0) + (p.timelines || 0);
+          stuck = left === lastPending ? stuck + 1 : 0; lastPending = left;
+          if (j.partial && tries++ < 60 && stuck < 2) { $('busy').hidden = false; $('busy').textContent = 'קוראים את ההיסטוריה בפעם הראשונה: נשארו ' + (p.call_days || 0) + ' ימי שיחות ו-' + (p.timelines || 0) + ' לידים. המספרים מתעדכנים לבד.'; setTimeout(ask, 300); }
+          else if (j.partial) { $('busy').hidden = false; $('busy').textContent = 'חלק מההיסטוריה לא נקרא (' + (p.call_days || 0) + ' ימי שיחות, ' + (p.timelines || 0) + ' לידים). ספירת השיחות וההודעות חלקית; רענון הדף ינסה שוב.'; }
+          else $('busy').hidden = true;
+        })
+        .catch(function () { if (my !== seq) return; $('load').hidden = true; $('busy').hidden = false; $('busy').textContent = 'אין חיבור לשרת כרגע. אפשר לנסות שוב בעוד רגע.'; });
+    })();
+  }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  $('quick').addEventListener('change', function (e) {
+    var n = Number(e.target.value);
+    if (!n) { $('from').value = ''; $('to').value = ''; } else { var t = new Date(); $('to').value = iso(t); t.setDate(t.getDate() - (n - 1)); $('from').value = iso(t); }
+    load();
+  });
+  ['from', 'to'].forEach(function (id) { $(id).addEventListener('change', function () { var c = document.querySelector('input[name=quick]:checked'); if (c) c.checked = false; load(); }); });
+  $('src').addEventListener('change', function () { srcWanted = $('src').value; load(); });
+  $('outc').addEventListener('change', load);
+  $('q').addEventListener('input', table);
+  $('hd').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-k]'); if (!b) return;
+    var k = b.getAttribute('data-k');
+    if (sort.k === k) sort.dir = -sort.dir; else sort = { k: k, dir: (k === 'name' || k === 'sk' || k === 'status' || k === 'phone') ? 1 : -1 };
+    table();
+    var again = document.querySelector('#hd button[data-k="' + k + '"]'); if (again) again.focus();
+  });
+  head(); load();
+})();
+</script>
+</body>
+</html>
