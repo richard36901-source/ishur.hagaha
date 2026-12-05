@@ -286,7 +286,7 @@ async function opsPing(env, where, what, detail, urgent) {
    600 keys, so the list hit its scan cap and older threads simply stopped
    appearing. This index is what the list reads now: it grows with people, not
    with messages. */
-export async function touchConversation(env, phone, { ts, dir, text, ch, line, pid }) {
+export async function touchConversation(env, phone, { ts, dir, text, ch, line, pid, who }) {
   if (!env.RATE || !phone) return;
   const key = 'conv:' + phone;
   let c = null;
@@ -307,6 +307,8 @@ export async function touchConversation(env, phone, { ts, dir, text, ch, line, p
     c.last_ts = ts;
     c.last_dir = dir;
     c.last_text = String(text || '').slice(0, 80);
+    /* 05/12 inbox "who spoke last": the sender of the last outgoing message, as the log holds it */
+    if (dir === 'out' && who) c.last_who = String(who).slice(0, 40); else delete c.last_who;
   }
   /* a number can be written to on one channel and reply on the other, so the
      filter needs the set, not the latest */
@@ -535,7 +537,7 @@ async function post(env, body, channel, ctx) {
       } catch {}
       stream(env, { kind: 'wa_out', area: ch === 'guests' ? 'שיר' : 'נועה', data: { phone_id: phoneId, wamid: res.id || '', template: body.type === 'template' ? String((body.template || {}).name || '') : '', error: res.error || '' }, action: (res.ok ? '📤 ' : '⛔ ') + (body.type === 'template' ? 'תבנית ' + String((body.template || {}).name || '') : body.type === 'text' ? 'הודעה' : body.type) + ' → ' + String(body.to || ''), ok: res.ok, phone: String(body.to || ''), token: ctx && ctx.token ? String(ctx.token) : '', detail: (res.ok ? '' : String(res.error || '') + ' · ') + summary.slice(0, 400) }).catch(() => {});
       await touchConversation(env, String(body.to || ''), {
-        ts, dir: 'out', text: summary.slice(0, 80), ch,
+        ts, dir: 'out', text: summary.slice(0, 80), ch, who: ctx && typeof ctx === 'object' && ctx.who ? String(ctx.who) : '',
       });
       /* 03/11 CRM: every 4499 outbound lands on the lead/client timeline (never creates a lead) */
       if (ch === 'client') await crmTouch(env, String(body.to || ''), { dir: 'out', text: summary, ch, at: new Date(ts).toISOString(), ok: res.ok, template: body.type === 'template' ? String((body.template || {}).name || '') : '', who: ctx && ctx.who ? String(ctx.who) : '', id: res.id ? 'wa:' + res.id : undefined }).catch(() => {});

@@ -101,6 +101,12 @@
   .pane-name{display:flex;align-items:center;flex-wrap:wrap;gap:.1rem;font-size:.92rem;font-weight:600}
   .pane-name .ch{margin-inline-start:.35rem}
   .pane-sub{font-size:.68rem;color:var(--ink3);margin-top:.05rem;overflow:hidden;text-overflow:ellipsis}
+  .talk{display:flex;flex-wrap:wrap;gap:.2rem .7rem;font-size:.7rem;color:var(--ink2,var(--ink3));margin-top:.2rem;line-height:1.35}
+  .talk span{white-space:nowrap}.talk b{font-weight:600;color:var(--ink)}
+  .talk .wait{color:#A4581A;font-weight:600}html[data-theme=dark] .talk .wait{color:#F0B37A}
+  .sysrow{align-self:center;font-size:.66rem;color:var(--ink3);background:var(--bg2,rgba(0,0,0,.04));border-radius:8px;padding:.15rem .55rem;margin:.25rem 0;text-align:center}
+  .conv .lw{color:var(--ink3);font-weight:500}
+  .conv.waiting time::before{content:'';display:inline-block;width:.45rem;height:.45rem;border-radius:50%;background:#C8741F;margin-inline-end:.3rem;vertical-align:middle}
   .pane-phone{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;margin-top:.2rem}
   .pane-phone .p{color:var(--ink2);font-size:.76rem;direction:ltr;unicode-bidi:isolate;letter-spacing:.02em}
   .pane-since{font-size:.66rem;color:var(--ink3);margin-top:.18rem}
@@ -273,6 +279,7 @@
       <div class="pane-id">
         <div class="pane-name"><b id="pName" dir="auto"></b><span class="ch" id="pKind"></span><span class="nr" id="pNr" hidden>לא רלוונטי</span><select id="pOwn" class="ownsel" hidden aria-label="מי מטפלת בשיחה"></select> <label class="aisw" title="כשכבוי, נועה לא עונה בשיחה הזאת אף פעם. עדכוני מערכת ממשיכים לצאת"><span class="ic-switch"><input type="checkbox" id="aiSw" aria-label="נועה עונה כאן"><i></i></span> נועה עונה כאן</label></div>
         <div class="pane-sub" id="pWa" hidden></div>
+        <div class="talk" id="pTalk" hidden aria-live="off"></div>
         <div class="pane-phone">
           <span class="p" id="pPhone"></span>
           <button class="copyb ic-btn ic-btn-secondary ic-btn-sm" id="copyPhone" type="button">
@@ -533,6 +540,46 @@
   /* ── who handles a conversation (callers API). Nothing shows until at least one agent exists. ── */
   var OWN = { owners: {}, callers: [], me: null }, ownFilter = 'all', LAST_LIST = null;
   function ownApi(body) { body = body || {}; body.admin_key = adminKey; return fetch(CFG.endpoint('callers'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.status === 200 ? r.json() : null; }).then(function (d) { if (d && d.ok) { OWN = { owners: d.owners || {}, callers: d.callers || [], me: d.me || null }; $('ownF').hidden = !OWN.callers.length; $('ofMine').hidden = !OWN.me; if (LAST_LIST) paintList(LAST_LIST); } return d; }).catch(function () { return null; }); }
+  /* ── 05/12 "who handles, who spoke when" ──
+     Every outgoing message is one of: a person (her name), the system (automatic), or the WhatsApp app on the phone.
+     A message typed in the phone app carries no name: the system can not tell who typed it, and says so. */
+  function fixName(n) { return String(n || '').replace(/ריצ[׳']רד/g, 'ריצארד'); }
+  function senderOf(m) {
+    if (!m || m.dir !== 'out') return null;
+    var who = fixName(m.who).trim();
+    if (m.phone_app && m.app_auto) return { kind: 'auto', label: 'אוטומטי · אפליקציית וואטסאפ' };
+    if (m.phone_app) return { kind: 'phone', label: 'מהטלפון (וואטסאפ)', tip: 'נכתב באפליקציית וואטסאפ בטלפון. המערכת לא יודעת מי כתב.' };
+    if (!who) return { kind: 'unknown', label: '' };
+    if (/^(נועה|שיר)(\s|$)|אוטומטי|מערכת|staging-probe/.test(who)) return { kind: 'auto', label: 'אוטומטי · ' + who };
+    if (who === 'מנהל' || who === 'מכשיר מנהל') return { kind: 'person', label: who };
+    return { kind: 'person', label: who };
+  }
+  function shortWho(w) { var s = senderOf({ dir: 'out', who: w, phone_app: /^מהטלפון/.test(String(w || '')), app_auto: false }); if (/אפליקציית וואטסאפ/.test(String(w || ''))) return 'אוטומטי'; if (!s || !s.label) return ''; return s.kind === 'auto' ? 'אוטומטי' : s.kind === 'phone' ? 'מהטלפון' : s.label; }
+  function whenHe(ts) {
+    var d = new Date(ts), n = new Date(), day = function (x) { return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
+    var diff = Math.round((day(n) - day(d)) / 864e5), t = hhmm(d);
+    if (diff === 0) return 'היום ' + t; if (diff === 1) return 'אתמול ' + t;
+    return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + ' ' + t;
+  }
+  /* the line under the name: owner, the customer's last message, our last human answer, the last automatic one */
+  function talkOf(msgs, own) {
+    var real = msgs.filter(function (m) { return !m.local && m.ok !== false && m.status !== 'failed' && m.type !== 'reaction'; });
+    var lastIn = null, lastHuman = null, lastAuto = null, lastOut = null;
+    real.forEach(function (m) {
+      if (m.dir === 'in') { lastIn = m; return; }
+      if (m.dir !== 'out') return;
+      lastOut = m; var s = senderOf(m);
+      if (s.kind === 'person' || s.kind === 'phone') lastHuman = { m: m, s: s }; else if (s.kind === 'auto') lastAuto = { m: m, s: s };
+    });
+    var parts = [];
+    parts.push('<span data-k="own">מטפלת: <b>' + (own && own.name ? esc(own.name) : 'אין') + '</b>' + (own && own.at ? ' · מאז ' + esc(whenHe(Date.parse(own.at))) : '') + '</span>');
+    if (lastIn) parts.push('<span data-k="in">הלקוח כתב: <b>' + esc(whenHe(lastIn.ts)) + '</b></span>');
+    if (lastHuman) parts.push('<span data-k="human"' + (lastHuman.s.tip ? ' title="' + esc(lastHuman.s.tip) + '"' : '') + '>ענה אחרון מאיתנו: <b>' + esc(lastHuman.s.label) + '</b> · ' + esc(whenHe(lastHuman.m.ts)) + '</span>');
+    else if (real.some(function (m) { return m.dir === 'out'; })) parts.push('<span data-k="human">עוד לא ענה אדם מאיתנו</span>');
+    if (lastAuto) parts.push('<span data-k="auto">אוטומטי אחרון: ' + esc(whenHe(lastAuto.m.ts)) + '</span>');
+    if (lastIn && (!lastOut || lastOut.ts < lastIn.ts)) parts.push('<span data-k="wait" class="wait">מחכה לתשובה מאיתנו</span>');
+    return parts.join('');
+  }
   function paintOwn(c) {
     var sel = $('pOwn'); if (!OWN.callers.length) { sel.hidden = true; return; }
     var ow = OWN.owners[c.phone]; sel.hidden = false;
@@ -556,7 +603,8 @@
       var nm = dispName(c);
       var unknown = !(c.name && String(c.name).trim()) && !(c.wa_name && String(c.wa_name).trim());
       var b = document.createElement('button');
-      b.className = 'conv ic-go' + (current === c.phone ? ' on' : '');
+      b.className = 'conv ic-go' + (current === c.phone ? ' on' : '') + (c.last_dir === 'in' ? ' waiting' : '');
+      var lw = c.last_dir === 'out' ? shortWho(c.last_who) : '';
       b.innerHTML = '<b><span class="cname"><span dir="auto">' + esc(nm) + '</span>' +
         (unknown ? '<span class="cnum">' + esc(fmtPhone(c.phone)) + '</span>' : '') +
         (c.kind ? '<span class="ch">' + esc(c.kind) + '</span>' : '') +
@@ -564,7 +612,7 @@
         (ow ? '<span class="own">' + esc(ow.name) + '</span>' : '') +
         '</span><time>' + esc(listTime(c.last_ts)) + '</time></b>' +
         (c.event ? '<span class="cev" dir="auto">' + esc(c.event) + '</span>' : '') +
-        '<span class="prev">' + (c.last_dir === 'out' ? '↩ ' : '') + esc(c.last_text || '') + '</span>';
+        '<span class="prev">' + (c.last_dir === 'out' ? '↩ ' + (lw ? '<span class="lw">' + esc(lw) + ':</span> ' : '') : '') + esc(c.last_text || '') + '</span>';
       b.addEventListener('click', function () { openConv(c); });
       host.appendChild(b);
     });
@@ -605,6 +653,7 @@
     $('paneH').hidden = false;
     $('composer').hidden = false;
     clearAtt(); $('txt').value = '';
+    $('pTalk').hidden = true; $('pTalk').innerHTML = '';
     loadState();
     paintHeader(c);
     loadThread();
@@ -646,8 +695,12 @@
       msgs.sort(function (a, b) { return a.ts - b.ts; });
       /* pressed here, not accepted by the server yet (or refused): always last, never with a tick */
       outbox.forEach(function (o) { if (o.to === want) msgs.push({ dir: 'out', type: o.type, text: o.text, caption: o.caption, media: o.media, tmpl: o.tmpl, ts: o.ts, local: o.local, reason: o.reason, lid: o.lid, canRetry: !!o.body, unknown: o.error === 'timeout' }); });
+      if (!d.localOnly) { var tk = $('pTalk'); tk.innerHTML = talkOf(msgs, d.own || (OWN.owners[want] ? { name: OWN.owners[want].name } : null)); tk.hidden = false; }
+      /* owner changes sit in the same timeline as the messages */
+      var ownRows = (!d.localOnly && d.own_log || []).filter(function (x) { return x.at && isFinite(Date.parse(x.at)); }).map(function (x) { return { sys: true, ts: Date.parse(x.at), text: (x.name ? 'השיחה שויכה ל' + fixName(x.name) : 'השיוך הוסר') + (x.by ? ' · על ידי ' + fixName(x.by) : '') }; });
+      if (ownRows.length) { var loc = msgs.filter(function (m) { return m.local; }); msgs = msgs.filter(function (m) { return !m.local; }).concat(ownRows); msgs.sort(function (a, b) { return a.ts - b.ts || (a.sys ? -1 : 1); }); msgs = msgs.concat(loc); }
       /* nothing new since the last paint: leave the thread alone (a voice note that is playing keeps playing) */
-      var sig = want + '|' + msgs.map(function (m) { return m.ts + (m.status || '') + (m.ok === false ? 'x' : '') + (m.react ? m.react.emoji : '') + (m.local ? '~' + m.lid + m.local + (m.reason || '') : ''); }).join(',');
+      var sig = want + '|' + msgs.map(function (m) { return m.ts + (m.sys ? 's' + m.text : '') + (m.status || '') + (m.ok === false ? 'x' : '') + (m.react ? m.react.emoji : '') + (m.local ? '~' + m.lid + m.local + (m.reason || '') : ''); }).join(',');
       if (sig === host.dataset.sig && host.children.length) return;
       /* 28/11: the 10-second refresh used to throw the reader back to the bottom. Stay where they are unless they were
          already at the bottom, or this is a different conversation (or they just pressed send). */
@@ -671,6 +724,7 @@
           chip.textContent = dd.toDateString() === nn.toDateString() ? 'היום' : (nn - dd < 2 * 864e5 && dd.getDate() === nn.getDate() - 1) ? 'אתמול' : longDate(m.ts);
           host.appendChild(chip);
         }
+        if (m.sys) { var sr = document.createElement('div'); sr.className = 'sysrow'; sr.textContent = m.text + ' · ' + hhmm(new Date(m.ts)); host.appendChild(sr); return; }
         var el = document.createElement('div');
         el.className = 'msg ' + (m.dir === 'out' ? 'out' : 'in') + (m.local ? ' local' + (m.local === 'failed' ? ' notsent' : '') : '');
         if (m.local) { el.dataset.local = m.local; el.dataset.lid = m.lid; }
@@ -717,7 +771,7 @@
           (m.local === 'sending' ? '<span class="pend">🕓 שולח… עוד לא נשלח</span>' : '') +
           (m.local === 'confirm' ? '<span class="pend">⏸ עוד לא נשלח: מחכה לאישור שלכם (שעות שקט)</span>' : '') +
           (m.local === 'failed' ? '<span class="fail" role="alert">' + (m.unknown ? '⚠ לא ברור אם נשלח. ' : '✕ לא נשלח. ') + esc(m.reason || 'סיבה לא ידועה.') + '</span>' + (m.canRetry ? '<button type="button" class="lact retry ic-btn ic-btn-secondary ic-btn-sm">↻ שליחה חוזרת</button>' : '') + '<button type="button" class="lact drop ic-btn ic-btn-ghost ic-btn-sm">הסרה</button>' : '') +
-          (m.phone_app && !m.app_auto ? '<small class="who">מהטלפון (וואטסאפ)</small>' : m.who && m.dir === 'out' ? '<small class="who">' + esc(m.who) + '</small>' : '') +
+          (function () { var s = senderOf(m); return s && s.label ? '<small class="who" data-kind="' + s.kind + '"' + (s.tip ? ' title="' + esc(s.tip) + '"' : '') + '>' + esc(s.label) + '</small>' : ''; })() +
           '<span class="meta"><time>' + esc(hhmm(new Date(m.ts))) + '</time>' + tick + '</span>' + (rx ? '<span class="rx" title="תגובה">' + esc(rx) + '</span>' : '');
         if (rx) el.classList.add('has-rx');
         el.querySelectorAll('.resend').forEach(function (b) { b.addEventListener('click', function () { resend(m, b); }); });
@@ -1225,7 +1279,7 @@
   $('ownF').addEventListener('click', function (e) { var b = e.target.closest('button[data-of]'); if (!b) return; ownFilter = b.dataset.of; [].forEach.call($('ownF').querySelectorAll('button'), function (x) { x.setAttribute('aria-pressed', String(x === b)); }); if (LAST_LIST) paintList(LAST_LIST); });
   /* 05/12 an alert opens the inbox on "mine" */
   if (/[?&]own=mine/.test(location.search)) { ownFilter = 'mine'; [].forEach.call($('ownF').querySelectorAll('button'), function (x) { x.setAttribute('aria-pressed', String(x.dataset.of === 'mine')); }); }
-  $('pOwn').addEventListener('change', function () { if (current) ownApi({ own: { phone: current, owner: $('pOwn').value } }); });
+  $('pOwn').addEventListener('change', function () { if (current) ownApi({ own: { phone: current, owner: $('pOwn').value } }).then(function () { loadThread(); }); });
   function boot() {
     if (!adminKey) { gate(); return; }
     ownApi({}); setInterval(function () { if (!document.hidden) ownApi({}); }, 60000);

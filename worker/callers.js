@@ -61,8 +61,11 @@ export async function handleCallers(request, env, origin, d) {
   if (b.clock) { const phone = b.clock.phone ? P(b.clock.phone) : (me && me.phone) || ''; if (!phone || !callers.some(c => c.phone === phone)) return d.okJson({ ok: false, error: 'not-a-caller' }, origin);
     const r = await clock(env, phone, !!b.clock.on, who || 'admin', now); fresh.open[phone] = b.clock.on ? { in: r.in } : null; if (r.closed) fresh.shift.push({ phone, in: r.closed.in, out: r.closed.out, ms: r.closed.ms }); }
   if (b.own) { const cust = String(b.own.phone || '').replace(/\D/g, ''); if (/^\d{9,15}$/.test(cust)) { const owner = b.own.owner === 'me' ? (me && me.phone) || '' : b.own.owner ? P(b.own.owner) : '';
-    if (owner && callers.some(c => c.phone === owner)) { const rec = { owner, name: callers.find(c => c.phone === owner).name, at: new Date().toISOString(), by: who || 'admin' }; await env.RATE.put('convown:' + cust, JSON.stringify(rec), { expirationTtl: 400 * 86400 }); fresh.own[cust] = rec; }
-    else if (!b.own.owner) { await env.RATE.delete('convown:' + cust); fresh.own[cust] = null; } } }
+    /* 05/12: every change is kept (convownlog:<customer>, last 20) so the conversation shows who handled it and when. Names only. */
+    const byName = (me && me.name) || (who ? '' : 'מנהל');
+    const logOwn = async (name) => { try { const prevRec = pj(await env.RATE.get('convown:' + cust) || 'null'); if ((prevRec && prevRec.name || '') === name) return; const l = pj(await env.RATE.get('convownlog:' + cust) || '[]') || []; l.push({ at: new Date().toISOString(), name, by: byName }); await env.RATE.put('convownlog:' + cust, JSON.stringify(l.slice(-20)), { expirationTtl: 400 * 86400 }); } catch {} };
+    if (owner && callers.some(c => c.phone === owner)) { const rec = { owner, name: callers.find(c => c.phone === owner).name, at: new Date().toISOString(), by: who || 'admin' }; await logOwn(rec.name); await env.RATE.put('convown:' + cust, JSON.stringify(rec), { expirationTtl: 400 * 86400 }); fresh.own[cust] = rec; }
+    else if (!b.own.owner) { await logOwn(''); await env.RATE.delete('convown:' + cust); fresh.own[cust] = null; } } }
   const month = /^\d{4}-\d{2}$/.test(String(b.month || '')) ? b.month : ilMonth(now);
   const open = {}; await Promise.all(callers.map(async c => { const v = fresh.open[c.phone] !== undefined ? fresh.open[c.phone] : pj(await env.RATE.get('callshift:' + c.phone).catch(() => null) || 'null'); if (v) open[c.phone] = v; }));
   const shifts = []; const page = await env.RATE.list({ prefix: 'callshiftlog:' + month + ':', limit: 1000 }).catch(() => null);

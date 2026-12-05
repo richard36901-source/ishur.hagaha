@@ -118,7 +118,7 @@ import { handleFutureLog } from './future-log.js';   /* 25/11 what is planned + 
 import { handleGuestCard } from './guest-card.js';   /* 25/11 one guest, everything */
 import { handleAnswersLog } from './answers-log.js';   /* 25/11 who answered, how, and the proof */   /* 24/11 the team's requests to Richard */
 import { cleanQuery, inboxSearch } from './inbox-search.js';   /* 23/11 inbox search box */
-import { handleInboxCompose } from './inbox-send.js';
+import { handleInboxCompose, whoOf as inboxWhoOf } from './inbox-send.js';
 import { handleManagePay, readAddonKv, classifyAddons, giftsFromUs, customRefOf, CUSTOM_MARK } from './manage-pay.js';   /* 29/11 manage client: add-ons, gifts, payment links */   /* 25/11 inbox composer: send, files, templates */
 import { handleSubeventCreate, handleSubeventSend, handleSubeventRemind, handleSubeventSummary, continueSubevents, handleShabbatInbound, routeToSub, getSub, subsOf, SUBEVENT_KINDS } from './subevent.js';   /* 03/11 linked sub-events (שבת חתן) */
 import { cleanParam } from './whatsapp.js';   /* 02/11 audit: links that reach guests */
@@ -4285,7 +4285,7 @@ async function handleWaWebhook(request, env, url) {
               : undefined,
             at: new Date(ets).toISOString(),
           }));
-          await touchConversation(env, peer, { ts: ets, dir: 'out', text: eBody.slice(0, 80), ch: echoCh });
+          await touchConversation(env, peer, { ts: ets, dir: 'out', text: eBody.slice(0, 80), ch: echoCh, who: appAuto ? 'הודעה אוטומטית (אפליקציית וואטסאפ)' : PHONE_APP_WHO });
           /* 24/11: a request the team wrote to Richard from the client line is kept as an open request (teamnotes.js) */
           const noteText = eBody || String((msg[msg.type] && msg[msg.type].caption) || '').slice(0, 1200);   /* a picture's words are its caption */
           if (isTeamNote({ peer, owner: env.OWNER_PHONE || OWNER_PHONE, ch: echoCh, appAuto, text: noteText })) {
@@ -8790,12 +8790,14 @@ async function inboxData(env, body = {}) {
     const names = (await kvKeys(env, 'log:' + phone + ':')).sort();
     /* Richard, 11/09: "3-4 seconds from chat to chat". The reads were one
        after the other; now they go out together. */
-    const [vals, waName, nrFlag, aiFlag, humanFlag] = await Promise.all([
+    const [vals, waName, nrFlag, aiFlag, humanFlag, ownRaw, ownLogRaw] = await Promise.all([
       Promise.all(names.slice(-400).map(n => env.RATE.get(n).catch(() => null))),
       env.RATE ? env.RATE.get('waname:' + phone) : '',
       env.RATE ? env.RATE.get('nr:' + phone) : null,
       env.RATE ? env.RATE.get('aioff:' + phone) : null,
       env.RATE ? env.RATE.get('human:' + phone) : null,
+      env.RATE ? env.RATE.get('convown:' + phone).catch(() => null) : null,
+      env.RATE ? env.RATE.get('convownlog:' + phone).catch(() => null) : null,
     ]);
     const messages = [];
     names.slice(-400).forEach((n, i) => {
@@ -8806,7 +8808,11 @@ async function inboxData(env, body = {}) {
     });
     const nonrelevant = !!nrFlag;
     const aiOff = !!(aiFlag || humanFlag);
-    return { ok: true, phone, wa_name: waName || '', nonrelevant, ai_off: aiOff, ai_off_perm: !!aiFlag, human: !!humanFlag, messages };
+    /* 05/12 "who handles, who spoke when": the owner (name + since) and the owner changes, names only */
+    let own = null, own_log = [];
+    try { const o = JSON.parse(ownRaw || 'null'); if (o && o.owner) own = { owner: o.owner, name: String(o.name || ''), at: o.at || '' }; } catch {}
+    try { const l = JSON.parse(ownLogRaw || '[]'); if (Array.isArray(l)) own_log = l.slice(-20).map(x => ({ at: x.at || '', name: String(x.name || ''), by: String(x.by || '') })); } catch {}
+    return { ok: true, phone, wa_name: waName || '', nonrelevant, ai_off: aiOff, ai_off_perm: !!aiFlag, human: !!humanFlag, own, own_log, messages };
   }
 
   /* One key per conversation instead of one per message. The old list walked
@@ -8844,6 +8850,7 @@ async function inboxData(env, body = {}) {
         msgs: c.msgs || 0,
         last_ts: c.last_ts || 0,
         last_dir: c.last_dir || '',
+        last_who: c.last_dir === 'out' ? String(c.last_who || '') : '',
         last_text: c.last_text || '',
         first_ts: c.first_ts || 0,
         last_in_ts: Number(c.last_in_ts) || 0,
@@ -11734,7 +11741,7 @@ async function handleWaSend(request, env, origin) {
       res = await sendTemplate(env, to, body.template, body.params || [], body.image_url || '', body.lang || 'he', body.channel, body.ctx && typeof body.ctx === 'object' ? body.ctx : undefined);
       break;
     case 'cta':
-      res = await sendCtaUrl(env, to, body.text || '', body.label || 'פתיחה', body.url || '', body.channel, { who: 'ריצ׳רד' });
+      res = await sendCtaUrl(env, to, body.text || '', body.label || 'פתיחה', body.url || '', body.channel, { who: (await inboxWhoOf(env, request, body, { getUser: (e, m) => getUser(e, m), readSession: (e, t) => readSession(e, t) })).name });
       break;
     case 'image':
       res = await sendImage(env, to, body.image_url, body.caption || '', body.channel);
@@ -13822,7 +13829,8 @@ const WORKER = {
       const text = kind === 'upload'
         ? (named ? `היי ${first}, הנה הקישור להעלאת רשימת המוזמנים והגדרות האירוע של ${evName}:\n${link}` : `היי ${first}, הנה הקישור להעלאת רשימת המוזמנים והגדרת האירוע החדש שלכם:\n${link}`)
         : (named ? `היי ${first}, הנה הקישור ללוח הבקרה של ${evName}, שם רואים בכל רגע מי אישר:\n${link}` : `היי ${first}, הנה הקישור ללוח הבקרה של האירוע החדש שלכם:\n${link}`);
-      const ctx = { who: 'ריצ׳רד', token: tok };
+      /* 05/12: the name of the person who pressed, not a fixed name */
+      const ctx = { who: (await inboxWhoOf(env, request, b, { getUser: (e, m) => getUser(e, m), readSession: (e, t) => readSession(e, t) })).name, token: tok };
       /* 17/11 Richard: the PIN for the personal area goes out with the board link */
       const pin = kind === 'dashboard' ? await pinFor(env, phone) : '';
       const pinLine = pin ? `\n\nלכניסה גם דרך האזור האישי באתר: מספר הטלפון שלכם וקוד ${pin}` : '';
