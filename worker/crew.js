@@ -368,6 +368,7 @@ const ACTIONS = {
       for (const s of shifts) s.flags = conflictsOf(s, { avail: av[s.pid], others: shifts });
       const days = []; for (let d = from; d <= to; d = addDays(d, 1)) days.push({ date: d, dow: dowOf(d), holiday: isNoContactDay(d), rep_closed: dowOf(d) === 6 || isNoContactDay(d) });
       const out = { view, from, to, days, people: ppl.map(({ pid, role, name, phone }) => ({ pid, role, name, phone })), shifts, avail };
+      if (view === 'team' && can(me.role, 'pay.rates')) { out.docs = {}; for (const p of ppl) { const d = await docMeta(env, p.pid); if (d) out.docs[p.pid] = d; } }
       if (view === 'team' && seesPay) { out.pay = {}; for (const p of ppl) out.pay[p.pid] = normPay(await kvJson(env, (p.role === 'rep' ? 'crewpay:' : 'hostpay:') + p.phone)); }
       return out;
     }
@@ -494,4 +495,48 @@ export async function crewRoute(request, env, origin, d = {}) {
   if (out.ok === false) return okJson(out, origin);
   const opts = { managerSeesPay: cfg.manager_sees_pay };
   return okJson({ ok: true, me: { role: me.role, role_he: ROLE_HE[me.role], name: me.name, pid: me.pid, screens: SCREENS[me.role], can: permsOf(me.role, opts) }, today: ctx.today, now, ...out }, origin);
+}
+
+/* ── the older staff routes (05/12, Richard: money is the owner's; the manager sees pay only while his switch is on) ──
+   isAdmin() is true for every signed-in person, so /api/hostess-pay, /api/callers and /api/journal-hostess ask here who it is.
+   → null (nobody, or a hostess link) · {me, owner, lead, pay} */
+export async function accessOf(request, env, key) {
+  const me = await whoIs(request, env, { admin_key: key });
+  if (!me || me.role === 'hostess') return null;
+  const cfg = normCfg(await kvJson(env, 'crewcfg'));
+  return { me, owner: me.role === 'owner', lead: me.role === 'owner' || me.role === 'manager', pay: can(me.role, 'pay.all', { managerSeesPay: cfg.manager_sees_pay }) };
+}
+
+/* ── the signed agreement of each worker: one file per person, the owner only ─────────────────────────────────────────
+   POST /api/crew-doc · multipart {pid, file} with the key in the x-admin-key header (the sign-in gate swaps a session there)
+                      · JSON {admin_key, get: pid} → the file itself · {admin_key, del: pid}
+   Never a signed open link: an agreement is a personal document, so every read is an authenticated request. */
+const DOC_TYPES = /^(image\/(jpeg|png|webp|heic)|application\/pdf)$/, DOC_MAX = 5 * 1024 * 1024;
+export const docMeta = async (env, pid) => { const hit = await env.RATE.getWithMetadata('crewdoc:' + pid, { type: 'stream' }).catch(() => null); try { if (hit && hit.value && hit.value.cancel) await hit.value.cancel(); } catch {} return hit && hit.value != null && hit.metadata ? { name: String(hit.metadata.name || ''), at: String(hit.metadata.at || '') } : null; };
+export async function crewDocRoute(request, env, origin) {
+  if (!env.RATE) return deny(503, 'kv-not-bound', origin);
+  const multi = String(request.headers.get('Content-Type') || '').includes('multipart/form-data');
+  let b = {}, form = null;
+  if (multi) { try { form = await request.formData(); } catch { return deny(400, 'bad-form', origin); } }
+  else { try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); } if (!b || typeof b !== 'object' || Array.isArray(b)) return deny(400, 'bad-json', origin); }
+  const me = await whoIs(request, env, { admin_key: multi ? String(request.headers.get('x-admin-key') || '') : b.admin_key });
+  if (!me) return deny(403, 'no-access', origin);
+  if (!can(me.role, 'pay.rates')) return deny(403, 'not-allowed', origin);
+  const pid = String(multi ? form.get('pid') || '' : b.get || b.del || '');
+  if (!PID_RE.test(pid)) return okJson({ ok: false, error: 'bad-input' }, origin);
+  const k = 'crewdoc:' + pid;
+  if (multi) {
+    if (!(await env.RATE.get((pid[0] === 'h' ? 'staff:' : 'caller:') + pid.slice(1)).catch(() => null))) return okJson({ ok: false, error: 'unknown-person' }, origin);
+    const file = form.get('file'); if (!file || typeof file.arrayBuffer !== 'function') return okJson({ ok: false, error: 'bad-input' }, origin);
+    const type = String(file.type || ''); if (!DOC_TYPES.test(type)) return okJson({ ok: false, error: 'bad-type' }, origin);
+    const buf = await file.arrayBuffer(); if (!buf.byteLength || buf.byteLength > DOC_MAX) return okJson({ ok: false, error: 'too-big' }, origin);
+    const meta = { type, name: String(file.name || '').replace(/[^\w.\u0590-\u05ff -]/g, '').slice(0, 60), at: new Date().toISOString(), by: me.email || me.name };
+    await env.RATE.put(k, buf, { metadata: meta });
+    return okJson({ ok: true, pid, doc: { name: meta.name, at: meta.at } }, origin);
+  }
+  if (b.del) { await env.RATE.delete(k); return okJson({ ok: true, pid, doc: null }, origin); }
+  const hit = await env.RATE.getWithMetadata(k, { type: 'arrayBuffer' }).catch(() => null);
+  if (!hit || !hit.value) return okJson({ ok: false, error: 'no-doc' }, origin);
+  const h = new Headers(okJson({}, origin).headers); h.set('Content-Type', (hit.metadata && hit.metadata.type) || 'application/octet-stream'); h.set('Cache-Control', 'private, no-store'); h.set('X-Content-Type-Options', 'nosniff'); h.set('Content-Disposition', 'inline');
+  return new Response(hit.value, { headers: h });
 }

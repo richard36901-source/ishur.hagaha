@@ -64,7 +64,7 @@ import { alertDateSet, hostessReminders, arrivalOf } from './hostess-alerts.js';
 import { swrHook, swrBust, OVERVIEW } from './swr.js';
 import { clientFlags } from './speed.js';   /* 26/11 track-speed: + the overview reads, swrBust on an admin change */
 import { handleCallers } from './callers.js';
-import { crewRoute } from './crew.js';   /* 04/12 the staff module: roles, availability, shifts, hours, earnings (crew.html) */
+import { crewRoute, crewDocRoute, accessOf as crewAccess } from './crew.js';   /* 04/12 the staff module: roles, availability, shifts, hours, earnings (crew.html) */
 import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from './rep-calls.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
 import { rolesOf as staffRolesOf } from './roles.js';
 import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment } from './teamissues.js';
@@ -2875,6 +2875,14 @@ const okJsonPlain = payload => new Response(JSON.stringify(payload), {
    call-site changes, and revoking a device is deleting one KV key. */
 /* 03/11: the same two key forms resolveAdminSession accepts, for a key that
    arrives in a header (GET /api/ops/*) instead of a JSON body */
+/* 05/12 the hostess receipt belongs to pay: a Google session passes only with the pay permission (crew.js) */
+async function payKeyOk(env, key) {
+  const tok = String(key || '');
+  if (isAdmin(env, tok)) return true;
+  if (isSessionToken(tok)) { const u = await readSession(env, tok).catch(() => null); if (!u || !u.email) return false;
+    const acc = await crewAccess(new Request('https://x/', { headers: { 'x-ishur-user': u.email } }), env, env.ADMIN_KEY); return !!(acc && acc.pay); }
+  return adminSessionOk(env, tok);
+}
 async function adminKeyOk(env, key) {
   const tok = String(key || '');
   if (isAdmin(env, tok)) return true;
@@ -16061,17 +16069,19 @@ const WORKER = {
         styles: Object.entries(INV_STYLES).map(([k2, v2]) => ({ key: k2, he: v2.he, note: v2.note, body: v2.body || '', ready: !OWN_TEMPLATE(k2) || (!!ok2[styleTmplName(k2, 'text')] && !!ok2[styleTmplName(k2, 'img')]) })) }, origin); }
     if (url.pathname === '/api/leads-monday' && request.method === 'POST') return handleLeadsMonday(request, env, origin, { okJson, deny, isAdmin, gql: mondayGql, findLead: mondayFindLead });
     if (url.pathname === '/api/crew' && request.method === 'POST') return crewRoute(request, env, origin, { overBudget });
-    if (url.pathname === '/api/callers' && request.method === 'POST') return handleCallers(request, env, origin, { okJson, deny, isAdmin, normPhone, kvPrefix, rolesOf: staffRolesOf });
+    if (url.pathname === '/api/crew-doc' && request.method === 'POST') return crewDocRoute(request, env, origin);
+    if (url.pathname === '/api/callers' && request.method === 'POST') return handleCallers(request, env, origin, { okJson, deny, isAdmin, normPhone, kvPrefix, rolesOf: staffRolesOf, access: crewAccess });
     /* 28/11 recorded outbound calls of the human reps: the switch cfg:rep_calls is OFF by default (rep-calls.js) */
     if (url.pathname === '/api/rep-call' && request.method === 'POST') return handleRepCall(request, env, origin, repCallDeps());
     if (url.pathname === '/api/team' && request.method === 'POST') return handleTeam(request, env, origin, { okJson, deny, isAdmin, slackSend, logEvent, listEvents: teamEvents });
-    if (url.pathname === '/api/hostess-pay' && request.method === 'POST') return handleHostessPay(request, env, origin, { okJson, deny, isAdmin, kvPrefix });
-    if (url.pathname === '/api/hostess-receipt' && request.method === 'POST') return handleReceiptUpload(request, env, origin, { okJson, deny, adminKeyOk });
+    if (url.pathname === '/api/hostess-pay' && request.method === 'POST') return handleHostessPay(request, env, origin, { okJson, deny, isAdmin, kvPrefix, access: crewAccess });
+    if (url.pathname === '/api/hostess-receipt' && request.method === 'POST') return handleReceiptUpload(request, env, origin, { okJson, deny, adminKeyOk: payKeyOk });
     if (url.pathname === '/api/hostess-receipt' && request.method === 'GET') return handleReceiptGet(env, url);
     if (url.pathname === '/api/journal-hostess' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
       if (!env.RATE) return deny(503, 'kv-not-bound', origin);
+      { const acc = await crewAccess(request, env, b.admin_key); if (!acc || !acc.lead) return deny(403, 'not-allowed', origin); }   /* 05/12 clients' details and the assignment: the owner and the manager */
       if (b.set_off && /^\d{4}-\d{2}-\d{2}$/.test(String(b.set_off.date || ''))) {
         if (b.set_off.on) await env.RATE.put('hostessoff:' + b.set_off.date, JSON.stringify({ at: new Date().toISOString(), note: String(b.set_off.note || '').slice(0, 80) }), { expirationTtl: 500 * 86400 });
         else await env.RATE.delete('hostessoff:' + b.set_off.date);

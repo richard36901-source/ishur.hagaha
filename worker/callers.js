@@ -41,6 +41,10 @@ export async function handleCallers(request, env, origin, d) {
   let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
   if (!d.isAdmin(env, b.admin_key)) return d.deny(403, 'bad-admin-key', origin);
   if (!env.RATE) return d.deny(503, 'kv-not-bound', origin);
+  /* 05/12 everybody's hours are for the owner and the manager; a rep gets her own row and her own clock; anyone else is refused */
+  const acc = d.access ? await d.access(request, env, b.admin_key) : null, own = !!(d.access && acc && !acc.lead);
+  if (d.access && !acc) return d.deny(403, 'not-allowed', origin);
+  if (own) { delete b.add; delete b.remove; if (b.clock) b.clock = { on: !!b.clock.on }; if (b.own && b.own.owner && b.own.owner !== 'me') delete b.own; }
   const now = Date.now(), who = normEmail(request.headers.get('x-ishur-user') || ''), fresh = { caller: {}, open: {}, own: {}, shift: [] };
   const P = v => { const p = d.normPhone(v || ''); return /^9725\d{8}$/.test(p) ? p : ''; };
   /* 28/11 rep-calls: the caller record is the phone the recorded dial rings, so a signed-in person may add or remove one only
@@ -67,6 +71,7 @@ export async function handleCallers(request, env, origin, d) {
   const ownKv = await d.kvPrefix(env, 'convown:').catch(() => ({})); const owners = {}; for (const [cust, v] of Object.entries(ownKv)) { const x = pj(v); if (x) owners[cust] = { owner: x.owner, name: x.name }; }
   for (const [cust, v] of Object.entries(fresh.own)) { if (v) owners[cust] = { owner: v.owner, name: v.name }; else delete owners[cust]; }
   const counts = {}; for (const o of Object.values(owners)) counts[o.owner] = (counts[o.owner] || 0) + 1;
-  return d.okJson({ ok: true, month, me: me ? { phone: me.phone, name: me.name } : null, callers: monthSummary(callers, shifts, open, now).map(c => ({ ...c, conversations: counts[c.phone] || 0 })),
-    shifts: shifts.sort((a, b2) => b2.in - a.in).slice(0, 300), owners }, origin);
+  const mine = x => !own || (me && x.phone === me.phone);
+  return d.okJson({ ok: true, month, me: me ? { phone: me.phone, name: me.name } : null, callers: monthSummary(callers, shifts, open, now).map(c => ({ ...c, conversations: counts[c.phone] || 0 })).filter(mine),
+    shifts: shifts.filter(mine).sort((a, b2) => b2.in - a.in).slice(0, 300), owners }, origin);
 }

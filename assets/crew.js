@@ -15,6 +15,7 @@
   var sid = ((location.search.match(/[?&]s=([0-9a-f]{24})(?:&|$)/i) || [])[1] || '').toLowerCase();
   var key = ''; try { key = localStorage.getItem('ishur_calls_key') || ''; } catch (e) {}
   var API = CFG.endpoint ? CFG.endpoint('crew') : '/api/crew';
+  var DOC_API = API.replace(/\/api\/crew$/, '/api/crew-doc');
   var S = { me: null, today: '', view: '', arg: '', month: '', calFrom: '', calMode: 'week', events: null, seq: 0 };
   var DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'], DAY1 = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
   var MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
@@ -257,6 +258,11 @@
     h += j.people.length ? j.people.map(function (p) {
       var pay = j.pay && j.pay[p.pid], x = '<div class="card" data-person="' + p.pid + '"><div class="row"><div><h3>' + esc(p.name) + '</h3><div class="m">' + (p.role === 'rep' ? 'מוקדנית' : 'דיילת') + ' · <span dir="ltr">' + esc(fmtPhone(p.phone)) + '</span></div></div><a class="ic-btn ic-btn-secondary ic-btn-sm" href="#avail:' + p.pid + '">זמינות</a></div>';
       if (can('pay.rates')) x += '<div class="form"><div class="f2"><label>שכר לפי<select class="pm"><option value="hour"' + (pay && pay.mode === 'hour' ? ' selected' : '') + '>שעה</option><option value="event"' + (!pay || pay.mode !== 'hour' ? ' selected' : '') + '>' + (p.role === 'rep' ? 'משמרת' : 'אירוע') + '</option></select></label><label>תעריף (₪)<input type="number" class="pr" inputmode="decimal" min="0" step="1" value="' + (pay && pay.rate ? pay.rate : '') + '" placeholder="0"></label></div><div class="acts" style="margin-top:0"><button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="rate-save" data-pid="' + p.pid + '">שמירת התעריף</button></div></div>';
+      if (can('pay.rates')) { var dc = j.docs && j.docs[p.pid];
+        x += '<div class="row" style="margin-top:.6rem"><div class="m">הסכם: ' + (dc ? esc(dc.name || 'קובץ') + ' · ' + dm(String(dc.at).slice(0, 10)) : 'עוד לא הועלה') + '</div><div class="acts" style="margin-top:0">' +
+          (dc ? '<button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="doc-open" data-pid="' + p.pid + '">הצגה</button>' : '') +
+          '<label class="ic-btn ic-btn-secondary ic-btn-sm" style="cursor:pointer">' + (dc ? 'החלפה' : 'העלאת הסכם') + '<input type="file" class="docf" data-pid="' + p.pid + '" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" hidden></label>' +
+          (dc ? '<button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="doc-del" data-pid="' + p.pid + '">מחיקה</button>' : '') + '</div></div>'; }
       else if (pay) x += '<div class="m" style="margin-top:.4rem">' + (pay.rate ? ils(pay.rate) + (pay.mode === 'hour' ? ' לשעה' : p.role === 'rep' ? ' למשמרת' : ' לאירוע') : 'אין תעריף') + '</div>';
       return x + '</div>';
     }).join('') : '<p class="empty">עוד אין אנשי צוות.</p>';
@@ -320,6 +326,18 @@
       var del = act === 'shift-del' ? { action: 'shift-del', id: b.dataset.id, date: b.dataset.date } : { action: 'host-assign', pid: b.dataset.pid, tok8: b.dataset.id.split(':')[0], date: b.dataset.date, name: b.dataset.name, on: false };
       return busy(b, api(del)).then(function (x) { if (!x || said(x)) return; toast('הוסר'); if (act === 'host-off') S.events = null; load(false); });
     }
+    if (act === 'doc-open') {
+      b.disabled = true;
+      return fetch(DOC_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: key, get: b.dataset.pid }) }).then(function (r) {
+        var ct = r.headers.get('Content-Type') || ''; if (!r.ok || ct.indexOf('json') >= 0) throw 0; return r.blob(); }).then(function (bl) {
+        b.disabled = false; var u = URL.createObjectURL(bl), a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+      }).catch(function () { b.disabled = false; toast('הקובץ לא נפתח כרגע, נסו שוב'); });
+    }
+    if (act === 'doc-del') {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'למחוק?'; setTimeout(function () { if (b.isConnected) { b.dataset.sure = ''; b.textContent = 'מחיקה'; } }, 3000); return; }
+      b.disabled = true;
+      return fetch(DOC_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: key, del: b.dataset.pid }) }).then(function (r) { return r.json(); }).then(function (x) { b.disabled = false; if (!x || !x.ok) return toast('לא נמחק כרגע, נסו שוב'); toast('ההסכם נמחק'); load(false); }).catch(function () { b.disabled = false; toast('לא נמחק כרגע, נסו שוב'); });
+    }
     if (act === 'rate-save') {
       var pc = b.closest('[data-person]');
       return busy(b, api({ action: 'rate-set', pid: b.dataset.pid, mode: pc.querySelector('.pm').value, rate: pc.querySelector('.pr').value })).then(function (x) { if (!x || said(x)) return; toast('התעריף נשמר'); });
@@ -331,6 +349,14 @@
     if (t.name && /^w[0-6]$/.test(t.name)) { var d = Number(t.name.slice(1)); $('wh' + d).hidden = t.value !== 'hours'; if (t.value !== 'hours') availPatch(null, { dow: d, value: t.value === 'off' ? 'off' : null }); return; }
     if (t.name === 'exKind') { $('exHours').hidden = t.value !== 'hours'; return; }
     if (t.name === 'calMode') { S.calMode = t.value; S.calFrom = t.value === 'month' ? weekStart((S.calFrom > S.today ? S.calFrom : S.today).slice(0, 7) + '-01') : weekStart(S.today); load(true); return; }
+    if (t.classList && t.classList.contains('docf')) {
+      var f = t.files && t.files[0]; if (!f) return;
+      if (f.size > 5 * 1024 * 1024) { t.value = ''; return toast('הקובץ גדול מדי (עד 5MB)'); }
+      var fd = new FormData(); fd.append('pid', t.dataset.pid); fd.append('file', f); t.disabled = true;
+      fetch(DOC_API, { method: 'POST', headers: { 'X-Admin-Key': key }, body: fd }).then(function (r) { return r.json(); }).then(function (x) { t.disabled = false; t.value = '';
+        if (!x || !x.ok) return toast(x && x.error === 'bad-type' ? 'אפשר להעלות PDF או תמונה' : x && x.error === 'too-big' ? 'הקובץ גדול מדי (עד 5MB)' : 'לא הועלה כרגע, נסו שוב'); toast('ההסכם נשמר'); load(false); }).catch(function () { t.disabled = false; toast('לא הועלה כרגע, נסו שוב'); });
+      return;
+    }
     if (t.id === 'cfgPay') { t.disabled = true; api({ action: 'cfg-set', cfg: { manager_sees_pay: t.checked } }).then(function (x) { t.disabled = false; if (!x || !x.ok) { t.checked = !t.checked; said(x); return; } j.cfg = x.cfg; $('view').innerHTML = settingsView(j); toast('נשמר'); }); return; }
     if (t.dataset && t.dataset.act === 'host-on' && t.value) {
       var slot = t.closest('[data-day]').querySelector('.slot'), hb = { action: 'host-assign', pid: t.value, tok8: t.dataset.tok8, date: t.dataset.date, name: t.dataset.name, city: t.dataset.city, on: true };

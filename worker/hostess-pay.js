@@ -92,6 +92,8 @@ export async function handleHostessPay(request, env, origin, d) {
   let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
   if (!d.isAdmin(env, b.admin_key)) return d.deny(403, 'bad-admin-key', origin);
   if (!env.RATE) return d.deny(503, 'kv-not-bound', origin);
+  /* 05/12 pay is the owner's; the manager reads and marks it only while the owner's switch is on, and never sets a rate (index.js passes d.access = crew.js accessOf) */
+  if (d.access) { const acc = await d.access(request, env, b.admin_key); if (!acc || !acc.pay) return d.deny(403, 'not-allowed', origin); if ((b.set_rate || (b.set_shift && ('rate' in b.set_shift || 'mode' in b.set_shift))) && !acc.owner) return d.deny(403, 'not-allowed', origin); }
   const month = /^\d{4}-\d{2}$/.test(String(b.month || '')) ? b.month : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date()).slice(0, 7);
   const fresh = { shift: {}, pay: {} };
   if (b.set_rate && /^9725\d{8}$/.test(String(b.set_rate.phone || ''))) { const p = normPay(b.set_rate); await env.RATE.put('hostpay:' + b.set_rate.phone, JSON.stringify(p)); fresh.pay[b.set_rate.phone] = p; }
