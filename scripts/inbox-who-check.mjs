@@ -34,11 +34,12 @@ const messages = [
 const convs = [
   { phone: P, msgs: 10, last_ts: at(2), last_dir: 'in', last_text: 'ומה עם המחיר?', first_ts: at(50), ch: ['client'], name: 'לקוחה א' },
   { phone: P2, msgs: 2, last_ts: at(5), last_dir: 'out', last_who: 'שלו', last_text: 'נדבר מחר', first_ts: at(9), ch: ['client'], name: 'לקוח ב' },
-  { phone: P3, msgs: 2, last_ts: at(6), last_dir: 'out', last_who: 'שיר (מערכת)', last_text: 'הזמנה', first_ts: at(9), ch: ['guests'], name: 'אורח ג' },
+  { phone: P3, msgs: 2, last_ts: at(6), last_dir: 'out', last_who: 'שיר (מערכת)', last_text: 'הזמנה', first_ts: at(9), ch: ['guests'], name: 'אורח ג', gnum: '6673' },
+  { phone: '972500000206', msgs: 2, last_ts: at(6.5), last_dir: 'out', last_who: 'מאנדיי', last_text: 'ניסינו להשיג', first_ts: at(9), ch: ['guests'], name: 'אורח ו', gnum: '9799' },
   { phone: '972500000204', msgs: 2, last_ts: at(7), last_dir: 'out', last_who: 'מהטלפון (וואטסאפ)', last_text: 'מהנייד', first_ts: at(9), ch: ['client'], name: 'לקוח ד' },
   { phone: '972500000205', msgs: 2, last_ts: at(8), last_dir: 'out', last_text: 'ישן', first_ts: at(9), ch: ['client'], name: 'לקוח ה' },
 ];
-const list = { ok: true, conversations: convs, total: convs.length, counts: { all: 5, client: 4, guests: 1 } };
+const list = { ok: true, conversations: convs, total: convs.length, counts: { all: 6, client: 4, guests: 2 } };
 const state = { ok: true, phone: P, line: { channel: 'client', kind: 'client', label: 'נועה · 4499' }, window: { open: true, last_in_ts: at(2), closes_at: now + 20 * H }, quiet: { quiet: false, rule: 'clients', until: '09:00' }, who: { name: 'בדיקה' }, limits: { text: 4096, caption: 1024, media_mb: 16 }, templates: [] };
 const thread = { ok: true, phone: P, wa_name: '', nonrelevant: false, ai_off: true, ai_off_perm: false, human: true, own: { owner: '972500000900', name: 'דנה', at: new Date(at(40)).toISOString() }, own_log: [{ at: new Date(at(47)).toISOString(), name: 'שלו', by: 'ריצ׳רד' }, { at: new Date(at(40)).toISOString(), name: 'דנה', by: 'שלו' }], messages };
 const callers = { ok: true, me: null, callers: [{ phone: '972500000900', name: 'דנה' }, { phone: '972500000901', name: 'שלו' }], shifts: [], owners: { [P]: { owner: '972500000900', name: 'דנה' } } };
@@ -65,7 +66,7 @@ try {
     posts.push({ path: u.pathname, body: b });
     if (/\/api\/inbox\/state/.test(u.pathname)) return json(state);
     if (/\/api\/inbox\/send/.test(u.pathname)) return json({ ok: false, error: 'fixture-no-send' });
-    if (/\/api\/inbox$/.test(u.pathname)) return json(b.phone ? (b.phone === P ? thread : { ok: true, phone: b.phone, messages: [] }) : list);
+    if (/\/api\/inbox$/.test(u.pathname)) return json(b.phone ? (b.phone === P ? thread : { ok: true, phone: b.phone, messages: [] }) : b.channel ? { ...list, conversations: convs.filter(c => c.ch.includes(b.channel)) } : list);
     if (/\/api\/callers/.test(u.pathname)) return json(callers);
     if (/\/api\/auth\/me/.test(u.pathname)) return json({ ok: true, user: { email: 'x@fixture.test', name: 'בדיקה', roles: ['admin'], pages: 'all' }, menu: [], all_acts: [] });
     return json({ ok: true });
@@ -79,14 +80,23 @@ try {
   ok(rows[0].own === 'דנה', 'row shows the owner name', rows[0]);
   ok(/^↩ שלו: נדבר מחר/.test(rows[1].t) && !rows[1].waiting, 'a person answered last: "↩ שלו:"', rows[1]);
   ok(/^↩ אוטומטי: הזמנה/.test(rows[2].t), 'automatic message last: "↩ אוטומטי:"', rows[2]);
-  ok(/^↩ מהטלפון: מהנייד/.test(rows[3].t), 'phone app last: "↩ מהטלפון:"', rows[3]);
-  ok(/^↩ ישן$/.test(rows[4].t), 'old row without a stored sender: no invented name', rows[4]);
+  ok(/^↩ אוטומטי: ניסינו להשיג/.test(rows[3].t), 'a monday automation is automatic, not a person', rows[3]);
+  ok(/^↩ מהטלפון: מהנייד/.test(rows[4].t), 'phone app last: "↩ מהטלפון:"', rows[4]);
+  ok(/^↩ ישן$/.test(rows[5].t), 'old row without a stored sender: no invented name', rows[5]);
+  ok(await page.$eval('#numF', e => e.hidden), 'the number chips are hidden outside the guests tab');
 
   ok((await page.textContent('#waitN')) === '(1)', 'the "מחכות לתשובה" chip counts the rows where the customer wrote last', await page.textContent('#waitN'));
   await page.click('#waitBtn');
   ok((await page.locator('#convList .conv').count()) === 1 && (await page.getAttribute('#waitBtn', 'aria-pressed')) === 'true', 'the chip leaves only the waiting conversations');
   await page.click('#waitBtn');
-  ok((await page.locator('#convList .conv').count()) === 5, 'pressing it again shows all conversations');
+  ok((await page.locator('#convList .conv').count()) === 6, 'pressing it again shows all conversations');
+  await page.click('#tabGuests'); await page.waitForFunction(() => !document.getElementById('numF').hidden);
+  const chips = await page.$$eval('#numF button', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+  ok(chips.join('|') === 'שני המספרים|6673 (1)|9799 (1)', 'guests tab: a chip per guest number with its count', chips);
+  await page.click('#numF button[data-num="9799"]');
+  const only = await page.$$eval('#convList .conv .cname', els => els.map(e => e.textContent));
+  ok(only.length === 1 && /אורח ו/.test(only[0]) && /9799/.test(only[0]), 'the 9799 chip leaves only the conversations on that number, and the row carries the number', only);
+  await page.click('#tabAll'); await page.waitForFunction(() => document.querySelectorAll('#convList .conv').length === 6);
   console.log('thread');
   await page.click('#convList .conv');
   await page.waitForSelector('#thread .msg', { timeout: 15000 });

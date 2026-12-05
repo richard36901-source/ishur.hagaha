@@ -310,6 +310,8 @@ export async function touchConversation(env, phone, { ts, dir, text, ch, line, p
     /* 05/12 inbox "who spoke last": the sender of the last outgoing message, as the log holds it */
     if (dir === 'out' && who) c.last_who = String(who).slice(0, 40); else delete c.last_who;
   }
+  /* 05/12 two guest numbers: which of them this conversation runs on (the last guest line used, either direction) */
+  if (pid && isGuestPhone(env, pid)) c.gpid = String(pid);
   /* a number can be written to on one channel and reply on the other, so the
      filter needs the set, not the latest */
   const chans = new Set(c.ch || []);
@@ -537,7 +539,7 @@ async function post(env, body, channel, ctx) {
       } catch {}
       stream(env, { kind: 'wa_out', area: ch === 'guests' ? 'שיר' : 'נועה', data: { phone_id: phoneId, wamid: res.id || '', template: body.type === 'template' ? String((body.template || {}).name || '') : '', error: res.error || '' }, action: (res.ok ? '📤 ' : '⛔ ') + (body.type === 'template' ? 'תבנית ' + String((body.template || {}).name || '') : body.type === 'text' ? 'הודעה' : body.type) + ' → ' + String(body.to || ''), ok: res.ok, phone: String(body.to || ''), token: ctx && ctx.token ? String(ctx.token) : '', detail: (res.ok ? '' : String(res.error || '') + ' · ') + summary.slice(0, 400) }).catch(() => {});
       await touchConversation(env, String(body.to || ''), {
-        ts, dir: 'out', text: summary.slice(0, 80), ch, who: ctx && typeof ctx === 'object' && ctx.who ? String(ctx.who) : '',
+        ts, dir: 'out', text: summary.slice(0, 80), ch, who: ctx && typeof ctx === 'object' && ctx.who ? String(ctx.who) : '', pid: phoneId,
       });
       /* 03/11 CRM: every 4499 outbound lands on the lead/client timeline (never creates a lead) */
       if (ch === 'client') await crmTouch(env, String(body.to || ''), { dir: 'out', text: summary, ch, at: new Date(ts).toISOString(), ok: res.ok, template: body.type === 'template' ? String((body.template || {}).name || '') : '', who: ctx && ctx.who ? String(ctx.who) : '', id: res.id ? 'wa:' + res.id : undefined }).catch(() => {});

@@ -53,3 +53,23 @@ test('the sender name of a send from our screens is the signed-in person, never 
   assert.equal((await whoOf({}, rq(), { admin_key: 'us.good' }, d)).name, 'דנה');
   assert.equal((await whoOf({}, rq(), { admin_key: 'plain-admin-key', who: 'שלו' }, d)).name, 'מנהל', 'the bare admin key is "מנהל", not a person');
 });
+
+test('the conversation record keeps the guest line it runs on (either direction); a client line is never stored as one', async () => {
+  const RATE = kv(), env = { RATE, WA_PHONE_ID_GUESTS: '111', WA_PHONE_IDS_GUESTS: '222', WA_PHONE_ID_CLIENT: '999' }, P = '972542222222', rec = () => JSON.parse(RATE.m.get('conv:' + P));
+  await touchConversation(env, P, { ts: 1000, dir: 'out', text: 'הזמנה', ch: 'guests', who: 'שיר (מערכת)', pid: '222' });
+  assert.equal(rec().gpid, '222');
+  await touchConversation(env, P, { ts: 2000, dir: 'in', text: 'מגיעים', ch: 'guests', line: 'guests', pid: '111' });
+  assert.equal(rec().gpid, '111', 'the guest answered on the other number: that is the line now');
+  await touchConversation(env, P, { ts: 3000, dir: 'out', text: 'קישור', ch: 'client', who: 'שלו', pid: '999' });
+  assert.equal(rec().gpid, '111', 'a send from the clients number does not change the guest line');
+});
+
+test('who changed the owner: a signed-in lead with no caller record is named from her own user record', async () => {
+  const store = kv(), C = '972543333333';
+  const d = { ...dOf(store), access: async (rq) => (rq.headers.get('x-ishur-user') === 'shalev@x.co' ? { lead: true, me: { role: 'manager', name: 'שלו' } } : rq.headers.get('x-ishur-user') ? null : { lead: true, me: { role: 'owner', name: '' } }) };
+  const postA = (body, user) => handleCallers(new Request('https://x/api/callers', { method: 'POST', headers: user ? { 'x-ishur-user': user } : {}, body: JSON.stringify({ admin_key: 'k', ...body }) }), { RATE: store }, '', d).then(r => r.json());
+  await postA({ add: { name: 'דנה', phone: '0500000001' } });
+  await postA({ own: { phone: C, owner: '972500000001' } }, 'shalev@x.co');
+  await postA({ own: { phone: C, owner: '' } });
+  assert.deepEqual(JSON.parse(store.m.get('convownlog:' + C)).map(x => [x.name, x.by]), [['דנה', 'שלו'], ['', 'מנהל']]);
+});

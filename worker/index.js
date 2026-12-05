@@ -8775,6 +8775,16 @@ async function kvKeysMeta(env, prefix, cap = 6000) {
   return out;
 }
 
+/* 05/12 two guest numbers: phone id → the last 4 digits of its number, as Meta reports it (kept 7 days; nothing is
+   guessed: when Meta does not answer, the list simply carries no number) */
+async function guestLineLabels(env) {
+  if (!env.RATE) return {};
+  try { const hit = JSON.parse(await env.RATE.get('glinelabels') || 'null'); if (hit && typeof hit === 'object') return hit; } catch {}
+  const out = {}, tok = env.WA_TOKEN_GUESTS; if (!tok) return out;
+  await Promise.all(guestPhoneIds(env).map(async id => { try { const r = await fetch(`https://graph.facebook.com/v21.0/${id}?fields=display_phone_number`, { headers: { Authorization: 'Bearer ' + tok } }); const j = await r.json(); const d = String((j && j.display_phone_number) || '').replace(/\D/g, ''); if (d.length >= 4) out[String(id)] = d.slice(-4); } catch {} }));
+  if (Object.keys(out).length === guestPhoneIds(env).length && Object.keys(out).length) await env.RATE.put('glinelabels', JSON.stringify(out), { expirationTtl: 7 * 86400 }).catch(() => {});
+  return out;
+}
 async function handleInbox(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -8820,6 +8830,7 @@ async function inboxData(env, body = {}) {
      older threads vanished as volume grew. */
   const channel = String(body.channel || '').trim();   // '' | 'client' | 'guests'
   const list = [];
+  const glines = await guestLineLabels(env);
   /* 25/11 the KV bill: the conversation is read from the listing's metadata (touchConversation writes it); a key
      without it (older, or over 1 KB) is read as before */
   const convEntries = await kvKeysMeta(env, 'conv:');
@@ -8851,6 +8862,7 @@ async function inboxData(env, body = {}) {
         last_ts: c.last_ts || 0,
         last_dir: c.last_dir || '',
         last_who: c.last_dir === 'out' ? String(c.last_who || '') : '',
+        gnum: glines[c.gpid] || glines[c.last_in_pid] || '',
         last_text: c.last_text || '',
         first_ts: c.first_ts || 0,
         last_in_ts: Number(c.last_in_ts) || 0,
