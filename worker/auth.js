@@ -39,6 +39,25 @@ export const LAYERS = [
   { id: 'money', label: 'עלויות ורווח' },
   { id: 'hostesses', label: 'דיילות' },
 ];
+/* 05/12 Richard: the users screen follows the side rail. Each section is one page id above; its tabs are the row under the
+   top bar (the same hrefs next/assets/adminbar.js writes). A tab with `page` belongs to another page id (the money screens
+   sit under נתונים). user.hide = the tabs this person does not get in that row. */
+export const MENU = [
+  { id: 'data', label: 'נתונים', tabs: [
+    { href: 'admin.html', label: 'סקירה' }, { href: 'admin.html?view=money', label: 'כספים · רווח והפסד', page: 'money' }, { href: 'admin.html?view=camp', label: 'קמפיינים' },
+    { href: 'ad-report.html', label: 'דוח מודעות מלא' }, { href: 'report.html', label: 'דוח תקופתי', page: 'money' }, { href: 'bills.html', label: 'חשבונות לתשלום', page: 'money' } ] },
+  { id: 'sales', label: 'מכירות', tabs: [
+    { href: 'leads.html', label: 'לידים' }, { href: 'leads.html#script', label: 'תסריטי שיחה' }, { href: 'leads.html#paylink', label: 'קישורים' },
+    { href: 'clients.html#referrals', label: 'הפניות ושגרירים' }, { href: 'team.html', label: 'מוקד' } ] },
+  { id: 'clients', label: 'לקוחות', tabs: [
+    { href: 'clients.html', label: 'לקוחות' }, { href: 'clients.html#designs', label: 'עיצובים' }, { href: 'admin.html?view=feedback', label: 'משוב' }, { href: 'calendar.html', label: 'דיילות', page: 'journal' } ] },
+  { id: 'sends', label: 'שליחות ושיחות', tabs: [
+    { href: 'admin.html?view=week', label: 'השבוע' }, { href: 'inbox.html', label: 'אינבוקס' }, { href: 'admin.html?view=calls', label: 'יומן שיחות' } ] },
+  { id: 'control', label: 'שליטה', tabs: [], corner: true },
+  { id: 'system', label: 'מערכת', tabs: [], corner: true },
+];
+export const TAB_HREFS = MENU.flatMap(m => m.tabs.map(t => t.href));
+export const hiddenTabs = user => (user && user.role !== 'owner' && Array.isArray(user.hide) ? user.hide.filter(h => TAB_HREFS.includes(h)) : []);
 const PAGE_IDS = PAGES.map(p => p.id);
 const LAYER_IDS = LAYERS.map(l => l.id);
 export const SESSION_DAYS = 30;
@@ -131,6 +150,7 @@ export function planUserChange(actor, patch, existing, all = [], now = Date.now(
     role: p.role !== undefined ? (p.role === 'owner' ? 'owner' : 'staff') : (existing && existing.role) || 'staff',
     pages: p.pages !== undefined ? listOf(p.pages, PAGE_IDS) : existing ? existing.pages : [],
     layers: p.layers !== undefined ? listOf(p.layers, LAYER_IDS) : existing ? existing.layers : [],
+    hide: p.hide !== undefined ? [...new Set((Array.isArray(p.hide) ? p.hide : []).map(String))].filter(h => TAB_HREFS.includes(h)) : (existing && Array.isArray(existing.hide) ? existing.hide : []),
     active: p.active !== undefined ? p.active !== false : existing ? existing.active !== false : true,
     created_at: (existing && existing.created_at) || new Date(now).toISOString(),
     last_login: (existing && existing.last_login) || null,
@@ -140,7 +160,7 @@ export function planUserChange(actor, patch, existing, all = [], now = Date.now(
   if (wasOwner && !staysOwner && !all.some(u => u && u.email !== email && u.role === 'owner' && u.active !== false)) return { ok: false, error: 'last-owner' };
   return { ok: true, user: next };
 }
-export const publicUser = u => (u ? { email: u.email, name: u.name || '', role: u.role, pages: u.pages, layers: u.layers, active: u.active !== false, created_at: u.created_at || null, last_login: u.last_login || null } : null);
+export const publicUser = u => (u ? { email: u.email, name: u.name || '', role: u.role, pages: u.pages, layers: u.layers, hide: hiddenTabs(u), active: u.active !== false, created_at: u.created_at || null, last_login: u.last_login || null } : null);
 
 export function ilDay(ts = Date.now()) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(ts)); }
 const randHex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -370,7 +390,7 @@ export async function handleAuth(request, env, origin, url, d = {}) {
   if (path === 'logout') { await destroySession(env, token); return okJson({ ok: true }, origin); }
   const me = await readSession(env, token);
   if (!me) return deny(401, 'no-session', origin);
-  if (path === 'me') return okJson({ ok: true, user: publicUser(me), pages: allowedPages(me), layers: allowedLayers(me), all_pages: PAGES, all_layers: LAYERS, enforce: await enforceOn(env) }, origin);
+  if (path === 'me') return okJson({ ok: true, user: publicUser(me), pages: allowedPages(me), layers: allowedLayers(me), all_pages: PAGES, all_layers: LAYERS, menu: MENU, enforce: await enforceOn(env) }, origin);
 
   if (path === 'users') {
     if (me.role !== 'owner') return deny(403, 'owner-only', origin);
@@ -388,7 +408,7 @@ export async function handleAuth(request, env, origin, url, d = {}) {
       all = [...all.filter(u => u.email !== plan.user.email), plan.user];
     } else if (action !== 'list') return deny(400, 'bad-action', origin);
     all.sort((x, y) => (x.role === y.role ? x.email.localeCompare(y.email) : x.role === 'owner' ? -1 : 1));
-    return okJson({ ok: true, users: all.map(publicUser), all_pages: PAGES, all_layers: LAYERS }, origin);
+    return okJson({ ok: true, users: all.map(publicUser), all_pages: PAGES, all_layers: LAYERS, menu: MENU }, origin);
   }
   /* the full per-user log: screens opened and buttons pressed, sent by the bar in small batches */
   if (path === 'track') {

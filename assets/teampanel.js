@@ -66,6 +66,9 @@
     var roleNodes = [], rolesSig = null;
     function applyRoles(j) {
       var map = j.page_of || {}, allowed = j.pages || [], css = [];
+      /* 05/12 the tabs the owner switched off for this person (users screen): only the row under the top bar, never the side rail */
+      var hid = (j.hide || []).map(function (h) { var q = String(h).replace(/["\\]/g, ''); return '.ibar-sub a[href="' + q + '"],.ibar-sub a[href$="/' + q + '"]'; });
+      if (hid.length) { var hs = el('style'); hs.textContent = hid.join(',') + '{display:none!important}'; document.head.appendChild(hs); roleNodes.push(hs); }
       if (!allowed.length) return;   /* nothing known → hide nothing */
       Object.keys(map).forEach(function (h) {
         if (allowed.indexOf(map[h]) > -1) return;
@@ -673,7 +676,7 @@
     var started = false;
     function start(j) {
       S.me = j.me; S.team = j.team || []; S.items = j.items || []; S.counts = j.counts || {}; S.types = j.types || {}; S.sh = j.status_he || {};
-      var sig = JSON.stringify([j.pages || [], j.page_of || {}]);
+      var sig = JSON.stringify([j.pages || [], j.page_of || {}, j.hide || []]);
       if (sig !== rolesSig) { roleNodes.forEach(function (n) { if (n.parentNode) n.parentNode.removeChild(n); }); roleNodes = []; rolesSig = sig; try { applyRoles(j); } catch (e) {} }
       if (started) { if (S.me.lead) allSw.hidden = false; if (S.view === 'list') render(); else badge(); return; }
       started = true;

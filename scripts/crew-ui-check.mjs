@@ -7,7 +7,7 @@
 //           a clash, a correction, the pay switch — and screenshots into $SHOTS (optional)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os';
 import { execFile } from 'node:child_process';
-import { crewRoute, ilEpoch } from '../worker/crew.js';
+import { crewRoute, crewDocRoute, ilEpoch } from '../worker/crew.js';
 
 const root = new URL('..', import.meta.url).pathname;
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -50,7 +50,14 @@ const server = http.createServer(async (q, r) => {
   const u = new URL(q.url, 'http://x'), p = u.pathname;
   const send = (code, type, body) => { r.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); r.end(body); };
   if (q.method === 'POST' && p.startsWith('/api/')) {
-    let raw = ''; for await (const c of q) raw += c; let b = {}; try { b = JSON.parse(raw); } catch {}
+    const chunks = []; for await (const c of q) chunks.push(c); const buf = Buffer.concat(chunks), raw = buf.toString('utf8'); let b = {}; try { b = JSON.parse(raw); } catch {}
+    if (p === '/api/crew-doc') {   /* the agreement file: the real route; the gate's work (session → key + who) is done here as for /api/crew */
+      const ct = String(q.headers['content-type'] || ''), multi = ct.includes('multipart/form-data'), h = { 'Content-Type': ct };
+      const mk = /^us\.(\w+)$/.exec(String(multi ? q.headers['x-admin-key'] || '' : b.admin_key || ''));
+      if (mk && WHO[mk[1]]) { h['x-ishur-user'] = WHO[mk[1]]; if (multi) h['x-admin-key'] = 'k'; else b.admin_key = 'k'; } else if (multi) h['x-admin-key'] = String(q.headers['x-admin-key'] || '');
+      const res = await crewDocRoute(new Request('http://x/api/crew-doc', { method: 'POST', headers: h, body: multi ? buf : J(b) }), { RATE: store, ADMIN_KEY: 'k' }, '');
+      r.writeHead(res.status, { 'Content-Type': res.headers.get('Content-Type') || 'application/json', 'Cache-Control': 'no-store' }); return r.end(Buffer.from(await res.arrayBuffer()));
+    }
     if (p === '/api/journal-hostess') return send(200, 'application/json', J({ ok: true, events: EVENTS }));
     if (p !== '/api/crew') return send(404, 'application/json', J({ ok: false, error: 'unknown-route' }));
     /* what authGate does on the real worker: a session becomes the admin key + x-ishur-user */
@@ -177,6 +184,16 @@ else {
   /* owner: a rate, the pay switch, dark */
   t = await open('?as=owner', 'team', { dark: true }); await t.page.fill(`[data-person="r${MAYA}"] .pr`, '48'); await t.page.selectOption(`[data-person="r${MAYA}"] .pm`, 'hour'); await t.page.click(`[data-person="r${MAYA}"] [data-act=rate-save]`);
   await t.page.waitForFunction(() => document.getElementById('toast').classList.contains('show')); ok(store.m.get('crewpay:' + MAYA) === J({ mode: 'hour', rate: 48 }), 'owner: a rate is saved'); await t.shot('owner-team-dark');
+  /* owner: the agreement of one worker — upload, open (the same bytes come back), delete */
+  { const card = `[data-person="r${MAYA}"]`, bytes = Buffer.from('%PDF-1.4 agreement check');
+    await t.page.setInputFiles(card + ' .docf', { name: 'הסכם מאיה.pdf', mimeType: 'application/pdf', buffer: bytes });
+    await t.page.waitForSelector(card + ' [data-act=doc-open]'); ok(Buffer.from(store.m.get('crewdoc:r' + MAYA)).equals(bytes) && /הסכם מאיה\.pdf/.test(await t.page.textContent(card)), 'owner: an agreement is uploaded and named on the card');
+    await t.page.click(card + ' [data-act=doc-open]'); await t.page.waitForSelector(card + ' a.doc-link');
+    const back = await t.page.evaluate(async sel => { const a = document.querySelector(sel); return Array.from(new Uint8Array(await (await fetch(a.href)).arrayBuffer())); }, card + ' a.doc-link');
+    ok(Buffer.from(back).equals(bytes), 'owner: opening it gives the same file');
+    await t.page.click(card + ' [data-act=doc-del]'); ok(store.m.has('crewdoc:r' + MAYA), 'owner: deleting asks first'); await t.page.click(card + ' [data-act=doc-del]');
+    await t.page.waitForFunction(sel => !document.querySelector(sel + ' [data-act=doc-open]') && !document.querySelector(sel + ' a.doc-link'), card); ok(!store.m.has('crewdoc:r' + MAYA), 'owner: the second tap deletes');
+    ok(!(await t.page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) && !t.errs.length, 'owner team: no sideways scroll, no errors', t.errs.join(' | ')); }
   await t.page.goto(`${base}/crew.html?as=owner#settings`); await t.page.waitForSelector('#cfgPay', { state: 'attached' }); await t.page.click('label.ic-switch'); await t.page.waitForFunction(() => /<td>רואה<\/td>/.test(document.getElementById('view').innerHTML));
   ok(JSON.parse(store.m.get('crewcfg')).manager_sees_pay === true && !t.errs.length, 'owner: the pay switch is saved', t.errs.join(' | ')); await t.shot('owner-settings-dark'); await t.cx.close();
   t = await open('?as=manager', 'hours'); ok(/₪/.test(await t.page.textContent('#view')), 'manager: amounts appear once the owner allowed it'); await t.cx.close();

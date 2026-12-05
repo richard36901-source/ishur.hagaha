@@ -22,7 +22,7 @@
   var TABS = { week: ['השבוע', 'M4 5h16v15H4zM4 9h16M8 3v4M16 3v4'], avail: ['זמינות', 'M5 12l4 4 10-10'], hours: ['שעות ושכר', 'M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z'],
     calendar: ['שיבוץ', 'M4 5h16v15H4zM4 9h16M9 13h2M13 13h2M9 16h2'], team: ['צוות', 'M9 11a3 3 0 100-6 3 3 0 000 6zM3 19c0-3 3-5 6-5s6 2 6 5M17 11a2.5 2.5 0 100-5M21 19c0-2-1.5-3.6-4-4.4'], settings: ['הגדרות', 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'] };
   var FLAG = { overlap: 'כבר משובצת בשעות האלה', shabbat: 'שבת או שישי אחרי 13:00', holiday: 'חג או ערב חג', unavailable: 'סומן "לא זמינה"', 'same-day': 'אירוע נוסף באותו יום' };
-  var SOFT = { 'bad-hours': 'שעת הסיום צריכה להיות אחרי שעת ההתחלה', 'too-long': 'משמרת עד 12 שעות', 'past-date': 'אפשר לשנות רק מהיום והלאה', 'bad-date': 'צריך לבחור תאריך', 'bad-range': 'צריך שעת התחלה ושעת סיום', 'reason-required': 'צריך לכתוב סיבה לתיקון', future: 'אי אפשר לדווח שעות שעוד לא היו', 'unknown-shift': 'המשמרת כבר לא קיימת, רעננו', 'unknown-person': 'האדם הזה כבר לא ברשימה', 'too-many': 'יותר מדי תאריכים, מוחקים ישנים קודם' };
+  var SOFT = { closed: 'המוקד סגור עכשיו. פתוח שוב ביום ראשון.', 'bad-hours': 'שעת הסיום צריכה להיות אחרי שעת ההתחלה', 'too-long': 'משמרת עד 12 שעות', 'past-date': 'אפשר לשנות רק מהיום והלאה', 'bad-date': 'צריך לבחור תאריך', 'bad-range': 'צריך שעת התחלה ושעת סיום', 'reason-required': 'צריך לכתוב סיבה לתיקון', future: 'אי אפשר לדווח שעות שעוד לא היו', 'unknown-shift': 'המשמרת כבר לא קיימת, רעננו', 'unknown-person': 'האדם הזה כבר לא ברשימה', 'too-many': 'יותר מדי תאריכים, מוחקים ישנים קודם' };
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function first(n) { return String(n || '').split(' ')[0]; }
@@ -327,10 +327,11 @@
       return busy(b, api(del)).then(function (x) { if (!x || said(x)) return; toast('הוסר'); if (act === 'host-off') S.events = null; load(false); });
     }
     if (act === 'doc-open') {
+      /* the file comes through a signed-in request; a tab opened after waiting for it is blocked on phones, so the button becomes a link she taps */
       b.disabled = true;
       return fetch(DOC_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: key, get: b.dataset.pid }) }).then(function (r) {
         var ct = r.headers.get('Content-Type') || ''; if (!r.ok || ct.indexOf('json') >= 0) throw 0; return r.blob(); }).then(function (bl) {
-        b.disabled = false; var u = URL.createObjectURL(bl), a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+        var a = document.createElement('a'); a.className = 'ic-btn ic-btn-secondary ic-btn-sm doc-link'; a.href = URL.createObjectURL(bl); a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'לפתיחת הקובץ'; b.replaceWith(a);
       }).catch(function () { b.disabled = false; toast('הקובץ לא נפתח כרגע, נסו שוב'); });
     }
     if (act === 'doc-del') {

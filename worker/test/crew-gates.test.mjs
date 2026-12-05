@@ -76,3 +76,32 @@ test('template guard: a Sunday reminder is reworded like the day-before one', ()
   for (const lv of [1, 2, 3]) assert.equal(placeholders(reword(body, lv)).join(), placeholders(body).join());
   assert.ok(!/מתקיים את/.test(reword(body, 2)));
 });
+
+/* the same gates through the worker's own fetch: a Google session keeps its identity all the way in, and the batch
+   route (/api/admin/home rebuilds requests with the key alone, which would read as the owner) cannot reach these routes */
+test('wiring: a signed-in rep or stranger is refused on the older routes through the worker; the batch route does not carry them', async () => {
+  const { default: worker } = await import('../index.js'); const { createSession } = await import('../auth.js');
+  const U = (email, name, role, pages) => ['user:' + email, J({ email, name, role, pages, layers: [], active: true })];
+  const env = { ADMIN_KEY: 'k', RATE: world(Object.fromEntries([U(OWNER, 'ריצארד', 'owner', 'all'), U(MANAGER, 'שלו', 'staff', 'all'), U('dana@x.co', 'דנה', 'staff', ['sales']), U('noa@x.co', 'נועה', 'staff', ['journal'])])) }, ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
+  const post = async (path, body) => { const r = await worker.fetch(new Request('https://go.ishur.io' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://ishur.io' }, body: J(body) }), env, ctx);
+    let j = {}; try { j = await r.json(); } catch {} return { status: r.status, j }; };
+  const rep = await createSession(env, 'dana@x.co'), stranger = await createSession(env, 'noa@x.co'), mgr = await createSession(env, MANAGER), own = await createSession(env, OWNER);
+  for (const path of ['/api/hostess-pay', '/api/journal-hostess', '/api/crew-doc']) for (const s of [rep, stranger]) { const r = await post(path, { session: s, get: 'r' + DANA }); assert.equal(r.status, 403, path); assert.ok(['not-allowed', 'no-access'].includes(r.j.error), path + ' refused by the role gate, not by the key: ' + r.j.error); }
+  { const r = await post('/api/callers', { session: stranger }); assert.equal(r.status, 403); assert.equal(r.j.error, 'not-allowed'); }
+  const mine = await post('/api/callers', { session: rep }); assert.equal(mine.status, 200, J(mine.j)); assert.deepEqual(mine.j.callers.map(c => c.phone), [DANA], 'her own row only');
+  assert.equal((await post('/api/hostess-pay', { session: mgr })).status, 403, 'the manager, switch off');
+  assert.equal((await post('/api/crew-doc', { session: mgr, get: 'r' + DANA })).status, 403, 'an agreement is never the manager\'s');
+  assert.equal((await post('/api/journal-hostess', { session: mgr })).status, 200);
+  assert.equal((await post('/api/hostess-pay', { session: own })).status, 200);
+  assert.equal((await post('/api/callers', { session: own })).j.callers.length, 2);
+  const batch = await post('/api/admin/home', { session: rep, calls: ['/api/callers', '/api/hostess-pay', '/api/journal-hostess', '/api/crew', '/api/crew-doc'].map(p => ({ p, m: 'POST', b: {} })) });
+  assert.equal(batch.status, 200); for (const r of batch.j.results) assert.equal(r.s, 400, 'not a batchable read');
+});
+
+test('a rep cannot start a shift from Friday 13:00 until Sunday; she can always end one', async () => {
+  const { crewRoute, ilEpoch } = await import('../crew.js');
+  const st = world(), at = (date, hm, on) => crewRoute(req('/api/crew', 'dana@x.co', { action: 'clock', on }), { RATE: st, ADMIN_KEY: 'k' }, '', { now: ilEpoch(date, hm) }).then(r => r.json());
+  assert.equal((await at('2027-01-15', '12:30', true)).ok, true, 'Friday morning'); assert.equal((await at('2027-01-15', '13:40', false)).ok, true, 'ending after 13:00 is fine');
+  assert.equal((await at('2027-01-15', '13:00', true)).error, 'closed'); assert.equal((await at('2027-01-16', '21:30', true)).error, 'closed', 'Motzei Shabbat');
+  assert.equal(st.m.has('callshift:' + DANA), false); assert.equal((await at('2027-01-17', '10:00', true)).ok, true, 'Sunday');
+});
