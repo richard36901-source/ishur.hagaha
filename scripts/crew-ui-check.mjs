@@ -60,7 +60,7 @@ const server = http.createServer(async (q, r) => {
     }
     if (p === '/api/journal-hostess') return send(200, 'application/json', J({ ok: true, events: EVENTS }));
     /* the back-office rail (owner and manager see it on this page since 05/12) asks who is signed in; none of it is under test here */
-    if (p === '/api/team' || p === '/api/auth/me' || p === '/api/auth/track' || p === '/api/design-list') return send(200, 'application/json', J({ ok: false }));
+    if (p === '/api/team' || p === '/api/auth/me' || p === '/api/auth/track' || p === '/api/design-list' || p === '/api/staff-push') return send(200, 'application/json', J({ ok: false }));
     if (p !== '/api/crew') return send(404, 'application/json', J({ ok: false, error: 'unknown-route' }));
     /* what authGate does on the real worker: a session becomes the admin key + x-ishur-user */
     const headers = { 'Content-Type': 'application/json' }, m = /^us\.(\w+)$/.exec(String(b.admin_key || ''));

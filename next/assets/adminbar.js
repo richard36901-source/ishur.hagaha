@@ -325,6 +325,8 @@
     corner.appendChild(theme); corner.appendChild(acct); corner.appendChild(tools);
     /* 05/12 night, Richard: a button for every worker to put the system on the home screen (assets/staff-install.js) */
     if (!document.getElementById('siJs')) { var sij = document.createElement('script'); sij.id = 'siJs'; sij.src = '/assets/staff-install.js'; document.head.appendChild(sij); }
+    /* the bell: alerts to this worker's own computer and phone when a customer answers her conversation (assets/staff-alerts.js) */
+    if (!document.getElementById('saJs')) { var saj = document.createElement('script'); saj.id = 'saJs'; saj.src = '/assets/staff-alerts.js'; document.head.appendChild(saj); }
     top.appendChild(corner);
     var tmenu = document.createElement('div');
     tmenu.className = 'ibar-tmenu';
