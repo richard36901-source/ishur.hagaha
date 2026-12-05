@@ -319,6 +319,11 @@
      owner, price, last action, "ניסינו להשיג"); the event and the amount are under the name. "כל העמודות" brings the monday columns back. */
   .vtog{display:none}
   .stsel{display:none}
+  .lu-kv.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch}
+  .lu-kv.tiles .kt{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-width:0}
+  .lu-kv.tiles dt{font-size:11.5px;margin-bottom:2px}.lu-kv.tiles dd{font-size:14.5px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lu-kv.tiles .kt:has(a){grid-column:1/-1}
+  @media (min-width:1241px){html:not(.lv-all) #statsLink{display:none!important}}
   html[data-theme=dark] .lu-bg{background:rgba(0,0,0,.78)}
   .lu-bg{-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
   .lu-stbtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
@@ -355,7 +360,7 @@
     html:not(.lv-all) .lead>.c-fu{order:3}html:not(.lv-all) .lead>.c-up{order:4}html:not(.lv-all) .lead>.c-ow{order:5}html:not(.lv-all) .lead>.c-pr{order:6}
     /* the number is the call: no second call button, and the notes open from the name or the bubble */
     html:not(.lv-all) .lead>.c-ph a[href^="tel:"],html:not(.lv-all) .lead>.c-ph .repcall-btn{display:none!important}
-    html:not(.lv-all) .lead>.n{cursor:pointer}
+    html:not(.lv-all) .lead,html:not(.lv-all) .lead>.n{cursor:pointer}
     html:not(.lv-all) .lead>.c-up{min-width:0;overflow:hidden}
   }
   .lu-grid select{font:inherit;width:100%;min-height:44px;padding:.45rem .6rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
@@ -824,8 +829,9 @@
   function lupSide(l) {
     var f = FACTS[l.id] || {}, q = QUOTE[l.id];
     function kv(k, v) { return '<dt>' + k + '</dt><dd>' + v + '</dd>'; }
-    return '<h4>טיפול ומחיר</h4><dl class="lu-kv">' + kv('טיפול', owHtml(l)) + kv('מחיר', prHtml(l)) + kv('מתי לחייג', esc(l.next ? heDate(l.next) : 'לא נקבע')) + '</dl>' +
-      '<h4>פרטי הליד</h4><dl class="lu-kv">' + kv('אירוע', esc(f.event || l.event || '—')) + kv('מוזמנים', esc(f.guests || (l.guests != null ? l.guests : '—'))) + kv('רשומות', esc(f.records || '—')) + kv('חבילה שהומלצה', esc(f.pkg || '—')) + kv('שיחות', esc(f.calls || '—')) + (f.event_date ? kv('תאריך', esc(heDate(f.event_date))) : '') + kv('חבילה', esc(l.package || '—')) + kv('שלב', esc(l.stage || '—')) + kv('מקור', esc(L.sourceKind(l.source) || '—')) + (l.email ? kv('מייל', '<a dir="ltr" href="mailto:' + esc(l.email) + '">' + esc(l.email) + '</a>') : '') + kv('נכנס', esc(entered(l) ? heDate(entered(l)) : '—')) + kv('נוצר', esc(l.created_at ? heDate(l.created_at) : '—')) + kv('כניסות לאתר', esc(l.visits != null && l.visits !== '' ? l.visits : '—')) + kv('פעולה אחרונה', esc(L.relTime(l.touch_at) || '—')) + (l.ad ? kv('מודעה', esc(l.ad)) : '') + kv('נועה תחייג', l.dial ? 'מסומן' : 'לא') + kv('ניסינו להשיג', reachBtn(l)) + '</dl>' +
+    function kt(k, v) { return v == null || v === '' || v === '—' ? '' : '<div class="kt"><dt>' + k + '</dt><dd>' + v + '</dd></div>'; }   /* 05/12 Richard: easier to read: only what is known, the value large under a small label */
+    return '<h4>טיפול ומחיר</h4><dl class="lu-kv">' + kv('טיפול', owHtml(l)) + kv('מחיר העסקה', prHtml(l)) + kv('מתי לחייג', esc(l.next ? heDate(l.next) : 'לא נקבע')) + '</dl>' +
+      '<h4>פרטי הליד</h4><dl class="lu-kv tiles">' + kt('אירוע', esc(f.event || l.event || '—')) + kt('מוזמנים', esc(f.guests || (l.guests != null ? l.guests : '—'))) + kt('רשומות', esc(f.records || '—')) + kt('חבילה שהומלצה', esc(f.pkg || '—')) + kt('שיחות', esc(f.calls || '—')) + (f.event_date ? kt('תאריך', esc(heDate(f.event_date))) : '') + kt('חבילה במאנדיי', esc(l.package || '—')) + kt('שלב', esc(l.stage || '—')) + kt('מקור', esc(L.sourceKind(l.source) || '—')) + (l.email ? kt('מייל', '<a dir="ltr" href="mailto:' + esc(l.email) + '">' + esc(l.email) + '</a>') : '') + kt('נכנס', esc(entered(l) ? heDate(entered(l)) : '—')) + (l.created_at && heDate(l.created_at) !== heDate(entered(l)) ? kt('נוצר', esc(heDate(l.created_at))) : '') + kt('כניסות לאתר', esc(l.visits != null && l.visits !== '' ? l.visits : '—')) + kt('פעולה אחרונה', esc(L.relTime(l.touch_at) || '—')) + (l.ad ? kt('מודעה', esc(l.ad)) : '') + (l.dial ? kt('נועה תחייג', 'מסומן') : '') + '</dl><dl class="lu-kv">' + kv('ניסינו להשיג', reachBtn(l)) + '</dl>' +
       (f.offer ? '<h4>מה נשלח בהצעה</h4><dl class="lu-kv">' + kv('נשלח', esc(heTime(f.offer.at)) + (f.offer.who ? ' · ' + esc(f.offer.who) : '')) + (f.offer.sum ? kv('סכום', '₪' + esc(f.offer.sum)) : '') + (f.offer.description ? kv('פירוט', esc(f.offer.description)) : '') + '</dl><details class="lu-sent"><summary>ההודעה שנשלחה בוואטסאפ</summary><p>' + esc(f.offer.text || '').replace(/\n/g, '<br>') + '</p></details>' : '') +
       (q ? '<h4>ההצעה האחרונה</h4><dl class="lu-kv">' + kv('סכום', '₪' + esc(q.sum)) + kv('פירוט', esc(q.description || '')) + kv('קישור', '<a dir="ltr" href="' + esc(q.url) + '" target="_blank" rel="noopener">פתיחה</a>') + '</dl>' : '');
   }
@@ -835,7 +841,7 @@
     return '<div class="lu-form' + (call ? ' call' : '') + '" id="luForm"><div class="ttl">' + (call ? IC_CALL + 'סיכום שיחה' : IC_UPD + 'עדכון חדש') + '</div>' +
       '<div class="lu-chips" role="group" aria-label="מה קרה בשיחה">' + OUTCOMES.map(function (o) { return '<button type="button" class="lu-chip" data-oc="' + o + '" aria-pressed="' + (s.outcome === o) + '">' + o + '</button>'; }).join('') + '</div>' +
       '<textarea data-c="note" maxlength="480" aria-label="העדכון" placeholder="מה נאמר, מה סוכם, מה הצעד הבא">' + esc(s.note) + '</textarea>' +
-      '<span class="lu-lbl">הסטטוס אחרי העדכון</span><button type="button" class="lu-stbtn" data-stopen aria-expanded="' + !!s.stOpen + '"><span class="mp" style="' + stStyle(s.status || l.status) + '">' + esc(s.status || l.status || 'ללא') + '</span>' + (s.status ? 'ישתנה בשמירה' : 'בחירת סטטוס') + ARR + '</button><div class="lu-chips" role="group" aria-label="סטטוס"' + (s.stOpen ? '' : ' hidden') + ' style="margin-top:8px">' + STATUSES.map(function (x) { return '<button type="button" class="lu-stp" data-cst="' + esc(x) + '" style="' + stStyle(x) + '" aria-pressed="' + (s.status === x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
+      '<span class="lu-lbl">סטטוס</span><button type="button" class="lu-stbtn" title="שינוי הסטטוס" aria-label="שינוי הסטטוס" data-stopen aria-expanded="' + !!s.stOpen + '"><span class="mp" style="' + stStyle(s.status || l.status) + '">' + esc(s.status || l.status || 'ללא') + '</span>' + ARR + '</button><div class="lu-chips" role="group" aria-label="סטטוס"' + (s.stOpen ? '' : ' hidden') + ' style="margin-top:8px">' + STATUSES.map(function (x) { return '<button type="button" class="lu-stp" data-cst="' + esc(x) + '" style="' + stStyle(x) + '" aria-pressed="' + (s.status === x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
       '<div class="lu-grid"><label>מתי לחייג שוב<input type="date" data-c="next" data-placeholder="בלי שינוי" value="' + esc(s.next) + '"></label>' +
         '<label>סוג אירוע<input type="text" data-c="event" maxlength="40" autocomplete="off" value="' + esc(s.event != null ? s.event : (f.event || l.event || '')) + '"></label>' +
         '<label>מוזמנים<input type="text" inputmode="numeric" data-c="guests" maxlength="5" autocomplete="off" value="' + esc(s.guests != null ? s.guests : (f.guests || (l.guests != null ? l.guests : ''))) + '"></label>' +
@@ -1139,6 +1145,12 @@
   $('srcSeg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; src = b.dataset.src; paint(); });
   $('srcSel').addEventListener('change', function () { src = $('srcSel').value; paint(); });
   $('owSel').addEventListener('change', function () { ow = $('owSel').value; paint(); });
+  /* 05/12 Richard: a click anywhere in a short row opens the lead's card, unless it is on a button, a link or a field */
+  $('rows').addEventListener('click', function (e) {
+    if (e.defaultPrevented || window.innerWidth <= 1240 || document.documentElement.classList.contains('lv-all')) return;
+    var r = e.target.closest('.lead'); if (!r || e.target.closest('button,a,input,select,textarea,label,[data-tog],[data-call],[data-upd],[contenteditable]')) return;
+    openLup(r.getAttribute('data-p'), '');
+  });
   $('stSel').addEventListener('change', function () { st = $('stSel').value || 'all'; paint(); });
   $('q').addEventListener('input', function () { q = $('q').value; paint(); });
   $('refresh').addEventListener('click', function () { load(true); });

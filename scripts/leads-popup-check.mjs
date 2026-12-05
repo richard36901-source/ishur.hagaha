@@ -222,8 +222,11 @@ for (const scheme of ['light', 'dark']) {
   ok(names[0].startsWith('יוסי') && /\d\d:\d\d/.test(await page.$eval('#rows .lead[data-p="m2"] .c-fi .ent', e => e.textContent)), 'the page opens sorted by status ("חדש" first), the newest entry on top, with the day and hour it came in', names.join(',') + ' · ' + await page.$eval('#rows .lead[data-p="m2"] .c-fi .ent', e => e.textContent));
   await page.click(R + ' .n .t'); await page.waitForSelector('#lup.in'); await page.waitForTimeout(300);
   ok((await page.$eval('#luN', t => t.textContent)) === 'דנה לוי', 'a click on the name opens the lead\'s card');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(350);
+  await page.click(R + ' .c-fi'); await page.waitForSelector('#lup.in'); await page.waitForTimeout(300);
+  ok((await page.$eval('#luN', t => t.textContent)) === 'דנה לוי', 'a click on an empty place of the row opens the card too');
   const side = await page.$eval('#luS', e => e.innerText);
-  ok(['חבילה שהומלצה', 'שיחות', 'מקור', 'נוצר', 'כניסות לאתר', 'פעולה אחרונה', 'נועה תחייג', 'ניסינו להשיג'].every(k => side.includes(k)), 'the card holds what the row no longer shows', side.replace(/\s+/g, ' ').slice(0, 300));
+  ok(['מקור', 'כניסות לאתר', 'פעולה אחרונה', 'ניסינו להשיג'].every(k => side.includes(k)) && !side.includes('—'), 'the card holds what the row no longer shows, and only what is known', side.replace(/\s+/g, ' ').slice(0, 300));
   await page.click('#lup [data-luclose]'); await page.waitForTimeout(300);
   const order = await page.$$eval('#rows .lead .c-st', cs => cs.map(c => c.innerText.trim().split('\n')[0])), want = STATUSES.filter(x => order.includes(x));
   ok(JSON.stringify([...new Set(order)]) === JSON.stringify(want), 'a sort by status follows the order of the status list', order.join(','));
