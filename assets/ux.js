@@ -146,7 +146,10 @@
   }
   function keyOf(url, b) {
     var o = {}; Object.keys(b).sort().forEach(function (k) { if (k !== 'admin_key' && k !== 'nonce' && k !== 'stamp_ts' && k !== 'sig') o[k] = b[k]; });
-    return 'ishur_swr:' + url.replace(/^https?:\/\/[^/]+/, '') + ':' + JSON.stringify(o);
+    /* 05/12: the copy belongs to the person who asked. A short fingerprint of her key (never the key itself) is part of the
+       name, so a second person signing in on the same tab is not shown the first one's answer (pay, staff). */
+    var who = String(b.admin_key || ''), h = 0; for (var i = 0; i < who.length; i++) h = (h * 31 + who.charCodeAt(i)) | 0;
+    return 'ishur_swr:' + (who ? (h >>> 0).toString(36) + ':' : '') + url.replace(/^https?:\/\/[^/]+/, '') + ':' + JSON.stringify(o);
   }
   function settle() {
     clearTimeout(settleT);
