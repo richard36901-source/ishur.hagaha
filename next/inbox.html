@@ -269,6 +269,7 @@
         <span class="tab-s" title="055-972-6673 · 055-308-9799">שני מספרים · 6673 · 9799</span>
       </button>
     </div>
+    <div class="ownf" id="waitF"><button class="ic-chip" id="waitBtn" type="button" aria-pressed="false" title="שיחות שהלקוח כתב בהן אחרון">מחכות לתשובה <span id="waitN" class="num"></span></button></div>
     <div class="ownf" id="ownF" hidden role="group" aria-label="סינון לפי מטפלת"><button class="ic-chip" data-of="all" aria-pressed="true">כולם</button><button class="ic-chip" data-of="mine" aria-pressed="false" id="ofMine">שלי</button><button class="ic-chip" data-of="none" aria-pressed="false">לא משויך</button></div>
     <div class="csearch"><input type="search" id="convQ" placeholder="חיפוש: טלפון, שם או שם אירוע" aria-label="חיפוש שיחה" autocomplete="off" enterkeyhint="search"></div>
     <div id="convList" role="tabpanel" aria-labelledby="tabAll"></div>
@@ -538,7 +539,7 @@
   function shown() { $('gate').hidden = true; $('split').hidden = false; }
 
   /* ── who handles a conversation (callers API). Nothing shows until at least one agent exists. ── */
-  var OWN = { owners: {}, callers: [], me: null }, ownFilter = 'all', LAST_LIST = null;
+  var OWN = { owners: {}, callers: [], me: null }, ownFilter = 'all', LAST_LIST = null, waitOnly = false;
   function ownApi(body) { body = body || {}; body.admin_key = adminKey; return fetch(CFG.endpoint('callers'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.status === 200 ? r.json() : null; }).then(function (d) { if (d && d.ok) { OWN = { owners: d.owners || {}, callers: d.callers || [], me: d.me || null }; $('ownF').hidden = !OWN.callers.length; $('ofMine').hidden = !OWN.me; if (LAST_LIST) paintList(LAST_LIST); } return d; }).catch(function () { return null; }); }
   /* ── 05/12 "who handles, who spoke when" ──
      Every outgoing message is one of: a person (her name), the system (automatic), or the WhatsApp app on the phone.
@@ -597,9 +598,11 @@
       return;
     }
     LAST_LIST = list;
+    var wn = list.filter(function (c) { return c.last_dir === 'in'; }).length; $('waitN').textContent = wn ? '(' + wn + ')' : '';
     list.forEach(function (c) {
       if (c.phone === current) { currentConv = c; paintHeader(c); }
       var ow = OWN.owners[c.phone]; if ((ownFilter === 'mine' && !(ow && OWN.me && ow.owner === OWN.me.phone)) || (ownFilter === 'none' && ow)) return;
+      if (waitOnly && c.last_dir !== 'in') return;
       var nm = dispName(c);
       var unknown = !(c.name && String(c.name).trim()) && !(c.wa_name && String(c.wa_name).trim());
       var b = document.createElement('button');
@@ -1279,6 +1282,7 @@
   $('ownF').addEventListener('click', function (e) { var b = e.target.closest('button[data-of]'); if (!b) return; ownFilter = b.dataset.of; [].forEach.call($('ownF').querySelectorAll('button'), function (x) { x.setAttribute('aria-pressed', String(x === b)); }); if (LAST_LIST) paintList(LAST_LIST); });
   /* 05/12 an alert opens the inbox on "mine" */
   if (/[?&]own=mine/.test(location.search)) { ownFilter = 'mine'; [].forEach.call($('ownF').querySelectorAll('button'), function (x) { x.setAttribute('aria-pressed', String(x.dataset.of === 'mine')); }); }
+  $('waitBtn').addEventListener('click', function () { waitOnly = !waitOnly; this.setAttribute('aria-pressed', String(waitOnly)); if (LAST_LIST) paintList(LAST_LIST); });
   $('pOwn').addEventListener('change', function () { if (current) ownApi({ own: { phone: current, owner: $('pOwn').value } }).then(function () { loadThread(); }); });
   function boot() {
     if (!adminKey) { gate(); return; }

@@ -82,6 +82,11 @@ try {
   ok(/^↩ מהטלפון: מהנייד/.test(rows[3].t), 'phone app last: "↩ מהטלפון:"', rows[3]);
   ok(/^↩ ישן$/.test(rows[4].t), 'old row without a stored sender: no invented name', rows[4]);
 
+  ok((await page.textContent('#waitN')) === '(1)', 'the "מחכות לתשובה" chip counts the rows where the customer wrote last', await page.textContent('#waitN'));
+  await page.click('#waitBtn');
+  ok((await page.locator('#convList .conv').count()) === 1 && (await page.getAttribute('#waitBtn', 'aria-pressed')) === 'true', 'the chip leaves only the waiting conversations');
+  await page.click('#waitBtn');
+  ok((await page.locator('#convList .conv').count()) === 5, 'pressing it again shows all conversations');
   console.log('thread');
   await page.click('#convList .conv');
   await page.waitForSelector('#thread .msg', { timeout: 15000 });
