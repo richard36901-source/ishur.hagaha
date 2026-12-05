@@ -160,3 +160,7 @@ details.card[open]>summary{margin-bottom:.6rem}
 .gate{max-width:22rem;margin:4rem auto;text-align:center;padding:0 16px}
 @media (prefers-reduced-motion:reduce){.sk{animation:none}.ic-btn{transition:none}.ic-btn:active{transform:none}.toast{transition:none}}
 @media (prefers-reduced-transparency:reduce){.cw-top,.cw-tabs{background:var(--paper);-webkit-backdrop-filter:none;backdrop-filter:none}}
+
+/* 05/12 owner and manager: the back-office rail carries the brand and the way back, so the page's own header steps aside and its tabs sit under the rail's top row */
+.cw-adm .cw-top{display:none}
+.cw-adm .cw-tabs{position:sticky;top:calc(54px + env(safe-area-inset-top));bottom:auto;z-index:5;border-top:0;border-bottom:1px solid var(--line)}

@@ -16,7 +16,7 @@
   var key = ''; try { key = localStorage.getItem('ishur_calls_key') || ''; } catch (e) {}
   var API = CFG.endpoint ? CFG.endpoint('crew') : '/api/crew';
   var DOC_API = API.replace(/\/api\/crew$/, '/api/crew-doc');
-  var S = { me: null, today: '', view: '', arg: '', month: '', calFrom: '', calMode: 'week', events: null, seq: 0 };
+  var S = { me: null, today: '', view: '', arg: '', month: '', calFrom: '', calMode: 'week', calKind: 'rep', events: null, seq: 0 };
   var DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'], DAY1 = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
   var MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   var TABS = { week: ['השבוע', 'M4 5h16v15H4zM4 9h16M8 3v4M16 3v4'], avail: ['זמינות', 'M5 12l4 4 10-10'], hours: ['שעות ושכר', 'M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z'],
@@ -65,6 +65,8 @@
   function frame(j) {
     S.me = j.me; S.today = j.today;
     $('meName').textContent = j.me.name || ''; $('meRole').textContent = j.me.role_he || '';
+    /* 05/12 Richard: for him and Shalev this is a back-office page like the others: the same rail and top row (no rail for a rep or a hostess) */
+    if (!sid && (j.me.role === 'owner' || j.me.role === 'manager') && !document.getElementById('cwBar')) { document.documentElement.classList.add('cw-adm'); var sb = document.createElement('script'); sb.id = 'cwBar'; sb.src = '/next/assets/adminbar.js'; document.head.appendChild(sb); }
     var tabs = j.me.screens || [];
     $('tabs').innerHTML = tabs.map(function (v) { var t = TABS[v]; return '<a href="#' + v + '" data-tab="' + v + '"' + (v === S.view ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + t[1] + '"/></svg><span>' + t[0] + '</span></a>'; }).join('');
     $('tabs').hidden = tabs.length < 2; $('app').hidden = false; $('gate').hidden = true;
@@ -259,13 +261,14 @@
     S.calFrom = j.from; S.people = j.people;
     var names = {}; j.people.forEach(function (p) { names[p.pid] = p.name; });
     var reps = j.people.filter(function (p) { return p.role === 'rep'; }), hosts = j.people.filter(function (p) { return p.role === 'hostess'; });
+    var host = S.arg === 'host'; S.calKind = host ? 'host' : 'rep';   /* 05/12 Richard: two kinds of planning, call-centre reps and hostesses, one at a time */
     var month = S.calMode === 'month', title = month ? monthHe(addDays(j.from, 10).slice(0, 7)) : dm(j.from) + '–' + dm(addDays(j.from, 6));
     var h = '<h1>שיבוץ משמרות</h1><div class="mon"><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-act="cal-nav" data-n="-1" aria-label="הקודם">›</button><b class="num">' + title + '</b><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-act="cal-nav" data-n="1" aria-label="הבא">‹</button></div>' +
-      '<div class="row" style="margin-bottom:.7rem">' + seg('calMode', S.calMode, [['week', 'שבוע'], ['month', 'חודש']]) + '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="cal-today">היום</button></div>';
+      '<div class="row" style="margin-bottom:.55rem">' + seg('calKind', S.calKind, [['rep', 'מוקדניות'], ['host', 'דיילות']]) + '</div><div class="row" style="margin-bottom:.7rem">' + seg('calMode', S.calMode, [['week', 'שבוע'], ['month', 'חודש']]) + '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="cal-today">היום</button></div>';
     if (month) {
       var mid = addDays(j.from, 10).slice(0, 7);
       h += '<div class="grid">' + DAY1.map(function (d) { return '<div class="wd">' + d + '</div>'; }).join('') + j.days.map(function (d) {
-        var ss = j.shifts.filter(function (s) { return s.date === d.date; }), r = ss.filter(function (s) { return s.kind === 'rep'; }).length, ho = ss.length - r, warn = ss.some(function (s) { return (s.flags || []).length; });
+        var ss = j.shifts.filter(function (s) { return s.date === d.date && (s.kind === 'rep') !== host; }), r = host ? 0 : ss.length, ho = host ? ss.length : 0, warn = ss.some(function (s) { return (s.flags || []).length; });
         return '<button class="cell' + (d.date.slice(0, 7) !== mid ? ' out' : '') + (d.date === S.today ? ' today' : '') + (d.rep_closed ? ' closed' : '') + '" data-act="cal-day" data-date="' + d.date + '" aria-label="' + dm(d.date) + '"><span class="dn">' + Number(d.date.slice(8)) + '</span>' + (r ? '<span class="ct">' + r + ' מוקד</span>' : '') + (ho ? '<span class="ct">' + ho + ' דיילות</span>' : '') + (warn ? '<span class="ct w">לבדוק</span>' : '') + '</button>';
       }).join('') + '</div><p class="m" style="margin-top:.6rem">לחיצה על יום פותחת את השבוע שלו.</p>';
       return h;
@@ -273,10 +276,10 @@
     var past = j.days.filter(function (d) { return d.date < S.today; }).length, fold = past > 0 && past < j.days.length && !S.calPast;
     if (fold) h += '<button class="ic-btn ic-btn-ghost ic-btn-sm cw-past" data-act="cal-past">' + (past === 1 ? 'יום אחד שעבר השבוע' : past + ' ימים שעברו השבוע') + ' · הצגה</button>';
     h += j.days.filter(function (d) { return !fold || d.date >= S.today; }).map(function (d) {
-      var ss = j.shifts.filter(function (s) { return s.date === d.date; }), evs = (S.events || []).filter(function (e) { return e.date === d.date && (e.need > 0 || (e.assigned || []).length); });
-      var off = j.people.filter(function (p) { var a = (j.avail[p.pid] || {})[d.date]; return a && a.state === 'off'; }).map(function (p) { return p.name; });
-      var x = '<div class="card" data-day="' + d.date + '"><div class="row"><div><h3>' + (d.date === S.today ? 'היום · ' : '') + 'יום ' + DAYS[d.dow] + ' <span class="num m">' + dm(d.date) + '</span></h3>' + (d.holiday ? '<div class="m">חג או ערב חג: אין משמרות מוקד</div>' : d.dow === 6 ? '<div class="m">שבת: אין משמרות מוקד</div>' : '') + '</div>' +
-        (d.rep_closed || d.date < S.today || !reps.length ? '' : '<button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="shift-open" data-date="' + d.date + '">משמרת מוקד</button>') + '</div>';
+      var ss = j.shifts.filter(function (s) { return s.date === d.date && (s.kind === 'rep') !== host; }), evs = host ? (S.events || []).filter(function (e) { return e.date === d.date && (e.need > 0 || (e.assigned || []).length); }) : [];
+      var off = j.people.filter(function (p) { var a = (j.avail[p.pid] || {})[d.date]; return (p.role === 'rep') !== host && a && a.state === 'off'; }).map(function (p) { return p.name; });
+      var x = '<div class="card" data-day="' + d.date + '"><div class="row"><div><h3>' + (d.date === S.today ? 'היום · ' : '') + 'יום ' + DAYS[d.dow] + ' <span class="num m">' + dm(d.date) + '</span></h3>' + (host ? '' : d.holiday ? '<div class="m">חג או ערב חג: אין משמרות מוקד</div>' : d.dow === 6 ? '<div class="m">שבת: אין משמרות מוקד</div>' : '') + '</div>' +
+        (host || d.rep_closed || d.date < S.today || !reps.length ? '' : '<button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="shift-open" data-date="' + d.date + '">משמרת מוקד</button>') + '</div>';
       if (ss.length) x += '<div class="chips" style="margin-top:.5rem">' + ss.map(function (s) {
         var f = flagsHe(s.flags);
         return '<span class="chip' + (s.kind === 'hostess' ? ' h' : '') + (f ? ' flag' : '') + '"' + (f ? ' title="' + esc(f) + '"' : '') + '><b>' + esc(names[s.pid] || '') + '</b>' + (s.kind === 'rep' ? '<span class="hm" dir="ltr">' + esc(span(s)) + '</span>' : esc(s.name || 'אירוע')) + (f ? '<span class="flagt">' + esc(f) + '</span>' : '') +
@@ -408,6 +411,7 @@
     var t = e.target, j = S.last;
     if (t.name && /^w[0-6]$/.test(t.name)) { var d = Number(t.name.slice(1)); $('wh' + d).hidden = t.value !== 'hours'; if (t.value !== 'hours') availPatch(null, { dow: d, value: t.value === 'off' ? 'off' : null }); return; }
     if (t.name === 'exKind') { $('exHours').hidden = t.value !== 'hours'; return; }
+    if (t.name === 'calKind') { location.hash = t.value === 'host' ? '#calendar:host' : '#calendar'; return; }
     if (t.name === 'calMode') { S.calMode = t.value; S.calFrom = t.value === 'month' ? weekStart((S.calFrom > S.today ? S.calFrom : S.today).slice(0, 7) + '-01') : weekStart(S.today); load(true); return; }
     if (t.classList && t.classList.contains('docf')) {
       var f = t.files && t.files[0]; if (!f) return;

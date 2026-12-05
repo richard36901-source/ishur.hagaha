@@ -42,7 +42,9 @@ const look = (p) => p.evaluate(() => {
 });
 
 { const { ctx, p, errs } = await open(1440, 900, ['admin']); const g = await look(p);
-  ok('computer, admin: management group shows in the rail with its five pages', g.mgShown && g.mgLinks.join('|') === 'שליטה|המוח|אוטומציות|צוות ומשמרות|משתמשים והרשאות', g.mgLinks.join('|'));
+  ok('computer, admin: ONE "ניהול" entry at the rail bottom (Richard 05/12 evening)', g.mgShown && g.mgLinks.join('|') === 'ניהול', g.mgLinks.join('|'));
+  { await p.goto(BASE + '/next/automations.html'); await p.waitForTimeout(1500); const row = await p.evaluate(() => [...document.querySelectorAll('.ibar-sub a')].map((a) => a.textContent.trim() + (a.classList.contains('on') ? '*' : '')));
+    ok('computer: a management page shows the five pages as its top row, the open one lit', row.join('|') === 'שליטה|המוח|אוטומציות*|צוות ומשמרות|משתמשים והרשאות', row.join('|')); await p.goto(BASE + '/next/clients.html'); await p.waitForTimeout(1200); }
   ok('computer, admin: the group is pinned to the bottom of the rail', g.mg && g.vh - g.mg.b <= 2 && g.mg.y > 400, JSON.stringify(g.mg));
   ok('computer: the ☰ no longer repeats the pages that moved', !g.tmenu.includes('שליטה') && !g.tmenu.includes('המוח') && g.tmenu.includes('החשבון שלי · התנתקות'), g.tmenu.slice(0, 6).join('|'));
   ok('computer: collapse is an icon with no word, in the logo row, on its left', g.colInHead && g.colText === '' && g.col.r <= g.brand.x + 1 && Math.abs((g.col.y + g.col.h / 2) - (g.brand.y + g.brand.h / 2)) <= 6, JSON.stringify([g.col, g.brand]));

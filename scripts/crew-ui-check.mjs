@@ -59,6 +59,8 @@ const server = http.createServer(async (q, r) => {
       r.writeHead(res.status, { 'Content-Type': res.headers.get('Content-Type') || 'application/json', 'Cache-Control': 'no-store' }); return r.end(Buffer.from(await res.arrayBuffer()));
     }
     if (p === '/api/journal-hostess') return send(200, 'application/json', J({ ok: true, events: EVENTS }));
+    /* the back-office rail (owner and manager see it on this page since 05/12) asks who is signed in; none of it is under test here */
+    if (p === '/api/team' || p === '/api/auth/me' || p === '/api/auth/track' || p === '/api/design-list') return send(200, 'application/json', J({ ok: false }));
     if (p !== '/api/crew') return send(404, 'application/json', J({ ok: false, error: 'unknown-route' }));
     /* what authGate does on the real worker: a session becomes the admin key + x-ishur-user */
     const headers = { 'Content-Type': 'application/json' }, m = /^us\.(\w+)$/.exec(String(b.admin_key || ''));
@@ -69,6 +71,8 @@ const server = http.createServer(async (q, r) => {
   }
   if (p === '/config.js') return send(200, MIME['.js'], fs.readFileSync(path.join(root, 'config.js'), 'utf8') + `\n;window.ISHUR_CONFIG.endpoint=function(k){return '/api/'+(k==='journalHostess'?'journal-hostess':k);};`);
   const f = path.join(root, decodeURIComponent(p));
+  /* the rail's sign-in probe (GET): not under test here */
+  if (q.url.split('?')[0] === '/api/auth/config') return send(200, 'application/json', J({ configured: false, enforce: false }));
   if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return send(404, 'text/plain', 'not found');
   if (p === '/crew.html') return send(200, MIME['.html'], fs.readFileSync(f, 'utf8').replace('<head>', '<head>' + INJECT));
   send(200, MIME[path.extname(f)] || 'application/octet-stream', fs.readFileSync(f));
@@ -95,7 +99,8 @@ const PAGES = [
   ['rep', '?as=rep', 'avail', ['הזמינות שלי', 'value="10:00"', 'value="15:00"', '19/01', 'data-act="ex-add"'], 'week,avail,hours'],
   ['rep', '?as=rep', 'hours', ['שעות החודש', '9 <small>שעות</small> 30 <small>דקות</small>', '₪475', '₪50 לשעה', 'בדרך ל', '₪875', 'תיקוני שעות', 'שכחה לצאת מהמשמרת'], 'week,avail,hours'],
   ['manager', '?as=manager', 'week', ['השבוע', 'במשמרת עכשיו', 'דנה לדוגמה', 'מאיה לדוגמה', 'הילה לדוגמה', 'בר מצווה לוי', 'href="#calendar"'], 'week,calendar,team,hours'],
-  ['manager', '?as=manager', 'calendar', ['שיבוץ משמרות', 'data-act="shift-open"', 'data-act="shift-del"', 'חתונת פרץ', 'data-act="host-on"', 'שבת: אין משמרות מוקד', 'name="calMode"'], 'week,calendar,team,hours'],
+  ['manager', '?as=manager', 'calendar', ['שיבוץ משמרות', 'data-act="shift-open"', 'data-act="shift-del"', 'שבת: אין משמרות מוקד', 'name="calMode"', 'name="calKind"'], 'week,calendar,team,hours'],
+  ['manager', '?as=manager', 'calendar:host', ['שיבוץ משמרות', 'חתונת פרץ', 'data-act="host-on"', 'name="calKind"'], 'week,calendar,team,hours'],
   ['manager', '?as=manager', 'team', ['הצוות', 'דנה לדוגמה', 'מוקדנית', 'דיילת', 'href="#avail:r' + DANA + '"', '050-000-0011'], 'week,calendar,team,hours'],
   ['manager', '?as=manager', 'hours', ['שעות הצוות', 'דנה לדוגמה', '9 <small>שעות</small> 30 <small>דקות</small>', 'data-act="fix-open"', 'סכומי השכר גלויים לבעלים בלבד', 'תיקוני שעות'], 'week,calendar,team,hours'],
   ['owner', '?as=owner', 'week', ['השבוע', 'במשמרת עכשיו'], 'week,calendar,team,hours,settings'],
@@ -155,7 +160,7 @@ else {
   await t.page.goto(`${base}/crew.html?s=${SID}#hours`); await t.page.waitForSelector('.tiles'); await t.shot('hostess-hours');
   await t.page.goto(`${base}/crew.html?s=${SID}#week`); await t.page.waitForSelector('.cw-main'); await t.shot('hostess-week'); await t.cx.close();
   /* manager: plan a shift, hit a clash, confirm a "not available", remove, correct hours */
-  t = await open('?as=manager', 'calendar'); await t.page.waitForFunction(() => /חתונת פרץ/.test(document.getElementById('view').textContent)); await t.shot('manager-calendar');
+  t = await open('?as=manager', 'calendar'); await t.page.waitForSelector('[data-day] [data-act=shift-open]'); ok(!/חתונת פרץ/.test(await t.page.textContent('#view')), 'manager: the rep planning shows no hostess events'); await t.page.check('input[name=calKind][value=host]', { force: true }); await t.page.waitForFunction(() => /חתונת פרץ/.test(document.getElementById('view').textContent)); ok(!(await t.page.$('[data-act=shift-open]')), 'manager: the hostess planning shows the events and no rep shifts'); await t.page.check('input[name=calKind][value=rep]', { force: true }); await t.page.waitForSelector('[data-day] [data-act=shift-open]'); await t.shot('manager-calendar');
   const day = d => `[data-day="${d}"]`;
   await t.page.click(day('2027-01-14') + ' [data-act=shift-open]'); await t.page.fill(day('2027-01-14') + ' .sf', '13:00'); await t.page.fill(day('2027-01-14') + ' .st', '15:00'); await t.page.click('[data-act=shift-save]');
   await t.page.waitForFunction(() => /לא נשמר/.test((document.querySelector('.slot .note') || {}).textContent || ''));
@@ -171,7 +176,7 @@ else {
   ok(JSON.parse(store.m.get('crewshift:2027-01')).length === 6, 'manager: "anyway" saves it');
   const x = t.page.locator(day('2027-01-19') + ' [data-act=shift-del]').first(); await x.click(); ok((await x.textContent()) === 'להסיר?' && JSON.parse(store.m.get('crewshift:2027-01')).length === 6, 'manager: removing asks first, on the button itself');
   await x.click(); await t.page.waitForFunction(() => document.querySelectorAll('[data-day="2027-01-19"] [data-act=shift-del]').length === 1); ok(JSON.parse(store.m.get('crewshift:2027-01')).length === 5, 'manager: the second tap removes');
-  await t.page.click('[data-act=cal-today]'); await t.page.waitForSelector('[data-act=host-on][data-tok8=dddddddd]');
+  await t.page.click('[data-act=cal-today]'); await t.page.check('input[name=calKind][value=host]', { force: true }); await t.page.waitForSelector('[data-act=host-on][data-tok8=dddddddd]');
   await t.page.selectOption('[data-act=host-on][data-tok8=dddddddd]', 'h' + SHIR);
   await t.page.waitForSelector(day('2027-01-14') + ' [data-act=host-off]'); ok(/שיר לדוגמה/.test(await t.page.textContent(day('2027-01-14') + ' .chip.h')) && JSON.parse(store.m.get('hostassign:dddddddd') || '[]').includes(SHIR), 'manager: a hostess is put on an event from the day card');
   await t.page.click('input[name=calMode][value=month]'); await t.page.waitForSelector('.grid .cell'); ok((await t.page.locator('.grid .cell').count()) === 42, 'manager: the month grid shows six weeks'); await t.shot('manager-month');

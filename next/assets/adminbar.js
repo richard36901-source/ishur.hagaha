@@ -84,6 +84,11 @@
     { href: '/crew.html', label: 'צוות ומשמרות', icon: ic.host },
     { href: 'users.html', label: 'משתמשים והרשאות', short: 'משתמשים', icon: ic.rules },
   ];
+  /* 05/12 evening, Richard: five links in the rail were too many. ONE "ניהול" entry at the rail's bottom; the five pages are its chooser row on top, like every other section */
+  var ADMIN = { href: 'admin.html?view=ctl', label: 'ניהול', icon: ic.ops, sub: MGMT.map(function (m) { return { href: m.href, label: m.label }; }) };
+  /* the staff page lives at the site root, the other pages under /next/ */
+  var PRE = /\/next\//.test(location.pathname) ? '' : '/next/';
+  function rel(h) { return /^(https?:|\/|#)/.test(h) ? h : PRE + h; }
   var REST = [
     { href: 'live.html', label: 'לוג חי' },
     { href: 'future.html', label: 'מה מתוכנן · שיחות חיות' },
@@ -224,7 +229,7 @@
 
   function link(item, current) {
     var a = document.createElement('a');
-    a.href = item.href;
+    a.href = rel(item.href);
     var external = /^https?:/.test(item.href);
     if (external) { a.target = '_blank'; a.rel = 'noopener'; a.className = 'ext'; }
     a.innerHTML = item.icon + '<span class="lf">' + item.label + '</span><span class="ls">' + (item.short || item.label) + '</span>' +
@@ -312,7 +317,7 @@
     tmenu.className = 'ibar-tmenu';
     var fill = function (box, all) {
       var g0 = document.createElement('div'); g0.className = 'g'; g0.textContent = all ? 'שליטה ומערכת' : 'מערכת'; box.appendChild(g0);
-      (all ? CONTROL : REST).forEach(function (t) { var a = document.createElement('a'); a.href = t.href; a.className = 'tl'; a.textContent = t.label; if (keyOf(t.href) === HERE) a.style.color = '#C7AE7A'; box.appendChild(a); });
+      (all ? CONTROL : REST).forEach(function (t) { var a = document.createElement('a'); a.href = rel(t.href); a.className = 'tl'; a.textContent = t.label; if (keyOf(t.href) === HERE) a.style.color = '#C7AE7A'; box.appendChild(a); });
       var g1 = document.createElement('div'); g1.className = 'g'; g1.textContent = 'גיליון ואוטומציה'; box.appendChild(g1);
       EXTERNAL.forEach(function (t) { var a = document.createElement('a'); a.href = t.href; a.target = '_blank'; a.rel = 'noopener'; a.className = 'tl'; a.textContent = t.label; box.appendChild(a); });
       TOOLS.forEach(function (t) {
@@ -356,10 +361,11 @@
     col.addEventListener('click', function () { var c = document.documentElement.classList.toggle('ibar-c'); try { if (c) localStorage.setItem(CK, '1'); else localStorage.removeItem(CK); } catch (e) {} paintCol(); });
     paintCol(); hd.appendChild(col);
     var mg = document.createElement('div'); mg.className = 'ibar-mg'; mg.setAttribute('aria-label', 'ניהול');
-    MGMT.forEach(function (i) { var a = link(i, current); a.title = i.label; mg.appendChild(a); });
+    (function () { var a = link(ADMIN, current); a.title = 'ניהול: ' + MGMT.map(function (m) { return m.label; }).join(' · '); mg.appendChild(a); })();
     nav.appendChild(mg);
 
-    var sec = INTERNAL.filter(function (i) { return i.sub && isOn(i); })[0];
+    var secNow = function () { return INTERNAL.filter(function (i) { return i.sub && isOn(i); })[0] || (isOn(ADMIN) ? ADMIN : undefined); };
+    var sec = secNow();
     var DOTS = {};   /* part of a page -> how many things wait there (a red dot on its button and on its section) */
     var paintDots = function () {
       [].forEach.call(document.querySelectorAll('.ibar-dot'), function (d) { d.remove(); });
@@ -374,7 +380,7 @@
       if (!sec) return;
       var row = document.createElement('div'); row.className = 'ibar-sub';
       row.setAttribute('aria-label', sec.label);
-      sec.sub.forEach(function (x) { var a = document.createElement('a'); a.href = x.href; a.textContent = x.label; a.dataset.k = fullKey(x.href); row.appendChild(a); });
+      sec.sub.forEach(function (x) { var a = document.createElement('a'); a.href = rel(x.href); a.textContent = x.label; a.dataset.k = fullKey(x.href); row.appendChild(a); });
       top.insertBefore(row, corner);
     };
     buildRow();
@@ -386,9 +392,10 @@
       var h = (location.hash || '').slice(1);
       document.body.dataset.sub = h || 'main';
       var k = hereFull();
-      var now = INTERNAL.filter(function (i) { return i.sub && isOn(i); })[0];
+      var now = secNow();
       if (now !== sec) { sec = now; buildRow(); var tops = inner.querySelectorAll(':scope > a:not(.ibar-brand)'); INTERNAL.forEach(function (i, ix) { if (!tops[ix]) return; var on = i === sec; tops[ix].classList.toggle('on', on); if (on) tops[ix].setAttribute('aria-current', 'page'); else tops[ix].removeAttribute('aria-current'); }); }
-      [].forEach.call(document.querySelectorAll('.ibar-sub a'), function (a) { var on = a.dataset.k === k; a.className = on ? 'on' : ''; if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+      var subs = [].slice.call(document.querySelectorAll('.ibar-sub a')), exact = subs.some(function (a) { return a.dataset.k === k; });   /* a page with its own inner tabs (the staff page): its entry stays lit on every inner tab */
+      subs.forEach(function (a) { var on = exact ? a.dataset.k === k : a.dataset.k === HERE + '#'; a.className = on ? 'on' : ''; if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
       paintDots();
       if (page === 'clients.html') { var tb = document.querySelector('.tab[data-tab="' + (h || 'clients') + '"]'); if (tb && tb.getAttribute('aria-selected') !== 'true') tb.click(); if (location.hash.slice(1) !== h) { try { history.replaceState(null, '', h ? '#' + h : location.pathname + location.search); } catch (e) {} } }
       if (page === 'leads.html') { var f = document.getElementById('pbfold'); if (f && (h === 'script' || h === 'paylink')) f.open = true; }
