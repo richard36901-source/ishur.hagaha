@@ -42,7 +42,7 @@ import { buildBizStats } from './dashboard.js';
 import { PLAN_HE, OCCASION_HE } from './paylink.js';
 import { ilDayOf, addDays, closedFromPay } from './ops.js';
 import { recordChange } from './changes.js';
-import { leadsBoardRoute } from './leads-sync.js';   /* 16/11 the leads screen ⇄ monday (board, changes, m<itemId>) */
+import { leadsBoardRoute, itemIdOf, storedLead, editLead } from './leads-sync.js';   /* 16/11 the leads screen ⇄ monday (board, changes, m<itemId>) */
 
 /* ══ §1 pure ═══════════════════════════════════════════════════════════════ */
 export const LEAD_STATUSES = ['new', 'talking', 'quoted', 'closed', 'not_relevant', 'lost'];
@@ -482,8 +482,58 @@ async function quoteLead(env, d, store, lead, b) {
   return { status: 200, body: { ok: true, lead: row, quote, link: quote.url, suggested_text: suggestedMessage(row, quote) } };
 }
 
+/* 05/12 a send to a LEAD that a person starts from the leads screen: 10:00–20:00 Israel, never Friday 14:00 → Sunday (Richard's lead hours) */
+export function leadSendOpen(ts) { const c = ilClock(ts); return c.dow !== 'Sat' && !(c.dow === 'Fri' && c.h >= 14) && c.h >= 10 && c.h < 20; }
+
+/* 05/12 the leads screen lists monday items (m<itemId>); the offer and the send work on our own lead of the same phone (L<phone>),
+   made on the spot when the phone never reached us before. null = the item is unknown or has no real phone. */
+export async function crmLeadOfBoardItem(env, store, id) {
+  const bl = await storedLead(env, itemIdOf(id)).catch(() => null), phone = bl ? phoneOf(bl.phone) : '';
+  if (!phone) return null;
+  return (await store.get('leads', leadIdOf(phone))) || store.upsert('leads', { id: leadIdOf(phone), phone, name: clean(bl.name, 60), status: 'new', source: 'manual', tags: [], monday_item_id: itemIdOf(id) });
+}
+
+/* 05/12 the update popup of the leads screen: ONE save for a call. The words, the status and the next call go to monday through
+   the same door as an inline edit (editLead: conflict check, the signed-in name on the note); the fixed fields (event, guests,
+   records, date) are written into the note and kept on our lead for the offer form; "ניסינו להשיג" goes out through its own
+   route (hours, Shabbat, cooldown are decided there). body: {outcome, note, status, next, base, facts:{event,guests,records,event_date}, call:true, reach:true} */
+export const CALL_OUTCOMES = ['ענה', 'לא ענה', 'תפוס', 'מספר שגוי'];
+export function callNoteOf(b) {
+  const f = b && b.facts && typeof b.facts === 'object' ? b.facts : {};
+  const facts = { event: clean(f.event, 40), guests: recordsOf(f.guests), records: recordsOf(f.records), event_date: dayOrEmpty(f.event_date) };
+  for (const k of Object.keys(facts)) if (!facts[k]) delete facts[k];
+  const outcome = CALL_OUTCOMES.includes(String((b && b.outcome) || '')) ? String(b.outcome) : '';
+  const line = [facts.event && 'אירוע: ' + facts.event, facts.guests && 'מוזמנים: ' + facts.guests, facts.records && 'רשומות: ' + facts.records, facts.event_date && 'תאריך האירוע: ' + facts.event_date.split('-').reverse().join('.')].filter(Boolean).join(' · ');
+  const text = [outcome && 'שיחה: ' + outcome, clean(b && b.note, 480), line].filter(Boolean).join(' · ');
+  return { facts, outcome, text };
+}
+async function callLog(env, d, store, id, b, who) {
+  const { facts, outcome, text } = callNoteOf(b);
+  const fields = {};
+  if (b.status !== undefined && b.status !== '') fields.status = b.status;
+  if (b.next !== undefined && b.next !== null) fields.next = b.next;
+  if (text) fields.note = text;
+  if (!Object.keys(fields).length) return { status: 400, body: { ok: false, error: 'nothing-to-update' } };
+  const r = await editLead(env, id, { fields, base: b.base }, { store, who, gql: d.mondayGql });
+  if (r.status !== 200) return r;
+  const lead = r.body.lead, phone = lead ? phoneOf(lead.phone) : '';
+  let kept = {};
+  if (phone) {
+    try {
+      const lid = leadIdOf(phone), had = await store.get('leads', lid);
+      kept = { ...((had && had.call_facts) || {}), ...facts };
+      if (Object.keys(facts).length || !had) await store.upsert('leads', { id: lid, ...(had ? {} : { phone, name: clean(lead.name, 60), status: 'new', source: 'manual', tags: [], monday_item_id: itemIdOf(id) }), ...(Object.keys(kept).length ? { call_facts: kept } : {}) });
+      if (b.call === true) await store.appendActivity({ entity_type: 'lead', entity_id: lid, kind: 'call', dir: 'out', text: 'שיחה' + (outcome ? ': ' + outcome : ''), meta: { who, via: 'leads-screen' } });
+    } catch { /* our own record only; monday already holds the update */ }
+  }
+  let reach = null;
+  if (b.reach === true && phone && d.triedReach) { try { const x = await d.triedReach(env, { id, who, store }); reach = (x && x.body) || null; } catch { reach = { ok: false, state: 'failed' }; } }
+  return { status: 200, body: { ...r.body, facts: kept, reach } };
+}
+
 async function sendLead(env, d, store, lead, b, now = Date.now()) {
   if (b.template) return sendLeadTemplate(env, d, store, lead, b, now);
+  if (b.lead_hours === true && !leadSendOpen(now)) return { status: 200, body: { ok: false, error: 'lead-hours', why: 'ללידים שולחים בין 10:00 ל-20:00, ולא משישי בצהריים עד יום ראשון' } };
   const text = String(b.text || '').trim();
   if (text.length < 2) return { status: 400, body: { ok: false, error: 'empty-text' } };
   if (text.length > 4000) return { status: 400, body: { ok: false, error: 'text-too-long' } };
@@ -861,6 +911,14 @@ export async function handleCrm(request, env, origin, url, d) {
           return res(await d.triedReach(env, { id: b, who, store }));
         }
         if (b && !c) { const ls = await leadsBoardRoute(env, { b, isPost, body, q, store, who, gql: d.mondayGql }); if (ls) return res(ls); }
+        /* 05/12 the update popup and the offer on a board row (m<itemId>) */
+        if (b && itemIdOf(b) && c === 'call-log') { if (!isPost) return json({ ok: false, error: 'POST-only' }, 405); return res(await callLog(env, d, store, b, body, who)); }
+        if (b && itemIdOf(b) && (c === 'quote' || c === 'send')) {
+          if (!isPost) return json({ ok: false, error: 'POST-only' }, 405);
+          const cl = await crmLeadOfBoardItem(env, store, b);
+          if (!cl) return json({ ok: false, error: 'no-phone', why: 'לליד אין מספר טלפון תקין' }, 404);
+          return res(c === 'quote' ? await quoteLead(env, d, store, cl, body) : await sendLead(env, d, store, cl, { ...body, who }));
+        }
         if (!b) {
           if (isPost) {
             const phone = phoneOf(body.phone); if (!phone) return json({ ok: false, error: 'bad-phone' }, 400);

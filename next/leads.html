@@ -303,6 +303,84 @@
     .ls-grab{display:none}
     .ls-h{padding-top:12px}
   }
+  /* 05/12 the lead's updates window (the bubble, a click on the phone number, "עדכון" in the phone sheet): what was said and by whom, one save for a call, the offer */
+  .upb{display:inline-flex;align-items:center;gap:3px;height:32px;min-width:32px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink2);font:inherit;font-size:12px;font-weight:600;cursor:pointer;flex:none}
+  .upb:hover{border-color:var(--pine);color:var(--pine)}
+  .upb.has{color:var(--pine);border-color:var(--pine)}
+  .c-up{display:flex;align-items:center;gap:6px;min-width:0}
+  button.ph{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+  button.ph:hover{color:var(--pine);text-decoration-color:var(--pine)}
+  .lsh button.ph{min-height:44px;min-width:44px;text-align:start}
+  .lsh .ls-upd{display:flex;width:100%;min-height:44px;margin:8px 0 2px;font-size:14px}
+  .lu-bg{position:fixed;inset:0;z-index:260;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(15,20,17,.5);opacity:0;transition:opacity .18s}
+  .lu-bg.in{opacity:1}
+  .lu{display:flex;flex-direction:column;width:100%;max-width:980px;height:min(760px,calc(100vh - 48px));height:min(760px,calc(100dvh - 48px));background:var(--card);color:var(--ink);border-radius:8px;box-shadow:0 24px 64px rgba(0,0,0,.3);overflow:hidden}
+  .lu-h{flex:none;display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+  .lu-h .t{min-width:0;flex:1}
+  .lu-h b{display:block;font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lu-h small{display:block;font-size:13px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lu-h .mp{flex:none}
+  .lu-acts{flex:none;display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line2)}
+  .lu-acts .ic-btn{min-height:40px}
+  .lu-b{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 280px}
+  .lu-main{min-width:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 20px}
+  .lu-side{overflow-y:auto;border-inline-start:1px solid var(--line2);padding:14px 16px;background:var(--paper)}
+  .lu-side h4,.lu-main h4{margin:0 0 8px;font-size:12.5px;font-weight:600;color:var(--ink3)}
+  .lu-kv{display:grid;grid-template-columns:84px minmax(0,1fr);gap:6px 8px;align-items:center;font-size:13.5px;margin:0 0 14px}
+  .lu-kv dt{color:var(--ink3);font-size:12.5px}.lu-kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+  .lu-side .pr{height:36px;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:0 8px;text-align:start}
+  .lu-form{border:1px solid var(--line);border-radius:8px;padding:12px;margin:0 0 16px;background:var(--card)}
+  .lu-form.call{border-color:var(--pine)}
+  .lu-form .ttl{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:14px;font-weight:700}
+  .lu-form textarea{display:block;width:100%;box-sizing:border-box;min-height:74px;resize:vertical;font:inherit;font-size:15px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+  .lu-form textarea:focus,.lu-form input:focus{outline:none;border-color:var(--pine)}
+  .lu-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+  .lu-chip{font:inherit;font-size:13px;font-weight:600;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink2);cursor:pointer}
+  .lu-chip[aria-pressed=true]{background:var(--pine);border-color:var(--pine);color:#fff}
+  .lu-stp{font:inherit;font-size:12.5px;font-weight:600;min-height:32px;padding:0 10px;border:2px solid transparent;border-radius:6px;cursor:pointer;opacity:.62}
+  .lu-stp[aria-pressed=true]{opacity:1;box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+  .lu-lbl{display:block;font-size:12.5px;color:var(--ink3);margin:10px 0 5px}
+  .lu-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .lu-grid label{display:block;font-size:12px;color:var(--ink3);min-width:0}
+  .lu-grid input{display:block;width:100%;box-sizing:border-box;height:40px;margin-top:3px;font:inherit;font-size:14.5px;padding:0 9px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+  .lu-grid .im-btn{display:flex;width:100%;height:40px;margin-top:3px}
+  .lu-foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
+  .lu-ck{display:inline-flex;align-items:center;gap:7px;min-height:40px;font-size:13.5px;cursor:pointer}
+  .lu-ck input{width:18px;height:18px;accent-color:var(--pine)}
+  .lu-foot .sp{flex:1}
+  .lu-msg{font-size:13px;color:var(--warn);margin:8px 0 0}
+  .lu-feed{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .lu-e{display:grid;grid-template-columns:30px minmax(0,1fr);gap:9px;align-items:start}
+  .lu-av{display:grid;place-items:center;width:30px;height:30px;border-radius:6px;background:var(--pine);color:#fff;font-size:13px;font-weight:700}
+  .lu-e.k-monday .lu-av{background:#6161FF}.lu-e.k-col .lu-av,.lu-e.k-act .lu-av{background:var(--line);color:var(--ink2)}
+  .lu-e .bx{border:1px solid var(--line2);border-radius:8px;padding:7px 10px;background:var(--paper);min-width:0}
+  .lu-e .lh{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;font-size:12px;color:var(--ink3)}
+  .lu-e .lh b{font-size:13px;color:var(--ink);font-weight:700}
+  .lu-e .lh i{font-style:normal;font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 5px}
+  .lu-e p{margin:3px 0 0;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .lu-e.k-act .bx{background:none;border-style:dashed}.lu-e.k-act p{font-size:13px;color:var(--ink2)}
+  .lu-e.failed p{color:var(--warn)}
+  .lu-empty{font-size:13.5px;color:var(--ink3);margin:0}
+  .lu-offer{border:1px solid var(--line);border-radius:8px;padding:12px;margin:0 0 16px}
+  .lu-offer .plg{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lu-offer .plg-sum,.lu-offer .plg-act{grid-column:1/-1;justify-content:flex-start}
+  .lu-offer .isel-btn{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+  .lu-offer .plg-f input{background:var(--paper);color:var(--ink);border:1px solid var(--line)}
+  .lu-kv a{color:var(--pine)}
+  .lu-ores{margin-top:12px;padding-top:12px;border-top:1px solid var(--line2)}
+  .lu-ores .u{font-size:12.5px;direction:ltr;text-align:left;word-break:break-all;color:var(--ink2);background:var(--paper);border-radius:8px;padding:7px 9px;margin:6px 0}
+  .lu-ores textarea{display:block;width:100%;box-sizing:border-box;min-height:120px;font:inherit;font-size:14px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+  @media (max-width:820px){
+    .lu-bg{padding:0;align-items:stretch}
+    .lu{max-width:none;height:100vh;height:100dvh;border-radius:0}
+    .lu-b{display:block;overflow-y:auto}
+    .lu-main,.lu-side{overflow:visible}
+    .lu-side{border:0;border-top:1px solid var(--line2)}
+    .lu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .lu-acts .ic-btn,.lu-chip,.lu-stp,.lu-grid input,.lu-grid .im-btn{min-height:44px;height:auto}
+    .lu-grid input{height:44px;font-size:16px}.lu-form textarea,.lu-ores textarea{font-size:16px}
+    .lu-side .im-btn,.lu-side .pr{min-height:44px}.lu-side .pr{font-size:16px}
+  }
 </style>
 </head>
 <body>
@@ -335,6 +413,8 @@
     <div id="rows"><div class="sk"><i></i><i></i><i></i><i></i></div><div class="sk"><i></i><i></i><i></i><i></i></div><div class="sk"><i></i><i></i><i></i><i></i></div></div>
   </div>
 </main>
+<div class="lu-bg" id="lup" hidden><div class="lu" id="luIn" role="dialog" aria-modal="true" aria-labelledby="luN"></div></div>
+<div id="luPlg" hidden></div>
 <div class="ls-bg" id="lsheet" hidden><div class="lsh" id="lsIn" role="dialog" aria-modal="true" aria-labelledby="lsN"></div></div>
 <script>
   (function(){ var f=document.getElementById('pbfold'); try { if (localStorage.getItem('ishur_pbfold')==='1') f.open=true; } catch(e){} f.addEventListener('toggle',function(){ try { localStorage.setItem('ishur_pbfold', f.open?'1':'0'); } catch(e){} }); })();
@@ -475,7 +555,7 @@
   function phoneCell(l) {
     var d = p972(l.phone);
     if (!d) return '<span class="ph">' + esc(l.phone_text || '') + '</span>';
-    return '<span class="lph"><span class="ph">' + fmtPhone(d) + '</span><a class="lic" data-chat href="inbox.html#p=' + d + '" title="פתיחת השיחה באינבוקס" aria-label="השיחה באינבוקס">' + IC_CHAT + '</a><a class="lic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC_CALL + '</a>' + repCall(l) + '</span>';
+    return '<span class="lph"><button type="button" class="ph" data-call="' + esc(l.id) + '" title="חיוג ורישום סיכום השיחה">' + fmtPhone(d) + '</button><a class="lic" data-chat href="inbox.html#p=' + d + '" title="פתיחת השיחה באינבוקס" aria-label="השיחה באינבוקס">' + IC_CHAT + '</a><a class="lic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC_CALL + '</a>' + repCall(l) + '</span>';
   }
   /* the lead's controls, drawn once and used by the row and by the sheet (same classes + data-p, so one set of handlers serves both).
      data-p is the lead's id; data-f is the field the control edits. */
@@ -525,7 +605,7 @@
         cell('cr', 'נוצר', txt(heDate(l.created_at)), 'num') + cell('fi', 'נכנס לראשונה', txt(heDate(l.first_at)), 'num') +
         cell('fu', 'מתי לחייג', fuHtml(l) + (l.next_text ? '<small class="nx" title="' + esc(l.next_text) + '">' + esc(l.next_text) + '</small>' : '')) +
         cell('pr', 'מחיר', prHtml(l)) +
-        cell('up', 'עדכונים', txt(l.touch_text)) +
+        cell('up', 'עדכונים', updBtn(l) + txt(l.touch_text)) +
         cell('dl', 'נועה תחייג', '<span class="tick' + (l.dial ? ' on' : '') + '" title="מסמנים במאנדיי בלבד"><i></i>' + (l.dial ? 'מסומן' : 'לא') + '</span>') +
         cell('ad', 'מודעה', txt(l.ad)) +
         cell('rc', 'ניסינו להשיג', reachBtn(l)) +
@@ -533,6 +613,8 @@
         '</div>' +
         '<div class="more' + (open[l.id] ? ' on' : '') + '" id="more-' + id + '">' + (open[l.id] ? detailHtml(l, 'more') : '') + '</div>';
   }
+  var IC_UPD = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M8.5 10h7M8.5 13.5h4.5"/></svg>';
+  function updBtn(l) { var n = noteCount(l); return '<button type="button" class="upb' + (n ? ' has' : '') + '" data-upd="' + esc(l.id) + '" title="העדכונים של הליד: מי כתב ומתי, ועדכון חדש" aria-label="עדכונים' + (n ? ' ' + n : '') + '">' + IC_UPD + (n ? '<span>' + n + '</span>' : '') + '</button>'; }
   function noteLines(l) { return String(l.notes || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean); }
   function noteCount(l) { return noteLines(l).length; }
 
@@ -561,11 +643,12 @@
     var l = by(id); if (!l) return;
     if (DEMO) { MUP[id] = id === 'm1' ? [{ who: 'שלו', at: '2026-11-15T07:10:00Z', text: 'דיברנו, רוצה לראות דוגמה של ההזמנה' }] : []; timeline[id] = timeline[id] || DEMO_TL(id); paintDetail(id); return; }
     quietPost('leads-monday', { updates_of: l.item_id || id.slice(1) }).then(function (j) { MUP[id] = (j && j.ok && j.updates) || []; paintDetail(id); });
-    getJ('crm/leads/' + encodeURIComponent(id)).then(function (j) { if (!j || !j.ok) return; timeline[id] = { notes: j.notes || [], activities: j.activities || [] }; paintDetail(id); });
+    getJ('crm/leads/' + encodeURIComponent(id)).then(function (j) { if (!j || !j.ok) return; timeline[id] = { notes: j.notes || [], activities: j.activities || [] }; var first = !FACTS[id]; FACTS[id] = j.facts || {}; if (j.quote) QUOTE[id] = j.quote; paintDetail(id); if (first && lupP === id && lupSt && !lupBusy) { readForm(); drawForm(); } });
   }
   function paintDetail(id) {
     [].forEach.call(document.querySelectorAll('[data-mup="' + id + '"]'), function (b) { b.innerHTML = MUP[id] ? mupHtml(MUP[id]) : ''; });
     [].forEach.call(document.querySelectorAll('[data-tl="' + id + '"]'), function (b) { b.innerHTML = historyHtml(id); });
+    if (lupP === id) paintLup();
   }
 
   /* ── the lead's sheet (phones and narrow screens): everything about one lead ── */
@@ -582,7 +665,8 @@
         (d ? '<a class="ic-btn ic-btn-secondary" data-file href="client-file.html?p=' + d + '" target="_blank" rel="noopener" title="כל ההודעות, השיחות, התשלומים והפעולות של הלקוח בלוח, עם מי ביצע כל פעולה, ואפשרות להוריד מסמך תיעוד">' + IC_BOARD.replace('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>', '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 12h8M8 16h5"/>') + 'תיק</a>' : '') +
         '<a class="ic-btn ic-btn-secondary" href="#paylink" data-pay="' + esc(l.id) + '" role="button" title="פותח את טופס קישור התשלום עם השם והטלפון של הליד. לא נשלח כלום.">' + IC_PAY + 'תשלום</a>' +
       '</div>' +
-      f('טלפון', '<span class="ls-ph"><span class="ph" data-f="phone">' + esc(fmtPhone(l.phone) || l.phone_text || '—') + '</span>' + repCall(l) + '</span>') +
+      '<button type="button" class="ls-upd ic-btn ic-btn-primary" data-upd="' + esc(l.id) + '">' + IC_UPD + 'עדכון וסיכום שיחה</button>' +
+      f('טלפון', '<span class="ls-ph">' + (d ? '<button type="button" class="ph" data-f="phone" data-call="' + esc(l.id) + '">' + esc(fmtPhone(l.phone)) + '</button>' : '<span class="ph" data-f="phone">' + esc(fmtPhone(l.phone) || l.phone_text || '—') + '</span>') + repCall(l) + '</span>') +
       f('אירוע', '<span data-f="event">' + esc(l.event || 'ללא סוג') + '</span><small>' + esc([entered(l) ? 'נכנס ' + heDate(entered(l)) : '', facts, l.visits > 1 ? l.visits + ' כניסות' : ''].filter(Boolean).join(' · ')) + '</small>') +
       f('מקור', '<span data-f="source">' + esc(L.sourceKind(l.source)) + '</span>' + (l.source || l.ad ? '<small dir="auto">' + esc([l.source, l.ad ? 'מודעה: ' + l.ad : ''].filter(Boolean).join(' · ')) + '</small>' : '')) +
       (l.email ? f('מייל', '<a dir="ltr" href="mailto:' + esc(l.email) + '">' + esc(l.email) + '</a>') : '') +
@@ -636,11 +720,211 @@
     sheetEl.addEventListener('pointerup', end); sheetEl.addEventListener('pointercancel', end);
   })();
 
+  /* ── 05/12 the lead's updates window. One place for what was said on a lead: our notes (with the name of who wrote), monday's
+     updates and the history, newest first; one form that saves the words, the status, the next call and the event's facts in
+     ONE request (POST crm/leads/<id>/call-log); the offer with its payment link (…/quote) and its send from Noa's number (…/send).
+     The form is drawn once per opening; a redraw of the page touches only the header, the side and the feed. ── */
+  var lupP = null, lupMode = '', lupEl = $('lup'), lupIn = $('luIn'), lupFrom = null, lupSt = null, lupBusy = false, FACTS = {}, QUOTE = {}, OFFER = null;
+  var OUTCOMES = ['ענה', 'לא ענה', 'תפוס', 'מספר שגוי'];
+  function feedOf(l) {
+    var t = timeline[l.id], rows = [], seen = {};
+    if (t) { var th = L.thread(t.notes, t.activities); th.comments.forEach(function (c) { rows.push({ at: c.at, who: c.who || 'צוות', text: c.text, kind: 'note' }); seen[String(c.text).trim()] = 1; }); th.history.forEach(function (h) { rows.push({ at: h.at, who: h.who || '', text: h.text, kind: 'act', state: h.state }); }); }
+    (MUP[l.id] || []).forEach(function (u) { if (!seen[String(u.text).trim()]) rows.push({ at: u.at, who: u.who || 'צוות', text: u.text, kind: 'monday' }); });
+    rows.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+    /* lines of monday's הערות column that are not one of our own notes (written in monday, or before this screen) */
+    var col = noteLines(l).filter(function (n) { for (var k in seen) if (k && n.indexOf(k) >= 0) return false; return true; }).reverse().map(function (n) { return { at: '', who: '', text: n, kind: 'col' }; });
+    return rows.concat(col);
+  }
+  var KIND_HE = { monday: 'מאנדיי', col: 'עמודת הערות', act: '' };
+  function feedHtml(l) {
+    var f = feedOf(l), loading = !timeline[l.id] && !MUP[l.id];
+    if (!f.length) return '<p class="lu-empty">' + (loading ? 'טוען' : 'עדיין אין עדכונים על הליד. העדכון הראשון נכתב למעלה.') + '</p>';
+    return '<ul class="lu-feed">' + f.slice(0, 120).map(function (x) {
+      var nm = x.who || (x.kind === 'act' ? 'מערכת' : x.kind === 'col' ? 'מאנדיי' : 'צוות');
+      return '<li class="lu-e k-' + x.kind + (x.state === 'failed' ? ' failed' : '') + '"><span class="lu-av" aria-hidden="true">' + esc(nm.trim().charAt(0) || '·') + '</span><div class="bx"><div class="lh"><b>' + esc(nm) + '</b>' + (x.at ? '<time>' + esc(heTime(x.at)) + '</time>' : '') + (KIND_HE[x.kind] ? '<i>' + KIND_HE[x.kind] + '</i>' : '') + '</div><p>' + esc(x.text) + '</p></div></li>';
+    }).join('') + '</ul>';
+  }
+  function lupHead(l) {
+    return '<div class="t"><b id="luN" dir="auto">' + esc(l.name || 'ללא שם') + '</b><small>' + esc([fmtPhone(l.phone) || l.phone_text, subLine(l)].filter(Boolean).join(' · ')) + '</small></div><span class="mp" style="' + stStyle(l.status) + '">' + esc(l.status || 'ללא') + '</span><span data-ss>' + stateHtml(l.id) + '</span>' +
+      '<button type="button" class="ic-btn ic-btn-ghost ic-btn-icon" data-luclose aria-label="סגירה">' + IC_X + '</button>';
+  }
+  function lupActs(l) {
+    var d = p972(l.phone), q = QUOTE[l.id];
+    return (d ? '<button type="button" class="ic-btn ic-btn-secondary" data-call="' + esc(l.id) + '">' + IC_CALL + 'חיוג ' + esc(fmtPhone(d)) + '</button><a class="ic-btn ic-btn-secondary" data-chat href="inbox.html#p=' + d + '">' + IC_CHAT + 'אינבוקס</a>' : '') +
+      '<button type="button" class="ic-btn ic-btn-secondary" data-offer="' + esc(l.id) + '"' + (d ? '' : ' disabled title="אין לליד מספר טלפון"') + '>' + IC_PAY + (q ? 'הצעה חדשה' : 'הצעה וקישור תשלום') + '</button>' +
+      (l.client_token ? '<a class="ic-btn ic-btn-secondary" href="/dashboard.html?t=' + esc(l.client_token) + '" target="_blank" rel="noopener">' + IC_BOARD + 'האירוע</a>' : '') +
+      (d ? '<a class="ic-btn ic-btn-secondary" href="client-file.html?p=' + d + '" target="_blank" rel="noopener">' + IC_BOARD + 'תיק</a>' : '');
+  }
+  function lupSide(l) {
+    var f = FACTS[l.id] || {}, q = QUOTE[l.id];
+    function kv(k, v) { return '<dt>' + k + '</dt><dd>' + v + '</dd>'; }
+    return '<h4>טיפול ומחיר</h4><dl class="lu-kv">' + kv('טיפול', owHtml(l)) + kv('מחיר', prHtml(l)) + kv('מתי לחייג', esc(l.next ? heDate(l.next) : 'לא נקבע')) + '</dl>' +
+      '<h4>פרטי הליד</h4><dl class="lu-kv">' + kv('אירוע', esc(f.event || l.event || '—')) + kv('מוזמנים', esc(f.guests || (l.guests != null ? l.guests : '—'))) + kv('רשומות', esc(f.records || '—')) + (f.event_date ? kv('תאריך', esc(heDate(f.event_date))) : '') + kv('חבילה', esc(l.package || '—')) + kv('שלב', esc(l.stage || '—')) + kv('מקור', esc(L.sourceKind(l.source) || '—')) + (l.email ? kv('מייל', '<a dir="ltr" href="mailto:' + esc(l.email) + '">' + esc(l.email) + '</a>') : '') + kv('נכנס', esc(entered(l) ? heDate(entered(l)) : '—')) + '</dl>' +
+      (q ? '<h4>ההצעה האחרונה</h4><dl class="lu-kv">' + kv('סכום', '₪' + esc(q.sum)) + kv('פירוט', esc(q.description || '')) + kv('קישור', '<a dir="ltr" href="' + esc(q.url) + '" target="_blank" rel="noopener">פתיחה</a>') + '</dl>' : '');
+  }
+  function lupForm(l) {
+    var f = FACTS[l.id] || {}, call = lupMode === 'call', s = lupSt;
+    return '<div class="lu-form' + (call ? ' call' : '') + '" id="luForm"><div class="ttl">' + (call ? IC_CALL + 'סיכום שיחה' : IC_UPD + 'עדכון חדש') + '</div>' +
+      '<div class="lu-chips" role="group" aria-label="מה קרה בשיחה">' + OUTCOMES.map(function (o) { return '<button type="button" class="lu-chip" data-oc="' + o + '" aria-pressed="' + (s.outcome === o) + '">' + o + '</button>'; }).join('') + '</div>' +
+      '<textarea data-c="note" maxlength="480" aria-label="העדכון" placeholder="מה נאמר, מה סוכם, מה הצעד הבא">' + esc(s.note) + '</textarea>' +
+      '<span class="lu-lbl">הסטטוס אחרי העדכון (בלי בחירה: נשאר ' + esc(l.status || 'ללא') + ')</span><div class="lu-chips" role="group" aria-label="סטטוס">' + STATUSES.map(function (x) { return '<button type="button" class="lu-stp" data-cst="' + esc(x) + '" style="' + stStyle(x) + '" aria-pressed="' + (s.status === x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
+      '<div class="lu-grid"><label>מתי לחייג שוב<input type="date" data-c="next" data-placeholder="בלי שינוי" value="' + esc(s.next) + '"></label>' +
+        '<label>סוג אירוע<input type="text" data-c="event" maxlength="40" autocomplete="off" value="' + esc(s.event != null ? s.event : (f.event || l.event || '')) + '"></label>' +
+        '<label>מוזמנים<input type="text" inputmode="numeric" data-c="guests" maxlength="5" autocomplete="off" value="' + esc(s.guests != null ? s.guests : (f.guests || (l.guests != null ? l.guests : ''))) + '"></label>' +
+        '<label>רשומות<input type="text" inputmode="numeric" data-c="records" maxlength="5" autocomplete="off" value="' + esc(s.records != null ? s.records : (f.records || '')) + '"></label></div>' +
+      '<div class="lu-foot"><label class="lu-ck" title="וואטסאפ מהמספר של נועה: ניסינו להשיג אותך, עם שעות לחזרה. בין 10:00 ל-20:00, אחרת ב-10:00 הבא; לא בשבת."><input type="checkbox" data-c="reach"' + (s.reach ? ' checked' : '') + (l.phone ? '' : ' disabled') + '>לשלוח לליד "ניסינו להשיג"</label><span class="sp"></span>' +
+        '<button type="button" class="ic-btn ic-btn-primary" data-usave' + (lupBusy ? ' disabled' : '') + '>' + (lupBusy ? 'שומר' : 'שמירת העדכון') + '</button></div>' +
+      (s.msg ? '<p class="lu-msg" role="alert">' + esc(s.msg) + '</p>' : '') + '</div>';
+  }
+  function paintLup(all) {
+    if (!lupP) return;
+    var l = by(lupP); if (!l) { closeLup(); toast('הליד הוסר במאנדיי'); return; }
+    if (all || !$('luH')) {
+      lupIn.innerHTML = '<div class="lu-h" id="luH"></div><div class="lu-acts" id="luA"></div><div class="lu-b"><div class="lu-main"><div id="luO"></div><div id="luF"></div><h4>כל העדכונים</h4><div id="luFeed"></div></div><aside class="lu-side" id="luS"></aside></div>';
+      $('luF').innerHTML = lupForm(l); paintOffer();
+    }
+    $('luH').innerHTML = lupHead(l); $('luA').innerHTML = lupActs(l); $('luFeed').innerHTML = feedHtml(l);
+    var a = document.activeElement; if (!($('luS').contains(a) && dirty(a))) $('luS').innerHTML = lupSide(l);
+  }
+  function readForm() { var s = lupSt; [].forEach.call(lupIn.querySelectorAll('#luForm [data-c]'), function (el) { var k = el.getAttribute('data-c'); if ((k === 'event' || k === 'guests' || k === 'records') && el.value === el.defaultValue) return; s[k] = el.type === 'checkbox' ? el.checked : el.value; }); return s; }
+  function drawForm() { var l = by(lupP); if (!l) return; var a = document.activeElement, k = a && $('luF').contains(a) ? a.getAttribute('data-c') : ''; $('luF').innerHTML = lupForm(l); if (k) { var n = $('luF').querySelector('[data-c="' + k + '"]'); if (n && n.focus) n.focus({ preventScroll: true }); } }
+  function openLup(id, mode) {
+    var l = by(id); if (!l) return;
+    if (lupP === id) { if (mode === 'call' && lupMode !== 'call') { readForm(); lupMode = 'call'; drawForm(); } return; }
+    lupFrom = lupP ? lupFrom : document.activeElement; lupP = id; lupMode = mode || ''; lupBusy = false; OFFER = null;
+    lupSt = { outcome: '', note: '', status: '', next: '', event: null, guests: null, records: null, reach: false, msg: '' };
+    loadMup(id); paintLup(true);
+    lupEl.hidden = false; document.documentElement.style.overflow = 'hidden'; void lupEl.offsetWidth; lupEl.classList.add('in');
+    var ta = lupIn.querySelector('textarea[data-c="note"]'); if (ta && window.innerWidth > 820) ta.focus({ preventScroll: true });
+  }
+  function closeLup() {
+    if (!lupP) return; lupP = null; lupSt = null; OFFER = null;
+    lupEl.classList.remove('in'); if (!sheetP) document.documentElement.style.overflow = '';
+    setTimeout(function () { if (!lupP) { lupEl.hidden = true; lupIn.innerHTML = ''; } }, 200);
+    if (lupFrom && lupFrom.focus && document.contains(lupFrom)) { try { lupFrom.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  /* Esc closes the window before the sheet under it */
+  document.addEventListener('keydown', function (e) { if (e.key !== 'Escape' || !lupP || document.querySelector('.im-pop,.ux-dlg,.ux-confirm')) return; var a = document.activeElement; if (a && lupIn.contains(a) && dirty(a) && a.getAttribute('data-f')) return; e.stopImmediatePropagation(); closeLup(); }, true);
+  window.addEventListener('popstate', closeLup);
+  /* a call: the recorded dial of our call centre when this person may use it, else the phone's own dialler; either way the summary form opens */
+  function callLead(id, viaLink) {
+    var l = by(id), d = l && p972(l.phone); if (!d) return;
+    openLup(id, 'call');
+    if (viaLink) return;   /* a tel: link was pressed: the browser dials */
+    if (window.IshurRepCall && IshurRepCall.can && IshurRepCall.can()) { IshurRepCall.dial({ phone: l.phone, type: 'lead', id: l.phone || l.id, name: l.name || '' }); return; }
+    if (!DEMO) window.open('tel:+' + d, '_self');
+  }
+  function saveLup() {
+    var l = by(lupP); if (!l || lupBusy) return;
+    var s = readForm(), id = l.id, f = FACTS[id] || {}, facts = {};
+    var num = function (v) { var n = parseInt(String(v == null ? '' : v).replace(/[^\d]/g, ''), 10); return n > 0 ? n : 0; };
+    var ev = String(s.event || '').trim(); if (ev && ev !== (f.event || l.event || '')) facts.event = ev;
+    if (num(s.guests) && num(s.guests) !== num(f.guests || l.guests)) facts.guests = num(s.guests);
+    if (num(s.records) && num(s.records) !== num(f.records)) facts.records = num(s.records);
+    var body = { outcome: s.outcome, note: String(s.note || '').trim(), facts: facts, call: lupMode === 'call' || !!s.outcome, reach: !!s.reach, base: { status: l.status || '', next: l.next || '' } };
+    if (s.status && s.status !== l.status) body.status = s.status;
+    if (s.next && s.next !== l.next) body.next = s.next;
+    if (!body.outcome && !body.note && !body.status && !body.next && !Object.keys(facts).length) {
+      if (body.reach) { reach(id); s.reach = false; s.msg = ''; drawForm(); return; }   /* only the message was asked for */
+      s.msg = 'אין מה לשמור: כתבו עדכון, סמנו מה קרה בשיחה או בחרו סטטוס'; drawForm(); return;
+    }
+    lupBusy = true; s.msg = ''; drawForm();
+    var done = function (status, j) {
+      lupBusy = false; if (lupP !== id) return;
+      var st = L.saveState(status, j);
+      if (st === 'saved') {
+        setLead(j.lead); if (j.facts) FACTS[id] = j.facts;
+        if (j.reach) { var lab = L.reachLabel(j.reach); reachSt[id] = { cls: lab.cls, he: lab.he }; }
+        toast('העדכון נשמר' + (body.status ? ' · סטטוס: ' + body.status : '') + (j.reach ? ' · ' + L.reachLabel(j.reach).he : ''));
+        lupSt = { outcome: '', note: '', status: '', next: '', event: null, guests: null, records: null, reach: false, msg: '' }; lupMode = '';
+        drawForm(); paint(); loadMup(id); return;
+      }
+      if (st === 'conflict' && j.lead) { setLead(j.lead); s.msg = 'הסטטוס או התאריך השתנו במאנדיי בינתיים. מוצג הערך שבמאנדיי; העדכון לא נשמר, אפשר לשמור שוב.'; paint(); }
+      else s.msg = 'העדכון לא נשמר' + (j && (j.why || j.error) ? ': ' + (j.why || j.error) : '') + '. מה שכתבתם נשאר כאן.';
+      drawForm();
+    };
+    if (DEMO) { setTimeout(function () { var d = {}; for (var k in l) d[k] = l[k]; if (body.status) d.status = body.status; if (body.next) d.next = body.next; var tx = [body.outcome && 'שיחה: ' + body.outcome, body.note].filter(Boolean).join(' · '); if (tx) { d.notes = (l.notes ? l.notes + '\n' : '') + tx; var t = timeline[id] || (timeline[id] = { notes: [], activities: [] }); t.notes.unshift({ at: new Date().toISOString(), author: 'אני', text: tx }); } var fx = {}, o = FACTS[id] || {}; for (var a in o) fx[a] = o[a]; for (var b2 in facts) fx[b2] = facts[b2]; done(200, { ok: true, lead: d, facts: fx, reach: body.reach ? { ok: true, state: 'sent' } : null }); }, 200); return; }
+    postJ('crm/leads/' + encodeURIComponent(id) + '/call-log', body).then(function (r) { done(r.status, r.j); });
+  }
+  /* the offer: the same price form as "קישור תשלום", filled from the lead; the link is made for THIS lead (kept on it, written in its history) */
+  function offerStart(id) {
+    var l = by(id), G = window.IshurPayLinkGen, cfg = window.ISHUR_CONFIG; if (!l || !G || !cfg) { toast('טופס ההצעה לא נטען'); return; }
+    if (!$('luPlg').dataset.plg) G.mount('luPlg', adminKey);   /* brings the form's styles */
+    var f = FACTS[id] || {}, s = G.fresh(), tiers = Object.keys(cfg.PRICE_TABLE || {}).map(Number).sort(function (a, b) { return a - b; });
+    var want = Number(f.records) || Number(f.guests) || Number(l.guests) || 0, ev = String(f.event || l.event || '').trim();
+    s.name = l.name || ''; s.phone = fmtPhone(l.phone) || ''; s.event_date = f.event_date || '';
+    for (var i = 0; i < tiers.length; i++) if (tiers[i] >= want) { s.records = tiers[i]; break; }
+    if (want && tiers.length && want > tiers[tiers.length - 1]) s.records = tiers[tiers.length - 1];
+    (cfg.OCCASIONS || []).forEach(function (o) { if (ev && (o.label === ev || o.value === ev || ev.indexOf(o.label) >= 0)) s.occasion = o.value; });
+    OFFER = { id: id, s: s, res: null, text: '', msg: '', busy: false, sent: false }; paintOffer();
+    var o = $('luO'); if (o && o.scrollIntoView) o.scrollIntoView({ block: 'start' });
+  }
+  function paintOffer() {
+    var o = $('luO'); if (!o) return; if (!OFFER) { o.innerHTML = ''; return; }
+    var G = window.IshurPayLinkGen, cfg = window.ISHUR_CONFIG, r = OFFER.res;
+    o.innerHTML = '<div class="lu-offer"><div class="lu-form" style="border:0;padding:0;margin:0"><div class="ttl">' + IC_PAY + 'הצעה וקישור תשלום<span class="sp" style="flex:1"></span><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" data-oclose>סגירה</button></div></div>' +
+      '<div id="luOf">' + G.render(OFFER.s, cfg) + '</div>' +
+      (r ? '<div class="lu-ores"><b>' + esc(r.description || '') + ' · ₪' + esc(r.sum) + '</b><div class="u">' + esc(r.url) + '</div><span class="lu-lbl">ההודעה לליד (אפשר לערוך)</span><textarea data-otext maxlength="3000" aria-label="ההודעה לליד">' + esc(OFFER.text) + '</textarea>' +
+        '<div class="lu-foot"><button type="button" class="ic-btn ic-btn-secondary" data-ocopy>העתקת ההודעה</button><span class="sp"></span><button type="button" class="ic-btn ic-btn-primary" data-osend' + (OFFER.busy || OFFER.sent ? ' disabled' : '') + '>' + (OFFER.sent ? 'נשלח' : OFFER.busy ? 'שולח' : 'שליחה לליד מהמספר של נועה') + '</button></div></div>' : '') +
+      (OFFER.msg ? '<p class="lu-msg" role="alert">' + esc(OFFER.msg) + '</p>' : '') + '</div>';
+    if (window.IshurDate && IshurDate.enhanceAll) { try { IshurDate.enhanceAll($('luOf')); } catch (e) {} }
+  }
+  function offerClick(b) {
+    var G = window.IshurPayLinkGen, cfg = window.ISHUR_CONFIG, s = OFFER.s, id = OFFER.id, l = by(id);
+    var changed = function () { OFFER.res = null; OFFER.msg = ''; OFFER.sent = false; s.err = ''; };
+    if (b.dataset.dd) { s.open = s.open === b.dataset.dd ? '' : b.dataset.dd; paintOffer(); return true; }
+    if (b.dataset.set) { var k = b.dataset.set, v = b.dataset.v; s[k] = (k === 'records' || k === 'hostesses') ? Number(v) : v; if (k === 'hostesses' && !s.hostesses) { s.travel = false; s.no_calls = false; } s.open = ''; changed(); paintOffer(); return true; }
+    if (b.dataset.tg) { if (b.getAttribute('aria-disabled') === 'true') s.err = b.dataset.why || ''; else { s[b.dataset.tg] = !s[b.dataset.tg]; changed(); } paintOffer(); return true; }
+    if (b.dataset.plg === 'make') {
+      if (G.problems(s).length) { if (!s.occasion) { s.open = 'occasion'; paintOffer(); } return true; }
+      s.busy = true; s.err = ''; paintOffer();
+      var fin = function (j) { s.busy = false; if (!OFFER || OFFER.id !== id) return; if (j && j.ok && j.link) { OFFER.res = { url: j.link, sum: j.quote.sum, description: j.quote.description }; OFFER.text = j.suggested_text || ''; QUOTE[id] = { url: j.link, sum: j.quote.sum, description: j.quote.description }; loadMup(id); paintLup(); } else s.err = 'לא נוצר קישור' + (j && (j.why || j.error) ? ': ' + (j.why || j.error) : ''); paintOffer(); };
+      if (DEMO) { setTimeout(function () { var pr = G.price(s, cfg); fin({ ok: true, link: 'https://pay.example/demo', quote: { sum: pr.total, description: (pr.lines[0] || {}).label || '' }, suggested_text: 'היי ' + (l.name || '') + ' 🙂\nמצרפת את הקישור לתשלום: ₪' + pr.total + '\nhttps://pay.example/demo' }); }, 200); return true; }
+      postJ('crm/leads/' + encodeURIComponent(id) + '/quote', G.payload(s, cfg)).then(function (r) { fin(r.j); });
+      return true;
+    }
+    return false;
+  }
+  function offerSend() {
+    var id = OFFER.id, ta = lupIn.querySelector('[data-otext]'), text = String(ta ? ta.value : OFFER.text).trim(); if (!text || OFFER.busy) return;
+    OFFER.text = text; OFFER.busy = true; OFFER.msg = ''; paintOffer();
+    var fail = function (j) { OFFER.busy = false; OFFER.msg = j && j.error === 'needs_template' ? 'אי אפשר לשלוח עכשיו הודעה חופשית: ' + (j.why || '') + '. אפשר להעתיק את ההודעה, או לשלוח "ניסינו להשיג" ולשלוח את ההצעה אחרי שהליד עונה.' : 'ההודעה לא נשלחה' + (j && (j.why || j.error) ? ': ' + (j.why || j.error) : ''); paintOffer(); };
+    var path = 'crm/leads/' + encodeURIComponent(id) + '/send';
+    var go = function (j) {
+      if (!OFFER || OFFER.id !== id) return;
+      if (!j || !j.ok || !j.confirm_required) { fail(j); return; }
+      var ask = window.askConfirm ? window.askConfirm('ההודעה תישלח עכשיו בוואטסאפ מהמספר של נועה אל ' + j.to + '.', { title: 'שליחת ההצעה לליד', ok: 'שליחה' }) : Promise.resolve(window.confirm('לשלוח את ההצעה לליד?'));
+      ask.then(function (yes) {
+        if (!yes) { OFFER.busy = false; paintOffer(); return; }
+        var sent = function (k) { if (!OFFER || OFFER.id !== id) return; if (k && k.ok && k.sent) { OFFER.busy = false; OFFER.sent = true; toast('ההצעה נשלחה לליד'); paintOffer(); loadMup(id); } else fail(k); };
+        if (DEMO) { setTimeout(function () { sent({ ok: true, sent: true }); }, 200); return; }
+        postJ(path, { text: text, lead_hours: true, confirm: true }).then(function (r) { sent(r.j); });
+      });
+    };
+    if (DEMO) { setTimeout(function () { go({ ok: true, confirm_required: true, to: '05*****' }); }, 150); return; }
+    postJ(path, { text: text, lead_hours: true }).then(function (r) { go(r.j); });
+  }
+  lupEl.addEventListener('click', function (e) {
+    if (e.target === lupEl || e.target.closest('[data-luclose]')) { closeLup(); return; }
+    var b = e.target.closest('button,a'); if (!b) return;
+    if (b.hasAttribute('data-oc')) { readForm(); lupSt.outcome = lupSt.outcome === b.dataset.oc ? '' : b.dataset.oc; if (lupSt.outcome === 'לא ענה' && STATUSES.indexOf('לא ענה') >= 0 && !lupSt.status) lupSt.status = 'לא ענה'; if (lupSt.outcome) lupMode = 'call'; drawForm(); return; }
+    if (b.hasAttribute('data-cst')) { readForm(); lupSt.status = lupSt.status === b.dataset.cst ? '' : b.dataset.cst; drawForm(); return; }
+    if (b.hasAttribute('data-usave')) { saveLup(); return; }
+    if (b.hasAttribute('data-call')) { callLead(b.dataset.call); return; }
+    if (b.hasAttribute('data-offer')) { offerStart(b.dataset.offer); return; }
+    if (b.hasAttribute('data-oclose')) { OFFER = null; paintOffer(); return; }
+    if (b.hasAttribute('data-ocopy')) { var ta = lupIn.querySelector('[data-otext]'); if (ta && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(function () { toast('ההודעה הועתקה'); }, function () {}); return; }
+    if (b.hasAttribute('data-osend')) { offerSend(); return; }
+    if (OFFER && $('luOf') && $('luOf').contains(b)) { if (b.dataset.plg === 'copy' || b.dataset.plg === 'wa') return; offerClick(b); }
+  });
+  lupEl.addEventListener('input', function (e) { var t = e.target; if (OFFER && t.dataset && t.dataset.in && $('luOf') && $('luOf').contains(t)) { OFFER.s[t.dataset.in] = t.value; if (OFFER.res) { OFFER.res = null; } } if (t.hasAttribute && t.hasAttribute('data-otext') && OFFER) OFFER.text = t.value; });
+  lupEl.addEventListener('change', function (e) { var t = e.target; if (OFFER && t.dataset && t.dataset.in === 'event_date') OFFER.s.event_date = t.value; });
+
   /* ── drawing the list ── */
   function paint() {
     var a = document.activeElement;
-    if (a && $('rows').contains(a) && dirty(a)) { pendingPaint = true; paintTiles(); paintSync(); paintSheet(); return; }   /* somebody is typing in a row: the list waits for them */
-    pendingPaint = false; paintRows(); paintSheet();
+    if (a && $('rows').contains(a) && dirty(a)) { pendingPaint = true; paintTiles(); paintSync(); paintSheet(); paintLup(); return; }   /* somebody is typing in a row: the list waits for them */
+    pendingPaint = false; paintRows(); paintSheet(); paintLup();
   }
   function paintRows() {
     fit(); paintTiles(); paintHead(); paintSync();
@@ -712,7 +996,7 @@
     var body = {}; body[f] = v; edit(id, body);
   }
   function onChange(e) { var t = e.target; if (t.getAttribute && t.getAttribute('data-f') && t.getAttribute('data-f') !== 'note') commit(t); if (pendingPaint && !dirty(document.activeElement)) paint(); }
-  $('rows').addEventListener('change', onChange); sheetEl.addEventListener('change', onChange);
+  $('rows').addEventListener('change', onChange); sheetEl.addEventListener('change', onChange); lupEl.addEventListener('change', onChange);
   $('rows').addEventListener('focusout', function () { setTimeout(function () { if (pendingPaint) paint(); }, 0); });
 
   function reach(id) {
@@ -741,6 +1025,9 @@
 
   function onClick(e) {
     if (e.currentTarget === sheetEl && (e.target === sheetEl || e.target.closest('[data-close]'))) { closeSheet(); return; }
+    var ub = e.target.closest('[data-upd]'); if (ub) { e.preventDefault(); openLup(ub.dataset.upd, ''); return; }
+    var cb0 = e.target.closest('[data-call]'); if (cb0) { e.preventDefault(); callLead(cb0.dataset.call); return; }
+    var tl = e.target.closest('a[href^="tel:"]'); if (tl) { var lh = tl.closest('.lead'), tid = lh ? lh.dataset.p : sheetP; if (tid) callLead(tid, true); return; }
     var rb = e.target.closest('[data-reach]'); if (rb) { reach(rb.dataset.reach); return; }
     var pay = e.target.closest('[data-pay]'); if (pay) { e.preventDefault(); payLink(by(pay.dataset.pay)); return; }
     var add = e.target.closest('[data-add]'); if (add) { commit(add.parentNode.querySelector('input')); return; }
@@ -765,9 +1052,10 @@
     if (e.key === 'Escape' && dirty(t)) { e.stopPropagation(); t.value = t.defaultValue; t.blur(); return; }
     if ((e.key === 'Enter' || e.key === ' ') && t.classList.contains('n')) { e.preventDefault(); t.click(); }
   }
-  $('rows').addEventListener('keydown', onKey); sheetEl.addEventListener('keydown', onKey);
+  $('rows').addEventListener('keydown', onKey); sheetEl.addEventListener('keydown', onKey); lupEl.addEventListener('keydown', onKey);
   $('rows').addEventListener('focusout', function (e) { if (e.target.matches && e.target.matches('input.pr')) commit(e.target); });
   sheetEl.addEventListener('focusout', function (e) { if (e.target.matches && e.target.matches('input.pr')) commit(e.target); });
+  lupEl.addEventListener('focusout', function (e) { if (e.target.matches && e.target.matches('input.pr')) commit(e.target); });
   $('hd').addEventListener('click', function (e) { var b = e.target.closest('[data-sort]'); if (!b) return; var k = b.dataset.sort; sort = sort.k === k ? { k: k, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { k: k, dir: 'asc' }; paint(); });
   $('tiles').addEventListener('click', function (e) { var b = e.target.closest('.chip'); if (!b) return; st = b.dataset.st; paint(); });
   $('srcSeg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; src = b.dataset.src; paint(); });
@@ -779,8 +1067,8 @@
   /* ── what changed in monday, every ten seconds while the page is in view ── */
   function busyRows() {
     var b = {}, k; for (k in saving) b[k] = true;
-    var a = document.activeElement, host = a && a.closest ? a.closest('.lead,.more,#lsIn') : null;
-    if (host && dirty(a)) b[a.getAttribute('data-p') || sheetP || ''] = true;
+    var a = document.activeElement, host = a && a.closest ? a.closest('.lead,.more,#lsIn,#luIn') : null;
+    if (host && dirty(a)) b[a.getAttribute('data-p') || sheetP || lupP || ''] = true; if (lupP) b[lupP] = b[lupP] || lupBusy;
     return b;
   }
   function poll() {

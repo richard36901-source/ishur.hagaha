@@ -454,7 +454,9 @@ export async function leadsBoardRoute(env, { b, isPost, body, q, store, who, gql
   if (isPost) return editLead(env, b, body, { gql, now, store, who });
   const lead = await storedLead(env, itemIdOf(b));
   if (!lead) return { status: 404, body: { ok: false, error: 'not-found' } };
-  let notes = [], activities = [];
+  let notes = [], activities = [], facts = {}, quote = null;
   if (store && lead.phone) { try { [notes, activities] = await Promise.all([store.listNotes('lead', 'L' + lead.phone), store.listActivities('lead', 'L' + lead.phone, { limit: 100 })]); } catch { /* timeline only */ } }
-  return { status: 200, body: { ok: true, lead: (await withCrm(store, [lead]))[0], notes, activities } };
+  /* 05/12 what the update popup filled in on a call (crm.js callLog), and the last offer made for this phone */
+  if (store && lead.phone) { try { const c = await store.get('leads', 'L' + lead.phone); if (c) { facts = c.call_facts || {}; if (c.quote && c.quote.url) quote = { url: c.quote.url, sum: c.quote.sum, description: c.quote.description, at: c.quote.at }; } } catch { /* optional */ } }
+  return { status: 200, body: { ok: true, lead: (await withCrm(store, [lead]))[0], notes, activities, facts, quote } };
 }
