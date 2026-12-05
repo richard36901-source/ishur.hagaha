@@ -55,12 +55,15 @@
     { href: 'clients.html', label: 'לקוחות', icon: ic.people, sub: [
       { href: 'clients.html', label: 'לקוחות' },
       { href: 'clients.html#designs', label: 'עיצובים' },
-      { href: 'admin.html?view=feedback', label: 'משוב' },
-      { href: 'calendar.html', label: 'דיילות' } ] },   /* 05/12 Richard: the hostess screen moved under לקוחות */
+      { href: 'admin.html?view=feedback', label: 'משוב' } ] },
     { href: 'admin.html?view=week', label: 'שליחות ושיחות', short: 'שליחות', icon: ic.calls, sub: [
       { href: 'admin.html?view=week', label: 'השבוע' },
       { href: 'inbox.html', label: 'אינבוקס' },
       { href: 'admin.html?view=calls', label: 'יומן שיחות' } ] },   /* 28/11 Richard: 'מוקד חי' removed from the menu (the page file stays) */
+    /* 05/12 evening, Richard: staff and shifts left ניהול and became a section of its own, with the hostess screen inside it. On the phone it stays behind "עוד" (the bar has no room) */
+    { href: '/crew.html', label: 'צוות', icon: ic.host, np: true, sub: [
+      { href: '/crew.html', label: 'צוות ומשמרות' },
+      { href: 'calendar.html', label: 'דיילות' } ] },
     /* 16/11 Richard: ONE journal with layers (sends, costs and profit, hostesses) and filters, instead of a calendar per subject */
     /* 16/11 evening, Richard: this screen is only hostesses now (events with and without a hostess, assignment, availability); sends live under שליחות ושיחות */
   ];
@@ -81,7 +84,6 @@
     { href: 'admin.html?view=ctl', label: 'שליטה', icon: ic.ops },
     { href: 'brain.html', label: 'המוח', icon: ic.brain },
     { href: 'automations.html', label: 'אוטומציות', icon: ic.flow },
-    { href: '/crew.html', label: 'צוות ומשמרות', icon: ic.host },
     { href: 'users.html', label: 'משתמשים והרשאות', short: 'משתמשים', icon: ic.rules },
   ];
   /* 05/12 evening, Richard: five links in the rail were too many. ONE "ניהול" entry at the rail's bottom; the five pages are its chooser row on top, like every other section */
@@ -169,6 +171,8 @@
     'html.ibar-c .ibar-hd{flex-direction:column;padding-inline:0}html.ibar-c .ibar-mg a{justify-content:center;padding:0}' +
     '.ibar-col:hover{color:#F8F4EA;background:rgba(248,244,234,.07)}.ibar-col svg{width:20px;height:20px;flex-shrink:0;transition:transform .18s}' +
     'html.ibar-c .ibar .lf,html.ibar-c .ibar-brand .bl{display:none}html.ibar-c .ibar-brand .bs{display:inline}' +
+    /* 05/12 Richard: collapsed, the arrow stands where the logo was; the logo shows only when the rail is open */
+    'html.ibar-c .ibar-hd .ibar-brand{display:none}html.ibar-c .ibar-hd{justify-content:center;align-items:center}' +
     'html.ibar-c .ibar-in > a{justify-content:center;padding:0}html.ibar-c .ibar-col svg{transform:scaleX(-1)}' +
     'html.ibar-c .ibar-in > a .ibar-dot{top:4px;inset-inline-end:4px}' +
     '.ibar-dot{position:absolute;top:50%;margin-top:-8.5px;inset-inline-end:.6rem;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:#D8402F;color:#fff;font:700 10.5px/17px system-ui,sans-serif;font-style:normal;text-align:center;box-shadow:0 0 0 2px #0A2119}' +
@@ -184,6 +188,7 @@
     '.ibar-ico{display:grid;place-items:center;width:44px;height:44px;background:none;border:1px solid transparent;border-radius:8px;color:rgba(248,244,234,.85);cursor:pointer;padding:0}' +
     '.ibar-ico:hover,.ibar-ico[aria-expanded=true]{background:rgba(248,244,234,.1);color:#F8F4EA}.ibar-ico:focus-visible{outline:2px solid #C7AE7A}.ibar-ico svg{width:19px;height:19px}' +
     '.ibar-ico[aria-pressed=false]{color:#E2C98A}' +
+    '.ibar-tools{display:none}html.ibar-adm body.ibar-mgmt .ibar-tools{display:grid}a.ibar-ico{text-decoration:none}html:not(.ibar-adm) .ibar-menu .adm{display:none}' +
     '@media screen and (min-width:769px){body{padding-right:var(--ibar-w)!important;transition:padding-right .18s ease}}' +
     '@media (prefers-reduced-motion:reduce){body{transition:none!important}}' +
     /* 16/11: one chooser per section — the page's own tab strip and fold are replaced by the row on top */
@@ -212,6 +217,7 @@
       '.ibar-in{flex-direction:row;gap:0;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);overflow:visible}' +
       '.ibar-hd,.ibar-mg,.ibar-corner>:not(.ish-eye){display:none!important}' +
       '.ibar-more{display:flex;background:none;border:none;font:inherit;cursor:pointer}' +
+      '.ibar-in > a.np{display:none!important}' +
       '.ibar-in > a,.ibar-more,html.ibar-c .ibar-in > a{flex:1 1 0;min-width:0;min-height:54px;justify-content:center;flex-direction:column;gap:.2rem;align-items:center;font-size:.66rem;font-weight:500;color:rgba(248,244,234,.6);padding:.4rem .1rem .3rem;border:0;border-radius:0;background:none;-webkit-tap-highlight-color:transparent}' +
       '.ibar-in > a span,.ibar-more span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
       '.ibar-in > a svg,.ibar-more svg{width:23px;height:23px}' +
@@ -238,6 +244,7 @@
       a.className = 'on';
       a.setAttribute('aria-current', 'page');
     }
+    if (item.np) a.classList.add('np');
     return a;
   }
 
@@ -311,18 +318,22 @@
     tools.setAttribute('aria-label', 'שליטה וכלים');
     tools.title = 'שליטה וכלים';
     tools.innerHTML = bars;
-    corner.appendChild(theme); corner.appendChild(tools);
+    tools.classList.add('ibar-tools');
+    /* 05/12 evening, Richard: the ☰ (system pages and the outside tools) shows only inside ניהול, only for him and Shalev; everyone keeps a plain way to the account and sign-out */
+    var acct = document.createElement('a'); acct.className = 'ibar-ico ibar-acct'; acct.href = rel('login.html'); acct.title = 'החשבון שלי · התנתקות'; acct.setAttribute('aria-label', 'החשבון שלי · התנתקות');
+    acct.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-3.6 3.8-5.6 7.5-5.6s6.700 2 7.500 5.600"/></svg>';
+    corner.appendChild(theme); corner.appendChild(acct); corner.appendChild(tools);
     top.appendChild(corner);
     var tmenu = document.createElement('div');
     tmenu.className = 'ibar-tmenu';
     var fill = function (box, all) {
       var g0 = document.createElement('div'); g0.className = 'g'; g0.textContent = all ? 'שליטה ומערכת' : 'מערכת'; box.appendChild(g0);
-      (all ? CONTROL : REST).forEach(function (t) { var a = document.createElement('a'); a.href = rel(t.href); a.className = 'tl'; a.textContent = t.label; if (keyOf(t.href) === HERE) a.style.color = '#C7AE7A'; box.appendChild(a); });
-      var g1 = document.createElement('div'); g1.className = 'g'; g1.textContent = 'גיליון ואוטומציה'; box.appendChild(g1);
-      EXTERNAL.forEach(function (t) { var a = document.createElement('a'); a.href = t.href; a.target = '_blank'; a.rel = 'noopener'; a.className = 'tl'; a.textContent = t.label; box.appendChild(a); });
+      (all ? CONTROL : REST).forEach(function (t) { var a = document.createElement('a'); a.href = rel(t.href); a.className = 'tl' + (t.href === 'login.html' ? '' : ' adm'); a.textContent = t.label; if (keyOf(t.href) === HERE) a.style.color = '#C7AE7A'; box.appendChild(a); });
+      var g1 = document.createElement('div'); g1.className = 'g adm'; g1.textContent = 'גיליון ואוטומציה'; box.appendChild(g1);
+      EXTERNAL.forEach(function (t) { var a = document.createElement('a'); a.href = t.href; a.target = '_blank'; a.rel = 'noopener'; a.className = 'tl adm'; a.textContent = t.label; box.appendChild(a); });
       TOOLS.forEach(function (t) {
-        if (t.group) { var g = document.createElement('div'); g.className = 'g'; g.textContent = t.group; box.appendChild(g); return; }
-        var a = document.createElement('a'); a.href = t.href; a.target = '_blank'; a.rel = 'noopener'; a.className = 'tl'; a.textContent = t.label; box.appendChild(a);
+        if (t.group) { var g = document.createElement('div'); g.className = 'g adm'; g.textContent = t.group; box.appendChild(g); return; }
+        var a = document.createElement('a'); a.href = t.href; a.target = '_blank'; a.rel = 'noopener'; a.className = 'tl adm'; a.textContent = t.label; box.appendChild(a);
       });
     };
     fill(tmenu, false);
@@ -376,7 +387,7 @@
     };
     var buildRow = function () {
       var old = top.querySelector('.ibar-sub'); if (old) old.remove();
-      document.body.classList.toggle('has-sub', !!sec);
+      document.body.classList.toggle('has-sub', !!sec); document.body.classList.toggle('ibar-mgmt', sec === ADMIN);
       if (!sec) return;
       var row = document.createElement('div'); row.className = 'ibar-sub';
       row.setAttribute('aria-label', sec.label);

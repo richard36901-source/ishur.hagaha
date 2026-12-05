@@ -12,8 +12,10 @@ const IDS = PAGES.map(p => p.id), tap = (v, t) => nextAccess(v, t, MENU, IDS);
 const OWNER = { email: 'o@x.co', role: 'owner', active: true };
 
 test('the menu: every section is a known page id, every tab is a link the role map knows, and the side rail order is kept', () => {
-  assert.deepEqual(MENU.filter(m => !m.corner).map(m => m.label), ['נתונים', 'מכירות', 'לקוחות', 'שליחות ושיחות']);   /* 05/12 evening, Richard: דיילות moved under לקוחות */
-  assert.deepEqual(MENU.find(m => m.id === 'clients').tabs.at(-1), { href: 'calendar.html', label: 'דיילות', page: 'journal' });
+  assert.deepEqual(MENU.filter(m => !m.corner).map(m => m.label), ['נתונים', 'מכירות', 'לקוחות', 'שליחות ושיחות', 'צוות']);   /* 05/12 evening, Richard: דיילות moved under לקוחות */
+  /* 05/12 later the same evening, Richard: דיילות moved again, into the new צוות section */
+  assert.deepEqual(MENU.find(m => m.id === 'journal').tabs, [{ href: 'calendar.html', label: 'דיילות' }]);
+  assert.ok(!MENU.find(m => m.id === 'clients').tabs.some(t => t.href === 'calendar.html'));
   for (const m of MENU) { assert.ok(IDS.includes(m.id), m.id); for (const t of m.tabs) { assert.ok(PAGE_OF[t.href] !== undefined, t.href); assert.equal(PAGE_OF[t.href], t.page || m.id, t.href + ' sits under the page that guards it'); } }
   const bar = fs.readFileSync(new URL('../../next/assets/adminbar.js', import.meta.url), 'utf8');
   for (const m of MENU) for (const t of m.tabs) assert.ok(bar.includes(`{ href: '${t.href}', label: '${t.label}' }`), 'the bar writes the same tab: ' + t.href);
