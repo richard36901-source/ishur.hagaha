@@ -15,15 +15,18 @@ test('bands: one constant, in falling order, and every edge lands on the band th
   assert.deepEqual(P.BANDS.map(b => b.min), [85, 70, 40, 0, -Infinity]);
   for (const [pct, k] of [[100, 'top'], [85, 'top'], [84.9, 'ok'], [70, 'ok'], [69.9, 'low'], [40, 'low'], [39.9, 'weak'], [0, 'weak'], [-0.1, 'loss'], [-300, 'loss']]) assert.equal(P.bandOf(pct).k, k, String(pct));
   assert.equal(P.bandOf(null), null); assert.equal(P.bandOf(NaN), null);
-  for (const b of P.BANDS) assert.ok(html.includes('pf-' + b.k + ' td{'), 'the page has a tint for ' + b.k);
+  for (const b of P.BANDS) assert.ok(html.includes('pf-' + b.k + ' td.pf-pct b{'), 'the page tints the number for ' + b.k);
+  assert.ok(!/tr\.pf-\w+ td\{/.test(html), 'no band paints a whole row (Richard 05/12)');
 });
-test('a row: profit and % from the row\'s own numbers; no % when cancelled, when nothing was paid, or before the costs arrive', () => {
+test('a row: profit and % from the row\'s own numbers; no % when cancelled with a known refund, when nothing was paid, or before the costs arrive', () => {
   const r = P.rowOf(ev({ sum: 400 }), 100, { done: true });
   assert.equal(r.profit, 300); assert.equal(r.pct, 75); assert.equal(r.band, 'ok'); assert.equal(r.tierN, 300); assert.equal(r.done, true);
   assert.equal(P.rowOf(ev({ sum: 300 }), 31.4).pct, 89.5);
   assert.equal(P.rowOf(ev({ sum: 100 }), 150).band, 'loss');
   assert.equal(P.rowOf(ev({ sum: 0 }), 10).pct, null);
-  assert.equal(P.rowOf(ev({ cancelled: true }), 10).pct, null);
+  assert.equal(P.rowOf(ev({ cancelled: true }), 10, { refunded: true }).pct, null);
+  assert.notEqual(P.rowOf(ev({ cancelled: true }), 10).pct, null, 'Richard 05/12: a cancelled event still counts as long as no refund is known');
+  assert.equal(P.rowOf(ev({ cancelled: true, sum: 400 }), 100).pct, 75);
   assert.equal(P.rowOf(ev({}), 0, { costKnown: false }).pct, null, 'a row whose cost is not loaded yet must not read 100%');
   assert.equal(P.rowOf(ev({}), 0, { costKnown: false }).band, '');
 });
@@ -42,7 +45,7 @@ test('sorting: numbers as numbers, dates as dates, Hebrew by the Hebrew alphabet
 });
 test('the strip: average, median, totals and a count per band over the rows that have a %', () => {
   const rows = [P.rowOf(ev({ name: 'א', sum: 1000 }), 100, { done: true }), P.rowOf(ev({ name: 'ב', sum: 200 }), 100, { done: true }),
-    P.rowOf(ev({ name: 'ג', sum: 100 }), 150, { done: true }), P.rowOf(ev({ name: 'ד', cancelled: true }), 20), P.rowOf(ev({ name: 'ה', sum: 500 }), 0)];
+    P.rowOf(ev({ name: 'ג', sum: 100 }), 150, { done: true }), P.rowOf(ev({ name: 'ד', cancelled: true }), 20, { refunded: true }), P.rowOf(ev({ name: 'ה', sum: 500 }), 0)];
   const s = P.summary(rows);
   assert.equal(s.n, 4); assert.equal(s.skipped, 1);
   assert.equal(s.rev, 1800); assert.equal(s.cost, 350); assert.equal(s.profit, 1450);
@@ -55,7 +58,7 @@ test('the strip: average, median, totals and a count per band over the rows that
   const free = P.summary([P.rowOf(ev({ name: 'ישן', sum: 300 }), 0, { done: true }), P.rowOf(ev({ name: 'א', sum: 1000 }), 100, { done: true }), P.rowOf(ev({ name: 'ג', sum: 100 }), 150, { done: true })]);
   assert.equal(free.best.name, 'א', 'a finished event with no recorded cost shows 100% but is not "most profitable"'); assert.equal(free.worst.name, 'ג'); assert.equal(free.noCost, 1);
   const allFree = P.summary([P.rowOf(ev({ name: 'א' }), 0, { done: true }), P.rowOf(ev({ name: 'ב' }), 0, { done: true })]); assert.equal(allFree.best, null); assert.equal(allFree.noCost, 2);
-  const none = P.summary([P.rowOf(ev({ cancelled: true }), 1)]); assert.equal(none.n, 0); assert.equal(none.avg, null); assert.equal(none.best, null);
+  const none = P.summary([P.rowOf(ev({ cancelled: true }), 1, { refunded: true })]); assert.equal(none.n, 0); assert.equal(none.avg, null); assert.equal(none.best, null);
   assert.equal(P.summary([P.rowOf(ev({}), 10, { done: true })]).best, null, 'one event: nothing to compare');
   assert.equal(P.median([3, 1, 2]), 2); assert.equal(P.median([4, 1, 3, 2]), 2.5); assert.equal(P.median([]), null);
 });
@@ -121,8 +124,8 @@ test('chart by hour: 24 buckets; only what is in the range counts; a payment wit
 test('the page: the new column and every old one are there, the week chart code is untouched, the choice is remembered', () => {
   const head = html.split('<table id="tbl">')[1].split('</thead>')[0];
   const cols = [...head.matchAll(/<th[^>]*>(?:<button[^>]*>)?([^<]+)/g)].map(m => m[1]);
-  assert.deepEqual(cols, ['אירוע', 'הקפאה', 'תאריך', 'חבילה', '₪', 'עלות ₪', 'רווח ₪', 'רווח %', 'חשבונית', 'קובץ', 'אורחים', 'אישרו', 'סועדים', 'ממתינים', 'לשיחה', 'משוב']);
-  assert.equal((head.match(/class="ic-go pf-sort"/g) || []).length, 15, 'every column but the feedback button sorts');
+  assert.deepEqual(cols, ['אירוע', 'תאריך', 'חבילה', '₪', 'עלות ₪', 'רווח ₪', 'רווח %', 'חשבונית', 'קובץ', 'אורחים', 'אישרו', 'סועדים', 'ממתינים', 'לשיחה', 'משוב']);
+  assert.equal((head.match(/class="ic-go pf-sort"/g) || []).length, 14, 'every column but the feedback button sorts');
   assert.ok(html.includes("aria: 'הכנסות, פרסום ורווח לפי שבוע', line: { k: 'leads', label: 'לידים' }"), 'the week chart is the call it was');
   assert.match(html, /name="gmode" value="week" checked/);
   assert.doesNotMatch(html.split('/*PROFIT*/')[1].split('function renderOps()')[0], /05\.12\.26/, 'no start date is written into the page: it comes from the data');
@@ -154,4 +157,24 @@ test('a lead step is stored with the Israel hour, and the report gives lead_h on
   assert.equal(d0.date, yday); assert.equal(d0.lead, 1); assert.equal('lead_h' in d0, false);
   assert.equal(d1.date, today); assert.equal(d1.lead, 2); assert.equal(d1.lead_h.length, 24); assert.equal(d1.lead_h[ilHour()], 2);
   assert.equal(r.funnel.lead, 3);
+});
+
+test('the table filter: by state and by period (event date, else the day it was paid); the week is Sunday to Saturday', () => {
+  const rows = [
+    P.rowOf(ev({ name: 'עבר', date: '2026-11-20', guests: 100, scheduled: 0 }), 5, { done: true }),
+    P.rowOf(ev({ name: 'השבוע', date: '2026-12-03', guests: 100, scheduled: 40 }), 5),
+    P.rowOf(ev({ name: 'טרם', date: '2026-12-20', guests: 80, scheduled: 80 }), 0),
+    P.rowOf(ev({ name: 'ריק', date: '', paid_at: '2026-12-01', guests: 0 }), 0),
+    P.rowOf(ev({ name: 'בוטל', date: '2027-01-10', cancelled: true }), 0),
+    P.rowOf(ev({ name: 'קפוא', date: '2027-01-12', guests: 50, scheduled: 0 }), 0, { hold: true })];
+  const f = (state, period) => P.filterRows(rows, { state, period }, '2026-12-05').map(r => r.name).join(',');
+  assert.equal(f('all', 'all'), 'עבר,השבוע,טרם,ריק,בוטל,קפוא');
+  assert.equal(f('done', 'all'), 'עבר');
+  assert.equal(f('open', 'all'), 'השבוע,טרם,ריק,קפוא');
+  assert.equal(f('nosend', 'all'), 'טרם,ריק', 'nothing sent yet: every guest still scheduled, or no list at all');
+  assert.equal(f('cancel', 'all'), 'בוטל'); assert.equal(f('hold', 'all'), 'קפוא');
+  assert.equal(f('all', 'week'), 'השבוע,ריק', '29/11 to 05/12; the row with no date goes by its payment day');
+  assert.equal(f('all', 'month'), 'השבוע,טרם,ריק'); assert.equal(f('all', 'prev'), 'עבר'); assert.equal(f('all', 'next'), 'בוטל,קפוא', 'December rolls into January of the next year');
+  assert.equal(f('all', 'year'), 'עבר,השבוע,טרם,ריק'); assert.equal(f('hold', 'month'), '');
+  assert.equal(rows.length, 6);
 });

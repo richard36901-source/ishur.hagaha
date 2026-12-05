@@ -75,10 +75,10 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const scheme of ['light', '
   await p.evaluate(() => document.getElementById('fb-events').scrollIntoView({ block: 'start' })); await p.click('#fb-events'); await p.waitForTimeout(400);
   const names0 = await col(p, 0);
   ok(names0.length === 9, `${tag}: the nine paid events are listed`, String(names0.length));
-  const pcts = await col(p, 7);
-  ok(pcts.filter((t) => /%/.test(t)).length === 8 && pcts.filter((t) => t === '—').length === 1, `${tag}: a % and a band word on every row, a dash on the cancelled one`, pcts.join(' | '));
-  const tint = await p.$$eval('#rows tr', (trs) => trs.map((tr) => [(tr.className.match(/pf-\w+/) || [''])[0], getComputedStyle(tr.children[4]).backgroundColor]));
-  ok(tint.filter((t) => t[0]).length === 8 && tint.filter((t) => t[0]).every((t) => !/rgba\(0, 0, 0, 0\)|transparent/.test(t[1])), `${tag}: every row with a % is tinted by its band`, tint.map((t) => t[0] || '-').join(','));
+  const pcts = await col(p, 6);
+  ok(pcts.filter((t) => /%/.test(t)).length === 9 && pcts.filter((t) => t === '—').length === 0, `${tag}: a % and a band word on every row, the cancelled one too (no refund is known)`, pcts.join(' | '));
+  const tint = await p.$$eval('#rows tr', (trs) => trs.map((tr) => [(tr.className.match(/pf-\w+/) || [''])[0], getComputedStyle(tr.querySelector('td.pf-pct b')).backgroundColor, getComputedStyle(tr.children[3]).backgroundColor]));
+  ok(tint.filter((t) => t[0]).length === 9 && tint.every((t) => !/rgba\(0, 0, 0, 0\)|transparent/.test(t[1]) && /rgba\(0, 0, 0, 0\)|transparent/.test(t[2])), `${tag}: the band colours the number only, the rest of the row has no tint`, tint.map((t) => t[0] || '-').join(','));
   ok(new Set(tint.map((t) => t[0]).filter(Boolean)).size >= 4, `${tag}: the made-up rows fall in at least four different bands`);
   const legend = await p.$eval('#pfLegend', (e) => e.textContent);
   ok(/85% ומעלה/.test(legend) && /מתחת ל-0%/.test(legend), `${tag}: the legend states the thresholds`, legend.slice(0, 90));
@@ -89,21 +89,37 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const scheme of ['light', '
   await shot('table');
 
   const tapSort = async (k) => { await p.click(`#tbl th[data-k="${k}"] .pf-sort`); await p.waitForTimeout(120); };
-  await tapSort('sum'); let v = (await col(p, 4)).map(num);
+  await tapSort('sum'); let v = (await col(p, 3)).map(num);
   ok(sorted(v, 'asc') && v[0] === 50 && v[8] === 919, `${tag}: ₪ ascending, as numbers`, v.join(','));
   ok(await p.$eval('#tbl th[data-k="sum"]', (th) => th.getAttribute('aria-sort') === 'ascending' && th.textContent.includes('▲')), `${tag}: the arrow marks the column and the direction`);
-  await tapSort('sum'); v = (await col(p, 4)).map(num);
+  await tapSort('sum'); v = (await col(p, 3)).map(num);
   ok(sorted(v, 'desc') && v[0] === 919, `${tag}: a second tap reverses`, v.join(','));
   ok(await p.$eval('#tbl th[data-k="sum"]', (th) => th.getAttribute('aria-sort') === 'descending' && th.textContent.includes('▼')), `${tag}: the arrow turns`);
-  await tapSort('pct'); v = (await col(p, 7)); const pv = v.filter((t) => t !== '—').map(num);
-  ok(sorted(pv, 'asc') && pv[0] < 0 && v[8] === '—', `${tag}: % ascending, the loss first, the row with no % last`, v.join(' | '));
+  await tapSort('pct'); v = (await col(p, 6)); const pv = v.filter((t) => t !== '—').map(num);
+  ok(sorted(pv, 'asc') && pv[0] < 0 && pv.length === 9, `${tag}: % ascending, the loss first`, v.join(' | '));
   ok(await p.$eval('#tbl th[data-k="sum"]', (th) => th.getAttribute('aria-sort') === 'none' && !/[▲▼]/.test(th.textContent)), `${tag}: the old column loses its arrow`);
   await tapSort('name'); v = await col(p, 0);
   ok(v.join('|') === [...names0].sort((a, b) => a.localeCompare(b, 'he')).join('|'), `${tag}: names in Hebrew order`, v.map((s) => s.slice(0, 8)).join(','));
-  await tapSort('date'); v = (await col(p, 2)).map((s) => s.split('.').reverse().join(''));
+  await tapSort('date'); v = (await col(p, 1)).map((s) => s.split('.').reverse().join(''));
   ok(sorted(v, 'asc'), `${tag}: dates as dates (dd.mm.yy on screen, sorted by the real date)`, v.join(','));
   await tapSort('date'); await tapSort('date'); v = await col(p, 0);
   ok(v.join('|') === names0.join('|'), `${tag}: a third tap returns the usual order`);
+
+  /* ── 05/12: no freeze button and no feedback button in the table; filters by state and by period ── */
+  ok(await p.$$eval('#tbl th', (t) => !t.some((x) => /הקפאה/.test(x.textContent))) && !(await p.$('#rows .fbcopy')) && !(await p.$('#rows [data-hold], #rows .holdbtn')), `${tag}: the table has no freeze column and no feedback button`);
+  const pick = async (id, val) => { await p.evaluate(([i, v]) => { const e = document.getElementById(i); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, val]); await p.waitForTimeout(150); };
+  await pick('pfState', 'done'); v = await col(p, 0);
+  ok(v.length === 6 && v.every((t) => /הסתיים/.test(t)), `${tag}: "הסתיימו" lists only the events that took place`, String(v.length));
+  await pick('pfState', 'cancel'); v = await col(p, 0);
+  ok(v.length === 1 && /אירוע שבוטל/.test(v[0]), `${tag}: "בוטלו" lists the cancelled event`, v.join('|'));
+  await pick('pfState', 'open'); v = await col(p, 0);
+  ok(v.length === 2, `${tag}: "עוד לא התקיימו" lists the two events ahead`, v.join('|'));
+  await pick('pfState', 'hold'); const emptyTxt = await p.$eval('#rows', (e) => e.textContent);
+  ok(/אין אירועים בסינון הזה/.test(emptyTxt), `${tag}: a filter with no rows says so`);
+  await pick('pfState', 'all'); await pick('pfPeriod', 'year'); v = await col(p, 0);
+  ok(v.length >= 1 && v.length <= 9, `${tag}: a period narrows the list`, String(v.length));
+  await pick('pfPeriod', 'all'); v = await col(p, 0);
+  ok(v.join('|') === names0.join('|'), `${tag}: "כל הזמנים" brings every event back`);
 
   /* ── the whole screen ── */
   await p.click('#pfFull'); await p.waitForTimeout(200);
@@ -161,8 +177,8 @@ for (const [w, h] of [[390, 844], [1440, 900]]) for (const scheme of ['light', '
     await p.evaluate(() => document.getElementById('fb-events').scrollIntoView({ block: 'start' }));
     if (await p.$eval('#fold-events', (e) => e.hidden)) await p.click('#fb-events');   /* the page remembers an open fold across the reload */
     await p.waitForTimeout(300);
-    const hs = await p.evaluate(() => [...document.querySelectorAll('#tbl .pf-sort, #pfFull, #gmode label')].map((e) => Math.round(e.getBoundingClientRect().height)));
-    ok(hs.length === 20 && hs.every((x) => x >= 44), `${tag}: every new control is at least 44px tall`, hs.join(','));
+    const hs = await p.evaluate(() => [...document.querySelectorAll('#tbl .pf-sort, #pfFull, #gmode label, .pf-filt .im-btn')].map((e) => Math.round(e.getBoundingClientRect().height)));
+    ok(hs.length === 22 && hs.every((x) => x >= 44), `${tag}: every new control is at least 44px tall`, hs.join(','));
   }
   ok(errs.length === 0, `${tag}: no console / page errors`, errs.slice(0, 3).join(' | '));
   await ctx.close();

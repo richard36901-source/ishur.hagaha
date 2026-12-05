@@ -514,17 +514,22 @@
   .pf-legend{display:flex;flex-wrap:wrap;gap:.3rem .9rem;font-size:.72rem;color:var(--ink2);flex:1 1 16rem;line-height:1.7}
   .pf-legend i{display:inline-block;width:.8rem;height:.8rem;border-radius:3px;border:1px solid var(--line);vertical-align:-.12rem;margin-inline-end:.3rem}
   .pf-legend b{color:var(--ink)}
-  i.pf-top,tr.pf-top td{background:rgba(15,76,53,.15)}
-  i.pf-ok,tr.pf-ok td{background:rgba(15,76,53,.05)}
-  i.pf-low,tr.pf-low td{background:rgba(180,136,74,.15)}
-  i.pf-weak,tr.pf-weak td{background:rgba(168,64,47,.08)}
-  i.pf-loss,tr.pf-loss td{background:rgba(168,64,47,.21)}
-  html[data-theme=dark] i.pf-top,html[data-theme=dark] tr.pf-top td{background:rgba(76,175,130,.22)}
-  html[data-theme=dark] i.pf-ok,html[data-theme=dark] tr.pf-ok td{background:rgba(76,175,130,.08)}
-  html[data-theme=dark] i.pf-low,html[data-theme=dark] tr.pf-low td{background:rgba(199,174,122,.17)}
-  html[data-theme=dark] i.pf-weak,html[data-theme=dark] tr.pf-weak td{background:rgba(240,138,138,.1)}
-  html[data-theme=dark] i.pf-loss,html[data-theme=dark] tr.pf-loss td{background:rgba(240,138,138,.25)}
-  td.pf-pct b{color:var(--ink)}
+  i.pf-top,tr.pf-top td.pf-pct b{background:rgba(15,76,53,.15)}
+  i.pf-ok,tr.pf-ok td.pf-pct b{background:rgba(15,76,53,.05)}
+  i.pf-low,tr.pf-low td.pf-pct b{background:rgba(180,136,74,.15)}
+  i.pf-weak,tr.pf-weak td.pf-pct b{background:rgba(168,64,47,.08)}
+  i.pf-loss,tr.pf-loss td.pf-pct b{background:rgba(168,64,47,.21)}
+  html[data-theme=dark] i.pf-top,html[data-theme=dark] tr.pf-top td.pf-pct b{background:rgba(76,175,130,.22)}
+  html[data-theme=dark] i.pf-ok,html[data-theme=dark] tr.pf-ok td.pf-pct b{background:rgba(76,175,130,.08)}
+  html[data-theme=dark] i.pf-low,html[data-theme=dark] tr.pf-low td.pf-pct b{background:rgba(199,174,122,.17)}
+  html[data-theme=dark] i.pf-weak,html[data-theme=dark] tr.pf-weak td.pf-pct b{background:rgba(240,138,138,.1)}
+  html[data-theme=dark] i.pf-loss,html[data-theme=dark] tr.pf-loss td.pf-pct b{background:rgba(240,138,138,.25)}
+  td.pf-pct b{color:var(--ink);display:inline-block;min-width:3.4em;text-align:center;padding:.12rem .4rem;border-radius:6px}
+  .pf-filt{display:flex;gap:.4rem;flex-wrap:wrap}
+  .pf-filt select{min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:.8rem;padding:0 .5rem}
+  td.pf-fb{white-space:nowrap;font-size:.8rem}
+  td.pf-fb small{color:var(--ink3);display:block;max-width:14rem;overflow:hidden;text-overflow:ellipsis}
+  @media (max-width:820px){.pf-filt select,.pf-filt .im-btn{min-height:44px!important;height:44px}}
   td.pf-pct small{color:var(--ink3);font-size:.68rem}
   #tbl th .pf-sort{width:auto;min-height:32px;padding:0;gap:.25rem;font-size:.66rem;font-weight:700;letter-spacing:.08em;color:var(--gold);white-space:nowrap}
   #tbl th .pf-arr{font-size:.6rem;min-width:.8em;color:var(--ink)}
@@ -630,13 +635,14 @@
     <span style="font-size:.75rem;font-weight:500;color:var(--ink2)">
       <span class="livedot" id="t-dot"></span><b id="t-live">–</b> באתר עכשיו
     </span>
+    <span class="pf-filt" style="margin-inline-start:auto"><select id="tRange" aria-label="טווח ימים"><option value="7">7 ימים</option><option value="14">14 ימים</option><option value="30">30 ימים</option><option value="90">90 ימים</option></select></span>
   </h2>
   <div class="kpis">
     <div class="kpi"><b id="t-today">–</b><span>כניסות היום</span></div>
     <div class="kpi"><b id="t-vis">–</b><span>מבקרים היום</span></div>
-    <div class="kpi"><b id="t-week">–</b><span>ביקורים יומיים · 7 ימים</span></div>
-    <div class="kpi"><b id="t-new">–</b><span>חדשים ב-7 ימים</span></div>
-    <div class="kpi"><b id="t-ret">–</b><span>חוזרים ב-7 ימים</span></div>
+    <div class="kpi"><b id="t-week">–</b><span id="tl-week">ביקורים יומיים · 7 ימים</span></div>
+    <div class="kpi"><b id="t-new">–</b><span id="tl-new">חדשים ב-7 ימים</span></div>
+    <div class="kpi"><b id="t-ret">–</b><span id="tl-ret">חוזרים ב-7 ימים</span></div>
     <div class="kpi money"><b id="t-all">–</b><span>כניסות מאז ומעולם</span></div>
   </div>
   <svg id="tchart" width="100%" height="120" viewBox="0 0 720 120" preserveAspectRatio="none" aria-label="מבקרים לפי יום" style="margin-top:.5rem"></svg>
@@ -723,12 +729,12 @@
   <p id="invNotice" style="display:none;background:rgba(168,64,47,.08);border:1px solid rgba(168,64,47,.35);border-radius:10px;padding:.5rem .8rem;font-size:.8rem;color:#A8402F;font-weight:600;margin:0 0 .6rem"></p>
   <div class="fold" id="fold-events" hidden>
     <div id="pfBox">
-    <div class="pf-bar"><div class="pf-legend" id="pfLegend"></div><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" id="pfFull" aria-pressed="false">מסך מלא</button></div>
+    <div class="pf-bar"><div class="pf-filt"><select id="pfState" aria-label="מצב האירוע"><option value="all">כל האירועים</option><option value="open">עוד לא התקיימו</option><option value="nosend">לא התחילה שליחה</option><option value="done">הסתיימו</option><option value="cancel">בוטלו</option><option value="hold">מוקפאים</option></select><select id="pfPeriod" aria-label="תקופה"><option value="all">כל הזמנים</option><option value="week">השבוע</option><option value="month">החודש</option><option value="next">החודש הבא</option><option value="prev">החודש שעבר</option><option value="year">השנה</option></select></div><div class="pf-legend" id="pfLegend"></div><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" id="pfFull" aria-pressed="false">מסך מלא</button></div>
     <div id="pfStrip"></div>
     <div class="tblwrap tall">
       <table id="tbl">
         <thead><tr>
-          <th data-k="name" aria-sort="none"><button type="button" class="ic-go pf-sort">אירוע<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="hold" aria-sort="none"><button type="button" class="ic-go pf-sort">הקפאה<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="date" aria-sort="none"><button type="button" class="ic-go pf-sort">תאריך<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="plan" aria-sort="none"><button type="button" class="ic-go pf-sort">חבילה<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="sum" aria-sort="none"><button type="button" class="ic-go pf-sort">₪<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="cost" aria-sort="none"><button type="button" class="ic-go pf-sort">עלות ₪<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="profit" aria-sort="none"><button type="button" class="ic-go pf-sort">רווח ₪<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="pct" aria-sort="none"><button type="button" class="ic-go pf-sort">רווח %<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="invoice" aria-sort="none"><button type="button" class="ic-go pf-sort">חשבונית<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="file" aria-sort="none"><button type="button" class="ic-go pf-sort">קובץ<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="guests" aria-sort="none"><button type="button" class="ic-go pf-sort">אורחים<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="confirmed" aria-sort="none"><button type="button" class="ic-go pf-sort">אישרו<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="seats" aria-sort="none"><button type="button" class="ic-go pf-sort">סועדים<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="pending" aria-sort="none"><button type="button" class="ic-go pf-sort">ממתינים<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="need_call" aria-sort="none"><button type="button" class="ic-go pf-sort">לשיחה<span class="pf-arr" aria-hidden="true"></span></button></th><th>משוב</th>
+          <th data-k="name" aria-sort="none"><button type="button" class="ic-go pf-sort">אירוע<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="date" aria-sort="none"><button type="button" class="ic-go pf-sort">תאריך<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="plan" aria-sort="none"><button type="button" class="ic-go pf-sort">חבילה<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="sum" aria-sort="none"><button type="button" class="ic-go pf-sort">₪<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="cost" aria-sort="none"><button type="button" class="ic-go pf-sort">עלות ₪<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="profit" aria-sort="none"><button type="button" class="ic-go pf-sort">רווח ₪<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="pct" aria-sort="none"><button type="button" class="ic-go pf-sort">רווח %<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="invoice" aria-sort="none"><button type="button" class="ic-go pf-sort">חשבונית<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="file" aria-sort="none"><button type="button" class="ic-go pf-sort">קובץ<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="guests" aria-sort="none"><button type="button" class="ic-go pf-sort">אורחים<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="confirmed" aria-sort="none"><button type="button" class="ic-go pf-sort">אישרו<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="seats" aria-sort="none"><button type="button" class="ic-go pf-sort">סועדים<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="pending" aria-sort="none"><button type="button" class="ic-go pf-sort">ממתינים<span class="pf-arr" aria-hidden="true"></span></button></th><th data-k="need_call" aria-sort="none"><button type="button" class="ic-go pf-sort">לשיחה<span class="pf-arr" aria-hidden="true"></span></button></th><th>משוב</th>
         </tr></thead>
         <tbody id="rows"></tbody>
       </table>
@@ -1446,7 +1452,9 @@
       body: JSON.stringify({ admin_key: adminKey })
     }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d || !d.ok) return;
+      fbByTok = {}; (d.feedback || []).forEach(function (x) { if (x.token) (fbByTok[x.token] = fbByTok[x.token] || []).push(x); });
       renderFeedback(d.feedback || []);
+      if (typeof renderEventsTable === 'function' && $('rows')) renderEventsTable();
     }).catch(function () {});
   }
   function fbWhen(iso) {
@@ -1579,12 +1587,12 @@
     function rowOf(e, costIls, o) {
       o = o || {};
       var sum = Number(e.sum) || 0, cost = Number(costIls) || 0, profit = sum - cost;
-      var pct = o.costKnown === false || e.cancelled || sum <= 0 ? null : r1(100 * profit / sum);
+      var pct = o.costKnown === false || (e.cancelled && o.refunded) || sum <= 0 ? null : r1(100 * profit / sum);
       var b = bandOf(pct), tierN = parseInt(String(e.tier || '').replace(/[^\d]/g, ''), 10);
       return { e: e, name: String(e.name || e.client || ''), date: String(e.date || ''), plan: String(e.plan || '') + (e.tier ? ' ' + e.tier : ''),
         sum: sum, cost: cost, profit: profit, pct: pct, band: b ? b.k : '', guests: Number(e.guests) || 0, tierN: isFinite(tierN) ? tierN : 0,
         confirmed: Number(e.confirmed) || 0, seats: Number(e.seats) || 0, pending: Number(e.pending) || 0, need_call: Number(e.need_call) || 0,
-        invoice: e.invoice ? 1 : 0, file: e.file_uploaded ? 1 : 0, hold: o.hold ? 1 : 0, done: !!o.done, cancelled: !!e.cancelled };
+        invoice: e.invoice ? 1 : 0, file: e.file_uploaded ? 1 : 0, hold: o.hold ? 1 : 0, done: !!o.done, cancelled: !!e.cancelled, sched: Number(e.scheduled) || 0, paidAt: String(e.paid_at || '') };
     }
     var KIND = { name: 'text', plan: 'text', date: 'date' };   /* every other column is a number */
     /* a new array in the asked order; an empty value goes last in both directions; equal rows keep the order they came in */
@@ -1703,12 +1711,48 @@
       });
       return out;
     }
-    return { BANDS: BANDS, bandOf: bandOf, rowOf: rowOf, sortRows: sortRows, median: median, summary: summary, whyLine: whyLine,
+    /* 05/12 (Richard): the table by state and by period. The period looks at the event date; an event with no date yet
+       falls back to the day it was paid. today = 'YYYY-MM-DD' (Israel). The week runs Sunday to Saturday. */
+    function filterRows(rows, f, today) {
+      f = f || {};
+      var st = f.state || 'all', pe = f.period || 'all', lo = '', hi = '';
+      if (pe !== 'all' && /^\d{4}-\d{2}-\d{2}$/.test(today || '')) {
+        var y = +today.slice(0, 4), m = +today.slice(5, 7), p2 = function (x) { return (x < 10 ? '0' : '') + x; };
+        var mon = function (yy, mm) { while (mm < 1) { mm += 12; yy--; } while (mm > 12) { mm -= 12; yy++; } var last = new Date(Date.UTC(yy, mm, 0)).getUTCDate(); return [yy + '-' + p2(mm) + '-01', yy + '-' + p2(mm) + '-' + p2(last)]; };
+        if (pe === 'week') { var wd = new Date(today + 'T00:00:00Z').getUTCDay(); lo = addDays(today, -wd); hi = addDays(today, 6 - wd); }
+        else if (pe === 'month') { lo = mon(y, m)[0]; hi = mon(y, m)[1]; }
+        else if (pe === 'next') { lo = mon(y, m + 1)[0]; hi = mon(y, m + 1)[1]; }
+        else if (pe === 'prev') { lo = mon(y, m - 1)[0]; hi = mon(y, m - 1)[1]; }
+        else if (pe === 'year') { lo = y + '-01-01'; hi = y + '-12-31'; }
+      }
+      return rows.filter(function (r) {
+        if (st === 'open' && (r.done || r.cancelled)) return false;
+        if (st === 'done' && !r.done) return false;
+        if (st === 'nosend' && (r.done || r.cancelled || (r.guests > 0 && r.sched < r.guests))) return false;
+        if (st === 'cancel' && !r.cancelled) return false;
+        if (st === 'hold' && !r.hold) return false;
+        if (lo) { var d = (r.date || '').slice(0, 10) || r.paidAt; if (!d || d < lo || d > hi) return false; }
+        return true;
+      });
+    }
+    return { BANDS: BANDS, bandOf: bandOf, rowOf: rowOf, filterRows: filterRows, sortRows: sortRows, median: median, summary: summary, whyLine: whyLine,
       rangeBuckets: rangeBuckets, coverage: coverage, ilHour: ilHour, hourBuckets: hourBuckets, addDays: addDays };
   })();
   /*END-PROFIT*/
 
-  var pfSort = { key: '', dir: 'asc' }, costLoaded = false;
+  var pfSort = { key: '', dir: 'asc' }, costLoaded = false, pfFilter = { state: 'all', period: 'all' }, fbByTok = {};
+  /* the feedback the client left, if any: the two scores and the start of what they wrote (the whole text on hover) */
+  function fbCell(tok) {
+    var l = fbByTok[tok]; if (!l || !l.length) return '';
+    return l.map(function (f) {
+      var sc = f.nps != null || f.exp != null ? 'ימליץ ' + fbScore(f.nps) + ' · חוויה ' + fbScore(f.exp) : '';
+      return sc + (f.note ? '<small title="' + esc(f.note) + '">' + esc(f.note.slice(0, 60)) + '</small>' : '');
+    }).join('<br>');
+  }
+  ['pfState', 'pfPeriod'].forEach(function (id) {
+    var el = $(id); if (!el) return;
+    el.addEventListener('change', function () { pfFilter = { state: $('pfState').value, period: $('pfPeriod').value }; renderEventsTable(); });
+  });
   function renderEventsTable() {
     var rows = $('rows');
     keepScroll(rows, function () { paintEventsTable(rows); });
@@ -1729,6 +1773,8 @@
     var missingInv = 0;
     /* 05/12: every row with its profit %, the strip above them, and the order the owner asked for (none = today's order) */
     var list = shown.map(function (e) { return IshurProfit.rowOf(e, (costMap[(e.token || '').slice(0, 8)] || 0) / 100 * USD_ILS, { costKnown: costLoaded, done: isDone(e), hold: !!(e.token && holdMap[e.token]) }); });
+    list = IshurProfit.filterRows(list, pfFilter, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }));
+    if (shown.length && !list.length) rows.innerHTML = '<tr><td colspan="15" style="text-align:center;color:var(--ink3);padding:1.2rem">אין אירועים בסינון הזה</td></tr>';
     paintProfitStrip(list);
     if (pfSort.key) list = IshurProfit.sortRows(list, pfSort.key, pfSort.dir);
     list.forEach(function (pr) {
@@ -1744,8 +1790,7 @@
       else if (e.cancelled) invPill = '<span class="pill p-warn">—</span>';
       else { invPill = '<span class="pill p-no">חסרה</span>'; missingInv++; }
       tr.innerHTML =
-        '<td>' + esc(e.name || e.client || '—') + (e.occasion ? ' · ' + esc(e.occasion) : '') + (isDone(e) ? ' <span class="pill p-done">הסתיים</span>' : '') + '</td>' +
-        '<td>' + holdCell(e) + '</td>' +
+        '<td>' + esc(e.name || e.client || '—') + (e.occasion ? ' · ' + esc(e.occasion) : '') + (isDone(e) ? ' <span class="pill p-done">הסתיים</span>' : '') + (e.cancelled ? ' <span class="pill p-warn">בוטל</span>' : '') + (e.token && holdMap[e.token] ? ' <span class="pill p-warn">מוקפא</span>' : '') + '</td>' +
         '<td>' + heDate(e.date) + '</td>' +
         '<td>' + esc(e.plan || '—') + (e.tier ? ' · ' + esc(e.tier) : '') + '</td>' +
         '<td>' + e.sum.toLocaleString('he-IL') + '</td>' +
@@ -1759,7 +1804,7 @@
         '<td>' + e.seats + '</td>' +
         '<td>' + e.pending + (e.scheduled ? '<br><small class="meta" title="עוד לא נשלח להם כלום">+' + e.scheduled + ' מתוזמן לשליחה</small>' : '') + '</td>' +   /* 29/11 worker/scheduled.js */
         '<td>' + (e.need_call || '') + '</td>' +
-        '<td>' + (e.token ? '<button type="button" class="fbcopy ic-btn ic-btn-secondary ic-btn-sm" data-token="' + esc(e.token) + '" data-ev="' + esc(e.name || e.client || '') + '" title="העתקת הודעת סיום + קישור משוב">📋 משוב</button>' : '') + '</td>';
+        '<td class="pf-fb">' + fbCell(e.token) + '</td>';
       var cls = [];
       if (band) cls.push('pf-' + band.k);
       if (isDone(e)) cls.push('row-done');
@@ -1779,7 +1824,7 @@
   function paintProfitStrip(list) {
     var box = $('pfStrip'), lg = $('pfLegend'); if (!box || !lg) return;
     var s = costLoaded ? IshurProfit.summary(list) : null;
-    lg.innerHTML = '<span><b>צבע השורה לפי אחוז הרווח:</b></span>' + IshurProfit.BANDS.map(function (b) {
+    lg.innerHTML = '<span><b>צבע המספר לפי אחוז הרווח:</b></span>' + IshurProfit.BANDS.map(function (b) {
       return '<span><i class="pf-' + b.k + '"></i>' + b.label + ' · ' + b.range + (s && s.n ? ' · <b>' + s.bands[b.k] + '</b>' : '') + '</span>';
     }).join('');
     if (!s) { box.innerHTML = '<p class="pf-note">העלויות עוד נטענות. אחוז הרווח יופיע כשהן יגיעו.</p>'; return; }
@@ -1792,7 +1837,7 @@
     box.innerHTML = '<div class="pf-stats">' + st(pc(s.avg), 'רווח ממוצע לאירוע') + st(pc(s.median), 'חציון') + st(pc(s.total), 'רווח מכלל ההכנסות') +
       st(n0(s.rev), 'הכנסות') + st(n0(s.cost), 'עלות') + st(n0(s.profit), 'רווח') + '</div>' +
       (s.best || s.worst ? '<div class="pf-cards">' + (s.best ? card('הכי רווחי', s.best, 'best') : '') + (s.worst ? card('הכי פחות רווחי', s.worst, 'worst') : '') + '</div>' : '') +
-      '<p class="pf-note">' + s.n + ' אירועים בחישוב' + (s.skipped ? ', ' + s.skipped + ' בלי אחוז (בוטלו או בלי תשלום)' : '') + '. ' +
+      '<p class="pf-note">' + s.n + ' אירועים בחישוב' + (s.skipped ? ', ' + s.skipped + ' בלי אחוז (בלי תשלום, או בוטלו עם זיכוי)' : '') + '. ' +
       (s.noCost ? 'ב-' + s.noCost + ' מהם לא נרשמה עלות, ולכן הם מופיעים כ-100%. ' : '') +
       (s.best || s.worst ? (s.fromDone ? 'שני הכרטיסים הם מבין האירועים שכבר התקיימו. ' : 'עוד אין שני אירועים שהתקיימו, אז הכרטיסים משווים בין כל האירועים. ') : '') +
       'העלות כאן היא הודעות ושיחות יחד, כמספר אחד לאירוע; דיילות ועלויות שהוזנו ידנית לא נכללות בה.</p>';
@@ -1863,6 +1908,9 @@
       .catch(function () {});
   }
 
+  function tRangeN() { var v = 14; try { v = parseInt(localStorage.getItem('ishur_traffic_range'), 10) || 14; } catch (e) {} return [7, 14, 30, 90].indexOf(v) < 0 ? 14 : v; }
+  (function () { var el = $('tRange'); if (!el) return; el.value = String(tRangeN());
+    el.addEventListener('change', function () { try { localStorage.setItem('ishur_traffic_range', el.value); } catch (e) {} if (lastTraffic) renderTraffic(lastTraffic); }); })();
   function renderTraffic(d) {
     var t = d.today || {};
     $('t-live').textContent = String(d.live_now || 0);
@@ -1870,7 +1918,10 @@
     $('t-today').textContent = String(t.views || 0);
     $('t-vis').textContent = String(t.visitors || 0);
 
-    var last7 = (d.days || []).slice(-7);
+    /* 05/12 (Richard): one range for the three counts and the chart: 7, 14, 30 or 90 days, kept per device */
+    var rg = tRangeN(), rs = $('tRange'); if (rs && rs.value !== String(rg)) rs.value = String(rg);
+    $('tl-week').textContent = 'ביקורים יומיים · ' + rg + ' ימים'; $('tl-new').textContent = 'חדשים ב-' + rg + ' ימים'; $('tl-ret').textContent = 'חוזרים ב-' + rg + ' ימים';
+    var last7 = (d.days || []).slice(-rg);
     var sum = function (k) { return last7.reduce(function (a, r) { return a + (r[k] || 0); }, 0); };
     $('t-week').textContent = String(sum('visitors'));
     $('t-new').textContent = String(sum('fresh'));
@@ -1880,7 +1931,16 @@
     /* visitors per day: new stacked under returning, so the shape says
        whether the ads are bringing anyone the site has not already met */
     var svg = $('tchart'); svg.innerHTML = '';
-    var days = (d.days || []).slice(-14);
+    var days = (d.days || []).slice(-rg);
+    /* 90 days is too many bars to read: one bar per 7 days, counted back from today, named by its first day */
+    if (rg > 30) {
+      var wk = [];
+      for (var e2 = days.length; e2 > 0; e2 -= 7) {
+        var ch = days.slice(Math.max(0, e2 - 7), e2), tot = function (k) { return ch.reduce(function (a, r) { return a + (r[k] || 0); }, 0); };
+        wk.unshift({ date: ch[0].date, visitors: tot('visitors'), fresh: tot('fresh'), returning: tot('returning'), views: tot('views') });
+      }
+      days = wk;
+    }
     if (window.IshurJournal && IshurJournal.chartBars) {
       IshurJournal.ensureCss();
       var tb2 = $('tchart2'); if (!tb2) { tb2 = document.createElement('div'); tb2.id = 'tchart2'; svg.parentNode.insertBefore(tb2, svg); svg.style.display = 'none'; var ol = svg.nextElementSibling; if (ol && ol.id !== 'ttip') ol.style.display = 'none'; }
