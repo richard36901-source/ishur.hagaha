@@ -202,6 +202,27 @@ else {
   await t.page.goto(`${base}/crew.html?as=owner#settings`); await t.page.waitForSelector('#cfgPay', { state: 'attached' }); await t.page.click('label.ic-switch'); await t.page.waitForFunction(() => /<td>רואה<\/td>/.test(document.getElementById('view').innerHTML));
   ok(JSON.parse(store.m.get('crewcfg')).manager_sees_pay === true && !t.errs.length, 'owner: the pay switch is saved', t.errs.join(' | ')); await t.shot('owner-settings-dark'); await t.cx.close();
   t = await open('?as=manager', 'hours'); ok(/₪/.test(await t.page.textContent('#view')), 'manager: amounts appear once the owner allowed it'); await t.cx.close();
+/* 05/12 night: the automatic week plan, the week as text for the group */
+{
+  store = await world(); const t = await open('?as=owner', 'calendar'); await t.page.waitForSelector('[data-act=plan-open]');
+  const before = JSON.parse(store.m.get('crewshift:2027-01') || '[]').length;
+  await t.page.click('[data-act=plan-open]'); await t.page.waitForSelector('#planCard .pw');
+  ok((await t.page.locator('#planCard .pslot').count()) >= 2 && (await t.page.locator('#planCard .pw').count()) >= 1, 'auto plan: the form shows the daily shifts and a priority per rep');
+  ok(JSON.parse(store.m.get('crewshift:2027-01') || '[]').length === before, 'auto plan: opening the form saves nothing');
+  await t.page.click('[data-act=plan-preview]'); await t.page.waitForSelector('#planOut h4');
+  const txt = await t.page.textContent('#planOut'); ok(/ההצעה/.test(txt) && /שעות בשבוע אחרי ההצעה/.test(txt), 'auto plan: the proposal and the hours per rep are shown');
+  ok(JSON.parse(store.m.get('crewshift:2027-01') || '[]').length === before, 'auto plan: a proposal saves nothing');
+  const sb = t.page.locator('[data-act=plan-save]');
+  if (await sb.count()) { const want = Number(/\d+/.exec(await sb.textContent())[0]); await sb.click(); await t.page.waitForFunction(() => !document.getElementById('planCard'));
+    const now = JSON.parse(store.m.get('crewshift:2027-01') || '[]'); ok(now.length === before + want, 'auto plan: saving writes exactly the proposed shifts (' + want + ')');
+    const bad = now.filter(a => now.some(b => a !== b && a.pid === b.pid && a.date === b.date && a.from < b.to && b.from < a.to)); ok(!bad.length, 'auto plan: nobody is in two shifts at once');
+  } else ok(false, 'auto plan: the fixture week has something to propose');
+  await t.page.waitForSelector('[data-act=week-copy]'); await t.page.evaluate(() => { window.__copied = ''; navigator.clipboard.writeText = x => { window.__copied = x; return Promise.resolve(); }; });
+  await t.page.click('[data-act=week-copy]'); await t.page.waitForFunction(() => window.__copied);
+  const copied = await t.page.evaluate(() => window.__copied); ok(/לו״ז השבוע/.test(copied) && /מוקד \d\d:\d\d–\d\d:\d\d · /.test(copied) && !/9725\d{8}/.test(copied), 'week text: days, hours and names, and no phone number');
+  ok(!t.errs.length, 'auto plan: no errors', t.errs.join(' | '));
+  await t.cx.close();
+}
   await browser.close();
 }
 server.close(); fs.rmSync(tmp, { recursive: true, force: true });

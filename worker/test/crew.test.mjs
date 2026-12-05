@@ -195,7 +195,7 @@ test('route: who is asking is decided by the channel — link = hostess, Google 
 });
 test('route: every action is checked server-side for every role (the matrix of the route itself)', async () => {
   /* what each role may call at all; 200 = allowed (the answer may still be ok:false for bad input), 403 = refused */
-  const ALLOW = { read: ['owner', 'manager', 'rep', 'hostess'], 'avail-set': ['owner', 'manager', 'rep', 'hostess'], clock: ['rep'], 'shift-set': ['owner', 'manager'], 'shift-del': ['owner', 'manager'], 'host-assign': ['owner', 'manager'], fix: ['owner', 'manager'], 'rate-set': ['owner'], 'cfg-set': ['owner'] };
+  const ALLOW = { read: ['owner', 'manager', 'rep', 'hostess'], 'avail-set': ['owner', 'manager', 'rep', 'hostess'], clock: ['rep'], 'shift-set': ['owner', 'manager'], 'shift-del': ['owner', 'manager'], 'plan-build': ['owner', 'manager'], 'plan-save': ['owner', 'manager'], 'host-assign': ['owner', 'manager'], fix: ['owner', 'manager'], 'rate-set': ['owner'], 'cfg-set': ['owner'] };
   assert.deepEqual([...ROUTE_ACTIONS].sort(), Object.keys(ALLOW).sort());
   const WHO = { owner: OWNER, manager: MANAGER, rep: 'dana@x.co', hostess: SID_H };
   for (const action of ROUTE_ACTIONS) for (const role of ROLES) {
@@ -372,4 +372,36 @@ test('wiring: POST /api/crew through the worker — a staff link is a hostess, a
   const forged = await post({ s: SID_H }, { 'x-ishur-user': OWNER }); assert.equal(forged.j.me && forged.j.me.role, 'hostess', 'a header sent by the client never makes an owner');
   assert.equal((await post({}, { 'x-ishur-user': OWNER })).status, 403);
   const noPage = await post({ session: await createSession(env, 'noa@x.co') }); assert.equal(noPage.status, 403, 'signed in, but not on the staff list');
+});
+
+/* ── 05/12 the automatic week plan ── */
+import { buildPlan as _bp, normSlots as _ns, normWeights as _nw } from '../crew.js';
+test('auto plan: every slot of a working day is covered, Saturday and a holiday get nothing, Friday stops at 13:00', () => {
+  const people = [{ pid: 'r972500000001', name: 'אביב' }, { pid: 'r972500000002', name: 'בר' }];
+  const dates = ['2026-12-06', '2026-12-07', '2026-12-10', '2026-12-11', '2026-12-12'];   /* Sun, Mon, Thu, Fri, Sat */
+  const r = _bp({ dates, slots: [{ from: '10:00', to: '15:00', count: 1 }, { from: '15:00', to: '20:30', count: 1 }], people, avail: {}, isHoliday: d => d === '2026-12-10' });
+  assert.equal(r.shifts.filter(s => s.date === '2026-12-12' || s.date === '2026-12-10').length, 0);
+  assert.deepEqual(r.shifts.filter(s => s.date === '2026-12-11').map(s => s.from + '-' + s.to), ['10:00-13:00']);
+  assert.equal(r.shifts.filter(s => s.date === '2026-12-06').length, 2); assert.equal(r.gaps.length, 0);
+  for (const a of r.shifts) for (const b of r.shifts) if (a !== b && a.pid === b.pid && a.date === b.date) assert.ok(!(a.from < b.to && b.from < a.to), 'nobody is in two places');
+});
+test('auto plan: an unavailable person is never proposed, a slot nobody can take is reported as missing', () => {
+  const people = [{ pid: 'r972500000001', name: 'אביב' }, { pid: 'r972500000002', name: 'בר' }];
+  const avail = { r972500000001: { weekly: {}, ex: { '2026-12-06': 'off' } }, r972500000002: { weekly: {}, ex: { '2026-12-06': [{ from: '10:00', to: '15:00' }] } } };
+  const r = _bp({ dates: ['2026-12-06'], slots: [{ from: '10:00', to: '15:00', count: 1 }, { from: '15:00', to: '20:30', count: 1 }], people, avail, isHoliday: () => false });
+  assert.deepEqual(r.shifts.map(s => s.pid + ' ' + s.from), ['r972500000002 10:00']);
+  assert.deepEqual(r.gaps, [{ date: '2026-12-06', from: '15:00', to: '20:30', missing: 1 }]);
+});
+test('auto plan: priority 3 gets about three times the hours of priority 1; existing shifts count and are not doubled', () => {
+  const people = [{ pid: 'r972500000001', name: 'אביב' }, { pid: 'r972500000002', name: 'בר' }];
+  const dates = ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09'];
+  const r = _bp({ dates, slots: [{ from: '10:00', to: '15:00', count: 1 }, { from: '15:00', to: '20:00', count: 1 }], people, weights: { r972500000001: 3, r972500000002: 1 }, avail: {}, isHoliday: () => false });
+  assert.equal(r.hours.r972500000001 + r.hours.r972500000002, 40); assert.ok(r.hours.r972500000001 >= 2.5 * r.hours.r972500000002, JSON.stringify(r.hours));
+  const ex = [{ kind: 'rep', pid: 'r972500000002', date: '2026-12-06', from: '10:00', to: '15:00' }];
+  const r2 = _bp({ dates: ['2026-12-06'], slots: [{ from: '10:00', to: '15:00', count: 1 }], people, avail: {}, existing: ex, isHoliday: () => false });
+  assert.equal(r2.shifts.length, 0, 'the slot is already covered');
+});
+test('auto plan: slots and weights are cleaned', () => {
+  assert.deepEqual(_ns([{ from: '9:00', to: '13:00', count: 9 }, { from: '15:00', to: '14:00' }, null]), [{ from: '09:00', to: '13:00', count: 6 }]);
+  assert.deepEqual(_nw({ a: 3, b: 7 }, ['a', 'b', 'c']), { a: 3, b: 2, c: 2 });
 });

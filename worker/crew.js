@@ -194,6 +194,42 @@ export const blocking = list => list.filter(c => HARD.includes(c));
 /* ── §5 hours and earnings ────────────────────────────────────────────────── */
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
 export const plannedHours = s => { const a = minOf(s.from), b = minOf(s.to); return a < 0 || b <= a ? 0 : r2((b - a) / 60); };
+/* ── the automatic week plan (05/12/2026, Richard: "זה יבנה לוז ... ויהיה תעדוף") ─────────────────────────────
+   slots = the cover wanted on every working day: [{from, to, count}]. weights = {pid: 1|2|3} (3 = gets more shifts).
+   For each day and slot it takes the people who are free for the whole slot (their availability, no shift that overlaps,
+   not Shabbat, not a holiday) and gives the slot to whoever has the fewest hours for her weight so far this week.
+   Nothing is saved here: the answer is a proposal the manager looks at first. → {shifts, gaps, hours} */
+export function normSlots(v) {
+  const out = [];
+  for (const x of Array.isArray(v) ? v.slice(0, 6) : []) { const from = normHm(x && x.from), to = normHm(x && x.to), count = Math.max(1, Math.min(6, Math.round(Number(x && x.count) || 1)));
+    if (from && to && minOf(to) > minOf(from)) out.push({ from, to, count }); }
+  return out;
+}
+export const normWeights = (v, pids) => { const out = {}; for (const pid of pids || []) { const n = Math.round(Number(v && v[pid])); out[pid] = n === 1 || n === 3 ? n : 2; } return out; };
+export const DEFAULT_SLOTS = [{ from: '10:00', to: '15:00', count: 1 }, { from: '15:00', to: '20:30', count: 1 }];
+export function buildPlan({ dates = [], slots = [], people = [], weights = {}, avail = {}, existing = [], isHoliday = isNoContactDay } = {}) {
+  const shifts = [], gaps = [], hours = {}; for (const p of people) hours[p.pid] = 0;
+  for (const e of existing) if (hours[e.pid] !== undefined) hours[e.pid] = r2(hours[e.pid] + plannedHours(e));
+  const w = pid => Number(weights[pid]) || 2;
+  for (const date of dates) {
+    if (dowOf(date) === 6 || isHoliday(date)) continue;
+    for (const sl of slots) {
+      const slot = { ...sl }; if (dowOf(date) === 5 && minOf(slot.to) > FRIDAY_END) { if (minOf(slot.from) >= FRIDAY_END) continue; slot.to = '13:00'; }
+      const at = { date, from: slot.from, to: slot.to };
+      let need = slot.count - [...existing, ...shifts].filter(x => overlaps(x, at)).length;
+      while (need > 0) {
+        const all = [...existing, ...shifts];
+        const free = people.filter(p => covers(avail[p.pid], date, slot.from, slot.to) && !all.some(x => x.pid === p.pid && overlaps(x, at)));
+        if (!free.length) break;
+        free.sort((a, b) => hours[a.pid] / w(a.pid) - hours[b.pid] / w(b.pid) || w(b.pid) - w(a.pid) || a.name.localeCompare(b.name, 'he'));
+        const p = free[0], sh = { kind: 'rep', pid: p.pid, date, from: slot.from, to: slot.to };
+        shifts.push(sh); hours[p.pid] = r2(hours[p.pid] + plannedHours(sh)); need--;
+      }
+      if (need > 0) gaps.push({ date, from: slot.from, to: slot.to, missing: need });
+    }
+  }
+  return { shifts, gaps, hours };
+}
 /* a rep's month: closed shifts that START in the month (Israel time) + the open one, capped like callers.js.
    shifts = [{in, out}] ms · open = {in} | null */
 export function repMonth(shifts, open, month, now = Date.now()) {
@@ -404,6 +440,35 @@ const ACTIONS = {
     cur.push({ id: s.id, pid: s.pid, date: s.date, from: s.from, to: s.to, note: s.note, by: me.email || me.name, at: new Date(ctx.now).toISOString() });
     await env.RATE.put(k, JSON.stringify(cur.slice(-600)), { expirationTtl: 3 * 365 * 86400 });
     return { shift: { ...s, flags } };
+  },
+  /* 05/12 the automatic week plan for the reps: a proposal first (nothing saved), then the manager saves it */
+  'plan-build': async (env, me, b, ctx) => {
+    if (!can(me.role, 'shift.assign')) return null;
+    const from = validDate(b.from) ? weekStart(b.from) : weekStart(ctx.today), to = addDays(from, 6);
+    const reps = (await people(env)).filter(p => p.role === 'rep'), saved = (await kvJson(env, 'crewplan')) || {};
+    const slots = b.slots !== undefined ? normSlots(b.slots) : normSlots(saved.slots), weights = normWeights(b.weights !== undefined ? b.weights : saved.weights, reps.map(p => p.pid));
+    const use = slots.length ? slots : DEFAULT_SLOTS;
+    if (b.slots !== undefined || b.weights !== undefined) await env.RATE.put('crewplan', JSON.stringify({ slots: use, weights, by: me.email || me.name, at: new Date(ctx.now).toISOString() }));
+    if (b.cfg === true) return { from, slots: use, weights };
+    const avail = {}; for (const p of reps) avail[p.pid] = await availOf(env, p.pid, ctx.today);
+    const dates = []; for (let d = from; d <= to; d = addDays(d, 1)) if (d >= ctx.today) dates.push(d);
+    const plan = buildPlan({ dates, slots: use, people: reps, weights, avail, existing: await repPlanned(env, from, to) });
+    return { from, slots: use, weights, shifts: plan.shifts, gaps: plan.gaps, hours: plan.hours };
+  },
+  'plan-save': async (env, me, b, ctx) => {
+    if (!can(me.role, 'shift.assign')) return null;
+    const ppl = await people(env), list = Array.isArray(b.shifts) ? b.shifts.slice(0, 60) : []; let saved = 0, skipped = 0; const byMonth = {}, av = {};
+    for (const x of list) {
+      const s = { kind: 'rep', id: rid(), pid: String((x && x.pid) || ''), date: String((x && x.date) || ''), from: normHm(x && x.from), to: normHm(x && x.to), note: '' };
+      if (!/^r9725\d{8}$/.test(s.pid) || !ppl.some(p => p.pid === s.pid) || shiftError(s) || s.date < ctx.today) { skipped++; continue; }
+      const m = s.date.slice(0, 7); if (!byMonth[m]) byMonth[m] = ((await kvJson(env, 'crewshift:' + m)) || []).filter(y => y && y.id);
+      if (!av[s.pid]) av[s.pid] = await availOf(env, s.pid, ctx.today);
+      /* the same rule as a shift set by hand, with no "anyway": a proposal never overrides an availability or a clash */
+      if (conflictsOf(s, { avail: av[s.pid], others: byMonth[m].map(y => ({ ...y, kind: 'rep' })) }).length) { skipped++; continue; }
+      byMonth[m].push({ id: s.id, pid: s.pid, date: s.date, from: s.from, to: s.to, note: 'שיבוץ אוטומטי', by: me.email || me.name, at: new Date(ctx.now).toISOString() }); saved++;
+    }
+    for (const [m, cur] of Object.entries(byMonth)) await env.RATE.put('crewshift:' + m, JSON.stringify(cur.slice(-600)), { expirationTtl: 3 * 365 * 86400 });
+    return { saved, skipped };
   },
   'shift-del': async (env, me, b) => {
     if (!can(me.role, 'shift.assign')) return null;

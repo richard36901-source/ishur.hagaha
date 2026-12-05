@@ -273,6 +273,9 @@
       }).join('') + '</div><p class="m" style="margin-top:.6rem">לחיצה על יום פותחת את השבוע שלו.</p>';
       return h;
     }
+    /* 05/12 night, Richard: the week is built for him from the workers' availability, with a priority per worker; he edits by hand after, and copies the whole week as text for the workers' group */
+    h += '<div class="row planbar" style="margin-bottom:.7rem;flex-wrap:wrap;gap:.5rem;justify-content:flex-start">' + (host || !reps.length ? '' : '<button class="ic-btn ic-btn-primary ic-btn-sm" data-act="plan-open">שיבוץ אוטומטי לשבוע</button>') +
+      '<button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="week-copy">העתקת הלו״ז לקבוצה</button><button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="avail-msg">הודעת "עדכנו זמינות"</button></div><div id="planBox"></div>';
     var past = j.days.filter(function (d) { return d.date < S.today; }).length, fold = past > 0 && past < j.days.length && !S.calPast;
     if (fold) h += '<button class="ic-btn ic-btn-ghost ic-btn-sm cw-past" data-act="cal-past">' + (past === 1 ? 'יום אחד שעבר השבוע' : past + ' ימים שעברו השבוע') + ' · הצגה</button>';
     h += j.days.filter(function (d) { return !fold || d.date >= S.today; }).map(function (d) {
@@ -297,6 +300,46 @@
     if (!reps.length && !hosts.length) h += '<p class="empty">עוד אין אנשי צוות לשבץ. מוסיפים מוקדנית במסך המוקד ודיילת במסך הדיילות.</p>';
     return h;
   }
+  var PRIO = [[1, 'פחות משמרות'], [2, 'רגיל'], [3, 'יותר משמרות']];
+  function planForm(c, j) {
+    var reps = j.people.filter(function (p) { return p.role === 'rep'; }), rows = c.slots.concat([{ from: '', to: '', count: 1 }]).slice(0, 4);
+    return '<div class="card" id="planCard"><h3>שיבוץ אוטומטי · ' + dm(j.from) + '–' + dm(addDays(j.from, 6)) + '</h3><div class="m">המערכת משבצת רק את מי שזמינה לכל המשמרת, ולא נוגעת במשמרות שכבר קיימות. שום דבר לא נשמר לפני שמאשרים.</div>' +
+      '<h4 style="margin:.8rem 0 .3rem;font-size:.9rem">המשמרות הרצויות בכל יום עבודה</h4>' + rows.map(function (r, i) {
+        return '<div class="f2 pslot" style="display:grid;grid-template-columns:1fr 1fr 5.5rem;gap:.5rem;margin-bottom:.4rem"><label>משעה<input type="time" class="pf" value="' + esc(r.from) + '"></label><label>עד שעה<input type="time" class="pt" value="' + esc(r.to) + '"></label><label>כמה<input type="number" class="pc" min="1" max="6" inputmode="numeric" value="' + (r.count || 1) + '"></label></div>';
+      }).join('') +
+      '<h4 style="margin:.8rem 0 .3rem;font-size:.9rem">תעדוף</h4>' + reps.map(function (p) {
+        return '<div class="row" style="margin-bottom:.35rem"><span>' + esc(p.name) + '</span><select class="pw" data-pid="' + p.pid + '" aria-label="תעדוף של ' + esc(p.name) + '" style="max-width:11rem">' + PRIO.map(function (o) { return '<option value="' + o[0] + '"' + ((c.weights[p.pid] || 2) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
+      }).join('') +
+      '<div class="acts" style="margin-top:.7rem"><button class="ic-btn ic-btn-primary ic-btn-sm" data-act="plan-preview">הצגת הצעה</button><button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="plan-close">ביטול</button></div><div id="planOut"></div></div>';
+  }
+  function planOut(r, j) {
+    var names = {}; j.people.forEach(function (p) { names[p.pid] = p.name; });
+    var days = {}; r.shifts.forEach(function (s) { (days[s.date] = days[s.date] || []).push(s); });
+    var h = '<h4 style="margin:.9rem 0 .3rem;font-size:.9rem">ההצעה</h4>';
+    if (!r.shifts.length) h += '<p class="m">אין משמרות חדשות להציע: הכל כבר משובץ, או שאף אחת לא זמינה.</p>';
+    h += Object.keys(days).sort().map(function (d) { return '<div class="row" style="align-items:flex-start;margin-bottom:.3rem"><b>יום ' + DAYS[dowOf(d)] + ' <span class="num m">' + dm(d) + '</span></b><span style="text-align:end">' + days[d].map(function (s) { return esc(names[s.pid] || '') + ' <span class="hm" dir="ltr">' + esc(span(s)) + '</span>'; }).join('<br>') + '</span></div>'; }).join('');
+    if (r.gaps.length) h += '<p class="st-off" style="margin:.5rem 0 0">חסר שיבוץ: ' + r.gaps.map(function (g) { return 'יום ' + DAYS[dowOf(g.date)] + ' ' + dm(g.date) + ' ' + esc(span(g)) + (g.missing > 1 ? ' (' + g.missing + ')' : ''); }).join(' · ') + '</p>';
+    h += '<p class="m" style="margin:.5rem 0 0">שעות בשבוע אחרי ההצעה: ' + j.people.filter(function (p) { return p.role === 'rep'; }).map(function (p) { return esc(p.name) + ' ' + hclock(r.hours[p.pid] || 0); }).join(' · ') + '</p>';
+    if (r.shifts.length) h += '<div class="acts" style="margin-top:.7rem"><button class="ic-btn ic-btn-primary ic-btn-sm" data-act="plan-save">שמירת ' + r.shifts.length + ' משמרות</button></div>';
+    return h;
+  }
+  function weekText(j) {
+    var names = {}; j.people.forEach(function (p) { names[p.pid] = p.name; });
+    var L = ['לו״ז השבוע ' + dm(j.from) + '–' + dm(addDays(j.from, 6)), ''];
+    j.days.slice(0, 7).forEach(function (d) {
+      var reps = j.shifts.filter(function (s) { return s.date === d.date && s.kind === 'rep'; }), ev = {};
+      j.shifts.filter(function (s) { return s.date === d.date && s.kind === 'hostess'; }).forEach(function (s) { var k = s.tok8 || s.name; (ev[k] = ev[k] || { name: s.name || 'אירוע', city: s.city, who: [] }).who.push(names[s.pid] || ''); });
+      var evs = Object.keys(ev).map(function (k) { return ev[k]; });
+      if (!reps.length && !evs.length) return;
+      L.push('*יום ' + DAYS[d.dow] + ' ' + dm(d.date) + '*');
+      reps.forEach(function (s) { L.push('מוקד ' + s.from + '–' + s.to + ' · ' + (names[s.pid] || '')); });
+      evs.forEach(function (e) { L.push('דיילות · ' + e.name + (e.city ? ' (' + e.city + ')' : '') + ' · ' + e.who.filter(Boolean).join(', ')); });
+      L.push('');
+    });
+    return L.length > 2 ? L.join('\n').trim() : '';
+  }
+  function copyText(t, ok) { var done = function () { toast(ok); }; if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t).then(done, function () { fallbackCopy(t); done(); }); fallbackCopy(t); done(); }
+  function fallbackCopy(t) { var ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} ta.remove(); }
   function shiftForm(date, j) {
     var reps = j.people.filter(function (p) { return p.role === 'rep'; });
     return '<div class="ask" style="display:block"><div class="form"><label>מוקדנית<select class="sp">' + reps.map(function (p) { var a = (j.avail[p.pid] || {})[date]; return '<option value="' + p.pid + '">' + esc(p.name) + (a ? (a.state === 'off' ? ' (לא זמינה)' : ' (' + a.ranges.map(span).join(', ') + ')') : '') + '</option>'; }).join('') + '</select></label>' +
@@ -374,6 +417,17 @@
     if (act === 'cal-day') { S.calMode = 'week'; S.calFrom = weekStart(b.dataset.date); return load(true); }
     if (act === 'shift-open') { var slot = b.closest('[data-day]').querySelector('.slot'); slot.innerHTML = shiftForm(b.dataset.date, j); return; }
     if (act === 'slot-close') { b.closest('.slot').innerHTML = ''; return; }
+    if (act === 'plan-open') return busy(b, api({ action: 'plan-build', from: j.from, cfg: true })).then(function (r) { if (!r || said(r)) return; var box = $('planBox'); if (box) { box.innerHTML = planForm(r, j); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
+    if (act === 'plan-close') { var pb = $('planBox'); if (pb) pb.innerHTML = ''; S.plan = null; return; }
+    if (act === 'plan-preview') {
+      var card = $('planCard'), slots = [].map.call(card.querySelectorAll('.pslot'), function (r) { return { from: r.querySelector('.pf').value, to: r.querySelector('.pt').value, count: Number(r.querySelector('.pc').value) || 1 }; }).filter(function (x) { return x.from && x.to; }), weights = {};
+      [].forEach.call(card.querySelectorAll('.pw'), function (x) { weights[x.dataset.pid] = Number(x.value); });
+      if (!slots.length || slots.some(function (x) { return x.to <= x.from; })) return toast('בכל משמרת שעת הסיום אחרי שעת ההתחלה');
+      return busy(b, api({ action: 'plan-build', from: j.from, slots: slots, weights: weights })).then(function (r) { if (!r || said(r)) return; S.plan = r; $('planOut').innerHTML = planOut(r, j); });
+    }
+    if (act === 'plan-save') { if (!S.plan || !S.plan.shifts.length) return; return busy(b, api({ action: 'plan-save', shifts: S.plan.shifts })).then(function (r) { if (!r || said(r)) return; S.plan = null; toast('נשמרו ' + r.saved + ' משמרות' + (r.skipped ? ' · ' + r.skipped + ' דולגו' : '')); load(false); }); }
+    if (act === 'week-copy') { var wt = weekText(j); if (!wt) return toast('אין שיבוץ בשבוע הזה'); return copyText(wt, 'הלו״ז הועתק. מדביקים אותו בקבוצה'); }
+    if (act === 'avail-msg') return copyText('היי, נא לעדכן זמינות לשבוע הבא (מתי לא יכולות) עד יום חמישי:\n' + location.origin + '/crew#avail\nדיילות: דרך הקישור האישי שלכן, בלשונית "זמינות".', 'ההודעה הועתקה. מדביקים אותה בקבוצה');
     if (act === 'shift-save') {
       var sl = b.closest('.slot'), sb = { action: 'shift-set', pid: sl.querySelector('.sp').value, date: b.dataset.date, from: sl.querySelector('.sf').value, to: sl.querySelector('.st').value, note: sl.querySelector('.sn').value };
       var send = function (btn) { return busy(btn, api(sb)).then(function (x) {
