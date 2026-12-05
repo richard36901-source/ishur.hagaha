@@ -39,7 +39,9 @@ body{margin:0;background:var(--paper);color:var(--ink);font-family:'Heebo',syste
 .link:hover{text-decoration:underline}
 
 /* the main action of a screen: one thumb-sized button */
-.cw-main{width:100%;height:54px;font-size:1.02rem;margin-top:.7rem}
+.cw-main{width:100%;height:56px;font-size:1.05rem;margin-top:.7rem}
+/* a phone is held in one hand: every small button and choice is a full 44px there */
+@media (max-width:799px){.cw-wrap .ic-btn-sm{height:44px;min-width:44px}.cw-wrap .ic-seg label{min-height:44px}.link{display:inline-flex;align-items:center;min-height:44px}a.chip{min-height:44px}}
 .ic-btn{transition:transform .1s ease-out}
 .ic-btn:active{transform:scale(.97)}
 
@@ -48,7 +50,18 @@ body{margin:0;background:var(--paper);color:var(--ink);font-family:'Heebo',syste
 .tile{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:.75rem .85rem}
 .tile .k{font-size:.76rem;color:var(--ink3)}
 .tile .v{font-size:1.35rem;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
-.tile .s{font-size:.74rem;color:var(--ink3)}
+.tile .s{font-size:.74rem;color:var(--ink3);line-height:1.35}
+.tile .s .on{font-size:.74rem}
+a.tile{display:block;color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+a.tile:active{background:var(--rail)}
+a.tile:focus-visible,.flagrow:focus-visible,a.chip:focus-visible{outline:2px solid var(--pine);outline-offset:1px}
+.tile.warn .v{color:var(--warn)}
+.tiles.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tiles.c3>.tile:last-child:nth-child(odd){grid-column:auto}
+.tiles>.tile:last-child:nth-child(odd){grid-column:1/-1}
+@media (min-width:560px){.tiles.sum{grid-template-columns:repeat(4,minmax(0,1fr))}.tiles.sum>.tile:last-child:nth-child(odd),.tiles.t3>.tile:last-child:nth-child(odd){grid-column:auto}}
+/* one line that asks for one thing */
+.flagrow{display:flex;align-items:center;min-height:44px;padding:.3rem .85rem;margin-bottom:.6rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--warn);font-size:.86rem;font-weight:600;text-decoration:none}
 @media (min-width:560px){.tiles.t3{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 /* a list of days */
@@ -63,9 +76,14 @@ body{margin:0;background:var(--paper);color:var(--ink);font-family:'Heebo',syste
 .chip{display:inline-flex;align-items:center;gap:.35rem;min-height:30px;padding:.15rem .6rem;border-radius:6px;background:var(--rail);font-size:.84rem;line-height:1.25;max-width:100%}
 .chip b{font-weight:600}
 .chip.h{background:transparent;border:1px solid var(--gold)}
+a.chip{text-decoration:none;color:inherit}
+.chip.miss{background:transparent;border:1px solid var(--warn);color:var(--warn)}
+.chip.miss b{color:var(--ink)}
 .chip.flag{box-shadow:inset 3px 0 0 var(--warn)}
 html[dir=rtl] .chip.flag{box-shadow:inset -3px 0 0 var(--warn)}
-.chip .x{appearance:none;border:0;background:none;color:var(--ink3);font:inherit;font-size:1rem;line-height:1;padding:.2rem .15rem;margin-inline-end:-.3rem;cursor:pointer;min-width:28px;min-height:28px}
+.chip .x{appearance:none;border:0;background:none;color:var(--ink3);font:inherit;font-size:1.05rem;line-height:1;padding:0 .3rem;margin:-.15rem -.6rem -.15rem 0;cursor:pointer;min-width:44px;min-height:44px;border-radius:6px}
+html[dir=rtl] .chip .x{margin:-.15rem 0 -.15rem -.6rem}
+.chip:has(.x){min-height:44px}
 .chip .x:hover{color:var(--warn)}
 .flagt{font-size:.74rem;color:var(--warn)}
 .st-off{color:var(--warn)}
@@ -75,6 +93,12 @@ html[dir=rtl] .chip.flag{box-shadow:inset -3px 0 0 var(--warn)}
 /* forms */
 .form{display:grid;gap:.6rem;margin-top:.6rem}
 .f2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.form.rate{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end}
+.row.doc{margin-top:.7rem;padding-top:.6rem;border-top:1px solid var(--line);flex-wrap:wrap}
+.row.doc .acts{margin-top:0}
+.cw-hint{margin-top:.45rem;text-align:center}
+.cw-past{margin-bottom:.6rem}
+.empty .link{font-size:inherit}
 .form label{display:grid;gap:.2rem;font-size:.78rem;color:var(--ink2)}
 .form input,.form select{font:inherit;font-size:16px;min-height:44px;padding:0 .7rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);width:100%;min-width:0}
 .form input:focus-visible,.form select:focus-visible{outline:2px solid var(--pine);outline-offset:1px}

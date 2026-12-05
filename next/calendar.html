@@ -35,14 +35,14 @@
   .tb{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.8rem}
   .mth{font-family:'Frank Ruhl Libre',serif;font-size:1.35rem;min-width:9rem}
   .nav{display:inline-flex;gap:.35rem}
-  .seg{display:inline-flex;background:var(--rail);border-radius:10px;padding:3px;gap:2px}
-  .seg button{font:inherit;font-size:.8rem;font-weight:500;padding:.3rem .7rem;border:none;border-radius:8px;background:transparent;color:var(--ink2);cursor:pointer}
+  .seg{display:inline-flex;background:var(--rail);border-radius:8px;padding:3px;gap:2px}
+  .seg button{font:inherit;font-size:.8rem;font-weight:500;padding:.3rem .7rem;border:none;border-radius:6px;background:transparent;color:var(--ink2);cursor:pointer}
   .seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-  input[type=search]{font:inherit;font-size:.86rem;padding:.4rem .8rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-width:14rem}
+  input[type=search]{font:inherit;font-size:.86rem;padding:.4rem .8rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-width:14rem}
   .lay{display:grid;grid-template-columns:1fr 360px;gap:1rem;align-items:start}
   @media (max-width:900px){.lay{grid-template-columns:1fr}}
   /* month grid */
-  .cal{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .cal{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
   .dow{display:grid;grid-template-columns:repeat(7,1fr);border-bottom:1px solid var(--line)}
   .dow span{padding:.45rem 0;text-align:center;font-size:.72rem;font-weight:600;color:var(--ink3);text-transform:uppercase}
   .grid{display:grid;grid-template-columns:repeat(7,1fr)}
@@ -86,11 +86,11 @@
   html[data-theme=dark] .pill.sent{color:#7BC9A4}html[data-theme=dark] .pill.failed{color:#E58C7C}html[data-theme=dark] .pill.planned{color:#8FB0FF}
   @media (max-width:600px){.cell{min-height:64px;padding:.25rem}.pill{font-size:.6rem;padding:.02rem .25rem}}
   /* the day panel */
-  .pane{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.9rem 1rem;position:sticky;top:.8rem;max-height:calc(100vh - 2rem);max-height:calc(100dvh - 2rem);overflow:auto}
+  .pane{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.9rem 1rem;position:sticky;top:.8rem;max-height:calc(100vh - 2rem);max-height:calc(100dvh - 2rem);overflow:auto}
   .pane h2{font-family:'Frank Ruhl Libre',serif;font-size:1.15rem;margin:0 0 .15rem}
   .pane .sum{font-size:.78rem;color:var(--ink3);margin:0 0 .6rem}
   .chips{display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.6rem}
-  .chip{font:inherit;font-size:.72rem;padding:.15rem .55rem;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink2);cursor:pointer}
+  .chip{font:inherit;font-size:.72rem;padding:.15rem .55rem;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink2);cursor:pointer}
   .chip[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
   .row{display:flex;gap:.6rem;align-items:flex-start;padding:.5rem 0;border-bottom:1px solid var(--line)}
   .row:last-child{border-bottom:none}
@@ -102,21 +102,21 @@
   .row .m .ph{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:embed}
   .row .e{font-size:.72rem;color:var(--ink3)}
   .row .err{font-size:.72rem;color:var(--warn)}
-  .act{font:inherit;font-size:.72rem;font-weight:600;padding:.25rem .6rem;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
+  .act{font:inherit;font-size:.72rem;font-weight:600;padding:.25rem .6rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
   .act:hover{border-color:var(--ink3)}
   .act.undo{color:var(--good)}
   .empty{color:var(--ink3);font-size:.85rem;padding:1rem 0;text-align:center}
   .legend{display:flex;gap:.9rem;font-size:.74rem;color:var(--ink3);margin:.5rem .2rem 0;flex-wrap:wrap}
   .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:.3rem;vertical-align:middle}
   .gate{max-width:22rem;margin:4rem auto;text-align:center}
-  .gate input{font:inherit;width:100%;padding:.6rem;border:1px solid var(--line);border-radius:10px;margin:.5rem 0}
+  .gate input{font:inherit;width:100%;padding:.6rem;border:1px solid var(--line);border-radius:8px;margin:.5rem 0}
   .err{color:var(--warn);font-size:.82rem;min-height:1.2em}
   .sbsec{margin:0 0 1.1rem}
   .sbsec h2{font-family:'Frank Ruhl Libre',serif;font-size:1.15rem;color:var(--pine);margin:0 0 .45rem;display:flex;align-items:baseline;gap:.6rem;flex-wrap:wrap}
   .sbsec h2 small{font-family:Heebo,sans-serif;font-weight:400;font-size:.76rem;color:var(--ink3)}
   /* 16/11 the hostess screen: events on the month (with / without a hostess), assignment, availability, each hostess's schedule */
-  .pill.ev-h{background:#DDEBFF;color:#1F4FB8}.pill.ev-n{background:var(--rail);color:var(--ink2)}.pill.ev-m{background:#FBE3C8;color:#8A4B00}
-  html[data-theme=dark] .pill.ev-h{background:#1D2C4D;color:#9DBBFF}html[data-theme=dark] .pill.ev-n{background:#232A25;color:#C2C9C1}html[data-theme=dark] .pill.ev-m{background:#40301A;color:#F0C48A}
+  .pill.ev-h{background:rgba(15,76,53,.11);color:#0F4C35}.pill.ev-n{background:var(--rail);color:var(--ink2)}.pill.ev-m{background:rgba(168,64,47,.12);color:#8E2F22}
+  html[data-theme=dark] .pill.ev-h{background:rgba(123,201,164,.16);color:#9AD9B9}html[data-theme=dark] .pill.ev-n{background:#232A25;color:#C2C9C1}html[data-theme=dark] .pill.ev-m{background:rgba(229,140,124,.16);color:#F2A79C}
   .hs{margin:1.4rem 0 0}.hs h2{font-size:1.05rem;font-weight:700;margin:0 0 .6rem;color:var(--ink)}
   .hcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
   .hc{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:.75rem .85rem}
@@ -130,6 +130,57 @@
   .pin{font:inherit;font-size:.84rem;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 .4rem}html[data-theme=dark] .pin{color-scheme:dark}
   .tb{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:0 0 .7rem}
   .legend b{font-weight:600}
+  /* 05/12 one look with the staff page (assets/crew.css): the same tiles, cards, warning colour and toast; what needs attention comes first */
+  .sub a,.lnk{color:var(--pine);font-weight:600;text-decoration:none}
+  .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem;margin:0 0 1rem}
+  .tile{display:block;width:100%;margin:0;font:inherit;text-align:start;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:.7rem .8rem;cursor:pointer;min-height:44px;-webkit-tap-highlight-color:transparent}
+  .tile:focus-visible{outline:2px solid var(--pine);outline-offset:1px}
+  .tile .k,.tile .v,.tile .s{display:block}
+  .tile .k{font-size:.76rem;color:var(--ink3)}
+  .tile .v{font-size:1.35rem;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+  .tile .s{font-size:.74rem;color:var(--ink3);line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tile.warn .v{color:var(--warn)}
+  .st-off{color:var(--warn)}.st-ok{color:var(--good)}
+  .hs.first{margin-top:0;margin-bottom:1.2rem}
+  .hrow .t{flex:1;min-width:12rem}.hrow .t b{display:block}.hrow .t .m{font-size:.8rem;color:var(--ink3)}
+  .more{margin-top:.3rem}
+  .hc h3 .m{font-weight:400}
+  .hc .ph{text-align:right}
+  .hc .rate{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;margin-top:.55rem;font-size:.84rem}
+  .hc .rate .pin{width:6rem}
+  .hc .acts{display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.55rem}
+  .ic-btn.rm{color:var(--warn)}
+  .paytot{font-size:.88rem;color:var(--ink2);margin:0 0 .6rem}
+  details.pay{margin:0 0 10px}
+  details.pay>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:.8rem;min-height:44px}
+  details.pay>summary::-webkit-details-marker{display:none}
+  details.pay>summary .who b{display:block;font-size:1rem}
+  details.pay>summary .tot{text-align:end;font-variant-numeric:tabular-nums}
+  details.pay>summary .tot b{display:block;font-size:1.05rem}
+  details.pay .m{font-size:.8rem;color:var(--ink3)}
+  details.pay .m.st-off{color:var(--warn)}details.pay .m.st-ok{color:var(--good)}
+  details.pay[open]>summary{margin-bottom:.3rem}
+  .ps{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.5rem .6rem;align-items:end;padding:.7rem 0;border-top:1px solid var(--line)}
+  .ps-h{grid-column:1/-1;display:flex;justify-content:space-between;gap:.6rem;align-items:baseline;font-size:.9rem}
+  .ps-h .amt{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .ps label{display:grid;gap:.15rem;font-size:.74rem;color:var(--ink3);min-width:0}
+  .ps .pin{width:100%;min-width:0}
+  .ps-note{grid-column:1/-1;font-size:.8rem;color:var(--ink3)}
+  .ps .paid{grid-column:1/-1}
+  .payacts{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;padding-top:.6rem;border-top:1px solid var(--line)}
+  @media (min-width:900px){
+    .ps{grid-template-columns:minmax(0,2.2fr) 7rem 7rem 7rem 7rem 9.5rem;gap:.6rem}
+    .ps.ro{grid-template-columns:minmax(0,2.2fr) 7rem 7rem 14.6rem 9.5rem}
+    .ps-h{grid-column:auto;align-self:center}.ps-note{grid-column:auto;align-self:center}.ps .paid{grid-column:auto}
+  }
+  details.lg>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:.5rem;min-height:44px;font-size:1.05rem;font-weight:700}
+  details.lg>summary::-webkit-details-marker{display:none}
+  details.lg>summary small{font-weight:400;font-size:.8rem;color:var(--ink3)}
+  details.lg>summary .ic-chev{width:16px;height:16px;transition:transform .15s ease}
+  details.lg[open]>summary .ic-chev{transform:rotate(180deg)}
+  .toast{position:fixed;bottom:calc(5rem + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:.55rem .95rem;border-radius:8px;font-size:.86rem;z-index:99;opacity:0;transition:opacity .2s ease;pointer-events:none;max-width:90vw}
+  .toast.show{opacity:1}
+  @media (prefers-reduced-motion:reduce){.toast,.cell,details.lg>summary .ic-chev{transition:none}}
   /* 28/11 the phone (Richard: "כמו יומן אפל"): Apple Calendar's iPhone month view. A compact grid of equal columns, a dot per
      event instead of the text pills, the selected day's events listed under the grid, a sticky month header, swipe for the
      next / previous month. Desktop (over 600px) is untouched: the dots and the agenda are hidden there. */
@@ -156,7 +207,7 @@
     html[data-theme=dark] .cell.today.pick .d{color:#0A2119!important}
     .dots{display:flex;gap:3px;height:6px}
     .dots i{width:6px;height:6px;border-radius:50%;background:var(--ink3)}
-    .dots i.ev-h{background:var(--blue)}.dots i.ev-m{background:#D9822B}
+    .dots i.ev-h{background:var(--pine)}.dots i.ev-m{background:var(--warn)}
     .legend{display:none}
     .agenda{display:block;margin:.8rem 0 0}
     .agenda h2{font-size:1rem;font-weight:700;margin:0 0 .4rem;color:var(--ink)}
@@ -167,7 +218,7 @@
     .ag-row:active{background:var(--rail)}
     .ag-row .t{flex:0 0 3rem;font-size:.82rem;color:var(--ink2);font-variant-numeric:tabular-nums;direction:ltr;text-align:center}
     .ag-row .bar{align-self:stretch;width:4px;border-radius:2px;background:var(--ink3);flex-shrink:0}
-    .ag-row .bar.ev-h{background:var(--blue)}.ag-row .bar.ev-m{background:#D9822B}
+    .ag-row .bar.ev-h{background:var(--pine)}.ag-row .bar.ev-m{background:var(--warn)}
     .ag-row .b{flex:1;min-width:0}
     .ag-row .n{display:block;font-weight:600;font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .ag-row .m{display:block;font-size:.78rem;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -175,6 +226,10 @@
     .agenda .empty{background:var(--card);border:1px solid var(--line);border-radius:8px}
     .ag-day{width:100%;min-height:44px;margin-top:.5rem}
     .hbtn{min-height:44px}
+    .pin,.hc .rate select,.hadd select{min-height:44px}
+    .im-btn.pin,.hadd .im-btn{height:44px;min-height:44px}
+    .tiles{gap:.45rem}.tile{padding:.55rem .6rem}.tile .v{font-size:1.2rem}
+    .hrow .t{min-width:0}
     .hrow{align-items:flex-start}
     #hLogWrap{overflow-x:auto}
     .hcards{grid-template-columns:1fr}
@@ -192,6 +247,9 @@
 </div>
 <main class="wrap" id="main" hidden>
   <h1>דיילות</h1>
+  <p class="sub">אירועים, שיבוץ ושכר של הדיילות. <a href="/crew.html">משמרות ושעות של כל הצוות</a></p>
+  <div class="tiles" id="hSum"></div>
+  <section class="hs first" id="needSec"><h2>ממתינים לשיבוץ</h2><div id="hNeed"></div></section>
   <div class="tb">
     <span class="nav"><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" id="prev" aria-label="חודש קודם" title="חודש קודם"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="ic-btn ic-btn-secondary ic-btn-sm" id="today">היום</button><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" id="next" aria-label="חודש הבא" title="חודש הבא"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></span>
     <span class="mth" id="mth"></span>
@@ -203,14 +261,14 @@
   <section class="agenda" id="agenda" aria-live="polite"></section>
   <div class="legend"><span><span class="pill ev-h" style="display:inline-block;margin:0">אירוע עם דיילת</span></span><span><span class="pill ev-m" style="display:inline-block;margin:0">נרכשה דיילת, עוד לא שובצה</span></span><span><span class="pill ev-n" style="display:inline-block;margin:0">אירוע בלי דיילת</span></span></div>
 
-  <section class="hs"><h2>ממתינים לשיבוץ</h2><div id="hNeed"></div></section>
-  <section class="hs"><h2>שכר ונוכחות · <span id="payM"></span></h2><div id="hPay"><p class="empty">טוען…</p></div></section>
+  <section class="hs" id="paySec"><h2>שכר ונוכחות · <span id="payM"></span></h2><div id="hPay"><p class="empty">טוען…</p></div></section>
   <section class="hs"><h2>דיילים ודיילות</h2>
     <div class="hadd"><input id="sName" placeholder="שם הדיילת" maxlength="40"><input id="sPhone" placeholder="נייד" dir="ltr" inputmode="tel"><select id="sG" aria-label="דייל או דיילת"><option value="f">דיילת</option><option value="m">דייל</option></select><button class="ic-btn ic-btn-sm ic-btn-primary hbtn" id="sAdd" aria-pressed="true">הוספה</button></div>
     <div class="hcards" id="hStaff"></div></section>
-  <section class="hs"><h2>יומן נוכחות</h2><div id="hLogWrap"><table class="hlog" id="hLog"><thead><tr><th>תאריך</th><th>דיילת</th><th>מה</th><th>שעה (שרת)</th><th>הוכחה</th><th>אירוע</th></tr></thead><tbody></tbody></table><p class="empty" id="hLogEmpty" hidden>עוד אין דיווחים.</p></div></section>
+  <section class="hs"><details class="lg" id="hLogBox"><summary>יומן נוכחות <small id="hLogN"></small><svg class="ic-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></summary><div id="hLogWrap"><table class="hlog" id="hLog"><thead><tr><th>תאריך</th><th>דיילת</th><th>מה</th><th>שעה (שרת)</th><th>הוכחה</th><th>אירוע</th></tr></thead><tbody></tbody></table><p class="empty" id="hLogEmpty" hidden>עוד אין דיווחים. דיווח מופיע כאן כשדיילת לוחצת "הגעתי" או "עזבתי" בקישור האישי שלה.</p></div></details></section>
 </main>
 <dialog class="hdlg" id="dlg"></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
 (function () {
   var CFG = window.ISHUR_CONFIG, $ = function (id) { return document.getElementById(id); };
@@ -229,7 +287,8 @@
   function api(path, body) {
     body = body || {}; body.admin_key = adminKey;
     return fetch(CFG.endpoint(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function (r) { if (r.status === 403) { gate('המפתח לא נכון'); return null; } return r.json(); }).catch(function () { return null; });
+      .then(function (r) { if (r.status === 403) { if (path === 'hostessPay') return { ok: false, denied: true };   /* pay is the owner's: the rest of the screen stays */
+        gate('המפתח לא נכון'); return null; } return r.json(); }).catch(function () { return null; });
   }
   function nameOf(ph) { var x = (H.staff || []).filter(function (s) { return s.phone === ph; })[0]; return x ? x.name : fmtPhone(ph); }
   function kindOf(e) { return e.assigned && e.assigned.length ? 'ev-h' : e.need ? 'ev-m' : 'ev-n'; }
@@ -248,23 +307,25 @@
         list.slice(0, 3).map(function (e) { return '<span class="pill ' + kindOf(e) + '" title="' + esc(evLabel(e)) + '">' + esc(evLabel(e)) + '</span>'; }).join('') +
         (list.length > 3 ? '<span class="pill off">+' + (list.length - 3) + ' נוספים</span>' : '') + (off ? '<span class="pill off">אין דיילות ביום הזה</span>' : '') + '</div>';
     }
-    $('grid').innerHTML = html; paintAgenda();
-    var need = (H.events || []).filter(function (e) { return e.need && e.date >= today && (e.assigned || []).length < e.need; });
-    $('hNeed').innerHTML = need.length ? need.map(function (e) { return '<div class="hrow"><span><b>' + esc(e.name) + '</b> · ' + dmy(e.date) + (e.city ? ' · ' + esc(e.city) : '') + ' · ' + (e.assigned || []).length + ' מתוך ' + e.need + ' דיילות' + (e.state === 'bought' ? ' · ממתין לפרטי האירוע מהלקוח' : '') + '</span><span class="acts">' + (/^https:\/\/go\.ishur\.io\/dashboard\.html\?t=[0-9a-f-]{36}$/.test(String(e.board || '')) ? '<a class="ic-btn ic-btn-sm ic-btn-secondary hbtn" href="' + esc(e.board) + '" target="_blank" rel="noopener">לוח האירוע</a>' : '') + '<button class="ic-btn ic-btn-sm ic-btn-secondary hbtn" data-open="' + e.date + '">שיבוץ</button></span></div>'; }).join('') : '<p class="empty">כל האירועים עם דיילות משובצים.</p>';
-    var st = H.staff || [];
+    $('grid').innerHTML = html; paintAgenda(); paintSum();
+    var need = needList();
+    var row = function (e) { var miss = e.need - (e.assigned || []).length; return '<div class="hrow"><span class="t"><b>' + esc(e.name) + '</b><span class="m">' + dmy(e.date) + (e.city ? ' · ' + esc(e.city) : '') + ' · ' + (e.assigned || []).length + ' מתוך ' + e.need + ' דיילות · <span class="st-off">' + (miss === 1 ? 'חסרה דיילת' : 'חסרות ' + miss + ' דיילות') + '</span>' + (e.state === 'bought' ? ' · ממתין לפרטי האירוע מהלקוח' : '') + '</span></span><span class="acts">' + (/^https:\/\/go\.ishur\.io\/dashboard\.html\?t=[0-9a-f-]{36}$/.test(String(e.board || '')) ? '<a class="ic-btn ic-btn-sm ic-btn-secondary hbtn" href="' + esc(e.board) + '" target="_blank" rel="noopener">לוח האירוע</a>' : '') + '<button class="ic-btn ic-btn-sm ic-btn-primary hbtn" data-open="' + e.date + '">שיבוץ</button></span></div>'; };
+    $('hNeed').innerHTML = need.length ? need.slice(0, needAll ? need.length : 3).map(row).join('') + (need.length > 3 && !needAll ? '<button type="button" class="ic-btn ic-btn-sm ic-btn-ghost hbtn more" data-more>עוד ' + (need.length - 3) + ' אירועים ממתינים</button>' : '') : '<p class="empty">' + ((H.events || []).length ? 'כל האירועים עם דיילות משובצים.' : 'אין אירועים קרובים עם דיילות. אירוע מופיע כאן כשלקוח רוכש דיילת.') + '</p>';
+    var st = H.staff || [], rates = PS === 'ok' && (!ME || ME.rates);
     $('hStaff').innerHTML = st.length ? st.map(function (s) {
       var mine = (H.events || []).filter(function (e) { return e.date >= today && (e.assigned || []).indexOf(s.phone) >= 0; });
       var un = (s.unavail || []).filter(function (d) { return d >= today; });
       var link = (S.staff || []).filter(function (x) { return x.phone === s.phone; })[0];
-      var bl = function (e) { return /^https:\/\/go\.ishur\.io\/dashboard\.html\?t=[0-9a-f-]{36}$/.test(String(e.board || '')) ? ' <a href="' + esc(e.board) + '" target="_blank" rel="noopener" style="color:var(--pine)">ללוח האירוע <svg class="ic-chev ic-chev-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></a>' : ''; };
-      return '<div class="hc"><h3>' + esc(s.name) + ' <span class="m" style="font-weight:400">· ' + (s.g === 'm' ? 'דייל' : 'דיילת') + '</span></h3><div class="m" dir="ltr" style="text-align:right">' + esc(fmtPhone(s.phone)) + '</div>' +
+      var bl = function (e) { return /^https:\/\/go\.ishur\.io\/dashboard\.html\?t=[0-9a-f-]{36}$/.test(String(e.board || '')) ? ' <a class="lnk" href="' + esc(e.board) + '" target="_blank" rel="noopener">ללוח האירוע</a>' : ''; };
+      var py = (P && P.pay && P.pay[s.phone]) || { mode: 'event', rate: 0 };
+      return '<div class="hc"><h3>' + esc(s.name) + ' <span class="m">· ' + (s.g === 'm' ? 'דייל' : 'דיילת') + (rates && !py.rate ? ' · <span class="st-off">אין תעריף</span>' : '') + '</span></h3><div class="m ph" dir="ltr">' + esc(fmtPhone(s.phone)) + '</div>' +
         '<ul>' + (mine.length ? mine.map(function (e) { return '<li>' + dmy(e.date) + ' · ' + esc(e.name) + (e.city ? ' · ' + esc(e.city) : '') + bl(e) + '</li>'; }).join('') : '<li class="m">אין אירועים משובצים</li>') +
-        (un.length ? '<li class="m">לא זמינה: ' + un.map(dmy).join(', ') + '</li>' : '') + '</ul>' +
-        (function () { var py = (P && P.pay && P.pay[s.phone]) || { mode: 'event', rate: 0 }; return '<div style="display:flex;gap:.35rem;align-items:center;flex-wrap:wrap;margin-top:.5rem;font-size:.84rem"><span class="m">שכר:</span><select data-rate="' + esc(s.phone) + '" aria-label="לפי שעה או לפי אירוע"><option value="hour"' + (py.mode === 'hour' ? ' selected' : '') + '>לשעה</option><option value="event"' + (py.mode === 'event' ? ' selected' : '') + '>לאירוע</option></select><input data-rate="' + esc(s.phone) + '" type="number" min="0" step="1" value="' + (py.rate || '') + '" placeholder="₪" aria-label="תעריף" style="font:inherit;width:5.5rem;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 .5rem"></div>'; })() +
-        '<div class="acts" style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.5rem">' + (link && link.checkin ? '<button class="ic-btn ic-btn-sm ic-btn-secondary hbtn" data-copy="' + esc(link.checkin) + '">העתקת קישור דיווח</button>' : '') + (link && /^https:\/\/wa\.me\//.test(link.wa || '') ? '<a class="ic-btn ic-btn-sm ic-btn-secondary hbtn" target="_blank" rel="noopener" href="' + esc(link.wa) + '">שליחת הקישור בוואטסאפ</a>' : '') + '<button class="ic-btn ic-btn-sm ic-btn-danger hbtn x" data-rm="' + esc(s.phone) + '">הסרה</button></div></div>';
-    }).join('') : '<p class="empty">עוד לא נוספו דיילות. מוסיפים שם ונייד למעלה.</p>';
+        (un.length ? '<li class="m">' + (s.g === 'm' ? 'לא זמין' : 'לא זמינה') + ': ' + un.map(dmy).join(', ') + '</li>' : '') + '</ul>' +
+        (rates ? '<div class="rate"><span class="m">שכר:</span><select class="pin" data-rate="' + esc(s.phone) + '" aria-label="לפי שעה או לפי אירוע"><option value="hour"' + (py.mode === 'hour' ? ' selected' : '') + '>לשעה</option><option value="event"' + (py.mode === 'event' ? ' selected' : '') + '>לאירוע</option></select><input class="pin" data-rate="' + esc(s.phone) + '" type="number" inputmode="decimal" min="0" step="1" value="' + (py.rate || '') + '" placeholder="₪" aria-label="תעריף"></div>' : '') +
+        '<div class="acts">' + (link && link.checkin ? '<button class="ic-btn ic-btn-sm ic-btn-secondary hbtn" data-copy="' + esc(link.checkin) + '">העתקת קישור דיווח</button>' : '') + (link && /^https:\/\/wa\.me\//.test(link.wa || '') ? '<a class="ic-btn ic-btn-sm ic-btn-secondary hbtn" target="_blank" rel="noopener" href="' + esc(link.wa) + '">שליחת הקישור בוואטסאפ</a>' : '') + '<button class="ic-btn ic-btn-sm ic-btn-ghost hbtn rm" data-rm="' + esc(s.phone) + '">הסרה</button></div></div>';
+    }).join('') : '<p class="empty">עוד לא נוספו דיילות. מוסיפים שם ונייד למעלה, והקישור האישי נשלח אליה.</p>';
     var lg = S.log || [];
-    $('hLogEmpty').hidden = !!lg.length; $('hLog').hidden = !lg.length;
+    $('hLogEmpty').hidden = !!lg.length; $('hLog').hidden = !lg.length; $('hLogN').textContent = lg.length ? '· ' + Math.min(lg.length, 60) + ' דיווחים' : '· עוד אין דיווחים';
     $('hLog').querySelector('tbody').innerHTML = lg.slice(0, 60).map(function (x) { return '<tr><td>' + esc(dmy(x.day)) + '</td><td>' + esc(x.name) + '</td><td>' + esc(x.kind_he || '') + '</td><td>' + esc(x.received || x.time || '') + '</td><td>' + (x.photo && /^\/api\/staff[a-z-]*\?[\w=&%.:-]+$/.test(x.photo) ? '<a class="ic-btn ic-btn-sm ic-btn-secondary hbtn" target="_blank" rel="noopener" href="' + esc(SBASE + x.photo) + '">צילום</a>' : esc(x.text || '')) + '</td><td>' + esc(x.event || '') + '</td></tr>'; }).join('');
     if (openDay && $('dlg').open) dayDlg(openDay);
   }
@@ -306,58 +367,101 @@
   function setH(d) { if (d && d.ok) { H = d; paint(); } }
   $('grid').addEventListener('click', function (e) { var c = e.target.closest('.cell[data-d]'); if (!c) return; if (PHONE.matches) pickDay(c.dataset.d); else dayDlg(c.dataset.d); });
   $('grid').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { var c = e.target.closest('.cell[data-d]'); if (c) { e.preventDefault(); if (PHONE.matches) pickDay(c.dataset.d); else dayDlg(c.dataset.d); } } });
-  $('hNeed').addEventListener('click', function (e) { var b = e.target.closest('[data-open]'); if (b) { month = b.dataset.open.slice(0, 7); pick = b.dataset.open; paint(); loadPay(); dayDlg(b.dataset.open); } });
+  $('hNeed').addEventListener('click', function (e) { if (e.target.closest('[data-more]')) { needAll = true; paint(); return; } var b = e.target.closest('[data-open]'); if (b) { month = b.dataset.open.slice(0, 7); pick = b.dataset.open; paint(); if (PS === 'ok') loadPay(); dayDlg(b.dataset.open); } });
   $('dlg').addEventListener('click', function (e) {
     if (e.target === $('dlg') || e.target.closest('#dX,[data-x]')) { $('dlg').close(); openDay = null; return; }
-    var a = e.target.closest('[data-as]'); if (a) { a.disabled = true; var p = a.dataset.as.split('|'); var ev = (H.events || []).filter(function (x) { return x.tok8 === p[0] && x.date === openDay; })[0] || {}; api('journalHostess', { assign: { tok8: p[0], phone: p[1], on: a.getAttribute('aria-pressed') !== 'true', date: openDay, name: ev.name || '', city: ev.city || '' } }).then(function (d) { setH(d); loadPay(); }); return; }
+    var a = e.target.closest('[data-as]'); if (a) { a.disabled = true; var p = a.dataset.as.split('|'); var ev = (H.events || []).filter(function (x) { return x.tok8 === p[0] && x.date === openDay; })[0] || {}; api('journalHostess', { assign: { tok8: p[0], phone: p[1], on: a.getAttribute('aria-pressed') !== 'true', date: openDay, name: ev.name || '', city: ev.city || '' } }).then(function (d) { setH(d); if (d && d.ok) toast(a.getAttribute('aria-pressed') !== 'true' ? 'שובצה' : 'השיבוץ הוסר'); if (PS === 'ok') loadPay(); }); return; }
     var v = e.target.closest('[data-av]'); if (v) { v.disabled = true; api('journalHostess', { set_avail: { phone: v.dataset.av, date: openDay, on: v.getAttribute('aria-pressed') !== 'true' } }).then(setH); return; }
     var o = e.target.closest('#dOff'); if (o) { o.disabled = true; api('journalHostess', { set_off: { date: openDay, on: o.dataset.on === '1' } }).then(setH); }
   });
-  function shift(n) { var d = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + n, 1)); month = d.toISOString().slice(0, 7); paint(); loadPay(); }
-  $('prev').addEventListener('click', function () { shift(-1); }); $('next').addEventListener('click', function () { shift(1); }); $('today').addEventListener('click', function () { month = ilToday().slice(0, 7); pick = ilToday(); paint(); loadPay(); });
+  function shift(n) { var d = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + n, 1)); month = d.toISOString().slice(0, 7); paint(); if (PS !== 'hidden') loadPay(); }
+  $('prev').addEventListener('click', function () { shift(-1); }); $('next').addEventListener('click', function () { shift(1); }); $('today').addEventListener('click', function () { month = ilToday().slice(0, 7); pick = ilToday(); paint(); if (PS !== 'hidden') loadPay(); });
   function loadStaff(body) { return api('staff', body || {}).then(function (d) { if (d && d.ok) { S = d; } return api('journalHostess', {}).then(setH); }); }
   $('sAdd').addEventListener('click', function () { var n = $('sName').value.trim(), p = $('sPhone').value.trim(); if (n.length < 2 || !p) return; if (!confirm('להוסיף את ' + n + '? קישור הדיווח האישי יישלח בוואטסאפ.')) return; loadStaff({ act: 'add', name: n, phone: p, g: $('sG').value }).then(function () { $('sName').value = ''; $('sPhone').value = ''; }); });
   $('hStaff').addEventListener('click', function (e) {
-    var c = e.target.closest('[data-copy]'); if (c) { if (navigator.clipboard) navigator.clipboard.writeText(c.dataset.copy).then(function () { c.textContent = 'הועתק'; }); return; }
-    var r = e.target.closest('[data-rm]'); if (r && confirm('להסיר את הדיילת מהרשימה?')) loadStaff({ act: 'remove', phone: r.dataset.rm });
+    var c = e.target.closest('[data-copy]'); if (c) { if (navigator.clipboard) navigator.clipboard.writeText(c.dataset.copy).then(function () { toast('הקישור הועתק'); }); return; }
+    var r = e.target.closest('[data-rm]'); if (r && sure(r, 'להסיר מהרשימה?')) { r.disabled = true; loadStaff({ act: 'remove', phone: r.dataset.rm }).then(function () { toast('הוסרה מהרשימה'); }); }
   });
 
   /* ── pay clock: per hour or per event, the month per hostess, paid marks and the receipt ── */
-  var P = null;
+  /* PS: '' loading · 'ok' · 'hidden' (pay is not hers to see: the owner's switch) · 'down' (no answer right now) */
+  var P = null, PS = '', ME = null, needAll = false, toastT = null;
+  function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, 2600); }
   function nis(n) { return '₪' + (Math.round(Number(n) * 100) / 100).toLocaleString('he-IL'); }
-  function loadPay(body) { body = body || {}; body.month = month; return api('hostessPay', body).then(function (d) { if (d && d.ok) { P = d; paintPay(); } return d; }); }
+  /* a second tap within a few seconds = yes (as on the staff page): the button itself asks */
+  function sure(b, ask) { if (b.dataset.sure === '1') return true; b.dataset.sure = '1'; b.dataset.was = b.textContent; b.textContent = ask; setTimeout(function () { if (b.isConnected && b.dataset.sure === '1') { b.dataset.sure = ''; b.textContent = b.dataset.was; } }, 3500); return false; }
+  function needList() { var today = ilToday(); return (H.events || []).filter(function (e) { return e.need && e.date >= today && (e.assigned || []).length < e.need; }); }
+  /* who is looking: the staff route says what she may do (pay.all = sees amounts, pay.rates = sets rates). No answer = not known, and the server still decides. */
+  function loadMe() {
+    return fetch(CFG.endpoint('crew'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, action: 'read', view: 'week' }) }).then(function (r) { return r.json(); })
+      .then(function (j) { if (j && j.ok && j.me && Array.isArray(j.me.can)) ME = { pay: j.me.can.indexOf('pay.all') >= 0, rates: j.me.can.indexOf('pay.rates') >= 0 }; }).catch(function () {});
+  }
+  function loadPay(body) {
+    body = body || {}; var wrote = !!(body.set_rate || body.set_shift || body.mark_paid); body.month = month;
+    return api('hostessPay', body).then(function (d) {
+      if (d && d.ok) { P = d; PS = 'ok'; if (wrote) toast('נשמר'); }
+      else if (d && d.denied) { if (wrote && P) toast('לא נשמר: תעריפים קובע רק הבעלים'); else { P = null; PS = 'hidden'; } }
+      else if (wrote && P) toast('לא נשמר כרגע, נסו שוב');
+      else if (!P) PS = 'down';
+      paintPay(); paintSum(); return d;
+    });
+  }
+  function paintSum() {
+    var today = ilToday(), need = needList(), td = (H.events || []).filter(function (e) { return e.date === today && (e.need || (e.assigned || []).length); });
+    var t = function (attr, cls, k, v, s) { return '<button type="button" class="tile' + cls + '" ' + attr + '><span class="k">' + k + '</span><span class="v">' + v + '</span><span class="s">' + s + '</span></button>'; };
+    var h = t(need.length ? 'data-open="' + need[0].date + '"' : 'data-go="needSec"', need.length ? ' warn' : '', 'ממתינים לשיבוץ', need.length, need.length ? 'הקרוב ' + dmy(need[0].date) : 'הכול משובץ') +
+      t('data-open="' + today + '"', '', 'אירועים היום', td.length, td.length ? esc(td[0].name) : 'אין אירוע היום');
+    if (PS === 'ok' && P) { var due = 0, n = 0; (P.totals || []).forEach(function (x) { if (x.due) { due += x.due; n++; } });
+      h += t('data-go="paySec"', '', 'לתשלום · ' + HE[Number(month.slice(5, 7)) - 1], nis(due), due ? (n === 1 ? 'דיילת אחת' : n + ' דיילות') : 'אין יתרה'); }
+    $('hSum').innerHTML = h;
+  }
   function paintPay() {
+    if (PS === 'hidden') { $('hPay').innerHTML = '<p class="empty">סכומי השכר גלויים לבעלים בלבד.</p>'; return; }
+    if (PS === 'down') { $('hPay').innerHTML = '<p class="empty">השכר לא נטען כרגע.</p><div style="text-align:center"><button type="button" class="ic-btn ic-btn-sm ic-btn-secondary hbtn" data-payretry>לנסות שוב</button></div>'; return; }
     if (!P) return; var by = {}; (P.shifts || []).forEach(function (s) { (by[s.phone] = by[s.phone] || []).push(s); });
-    var tot = P.totals || [];
-    $('hPay').innerHTML = tot.length ? tot.map(function (t) {
-      var rc = (P.receipts || {})[t.phone];
-      return '<div class="hc" style="margin:0 0 10px"><div class="hrow" style="border:0;padding-top:0"><span><b style="font-size:1rem">' + esc(t.name) + '</b> · ' + t.shifts + ' אירועים' + (t.hours ? ' · ' + t.hours + ' שעות' : '') + '</span><span><b>' + nis(t.total) + '</b>' + (t.due ? ' · לתשלום ' + nis(t.due) : ' · שולם הכל') + '</span></div>' +
-        '<div style="overflow:auto"><table class="hlog"><thead><tr><th>תאריך</th><th>אירוע</th><th>הגעה</th><th>עזיבה</th><th>שעות</th><th>שכר</th><th>סכום</th><th></th></tr></thead><tbody>' + by[t.phone].map(function (s) {
-          return '<tr data-id="' + esc(s.id) + '"><td>' + dmy(s.date) + '</td><td>' + esc(s.event) + '</td>' +
-            '<td><input type="time" class="pin" data-f="in" value="' + esc(s.in) + '" aria-label="שעת הגעה"></td><td><input type="time" class="pin" data-f="out" value="' + esc(s.out) + '" aria-label="שעת עזיבה"></td><td>' + (s.hours || '') + '</td>' +
-            '<td><select class="pin" data-f="mode" aria-label="לפי שעה או לפי אירוע"><option value="hour"' + (s.mode === 'hour' ? ' selected' : '') + '>לשעה</option><option value="event"' + (s.mode === 'event' ? ' selected' : '') + '>לאירוע</option></select> <input type="number" class="pin" data-f="rate" min="0" step="1" value="' + (s.rate || '') + '" placeholder="₪" aria-label="תעריף" style="width:5.2rem"></td>' +
-            '<td><b>' + (s.amount ? nis(s.amount) : '') + '</b>' + (s.missing === 'hours' ? '<span class="m" style="display:block;font-size:.74rem;color:var(--ink3)">חסרות שעות</span>' : s.missing === 'rate' ? '<span class="m" style="display:block;font-size:.74rem;color:var(--ink3)">חסר תעריף</span>' : '') + '</td>' +
-            '<td><button class="ic-btn ic-btn-sm ' + (s.paid ? 'ic-btn-primary' : 'ic-btn-secondary') + ' hbtn" data-paid="' + (s.paid ? '0' : '1') + '" aria-pressed="' + !!s.paid + '"' + (!s.amount && !s.paid ? ' disabled' : '') + '>' + (s.paid ? 'שולם ✓' : 'סימון שולם') + '</button></td></tr>';
-        }).join('') + '</tbody></table></div>' +
-        '<div class="acts" style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin-top:.55rem">' + (t.due ? '<button class="ic-btn ic-btn-sm ic-btn-secondary hbtn" data-payall="' + esc(t.phone) + '">סימון כל החודש כשולם</button>' : '') +
+    var tot = (P.totals || []).slice().sort(function (a, b) { return (b.due ? 1 : 0) - (a.due ? 1 : 0); }), rates = !ME || ME.rates;
+    var was = {}; [].forEach.call($('hPay').querySelectorAll('details.pay'), function (d) { was[d.dataset.ph] = d.open; });
+    var all = { total: 0, due: 0 }; tot.forEach(function (t) { all.total += t.total; all.due += t.due; });
+    $('hPay').innerHTML = tot.length ? '<p class="paytot">סך הכול החודש <b>' + nis(all.total) + '</b> · ' + (all.due ? '<span class="st-off">נשאר לתשלום <b>' + nis(all.due) + '</b></span>' : '<span class="st-ok">הכול שולם</span>') + '</p>' + tot.map(function (t) {
+      var rc = (P.receipts || {})[t.phone], open = was[t.phone] !== undefined ? was[t.phone] : (!!t.due && !PHONE.matches);
+      return '<details class="hc pay" data-ph="' + esc(t.phone) + '"' + (open ? ' open' : '') + '><summary><span class="who"><b>' + esc(t.name) + '</b><span class="m">' + (t.shifts === 1 ? 'אירוע אחד' : t.shifts + ' אירועים') + (t.hours ? ' · ' + t.hours + ' שעות' : '') + '</span></span><span class="tot"><b>' + nis(t.total) + '</b>' + (t.due ? '<span class="m st-off">לתשלום ' + nis(t.due) + '</span>' : '<span class="m st-ok">' + (t.total ? 'שולם הכול' : 'עוד אין סכום') + '</span>') + '</span></summary>' +
+        by[t.phone].map(function (s) {
+          var note = s.missing === 'hours' ? 'חסרות שעות' : s.missing === 'rate' ? 'חסר תעריף' : '';
+          return '<div class="ps' + (rates ? '' : ' ro') + '" data-id="' + esc(s.id) + '"><div class="ps-h"><span><b>' + dmy(s.date) + '</b> · ' + esc(s.event) + (s.hours ? ' <span class="m">· ' + s.hours + ' שעות</span>' : '') + '</span><b class="amt">' + (s.amount ? nis(s.amount) : '<span class="m">' + note + '</span>') + '</b></div>' +
+            '<label>הגעה<input type="time" class="pin" data-f="in" value="' + esc(s.in) + '"></label><label>עזיבה<input type="time" class="pin" data-f="out" value="' + esc(s.out) + '"></label>' +
+            (rates ? '<label>שכר לפי<select class="pin" data-f="mode"><option value="hour"' + (s.mode === 'hour' ? ' selected' : '') + '>שעה</option><option value="event"' + (s.mode === 'event' ? ' selected' : '') + '>אירוע</option></select></label><label>תעריף (₪)<input type="number" inputmode="decimal" class="pin" data-f="rate" min="0" step="1" value="' + (s.rate || '') + '" placeholder="עוד לא נקבע"></label>'
+              : '<div class="ps-note">' + (s.rate ? nis(s.rate) + (s.mode === 'hour' ? ' לשעה' : ' לאירוע') : 'עוד לא נקבע תעריף') + '</div>') +
+            '<button type="button" class="ic-btn ic-btn-sm ' + (s.paid ? 'ic-btn-primary' : 'ic-btn-secondary') + ' hbtn paid" data-paid="' + (s.paid ? '0' : '1') + '" aria-pressed="' + !!s.paid + '"' + (!s.amount && !s.paid ? ' disabled' : '') + '>' + (s.paid ? 'שולם ✓' : 'סימון שולם') + '</button></div>';
+        }).join('') +
+        '<div class="payacts">' + (t.due ? '<button type="button" class="ic-btn ic-btn-sm ic-btn-secondary hbtn" data-payall="' + esc(t.phone) + '">סימון כל החודש כשולם</button>' : '') +
         '<label class="ic-btn ic-btn-sm ic-btn-secondary hbtn">' + (rc ? 'החלפת קבלה' : 'העלאת קבלה') + '<input type="file" accept="image/*,application/pdf" data-rcpt="' + esc(t.phone) + '" hidden></label>' +
-        (rc && /^\/api\/hostess-receipt\?ref=[\w%:.-]+&sig=[0-9a-f]{32}$/.test(rc.url) ? '<a class="ic-btn ic-btn-sm ic-btn-secondary hbtn" target="_blank" rel="noopener" href="' + esc(SBASE + rc.url) + '">צפייה בקבלה</a>' : '') + '</div></div>';
+        (rc && /^\/api\/hostess-receipt\?ref=[\w%:.-]+&sig=[0-9a-f]{32}$/.test(rc.url) ? '<a class="ic-btn ic-btn-sm ic-btn-secondary hbtn" target="_blank" rel="noopener" href="' + esc(SBASE + rc.url) + '">צפייה בקבלה</a>' : '') + '</div></details>';
     }).join('') : '<p class="empty">אין שיבוצים בחודש הזה. משבצים דייל או דיילת לאירוע בלוח, והמשמרת מופיעה כאן.</p>';
   }
   $('hPay').addEventListener('change', function (e) {
-    var f = e.target.closest('.pin'); if (f) { var tr = f.closest('tr'), b = { id: tr.dataset.id }; b[f.dataset.f] = f.value; loadPay({ set_shift: b }); return; }
+    var f = e.target.closest('.pin'); if (f) { var tr = f.closest('[data-id]'), b = { id: tr.dataset.id }; b[f.dataset.f] = f.value; loadPay({ set_shift: b }); return; }
     var up = e.target.closest('[data-rcpt]'); if (up && up.files && up.files[0]) {
-      var file = up.files[0]; if (file.size > 5 * 1024 * 1024) { alert('הקובץ גדול מ-5MB'); return; }
+      var file = up.files[0]; if (file.size > 5 * 1024 * 1024) { up.value = ''; toast('הקובץ גדול מדי (עד 5MB)'); return; }
       var fd = new FormData(); fd.append('admin_key', adminKey); fd.append('ref', up.dataset.rcpt + ':' + month); fd.append('file', file);
-      fetch(CFG.endpoint('hostessReceipt'), { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.ok) alert('הקבלה לא נשמרה. אפשר להעלות תמונה או PDF עד 5MB.'); loadPay(); }).catch(function () { alert('הקבלה לא נשמרה'); });
+      fetch(CFG.endpoint('hostessReceipt'), { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (j) { toast(j && j.ok ? 'הקבלה נשמרה' : 'הקבלה לא נשמרה. אפשר להעלות תמונה או PDF עד 5MB.'); loadPay(); }).catch(function () { toast('הקבלה לא נשמרה כרגע, נסו שוב'); });
     }
   });
   $('hPay').addEventListener('click', function (e) {
-    var p = e.target.closest('[data-paid]'); if (p) { p.disabled = true; loadPay({ mark_paid: { ids: [p.closest('tr').dataset.id], on: p.dataset.paid === '1' }, who: 'ניהול' }); return; }
-    var a = e.target.closest('[data-payall]'); if (a && confirm('לסמן את כל המשמרות של החודש כשולמו?')) { var ids = (P.shifts || []).filter(function (s) { return s.phone === a.dataset.payall && !s.paid && s.amount; }).map(function (s) { return s.id; }); loadPay({ mark_paid: { ids: ids, on: true }, who: 'ניהול' }); }
+    if (e.target.closest('[data-payretry]')) { PS = ''; $('hPay').innerHTML = '<p class="empty">טוען…</p>'; loadPay().then(paint); return; }
+    var p = e.target.closest('[data-paid]'); if (p) { if (p.dataset.paid === '0' && !sure(p, 'לבטל את הסימון?')) return; p.disabled = true; loadPay({ mark_paid: { ids: [p.closest('[data-id]').dataset.id], on: p.dataset.paid === '1' }, who: 'ניהול' }); return; }
+    var a = e.target.closest('[data-payall]'); if (a) { var list = (P.shifts || []).filter(function (s) { return s.phone === a.dataset.payall && !s.paid && s.amount; }), sum = 0; list.forEach(function (s) { sum += s.amount; });
+      if (!sure(a, 'לסמן ' + nis(sum) + ' כשולם?')) return; a.disabled = true; loadPay({ mark_paid: { ids: list.map(function (s) { return s.id; }), on: true }, who: 'ניהול' }); }
   });
   $('hStaff').addEventListener('change', function (e) { var c = e.target.closest('[data-rate]'); if (!c) return; var card = c.closest('.hc'); loadPay({ set_rate: { phone: c.dataset.rate, mode: card.querySelector('select[data-rate]').value, rate: card.querySelector('input[data-rate]').value } }).then(paint); });
-  function load() { if (!adminKey) { gate(''); return; } $('gate').hidden = true; $('main').hidden = false; paint(); loadStaff(); loadPay().then(paint); }
+  $('hSum').addEventListener('click', function (e) {
+    var o = e.target.closest('[data-open]'); if (o) { month = o.dataset.open.slice(0, 7); pick = o.dataset.open; paint(); if (PS === 'ok') loadPay(); dayDlg(o.dataset.open); return; }
+    var g = e.target.closest('[data-go]'); if (g) { var el = $(g.dataset.go); if (g.dataset.go === 'paySec') { var d = $('hPay').querySelector('details.pay'); if (d) d.open = true; } el.scrollIntoView({ block: 'start' }); }
+  });
+  function load() { if (!adminKey) { gate(''); return; } $('gate').hidden = true; $('main').hidden = false; paint(); loadStaff();
+    loadMe().then(function () { if (ME && !ME.pay) { PS = 'hidden'; paintPay(); paint(); return; } loadPay().then(paint); }); }
+  /* ux.js answers a read from the copy this tab already has and says 'ishur:fresh' when the real answer differs.
+     Without this the list kept the copy from before a change (a removed hostess stayed on the screen). */
+  window.addEventListener('ishur:fresh', function () { if (!adminKey || $('main').hidden) return; loadStaff(); if (PS === 'ok') loadPay().then(paint); });
   load();
 })();
 </script>
