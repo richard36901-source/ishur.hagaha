@@ -1584,7 +1584,7 @@ async function chaseAbandonedLeads(env, dry, budget) {
     const occ = cleanOccasion(rec.occasion) || 'אירוע שלכם';   /* 02/11 audit: the templates read "ל{{2}}" — "להאירוע שלכם" went out (live log) */
     const sendTouch = async (tmpl, stampField) => {
       if (budget) budget.left--;
-      const wa = await sendClient(env, phone, tmpl, [first, occ]);
+      const wa = await sendClient(env, phone, await leadTemplate(env, tmpl), [first, occ]);
       if (wa.ok || PERMANENT.test(String(wa.error || ''))) {
         rec[stampField] = new Date().toISOString();
         rec[stampField + 'd'] = today;
@@ -1977,6 +1977,40 @@ async function clientTemplateApproved(env, name) {
   } catch {}
   if (env.RATE) await env.RATE.put(ck, ok ? '1' : '0', { expirationTtl: 600 }).catch(() => {});
   return ok;
+}
+/* 06/12/26 (Richard): no "לא מעוניין" button on the lead follow-ups, so a lead cannot refuse by one tap or by mistake.
+   Meta buttons cannot be removed from a live template, so the copy without it is <name>_b. It is used once Meta approves it;
+   until then the old one keeps going out (the sends do not stop). */
+const LEAD_NOBTN = ['ishur_lo_siyem', 'ishur_lo_siyem_2', 'ishur_lo_siyem_3'];
+async function leadTemplate(env, name) {
+  if (!LEAD_NOBTN.includes(name)) return name;
+  return (await clientTemplateApproved(env, name + '_b').catch(() => false)) ? name + '_b' : name;
+}
+export function stripRefuseButton(components) {
+  return (components || []).map(c => {
+    if (c.type !== 'BUTTONS') return c;
+    const buttons = (c.buttons || []).filter(b => !(b.type === 'QUICK_REPLY' && /^לא מעוניי/.test(String(b.text || ''))));
+    return buttons.length ? { ...c, buttons } : null;
+  }).filter(Boolean);
+}
+async function submitLeadNoBtn(env) {
+  const out = [];
+  for (const name of LEAD_NOBTN) {
+    try {
+      const r = await fetch(`https://graph.facebook.com/v21.0/${clientWaba(env)}/message_templates?name=${encodeURIComponent(name)}&fields=name,status,category,language,components`, { headers: { Authorization: 'Bearer ' + clientToken(env) } });
+      const j = await r.json(); const t = (j.data || []).find(x => x.name === name);
+      if (!t) { out.push({ name, ok: false, why: 'not-found' }); continue; }
+      const components = stripRefuseButton(t.components).map(c => {
+        if (c.type === 'BODY' && /\{\{\d+\}\}/.test(c.text || '') && !c.example) return { ...c, example: { body_text: [['דנה', 'החתונה']] } };
+        if (c.type === 'BUTTONS') return { ...c, buttons: c.buttons.map(b => b.type === 'URL' && /\{\{1\}\}/.test(b.url || '') && !b.example ? { ...b, example: [String(b.url).replace('{{1}}', 'x')] } : b) };
+        return c;
+      });
+      const res = await fetch(`https://graph.facebook.com/v21.0/${clientWaba(env)}/message_templates`, { method: 'POST', headers: { Authorization: 'Bearer ' + clientToken(env), 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name + '_b', language: t.language || 'he', category: t.category || 'MARKETING', components }) });
+      const k = await res.json().catch(() => ({}));
+      out.push({ name: name + '_b', ok: !!k.id, status: k.status || '', why: k.id ? '' : String((k.error && (k.error.error_user_msg || k.error.message)) || 'failed') });
+    } catch (e) { out.push({ name, ok: false, why: String(e && e.message || e) }); }
+  }
+  return out;
 }
 function managePayDeps(ctx) {
   return {
@@ -14779,6 +14813,11 @@ const WORKER = {
       return handleMetaAdmin(request, env, origin);
     }
     /* 09/11 control center: the wording of the templates a card sent (guests WABA, then the client WABA) */
+    if (url.pathname === '/api/lead-tmpl-nobtn' && request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch {}
+      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      return okJson({ ok: true, submitted: await submitLeadNoBtn(env) }, origin);
+    }
     if (url.pathname === '/api/template-text' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch {}
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
