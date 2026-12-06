@@ -89,6 +89,10 @@ test('board: a master session opens any event like the owner, and the open is jo
   e.RATE.m.set('cfg:board_pin', '1'); e.RATE.m.set('token:' + T2, JSON.stringify({ phone: '972531112222' }));
   const st = await post(e, '/api/status', { token: T2, board_session: s });
   assert.notEqual(st.status, 401, JSON.stringify(st).slice(0, 200)); assert.notEqual(st.error, 'pin-required');   /* past the board lock; the next gate (consent) is the owner's own */
+  assert.equal((await post(e, '/api/status', { token: T2 })).error, 'pin-required', 'lock ON, no session → refused');
+  const pin1 = await pinFor(e, '972521234567'), ph = (await post(e, '/api/account/pin-login', { phone: '0521234567', pin: pin1 })).session;
+  assert.match(ph, /^acct\./);
+  assert.equal((await post(e, '/api/status', { token: T2, board_session: ph })).error, 'pin-required', "lock ON, a phone session of another event's owner → refused");
   assert.equal((await post(e, '/api/status', { token: T2, board_session: 'acctx.' + 'b'.repeat(32) + '.' + 'c'.repeat(32) })).error, 'pin-required');
 });
 test('/api/app/master-session: production answers 404 even with a valid admin_key; staging returns a working session', async () => {
