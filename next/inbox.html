@@ -97,6 +97,10 @@
   .pane{flex:1;display:flex;flex-direction:column;min-width:0}
   /* 05/12: #p=…&only=1 (from a lead or client card): this one conversation, without the list of the others */
   html.only-one .list{display:none!important}
+  /* 06/12 (Richard): inside a lead/client card the inbox top bar is not shown, the conversation gets the room */
+  html.embed .head{display:none!important}
+  html.embed body{min-height:0}
+  html.embed .thread{min-height:260px}
   html.only-one .pane{display:flex!important}
   .pane-h{padding:.55rem 1rem;border-bottom:1px solid var(--line);background:var(--card);display:flex;align-items:flex-start;gap:.5rem}
   .backb{display:none;flex-shrink:0;margin-top:.1rem}
@@ -369,6 +373,7 @@
   /* ── the same admin key the control room uses ── */
   /* 28/11: inbox.html#p=972… (the chat bubble on the לקוחות / לידים rows) opens that person's conversation.
      A hash, not a query, so the phone never reaches a server log. Read before the ?key= cleanup below rewrites the URL. */
+  if (/[?&]embed=1(?:&|$)/.test(location.search)) document.documentElement.classList.add('embed');
   function syncOnly() { document.documentElement.classList.toggle('only-one', /(?:^#|&)only=1(?:&|$)/.test(String(location.hash || '')) && !!hashPhone()); }
   function hashPhone() { var m = String(location.hash || '').match(/(?:^#|&)p=(\d{9,15})/); if (!m) return ''; var d = m[1]; if (/^0\d{8,9}$/.test(d)) d = '972' + d.slice(1); return d; }
   var deepPhone = hashPhone();
