@@ -115,6 +115,37 @@ export async function verifyEmailSession(env, token, safeEqual) {
   if (env.RATE && await env.RATE.get('acctrev:' + m[2]).catch(() => null)) return '';
   return email;
 }
+/* ── 06/12 Richard: master app login ─────────────────────────────────────────────────────────────
+   Only a Google/Apple id_token that verifyIdToken accepts, with a verified email listed in MASTER_EMAILS (comma list),
+   gets acctx.<nonce>.<sig>: its own prefix and HMAC label ('acctx:'), 30 days, no phone. The email lives in
+   KV acctxsess:<nonce> (TTL 30 days); removing the email from MASTER_EMAILS ends every session at once.
+   An email-otp sign-in never reaches this: it mints acctm. only. */
+export const MASTER_DAYS = 30;
+export function masterEmails(env) { return String((env && env.MASTER_EMAILS) || '').split(',').map(x => x.trim().toLowerCase()).filter(validEmail); }
+export function isMasterEmail(env, email) { const e = String(email || '').trim().toLowerCase(); return !!e && masterEmails(env).includes(e); }
+export async function mintMasterSession(env, email) {
+  const e = String(email || '').trim().toLowerCase();
+  if (!env.ADMIN_KEY || !env.RATE || !isMasterEmail(env, e)) return '';
+  const nonce = hex(16);
+  await env.RATE.put('acctxsess:' + nonce, JSON.stringify({ email: e, at: new Date().toISOString() }), { expirationTtl: MASTER_DAYS * 86400 });
+  return `acctx.${nonce}.${await hmac32(env.ADMIN_KEY, `acctx:${nonce}`)}`;
+}
+/* → the master email, or '' */
+export async function verifyMasterSession(env, token, safeEqual) {
+  const m = String(token || '').match(/^acctx\.([0-9a-f]{32})\.([0-9a-f]{32})$/);
+  if (!m || !env.ADMIN_KEY || !env.RATE) return '';
+  if (!safeEqual(m[2], await hmac32(env.ADMIN_KEY, `acctx:${m[1]}`))) return '';
+  if (await env.RATE.get('acctrev:' + m[1]).catch(() => null)) return '';
+  let rec = null; try { rec = JSON.parse(await env.RATE.get('acctxsess:' + m[1])); } catch {}
+  if (!rec || !isMasterEmail(env, rec.email)) return '';
+  return rec.email;
+}
+const masterSeen = new Map();   /* one journal row per master + event per 10 minutes on this isolate (the board polls) */
+async function logMasterOpen(env, d, email, token, name) {
+  const k = email + '|' + token, t = masterSeen.get(k) || 0;
+  if (Date.now() - t < 600e3) return; masterSeen.set(k, Date.now());
+  if (d.logEvent) await d.logEvent(env, { area: 'אפליקציה', action: 'כניסת מאסטר' + (name ? ' · ' + name : ''), ok: true, token: String(token || '').slice(0, 8), detail: email }).catch(() => {});
+}
 /* ── 17/11 Richard: the client signs in with the phone on file + a 4-digit PIN that we set ─────────────
    The PIN is derived from the phone (so it can be shown again next to every board link without being stored);
    acctpin:<phone> overrides it after a reset. Four digits are few, so guessing is what is limited: PIN_HOUR tries
@@ -185,6 +216,13 @@ export async function tryPinQuiet(env, d, phone, pin) {
    Off switch: delete cfg:board_pin. → true when the request may see the event */
 export async function boardLockOn(env) { try { return !!env.RATE && (await env.RATE.get('cfg:board_pin')) === '1'; } catch { return false; } }
 export async function boardSessionOk(env, d, raw, token, session) {
+  /* 06/12 master: any event, read + write like the owner; every open is journaled */
+  const master = /^acctx\./.test(String(session || '')) ? await verifyMasterSession(env, session, d.safeEqual) : '';
+  if (master) {
+    const ev = (d.allPaidEvents ? d.allPaidEvents(raw) : []).find(e => e.token === token);
+    await logMasterOpen(env, d, master, token, ev ? ev.event_name : '');
+    return true;
+  }
   const phone = await verifySession(env, session, d.safeEqual);
   if (!phone) return false;
   /* 18/11: the PIN is checked against the phone on the token record, so that same phone must open the board.
@@ -258,6 +296,19 @@ export async function adminSendPin(env, d, phone, { now = new Date() } = {}) {
   return ok ? { ok: true, via } : { ok: false, why: 'send-failed' };
 }
 
+/* 12/11 Richard: each event card shows its numbers (invited / coming / not yet answered); 29/11 scheduled split */
+function withStats(raw, view, termsBy = {}) {
+  const st = {}, rowsBy = {};
+  for (const g of ((raw.guests && raw.guests.values) || [])) {
+    const t = String((g || [])[28] || '').trim(); if (!t) continue;
+    const s = st[t] || (st[t] = { total: 0, yes: 0, no: 0, pending: 0 });
+    const r = String(g[15] || '').trim();
+    s.total++; if (r === 'מגיע') s.yes++; else if (r === 'לא מגיע') s.no++; else s.pending++;
+    (rowsBy[t] = rowsBy[t] || []).push(g);
+  }
+  for (const [t, s] of Object.entries(st)) { s.scheduled = splitRows(rowsBy[t]).scheduled; s.pending -= s.scheduled; }
+  return view.map(e => ({ ...e, stats: st[e.token] || { total: 0, yes: 0, no: 0, pending: 0, scheduled: 0 }, ...(termsBy[e.token] ? { terms: termsBy[e.token] } : {}) }));
+}
 export async function handleAccount(request, env, origin, url, d) {
   const path = url.pathname.replace(/^\/api\/account\//, '');
   if (request.method !== 'POST') return d.deny(404, 'unknown-account-route', origin);
@@ -411,6 +462,17 @@ export async function handleAccount(request, env, origin, url, d) {
     if (!prev) await d.logEvent(env, { area: 'אזור אישי', action: 'משתמש חדש נרשם במייל (עוד בלי אירוע)', ok: true }).catch(() => {});
     return d.okJson({ ok: true, session: await mintEmailSession(env, email), new_user: !prev }, origin);
   }
+  const master = /^acctx\./.test(String(b.session || '')) ? await verifyMasterSession(env, b.session, d.safeEqual) : '';
+  if (master) {
+    if (path === 'logout') { const n = String(b.session).split('.')[1]; await env.RATE.put('acctrev:' + n, '1', { expirationTtl: MASTER_DAYS * 86400 }).catch(() => {}); await env.RATE.delete('acctxsess:' + n).catch(() => {}); return d.okJson({ ok: true }, origin); }
+    if (path !== 'me') return d.deny(403, 'master-account', origin);
+    const raw = await d.readSnapshot(env, 'dashboard').catch(() => null);
+    if (!raw) return d.deny(502, 'reader-failed', origin);
+    const evs = d.allPaidEvents ? d.allPaidEvents(raw) : [];
+    const fbs = {}; await Promise.all(evs.map(async e => { fbs[e.token] = await kvJson(env, 'fb:' + e.token); }));
+    await d.logEvent(env, { area: 'אפליקציה', action: `כניסת מאסטר · רשימת כל האירועים (${evs.length})`, ok: true, detail: master }).catch(() => {});
+    return d.okJson({ ok: true, master: true, phone: '', today: d.today(), events: withStats(raw, eventsView(evs, fbs, d.today())) }, origin);
+  }
   const mail = await verifyEmailSession(env, b.session, d.safeEqual);
   if (mail) {
     if (path === 'me') return d.okJson({ ok: true, kind: 'email', email: mail, events: [], today: d.today() }, origin);
@@ -424,6 +486,14 @@ export async function handleAccount(request, env, origin, url, d) {
     if ((d.memOver && d.memOver('idlogin:' + ip, 30, 3600)) || await d.overBudget(env, 'rl:idlogin:' + ip, 30, 3600)) return d.deny(429, 'rate-limited', origin);
     const id = await verifyIdToken(env, b.provider, b.id_token);
     if (!id.ok) { await d.logEvent(env, { area: 'אזור אישי', action: 'כניסה עם ' + b.provider + ' נדחתה: ' + id.error, ok: false }).catch(() => {}); return d.deny(id.error === 'not-configured' ? 503 : 403, id.error, origin); }
+    /* 06/12 master: a verified Google/Apple email in MASTER_EMAILS gets the master session, no phone needed */
+    if (id.emailVerified === true && isMasterEmail(env, id.email)) {
+      const ms = await mintMasterSession(env, id.email);
+      if (ms) {
+        await d.logEvent(env, { area: 'אפליקציה', action: 'כניסת מאסטר לאפליקציה עם ' + (b.provider === 'apple' ? 'Apple' : 'Google'), ok: true, detail: String(id.email).toLowerCase() }).catch(() => {});
+        return d.okJson({ ok: true, session: ms, master: true }, origin);
+      }
+    }
     const owner = await phoneForIdentity(env, id);
     if (!owner) return d.deny(404, 'not-linked', origin);
     await d.logEvent(env, { area: 'אזור אישי', action: 'כניסה לאפליקציה עם ' + (b.provider === 'apple' ? 'Apple' : 'Google'), ok: true, phone: owner }).catch(() => {});
@@ -485,19 +555,7 @@ export async function handleAccount(request, env, origin, url, d) {
     return d.okJson({
       ok: true, phone, today: d.today(), pin: await pinFor(env, phone),   /* 17/11: shown in the personal area, so a client who came in from the board link knows it */
       /* 12/11 Richard: each event card shows its numbers (invited / coming / not yet answered) */
-      events: (() => {
-        const st = {}, rowsBy = {};
-        for (const g of ((raw.guests && raw.guests.values) || [])) {
-          const t = String((g || [])[28] || '').trim(); if (!t) continue;
-          const s = st[t] || (st[t] = { total: 0, yes: 0, no: 0, pending: 0 });
-          const r = String(g[15] || '').trim();
-          s.total++; if (r === 'מגיע') s.yes++; else if (r === 'לא מגיע') s.no++; else s.pending++;
-          (rowsBy[t] = rowsBy[t] || []).push(g);
-        }
-        /* 29/11 scheduled.js: whoever nothing was sent to yet reads "מתוזמן לשליחה", not "עדיין מתלבטים" */
-        for (const [t, s] of Object.entries(st)) { s.scheduled = splitRows(rowsBy[t]).scheduled; s.pending -= s.scheduled; }
-        return eventsView(evs, fbs, d.today()).map(e => ({ ...e, stats: st[e.token] || { total: 0, yes: 0, no: 0, pending: 0, scheduled: 0 }, ...(termsBy[e.token] ? { terms: termsBy[e.token] } : {}) }));
-      })(),
+      events: withStats(raw, eventsView(evs, fbs, d.today()), termsBy),
       credit: { balance_ils: balance, entries: (ledger.entries || []).slice(-50).reverse().map(e => ({ kind: e.kind, kind_he: KIND_HE[e.kind] || e.kind, ils: e.ils, at: e.at, token8: String(e.token || '').slice(0, 8) })), redeem_url: `https://wa.me/${WA_NOA}?text=${encodeURIComponent(`היי נועה, יש לי ₪${balance} זיכוי באזור האישי ואני רוצה לממש`)}` },
       contact: { email: contact.email || '', phone_alt: contact.phone_alt || '', marketing: contact.marketing === true },
       /* 12/11 Richard: the "הזמן חבר" card works here exactly as on the board — for the nearest event that is not over */

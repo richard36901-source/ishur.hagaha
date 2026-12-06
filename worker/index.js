@@ -116,7 +116,7 @@ import { venueFor, parseCommit, writeCommit } from './venue-commit.js';
 import { packageFor } from './package.js';
 import { reviewOn, demoGate, withDemo, rekey as reviewRekey } from './review-demo.js';   /* 21/11 App Store review demo */
 import { suggest as lineupSuggest, clean as lineupClean, ics as lineupIcs, feedKey as lineupKey, readRec as lineupRead, writeRec as lineupWrite } from './lineup.js';   /* 21/11 לוז אירוע */   /* 20/11 "החבילה שלי" in the app */   /* 20/11 the board's venue-commitment tile */   /* 20/11 client app */
-import { handleAccount, handleReviewClaim, sendLoginCode, adminSendPin, reviewState, readLedger, ledgerBalance, emailFromLeads, readContact, validEmail, pinFor, tryPinQuiet, resetPin, boardLockOn, boardSessionOk, mintSession as mintAcctSession, verifySession as verifyAcctSession } from './account.js';   /* 12/11 personal-area */
+import { handleAccount, handleReviewClaim, sendLoginCode, adminSendPin, reviewState, readLedger, ledgerBalance, emailFromLeads, readContact, validEmail, pinFor, tryPinQuiet, resetPin, boardLockOn, boardSessionOk, mintSession as mintAcctSession, verifySession as verifyAcctSession, masterEmails, mintMasterSession } from './account.js';   /* 12/11 personal-area */
 import { sendEmail as sendPlainEmail } from './outreach.js';
 import { navLinkOk, giftLinkOk } from './links.js';
 import { isTeamNote, saveNote, listNotes, closeNote, noteKey, classifyNote, noteIssue, linkNote, noteIsTask, mergeNotes, RUN_GAP_MS } from './teamnotes.js';
@@ -9224,6 +9224,9 @@ async function handleTestInbound(request, env, origin) {
    month, so the saved login survives reloads. The events column AU can hold a
    second allowed phone per event — that's the "two people, one dashboard".
    ─────────────────────────────────────────────────────────────────────────── */
+/* 06/12 master: every paid, not-cancelled event, the same shape as eventsForPhone */
+function allPaidEvents(raw) { return eventsForPhone(raw, ALL_OWNERS); }
+const ALL_OWNERS = Symbol('all-owners');
 function eventsForPhone(raw, phone) {
   const out = [];
   for (const ev of (raw && raw.events && raw.events.values) || []) {
@@ -9233,7 +9236,7 @@ function eventsForPhone(raw, phone) {
     if (!token || !paid || cancelled) continue;
     const owner = normPhone(ev[3] || '');
     const extra = normPhone(ev[46] || '');
-    if (owner !== phone && (!extra || extra !== phone)) continue;
+    if (phone !== ALL_OWNERS && owner !== phone && (!extra || extra !== phone)) continue;
     out.push({
       token,
       event_name: String(ev[34] || ev[2] || '').trim(),
@@ -9248,7 +9251,7 @@ function eventsForPhone(raw, phone) {
 
 /* 12/11 personal-area: what account.js needs from here (same pattern as raffle / crm deps) */
 function accountDeps() {
-  return { okJson, deny, normPhone, overBudget, memOver, otpAttemptAllowed, safeEqual, tokenRecord, referralSummary: async (e, t) => referralSummary(e, t, await tokenRecord(e, t)), readSnapshot: (e, cls) => readSnapshot(e, cls).then(r => withDemo(e, r)), eventsForPhone, logEvent, slackSend,
+  return { okJson, deny, normPhone, overBudget, memOver, otpAttemptAllowed, safeEqual, tokenRecord, referralSummary: async (e, t) => referralSummary(e, t, await tokenRecord(e, t)), readSnapshot: (e, cls) => readSnapshot(e, cls).then(r => withDemo(e, r)), eventsForPhone, allPaidEvents, logEvent, slackSend,
     sendOtpTemplate, sendText, sendEmail: sendPlainEmail, today: () => ilDate() };
 }
 async function handleOtpSend(request, env, origin) {
@@ -13668,6 +13671,18 @@ const WORKER = {
       const ts = Date.now();
       const r = await keepTeamNote(env, { id: String(b.id || 'stgtest' + ts), ts, text, type: String(b.type || 'text') });
       return okJson({ ok: true, note: true, linear_on: env.TEAMNOTE_LINEAR === 'on', has_key: !!env.LINEAR_API_KEY, ...(r || {}) }, origin);
+    }
+    /* 06/12 staging only: a master session for the first MASTER_EMAILS entry, so the app can be tested without
+       a Google sign-in. Production answers 404 as if the route did not exist, even with a valid admin_key. */
+    if (url.pathname === '/api/app/master-session' && request.method === 'POST') {
+      if (!isStaging(env)) return deny(404, 'unknown-route', origin);
+      let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      const email = masterEmails(env)[0] || '';
+      const session = email ? await mintMasterSession(env, email) : '';
+      await logEvent(env, { area: 'אפליקציה', action: 'סשן מאסטר נוצר (staging, מפתח מנהל)', ok: !!session, detail: email }).catch(() => {});
+      if (!session) return deny(503, 'no-master-email', origin);
+      return okJson({ ok: true, session, master: true, field: 'session', board_field: 'board_session' }, origin);
     }
     if (url.pathname === '/api/staging-probe' && request.method === 'POST') {
       if (!isStaging(env)) return deny(404, 'not-staging', origin);
