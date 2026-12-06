@@ -306,6 +306,7 @@
   /* 05/12 the lead's updates window (the bubble, a click on the phone number, "עדכון" in the phone sheet): what was said and by whom, one save for a call, the offer */
   .upb{display:inline-flex;align-items:center;gap:3px;height:32px;min-width:32px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink2);font:inherit;font-size:12px;font-weight:600;cursor:pointer;flex:none}
   .upb:hover{border-color:var(--pine);color:var(--pine)}
+  .uat{display:none}
   .upb.has{color:var(--pine);border-color:var(--pine)}
   .upb span{display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;border-radius:8px;background:var(--pine);color:#fff;font-size:11px;text-align:center}
   .c-up{display:flex;align-items:center;gap:6px;min-width:0}
@@ -361,7 +362,10 @@
     html:not(.lv-all) .bar .row2{flex:1 1 520px}
     html.lv-all .chip.sm{display:none}
     /* the short row fits the screen: no sideways scroll */
-    html:not(.lv-all) .list{--cols:minmax(170px,1.2fr) 124px 150px 120px 124px minmax(150px,2fr) 100px 80px;overflow-x:hidden}
+    html:not(.lv-all) .list{--cols:minmax(170px,1.2fr) 124px 150px 120px 124px minmax(150px,2fr) 100px;overflow-x:hidden}
+    /* 06/12 Richard: the short row has no price; beside the updates bubble, the date and hour of the last update */
+    html:not(.lv-all) .hd>:nth-child(17),html:not(.lv-all) .lead>.c-pr{display:none!important}
+    html:not(.lv-all) .lead>.c-up .tx{display:none}html:not(.lv-all) .lead>.c-up .uat{display:inline;font-size:13px;color:var(--ink2);white-space:nowrap;font-variant-numeric:tabular-nums}
     html:not(.lv-all) .gbody,html:not(.lv-all) #rows{width:auto;min-width:0}   /* a long text in one row must not widen every row */
     html:not(.lv-all) .lead>.n{min-width:0;overflow:hidden}
     html:not(.lv-all) .lead>.c-fi{order:1}html:not(.lv-all) .lead>.c-fi .tx{display:none}html:not(.lv-all) .lead>.c-fi .ent{display:block;font-size:13px;color:var(--ink2);white-space:nowrap}
@@ -712,7 +716,7 @@
         cell('cr', 'נוצר', txt(heDate(l.created_at)), 'num') + cell('fi', 'נכנס לראשונה', txt(heDate(l.first_at)) + '<span class="ent" title="מתי הליד נכנס">' + esc(enteredHe(l)) + '</span>', 'num') +
         cell('fu', 'מתי לחייג', fuHtml(l) + (l.next_text ? '<small class="nx" title="' + esc(l.next_text) + '">' + esc(l.next_text) + '</small>' : '')) +
         cell('pr', 'מחיר', prHtml(l)) +
-        cell('up', 'עדכונים', updBtn(l) + txt(l.touch_text)) +
+        cell('up', 'עדכונים', updBtn(l) + txt(l.touch_text) + '<span class="uat" title="העדכון האחרון">' + esc(l.touch_at ? heTime(l.touch_at) : '') + '</span>') +
         cell('dl', 'נועה תחייג', '<span class="tick' + (l.dial ? ' on' : '') + '" title="מסמנים במאנדיי בלבד"><i></i>' + (l.dial ? 'מסומן' : 'לא') + '</span>') +
         cell('ad', 'מודעה', txt(l.ad)) +
         cell('rc', 'ניסינו להשיג', reachBtn(l)) +

@@ -216,7 +216,7 @@ for (const scheme of ['light', 'dark']) {
   const vis = sel => page.$$eval(sel, cs => cs.filter(c => c.getClientRects().length).map(c => (c.getAttribute('data-l') || c.textContent || '').trim()));
   if (shots) await page.screenshot({ path: path.join(shots, 'short-row.png') });
   const heads = await vis('#hd > *');
-  ok(JSON.stringify(heads.slice().sort()) === JSON.stringify(['שם', 'סטטוס', 'טלפון', 'נכנס לראשונה', 'מתי לחייג', 'עדכונים', 'טיפול', 'מחיר'].sort()), 'the short row has 8 columns', heads.join(' · '));
+  ok(JSON.stringify(heads.slice().sort()) === JSON.stringify(['שם', 'סטטוס', 'טלפון', 'נכנס לראשונה', 'מתי לחייג', 'עדכונים', 'טיפול'].sort()), 'the short row has 7 columns, no price (Richard 06/12)', heads.join(' · '));
   ok(await page.$eval('#list', l => l.scrollWidth <= l.clientWidth + 1), 'no sideways scroll in the list', String(await page.$eval('#list', l => l.scrollWidth + '/' + l.clientWidth)));
   ok(await page.$eval(R, r => { const b = r.getBoundingClientRect(), l = document.getElementById('list').getBoundingClientRect(); return b.left >= l.left - 1 && b.right <= l.right + 1; }), 'a row ends inside the list');
   const line = await page.evaluate(() => { const x = e => Math.round(e.getBoundingClientRect().right); const hs = [...document.querySelectorAll('#hd > *')].filter(e => e.getClientRects().length).map(x).sort((a, b) => b - a); return [...document.querySelectorAll('#rows .lead')].map(r => [...r.children].filter(e => e.getClientRects().length).map(x).sort((a, b) => b - a)).every(cs => cs.length === hs.length && cs.every((v, i) => Math.abs(v - hs[i]) <= 2)); });
