@@ -176,6 +176,8 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
 </style>
 </head>
 <body>
+<style>/* 06/12 accessibility: skip link, seen only when it takes keyboard focus */.skip-link{position:fixed;top:8px;inset-inline-start:8px;z-index:10000;transform:translateY(-300%);background:#0F4C35;color:#fff;font-family:'Heebo',sans-serif;font-size:.9rem;font-weight:500;padding:.6rem 1rem;border-radius:6px;text-decoration:none}.skip-link:focus{transform:none;outline:2px solid #C7AE7A;outline-offset:2px}</style>
+<a class="skip-link" href="#main">דילוג לתוכן הראשי</a>
 <header class="top">
   <div class="brand"><a href="https://ishur.io/">אישורי <span>הגעה</span> · ishur.io</a></div>
   <h1>סידורי הושבה</h1>
@@ -183,7 +185,7 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
   <a class="cta" href="https://ishur.io/?utm_source=seo&utm_medium=organic&utm_campaign=sidurei-hoshava#pricing">להתחלה מ-50 ₪</a>
   <a class="cta2" href="https://wa.me/972559504499?text=%D7%94%D7%99%D7%99%2C%20%D7%90%D7%A9%D7%9E%D7%97%20%D7%9C%D7%A9%D7%9E%D7%95%D7%A2%20%D7%A2%D7%9C%20%D7%A1%D7%99%D7%93%D7%95%D7%A8%D7%99%20%D7%94%D7%94%D7%95%D7%A9%D7%91%D7%94" target="_blank" rel="noopener">שאלה בוואטסאפ</a>
 </header>
-<div class="wrap">
+<div class="wrap" role="main" id="main">
   <p class="intro">סידור הושבה טוב מתחיל ברשימה מדויקת של מי מגיע וכמה. ב-ishur סידור ההושבה בנוי על אותה רשימה שאוספת את אישורי ההגעה בוואטסאפ: מי שאישר מופיע עם מספר המקומות שביקש, ומי שביטל יוצא מהשולחן. כלי ההושבה כלול בכל החבילות, בלי תוספת תשלום.</p>
   <h2>מה אפשר לעשות</h2>
   <ul class="facts">
@@ -248,6 +250,7 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
         <li><a href="https://ishur.io/">דף הבית</a></li>
         <li><a href="faq.html">שאלות נפוצות</a></li>
         <li><a href="terms.html">תנאי שימוש</a></li>
+        <li><a href="negishut.html">הצהרת נגישות</a></li>
       </ul>
     </nav>
   </div>

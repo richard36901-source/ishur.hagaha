@@ -44,17 +44,19 @@
 </style>
 </head>
 <body>
+<main>
 <h1>ערכת השיתוף שלכם</h1>
 <p class="sub" id="sub">שומרים תמונה ומעלים לסטורי, לקבוצה או לצ'אט. בסטורי: מעתיקים את הקישור, מוסיפים באינסטגרם סטיקר "קישור" ומניחים אותו על המסגרת. כך הקישור לחיץ.</p>
 <div class="seg" id="seg">
   <button type="button" data-v="discount" aria-pressed="false">20% הנחה לחברים</button>
   <button type="button" data-v="commission" aria-pressed="false">בלי הנחה (עמלה לי)</button>
 </div>
-<div class="link"><input id="linkIn" readonly><button class="btn sh" id="copy">העתקה</button></div>
+<div class="link"><input id="linkIn" readonly aria-label="הקישור האישי שלכם"><button class="btn sh" id="copy">העתקה</button></div>
 <div class="kit" id="kit"></div>
 <div id="qrbox"></div>
-<p class="err" id="err" hidden></p>
+<p class="err" id="err" role="alert" hidden></p>
 <div class="foot"><a class="btn back" id="back" href="dashboard.html">חזרה לדשבורד</a></div>
+</main>
 
 <script>
 (function () {

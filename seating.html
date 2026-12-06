@@ -238,6 +238,8 @@
 </style>
 </head>
 <body class="sp ic-scope seat">
+<style>/* 06/12 accessibility: skip link, seen only when it takes keyboard focus */.skip-link{position:fixed;top:8px;inset-inline-start:8px;z-index:10000;transform:translateY(-300%);background:#0F4C35;color:#fff;font-family:'Heebo',sans-serif;font-size:.9rem;font-weight:500;padding:.6rem 1rem;border-radius:6px;text-decoration:none}.skip-link:focus{transform:none;outline:2px solid #C7AE7A;outline-offset:2px}</style>
+<a class="skip-link" href="#lay">דילוג לתוכן הראשי</a>
 <header class="top sp-top">
   <a class="sp-ic" id="back" href="#" aria-label="חזרה ללוח" title="חזרה ללוח"><svg class="ic-chev ic-chev-back" aria-hidden="true"><use href="#ic-chevron"/></svg></a>
   <div class="sp-ttl"><h1>סידור הושבה</h1><div class="sub" id="sub">טוען…</div></div>
@@ -262,10 +264,10 @@
   <button type="button" class="ic-btn ic-btn-primary ic-btn-icon only-phone" id="addM" aria-label="שולחן חדש" title="שולחן חדש"><svg class="ic ic-only" aria-hidden="true"><use href="#ic-plus"/></svg></button>
   <button type="button" class="ic-btn ic-btn-secondary ic-btn-icon only-phone" id="moreM" aria-label="עוד פעולות" title="עוד פעולות" aria-haspopup="dialog"><svg class="ic ic-only" aria-hidden="true"><use href="#ic-sliders"/></svg></button>
 </div>
-<div class="lay sp-noprint" id="lay" data-view="canvas">
+<div class="lay sp-noprint" id="lay" data-view="canvas" role="main">
   <aside class="side" id="side">
     <div class="hd">
-      <input type="search" class="ic-input" id="q" placeholder="חיפוש אורח" enterkeyhint="search" autocomplete="off">
+      <input type="search" class="ic-input" id="q" placeholder="חיפוש אורח" aria-label="חיפוש אורח" enterkeyhint="search" autocomplete="off">
       <div class="cnt" id="cnt"></div>
       <div class="flt" id="flt"><button type="button" class="ic-chip" data-f="all" aria-pressed="true">הכל</button><button type="button" class="ic-chip" data-f="confirmed" aria-pressed="false">אישרו</button><button type="button" class="ic-chip" data-f="pending" aria-pressed="false">מתלבטים</button><button type="button" class="ic-chip" data-f="scheduled" aria-pressed="false" hidden>מתוזמן לשליחה</button><button type="button" class="ic-chip" data-f="unseated" aria-pressed="false">בלי שולחן</button></div>
     </div>

@@ -64,7 +64,7 @@
 </style>
 </head>
 <body>
-<div class="card">
+<div class="card" role="main">
   <div class="brand"><img src="assets/logo-gold.png" alt=""><span class="brand-t">אישורי <span>הגעה</span></span></div>
 
   <section id="s1">
@@ -81,7 +81,7 @@
       <div class="ends"><span>1 · פחות</span><span>10 · מאוד</span></div>
     </div>
     <button class="btn" id="go" disabled>שליחה</button>
-    <p class="err" id="err"></p>
+    <p class="err" id="err" role="alert"></p>
   </section>
 
   <section id="s-text" hidden>
@@ -90,8 +90,8 @@
     <p class="lede" id="tLede">כמה מילים על החוויה? מה אהבתם, מה היה אפשר לעשות טוב יותר.</p>
     <div class="q"><textarea id="note" maxlength="1500" placeholder="כמה מילים…"></textarea></div>
     <button class="btn" id="sendNote">המשך</button>
-    <button class="btn sec" id="skipNote" type="button">דלגו</button>
-    <p class="err" id="err2"></p>
+    <button class="btn sec" id="toGoogle" type="button" hidden>להשאיר ביקורת בגוגל</button>
+    <p class="err" id="err2" role="alert"></p>
   </section>
 
   <!-- 21/11 Richard: Google review asked of everyone, after the text, with no credit and no raffle ticket (Google policy) -->
@@ -128,7 +128,7 @@
     <p class="fine">סרטון = 2 כרטיסים. תוכן ההמלצה לא משפיע על הסיכוי לזכות.</p>
     <button class="btn" id="rFinish" type="button" hidden>לכרטיסים שלי</button>
     <button class="btn sec" id="rSkip" type="button">לא עכשיו</button>
-    <p class="err" id="err3"></p>
+    <p class="err" id="err3" role="alert"></p>
     <p class="fine"><a href="raffle-terms.html" target="_blank" rel="noopener">תנאי ההגרלה</a></p>
   </section>
 
@@ -159,7 +159,7 @@
     <a class="btn" id="stGo" href="#" target="_blank" rel="noopener"></a>
     <button class="btn sec" id="stDone" type="button" hidden></button>
     <button class="btn sec" id="stBack" type="button">חזרה</button>
-    <p class="err" id="err4"></p>
+    <p class="err" id="err4" role="alert"></p>
   </section>
   <section id="s-thanks" hidden>
     <div class="mark"><svg class="ic mk" aria-hidden="true"><use href="#ic-gift"/></svg></div>
@@ -226,15 +226,17 @@
       try { if (window.posthog && posthog.identify) posthog.identify('event:' + token.slice(0, 8), { feedback_nps: ans.nps, feedback_exp: ans.exp, feedback_route: j.route, client_name: j.name || '' }); } catch (e) {}
       /* Richard 03/11: the free text opens right after the scores, for every score */
       if (route !== 'high') { $('tMark').innerHTML = IshurIcons.svg('heart', 'ic mk'); $('tH').textContent = 'תודה על הכנות'; $('tLede').textContent = 'כמה מילים על מה שהיה אפשר לעשות טוב יותר? כל הערה נקראת על ידי הצוות.'; }
+      $('toGoogle').hidden = !(route === 'high' && review && !done.google);
       show('s-text'); $('note').focus();
     }).catch(function () { $('err').textContent = 'לא הצלחנו לשלוח, נסו שוב'; $('go').disabled = false; });
   });
-  /* after the text: everyone is asked for a Google review (no credit, no ticket); then high scores (min ≥ 6) → the
+  /* after the text: high scores (min ≥ 6) are asked for a Google review (no credit, no ticket), then the
      video testimonial (raffle or credit). Inside the ishur app there is no credit or raffle at all: the app sells
      nothing and shows no ₪. */
   var inApp = /[?&]app=1(&|$)/.test(location.search);
   function afterText() {
-    if (review && !done.google) { $('g2Go').href = review; ph('google_ask_shown', { route: route }); show('s-google'); return; }
+    /* 06/12 Richard: Google only when BOTH scores are 6 or more (route 'high'); a lower score ends after the text */
+    if (route === 'high' && review && !done.google) { $('g2Go').href = review; ph('google_ask_shown', { route: route }); show('s-google'); return; }
     afterGoogle();
   }
   function afterGoogle() {
@@ -252,7 +254,8 @@
   }
   function sendText(skip) {
     var t = $('note').value.trim();
-    if (skip || !t) { ph('feedback_note_skipped'); afterText(); return; }
+    /* 06/12 Richard: the few words are required, for every score */
+    if (t.replace(/\s/g, '').length < 2) { $('err2').textContent = 'כמה מילים, ונמשיך'; $('note').focus(); return; }
     $('sendNote').disabled = true; $('err2').textContent = '';
     post({ note: t, who: who }).then(function (j) {
       if (!j || !j.ok) { $('err2').textContent = 'לא הצלחנו לשלוח, נסו שוב'; $('sendNote').disabled = false; return; }
@@ -260,7 +263,8 @@
     }).catch(function () { $('err2').textContent = 'לא הצלחנו לשלוח, נסו שוב'; $('sendNote').disabled = false; });
   }
   $('sendNote').addEventListener('click', function () { sendText(false); });
-  $('skipNote').addEventListener('click', function () { sendText(true); });
+  /* 06/12 Richard: no skip. With both scores 6+ the second button goes to the Google review instead of the text */
+  $('toGoogle').addEventListener('click', function () { ph('feedback_note_to_google'); afterText(); });
   function dateHe(iso) { try { return new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso)); } catch (e) { return String(iso).slice(0, 10); } }
   function p2(n) { return (n < 10 ? '0' : '') + n; }
   function tick() {

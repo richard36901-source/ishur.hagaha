@@ -83,15 +83,15 @@ for (const pg of ['admin.html', 'leads.html']) for (const theme of ['light', 'da
     ok(`${tag}: the top row has no bell and no install icon`, !g.topHasBell && !g.topHasInstall && !g.inTop, g.topLabels.join(' | '));
     ok(`${tag}: the account icon is a button in the top row, menu closed, no dot on it (the bell never had an "off" dot)`, g.acctShown && g.acctTag === 'BUTTON' && g.acctExp === 'false' && !g.amOn && g.acctDot === 'none' && !g.saVis && !g.siVis, JSON.stringify([g.acctTag, g.acctExp, g.amOn, g.acctDot]));
     await p.click('.ibar-acct'); await p.waitForSelector('.ibar-amenu.on'); g = await look(p);
-    ok(`${tag}: the account menu shows the account link, alerts, install, in this order`, g.amOn && g.acctExp === 'true' && g.home === 'account' && g.siHome === 'account' && g.saVis && g.siVis && g.order.join('|') === 'החשבון שלי · התנתקות|התראות: כבויות|התקנה כאפליקציה', g.order.join('|'));
+    ok(`${tag}: the account menu shows the account link, alerts, install, in this order`, g.amOn && g.acctExp === 'true' && g.home === 'account' && g.siHome === 'account' && g.saVis && g.siVis && g.order.join('|') === 'החשבון שלי · התנתקות|התראות: כבויות|צליל התראות: פועל|התקנה כאפליקציה', g.order.join('|'));
     ok(`${tag}: each row has its icon and the old title`, g.saIcon && g.siIcon && g.saTitle === 'הפעלת התראות על תשובות בשיחות שלי' && g.siTitle === 'הוספה למסך הבית' && g.saPressed === 'false', g.saTitle + ' / ' + g.siTitle);
     ok(`${tag}: rows are at least 44px tall`, g.link.h >= 44 && g.sa.h >= 44 && g.si.h >= 44, [g.link.h, g.sa.h, g.si.h].join(','));
     ok(`${tag}: right to left, radius ≤ 8px, the menu inside the screen, no sideways scroll`, g.saDir === 'rtl' && g.amRad <= 8 && g.saRad <= 8 && g.siRad <= 8 && g.am.x >= 0 && g.am.r <= g.vw && g.sw <= g.vw, JSON.stringify([g.saDir, g.amRad, g.saRad, g.am, g.sw, g.vw]));
     ok(`${tag}: opening puts the focus on the first row`, /ibar-arow/.test(g.active), g.active);
     await shot(p, `acct-${pg.replace('.html', '')}-1440-${theme}`);
-    await p.keyboard.press('Tab'); const a1 = (await look(p)).active; await p.keyboard.press('Tab'); const a2 = (await look(p)).active;
+    await p.keyboard.press('Tab'); const a1 = (await look(p)).active; await p.keyboard.press('Tab'); const aS = (await look(p)).active; await p.keyboard.press('Tab'); const a2 = (await look(p)).active;   /* 06/12: the sound row (assets/staff-island.js) sits between the two */
     await p.keyboard.press('ArrowUp'); const a3 = (await look(p)).active;
-    ok(`${tag}: keyboard reaches both rows (Tab, Tab, arrow up)`, a1 === 'saBtn' && a2 === 'siBtn' && a3 === 'saBtn', [a1, a2, a3].join(','));
+    ok(`${tag}: keyboard reaches both rows (Tab, Tab, arrow up)`, a1 === 'saBtn' && aS === 'isMute' && a2 === 'siBtn' && a3 === 'isMute', [a1, aS, a2, a3].join(','));
     await p.keyboard.press('Escape'); g = await look(p);
     ok(`${tag}: Escape closes the menu and the focus returns to the account icon`, !g.amOn && g.acctExp === 'false' && /ibar-acct/.test(g.active), g.active);
     await p.click('.ibar-acct'); await p.waitForSelector('.ibar-amenu.on'); await p.evaluate(() => document.body.click()); g = await look(p);
@@ -113,7 +113,7 @@ for (const pg of ['admin.html', 'leads.html']) for (const theme of ['light', 'da
     await p.keyboard.press('Escape'); g = await look(p);
     ok(`${tag}: Escape closes the steps, the focus returns to the account icon`, !g.sheet && /ibar-acct/.test(g.active), g.active);
     await p.evaluate(() => window.dispatchEvent(new Event('appinstalled'))); await p.click('.ibar-acct'); await p.waitForSelector('.ibar-amenu.on'); g = await look(p);
-    ok(`${tag}: once installed the install row is gone, alerts stays`, g.siHome === 'none' && g.saVis && g.order.join('|') === 'החשבון שלי · התנתקות|התראות: כבויות', g.order.join('|'));
+    ok(`${tag}: once installed the install row is gone, alerts stays`, g.siHome === 'none' && g.saVis && g.order.join('|') === 'החשבון שלי · התנתקות|התראות: כבויות|צליל התראות: פועל', g.order.join('|'));
     ok(`${tag}: no console errors, no script errors`, errs.length === 0, errs.join(' | ').slice(0, 400)); await ctx.close(); }
 
   /* ── the phone ── */
@@ -122,7 +122,7 @@ for (const pg of ['admin.html', 'leads.html']) for (const theme of ['light', 'da
     ok(`${tag}: the page runs in the ${theme} theme`, theme === 'dark' ? g.theme === 'dark' : g.theme !== 'dark', String(g.theme));   /* light = no data-theme on <html>, or 'light' */
     ok(`${tag}: the top row has no bell and no install icon; no sideways scroll`, !g.topHasBell && !g.topHasInstall && !g.inTop && g.sw <= g.vw, g.topLabels.join(' | ') + ' · ' + g.sw + '/' + g.vw);
     await p.tap('.ibar-more:not(.tp-dock)'); await p.waitForSelector('.ibar-menu.on'); await p.evaluate(() => document.getElementById('saBtn').scrollIntoView({ block: 'center' })); g = await look(p);
-    ok(`${tag}: "עוד" holds both rows right under the account entry`, g.mmOn && g.home === 'more' && g.siHome === 'more' && g.saVis && g.siVis && (() => { const i = g.order.indexOf('החשבון שלי · התנתקות'); return i >= 0 && g.order[i + 1] === 'התראות: כבויות' && g.order[i + 2] === 'התקנה כאפליקציה'; })(), g.order.slice(Math.max(0, g.order.indexOf('החשבון שלי · התנתקות')), g.order.indexOf('החשבון שלי · התנתקות') + 3).join('|'));
+    ok(`${tag}: "עוד" holds both rows right under the account entry`, g.mmOn && g.home === 'more' && g.siHome === 'more' && g.saVis && g.siVis && (() => { const i = g.order.indexOf('החשבון שלי · התנתקות'); return i >= 0 && g.order[i + 1] === 'התראות: כבויות' && g.order[i + 2] === 'צליל התראות: פועל' && g.order[i + 3] === 'התקנה כאפליקציה'; })(), g.order.slice(Math.max(0, g.order.indexOf('החשבון שלי · התנתקות')), g.order.indexOf('החשבון שלי · התנתקות') + 4).join('|'));
     ok(`${tag}: rows at least 44px, icons, radius ≤ 8px, inside the screen, no sideways scroll`, g.sa.h >= 44 && g.si.h >= 44 && g.saIcon && g.siIcon && g.saRad <= 8 && g.siRad <= 8 && g.sa.x >= 0 && g.sa.r <= g.vw && g.sw <= g.vw, JSON.stringify([g.sa, g.si, g.sw, g.vw]));
     await shot(p, `acct-${pg.replace('.html', '')}-390-${theme}`);
     await p.tap('#saBtn'); await p.waitForFunction(() => /פועלות/.test(document.getElementById('saBtn').textContent), null, { timeout: 4000 }).catch(() => {}); g = await look(p);
@@ -151,7 +151,7 @@ for (const w of [1440, 390]) { const { ctx, p, errs } = await open('leads.html',
 /* already running from the home screen: no install row, as the icon hid itself before */
 { const { ctx, p, errs } = await open('admin.html', 1440, 900, 'light', { standalone: true });
   await p.waitForTimeout(1200); await p.click('.ibar-acct'); await p.waitForSelector('.ibar-amenu.on'); const g = await look(p);
-  ok('installed (home screen) mode: the menu has the account link and alerts only', g.siHome === 'none' && g.order.join('|') === 'החשבון שלי · התנתקות|התראות: כבויות', g.order.join('|'));
+  ok('installed (home screen) mode: the menu has the account link and alerts only', g.siHome === 'none' && g.order.join('|') === 'החשבון שלי · התנתקות|התראות: כבויות|צליל התראות: פועל', g.order.join('|'));
   ok('installed mode: no console errors', errs.length === 0, errs.join(' | ').slice(0, 400)); await ctx.close(); }
 /* the window narrows from computer to phone: the same two rows move to "עוד" (one copy, never two) */
 { const { ctx, p } = await open('leads.html', 1440, 900, 'light');

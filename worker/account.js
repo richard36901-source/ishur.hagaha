@@ -161,6 +161,25 @@ export async function tryPin(env, d, phone, pin, ip) {
   const want = await pinFor(env, phone);
   return want && d.safeEqual(pin, want) ? null : [403, 'bad-login'];
 }
+/* 06/12 security review: the board's own sign-in screen (index.js /api/status {phone, code}) takes the fixed code too, and
+   counted nothing per day: 12 guesses an hour, for ever, and no lock. It is held to the SAME hour and day counts and the same
+   lock as tryPin, so the two ways in cannot be alternated. One difference, and why it is not tryPin itself: the board keeps
+   the code and sends it again on every reload, so a RIGHT code is never counted here (18/11). A count that is already full
+   refuses before the compare, so a right guess past the limit does not open the board. → null, or [status, error] */
+export async function tryPinQuiet(env, d, phone, pin) {
+  if (isReviewPhone(env, phone)) { const want = await pinFor(env, phone); return want && d.safeEqual(pin, want) ? null : [403, 'bad-login']; }
+  const used = async k => Number(await env.RATE.get(k).catch(() => 0)) || 0;
+  const lock = async () => { await env.RATE.put('acctpinlock:' + phone, new Date().toISOString(), { expirationTtl: 30 * 86400 }).catch(() => {});
+    if (d.logEvent) await d.logEvent(env, { area: 'אזור אישי', action: 'קוד הכניסה ננעל אחרי יותר מדי ניסיונות', ok: false, review: true, phone }).catch(() => {}); return [429, 'pin-locked']; };
+  if (await env.RATE.get('acctpinlock:' + phone).catch(() => null)) return [429, 'pin-locked'];
+  if (await used('rl:acctpind:' + phone) >= PIN_DAY) return lock();
+  if (await used('rl:acctpinh:' + phone) >= PIN_HOUR) return [429, 'rate-limited'];
+  const want = await pinFor(env, phone);
+  if (want && d.safeEqual(pin, want)) return null;
+  await d.overBudget(env, 'rl:acctpind:' + phone, PIN_DAY, 86400).catch(() => {});
+  await d.overBudget(env, 'rl:acctpinh:' + phone, PIN_HOUR, 3600).catch(() => {});
+  return [403, 'bad-login'];
+}
 /* 17/11 Richard ("תנעל"): with cfg:board_pin = 1 the board link alone does not open the board. The page must also
    carry a session of a phone this event belongs to (the PIN, the WhatsApp code or the personal area give one).
    Off switch: delete cfg:board_pin. → true when the request may see the event */

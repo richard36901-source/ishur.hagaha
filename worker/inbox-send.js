@@ -240,6 +240,8 @@ export async function handleInboxCompose(request, env, origin, path, d) {
   if (!phone) return d.deny(400, 'bad-phone', origin);
   const conv = await kvJson(env, 'conv:' + phone);
   const line = await resolveLine(env, phone, conv);
+  /* 06/12 (inbox-scope.js): a person without the inbox page works only in the conversation of a lead, on the 4499 line */
+  if (d.refusal) { const no = await d.refusal(request, env, phone, line, b.admin_key || request.headers.get('x-admin-key')); if (no) return d.deny(403, no, origin); }
 
   if (path === '/api/inbox/state') {
     const who = await whoOf(env, request, b, d);
@@ -346,6 +348,7 @@ async function handleUpload(request, env, origin, d) {
   if (isStaging(env) && !isAllowedPhone(env, phone)) return jres(d, origin, { ok: false, error: 'staging-blocked' });
   const conv = await kvJson(env, 'conv:' + phone);
   const line = await resolveLine(env, phone, conv);
+  if (d.refusal) { const no = await d.refusal(request, env, phone, line, key); if (no) return d.deny(403, no, origin); }
   if (line.error) return jres(d, origin, { ok: false, error: line.error });
   const token = line.channel === 'guests' ? env.WA_TOKEN_GUESTS : clientToken(env);
   if (!token) return jres(d, origin, { ok: false, error: 'wa-not-configured' });

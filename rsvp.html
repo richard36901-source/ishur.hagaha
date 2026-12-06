@@ -66,6 +66,7 @@
   form{display:grid;gap:.55rem;margin-top:.6rem;text-align:right}
   input{font:inherit;font-size:1rem;padding:.7rem .8rem;border:1.5px solid var(--bdr);border-radius:10px;width:100%}
   input:focus{outline:none;border-color:var(--green)}
+  #hosts:focus{outline:none} /* 06/12: focus lands on the names after the envelope opens (for screen readers); no ring is drawn */
   .party{display:flex;align-items:center;gap:.6rem;justify-content:space-between;border:1.5px solid var(--bdr);border-radius:10px;padding:.35rem .5rem .35rem .8rem;font-size:.95rem}
   .party button{font:inherit;width:36px;height:36px;border-radius:50%;border:1px solid var(--bdr);background:#fff;font-size:1.2rem;cursor:pointer}
   .party b{min-width:1.5rem;text-align:center;font-size:1.1rem}
@@ -79,7 +80,7 @@
 <div class="scene" id="scene">
   <div class="env" id="env" role="button" aria-label="פתיחת ההזמנה">
     <div class="back"></div>
-  <div class="card" id="card">
+  <div class="card" id="card" role="main">
     <div class="media" id="media" hidden></div>
     <div class="kicker">הזמנה</div>
     <h1 id="hosts">…</h1>
@@ -88,11 +89,11 @@
     <div class="details" id="details"></div>
     <section id="ask">
       <form id="f">
-        <input id="name" placeholder="שם מלא" autocomplete="name" maxlength="60">
-        <input id="phone" placeholder="טלפון נייד" inputmode="tel" autocomplete="tel">
-        <div class="party"><span>כמה מגיעים?</span><span style="display:flex;align-items:center;gap:.4rem"><button type="button" id="minus">−</button><b id="party">1</b><button type="button" id="plus">+</button></span></div>
+        <input id="name" placeholder="שם מלא" aria-label="שם מלא" autocomplete="name" maxlength="60">
+        <input id="phone" placeholder="טלפון נייד" aria-label="טלפון נייד" inputmode="tel" autocomplete="tel">
+        <div class="party"><span>כמה מגיעים?</span><span style="display:flex;align-items:center;gap:.4rem"><button type="button" id="minus" aria-label="פחות אחד">−</button><b id="party" aria-live="polite">1</b><button type="button" id="plus" aria-label="עוד אחד">+</button></span></div>
         <button class="btn" id="send" type="submit">מגיע/ה 🎉</button>
-        <p class="err" id="err"></p>
+        <p class="err" id="err" role="alert"></p>
       </form>
       <p class="fine">אישרתם? נתראה שם. אפשר לעדכן בכל רגע דרך הקישור הזה.</p>
     </section>
@@ -130,6 +131,9 @@
     sc.classList.add('open');                                   /* flap */
     setTimeout(function () { sc.classList.add('rise'); }, 650); /* letter out */
     setTimeout(function () { sc.classList.add('done'); }, 1900); /* envelope away, page scrolls */
+    /* 06/12 accessibility: once open, the envelope is no longer a button, so a screen reader reads the form inside it */
+    var en = $('env'); en.removeAttribute('role'); en.removeAttribute('aria-label'); en.removeAttribute('tabindex');
+    var hh = $('hosts'); hh.tabIndex = -1; try { hh.focus({ preventScroll: true }); } catch (e) {}
   }
   $('env').addEventListener('click', open);
   $('env').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') open(); });
@@ -141,7 +145,7 @@
     $('fOcc').textContent = occ; $('fHosts').textContent = d.hosts || ''; $('fDate').textContent = d.date ? heDate(d.date) : '';
     $('occ').textContent = occ;
     document.title = occ + ' של ' + (d.hosts || '') + ' · הזמנה';
-    if (d.video_url) { $('media').innerHTML = '<video src="' + esc(d.video_url) + '" muted playsinline autoplay loop></video>'; $('media').hidden = false; $('media').querySelector('video').addEventListener('error', function () { $('media').hidden = true; }); }
+    if (d.video_url) { $('media').innerHTML = '<video src="' + esc(d.video_url) + '" muted playsinline autoplay loop data-a11y-pause tabindex="0" aria-label="סרטון ההזמנה. לחיצה עוצרת או מנגנת"></video>'; $('media').hidden = false; (function (v) { /* 06/12 accessibility: the clip can be stopped (click, Enter, Space) and does not start by itself when the device asks for less motion */ function tog() { if (v.paused) v.play(); else v.pause(); } v.addEventListener('click', tog); v.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } }); try { if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); v.pause(); v.controls = true; } } catch (e) {} })($('media').querySelector('video')); $('media').querySelector('video').addEventListener('error', function () { $('media').hidden = true; }); }
     else if (d.image_url) { $('media').innerHTML = '<img src="' + esc(d.image_url) + '" alt="">'; $('media').hidden = false; $('media').querySelector('img').addEventListener('error', function () { $('media').hidden = true; }); }
     var where = [d.venue, d.address, d.city].filter(Boolean).join(', ');
     $('details').innerHTML =

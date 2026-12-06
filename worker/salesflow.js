@@ -3,6 +3,8 @@
    ----------------------------------------------------------------------------
    Deterministic, NOT free AI (Noa AI stays off). Three questions, one design
    question, then a server-priced offer with a prefilled site link.
+   06/12: cfg `sales_chat` (default off) asks the same things one message at a
+   time and adds the explainer video; see "sales chat" below.
    Behind cfg `sales_flow` (cfg.js, default off). State in KV sf:<phone>
    (7-day TTL). Docs: docs/SALES-FLOW-2026-11-03.md
 
@@ -406,7 +408,7 @@ export async function getState(env, phone) { try { return JSON.parse((await env.
 async function putState(env, st) { await env.RATE.put(SF_PREFIX + st.phone, JSON.stringify(st), { expirationTtl: SF_TTL }); }
 
 /* send now if the hours are open, else park it for the pacer; window checked here */
-async function deliver(env, st, text, kind, deps, now, { delayed = false } = {}) {
+async function deliver(env, st, text, kind, deps, now, { delayed = false, video = '' } = {}) {
   if (deps.humanNotes) {
     let h = null; try { h = await deps.humanNotes(st.phone); } catch {}
     const g = humanGate(st, h);
@@ -424,9 +426,12 @@ async function deliver(env, st, text, kind, deps, now, { delayed = false } = {})
     await deps.log({ action: 'זרימת מכירה: חלון 24ש נסגר, לא נשלח', phone: st.phone, detail: kind });
     return { sent: false, why: 'window-closed' };
   }
-  if (!leadHoursOpen(now)) { st.pending = { text, kind, due: nextOpen(now) }; return { sent: false, queued: true, due: st.pending.due }; }
-  if (!delayed && leadSlowHours(now)) { st.pending = { text, kind, due: now + leadDelayMs(deps.rand), delayed: true }; return { sent: false, queued: true, delayed: true, due: st.pending.due }; }
-  const r = await deps.send(st.phone, text);
+  const media = video ? { video } : {};
+  if (!leadHoursOpen(now)) { st.pending = { text, kind, due: nextOpen(now), ...media }; return { sent: false, queued: true, due: st.pending.due }; }
+  if (!delayed && leadSlowHours(now)) { st.pending = { text, kind, due: now + Math.max(leadDelayMs(deps.rand), st.chat ? chatDelayMs(st.phone, kind) : 0), delayed: true, ...media }; return { sent: false, queued: true, delayed: true, due: st.pending.due }; }
+  /* 06/12 sales chat: no reply leaves in the same second; it waits 30–90 s for the pacer */
+  if (!delayed && st.chat) { st.pending = { text, kind, due: now + chatDelayMs(st.phone, kind), delayed: true, ...media }; return { sent: false, queued: true, delayed: true, due: st.pending.due }; }
+  const r = video ? await deps.sendVideo(st.phone, video, text) : await deps.send(st.phone, text);
   if (!r || !r.ok) { await deps.log({ action: 'זרימת מכירה: שליחה נכשלה', ok: false, phone: st.phone, detail: kind }); return { sent: false, why: 'send-failed' }; }
   st.lastOutAt = now; st.pending = null;
   afterSend(st, kind, deps, now);
@@ -434,8 +439,11 @@ async function deliver(env, st, text, kind, deps, now, { delayed = false } = {})
 }
 /* timers that start when a question actually went out */
 function afterSend(st, kind, deps, now) {
-  if (kind === 'q1' || kind === 'q2' || (String(kind).startsWith('price-') && !st.nudged[st.step])) st.nudgeAt = nextOpen(now + nudgeDelayMs(deps.rand));
-  else if (String(kind).startsWith('price-') && st.step === 2 && st.nudged[2]) st.fallbackAt = nextOpen(now + FALLBACK_AFTER_NUDGE_MIN * 60e3);
+  const k = String(kind);
+  if (st.chat && k === 'video') { st.video = 'sent'; st.videoAt = now; }
+  if (st.chat && (k.startsWith('c-') || k.startsWith('price-')) && st.ask) { st.asked = st.asked || {}; st.asked[st.ask] = now; }   /* the question really went out */
+  if (kind === 'q1' || kind === 'q2' || (k.startsWith('c-') && !st.nudged[nudgeKey(st)]) || (String(kind).startsWith('price-') && !st.nudged[nudgeKey(st)])) st.nudgeAt = nextOpen(now + nudgeDelayMs(deps.rand));
+  else if (String(kind).startsWith('price-') && st.step === 2 && st.nudged[nudgeKey(st)]) st.fallbackAt = nextOpen(now + FALLBACK_AFTER_NUDGE_MIN * 60e3);
   if (kind === 'offer' || kind === 'offer-fallback') { st.offerAt = now; st.follows = 0; st.followAt = nextOpen(now + Math.round((FOLLOW1_MIN_H + deps.rand() * (FOLLOW1_MAX_H - FOLLOW1_MIN_H)) * 3600e3)); }
   if (kind === 'nudge' && st.step === 2) st.fallbackAt = nextOpen(now + FALLBACK_AFTER_NUDGE_MIN * 60e3);
 }
@@ -461,17 +469,270 @@ async function sendOffer(env, st, deps, now, { fallback = false } = {}) {
   if (r.why === 'human-note') { if (st.step === 'paused') st.pausedFrom = prevStep; await putState(env, st); return { handled: true, action: 'human-note', ...r }; }
   if (r.sent || r.queued) {
     await deps.markQuoted(st.phone, o.quote, o.link, { fallback });
-    await deps.slack(`💬 *הצעה נשלחה בזרימה* · ${st.name || ''} ${local(st.phone)} · ${o.quote.description} · ₪${o.quote.sum}${fallback ? ' · ברירת מחדל (לא ענו)' : ''}${r.queued ? ' · תצא ב-10:00' : ''}`);
+    await deps.slack(`💬 *הצעה נשלחה בזרימה* · ${st.name || ''} ${local(st.phone)} · ${o.quote.description} · ₪${o.quote.sum}${fallback ? ' · ברירת מחדל (לא ענו)' : ''}${r.queued && !(st.chat && r.delayed) ? ' · תצא ב-10:00' : ''}`);
     await deps.log({ action: fallback ? 'זרימת מכירה: הצעת ברירת מחדל' : 'זרימת מכירה: הצעה נשלחה', phone: st.phone, detail: `${o.quote.description} · ₪${o.quote.sum}` });
   }
   await putState(env, st);
   return { handled: true, action: fallback ? 'offer-fallback' : 'offer', quote: o.quote, link: o.link, ...r };
 }
 
+/* ── 06/12 sales chat (cfg sales_chat, default off) ──────────────────────────
+   The same qualification as a conversation: ONE prepared question per message,
+   a rep's voice, no list and no buttons, then the explainer video, then the
+   same offer (sendOffer, pricing untouched). Still NOT AI: every text below is
+   written in advance; the variant is picked from the phone number, so a lead
+   always gets the same wording and a test can pin it.
+   Order: guests (only if unknown) → when and where → calls → hostess → design
+   → video → offer. Every inbound runs the parsers; what is already known is
+   not asked. A question that went out and got an answer we cannot read is not
+   asked again: the flow goes on with the default (unanswered = no).
+   The mode is fixed on the state when the lead starts (st.chat). Docs:
+   docs/SALES-CHAT-2026-12-06.md */
+export function sfChatEnabled(env) {
+  const v = env && env.__cfg && env.__cfg.sales_chat;
+  if (v !== undefined) return v === 'on';
+  return String((env && env.SALES_CHAT) || '') === 'on';
+}
+/* ALL the chat wording lives here (Richard reads and edits it in one place).
+   Rules: plural address, at most one emoji per message (questions carry none,
+   so an opening line + a question never has two), no list, no price. */
+export const MSG_CHAT = {
+  /* the opening line, before the first question. o = { mt: 'מזל טוב! ' | '', what: 'חתונה', n: 700 } */
+  ack: {
+    /* the occasion and/or the number are known, 300 guests or more */
+    big: [
+      o => `היי, ${o.mt}${o.what} של ${o.n} מוזמנים, זה הרבה אישורי הגעה לאסוף. בדיוק בזה אנחנו עוזרים.`,
+      o => `היי 🙂 ${o.mt}${o.what} של ${o.n} מוזמנים, יש אחרי מי לעקוב. נשמח לעשות את זה בשבילכם.`,
+      o => `היי, ${o.mt}${o.what} של ${o.n} מוזמנים זה אירוע גדול. נשמח להוריד מכם את אישורי ההגעה.`,
+    ],
+    /* fewer than 300 guests */
+    small: [
+      o => `היי, ${o.mt}${o.what} של ${o.n} מוזמנים, נשמח לעזור לכם עם אישורי ההגעה.`,
+      o => `היי 🙂 ${o.mt}${o.what} של ${o.n} מוזמנים, איזה יופי. נשמח לעזור.`,
+      o => `היי, ${o.mt}רשמתי: ${o.what}, ${o.n} מוזמנים. נשמח לקחת מכם את אישורי ההגעה.`,
+    ],
+    /* the occasion is known, the number is not */
+    occ: [
+      o => `היי, ${o.mt}נשמח לעזור לכם עם אישורי ההגעה ל${o.what}.`,
+      o => `היי 🙂 ${o.mt}${o.what}, איזה יופי. נשמח לעזור.`,
+      o => `היי, ${o.mt}נשמח ללוות אתכם עד ה${o.what}.`,
+    ],
+    /* nothing known yet (a Meta-form lead who wrote "היי") */
+    plain: [
+      () => 'היי, נשמח לעזור לכם עם אישורי ההגעה לאירוע.',
+      () => 'היי 🙂 תודה שכתבתם. נשמח לעזור.',
+      () => 'היי, טוב שכתבתם. נשמח לעזור עם האירוע.',
+    ],
+  },
+  guests: ['כמה מוזמנים יהיו בערך?', 'על כמה מוזמנים מדובר, בערך?', 'כמה אורחים אתם מזמינים, פחות או יותר?'],
+  when: ['מתי האירוע, ואיפה הוא יהיה?', 'מתי זה יוצא, ובאיזו עיר?', 'יש כבר תאריך ומקום?'],
+  /* [connecting words, the question]. The connecting words are left out when the question
+     is the first one of the conversation (right after the opening line). */
+  calls: [
+    ['תודה!', 'חוץ מההזמנות והתזכורות בוואטסאפ, יש לנו גם שיחות טלפון: נציגה שלנו מתקשרת למי שלא ענה להודעה ושואלת אם הוא מגיע. תרצו שנוסיף את זה?'],
+    ['מעולה.', 'שאלה לגבי שיחות טלפון: למי שלא עונה בוואטסאפ, נציגה שלנו יכולה להתקשר ולשאול אם הוא מגיע. תרצו גם את זה?'],
+    ['אוקיי.', 'תמיד יש אורחים שלא עונים להודעות. נציגה שלנו יכולה להתקשר אליהם ולסגור איתם הגעה בטלפון. להוסיף לכם שיחות?'],
+  ],
+  hostess: [
+    ['ולגבי יום האירוע עצמו:', 'תרצו דיילת שלנו בקבלת הפנים, שתקבל את האורחים ותכוון אותם לשולחנות?'],
+    ['עוד דבר:', 'יש לנו דיילות שמגיעות לאירוע, מקבלות את האורחים בכניסה ומושיבות אותם. תרצו דיילת?'],
+    ['', 'לגבי קבלת הפנים באירוע: אפשר להוסיף דיילת שלנו, שתעזור לאורחים למצוא את השולחן שלהם. תרצו?'],
+  ],
+  design: [
+    ['ודבר אחרון:', 'יש לכם כבר הזמנה מעוצבת, או שתרצו שנעצב לכם אחת?'],
+    ['כמעט סיימנו.', 'ההזמנה עצמה כבר מוכנה אצלכם, או שתרצו שנעצב לכם?'],
+    ['שאלה אחרונה:', 'יש לכם הזמנה מוכנה לשליחה, או שנעצב לכם אחת?'],
+  ],
+  /* the caption of the explainer video; the offer follows it */
+  video: [
+    'תודה! מכינה לכם את ההצעה. בינתיים, קצת עלינו בסרטון של פחות מדקה.',
+    'מעולה, יש לי את כל מה שצריך. לפני ההצעה, קצת עלינו: סרטון של פחות מדקה.',
+    'תודה 🙂 שולחת לכם קצת עלינו, סרטון של פחות מדקה, וההצעה מגיעה מיד אחריו.',
+  ],
+  /* one reminder per question (only with sales_followups on) */
+  nudge: ['היי, רק מוודאת שההודעה הקודמת שלי הגיעה 🙂', 'עדיין כאן אם נוח לכם להמשיך. חסר לי רק הפרט הזה כדי לשלוח לכם הצעה.'],
+  /* after a price answer the lead asked for: back to the open question, short */
+  back: {
+    guests: 'וכמה מוזמנים יהיו בערך?',
+    when: 'ומתי ואיפה האירוע?',
+    calls: 'אז מה אומרים, להוסיף שיחות למי שלא עונה בוואטסאפ?',
+    hostess: 'ומה לגבי דיילת בקבלת הפנים?',
+    design: 'ויש לכם הזמנה מוכנה, או שנעצב לכם אחת?',
+  },
+};
+export const CHAT_ORDER = ['guests', 'when', 'calls', 'hostess', 'design'];
+export const CHAT_BIG = 300;
+export const CHAT_DELAY_MIN_S = 30, CHAT_DELAY_MAX_S = 90;
+const OCC_CHAT = { wedding: 'חתונה', hina: 'חינה', bar: 'בר מצווה', bat: 'בת מצווה', brit: 'ברית', bday: 'יום הולדת', chalaka: 'חלאקה', chala: 'הפרשת חלה', biz: 'אירוע עסקי' };
+const MAZAL = new Set(['wedding', 'hina', 'bar', 'bat', 'brit', 'bday', 'chalaka']);
+const SALT = { guests: 1, when: 2, calls: 3, hostess: 4, design: 5, video: 6, nudge: 7, ack: 8 };
+const digitSum = p => String(p || '').replace(/\D/g, '').split('').reduce((a, d) => a + +d, 0);
+/* the variant for this phone and step: fixed, never random */
+export function chatPick(list, phone, key) { return list[(digitSum(phone) + (SALT[key] || 0)) % list.length]; }
+/* 30–90 s, fixed per phone and message kind; the pacer sends at its next beat after that */
+export function chatDelayMs(phone, kind) { return (CHAT_DELAY_MIN_S + (digitSum(phone) * 7 + String(kind || '').length * 13) % (CHAT_DELAY_MAX_S - CHAT_DELAY_MIN_S + 1)) * 1000; }
+/* the question text for this phone; first = right after the opening line, without the connecting words */
+export function chatQ(q, phone, first = false) {
+  const v = chatPick(MSG_CHAT[q], phone, q);
+  return Array.isArray(v) ? (first || !v[0] ? v[1] : v[0] + ' ' + v[1]) : v;
+}
+export function chatAck(st) {
+  const n = saneGuests(st.guests), occ = OCC_CHAT[st.occasion] ? st.occasion : '';
+  const o = { mt: MAZAL.has(occ) ? 'מזל טוב! ' : '', what: OCC_CHAT[occ] || 'אירוע', n };
+  const group = n ? (n >= CHAT_BIG ? 'big' : 'small') : occ ? 'occ' : 'plain';
+  return chatPick(MSG_CHAT.ack[group], st.phone, 'ack')(o);
+}
+/* the video source Richard stores in KV cfg:sales_video: an https link to the mp4, or a Meta media id.
+   Raw text or the cfg record shape {"value": "..."}; anything else → '' (the step is skipped) */
+export function videoSource(raw) {
+  let s = String(raw == null ? '' : raw).trim();
+  if (!s) return '';
+  if (s[0] === '{' || s[0] === '"') { try { const j = JSON.parse(s); s = String(j && typeof j === 'object' ? (j.value == null ? '' : j.value) : j).trim(); } catch { return ''; } }
+  return /^https:\/\/[^\s"'<>]+$/i.test(s) || /^\d{5,}$/.test(s) ? s : '';
+}
+
+const MONTH_NAMES = MONTHS.map(m => m[0]).join('|');
+const MONTH_WORD = new RegExp(`(?:^|[^א-ת])(?:ב|ל|מ)?(?:${MONTH_NAMES})(?![א-ת])`);
+const DAY_OF_MONTH = new RegExp(`(?<!\\d)\\d{1,2}\\s*(?:ב|ל)?\\s*(?:${MONTH_NAMES})`, 'g');
+/* a guest count in free chat text: "20 באוגוסט", "3 שיחות", "2 דיילות" are not one */
+export function chatGuests(text) {
+  return parseGuests(String(text || '').replace(DAY_OF_MONTH, ' ').replace(/\d+\s*(?:שיחות|סבבים|סבבי|דיילות)/g, ' '));
+}
+const CHAT_SPLIT = /[\n,.;!]+|\s+(?=ו(?:בלי|ללא|עם|לא|כן|גם|דייל|שיח))/;
+const DESIGN_KW = /עיצוב|לעצב|תעצבו|נעצב|הזמנה/;
+const DESIGN_SAID = /עיצוב|לעצב|תעצבו|נעצב|הזמנה\s*מוכנה|יש\s*(?:לנו\s*)?(?:כבר\s*)?הזמנה|אין\s*(?:לנו\s*)?(?:עדיין\s*)?הזמנה/;
+const CHAT_YES = /(?:^|\s)(?:אוקיי|אוקי|טוב|מעולה|סגור|אפשר|כדאי|מתאים|רלוונטי|תוסיפו|להוסיף)(?=\s|$|[.!,])|למה\s*לא/;
+const hasYesNo = c => { let y = false, n = false; for (const w0 of words(c)) { const w = w0.toLowerCase(); if (NO.has(w) || NO.has(unPrefix(w))) n = true; else if (YES.has(w) || YES.has(unPrefix(w))) y = true; } return y && n; };
+/* calls / hostess said in so many words, anywhere in the text. A yes or a no counts
+   only next to its own keyword ("בלי שיחות", "רוצים דיילת"), never by position. */
+/* "למי שלא ענה" is our own question echoed back, not a no; "אין בעיה" / "למה לא" are a yes */
+const chatNorm = t => String(t || '').replace(/(?:ל)?מי\s*ש?לא\s*(?:ענ|עונ)\S*|שלא\s*(?:ענ|עונ)\S*/g, ' ').replace(/אין\s*(?:שום\s*)?בעיה|בלי\s*בעיה|למה\s*לא/g, ' כן ');
+export function chatTopics(text) {
+  const out = { calls: null, host: null };
+  let last = null;
+  for (const c of chatNorm(text).split(CHAT_SPLIT).map(s => s.trim()).filter(Boolean)) {
+    const isC = CALLS_KW.test(c), isH = HOST_KW.test(c);
+    if (!isC && !isH) { last = null; continue; }
+    if (isC && isH && hasYesNo(c)) { last = null; continue; }   /* "שיחות כן דיילת לא" in one breath: ask */
+    let p = polarity(c);
+    if (p === null && /(?:^|\s)ו?(?:עם|כולל|פלוס)(?=\s)/.test(c)) p = true;
+    if (p === null && /ללא/.test(c)) p = false;
+    if (p === null && /^ו/.test(c) && last !== null) p = last;
+    if (p === null) continue;                                   /* named, not decided */
+    last = p;
+    if (isC) out.calls = p ? (roundsIn(c) || 1) : 0;
+    if (isH) out.host = p;
+  }
+  return out;
+}
+/* yes / no to the question that went out: the words of the text that are not about another subject */
+function bareAnswer(text, otherKw) {
+  const bare = chatNorm(text).split(CHAT_SPLIT).map(s => s.trim()).filter(c => c && !otherKw.test(c) && !DESIGN_KW.test(c)).join(' , ');
+  let p = polarity(bare);
+  if (p === null && CHAT_YES.test(bare)) p = true;
+  return { p, bare };
+}
+/* Every inbound: write what the text tells us into the state. `asked` = the question
+   that actually went out and is waiting ('' when none). → how many things were learned */
+export function chatAbsorb(st, text, now, asked = '', { factsOnly = false } = {}) {
+  const t = String(text || '');
+  const a = st.answers = st.answers || { calls_rounds: 0, hostess: false, date: '', month: 0, city: '' };
+  st.known = st.known || {}; st.explicit = st.explicit || {};
+  let got = 0;
+  if (!st.occasion) { const o = parseOccasion(t); if (o) { st.occasion = o; got++; } }
+  const g = chatGuests(t);
+  if (g && (!st.guests || /\d{2,4}\s*(?:מוזמנים|אורחים|איש|אנשים|רשומות)/.test(t))) { if (st.guests !== g) got++; st.guests = g; }
+  const d = parseDate(t, now), city = parseCity(t);
+  const month = d.date ? d.month : (d.month && MONTH_WORD.test(t) ? d.month : 0);
+  if (d.date) { a.date = d.date; a.month = d.month; }
+  else if (month && !a.date) a.month = month;
+  if (city) a.city = city;
+  if (d.date || month || city) { st.known.when = true; got++; }
+  if (factsOnly) return got;
+  const tp = chatTopics(t);
+  let calls = tp.calls, host = tp.host;
+  if (asked === 'calls' && calls === null) {
+    const { p, bare } = bareAnswer(t, HOST_KW); const r = roundsIn(bare);
+    if (p === false) calls = 0; else if (p === true) calls = r || 1; else if (r) calls = r;
+  }
+  if (asked === 'hostess' && host === null) { const { p } = bareAnswer(t, CALLS_KW); if (p !== null) host = p; }
+  if (calls !== null) { a.calls_rounds = calls; st.known.calls = true; st.explicit.calls = true; got++; }
+  if (host !== null) { a.hostess = host; st.known.hostess = true; st.explicit.hostess = true; got++; }
+  if (asked === 'design' || DESIGN_SAID.test(t)) {
+    const dz = parseDesign(t);
+    if (dz.known) { st.design = dz.design; st.known.design = true; got++; }
+  }
+  return got;
+}
+const chatKnown = (st, q) => (q === 'guests' ? !!saneGuests(st.guests) : !!(st.known && st.known[q]));
+/* the next thing to ask: still unknown, and not already asked once */
+export function chatNextAsk(st) { return CHAT_ORDER.find(q => !chatKnown(st, q) && !(st.asked && st.asked[q])) || ''; }
+/* "לא מעוניינים" / "לא רלוונטי" right after a yes/no question is the answer to it, not an opt-out */
+const HARD_OPTOUT = /(?:^|\s)(?:הסר|הסירו|תסירו|הסרה|stop)(?:\s|$|[.!])|תפסיקו|סגרנו\s*עם/i;
+function chatSoftNo(st, text) {
+  const q = st && st.chat && st.asked && st.asked[st.ask] ? st.ask : '';
+  return (q === 'calls' || q === 'hostess' || q === 'design') && /לא\s*רלוונטי|לא\s*מעוניינ/.test(text) && !HARD_OPTOUT.test(text);
+}
+const chatLive = st => !!st && !!st.chat && (st.step === 1 || st.step === 2 || st.step === 'video');
+const nudgeKey = st => (st.chat ? st.ask : st.step);
+
+async function chatAsk(env, st, deps, now, lead = '') {
+  const q = chatNextAsk(st);
+  if (!q) return chatFinish(env, st, deps, now);
+  st.ask = q; st.step = q === 'design' ? 2 : 1;
+  const r = await deliver(env, st, (lead ? lead + '\n' : '') + chatQ(q, st.phone, !!lead), 'c-' + q, deps, now);
+  await putState(env, st);
+  return { handled: true, action: 'c-' + q, ...r };
+}
+/* everything asked: the video once (when cfg:sales_video is set), then the offer */
+async function chatFinish(env, st, deps, now) {
+  /* the caption says the offer follows: no video when the answers end with a person instead (over 900, no number, no bundle) */
+  if (!st.video && !buildOffer(st, { now }).ok) st.video = 'none';
+  if (!st.video) {
+    let src = ''; if (deps.videoSrc && deps.sendVideo) { try { src = videoSource(await deps.videoSrc()); } catch {} }
+    if (src) {
+      st.video = 'queued'; st.step = 'video';
+      const r = await deliver(env, st, chatPick(MSG_CHAT.video, st.phone, 'video'), 'video', deps, now, { video: src });
+      if (r.sent || r.queued || r.why === 'human-note' || r.why === 'window-closed') { await putState(env, st); return { handled: true, action: 'video', ...r }; }
+      st.video = 'failed';                                      /* the send failed: the offer goes out without it */
+    } else st.video = 'none';
+  }
+  return sendOffer(env, st, deps, now);
+}
+async function chatStart(env, st, ctx, text, deps, now) {
+  st.chat = true; st.asked = {}; st.known = {};
+  if (st.guests && !chatGuests(text)) st.guests = saneGuests(ctx.guests);   /* "20 באוגוסט" is a date */
+  const pq0 = priceQuestion(text);
+  chatAbsorb(st, text, now, '', { factsOnly: !!pq0 });
+  await deps.log({ action: 'זרימת מכירה התחילה', phone: st.phone, detail: `${st.occasion || '?'} · ${st.guests || '?'} · ${st.src} · שיחה` });
+  return chatAsk(env, st, deps, now, pq0 ? MSG.priceFirst : chatAck(st));
+}
+async function chatReply(env, st, text, deps, now) {
+  const pq = priceQuestion(text);
+  const asked = st.ask && st.asked && st.asked[st.ask] ? st.ask : '';
+  const got = chatAbsorb(st, text, now, pq ? '' : asked, { factsOnly: !!pq });
+  if (st.step === 'video') {                                    /* the video is on its way; the offer follows it */
+    if (st.pending) { await putState(env, st); return { handled: true, action: 'wait-video' }; }
+    return chatFinish(env, st, deps, now);
+  }
+  if (pq) {   /* the lead asked a price: that one number (existing rule), then the open question, short */
+    const q = asked || chatNextAsk(st);
+    if (!q) return chatFinish(env, st, deps, now);
+    st.ask = q; st.step = q === 'design' ? 2 : 1;
+    const r = await deliver(env, st, (priceAnswer(pq.kind, st.guests) || MSG.priceFirst) + '\n' + MSG_CHAT.back[q], 'price-' + pq.kind, deps, now);
+    await putState(env, st);
+    return { handled: true, action: 'price-answer', kind: pq.kind, ...r };
+  }
+  if (!got && /\?/.test(text)) return handOff(env, st, 'שאלה שהזרימה לא הבינה', text, deps, now);
+  if (!got && asked) await deps.log({ action: 'זרימת מכירה (שיחה): תשובה לא הובנה, ממשיכים בלי לשאול שוב', phone: st.phone, detail: asked });
+  return chatAsk(env, st, deps, now);
+}
+
 /* deps: { send(phone,text)→{ok}, slack(text), log(obj), markQuoted(phone,quote,link,opts), rand(), now() } */
 function fill(deps = {}) {
   return { send: deps.send || (async () => ({ ok: false })), slack: deps.slack || (async () => {}), log: deps.log || (async () => {}),
-    markQuoted: deps.markQuoted || (async () => {}), rand: deps.rand || Math.random, now: deps.now || Date.now, isClient: deps.isClient || (async () => false), humanNotes: deps.humanNotes || null, proofCount: deps.proofCount || null };
+    markQuoted: deps.markQuoted || (async () => {}), rand: deps.rand || Math.random, now: deps.now || Date.now, isClient: deps.isClient || (async () => false), humanNotes: deps.humanNotes || null, proofCount: deps.proofCount || null,
+    videoSrc: deps.videoSrc || null, sendVideo: deps.sendVideo || null };
 }
 
 /* One inbound on 4499 from a phone the caller already ruled a lead (not a
@@ -517,6 +778,7 @@ export async function salesInbound(env, ctx, depsIn) {
       step: 1, answers: null, design: false, startedAt: now, lastInAt: now, lastOutAt: 0, nudged: {}, src: ctx.isMetaLead ? 'meta' : 'whatsapp' };
     if (deps.humanNotes) { try { const h0 = await deps.humanNotes(phone); st.notesSnap = String((h0 && h0.notes) || ''); st.humanAck = now; } catch {} }
     if (wantsHuman(text)) return handOff(env, st, 'ביקש אדם בהודעה הראשונה', text, deps, now);
+    if (sfChatEnabled(env)) return chatStart(env, st, ctx, text, deps, now);
     const pq0 = priceQuestion(text);
     const r = await deliver(env, st, (pq0 ? MSG.priceFirst + '\n' : '') + MSG.q1(st.occasion, !st.guests), 'q1', deps, now);
     await putState(env, st);
@@ -528,13 +790,16 @@ export async function salesInbound(env, ctx, depsIn) {
   if (st.step === 'done' && !st.followStop) { st.followStop = true; st.followAt = 0; st.lastInAt = now; await putState(env, st); }
   if (st.step === 'done' && (wantsHuman(text) || /שיחה|תתקשר|להתקשר|טלפונ/.test(text)) && !optOut(text)) { st.lastInAt = now; return handOff(env, st, 'ביקש להזמין בשיחה טלפונית אחרי ההצעה', text, deps, now); }
   if (st.step === 'done' || st.step === 'human' || st.step === 'stopped' || st.step === 'paused') return { handled: false, why: 'flow-' + st.step };
+  /* a conversation that began under sales_chat does not go on once the switch is off */
+  if (st.chat && !sfChatEnabled(env)) return { handled: false, why: 'chat-off' };
   st.lastInAt = now; st.nudgeAt = 0; st.fallbackAt = 0;
-  if (optOut(text)) {
+  if (optOut(text) && !chatSoftNo(st, text)) {
     st.step = 'stopped'; st.why = 'optout'; await putState(env, st);
     await deps.slack(`🛑 זרימת מכירה נעצרה (הסרה/לא רלוונטי) · ${local(phone)} · ${slackSafe(text).slice(0, 120)}`);
     return { handled: false, action: 'optout' };
   }
   if (wantsHuman(text)) return handOff(env, st, 'ביקש נציג / את ריצארד', text, deps, now);
+  if (st.chat) return chatReply(env, st, text, deps, now);
 
   /* a price question mid-flow: that one number now, then the flow goes on */
   const pq = priceQuestion(text);
@@ -584,8 +849,16 @@ export async function salesTick(env, depsIn) {
     if (st.pending && now >= st.pending.due) {   /* a queued REPLY to an inbound — not a follow-up */
       if (await deps.isClient(st.phone)) { st.step = 'stopped'; st.why = 'became-client'; st.pending = null; await putState(env, st); out.skipped++; continue; }
       const p = st.pending; st.pending = null;
-      const r = await deliver(env, st, p.text, p.kind, deps, now, { delayed: !!p.delayed });
+      /* sales_chat switched off meanwhile: a waiting chat question or video is dropped, not sent */
+      if (chatLive(st) && !sfChatEnabled(env) && /^(?:c-|video$|price-)/.test(String(p.kind))) { await putState(env, st); out.skipped++; continue; }
+      const r = await deliver(env, st, p.text, p.kind, deps, now, { delayed: !!p.delayed || !!st.chat, video: p.video || '' });
       if (r.sent) out.sent++;
+      /* the video went out (or its send failed): the offer follows, through the same delay */
+      if (st.chat && p.kind === 'video' && st.step === 'video' && (r.sent || r.why === 'send-failed')) {
+        if (!r.sent) st.video = 'failed';
+        await sendOffer(env, st, deps, now);
+        continue;
+      }
       await putState(env, st);
       continue;
     }
@@ -602,9 +875,10 @@ export async function salesTick(env, depsIn) {
     }
     if (st.pending || (st.step !== 1 && st.step !== 2)) continue;
     if (await deps.isClient(st.phone)) { st.step = 'stopped'; st.why = 'became-client'; await putState(env, st); out.skipped++; continue; }
-    if (st.nudgeAt && !st.nudged[st.step] && now >= st.nudgeAt && st.lastOutAt > st.lastInAt - 1) {
-      st.nudged[st.step] = now; st.nudgeAt = 0;
-      const r = await deliver(env, st, MSG.nudge, 'nudge', deps, now);
+    if (st.chat && !sfChatEnabled(env)) continue;
+    if (st.nudgeAt && !st.nudged[nudgeKey(st)] && now >= st.nudgeAt && st.lastOutAt > st.lastInAt - 1) {
+      st.nudged[nudgeKey(st)] = now; st.nudgeAt = 0;
+      const r = await deliver(env, st, st.chat ? chatPick(MSG_CHAT.nudge, st.phone, 'nudge') : MSG.nudge, 'nudge', deps, now);
       if (r.sent) out.nudged++;
       await putState(env, st);
       continue;
@@ -626,8 +900,8 @@ export async function salesResume(env, phone, depsIn) {
   if (!st || st.step !== 'paused') return { ok: false, why: st ? 'not-paused' : 'no-flow' };
   st.step = st.pausedFrom || 1; st.humanAck = now; st.why = '';
   if (deps.humanNotes) { try { const h = await deps.humanNotes(phone); st.notesSnap = String((h && h.notes) || ''); applyFacts(st, notesFacts(h, now)); } catch {} }
-  if (st.step === 1 || st.step === 2) st.nudgeAt = st.nudged[st.step] ? 0 : nextOpen(now + nudgeDelayMs(deps.rand));
-  if (st.step === 2 && st.nudged[2]) st.fallbackAt = nextOpen(now + FALLBACK_AFTER_NUDGE_MIN * 60e3);
+  if (st.step === 1 || st.step === 2) st.nudgeAt = st.nudged[nudgeKey(st)] ? 0 : nextOpen(now + nudgeDelayMs(deps.rand));
+  if (st.step === 2 && st.nudged[nudgeKey(st)]) st.fallbackAt = nextOpen(now + FALLBACK_AFTER_NUDGE_MIN * 60e3);
   await putState(env, st);
   return { ok: true, step: st.step };
 }

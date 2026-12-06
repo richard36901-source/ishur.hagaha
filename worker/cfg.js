@@ -43,6 +43,12 @@ export const SETTINGS = {
   sales_flow: { he: 'זרימת מכירה ללידים בנועה (4499) · עונה רק להודעה נכנסת', node: 'sales_flow', type: 'onoff', default: 'off', env: 'SALES_FLOW' },
   /* the flow's own follow-ups: step nudges, the no-reply fallback offer, the two post-offer check-ins */
   sales_followups: { he: 'זרימת מכירה · תזכורות והצעת ברירת מחדל (יוזמה שלנו)', node: 'sales_flow', type: 'onoff', default: 'off', env: 'SALES_FOLLOWUPS' },
+  /* 06/12 the same flow as a conversation: one prepared question per message + the explainer video (salesflow.js MSG_CHAT).
+     Needs sales_flow on too. Its own node id: the sales_flow drawer is pinned to two rows by salesflow.test.mjs. */
+  sales_chat: { he: 'זרימת מכירה · שיחה, שאלה אחת בכל הודעה + סרטון (במקום רשימת השאלות)', node: 'sales_chat', type: 'onoff', default: 'off', env: 'SALES_CHAT' },
+  /* 06/12 the app's "אין לי קוד" button (app-code-reply.js): Noa answers that one sentence with the client's sign-in code,
+     to the sender's own phone only. Default OFF. The webhook reads cfg:app_code_reply itself (it does not pass through withCfg). */
+  app_code_reply: { he: 'קוד לאפליקציה בוואטסאפ · נועה (4499) עונה למשפט מכפתור "אין לי קוד"', node: 'app_code_reply', type: 'onoff', default: 'off', env: 'APP_CODE_REPLY' },
   /* 28/11 recorded outbound calls of the human reps (rep-calls.js). Default OFF: nothing dials until Richard switches it on. */
   rep_calls: { he: 'חיוג מוקלט לנציגות (Telnyx)', node: 'rep_calls', type: 'onoff', default: 'off' },
   /* 29/11 Richard: no friction — the "השיחה מוקלטת" file is played to the customer only when this is on (default off) */
@@ -110,6 +116,8 @@ export async function withCfg(env, opts = {}) {
   if (vals.noa_chase !== undefined) out.NOA_CHASE = vals.noa_chase === 'on' ? 'on' : 'off';
   if (vals.sales_flow !== undefined) out.SALES_FLOW = vals.sales_flow === 'on' ? 'on' : 'off';
   if (vals.sales_followups !== undefined) out.SALES_FOLLOWUPS = vals.sales_followups === 'on' ? 'on' : 'off';
+  if (vals.sales_chat !== undefined) out.SALES_CHAT = vals.sales_chat === 'on' ? 'on' : 'off';
+  if (vals.app_code_reply !== undefined) out.APP_CODE_REPLY = vals.app_code_reply === 'on' ? 'on' : 'off';
   return out;
 }
 export const paceSends = (env, dflt = 50) => { const v = env && env.__cfg && env.__cfg.pacer_batch_size; return Number.isInteger(v) ? Math.max(1, Math.min(100, v)) : dflt; };

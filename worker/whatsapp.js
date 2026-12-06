@@ -730,6 +730,15 @@ export function sendMedia(env, to, kind, { id, caption = '', filename = '' } = {
   return post(env, { to: normPhone(to), type: k, [k]: obj }, channel, ctx);
 }
 
+/* 06/12 sales chat: a video inside the open 24h window, from a hosted https mp4 (link) or a Meta media id */
+export function sendVideo(env, to, src, caption, channel, ctx) {
+  const s = String(src || '').trim();
+  const v = /^https:\/\/\S+$/i.test(s) ? { link: s } : /^\d{5,}$/.test(s) ? { id: s } : null;
+  if (!v) return Promise.resolve({ ok: false, error: 'bad-media' });
+  if (caption) v.caption = String(caption).slice(0, 1024);
+  return post(env, { to: normPhone(to), type: 'video', video: v }, channel, ctx);
+}
+
 export function sendText(env, to, text, channel, ctx) {
   return post(env, { to: normPhone(to), type: 'text', text: { body: String(text) } }, channel, ctx);
 }

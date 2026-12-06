@@ -79,7 +79,7 @@
       <div class="frow">
         <label for="f-names">שמות על ההזמנה</label>
         <input id="f-names" maxlength="120" placeholder="למשל: נועה ואיתי">
-        <p class="ferr" id="e-names"></p>
+        <p class="ferr" id="e-names" role="alert"></p>
       </div>
       <div class="frow">
         <label for="f-type">סוג האירוע</label>
@@ -88,13 +88,13 @@
           <option>חתונה</option><option>חינה</option><option>בר מצווה</option><option>בת מצווה</option>
           <option>ברית / בריתה</option><option>יום הולדת</option><option>אירוע חברה</option><option>אחר</option>
         </select>
-        <p class="ferr" id="e-type"></p>
+        <p class="ferr" id="e-type" role="alert"></p>
       </div>
       <div class="two">
         <div class="frow">
           <label for="f-date">תאריך</label>
           <input id="f-date" type="date">
-          <p class="ferr" id="e-date"></p>
+          <p class="ferr" id="e-date" role="alert"></p>
         </div>
         <div class="frow">
           <label for="f-time">שעה</label>
@@ -112,18 +112,18 @@
       <div class="frow">
         <label>סגנון וצבעים</label>
         <div class="chips" id="chips"></div>
-        <input id="f-colors" maxlength="120" placeholder="צבעים שאתם אוהבים (לא חובה)" style="margin-top:.5rem">
+        <input id="f-colors" maxlength="120" placeholder="צבעים שאתם אוהבים (לא חובה)" aria-label="צבעים שאתם אוהבים (לא חובה)" style="margin-top:.5rem">
       </div>
       <div class="frow">
         <label for="f-link">קישור להשראה <span class="fopt">לא חובה</span></label>
         <input id="f-link" type="url" dir="ltr" maxlength="500" placeholder="https://">
         <p class="hint-s">יש לכם תמונה להשראה? שלחו לנו בוואטסאפ ל-055-950-4499.</p>
-        <p class="ferr" id="e-link"></p>
+        <p class="ferr" id="e-link" role="alert"></p>
       </div>
       <div class="frow">
         <label for="f-phone">טלפון ליצירת קשר</label>
         <input id="f-phone" type="tel" dir="ltr" maxlength="20" placeholder="05X-XXXXXXX">
-        <p class="ferr" id="e-phone"></p>
+        <p class="ferr" id="e-phone" role="alert"></p>
       </div>
       <button class="btn" id="sendBtn" type="submit">שליחת הפרטים</button>
     </form>

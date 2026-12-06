@@ -19,7 +19,7 @@ import { logAction } from './auth.js';
 
 /* ── §1 reads ─────────────────────────────────────────────────────────────── */
 const READ_ACTIONS = new Set(['', 'proof', 'read', 'list', 'live', 'plan', 'calls', 'get']);
-const QUIET = new Set(['/api/stream', '/api/answers-log', '/api/future-log', '/api/guest-card', '/api/calls-log', '/api/calls-totals', '/api/call-link', '/api/delivery-report', '/api/audit', '/api/call-get', '/api/board-event', '/api/send-board', '/api/evlog', '/api/wave-audit', '/api/inbox/state', '/api/inbox/templates', '/api/client-file', '/api/crew', '/api/admin/action']);   /* 28/11 client-file.js writes its own access line, with the signed-in user */
+const QUIET = new Set(['/api/stream', '/api/answers-log', '/api/future-log', '/api/guest-card', '/api/calls-log', '/api/calls-totals', '/api/call-link', '/api/delivery-report', '/api/audit', '/api/call-get', '/api/board-event', '/api/send-board', '/api/evlog', '/api/wave-audit', '/api/inbox/state', '/api/inbox/templates', '/api/client-file', '/api/crew', '/api/admin/action', '/api/staff-feed']);   /* 28/11 client-file.js writes its own access line, with the signed-in user */
 export function quietRead(path, body) {
   const p = String(path || '').split('?')[0];
   if (!QUIET.has(p)) return false;

@@ -18,7 +18,7 @@
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
 <script src="/assets/menu.js?v=0686c7dc"></script>   <!-- 29/11 design language: the template list and the owner picker are our dropdown -->
-<script src="/next/assets/adminbar.js?v=419447e9" defer></script>
+<script src="/next/assets/adminbar.js?v=59407044" defer></script>
 <script>
   (function () {
     try {
@@ -372,8 +372,9 @@
   function syncOnly() { document.documentElement.classList.toggle('only-one', /(?:^#|&)only=1(?:&|$)/.test(String(location.hash || '')) && !!hashPhone()); }
   function hashPhone() { var m = String(location.hash || '').match(/(?:^#|&)p=(\d{9,15})/); if (!m) return ''; var d = m[1]; if (/^0\d{8,9}$/.test(d)) d = '972' + d.slice(1); return d; }
   var deepPhone = hashPhone();
-  var qk = new URLSearchParams(location.search).get('key');
-  if (qk) { try { localStorage.setItem('ishur_calls_key', qk); } catch (e) {} history.replaceState(null, '', location.pathname + location.hash); }
+  /* 06/12 security review: a ?key= in the link is no longer taken as the session (a crafted link replaced the signed-in
+     person's session with the sender's). A key in an old link is only taken out of the address bar; nothing is stored. */
+  if (/[?&]key=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
   try { adminKey = localStorage.getItem('ishur_calls_key') || ''; } catch (e) { adminKey = ''; }
 
   function gate(msg) {
@@ -398,13 +399,30 @@
     if (cached && onFresh) return Promise.resolve(cached);
     return net;
   }
+  /* 06/12 a person without the inbox page (worker/inbox-scope.js) gets the conversation of a lead only. Once the server said so,
+     the list is not asked again, and a conversation it does not hand over shows one quiet line, never the key box. */
+  var NOT_OPEN = {};
+  function quietLine(phone) {
+    if (phone !== current) return;
+    $('thread').innerHTML = '<div class="empty">השיחה הזו לא מוצגת כאן.</div>';
+    $('composer').hidden = true; $('cbar').hidden = true; $('paneH').hidden = true;
+  }
+  function notOpen(r, payload) {
+    return r.clone().json().catch(function () { return null; }).then(function (j) {
+      if (!j || j.error !== 'not-open') return false;
+      try { sessionStorage.removeItem(cacheKey(payload)); } catch (e) {}   /* a copy kept from before is not painted over the quiet line */
+      if (payload.phone) { NOT_OPEN[payload.phone] = 1; quietLine(payload.phone); } else NOT_OPEN.list = 1;
+      return true;
+    });
+  }
   function apiNet(payload) {
     payload.admin_key = adminKey;
+    if (payload.phone ? NOT_OPEN[payload.phone] : NOT_OPEN.list) { if (payload.phone) quietLine(payload.phone); return Promise.resolve(null); }
     return fetch(CFG.endpoint('inbox'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     }).then(function (r) {
-      if (r.status === 403) { if (/^sess\./.test(adminKey) && (window.__k403 = (window.__k403 || 0) + 1) < 4) { setTimeout(function () { location.reload(); }, 2500); return null; } gate('המפתח לא נכון'); return null; }
+      if (r.status === 403) return notOpen(r, payload).then(function (quiet) { if (quiet) return null; if (/^sess\./.test(adminKey) && (window.__k403 = (window.__k403 || 0) + 1) < 4) { setTimeout(function () { location.reload(); }, 2500); return null; } gate('המפתח לא נכון'); return null; });
       return r.status === 200 ? r.json() : null;
     }).catch(function () { return null; });
   }
@@ -688,7 +706,7 @@
       if (!d || !d.ok || current !== want) return;
       if (!d.localOnly) lastThread = { phone: want, d: d };
       /* the thread endpoint knows the freshest wa_name and nr: tag state */
-      if (d.localOnly) {} else if ($('aiSw')) { $('aiSw').checked = !d.ai_off; $('aiSw').disabled = false; }
+      if (d.localOnly) {} else if ($('aiSw')) { $('aiSw').checked = !d.ai_off; $('aiSw').disabled = false; if (d.scope === 'leads') { var lb = $('aiSw').closest('label'); if (lb) lb.hidden = true; } }
       if (!d.localOnly && currentConv && ((typeof d.wa_name === 'string' && d.wa_name) || currentConv.nonrelevant !== !!d.nonrelevant)) {
         if (d.wa_name) currentConv.wa_name = d.wa_name;
         currentConv.nonrelevant = !!d.nonrelevant;
@@ -821,7 +839,7 @@
     if (box.dataset.busy) return; box.dataset.busy = '1'; var id = box.dataset.mid;
     var done = function (url) { box.outerHTML = mediaTag(box.dataset.kind, url, { voice: box.dataset.voice === '1' }); };
     if (MEDIA[id]) { done(MEDIA[id]); return; }
-    fetch(CFG.endpoint('mediadl'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, id: id, ch: box.dataset.ch }) })
+    fetch(CFG.endpoint('mediadl'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, id: id, ch: box.dataset.ch, phone: current }) })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); })
       .then(function (blob) { MEDIA[id] = URL.createObjectURL(blob); if (box.isConnected) done(MEDIA[id]); })
       .catch(function () { if (box.isConnected) box.innerHTML = '<span class="media"><span>📎 ' + ({ image: 'תמונה', audio: 'הקלטה', video: 'סרטון' })[box.dataset.kind] + ' <small>כבר לא זמין אצל וואטסאפ</small></span></span>'; });
@@ -839,7 +857,7 @@
   $('thread').addEventListener('click', function (e) {
     var b = e.target.closest('button.dl'); if (!b) return;
     b.disabled = true; b.textContent = 'מוריד…';
-    fetch(CFG.endpoint('mediadl'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, id: b.dataset.id, ch: b.dataset.ch }) })
+    fetch(CFG.endpoint('mediadl'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, id: b.dataset.id, ch: b.dataset.ch, phone: current }) })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); })
       .then(function (blob) {
         var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
@@ -938,7 +956,7 @@
     body.admin_key = adminKey;
     var ac = ms && window.AbortController ? new AbortController() : null, tm = ac ? setTimeout(function () { ac.abort(); }, ms) : null;
     return fetch(inboxApi(sub), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac ? ac.signal : undefined })
-      .then(function (r) { if (r.status === 403) return { ok: false, error: 'auth' }; return r.json().catch(function () { return { ok: false, error: 'bad-response', http: r.status }; }); })
+      .then(function (r) { if (r.status === 403) return r.json().catch(function () { return null; }).then(function (j) { return { ok: false, error: j && j.error === 'not-open' ? 'not-open' : 'auth' }; }); return r.json().catch(function () { return { ok: false, error: 'bad-response', http: r.status }; }); })
       .catch(function (e) { return { ok: false, error: e && e.name === 'AbortError' ? 'timeout' : 'offline' }; })
       .then(function (d) { clearTimeout(tm); return d && typeof d === 'object' ? d : { ok: false, error: 'bad-response' }; });
   }
@@ -955,6 +973,7 @@
       if (current !== want) return;
       clearTimeout(stRetry);
       if (d && d.ok) { ST = d; stTries = 0; paintBar(); }
+      else if (d && d.error === 'not-open') { $('composer').hidden = true; $('cbar').hidden = true; }   /* 06/12: nothing to write here, and no "trying again" line */
       else { $('cbar').hidden = false; $('cbLine').textContent = 'מצב השיחה לא נטען, מנסה שוב…'; if (++stTries <= 6) stRetry = setTimeout(function () { if (current === want && !ST) loadState(); }, 3000); else $('cbLine').textContent = 'מצב השיחה לא נטען. לוחצים על רענון למעלה.'; }
     });
   }

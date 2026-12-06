@@ -358,6 +358,8 @@
     if (!document.getElementById('siJs')) { var sij = document.createElement('script'); sij.id = 'siJs'; sij.src = '/assets/staff-install.js?v=2'; document.head.appendChild(sij); }
     /* the bell: alerts to this worker's own computer and phone when a customer answers her conversation (assets/staff-alerts.js) */
     if (!document.getElementById('saJs')) { var saj = document.createElement('script'); saj.id = 'saJs'; saj.src = '/assets/staff-alerts.js?v=2'; document.head.appendChild(saj); }
+    /* 06/12 the in-page alert: a pill at the top centre for a task given to me, a new lead, a sale (assets/staff-island.js); its mute row sits after the alerts row */
+    if (!document.getElementById('isJs')) { var isj = document.createElement('script'); isj.id = 'isJs'; isj.src = '/assets/staff-island.js?v=1'; document.head.appendChild(isj); }
     top.appendChild(corner);
     var tmenu = document.createElement('div');
     tmenu.className = 'ibar-tmenu';

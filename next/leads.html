@@ -18,7 +18,7 @@
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
 <script src="/assets/menu.js?v=0686c7dc"></script>
-<script src="/next/assets/adminbar.js?v=419447e9" defer></script>
+<script src="/next/assets/adminbar.js?v=59407044" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=b509896c"></script>
@@ -563,7 +563,16 @@
       loadLegacy();
     }, function () { $('refresh').classList.remove('spin'); toast('אין חיבור'); });
   }
-  function show() { $('gate').hidden = true; $('main').hidden = false; paint(); }
+  function show() { $('gate').hidden = true; $('main').hidden = false; paint(); hashLead(); }
+  /* 06/12 the in-page alert (assets/staff-island.js) opens one lead's card: leads.html#lead=m<id>. A lead that is not in the list yet: one fresh read, then again. */
+  var hashTried = false;
+  function hashLead() {
+    var m = /^#lead=(m\d+)$/.exec(location.hash || ''); if (!m || !loadedOnce) return; var id = m[1];
+    if (!by(id)) { if (!hashTried) { hashTried = true; load(true); } return; }
+    hashTried = false; try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {}
+    if (sheetP && sheetP !== id) { sheetP = id; loadMup(id); paintSheet(); } else openSheet(id);
+  }
+  window.addEventListener('hashchange', function () { hashTried = false; hashLead(); });
   /* what was set on the old screen (status, טיפול, מעקב, קבוצה, notes): it lived in our own store by phone and never reached monday.
      Read once and shown read-only inside the lead, so nothing that was written there is lost from sight. */
   function loadLegacy() {

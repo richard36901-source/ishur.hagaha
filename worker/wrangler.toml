@@ -109,6 +109,11 @@ bucket_name = "ishur-audit"
 [[send_email]]
 name = "EMAIL"
 
+# 06/12: the periodic report's PDF (periodic-report.js reportPdf): Cloudflare Browser Rendering through a binding,
+# env.BROWSER.quickAction('pdf', …). No key and no npm package. KV cfg:report_pdf = "off" sends the mail without the file.
+[browser]
+binding = "BROWSER"
+
 # 03/11: ops center runs ledger (worker/ops-run.js). NOT created yet — run
 # `bash worker/scripts/ops-d1-setup.sh` once before the next deploy; it creates
 # the database, writes the real id here and applies migrations/0001_runs.sql.
@@ -209,6 +214,9 @@ bucket_name = "ishur-audit-staging"
 
 [[env.staging.send_email]]
 name = "EMAIL"
+
+[env.staging.browser]
+binding = "BROWSER"
 
 # ishur client app: usage data (worker/app-events.js, migrations-app/). Added by scripts/app-d1-setup.sh
 [[env.staging.d1_databases]]

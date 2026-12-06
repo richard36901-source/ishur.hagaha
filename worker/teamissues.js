@@ -36,6 +36,7 @@ import { normEmail, getUser, hiddenTabs } from './auth.js';
 import { rolesOf, isLead, pagesFor, teamList, planRoles, setRoles, PAGE_OF, ROLES, ROLE_HE, cleanRoles } from './roles.js';
 import { listNotes, closeNote } from './teamnotes.js';
 import { resolveFiles, filesOf, deleteError } from './teamfiles.js';
+import { taskAssigned } from './staff-feed.js';   /* 06/12 the in-page alert: a task that was given to me */
 
 export const TYPES = { issue: 'באג / תקלה', request: 'בקשת לקוח' };
 export const STATUSES = ['open', 'in_progress', 'done', 'closed'];
@@ -234,6 +235,7 @@ export async function handleTeam(request, env, origin, d) {
       created_at: at, updated_at: at, comments: [], history: [{ at, by: who, from: '', to: 'open' }] };
     const rows = await saveItem(env, it);
     const sent = await notify(env, d, 'create', it, who, text);
+    await taskAssigned(env, it, { now }).catch(() => {});
     return reply({ item: it, notified: sent }, rows);
   }
   /* 26/11 Richard: "work on it in Claude" — the whole task (client, thread, files) is queued for the Claude chat,

@@ -73,9 +73,10 @@ import { handleTeamUpload, handleTeamFile } from './teamfiles.js';   /* 26/11 fi
 import { inboundExtras } from './wa-extras.js';
 import { STYLES as INV_STYLES, normStyle, OWN_TEMPLATE, styledTemplate, eventStyle, refreshStatus as styleStatus, submitAll as styleSubmit, forgetStyle, approvedMap, tmplName as styleTmplName } from './invite-styles.js';
 import { handleLeadsMonday } from './leads-monday.js';
+import { handleStaffFeed, leadNew as feedLeadNew, saleClosed as feedSaleClosed } from './staff-feed.js';   /* 06/12 the in-page alert (assets/staff-island.js): a new lead, a sale, an upgrade */
 import { handleStaffPush, notifyOwner as staffNotifyOwner } from './staff-push.js';   /* 05/12 alerts to a worker's own devices when a customer answers her conversation */
 import { handleLeadStats } from './lead-stats.js';   /* 05/12 lead analytics: when leads come in and close, calls and time per lead (next/leads-stats.html) */
-import { periodicReport, monthIncome, reportText, monthCut, ilDay as reportDay } from './periodic-report.js';
+import { periodicReport, monthIncome, reportText, monthCut, ilDay as reportDay, reportHtml, reportPdfHtml, reportPdf } from './periodic-report.js';
 import { handleHostessPay, handleReceiptUpload, handleReceiptGet, syncShift, hostessDayMessages } from './hostess-pay.js';
 import { checkinUrl } from './staff.js';
 import { META_PIXEL_ID, META_AD_ACCOUNT, META_CAMPAIGN_ID, META_OTHER_CAMPAIGNS, AD_BAD, adsHealth, adsHealthAlert, ADS_STATUS, adsHealthWatch, metaAds, capiEvent, capiPurchase, handleAdReports } from './ads.js';
@@ -83,6 +84,9 @@ import { validateDesignBrief, createDesignItem, designItemName, isDesignPayment,
 import { validateClientBrief, newFlow, addVersion, approveDesign, requestChanges, buyRound, grantPaidRound, markDone, roundsTotal, canRequestChanges, designRoundRef, DESIGN_ROUND_PRICE, DESIGN_ROUND_DESC, DESIGN_REF_MAX, DFILE_ID_RE } from './design.js';   /* 03/11 dashboard design flow */
 import { priceQuote, readQuoteRef, purchaseCovered, descHasPackage, addonList, closeMessage, hostessesFor, buildCode, DESIGN_PRICE, HOSTESS_PRICE, BUNDLES as PL_BUNDLES, bundleLive, pickBundle } from './paylink.js';   /* 03/11 pay links v2 */
 import { salesInbound, salesTick, salesResume, sfEnabled, getState as sfState } from './salesflow.js';   /* 03/11 lead qualification flow (cfg sales_flow) */
+import { sfChatEnabled } from './salesflow.js';   /* 06/12 sales chat (cfg sales_chat, default off) */
+import { appCodeInbound } from './app-code-reply.js';   /* 06/12 the app's "אין לי קוד" button (cfg app_code_reply, default off) */
+import { sendVideo as waSendVideo } from './whatsapp.js';
 import { handleAutomations } from './automations.js';
 import { handlePartner, hitAdd as refHitAdd } from './partner.js';
 import { staffOnMessage, handleStaff, handleCheckin, handleStaffPhoto, staffLinkRefresh } from './staff.js';   /* 12/11 דיילות: attendance log through Noa's line */   /* 12/11 שגרירים: partners without an event, two fixed links */
@@ -99,6 +103,8 @@ import { handleOutreach, handleOutreachTrack } from './outreach.js';   /* 02/11 
 /* 02/11 noa-chase: Monday "לא ענה" → Noa's cadence queue, post-call QA, memory. All behind NOA_CHASE. */
 import { noaChaseTick, noaChaseCallEnded, memoryBlock, getMemory } from './noa.js';
 import { reviewCall, applyReview, callFromRetell, transcriptAnswer } from './callqa.js';
+import { linkedTo as identLinkedTo } from './identity.js';   /* 06/12 app-code reply: a linked Apple/Google account goes to a person */
+import { isReviewPhone as isReviewPhoneAcct } from './account.js';
 import { handleApp, answerHook as appAnswerHook, morningRun as appMorningRun } from './app-push.js';
 /* 28/11 per-event old wording (terms.js): one event keeps the words it had before 26/11 */
 import { termsOf, applyTerms, termsQuote, handleEventTerms, termsText } from './terms.js';
@@ -110,7 +116,7 @@ import { venueFor, parseCommit, writeCommit } from './venue-commit.js';
 import { packageFor } from './package.js';
 import { reviewOn, demoGate, withDemo, rekey as reviewRekey } from './review-demo.js';   /* 21/11 App Store review demo */
 import { suggest as lineupSuggest, clean as lineupClean, ics as lineupIcs, feedKey as lineupKey, readRec as lineupRead, writeRec as lineupWrite } from './lineup.js';   /* 21/11 לוז אירוע */   /* 20/11 "החבילה שלי" in the app */   /* 20/11 the board's venue-commitment tile */   /* 20/11 client app */
-import { handleAccount, handleReviewClaim, sendLoginCode, adminSendPin, reviewState, readLedger, ledgerBalance, emailFromLeads, readContact, validEmail, pinFor, resetPin, boardLockOn, boardSessionOk, mintSession as mintAcctSession, verifySession as verifyAcctSession } from './account.js';   /* 12/11 personal-area */
+import { handleAccount, handleReviewClaim, sendLoginCode, adminSendPin, reviewState, readLedger, ledgerBalance, emailFromLeads, readContact, validEmail, pinFor, tryPinQuiet, resetPin, boardLockOn, boardSessionOk, mintSession as mintAcctSession, verifySession as verifyAcctSession } from './account.js';   /* 12/11 personal-area */
 import { sendEmail as sendPlainEmail } from './outreach.js';
 import { navLinkOk, giftLinkOk } from './links.js';
 import { isTeamNote, saveNote, listNotes, closeNote, noteKey, classifyNote, noteIssue, linkNote } from './teamnotes.js';
@@ -119,6 +125,7 @@ import { handleGuestCard } from './guest-card.js';   /* 25/11 one guest, everyth
 import { handleAnswersLog } from './answers-log.js';   /* 25/11 who answered, how, and the proof */   /* 24/11 the team's requests to Richard */
 import { cleanQuery, inboxSearch } from './inbox-search.js';   /* 23/11 inbox search box */
 import { handleInboxCompose, whoOf as inboxWhoOf } from './inbox-send.js';
+import { inboxScope, inboxRefusal, leadsView, personOf as inboxPersonOf, NOT_OPEN } from './inbox-scope.js';   /* 06/12 a person without the inbox page: the conversation of a lead only */
 import { handleManagePay, readAddonKv, classifyAddons, giftsFromUs, customRefOf, CUSTOM_MARK } from './manage-pay.js';   /* 29/11 manage client: add-ons, gifts, payment links */   /* 25/11 inbox composer: send, files, templates */
 import { handleSubeventCreate, handleSubeventSend, handleSubeventRemind, handleSubeventSummary, continueSubevents, handleShabbatInbound, routeToSub, getSub, subsOf, SUBEVENT_KINDS } from './subevent.js';   /* 03/11 linked sub-events (שבת חתן) */
 import { cleanParam } from './whatsapp.js';   /* 02/11 audit: links that reach guests */
@@ -439,12 +446,31 @@ async function salesCtx(env, phone, text, name, sfCtx) {
   if ((sfCtx && sfCtx.known) || c.isMetaLead || await sfState(env, phone)) c.isClient = await isClientPhone(env, phone);
   return c;
 }
+/* 06/12 app-code-reply.js: the sender's own events (the paid, not cancelled rows where this phone is the client phone or the second phone); null = the sheet was not read */
+function appCodeDeps(env) {
+  return {
+    send: async (phone, text) => { try { const r = await sendText(env, phone, text, 'client', { who: 'נועה (קוד לאפליקציה)' }); return { ok: !!(r && r.ok) }; } catch { return { ok: false }; } },
+    slack: (t, o) => slackPost(env, t, { oneoff: true, ...o }).catch(() => {}),
+    log: (o) => logEvent(env, o).catch(() => {}),
+    pin: (phone) => pinFor(env, phone),
+    linked: async (phone) => { try { return isReviewPhoneAcct(env, phone) ? false : ((await identLinkedTo(env, phone)) || []).length > 0; } catch { return false; } },
+    today: () => ilDate(),
+    silenced: async (phone) => !!((await phoneBlocked(env, phone)) || (await env.RATE.get('human:' + phone).catch(() => null)) || (await env.RATE.get('aioff:' + phone).catch(() => null))),
+    events: async (phone) => {
+      const snap = await Promise.race([snapshotCached(env, 'guest').catch(() => null), new Promise(r => setTimeout(() => r(null), 4000))]);
+      return snap && snap.events && Array.isArray(snap.events.values) ? eventsForPhone(snap, phone) : null;
+    },
+  };
+}
 function salesDeps(env) {
   return {
     send: async (phone, text) => { try { const r = await sendText(env, phone, text, 'client', { who: 'נועה (זרימת מכירה)' }); return { ok: !!(r && r.ok) }; } catch { return { ok: false }; } },
     slack: (t, o) => slackPost(env, t, { oneoff: true, ...o }).catch(() => {}),   /* oneoff: salesflow lines are single lead events (quote sent, asked for a human, flow stopped) */
     log: (o) => logEvent(env, { area: 'לידים', ok: o.ok !== false, ...o }).catch(() => {}),
     isClient: (phone) => isClientPhone(env, phone),
+    /* 06/12 sales chat: the explainer video. KV cfg:sales_video = an https link to the mp4 or a Meta media id; empty → the step is skipped */
+    videoSrc: () => env.RATE.get('cfg:sales_video').catch(() => ''),
+    sendVideo: async (phone, src, caption) => { try { const r = await waSendVideo(env, phone, src, caption, 'client', { who: 'נועה (זרימת מכירה)' }); return { ok: !!(r && r.ok) }; } catch { return { ok: false }; } },
     /* Monday notes + updates and the CRM (leadx:) notes, cached 10 min per lead */
     humanNotes: async (phone) => {
       const ck = 'sfmon:' + phone;
@@ -940,6 +966,7 @@ async function processGrowPayment(env, flat) {
     if (env.RATE) await env.RATE.put('grow:' + ref, 'addon', { expirationTtl: 30 * 86400 });
     const ar = await applyAddon(env, { phone, name, sum, ref, addon, flat }).catch(e => ({ ok: false, why: String(e && e.message) }));
     /* Richard 12/11: an upgrade is good news — one green line at once, not a red alert */
+    if (ar.ok && !flat._simulated && !/^TEST-/i.test(ref) && !isTestPhone(env, phone)) await feedSaleClosed(env, { ref, name, what: addon.kind === 'custom' ? 'תוספת לאירוע' : addon.desc || '', sum, upgrade: true }).catch(() => {});   /* 06/12 the in-page alert: an upgrade */
     if (ar.ok) { try { const local = String(phone || '').replace(/^972/, '0').replace(/(\d{3})(\d{3})(\d{4})/, '$1-$2-$3'); await slackPost(env, `🎉 *שדרוג נרכש* · ₪${sum} · ${String(addon.desc || '').slice(0, 60)} · ${name || ''} ${local}`, { urgent: true, now: true, oneoff: true, important: true }); } catch {} }
     return new Response(ar.ok ? 'addon-applied' : 'addon-parked', { status: 200 });
   }
@@ -1039,6 +1066,7 @@ async function processGrowPayment(env, flat) {
     if (!flat._simulated) { try { await capiPurchase(env, { phone, email, value: parseFloat(sum) || 0, ref }); } catch {} }
     /* the funnel's last step, counted where the money actually lands */
     if (!flat._simulated && !/^TEST-/i.test(String(ref || '')) && !isTestPhone(env, phone)) { try { await recordPurchase(env, ref); } catch {} }
+    if (!flat._simulated && !/^TEST-/i.test(String(ref || '')) && !isTestPhone(env, phone)) await feedSaleClosed(env, { ref, name, what: clean.planText ? [clean.tier ? clean.tier + ' מוזמנים' : '', clean.planText].filter(Boolean).join(' ') : clean.plan, sum }).catch(() => {});   /* 06/12 the in-page alert: a sale closed */
     /* a promo seat is only really taken once the money lands. Until here the
        code was on hold and would have expired back into the pool. */
     let promo = null;
@@ -1293,6 +1321,7 @@ async function mirrorLeadToMonday(env, phone, rec) {
   try {
     const r = await mondayUpsertLead(env, phone, rec);
     if (!r.ok && r.why !== 'no-token') await logEvent(env, { area: 'לידים', action: 'ליד → מאנדיי נכשל', ok: false, review: true, phone, detail: r.why || '' });
+    if (r.ok && r.created && r.id) await feedLeadNew(env, r.id, rec.name, rec.occasion).catch(() => {});   /* 06/12 the in-page alert: a lead that is new on the board */
     return r;
   } catch (e) {
     await logEvent(env, { area: 'לידים', action: 'ליד → מאנדיי נכשל', ok: false, review: true, phone, detail: String(e && e.message).slice(0, 200) }).catch(() => {});
@@ -4440,6 +4469,13 @@ async function handleWaWebhook(request, env, url) {
         if (rr && rr.handled) continue;
       } catch (e) { await logEvent(env, { area: 'לידים', action: 'ניסינו להשיג · טיפול בתשובת הליד נכשל', ok: false, review: true, phone: from, detail: String(e && e.message).slice(0, 200) }).catch(() => {}); }
     }
+    /* 06/12 app-code-reply.js (cfg app_code_reply, default off): the app's "אין לי קוד" sentence → the sign-in code, to the
+       sender's own phone only. Before the gate below, like the block above: a fixed answer to a button, not Noa's AI.
+       When it handles the message nothing else answers it (the sales flow included). */
+    if (ch === 'client' && !echo && env.RATE && msg.type === 'text' && !(parsed && (parsed.kind === 'optout' || parsed.kind === 'nocall'))) {
+      const acr = await appCodeInbound(env, { phone: normPhone(from), text: String((msg.text && msg.text.body) || '') }, appCodeDeps(env)).catch(() => ({ handled: false }));
+      if (acr.handled) continue;
+    }
     if (ch === 'client' && env.RATE) {
       const p9 = normPhone(from);
       const off = await env.RATE.get('noa:off').catch(() => null);
@@ -4483,7 +4519,9 @@ async function handleWaWebhook(request, env, url) {
     if (ch === 'client' && !echo && env.RATE && sfEnabled(env) && parsed.kind !== 'optout' && parsed.kind !== 'nocall') {
       try {
         const p9 = normPhone(from);
-        const sfr = await salesInbound(env, await salesCtx(env, p9, textOf(parsed), profileName, sfCtx), salesDeps(env));
+        /* 06/12 sales chat reads the lead's own words: textOf() turns a bare "כן" into "מגיע" (the guest RSVP reading) */
+        const sfText = (sfChatEnabled(env) && msg.type === 'text' && msg.text && String(msg.text.body || '').trim()) || textOf(parsed);
+        const sfr = await salesInbound(env, await salesCtx(env, p9, sfText, profileName, sfCtx), salesDeps(env));
         if (sfr.handled) continue;
       } catch (e) { await logEvent(env, { area: 'לידים', action: 'זרימת מכירה נכשלה', ok: false, review: true, phone: from, detail: String(e && e.message).slice(0, 200) }).catch(() => {}); }
     }
@@ -8307,7 +8345,9 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
     await styleStatus(env).catch(() => {});   /* which style templates Meta has approved by now (once an hour) */
     await step('hostess_reminders', () => hostessReminders(env, { post: (t, o) => slackSend(env, t, o), kvPrefix })).catch(() => {});
     /* 16/11: the short report every three days, to Slack and to the address in KV cfg:report_email (asked once an hour; sent once on a report day) */
-    if (!(await isOff(env, 'report3'))) await step('report3', async () => periodicReport(env, { income: reportIncome(env), post: (t, o) => slackSend(env, t, o), mail: m => sendPlainEmail(env, m), to: String((await env.RATE.get('cfg:report_email').catch(() => '')) || '').trim() })).catch(() => {});
+    if (!(await isOff(env, 'report3'))) await step('report3', async () => periodicReport(env, { income: reportIncome(env), post: (t, o) => slackSend(env, t, o), mail: m => sendPlainEmail(env, m), to: String((await env.RATE.get('cfg:report_email').catch(() => '')) || '').trim(),
+      /* 06/12 the same mail carries the report as a PDF (Browser Rendering binding BROWSER). KV cfg:report_pdf = 'off' sends the mail without it. */
+      pdf: env.BROWSER && String((await env.RATE.get('cfg:report_pdf').catch(() => '')) || '').trim() !== 'off' ? h => reportPdf(env, h) : undefined })).catch(() => {});
     /* on the event day each assigned hostess gets today's event and her report link (once; outside WhatsApp's 24h window it cannot be delivered, then Slack gets a manual link) */
     await hostessDayMessages(env, { kvPrefix, arrivalOf, slack: (t, o) => slackSend(env, t, o),
       send: async (phone, st, text) => { const link = checkinUrl(st.sid); const r = await sendCtaUrl(env, phone, text, 'דיווח נוכחות', link, 'client', { who: 'נועה (דיילות)' }).catch(() => null); return { ok: !!(r && r.ok), wa: `https://wa.me/${phone}?text=${encodeURIComponent(text + '\n' + link)}` }; } }).catch(() => {});
@@ -8789,6 +8829,12 @@ async function handleInbox(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
   if (!isAdmin(env, body.admin_key)) return deny(403, 'bad-admin-key', origin);
+  /* 06/12 (inbox-scope.js): without the inbox page there is no list and no search, only the conversation of a lead, its 4499 line */
+  if ((await inboxScope(request, env)) !== 'full') {
+    const lp = normPhone(body.phone || '');
+    if (await inboxRefusal(request, env, lp)) return deny(403, NOT_OPEN, origin);
+    return okJson(leadsView(await inboxData(env, { phone: lp })), origin);
+  }
   return okJson(await inboxData(env, body), origin);
 }
 /* 03/11 ops inbox: the same data /api/inbox serves, as a plain object (ops-inbox.js reuses it) */
@@ -12168,11 +12214,13 @@ function futureDeps() {
     } };
 }
 /* 03/11 CRM: the ops deps plus what the CRM needs on top */
-function crmDeps(ctx) {
+function crmDeps(ctx, request = null) {
   /* route(): the client card reuses the existing admin routes in-process (same validation, same KV writes,
      same logEvent) instead of copying them; admin_key = the Worker's own key, never the caller's. */
+  /* 06/12 security review: the inner call is asked by the same signed-in person (x-ishur-user, set by authGate only), so a per-person rule of the inner route holds here too */
+  const asUser = request && request.headers.get('x-ishur-user') ? { 'x-ishur-user': request.headers.get('x-ishur-user') } : {};
   const route = async (env, path, body = {}) => {
-    const rq = new Request('https://go.ishur.io' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'ishur-crm' }, body: JSON.stringify({ ...body, admin_key: env.ADMIN_KEY }) });
+    const rq = new Request('https://go.ishur.io' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'ishur-crm', ...asUser }, body: JSON.stringify({ ...body, admin_key: env.ADMIN_KEY }) });
     const r = await WORKER.fetchMain(rq, env, ctx || { waitUntil: () => {} });
     const j = await r.json().catch(() => ({}));
     return { status: r.status, ...j, ok: r.ok && j.ok !== false };
@@ -12376,6 +12424,8 @@ const WORKER = {
       ctx.waitUntil(opsJob(env, 'buildCalendarMonth', () => buildCalendarMonth(env, ilDate().slice(0, 7))).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'auditMeta', async () => audit.refreshMeta(env, await readSnapshot(env, 'background'))).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'runPacer', (run) => runPacer(env, run, { part: 'plan' })).catch(() => {}));
+      /* 06/12 sales chat: a second beat on the 5s, so a parked reply waits 5 minutes at most, not 10 */
+      if (sfEnabled(env) && sfChatEnabled(env)) ctx.waitUntil(opsJob(env, 'salesTick', () => salesTick(env, salesDeps(env))).catch(() => {}));
       return;
     }
     if (String(event.cron || '').startsWith('*/10')) {
@@ -12522,6 +12572,7 @@ const WORKER = {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       if (!(await adminKeyOk(env, b.admin_key))   /* raw key or a signed session, like every admin page sends */) return deny(403, 'bad-admin-key', origin);
       const ip = request.headers.get('CF-Connecting-IP') || '';
+      const homeWho = await inboxPersonOf(request, env, b.admin_key), asUser = homeWho ? { 'x-ishur-user': homeWho } : {};   /* 06/12: the inner calls are asked by the same signed-in person (set by authGate only), so a per-person rule holds here too */
       const calls = (Array.isArray(b.calls) ? b.calls : []).slice(0, 40);
       const results = await Promise.all(calls.map(async c => {
         const t0 = Date.now();
@@ -12530,13 +12581,13 @@ const WORKER = {
           if (!homeReadOk(p, m, c && c.b)) return { s: 400, t: '{"ok":false,"error":"not-a-batchable-read"}' };
           const cacheKey = m === 'GET' && p.split('?')[0] === '/api/ops/realtime' ? 'homecache:realtime2' : '';
           /* the copy is fresh for 60 s. An older one (up to 10 min) is still answered at once and rebuilt behind the reply, so the page never waits 5 s for it. */
-          const build = async () => { const r0 = await WORKER.fetchMain(new Request('https://go.ishur.io' + p, { method: 'GET', headers: { 'x-admin-key': String(b.admin_key), Origin: origin } }), env, ctx); const t0x = await r0.text(); if (r0.status === 200 && t0x.length < 400000) await env.RATE.put(cacheKey, JSON.stringify({ at: Date.now(), t: t0x }), { expirationTtl: 600 }).catch(() => {}); return { s: r0.status, t: t0x, ms: Date.now() - t0 }; };
+          const build = async () => { const r0 = await WORKER.fetchMain(new Request('https://go.ishur.io' + p, { method: 'GET', headers: { 'x-admin-key': String(b.admin_key), Origin: origin, ...asUser } }), env, ctx); const t0x = await r0.text(); if (r0.status === 200 && t0x.length < 400000) await env.RATE.put(cacheKey, JSON.stringify({ at: Date.now(), t: t0x }), { expirationTtl: 600 }).catch(() => {}); return { s: r0.status, t: t0x, ms: Date.now() - t0 }; };
           if (cacheKey && env.RATE) {
             let hit = null; try { hit = JSON.parse(await env.RATE.get(cacheKey) || 'null'); } catch { hit = null; }
             if (hit && hit.t) { if (Date.now() - hit.at > 60000 && ctx && ctx.waitUntil) ctx.waitUntil(build().catch(() => {})); return { s: 200, t: hit.t, cached: true, age: Math.round((Date.now() - hit.at) / 1000) }; }
             return await build();
           }
-          const rq = new Request('https://go.ishur.io' + p, { method: m, headers: { 'Content-Type': 'application/json', 'x-admin-key': String(b.admin_key), Origin: origin, ...(ip ? { 'CF-Connecting-IP': ip } : {}) },
+          const rq = new Request('https://go.ishur.io' + p, { method: m, headers: { 'Content-Type': 'application/json', 'x-admin-key': String(b.admin_key), Origin: origin, ...asUser, ...(ip ? { 'CF-Connecting-IP': ip } : {}) },
             ...(m === 'POST' ? { body: JSON.stringify({ ...((c && c.b) || {}), admin_key: b.admin_key }) } : {}) });
           const r = await WORKER.fetchMain(rq, env, ctx);
           const t = await r.text();
@@ -12555,13 +12606,14 @@ const WORKER = {
     /* 03/11 edit-in-place: the cron-driven settings also bind the ops routes and the manual send routes */
     if (url.pathname.startsWith('/api/ops/') || CFG_ROUTES.has(url.pathname)) env = await withCfg(env).catch(() => env);
     /* 03/11 ops control center (ops.js) — admin_key or an admin session stamp */
+    if (/^\/api\/ops\/(inbox|thread|messages)$/.test(url.pathname) && (await inboxScope(request, env)) !== 'full') return deny(403, NOT_OPEN, origin);   /* 06/12 the ops copies of the inbox follow the same rule (inbox-scope.js) */
     if (url.pathname.startsWith('/api/ops/')) return handleOps(request, env, origin, url, opsDeps());
     /* 03/11 review raffle (raffle.js): public config/enter/claim-google */
     if (url.pathname.startsWith('/api/raffle/')) return handleRaffle(request, env, origin, url, { okJson, deny, normPhone, overBudget, fetchSnapshot: e => readSnapshot(e, 'dashboard'), getBrain: e => getBrain(e), slackSend: (e, t, o) => slackSend(e, t, o), sendText: (e, to, text, ch, c) => sendText(e, to, text, ch, c) });
     if (url.pathname === '/webhooks/monday-leads') return handleMondayWebhook(request, env, url);
     if (url.pathname === '/webhooks/monday-tried-reach') return handleMondayReach(request, env, url, opsDeps(), { store: crmStoreOrNull(env) });   /* 25/11 monday button → "ניסינו להשיג" */
     if (url.pathname.startsWith('/api/crm/')) { const no = await crmMoneyGate(request, env, origin, url.pathname, { access: crewAccess, deny }); if (no) return no; }   /* 05/12 "סימון שולם": the owner only */
-    if (url.pathname.startsWith('/api/crm/')) return handleCrm(request, env, origin, url, crmDeps(ctx));
+    if (url.pathname.startsWith('/api/crm/')) return handleCrm(request, env, origin, url, crmDeps(ctx, request));
     /* 25/11 Richard: the answers log - every guest's answer, how it was given, and the proof (WhatsApp lines / call recording) */
     /* 26/11 track-speed: the answers log and the future log are routed before the shared hook below; same copy rules */
     if (url.pathname === '/api/answers-log' || url.pathname === '/api/future-log') { const sw = await swrHook({ request, url, env, ctx, origin, deps: swrDeps() }); if (sw) return sw; }
@@ -13066,7 +13118,7 @@ const WORKER = {
     }
     /* 16/11: the heavy admin reads answer at once from the last result and rebuild behind the response (swr.js).
        Only for a request that carries a valid admin key; anything else falls through to the route as before. */
-    { const sw = await swrHook({ request, url, env, ctx, origin, deps: swrDeps() }); if (sw) return sw; }
+    { const sw = url.pathname === '/api/inbox' && (await inboxScope(request, env)) !== 'full' ? null : await swrHook({ request, url, env, ctx, origin, deps: swrDeps() }); if (sw) return sw; }   /* 06/12: the kept copy of the inbox list is never handed to a person without the inbox page (inbox-scope.js) */
     if (url.pathname === '/api/ops-stats' && request.method === 'POST') {
       return handleOpsStats(request, env, origin);
     }
@@ -14533,6 +14585,7 @@ const WORKER = {
         const ours = phone ? await env.RATE.get('lead:' + phone).catch(() => null) : null;
         const slacked = phone ? await env.RATE.get('leadslack:' + phone).catch(() => null) : null;
         if (!ours && !slacked && !(await seenOnce(env, 'mnew:' + e.pulseId))) {
+          if (!e.boardId || String(e.boardId) === '18432553641') await feedLeadNew(env, e.pulseId, iname || name, '').catch(() => {});   /* 06/12 the in-page alert: a lead added on monday by hand */
           const local = phone ? phone.replace(/^972/, '0').replace(/(\d{3})(\d{3})(\d{4})/, '$1-$2-$3') : '';
           await slackPost(env, [
             '🆕 *ליד חדש במאנדיי*', '',
@@ -15228,7 +15281,7 @@ const WORKER = {
     if (/^\/api\/admin\/(event-addons|paylink|paylink-send)$/.test(url.pathname) && request.method === 'POST') return handleManagePay(request, env, origin, url.pathname, managePayDeps(ctx));
     /* 25/11 inbox composer (inbox-send.js): state / templates / media upload / send */
     if (/^\/api\/inbox\/(state|templates|media|send)$/.test(url.pathname) && request.method === 'POST') {
-      return handleInboxCompose(request, env, origin, url.pathname, { okJson, deny, cors, adminKeyOk, getUser: (e, m) => getUser(e, m), readSession: (e, t) => readSession(e, t) });
+      return handleInboxCompose(request, env, origin, url.pathname, { okJson, deny, cors, adminKeyOk, getUser: (e, m) => getUser(e, m), readSession: (e, t) => readSession(e, t), refusal: (rq, e, ph, line, key) => inboxRefusal(rq, e, ph, { line, key }) });
     }
     if (url.pathname === '/api/inbox' && request.method === 'POST') {
       return handleInbox(request, env, origin);
@@ -15613,7 +15666,25 @@ const WORKER = {
       const rec = /^[0-9a-f-]{36}$/.test(tok) ? await tokenRecord(env, tok) : null;
       if (!rec || !env.RATE) return deny(404, 'unknown-token', origin);
       if (await overBudget(env, 'rl:checkin:' + tok, 2000, 3600)) return deny(429, 'slow-down', origin);
-      const gid = String(b.guest_id || '').trim(); if (!gid) return deny(400, 'bad-guest', origin);
+      const gid = String(b.guest_id || '').trim(); if (!gid || gid.length > 60) return deny(400, 'bad-guest', origin);
+      /* 06/12 security review: any string became a KV key. The id must be a guest of THIS event, by the sheet the board reads.
+         The event's id list is kept a minute (a door full of taps is one read); an id that is not on it reads the sheet again
+         (a guest added a moment ago), at most 30 times an hour. If the sheet cannot be read on the event day the last list
+         (kept 12 h) still answers, and with no list at all only an id built for this event (G-<its first 8>-…) is taken. */
+      {
+        let kept = null; try { kept = JSON.parse(await env.RATE.get('ciids:' + tok) || 'null'); } catch { kept = null; }
+        let ids = kept && Array.isArray(kept.ids) ? kept.ids : null;
+        const fresh = !!ids && Date.now() - (Number(kept.at) || 0) < 60000;
+        if (!fresh || !ids.includes(gid)) {
+          const raw = ids && ids.includes(gid) ? await readSnapshot(env, 'dashboard').catch(() => null)   /* a known guest, the list is only old */
+            : ids && fresh && await overBudget(env, 'rl:checkinmiss:' + tok, 30, 3600) ? null : await readSnapshot(env, 'dashboard').catch(() => null);
+          if (raw && raw.guests && Array.isArray(raw.guests.values)) {
+            ids = raw.guests.values.filter(r => String((r || [])[28] || '').trim() === tok).map(r => String(r[2] || '').trim()).filter(Boolean);
+            await env.RATE.put('ciids:' + tok, JSON.stringify({ at: Date.now(), ids }), { expirationTtl: 12 * 3600 }).catch(() => {});
+          } else if (ids && !fresh) await env.RATE.put('ciids:' + tok, JSON.stringify({ at: Date.now(), ids }), { expirationTtl: 12 * 3600 }).catch(() => {});   /* the sheet is out of reach: asked again in a minute, not on every tap */
+        }
+        if (ids ? !ids.includes(gid) : !new RegExp('^G-' + tok.slice(0, 8) + '-L?\\d{1,6}$').test(gid)) return deny(404, 'unknown-guest', origin);
+      }
       const n = Math.max(0, Math.min(99, parseInt(b.arrived, 10) || 0));
       const key = `arrived:${tok}:${gid}`;
       if (n > 0) await env.RATE.put(key, String(n), { expirationTtl: 120 * 86400 }); else await env.RATE.delete(key).catch(() => {});
@@ -15789,7 +15860,10 @@ const WORKER = {
       /* 12/11 personal-area: feedback.html?step=video|google asks where this event stands before showing a step */
       if (b.state === true) {
         const st = reviewState(rec), brain = await getBrain(env);
-        return okJson({ ok: true, name, ...st, review: String(brain.reviewLink || '').trim(), clip: String(brain.testimonialLink || '').trim(), balance_ils: env.RATE ? ledgerBalance(await readLedger(env, phone)) : 0 }, origin);
+        /* 06/12 security review: the credit is the client's own number. The feedback link alone does not tell it (feedback.html
+           never showed it from this answer); it is added only beside the board session of a phone this event belongs to. */
+        const own = !!env.RATE && !!b.board_session && await boardSessionOk(env, accountDeps(), raw, token, b.board_session).catch(() => false);
+        return okJson({ ok: true, name, ...st, review: String(brain.reviewLink || '').trim(), clip: String(brain.testimonialLink || '').trim(), ...(own ? { balance_ils: ledgerBalance(await readLedger(env, phone)) } : {}) }, origin);
       }
       if (b.click === 'review' || b.click === 'clip' || b.left === true) {
         const what = b.click === 'review' ? 'לחץ: ביקורת בגוגל' : b.click === 'clip' ? 'לחץ: המלצת וידאו' : 'עזב בלי ללחוץ';
@@ -16081,6 +16155,11 @@ const WORKER = {
     /* what the three-day report would say right now; nothing is sent */
     if (url.pathname === '/api/report3' && request.method === 'POST') { let rb = {}; try { rb = await request.json(); } catch { return deny(400, 'bad-json', origin); } if (!isAdmin(env, rb.admin_key)) return deny(403, 'bad-admin-key', origin);
       const inc = await reportIncome(env)().catch(() => null); if (!inc) return okJson({ ok: false, error: 'no-income-data' }, origin); const day = reportDay(), m = monthIncome(inc.income, day.slice(0, 7), day);
+      /* 06/12 the mail and its PDF as they would leave right now, to look at before a report day: {show:'html'} / {show:'pdf'}. Nothing is sent. */
+      if (rb.show === 'html' || rb.show === 'pdf') { const rt = reportText(m, day.slice(0, 7), day, { truncated: monthCut(inc, day.slice(0, 7)) });
+        if (rb.show === 'html') return new Response(reportHtml(rt), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...cors(origin) } });
+        const pf = await reportPdf(env, reportPdfHtml(rt)); if (!pf.ok) return okJson({ ok: false, error: pf.error, detail: pf.detail }, origin);
+        return new Response(pf.bytes, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="ishur-report-' + day + '.pdf"', 'Cache-Control': 'no-store', ...cors(origin) } }); }
       return okJson({ ok: true, month: m, text: reportText(m, day.slice(0, 7), day, { truncated: monthCut(inc, day.slice(0, 7)) }), read_back_to: inc.oldest ? reportDay(Number(inc.oldest) || Date.parse(inc.oldest)) : null, email_set: !!(await env.RATE.get('cfg:report_email').catch(() => '')) }, origin); }
     /* 17/11 invitation wording per style. Admin: {action:'status'|'submit'} for the nine Meta templates.
        Anyone with the event token: read the event's style; set it until the first wave went out (an admin may always set it). */
@@ -16106,6 +16185,7 @@ const WORKER = {
     if (url.pathname === '/api/leads-monday' && request.method === 'POST') return handleLeadsMonday(request, env, origin, { okJson, deny, isAdmin, gql: mondayGql, findLead: mondayFindLead });
     if (url.pathname === '/api/crew' && request.method === 'POST') return crewRoute(request, env, origin, { overBudget });
     if (url.pathname === '/api/crew-doc' && request.method === 'POST') return crewDocRoute(request, env, origin);
+    if (url.pathname === '/api/staff-feed' && request.method === 'POST') return handleStaffFeed(request, env, origin, { okJson, deny, isAdmin });
     if (url.pathname === '/api/staff-push' && request.method === 'POST') return handleStaffPush(request, env, origin, { okJson, deny, isAdmin });
     if (url.pathname === '/api/callers' && request.method === 'POST') return handleCallers(request, env, origin, { okJson, deny, isAdmin, normPhone, kvPrefix, rolesOf: staffRolesOf, access: crewAccess });
     /* 28/11 recorded outbound calls of the human reps: the switch cfg:rep_calls is OFF by default (rep-calls.js) */
@@ -16229,6 +16309,13 @@ const WORKER = {
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
       const id = String(b.id || '');
       if (!/^\d{6,40}$/.test(id)) return deny(400, 'bad-id', origin);
+      /* 06/12 (inbox-scope.js): without the inbox page a file is opened only from the conversation of a lead it belongs to */
+      if ((await inboxScope(request, env)) !== 'full') {
+        const lp = normPhone(b.phone || '');
+        if (b.ch === 'guests' || (await inboxRefusal(request, env, lp))) return deny(403, NOT_OPEN, origin);
+        const th = leadsView(await inboxData(env, { phone: lp }));
+        if (!JSON.stringify(th.messages || []).includes('"' + id + '"')) return deny(403, NOT_OPEN, origin);
+      }
       const tok = b.ch === 'guests' ? env.WA_TOKEN_GUESTS : clientToken(env);
       const meta = await fetch('https://graph.facebook.com/v21.0/' + id, { headers: { Authorization: 'Bearer ' + tok } }).then(r => r.json()).catch(() => null);
       if (!meta || !meta.url) return deny(404, 'media-gone', origin);
@@ -16242,6 +16329,7 @@ const WORKER = {
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
       const p = normPhone(b.phone || '');
       if (!p || !env.RATE) return deny(400, 'bad-phone', origin);
+      if ((await inboxScope(request, env)) !== 'full') return deny(403, NOT_OPEN, origin);   /* 06/12: Noa's switch belongs to the inbox page */
       if (typeof b.human === 'boolean') {
         if (b.human) await env.RATE.put('human:' + p, JSON.stringify({ at: new Date().toISOString(), via: 'admin' }), { expirationTtl: 7 * 86400 });
         else await env.RATE.delete('human:' + p);
@@ -16365,11 +16453,11 @@ const WORKER = {
            one-time WhatsApp code, so clients typing their fixed 4-digit code were refused. The fixed code signs in here
            too. A right code costs nothing; only wrong ones count (per phone and per address), and each is recorded. */
         if (code.length === 4) {
-          if (await env.RATE.get('acctpinlock:' + phone).catch(() => null)) return deny(429, 'pin-locked', origin);
-          const wantPin = await pinFor(env, phone).catch(() => '');
-          if (!wantPin || !safeEqual(code, wantPin)) {
+          /* 06/12 security review: the same hour and day counts and the same lock as the PIN route (account.js tryPinQuiet) */
+          const badPin = await tryPinQuiet(env, { overBudget, safeEqual, logEvent }, phone, code).catch(() => [403, 'bad-login']);
+          if (badPin && badPin[0] === 429) return deny(429, badPin[1], origin);
+          if (badPin) {
             memOver(ipFails, 30, 3600); await overBudget(env, ipFails, 30, 3600).catch(() => {});
-            await overBudget(env, 'rl:acctpinh:' + phone, 1e9, 3600).catch(() => {});
             await logEvent(env, { area: 'אזור אישי', action: 'כניסה עם קוד קבוע נדחתה: הקוד שהוקלד שונה מהקוד של הלקוח', ok: false, review: true, phone, detail: 'מסך הכניסה של הלוח · ' + String(request.headers.get('User-Agent') || '').slice(0, 90) }).catch(() => {});
             return deny(403, 'bad-login', origin);
           }

@@ -139,6 +139,7 @@ window.IshurDate = (function () {
     panel.className = 'isel-panel idate-panel';
     panel.id = id;
     panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', 'בחירת תאריך');
     panel.hidden = true;
 
     input.parentNode.insertBefore(wrap, input);

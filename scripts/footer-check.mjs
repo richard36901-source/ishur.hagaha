@@ -8,6 +8,8 @@ const base = process.argv[2] || 'staging';
 const foot = h => (h.match(/<footer[\s>][\s\S]*?<\/footer>/g) || []).concat(h.match(/<p class="foot">[\s\S]*?<\/p>/g) || []).join('\n');
 const links = h => [...foot(h).matchAll(/<a\s[^>]*?href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)]
   .map(m => m[1] + ' | ' + m[2].replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()).sort();
+// 06/12/26 (Richard, accessibility law): the accessibility statement link is the one approved addition.
+const MAY_ADD = ['negishut.html | הצהרת נגישות'];
 let bad = 0, checked = 0;
 for (const f of readdirSync(ROOT).filter(f => f.endsWith('.html'))) {
   const now = readFileSync(ROOT + f, 'utf8');
@@ -16,8 +18,8 @@ for (const f of readdirSync(ROOT).filter(f => f.endsWith('.html'))) {
   checked++;
   const A = links(was), B = links(now);
   const gone = A.filter((x, i) => B.indexOf(x) < 0 || A.filter(y => y === x).length > B.filter(y => y === x).length);
-  const added = B.filter(x => A.filter(y => y === x).length < B.filter(y => y === x).length);
-  const ok = !gone.length && !added.length && A.length === B.length;
+  const added = B.filter(x => A.filter(y => y === x).length < B.filter(y => y === x).length && !MAY_ADD.includes(x));
+  const ok = !gone.length && !added.length && A.length === B.filter(x => !(MAY_ADD.includes(x) && !A.includes(x))).length;
   console.log(ok ? 'ok  ' : 'FAIL', f, A.length, '→', B.length, ok ? '' : JSON.stringify({ gone, added }));
   if (!ok) bad++;
 }

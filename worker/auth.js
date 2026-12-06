@@ -156,11 +156,28 @@ const DELETE_VERB = /^(delete|remove|del|wipe|reset|purge)([-_.:]|$)/i, DELETE_P
 /* the owner's own buttons in ניהול לקוח (admin-actions.js): each by its action */
 const ADMIN_ACTION = { 'call-round': 'guest_send', 'retry-failed': 'guest_send', 'invoice-number': 'payment', 'pay-wait': 'payment' };
 const READ_VERB = /^(list|status|preview|get|read|info|check|summary|dry)$/i;
+/* 06/12 security review: "action:'list'" or "dry:true" beside a reset or a free add-on was read as "not an action", although
+   those routes look at neither field. A fixed path now decides its group first, and is a read only where the ROUTE ITSELF
+   treats the request as one (each handler was read; a path that is on no list below is always its action):
+     READ_BY_VERB  the handler answers by its action name, and the read names only list or are refused there (dry is ignored)
+     READ_BY_DRY   the handler has a real dry run (dry:true and nothing else is a preview; a read verb is ignored there)
+   /api/wave-retry is on neither: its dry run deletes markers. /api/fixedcost never reads an action: a list of items is the write. */
+const READ_BY_VERB = new Set(['/api/oneoff', '/api/oneoff-invite', '/api/call-round', '/api/ops/call-round', '/api/promo', '/api/event-cost', '/api/ledger', '/api/vendor-expense']);
+const READ_BY_DRY = new Set(['/api/sms-blast', '/api/gift-blast', '/api/subevent-send', '/api/subevent-remind', '/api/guest-remove-dup']);
+const fixedRead = (p, b, verb) => (READ_BY_VERB.has(p) ? READ_VERB.test(verb)
+  : READ_BY_DRY.has(p) ? b.dry === true && !(p === '/api/subevent-remind' && (b.when != null || b.cancel === true))
+  : p === '/api/fixedcost' ? !Array.isArray(b.items) : false);
+/* the client card (crm.js clientAction) reaches the same routes with the Worker's own key: the same groups, by its verb */
+/* crm.js drops empty path parts and decodes each one, so the path is read here the same way (…/action/, //, %61ction) */
+const CRM_ACTION_RE = { test: p => { if (!/^\/api\/crm(\/|$)/.test(p)) return false; try { const s = p.replace(/^\/api\/crm\/?/, '').split('/').filter(Boolean).map(decodeURIComponent); return s[0] === 'clients' && s[2] === 'action'; } catch { return false; } } };
+const CRM_ACTION = { grant_addon: 'payment', add_hostess: 'payment', reset_guests: 'delete', extra_send: 'guest_send' };
+/* a path on which an action can be asked at all: the gate reads the body of these whatever its type or size */
+export const actPath = path => { const p = String(path || ''); return !!ACT_OF[p] || p === '/api/admin/action' || p === '/api/admin/home' || DELETE_PATHS.has(p) || CRM_ACTION_RE.test(p); };
 export function actGroupOf(path, body) {
-  const p = String(path || ''), verb = String((body && (body.action || body.op)) || '');
-  if (READ_VERB.test(verb) || (body && body.dry === true)) return '';
+  const p = String(path || ''), b = body && typeof body === 'object' ? body : {}, verb = String(b.action || b.op || '');
+  if (ACT_OF[p]) return fixedRead(p, b, verb) ? '' : ACT_OF[p];
+  if (CRM_ACTION_RE.test(p)) return CRM_ACTION[String(b.action || '')] || '';
   if (p === '/api/admin/action') return ADMIN_ACTION[verb] || (DELETE_VERB.test(verb) ? 'delete' : '');
-  if (ACT_OF[p]) return ACT_OF[p];
   if (DELETE_PATHS.has(p) && DELETE_VERB.test(verb)) return 'delete';
   return '';
 }
@@ -359,10 +376,16 @@ async function gate(request, env, ctx, d) {
   const bearer = path.startsWith('/api/ops/') || path.startsWith('/api/crm/') ? String(request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '') : '';
   const hdrSess = request.headers.get('x-ishur-session') || '', hdrKey = request.headers.get('x-admin-key') || bearer;
   let text = null, body = null;
-  if (request.method === 'POST' && String(request.headers.get('Content-Type') || '').includes('application/json') &&
-      Number(request.headers.get('Content-Length') || 0) <= 262144) {
+  /* 06/12 security review: the body is read for what it IS, not for what its Content-Type says (every handler parses it with
+     request.json() whatever the type, so JSON sent as text/plain reached the handler with a verb the gate never saw). An upload
+     form is left alone, except on an action path (none of those routes takes a form; the label alone hid a JSON body). On a path where an action can be asked (actPath) the body is read up to 8 MB and always parsed, so
+     neither padding it past 256 KB nor writing the key name with an escape hides the verb; past 8 MB see `unread` below. */
+  const onAct = request.method === 'POST' && actPath(path), ctype = String(request.headers.get('Content-Type') || '').toLowerCase(), clen = Number(request.headers.get('Content-Length') || 0);
+  const unread = onAct && clen > 8388608;
+  if (request.method === 'POST' && (onAct || !ctype.includes('multipart/form-data')) && !unread && (onAct || clen <= 262144) &&
+      (onAct || ctype.includes('application/json') || hdrSess || isSessionToken(hdrKey))) {
     try { text = await request.clone().text(); } catch { text = null; }
-    if (text && (hdrSess || isSessionToken(hdrKey) || text.includes('"admin_key"') || text.includes('"session"'))) {
+    if (text && (onAct || hdrSess || isSessionToken(hdrKey) || text.includes('"admin_key"') || text.includes('"session"'))) {
       try { const j = JSON.parse(text); if (j && typeof j === 'object' && !Array.isArray(j)) body = j; } catch { body = null; }
     }
   }
@@ -384,7 +407,12 @@ async function gate(request, env, ctx, d) {
     }
     const isRead = path === '/api/admin/home' || (typeof d.isRead === 'function' && d.isRead(path, 'POST', body || {}));
     /* 05/12 an action this person is kept from stops here, with its own answer (the page says so in words) */
-    if (request.method === 'POST' && !isRead) { const g = actBlocked(user, path, body || {}); if (g) {
+    /* 06/12: asked for every POST, not only for one the log calls an action: "it is a read" (isRead) is the batch route's and the
+       action log's list, and a write rode through it (/api/fixedcost with items, a delete on /api/client-file). A body the gate
+       did not read (unread) on an action path is refused for a person who does not hold all three groups. */
+    /* the batch route runs its calls in-process, past this gate: each call it carries is asked here, by the same rule */
+    const batchG = () => { for (const c of (body && Array.isArray(body.calls) ? body.calls : []).slice(0, 40)) { const g = c && c.m !== 'GET' ? actBlocked(user, String(c.p || '').split('?')[0], c.b || {}) : ''; if (g) return g; } return ''; };
+    if (request.method === 'POST') { const g = path === '/api/admin/home' ? batchG() : unread ? ACT_IDS.find(id => !allowedActs(user).includes(id)) || '' : actBlocked(user, path, body || {}); if (g) {
       const job = logAction(env, { u: user.email, a: 'blocked:' + g, p: path }).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
       return { response: new Response(JSON.stringify({ ok: false, error: 'action-blocked', group: g, message_he: 'הפעולה הזו לא פתוחה למשתמש שלך. פנו לריצארד.' }), { status: 403, headers: { 'Content-Type': 'application/json', ...cors(request.headers.get('Origin') || '') } }) }; } }
     if (request.method === 'POST' && !isRead) {

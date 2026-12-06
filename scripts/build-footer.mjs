@@ -84,25 +84,25 @@ const HOME = frame('sf', 4, [
   col('שירותים', [a('dayalot.html', 'דיילות לאירוע'), a('sidurei-hoshava.html', 'סידורי הושבה'), a('shihot.html', 'שיחות למוזמנים'), a('kishur-kvutza.html', 'קישור לקבוצה'), a('matanot.html', 'מתנות באשראי'), a('hashvaa.html', 'השוואת מחירים')]),
   col('אירועים', [a('hatuna.html', 'חתונה'), a('bar-mitzvah.html', 'בר/בת מצווה')]),
   col('ערים', CITIES.map(([s, t]) => a(s + '.html', t))),
-  col('מידע', [a('faq.html', 'שאלות נפוצות'), a('terms.html', 'תנאי שימוש'), a('terms.html#privacy', 'פרטיות'), `<li><a href="#" data-wa target="_blank" rel="noopener">${WA_SVG}וואטסאפ</a></li>`]),
+  col('מידע', [a('faq.html', 'שאלות נפוצות'), a('terms.html', 'תנאי שימוש'), a('terms.html#privacy', 'פרטיות'), a('negishut.html', 'הצהרת נגישות'), `<li><a href="#" data-wa target="_blank" rel="noopener">${WA_SVG}וואטסאפ</a></li>`]),
 ], '© 2026 אישורי הגעה · ishur.io · כל הזכויות שמורות');
 
 // ── the 15 landing pages (events, cities, services): their own link set ──
 const LANDING = frame('sf', 3, [logo], [
   col('שירותים', [a('dayalot.html', 'דיילות'), a('sidurei-hoshava.html', 'סידורי הושבה'), a('shihot.html', 'שיחות למוזמנים'), a('kishur-kvutza.html', 'קישור לקבוצה'), a('matanot.html', 'מתנות באשראי'), a('hashvaa.html', 'השוואת מחירים')]),
   col('אירועים', [a('hatuna.html', 'חתונה'), a('bar-mitzvah.html', 'בר/בת מצווה')]),
-  col('מידע', [a('https://ishur.io/', 'דף הבית'), a('faq.html', 'שאלות נפוצות'), a('terms.html', 'תנאי שימוש')]),
+  col('מידע', [a('https://ishur.io/', 'דף הבית'), a('faq.html', 'שאלות נפוצות'), a('terms.html', 'תנאי שימוש'), a('negishut.html', 'הצהרת נגישות')]),
 ], '© 2026 אישורי הגעה · ishur.io');
 const LANDING_PAGES = ['hatuna', 'bar-mitzvah', 'dayalot', 'sidurei-hoshava', 'shihot', 'kishur-kvutza', 'matanot', ...CITIES.map(c => c[0])];
 
 // ── faq.html, hashvaa.html: the small footer inside the page column, on the page's light surface ──
 const FAQ = frame('sf sf--plain', 2, [logo], [
   col('שירותים', [a('dayalot.html', 'דיילות'), a('sidurei-hoshava.html', 'סידורי הושבה'), a('shihot.html', 'שיחות למוזמנים'), a('kishur-kvutza.html', 'קישור לקבוצה'), a('hashvaa.html', 'השוואת שירותים ומחירים')]),
-  col('מידע', [a('terms.html', 'תקנון ופרטיות')]),
+  col('מידע', [a('terms.html', 'תקנון ופרטיות'), a('negishut.html', 'הצהרת נגישות')]),
 ], 'ishur.io · אישורי הגעה בוואטסאפ');
 const HASHVAA = frame('sf sf--plain', 2, [logo], [
   col('שירותים', [a('dayalot.html', 'דיילות'), a('sidurei-hoshava.html', 'סידורי הושבה'), a('shihot.html', 'שיחות למוזמנים')]),
-  col('מידע', [a('faq.html', 'שאלות נפוצות'), a('terms.html', 'תקנון ופרטיות')]),
+  col('מידע', [a('faq.html', 'שאלות נפוצות'), a('terms.html', 'תקנון ופרטיות'), a('negishut.html', 'הצהרת נגישות')]),
 ], 'ishur.io · אישורי הגעה בוואטסאפ');
 
 const PAGES = { 'index.html': HOME, 'faq.html': FAQ, 'hashvaa.html': HASHVAA };

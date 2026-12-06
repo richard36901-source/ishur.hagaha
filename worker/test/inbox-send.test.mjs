@@ -290,7 +290,7 @@ test('team log: the send is one meaningful line, the reads are quiet', () => {
 import { createSession } from '../auth.js';
 const wctx = { waitUntil: () => {}, passThroughOnException: () => {} };
 function gateEnv() {
-  return env({ 'user:shalev@ishur.io': JSON.stringify({ email: 'shalev@ishur.io', name: 'שלו', role: 'admin', active: true }),
+  return env({ 'user:shalev@ishur.io': JSON.stringify({ email: 'shalev@ishur.io', name: 'שלו', role: 'admin', pages: 'all', active: true }),   /* 06/12: she holds the inbox page, as the real record does (inbox-scope.js: without it only a lead's conversation opens) */
     ['conv:' + P]: JSON.stringify({ phone: P, ch: ['client'], last_in_line: 'client', last_in_kind: 'client', last_in_pid: 'N1', last_in_ts: Date.now() - 600e3 }) });
 }
 test('worker + gate: a Google session in admin_key → the log line and the answer carry the person\'s name', async () => {
