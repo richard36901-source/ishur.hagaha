@@ -1249,7 +1249,9 @@
       P('state', '<div class="mg-g" id="popSum"><h3>מצב האירוע</h3><div class="meta">טוען…</div></div>' +
         G('התקדמות השליחות', '<div id="popSb"><div class="meta">טוען…</div></div>')) +
       P('invite',
-        G('תמונת ההזמנה', '<div class="mg-row"><span class="l">תמונה</span><span class="v mg-note">מחליפה מיד, גם אם ההזמנות כבר יצאו (שליחות הבאות עם התמונה החדשה)</span><span class="a"><label class="mg-btn ic-btn ic-btn-secondary">' + IC('image') + '<span>החלפת תמונה</span><input type="file" accept="image/*" data-img hidden></label></span></div>') +
+        G('תמונת ההזמנה', '<div class="mg-row"><span class="l">תמונה</span><span class="v mg-note">מחליפה מיד, גם אם ההזמנות כבר יצאו (שליחות הבאות עם התמונה החדשה)</span><span class="a"><label class="mg-btn ic-btn ic-btn-secondary">' + IC('image') + '<span>החלפת תמונה</span><input type="file" accept="image/*" data-img hidden></label></span></div>' +
+          /* 06/12 Save the Date: its own image, apart from the invitation (only events that bought it accept the upload) */
+          '<div class="mg-row"><span class="l">Save the Date</span><span class="v mg-note"><img data-stdth alt="" hidden style="width:44px;height:44px;object-fit:cover;border-radius:8px;cursor:zoom-in;vertical-align:middle"> <span data-stdnote>תמונה נפרדת להודעת ה-Save the Date</span></span><span class="a"><label class="mg-btn ic-btn ic-btn-secondary">' + IC('image') + '<span>תמונת Save the Date</span><input type="file" accept="image/jpeg,image/png" data-stdimg hidden></label></span></div>') +
         G('נוסח ההזמנה', '<div class="mg-row"><label class="l" for="popStyle">נוסח</label><span class="v"><select id="popStyle" class="mg-in" aria-label="נוסח ההזמנה" disabled><option>טוען…</option></select><span class="mg-note" id="popStyleNote"></span></span><span class="a"></span></div>') +
         G('דוגמה ללקוח', A(mgB('data-act="preview"', 'send', 'שלח דוגמת הזמנה ללקוח', 'g')))) +
       P('links',
@@ -1421,6 +1423,23 @@
           if (ok) { loadSummary(t); if (op === 'cancel' || op === 'mark_paid') load(); }
         } catch (err) { toast('לא בוצע'); }
         b.disabled = false;
+      });
+    })();
+    (function () {   /* 06/12 the Save the Date image: thumbnail (tap = full size in a new tab) + upload */
+      var th = bg.querySelector('[data-stdth]'), si = bg.querySelector('[data-stdimg]'), nt = bg.querySelector('[data-stdnote]');
+      if (!th || !si) return;
+      var base = String(CFG.endpoint('media')).replace(/\/api\/media.*$/, '');
+      function show(v) { th.onload = function () { th.hidden = false; if (nt) nt.textContent = 'יש תמונה'; }; th.onerror = function () { th.hidden = true; if (nt) nt.textContent = 'חסרה תמונה ל-Save the Date'; }; th.src = base + '/img/std/' + t + '?v=' + v; }
+      show(Date.now().toString(36));
+      th.addEventListener('click', function () { window.open(th.src, '_blank', 'noopener'); });
+      si.addEventListener('change', function () {
+        var f = si.files && si.files[0]; if (!f) return;
+        var fd = new FormData(); fd.append('token', t); fd.append('admin_key', adminKey); fd.append('purpose', 'std_image'); fd.append('image', f);
+        toast('מעלה…');
+        fetch(CFG.endpoint('media'), { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (j) {
+          toast(j.ok ? 'תמונת ה-Save the Date נשמרה' : j.error === 'std-not-paid' ? 'לאירוע הזה אין Save the Date' : 'לא נשמרה: ' + (j.error || ''));
+          si.value = ''; if (j.ok) show(Date.now().toString(36));
+        }).catch(function () { toast('לא נשמרה'); });
       });
     })();
     var fi = bg.querySelector('[data-img]');

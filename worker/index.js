@@ -157,7 +157,7 @@ import { payDirectWrite, payTokenFor } from './pay-direct.js';   /* 04/12: the e
 import { handleClientStop, handleClientStopLift, clientStopOf, publicStop } from './client-stop.js';
 import { handleNoticePreview, handleNoticeSchedule, handleNoticeCancel, runGuestNotices, NOTICE_TEMPLATES, publicNotice, isPending } from './guest-notice.js';   /* 26/11 track-cancel */
 import { handleGuestAnswer, modulesOf, checkAnswer, setModuleAnswer, legacyAnswersById } from './board-modules.js';   /* 28/11: the board's module sections (manual answers, add a guest with an answer) */
-import { STD_TEMPLATE, STD_PRICE, STD_LABEL, parseStd, stdDateError, stdDue, stdButton } from './std.js';   /* 06/12 Save the Date add-on */
+import { STD_TEMPLATE, STD_IMG_TEMPLATE, STD_PRICE, STD_LABEL, parseStd, stdDateError, stdDue, stdButton } from './std.js';   /* 06/12 Save the Date add-on */
 import { actorOf, actorLabel, boardActor } from './actor.js';   /* 25/11 track-board: who did it on the client board (team vs client, PIN vs link) */   /* 25/11 track-board: the client's red stop button */
 import { normAudience, audienceIncludes, parseAddon, dateGuard, ilHM, addonDialOk, addonDayReady, addonOwesDial, addonUnserved, handleCallsAddonDate, deliveredCount, bumpDelivered, firstSentAt } from './send-plan.js';   /* 25/11 track-board: audience + day of an added round, the board's state line */
 
@@ -1844,6 +1844,14 @@ async function tokenRecord(env, token) {
    RSVP link, the table QR, the invitation image/video address. Guests now get a separate PUBLIC id of the same
    shape: it opens only the guest pages (rsvp-info / rsvp-self / table-lookup / cal / img / vid) and is not a key
    to anything else (tokenRecord does not know it). Links that already went out with the real token keep working. */
+/* 06/12 the Save the Date image as Meta fetches it ('' when none was uploaded: the send waits) */
+async function stdImageUrl(env, token) {
+  if (!env.RATE) return '';
+  const hit = await env.RATE.getWithMetadata('stdimg:' + token, { type: 'stream' }).catch(() => null);
+  if (!hit || !hit.value) return '';
+  if (hit.value.cancel) hit.value.cancel().catch(() => {});
+  return 'https://go.ishur.io/img/std/' + (await pubIdOf(env, token)) + '?v=' + ((hit.metadata && hit.metadata.at) || '1');
+}
 async function pubIdOf(env, token) {
   if (!env.RATE || !/^[0-9a-f-]{36}$/.test(String(token || ''))) return String(token || '');
   try {
@@ -6878,6 +6886,7 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
   const hasVideo = !!(vidTmpl && env.RATE && await env.RATE.get('vidok:' + token).catch(() => null));
   const videoUrl = hasVideo ? 'https://go.ishur.io/vid/' + token : '';
   const stdPub = wave.std ? await pubIdOf(env, token) : '';   /* 06/12 Save the Date calendar button */
+  const stdImg = wave.std ? await stdImageUrl(env, token) : '';
   /* no guests number = nothing leaves. The wave stays open and untouched:
      no budget spent, no cursor moved, no flag written. It resumes on its own
      the moment the secrets exist. */
@@ -6987,7 +6996,7 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
     const abv = wave.std || custom || styled || ynTwin ? null : await ab.pickVariant(env, abType, phone, token, { current: chosenTmpl });
     const res = wave.std
       /* 06/12 Save the Date: its own template, the calendar button only (the public id, never the token) */
-      ? await sendTemplate(env, phone, STD_TEMPLATE, [name, occasion, hosts, date], '', 'he', 'guests',
+      ? await sendTemplate(env, phone, STD_IMG_TEMPLATE, [name, occasion, hosts, date], stdImg, 'he', 'guests',
           { occasion, wave: 'std', token, name, components: stdButton(stdPub) })
       : custom
       ? await sendTemplate(env, phone, custom.name, [], custom.header === 'NONE' ? '' : (custom.header === 'VIDEO' ? videoUrl : invite), 'he', 'guests', { occasion, wave: wave.key, token, name })
@@ -7050,7 +7059,7 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
       range: `אורחים!${col}${row}`, values: [[stamp]],
     }))).catch(() => {});
   }
-  return { wave: wave.key, tmpl: wave.std ? STD_TEMPLATE : inviteTmpl, sent, skippedOptout, skippedAnswered, skippedDone, deferred, failed, truncated };
+  return { wave: wave.key, tmpl: wave.std ? STD_IMG_TEMPLATE : inviteTmpl, sent, skippedOptout, skippedAnswered, skippedDone, deferred, failed, truncated };
 }
 
 /* 09/11: thank-you messages wait for the waves at most this many days after the event, then go regardless */
@@ -7385,12 +7394,13 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
     if (env.RATE) {
       const sr = parseStd(await env.RATE.get('std:' + token).catch(() => null));
       if (sr && stdDue(sr, { today, invite: String(ev[39] || '').trim().slice(0, 10), evDate: String(ev[6] || '').trim().slice(0, 10) }) && !(await env.RATE.get(`wave:${token}:std`))) {
-        if (!dry && !(await templateApproved(env, STD_TEMPLATE))) out.push({ token, type: 'std_held', why: 'template-pending' });
+        if (!(await stdImageUrl(env, token))) out.push({ token, type: 'std_held', why: 'no-image' });
+        else if (!dry && !(await templateApproved(env, STD_IMG_TEMPLATE))) out.push({ token, type: 'std_held', why: 'template-pending' });
         else {
           const res = await sendWave(env, ev, token, guests, { key: 'std', std: true, onlyUnanswered: false }, dry, budget);
           if (res.truncated) wavesWanting = true;
           if (!dry && (res.sent || res.failed)) await logEvent(env, { area: 'שליחה', action: 'Save the Date · פעימה', ok: res.failed === 0, review: res.failed > 0, token, detail: `נשלחו ${res.sent} · נכשלו ${res.failed}${res.truncated ? ' · ממשיך בפעימה הבאה' : ''}` }).catch(() => {});
-          if (!dry && res.sent) await addEvCost(env, token, res.sent * msgCost(STD_TEMPLATE));
+          if (!dry && res.sent) await addEvCost(env, token, res.sent * msgCost(STD_IMG_TEMPLATE));
           if (!dry && !res.truncated && !res.held && res.failed === 0) await env.RATE.put(`wave:${token}:std`, today, { expirationTtl: 120 * 86400 });
           out.push({ token, type: 'std', ...res });
         }
@@ -11006,7 +11016,9 @@ export function rem2DateError(date, { today, d1 = '', d2 = '', evDate = '' }) {
   if (!ISO.test(String(date || ''))) return 'bad-date';
   if (date < today) return 'past';
   if (ISO.test(evDate) && date >= evDate) return 'after-event';
-  if ((ISO.test(d2) && date <= d2) || (ISO.test(d1) && date <= d1)) return 'out-of-order';
+  if (ISO.test(d1) && date <= d1) return 'out-of-order';
+  /* 06/12 (אלה): say which one blocks — the first reminder; the board offers to move it first */
+  if (ISO.test(d2) && d2 >= today && date <= d2) return 'rem2-before-rem1';
   if (new Date(date + 'T12:00:00Z').getUTCDay() === 6) return 'shabbat';
   return '';
 }
@@ -11069,15 +11081,22 @@ async function handleSendDate(request, env, origin) {
   if (new Date(date + 'T12:00:00Z').getUTCDay() === 6) return deny(422, 'shabbat', origin);
 
   /* keep the order sane: invitation, then chase, then extra */
+  /* 06/12 (אלה, stuck): a wave-3 day counts only when the extra send was paid — a stale unpaid date must not block */
+  const extraOn = !!(env.RATE && await env.RATE.get('extrasend:' + token));
   const others = {
     1: String(ev[39] || '').trim().slice(0, 10),
     2: String(ev[40] || '').trim().slice(0, 10),
-    3: String(ev[41] || '').trim().slice(0, 10),
+    3: extraOn || spec.n === 3 ? String(ev[41] || '').trim().slice(0, 10) : '',
   };
   others[spec.n] = date;
   /* 09/11: only dates still ahead constrain the order — a stale past date (גיל: wave 3 = 18/10) must not block moving wave 2 */
   const seq = [others[1], others[2], others[3]].filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= today);
   for (let i = 1; i < seq.length; i++) if (seq[i] <= seq[i - 1]) return deny(422, 'out-of-order', origin);
+  /* 06/12: the second reminder (rem2:) comes after the first one — moving the first one onto or past it is refused with its own reason */
+  if (spec.n === 2 && env.RATE && !(await env.RATE.get(`wave:${token}:4`))) {
+    const r2 = String((await env.RATE.get('rem2:' + token)) || '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(r2) && r2 >= today && date >= r2) return deny(422, 'rem1-after-rem2', origin);
+  }
 
   const row = idx + 2; // values start at A2
   const r = await sheetHookFetch(env, env.BRAIN_HOOK, {
@@ -11956,9 +11975,11 @@ async function handleWaSend(request, env, origin) {
    read goes through readSnapshot(env, cls); nothing calls Make directly. */
 
 async function serveImage(env, pathname) {
-  const token = await fromPub(env, pathname.slice('/img/'.length));
+  /* 06/12: /img/std/<public id> is the Save the Date image (stdimg:<token>), apart from the invitation image */
+  const isStd = pathname.startsWith('/img/std/');
+  const token = await fromPub(env, pathname.slice(isStd ? '/img/std/'.length : '/img/'.length));
   if (!env.RATE || !/^[0-9a-f-]{36}$/.test(token)) return new Response('not-found', { status: 404 });
-  const { value, metadata } = await env.RATE.getWithMetadata('img:' + token, { type: 'arrayBuffer' });
+  const { value, metadata } = await env.RATE.getWithMetadata((isStd ? 'stdimg:' : 'img:') + token, { type: 'arrayBuffer' });
   if (!value) return new Response('not-found', { status: 404 });
   return new Response(value, {
     headers: {
@@ -13711,7 +13732,7 @@ const WORKER = {
       return handleBtnMap(request, env, origin, { isAdmin, deny, okJson, logEvent, readSnapshot: e => readSnapshot(e, 'write'), sendTemplate, templateApproved, normPhone });
     }
     if (url.pathname === '/api/tmpl-create' && request.method === 'POST') {   /* 26/11: submit a template to Meta (tmpl-create.js) */
-      return handleTmplCreate(request, env, origin, { isAdmin, deny, okJson, logEvent });
+      return handleTmplCreate(request, env, origin, { isAdmin, deny, okJson, logEvent, headerHandle: (u, tok) => metaHeaderHandle(env, u, '1084149031015902', tok) });
     }
     if (url.pathname === '/api/d1-mirror' && request.method === 'POST') {   /* 26/11 D1 phase 1: status / sync / reconcile of the sheet mirror (d1mirror.js) */
       return handleD1Mirror(request, env, origin, { isAdmin, deny, okJson, readSnapshot, slackPost });
@@ -15644,6 +15665,24 @@ const WORKER = {
          purpose=design_version (admin, admin_key in the form). Stored apart from
          the invitation image, under dfile:<token>:<id>; returns {media:id}. */
       const purpose = String(form.get('purpose') || '');
+      /* 06/12 Save the Date image: the client (token) or the team (admin_key) uploads it; replaceable until the
+         Save the Date went out (the team: any time). JPEG/PNG only — WhatsApp's image header. */
+      if (purpose === 'std_image') {
+        const byAdm = await adminKeyOk(env, String(form.get('admin_key') || ''));
+        if (!byAdm && !(await tokenRecord(env, token))) return deny(404, 'unknown-token', origin);
+        if (!parseStd(await env.RATE.get('std:' + token).catch(() => null))) return deny(409, 'std-not-paid', origin);
+        if (!byAdm && await env.RATE.get('wave:' + token + ':std')) return deny(409, 'already-sent', origin);
+        const file = form.get('image') || form.get('file');
+        if (!file || typeof file !== 'object' || !file.arrayBuffer) return deny(400, 'no-file', origin);
+        if (file.size > MAX_IMAGE_BYTES) return deny(413, 'image-too-large', origin);
+        const buf = await file.arrayBuffer();
+        const mime = sniffImage(new Uint8Array(buf.slice(0, 16)));
+        if (!mime) return deny(422, 'bad-image', origin);
+        const at = Date.now().toString(36);
+        await env.RATE.put('stdimg:' + token, buf, { expirationTtl: TOKEN_TTL, metadata: { mime, at } });
+        await logEvent(env, { area: 'לקוחות', action: 'Save the Date · תמונה הועלתה', ok: true, token, detail: byAdm ? 'מהאדמין' : 'מלוח הלקוח' }).catch(() => {});
+        return okJson({ ok: true, std_image_url: 'https://' + url.hostname + '/img/std/' + (await pubIdOf(env, token)) + '?v=' + at }, origin);
+      }
       if (purpose === 'design_ref' || purpose === 'design_version') {
         const isAdm = purpose === 'design_version' && await adminKeyOk(env, String(form.get('admin_key') || ''));
         if (purpose === 'design_version' && !isAdm) return deny(403, 'bad-admin-key', origin);
@@ -16445,6 +16484,25 @@ const WORKER = {
       if (!c) return deny(404, 'not-found', origin);
       return okJson({ ok: true, id, direction: c.direction, from: c.from_number, to: c.to_number, agent_id: c.agent_id, duration_ms: c.duration_ms, reason: c.disconnection_reason, transcript: c.transcript || '', transcript_object: c.transcript_object || [], recording_url: c.recording_url || '', analysis: c.call_analysis || {}, dyn: c.retell_llm_dynamic_variables || {} }, origin);
     }
+    /* 06/12 Richard ("תראה את שני התמונות אצל נועה, למה זה לא נותן לשמור"): the inbox offers "save as the invitation image /
+       as the Save the Date image" when the chat's phone is a client with an event. This lists that phone's events (inbox page only). */
+    if (url.pathname === '/api/inbox-events' && request.method === 'POST') {
+      let b = {};
+      try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      if ((await inboxScope(request, env)) !== 'full') return deny(403, NOT_OPEN, origin);
+      const p = normPhone(b.phone || '');
+      if (!p) return okJson({ ok: true, events: [] }, origin);
+      const raw = await readSnapshot(env, 'ops').catch(() => null);
+      const rows = ((raw && raw.events && raw.events.values) || []).filter(r => /^[0-9a-f-]{36}$/.test(String((r || [])[1] || '').trim()) && normPhone(String(r[3] || '')) === p);
+      const events = [];
+      for (const r of rows.slice(-5)) {
+        const t = String(r[1]).trim();
+        const std = !!(env.RATE && parseStd(await env.RATE.get('std:' + t).catch(() => null)));
+        events.push({ token: t, name: String(r[34] || r[2] || '').trim(), date: String(r[6] || '').trim().slice(0, 10), std });
+      }
+      return okJson({ ok: true, events }, origin);
+    }
     if (url.pathname === '/api/media-dl' && request.method === 'POST') {
       let b = {};
       try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -16718,7 +16776,10 @@ const WORKER = {
       /* 06/12 Save the Date: its row reads the delivery marks only */
       if (env.RATE) { try { const sr = parseStd(await env.RATE.get('std:' + token)); if (sr) {
         const [ls, ld, fl] = await Promise.all([env.RATE.list({ prefix: `wsent:${token}:std:`, limit: 1000 }), env.RATE.list({ prefix: `wdead:${token}:std:`, limit: 1000 }), env.RATE.get(`wave:${token}:std`)]);
-        sentWaves.std = { rec: sr, count: (ls.keys || []).length, dead: (ld.keys || []).length, flag: !!fl }; } } catch {} }
+        const si = await env.RATE.getWithMetadata('stdimg:' + token, { type: 'stream' }).catch(() => null);
+        if (si && si.value && si.value.cancel) si.value.cancel().catch(() => {});
+        const img = si && si.value ? 'https://' + url.hostname + '/img/std/' + (await pubIdOf(env, token)) + '?v=' + ((si.metadata && si.metadata.at) || '1') : '';
+        sentWaves.std = { rec: sr, count: (ls.keys || []).length, dead: (ld.keys || []).length, flag: !!fl, img }; } } catch {} }
       sentWaves.normPhone = normPhone;
       const snapshot = buildDashboard(token, raw, refCount, sentWaves);
       /* 12/11 security: the id the board puts in the links it hands to GUESTS (group RSVP link, table QR) */

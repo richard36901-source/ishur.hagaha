@@ -40,6 +40,7 @@ async function open(w, h) {
     let body = {}; try { body = JSON.parse(route.request().postData() || '{}'); } catch {}
     calls.push({ path: u.pathname, body });
     if (u.pathname === '/api/status') return route.fulfill({ status: 200, json: status(), headers: { 'Access-Control-Allow-Origin': '*' } });
+    if (u.pathname === '/api/media') { const pd = route.request().postData() || ''; calls.push({ path: '/api/media', std: /name="purpose"\r\n\r\nstd_image/.test(pd), img: /name="image"/.test(pd) }); if (STD) STD = { ...STD, img: base + '/logo.png?v=2' }; return route.fulfill({ status: 200, json: { ok: true, std_image_url: base + '/logo.png?v=2' }, headers: { 'Access-Control-Allow-Origin': '*' } }); }
     if (u.pathname === '/api/senddate') { if (STD) STD = { ...STD, rec: { ...STD.rec, date: body.date } }; return route.fulfill({ status: 200, json: { ok: true, send: body.send, date: body.date }, headers: { 'Access-Control-Allow-Origin': '*' } }); }
     return route.fulfill({ status: 200, json: { ok: false, error: 'not-in-this-check' }, headers: { 'Access-Control-Allow-Origin': '*' } });
   });
@@ -71,7 +72,40 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
   ok(picked, 'the day picker opens');
   await o.ctx.close();
   /* scheduled, then sending, then sent — never an answers "i" */
-  for (const [st, label, re] of [[{ rec: { on: true, date: day(10) }, count: 0, dead: 0, flag: false }, 'scheduled', /מתוזמן ל-/],
+  /* 06/12 its own image: none → "חסרה תמונה ל-Save the Date" + an upload button; the upload posts purpose=std_image */
+  STD = { rec: { on: true, date: day(10) }, count: 0, dead: 0, flag: false }; calls = [];
+  o = await open(w, h); r = await rows(o.p);
+  ok(r[0] && /חסרה תמונה ל-Save the Date/.test(r[0].w), 'no image → the row says "חסרה תמונה ל-Save the Date"', JSON.stringify(r[0]));
+  await o.p.evaluate(() => { const t = document.querySelector('#sendsCard .sec-tog'); if (t && t.getAttribute('aria-expanded') === 'false') t.click(); });
+  await o.p.waitForTimeout(300);
+  ok(await o.p.evaluate(() => !!document.querySelector('#sends [data-std-up]') && !document.querySelector('#sends .std-th')), 'no image → an upload button, no thumbnail');
+  const [fc] = await Promise.all([o.p.waitForEvent('filechooser', { timeout: 5000 }).catch(() => null), o.p.evaluate(() => document.querySelector('#sends [data-std-up]').click())]);
+  if (fc) await fc.setFiles({ name: 'std.png', mimeType: 'image/png', buffer: fs.readFileSync(path.join(root, 'logo.png')) });
+  await o.p.waitForTimeout(600);
+  const up = calls.find(c => c.path === '/api/media' && 'std' in c);
+  ok(!!fc && up && up.std && up.img, 'the upload posts the file with purpose=std_image', JSON.stringify(up || null));
+  ok(await o.p.evaluate(() => !!document.querySelector('#sends .std-th img')), 'after the upload the thumbnail shows at once');
+  r = await rows(o.p);
+  ok(r[0] && !/חסרה תמונה/.test(r[0].w), 'after the upload the "missing" note is gone', JSON.stringify(r[0]));
+  await o.ctx.close();
+  /* with an image: thumbnail, a tap opens it big, Escape closes it */
+  STD = { rec: { on: true, date: day(10) }, count: 0, dead: 0, flag: false, img: base + '/logo.png?v=1' }; calls = [];
+  o = await open(w, h);
+  await o.p.evaluate(() => { const t = document.querySelector('#sendsCard .sec-tog'); if (t && t.getAttribute('aria-expanded') === 'false') t.click(); });
+  await o.p.waitForTimeout(300);
+  const th = await o.p.evaluate(() => { const i = document.querySelector('#sends .std-th img'); return i ? { ok: i.complete && i.naturalWidth > 0, w: i.getBoundingClientRect().width } : null; });
+  ok(th && th.ok && th.w >= 40, 'image → a loaded thumbnail on the Save the Date row', JSON.stringify(th));
+  await o.p.click('#sends .std-th');
+  await o.p.waitForTimeout(300);
+  const big = await o.p.evaluate(() => { const b = document.querySelector('.std-big img'); return b ? Math.round(b.getBoundingClientRect().width) : 0; });
+  ok(big > th.w * 2, 'a tap opens it big', 'width ' + big);
+  ok(!calls.some(c => c.path === '/api/preview-messages'), 'the tap does not open the row preview instead');
+  await o.p.keyboard.press('Escape'); await o.p.waitForTimeout(200);
+  ok(await o.p.evaluate(() => !document.querySelector('.std-big')), 'Escape closes it');
+  ok(o.errs.length === 0, 'image: no script errors', o.errs.join(' | ').slice(0, 300));
+  await o.ctx.close();
+  const IMG = base + '/logo.png?v=1';
+  for (const [st, label, re] of [[{ rec: { on: true, date: day(10) }, count: 0, dead: 0, flag: false, img: IMG }, 'scheduled', /מתוזמן ל-/],
     [{ rec: { on: true, date: day(0) }, count: 2, dead: 1, flag: false }, 'sending', /נשלח ל-2 מתוך 4 · לא נמסרו 1/],
     [{ rec: { on: true, date: day(-1) }, count: 4, dead: 0, flag: true }, 'sent', /נשלח ל-4 מתוך 4/]]) {
     STD = st; calls = [];

@@ -781,7 +781,12 @@
   .dpop>h3,.kp>h3,.xsend>h3{margin:0 0 .4rem;padding-inline-end:2.5rem;font-family:'Rubik',sans-serif;font-size:1rem;font-weight:600;color:var(--ink)}
   .guide-t{margin:0 0 .6rem;padding-inline-end:2.5rem;font-size:1.05rem;color:var(--ink)}
   .dpop .ic-btn-block+.ic-btn-block{margin-top:.5rem}
-  .send-edit.pick{font-weight:600}   /* 06/12: same weight as every 36px button (board-modular-check one-style rule) */
+  .send-edit.pick{font-weight:600}
+  .std-th{flex:none;width:44px;height:44px;padding:0;border:1px solid var(--line,#ddd);border-radius:8px;overflow:hidden;background:none;cursor:zoom-in;margin-inline-start:.4rem}
+  .std-th img{width:100%;height:100%;object-fit:cover;display:block}
+  .std-up{flex:none;margin-inline-start:.4rem}
+  .std-big{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.8rem;padding:1rem}
+  .std-big img{max-width:100%;max-height:82vh;border-radius:8px;object-fit:contain}   /* 06/12: same weight as every 36px button (board-modular-check one-style rule) */
   .chk{min-width:3.2rem}.chk.on{background:var(--green4);font-weight:700}
   .kpi.venue .ic-btn{margin:0 auto}
   .ux-toast{border-radius:8px!important}
@@ -2630,6 +2635,9 @@
     'after-event': 'התאריך חייב להיות לפני האירוע',
     'shabbat': 'בשבת לא נשלחות הודעות, בחרו יום אחר',
     'out-of-order': 'הסדר חייב להישמר: הזמנה, אחר כך תזכורת, אחר כך תזכורת נוספת',
+    /* 06/12 (אלה): say which send blocks and what to do */
+    'rem2-before-rem1': 'התזכורת השנייה חייבת להיות אחרי התזכורת הראשונה. אפשר להקדים קודם את התזכורת הראשונה',
+    'rem1-after-rem2': 'התזכורת הראשונה חייבת להיות לפני התזכורת השנייה. אפשר לדחות קודם את התזכורת השנייה',
     'event-cancelled': 'האירוע מסומן אצלנו כמבוטל, אי אפשר לשנות מועדים',
     'bad-send': 'לא זיהינו את השליחה הזו, רעננו את העמוד ונסו שוב',
     'bad-date': 'התאריך לא תקין, בחרו תאריך מהלוח',
@@ -2713,6 +2721,9 @@
              '<span class="send-b' + (pvOn ? ' ic-go" data-send-pv="' + esc(s.key) + '" role="button" tabindex="0"' : '"') + '><span class="send-bt"><span class="send-t">' + esc(s.label) + '</span>' +
              /* 25/11 track-board: the exact state from the worker ("נשלח ב-25/11 10:12 · 412 נמסרו", "מתוזמן ל-26/11 · מ-09:00") */
              '<span class="send-w">' + esc(stateOf(s) || IshurDate.pretty(s.date) || s.date || 'עוד לא נקבע תאריך') + '</span></span>' + (pvOn && window.IshurIcons && IshurIcons.chev ? IshurIcons.chev('go') : '') + '</span>' +
+             /* 06/12 Save the Date: its own image — a thumbnail (tap = open big) or an upload button while none */
+             (s.std && !demo ? (s.img ? '<button type="button" class="std-th" data-std-open aria-label="תמונת ה-Save the Date"><img src="' + esc(s.img) + '" alt=""></button>' : '')
+               + (!sent && !passed && !running && !stopped && token ? '<button type="button" class="ic-btn ic-btn-secondary ic-btn-sm std-up" data-std-up>' + (s.img ? 'החלפת תמונה' : 'העלאת תמונה') + '</button>' : '') : '') +
              (info ? '<button type="button" class="ic-help send-i" data-info="' + esc(s.key) + '" aria-expanded="' + (shown ? 'true' : 'false') + '" aria-label="תוצאות הסבב">i</button>' : '') +
              '<span class="send-a">' + act + '</span>' +
              (shown ? '<div class="send-x">' + esc(info) + '</div>' : '') + '</div>';
@@ -2723,10 +2734,47 @@
     $('sends').querySelectorAll('[data-i]').forEach(function (b) {
       b.addEventListener('click', function () { editSend(+b.dataset.i); });
     });
+    $('sends').querySelectorAll('[data-std-open]').forEach(function (b) {
+      b.addEventListener('click', function (ev) { ev.stopPropagation(); stdBig(b.querySelector('img').src); });
+    });
+    $('sends').querySelectorAll('[data-std-up]').forEach(function (b) {
+      b.addEventListener('click', function (ev) { ev.stopPropagation(); stdUpload(b); });
+    });
     if (keep != null) {
       var back = $('sends').querySelector('.send-edit[data-i="' + keep + '"]');
       if (back) back.focus();
     }
+  }
+
+  /* ── 06/12 the Save the Date image ── */
+  function stdBig(src) {
+    var bg = document.createElement('div');
+    bg.className = 'std-big'; bg.setAttribute('role', 'dialog'); bg.setAttribute('aria-modal', 'true');
+    bg.innerHTML = '<img src="' + esc(src) + '" alt="תמונת ה-Save the Date"><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm">סגירה</button>';
+    function close() { bg.remove(); document.removeEventListener('keydown', onKey); }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    bg.addEventListener('click', function (e) { if (e.target === bg || e.target.tagName === 'BUTTON') close(); });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(bg);
+  }
+  function stdUpload(btn) {
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/jpeg,image/png';
+    inp.addEventListener('change', function () {
+      var f = inp.files[0]; if (!f) return;
+      if (f.size > 4 * 1024 * 1024) { alert('תמונה עד 4MB'); return; }
+      var fd = new FormData(); fd.append('token', token); fd.append('purpose', 'std_image'); fd.append('image', f, f.name);
+      btn.disabled = true; btn.textContent = 'מעלים…';
+      fetch(CFG.endpoint('media'), { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j && j.ok) {
+          (data.sends || []).forEach(function (s) { if (s.std) { s.img = j.std_image_url; if (s.noimg) { s.noimg = false; s.state_he = ''; } } });
+          renderSends();
+        } else {
+          btn.disabled = false; btn.textContent = 'העלאת תמונה';
+          alert((j && j.error) === 'bad-image' ? 'רק JPG או PNG' : (j && j.error) === 'already-sent' ? 'ה-Save the Date כבר נשלח' : 'לא הצליח, נסו שוב');
+        }
+      }).catch(function () { btn.disabled = false; btn.textContent = 'העלאת תמונה'; alert('לא הצליח, נסו שוב'); });
+    });
+    inp.click();
   }
 
   /* ── the date popup ── */
@@ -2903,6 +2951,27 @@
       ok.disabled = false; ok.textContent = 'שמירת התאריך';
       err.textContent = sendError(res.body && res.body.error);
       $('live').textContent = err.textContent;
+      /* 06/12: the second reminder before the first one → offer to move the first one too (two days before, never Shabbat, after the invitation) */
+      if (res.body && res.body.error === 'rem2-before-rem1') {
+        var r1 = (data.sends || []).filter(function (x) { return x.key === 'reminder'; })[0];
+        var inv = (data.sends || []).filter(function (x) { return x.key === 'invite'; })[0];
+        var d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 2); if (d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
+        var d1 = d.toISOString().slice(0, 10);
+        if (r1 && r1.editable && d1 > ilToday() && (!inv || !inv.date || d1 > isoDay(inv.date))) {
+          var mv = document.createElement('button'); mv.type = 'button'; mv.className = 'ic-btn ic-btn-secondary ic-btn-sm'; mv.id = 'dpopMove1';
+          mv.style.marginTop = '.5rem'; mv.textContent = 'להקדים את התזכורת הראשונה ל-' + d1.slice(8, 10) + '/' + d1.slice(5, 7) + ' ולשמור';
+          err.appendChild(document.createElement('br')); err.appendChild(mv);
+          mv.addEventListener('click', function () {
+            mv.disabled = true;
+            var p1 = { token: token, send: 'reminder', date: d1 };
+            fetch(CFG.endpoint('senddate'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(window.IshurGuard ? IshurGuard.stamp(p1) : p1) })
+              .then(function (r) { return r.json(); }).then(function (j) {
+                if (j && j.ok) { r1.date = d1; saveSendDate(i, date, acked); }
+                else { mv.disabled = false; err.textContent = sendError(j && j.error); }
+              })['catch'](function () { mv.disabled = false; err.textContent = SEND_ERR_ANY; });
+          });
+        }
+      }
     })['catch'](function () {
       ok.disabled = false; ok.textContent = 'שמירת התאריך';
       err.textContent = SEND_ERR_ANY;

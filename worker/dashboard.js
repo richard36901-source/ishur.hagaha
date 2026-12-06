@@ -293,7 +293,7 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
     return d && d < todayIso ? 'passed' : 'scheduled';
   };
   /* 06/12 Save the Date: its own row first, delivery only (std.js) */
-  if (sent.std) { const r = stdRow(sent.std.rec, { count: sent.std.count, total: eligible(1), dead: sent.std.dead, flag: sent.std.flag, todayIso, ilHour: ilHourNow }); if (r) sends.push(r); }
+  if (sent.std) { const r = stdRow(sent.std.rec, { count: sent.std.count, total: eligible(1), dead: sent.std.dead, flag: sent.std.flag, todayIso, ilHour: ilHourNow, img: sent.std.img || '' }); if (r) sends.push(r); }
   if (c(39)) sends.push({ key: 'invite', label: 'ההזמנה ואישור ההגעה', date: c(39), status: state(1, c(39)), editable: state(1, c(39)) === 'scheduled', sent_n: cnt(1) });
   if (c(40)) sends.push({ key: 'reminder', label: 'תזכורת למתלבטים', date: c(40), status: state(2, c(40)), editable: state(2, c(40)) === 'scheduled', sent_n: cnt(2) });
   /* 06/12 Richard: a second reminder to the undecided in every package; no day yet → the client picks one (nothing sends by itself) */
@@ -363,7 +363,11 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
       const queued1 = ownRounds > 1 ? guests.filter(g => planWaits(g) && g.tries < 1).length : queued;
       const status1 = (ownRounds > 1 && !over && start <= todayIso) ? ((start < todayIso && called) ? 'sent' : queued1 ? 'running' : called ? 'sent' : 'scheduled')
         : (!over && start < todayIso && called && status === 'running') ? 'sent' : status;   /* 25/11: a single-round plan follows the same rule */
-      sends.push({ key: 'calls', label: 'שיחה טלפונית למתלבטים' + (ownRounds > 1 ? ' · סבב 1' : ''), date: start, status: status1, auto: true, queued: queued1 });
+      /* 06/12 Richard (אלה: round 2 on the event day, round 3 after it): no call round on the event day or after it —
+         a round that does not fit before the event is dropped (shown only if it already dialled) */
+      const evDay = /^\d{4}-\d{2}-\d{2}$/.test(c(6).slice(0, 10)) ? c(6).slice(0, 10) : '';
+      const fits = day => !evDay || day < evDay;
+      if (fits(start) || called) sends.push({ key: 'calls', label: 'שיחה טלפונית למתלבטים' + (ownRounds > 1 ? ' · סבב 1' : ''), date: start, status: status1, auto: true, queued: queued1 });
       let prev = start;
       for (let k = 2; k <= ownRounds; k++) {
         const nd = new Date(prev + 'T12:00:00Z'); nd.setUTCDate(nd.getUTCDate() + 1);
@@ -376,6 +380,7 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
         /* a round that already dialled cannot carry a day that has not come yet (the first round's day was moved by hand
            after it started: שילת 23/11, rounds 2 and 3 were shown as done on 24/11 and 25/11) */
         const shownDay = reached && dk > todayIso ? todayIso : dk;
+        if (!fits(dk) && !reached) continue;
         sends.push({ key: 'calls_r' + k, label: 'שיחה טלפונית למתלבטים · סבב ' + k, date: shownDay, status: stK, auto: true, queued: waitingK, round: k, dialed_n: reached });
       }
     }
@@ -507,6 +512,8 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
     if (n && sent.delivered && sent.delivered[n] != null) x.delivered_n = sent.delivered[n];
     /* 06/12 Save the Date: once it sends, its own "נשלח ל-N מתוך M" (Richard: just make sure it reached everyone) */
     if (x.std && !sent.clientStop && /נשלח ל-|לא נשלח/.test(String(x.state_he || ''))) continue;
+    /* 06/12: and a Save the Date without its image says so (it will not send until one is uploaded) */
+    if (x.std && !sent.clientStop && x.noimg && x.date) continue;
     x.state_he = rowStateHe(x, { today: todayIso, stopped: !!sent.clientStop });
   }
   const snap = {

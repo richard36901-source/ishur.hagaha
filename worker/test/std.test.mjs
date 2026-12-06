@@ -44,7 +44,8 @@ test('stdDue: its day (claimable 3 days), not before the invitation went, not af
 });
 
 test('board row: delivery state only, never answers', () => {
-  const base = { todayIso: '2027-01-12', ilHour: 12, total: 100 };
+  /* 06/12: with its image uploaded (the no-image state is in std-image.test.mjs) */
+  const base = { todayIso: '2027-01-12', ilHour: 12, total: 100, img: 'https://go.ishur.io/img/std/p?v=1' };
   const pick = stdRow({ on: true, date: '' }, base);
   assert.equal(pick.key, 'std'); assert.equal(pick.pick, true); assert.equal(pick.state_he, 'עוד לא נקבע תאריך');
   const sch = stdRow({ on: true, date: '2027-01-14' }, base);
@@ -77,7 +78,8 @@ test('engine: own template, no sheet write-back, no A/B or yes/no twin, held unt
   assert.match(src, /if \(!dry && okRows\.length && !wave\.std && wave\.key !== 4\)/);
   assert.match(src, /const abv = wave\.std \|\|/);
   assert.match(src, /const ynTwin = !wave\.std &&/);
-  assert.match(src, /templateApproved\(env, STD_TEMPLATE\)\)\) out\.push\(\{ token, type: 'std_held'/);
+  /* 06/12: the image template now (std-image.test.mjs covers the image gate) */
+  assert.match(src, /templateApproved\(env, STD_IMG_TEMPLATE\)\)\) out\.push\(\{ token, type: 'std_held'/);
   assert.match(src, /if \(\/save the date\/i\.test\(d\)\) return \{ kind: 'std'/);
   assert.match(src, /std: +\{ label: STD_LABEL, n: total, price: total \? STD_PRICE : 0 \}/);
 });

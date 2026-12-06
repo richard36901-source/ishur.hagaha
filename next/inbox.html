@@ -241,6 +241,7 @@
   .msg .card{display:block;border:1px solid var(--line);border-radius:8px;padding:.4rem .55rem;margin:0 0 .3rem;text-decoration:none;color:inherit;font-weight:600}.msg .card small{display:block;font-weight:400;font-size:.74rem;color:var(--ink3)}
   .msg.has-rx{margin-bottom:.85rem}.msg .rx{position:absolute;bottom:-.8rem;inset-inline-start:.5rem;background:var(--card);border:1px solid var(--line);border-radius:999px;font-size:.82rem;line-height:1;padding:.14rem .34rem}
   .msg .media{margin-top:.3rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+  .msg .mact{margin-top:.35rem;display:flex;gap:.4rem;flex-wrap:wrap}
   .msg .who{display:block;font-size:.66rem;opacity:.7;margin-top:.15rem}
 </style>
 </head>
@@ -686,7 +687,7 @@
   }
 
   function openConv(c) {
-    current = c.phone;
+    current = c.phone; loadEvs(c.phone);
     currentConv = c;
     document.body.classList.add('open');
     $('paneH').hidden = false;
@@ -802,6 +803,17 @@
           var st = ST[m.status] || (m.id ? ST.sent : null);
           if (st) tick = '<span class="tick ' + esc(m.status || 'sent') + '" title="' + st[1] + (m.error ? ': ' + esc(m.error) : '') + '">' + st[0] + '</span>';
         }
+        /* 06/12 Richard: every photo/video gets a clear "שמירה" (a blob in the chat can't be saved from the app window),
+           and for a client with an event: save it straight as the invitation image or the Save the Date image */
+        if (m.media && m.media.id && /^(image|video)$/.test(m.type)) {
+          var mn = (m.type === 'video' ? 'סרטון' : 'תמונה') + '-' + String(current || '').slice(-4) + '-' + new Date(m.ts).toISOString().slice(0, 10);
+          media += '<div class="mact"><button type="button" class="msave ic-btn ic-btn-secondary ic-btn-sm" data-id="' + esc(m.media.id) + '" data-ch="' + esc(m.ch || 'client') + '" data-name="' + esc(mn) + '">שמירה</button>' +
+            (m.type === 'image' ? EVS.map(function (ev) {
+              var nm = EVS.length > 1 ? ' · ' + esc(ev.name || ev.date) : '';
+              return '<button type="button" class="mset ic-btn ic-btn-secondary ic-btn-sm" data-to="invite" data-tok="' + esc(ev.token) + '" data-id="' + esc(m.media.id) + '" data-ch="' + esc(m.ch || 'client') + '">שמירה כתמונת ההזמנה' + nm + '</button>' +
+                (ev.std ? '<button type="button" class="mset ic-btn ic-btn-secondary ic-btn-sm" data-to="std" data-tok="' + esc(ev.token) + '" data-id="' + esc(m.media.id) + '" data-ch="' + esc(m.ch || 'client') + '">שמירה כתמונת Save the Date' + nm + '</button>' : '');
+            }).join('') : '') + '</div>';
+        }
         el.innerHTML = quote + (m.media && m.media.kind !== 'text' ? media : '') + hdr + extra +
           '<span class="txt">' + esc(text).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, '<br>') + '</span>' +
           (!m.media ? media : '') +   /* a message with media shows it once, above the text */
@@ -859,6 +871,51 @@
   }
   $('thread').addEventListener('click', function (e) { var t = e.target.closest('.lz.tap .lzb'); if (t) { t.textContent = 'טוען…'; t.disabled = true; loadMedia(t.closest('.lz')); } });
 
+  /* 06/12 the open chat's client events (for "שמירה כתמונת ההזמנה / Save the Date"); refreshed when the chat changes */
+  var EVS = [], EVS_FOR = null;
+  function loadEvs(phone) {
+    if (EVS_FOR === phone) return; EVS_FOR = phone; EVS = [];
+    fetch(CFG.endpoint('inbox-events'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, phone: phone }) })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (EVS_FOR !== phone || !j || !j.ok || !(j.events || []).length) return;
+        EVS = j.events; if (lastThread && lastThread.phone === phone) repaint();   /* else the thread's own paint picks them up */
+      }).catch(function () {});
+  }
+  function mediaBlob(id, ch) {
+    var have = MEDIA[id];
+    if (have) return fetch(have).then(function (r) { return r.blob(); });
+    return fetch(CFG.endpoint('mediadl'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, id: id, ch: ch, phone: current }) })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); });
+  }
+  $('thread').addEventListener('click', function (e) {
+    var b = e.target.closest('button.msave'); if (!b) return;
+    b.disabled = true; var was = b.textContent; b.textContent = 'שומר…';
+    mediaBlob(b.dataset.id, b.dataset.ch).then(function (blob) {
+      var ext = ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/quicktime': 'mov' })[blob.type] || (blob.type.split('/')[1] || 'bin');
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = b.dataset.name + '.' + ext;
+      document.body.appendChild(a); a.click(); a.remove();
+      b.disabled = false; b.textContent = was; toast('נשמר: ' + a.download);
+    }).catch(function () { b.disabled = false; b.textContent = was; toast('כבר לא זמין אצל וואטסאפ'); });
+  });
+  $('thread').addEventListener('click', function (e) {
+    var b = e.target.closest('button.mset'); if (!b) return;
+    var std = b.dataset.to === 'std', ev = EVS.filter(function (x) { return x.token === b.dataset.tok; })[0] || {};
+    var q = (std ? 'התמונה תישמר כתמונת ה-Save the Date' : 'התמונה תחליף את תמונת ההזמנה') + ' של ' + (ev.name || 'האירוע') + '. להמשיך?';
+    var go = window.IshurUX && IshurUX.confirm ? IshurUX.confirm(q) : Promise.resolve(window.confirm(q));
+    Promise.resolve(go).then(function (yes) {
+      if (!yes) return;
+      b.disabled = true;
+      return mediaBlob(b.dataset.id, b.dataset.ch).then(function (blob) {
+        var fd = new FormData(); fd.append('token', b.dataset.tok); fd.append('admin_key', adminKey);
+        if (std) fd.append('purpose', 'std_image');
+        fd.append('image', blob, 'image.' + (blob.type === 'image/png' ? 'png' : 'jpg'));
+        return fetch(CFG.endpoint('media'), { method: 'POST', body: fd }).then(function (r) { return r.json(); });
+      }).then(function (j) {
+        b.disabled = false;
+        toast(j && j.ok ? (std ? 'נשמרה כתמונת ה-Save the Date ✓' : 'נשמרה כתמונת ההזמנה ✓') : 'לא נשמרה: ' + ((j && j.error) === 'bad-image' ? 'רק JPG או PNG' : (j && j.error) || ''));
+      });
+    }).catch(function () { b.disabled = false; toast('לא נשמרה'); });
+  });
   /* download a file the customer sent: the worker fetches it from Meta */
   $('thread').addEventListener('click', function (e) {
     var b = e.target.closest('button.dl'); if (!b) return;

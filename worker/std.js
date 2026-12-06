@@ -5,6 +5,11 @@
    (wsent:<token>:std:<phone>, wave:<token>:std when done). */
 
 export const STD_TEMPLATE = 'save_the_date_ishur';
+/* 06/12 Richard ("למה אני לא יכול לראות את התמונה של הסייב דה דייט"): the Save the Date carries its OWN image, apart
+   from the invitation design. Template with an IMAGE header + the same body + the calendar URL button. With no image
+   uploaded (KV stdimg:<token>) nothing sends; the board says so. The old text-only template is not used any more. */
+export const STD_IMG_TEMPLATE = 'save_the_date_img';
+export const STD_NOIMG_HE = 'חסרה תמונה ל-Save the Date';
 export const STD_PRICE = 35;
 export const STD_LABEL = 'שליחת Save the Date';
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -40,7 +45,7 @@ export function stdDue(rec, { today, invite = '', evDate = '' }) {
 const dm = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 /* the board row: delivery state only, never answers */
-export function stdRow(rec, { count = 0, total = 0, dead = 0, flag = false, todayIso, ilHour = 12 }) {
+export function stdRow(rec, { count = 0, total = 0, dead = 0, flag = false, todayIso, ilHour = 12, img = '' }) {
   if (!rec || !rec.on) return null;
   const d = rec.date;
   const of = total ? ` מתוך ${total}` : '';
@@ -52,7 +57,10 @@ export function stdRow(rec, { count = 0, total = 0, dead = 0, flag = false, toda
   else if (count > 0) { status = 'running'; state_he = `בשליחה · נשלח ל-${count}${of}${fail}`; }
   else if (d < todayIso) { status = 'passed'; state_he = dead ? `לא נשלח${fail}` : 'לא נשלח'; }
   else { status = 'scheduled'; state_he = `מתוזמן להיום · מ-09:00`; }
-  return { key: 'std', label: 'Save the Date', date: d, status, editable: status === 'scheduled', pick: !d, sent_n: count, state_he, std: true };
+  /* nothing has gone yet and there is no image: the send waits for it, whatever the day */
+  const noimg = !img && (status === 'scheduled' || (status === 'passed' && !count));
+  if (noimg && d) state_he = STD_NOIMG_HE + ` · ${dm(d)}`;   /* no day yet: picking the day comes first */
+  return { key: 'std', label: 'Save the Date', date: d, status, editable: status === 'scheduled', pick: !d, sent_n: count, state_he, std: true, img: img || '', noimg };
 }
 
 /* the dynamic suffix of the template's URL button (https://go.ishur.io/cal/{{1}}) */

@@ -24,6 +24,19 @@ export function templatePayload(b) {
     if (!bt || !bt.length || bt.length > 10 || bt.some(t => !t || [...t].length > 25) || new Set(bt).size !== bt.length) return { error: 'bad-buttons' };
     components.push({ type: 'BUTTONS', buttons: bt.map(text => ({ type: 'QUICK_REPLY', text })) });
   }
+  /* 06/12: optional IMAGE header (the caller turns a sample image into Meta's header handle) and one URL button
+     with a dynamic suffix ({{1}} at the end of the URL), e.g. the Save the Date "הוספה ליומן" button */
+  if (b.header_handle) components.unshift({ type: 'HEADER', format: 'IMAGE', example: { header_handle: [String(b.header_handle)] } });
+  if (b.url_button !== undefined) {
+    if (b.buttons !== undefined) return { error: 'bad-buttons' };
+    const u = b.url_button || {}, text = String(u.text || '').trim(), link = String(u.url || '').trim();
+    if (!text || [...text].length > 25 || !/^https:\/\/[^\s]+$/.test(link) || link.length > 2000) return { error: 'bad-url-button' };
+    const dyn = /\{\{1\}\}$/.test(link);
+    if (/\{\{/.test(link.replace(/\{\{1\}\}$/, ''))) return { error: 'bad-url-button' };
+    const btn = { type: 'URL', text, url: link };
+    if (dyn) { if (!u.example) return { error: 'bad-url-button' }; btn.example = [link.replace('{{1}}', String(u.example))]; }
+    components.push({ type: 'BUTTONS', buttons: [btn] });
+  }
   return { payload: { name, category, language: String(b.language || 'he'), ...(b.buttons !== undefined ? { allow_category_change: false } : {}), components } };
 }
 
@@ -33,6 +46,12 @@ export async function handleTmplCreate(request, env, origin, d) {
   const line = b.line === 'guests' ? 'guests' : 'noa';
   const tok = line === 'guests' ? env.WA_TOKEN_GUESTS : env.WA_TOKEN;
   if (!tok) return d.deny(503, 'not-configured', origin);
+  /* 06/12: a sample image for an IMAGE header (Meta needs an uploaded example) */
+  if (b.header_image_url && !b.header_handle) {
+    const h = d.headerHandle ? await d.headerHandle(String(b.header_image_url), tok).catch(() => null) : null;
+    if (!h || h.video) return d.okJson({ ok: false, error: 'header-upload-failed' }, origin);
+    b.header_handle = h.handle;
+  }
   const p = templatePayload(b);
   if (p.error) return d.okJson({ ok: false, error: p.error }, origin);
   const r = await fetch(`https://graph.facebook.com/v21.0/${WABA[line]}/message_templates`, { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify(p.payload) }).catch(() => null);
