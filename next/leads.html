@@ -732,7 +732,8 @@
   /* 06/12 Richard: refusal reasons from the lead card, counted (chip "רצו מתנות באשראי") */
   var REASONS = ['רצו מתנות באשראי', 'המחיר', 'סגרו אצל מתחרה', 'לא צריכים את השירות', 'אחר'], RSN = {}, RSNC = {};
   function loadReasons() { if (DEMO || !adminKey) return; quietPost('leads-monday', { reasons: 1 }).then(function (j) { if (j && j.ok) { RSN = j.byItem || {}; RSNC = j.counts || {}; paint(); } }); }   /* 06/12 (Richard): monday updates written by the team, per item id */
-  function noteCount(l) { var k = String(l.item_id || String(l.id || '').replace(/^m/, '')); if (UPDN && UPDN[k] != null) return UPDN[k]; return UPDN ? 0 : noteLines(l).length; }
+  function noteCount(l) { var k = String(l.item_id || String(l.id || '').replace(/^m/, '')); var nl = noteLines(l).length; /* 06/12: monday Updates or the notes column, whichever has more, so a note never hides */ return Math.max(UPDN && UPDN[k] != null ? UPDN[k] : 0, nl); }
+  function bumpUpd(id) { var l = by(id); if (!l) return; var k = String(l.item_id || String(l.id || '').replace(/^m/, '')); if (UPDN) UPDN[k] = (UPDN[k] || 0) + 1; paint(); setTimeout(function () { loadUpdN(true); }, 4000); }
   function loadUpdN(fresh) { if (DEMO || !adminKey) return; quietPost('leads-monday', { update_counts: 1, fresh: !!fresh }).then(function (j) { if (j && j.ok && j.counts) { UPDN = j.counts; paint(); } }); }
 
   /* ── inside a lead: what was written on it (monday's updates thread + the הערות column), a new note, the history.
@@ -992,7 +993,7 @@
         if (j.reach) { var lab = L.reachLabel(j.reach); reachSt[id] = { cls: lab.cls, he: lab.he }; }
         toast('העדכון נשמר' + (body.status ? ' · סטטוס: ' + body.status : '') + (j.reach ? ' · ' + L.reachLabel(j.reach).he : ''));
         lupSt = { outcome: '', note: '', status: '', next: '', event: null, guests: null, records: null, reach: false, msg: '' }; lupMode = '';
-        drawForm(); paint(); loadMup(id); return;
+        drawForm(); paint(); loadMup(id); if (body.note) bumpUpd(id); return;
       }
       if (st === 'conflict' && j.lead) { setLead(j.lead); s.msg = 'הסטטוס או התאריך השתנו במאנדיי בינתיים. מוצג הערך שבמאנדיי; העדכון לא נשמר, אפשר לשמור שוב.'; paint(); }
       else s.msg = 'העדכון לא נשמר' + (j && (j.why || j.error) ? ': ' + (j.why || j.error) : '') + '. מה שכתבתם נשאר כאן.';
@@ -1129,6 +1130,7 @@
       else setLead(L.rollback(cur, op.undo));
       paint(); setState(id, s);
       var k0 = Object.keys(fields)[0], v0 = fields[k0];
+      if (s === 'saved' && k0 === 'note') bumpUpd(id);
       if (s === 'saved') { toast(k0 === 'note' ? 'ההערה נשמרה במאנדיי' : FIELD_HE[k0] + ': ' + (k0 === 'next' ? (v0 ? heNext(v0) : 'ללא תאריך') : k0 === 'price' ? (v0 == null ? 'ללא' : '₪' + v0) : (v0 || 'ללא'))); if (fields.note) loadMup(id); }
       if (s === 'failed') toast('לא נשמר במאנדיי' + (j && (j.why || j.error) ? ': ' + (j.why || j.error) : ''));
       if (s === 'conflict') toast('השדה השתנה במאנדיי בינתיים. מוצג הערך שבמאנדיי');
