@@ -2584,6 +2584,9 @@ async function handleEventForm(form, rec, token, env, origin, target, url, reque
      team may save without it. Checked before anything is written; the record is written once the save worked. */
   const cgate = await setupGate(env, request, token, rec, { consent: form.get('consent'), board_session: form.get('board_session') }, consentDeps());
   if (!cgate.pass) return consentRefusal(cgate.reason, { cors }, origin);
+  /* 06/12: the second reminder's day (not a sheet column; KV rem2:<token>), never moved once it went out */
+  try { const s4 = String(form.get('send_date_4') || '').slice(0, 10);
+    if (env.RATE && !(await env.RATE.get(`wave:${token}:4`))) { if (/^\d{4}-\d{2}-\d{2}$/.test(s4) && s4 >= ilDate()) await env.RATE.put('rem2:' + token, s4, { expirationTtl: 400 * 86400 }); else if (form.get('send_date_4') === '') await env.RATE.delete('rem2:' + token); } } catch {}
   /* 17/11: the style chosen in the form is what gets sent (it used to change only the preview). Kept in KV; not touched once the first wave went out. */
   try { const stIn = normStyle(form.get('style')); if (stIn && env.RATE && String(form.get('custom_text') || '') !== 'yes' && !(await env.RATE.get('wave:' + token + ':1'))) { if (OWN_TEMPLATE(stIn)) await env.RATE.put('invstyle:' + token, stIn, { expirationTtl: 400 * 86400 }); else await env.RATE.delete('invstyle:' + token); forgetStyle(env); } } catch {}
   /* host_roles: "כלה,חתן" — one role per host name, from a fixed list. Anything
@@ -6971,11 +6974,11 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
     /* A/B (ab.js): swaps the name only when the engine would have sent the
        test's control anyway; off unless AB_ENABLED=on. The challenger has the
        same six variables and the same buttons. */
-    const baseTmpl = useVid ? vidTmpl : useImg ? imgTmpl : (wave.key === 2 ? remindTmpl : inviteTmpl);
+    const baseTmpl = useVid ? vidTmpl : useImg ? imgTmpl : (wave.key === 2 || wave.key === 4 ? remindTmpl : inviteTmpl);
     /* 17/11: the wording the client chose (same six parameters and buttons), when Meta approved its template; else the general one */
     const chosenTmpl = await styledTemplate(env, token, useVid ? 'vid' : useImg ? 'img' : 'text', baseTmpl);
     const styled = chosenTmpl !== baseTmpl;
-    const abType = wave.key === 2 ? 'reminder' : wave.key === 3 ? 'extra' : 'invite';
+    const abType = wave.key === 2 || wave.key === 4 ? 'reminder' : wave.key === 3 ? 'extra' : 'invite';
     /* 19/11 Richard: a yes/no event sends the same wording with two buttons only (מגיע/ה · לא מגיע/ה). The twin is
        <template>_yn, used only after Meta approved it (tmplyn:<template>); until then the regular one goes out. */
     const ynTwin = !wave.std && !custom && env.RATE && await env.RATE.get('yesno:' + token).catch(() => null) ? await env.RATE.get('tmplyn:' + chosenTmpl).catch(() => null) : null;
@@ -7038,7 +7041,7 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
   }
   /* one Make operation for the whole pulse. A failure here never costs the
      wave — the messages already went; the sheet catches up on a later pass. */
-  if (!dry && okRows.length && !wave.std) {
+  if (!dry && okRows.length && !wave.std && wave.key !== 4) {
     const col = { 1: 'I', 2: 'J', 3: 'K' }[wave.key] || 'I';
     const stamp = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Jerusalem' }).slice(0, 16);
     await sheetBatchWrite(env, okRows.map(row => ({
@@ -7354,6 +7357,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
     { key: 1, col: 39, onlyUnanswered: false },  // ההזמנה — לכל הרשימה
     { key: 2, col: 40, onlyUnanswered: true },   // תזכורת — למי שלא ענה
     { key: 3, col: 41, onlyUnanswered: false },  // שליחה נוספת — לכל הרשימה
+    { key: 4, kv: 'rem2', onlyUnanswered: true },  // 06/12 Richard: תזכורת שנייה למתלבטים, in every package (its day in KV rem2:<token>)
   ];
   /* 09/11 (Richard): waveprio:<token> puts an event's waves first in line ("לתעדף את שוהם") */
   const wavePrio = {};
@@ -7391,8 +7395,11 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
       }
     }
 
+    const rem2Day = env.RATE ? String((await env.RATE.get('rem2:' + token).catch(() => null)) || '').slice(0, 10) : '';
     for (const wave of WAVES) {
-      const when = String(ev[wave.col] || '').trim().slice(0, 10);
+      const when = wave.kv ? rem2Day : String(ev[wave.col] || '').trim().slice(0, 10);
+      /* the second reminder follows the invitation: nothing goes before wave 1 went out */
+      if (wave.key === 4 && env.RATE && !(await env.RATE.get(`wave:${token}:1`))) continue;
       /* the engine never runs on Shabbat, and a date can be missed for other
          reasons too, so a wave stays claimable for three days. The KV flag
          below is what keeps it to a single send. */
@@ -7478,7 +7485,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
 
     /* escalation: the morning after the LAST planned send, whoever still has
        no answer is queued for a call */
-    const lastSend = WAVES.map(w => String(ev[w.col] || '').trim().slice(0, 10))
+    const lastSend = WAVES.map(w => w.kv ? rem2Day : String(ev[w.col] || '').trim().slice(0, 10))
       .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().pop();
     /* calls are a plan feature: בסיס never enters the call queue — the basic
        upsell stage offers the upgrade instead of silently marking calls */
@@ -10990,6 +10997,33 @@ async function stdSetDate(env, token, date, origin) {
   return okJson({ ok: true, send: 'std', date }, origin);
 }
 
+/* 06/12 Richard: a second reminder to the undecided in every package. Its day lives in KV (rem2:<token>): after the
+   invitation and the first reminder, before the event. Also set from the setup form (send_date_4). */
+export function rem2DateError(date, { today, d1 = '', d2 = '', evDate = '' }) {
+  const ISO = /^\d{4}-\d{2}-\d{2}$/;
+  if (!ISO.test(String(date || ''))) return 'bad-date';
+  if (date < today) return 'past';
+  if (ISO.test(evDate) && date >= evDate) return 'after-event';
+  if ((ISO.test(d2) && date <= d2) || (ISO.test(d1) && date <= d1)) return 'out-of-order';
+  if (new Date(date + 'T12:00:00Z').getUTCDay() === 6) return 'shabbat';
+  return '';
+}
+async function rem2SetDate(env, token, date, origin) {
+  if (await clientStopOf(env, token)) return deny(409, 'client-stopped', origin);
+  if (env.RATE && await env.RATE.get(`wave:${token}:4`)) return deny(409, 'already-sent', origin);
+  const raw = await readSnapshot(env, 'write');
+  if (!raw) return deny(502, 'reader-failed', origin);
+  const ev = ((raw.events && raw.events.values) || []).find(r => String((r || [])[1] || '').trim() === token);
+  if (!ev) return deny(404, 'event-not-found', origin);
+  if (String(ev[27] || '').trim() === 'כן') return deny(409, 'event-cancelled', origin);
+  { const why = dateGuard(date, { today: ilDate(), hm: ilHM() }); if (why) return deny(422, why, origin); }
+  const why = rem2DateError(date, { today: ilDate(), d1: String(ev[39] || '').trim().slice(0, 10), d2: String(ev[40] || '').trim().slice(0, 10), evDate: String(ev[6] || '').trim().slice(0, 10) });
+  if (why) return deny(422, why, origin);
+  await env.RATE.put('rem2:' + token, date, { expirationTtl: 400 * 86400 });
+  await logEvent(env, { area: 'לוח', action: 'נקבע תאריך לתזכורת השנייה', ok: true, token, detail: date }).catch(() => {});
+  return okJson({ ok: true, send: 'reminder2', date }, origin);
+}
+
 async function handleSendDate(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -10999,6 +11033,7 @@ async function handleSendDate(request, env, origin) {
   if (await overBudget(env, 'rl:senddate:' + token, 20, 3600)) return deny(429, 'slow-down', origin);
 
   if (String(body.send || '').trim() === 'std') return stdSetDate(env, token, String(body.date || '').trim().slice(0, 10), origin);
+  if (String(body.send || '').trim() === 'reminder2') return rem2SetDate(env, token, String(body.date || '').trim().slice(0, 10), origin);
   const spec = SEND_COL[String(body.send || '').trim()];
   if (!spec) return deny(400, 'bad-send', origin);
   const date = String(body.date || '').trim().slice(0, 10);
@@ -16627,7 +16662,7 @@ const WORKER = {
       const sentWaves = {};
       if (env.RATE) {
         sentWaves.count = {};
-        for (const n of [1, 2, 3]) {
+        for (const n of [1, 2, 3, 4]) {   /* 06/12: 4 = the second reminder to the undecided (rem2:<token>) */
           sentWaves[n] = !!(await env.RATE.get(`wave:${token}:${n}`));
           /* 12/11 (Richard: Mor's board said "עבר" after 524 invitations): the wave flag is reopened
              whenever one guest needs a retry, so the board counts what actually went out (wsent:) */
@@ -16677,6 +16712,7 @@ const WORKER = {
         const hits = await Promise.all(waitIds.map(id => env.RATE.get('dialed:' + id).catch(() => null)));
         waitIds.forEach((id, i) => { if (hits[i]) sentWaves.dialed.add(id); });
       }
+      sentWaves.rem2 = env.RATE ? await env.RATE.get('rem2:' + token).catch(() => null) : null;   /* 06/12 the second reminder's day */
       /* 06/12 Save the Date: its row reads the delivery marks only */
       if (env.RATE) { try { const sr = parseStd(await env.RATE.get('std:' + token)); if (sr) {
         const [ls, ld, fl] = await Promise.all([env.RATE.list({ prefix: `wsent:${token}:std:`, limit: 1000 }), env.RATE.list({ prefix: `wdead:${token}:std:`, limit: 1000 }), env.RATE.get(`wave:${token}:std`)]);

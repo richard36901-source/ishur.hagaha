@@ -74,7 +74,7 @@ test('buildDashboard: the Save the Date row comes first, before the invitation',
 });
 
 test('engine: own template, no sheet write-back, no A/B or yes/no twin, held until Meta approves', () => {
-  assert.match(src, /if \(!dry && okRows\.length && !wave\.std\)/);
+  assert.match(src, /if \(!dry && okRows\.length && !wave\.std && wave\.key !== 4\)/);
   assert.match(src, /const abv = wave\.std \|\|/);
   assert.match(src, /const ynTwin = !wave\.std &&/);
   assert.match(src, /templateApproved\(env, STD_TEMPLATE\)\)\) out\.push\(\{ token, type: 'std_held'/);

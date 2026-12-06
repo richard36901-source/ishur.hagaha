@@ -39,6 +39,7 @@ export const isLegacy = mode => mode === LEGACY;
 export const LEGACY_TEXT = {
   /* dashboard.js: send-schedule labels */
   'תזכורת למתלבטים': 'תזכורת למי שלא ענה',
+  'תזכורת שנייה למתלבטים': 'תזכורת שנייה למי שלא ענה',   /* 06/12: the second reminder in every package */
   'שיחה טלפונית למתלבטים': 'שיחה טלפונית למי שלא ענה',
   'סבב שיחות נוסף (למתלבטים ולמי שענה אולי)': 'סבב שיחות נוסף (למי שלא ענה ולמתלבטים)',
   /* index.js addonQuote: add-on labels (the payment description is built from them; parseAddonDesc reads both) */
@@ -46,6 +47,7 @@ export const LEGACY_TEXT = {
   'סבב שיחות AI למתלבטים': 'סבב שיחות AI ללא ענו',
   /* package.js: "החבילה שלי" lines */
   '2 הודעות אישורי הגעה (הזמנה + תזכורת למתלבטים)': '2 הודעות אישורי הגעה (הזמנה + תזכורת למי שלא ענה)',
+  '3 הודעות אישורי הגעה (הזמנה + 2 תזכורות למתלבטים)': '3 הודעות אישורי הגעה (הזמנה + 2 תזכורות למי שלא ענה)',
   'סבב שיחות מסוכן AI למתלבטים ולמי שענה אולי': 'סבב שיחות מסוכן AI למי שלא ענה ולמתלבטים',
 };
 

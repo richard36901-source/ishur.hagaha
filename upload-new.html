@@ -756,6 +756,11 @@
             <input type="text" id="f-sd2" data-idate data-placeholder="בחרו תאריך">
             <p class="ferr" id="e-sd2" aria-live="polite"></p>
           </div>
+          <div class="frow full">
+            <label for="f-sd4">תזכורת שנייה למתלבטים <span class="fopt">לא חובה</span></label>
+            <input type="text" id="f-sd4" data-idate data-placeholder="בחרו תאריך">
+            <p class="ferr" id="e-sd4" aria-live="polite"></p>
+          </div>
         </div>
       </div>
 
@@ -1604,6 +1609,7 @@
     } else {
       if ($('f-sd1').value) rows.push({ t: 'ההזמנה ואישור ההגעה', d: $('f-sd1').value, tag: 'לכל הרשימה' });
       if ($('f-sd2').value) rows.push({ t: 'תזכורת', d: $('f-sd2').value, tag: 'למתלבטים' });
+      if ($('f-sd4') && $('f-sd4').value) rows.push({ t: 'תזכורת שנייה', d: $('f-sd4').value, tag: 'למתלבטים' });
       if (extraSend && $('f-sd3').value) rows.push({ t: 'תזכורת נוספת', d: $('f-sd3').value, tag: 'לכל הרשימה' });
     }
 
@@ -1661,7 +1667,7 @@
     }
     $('schedManual').hidden = !(ed && !auto);
     if (ed && !auto && !$('f-sd1').value) suggestDates();
-    if (auto) { $('f-sd1').value = ''; $('f-sd2').value = ''; }
+    if (auto) { $('f-sd1').value = ''; $('f-sd2').value = ''; if ($('f-sd4')) $('f-sd4').value = ''; }
     /* custom wording: the first send cannot come before WhatsApp had a day to
        approve it. Pushed forward silently here; validate() explains if the
        client drags it back. */
@@ -1697,7 +1703,8 @@
       clearErr(f); clearErr('sd2');
       if (f === 'edate') {
         $('f-sd1').value = ''; $('f-sd2').value = '';
-        ['f-sd1', 'f-sd2', 'f-sd3'].forEach(function (id) {
+        if ($('f-sd4')) $('f-sd4').value = '';
+        ['f-sd1', 'f-sd2', 'f-sd3', 'f-sd4'].forEach(function (id) {
           var d = $(id); if (d) d.dataset.maxIso = $('f-edate').value || '';
         });
         renderSchedule();
@@ -1747,6 +1754,13 @@
     if (ed && s1 && s1 >= ed) {
       showErr('sd1', 'השליחה חייבת לצאת לפני האירוע'); ok = false;
     }
+    /* 06/12: the second reminder (every package) — after the first reminder and the first send, before the event */
+    var s4 = $('f-sd4') ? $('f-sd4').value : '';
+    if (s4) {
+      if ((s2 && s4 <= s2) || (s1 && s4 <= s1)) { showErr('sd4', 'התזכורת השנייה צריכה לצאת אחרי התזכורת הראשונה'); ok = false; }
+      else if (ed && s4 >= ed) { showErr('sd4', 'התזכורת חייבת לצאת לפני האירוע'); ok = false; }
+      else clearErr('sd4');
+    } else clearErr('sd4');
     if (s2) {
       if (s1 && s2 <= s1) { showErr('sd2', 'התזכורת צריכה לצאת אחרי השליחה הראשונה'); ok = false; }
       else if (ed && s2 >= ed) { showErr('sd2', 'התזכורת חייבת לצאת לפני האירוע'); ok = false; }
@@ -1860,6 +1874,7 @@
       schedule_mode: autoMode() ? 'auto' : 'manual',
       send_date_1: autoMode() ? autoFirstSend() : $('f-sd1').value,
       send_date_2: autoMode() ? '' : ($('f-sd2').value || ''),
+      send_date_4: autoMode() ? '' : (($('f-sd4') && $('f-sd4').value) || ''),
       auto_sends: CFG.SCHEDULE.auto
         .map(function (a) {
           var res = autoSend(a, $('f-edate').value);

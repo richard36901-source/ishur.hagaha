@@ -167,9 +167,9 @@ test('report texts through the real hooks: a guest answering "not sure" and the 
 test('"החבילה שלי" lines (the app asks for them with the status): old wording only for the flagged event', async () => {
   const e = env();
   const pk = await packageFor(e, NEW, { plan: 'pro' });
-  assert.ok(pk.included.includes('2 הודעות אישורי הגעה (הזמנה + תזכורת למתלבטים)'));
+  assert.ok(pk.included.includes('3 הודעות אישורי הגעה (הזמנה + 2 תזכורות למתלבטים)'));   /* 06/12 Richard: 2 reminders in every package */
   const old = applyTerms({ ok: true, sends: [], package: await packageFor(e, OLD, { plan: 'pro' }) }, 'legacy').package.included;
-  assert.ok(old.includes('2 הודעות אישורי הגעה (הזמנה + תזכורת למי שלא ענה)')); assert.ok(old.includes('סבב שיחות מסוכן AI למי שלא ענה ולמתלבטים'));
+  assert.ok(old.includes('3 הודעות אישורי הגעה (הזמנה + 2 תזכורות למי שלא ענה)')); assert.ok(old.includes('סבב שיחות מסוכן AI למי שלא ענה ולמתלבטים'));
   assert.ok(!old.some(f => /אולי/.test(f)));
 });
 

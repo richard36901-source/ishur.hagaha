@@ -186,6 +186,7 @@ test('board payload: rows carry state_he / sent_at / delivered_n, the stop and t
   const ex = d.sends.find(s => s.key === 'extra');
   assert.equal(ex.pick, true);
   assert.deepEqual(d.pick_date.sort(), ['calls', 'extra']);
+  assert.equal(d.sends.find(s => s.key === 'reminder2').pick, true, '06/12: the second reminder offers its picker on the row only');
   assert.equal(d.stop.mode, 'stop');
   assert.equal(d.sends.find(s => s.key === 'reminder').state_he, 'נעצר לבקשתכם');
   for (const s of d.sends) assert.equal(typeof s.state_he, 'string', s.key);

@@ -296,6 +296,10 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
   if (sent.std) { const r = stdRow(sent.std.rec, { count: sent.std.count, total: eligible(1), dead: sent.std.dead, flag: sent.std.flag, todayIso, ilHour: ilHourNow }); if (r) sends.push(r); }
   if (c(39)) sends.push({ key: 'invite', label: 'ההזמנה ואישור ההגעה', date: c(39), status: state(1, c(39)), editable: state(1, c(39)) === 'scheduled', sent_n: cnt(1) });
   if (c(40)) sends.push({ key: 'reminder', label: 'תזכורת למתלבטים', date: c(40), status: state(2, c(40)), editable: state(2, c(40)) === 'scheduled', sent_n: cnt(2) });
+  /* 06/12 Richard: a second reminder to the undecided in every package; no day yet → the client picks one (nothing sends by itself) */
+  { const r2 = /^\d{4}-\d{2}-\d{2}$/.test(String(sent.rem2 || '')) ? String(sent.rem2) : '';
+    if (c(39) || r2) sends.push(r2 ? { key: 'reminder2', label: 'תזכורת שנייה למתלבטים', date: r2, status: state(4, r2), editable: state(4, r2) === 'scheduled', sent_n: cnt(4) }
+      : { key: 'reminder2', label: 'תזכורת שנייה למתלבטים', date: '', status: 'scheduled', editable: true, pick: true, sent_n: 0 }); }
   /* 04/11: a granted/paid extra send shows even before a date was picked */
   if (c(41) && (sent.extraPaid || sent[3])) sends.push({ key: 'extra', label: 'תזכורת נוספת', date: c(41), status: state(3, c(41)), editable: state(3, c(41)) === 'scheduled', sent_n: cnt(3) });
   else if (sent.extraPaid || sent[3]) sends.push({ key: 'extra', label: 'תזכורת נוספת', date: '', status: sent[3] ? 'sent' : 'scheduled', editable: !sent[3] });
@@ -323,7 +327,7 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
   const isWrong = g => wrongSet.size > 0 && wrongSet.has(String(g.phone || '').replace(/\D/g, '').replace(/^0/, '972'));
   const planWaits = g => g.status === 'awaiting_call' && !xrIds.has(g.id) && !isWrong(g);
   if (!sent.noCalls && (planMaxCallTries(planKeyOf(ev)) > 0 || sent.callsAddon)) {
-    const last = [c(39), c(40), sent.extraPaid || sent[3] ? c(41) : '']
+    const last = [c(39), c(40), sent.extraPaid || sent[3] ? c(41) : '', String(sent.rem2 || '')]
       .map(d => d.slice(0, 10)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().pop();
     if (last) {
       const d = new Date(last + 'T12:00:00Z');
@@ -494,7 +498,7 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
   /* 25/11 track-board: every row says exactly where it stands; a round the client has to date carries pick */
   if (sent.extraPick) for (const x of sends) if (x.key === 'extra' && !x.date && x.status !== 'sent') x.pick = true;
   if (sent.callsAddonPick && !planCap) for (const x of sends) if (x.key === 'calls' && x.status !== 'sent') { x.pick = true; x.date = ''; x.status = 'scheduled'; }
-  const waveN = { invite: 1, reminder: 2, extra: 3 };
+  const waveN = { invite: 1, reminder: 2, extra: 3, reminder2: 4 };
   for (const x of sends) {
     const n = waveN[x.key];
     if (n && sent.sentAt && sent.sentAt[n]) x.sent_at = sent.sentAt[n];
@@ -508,7 +512,8 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
   const snap = {
     ok: true,
     stop: sent.clientStop || null,
-    pick_date: sends.filter(x => x.pick).map(x => x.key),
+    /* 06/12: the second reminder is offered on its row only — it never opens the 'pick a day' dialog by itself */
+    pick_date: sends.filter(x => x.pick && x.key !== 'reminder2').map(x => x.key),
     event: {
       name1: c(34) || c(2), name2: '',
       occasion: c(5), occasion_label: c(5),
