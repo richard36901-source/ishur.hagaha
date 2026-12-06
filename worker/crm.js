@@ -514,14 +514,16 @@ export async function offerSentNote(env, id, lead, text, who, now = Date.now()) 
    records, date) are written into the note and kept on our lead for the offer form; "ניסינו להשיג" goes out through its own
    route (hours, Shabbat, cooldown are decided there). body: {outcome, note, status, next, base, facts:{event,guests,records,event_date}, call:true, reach:true} */
 export const REC_PKGS = Object.values(PLAN_HE), REC_CALLS = ['עם שיחות', 'בלי שיחות'];
+/* 06/12 Richard: why a lead said no, to count the demand (first: credit-card gifts) */
+export const REC_REASONS = ['רצו מתנות באשראי', 'המחיר', 'סגרו אצל מתחרה', 'לא צריכים את השירות', 'אחר'];
 export const CALL_OUTCOMES = ['ענה', 'לא ענה', 'תפוס', 'מספר שגוי'];
 export function callNoteOf(b) {
   const f = b && b.facts && typeof b.facts === 'object' ? b.facts : {};
   const facts = { event: clean(f.event, 40), guests: recordsOf(f.guests), records: recordsOf(f.records), event_date: dayOrEmpty(f.event_date),
-    pkg: REC_PKGS.includes(String(f.pkg || '')) ? String(f.pkg) : '', calls: REC_CALLS.includes(String(f.calls || '')) ? String(f.calls) : '' };   /* 05/12 Richard: the package that was recommended, with or without calls */
+    pkg: REC_PKGS.includes(String(f.pkg || '')) ? String(f.pkg) : '', calls: REC_CALLS.includes(String(f.calls || '')) ? String(f.calls) : '', reason: REC_REASONS.includes(String(f.reason || '')) ? String(f.reason) : '' };   /* 05/12 Richard: the package that was recommended, with or without calls */
   for (const k of Object.keys(facts)) if (!facts[k]) delete facts[k];
   const outcome = CALL_OUTCOMES.includes(String((b && b.outcome) || '')) ? String(b.outcome) : '';
-  const line = [facts.event && 'אירוע: ' + facts.event, facts.guests && 'מוזמנים: ' + facts.guests, facts.records && 'רשומות: ' + facts.records, facts.event_date && 'תאריך האירוע: ' + facts.event_date.split('-').reverse().join('.'), facts.pkg && 'חבילה שהומלצה: ' + facts.pkg, facts.calls && 'שיחות: ' + facts.calls].filter(Boolean).join(' · ');
+  const line = [facts.event && 'אירוע: ' + facts.event, facts.guests && 'מוזמנים: ' + facts.guests, facts.records && 'רשומות: ' + facts.records, facts.event_date && 'תאריך האירוע: ' + facts.event_date.split('-').reverse().join('.'), facts.pkg && 'חבילה שהומלצה: ' + facts.pkg, facts.calls && 'שיחות: ' + facts.calls, facts.reason && 'סיבת סירוב: ' + facts.reason].filter(Boolean).join(' · ');
   /* the board cuts a note at 600: the free words give way, never the fixed fields at the end */
   const room = Math.max(0, 600 - (outcome ? outcome.length + 10 : 0) - (line ? line.length + 3 : 0));
   const text = [outcome && 'שיחה: ' + outcome, clean(b && b.note, Math.min(480, room)), line].filter(Boolean).join(' · ');

@@ -35,6 +35,19 @@ export function shapeUpdates(items) {
 export async function handleLeadsMonday(request, env, origin, d) {
   let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
   if (!d.isAdmin(env, b.admin_key)) return d.deny(403, 'bad-admin-key', origin);
+  /* 06/12 Richard: the refusal reasons written in the lead card (KV leadfacts:<itemId>.reason), counted */
+  if (b.reasons) {
+    const byItem = {}, counts = {}; let cursor;
+    try {
+      for (let n = 0; n < 10; n++) {
+        const r = await env.RATE.list({ prefix: 'leadfacts:', cursor }); 
+        const got = await Promise.all(r.keys.map(k => env.RATE.get(k.name).then(v => [k.name.slice(10), v]).catch(() => [k.name.slice(10), null])));
+        for (const [id, v] of got) { let f = null; try { f = JSON.parse(v || 'null'); } catch {} if (f && f.reason) { byItem[id] = f.reason; counts[f.reason] = (counts[f.reason] || 0) + 1; } }
+        if (r.list_complete) break; cursor = r.cursor;
+      }
+    } catch { return d.okJson({ ok: false, error: 'kv-read-failed' }, origin); }
+    return d.okJson({ ok: true, counts, byItem }, origin);
+  }
   if (!env.MONDAY_API_TOKEN) return d.okJson({ ok: false, error: 'no-monday-token' }, origin);
   const gql = d.gql;
   if (b.updates_of_phone != null && d.findLead) { const f = await d.findLead(env, String(b.updates_of_phone).replace(/\D/g, '')).catch(() => null); if (!f || !f.found || !f.id) return d.okJson({ ok: true, updates: [], in_monday: false }, origin); b.updates_of = f.id; }

@@ -565,7 +565,7 @@
       mondayOk = d.monday === 'ok'; lastSync = Date.parse(d.synced_at || '') || 0;
       if (!loadedOnce && window.IshurPlaybook) IshurPlaybook.mount('sales', adminKey);
       loadedOnce = true; show(); if (fresh) toast(mondayOk ? 'הרשימה נקראה ממאנדיי' : 'אין חיבור למאנדיי, מוצג העותק האחרון');
-      loadLegacy(); loadUpdN(fresh);
+      loadLegacy(); loadUpdN(fresh); loadReasons();
     }, function () { $('refresh').classList.remove('spin'); toast('אין חיבור'); });
   }
   function show() { $('gate').hidden = true; $('main').hidden = false; paint(); hashLead(); }
@@ -594,6 +594,7 @@
   function match(l) {
     if (st === 'due' && !isDue(l)) return false;
     if (st === 'today' && !isToday(l)) return false;
+    if (st === 'gifts') return RSN[String(l.item_id || String(l.id || '').replace(/^m/, ''))] === 'רצו מתנות באשראי' && L.matchLead(l, { status: '', owner: ow, source: src === 'הכל' ? '' : src, q: q });
     return L.matchLead(l, { status: st === 'all' || st === 'due' || st === 'today' ? '' : st, owner: ow, source: src === 'הכל' ? '' : src, q: q });
   }
   /* 05/12 Richard: a sort by status follows the order of the status list (חדש first), not the alphabet */
@@ -610,7 +611,7 @@
     var c = L.counts(leads, STATUSES, OWNERS), due = leads.filter(isDue).length;
     var known = STATUSES.slice(); leads.forEach(function (l) { if (l.status && known.indexOf(l.status) < 0) known.push(l.status); });
     var MAIN = ['all', 'due', 'today', 'חדש', 'לא ענה'], nToday = leads.filter(isToday).length;
-    var tiles = [['all', 'הכל', c.all], ['due', 'לחייג היום', due], ['today', 'נכנסו היום', nToday]].concat(known.map(function (s) { return [s, s, c.status[s] || 0]; }));
+    var tiles = [['all', 'הכל', c.all], ['due', 'לחייג היום', due], ['today', 'נכנסו היום', nToday]].concat(RSNC['רצו מתנות באשראי'] ? [['gifts', 'רצו מתנות באשראי', RSNC['רצו מתנות באשראי']]] : []).concat(known.map(function (s) { return [s, s, c.status[s] || 0]; }));
     $('stSel').innerHTML = '<option value="">סטטוס: הכל</option>' + known.map(function (x) { return '<option value="' + esc(x) + '"' + (st === x ? ' selected' : '') + '>' + esc(x) + ' (' + (c.status[x] || 0) + ')</option>'; }).join('');
     $('tiles').innerHTML = tiles.map(function (t) { return '<button class="chip ic-chip' + (MAIN.indexOf(t[0]) < 0 ? ' rest' : '') + (t[0] === 'today' ? ' sm' : '') + (t[0] === 'due' ? ' due' : '') + (t[2] ? '' : ' zero') + '" data-st="' + esc(t[0]) + '" aria-pressed="' + (st === t[0]) + '">' + esc(t[1]) + ' <b>' + t[2] + '</b></button>'; }).join('');
     $('srcSeg').innerHTML = SOURCES.map(function (s) { return '<button class="ic-chip" data-src="' + esc(s) + '" aria-pressed="' + (src === s) + '">' + esc(s) + '</button>'; }).join('');
@@ -722,7 +723,10 @@
   var IC_UPD = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M8.5 10h7M8.5 13.5h4.5"/></svg>';
   function updBtn(l) { var n = noteCount(l); return '<button type="button" class="upb' + (n ? ' has' : '') + '" data-upd="' + esc(l.id) + '" title="העדכונים של הליד: מי כתב ומתי, ועדכון חדש" aria-label="עדכונים' + (n ? ' ' + n : '') + '">' + IC_UPD + (n ? '<span>' + n + '</span>' : '') + '</button>'; }
   function noteLines(l) { return String(l.notes || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean); }
-  var UPDN = null;   /* 06/12 (Richard): monday updates written by the team, per item id */
+  var UPDN = null;
+  /* 06/12 Richard: refusal reasons from the lead card, counted (chip "רצו מתנות באשראי") */
+  var REASONS = ['רצו מתנות באשראי', 'המחיר', 'סגרו אצל מתחרה', 'לא צריכים את השירות', 'אחר'], RSN = {}, RSNC = {};
+  function loadReasons() { if (DEMO || !adminKey) return; quietPost('leads-monday', { reasons: 1 }).then(function (j) { if (j && j.ok) { RSN = j.byItem || {}; RSNC = j.counts || {}; paint(); } }); }   /* 06/12 (Richard): monday updates written by the team, per item id */
   function noteCount(l) { var k = String(l.item_id || String(l.id || '').replace(/^m/, '')); if (UPDN && UPDN[k] != null) return UPDN[k]; return UPDN ? 0 : noteLines(l).length; }
   function loadUpdN(fresh) { if (DEMO || !adminKey) return; quietPost('leads-monday', { update_counts: 1, fresh: !!fresh }).then(function (j) { if (j && j.ok && j.counts) { UPDN = j.counts; paint(); } }); }
 
@@ -885,7 +889,7 @@
         '<label>סוג אירוע<input type="text" data-c="event" maxlength="40" autocomplete="off" value="' + esc(s.event != null ? s.event : (f.event || l.event || '')) + '"></label>' +
         '<label>מוזמנים<input type="text" inputmode="numeric" data-c="guests" maxlength="5" autocomplete="off" value="' + esc(s.guests != null ? s.guests : (f.guests || (l.guests != null ? l.guests : ''))) + '"></label>' +
         '<label>רשומות<input type="text" inputmode="numeric" data-c="records" maxlength="5" autocomplete="off" value="' + esc(s.records != null ? s.records : (f.records || '')) + '"></label>' +
-        selF('pkg', 'חבילה שהומלצה', ['בסיס', 'פרמיום', 'הכל כלול'], s.pkg != null ? s.pkg : (f.pkg || '')) + selF('calls', 'שיחות', ['עם שיחות', 'בלי שיחות'], s.calls != null ? s.calls : (f.calls || '')) + '</div>' +
+        selF('pkg', 'חבילה שהומלצה', ['בסיס', 'פרמיום', 'הכל כלול'], s.pkg != null ? s.pkg : (f.pkg || '')) + selF('calls', 'שיחות', ['עם שיחות', 'בלי שיחות'], s.calls != null ? s.calls : (f.calls || '')) + selF('reason', 'סיבת סירוב', REASONS, s.reason != null ? s.reason : (f.reason || '')) + '</div>' +
       '<div class="lu-foot"><label class="lu-ck" title="וואטסאפ מהמספר של נועה: ניסינו להשיג אותך, עם שעות לחזרה. בין 10:00 ל-20:00, אחרת ב-10:00 הבא; לא בשבת."><input type="checkbox" data-c="reach"' + (s.reach ? ' checked' : '') + (l.phone ? '' : ' disabled') + '>לשלוח לליד "ניסינו להשיג"</label><span class="sp"></span>' +
         '<button type="button" class="ic-btn ic-btn-primary" data-usave' + (lupBusy ? ' disabled' : '') + '>' + (lupBusy ? 'שומר' : 'שמירת העדכון') + '</button></div>' +
       (s.msg ? '<p class="lu-msg" role="alert">' + esc(s.msg) + '</p>' : '') + '</div>';
@@ -901,7 +905,7 @@
     var a = document.activeElement; if (!($('luS').contains(a) && dirty(a))) $('luS').innerHTML = lupSide(l);
   }
   var DRAFT = {};   /* per lead: a call summary that was typed and not saved (Esc, a click outside, Back) */
-  function readForm() { var s = lupSt; [].forEach.call(lupIn.querySelectorAll('#luForm [data-c]'), function (el) { var k = el.getAttribute('data-c'); if ((k === 'event' || k === 'guests' || k === 'records') && el.value === el.defaultValue) return; if ((k === 'pkg' || k === 'calls') && el.value === el.getAttribute('data-v0')) return; s[k] = el.type === 'checkbox' ? el.checked : el.value; }); return s; }
+  function readForm() { var s = lupSt; [].forEach.call(lupIn.querySelectorAll('#luForm [data-c]'), function (el) { var k = el.getAttribute('data-c'); if ((k === 'event' || k === 'guests' || k === 'records') && el.value === el.defaultValue) return; if ((k === 'pkg' || k === 'calls' || k === 'reason') && el.value === el.getAttribute('data-v0')) return; s[k] = el.type === 'checkbox' ? el.checked : el.value; }); return s; }
   function drawForm() { var l = by(lupP); if (!l) return; var a = document.activeElement, k = a && $('luF').contains(a) ? a.getAttribute('data-c') : ''; $('luF').innerHTML = lupForm(l); if (k) { var n = $('luF').querySelector('[data-c="' + k + '"]'); if (n && n.focus) n.focus({ preventScroll: true }); } }
   function openLup(id, mode) {
     var l = by(id); if (!l) return;
@@ -950,7 +954,7 @@
     var ev = String(s.event || '').trim(); if (ev && ev !== (f.event || l.event || '')) facts.event = ev;
     if (num(s.guests) && num(s.guests) !== num(f.guests || l.guests)) facts.guests = num(s.guests);
     if (num(s.records) && num(s.records) !== num(f.records)) facts.records = num(s.records);
-    if (s.pkg && s.pkg !== (f.pkg || '')) facts.pkg = s.pkg; if (s.calls && s.calls !== (f.calls || '')) facts.calls = s.calls;
+    if (s.pkg && s.pkg !== (f.pkg || '')) facts.pkg = s.pkg; if (s.calls && s.calls !== (f.calls || '')) facts.calls = s.calls; if (s.reason && s.reason !== (f.reason || '')) facts.reason = s.reason;
     var body = { outcome: s.outcome, note: String(s.note || '').trim(), facts: facts, call: lupMode === 'call' || !!s.outcome, reach: !!s.reach, base: { status: l.status || '', next: l.next || '' } };
     if (s.status && s.status !== l.status) body.status = s.status;
     if (s.next && s.next !== l.next) body.next = s.next;
