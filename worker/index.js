@@ -13897,6 +13897,14 @@ const WORKER = {
       };
       /* 29/11 (Richard): {token, send:'<key>'} — one row of "לוח השליחות" exactly as this event sends it (send-preview.js).
          The waves and the calls are answered here, before the lifecycle messages are built. */
+      /* 06/12 Richard: the Save the Date row opens its own message (image + text + calendar button), not "bad-send" */
+      if (String(b.send || '') === 'std') {
+        const t = await tmplText(STD_IMG_TEMPLATE);
+        const stdImg = await stdImageUrl(env, tok).catch(() => '');
+        const params = ['דנה', String(ev[5] || '').trim() || 'אירוע', eventHosts(ev) || 'בעלי השמחה', heDate(date)];
+        const msg = t && t.body ? { key: 'std', title: 'Save the Date', text: fill(t.body, params), buttons: t.buttons || ['הוספה ליומן'], footer: t.footer || '', image: stdImg || '', button_kinds: (t.buttons || ['x']).map(() => 'link'), header: '' } : null;
+        return okJson({ ok: true, send: 'std', kind: 'wave', guest: 'דנה', template: STD_IMG_TEMPLATE, messages: msg ? [msg] : [], notes: [], why: msg ? '' : 'no-template-text' }, origin);
+      }
       const sk = b.send !== undefined ? sendKind(b.send) : null;
       if (b.send !== undefined && !sk) return deny(400, 'bad-send', origin);
       if (sk && sk.kind === 'wave') {
