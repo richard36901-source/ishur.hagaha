@@ -70,6 +70,7 @@
     '.im-f{display:flex;justify-content:space-between;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line,#E1E4DE)}' +
     '.im-fb{min-height:36px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--pine,#0F4C35);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}' +
     '.im-fb:hover{background:var(--rail,#F3F2EE)}' +
+    '.im-tm{align-items:center}.im-tm label{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--ink2,#555)}.im-tm input{height:36px;padding:0 8px;border:1px solid var(--line,#E1E4DE);border-radius:6px;background:var(--card,#fff);color:inherit;font:inherit;font-size:14px}.im-fb[disabled]{opacity:.45;cursor:default}' +
     '@media (max-width:768px){' +
       '.im-bg{background:rgba(15,20,17,.42)}' +
       '.im-pop{left:0!important;right:0!important;top:auto!important;bottom:0!important;width:auto!important;max-width:none;min-width:0;max-height:72vh;border-radius:8px 8px 0 0;border-width:1px 0 0;padding:6px 8px calc(10px + env(safe-area-inset-bottom));font-size:15.5px;transform:translateY(24px)}' +
@@ -87,8 +88,10 @@
   function phone() { return window.matchMedia('(max-width:768px)').matches; }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
-  function parse(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
-  function dmy(s) { var d = parse(s); return d ? pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + String(d.getFullYear()).slice(2) : ''; }
+  function parse(s) { var m = /^(\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2})?$/.exec(String(s || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+  /* 06/12 Richard: <input data-imdt> holds a date and a time ("YYYY-MM-DDTHH:MM"), shown like monday: "07.12.26 10:00" */
+  function hm(s) { var m = /T(\d{2}:\d{2})$/.exec(String(s || '')); return m ? m[1] : ''; }
+  function dmy(s) { var d = parse(s); return d ? pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + String(d.getFullYear()).slice(2) + (hm(s) ? ' ' + hm(s) : '') : ''; }
   function nameOf(el) {
     var a = el.getAttribute('aria-label'); if (a) return a;
     if (el.id) { try { var l = document.querySelector('label[for="' + el.id + '"]'); if (l) return l.textContent.trim(); } catch (e) {} }
@@ -133,8 +136,8 @@
   }
   function scan(root) {
     if (!root || root.nodeType !== 1) return;
-    if (root.matches('select,input[type=date]')) take(root);
-    var xs = root.querySelectorAll('select,input[type=date]'); for (var i = 0; i < xs.length; i++) take(xs[i]);
+    if (root.matches('select,input[type=date],input[data-imdt]')) take(root);
+    var xs = root.querySelectorAll('select,input[type=date],input[data-imdt]'); for (var i = 0; i < xs.length; i++) take(xs[i]);
   }
   var raf = 0;
   function refresh() { if (raf) return; raf = requestAnimationFrame(function () { raf = 0; all = all.filter(function (el) { return el.isConnected; }); all.forEach(sync); }); }
@@ -232,6 +235,7 @@
     var title = nameOf(el), pop = shell(trigger, el, 'dialog', title || 'בחירת תאריך'); pop.classList.add('im-cal');
     var today = new Date(); today.setHours(0, 0, 0, 0);
     var sel = parse(el.value), focus = sel || today, mn = parse(el.min), mx = parse(el.max);
+    var withT = el.hasAttribute('data-imdt'), tm = hm(el.value) || '';
     function off(d) { return (mn && d < mn) || (mx && d > mx); }
     function draw(keep) {
       var y = focus.getFullYear(), m = focus.getMonth(), first = new Date(y, m, 1), n = new Date(y, m + 1, 0).getDate(), h = '';
@@ -242,6 +246,7 @@
         var dt = new Date(y, m, d), v = iso(dt);
         h += '<button type="button" class="im-d' + (+dt === +today ? ' tod' : '') + (sel && +dt === +sel ? ' cur' : '') + '" data-d="' + v + '" tabindex="' + (+dt === +focus ? 0 : -1) + '"' + (off(dt) ? ' disabled' : '') + ' aria-label="' + d + ' ב' + MONTHS[m] + ' ' + y + '"' + (sel && +dt === +sel ? ' aria-pressed="true"' : '') + '>' + d + '</button>';
       }
+      if (withT) h += '</div><div class="im-f im-tm"><label>שעה <input type="time" step="900" data-tm value="' + esc(tm) + '"></label><button type="button" class="im-fb" data-ok' + (sel ? '' : ' disabled') + '>שמירה</button>';
       h += '</div><div class="im-f"><button type="button" class="im-fb" data-today>היום</button>' + (el.required || el.min ? '' : '<button type="button" class="im-fb" data-clear>ללא תאריך</button>')   /* a field with an earliest date is one that needs a date */ + '</div>';
       pop.innerHTML = h; place(pop, cur ? cur.trigger : trigger);
       if (keep !== false) { var b = pop.querySelector('.im-d[tabindex="0"]'); if (b) b.focus({ preventScroll: true }); }
@@ -254,11 +259,14 @@
     pop.addEventListener('click', function (e) {
       var t = e.target.closest('button'); if (!t) return;
       if (t.dataset.nav) { focus = new Date(focus.getFullYear(), focus.getMonth() + (+t.dataset.nav), 1); draw(false); pop.querySelector('[data-nav="' + t.dataset.nav + '"]').focus({ preventScroll: true }); }
-      else if (t.dataset.d) set(t.dataset.d);
-      else if (t.hasAttribute('data-today')) { if (!off(today)) set(iso(today)); }
+      else if (t.dataset.d) { if (withT) { sel = parse(t.dataset.d); focus = sel; draw(false); var ti = pop.querySelector('[data-tm]'); if (ti) ti.focus(); } else set(t.dataset.d); }
+      else if (t.hasAttribute('data-ok')) { var tv = (pop.querySelector('[data-tm]') || {}).value || ''; if (sel) set(iso(sel) + (tv ? 'T' + tv.slice(0, 5) : '')); }
+      else if (t.hasAttribute('data-today')) { if (!off(today)) { if (withT) { sel = new Date(today); focus = sel; draw(false); } else set(iso(today)); } }
       else if (t.hasAttribute('data-clear')) set('');
     });
+    pop.addEventListener('input', function (e) { if (e.target.hasAttribute && e.target.hasAttribute('data-tm')) tm = e.target.value; });
     pop.addEventListener('keydown', function (e) {
+      if (withT && e.key === 'Enter' && e.target.hasAttribute && e.target.hasAttribute('data-tm')) { e.preventDefault(); var ok = pop.querySelector('[data-ok]'); if (ok && !ok.disabled) ok.click(); return; }
       var k = e.key, mv = { ArrowLeft: 1, ArrowRight: -1, ArrowDown: 7, ArrowUp: -7 }[k];
       if (mv && e.target.classList.contains('im-d')) { e.preventDefault(); focus = new Date(focus.getFullYear(), focus.getMonth(), focus.getDate() + mv); draw(); }
       else if (k === 'PageDown' || k === 'PageUp') { e.preventDefault(); focus = new Date(focus.getFullYear(), focus.getMonth() + (k === 'PageDown' ? 1 : -1), focus.getDate()); draw(); }

@@ -96,7 +96,7 @@ export function itemToLead(it) {
     status: label(MCOL.status), owner: label(MCOL.owner),
     dial: text(MCOL.dial) === 'v' || String(dialV.checked) === 'true',
     notes: String(cv(MCOL.notes).text || '').trim(),
-    next: /^\d{4}-\d{2}-\d{2}/.test(text(MCOL.next)) ? text(MCOL.next).slice(0, 10) : String(val(MCOL.next).date || ''),
+    next: nextFromMonday(val(MCOL.next), text(MCOL.next)),
     touch_text: text(MCOL.updates),
     visits: numOrNull(text(MCOL.visits)), stage: text(MCOL.stage), email: text(MCOL.email), first_at: /^\d{4}-\d{2}-\d{2}/.test(text(MCOL.first)) ? text(MCOL.first).slice(0, 10) : String(val(MCOL.first).date || ''),
     group: String((it.group && it.group.title) || ''),
@@ -115,7 +115,7 @@ export function validateEdit(raw, labels = {}) {
     if (b.price === '' || b.price === null) f.price = null;
     else { const n = numOrNull(b.price); if (n === null || n < 0 || n > 1e6) return { error: 'bad-price' }; f.price = n; }
   }
-  if (b.next !== undefined) { const d = String(b.next || '').trim(); if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return { error: 'bad-date' }; f.next = d; }
+  if (b.next !== undefined) { const d = String(b.next || '').trim(); if (d && !/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(d)) return { error: 'bad-date' }; f.next = d; }
   if (b.note !== undefined) { const t = String(b.note || '').replace(/\s+/g, ' ').trim().slice(0, 600); if (!t) return { error: 'empty-note' }; f.note = t; }
   if (!Object.keys(f).length) return { error: 'nothing-to-update' };
   return { fields: f };
@@ -123,12 +123,38 @@ export function validateEdit(raw, labels = {}) {
 
 /* clean fields → monday column_values (change_multiple_column_values). `current`
    is the item as monday holds it right now: the note is appended to its הערות. */
+/* 06/12 Richard: "מתי לחייג" carries a time, like monday. Our value is Israel local "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM";
+   monday keeps the time in UTC. */
+function ilOffsetMin(y, mo, d, h, mi) {
+  const t = Date.UTC(y, mo - 1, d, h, mi);
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(t));
+  const g = k => Number(p.find(x => x.type === k).value);
+  return (Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute')) - t) / 60000;
+}
+export function nextToMonday(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(String(v || ''));
+  if (!m) return null;
+  if (!m[4]) return { date: m[0].slice(0, 10) };
+  const [y, mo, d, h, mi] = m.slice(1, 6).map(Number);
+  const u = new Date(Date.UTC(y, mo - 1, d, h, mi) - ilOffsetMin(y, mo, d, h, mi) * 60000).toISOString();
+  return { date: u.slice(0, 10), time: u.slice(11, 19) };
+}
+export function nextFromMonday(value, txt) {
+  const date = String((value && value.date) || ''), time = String((value && value.time) || '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    if (!/^\d{2}:\d{2}/.test(time)) return date;
+    const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(date + 'T' + time.slice(0, 5) + ':00Z'));
+    const g = k => p.find(x => x.type === k).value;
+    return g('year') + '-' + g('month') + '-' + g('day') + 'T' + g('hour') + ':' + g('minute');
+  }
+  return /^\d{4}-\d{2}-\d{2}/.test(txt || '') ? String(txt).slice(0, 10) : '';
+}
 export function fieldsToColumns(fields, current = {}, { stamp = '' } = {}) {
   const v = {};
   if (fields.status !== undefined) v[MCOL.status] = { label: fields.status };
   if (fields.owner !== undefined) v[MCOL.owner] = fields.owner ? { label: fields.owner } : null;       /* null clears a status column */
   if (fields.price !== undefined) v[MCOL.price] = fields.price === null ? '' : String(fields.price);
-  if (fields.next !== undefined) v[MCOL.next] = fields.next ? { date: fields.next } : null;
+  if (fields.next !== undefined) v[MCOL.next] = fields.next ? nextToMonday(fields.next) : null;
   if (fields.note !== undefined) v[MCOL.notes] = { text: noteAppended(current.notes, fields.note, stamp) };
   return v;
 }

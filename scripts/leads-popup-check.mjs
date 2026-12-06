@@ -102,14 +102,18 @@ for (const scheme of ['light', 'dark']) {
   await page.fill('#luForm textarea[data-c="note"]', 'צלצל ולא ענה, לנסות מחר בבוקר');
   await page.fill('#luForm [data-c="guests"]', '350');
   await page.click('#luForm .im-btn.im-date'); await page.waitForSelector('.im-pop.im-cal.in');
-  await page.click('.im-pop .im-d:not(.cur):not([disabled]) >> nth=20'); await page.waitForTimeout(200);
+  /* 06/12 Richard: the call date carries a time, like monday: a day, then the hour, then שמירה */
+  await page.click('.im-pop .im-d:not(.cur):not([disabled]) >> nth=20'); await page.waitForTimeout(100);
+  ok(await page.$('.im-pop.im-cal.in [data-tm]') !== null, 'the calendar asks for the hour after the day');
+  await page.fill('.im-pop [data-tm]', '10:30'); await page.click('.im-pop [data-ok]'); await page.waitForTimeout(200);
+  ok(/^\d{2}\.\d{2}\.\d{2} 10:30$/.test(await page.$eval('#luForm .im-btn.im-date .im-l', e => e.textContent)), 'the field shows the date and the hour');
   ok((await page.$eval('#luForm textarea[data-c="note"]', t => t.value)) === 'צלצל ולא ענה, לנסות מחר בבוקר' && (await page.$eval('#luForm [data-c="guests"]', t => t.value)) === '350', 'choosing the date does not lose what was typed');
   c0 = calls.length;
   await page.click('#lup [data-usave]'); await page.waitForTimeout(450);
   const sv = posts('call-log', c0);
   ok(sv.length === 1 && sv[0].name === 'crm/leads/m1/call-log', 'the save is ONE request: POST crm/leads/<id>/call-log', sv.map(c => c.name).join());
   const sb = (sv[0] || {}).b || {};
-  ok(sb.outcome === 'לא ענה' && sb.note === 'צלצל ולא ענה, לנסות מחר בבוקר' && sb.status === 'לא ענה' && /^\d{4}-\d{2}-\d{2}$/.test(sb.next || '') && sb.base && sb.base.status === 'שיחה חוזרת' && sb.call === true && sb.reach === false, 'it carries the outcome, the words, the new status, the next call and the status it replaces', JSON.stringify(sb).slice(0, 260));
+  ok(sb.outcome === 'לא ענה' && sb.note === 'צלצל ולא ענה, לנסות מחר בבוקר' && sb.status === 'לא ענה' && /^\d{4}-\d{2}-\d{2}T10:30$/.test(sb.next || '') && sb.base && sb.base.status === 'שיחה חוזרת' && sb.call === true && sb.reach === false, 'it carries the outcome, the words, the new status, the next call and the status it replaces', JSON.stringify(sb).slice(0, 260));
   ok(sb.facts && sb.facts.guests === 350 && sb.facts.records === undefined && sb.facts.event === undefined && sb.author === undefined && sb.who === undefined, 'only the fact that changed is sent (350 guests); the page never claims an author name', JSON.stringify(sb.facts));
   ok((await page.$eval(R + ' .stc', e => e.innerText.trim())) === 'לא ענה' && (await page.$eval('#luH .mp', e => e.textContent)) === 'לא ענה', 'the row and the window show the new status');
   ok((await page.$eval('#luForm textarea[data-c="note"]', t => t.value)) === '' && await page.$eval('#lup [data-cst="לא ענה"]', b => b.getAttribute('aria-pressed') === 'false') && await shown(page, '#lup') === 1, 'after the save the form is clean and the window stays open');

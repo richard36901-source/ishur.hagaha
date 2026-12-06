@@ -17,7 +17,7 @@
 <script src="/config.js?v=409112cb"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
-<script src="/assets/menu.js?v=0686c7dc"></script>
+<script src="/assets/menu.js?v=eb36bd81"></script>
 <script src="/next/assets/adminbar.js?v=59407044" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
@@ -400,6 +400,9 @@
   .lu-side .pr{height:36px;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:0 8px;text-align:start}
   .lu-form{border:1px solid var(--line);border-radius:8px;padding:12px;margin:0 0 16px;background:var(--card)}
   .lu-form.call{border-color:var(--pine)}
+  /* 06/12 Richard: the new update starts small (the chips and one line); the rest opens once something is typed or chosen */
+  .lu-form:not(.open):not(:focus-within) textarea{min-height:44px;height:44px;resize:none}
+  .lu-form:not(.open):not(:focus-within)>:not(.ttl):not(.lu-chips):not(textarea){display:none}
   .lu-form .ttl{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:14px;font-weight:700}
   .lu-form textarea{display:block;width:100%;box-sizing:border-box;min-height:74px;resize:vertical;font:inherit;font-size:15px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
   .lu-form textarea:focus,.lu-form input:focus{outline:none;border-color:var(--pine)}
@@ -584,7 +587,9 @@
 
   function by(id) { for (var i = 0; i < leads.length; i++) if (leads[i].id === id) return leads[i]; return null; }
   function setLead(l) { for (var i = 0; i < leads.length; i++) if (leads[i].id === l.id) { leads[i] = l; return; } leads.unshift(l); }
-  function isDue(l) { return !!(l.next && l.next <= today); }
+  function isDue(l) { return !!(l.next && String(l.next).slice(0, 10) <= today); }
+  /* 06/12 Richard: the call date has a time, like monday (YYYY-MM-DDTHH:MM, Israel time) */
+  function heNext(v) { var m = /T(\d{2}:\d{2})$/.exec(String(v || '')); return heDate(String(v).slice(0, 10)) + (m ? ' ' + m[1] : ''); }
   function isToday(l) { return String(entered(l) || '').slice(0, 10) === today; }
   function match(l) {
     if (st === 'due' && !isDue(l)) return false;
@@ -677,7 +682,7 @@
     var l = by(t.getAttribute('data-p')); if (!l) return;
     t.removeAttribute('data-lazy'); t.innerHTML = t.classList.contains('st') ? stOpts(l.status) : owOpts(l.owner);
   });
-  function fuHtml(l) { return '<input type="date" class="fu' + (isDue(l) ? ' due' : '') + '" data-f="next" aria-label="מתי לחייג" data-placeholder="ללא" data-p="' + esc(l.id) + '" value="' + esc(l.next || '') + '">'; }
+  function fuHtml(l) { return '<input type="text" data-imdt class="fu' + (isDue(l) ? ' due' : '') + '" data-f="next" aria-label="מתי לחייג" data-placeholder="ללא" data-p="' + esc(l.id) + '" value="' + esc(l.next || '') + '">'; }
   function prHtml(l) { return '<input class="pr" data-f="price" inputmode="numeric" autocomplete="off" aria-label="מחיר" placeholder="₪" data-p="' + esc(l.id) + '" value="' + (l.price == null ? '' : esc(l.price)) + '">'; }
   function stateHtml(id) { var s = rowState[id]; return s ? '<span class="ss ' + esc(s) + '" role="status">' + esc(L.STATE_HE[s] || '') + '</span>' : ''; }
   /* "ניסינו להשיג": one WhatsApp from Noa's number (or queued to 10:00). The server decides; the button says what happened. */
@@ -863,7 +868,7 @@
     var f = FACTS[l.id] || {}, q = QUOTE[l.id];
     function kv(k, v) { return '<dt>' + k + '</dt><dd>' + v + '</dd>'; }
     function kt(k, v) { return v == null || v === '' || v === '—' ? '' : '<div class="kt"><dt>' + k + '</dt><dd>' + v + '</dd></div>'; }   /* 05/12 Richard: easier to read: only what is known, the value large under a small label */
-    return '<h4>טיפול ומחיר</h4><dl class="lu-kv">' + kv('טיפול', owHtml(l)) + kv('מחיר העסקה', prHtml(l)) + kv('מתי לחייג', esc(l.next ? heDate(l.next) : 'לא נקבע')) + '</dl>' +
+    return '<h4>טיפול ומחיר</h4><dl class="lu-kv">' + kv('טיפול', owHtml(l)) + kv('מחיר העסקה', prHtml(l)) + kv('מתי לחייג', esc(l.next ? heNext(l.next) : 'לא נקבע')) + '</dl>' +
       '<h4>פרטי הליד</h4><dl class="lu-kv tiles">' + kt('אירוע', esc(f.event || l.event || '—')) + kt('מוזמנים', esc(f.guests || (l.guests != null ? l.guests : '—'))) + kt('רשומות', esc(f.records || '—')) + kt('חבילה שהומלצה', esc(f.pkg || '—')) + kt('שיחות', esc(f.calls || '—')) + (f.event_date ? kt('תאריך', esc(heDate(f.event_date))) : '') + kt('חבילה במאנדיי', esc(l.package || '—')) + kt('שלב', esc(l.stage || '—')) + kt('מקור', esc(L.sourceKind(l.source) || '—')) + (l.email ? kt('מייל', '<a dir="ltr" href="mailto:' + esc(l.email) + '">' + esc(l.email) + '</a>') : '') + kt('נכנס', esc(entered(l) ? heDate(entered(l)) : '—')) + (l.created_at && heDate(l.created_at) !== heDate(entered(l)) ? kt('נוצר', esc(heDate(l.created_at))) : '') + kt('כניסות לאתר', esc(l.visits != null && l.visits !== '' ? l.visits : '—')) + kt('פעולה אחרונה', esc(L.relTime(l.touch_at) || '—')) + (l.ad ? kt('מודעה', esc(l.ad)) : '') + (l.dial ? kt('נועה תחייג', 'מסומן') : '') + '</dl><dl class="lu-kv">' + kv('ניסינו להשיג', reachBtn(l)) + '</dl>' +
       (f.offer ? '<h4>מה נשלח בהצעה</h4><dl class="lu-kv">' + kv('נשלח', esc(heTime(f.offer.at)) + (f.offer.who ? ' · ' + esc(f.offer.who) : '')) + (f.offer.sum ? kv('סכום', '₪' + esc(f.offer.sum)) : '') + (f.offer.description ? kv('פירוט', esc(f.offer.description)) : '') + '</dl><details class="lu-sent"><summary>ההודעה שנשלחה בוואטסאפ</summary><p>' + esc(f.offer.text || '').replace(/\n/g, '<br>') + '</p></details>' : '') +
       (q ? '<h4>ההצעה האחרונה</h4><dl class="lu-kv">' + kv('סכום', '₪' + esc(q.sum)) + kv('פירוט', esc(q.description || '')) + kv('קישור', '<a dir="ltr" href="' + esc(q.url) + '" target="_blank" rel="noopener">פתיחה</a>') + '</dl>' : '');
@@ -871,11 +876,12 @@
   function selF(k, label, opts, v) { return '<label>' + label + '<select data-c="' + k + '" data-v0="' + esc(v) + '"><option value="">לא נקבע</option>' + opts.map(function (o) { return '<option' + (o === v ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label>'; }
   function lupForm(l) {
     var f = FACTS[l.id] || {}, call = lupMode === 'call', s = lupSt;
-    return '<div class="lu-form' + (call ? ' call' : '') + '" id="luForm"><div class="ttl">' + (call ? IC_CALL + 'סיכום שיחה' : IC_UPD + 'עדכון חדש') + '</div>' +
+    var open = call || !!(String(s.note || '').trim() || s.outcome || s.status || s.next || s.reach || s.msg || s.stOpen);
+    return '<div class="lu-form' + (call ? ' call' : '') + (open ? ' open' : '') + '" id="luForm"><div class="ttl">' + (call ? IC_CALL + 'סיכום שיחה' : IC_UPD + 'עדכון חדש') + '</div>' +
       '<div class="lu-chips" role="group" aria-label="מה קרה בשיחה">' + OUTCOMES.map(function (o) { return '<button type="button" class="lu-chip" data-oc="' + o + '" aria-pressed="' + (s.outcome === o) + '">' + o + '</button>'; }).join('') + '</div>' +
       '<textarea data-c="note" maxlength="480" aria-label="העדכון" placeholder="מה נאמר, מה סוכם, מה הצעד הבא">' + esc(s.note) + '</textarea>' +
       '<span class="lu-lbl">סטטוס</span><button type="button" class="lu-stbtn" title="שינוי הסטטוס" aria-label="שינוי הסטטוס" data-stopen aria-expanded="' + !!s.stOpen + '"><span class="mp" style="' + stStyle(s.status || l.status) + '">' + esc(s.status || l.status || 'ללא') + '</span>' + ARR + '</button><div class="lu-chips" role="group" aria-label="סטטוס"' + (s.stOpen ? '' : ' hidden') + ' style="margin-top:8px">' + STATUSES.map(function (x) { return '<button type="button" class="lu-stp" data-cst="' + esc(x) + '" style="' + stStyle(x) + '" aria-pressed="' + (s.status === x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
-      '<div class="lu-grid"><label>מתי לחייג שוב<input type="date" data-c="next" data-placeholder="בלי שינוי" value="' + esc(s.next) + '"></label>' +
+      '<div class="lu-grid"><label>מתי לחייג<input type="text" data-imdt data-c="next" data-placeholder="בחירת תאריך ושעה" value="' + esc(s.next) + '"></label>' +
         '<label>סוג אירוע<input type="text" data-c="event" maxlength="40" autocomplete="off" value="' + esc(s.event != null ? s.event : (f.event || l.event || '')) + '"></label>' +
         '<label>מוזמנים<input type="text" inputmode="numeric" data-c="guests" maxlength="5" autocomplete="off" value="' + esc(s.guests != null ? s.guests : (f.guests || (l.guests != null ? l.guests : ''))) + '"></label>' +
         '<label>רשומות<input type="text" inputmode="numeric" data-c="records" maxlength="5" autocomplete="off" value="' + esc(s.records != null ? s.records : (f.records || '')) + '"></label>' +
@@ -1042,7 +1048,7 @@
     if (b.hasAttribute('data-osend')) { offerSend(); return; }
     if (OFFER && $('luOf') && $('luOf').contains(b)) { if (b.dataset.plg === 'copy' || b.dataset.plg === 'wa') return; offerClick(b); }
   });
-  lupEl.addEventListener('input', function (e) { var t = e.target; if (OFFER && t.dataset && t.dataset.in && $('luOf') && $('luOf').contains(t)) { OFFER.s[t.dataset.in] = t.value; if (OFFER.res) { OFFER.res = null; } } if (t.hasAttribute && t.hasAttribute('data-otext') && OFFER) OFFER.text = t.value; });
+  lupEl.addEventListener('input', function (e) { var t = e.target; var fm = t.closest && t.closest('#luForm'); if (fm && String(t.value || '').trim()) fm.classList.add('open'); if (OFFER && t.dataset && t.dataset.in && $('luOf') && $('luOf').contains(t)) { OFFER.s[t.dataset.in] = t.value; if (OFFER.res) { OFFER.res = null; } } if (t.hasAttribute && t.hasAttribute('data-otext') && OFFER) OFFER.text = t.value; });
   lupEl.addEventListener('change', function (e) { var t = e.target; if (OFFER && t.dataset && t.dataset.in === 'event_date') OFFER.s.event_date = t.value; });
 
   /* ── drawing the list ── */
@@ -1098,7 +1104,7 @@
       else setLead(L.rollback(cur, op.undo));
       paint(); setState(id, s);
       var k0 = Object.keys(fields)[0], v0 = fields[k0];
-      if (s === 'saved') { toast(k0 === 'note' ? 'ההערה נשמרה במאנדיי' : FIELD_HE[k0] + ': ' + (k0 === 'next' ? (v0 ? heDate(v0) : 'ללא תאריך') : k0 === 'price' ? (v0 == null ? 'ללא' : '₪' + v0) : (v0 || 'ללא'))); if (fields.note) loadMup(id); }
+      if (s === 'saved') { toast(k0 === 'note' ? 'ההערה נשמרה במאנדיי' : FIELD_HE[k0] + ': ' + (k0 === 'next' ? (v0 ? heNext(v0) : 'ללא תאריך') : k0 === 'price' ? (v0 == null ? 'ללא' : '₪' + v0) : (v0 || 'ללא'))); if (fields.note) loadMup(id); }
       if (s === 'failed') toast('לא נשמר במאנדיי' + (j && (j.why || j.error) ? ': ' + (j.why || j.error) : ''));
       if (s === 'conflict') toast('השדה השתנה במאנדיי בינתיים. מוצג הערך שבמאנדיי');
       if (queued[id]) { var nextF = queued[id]; delete queued[id]; edit(id, nextF); }
