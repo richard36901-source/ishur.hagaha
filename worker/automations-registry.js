@@ -515,7 +515,7 @@ export const AUTOMATIONS = [
     conditions: ['אדמין בלבד', 'סוכן מתוך VOICE_AGENTS'], audience: 'המספר שהאדמין נתן',
     source: S(7457, 'async function handleVoiceTools(request') },
   { id: 'wa_send', name_he: 'גשר שליחה (/api/wa-send) למייק ולכלים', layer: 3, from: [], kind: 'send_guest', mutating: true, added: '2026-11-03',
-    trigger: { cron: '', il: 'ידני / Make', via: 'POST /api/wa-send' }, routes: ['/api/wa-send'],
+    trigger: { cron: '', il: 'ידני / Make', via: 'POST /api/wa-send' }, routes: ['/api/wa-send', '/api/lead-samples'],
     conditions: ['אדמין בלבד', 'modes: text | image | template | invite'], audience: 'נמען אחד',
     source: S(9267, 'async function handleWaSend(request') },
 

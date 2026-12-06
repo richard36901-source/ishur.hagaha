@@ -125,6 +125,7 @@ import { handleGuestCard } from './guest-card.js';   /* 25/11 one guest, everyth
 import { handleAnswersLog } from './answers-log.js';   /* 25/11 who answered, how, and the proof */   /* 24/11 the team's requests to Richard */
 import { cleanQuery, inboxSearch } from './inbox-search.js';   /* 23/11 inbox search box */
 import { handleInboxCompose, whoOf as inboxWhoOf } from './inbox-send.js';
+import { handleLeadSamples } from './lead-samples.js';
 import { inboxScope, inboxRefusal, leadsView, personOf as inboxPersonOf, NOT_OPEN } from './inbox-scope.js';   /* 06/12 a person without the inbox page: the conversation of a lead only */
 import { handleManagePay, readAddonKv, classifyAddons, giftsFromUs, customRefOf, CUSTOM_MARK } from './manage-pay.js';   /* 29/11 manage client: add-ons, gifts, payment links */   /* 25/11 inbox composer: send, files, templates */
 import { handleSubeventCreate, handleSubeventSend, handleSubeventRemind, handleSubeventSummary, continueSubevents, handleShabbatInbound, routeToSub, getSub, subsOf, SUBEVENT_KINDS } from './subevent.js';   /* 03/11 linked sub-events (שבת חתן) */
@@ -14813,6 +14814,7 @@ const WORKER = {
       return handleMetaAdmin(request, env, origin);
     }
     /* 09/11 control center: the wording of the templates a card sent (guests WABA, then the client WABA) */
+    if (url.pathname === '/api/lead-samples' && request.method === 'POST') return handleLeadSamples(request, env, origin, { isAdmin, okJson, deny });
     if (url.pathname === '/api/lead-tmpl-nobtn' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch {}
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);

@@ -868,6 +868,7 @@
     var d = p972(l.phone), q = QUOTE[l.id];
     function ib(tag, attrs, icon, he) { return '<' + tag + ' class="ic-btn ic-btn-secondary lu-ib" ' + attrs + ' title="' + he + '" aria-label="' + he + '">' + icon + '</' + tag + '>'; }
     return (d ? '<button type="button" class="ic-btn ic-btn-secondary" data-call="' + esc(l.id) + '" title="חיוג לליד">' + IC_CALL + esc(fmtPhone(d)) + '</button>' + ib('button', 'type="button" data-luchat="' + d + '" aria-pressed="false"', IC_CHAT, 'השיחה עם הליד, כאן בכרטיס') + ib('a', 'data-chat href="inbox.html#p=' + d + '&only=1" target="_blank" rel="noopener"', IC_BOARD, 'פתיחת השיחה באינבוקס') : '') +
+      (d ? '<button type="button" class="ic-btn ic-btn-secondary" data-samples="' + d + '" title="שולח ללקוח בוואטסאפ כמה הקלטות של שיר מאשרת הגעה, לדוגמה">שליחת הקלטות</button>' : '') +
       ib('button', 'type="button" data-offer="' + esc(l.id) + '"' + (d ? '' : ' disabled'), IC_PAY, d ? (q ? 'הצעה חדשה וקישור תשלום' : 'הצעה וקישור תשלום') : 'אין לליד מספר טלפון') +
       (l.client_token ? ib('a', 'href="/dashboard.html?t=' + esc(l.client_token) + '" target="_blank" rel="noopener"', IC_BOARD, 'לוח האירוע') : '') +
       (d ? ib('a', 'href="client-file.html?p=' + d + '" target="_blank" rel="noopener"', IC_BOARD, 'תיק הלקוח') : '');
@@ -927,6 +928,21 @@
     if (on && d) box.innerHTML = '<iframe title="השיחה עם הליד" src="inbox.html?embed=1#p=' + d + '&only=1" loading="lazy"></iframe>'; else box.innerHTML = '';
     box.hidden = !on; $('luFeed').hidden = on; $('luFeedH').hidden = on; if (b) b.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
+  /* 06/12 Richard: "שליחת הקלטות" sends the fixed sample recordings of Shir (worker/lead-samples.js) */
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-samples]'); if (!b || b.disabled) return;
+    var ph = b.getAttribute('data-samples');
+    var ask = window.askConfirm ? window.askConfirm('ההקלטות לדוגמה של שיר יישלחו עכשיו בוואטסאפ מהמספר של נועה.', { title: 'שליחת הקלטות', ok: 'שליחה' }) : Promise.resolve(window.confirm('לשלוח את ההקלטות?'));
+    ask.then(function (yes) {
+      if (!yes) return; b.disabled = true;
+      quietPost('lead-samples', { send: 1, phone: ph }).then(function (j) {
+        b.disabled = false;
+        if (j && j.ok) { toast('נשלחו ' + j.sent + ' הקלטות' + (j.sent < j.total ? ' מתוך ' + j.total : '')); return; }
+        var e = j && j.error;
+        toast(e === 'no-samples' ? 'עוד לא נבחרו הקלטות לדוגמה' : e === 'window-closed' ? 'הליד לא כתב לנו ב-24 השעות האחרונות, אז וואטסאפ לא מאפשר לשלוח קובץ. שלחו קודם הודעה מוכנה.' : 'ההקלטות לא נשלחו');
+      });
+    });
+  });
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-luchat]'); if (!b) return;
     lupChat(b.getAttribute('aria-pressed') !== 'true', b.getAttribute('data-luchat'));
