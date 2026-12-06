@@ -5871,6 +5871,8 @@ const TODA_FALLBACK_CODES = /^(131049|130472|131050)\b/;
 const TODA_U = 'ishur_toda_orach_u';
 async function drainTodaFallback(env, evRows, gRows, budget) {
   if (!env.RATE) return { sent: 0 };
+  /* 06/12/26 (Richard): the service-wording thank-you is stopped. Nothing goes out unless toda_fallback is on. */
+  if (String(env.TODA_FALLBACK || '').trim() !== 'on' && (await env.RATE.get('cfg:toda_fallback')) !== 'on') return { sent: 0, off: true };
   const q = await kvPrefix(env, 'todafb:');
   const keys = Object.keys(q); if (!keys.length) return { sent: 0 };
   if (!(await giftVariantUsable(env, TODA_U))) return { sent: 0, waiting: keys.length };   /* not approved yet: keep the queue */
