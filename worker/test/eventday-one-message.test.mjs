@@ -366,6 +366,7 @@ test('thanks · marketing thank-you refused (131049) → ishur_toda_orach_u on t
   };
   const e = env({ ['toda:' + TOK]: '' });
   e.RATE.m.delete('toda:' + TOK);
+  e.TODA_FALLBACK = 'on';   /* 06/12/26 Richard stopped it; this test covers the switch ON */
   await _runDailyEngine(e, false, null, { force: true });
   assert.ok(await e.RATE.get(`todafb:${TOK}:${DANA}`), 'queued for the twin');
   await _runDailyEngine(e, false, null, { force: true });
@@ -399,4 +400,25 @@ test('edextra taxi: the taxi twin first, the plain table combo as fallback, no-t
   assert.equal(wait.template, 'ishur_yom_combo_t');
   const noTaxi = await eventDayMessageFor({}, ev, { phone: '972500000000', name: 'דנה', table: '12' }, { ...base, edExtra: async () => ({}), comboUsable: async () => true });
   assert.equal(noTaxi.template, 'ishur_yom_combo_t');
+});
+
+test('thanks · 06/12/26 service thank-you stopped: switch off → refused guest gets nothing', async () => {
+  const YDAY = new Date(Date.parse(TODAY) - 864e5).toISOString().slice(0, 10);
+  snapshot = { events: { values: [eventRow({ date: YDAY })] }, guests: { values: GUESTS } };
+  const inner = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (/\/messages$/.test(String(url)) && init.method === 'POST') {
+      const b = JSON.parse(init.body);
+      if (b.type === 'template' && /^ishur_toda_orach(_v2)?$/.test(b.template.name)) {
+        sent.push({ pid: 'X', body: b, refused: true });
+        return new Response(JSON.stringify({ error: { code: 131049, message: 'marketing cap' } }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      }
+    }
+    return inner(url, init);
+  };
+  const e = env({ ['toda:' + TOK]: '' });
+  e.RATE.m.delete('toda:' + TOK);
+  await _runDailyEngine(e, false, null, { force: true });
+  await _runDailyEngine(e, false, null, { force: true });
+  assert.equal(to(DANA).filter(s => s.body.template.name === 'ishur_toda_orach_u').length, 0);
 });
