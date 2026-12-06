@@ -166,6 +166,8 @@ export async function dailySummary(env, phone, x, { now = new Date(), send = sen
   return r;
 }
 export async function notifyFailed(env, phone, x, { now = new Date(), send = sendApns } = {}) {
+  /* 06/12/26 (Richard): the 'invitation not delivered' push is removed from the app. Never sent, whatever the saved prefs say. */
+  return { sent: 0, off: true };
   if (!(await on(env)) || quiet(now)) return { sent: 0 };
   const rec = await read(env, phone);
   if (!rec.devices.length || !rec.prefs.failed || !(Number(x.failed) > 0)) return { sent: 0 };

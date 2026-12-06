@@ -119,9 +119,15 @@
     .mg-nav button{flex:none;width:auto;padding:0 12px}
     .mg-nav button svg{display:none}
     .mg-main{padding:14px 12px 28px}
-    .mg-row{grid-template-columns:minmax(0,1fr);gap:6px;padding:10px 14px}
-    .mg-row>.a{justify-content:stretch}
-    .mg-row>.a .mg-btn{flex:1}
+    /* 06/12 (Richard): on a phone the sign-in / contact rows are compact: label on top, value and button on one line */
+    .mg-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l l" "v a";gap:2px 8px;min-height:0;padding:6px 12px}
+    .mg-row>.l{grid-area:l;font-size:12px}
+    .mg-row>.v{grid-area:v;font-size:14px}
+    .mg-row>.a{grid-area:a;justify-content:flex-end}
+    .mg-row>.a .mg-btn{min-height:44px;padding:0 10px;font-size:13px}
+    .mg-row .mg-in{font-size:16px;min-height:40px}
+    .mg-code{font-size:1rem}
+    .mg-gt{font-size:13px}
     .mg-acts{grid-template-columns:minmax(0,1fr);padding:4px 12px 14px}
   }
   /* the RSVP progress bar in the popup (NOT .bar — that is the filter toolbar; 12/11 collision hid the toolbar) */
