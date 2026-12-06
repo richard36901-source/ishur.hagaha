@@ -147,9 +147,12 @@ for (const pg of ['admin.html', 'leads.html']) for (const theme of ['light', 'da
   ok('a pointer resting on the pill keeps it open past 6 seconds', g.n === 1, String(g.n));
   await p.mouse.move(700, 600); await p.waitForTimeout(3000); g = await look(p);
   ok('after the pointer leaves it closes by itself', g.all === 0 && !g.wrap, JSON.stringify([g.all, g.wrap, Date.now() - t0]));
-  await feed(o, [SALE]); await p.waitForTimeout(4600); g = await look(p); const at5 = g.n;
+  await feed(o, [{ ...TASK, id: 'task:t2', n: 104 }]); await p.waitForTimeout(4600); g = await look(p); const at5 = g.n;
   await p.waitForTimeout(2200); g = await look(p);
-  ok('left alone, a pill is there at 5 seconds and gone by 7.5 (about 6 seconds); nothing covers the page after it', at5 === 1 && g.all === 0 && !g.wrap, JSON.stringify([at5, g.all, g.wrap]));
+  ok('left alone, a task pill is there at 5 seconds and gone by 7.5 (about 6 seconds); nothing covers the page after it', at5 === 1 && g.all === 0 && !g.wrap, JSON.stringify([at5, g.all, g.wrap]));
+  await feed(o, [{ ...SALE, id: 'sale:R2', n: 105 }]); await p.waitForTimeout(12000); g = await look(p); const at12 = g.n;
+  await p.waitForTimeout(4500); g = await look(p);
+  ok('06/12: a sale pill stays longer: there at 12 seconds, gone by 16.5 (about 15 seconds)', at12 === 1 && g.all === 0 && !g.wrap, JSON.stringify([at12, g.all, g.wrap]));
   ok('auto-hide: no console errors', errs.length === 0, errs.join(' | ').slice(0, 400)); await o.ctx.close(); }
 /* a lead that came in a moment ago is not in the list the page holds: one fresh read, then its card opens; a second pill works the same way */
 for (const w of [1440, 390]) { const o = await open('leads.html', w, w > 768 ? 900 : 844, 'light', { late: true }); const { p, errs } = o;

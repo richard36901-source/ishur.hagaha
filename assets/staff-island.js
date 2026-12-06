@@ -11,7 +11,7 @@
   'use strict';
   if (window.IshurIsland || /[?&]embed=1/.test(location.search)) return;
   var API = (window.ISHUR_CONFIG && window.ISHUR_CONFIG.endpoint) ? window.ISHUR_CONFIG.endpoint('status').replace(/\/api\/status$/, '') : 'https://go.ishur.io';
-  var EVERY = 30000, SHOW_MS = 6000, CUR = 'ishur_island_cur', MUTE = 'ishur_island_mute';
+  var EVERY = 30000, SHOW_MS = 6000, SALE_MS = 15000,   /* 06/12 Richard: a closed client stays longer */ CUR = 'ishur_island_cur', MUTE = 'ishur_island_mute';
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k) || ''; if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return ''; }
   function key() { return ls('ishur_calls_key'); }
   var still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -112,7 +112,7 @@
     el.addEventListener('focusin', hold); el.addEventListener('focusout', function () { if (cur === el) arm(leftMs); });
     void el.offsetWidth; el.classList.add('in');
     if (party) confetti(el);
-    beep(party); arm(SHOW_MS);
+    beep(party); arm(party ? SALE_MS : SHOW_MS);
   }
   function show(e) { if (!e || !e.title) return; var id = String(e.id || e.n || ''); if (id) { if (seen[id]) return; seen[id] = 1; } line.push(e); if (line.length > 5) line = line.slice(-5); next(); }
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && cur) hide(); });
