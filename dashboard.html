@@ -2635,6 +2635,8 @@
     'after-event': 'התאריך חייב להיות לפני האירוע',
     'shabbat': 'בשבת לא נשלחות הודעות, בחרו יום אחר',
     'out-of-order': 'הסדר חייב להישמר: הזמנה, אחר כך תזכורת, אחר כך תזכורת נוספת',
+    'friday-calls': 'בשישי לא מתקשרים לאורחים, בחרו יום אחר',
+    'past': 'אפשר לבחור רק תאריך עתידי',
     /* 06/12 (אלה): say which send blocks and what to do */
     'rem2-before-rem1': 'התזכורת השנייה חייבת להיות אחרי התזכורת הראשונה. אפשר להקדים קודם את התזכורת הראשונה',
     'rem1-after-rem2': 'התזכורת הראשונה חייבת להיות לפני התזכורת השנייה. אפשר לדחות קודם את התזכורת השנייה',
@@ -2701,7 +2703,8 @@
       var passed = s.status === 'passed';
       var running = s.status === 'running';
       var stopped = !!data.stop;
-      var open = !sent && !passed && !running && !s.auto && s.editable === true && movable && !stopped;
+      /* 06/12 Richard: every row's day can change — the call rounds too (s.own: the plan's own rounds) */
+      var open = !sent && !passed && !running && (!s.auto || s.own) && s.editable === true && movable && !stopped;
       /* 25/11 track-board: a round the team added with "הלקוח יחליט" — the client picks its day here */
       var pick = !!s.pick && !sent && movable && !stopped;
       var act;
@@ -2734,6 +2737,13 @@
     $('sends').querySelectorAll('[data-i]').forEach(function (b) {
       b.addEventListener('click', function () { editSend(+b.dataset.i); });
     });
+    /* 06/12: the order between sends is free; out of the usual order → a gentle note, never a block */
+    (function () {
+      var ORD = ['std', 'invite', 'reminder', 'reminder2', 'extra', 'calls', 'calls_r2', 'calls_r3', 'calls_r4'], ds = [];
+      ORD.forEach(function (k) { var x = sends.filter(function (y) { return y.key === k; })[0]; if (x && x.date && x.status !== 'sent') ds.push(String(x.date).slice(0, 10)); });
+      var bad = ds.some(function (d, i) { return i && d < ds[i - 1]; });
+      if (bad) { var n = document.createElement('div'); n.className = 'empty'; n.id = 'orderNote'; n.setAttribute('role', 'status'); n.style.cssText = 'font-size:.82rem;padding:.5rem 1rem'; n.textContent = 'שימו לב: המועדים לא בסדר הרגיל (Save the Date, הזמנה, תזכורות, שיחות). זה בסדר, הם נשמרו כמו שקבעתם.'; $('sends').appendChild(n); }
+    })();
     $('sends').querySelectorAll('[data-std-open]').forEach(function (b) {
       b.addEventListener('click', function (ev) { ev.stopPropagation(); stdBig(b.querySelector('img').src); });
     });
@@ -2898,6 +2908,7 @@
     if (date <= ilToday()) { err.textContent = SEND_ERR['date-in-past']; inp.focus(); return; }
     if (evDate && date >= evDate) { err.textContent = SEND_ERR['after-event']; inp.focus(); return; }
     if (new Date(date + 'T12:00:00Z').getUTCDay() === 6) { err.textContent = SEND_ERR.shabbat; inp.focus(); return; }
+    if (isCallKey(s.key) && new Date(date + 'T12:00:00Z').getUTCDay() === 5) { err.textContent = SEND_ERR['friday-calls']; inp.focus(); return; }
 
     err.textContent = '';
     if (isCallKey(s.key)) { saveSendDate(i, date, false); return; }
@@ -2928,9 +2939,10 @@
       return;
     }
 
-    var payload = isCallKey(s.key) ? { token: token, date: date } : { token: token, send: s.key, date: date };
+    var addonCall = isCallKey(s.key) && !s.own;   /* only a calls add-on on a plan without its own rounds keeps its own route */
+    var payload = addonCall ? { token: token, date: date } : { token: token, send: s.key, date: date };
     if (acked) { var ct0 = data.custom_template || {}; payload.ack_pending = true; payload.template_id = ct0.id || ''; payload.shown = CT_WARN; }
-    fetch(CFG.endpoint(isCallKey(s.key) ? 'calls-addon-date' : 'senddate'), {
+    fetch(CFG.endpoint(addonCall ? 'calls-addon-date' : 'senddate'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(window.IshurGuard ? IshurGuard.stamp(payload) : payload)
     }).then(function (r) {
@@ -2941,6 +2953,13 @@
       if (res.status === 200 && res.body && res.body.ok === true) {
         s.date = isoDay(res.body.date) || date;
         s.status = 'scheduled'; s.pick = false; s.state_he = '';
+        /* 06/12: the later call rounds follow a moved round (the next Sunday–Thursday), like the worker does */
+        if (isCallKey(s.key)) { var prevD = s.date, after = false; (data.sends || []).forEach(function (x) {
+          if (x === s) { after = true; return; }
+          if (!after || !/^calls_r\d$/.test(x.key) || x.status !== 'scheduled') return;
+          var d = new Date(prevD + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() === 5 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() + 1);
+          if (!x.date || x.date <= prevD) { x.date = d.toISOString().slice(0, 10); x.state_he = ''; }
+          prevD = x.date; }); }
         renderSends();
         closeDpop(true);
         $('live').textContent = 'התאריך עודכן';

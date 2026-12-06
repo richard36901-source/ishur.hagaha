@@ -24,8 +24,8 @@ test('parseStd: only an "on" record counts; a bad date becomes empty', () => {
 test('the day must come before the invitation and the event, never past, never Saturday', () => {
   const o = { today: '2026-12-06', invite: '2027-01-20', evDate: '2027-03-01' };
   assert.equal(stdDateError('2027-01-10', o), '');
-  assert.equal(stdDateError('2027-01-20', o), 'not-before-invite');
-  assert.equal(stdDateError('2027-01-25', o), 'not-before-invite');
+  assert.equal(stdDateError('2027-01-20', o), '', '06/12 Richard: no order rule (the board warns)');
+  assert.equal(stdDateError('2027-01-25', o), '');
   assert.equal(stdDateError('2026-12-01', o), 'past');
   assert.equal(stdDateError('2027-01-09', o), 'shabbat');
   assert.equal(stdDateError('2027-03-02', { today: '2026-12-06', evDate: '2027-03-01' }), 'after-event');
@@ -40,7 +40,7 @@ test('stdDue: its day (claimable 3 days), not before the invitation went, not af
   assert.equal(stdDue(rec, { today: '2027-01-13', invite: '2027-01-20' }), true);
   assert.equal(stdDue(rec, { today: '2027-01-14', invite: '2027-01-20' }), false);
   assert.equal(stdDue({ on: true, date: '' }, { today: '2027-01-10' }), false, 'no day picked → nothing');
-  assert.equal(stdDue(rec, { today: '2027-01-11', invite: '2027-01-11' }), false, 'the invitation already went: too late');
+  assert.equal(stdDue(rec, { today: '2027-01-11', invite: '2027-01-11' }), true, '06/12: the order is free — its own day sends it');
 });
 
 test('board row: delivery state only, never answers', () => {

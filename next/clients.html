@@ -846,7 +846,16 @@
   /* the "ניהול אירוע" popup: every action for one event, grouped. It lives inside #list so the
      existing data-act handler (closest('.card').dataset.t) keeps working unchanged. */
   var STATUS_HE = { sent: ['ok', 'בוצע ✓'], running: ['run', 'בתהליך'], scheduled: ['', 'מתוכנן'], passed: ['', 'עבר'] };
-  var WAVE_TYPE = { invite: 'w1', reminder: 'w2', extra: 'w3', calls: 'calls', day_after: 'thanks' };
+  /* 06/12 Richard ("כל תאריך אני רוצה לשנות כל עוד זה לא שבת"): every row has a date button */
+  var WAVE_TYPE = { std: 'std', invite: 'w1', reminder: 'w2', reminder2: 'reminder2', extra: 'w3', calls: 'calls', calls_r2: 'calls_r2', calls_r3: 'calls_r3', calls_r4: 'calls_r4', day_after: 'thanks' };
+  var MOVE_ERR = { 'shabbat': 'בשבת אי אפשר', 'friday-calls': 'בשישי לא מתקשרים', 'past': 'התאריך עבר', 'date-in-past': 'התאריך עבר', 'after-event': 'חייב להיות לפני האירוע', 'already-sent': 'כבר נשלח', 'too-late-today': 'להיום כבר מאוחר', 'client-stopped': 'השליחות עצורות', 'std-not-paid': 'אין Save the Date לאירוע הזה', 'extra-not-paid': 'התזכורת הנוספת לא שולמה' };
+  /* the order between sends is free (06/12); a schedule out of the usual order gets a gentle note, never a block */
+  var ORDER = ['std', 'invite', 'reminder', 'reminder2', 'extra', 'calls', 'calls_r2', 'calls_r3', 'calls_r4'];
+  function orderNote(sends) {
+    var ds = ORDER.map(function (k) { var s = sends.filter(function (x) { return x.key === k; })[0]; return s && s.date && s.status !== 'sent' ? String(s.date).slice(0, 10) : ''; }).filter(Boolean);
+    for (var i = 1; i < ds.length; i++) if (ds[i] < ds[i - 1]) return '<div class="meta" role="status" style="margin-top:.3rem">שימו לב: המועדים לא בסדר הרגיל (Save the Date, הזמנה, תזכורות, שיחות). זה נשמר כמו שקבעתם.</div>';
+    return '';
+  }
   function loadSummary(t) {
     var box = document.getElementById('popSum'); if (!box) return;
     fetch(CFG.endpoint('status'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(window.IshurGuard ? IshurGuard.stamp({ token: t, view: 'dashboard' }) : { token: t, view: 'dashboard' }) })
@@ -864,7 +873,7 @@
           var sentN = s.sent_n != null ? 'נשלחו ' + s.sent_n : '';
           var dateCell = tp ? '<input type="date" value="' + esc(String(s.date || '').slice(0, 10)) + '" data-move="' + tp + '" title="שינוי תאריך">' : s.key === 'event_day' ? addrCell(s) : '<span class="meta">' + esc(s.date ? heDate(String(s.date).slice(0, 10)) : '—') + '</span>';
           return '<tr><td>' + esc(s.label) + '</td><td>' + dateCell + '</td><td><span class="st ' + st[0] + '">' + st[1] + '</span></td><td class="meta">' + [sentN, stats].filter(Boolean).join(' · ') + '</td></tr>';
-        }).join('') + '</table>' +
+        }).join('') + '</table>' + orderNote(sends) +
           '<div class="meta" style="margin-top:.3rem">שינוי תאריך נשמר מיד (גלים, סבב שיחות, תודה, תזכורת הכתובת). תזכורת הכתובת יוצאת יום לפני האירוע או ביום האירוע עצמו, לא בשבת. תאריך האירוע עצמו משתנה בהגדרות.</div>';
         box.innerHTML = '<h3>מצב האירוע</h3>' + html;
         docsCache[t] = docsCache[t] || {}; if (d && d.ok === false) { docsCache[t].invFail = true; docsCache[t].inv = null; } else { docsCache[t].invFail = false; docsCache[t].inv = d.invoices || (d.invoice ? [d.invoice] : []); } paintInvoices(t);
@@ -876,7 +885,7 @@
             if (type === 'addr') { var why = addrWhy(date, inp.dataset.ev); if (why) { if (note) note.textContent = why; inp.value = inp.dataset.cur || ''; return; } if (note) note.textContent = ''; }
             var what = type === 'calls' ? 'סבב השיחות יתחיל ב-' : type === 'thanks' ? 'הודעת התודה תצא ב-' : type === 'addr' ? (date === inp.dataset.ev ? 'תזכורת הכתובת תצא ביום האירוע, ' : 'תזכורת הכתובת תצא יום לפני האירוע, ') : 'הגל יעבור ל-';
             if (!(await askConfirm(what + date.split('-').reverse().join('.') + '.', { title: 'לשנות תאריך?', ok: 'שנה' }))) { loadSummary(t); return; }
-            api('board-move', { tok8: tok8, type: type, date: date }).then(function (r) { return r.json(); }).then(function (j) { toast(j.ok ? 'התאריך עודכן' : 'לא עודכן: ' + (j.why_he || j.error || j.why || '')); loadSummary(t); });
+            api('board-move', { tok8: tok8, type: type, date: date }).then(function (r) { return r.json(); }).then(function (j) { toast(j.ok ? 'התאריך עודכן' : 'לא עודכן: ' + (j.why_he || MOVE_ERR[j.error] || j.error || j.why || '')); loadSummary(t); });
           });
         });
       }).catch(function () { box.innerHTML = '<h3>מצב האירוע</h3><div class="meta">לא נטען</div>'; docsCache[t] = docsCache[t] || {}; docsCache[t].inv = null; docsCache[t].invFail = true; paintInvoices(t); });

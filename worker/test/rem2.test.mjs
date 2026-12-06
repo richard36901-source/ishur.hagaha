@@ -11,9 +11,9 @@ const raw = (d1, d2) => { const r = Array(45).fill(''); r[1] = TOK; r[6] = '2099
 test('day rules: after the invitation and the first reminder, before the event, never Saturday or past', () => {
   const o = { today: '2099-11-01', d1: '2099-12-01', d2: '2099-12-05', evDate: '2099-12-20' };
   assert.equal(rem2DateError('2099-12-08', o), '');
-  assert.equal(rem2DateError('2099-12-05', o), 'rem2-before-rem1');   /* 06/12: still refused, now with its own reason (אלה) */
+  assert.equal(rem2DateError('2099-12-05', o), 'shabbat');   /* 06/12 Richard: no order rule any more — only the day rules */
   assert.equal(rem2DateError('2099-12-03', { ...o, d2: '' }), '');
-  assert.equal(rem2DateError('2099-12-01', { ...o, d2: '' }), 'out-of-order');
+  assert.equal(rem2DateError('2099-12-01', { ...o, d2: '' }), '', '06/12: before the invitation is allowed (the board warns)');
   assert.equal(rem2DateError('2099-12-20', o), 'after-event');
   assert.equal(rem2DateError('2099-10-01', o), 'past');
   assert.equal(rem2DateError('2099-12-12', o), 'shabbat');

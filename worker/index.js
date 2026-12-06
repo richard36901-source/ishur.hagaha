@@ -1852,6 +1852,11 @@ async function stdImageUrl(env, token) {
   if (hit.value.cancel) hit.value.cancel().catch(() => {});
   return 'https://go.ishur.io/img/std/' + (await pubIdOf(env, token)) + '?v=' + ((hit.metadata && hit.metadata.at) || '1');
 }
+/* kvPrefix keys come without the prefix: '<token>:<k>' */
+export function roundDayOk(rd, g, today) {
+  const d = rd[g.token + ':' + ((Number(g.tries) || 0) + 1)];
+  return !d || String(d).slice(0, 10) <= today;
+}
 async function pubIdOf(env, token) {
   if (!env.RATE || !/^[0-9a-f-]{36}$/.test(String(token || ''))) return String(token || '');
   try {
@@ -3445,6 +3450,10 @@ async function runShirDispatch(env, { max = 25, force = false, quiet = false } =
   let { queue } = buildCallQueue(raw, 3, await callsAddonTokens(env));
   /* 19/11 Richard (אריאל ודיקלה): an event can opt out of phone calls altogether — nocalls:<token>. Nobody of it is dialed. */
   try { const off = new Set(Object.keys(await kvPrefix(env, 'nocalls:'))); if (off.size) queue = queue.filter(g => !off.has(g.token)); } catch {}
+  /* 06/12 Richard: a round whose day was set by hand (callrday:<token>:<k>) waits for that day — a guest's next round is tries + 1 */
+  /* direct gets per event (not list(): it lags its own writes) */
+  try { const rd = {}; for (const t of [...new Set(queue.map(g => g.token))]) for (const k of [2, 3, 4]) { const v = await env.RATE.get(`callrday:${t}:${k}`).catch(() => null); if (v) rd[t + ':' + k] = v; }
+    if (Object.keys(rd).length) { const t0 = ilDate(); queue = queue.filter(g => roundDayOk(rd, g, t0)); } } catch {}
   /* 25/11 track-board: a client stop takes the whole event out; a calls add-on round waits for its day (or the
      client's pick) and rings only the audience the team chose */
   let addonRecs = {};
@@ -11016,9 +11025,7 @@ export function rem2DateError(date, { today, d1 = '', d2 = '', evDate = '' }) {
   if (!ISO.test(String(date || ''))) return 'bad-date';
   if (date < today) return 'past';
   if (ISO.test(evDate) && date >= evDate) return 'after-event';
-  if (ISO.test(d1) && date <= d1) return 'out-of-order';
-  /* 06/12 (אלה): say which one blocks — the first reminder; the board offers to move it first */
-  if (ISO.test(d2) && d2 >= today && date <= d2) return 'rem2-before-rem1';
+  /* 06/12 Richard ("כל תאריך אני רוצה לשנות כל עוד זה לא שבת"): no order rule between sends — the board warns, never blocks */
   if (new Date(date + 'T12:00:00Z').getUTCDay() === 6) return 'shabbat';
   return '';
 }
@@ -11048,6 +11055,7 @@ async function handleSendDate(request, env, origin) {
 
   if (String(body.send || '').trim() === 'std') return stdSetDate(env, token, String(body.date || '').trim().slice(0, 10), origin);
   if (String(body.send || '').trim() === 'reminder2') return rem2SetDate(env, token, String(body.date || '').trim().slice(0, 10), origin);
+  { const m = /^calls(?:_r([2-4]))?$/.exec(String(body.send || '').trim()); if (m) return callSetDate(env, token, m[1] ? Number(m[1]) : 1, String(body.date || '').trim().slice(0, 10), origin); }
   const spec = SEND_COL[String(body.send || '').trim()];
   if (!spec) return deny(400, 'bad-send', origin);
   const date = String(body.date || '').trim().slice(0, 10);
@@ -11091,12 +11099,8 @@ async function handleSendDate(request, env, origin) {
   others[spec.n] = date;
   /* 09/11: only dates still ahead constrain the order — a stale past date (גיל: wave 3 = 18/10) must not block moving wave 2 */
   const seq = [others[1], others[2], others[3]].filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= today);
-  for (let i = 1; i < seq.length; i++) if (seq[i] <= seq[i - 1]) return deny(422, 'out-of-order', origin);
-  /* 06/12: the second reminder (rem2:) comes after the first one — moving the first one onto or past it is refused with its own reason */
-  if (spec.n === 2 && env.RATE && !(await env.RATE.get(`wave:${token}:4`))) {
-    const r2 = String((await env.RATE.get('rem2:' + token)) || '').slice(0, 10);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(r2) && r2 >= today && date >= r2) return deny(422, 'rem1-after-rem2', origin);
-  }
+  /* 06/12 Richard: no order rule any more — an out-of-order schedule is saved and the board shows a gentle warning */
+  const orderWarn = seq.some((d, i) => i && d <= seq[i - 1]);
 
   const row = idx + 2; // values start at A2
   const r = await sheetHookFetch(env, env.BRAIN_HOOK, {
@@ -11122,7 +11126,35 @@ async function handleSendDate(request, env, origin) {
     if (env.RATE) await env.RATE.put('ctack:' + token + ':' + Date.now(), JSON.stringify(ack), { expirationTtl: 400 * 86400 }).catch(() => {});
     await logEvent(env, { area: 'לוח', action: 'הלקוח אישר מועד שליחה לפני אישור הנוסח האישי', ok: true, token, ref: body.send, detail: `${date} · ${ack.ip}` }).catch(() => {});
   }
-  return okJson({ ok: true, send: body.send, date }, origin);
+  return okJson({ ok: true, send: body.send, date, ...(orderWarn ? { warn: 'order' } : {}) }, origin);
+}
+
+/* 06/12 Richard: every call round's day can be set (round 1 = calldate:, rounds 2..4 = callrday:<token>:<k>).
+   Calls never on Friday or Shabbat, never past, before the event. The dialer respects the day of each round. */
+export function callDayError(date, { today, evDate = '' }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return 'bad-date';
+  if (date < today) return 'past';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(evDate) && date >= evDate) return 'after-event';
+  const wd = new Date(date + 'T12:00:00Z').getUTCDay();
+  if (wd === 6) return 'shabbat';
+  if (wd === 5) return 'friday-calls';
+  return '';
+}
+async function callSetDate(env, token, k, date, origin) {
+  if (await clientStopOf(env, token)) return deny(409, 'client-stopped', origin);
+  const raw = await readSnapshot(env, 'write');
+  if (!raw) return deny(502, 'reader-failed', origin);
+  const ev = ((raw.events && raw.events.values) || []).find(r => String((r || [])[1] || '').trim() === token);
+  if (!ev) return deny(404, 'event-not-found', origin);
+  if (String(ev[27] || '').trim() === 'כן') return deny(409, 'event-cancelled', origin);
+  const why = callDayError(date, { today: ilDate(), evDate: String(ev[6] || '').trim().slice(0, 10) });
+  if (why) return deny(422, why, origin);
+  if (k === 1) {
+    await env.RATE.put('calldate:' + token, date, { expirationTtl: 200 * 86400 });
+    await env.RATE.delete('esc:' + token).catch(() => {});   /* a moved round re-opens the escalation for its new day */
+  } else await env.RATE.put(`callrday:${token}:${k}`, date, { expirationTtl: 200 * 86400 });
+  await logEvent(env, { area: 'לוח', action: `סבב שיחות ${k} → ${date}`, ok: true, token }).catch(() => {});
+  return okJson({ ok: true, send: k === 1 ? 'calls' : 'calls_r' + k, date }, origin);
 }
 
 /* ══ Meta admin proxy ════════════════════════════════════════════════════════
@@ -14212,7 +14244,12 @@ const WORKER = {
       if (!token) return deny(404, 'event-not-found', origin);
       /* 12/11 Richard ("תאפשר לי לערוך את כל התאריכים"): the call round and the thank-you get an explicit
          day (KV override); the engine and the client board read the same key. */
-      if (b.type === 'calls' || b.type === 'thanks') {
+      /* 06/12 Richard: every row's date from the admin card — Save the Date, the second reminder, every call round */
+      if (/^(calls|calls_r[2-4]|std|reminder2)$/.test(String(b.type || ''))) {
+        const inner = new Request(request.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, send: b.type, date: String(b.date || '') }) });
+        return handleSendDate(inner, env, origin);
+      }
+      if (b.type === 'thanks') {
         const d = String(b.date || '').slice(0, 10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return deny(400, 'bad-date', origin);
         { const why = dateGuard(d, { today: ilDate(), hm: ilHM() }); if (why) return deny(422, why, origin); }   /* 25/11 track-board: never a past day */
@@ -16745,6 +16782,7 @@ const WORKER = {
         /* wave 3 is a paid add-on: the dashboard shows it only once Grow
            confirmed the payment (Richard 12/10) */
         sentWaves.callDate = await env.RATE.get('calldate:' + token).catch(() => null);
+        sentWaves.callRoundDays = {}; for (const k of [2, 3, 4]) { const v = await env.RATE.get(`callrday:${token}:${k}`).catch(() => null); if (v) sentWaves.callRoundDays[k] = v; }
         sentWaves.escDate = await env.RATE.get('esc:' + token).catch(() => null);   /* 23/11: the day the plan's call rounds really opened */
         /* 24/11: guests who pressed "טעות" (wrong number) are never called; the board must not count them as waiting for a call */
         try { sentWaves.wrong = new Set(Object.keys(await kvPrefix(env, 'wrong:' + token + ':')).map(k => k.split(':').pop())); } catch { sentWaves.wrong = new Set(); }

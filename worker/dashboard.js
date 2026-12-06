@@ -367,12 +367,14 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
          a round that does not fit before the event is dropped (shown only if it already dialled) */
       const evDay = /^\d{4}-\d{2}-\d{2}$/.test(c(6).slice(0, 10)) ? c(6).slice(0, 10) : '';
       const fits = day => !evDay || day < evDay;
-      if (fits(start) || called) sends.push({ key: 'calls', label: 'שיחה טלפונית למתלבטים' + (ownRounds > 1 ? ' · סבב 1' : ''), date: start, status: status1, auto: true, queued: queued1 });
+      if (fits(start) || called) sends.push({ key: 'calls', label: 'שיחה טלפונית למתלבטים' + (ownRounds > 1 ? ' · סבב 1' : ''), date: start, status: status1, auto: true, queued: queued1, editable: status1 === 'scheduled', own: !!ownRounds });
       let prev = start;
       for (let k = 2; k <= ownRounds; k++) {
         const nd = new Date(prev + 'T12:00:00Z'); nd.setUTCDate(nd.getUTCDate() + 1);
         if (nd.getUTCDay() === 5) nd.setUTCDate(nd.getUTCDate() + 2); else if (nd.getUTCDay() === 6) nd.setUTCDate(nd.getUTCDate() + 1);
-        const dk = nd.toISOString().slice(0, 10); prev = dk;
+        /* 06/12 Richard: a round's day set by hand (callrday:) wins; the next rounds follow it */
+        const ovk = String(((sent.callRoundDays || {})[k]) || '').slice(0, 10);
+        const dk = /^\d{4}-\d{2}-\d{2}$/.test(ovk) ? ovk : nd.toISOString().slice(0, 10); prev = dk;
         const reached = guests.filter(g => planTries(g) >= k).length;
         const waitingK = guests.filter(g => planWaits(g) && g.tries < k).length;
         let stK = dk > todayIso && !reached ? 'scheduled' : over ? (reached ? 'sent' : 'passed') : waitingK ? (reached || dk <= todayIso ? 'running' : 'scheduled') : (reached || status === 'sent') ? 'sent' : 'scheduled';
@@ -381,7 +383,7 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
            after it started: שילת 23/11, rounds 2 and 3 were shown as done on 24/11 and 25/11) */
         const shownDay = reached && dk > todayIso ? todayIso : dk;
         if (!fits(dk) && !reached) continue;
-        sends.push({ key: 'calls_r' + k, label: 'שיחה טלפונית למתלבטים · סבב ' + k, date: shownDay, status: stK, auto: true, queued: waitingK, round: k, dialed_n: reached });
+        sends.push({ key: 'calls_r' + k, label: 'שיחה טלפונית למתלבטים · סבב ' + k, date: shownDay, status: stK, auto: true, queued: waitingK, round: k, dialed_n: reached, editable: stK === 'scheduled' && !reached, own: true });
       }
     }
   }

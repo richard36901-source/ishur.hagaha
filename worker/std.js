@@ -25,7 +25,7 @@ export function parseStd(v) {
 export function stdDateError(date, { today, invite = '', evDate = '' }) {
   if (!ISO.test(String(date || ''))) return 'bad-date';
   if (date < today) return 'past';
-  if (ISO.test(invite) && date >= invite) return 'not-before-invite';
+  /* 06/12 Richard: no order rule against the invitation any more (the board warns) */
   if (ISO.test(evDate) && date >= evDate) return 'after-event';
   if (new Date(date + 'T12:00:00Z').getUTCDay() === 6) return 'shabbat';
   return '';
@@ -37,7 +37,6 @@ export function stdDue(rec, { today, invite = '', evDate = '' }) {
   if (!rec || !rec.on || !rec.date) return false;
   const late = Math.round((Date.parse(today) - Date.parse(rec.date)) / 864e5);
   if (late < 0 || late > 3) return false;
-  if (ISO.test(invite) && (invite <= today || rec.date >= invite)) return false;   /* late or out of order: the invitation itself is the news now */
   if (ISO.test(evDate) && evDate < today) return false;
   return true;
 }
