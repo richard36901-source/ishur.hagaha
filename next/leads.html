@@ -307,6 +307,7 @@
   .upb{display:inline-flex;align-items:center;gap:3px;height:32px;min-width:32px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink2);font:inherit;font-size:12px;font-weight:600;cursor:pointer;flex:none}
   .upb:hover{border-color:var(--pine);color:var(--pine)}
   .upb.has{color:var(--pine);border-color:var(--pine)}
+  .upb span{display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;border-radius:8px;background:var(--pine);color:#fff;font-size:11px;text-align:center}
   .c-up{display:flex;align-items:center;gap:6px;min-width:0}
   button.ph{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
   button.ph:hover{color:var(--pine);text-decoration-color:var(--pine)}
@@ -561,7 +562,7 @@
       mondayOk = d.monday === 'ok'; lastSync = Date.parse(d.synced_at || '') || 0;
       if (!loadedOnce && window.IshurPlaybook) IshurPlaybook.mount('sales', adminKey);
       loadedOnce = true; show(); if (fresh) toast(mondayOk ? 'הרשימה נקראה ממאנדיי' : 'אין חיבור למאנדיי, מוצג העותק האחרון');
-      loadLegacy();
+      loadLegacy(); loadUpdN(fresh);
     }, function () { $('refresh').classList.remove('spin'); toast('אין חיבור'); });
   }
   function show() { $('gate').hidden = true; $('main').hidden = false; paint(); hashLead(); }
@@ -716,7 +717,9 @@
   var IC_UPD = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M8.5 10h7M8.5 13.5h4.5"/></svg>';
   function updBtn(l) { var n = noteCount(l); return '<button type="button" class="upb' + (n ? ' has' : '') + '" data-upd="' + esc(l.id) + '" title="העדכונים של הליד: מי כתב ומתי, ועדכון חדש" aria-label="עדכונים' + (n ? ' ' + n : '') + '">' + IC_UPD + (n ? '<span>' + n + '</span>' : '') + '</button>'; }
   function noteLines(l) { return String(l.notes || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean); }
-  function noteCount(l) { return noteLines(l).length; }
+  var UPDN = null;   /* 06/12 (Richard): monday updates written by the team, per item id */
+  function noteCount(l) { var k = String(l.item_id || String(l.id || '').replace(/^m/, '')); if (UPDN && UPDN[k] != null) return UPDN[k]; return UPDN ? 0 : noteLines(l).length; }
+  function loadUpdN(fresh) { if (DEMO || !adminKey) return; quietPost('leads-monday', { update_counts: 1, fresh: !!fresh }).then(function (j) { if (j && j.ok && j.counts) { UPDN = j.counts; paint(); } }); }
 
   /* ── inside a lead: what was written on it (monday's updates thread + the הערות column), a new note, the history.
      One block, drawn under the row on a wide screen and inside the sheet on a narrow one. ── */

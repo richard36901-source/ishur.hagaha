@@ -15,6 +15,19 @@ export const WEBHOOK_EVENTS = ['change_column_value', 'create_item', 'item_archi
 const KEY = 'mlb:webhooks';
 const pj = v => { try { return JSON.parse(v); } catch { return null; } };
 export const hookUrl = env => 'https://go.ishur.io/webhooks/monday-leads?k=' + encodeURIComponent(String(env.MONDAY_WEBHOOK_SECRET || ''));
+/* 06/12/26 (Richard): the updates bubble counts only what the team wrote. Noa's / Shir's automatic call logs are not ours. */
+export function isTeamUpdate(text) {
+  const t = String(text || '').trim();
+  if (!t) return false;
+  if (/^(נועה|שיר) ·/.test(t)) return false;
+  if (/go\.ishur\.io\/rec\//.test(t)) return false;
+  return true;
+}
+export function teamUpdateCounts(items) {
+  const out = {};
+  for (const it of items || []) { const n = (it.updates || []).filter(u => isTeamUpdate(u.text_body)).length; if (n) out[String(it.id)] = n; }
+  return out;
+}
 export function shapeUpdates(items) {
   const it = items && items[0]; if (!it) return [];
   return (it.updates || []).map(u => ({ id: String(u.id || ''), at: String(u.created_at || ''), who: String((u.creator && u.creator.name) || '').slice(0, 40), text: String(u.text_body || '').replace(/\s+\n/g, '\n').trim().slice(0, 1500) })).filter(u => u.text);
@@ -25,6 +38,23 @@ export async function handleLeadsMonday(request, env, origin, d) {
   if (!env.MONDAY_API_TOKEN) return d.okJson({ ok: false, error: 'no-monday-token' }, origin);
   const gql = d.gql;
   if (b.updates_of_phone != null && d.findLead) { const f = await d.findLead(env, String(b.updates_of_phone).replace(/\D/g, '')).catch(() => null); if (!f || !f.found || !f.id) return d.okJson({ ok: true, updates: [], in_monday: false }, origin); b.updates_of = f.id; }
+  if (b.update_counts) {
+    const ck = 'mlb:updcount';
+    if (!b.fresh) { const c = await env.RATE.get(ck).catch(() => null); if (c) return d.okJson({ ok: true, counts: JSON.parse(c), cached: true }, origin); }
+    const items = []; let cursor = null;
+    try {
+      for (let page = 0; page < 15; page++) {
+        const q = cursor ? 'query($c:String!){ next_items_page(limit:100,cursor:$c){ cursor items{ id updates(limit:100){ text_body } } } }'
+                         : 'query($b:[ID!]){ boards(ids:$b){ items_page(limit:100){ cursor items{ id updates(limit:100){ text_body } } } } }';
+        const r = await gql(env, q, cursor ? { c: cursor } : { b: [String(BOARD)] });
+        const pg = r && (cursor ? r.next_items_page : r.boards && r.boards[0] && r.boards[0].items_page); if (!pg) break;
+        items.push(...(pg.items || [])); cursor = pg.cursor; if (!cursor) break;
+      }
+    } catch (e) { return d.okJson({ ok: false, error: 'monday-read-failed' }, origin); }
+    const counts = teamUpdateCounts(items);
+    await env.RATE.put(ck, JSON.stringify(counts), { expirationTtl: 300 }).catch(() => {});
+    return d.okJson({ ok: true, counts }, origin);
+  }
   if (b.updates_of != null) {
     const id = String(b.updates_of).replace(/\D/g, ''); if (!id) return d.okJson({ ok: false, error: 'bad-id' }, origin);
     try { const r = await gql(env, 'query($i:[ID!]){ items(ids:$i){ id updates(limit:15){ id text_body created_at creator{ name } } } }', { i: [id] }); return d.okJson({ ok: true, updates: shapeUpdates(r && r.items) }, origin); }
