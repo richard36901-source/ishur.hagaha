@@ -15,9 +15,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
 <link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
-<script src="/config.js?v=409112cb"></script>
+<script src="/config.js?v=8e25532b"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
+<script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
 <script src="/next/assets/adminbar.js?v=59407044" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/next/assets/lite.js?v=b509896c"></script>
@@ -1405,6 +1406,8 @@
     fastTick();
     slowTick();
   });
+  /* 06/12 Richard (כספים too): the computer slept with the page open → catch up at once when it wakes */
+  if (window.IshurLive) IshurLive.every(function () { if (document.hidden || !adminKey) return; liveStart(); fastTick(); slowTick(); }, { ms: 120000, layers: false });
   /* the focus has to settle before we can tell where it landed */
   document.addEventListener('focusout', function () { setTimeout(liveResume, 0); });
 

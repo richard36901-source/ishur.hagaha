@@ -14,10 +14,11 @@
 <meta name="apple-mobile-web-app-title" content="ishur ניהול">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
-<script src="/config.js?v=409112cb"></script>
+<script src="/config.js?v=8e25532b"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
 <script src="/assets/menu.js?v=eb36bd81"></script>   <!-- 29/11 design language: the template list and the owner picker are our dropdown -->
+<script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
 <script src="/next/assets/adminbar.js?v=59407044" defer></script>
 <script>
   (function () {
@@ -1330,7 +1331,9 @@
     if (deepPhone) openConv({ phone: deepPhone });
     clearInterval(timer);
     var tick = 0;
-    timer = setInterval(function () { tick++; loadThread(); if (tick % 3 === 0) loadConvs(); }, 10000);
+    timer = setInterval(function () { if (document.hidden) return; tick++; loadThread(); if (tick % 3 === 0) loadConvs(); }, 10000);
+    /* 06/12 Richard: back from another tab or from sleep → the list and the open chat update at once */
+    if (window.IshurLive) IshurLive.every(function () { loadConvs(); if (current) loadThread(); }, { ms: 30000, layers: false });
   }
   syncOnly();
   window.addEventListener('hashchange', function () { syncOnly(); var p = hashPhone(); if (p && p !== current && adminKey) openConv({ phone: p }); });

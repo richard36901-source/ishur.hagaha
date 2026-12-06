@@ -14,10 +14,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
 <link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
-<script src="/config.js?v=409112cb"></script>
+<script src="/config.js?v=8e25532b"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
 <script src="/assets/menu.js?v=eb36bd81"></script>
+<script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
 <script src="/next/assets/adminbar.js?v=59407044" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
@@ -1253,7 +1254,9 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') poll(); });
   /* lite.js answers the old /api/leads from its cache first and says when the real answer landed: only the old screen's notes come from there */
   window.addEventListener('ishur:fresh', function () { if (legacy) { legacy = null; loadLegacy(); } });
-  window.__leadsPoll = poll;   /* for the checks: ask for the changes now instead of waiting ten seconds */
+  window.__leadsPoll = poll;
+  /* 06/12 Richard: after sleep / a long time away the changes are asked for at once (poll itself skips rows he is editing) */
+  if (window.IshurLive) IshurLive.every(function () { poll(); }, { ms: 30000, layers: false });   /* for the checks: ask for the changes now instead of waiting ten seconds */
   load();
 })();
 </script>

@@ -127,7 +127,7 @@ import { cleanQuery, inboxSearch } from './inbox-search.js';   /* 23/11 inbox se
 import { handleInboxCompose, whoOf as inboxWhoOf } from './inbox-send.js';
 import { handleLeadSamples } from './lead-samples.js';
 import { inboxScope, inboxRefusal, leadsView, personOf as inboxPersonOf, NOT_OPEN } from './inbox-scope.js';   /* 06/12 a person without the inbox page: the conversation of a lead only */
-import { handleManagePay, readAddonKv, classifyAddons, giftsFromUs, customRefOf, CUSTOM_MARK } from './manage-pay.js';   /* 29/11 manage client: add-ons, gifts, payment links */   /* 25/11 inbox composer: send, files, templates */
+import { handleManagePay, readAddonKv, classifyAddons, giftsFromUs, customRefOf, customRefByIndex, CUSTOM_MARK } from './manage-pay.js';   /* 29/11 manage client: add-ons, gifts, payment links */   /* 25/11 inbox composer: send, files, templates */
 import { handleSubeventCreate, handleSubeventSend, handleSubeventRemind, handleSubeventSummary, continueSubevents, handleShabbatInbound, routeToSub, getSub, subsOf, SUBEVENT_KINDS } from './subevent.js';   /* 03/11 linked sub-events (שבת חתן) */
 import { cleanParam } from './whatsapp.js';   /* 02/11 audit: links that reach guests */
 import { withRun, isOff } from './ops-run.js';   /* 03/11 ops center: runs ledger + kill switches */
@@ -876,6 +876,8 @@ async function handleGrowIpn(request, env, url) {
   if (designRoundRef(flat)) return processGrowPayment(env, flat);
   /* 29/11 manage-pay: a free-title link of ours (ishur-pl:<id>) is never a design payment, whatever its title says */
   if (customRefOf(flat)) return processGrowPayment(env, flat);
+  /* 06/12: Grow Payment Links drop the mark; a minted link of ours is found by phone + sum + title */
+  { const cid = await customRefByIndex(env, flat).catch(() => ''); if (cid) { flat._plid = cid; return processGrowPayment(env, flat); } }
   if (isDesignPayment(flat)) return handleDesignPaid(env, flat);
 
   const isIshur = looksIshur(flat, ISHUR_GROW_PAGES);
@@ -962,7 +964,7 @@ async function processGrowPayment(env, flat) {
   /* 29/11 manage-pay: a free-title link from "ניהול לקוח" carries ishur-pl:<id> (cField1) and a record of which event
      it is for. It is money for that event: invoiced, logged, nothing switched on, never a new event. */
   let custom = null;
-  if (!structured && env.RATE) { const cid = customRefOf(flat); if (cid) { try { const pr = JSON.parse(await env.RATE.get('plrec:' + cid) || 'null'); if (pr && pr.token) custom = { kind: 'custom', id: cid, token: pr.token, tok8: String(pr.token).slice(0, 8), title: pr.title, desc: String(pr.desc || '').slice(0, 80) }; } catch {} } }
+  if (!structured && env.RATE) { const cid = customRefOf(flat) || flat._plid || await customRefByIndex(env, flat).catch(() => ''); if (cid) { try { const pr = JSON.parse(await env.RATE.get('plrec:' + cid) || 'null'); if (pr && pr.token) custom = { kind: 'custom', id: cid, token: pr.token, tok8: String(pr.token).slice(0, 8), title: pr.title, desc: String(pr.desc || '').slice(0, 80) }; } catch {} } }
   const addon = structured ? null : custom || parseAddonDesc(flat.paymentDesc || flat.description || flat.productName || '');
   if (addon) {
     if (env.RATE) await env.RATE.put('grow:' + ref, 'addon', { expirationTtl: 30 * 86400 });

@@ -163,6 +163,40 @@ export function upgradeDesc(label, tok8) { return `תוספת: ${label} · ${tok
 /* a free title: never an add-on pattern on purpose — the IPN finds it by its cField1 marker (ishur-pl:<id>) */
 export function customDesc(title, tok8) { return `תשלום נוסף: ${String(title).trim()}${tok8 ? ' · ' + tok8 : ''}`; }
 export const CUSTOM_MARK = 'ishur-pl:';
+/* 06/12 (Ella Kedoshi, ₪35): Grow "Payment Links" send back neither cField1 nor the "· tok8" suffix, so
+   ishur-pl:<id> never arrives and the payment became a NEW empty event. Each minted custom link is also
+   indexed by the client's phone (plby:<972…>); the IPN finds it by phone + sum + title when the mark is missing. */
+export const customIndexKey = phone => 'plby:' + normPhone(phone || '');
+const baseDesc = s => String(s || '').replace(/ · [0-9a-f]{8}$/, '').replace(/\s+/g, ' ').trim();
+export function pickCustom(list, flat) {
+  const desc = baseDesc(flat && (flat.paymentDesc || flat.description || flat.productName));
+  const sum = Math.round(Number(String((flat && (flat.paymentSum || flat.sum || flat.amount)) || '').replace(/[^\d.]/g, '')) * 100) / 100;
+  if (!desc || !(sum > 0)) return '';
+  const hit = (list || []).filter(x => x && !x.paid && Number(x.sum) === sum && baseDesc(x.desc) === desc)
+    .sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
+  return hit ? String(hit.id) : '';
+}
+export async function customRefByIndex(env, flat) {
+  if (!env || !env.RATE) return '';
+  const ph = normPhone((flat && (flat.payerPhone || flat.phone || flat.customerPhone || flat.cell)) || '');
+  if (!ph) return '';
+  let list = []; try { list = JSON.parse(await env.RATE.get(customIndexKey(ph)) || '[]') || []; } catch {}
+  /* a link already paid (plrec.paid) is never matched twice */
+  for (let i = 0; i < 5; i++) {
+    const id = pickCustom(list, flat); if (!id) return '';
+    let pr = null; try { pr = JSON.parse(await env.RATE.get('plrec:' + id) || 'null'); } catch {}
+    if (pr && pr.token && !pr.paid) return id;
+    list = list.map(x => String(x && x.id) === id ? { ...x, paid: true } : x);
+  }
+  return '';
+}
+export async function indexCustom(env, phone, entry) {
+  if (!env || !env.RATE || !normPhone(phone || '')) return;
+  const k = customIndexKey(phone); let list = [];
+  try { list = JSON.parse(await env.RATE.get(k) || '[]') || []; } catch {}
+  list.push(entry); if (list.length > 30) list = list.slice(-30);
+  await env.RATE.put(k, JSON.stringify(list), { expirationTtl: LIST_TTL });
+}
 export function customRefOf(flat) {
   const all = ['cField1', 'cfield1', 'customField1', 'cField2'].map(k => String((flat || {})[k] || '')).join(' ');
   const m = all.match(/ishur-pl:([0-9a-f]{12})\b/);
@@ -277,6 +311,7 @@ export async function handleManagePay(request, env, origin, path, d) {
       const desc = customDesc(title, spec.link_event === false ? '' : tok.slice(0, 8));
       await env.RATE.put('plrec:' + id, JSON.stringify({ token: tok, title, sum, desc, at: new Date(now).toISOString(), link_event: spec.link_event !== false }), { expirationTtl: LIST_TTL });
       r = await d.mintCustom(env, tok, { id, title, sum, desc, name: cl.name, phone: cl.phone });
+      if (r && r.ok) await indexCustom(env, cl.phone, { id, sum, desc, at: new Date(now).toISOString() }).catch(() => {});
       entry = { kind: 'custom', title, sum, desc, link_event: spec.link_event !== false };
     } else if (mode === 'fixed') {
       const key = String(spec.key || '');
