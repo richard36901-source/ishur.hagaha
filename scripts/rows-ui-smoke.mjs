@@ -276,10 +276,12 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
     await page.waitForSelector('#pop .pop'); await page.waitForTimeout(700);
     ok(await shown(page, '#crMenu') === 0, 'the manage icon opens the sheet, no chooser popup');
   } else {
-    /* 05/12 Richard: a tap anywhere on the short row opens "ניהול לקוח" itself; the chooser on the way is gone */
-    await page.click(RS + ' .c-n');
+    /* 06/12 Richard: on a phone a tap on the row opens the three choices first; "ניהול לקוח" opens the window */
+    await page.click(RS + ' .c-n'); await page.waitForTimeout(400);
+    ok(await shown(page, '#crMenu') === 1 && (await page.$$('#crMenu [data-cr]')).length === 3, 'phone: a tap on the row opens the three-choice chooser');
+    await page.click('#crMenu [data-cr=manage]');
     await page.waitForSelector('#pop .pop'); await page.waitForTimeout(700);
-    ok(await shown(page, '#crMenu') === 0 && await shown(page, '#crScrim') === 0, 'phone: a tap on the row opens "ניהול לקוח", no chooser on the way');
+    ok(await shown(page, '#crMenu') === 0, 'phone: "ניהול לקוח" in the chooser opens the window and closes the chooser');
     const mx = await page.$eval('#pop .pop', m => m.innerText);
     ok(/052-1234567/.test(mx) && mx.includes('₪379') && mx.includes('פרו') && mx.includes('היה מעולה'), 'the window: what the short row leaves out (phone, plan, paid, feedback)', mx.replace(/\s+/g, ' ').slice(0, 120));
     ok(await noHScroll(page), 'no horizontal scroll with the window open');

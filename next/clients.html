@@ -1553,7 +1553,8 @@
   }
   /* 05/12 Richard: a click anywhere on the row opens "ניהול לקוח", on every width, unless the click is on a link, a button
      or another action. The three dots hold the ways in that are used less (the board, the client file). */
-  function openRow(r) { openManage(r.dataset.t); }
+  /* 06/12 Richard: on a phone the row opens the three choices first (דשבורד / ניהול לקוח / תיק לקוח) */
+  function openRow(r) { if (window.innerWidth <= 600) openMenu(r, null); else openManage(r.dataset.t); }
   $('list').addEventListener('click', function (ev) {
     /* the number dials: the recorded dial when the server lets this person (it asks before it dials), the tel: link otherwise */
     var ph = ev.target.closest('a[data-dial]');
