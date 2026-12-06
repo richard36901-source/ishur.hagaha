@@ -98,6 +98,16 @@
   /* 22/11 Richard ("aligning it properly"): in the app the four buttons sit in an even 2 x 2 grid, same width each */
   html.in-app[data-view=home] #guestsCard .gl-acts{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
   html.in-app[data-view=home] #guestsCard .gl-acts .ic-btn{display:flex;align-items:center;justify-content:center;gap:.35rem;width:100%;min-height:44px;text-align:center}
+  /* 06/12 (Richard via the app session, spacing reel): in the app only, one scale 8/16/24; 8 inside a group, 24 between
+     cards; one 16px side margin; 16px padding on every side of a card; buttons and tappable rows 48px, 8px apart */
+  html.in-app .wrap{padding-inline:16px}
+  html.in-app .card{margin-bottom:24px}
+  html.in-app .card-h,html.in-app .card-b{padding:16px}
+  html.in-app .card-b > * + *{margin-top:8px}
+  html.in-app .ic-btn,html.in-app button.ic-btn,html.in-app a.ic-btn{min-height:48px}
+  html.in-app[data-view=home] #guestsCard .gl-acts{gap:8px}
+  html.in-app[data-view=home] #guestsCard .gl-acts .ic-btn{min-height:48px}
+  html.in-app .row,html.in-app .rows > *{min-height:48px}
 .gift-tag{display:inline-block;font-size:.68rem;font-weight:600;line-height:1;padding:.22rem .5rem;margin-inline-start:.35rem;border-radius:6px;background:var(--gold-bg,rgba(180,136,74,.14));color:var(--gold,#B4884A);vertical-align:middle}
   #gaddCard.ga-off{display:none}
 
