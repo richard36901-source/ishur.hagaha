@@ -1282,11 +1282,11 @@
      Returns a short reason, or '' when the guest was reached (or already answered some other way).
      A guest with no send at all counts only once the invitation wave went out (somebody added later). */
   function notReached(g) {
-    if (!g || g.status !== 'pending') return '';
+    if (!g || (g.status !== 'pending' && g.status !== 'failed')) return '';
     if (g.sent === 'failed') return g.sent_code === '131026' ? 'אין וואטסאפ' : 'לא נמסר';
-    if (g.sent === 'retrying') return 'ננסה שוב';
+    if (g.sent === 'retrying') return 'ישלח שוב בהמשך';
     var afterInvite = data.sends && data.sends.some(function (x) { return x.key === 'invite' && (x.status === 'sent' || x.status === 'passed'); });
-    if ((!g.sent || g.sent === 'none') && afterInvite && !g.self) return 'טרם נשלח';
+    if ((!g.sent || g.sent === 'none') && afterInvite && !g.self) return 'ישלח בהמשך';
     return '';
   }
   function sendBadge(g) {
@@ -1322,14 +1322,19 @@
     undecided: { get label() { return TT('אולי'); }, pill: 'maybe' },
     pending:   { get label() { return TT('מתלבטים'); }, pill: 'wait' },
     /* 29/11 Richard (permanent rule): no answer and nothing was sent yet. Not counted as מתלבטים (worker/scheduled.js) */
-    scheduled: { label: 'מתוזמן לשליחה', pill: 'sched' }
+    scheduled: { label: 'מתוזמן לשליחה', pill: 'sched' },
+    /* 06/12 Richard: the invitation did not reach the guest. Not מתלבטים; the pill says why (notReached). A guest the
+       phone follow-up already took (awaiting_call) stays מתלבטים. */
+    failed:    { label: 'נכשל', pill: 'no' }
   };
 
   /* awaiting_call is not a status of its own: whoever waits for a call has
      simply not answered yet, so it folds into pending wherever data arrives */
   function normalize(d) {
+    var sentWave = (d.sends || []).some(function (x) { return x.key === 'invite' && (x.status === 'sent' || x.status === 'passed'); });
     (d.guests || []).forEach(function (g) {
-      if (g.status === 'awaiting_call') g.status = 'pending';
+      if (g.status === 'awaiting_call') { g.status = 'pending'; g.callq = true; }
+      if (g.status === 'pending' && !g.callq && !g.scheduled && (g.sent === 'failed' || g.sent === 'retrying' || ((!g.sent || g.sent === 'none') && sentWave && !g.self))) g.status = 'failed';
       /* 29/11 Richard: the worker marks who nothing was sent to yet (scheduled: true). On the page that is a status of its own. */
       if (g.status === 'pending' && g.scheduled) g.status = 'scheduled';
     });
@@ -1350,6 +1355,9 @@
       t.pending_seats = sum('pending');
       t.undecided_seats = sum('undecided');
       t.scheduled_seats = sum('scheduled');
+      t.failed_seats = sum('failed');
+      t.failed = d.guests.filter(function (g) { return g.status === 'failed'; }).length;
+      t.pending = d.guests.filter(function (g) { return g.status === 'pending'; }).length;
       t.scheduled = d.guests.filter(function (g) { return g.status === 'scheduled'; }).length;
       t.undecided = d.guests.filter(function (g) { return g.status === 'undecided'; }).length;
       t.total_people = d.guests.reduce(function (s, g) { return s + (g.seats || 1); }, 0);
@@ -1927,6 +1935,7 @@
       (!ct || ct.maybe || uv ? kpi(uv, TT('אולי'), rc(t.undecided), false, 'undecided') : '') +
       kpi(pv, TT('מתלבטים'), rc(t.pending != null && t.awaiting_call != null ? t.pending + t.awaiting_call : t.pending), false, 'pending') +
       /* 29/11 Richard: before the first send nobody is מתלבט — they wait for the invitation (worker/scheduled.js) */
+      (t.failed ? kpi(t.failed_seats || t.failed, 'נכשלו', rc(t.failed), false, 'failed') : '') +
       (t.scheduled ? kpi(t.scheduled_seats != null ? t.scheduled_seats : t.scheduled, 'מתוזמן לשליחה', rc(t.scheduled), false, 'scheduled') : '') +
       venueTile(data.venue);
     $('kpis').classList.toggle('has-sched', !!t.scheduled);
@@ -2349,6 +2358,7 @@
     var rowsHead = '<div class="rows-h"><span class="k"></span><span class="a">רשומה</span><span class="b">סטטוס</span><span class="c">מוזמנים</span><span class="d" id="rowsHTbl">שולחן</span><span class="e"></span></div>';
     var rowHtml = function (g) {
       var st = STATUS[g.status] || STATUS.pending;
+      if (g.status === 'failed') st = { pill: 'no', label: notReached(g) || 'נכשל' };
       var own = statusWord(g); if (own) st = { pill: st.pill, label: escH(own.t), own: !own.raw };   /* 29/11: the chosen button is the status */
       /* in the "נכשלו" tab the pill says why the invitation did not reach this guest */
       if (filter === 'failed') st = { pill: 'no', label: notReached(g) || st.label };
