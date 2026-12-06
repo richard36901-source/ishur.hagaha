@@ -16,6 +16,7 @@
    בסיס — messages only, no calls · פרמיום — one call attempt per guest ·
    הכל כלול — three attempts on separate days. Column 31 holds the Hebrew
    plan name; an unknown/empty value falls back to פרמיום (the site default). */
+import { stdRow } from './std.js';   /* 06/12 Save the Date */
 import { rowStateHe, firstSentAt } from './send-plan.js';   /* 25/11 track-board */
 import { addrDayOf, addrOnEventDay } from './eventday.js';   /* 29/11 the address reminder's day */
 import { applyScheduled, splitRows } from './scheduled.js';   /* 29/11 Richard: "מתוזמן לשליחה" until something was sent */
@@ -291,6 +292,8 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
     if (cnt(n) > 0) return (cnt(n) >= 0.9 * eligible(n) || (n > 1 && d && d < todayIso)) ? 'sent' : 'running';
     return d && d < todayIso ? 'passed' : 'scheduled';
   };
+  /* 06/12 Save the Date: its own row first, delivery only (std.js) */
+  if (sent.std) { const r = stdRow(sent.std.rec, { count: sent.std.count, total: eligible(1), dead: sent.std.dead, flag: sent.std.flag, todayIso, ilHour: ilHourNow }); if (r) sends.push(r); }
   if (c(39)) sends.push({ key: 'invite', label: 'ההזמנה ואישור ההגעה', date: c(39), status: state(1, c(39)), editable: state(1, c(39)) === 'scheduled', sent_n: cnt(1) });
   if (c(40)) sends.push({ key: 'reminder', label: 'תזכורת למתלבטים', date: c(40), status: state(2, c(40)), editable: state(2, c(40)) === 'scheduled', sent_n: cnt(2) });
   /* 04/11: a granted/paid extra send shows even before a date was picked */
@@ -498,6 +501,8 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
     /* 29/11: from the row's own day on (a skip marker with another TTL is not the send time) */
     if (n && sent.sentExp && sent.sentExp[n] && sent.sentTtl) { const at = firstSentAt(sent.sentExp[n], sent.sentTtl, { notBefore: String(x.date || '').slice(0, 10) }); if (at) x.sent_at = at; else delete x.sent_at; }
     if (n && sent.delivered && sent.delivered[n] != null) x.delivered_n = sent.delivered[n];
+    /* 06/12 Save the Date: once it sends, its own "נשלח ל-N מתוך M" (Richard: just make sure it reached everyone) */
+    if (x.std && !sent.clientStop && /נשלח ל-|לא נשלח/.test(String(x.state_he || ''))) continue;
     x.state_he = rowStateHe(x, { today: todayIso, stopped: !!sent.clientStop });
   }
   const snap = {

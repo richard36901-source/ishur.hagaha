@@ -102,6 +102,8 @@ export function classifyAddons(rec = {}) {
     const m = jparse((rec.msg || {})[k]);
     if (m) push({ kind: k, label: k === 'postpone' ? 'הודעת דחייה/עדכון' : 'הודעת ביטול', at: m.at || '', status: status(m.ref), sum: sumOf(m.ref, m.sum), ref: m.ref || '', src: 'msgaddon' });
   }
+  const sd = jparse(rec.std);   /* 06/12 Save the Date */
+  if (sd && sd.on) push({ kind: 'std', label: 'Save the Date', at: sd.at || '', status: status(sd.ref), sum: sumOf(sd.ref), ref: sd.ref || '', src: 'std' });
   const sr = jparse(rec.selfreg);
   if (sr) push({ kind: 'selfreg', label: 'הודעות לנרשמים מהקישור', at: sr.at || '', status: status(sr.ref), sum: sumOf(sr.ref), ref: sr.ref || '', src: 'selfregpaid' });
   const h = jparse(rec.hostess);
@@ -137,7 +139,7 @@ export function giftsFromUs(items) {
 export async function readAddonKv(env, token) {
   if (!env.RATE || !TOKEN_RE.test(String(token || ''))) return {};
   const g = k => env.RATE.get(k).catch(() => null);
-  const keys = ['paid', 'gaddbonus', 'gadd', 'addon', 'callsaddon', 'callround', 'extrasend', 'selfregpaid', 'hostess', 'hostesstravel', 'design'];
+  const keys = ['paid', 'gaddbonus', 'gadd', 'addon', 'callsaddon', 'callround', 'extrasend', 'selfregpaid', 'hostess', 'hostesstravel', 'design', 'std'];
   const vals = await Promise.all(keys.map(k => g(k + ':' + token)));
   const [mp, mc] = await Promise.all([g('msgaddon:' + token + ':postpone'), g('msgaddon:' + token + ':cancel')]);
   const rec = Object.fromEntries(keys.map((k, i) => [k === 'selfregpaid' ? 'selfreg' : k, vals[i]]));
@@ -221,7 +223,7 @@ async function clientOf(env, tok, d) {
 async function fixedRows(env, tok, d) {
   const out = [];
   const q = await d.addonQuote(env, tok).catch(() => null);
-  const MAP = [['extrasend_all', 'extrasend', 'all'], ['extrasend_unanswered', 'extrasend', 'unanswered'], ['calls', 'calls', ''], ['postpone', 'postpone', ''], ['cancel', 'cancel', ''], ['selfreg', 'selfreg', '']];
+  const MAP = [['extrasend_all', 'extrasend', 'all'], ['extrasend_unanswered', 'extrasend', 'unanswered'], ['calls', 'calls', ''], ['postpone', 'postpone', ''], ['cancel', 'cancel', ''], ['selfreg', 'selfreg', ''], ['std', 'std', '']];
   for (const [key, kind, scope] of MAP) {
     const it = q && q.items && q.items[key]; if (!it) continue;
     out.push({ key, kind, scope, label: it.label, n: it.n || 0, price: Number(it.price) || 0, desc: addonDesc(it.label, it.n, tok.slice(0, 8)), can: Number(it.price) > 0 });

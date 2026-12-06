@@ -157,6 +157,7 @@ import { payDirectWrite, payTokenFor } from './pay-direct.js';   /* 04/12: the e
 import { handleClientStop, handleClientStopLift, clientStopOf, publicStop } from './client-stop.js';
 import { handleNoticePreview, handleNoticeSchedule, handleNoticeCancel, runGuestNotices, NOTICE_TEMPLATES, publicNotice, isPending } from './guest-notice.js';   /* 26/11 track-cancel */
 import { handleGuestAnswer, modulesOf, checkAnswer, setModuleAnswer, legacyAnswersById } from './board-modules.js';   /* 28/11: the board's module sections (manual answers, add a guest with an answer) */
+import { STD_TEMPLATE, STD_PRICE, STD_LABEL, parseStd, stdDateError, stdDue, stdButton } from './std.js';   /* 06/12 Save the Date add-on */
 import { actorOf, actorLabel, boardActor } from './actor.js';   /* 25/11 track-board: who did it on the client board (team vs client, PIN vs link) */   /* 25/11 track-board: the client's red stop button */
 import { normAudience, audienceIncludes, parseAddon, dateGuard, ilHM, addonDialOk, addonDayReady, addonOwesDial, addonUnserved, handleCallsAddonDate, deliveredCount, bumpDelivered, firstSentAt } from './send-plan.js';   /* 25/11 track-board: audience + day of an added round, the board's state line */
 
@@ -1946,6 +1947,7 @@ async function addonQuote(env, token) {
     postpone:             { label: 'הודעת דחייה/עדכון',   n: total,      price: total ? up(R.msg * total + R.base) : 0 },   /* 12/11 Richard: priced like an extra send */
     cancel:               { label: 'הודעת ביטול',          n: total,      price: total ? up(R.msg * total + R.base) : 0 },
     selfreg:              { label: 'הפעלת הודעות לנרשמים מהקישור', n: selfCount, price: selfCount ? up(R.msg * selfCount * 3 + R.base) : 0 },
+    std:                  { label: STD_LABEL, n: total, price: total ? STD_PRICE : 0 },   /* 06/12 Richard: a fixed ₪35 */
   }
   /* 29/11 Richard: an event that already had a call round gets the next one named for what it is */
   try { if (env.RATE && (await env.RATE.get('callsaddon:' + token) || await env.RATE.get('callround:' + token))) items.calls.label = 'סבב שיחות נוסף למי שלא ענה'; } catch {};
@@ -2110,6 +2112,7 @@ function parseAddonDesc(desc) {
   const tok8 = tokM ? tokM[1] : '';
   if (/תוספת:\s*(\d\s*)?דייל\S* לאירוע/.test(d)) return { kind: 'hostess', n: parseInt((d.match(/תוספת:\s*(\d)\s*דיילות/) || [])[1], 10) || 1, tok8, desc: d.slice(0, 80) };   /* 12/11: hostess bought from the client board */
   if (/נסיע/.test(d) && /דייל/.test(d)) return { kind: 'hostess_travel', tok8, desc: d.slice(0, 80) };
+  if (/save the date/i.test(d)) return { kind: 'std', tok8, desc: d.slice(0, 80) };   /* 06/12 */
   if (/סבב שיחות/.test(d)) return { kind: 'calls', tok8, desc: d.slice(0, 80) };
   if (/נרשמים מהקישור/.test(d)) return { kind: 'selfreg', tok8, desc: d.slice(0, 80) };
   if (/הודעת דחייה|דחייה\/עדכון/.test(d)) return { kind: 'postpone', tok8, desc: d.slice(0, 80) };
@@ -2199,6 +2202,14 @@ async function applyAddon(env, { phone, name, sum, ref, addon, flat = {} }) {
     await logEvent(env, { area: 'תשלום', action: 'נסיעות דיילת שולמו', ok: true, phone, token, ref, detail: `₪${sum} · תשלום ${prev + 1}` });
     await slackSend(env, `🚗 *נסיעות דיילת שולמו* · ${name || phone} · אירוע ${token.slice(0, 8)} · ₪${sum} (תשלום ${prev + 1})${flat._simulated ? ' · [בדיקה]' : ''}`, { urgent: true, oneoff: true });   /* oneoff: a payment */
     return { ok: true };
+  }
+  if (addon.kind === 'std') {
+    /* 06/12 Save the Date: switched on; the day stays whatever was set (the client picks it on the board) */
+    const prev = parseStd(env.RATE ? await env.RATE.get('std:' + token).catch(() => null) : null);
+    if (env.RATE) await env.RATE.put('std:' + token, JSON.stringify({ on: true, date: (prev && prev.date) || '', ref, at: new Date().toISOString() }), { expirationTtl: 400 * 86400 });
+    await logEvent(env, { area: 'תשלום', action: 'תוספת נרכשה: Save the Date', ok: true, phone, token, ref, detail: `₪${sum}` });
+    await slackSend(env, `💌 *Save the Date נרכש* · ${name || phone} · אירוע ${token.slice(0, 8)} · ₪${sum}${flat._simulated ? ' · [בדיקה]' : ''}`, { oneoff: true }).catch(() => {});
+    return { ok: true, kind: 'std', token };
   }
   if (addon.kind === 'selfreg') {
     if (env.RATE) await env.RATE.put('selfregpaid:' + token, JSON.stringify({ at: new Date().toISOString(), ref }));
@@ -6861,6 +6872,7 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
   const vidTmpl = env.RATE ? await env.RATE.get('invitetmpl_vid') : null;
   const hasVideo = !!(vidTmpl && env.RATE && await env.RATE.get('vidok:' + token).catch(() => null));
   const videoUrl = hasVideo ? 'https://go.ishur.io/vid/' + token : '';
+  const stdPub = wave.std ? await pubIdOf(env, token) : '';   /* 06/12 Save the Date calendar button */
   /* no guests number = nothing leaves. The wave stays open and untouched:
      no budget spent, no cursor moved, no flag written. It resumes on its own
      the moment the secrets exist. */
@@ -6966,9 +6978,13 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
     const abType = wave.key === 2 ? 'reminder' : wave.key === 3 ? 'extra' : 'invite';
     /* 19/11 Richard: a yes/no event sends the same wording with two buttons only (מגיע/ה · לא מגיע/ה). The twin is
        <template>_yn, used only after Meta approved it (tmplyn:<template>); until then the regular one goes out. */
-    const ynTwin = !custom && env.RATE && await env.RATE.get('yesno:' + token).catch(() => null) ? await env.RATE.get('tmplyn:' + chosenTmpl).catch(() => null) : null;
-    const abv = custom || styled || ynTwin ? null : await ab.pickVariant(env, abType, phone, token, { current: chosenTmpl });
-    const res = custom
+    const ynTwin = !wave.std && !custom && env.RATE && await env.RATE.get('yesno:' + token).catch(() => null) ? await env.RATE.get('tmplyn:' + chosenTmpl).catch(() => null) : null;
+    const abv = wave.std || custom || styled || ynTwin ? null : await ab.pickVariant(env, abType, phone, token, { current: chosenTmpl });
+    const res = wave.std
+      /* 06/12 Save the Date: its own template, the calendar button only (the public id, never the token) */
+      ? await sendTemplate(env, phone, STD_TEMPLATE, [name, occasion, hosts, date], '', 'he', 'guests',
+          { occasion, wave: 'std', token, name, components: stdButton(stdPub) })
+      : custom
       ? await sendTemplate(env, phone, custom.name, [], custom.header === 'NONE' ? '' : (custom.header === 'VIDEO' ? videoUrl : invite), 'he', 'guests', { occasion, wave: wave.key, token, name })
       : await sendTemplate(env, phone, ynTwin || (abv ? abv.template : chosenTmpl),
       [name, occasion, hosts, date, time, venue], useVid ? videoUrl : useImg ? invite : '', 'he', 'guests',
@@ -7022,14 +7038,14 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
   }
   /* one Make operation for the whole pulse. A failure here never costs the
      wave — the messages already went; the sheet catches up on a later pass. */
-  if (!dry && okRows.length) {
+  if (!dry && okRows.length && !wave.std) {
     const col = { 1: 'I', 2: 'J', 3: 'K' }[wave.key] || 'I';
     const stamp = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Jerusalem' }).slice(0, 16);
     await sheetBatchWrite(env, okRows.map(row => ({
       range: `אורחים!${col}${row}`, values: [[stamp]],
     }))).catch(() => {});
   }
-  return { wave: wave.key, tmpl: inviteTmpl, sent, skippedOptout, skippedAnswered, skippedDone, deferred, failed, truncated };
+  return { wave: wave.key, tmpl: wave.std ? STD_TEMPLATE : inviteTmpl, sent, skippedOptout, skippedAnswered, skippedDone, deferred, failed, truncated };
 }
 
 /* 09/11: thank-you messages wait for the waves at most this many days after the event, then go regardless */
@@ -7358,6 +7374,22 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
 
     const guests = gRows.filter(g => String(g[28] || '').trim() === token);
     if (!guests.length) continue;
+
+    /* 06/12 Save the Date: one send to the same list on its own day, before the invitation; held until Meta approves */
+    if (env.RATE) {
+      const sr = parseStd(await env.RATE.get('std:' + token).catch(() => null));
+      if (sr && stdDue(sr, { today, invite: String(ev[39] || '').trim().slice(0, 10), evDate: String(ev[6] || '').trim().slice(0, 10) }) && !(await env.RATE.get(`wave:${token}:std`))) {
+        if (!dry && !(await templateApproved(env, STD_TEMPLATE))) out.push({ token, type: 'std_held', why: 'template-pending' });
+        else {
+          const res = await sendWave(env, ev, token, guests, { key: 'std', std: true, onlyUnanswered: false }, dry, budget);
+          if (res.truncated) wavesWanting = true;
+          if (!dry && (res.sent || res.failed)) await logEvent(env, { area: 'שליחה', action: 'Save the Date · פעימה', ok: res.failed === 0, review: res.failed > 0, token, detail: `נשלחו ${res.sent} · נכשלו ${res.failed}${res.truncated ? ' · ממשיך בפעימה הבאה' : ''}` }).catch(() => {});
+          if (!dry && res.sent) await addEvCost(env, token, res.sent * msgCost(STD_TEMPLATE));
+          if (!dry && !res.truncated && !res.held && res.failed === 0) await env.RATE.put(`wave:${token}:std`, today, { expirationTtl: 120 * 86400 });
+          out.push({ token, type: 'std', ...res });
+        }
+      }
+    }
 
     for (const wave of WAVES) {
       const when = String(ev[wave.col] || '').trim().slice(0, 10);
@@ -10939,6 +10971,25 @@ export function extraSendWave(wave, stored) {
   return wave;
 }
 
+/* 06/12 Save the Date: its day lives in KV (std:<token>), not in the sheet; it must come before the invitation */
+async function stdSetDate(env, token, date, origin) {
+  const rec = parseStd(env.RATE ? await env.RATE.get('std:' + token).catch(() => null) : null);
+  if (!rec) return deny(402, 'std-not-paid', origin);
+  if (await clientStopOf(env, token)) return deny(409, 'client-stopped', origin);
+  if (env.RATE && await env.RATE.get(`wave:${token}:std`)) return deny(409, 'already-sent', origin);
+  const raw = await readSnapshot(env, 'write');
+  if (!raw) return deny(502, 'reader-failed', origin);
+  const ev = ((raw.events && raw.events.values) || []).find(r => String((r || [])[1] || '').trim() === token);
+  if (!ev) return deny(404, 'event-not-found', origin);
+  if (String(ev[27] || '').trim() === 'כן') return deny(409, 'event-cancelled', origin);
+  { const why = dateGuard(date, { today: ilDate(), hm: ilHM() }); if (why) return deny(422, why, origin); }
+  const why = stdDateError(date, { today: ilDate(), invite: String(ev[39] || '').trim().slice(0, 10), evDate: String(ev[6] || '').trim().slice(0, 10) });
+  if (why) return deny(422, why, origin);
+  await env.RATE.put('std:' + token, JSON.stringify({ ...rec, date }), { expirationTtl: 400 * 86400 });
+  await logEvent(env, { area: 'לוח', action: 'נקבע תאריך ל-Save the Date', ok: true, token, detail: date }).catch(() => {});
+  return okJson({ ok: true, send: 'std', date }, origin);
+}
+
 async function handleSendDate(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -10947,6 +10998,7 @@ async function handleSendDate(request, env, origin) {
   if (!(await tokenRecord(env, token))) return deny(404, 'unknown-token', origin);
   if (await overBudget(env, 'rl:senddate:' + token, 20, 3600)) return deny(429, 'slow-down', origin);
 
+  if (String(body.send || '').trim() === 'std') return stdSetDate(env, token, String(body.date || '').trim().slice(0, 10), origin);
   const spec = SEND_COL[String(body.send || '').trim()];
   if (!spec) return deny(400, 'bad-send', origin);
   const date = String(body.date || '').trim().slice(0, 10);
@@ -14810,6 +14862,16 @@ const WORKER = {
       await logEvent(env, { area: 'מטא', action: j.id ? 'תבנית ishur_doch_kod (דוח + קוד כניסה) הוגשה' : 'הגשת ishur_doch_kod נכשלה', ok: !!j.id, review: !j.id, ref: 'ishur_doch_kod', detail: j.id ? `id ${j.id} · ${j.status || ''}` : String((j.error && (j.error.error_user_msg || j.error.message)) || '').slice(0, 200) }).catch(() => {});
       return okJson({ ok: !!j.id, id: j.id || '', status: j.status || '', category: j.category || '', error: j.error ? String(j.error.error_user_msg || j.error.message || '').slice(0, 200) : '' }, origin);
     }
+    /* 06/12 Save the Date: the team switches it on/off for an event (a payment made by a free link) */
+    if (url.pathname === '/api/admin/std' && request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      const tok = String(b.token || '').trim(); if (!/^[0-9a-f-]{36}$/.test(tok) || !env.RATE) return deny(400, 'bad-token', origin);
+      const cur = parseStd(await env.RATE.get('std:' + tok).catch(() => null));
+      if (b.on === false) { await env.RATE.delete('std:' + tok); return okJson({ ok: true, on: false }, origin); }
+      if (b.on === true) await env.RATE.put('std:' + tok, JSON.stringify({ on: true, date: (cur && cur.date) || '', ref: String(b.ref || 'admin').slice(0, 40), at: new Date().toISOString() }), { expirationTtl: 400 * 86400 });
+      return okJson({ ok: true, std: parseStd(await env.RATE.get('std:' + tok).catch(() => null)) }, origin);
+    }
     if (url.pathname === '/api/meta-admin' && request.method === 'POST') {
       return handleMetaAdmin(request, env, origin);
     }
@@ -16615,6 +16677,10 @@ const WORKER = {
         const hits = await Promise.all(waitIds.map(id => env.RATE.get('dialed:' + id).catch(() => null)));
         waitIds.forEach((id, i) => { if (hits[i]) sentWaves.dialed.add(id); });
       }
+      /* 06/12 Save the Date: its row reads the delivery marks only */
+      if (env.RATE) { try { const sr = parseStd(await env.RATE.get('std:' + token)); if (sr) {
+        const [ls, ld, fl] = await Promise.all([env.RATE.list({ prefix: `wsent:${token}:std:`, limit: 1000 }), env.RATE.list({ prefix: `wdead:${token}:std:`, limit: 1000 }), env.RATE.get(`wave:${token}:std`)]);
+        sentWaves.std = { rec: sr, count: (ls.keys || []).length, dead: (ld.keys || []).length, flag: !!fl }; } } catch {} }
       sentWaves.normPhone = normPhone;
       const snapshot = buildDashboard(token, raw, refCount, sentWaves);
       /* 12/11 security: the id the board puts in the links it hands to GUESTS (group RSVP link, table QR) */
