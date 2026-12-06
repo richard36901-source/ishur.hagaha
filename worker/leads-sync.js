@@ -415,6 +415,11 @@ export async function editLead(env, id, body, { gql = mondayGql, now = Date.now(
   try {
     ret = await gql(env, 'mutation($b:ID!,$i:ID!,$v:JSON!){ change_multiple_column_values(board_id:$b,item_id:$i,column_values:$v){ id updated_at } }', { b: BOARD, i: itemId, v: JSON.stringify(cols) });
   } catch (e) { return { status: 502, body: { ok: false, error: 'monday-failed', why: String((e && e.message) || e).slice(0, 200) } }; }
+  /* 06/12 Richard: a note written on our leads screen also goes to the item's Updates in monday (not only the notes column) */
+  if (fields.note) {
+    const by = who && who !== 'admin' ? who : 'צוות';
+    try { await gql(env, 'mutation($i:ID!,$b:String!){ create_update(item_id:$i, body:$b){ id } }', { i: itemId, b: `${by} · ${fields.note}` }); } catch { /* the column already holds it */ }
+  }
   /* accepted: only now does our copy change */
   const after = applyFields(current, fields, { stamp });
   const back = ret && ret.change_multiple_column_values && ret.change_multiple_column_values.updated_at;

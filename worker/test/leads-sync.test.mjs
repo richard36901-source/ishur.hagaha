@@ -366,12 +366,17 @@ test('nothing here messages or calls anyone, and "נועה תחייג" is never 
   const hosts = [...new Set(calls.map(c => new URL(c.u).host))];
   assert.deepEqual(hosts, ['api.monday.com'], 'the only place this code talks to is monday');
   assert.ok(!calls.some(c => /graph\.facebook\.com|retellai|telnyx|twilio|slack/.test(c.u)));
-  for (const m of mutations()) {
+  /* 06/12 Richard: a note also becomes one monday Update (create_update, body only); nothing else but column writes */
+  const ups = mutations().filter(m => /create_update\(/.test(m.query));
+  assert.equal(ups.length, 1, 'the one note → one monday update');
+  assert.match(ups[0].query, /^mutation\(\$i:ID!,\$b:String!\)\{ create_update\(item_id:\$i, body:\$b\)\{ id \} \}$/);
+  assert.match(ups[0].variables.b, /לנסות שוב$/);
+  for (const m of mutations().filter(m => !/create_update\(/.test(m.query))) {
     assert.match(m.query, /^mutation\(\$b:ID!,\$i:ID!,\$v:JSON!\)\{ change_multiple_column_values\(/);
     assert.ok(!m.variables.v.includes(MCOL.dial), 'the dial tick is not in any write');
     for (const col of Object.keys(JSON.parse(m.variables.v))) assert.ok(Object.values(WRITABLE).includes(col), col);
   }
-  assert.equal(mutations().length, 2);
+  assert.equal(mutations().length, 3, '2 column writes + 1 monday update (06/12 Richard)');
   assert.equal(M.items.get('102').cols[MCOL.dial], 'v', 'the tick Shalev set is as she left it'); assert.equal(M.items.get('101').cols[MCOL.dial], '');
   assert.equal(STATUS_INDEX['לא ענה'], 2);
   assert.ok(![...e.RATE.m.keys()].some(k => /^(nq:|lq:|noaq:)/.test(k)), 'no call queue entry was created');
