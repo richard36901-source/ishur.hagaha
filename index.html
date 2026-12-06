@@ -2846,6 +2846,13 @@ buildPricing();
       const pre={guests,hostess:true,hostessLocked:false,name:q.get('name')||'',phone:q.get('phone')||'',email:q.get('email')||'',hDate:q.get('date')||'',hCity:q.get('city')||'',occasion:q.get('occasion')||''};
       if(plan) pre.plan=plan;
       whenPopup(()=>IshurPopup.open('offer-hostess',pre));
+    } else if(q.get('src')==='app'&&!q.get('offer')&&!q.get('plan')){
+      /* 06/12 Richard: the app's "אין לי אירוע אצלכם" lands here — open the order
+         at the package choice, name + phone typed in, no package chosen for them */
+      const occ=(CFG.OCCASIONS||[]).some(o=>o.value===q.get('occasion'))?q.get('occasion'):'';
+      const pre={name:(q.get('name')||'').slice(0,60),phone:(q.get('phone')||'').replace(/\D/g,'').slice(0,14),occasion:occ,src:'app',hostess:true,hostessLocked:false};
+      push('app_link',{occasion:occ});
+      whenPopup(()=>IshurPopup.open('app',pre));
     }
   }catch(e){}
 })();
@@ -3151,7 +3158,7 @@ window.addEventListener('load',()=>{
 <script src="assets/theme3.js?v=02608264"></script>
 <script>if(window.IshurTheme)IshurTheme.bind(document.getElementById('navTheme'),true);</script>
 <script src="assets/select.js?v=8ebfbff4"></script>
-<script src="assets/popup.js?v=eac37e5d"></script>
+<script src="assets/popup.js?v=16a16469"></script>
 <script>
 /* 06/12 accessibility: the event cards and the accordion head work with Enter and Space and say their state. No change to the look. */
 (function(){

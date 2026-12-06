@@ -119,7 +119,7 @@ import { suggest as lineupSuggest, clean as lineupClean, ics as lineupIcs, feedK
 import { handleAccount, handleReviewClaim, sendLoginCode, adminSendPin, reviewState, readLedger, ledgerBalance, emailFromLeads, readContact, validEmail, pinFor, tryPinQuiet, resetPin, boardLockOn, boardSessionOk, mintSession as mintAcctSession, verifySession as verifyAcctSession } from './account.js';   /* 12/11 personal-area */
 import { sendEmail as sendPlainEmail } from './outreach.js';
 import { navLinkOk, giftLinkOk } from './links.js';
-import { isTeamNote, saveNote, listNotes, closeNote, noteKey, classifyNote, noteIssue, linkNote } from './teamnotes.js';
+import { isTeamNote, saveNote, listNotes, closeNote, noteKey, classifyNote, noteIssue, linkNote, noteIsTask, mergeNotes, RUN_GAP_MS } from './teamnotes.js';
 import { handleFutureLog } from './future-log.js';   /* 25/11 what is planned + live calls */
 import { handleGuestCard } from './guest-card.js';   /* 25/11 one guest, everything */
 import { handleAnswersLog } from './answers-log.js';   /* 25/11 who answered, how, and the proof */   /* 24/11 the team's requests to Richard */
@@ -4883,11 +4883,18 @@ async function keepTeamNote(env, { id, ts, text, type }) {
   if (mid) await env.RATE.put('tnid:' + mid, nk, { expirationTtl: 7 * 86400 }).catch(() => {});
   await logEvent(env, { area: 'צוות', action: 'בקשה מהצוות נרשמה', ok: true, ref: nk, detail: String(text).slice(0, 200) }).catch(() => {});
   const c = classifyNote(text);
+  /* 06/12 Richard ("לא כל הודעה זה משימה"): a fragment never opens an issue, and a burst opens one at most —
+     a message within RUN_GAP_MS of the last one belongs to the same request (tnlast holds the last note's time) */
+  c.task = noteIsTask(text);
+  let last = null; try { last = JSON.parse((await env.RATE.get('tnlast').catch(() => null)) || 'null'); } catch {}
+  const inRun = !!(last && ts - Number(last.ts || 0) <= RUN_GAP_MS && last.issue);
+  await env.RATE.put('tnlast', JSON.stringify({ ts, issue: !!(last && ts - Number(last.ts || 0) <= RUN_GAP_MS && last.issue) || false }), { expirationTtl: 86400 }).catch(() => {});
   let issue = null;
-  if (c.task && env.TEAMNOTE_LINEAR === 'on') {
+  if (c.task && !inRun && env.TEAMNOTE_LINEAR === 'on') {
     issue = await linearTeamNoteIssue(env, { key: nk, text, at: ts, type, marked: c.marked });
     if (issue.ok) {
       await linkNote(env, nk, issue).catch(() => {});
+      await env.RATE.put('tnlast', JSON.stringify({ ts, issue: true }), { expirationTtl: 86400 }).catch(() => {});
       await logEvent(env, { area: 'צוות', action: 'בקשה מהצוות נפתחה בלינאר', ok: true, ref: nk, detail: issue.identifier }).catch(() => {});
     }
   }
@@ -14311,6 +14318,13 @@ const WORKER = {
     if (url.pathname === '/api/team-notes' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      /* 06/12: several notes into one closed request {action:'merge', keys:[…], title, result} — nothing is deleted */
+      if (b.action === 'merge') {
+        const keys = (Array.isArray(b.keys) ? b.keys : []).map(String).slice(0, 50);
+        const merged = await mergeNotes(env, keys, { title: String(b.title || ''), result: String(b.result || '') });
+        await logEvent(env, { area: 'צוות', action: `${merged.length} בקשות מהוואטסאפ אוחדו לבקשה אחת`, ok: merged.length === keys.length, detail: String(b.title || '').slice(0, 120) }).catch(() => {});
+        return okJson({ ok: merged.length > 0, merged }, origin);
+      }
       if (b.action === 'done') {
         const okd = await closeNote(env, String(b.key || ''), String(b.result || ''));
         if (okd) await logEvent(env, { area: 'צוות', action: 'בקשה מהצוות נסגרה', ok: true, ref: String(b.key), detail: String(b.result || '').slice(0, 200) }).catch(() => {});

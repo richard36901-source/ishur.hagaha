@@ -48,7 +48,7 @@ test('wiring: KV first, Linear only for a task and only where switched on, never
   const f = src.slice(src.indexOf('async function keepTeamNote('), src.indexOf('/* 12/11 Richard: a design request must not be missed'));
   assert.ok(f.indexOf("'tnid:' + mid") > 0 && f.indexOf('dup: true') < f.indexOf('await saveNote('), 'a repeated delivery stops before anything is written');
   assert.ok(f.indexOf('await saveNote(') < f.indexOf('linearTeamNoteIssue('), 'the KV note is written before Linear is called');
-  assert.ok(/if \(c\.task && env\.TEAMNOTE_LINEAR === 'on'\)/.test(f));
+  assert.ok(/if \(c\.task && !inRun && env\.TEAMNOTE_LINEAR === 'on'\)/.test(f), '06/12: and one issue per burst');
   assert.ok(/labelIds: \[TEAMNOTE_LABEL\]/.test(src));
   const r = src.slice(src.indexOf("url.pathname === '/api/staging-teamnote'"), src.indexOf("url.pathname === '/api/staging-probe'"));
   assert.ok(r.indexOf('isStaging(env)') > 0 && r.indexOf('isStaging(env)') < r.indexOf('isAdmin(env, b.admin_key)') && r.indexOf('isAdmin(env, b.admin_key)') < r.indexOf('keepTeamNote('));

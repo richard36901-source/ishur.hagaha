@@ -57,7 +57,65 @@ export async function closeNote(env, key, result) {
 }
 /* what the ops brain raises: a note still open after OPEN_ALERT_MS */
 export function overdueNotes(notes, now = Date.now()) {
-  return (notes || []).filter(n => n.status === 'open' && now - n.ts >= OPEN_ALERT_MS);
+  /* 06/12: one alert per run of messages that is a task, not one per message */
+  return noteRuns(notes).filter(r => r.status === 'open' && runIsTask(r) && now - r.ts >= OPEN_ALERT_MS);
+}
+
+/* ── 06/12 Richard ("לא כל הודעה זה משימה"): Shalev writes in bursts — "מגיע", "והזמנה", "סייב דה דייט", "2 הזמנות".
+   A run of messages less than RUN_GAP_MS apart is ONE request (the whole run is its text); a fragment of one or two
+   words never makes a task on its own; a run is a task only when one of its messages is (the "משימה" word or a request). */
+export const RUN_GAP_MS = 5 * 60 * 1000;
+export function isChatter(text) {
+  const t = String(text || '').replace(/[\u200e\u200f]/g, '').trim();
+  if (!t) return true;
+  if (MARK_RE.test(t)) return false;
+  const words = t.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean);
+  return words.length <= 2;
+}
+export function noteIsTask(text) { return !isChatter(text) && classifyNote(text).task; }
+export function noteRuns(notes, gap = RUN_GAP_MS) {
+  const list = (notes || []).slice().sort((a, b) => a.ts - b.ts);
+  const byKey = new Map(), runs = [];
+  for (const n of list) {
+    /* an explicit merge (merged_into) joins that note's run whatever the gap */
+    const host = n.merged_into && byKey.get(n.merged_into);
+    const last = runs[runs.length - 1];
+    const run = host || (last && !n.run_title && n.ts - last.end <= gap && !last.sealed ? last : null);
+    if (run) { run.notes.push(n); run.end = Math.max(run.end, n.ts); byKey.set(n.key, run); continue; }
+    const r = { key: n.key, ts: n.ts, end: n.ts, notes: [n] }; runs.push(r); byKey.set(n.key, r);
+  }
+  return runs.map(r => {
+    const first = r.notes[0], done = r.notes.every(x => x.status === 'done');
+    const lastDone = r.notes.map(x => x.done_at || '').sort().pop() || '';
+    return { key: r.key, keys: r.notes.map(x => x.key), ts: r.ts, at: first.at, title: first.run_title || '',
+      text: r.notes.map(x => String(x.text || '')).join('\n'), texts: r.notes.map(x => String(x.text || '')),
+      status: done ? 'done' : 'open', result: first.result || '', done_at: done ? lastDone : '', force: !!first.run_title };
+  });
+}
+/* a run is a task: forced (merged), or one of its messages is a request — or, with at least one real sentence in it,
+   the run says enough (6+ words together) to be a hand-over rather than chatter */
+export function runIsTask(run) {
+  if (!run) return false;
+  if (run.force) return true;
+  const texts = run.texts || [run.text];
+  if (texts.some(noteIsTask)) return true;
+  const words = texts.join(' ').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean).length;
+  return texts.some(t => !isChatter(t)) && words >= 6;
+}
+/* 06/12: several notes made into one closed request (the cleanup of a burst): the first carries the title and the result */
+export async function mergeNotes(env, keys, { title, result }) {
+  const ok = [];
+  for (const [i, key] of keys.entries()) {
+    if (!/^teamnote:\d{13}:[A-Za-z0-9]+$/.test(String(key || ''))) continue;
+    let v = null; try { v = JSON.parse((await env.RATE.get(key)) || 'null'); } catch {}
+    if (!v) continue;
+    const at = new Date().toISOString();
+    const nv = i === 0 ? { ...v, status: 'done', run_title: String(title || '').slice(0, 120), result: String(result || '').slice(0, 300), done_at: at }
+      : { ...v, status: 'done', merged_into: keys[0], result: 'מוזג לבקשה אחת', done_at: at };
+    await env.RATE.put(key, JSON.stringify(nv), { expirationTtl: TTL });
+    ok.push(key);
+  }
+  return ok;
 }
 
 /* ── 04/12: which notes become a Linear issue (pure) ─────────────────────────

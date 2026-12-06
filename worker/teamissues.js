@@ -34,7 +34,7 @@
    ========================================================================== */
 import { normEmail, getUser, hiddenTabs } from './auth.js';
 import { rolesOf, isLead, pagesFor, teamList, planRoles, setRoles, PAGE_OF, ROLES, ROLE_HE, cleanRoles } from './roles.js';
-import { listNotes, closeNote } from './teamnotes.js';
+import { listNotes, closeNote, noteRuns, runIsTask } from './teamnotes.js';
 import { resolveFiles, filesOf, deleteError } from './teamfiles.js';
 import { taskAssigned } from './staff-feed.js';   /* 06/12 the in-page alert: a task that was given to me */
 
@@ -97,7 +97,10 @@ export const noteIssueId = key => 'tn' + String(key).split(':')[1] + String(key)
 /* a team note as an item (read-only until someone acts on it) */
 export function noteAsItem(n) {
   const text = clean(n.text, 1200);
-  return { id: noteIssueId(n.key), type: 'request', title: (text.split('\n')[0] || 'בקשה מהוואטסאפ').slice(0, 80), text, event: null,
+  /* 06/12: a run of messages → one item; its title is the first message that is not a fragment (or a merge title) */
+  const lines = text.split('\n').filter(Boolean);
+  const head = n.title || lines.find(l => l.trim().split(/\s+/).length >= 3) || lines[0] || 'בקשה מהוואטסאפ';
+  return { id: noteIssueId(n.key), type: 'request', title: head.slice(0, 80), text, event: null, ...(n.keys && n.keys.length > 1 ? { from_notes: n.keys } : {}),
     opener: TEAMNOTE_FROM, assignee: TEAMNOTE_TO, status: n.status === 'done' ? 'closed' : 'open', created_at: n.at || new Date(n.ts).toISOString(),
     updated_at: n.done_at || n.at || new Date(n.ts).toISOString(), comments: n.result ? [{ by: TEAMNOTE_TO, at: n.done_at || n.at, text: n.result }] : [],
     history: [], source: 'whatsapp', from_note: n.key, readonly: true };
@@ -128,12 +131,12 @@ export async function loadItem(env, id, now = Date.now()) {
 async function noteItems(env, rows, now) {
   const have = new Set(rows.map(r => r.id));
   const notes = await listNotes(env, { days: 30, now }).catch(() => []);
-  return notes.map(noteAsItem).filter(it => !have.has(it.id));
+  return noteRuns(notes).filter(runIsTask).map(noteAsItem).filter(it => !have.has(it.id));
 }
 /* a note's item, made real (first comment / status change). The note itself is not changed here. */
 async function adopt(env, id, now) {
   const notes = await listNotes(env, { days: 30, now }).catch(() => []);
-  const n = notes.find(x => noteIssueId(x.key) === id);
+  const n = noteRuns(notes).find(x => noteIssueId(x.key) === id);
   if (!n) return null;
   const it = noteAsItem(n); delete it.readonly;
   it.history = [{ at: new Date(now).toISOString(), by: TEAMNOTE_FROM, from: '', to: it.status, note: 'נפתח בוואטסאפ' }];
@@ -192,7 +195,7 @@ export async function handleTeam(request, env, origin, d) {
   const who = normEmail(request.headers.get('x-ishur-user') || '');
   /* reads come as {op}, writes as {action} — the sign-in gate logs a POST with `action` and the admin home batch only takes reads,
      so a write named in `op` (or a read named in `action`) is refused rather than slipping past the action log */
-  const READS = ['me', 'list', 'get', 'events'], WRITES = ['create', 'comment', 'status', 'roles', 'attach', 'file-delete', 'to-claude'];
+  const READS = ['me', 'list', 'get', 'events'], WRITES = ['create', 'comment', 'status', 'status-many', 'roles', 'attach', 'file-delete', 'to-claude'];
   const op = b.action !== undefined ? String(b.action) : String(b.op || 'me');
   if (b.action !== undefined ? !WRITES.includes(op) : !READS.includes(op)) return d.deny(400, 'bad-op', origin);
   const now = d.now ? d.now() : Date.now();
@@ -304,12 +307,37 @@ export async function handleTeam(request, env, origin, d) {
       it.status = to;
       const t = clean(b.text, 2000);
       if (t || rf.files.length) { it.comments = [...(it.comments || []), { by: who, at, text: t, ...(rf.files.length ? { files: rf.files } : {}) }].slice(-MAX_COMMENTS); extra = t || `${rf.files.length} קבצים מצורפים`; }
-      if (it.from_note && (to === 'done' || to === 'closed') && NOTE_RE.test(it.from_note)) await closeNote(env, it.from_note, 'בוצע בפאנל הצוות').catch(() => false);
+      if (it.from_note && (to === 'done' || to === 'closed')) for (const k of (it.from_notes || [it.from_note])) if (NOTE_RE.test(k)) await closeNote(env, k, 'בוצע בפאנל הצוות').catch(() => false);
     }
     it.updated_at = at;
     const rows = await saveItem(env, it);
     const sent = await notify(env, d, op, it, who, extra);
     return reply({ item: it, notified: sent }, rows);
+  }
+  /* 06/12 Richard ("סגירה במקביל של כמה משימות"): one call moves many items; the undo sends back each item's old status */
+  if (op === 'status-many') {
+    const moves = (Array.isArray(b.moves) ? b.moves : []).slice(0, 100).map(m => ({ id: String((m && m.id) || ''), to: String((m && m.to) || ''), undo: !!(m && m.undo) }));
+    if (!moves.length) return d.okJson({ ok: false, error: 'empty' }, origin);
+    const at = new Date(now).toISOString(), done = [], failed = [];
+    for (const m of moves) {
+      let it = await getItem(env, m.id);
+      if (!it && /^tn/.test(m.id)) it = await adopt(env, m.id, now);
+      if (!it || !canView(it, who, roles, true)) { failed.push({ id: m.id, error: 'no-item' }); continue; }
+      /* the undo of this person's own batch move (10 minutes) goes back whatever the usual move rules say */
+      const lastH = (it.history || [])[(it.history || []).length - 1];
+      const undoOk = m.undo && lastH && lastH.batch && lastH.by === who && lastH.from === m.to && lastH.to === it.status && now - Date.parse(lastH.at) < 600e3;
+      const err = undoOk ? '' : moveError(it, who, m.to, roles);
+      if (err) { failed.push({ id: m.id, error: err }); continue; }
+      const from = it.status;
+      it.history = [...(it.history || []), { at, by: who, from, to: m.to, ...(undoOk ? { undo: true } : { batch: true }), ...(m.to === 'closed' && normEmail(it.opener) !== who ? { admin_close: true } : {}) }].slice(-100);
+      it.status = m.to; it.updated_at = at;
+      if (it.from_note && (m.to === 'done' || m.to === 'closed')) for (const k of (it.from_notes || [it.from_note])) if (NOTE_RE.test(k)) await closeNote(env, k, 'נסגר בסגירה מרובה').catch(() => false);
+      await saveItem(env, it);
+      done.push({ id: it.id, from, to: m.to });
+    }
+    if (d.logEvent) await d.logEvent(env, { area: 'צוות', action: `סגירה מרובה: ${done.length} משימות`, ok: !failed.length, detail: done.map(x => x.id + ':' + x.from + '→' + x.to).join(' ').slice(0, 400) }).catch(() => {});
+    const rows = await readIndex(env);
+    return reply({ done, failed }, [...rows, ...(await noteItems(env, rows, now)).map(summaryOf)]);
   }
   if (op === 'roles') {
     const plan = planRoles(who, roles, b.email, b.roles);

@@ -160,6 +160,14 @@
       '@media (max-width:640px){.tp-pdf{height:60vh}.tp-lb-cap{flex-basis:100%;max-width:100%;text-align:center}}' +
       '@media (max-width:640px){.tp-tab{top:auto;bottom:calc(72px + env(safe-area-inset-bottom));writing-mode:horizontal-tb;flex-direction:row;border-radius:0 8px 8px 0;padding:.5rem .6rem}' +
         '.tp{width:100vw;bottom:0;border-right:none;z-index:70}}' +
+      /* 06/12 multi-select close */
+      '.tp-selrow{display:flex;align-items:stretch;gap:.4rem;margin:0 0 .45rem}.tp-selrow .tp-row{margin:0;flex:1;min-width:0}' +
+      '.tp-ck{flex:none;width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;border:1px solid var(--tp-line);border-radius:8px;background:var(--tp-card);cursor:pointer}.tp-ck input{width:20px;height:20px;margin:0;accent-color:var(--tp-pine)}' +
+      '.tp-selrow.on .tp-ck,.tp-selrow.on .tp-row{border-color:var(--tp-pine)}' +
+      '.tp-selbar{position:sticky;top:-.6rem;z-index:2;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;margin:-.6rem -.8rem .6rem;padding:.5rem .8rem;background:var(--tp-bg);border-bottom:1px solid var(--tp-line)}' +
+      '.tp-selbar .tp-btn,.tp-selbtn{min-height:44px}.tp-selbar b{flex:1;font-size:.85rem}.tp-selbar .tp-sw{min-height:44px}.tp-selbar .tp-sw input{width:18px;height:18px}' +
+      '.tp-undo{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:.6rem;background:#1B2420;color:#fff;padding:.4rem .5rem .4rem .9rem;border-radius:8px;font:600 .85rem Heebo,system-ui,sans-serif;direction:rtl;box-shadow:0 8px 24px rgba(0,0,0,.2)}' +
+      '.tp-undo .tp-btn{min-height:44px;background:transparent;color:#F2C46B;border-color:#3A443D}' +
       '@media (prefers-reduced-motion:no-preference){.tp{animation:tpIn .16s ease-out}@keyframes tpIn{from{transform:translateX(-12px)}to{transform:none}}}';
 
     var tab, panel, body, tabsBox, allSw, docks = [];
@@ -233,7 +241,22 @@
         mb.addEventListener('click', function () { S.showClosed = !S.showClosed; render(); });
         body.appendChild(mb);
       };
-      if (!rows.length) { body.appendChild(el('div', 'tp-empty', S.tab === 'opened' ? 'אין משימות פתוחות שפתחת.' : 'אין משימות פתוחות אלייך.')); moreBtn(); return; }
+      if (!rows.length) { S.sel = null; body.appendChild(el('div', 'tp-empty', S.tab === 'opened' ? 'אין משימות פתוחות שפתחת.' : 'אין משימות פתוחות אלייך.')); moreBtn(); return; }
+      var open = rows.filter(function (r) { return r.status !== 'closed'; });
+      if (S.sel) {   /* 06/12 Richard: "סגירה במקביל של כמה משימות" */
+        Object.keys(S.sel).forEach(function (id) { if (!open.some(function (r) { return r.id === id; })) delete S.sel[id]; });
+        var n = Object.keys(S.sel).length, bar = el('div', 'tp-selbar');
+        var all = el('label', 'tp-sw'), ac = el('input'); ac.type = 'checkbox'; ac.className = 'tp-selall'; ac.checked = n > 0 && n === open.length;
+        ac.addEventListener('change', function () { S.sel = {}; if (ac.checked) open.forEach(function (r) { S.sel[r.id] = 1; }); render(); });
+        all.appendChild(ac); all.appendChild(el('span', '', 'הכל')); bar.appendChild(all);
+        bar.appendChild(el('b', 'tp-seln', n + ' נבחרו'));
+        var cl = el('button', 'tp-btn tp-pri tp-selclose', 'סגירה'); cl.type = 'button'; cl.disabled = !n; cl.addEventListener('click', function () { closeMany(Object.keys(S.sel), cl); }); bar.appendChild(cl);
+        var cn = el('button', 'tp-btn tp-selcancel', 'ביטול'); cn.type = 'button'; cn.addEventListener('click', function () { S.sel = null; render(); }); bar.appendChild(cn);
+        body.appendChild(bar);
+      } else if (open.length > 1) {
+        var sb = el('button', 'tp-btn tp-selbtn', 'בחירה'); sb.type = 'button'; sb.style.cssText = 'display:block;margin:0 0 .5rem auto';
+        sb.addEventListener('click', function () { S.sel = {}; render(); }); body.appendChild(sb);
+      }
       rows.forEach(function (r) {
         var b = el('button', 'tp-row' + (r.status === 'closed' ? ' closed' : '')); b.type = 'button';
         var top = el('div', 'tp-m');
@@ -242,10 +265,50 @@
         if (r.source === 'whatsapp') top.appendChild(el('span', 'tp-chip', 'וואטסאפ'));
         b.appendChild(top); b.appendChild(el('b', '', r.title));
         b.appendChild(el('div', 'tp-m', [r.ev, nameOf(r.opener) + ' ← ' + nameOf(r.assignee), when(r.updated_at), r.n ? r.n + ' תגובות' : ''].filter(Boolean).join(' · ')));
-        b.addEventListener('click', function () { openItem(r.id); });
-        body.appendChild(b);
+        var pressT = null;
+        b.addEventListener('click', function () { if (b._lp) { b._lp = false; return; } if (S.sel && r.status !== 'closed') { toggle(r.id); return; } openItem(r.id); });
+        if (r.status !== 'closed') {   /* long-press starts the selection */
+          b.addEventListener('pointerdown', function () { clearTimeout(pressT); pressT = setTimeout(function () { b._lp = true; if (!S.sel) S.sel = {}; S.sel[r.id] = 1; render(); }, 550); });
+          ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { b.addEventListener(ev, function () { clearTimeout(pressT); }); });
+        }
+        if (S.sel && r.status !== 'closed') {
+          var wrap = el('div', 'tp-selrow' + (S.sel[r.id] ? ' on' : '')), ck = el('label', 'tp-ck'), ci = el('input');
+          ci.type = 'checkbox'; ci.checked = !!S.sel[r.id]; ci.setAttribute('aria-label', 'בחירת ' + r.title);
+          ci.addEventListener('change', function () { toggle(r.id); });
+          ck.appendChild(ci); wrap.appendChild(ck); wrap.appendChild(b); body.appendChild(wrap);
+        } else body.appendChild(b);
       });
       moreBtn();
+    }
+    function toggle(id) { if (!S.sel) S.sel = {}; if (S.sel[id]) delete S.sel[id]; else S.sel[id] = 1; render(); }
+    var undoEl = null, undoT = null;
+    function undoToast(text, back) {
+      if (undoEl) undoEl.remove(); clearTimeout(undoT);
+      undoEl = el('div', 'tp-undo'); undoEl.setAttribute('role', 'status'); undoEl.appendChild(el('span', '', text));
+      if (back && back.length) {
+        var u = el('button', 'tp-btn tp-undobtn', 'ביטול'); u.type = 'button';
+        u.addEventListener('click', function () {
+          u.disabled = true;
+          api({ action: 'status-many', moves: back }).then(function (r) { cacheDrop(); undoToast(r && r.ok ? 'הוחזר' : 'לא הוחזר, נסו שוב'); refresh(); });
+        });
+        undoEl.appendChild(u);
+      }
+      document.body.appendChild(undoEl);
+      var el0 = undoEl; undoT = setTimeout(function () { el0.remove(); if (undoEl === el0) undoEl = null; }, 8000);
+    }
+    function closeMany(ids, btn) {
+      if (!ids.length) return;
+      btn.disabled = true; btn.textContent = 'סוגר…';
+      api({ action: 'status-many', moves: ids.map(function (id) { return { id: id, to: 'closed' }; }) }).then(function (r) {
+        cacheDrop();
+        if (!r || !r.ok) { btn.disabled = false; btn.textContent = 'לא נסגר, נסו שוב'; return; }
+        var done = r.done || [];
+        S.items.forEach(function (it) { done.forEach(function (d) { if (d.id === it.id) it.status = 'closed'; }); });
+        S.sel = null; render();
+        var fail = (r.failed || []).length;
+        undoToast(done.length + ' נסגרו' + (fail ? ' · ' + fail + ' בלי הרשאה' : ''), done.map(function (d) { return { id: d.id, to: d.from, undo: true }; }));
+        refresh();
+      });
     }
     function openItem(id) {
       S.view = 'detail'; S.item = null; body.textContent = ''; body.appendChild(el('div', 'tp-empty', 'טוען…'));

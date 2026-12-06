@@ -867,6 +867,9 @@ window.IshurPopup = (function () {
     document.body.style.overflow = 'hidden';
     document.body.classList.add('modal-open');
     setStep(1, 'next');
+    /* 06/12 Richard: from the app ("אין לי אירוע אצלכם") the details are already
+       known, so the order starts at the package choice; bad details stay on step 1 */
+    if (pre && pre.src === 'app' && checkName(true) && checkPhone(true) && checkEmail(true)) setStep(2, 'next');
 
     IshurLead.popupOpen(where);
   }

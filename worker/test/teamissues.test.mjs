@@ -252,3 +252,23 @@ test('26/11 to-claude: the whole task is queued for the Claude chat with its thr
   assert.match(b, /משימת צוות ti1: לבדוק את שוהם/); assert.match(b, /שוהם ושי · 2026-12-02/); assert.match(b, /הסעה מבאר שבע/); assert.match(b, /בטיפול/);
   assert.match(b, /team-file\?k=team%2Fti1%2Ff1-a\.png/); assert.match(b, /team-file\?k=team%2Fti1%2Ff2-r\.m4a/); assert.doesNotMatch(b, /gone\.pdf/);
 });
+
+/* ── 06/12 Richard: "סגירה במקביל של כמה משימות" — status-many + undo ─── */
+test('status-many: one call closes the batch, refuses what the person may not close, and only the same person can undo it', async () => {
+  const env = { RATE: kv(users()) }; const d = mkD();
+  const mk = async (who, to, t) => (await call(env, who, { action: 'create', type: 'request', title: t, assignee: to }, d)).item.id;
+  const a = await mk(S, R, 'בקשה ראשונה לבדיקה'), b = await mk(S, R, 'בקשה שנייה לבדיקה'), c = await mk(R, S, 'בקשה של ריצארד'), x = await mk(R, S, 'עוד אחת של ריצארד');
+  const out = await call(env, X, { action: 'status-many', moves: [{ id: a, to: 'closed' }] }, d);
+  assert.deepEqual([out.done.length, out.failed.length], [0, 1], 'an outsider closes nothing');
+  const r = await call(env, S, { action: 'status-many', moves: [a, b, c].map(id => ({ id, to: 'closed' })) }, d);
+  assert.equal(r.ok, true); assert.deepEqual(r.done.map(z => z.id).sort(), [a, b, c].sort(), 'Shalev is admin: all three close');
+  for (const id of [a, b, c]) assert.equal((await call(env, S, { op: 'get', id }, d)).item.status, 'closed');
+  assert.equal((await call(env, S, { op: 'get', id: x }, d)).item.status, 'open', 'not selected = not touched');
+  assert.equal((await call(env, S, { op: 'get', id: c }, d)).item.history.at(-1).batch, true);
+  const other = await call(env, R, { action: 'status-many', moves: [{ id: a, to: 'open', undo: true }] }, d);   /* a: Richard is only the assignee, so normal rules don't let him reopen */
+  assert.equal(other.done.length, 0, 'the undo is only for the person who closed the batch');
+  const un = await call(env, S, { action: 'status-many', moves: [a, b, c].map(id => ({ id, to: 'open', undo: true })) }, d);
+  assert.equal(un.done.length, 3);
+  for (const id of [a, b, c]) assert.equal((await call(env, S, { op: 'get', id }, d)).item.status, 'open');
+  assert.equal((await call(env, S, { action: 'status-many', moves: [] }, d)).error, 'empty');
+});

@@ -21,11 +21,11 @@ test('what counts as a request: typed by a person on the client line, to the own
 });
 test('a note is kept open, listed in order, and closed with what was done', async () => {
   const env = { RATE: kv() }; const now = Date.parse('2026-11-24T10:00:00Z');
-  const k1 = await saveNote(env, { id: 'wamid.AAA==', ts: now - 8 * 3600e3, text: 'בקשה ראשונה', type: 'text' });
-  const k2 = await saveNote(env, { id: 'wamid.BBB==', ts: now - 3600e3, text: 'בקשה שנייה', type: 'image' });
+  const k1 = await saveNote(env, { id: 'wamid.AAA==', ts: now - 8 * 3600e3, text: 'בקשה ראשונה: להוריד את האורח מהרשימה', type: 'text' });   /* 06/12: a two-word fragment is no longer a request */
+  const k2 = await saveNote(env, { id: 'wamid.BBB==', ts: now - 3600e3, text: 'בקשה שנייה: לבדוק את התמונה', type: 'image' });
   assert.equal(k1, noteKey(now - 8 * 3600e3, 'wamid.AAA==')); assert.ok(/^teamnote:\d{13}:[A-Za-z0-9]+$/.test(k1));
   let notes = await listNotes(env, { days: 7, now });
-  assert.deepEqual(notes.map(n => [n.text, n.status]), [['בקשה ראשונה', 'open'], ['בקשה שנייה', 'open']]);
+  assert.deepEqual(notes.map(n => [n.text, n.status]), [['בקשה ראשונה: להוריד את האורח מהרשימה', 'open'], ['בקשה שנייה: לבדוק את התמונה', 'open']]);
   assert.deepEqual(overdueNotes(notes, now).map(n => n.key), [k1], 'only the one open for more than six hours');
   assert.equal(OPEN_ALERT_MS, 6 * 3600e3);
   assert.equal(await closeNote(env, k1, 'בוצע: הוסר'), true);

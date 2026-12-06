@@ -43,6 +43,7 @@ ok(Object.entries(BUNDLES).every(([k, b]) => { const c = CFG.bundleFor(k); retur
 /* ── Part B ── */
 async function loadPlaywright() {
   try { return await import('playwright'); } catch (e) { /* fall through */ }
+  if (process.env.PW_PATH) { try { return await import(pathToFileURL(process.env.PW_PATH)); } catch (e) { /* fall through */ } }
   const base = join(homedir(), '.npm/_npx');
   if (!existsSync(base)) return null;
   for (const d of readdirSync(base)) { const p = join(base, d, 'node_modules/playwright/index.mjs'); if (existsSync(p)) { try { return await import(pathToFileURL(p)); } catch (e) { /* next */ } } }
@@ -117,6 +118,22 @@ if (!process.argv.includes('--no-browser')) {
       const hc = b.posts.find(p => p.hostess);
       ok(!!hc && hc.hostess.design === true && hc.hostess.offer === 'winter1990', 'hostess-check carries design + offer', JSON.stringify(hc || {}).slice(0, 160));
       await b.page.close();
+      console.log('B3 ?src=app (the app\'s "אין לי אירוע אצלכם")');
+      const ap = await open('?src=app&name=%D7%A9%D7%99%D7%A8%D7%94%20%D7%9C%D7%95%D7%99' + '%3Cb%3E'.repeat(30) + '&phone=050-123-4567&occasion=bar');
+      ok(await ap.page.$eval('#order-modal', el => el.classList.contains('open')), 'popup opens');
+      ok(await ap.page.$eval('#ws2', el => el.classList.contains('active')), 'starts at the package choice (step 2)');
+      ok((await ap.page.$eval('#f-name', el => el.value)).length <= 60 && (await ap.page.$eval('#f-name', el => el.value)).startsWith('שירה לוי'), 'name filled, cut to 60');
+      ok(await ap.page.$eval('#f-phone', el => el.value) === '0501234567', 'phone digits only');
+      ok(await ap.page.$eval('#f-occasion', el => el.value) === 'bar', 'occasion mapped');
+      ok(!(await ap.page.$('#f-plans .plan-opt.on')), 'no package preselected');
+      await ap.page.close();
+      const bad = await open('?src=app&name=x&phone=0501234567&occasion=zzz');
+      ok(await bad.page.$eval('#order-modal', el => el.classList.contains('open')) && await bad.page.$eval('#ws1', el => el.classList.contains('active')), 'a bad name stays on step 1');
+      ok(await bad.page.$eval('#f-occasion', el => el.value) === '', 'unknown occasion dropped');
+      await bad.page.close();
+      const none = await open('');
+      ok(!(await none.page.$eval('#order-modal', el => el.classList.contains('open'))), 'no src=app → no popup');
+      await none.page.close();
       ok(!errors.length, 'no page errors', errors.slice(0, 3).join(' | '));
     } finally { await browser.close(); srv.close(); }
   }
