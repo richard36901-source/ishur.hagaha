@@ -730,7 +730,7 @@
   <p id="invNotice" style="display:none;background:rgba(168,64,47,.08);border:1px solid rgba(168,64,47,.35);border-radius:10px;padding:.5rem .8rem;font-size:.8rem;color:#A8402F;font-weight:600;margin:0 0 .6rem"></p>
   <div class="fold" id="fold-events" hidden>
     <div id="pfBox">
-    <div class="pf-bar"><div class="pf-filt"><select id="pfState" aria-label="מצב האירוע"><option value="all">כל האירועים</option><option value="open">עוד לא התקיימו</option><option value="nosend">לא התחילה שליחה</option><option value="done">הסתיימו</option><option value="cancel">בוטלו</option><option value="hold">מוקפאים</option></select><select id="pfPeriod" aria-label="תקופה"><option value="all">כל הזמנים</option><option value="week">השבוע</option><option value="month">החודש</option><option value="next">החודש הבא</option><option value="prev">החודש שעבר</option><option value="year">השנה</option></select></div><div class="pf-legend" id="pfLegend"></div><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" id="pfFull" aria-pressed="false">מסך מלא</button></div>
+    <div class="pf-bar"><div class="pf-filt"><input id="pfQ" type="search" placeholder="חיפוש: שם, טלפון, חבילה" aria-label="חיפוש אירוע" autocomplete="off" style="min-height:44px;border-radius:8px;padding:0 .7rem;min-width:200px"><select id="pfState" aria-label="מצב האירוע"><option value="all">כל האירועים</option><option value="open">עוד לא התקיימו</option><option value="nosend">לא התחילה שליחה</option><option value="done">הסתיימו</option><option value="cancel">בוטלו</option><option value="hold">מוקפאים</option></select><select id="pfPeriod" aria-label="תקופה"><option value="all">כל הזמנים</option><option value="week">השבוע</option><option value="month">החודש</option><option value="next">החודש הבא</option><option value="prev">החודש שעבר</option><option value="year">השנה</option></select></div><div class="pf-legend" id="pfLegend"></div><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" id="pfFull" aria-pressed="false">מסך מלא</button></div>
     <div id="pfStrip"></div>
     <div class="tblwrap tall">
       <table id="tbl">
@@ -1778,6 +1778,9 @@
     var list = shown.map(function (e) { return IshurProfit.rowOf(e, (costMap[(e.token || '').slice(0, 8)] || 0) / 100 * USD_ILS, { costKnown: costLoaded, done: isDone(e), hold: !!(e.token && holdMap[e.token]) }); });
     list = IshurProfit.filterRows(list, pfFilter, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }));
     if (shown.length && !list.length) rows.innerHTML = '<tr><td colspan="15" style="text-align:center;color:var(--ink3);padding:1.2rem">אין אירועים בסינון הזה</td></tr>';
+    /* 06/12 Richard: free-text search over the rows */
+    var pq = (($('pfQ') || {}).value || '').trim().toLowerCase().replace(/[-\s]/g, '');
+    if (pq) { list = list.filter(function (pr) { var e = pr.e || {}; return [e.name, e.phone, e.plan, e.token, e.date, e.client, e.email].join(' ').toLowerCase().replace(/[-\s]/g, '').indexOf(pq) >= 0; }); if (!list.length && shown.length) rows.innerHTML = '<tr><td colspan="15" style="text-align:center;color:var(--ink3);padding:1.2rem">לא נמצא אירוע</td></tr>'; }
     paintProfitStrip(list);
     if (pfSort.key) list = IshurProfit.sortRows(list, pfSort.key, pfSort.dir);
     list.forEach(function (pr) {
@@ -1847,6 +1850,7 @@
   }
   /* a tap on a column name: ascending, again descending, a third time back to the usual order */
   (function () {
+    var pfq = $('pfQ'); if (pfq) pfq.addEventListener('input', function () { renderEventsTable(); });
     var head = document.querySelector('#tbl thead'); if (!head) return;
     head.addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('.pf-sort'); if (!b) return;
