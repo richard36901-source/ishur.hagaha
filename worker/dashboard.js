@@ -293,7 +293,7 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
     return d && d < todayIso ? 'passed' : 'scheduled';
   };
   /* 06/12 Save the Date: its own row first, delivery only (std.js) */
-  if (sent.std) { const r = stdRow(sent.std.rec, { count: sent.std.count, total: eligible(1), dead: sent.std.dead, flag: sent.std.flag, todayIso, ilHour: ilHourNow, img: sent.std.img || '' }); if (r) sends.push(r); }
+  if (sent.std) { const r = stdRow(sent.std.rec, { count: sent.std.count, total: eligible(1), dead: sent.std.dead, flag: sent.std.flag, todayIso, ilHour: ilHourNow, img: sent.std.img || '', approval: sent.std.approval || '' }); if (r) sends.push(r); }
   if (c(39)) sends.push({ key: 'invite', label: 'ההזמנה ואישור ההגעה', date: c(39), status: state(1, c(39)), editable: state(1, c(39)) === 'scheduled', sent_n: cnt(1) });
   if (c(40)) sends.push({ key: 'reminder', label: 'תזכורת למתלבטים', date: c(40), status: state(2, c(40)), editable: state(2, c(40)) === 'scheduled', sent_n: cnt(2) });
   /* 06/12 Richard: a second reminder to the undecided in every package; no day yet → the client picks one (nothing sends by itself) */

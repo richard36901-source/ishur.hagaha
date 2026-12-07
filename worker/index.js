@@ -168,7 +168,7 @@ import { payDirectWrite, payTokenFor } from './pay-direct.js';   /* 04/12: the e
 import { handleClientStop, handleClientStopLift, clientStopOf, publicStop } from './client-stop.js';
 import { handleNoticePreview, handleNoticeSchedule, handleNoticeCancel, runGuestNotices, NOTICE_TEMPLATES, publicNotice, isPending } from './guest-notice.js';   /* 26/11 track-cancel */
 import { handleGuestAnswer, modulesOf, checkAnswer, setModuleAnswer, legacyAnswersById } from './board-modules.js';   /* 28/11: the board's module sections (manual answers, add a guest with an answer) */
-import { STD_TEMPLATE, STD_IMG_TEMPLATE, STD_PRICE, STD_LABEL, parseStd, stdDateError, stdDue, stdButton } from './std.js';   /* 06/12 Save the Date add-on */
+import { STD_TEMPLATE, STD_IMG_TEMPLATE, STD_PRICE, STD_LABEL, parseStd, stdDateError, stdDue, stdButton, parseStdTmpl, stdMessage } from './std.js';   /* 06/12 Save the Date add-on */
 import { actorOf, actorLabel, boardActor } from './actor.js';   /* 25/11 track-board: who did it on the client board (team vs client, PIN vs link) */   /* 25/11 track-board: the client's red stop button */
 import { normAudience, audienceIncludes, parseAddon, dateGuard, ilHM, addonDialOk, addonDayReady, addonOwesDial, addonUnserved, handleCallsAddonDate, deliveredCount, bumpDelivered, firstSentAt } from './send-plan.js';   /* 25/11 track-board: audience + day of an added round, the board's state line */
 
@@ -5740,6 +5740,21 @@ async function templateApproved(env, name) {
   return ok;
 }
 
+/* 07/12: a template's review state on the guests WABA, live from Meta, cached at most 10 minutes:
+   'APPROVED' | 'PENDING' | 'REJECTED' | ... | '' (not found / no answer) */
+async function templateStatus(env, name) {
+  const ck = 'tmplst:' + name;
+  const c = env.RATE ? await env.RATE.get(ck).catch(() => null) : null;
+  if (c !== null && c !== undefined) return c === '-' ? '' : c;
+  let st = '';
+  try {
+    const r = await fetch(`https://graph.facebook.com/v21.0/${clientWabaFor('guests')}/message_templates?name=${encodeURIComponent(name)}&fields=name,status`, { headers: { Authorization: 'Bearer ' + env.WA_TOKEN_GUESTS } });
+    const j = await r.json(); st = String((((j.data || []).find(y => y.name === name)) || {}).status || '').toUpperCase();
+  } catch {}
+  if (env.RATE) await env.RATE.put(ck, st || '-', { expirationTtl: 600 }).catch(() => {});
+  return st;
+}
+
 /* 03/11: status + body/footer/buttons of one template on the guests WABA
    (read-only GET; the sub-event dry run renders the exact text from it) */
 async function templateDetails(env, name) {
@@ -6920,6 +6935,8 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
   const videoUrl = hasVideo ? 'https://go.ishur.io/vid/' + token : '';
   const stdPub = wave.std ? await pubIdOf(env, token) : '';   /* 06/12 Save the Date calendar button */
   const stdImg = wave.std ? await stdImageUrl(env, token) : '';
+  /* 07/12: the event's own Save the Date wording, when it has one (std.js stdMessage) */
+  const stdCustom = wave.std && env.RATE ? parseStdTmpl(await env.RATE.get('stdtmpl:' + token).catch(() => null)) : null;
   /* no guests number = nothing leaves. The wave stays open and untouched:
      no budget spent, no cursor moved, no flag written. It resumes on its own
      the moment the secrets exist. */
@@ -7029,8 +7046,12 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
     const abv = wave.std || custom || styled || ynTwin ? null : await ab.pickVariant(env, abType, phone, token, { current: chosenTmpl });
     const res = wave.std
       /* 06/12 Save the Date: its own template, the calendar button only (the public id, never the token) */
-      ? await sendTemplate(env, phone, STD_IMG_TEMPLATE, [name, occasion, hosts, date], stdImg, 'he', 'guests',
+      ? (stdCustom
+        /* 07/12: the event's own wording (std.js stdMessage: its template, no body parameters) */
+        ? await sendTemplate(env, phone, stdMessage({ custom: stdCustom }).template, stdMessage({ custom: stdCustom }).params, stdImg, 'he', 'guests',
           { occasion, wave: 'std', token, name, components: stdButton(stdPub) })
+        : await sendTemplate(env, phone, STD_IMG_TEMPLATE, [name, occasion, hosts, date], stdImg, 'he', 'guests',
+          { occasion, wave: 'std', token, name, components: stdButton(stdPub) }))
       : custom
       ? await sendTemplate(env, phone, custom.name, [], custom.header === 'NONE' ? '' : (custom.header === 'VIDEO' ? videoUrl : invite), 'he', 'guests', { occasion, wave: wave.key, token, name })
       : await sendTemplate(env, phone, ynTwin || (abv ? abv.template : chosenTmpl),
@@ -7092,7 +7113,7 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
       range: `אורחים!${col}${row}`, values: [[stamp]],
     }))).catch(() => {});
   }
-  return { wave: wave.key, tmpl: wave.std ? STD_IMG_TEMPLATE : inviteTmpl, sent, skippedOptout, skippedAnswered, skippedDone, deferred, failed, truncated };
+  return { wave: wave.key, tmpl: wave.std ? (stdCustom ? stdCustom.name : STD_IMG_TEMPLATE) : inviteTmpl, sent, skippedOptout, skippedAnswered, skippedDone, deferred, failed, truncated };
 }
 
 /* 09/11: thank-you messages wait for the waves at most this many days after the event, then go regardless */
@@ -7426,14 +7447,24 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
     /* 06/12 Save the Date: one send to the same list on its own day, before the invitation; held until Meta approves */
     if (env.RATE) {
       const sr = parseStd(await env.RATE.get('std:' + token).catch(() => null));
+      const stdTmplName = (parseStdTmpl(await env.RATE.get('stdtmpl:' + token).catch(() => null)) || {}).name || STD_IMG_TEMPLATE;
       if (sr && stdDue(sr, { today, invite: String(ev[39] || '').trim().slice(0, 10), evDate: String(ev[6] || '').trim().slice(0, 10) }) && !(await env.RATE.get(`wave:${token}:std`))) {
         if (!(await stdImageUrl(env, token))) out.push({ token, type: 'std_held', why: 'no-image' });
         else if (!dry && !(await templateApproved(env, STD_IMG_TEMPLATE))) out.push({ token, type: 'std_held', why: 'template-pending' });
+        /* 07/12: an event with its own wording waits for THAT template; never falls back to the house one */
+        else if (!dry && stdTmplName !== STD_IMG_TEMPLATE && !(await templateApproved(env, stdTmplName))) {
+          out.push({ token, type: 'std_held', why: 'template-pending', template: stdTmplName });
+          /* the day came and Meta has not approved the event's own wording: the team hears once a day (Slack only) */
+          if (!(await env.RATE.get(`stdheldsl:${token}:${today}`))) {
+            await env.RATE.put(`stdheldsl:${token}:${today}`, '1', { expirationTtl: 3 * 86400 }).catch(() => {});
+            await slackPost(env, `⏸️ *Save the Date מוחזק* · אירוע ${token.slice(0, 8)} · התבנית ${stdTmplName} עוד לא אושרה במטא (${(await templateStatus(env, stdTmplName).catch(() => '')) || 'לא ידוע'}). לא נשלח כלום לאורחים עד האישור.`, { oneoff: true }).catch(() => {});
+          }
+        }
         else {
           const res = await sendWave(env, ev, token, guests, { key: 'std', std: true, onlyUnanswered: false }, dry, budget);
           if (res.truncated) wavesWanting = true;
           if (!dry && (res.sent || res.failed)) await logEvent(env, { area: 'שליחה', action: 'Save the Date · פעימה', ok: res.failed === 0, review: res.failed > 0, token, detail: `נשלחו ${res.sent} · נכשלו ${res.failed}${res.truncated ? ' · ממשיך בפעימה הבאה' : ''}` }).catch(() => {});
-          if (!dry && res.sent) await addEvCost(env, token, res.sent * msgCost(STD_IMG_TEMPLATE));
+          if (!dry && res.sent) await addEvCost(env, token, res.sent * msgCost(stdTmplName));
           if (!dry && !res.truncated && !res.held && res.failed === 0) await env.RATE.put(`wave:${token}:std`, today, { expirationTtl: 120 * 86400 });
           out.push({ token, type: 'std', ...res });
         }
@@ -14025,11 +14056,15 @@ const WORKER = {
          The waves and the calls are answered here, before the lifecycle messages are built. */
       /* 06/12 Richard: the Save the Date row opens its own message (image + text + calendar button), not "bad-send" */
       if (String(b.send || '') === 'std') {
-        const t = await tmplText(STD_IMG_TEMPLATE);
+        /* 07/12: the same builder the send uses (std.js stdMessage), with the same event values; an event's own
+           wording is shown from its stored body, exactly what its template carries */
+        const stdCustom = parseStdTmpl(await env.RATE.get('stdtmpl:' + tok).catch(() => null));
+        const t = stdCustom ? null : await tmplText(STD_IMG_TEMPLATE);
         const stdImg = await stdImageUrl(env, tok).catch(() => '');
-        const params = ['דנה', String(ev[5] || '').trim() || 'אירוע', eventHosts(ev) || 'בעלי השמחה', heDate(date)];
-        const msg = t && t.body ? { key: 'std', title: 'Save the Date', text: fill(t.body, params), buttons: t.buttons || ['הוספה ליומן'], footer: t.footer || '', image: stdImg || '', button_kinds: (t.buttons || ['x']).map(() => 'link'), header: '' } : null;
-        return okJson({ ok: true, send: 'std', kind: 'wave', guest: 'דנה', template: STD_IMG_TEMPLATE, messages: msg ? [msg] : [], notes: [], why: msg ? '' : 'no-template-text' }, origin);
+        const sm = stdMessage({ custom: stdCustom, houseBody: t && t.body, name: 'דנה', occasion: String(ev[5] || '').trim(), hosts: eventHosts(ev), date: heDate(String(ev[6] || '').trim()) });
+        const msg = sm.text ? { key: 'std', title: 'Save the Date', text: sm.text, buttons: (t && t.buttons) || ['הוספה ליומן'], footer: (t && t.footer) || '', image: stdImg || '', button_kinds: ((t && t.buttons) || ['x']).map(() => 'link'), header: '' } : null;
+        const pending = stdCustom ? !(await templateApproved(env, stdCustom.name)) : false;
+        return okJson({ ok: true, send: 'std', kind: 'wave', guest: 'דנה', template: sm.template, messages: msg ? [msg] : [], notes: pending ? ['הנוסח הזה ממתין לאישור מטא · עד האישור לא יישלח Save the Date'] : [], why: msg ? '' : 'no-template-text' }, origin);
       }
       const sk = b.send !== undefined ? sendKind(b.send) : null;
       if (b.send !== undefined && !sk) return deny(400, 'bad-send', origin);
@@ -16960,7 +16995,9 @@ const WORKER = {
         const si = await env.RATE.getWithMetadata('stdimg:' + token, { type: 'stream' }).catch(() => null);
         if (si && si.value && si.value.cancel) si.value.cancel().catch(() => {});
         const img = si && si.value ? 'https://' + url.hostname + '/img/std/' + (await pubIdOf(env, token)) + '?v=' + ((si.metadata && si.metadata.at) || '1') : '';
-        sentWaves.std = { rec: sr, count: (ls.keys || []).length, dead: (ld.keys || []).length, flag: !!fl, img }; } } catch {} }
+        const stc = parseStdTmpl(await env.RATE.get('stdtmpl:' + token).catch(() => null));
+        const approval = await templateStatus(env, stc ? stc.name : STD_IMG_TEMPLATE).catch(() => '');
+        sentWaves.std = { rec: sr, count: (ls.keys || []).length, dead: (ld.keys || []).length, flag: !!fl, img, approval }; } } catch {} }
       sentWaves.normPhone = normPhone;
       const snapshot = buildDashboard(token, raw, refCount, sentWaves);
       /* 12/11 security: the id the board puts in the links it hands to GUESTS (group RSVP link, table QR) */
