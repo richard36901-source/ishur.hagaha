@@ -204,10 +204,14 @@
       bell.innerHTML = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span class="isl-n" hidden></span>';
       bell.addEventListener('click', function (ev) { ev.stopPropagation(); togglePanel(); });
     }
-    c.appendChild(bell); paintBell();
+    var ph = c.querySelector('.isl-bell-ph'); if (ph) c.replaceChild(bell, ph); else c.appendChild(bell); paintBell();
   }
   document.addEventListener('ishur:bar', mountBell);
-  var bn = 0, biv = setInterval(function () { mountBell(); if (bell && bell.parentNode || ++bn > 40) clearInterval(biv); }, 250);
+  /* 07/12 Richard: the bell blinked on every page change (it waited up to 250ms for the bar). Mount the moment .ibar-corner exists. */
+  mountBell();
+  var bmo = new MutationObserver(function () { mountBell(); if (bell && bell.parentNode) { bmo.disconnect(); clearInterval(biv); } });
+  bmo.observe(document.documentElement, { childList: true, subtree: true });
+  var bn = 0, biv = setInterval(function () { mountBell(); if (bell && bell.parentNode || ++bn > 40) { clearInterval(biv); bmo.disconnect(); } }, 250);
 
   window.IshurIsland = { show: show, poll: poll, muted: muted };
 })();

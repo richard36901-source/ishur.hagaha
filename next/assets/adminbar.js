@@ -312,6 +312,10 @@
     /* the top strip: section parts on the right, the corner icons on the left */
     var top = document.createElement('div'); top.className = 'ibar-top';
     var corner = document.createElement('div'); corner.className = 'ibar-corner';
+    /* 07/12 Richard: the bell blinked between pages. Draw a same-look bell with the bar; staff-island.js swaps in the live one. */
+    var bph = document.createElement('span'); bph.className = 'ibar-ico isl-bell isl-bell-ph'; bph.setAttribute('aria-hidden', 'true');
+    bph.innerHTML = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>';
+    corner.appendChild(bph);
     var theme = document.createElement('button');
     theme.type = 'button'; theme.className = 'ibar-ico ibar-theme';
     var isDark = function () { return document.documentElement.getAttribute('data-theme') === 'dark'; };
@@ -366,7 +370,7 @@
     /* the bell: alerts to this worker's own computer and phone when a customer answers her conversation (assets/staff-alerts.js) */
     if (!document.getElementById('saJs')) { var saj = document.createElement('script'); saj.id = 'saJs'; saj.src = '/assets/staff-alerts.js?v=2'; document.head.appendChild(saj); }
     /* 06/12 the in-page alert: a pill at the top centre for a task given to me, a new lead, a sale (assets/staff-island.js); its mute row sits after the alerts row */
-    if (!document.getElementById('isJs')) { var isj = document.createElement('script'); isj.id = 'isJs'; isj.src = '/assets/staff-island.js?v=2'; document.head.appendChild(isj); }
+    if (!document.getElementById('isJs')) { var isj = document.createElement('script'); isj.id = 'isJs'; isj.src = '/assets/staff-island.js?v=3'; document.head.appendChild(isj); }
     top.appendChild(corner);
     var tmenu = document.createElement('div');
     tmenu.className = 'ibar-tmenu';
