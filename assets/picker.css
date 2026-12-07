@@ -64,3 +64,9 @@
 .idate-legend{font-size:.71rem;color:var(--ink3);line-height:1.5;padding:.55rem .35rem .1rem;border-top:1px solid var(--bdr);margin-top:.4rem}
 .idate-note{font-size:.73rem;color:var(--warn);margin-top:.2rem}
 .drop:active,.btn:active,.retry:active,.idate-cell:active,.style-opt:active{transform:none}
+/* dark mode: panel uses our dark surface, not white */
+html[data-theme="dark"] .isel-panel{background:var(--card,#16201c);border-color:var(--green);box-shadow:0 14px 30px rgba(0,0,0,.45)}
+html[data-theme="dark"] .isel-opt{color:var(--ink);border-bottom-color:rgba(255,255,255,.06)}
+html[data-theme="dark"] .isel-opt.active{background:rgba(255,255,255,.05)}
+html[data-theme="dark"] .idate-dow.off,html[data-theme="dark"] .idate-cell.off{color:rgba(255,255,255,.25)}
+html[data-theme="dark"] .idate-nav{border-color:rgba(255,255,255,.14)}
