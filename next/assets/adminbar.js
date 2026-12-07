@@ -192,6 +192,7 @@
     '.ibar-corner{margin-inline-start:auto;display:flex;align-items:center;gap:.15rem;flex-shrink:0}' +
     /* 07/12 Richard: from the left edge: account, moon, tasks, bell (RTL: order runs right to left) */
     '.ibar-corner>.isl-bell{order:1}.ibar-corner>.tp-dock{order:2}.ibar-corner>.ibar-theme{order:3}.ibar-corner>.ibar-acct{order:4}.ibar-corner>.ibar-tools{order:0}' +
+    '.ibar-face{width:30px;height:30px;border-radius:8px;object-fit:cover;display:block}.ibar-acct.has-face{padding:0}' +
     '.ibar-ico{display:grid;place-items:center;width:44px;height:44px;background:none;border:1px solid transparent;border-radius:8px;color:rgba(248,244,234,.85);cursor:pointer;padding:0}' +
     '.ibar-ico:hover,.ibar-ico[aria-expanded=true]{background:rgba(248,244,234,.1);color:#F8F4EA}.ibar-ico:focus-visible{outline:2px solid #C7AE7A}.ibar-ico svg{width:19px;height:19px}' +
     '.ibar-ico[aria-pressed=false]{color:#E2C98A}' +
@@ -365,6 +366,10 @@
       e.preventDefault(); rows[(i + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length].focus();
     });
     corner.appendChild(theme); corner.appendChild(acct); corner.appendChild(tools);
+    /* 07/12 Richard: the user's own picture on the account button (assets/avatars.js; the person icon stays when there is none) */
+    var paintFace = function () { var F = window.IshurFaces, d = F && F.data, u = d && F.find('', d.me); var on = !!(u && u.img); acct.classList.toggle('has-face', on); acct.innerHTML = on ? '<img class="ibar-face" src="' + u.img.replace(/"/g, '') + '" alt="" aria-hidden="true">' : person; };
+    var hookFaces = function () { if (!window.IshurFaces) return false; window.IshurFaces.onChange(paintFace); window.IshurFaces.load().then(paintFace); return true; };
+    if (!hookFaces()) { var fj = document.getElementById('ifcJs'); if (!fj) { fj = document.createElement('script'); fj.id = 'ifcJs'; fj.src = '/next/assets/avatars.js?v=1'; document.head.appendChild(fj); } fj.addEventListener('load', hookFaces); }
     /* 05/12 night, Richard: a button for every worker to put the system on the home screen (assets/staff-install.js) */
     if (!document.getElementById('siJs')) { var sij = document.createElement('script'); sij.id = 'siJs'; sij.src = '/assets/staff-install.js?v=2'; document.head.appendChild(sij); }
     /* the bell: alerts to this worker's own computer and phone when a customer answers her conversation (assets/staff-alerts.js) */

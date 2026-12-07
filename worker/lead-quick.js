@@ -7,13 +7,14 @@
    POST /api/crm/leads/m<itemId>/quick {outcome} | {undo: uid}
    ============================================================================ */
 import { itemIdOf, editLead } from './leads-sync.js';
+import { rememberAuthor } from './lead-author.js';
 
 export const QUICK = ['ממתינה', 'לא ענה'];
 export const NA_LIMIT = 10;
 const key = id => 'quick:' + itemIdOf(id);
 async function readQ(env, id) { try { return JSON.parse((await env.RATE.get(key(id))) || 'null') || { na: 0, log: [] }; } catch { return { na: 0, log: [] }; } }
 
-export async function quickOutcome(env, id, b, { gql, store = null, who = 'admin', now = Date.now() }) {
+export async function quickOutcome(env, id, b, { gql, store = null, who = 'admin', email = '', now = Date.now() }) {
   const itemId = itemIdOf(id);
   if (!itemId || !env.RATE) return { status: 400, body: { ok: false, error: 'bad-id' } };
   const q = await readQ(env, id);
@@ -32,6 +33,7 @@ export async function quickOutcome(env, id, b, { gql, store = null, who = 'admin
   let upd = '';
   try { const r = await gql(env, 'mutation($i:ID!,$b:String!){ create_update(item_id:$i, body:$b){ id } }', { i: itemId, b: `${by} · ${outcome}` }); upd = String((r && r.create_update && r.create_update.id) || ''); }
   catch { return { status: 502, body: { ok: false, error: 'monday-failed' } }; }
+  await rememberAuthor(env, upd, { name: by, email });   /* 07/12 the feed shows the real author, not the token's owner */
   try { await env.RATE.delete('mlb:updcount'); } catch {}   /* 07/12: the new note shows on every screen at once */
   const uid = String(now) + Math.random().toString(36).slice(2, 6);
   if (outcome === 'לא ענה') q.na += 1;

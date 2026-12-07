@@ -30,6 +30,11 @@
   .acts{display:flex;gap:.5rem;justify-content:center;margin-top:.9rem}
   .i{position:absolute;top:.6rem;left:.6rem}
   .info{margin-top:1rem;padding-top:.8rem;border-top:1px solid var(--line);text-align:right;font-size:.82rem;color:var(--ink2)}
+  .face{display:flex;align-items:center;gap:.8rem;justify-content:center;margin:.9rem 0 .2rem}
+  .pic{width:64px;height:64px;border-radius:8px;display:grid;place-items:center;background:var(--pine);color:#fff;font-size:1.6rem;font-weight:700;overflow:hidden;flex:none}
+  .pic img{width:100%;height:100%;object-fit:cover;display:block}
+  .facts{display:flex;flex-direction:column;gap:.35rem}
+  .fbtn{min-height:44px;cursor:pointer}
   [hidden]{display:none!important}
 </style>
 </head>
@@ -42,11 +47,16 @@
   <div id="signed" hidden>
     <div>מחובר/ת</div>
     <div class="who" id="who"></div>
+    <div class="face" id="face" hidden>
+      <span class="pic" id="pic" aria-hidden="true"></span>
+      <div class="facts"><label class="ic-btn ic-btn-secondary btn fbtn" for="picIn">החלפת תמונה</label><input type="file" id="picIn" accept="image/jpeg,image/png,image/webp,image/heic" hidden><button class="ic-btn ic-btn-ghost btn fbtn" id="picOff" type="button" hidden>הסרת התמונה</button></div>
+    </div>
     <div class="acts"><a class="ic-btn ic-btn-primary btn p" id="go" href="/next/admin.html">המשך</a><button class="ic-btn ic-btn-secondary btn" id="out" type="button">יציאה</button></div>
   </div>
   <div class="msg" id="msg" role="status" aria-live="polite"></div>
   <div class="info" id="info" hidden>נכנסים עם חשבון Google. רק כתובות שהבעלים אישר יכולות להיכנס. הכניסה נשמרת במכשיר הזה ל-30 יום, ואפשר לצאת בכל רגע.</div>
 </main>
+<script src="/next/assets/avatars.js?v=1"></script>
 <script>
 (function () {
   var API = (location.hostname === 'localhost' ? '' : 'https://go.ishur.io') + '/api/auth/';
@@ -62,7 +72,27 @@
   $('iBtn').addEventListener('click', function () { var on = $('info').hidden; $('info').hidden = !on; this.setAttribute('aria-expanded', String(on)); });
 
   var enforce = false;
-  function showSigned(user) { ls('ishur_calls_key', ls('ishur_session')); $('gbtn').hidden = true; $('signed').hidden = false; $('who').textContent = user.email; say(''); }
+  function showSigned(user) { ls('ishur_calls_key', ls('ishur_session')); $('gbtn').hidden = true; $('signed').hidden = false; $('who').textContent = user.email; say(''); paintFace(user); }
+  /* 07/12 Richard: every user puts up their own picture (a photo or a logo); it replaces the letter everywhere (assets/avatars.js) */
+  var meUser = null;
+  function paintFace(user) {
+    var F = window.IshurFaces; if (!F) return; meUser = user || meUser; if (!meUser) return;
+    $('face').hidden = false;
+    F.load().then(function () { var u = F.find('', meUser.email), img = u && u.img;
+      $('pic').innerHTML = img ? '<img src="' + img.replace(/"/g, '') + '" alt="">' : ''; if (!img) $('pic').textContent = String(meUser.name || meUser.email).trim().charAt(0);
+      $('picOff').hidden = !img; });
+  }
+  var FERR = { 'too-big': 'התמונה גדולה מדי', 'bad-type': 'רק תמונה (JPG, PNG או WebP)', 'bad-image': 'הקובץ לא נקרא כתמונה' };
+  $('picIn').addEventListener('change', function () {
+    var f = this.files && this.files[0]; this.value = ''; if (!f || !window.IshurFaces) return;
+    say('שומר…');
+    window.IshurFaces.resize(f).then(function (img) { return window.IshurFaces.set(meUser.email, img); })
+      .then(function (j) { if (j && j.ok) { say('התמונה נשמרה'); paintFace(); } else say(FERR[j && j.error] || 'לא נשמר', true); })
+      .catch(function (e) { say(FERR[e && e.message] || 'לא הצלחנו לקרוא את התמונה', true); });
+  });
+  $('picOff').addEventListener('click', function () {
+    window.IshurFaces.clear(meUser.email).then(function (j) { if (j && j.ok) { say('התמונה הוסרה'); paintFace(); } else say('לא נשמר', true); }).catch(function () { say('אין חיבור', true); });
+  });
   function showButton(cfg) {
     $('signed').hidden = true; $('gbtn').hidden = false;
     if (!cfg || !cfg.configured) { say(ERR['not-configured'], true); return; }

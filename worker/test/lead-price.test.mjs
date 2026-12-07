@@ -77,3 +77,11 @@ test('editLead: equal to the catalog → no log; an override → one log; the re
   assert.equal(m.cols.at(-1).name, 'דנה לוי');
   assert.equal((await ed({ fields: { phone: '03-1234567' } })).status, 400, 'a phone that is not an Israeli mobile is refused');
 });
+test('07/12 editLead: a note keeps its real author under the new monday update id (lead-author.js)', async () => {
+  const env = { RATE: kvs(), MONDAY_API_TOKEN: 't', MONDAY_WEBHOOK_SECRET: 's', ADMIN_KEY: 'k' }, items = [{ id: '101', name: 'דנה', phone: '050-123-4567', price: null }], m = mon(items);
+  const now = Date.parse('2026-12-07T08:00:00Z');
+  await reconcileLeads(env, { gql: m.gql, now });
+  assert.equal((await editLead(env, 'm101', { fields: { note: 'לא עונה' } }, { gql: m.gql, now: now + 60e3, who: 'שלו', email: 'shalevdrix3@gmail.com' })).status, 200);
+  assert.deepEqual(m.updates, ['שלו · לא עונה']);
+  assert.deepEqual(JSON.parse(env.RATE.m.get('updauthor:u1')), { name: 'שלו', email: 'shalevdrix3@gmail.com' });
+});

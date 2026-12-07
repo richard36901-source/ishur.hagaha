@@ -535,14 +535,14 @@ export function callNoteOf(b) {
    the stats or any automatic job could count as a new lead */
 const factsKey = id => 'leadfacts:' + itemIdOf(id);
 export async function callFactsOf(env, id) { try { return (env.RATE && JSON.parse((await env.RATE.get(factsKey(id))) || 'null')) || {}; } catch { return {}; } }
-async function callLog(env, d, store, id, b, who) {
+async function callLog(env, d, store, id, b, who, hdrUser = "") {
   const { facts, outcome, text } = callNoteOf(b);
   const fields = {};
   if (b.status !== undefined && b.status !== '') fields.status = b.status;
   if (b.next !== undefined && b.next !== null) fields.next = b.next;
   if (text) fields.note = text;
   if (!Object.keys(fields).length) return { status: 400, body: { ok: false, error: 'nothing-to-update' } };
-  const r = await editLead(env, id, { fields, base: b.base }, { store, who, gql: d.mondayGql });
+  const r = await editLead(env, id, { fields, base: b.base }, { store, who, email: hdrUser, gql: d.mondayGql });
   if (r.status !== 200) return r;
   const lead = r.body.lead, phone = lead ? phoneOf(lead.phone) : '';
   let kept = {};
@@ -948,8 +948,8 @@ export async function handleCrm(request, env, origin, url, d) {
         if (b && !c) { const ls = await leadsBoardRoute(env, { b, isPost, body, q, store, who, gql: d.mondayGql }); if (ls) return res(ls); }
         /* 05/12 the update popup and the offer on a board row (m<itemId>) */
         /* 07/12 quick outcomes (lead-quick.js): one monday update, no status change, nothing sent; GET = the "לא ענה" count */
-        if (b && itemIdOf(b) && c === 'quick') { if (!isPost) return json({ ok: true, ...(await quickCount(env, b)) }); return res(await quickOutcome(env, b, body, { gql: d.mondayGql, store, who })); }
-        if (b && itemIdOf(b) && c === 'call-log') { if (!isPost) return json({ ok: false, error: 'POST-only' }, 405); return res(await callLog(env, d, store, b, body, who)); }
+        if (b && itemIdOf(b) && c === 'quick') { if (!isPost) return json({ ok: true, ...(await quickCount(env, b)) }); return res(await quickOutcome(env, b, body, { gql: d.mondayGql, store, who, email: hdrUser })); }
+        if (b && itemIdOf(b) && c === 'call-log') { if (!isPost) return json({ ok: false, error: 'POST-only' }, 405); return res(await callLog(env, d, store, b, body, who, hdrUser)); }
         if (b && itemIdOf(b) && (c === 'quote' || c === 'send')) {
           if (!isPost) return json({ ok: false, error: 'POST-only' }, 405);
           const cl = await crmLeadOfBoardItem(env, store, b);
@@ -958,7 +958,7 @@ export async function handleCrm(request, env, origin, url, d) {
           const sr = await sendLead(env, d, store, cl, { ...body, who });
           if (sr.body && sr.body.sent) await offerSentNote(env, b, cl, String(body.text || ''), who).catch(() => {});
           /* 07/12 a quote from the popup: a lead update (our store + monday Updates) */
-          if (sr.body && sr.body.sent && SEND_KIND_HE[body.quote_kind]) await editLead(env, b, { fields: { note: SEND_KIND_HE[body.quote_kind] + (body.image ? (/^data:application\/pdf/.test(String(body.image)) ? ' + קובץ' : ' + תמונה') : '') } }, { store, who, gql: d.mondayGql }).catch(() => {});
+          if (sr.body && sr.body.sent && SEND_KIND_HE[body.quote_kind]) await editLead(env, b, { fields: { note: SEND_KIND_HE[body.quote_kind] + (body.image ? (/^data:application\/pdf/.test(String(body.image)) ? ' + קובץ' : ' + תמונה') : '') } }, { store, who, email: hdrUser, gql: d.mondayGql }).catch(() => {});
           return res(sr);
         }
         if (!b) {

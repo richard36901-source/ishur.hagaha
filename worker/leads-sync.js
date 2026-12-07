@@ -43,6 +43,7 @@
    ========================================================================== */
 import { mondayGql, digitsIl } from './monday.js';
 import { safeEqual } from './lib.js';
+import { rememberAuthor } from './lead-author.js';   /* 07/12 the real author of a note */
 import { LEAD_STATUSES, LEAD_OWNERS } from './leads.js';
 import { logStatus, markSince } from './lead-status-log.js';   /* 05/12 when a status changed (lead-stats.js reads it) */
 import { callbackOfLead } from './tried-reach.js';   /* a cycle by design: only functions cross it, at call time */
@@ -412,7 +413,7 @@ export async function handleMondayWebhook(request, env, url, { gql = mondayGql, 
 const ddmm = t => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit' }).formatToParts(new Date(t)).map(x => [x.type, x.value])); return p.day + '.' + p.month; };
 const FIELD_HE = { status: 'סטטוס', owner: 'טיפול', price: 'מחיר', next: 'הצעד הבא', name: 'שם', phone: 'טלפון' };
 
-export async function editLead(env, id, body, { gql = mondayGql, now = Date.now(), store = null, who = 'admin' } = {}) {
+export async function editLead(env, id, body, { gql = mondayGql, now = Date.now(), store = null, who = 'admin', email = '' } = {}) {
   const itemId = itemIdOf(id);
   if (!itemId) return { status: 400, body: { ok: false, error: 'bad-id' } };
   if (!syncOn(env)) return { status: 503, body: { ok: false, error: 'sync-off' } };
@@ -449,7 +450,7 @@ export async function editLead(env, id, body, { gql = mondayGql, now = Date.now(
   /* 06/12 Richard: a note written on our leads screen also goes to the item's Updates in monday (not only the notes column) */
   if (fields.note) {
     const by = who && who !== 'admin' ? who : 'צוות';
-    try { await gql(env, 'mutation($i:ID!,$b:String!){ create_update(item_id:$i, body:$b){ id } }', { i: itemId, b: `${by} · ${fields.note}` }); } catch { /* the column already holds it */ } try { await env.RATE.delete('mlb:updcount'); } catch {}
+    try { const ur = await gql(env, 'mutation($i:ID!,$b:String!){ create_update(item_id:$i, body:$b){ id } }', { i: itemId, b: `${by} · ${fields.note}` }); await rememberAuthor(env, ur && ur.create_update && ur.create_update.id, { name: by, email }); } catch { /* the column already holds it */ } try { await env.RATE.delete('mlb:updcount'); } catch {}
   }
   /* accepted: only now does our copy change */
   const after = applyFields(current, fields, { stamp });
