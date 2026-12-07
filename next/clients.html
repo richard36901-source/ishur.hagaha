@@ -24,7 +24,7 @@
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=b509896c"></script>
 <script src="/assets/sendboard.js?v=8a888d60"></script>
-<script src="/assets/manual-create.js?v=bba226be"></script>   <!-- 07/12 "+" new client by hand (Richard/Shalev switch) -->
+<script src="/assets/manual-create.js?v=6b849610"></script>   <!-- 07/12 "+" new client by hand (Richard/Shalev switch) -->
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
 <script src="/assets/callslog.js?v=8cc7364e"></script>   <!-- 28/11 the client's own calls inside ניהול לקוח: the same rows, player, download and link as the calls log (lean mode) -->
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
@@ -328,6 +328,22 @@
     #popCalls{padding:0 10px 8px}
   }
   @media (prefers-reduced-motion:reduce){.cr-menu,.cr{transition:none}}
+  /* 07/12 Richard: one toolbar, one size: every control 40px tall, 8px radius, same text size */
+  @media (min-width:769px){
+    #tabClients>.bar{gap:8px;flex-wrap:nowrap}
+    #tabClients>.bar .flt>*,#tabClients>.bar #q,#tabClients>.bar .mc-plus,#tabClients>.bar #fActiveBtn{height:40px;min-height:40px;box-sizing:border-box;border-radius:8px;font-size:14px;margin:0}
+    #tabClients>.bar .flt>.ic-chip{padding:0 14px;display:inline-flex;align-items:center;white-space:nowrap;border-width:1px}
+    #tabClients>.bar #q{flex:1 1 220px;min-width:180px;max-width:320px;padding:0 12px}
+    #tabClients>.bar .mc-plus{width:40px;min-width:40px;font-size:20px;border-width:1px}
+    #tabClients>.bar #count{margin-inline-start:auto;white-space:nowrap;font-size:13px}
+  }
+  /* 07/12 Richard: the "חשבונית" column, the owner only (worker/invoice-column.js answers nobody else); desktop only */
+  .cr-list.has-inv .cr-hd,.cr-list.has-inv .cr:not(.sub){grid-template-columns:114px minmax(110px,1.5fr) 156px minmax(100px,1fr) 84px minmax(96px,.9fr) 88px 72px 80px 64px}
+  .c-inv{display:flex;align-items:center}
+  .c-inv a.inv-ok{display:inline-grid;place-items:center;min-width:44px;min-height:44px;border-radius:8px;color:var(--good);font-weight:700;font-size:18px;text-decoration:none}
+  .c-inv a.inv-ok:hover{background:var(--wash)}
+  .c-inv .inv-mk{min-height:32px;padding:0 8px;font-size:12.5px}
+  @media (max-width:1023px){ .cr .c-inv,.cr-hd .h-inv{display:none!important} .cr-list.has-inv .cr:not(.sub){grid-template-columns:minmax(0,1fr) auto auto} }
 </style>
 </head>
 <body class="ic-ui">
@@ -797,9 +813,40 @@
       '<div class="c-pk">' + esc(e.plan || '—') + (e.tier ? '<span class="cr-s num">עד ' + esc(e.tier) + '</span>' : '') + '</div>' +
       '<div class="c-pd"><span class="num">' + (e.sum ? '₪' + esc(e.sum) : '—') + '</span><span class="cr-s num">' + esc(e.paid_at ? heDate(e.paid_at) : '') + '</span></div>' +
       '<div class="c-ad' + (ad.length ? '' : ' none') + '">' + (ad.length ? ad.map(function (a) { return '<span class="ai" title="' + esc(a[1]) + '" aria-label="' + esc(a[1]) + '">' + IC(a[0], 14) + '</span>'; }).join('') : '<span class="cr-s">—</span>') + '</div>' +
+      (invOwner ? '<div class="c-inv">' + invCell(t, e) + '</div>' : '') +
       fbLine(t) + '</div>';
   }
-  var ROWS_HEAD = '<div class="cr-hd" aria-hidden="true"><span></span><span>לקוח</span><span>טלפון</span><span>מצב</span><span>תאריך</span><span>אישורים</span><span class="h-pk">חבילה</span><span>שולם</span><span class="h-ad">תוספות</span></div>';
+  /* 07/12 Richard: invoice column, owner only. invOwner stays false unless the worker says this person is the owner. */
+  var invOwner = false, invMap = {}, invAskedFor = '';
+  function invCell(t, e) {
+    var i = invMap[t];
+    if (i && i.url) return '<a class="inv-ok" href="' + esc(i.url) + '" target="_blank" rel="noopener" title="חשבונית ' + esc(i.number || '') + '" aria-label="פתיחת חשבונית ' + esc(i.number || '') + '">✓</a>';
+    if (i) return '<span class="cr-s num" title="חשבונית">' + esc(i.number || '✓') + '</span>';
+    return '<button type="button" class="inv-mk ic-btn ic-btn-secondary ic-btn-sm" data-invmk="' + esc(t) + '"' + (e && e.sum ? '' : ' disabled title="אין סכום ששולם"') + '>להפיק</button>';
+  }
+  function invUrl(p) { return CFG.endpoint('status').replace(/\/api\/status$/, p); }
+  function loadInv() {
+    var toks = events.map(function (e) { return e.token; }).filter(Boolean), key = toks.length + ':' + (toks[0] || '');
+    if (key === invAskedFor) return; invAskedFor = key;
+    fetch(invUrl('/api/admin/invoices'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, tokens: toks }) })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        var was = invOwner; invOwner = !!(j && j.ok && j.owner); invMap = (invOwner && j.map) || {};
+        if (invOwner || was) render();
+      }).catch(function () {});
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-invmk]'); if (!b || !invOwner) return;
+    ev.stopPropagation(); ev.preventDefault();
+    var t = b.getAttribute('data-invmk'), e = events.filter(function (x) { return x.token === t; })[0] || {};
+    if (!window.confirm('להפיק חשבונית מס-קבלה במורנינג ל' + (e.client || e.name || '') + ' על ₪' + (e.sum || 0) + '? לא נשלחת הודעה ללקוח.')) return;
+    b.disabled = true; b.textContent = 'מפיק…';
+    fetch(invUrl('/api/admin/invoice-produce'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, token: t }) })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (j && j.ok) { invMap[t] = { url: j.url, number: j.number }; toast('חשבונית ' + (j.number || '') + ' הופקה'); render(); }
+        else { b.disabled = false; b.textContent = 'להפיק'; toast({ exists: 'כבר יש חשבונית', 'no-sum': 'אין סכום ששולם', 'not-configured': 'מורנינג לא מחובר', busy: 'כבר בהפקה' }[j && (j.why || j.error)] || 'החשבונית לא הופקה'); }
+      }).catch(function () { b.disabled = false; b.textContent = 'להפיק'; toast('אין חיבור'); });
+  }, true);
+  function rowsHead() { return '<div class="cr-hd" aria-hidden="true"><span></span><span>לקוח</span><span>טלפון</span><span>מצב</span><span>תאריך</span><span>אישורים</span><span class="h-pk">חבילה</span><span>שולם</span><span class="h-ad">תוספות</span>' + (invOwner ? '<span class="h-inv">חשבונית</span>' : '') + '</div>'; }
   /* 03/11: a linked sub-event (שבת חתן) gets its own row under its parent */
   function subRows(e) {
     return subevents.filter(function (x) { return x.parent === e.token; }).map(function (x) {
@@ -839,8 +886,9 @@
     $('count').textContent = rows.length + ' אירועים' + (hidden ? ' · ' + hidden + ' שעברו/בוטלו מוסתרים' : '');
     $('fPast').textContent = showPast ? 'הסתר אירועים שעברו ובוטלו' : 'הצג אירועים שעברו ובוטלו';
     $('empty').hidden = !!rows.length;
-    $('list').innerHTML = rows.length ? '<div class="cr-list" role="list">' + ROWS_HEAD + rows.map(function (e) { return rowHtml(e) + subRows(e); }).join('') + '</div>' : '';
+    $('list').innerHTML = rows.length ? '<div class="cr-list' + (invOwner ? ' has-inv' : '') + '" role="list">' + rowsHead() + rows.map(function (e) { return rowHtml(e) + subRows(e); }).join('') + '</div>' : '';
     if (menuT) { var mr = $('list').querySelector('.cr[data-t="' + menuT + '"]'); if (mr) mr.classList.add('on'); }
+    loadInv();
     if (popT) openManage(popT);   /* a redraw after an action keeps the popup open with fresh state */
   }
 

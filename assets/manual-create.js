@@ -1,6 +1,6 @@
 /* 07/12/2026 Richard: a small "+" on the clients and leads screens opens one popup.
    · IshurManual.client(onDone) → POST /api/admin/manual-client  (worker/manual-client.js): name + phone required,
-     paid yes/no, any package, any add-on, free. Nothing is sent to the client; the popup shows the board link.
+     07/12 v2: payment method (required), package sum, invoice yes/no, each add-on free/paid at its catalog value, total paid (required). Nothing is sent to the client; the popup shows the board link.
    · IshurManual.lead(onDone)   → POST /api/leads-monday {create_lead} (worker/leads-labels.js): one monday item, status חדש.
    · IshurActs.can(id)          → Promise<bool>: the per-person switch from the users screen (auth.js ACTS).
      The shared admin key (no user session) is the owner's key: allowed. The server checks again either way.
@@ -27,8 +27,8 @@
 
   var TIERS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];   /* mirrors worker/paylink.js RECORD_TIERS; the server checks */
   var PLANS = [['basic', 'בסיס'], ['pro', 'פרמיום'], ['premium', 'הכל כלול']];
-  var ADDONS = [['design', 'עיצוב הזמנה'], ['extra_wave', 'שליחה נוספת'], ['calls', 'סבב שיחות'], ['std', 'Save the Date'], ['selfreg', 'הודעות לנרשמים מהקישור'], ['travel', 'נסיעות דיילת']];
-  var ERR = { 'no-name': 'חסר שם', 'bad-phone': 'מספר הטלפון לא תקין (נייד ישראלי)', 'bad-records': 'בחרו כמות רשומות', 'bad-plan': 'בחרו חבילה',
+  var ADDONS = [['design', 'עיצוב הזמנה'], ['extra_wave', 'שליחה נוספת'], ['calls', 'סבב שיחות נוסף'], ['std', 'Save the Date'], ['selfreg', 'הודעות לנרשמים מהקישור'], ['travel', 'נסיעות דיילת']];
+  var ERR = { 'no-name': 'חסר שם', 'bad-phone': 'מספר הטלפון לא תקין (נייד ישראלי)', 'bad-records': 'בחרו כמות רשומות', 'bad-plan': 'בחרו חבילה', 'no-method': 'בחרו אמצעי תשלום', 'no-total': 'מלאו את הסכום ששולם', 'bad-sum': 'סכום החבילה לא תקין',
     'bad-admin-key': 'אין הרשאה', 'action-blocked': 'הפעולה לא פתוחה למשתמש שלך', 'pipeline-failed': 'הלקוח לא נפתח. נסו שוב.', 'monday-create-failed': 'מאנדיי לא קיבל את הליד. נסו שוב.', network: 'אין חיבור. נסו שוב.' };
   function errHe(j) { var e = (j && (j.why || j.error)) || ''; return ERR[e] || (j && j.message_he) || 'לא נשמר' + (e ? ' (' + e + ')' : ''); }
 
@@ -37,6 +37,9 @@
     '.mc-f textarea{min-height:72px;padding:.5rem .7rem}.mc-row{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}' +
     '.mc-ck{display:flex!important;flex-direction:row!important;align-items:center;gap:.5rem;min-height:44px;font-weight:500!important}.mc-ck input{width:20px;height:20px}' +
     '.mc-ad{display:grid;grid-template-columns:1fr 1fr;gap:0 .6rem}.mc-err{color:#c0392b;font-size:.85rem;min-height:1.1em;margin:0}' +
+    '.mc-f [hidden]{display:none!important}.mc-lbl{font-weight:600;font-size:.85rem}.mc-seg{display:flex;flex-wrap:wrap;gap:.35rem}.mc-seg button{min-height:44px;padding:0 .8rem;border-radius:8px;border:1px solid var(--line,#ccd);background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer}' +
+    '.mc-seg button.on{background:var(--brand,#0F4C35);border-color:var(--brand,#0F4C35);color:#fff;font-weight:600}.mc-seg-sm button{padding:0 .6rem;font-size:.85rem}' +
+    '.mc-ads{display:flex;flex-direction:column}.mc-arow{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:.5rem;border-bottom:1px solid var(--line,#eef)}.mc-al{font-size:.9rem;padding-inline-start:.2rem}.mc-pr{font-size:.85rem;opacity:.75;white-space:nowrap}' +
     '.mc-ok a{word-break:break-all}.mc-plus{min-width:44px;min-height:44px;font-size:1.3rem;line-height:1;padding:0}';
   function css() { if (document.getElementById('mcCss')) return; var s = document.createElement('style'); s.id = 'mcCss'; s.textContent = CSS; document.head.appendChild(s); }
   function el(tag, attrs, kids) {
@@ -65,35 +68,88 @@
   function check(label, name) { var i = el('input', { type: 'checkbox', name: name }); return { wrap: el('label', { cls: 'mc-ck' }, [i, document.createTextNode(label)]), input: i }; }
   function busy(d, on, text) { d.ok.disabled = on; if (text) d.ok.textContent = text; }
 
+  /* 07/12 v2: the catalog value of each add-on for a new event (mirrors worker/manual-client.js manualAddonPrices; the server recomputes) */
+  var HOST_PRICE = { 1: 1790, 2: 1990 };
+  function addonPrice(id, records, host) {
+    var n = Number(records) || 0;
+    if (id === 'design') return 79; if (id === 'std') return 35;
+    if (id === 'hostesses') return HOST_PRICE[host] || 0; if (id === 'travel') return host ? (host >= 2 ? 500 : 250) : 0;
+    if (id === 'extra_wave') return Math.ceil(0.30 * n + 20); if (id === 'calls') return Math.ceil(2 * n + 20);
+    if (id === 'selfreg') return Math.ceil(0.30 * n * 3 + 20); return 0;
+  }
+  var METHODS = [['bit', 'ביט'], ['paybox', 'פייבוקס'], ['cash', 'מזומן'], ['transfer', 'העברה'], ['none', 'ללא תשלום']];
+  function seg(items, name) {
+    var wrap = el('div', { cls: 'mc-seg', role: 'radiogroup', 'aria-label': name }), val = '', btns = [], cb = null;
+    items.forEach(function (it) {
+      var b = el('button', { type: 'button', role: 'radio', 'aria-checked': 'false', 'data-v': it[0], text: it[1] });
+      b.addEventListener('click', function () { set(it[0]); if (cb) cb(val); });
+      btns.push(b); wrap.appendChild(b);
+    });
+    function set(v) { val = v; btns.forEach(function (b) { var on = b.getAttribute('data-v') === v; b.setAttribute('aria-checked', on ? 'true' : 'false'); b.classList.toggle('on', on); }); }
+    return { wrap: wrap, get: function () { return val; }, set: set, on: function (f) { cb = f; } };
+  }
+
   function client(onDone) {
     var d = dialog('לקוח חדש (ידני)', 'פתיחת לקוח');
     var name = el('input', { type: 'text', autocomplete: 'off', required: '', 'aria-required': 'true' });
     var phone = el('input', { type: 'tel', inputmode: 'tel', autocomplete: 'off', placeholder: '05X-XXX-XXXX', required: '', 'aria-required': 'true' });
     var rec = el('select', { 'aria-label': 'רשומות' }, TIERS.map(function (t) { return el('option', { value: String(t), text: 'עד ' + t }); })); rec.value = '100';
     var plan = el('select', { 'aria-label': 'חבילה' }, PLANS.map(function (p) { return el('option', { value: p[0], text: p[1] }); })); plan.value = 'pro';
-    var host = el('select', { 'aria-label': 'דיילות' }, [0, 1, 2, 3].map(function (n) { return el('option', { value: String(n), text: n ? n + (n === 1 ? ' דיילת' : ' דיילות') : 'בלי דיילות' }); }));
-    var paid = check('שילם (ביט / מזומן / העברה)', 'paid');
-    var ad = ADDONS.map(function (a) { var c = check(a[1], a[0]); return { id: a[0], c: c }; });
-    var grid = el('div', { cls: 'mc-ad' }, ad.map(function (a) { return a.c.wrap; }));
+    var host = el('select', { 'aria-label': 'דיילות', name: 'hostesses' }, [0, 1, 2, 3].map(function (n) { return el('option', { value: String(n), text: n ? n + (n === 1 ? ' דיילת' : ' דיילות') : 'בלי דיילות' }); }));
+    var method = seg(METHODS, 'אמצעי תשלום');
+    var pkg = el('input', { type: 'text', inputmode: 'decimal', name: 'pkg_sum', autocomplete: 'off', placeholder: '0' });
+    var pkgWrap = field('סכום החבילה ששולם (₪)', pkg);
+    var inv = check('להפיק חשבונית', 'invoice');
+    var total = el('input', { type: 'text', inputmode: 'decimal', name: 'total', autocomplete: 'off', required: '', 'aria-required': 'true' });
+    var totalTouched = false; total.addEventListener('input', function () { totalTouched = true; });
+    /* one row per add-on: [✓ name · ₪value] [חינם | בתשלום]; hostesses use the select above */
+    var rows = [{ id: 'hostesses', label: 'דיילות', sel: host }].concat(ADDONS.map(function (a) { return { id: a[0], label: a[1] }; }));
+    rows.forEach(function (r) {
+      if (!r.sel) r.c = check(r.label, r.id);
+      r.price = el('span', { cls: 'mc-pr' });
+      r.pay = seg([['free', 'חינם'], ['paid', 'בתשלום']], 'תשלום ' + r.label); r.pay.set('free'); r.pay.wrap.classList.add('mc-seg-sm'); r.pay.wrap.setAttribute('data-addon', r.id);
+      r.on = function () { return r.sel ? Number(r.sel.value) > 0 : r.c.input.checked; };
+      r.wrap = el('div', { cls: 'mc-arow', 'data-addon-row': r.id }, [r.sel ? r.sel : r.c.wrap, r.price, r.pay.wrap]);
+    });
+    function refresh() {
+      var m = method.get(), none = m === 'none', hv = Number(host.value) || 0, sum = 0;
+      pkgWrap.hidden = none; inv.wrap.hidden = none || !m; if (none) { pkg.value = ''; inv.input.checked = false; }
+      rows.forEach(function (r) {
+        var v = addonPrice(r.id, rec.value, hv); r.price.textContent = '₪' + v.toLocaleString('he-IL');
+        r.pay.wrap.hidden = !r.on() || none; if (none) r.pay.set('free');
+        if (r.on() && r.pay.get() === 'paid') sum += v;
+      });
+      if (!none) sum += Number(String(pkg.value).replace(/[^\d.]/g, '')) || 0;
+      if (!totalTouched) total.value = m ? String(Math.round(sum * 100) / 100) : '';
+    }
+    method.on(refresh); [rec, host, pkg].forEach(function (x) { x.addEventListener('input', refresh); x.addEventListener('change', refresh); });
+    rows.forEach(function (r) { if (r.c) r.c.input.addEventListener('change', refresh); r.pay.on(refresh); });
     var form = el('div', { cls: 'mc-f' }, [
-      el('p', { style: 'margin:0', text: 'ללא חיוב וללא קישור תשלום. לא נשלחת הודעה ללקוח: בסוף מופיע הקישור ללוח, ואתם שולחים אותו.' }),
+      el('p', { style: 'margin:0', text: 'ללא קישור תשלום. לא נשלחת הודעה ללקוח: בסוף מופיע הקישור ללוח, ואתם שולחים אותו.' }),
       field('שם *', name), field('טלפון *', phone),
       el('div', { cls: 'mc-row' }, [field('רשומות', rec), field('חבילה', plan)]),
-      field('דיילות', host), paid.wrap, el('div', { style: 'font-weight:600;font-size:.85rem', text: 'תוספות (בחינם)' }), grid, d.err]);
-    d.body.appendChild(form); setTimeout(function () { name.focus(); }, 30);
+      el('div', { cls: 'mc-lbl', text: 'אמצעי תשלום *' }), method.wrap, pkgWrap, inv.wrap,
+      el('div', { cls: 'mc-lbl', text: 'תוספות' }), el('div', { cls: 'mc-ads' }, rows.map(function (r) { return r.wrap; })),
+      field('סכום ששולם (₪) *', total), d.err]);
+    d.body.appendChild(form); refresh(); setTimeout(function () { name.focus(); }, 30);
     d.ok.addEventListener('click', function () {
       d.err.textContent = '';
       if (!name.value.trim()) { d.err.textContent = 'חסר שם'; name.focus(); return; }
       if (!phone.value.trim()) { d.err.textContent = 'חסר טלפון'; phone.focus(); return; }
-      var addons = { hostesses: Number(host.value) || 0 }; ad.forEach(function (a) { addons[a.id] = a.c.input.checked; });
+      if (!method.get()) { d.err.textContent = 'בחרו אמצעי תשלום'; return; }
+      if (!/^\d+(\.\d+)?$/.test(String(total.value).trim())) { d.err.textContent = 'מלאו את הסכום ששולם (0 אם לא שולם)'; total.focus(); return; }
+      var addons = { hostesses: Number(host.value) || 0 }, addonPaid = {};
+      rows.forEach(function (r) { if (r.c) addons[r.id] = r.c.input.checked; if (r.on()) addonPaid[r.id] = r.pay.get() === 'paid'; });
       busy(d, true, 'פותח…');
-      post('/api/admin/manual-client', { name: name.value.trim(), phone: phone.value.trim(), paid: paid.input.checked, records: Number(rec.value), plan: plan.value, addons: addons }).then(function (j) {
+      post('/api/admin/manual-client', { name: name.value.trim(), phone: phone.value.trim(), method: method.get(), pkg_sum: pkg.value.trim() || '0', invoice: inv.input.checked,
+        total: total.value.trim(), addon_paid: addonPaid, records: Number(rec.value), plan: plan.value, addons: addons }).then(function (j) {
         if (!j || !j.ok) { busy(d, false, 'פתיחת לקוח'); d.err.textContent = errHe(j); return; }
         d.body.innerHTML = ''; d.ok.remove(); d.no.textContent = 'סגירה';
         var a = el('a', { href: j.board, target: '_blank', rel: 'noopener', text: j.board });
         var cp = el('button', { type: 'button', cls: 'ic-btn ic-btn-secondary', text: 'העתקת הקישור' });
         cp.addEventListener('click', function () { try { navigator.clipboard.writeText(j.board); cp.textContent = 'הועתק'; } catch (e) {} });
-        d.body.appendChild(el('div', { cls: 'mc-f mc-ok' }, [el('p', { style: 'margin:0;font-weight:700', text: 'הלקוח נפתח' + (j.paid ? ' · שולם' : ' · לא שולם') }), el('p', { style: 'margin:0', text: 'הקישור ללוח של הלקוח (לשלוח לו בעצמכם):' }), a, cp]));
+        var head = 'הלקוח נפתח · ₪' + (j.total || 0) + (j.invoice ? (j.invoice_made ? ' · חשבונית הופקה' : ' · החשבונית לא הופקה, לבדוק') : '');
+        d.body.appendChild(el('div', { cls: 'mc-f mc-ok' }, [el('p', { style: 'margin:0;font-weight:700', text: head }), el('p', { style: 'margin:0', text: 'הקישור ללוח של הלקוח (לשלוח לו בעצמכם):' }), a, cp]));
         if (onDone) onDone(j);
       });
     });

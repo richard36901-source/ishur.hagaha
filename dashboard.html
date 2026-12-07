@@ -2238,7 +2238,7 @@
      Only from our own origins or the app shell; the board's look does not change. */
   (function () {
     var OK = /^(https:\/\/([a-z0-9-]+\.)?ishur\.io|capacitor:\/\/localhost|ionic:\/\/localhost|https?:\/\/localhost(:\d+)?)$/;
-    var FIL = { confirmed: 1, undecided: 1, pending: 1, declined: 1, failed: 1 };
+    var FIL = { confirmed: 1, undecided: 1, pending: 1, declined: 1, failed: 1, scheduled: 1 };   // 07/12 app: 'scheduled' = מתוזמן לשליחה (before the first send)
     window.addEventListener('message', function (e) {
       var f = e && e.data && e.data.ishurFilter; if (!f || !FIL[f]) return;
       if (e.origin !== location.origin && !OK.test(String(e.origin || ''))) return;

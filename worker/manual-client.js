@@ -13,7 +13,20 @@
    Afterwards: Save the Date (std:<token>) and self-registration messages (selfregpaid:<token>)
    switched on, and manual:<token> {paid, by, at, addons} remembers that it was opened by hand.
    ============================================================================ */
-import { PKG_PRICES, PLAN_HE } from './paylink.js';
+import { PKG_PRICES, PLAN_HE, HOSTESS_PRICE, travelFor, DESIGN_PRICE, RATES } from './paylink.js';
+import { STD_PRICE } from './std.js';
+
+/* 07/12 Richard v2: how it was paid, the package sum, an invoice yes/no, each add-on free or paid, and the total paid.
+   The total is the event's sum (paymentSum), so the profit table shows the real money. */
+export const MANUAL_METHODS = { bit: 'ביט', paybox: 'פייבוקס', cash: 'מזומן', transfer: 'העברה', none: 'ללא תשלום' };
+/* the catalog value of each add-on for a new event of <records> (worker/index.js items{} with n = records; paylink.js) */
+export function manualAddonPrices(records, hostesses) {
+  const n = Number(records) || 0, up = Math.ceil;
+  return { design: DESIGN_PRICE, hostesses: HOSTESS_PRICE[hostesses] || 0,
+    travel: hostesses ? travelFor(hostesses) : 0, extra_wave: up(RATES.msg * n + RATES.base), calls: up(RATES.call * n + RATES.base),
+    std: STD_PRICE, selfreg: up(RATES.msg * n * 3 + RATES.base) };
+}
+function money(x) { if (x === '' || x == null || !/^\s*₪?\s*[\d,]+(\.\d+)?\s*$/.test(String(x))) return NaN; const n = Number(String(x).replace(/[^\d.]/g, '')); return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : NaN; }
 
 export const MANUAL_PURCHASE = Symbol('manual-purchase');
 export const MANUAL_PLANS = ['basic', 'pro', 'premium'];
@@ -39,18 +52,27 @@ export function validateManual(b) {
   const a = b.addons || {};
   const hostesses = Math.max(0, Math.min(3, parseInt(a.hostesses, 10) || 0));
   const addons = { design: !!a.design, hostesses, travel: hostesses > 0 && !!a.travel, extra_wave: !!a.extra_wave, calls: !!a.calls, std: !!a.std, selfreg: !!a.selfreg };
-  return { ok: true, v: { name, phone, records, plan, paid: b.paid === true, addons } };
+  const method = String(b.method || '');
+  if (!MANUAL_METHODS[method]) return { ok: false, why: 'no-method' };
+  const pkgSum = method === 'none' ? 0 : money(b.pkg_sum === '' || b.pkg_sum == null ? 0 : b.pkg_sum);
+  if (!isFinite(pkgSum)) return { ok: false, why: 'bad-sum' };
+  const total = money(b.total);
+  if (!isFinite(total)) return { ok: false, why: 'no-total' };
+  const prices = manualAddonPrices(records, hostesses), pp = b.addon_paid || {}, addon_pay = {};
+  for (const k of Object.keys(addons)) if (addons[k]) addon_pay[k] = { paid: method !== 'none' && pp[k] === true, value: prices[k] || 0 };
+  const invoice = b.invoice === true && method !== 'none' && total > 0;
+  return { ok: true, v: { name, phone, records, plan, paid: method !== 'none', method, pkg_sum: pkgSum, total, invoice, addons, addon_pay } };
 }
 
 export function manualFlat(v, ref) {
   const desc = `${v.records} מוזמנים ${PLAN_HE[v.plan]}` + (v.addons.hostesses ? ` + ${v.addons.hostesses} דיילות` : '') + ' · נפתח ידנית';
   const flat = {
-    asmachta: ref, payerPhone: v.phone, fullName: v.name, paymentSum: '0', sum: '0',
-    paymentDesc: desc, paymentType: v.paid ? 'ידני · שולם (ביט/מזומן)' : 'ידני · לא שולם',
-    _simulated: true, _manual: true,
+    asmachta: ref, payerPhone: v.phone, fullName: v.name, paymentSum: String(v.total), sum: String(v.total),
+    paymentDesc: desc, paymentType: 'ידני · ' + MANUAL_METHODS[v.method],
+    _simulated: true, _manual: true, _manualInvoice: !!v.invoice,
   };
   flat[MANUAL_PURCHASE] = { plan: v.plan, records: v.records, design: v.addons.design, hostesses: v.addons.hostesses,
-    travel: v.addons.travel, extra_wave: v.addons.extra_wave, calls: v.addons.calls, sum: 0 };
+    travel: v.addons.travel, extra_wave: v.addons.extra_wave, calls: v.addons.calls, sum: v.total };
   return flat;
 }
 
@@ -64,13 +86,14 @@ export async function createManualClient(env, body, d) {
   const ref = 'MANUAL-' + String(d.uuid ? d.uuid() : crypto.randomUUID()).replace(/-/g, '').slice(0, 12);
   const res = await d.runPayment(manualFlat(v, ref));
   const text = res ? await res.text().catch(() => '') : '';
+  const inv = v.invoice ? await env.RATE.get('invoice:' + (String((await env.RATE.get('grow:' + ref).catch(() => null)) || ''))).catch(() => null) : null;
   const token = String((await env.RATE.get('grow:' + ref).catch(() => null)) || '');
   if (!res || res.status !== 200 || !/^[0-9a-f-]{36}$/.test(token)) return { status: 502, ok: false, why: 'pipeline-failed', detail: text.slice(0, 120), ref };
   const at = new Date(now).toISOString(), TTL = { expirationTtl: 400 * 86400 };
   if (v.addons.std) await env.RATE.put('std:' + token, JSON.stringify({ on: true, date: '', ref, at }), TTL);
   if (v.addons.selfreg) await env.RATE.put('selfregpaid:' + token, JSON.stringify({ at, ref }), TTL);
-  await env.RATE.put('manual:' + token, JSON.stringify({ paid: v.paid, by: String(body.by || 'admin').slice(0, 30), at, ref, records: v.records, plan: v.plan, addons: v.addons }), TTL);
+  await env.RATE.put('manual:' + token, JSON.stringify({ paid: v.paid, method: v.method, pkg_sum: v.pkg_sum, total: v.total, invoice: v.invoice, addon_pay: v.addon_pay, by: String(body.by || 'admin').slice(0, 30), at, ref, records: v.records, plan: v.plan, addons: v.addons }), TTL);
   if (d.log) await d.log({ area: 'לקוחות', action: 'לקוח נפתח ידנית (ללא תשלום במערכת)', ok: true, phone: v.phone, token, ref,
-    detail: `${v.records} ${PLAN_HE[v.plan]} · ${v.paid ? 'שולם מחוץ למערכת' : 'לא שולם'} · ${Object.keys(v.addons).filter(k => v.addons[k]).join(', ') || 'בלי תוספות'}` }).catch(() => {});
-  return { status: 200, ok: true, token, ref, paid: v.paid, board: 'https://ishur.io/dashboard.html?t=' + token, upload: 'https://ishur.io/upload.html?t=' + token };
+    detail: `${v.records} ${PLAN_HE[v.plan]} · ${MANUAL_METHODS[v.method]} ₪${v.total}${v.invoice ? ' · חשבונית' : ''} · ${Object.keys(v.addons).filter(k => v.addons[k]).join(', ') || 'בלי תוספות'}` }).catch(() => {});
+  return { status: 200, ok: true, token, ref, paid: v.paid, method: v.method, total: v.total, invoice: v.invoice, invoice_made: !!inv, board: 'https://ishur.io/dashboard.html?t=' + token, upload: 'https://ishur.io/upload.html?t=' + token };
 }

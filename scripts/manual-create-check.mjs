@@ -9,7 +9,7 @@ const server = http.createServer((q, r) => { const u = decodeURIComponent(new UR
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const BASE = 'http://127.0.0.1:' + server.address().port;
 const { chromium } = await import(process.env.PW_PATH || path.join(os.homedir(), '.ship-studio/playwright-env/node_modules/playwright/index.mjs'));
-let b; try { b = await chromium.launch(); } catch (e) { b = await chromium.launch({ channel: 'chrome' }); }
+const b = await chromium.launch({ channel: 'chrome' });
 const res = []; const ok = (n, c, i = '') => { res.push(!!c); console.log((c ? 'ok   ' : 'FAIL ') + n + (i ? ' · ' + i : '')); };
 const L = (id, name, status) => ({ id, name, phone: '9725211111' + id.slice(-2), event: 'חתונה', guests: 200, visits: 1, stage: 'LeadStart', package: '', price: null, source: 'ישיר', ad: '', status, owner: '', next: '', notes: '', dial: false, group: 'לידים', created_at: '2026-12-06T08:00:00Z', first_at: '2026-12-06', touch_at: '2026-12-06T08:00:00Z', touch_text: '' });
 const BOARD = { ok: true, monday: 'ok', cursor: 1, synced_at: '2026-12-06T08:00:00Z', items: [L('m71', 'דנה לוי', 'חדש'), L('m72', 'יוסי כהן', 'לא ענה')] };
@@ -29,7 +29,7 @@ async function open(pg, samples) {
     if (u.pathname === '/api/leads-monday' && j.labels === 'get') return route.fulfill({ json: LABELS });
     if (u.pathname === '/api/leads-monday' && j.labels === 'save') return route.fulfill({ json: { ok: true } });
     if (u.pathname === '/api/leads-monday' && j.create_lead) return route.fulfill({ json: { ok: true, id: '999' } });
-    if (u.pathname === '/api/admin/manual-client') return route.fulfill({ json: { ok: true, token: 't', paid: true, board: 'https://ishur.io/dashboard.html?t=t' } });
+    if (u.pathname === '/api/admin/manual-client') return route.fulfill({ json: { ok: true, token: 't', paid: true, total: 250, invoice: true, invoice_made: true, board: 'https://ishur.io/dashboard.html?t=t' } });
     if (u.pathname === '/api/lead-samples' && j.play) return route.fulfill({ status: 200, contentType: 'audio/mpeg', body: '' });
     if (u.pathname === '/api/lead-samples' && j.send) return route.fulfill({ json: { ok: true, sent: (j.keys || []).length } });
     if (u.pathname === '/api/lead-samples') return route.fulfill({ json: { ok: true, samples } });
@@ -50,10 +50,29 @@ async function open(pg, samples) {
   await dlg.getByRole('button', { name: 'פתיחת לקוח' }).click(); ok('clients: name required', /חסר שם/.test(await dlg.innerText()));
   ok('clients: nothing posted yet', !posts.some((x) => x.path === '/api/admin/manual-client'));
   const inputs = dlg.locator('input[type=text], input[type=tel]'); await inputs.nth(0).fill('רוני'); await inputs.nth(1).fill('0525551234');
-  await dlg.locator('input[name=paid]').check(); await dlg.locator('input[name=design]').check();
+  /* 07/12 v2: payment method required, package sum, invoice, add-ons with value + free/paid, total required */
+  await dlg.getByRole('button', { name: 'פתיחת לקוח' }).click(); ok('clients: method required', /בחרו אמצעי תשלום/.test(await dlg.innerText()));
+  ok('clients: no old "paid" checkbox, no "(בחינם)"', (await dlg.locator('input[name=paid]').count()) === 0 && !/תוספות \(בחינם\)/.test(await dlg.innerText()));
+  const mBtns = await dlg.locator('.mc-seg[aria-label="אמצעי תשלום"] button').allInnerTexts();
+  ok('clients: five methods', mBtns.join('|') === 'ביט|פייבוקס|מזומן|העברה|ללא תשלום', mBtns.join('|'));
+  ok('clients: "סבב שיחות נוסף" listed', (await dlg.locator('[data-addon-row="calls"]').innerText()).includes('סבב שיחות נוסף'));
+  await dlg.getByRole('radio', { name: 'ללא תשלום' }).click();
+  ok('clients: no payment → sum + invoice hidden, total 0', !(await dlg.locator('input[name=pkg_sum]').isVisible()) && !(await dlg.locator('input[name=invoice]').isVisible()) && (await dlg.locator('input[name=total]').inputValue()) === '0');
+  await dlg.getByRole('radio', { name: 'פייבוקס' }).click();
+  await dlg.locator('input[name=pkg_sum]').fill('149');
+  await dlg.locator('input[name=design]').check(); await dlg.locator('input[name=calls]').check();
+  ok('clients: design row shows ₪79', (await dlg.locator('[data-addon-row="design"] .mc-pr').innerText()).includes('79'));
+  await dlg.locator('.mc-seg[data-addon="design"]').getByRole('radio', { name: 'בתשלום' }).click();
+  ok('clients: total prefilled = package + paid add-ons', (await dlg.locator('input[name=total]').inputValue()) === '228', await dlg.locator('input[name=total]').inputValue());
+  await dlg.locator('input[name=total]').fill('');
+  await dlg.getByRole('button', { name: 'פתיחת לקוח' }).click(); ok('clients: empty total blocks the save', /מלאו את הסכום ששולם/.test(await dlg.innerText()) && !posts.some((x) => x.path === '/api/admin/manual-client'));
+  await dlg.locator('input[name=total]').fill('250'); await dlg.locator('input[name=invoice]').check();
+  const tgt = await dlg.locator('.mc-seg button').evaluateAll((a) => a.filter((x) => x.offsetParent).map((x) => Math.round(x.getBoundingClientRect().height)));
+  ok('clients: segmented targets ≥44px', tgt.every((h) => h >= 44), JSON.stringify(tgt));
   await dlg.getByRole('button', { name: 'פתיחת לקוח' }).click(); await p.waitForTimeout(300);
   const sent = posts.find((x) => x.path === '/api/admin/manual-client');
-  ok('clients: posted name/phone/paid/addons', sent && sent.j.name === 'רוני' && sent.j.paid === true && sent.j.addons.design === true && sent.j.addons.calls === false, JSON.stringify(sent && sent.j.addons));
+  ok('clients: posted method/sums/invoice/add-ons', sent && sent.j.name === 'רוני' && sent.j.method === 'paybox' && sent.j.pkg_sum === '149' && sent.j.total === '250' && sent.j.invoice === true &&
+    sent.j.addons.design === true && sent.j.addons.calls === true && sent.j.addon_paid.design === true && sent.j.addon_paid.calls === false, JSON.stringify(sent && sent.j));
   ok('clients: board link shown', /dashboard\.html\?t=t/.test(await dlg.innerText()));
   ok('clients: no page errors', !errs.length, errs.join(' | ')); await ctx.close(); }
 
@@ -114,8 +133,8 @@ for (const w of [1280, 390]) {
   await p.locator('.lead').first().locator('.n').first().click().catch(() => {}); await p.waitForTimeout(500);
   if (w === 390) { await p.locator('.ls-upd:visible, [data-upd]:visible').first().click(); await p.waitForTimeout(500); }
   const acts = p.locator('#luA');
-  const ib = await acts.locator('.lu-ib').evaluateAll((a) => a.map((x) => ({ l: x.getAttribute('aria-label'), t: x.getAttribute('title'), h: Math.round(x.getBoundingClientRect().height), w: Math.round(x.getBoundingClientRect().width), r: parseFloat(getComputedStyle(x).borderTopLeftRadius), svg: x.innerHTML.replace(/\s+/g, '') })));
-  ok(`card ${w}: icon buttons 44px, radius ≤8, label+title each`, ib.length >= 6 && ib.every((x) => x.h >= 44 && x.w >= 44 && x.r <= 8 && x.l && x.t === x.l), JSON.stringify(ib.map((x) => [x.l, x.h, x.w, x.r])));
+  const ib = await acts.locator('.lu-ib').evaluateAll((a) => a.map((x) => ({ l: x.getAttribute('aria-label'), t: x.getAttribute('data-tip'), h: Math.round(x.getBoundingClientRect().height), w: Math.round(x.getBoundingClientRect().width), r: parseFloat(getComputedStyle(x).borderTopLeftRadius), svg: x.innerHTML.replace(/\s+/g, '') })));
+  ok(`card ${w}: icon buttons 44px, radius ≤8, label + data-tip each (07/12: title → data-tip)`, ib.length >= 6 && ib.every((x) => x.h >= 44 && x.w >= 44 && x.r <= 8 && x.l && x.t === x.l), JSON.stringify(ib.map((x) => [x.l, x.t, x.h, x.w, x.r])));
   ok(`card ${w}: no two icons alike`, new Set(ib.map((x) => x.svg)).size === ib.length);
   ok(`card ${w}: visible: update, call, WhatsApp, quote, payment, more`, /^עדכון חדש[^|]*\|חיוג\|וואטסאפ[^|]*\|הצעת מחיר[^|]*\|קישור תשלום[^|]*\|עוד פעולות$/.test(ib.map((x) => x.l).join('|')), ib.map((x) => x.l).join('|'));
   await acts.locator('[data-more]').click(); await p.waitForTimeout(200);
@@ -133,8 +152,8 @@ for (const w of [1280, 390]) {
   const noScroll = await acts.evaluate((e) => e.scrollWidth <= e.clientWidth + 1); ok(`card ${w}: row wraps, no side scroll`, noScroll);
   ok(`card ${w}: side has no "ניסינו להשיג"`, !(await p.locator('#luS').innerText()).includes('ניסינו להשיג'));
   ok(`card ${w}: next call edited only in the update form`, (await p.locator('#luF [data-c="next"]').count()) === 1 && (await p.locator('#luS [data-f="next"]').count()) === 0);
-  ok(`card ${w}: data strip in the main area, feed in the side`, (await p.locator('.lu-main #luS').count()) === 1 && (await p.locator('.lu-side #luFeed').count()) === 1);
-  const pos = await p.locator('#luS').evaluate((e) => getComputedStyle(e).position); ok(`card ${w}: data strip is sticky`, pos === 'sticky', pos);
+  /* 07/12 Richard: the price + lead facts moved from the sticky bottom strip to the name row (.lu-hrow) */
+  ok(`card ${w}: price + facts on the name row, feed in the side`, (await p.locator('.lu-hrow #luS').count()) === 1 && (await p.locator('.lu-side #luFeed').count()) === 1);
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/card-${w}.png` });
   if (w === 1280) { const bx = await p.locator('#luIn').boundingBox(); ok('card 1280: dialog about 92vw x 90vh', Math.abs(bx.width - 1280 * 0.92) < 4 && Math.abs(bx.height - 900 * 0.9) < 4, JSON.stringify(bx)); }
   /* typing in the update form survives a change in the data strip */

@@ -74,6 +74,7 @@ import { inboundExtras } from './wa-extras.js';
 import { STYLES as INV_STYLES, normStyle, OWN_TEMPLATE, styledTemplate, eventStyle, refreshStatus as styleStatus, submitAll as styleSubmit, forgetStyle, approvedMap, tmplName as styleTmplName } from './invite-styles.js';
 import { handleLeadsMonday } from './leads-monday.js';
 import { createManualClient, MANUAL_PURCHASE } from './manual-client.js';
+import { invoiceColumnRoute } from './invoice-column.js';   /* 07/12 the owner-only "חשבונית" column on the clients table */
 import { handleStaffFeed, leadNew as feedLeadNew, saleClosed as feedSaleClosed } from './staff-feed.js';   /* 06/12 the in-page alert (assets/staff-island.js): a new lead, a sale, an upgrade */
 import { handleStaffPush, notifyOwner as staffNotifyOwner } from './staff-push.js';   /* 05/12 alerts to a worker's own devices when a customer answers her conversation */
 import { handleLeadStats } from './lead-stats.js';   /* 05/12 lead analytics: when leads come in and close, calls and time per lead (next/leads-stats.html) */
@@ -1133,7 +1134,8 @@ async function processGrowPayment(env, flat) {
       let bought = null; try { bought = parsePaidDesc(flat.paymentDesc || flat.description || flat.productName || ''); } catch {}
       /* 04/11: a forced replay (_simulated && _force) is a REAL payment being re-run;
          it skipped the invoice silently (שרון שמעוני, ₪178). Only a pure test skips. */
-      const inv = (flat._simulated && !forced) ? { ok: false, why: 'not-configured' } : await createInvoice(env, {
+      const inv = (flat._simulated && !forced && !flat._manualInvoice) ?   /* 07/12 manual-client.js: "להפיק חשבונית" ticked */
+        { ok: false, why: 'not-configured' } : await createInvoice(env, {
         name, phone, email, sum, ref, payMethod,
         taxId: String(flat.payerId || flat.taxId || flat.idNumber || '').trim(),
         plan: bought ? bought.planText : '', tier: bought ? bought.tier : 0, hostess: bought ? Number(bought.hostess) || 0 : 0, design: !!(purchase && purchase.design) || /עיצוב\s*הזמנה/.test(String(flat.paymentDesc || flat.description || flat.productName || '')),   /* 12/11: hostess terms go on the invoice */
@@ -15035,6 +15037,8 @@ const WORKER = {
       return okJson({ ok: !!j.id, id: j.id || '', status: j.status || '', category: j.category || '', error: j.error ? String(j.error.error_user_msg || j.error.message || '').slice(0, 200) : '' }, origin);
     }
     /* 06/12 Save the Date: the team switches it on/off for an event (a payment made by a free link) */
+    if ((url.pathname === '/api/admin/invoices' || url.pathname === '/api/admin/invoice-produce') && request.method === 'POST')
+      return invoiceColumnRoute(request, env, origin, url.pathname, { access: crewAccess, okJson, deny, snapshot: e => readSnapshot(e, 'dashboard'), createInvoice, logEvent: (e, r) => logEvent(e, r) });
     /* 07/12 Richard: a client opened by hand from the clients screen (manual-client.js) */
     if (url.pathname === '/api/admin/manual-client' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
