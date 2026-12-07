@@ -17,7 +17,10 @@ export async function configAnswer(env, b) {
   if (!PLATFORMS.includes(platform)) return { status: 400, body: { ok: false, error: 'bad-platform' } };
   const rec = await readMin(env, platform);
   const min = rec && validVersion(rec.min_version) ? rec.min_version : '0';
-  const body = { ok: true, min_version: min };
+  /* 07/12: Face ID shows in the app only when this answers true. Off by default; switched on per environment with
+     KV apppasskeys = "on" once the passkey routes and the AASA are live there (staging first, production on Richard's go). */
+  let passkeys = false; try { passkeys = (await env.RATE.get('apppasskeys')) === 'on'; } catch {}
+  const body = { ok: true, min_version: min, passkeys };
   if (rec && rec.message) body.message = String(rec.message);
   if (validVersion(b.version)) body.update = cmpVersion(b.version, min) < 0;
   return { status: 200, body };
