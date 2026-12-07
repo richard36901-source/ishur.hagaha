@@ -1094,6 +1094,7 @@ window.IshurPopup = (function () {
       f.addEventListener('click', function () { dp.hidden ? openDp() : closeDp(); });
       f.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dp.hidden ? openDp() : closeDp(); } if (e.key === 'Escape') closeDp(); });
       dp.addEventListener('click', function (e) {
+        e.stopPropagation();   /* draw() swaps the buttons out, so the document handler would see a detached target and close */
         var nav = e.target.closest('.dp-nav');
         if (nav) { view.setMonth(view.getMonth() + Number(nav.dataset.d)); draw(); return; }
         var d = e.target.closest('.dp-d');
