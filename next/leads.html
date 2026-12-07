@@ -395,6 +395,8 @@
   .lu-data .lu-kv.tiles .kt{padding:4px 0}
   .lu-tool .ttl{display:flex;align-items:center;gap:8px;margin-bottom:10px}.lu-tool-b{display:flex;flex-direction:column;gap:10px}
   .lu-acts .lu-ib[data-tool][aria-pressed=true]{background:var(--pine,#1d4d3a)!important;border-color:var(--pine,#1d4d3a)!important;color:#fff!important}.lu-acts .lu-ib[aria-pressed=true] svg{stroke:#fff}
+  /* 07/12 Richard: in dark mode the fill is light green, so the icon goes our dark colour, not white */
+  [data-theme=dark] .lu-acts .lu-ib[data-tool][aria-pressed=true]{color:#0F2A20!important}[data-theme=dark] .lu-acts .lu-ib[aria-pressed=true] svg{stroke:#0F2A20}
   @media (max-width:768px){.lu-data{max-height:33vh}.lu-dtog{min-height:44px}}.lu-reach .ic-btn{width:100%;min-height:44px}
   .lu-kv.tiles .kt:has(a){grid-column:1/-1}
   @media (min-width:1241px){html:not(.lv-all) #statsLink{display:none!important}}
