@@ -44,7 +44,7 @@ export function stdDue(rec, { today, invite = '', evDate = '' }) {
 const dm = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 /* the board row: delivery state only, never answers */
-export function stdRow(rec, { count = 0, total = 0, dead = 0, flag = false, todayIso, ilHour = 12, img = '' }) {
+export function stdRow(rec, { count = 0, total = 0, dead = 0, flag = false, todayIso, ilHour = 12, img = '', approval = '' }) {
   if (!rec || !rec.on) return null;
   const d = rec.date;
   const of = total ? ` מתוך ${total}` : '';
@@ -59,10 +59,58 @@ export function stdRow(rec, { count = 0, total = 0, dead = 0, flag = false, toda
   /* nothing has gone yet and there is no image: the send waits for it, whatever the day */
   const noimg = !img && (status === 'scheduled' || (status === 'passed' && !count));
   if (noimg && d) state_he = STD_NOIMG_HE + ` · ${dm(d)}`;   /* no day yet: picking the day comes first */
-  return { key: 'std', label: 'Save the Date', date: d, status, editable: status === 'scheduled', pick: !d, sent_n: count, state_he, std: true, img: img || '', noimg };
+  /* 07/12 Richard: the Meta review state of the template this event will send, on the row while nothing has gone */
+  const approval_he = stdApprovalHe(approval);
+  if (approval_he && !count && status !== 'sent') state_he += ' · ' + approval_he;
+  return { key: 'std', label: 'Save the Date', date: d, status, editable: status === 'scheduled', pick: !d, sent_n: count, state_he, std: true, img: img || '', noimg, approval: String(approval || '').toUpperCase(), approval_he };
 }
 
 /* the dynamic suffix of the template's URL button (https://go.ishur.io/cal/{{1}}) */
 export function stdButton(pub) {
   return [{ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: String(pub) + '.ics' }] }];
+}
+
+/* 07/12/2026 Richard (client אלה קדושי): "make sure that this is the text that goes out". An event can carry its OWN
+   Save the Date wording. It is a fixed-body template of its own on the guests WABA (IMAGE header + the client's text +
+   the house sender/opt-out line + the same "הוספה ליומן" URL button). A single {{1}} carrying the whole text is not
+   possible: Meta refuses a body that is only a variable, and refuses newlines inside a parameter.
+   KV stdtmpl:<token> = {name, body, client_text, at}. Once an event has one, the house template is never used for it:
+   until Meta approves, the send holds (template-pending). The preview and the send both read stdMessage(). */
+export const STD_SENDER_LINE = 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"';
+export const STD_CAL_URL = 'https://go.ishur.io/cal/{{1}}';
+
+export function parseStdTmpl(v) {
+  let o = null;
+  try { o = typeof v === 'string' ? JSON.parse(v || 'null') : v; } catch { return null; }
+  if (!o || !/^[a-z0-9_]{3,60}$/.test(String(o.name || '')) || !String(o.body || '').trim()) return null;
+  return { name: String(o.name), body: String(o.body), client_text: String(o.client_text || ''), at: String(o.at || '') };
+}
+
+/* the client's words, exactly, then the house line (the house Save the Date carries it in its body too) */
+export function stdCustomBody(clientText) {
+  return String(clientText || '').replace(/\r\n/g, '\n').trim() + '\n\n' + STD_SENDER_LINE;
+}
+
+export const stdFill = (body, params) => String(body || '').replace(/\{\{(\d+)\}\}/g, (m, i) => String(params[Number(i) - 1] ?? ''));
+
+/* ONE builder for the send and for the board preview: which template, which body parameters, and the exact text */
+export function stdMessage({ custom = null, houseBody = '', name = '', occasion = '', hosts = '', date = '' }) {
+  if (custom) return { template: custom.name, params: [], text: custom.body, custom: true };
+  const params = [name, occasion || 'אירוע', hosts || 'בעלי השמחה', date];
+  return { template: STD_IMG_TEMPLATE, params, text: stdFill(houseBody, params), custom: false };
+}
+
+/* the template-creation input for tmpl-create.js templatePayload() */
+export function stdCustomTemplateInput({ name, clientText, headerHandle = '', example = 'sample' }) {
+  return { name, category: 'UTILITY', language: 'he', body: stdCustomBody(clientText), example: [],
+    ...(headerHandle ? { header_handle: headerHandle } : {}), url_button: { text: 'הוספה ליומן', url: STD_CAL_URL, example: example + '.ics' } };
+}
+
+/* Meta's review state in the board's words */
+export function stdApprovalHe(st) {
+  const s = String(st || '').toUpperCase();
+  if (s === 'APPROVED') return 'אושר';
+  if (s === 'REJECTED' || s === 'DISABLED' || s === 'PAUSED') return 'נדחה';
+  if (s === 'PENDING' || s === 'IN_APPEAL' || s === 'PENDING_DELETION') return 'ממתין לאישור Meta';
+  return '';
 }
