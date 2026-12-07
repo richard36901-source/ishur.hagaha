@@ -32,6 +32,7 @@ export async function quickOutcome(env, id, b, { gql, store = null, who = 'admin
   let upd = '';
   try { const r = await gql(env, 'mutation($i:ID!,$b:String!){ create_update(item_id:$i, body:$b){ id } }', { i: itemId, b: `${by} · ${outcome}` }); upd = String((r && r.create_update && r.create_update.id) || ''); }
   catch { return { status: 502, body: { ok: false, error: 'monday-failed' } }; }
+  try { await env.RATE.delete('mlb:updcount'); } catch {}   /* 07/12: the new note shows on every screen at once */
   const uid = String(now) + Math.random().toString(36).slice(2, 6);
   if (outcome === 'לא ענה') q.na += 1;
   q.log = [{ uid, at: new Date(now).toISOString(), outcome, upd, who: by }, ...q.log].slice(0, 60);

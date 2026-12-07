@@ -22,7 +22,7 @@
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
 <script src="/next/assets/adminbar.js?v=139a3cb5" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
-<script src="/next/assets/lite.js?v=b509896c"></script>
+<script src="/next/assets/lite.js?v=65326e61"></script>
 <link rel="stylesheet" href="/assets/picker.css">
 <script src="/assets/datepicker.js"></script>
 <script src="/assets/paylink-gen.js?v=a4883974"></script>
@@ -2905,6 +2905,7 @@
   var hqLeadCounts = null;
   function hqLoad() {
     if (!$('hqtop')) return;
+    leadsCard();
     /* 16/11: the greeting names whoever is signed in (the bar keeps the name in ishur_me) */
     var meName = ''; try { meName = (JSON.parse(sessionStorage.getItem('ishur_me') || 'null') || {}).name || ''; } catch (e) {}
     $('hello').dataset.greet = hqGreet(); $('hello').textContent = hqGreet() + (meName ? ', ' + meName : '');
@@ -2962,12 +2963,37 @@
       var c = d.counts || {};
       hqLeadCounts = c;
       var fresh = c['חדש'] || 0, due = c.followupDue || 0;
-      setSt('s-leads', fresh ? 'warn' : 'ok', String(fresh), due + ' מעקב להיום · ' + (c['לא ענה'] || 0) + ' לא ענו');
+      /* 07/12 the card itself comes from the leads board (leadsCard below), not from these counts */
       if (fresh) pushTodo('amber', fresh + ' לידים חדשים מחכים לשיחה', 'לוח הלידים · סטטוס "חדש"', 'leads.html', 'ללידים');
       if (due) pushTodo('amber', due + ' מעקבי לידים להיום', 'לוח הלידים · מעקב', 'leads.html', 'ללידים');
       renderGrowth();
     }).catch(function () { setSt('s-leads', 'warn', 'לא נטען', ''); }).then(doneOne);
   }
+  /* 07/12 Richard: "לידים חדשים" = the same source and the same definitions as the chips of the leads board
+     (GET /api/crm/leads/board, the Worker's mirror of monday; no browser cache). Re-read every 25 s while visible. */
+  var leadsAt = 0;
+  function leadsCard() {
+    var base = CFG.endpoint('status').replace(/\/api\/status$/, '');
+    return fetch(base + '/api/crm/leads/board', { headers: { 'X-Admin-Key': adminKey }, cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.ok) throw new Error('x');
+      var items = d.items || [], today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
+      var entered = function (l) { return l.first_at || String(l.created_at || '').slice(0, 10); };
+      var nToday = items.filter(function (l) { return String(entered(l) || '').slice(0, 10) === today; }).length;
+      var due = items.filter(function (l) { return !!(l.next && String(l.next).slice(0, 10) <= today); }).length;
+      var noAns = items.filter(function (l) { return l.status === 'לא ענה'; }).length;
+      var fresh = items.filter(function (l) { return l.status === 'חדש'; }).length;
+      setSt('s-leads', fresh ? 'warn' : 'ok', String(nToday) + ' נכנסו היום', 'לחייג היום ' + due + ' · לא ענה ' + noAns + ' · חדש ' + fresh);
+      leadsAt = Date.now(); leadsAge();
+    }).catch(function () { if (!leadsAt) setSt('s-leads', 'warn', 'לא נטען', ''); });
+  }
+  function leadsAge() {
+    var m = document.querySelector('#s-leads .m'); if (!m || !leadsAt) return;
+    var a = m.querySelector('.age'); if (!a) { a = document.createElement('small'); a.className = 'age'; a.style.cssText = 'display:block;opacity:.7'; m.appendChild(a); }
+    a.textContent = 'עודכן לפני ' + Math.max(0, Math.round((Date.now() - leadsAt) / 1000)) + ' שניות';
+  }
+  setInterval(function () { if (document.visibilityState === 'visible' && adminKey) leadsCard(); }, 25000);
+  setInterval(leadsAge, 1000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') leadsCard(); });
   function renderTodo(list) {
     var el = $('todo'); if (!el) return;
     if (!list.length) { el.innerHTML = '<div class="empty">שקט. שום דבר לא מחכה לך עכשיו.</div>'; return; }

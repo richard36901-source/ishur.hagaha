@@ -24,7 +24,7 @@
 <script src="/next/assets/adminbar.js?v=139a3cb5" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
-<script src="/next/assets/lite.js?v=b509896c"></script>
+<script src="/next/assets/lite.js?v=65326e61"></script>
 <link rel="stylesheet" href="/assets/picker.css">
 <script src="/assets/datepicker.js"></script>
 <script src="/assets/paylink-gen.js?v=a4883974"></script>
@@ -313,6 +313,12 @@
   .uat{display:none}
   .upb.has{color:var(--pine);border-color:var(--pine)}
   .upb span{display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;border-radius:8px;background:var(--pine);color:#fff;font-size:11px;text-align:center}
+  /* 07/12 Richard: like monday: a plain speech icon, the count as a small badge on its corner, no box */
+  .upb,.upb.has{position:relative;border:0!important;background:none!important;padding:0;width:36px;min-width:36px;height:36px;justify-content:center;border-radius:8px;color:var(--ink2)}
+  .upb:hover{background:var(--paper)!important;color:var(--pine)}
+  .upb.has{color:var(--pine)}
+  .upb svg{width:22px;height:22px}
+  .upb span{position:absolute;bottom:3px;inset-inline-start:3px;min-width:16px;height:16px;line-height:16px;padding:0 4px;border-radius:8px;font-size:10px;font-weight:700;box-shadow:0 0 0 2px var(--card)}
   .c-up{display:flex;align-items:center;gap:6px;min-width:0}
   button.ph{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
   button.ph:hover{color:var(--pine);text-decoration-color:var(--pine)}
@@ -357,6 +363,13 @@
   .lq-to{margin:0;font-size:.85rem;color:var(--ink3)}
   .lu-reach{flex-basis:100%}
   .lu-quick{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.lu-quick .ic-btn{min-height:44px}
+  /* 07/12 Richard: smaller, and depth instead of a glowing green frame — the lead card's secondary buttons */
+  #luIn .ic-btn-secondary{border:1px solid var(--line)!important;color:var(--ink)!important;background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0) 60%),var(--card)!important;box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 1px 2px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.12)!important;outline:0}
+  #luIn .ic-btn-secondary:hover{background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.01) 60%),var(--card)!important}
+  #luIn .ic-btn-secondary:active{box-shadow:0 1px 2px rgba(0,0,0,.25) inset!important;transform:translateY(1px)}
+  #luIn .ic-btn-secondary:focus-visible{outline:2px solid var(--pine);outline-offset:2px}
+  .lu-quick .ic-btn{min-height:34px!important;height:34px;padding:0 12px!important;font-size:13px!important}
+  @media (max-width:768px){.lu-quick .ic-btn{min-height:44px!important;height:44px}}
   .lu-form .ttl.lu-ttlq{justify-content:space-between;flex-wrap:wrap}.lu-ttlt{display:inline-flex;align-items:center;gap:8px}.lu-ttlq .lu-quick{margin:0;margin-inline-start:auto;font-weight:500}
   #luUndo{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:12px;padding:6px 8px 6px 14px;border-radius:8px;background:var(--ink);color:var(--bg);box-shadow:0 8px 24px rgba(0,0,0,.25)}
   #luUndo[hidden]{display:none}#luUndo .ic-btn{min-height:36px}
@@ -554,7 +567,7 @@
     .bar .chips{flex:none;flex-wrap:nowrap;overflow:visible}
     .bar .row2>[id$=SelBtn],.bar .row2>select{max-width:none!important}
     .bar .chips{gap:8px}
-    .bar .chips>*{height:32px;min-height:32px;box-sizing:border-box;border-radius:8px;font-size:13px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;border-width:1px}
+    .bar .chips>*{height:36px;min-height:36px;box-sizing:border-box;border-radius:8px;font-size:13px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;border-width:1px}
   }
   /* 07/12 Richard: "כל העמודות" and refresh move into a ⋯ menu so the bar stays one line */
   @media (min-width:769px){
@@ -788,7 +801,8 @@
   function enteredHe(l) { var t = enteredAt(l); return !t ? '—' : t.length > 10 ? heTime(t) : heDate(t); }
   function cbOn(l) { return l.callback && l.callback.he && l.callback.state !== 'past' ? l.callback : null; }
   function subLine(l) { return [l.event || 'ללא סוג', entered(l) ? 'נכנס ' + heDate(entered(l)) : '', L.sourceKind(l.source)].filter(Boolean).join(' · '); }
-  function factsOf(l) { return [l.stage, l.guests != null ? l.guests + ' רשומות' : '', l.package].filter(Boolean).join(' · '); }
+  /* 07/12 Richard: one fixed line under every name, same slots in the same order: event · records · package (no funnel stage) */
+  function factsOf(l) { return [l.event || 'ללא סוג', l.guests != null && l.guests !== '' ? l.guests + ' רשומות' : '— רשומות', l.package || 'ללא חבילה'].join(' · '); }
   function withCur(list, cur) { var a = list.slice(); if (cur && a.indexOf(cur) < 0) a.push(cur); return a; }
   /* a row's select carries only its current option; the full list is written when its menu opens ("im:open", assets/menu.js).
      With 200 rows and 12 statuses that is most of the table's HTML. */
@@ -828,7 +842,7 @@
       var id = esc(l.id), cb = cbOn(l), facts = factsOf(l), last = L.lastNoteLine(l.notes);
       var evLink = l.client_token ? '<a class="act ic-btn ic-btn-secondary ic-btn-sm" href="/dashboard.html?t=' + esc(l.client_token) + '" target="_blank" rel="noopener">האירוע</a>' : '';
       return '<div class="lead' + (l.client_token ? ' won' : '') + (isDue(l) ? ' due' : '') + '" data-p="' + id + '">' +
-        '<div class="n" data-tog="' + id + '" tabindex="0" title="' + esc(facts) + '"><span class="t">' + esc(l.name || 'ללא שם') + (l.client_token ? '<span class="paid">שילם</span>' : '') + '<span data-ss>' + stateHtml(l.id) + '</span></span>' +
+        '<div class="n" data-tog="' + id + '" tabindex="0" title="' + esc(facts) + '"><span class="t">' + esc(l.name || 'ללא שם') + '' + '<span data-ss>' + stateHtml(l.id) + '</span></span>' +
           '<small class="fx' + (cb ? ' cb' : '') + '">' + esc(cb ? cb.he : facts) + '</small><small class="ms' + (cb ? ' cb' : '') + '">' + esc(cb ? cb.he.replace(/^ביקש\/ה שנחזור:\s*/, 'לחזור: ') : subLine(l)) + '</small></div>' +
         '<div class="cell c-mp" data-l="סטטוס"><span class="mp" style="' + stStyle(l.status) + '">' + esc(l.status || 'ללא') + '</span></div>' +
         cell('st', 'סטטוס', stHtml(l)) +
@@ -860,6 +874,8 @@
   function loadReasons() { if (DEMO || !adminKey) return; quietPost('leads-monday', { reasons: 1 }).then(function (j) { if (j && j.ok) { RSN = j.byItem || {}; RSNC = j.counts || {}; paint(); } }); }   /* 06/12 (Richard): monday updates written by the team, per item id */
   function noteCount(l) { var k = String(l.item_id || String(l.id || '').replace(/^m/, '')); var nl = noteLines(l).length; /* 06/12: monday Updates or the notes column, whichever has more, so a note never hides */ return Math.max(UPDN && UPDN[k] != null ? UPDN[k] : 0, nl); }
   function bumpUpd(id) { var l = by(id); if (!l) return; var k = String(l.item_id || String(l.id || '').replace(/^m/, '')); if (UPDN) UPDN[k] = (UPDN[k] || 0) + 1; paint(); setTimeout(function () { loadUpdN(true); }, 4000); }
+  /* 07/12 Richard: another person's note shows within seconds — re-read the counts every 20s while the tab is open */
+  setInterval(function () { if (!document.hidden && loadedOnce) loadUpdN(false); }, 20000);
   function loadUpdN(fresh) { if (DEMO || !adminKey) return; quietPost('leads-monday', { update_counts: 1, fresh: !!fresh }).then(function (j) { if (j && j.ok && j.counts) { UPDN = j.counts; paint(); } }); }
 
   /* ── inside a lead: what was written on it (monday's updates thread + the הערות column), a new note, the history.
@@ -899,7 +915,7 @@
   function sheetHtml(l) {
     var d = p972(l.phone), cb = l.callback && l.callback.he ? l.callback : null, facts = factsOf(l);
     function f(label, html) { return '<div class="ls-f"><span>' + label + '</span><div>' + html + '</div></div>'; }
-    return '<div class="ls-h"><i class="ls-grab" aria-hidden="true"></i><div class="ls-t"><b id="lsN" dir="auto">' + esc(l.name || 'ללא שם') + (l.client_token ? '<span class="paid">שילם</span>' : '') + '<span data-ss>' + stateHtml(l.id) + '</span></b><small>' + esc(subLine(l)) + '</small></div>' +
+    return '<div class="ls-h"><i class="ls-grab" aria-hidden="true"></i><div class="ls-t"><b id="lsN" dir="auto">' + esc(l.name || 'ללא שם') + '' + '<span data-ss>' + stateHtml(l.id) + '</span></b><small>' + esc(subLine(l)) + '</small></div>' +
       '<button type="button" class="ls-x ic-btn ic-btn-ghost ic-btn-icon" data-close aria-label="סגירה">' + IC_X + '</button></div>' +
       '<div class="ls-b" id="lsB">' +
       (cb ? '<p class="cbline' + (cb.state === 'past' ? ' past' : '') + '" data-f="callback">' + esc(cb.he) + '</p>' : '') +
@@ -1569,6 +1585,8 @@
     $('rows').innerHTML = order.map(function (g) {
       var rows = list.filter(function (l) { return (l.group || 'לידים') === g; }); if (!rows.length) return '';
       var closed = !!collapsed[g];
+      /* 07/12 Richard: one group only = no header ("ברור שזה לידים") */
+      if (order.length === 1) return '<div class="gbody">' + rows.map(rowHtml).join('') + '</div>';
       return '<div class="grp" data-g="' + esc(g) + '" aria-expanded="' + !closed + '"><span class="gin"><span class="ch">' + CHEV + '</span><span class="gm"></span>' + esc(g) + ' <span class="cnt">' + rows.length + '</span></span></div>' +
              '<div class="gbody"' + (closed ? ' hidden' : '') + '>' + rows.map(rowHtml).join('') + '</div>';
     }).join('');
@@ -1712,7 +1730,8 @@
   if (window.IshurManual && !DEMO) {
     IshurManual.plus($('q'), 'manual_lead', 'ליד חדש', function () { IshurManual.lead(function () { toast('הליד נשמר במאנדיי'); load(true); }); });
     var stg = IshurManual.plus($('stSel'), 'status_labels', 'ניהול סטטוסים', function () { openStatusManager(); });
-    if (stg) { stg.textContent = '⚙'; stg.style.fontSize = '1rem'; }
+    /* 07/12 Richard: rarely used — it lives at the foot of the status dropdown and in ⋯, not on the bar */
+    if (stg) { stg.hidden = true; stg.style.display = 'none'; }
   }
   /* the form's status pill redraws at once; the dropdowns' footer rows open the managers */
   document.addEventListener('change', function (e) { var t = e.target; if (t && t.matches && t.matches('#luForm select[data-c="status"]')) { readForm(); drawForm(); var n = $('luF').querySelector('.lu-fst .stc'); if (n) n.focus({ preventScroll: true }); } });
@@ -1825,7 +1844,11 @@
     b.setAttribute('aria-label', 'עוד'); b.setAttribute('data-tip', 'עוד'); b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false');
     var m = document.createElement('div'); m.className = 'lb-menu'; m.setAttribute('role', 'menu');
     if (!rf.textContent.trim()) rf.insertAdjacentHTML('beforeend', '<span>רענון ממאנדיי</span>');
-    m.appendChild(vt); m.appendChild(rf); row.appendChild(b); row.appendChild(m);
+    m.appendChild(vt); m.appendChild(rf);
+    var sm = document.createElement('button'); sm.type = 'button'; sm.className = 'ic-btn ic-btn-secondary ic-btn-sm'; sm.textContent = 'ניהול סטטוסים';
+    sm.addEventListener('click', function () { var g = document.querySelector('[data-tip="ניהול סטטוסים"],[aria-label="ניהול סטטוסים"],[title="ניהול סטטוסים"]'); if (g) g.click(); });
+    if (document.querySelector('[aria-label="ניהול סטטוסים"],[title="ניהול סטטוסים"],[data-tip="ניהול סטטוסים"]')) m.appendChild(sm);
+    row.appendChild(b); row.appendChild(m);
     var close = function () { m.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); };
     b.addEventListener('click', function (e) { e.stopPropagation(); var on = !m.classList.contains('on'); m.classList.toggle('on', on); b.setAttribute('aria-expanded', String(on)); if (on) vt.focus(); });
     m.addEventListener('click', function () { setTimeout(close, 0); });

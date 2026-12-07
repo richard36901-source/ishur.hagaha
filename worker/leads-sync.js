@@ -449,7 +449,7 @@ export async function editLead(env, id, body, { gql = mondayGql, now = Date.now(
   /* 06/12 Richard: a note written on our leads screen also goes to the item's Updates in monday (not only the notes column) */
   if (fields.note) {
     const by = who && who !== 'admin' ? who : 'צוות';
-    try { await gql(env, 'mutation($i:ID!,$b:String!){ create_update(item_id:$i, body:$b){ id } }', { i: itemId, b: `${by} · ${fields.note}` }); } catch { /* the column already holds it */ }
+    try { await gql(env, 'mutation($i:ID!,$b:String!){ create_update(item_id:$i, body:$b){ id } }', { i: itemId, b: `${by} · ${fields.note}` }); } catch { /* the column already holds it */ } try { await env.RATE.delete('mlb:updcount'); } catch {}
   }
   /* accepted: only now does our copy change */
   const after = applyFields(current, fields, { stamp });

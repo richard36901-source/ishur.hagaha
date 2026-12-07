@@ -14850,6 +14850,8 @@ const WORKER = {
       /* Monday sends only the user id; resolve once, cache 30 days */
       try { if (/^\d+$/.test(who)) { const uk = 'muser:' + who; const cu = await env.RATE.get(uk).catch(() => null); if (cu) who = cu; else { const r = await mondayGql(env, `query($i:[ID!]){users(ids:$i){name}}`, { i: [who] }).catch(() => null); const u = ((((r || {}).data) || r || {}).users || [])[0]; if (u && u.name) { who = u.name; await env.RATE.put(uk, who, { expirationTtl: 30 * 86400 }).catch(() => {}); } } } } catch {}
       let action = '', detail = '';
+      /* 07/12 Richard: a note written by anyone shows on every screen at once — drop the cached counts */
+      if (t === 'create_update' || t === 'create_reply' || t === 'delete_update') await env.RATE.delete('mlb:updcount').catch(() => {});
       if (t === 'create_update' || t === 'edit_update') { action = `📝 ${who} כתב/ה על ליד · ${name}`; detail = String(e.textBody || e.body || '').replace(/<[^>]+>/g, '').slice(0, 1500); }
       else if (t === 'change_column_value' || t === 'change_status_column_value' || t === 'change_specific_column_value') { const v = e.value && typeof e.value === 'object' ? (e.value.label && e.value.label.text) || e.value.text || e.value.name || JSON.stringify(e.value) : String(e.value || ''); const pv = e.previousValue && typeof e.previousValue === 'object' ? (e.previousValue.label && e.previousValue.label.text) || e.previousValue.text || '' : String(e.previousValue || ''); action = `🔁 ${who}: ${e.columnTitle || e.columnId || 'עמודה'} ${pv ? pv + ' → ' : ''}${v} · ${name}`; detail = `${e.columnTitle || e.columnId || ''} = ${String(v).slice(0, 300)}`; }
       else if (t === 'create_pulse' || t === 'create_item') { action = `➕ ליד חדש במאנדיי · ${name}`; }

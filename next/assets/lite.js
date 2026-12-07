@@ -46,6 +46,8 @@
   function badge(on) {
     if (!badgeEl) { badgeEl = document.createElement('div'); badgeEl.setAttribute('aria-live', 'polite'); badgeEl.style.cssText = 'position:fixed;bottom:12px;inset-inline-start:12px;z-index:9998;font:12px Heebo,sans-serif;background:rgba(27,36,32,.85);color:#fff;border-radius:999px;padding:4px 10px;opacity:0;transition:opacity .2s;pointer-events:none'; badgeEl.textContent = 'מתעדכן…'; (document.body || document.documentElement).appendChild(badgeEl); }
     badgeEl.style.opacity = on ? '1' : '0';
+    /* 07/12 never stuck: a request that hangs must not keep "מתעדכן…" on screen */
+    clearTimeout(badge.t); if (on) badge.t = setTimeout(function () { if (badgeEl) badgeEl.style.opacity = '0'; }, 8000);
   }
   function mkResponse(text) { return new Response(text, { status: 200, headers: { 'Content-Type': 'application/json', 'X-Ishur-Lite': 'cache' } }); }
 
