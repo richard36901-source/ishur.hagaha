@@ -19,7 +19,7 @@
 <script src="/assets/ux.js?v=d856c0a4"></script>
 <script src="/assets/menu.js?v=eb36bd81"></script>
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
-<script src="/next/assets/adminbar.js?v=f8073d0e" defer></script>
+<script src="/next/assets/adminbar.js?v=8d55956b" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=b509896c"></script>
@@ -439,7 +439,7 @@
   .lu-acts .ic-btn{min-height:44px}
   .lu-b{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) var(--luside,280px)}
   /* 07/12 Richard: drag the wall between the update form and the feed; width kept per browser */
-  .lu-side{position:relative}.lu-split{position:absolute;inset-block:0;inset-inline-start:-6px;width:12px;cursor:col-resize;z-index:3;touch-action:none}
+  .lu-b{position:relative}.lu-split{position:absolute;inset-block:0;inset-inline-end:calc(var(--luside,280px) - 6px);width:12px;cursor:col-resize;z-index:3;touch-action:none}   /* 07/12: on .lu-b, outside the side's scroll box (inside it the handle could not be grabbed) */
   .lu-split::after{content:'';position:absolute;inset-block:0;inset-inline-start:5px;width:2px;background:transparent;transition:background .15s}
   .lu-split:hover::after,.lu-split.on::after{background:var(--accent,#0F4C35)}
   .lu-main{min-width:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 20px}
@@ -1079,7 +1079,7 @@
       /* 07/12 Richard: the main area = the update form (base view) or ONE tool panel in its place; the lead's data pinned at its
          bottom; the side = every update */
       TOOL = '';
-      lupIn.innerHTML = '<div class="lu-hrow"><div class="lu-h" id="luH"></div><section class="lu-data lu-strip" id="luS" aria-label="פרטי הליד"></section></div><div class="lu-acts" id="luA"></div><div class="lu-b"><div class="lu-main"><div class="lu-top"><div id="luF"></div><div id="luO" hidden></div><div id="luChat" hidden></div><div id="luTool" hidden></div></div></div><aside class="lu-side"><div class="lu-split" id="luSplit" role="separator" aria-orientation="vertical" aria-label="גרירה לשינוי רוחב" title="גררו לשינוי רוחב · לחיצה כפולה מחזירה"></div><h4 id="luFeedH">כל העדכונים</h4><div id="luFeed"></div></aside></div>';
+      lupIn.innerHTML = '<div class="lu-hrow"><div class="lu-h" id="luH"></div><section class="lu-data lu-strip" id="luS" aria-label="פרטי הליד"></section></div><div class="lu-acts" id="luA"></div><div class="lu-b"><div class="lu-main"><div class="lu-top"><div id="luF"></div><div id="luO" hidden></div><div id="luChat" hidden></div><div id="luTool" hidden></div></div></div><div class="lu-split" id="luSplit" role="separator" aria-orientation="vertical" aria-label="גרירה לשינוי רוחב" title="גררו לשינוי רוחב · לחיצה כפולה מחזירה"></div><aside class="lu-side"><h4 id="luFeedH">כל העדכונים</h4><div id="luFeed"></div></aside></div>';
       (function () { // 07/12 Richard: resizable feed column, remembered per browser
         var K = 'ishur_lu_side_w', b = lupIn.querySelector('.lu-b'), sp = document.getElementById('luSplit'), side = lupIn.querySelector('.lu-side');
         if (!b || !sp) return;

@@ -190,6 +190,8 @@
     '.ibar-sub a:hover{background:rgba(248,244,234,.1)}.ibar-sub a:focus-visible{outline:2px solid #C7AE7A;outline-offset:1px}' +
     '.ibar-sub a.on{background:#C7AE7A;border-color:#C7AE7A;color:#0A2119}' +
     '.ibar-corner{margin-inline-start:auto;display:flex;align-items:center;gap:.15rem;flex-shrink:0}' +
+    /* 07/12 Richard: from the left edge: account, moon, tasks, bell (RTL: order runs right to left) */
+    '.ibar-corner>.isl-bell{order:1}.ibar-corner>.tp-dock{order:2}.ibar-corner>.ibar-theme{order:3}.ibar-corner>.ibar-acct{order:4}.ibar-corner>.ibar-tools{order:0}' +
     '.ibar-ico{display:grid;place-items:center;width:44px;height:44px;background:none;border:1px solid transparent;border-radius:8px;color:rgba(248,244,234,.85);cursor:pointer;padding:0}' +
     '.ibar-ico:hover,.ibar-ico[aria-expanded=true]{background:rgba(248,244,234,.1);color:#F8F4EA}.ibar-ico:focus-visible{outline:2px solid #C7AE7A}.ibar-ico svg{width:19px;height:19px}' +
     '.ibar-ico[aria-pressed=false]{color:#E2C98A}' +
@@ -311,7 +313,7 @@
     var top = document.createElement('div'); top.className = 'ibar-top';
     var corner = document.createElement('div'); corner.className = 'ibar-corner';
     var theme = document.createElement('button');
-    theme.type = 'button'; theme.className = 'ibar-ico';
+    theme.type = 'button'; theme.className = 'ibar-ico ibar-theme';
     var isDark = function () { return document.documentElement.getAttribute('data-theme') === 'dark'; };
     var paintTheme = function () { theme.innerHTML = isDark() ? sun : moon; theme.setAttribute('aria-label', isDark() ? 'מעבר לתצוגה בהירה' : 'מעבר לתצוגה כהה'); theme.title = isDark() ? 'בהיר' : 'כהה'; };
     var flipTheme = function () {

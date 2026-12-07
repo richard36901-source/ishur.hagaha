@@ -7,7 +7,7 @@ const ROOT = process.cwd();
 const T = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.html': 'text/html; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((q, r) => { const u = decodeURIComponent(new URL(q.url, 'http://x').pathname); const f = path.join(ROOT, u); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'Content-Type': T[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const BASE = 'http://127.0.0.1:' + server.address().port;
+const BASE = process.env.CHECK_BASE || ('http://127.0.0.1:' + server.address().port);   /* CHECK_BASE=https://staging.ishur.io runs the same check on staging (APIs stay stubbed) */
 const { chromium } = await import(process.env.PW_PATH || path.join(os.homedir(), '.ship-studio/playwright-env/node_modules/playwright/index.mjs'));
 const b = await chromium.launch({ channel: 'chrome' });
 const res = []; const ok = (n, c, i = '') => { res.push(!!c); console.log((c ? 'ok   ' : 'FAIL ') + n + (i ? ' · ' + i : '')); };
@@ -22,7 +22,7 @@ async function open(pg, samples) {
   const p = await ctx.newPage(); const errs = [], posts = [];
   p.on('pageerror', (e) => errs.push(String(e)));
   await p.route('**/*', (route) => { const u = new URL(route.request().url());
-    if (u.origin === BASE) return route.continue();
+    if (u.origin === new URL(BASE).origin && !u.pathname.startsWith('/api/')) return route.continue();
     if (!u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'text/plain', body: '' });
     let j = {}; try { j = JSON.parse(route.request().postData() || '{}'); } catch (e) {} posts.push({ path: u.pathname, j });
     if (u.pathname === '/api/crm/leads/board') return route.fulfill({ json: BOARD });
