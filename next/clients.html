@@ -17,7 +17,7 @@
 <script src="/config.js?v=8e25532b"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
-<script src="/assets/menu.js?v=eb36bd81"></script>
+<script src="/assets/menu.js?v=b44a0731"></script>
 <script src="/assets/addround.js?v=a05aa272"></script>
 <script src="/next/assets/adminbar.js?v=8d55956b" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
@@ -331,10 +331,10 @@
   /* 07/12 Richard: one toolbar, one size: every control 40px tall, 8px radius, same text size */
   @media (min-width:769px){
     #tabClients>.bar{gap:8px;flex-wrap:nowrap}
-    #tabClients>.bar .flt>*,#tabClients>.bar #q,#tabClients>.bar .mc-plus,#tabClients>.bar #fActiveBtn{height:40px;min-height:40px;box-sizing:border-box;border-radius:8px;font-size:14px;margin:0}
-    #tabClients>.bar .flt>.ic-chip{padding:0 14px;display:inline-flex;align-items:center;white-space:nowrap;border-width:1px}
+    #tabClients>.bar .flt>*,#tabClients>.bar #q,#tabClients>.bar .mc-plus,#tabClients>.bar #fActiveBtn{height:36px;min-height:36px;box-sizing:border-box;border-radius:8px;font-size:13.5px;margin:0;border-width:1px!important;box-shadow:none}
+    #tabClients>.bar .flt>.ic-chip{padding:0 12px;display:inline-flex;align-items:center;white-space:nowrap;border-width:1px}
     #tabClients>.bar #q{flex:1 1 220px;min-width:180px;max-width:320px;padding:0 12px}
-    #tabClients>.bar .mc-plus{width:40px;min-width:40px;font-size:20px;border-width:1px}
+    #tabClients>.bar .mc-plus{width:36px;min-width:36px;font-size:18px;border-width:1px!important}
     #tabClients>.bar #count{margin-inline-start:auto;white-space:nowrap;font-size:13px}
   }
   /* 07/12 Richard: the "חשבונית" column, the owner only (worker/invoice-column.js answers nobody else); desktop only */
@@ -345,6 +345,16 @@
   .c-inv a.inv-ok:hover{background:var(--wash)}
   .c-inv .inv-mk{min-height:32px;padding:0 8px;font-size:12.5px}
   @media (max-width:1023px){ .cr .c-inv,.cr-hd .h-inv{display:none!important} .cr-list.has-inv .cr:not(.sub){grid-template-columns:minmax(0,1fr) auto auto} }
+  /* 07/12 Richard: "past/cancelled" and the sort live in one "סינון" dropdown */
+  .cf-wrap{position:relative;display:inline-flex}
+  .cf-btn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .cf-btn .dot{width:7px;height:7px;border-radius:50%;background:var(--pine,#0F4C35);display:none}.cf-btn.has .dot{display:inline-block}
+  .cf-menu{position:absolute;top:calc(100% + 6px);inset-inline-start:0;z-index:30;display:none;flex-direction:column;gap:2px;padding:6px;min-width:240px;background:var(--card,#fff);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+  .cf-menu.on{display:flex}
+  .cf-menu>button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:6px;font-size:14px;cursor:pointer;color:var(--ink)}
+  .cf-menu>button:hover,.cf-menu>button:focus-visible{background:var(--paper)}
+  .cf-menu>button::before{content:'';width:16px;height:16px;flex:none;border:1.5px solid var(--line);border-radius:4px}
+  .cf-menu>button[aria-pressed=true]::before{background:var(--pine,#0F4C35) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center/12px no-repeat;border-color:var(--pine,#0F4C35)}
 </style>
 </head>
 <body class="ic-ui">
@@ -369,8 +379,8 @@
   <div class="bar">
     <div class="flt">
     <select id="fActive" aria-label="סינון: פעילים"><option value="all">הכל</option><option value="active">פעילים</option><option value="inactive">לא פעילים</option></select>
-    <button type="button" class="btn ic-chip" id="fPast" aria-pressed="false">הצג אירועים שעברו ובוטלו</button>
-    <button type="button" class="btn ic-chip" id="fSort" aria-pressed="false">מיין: האירוע הקרוב קודם</button>
+    <button type="button" class="btn ic-chip" id="fPast" aria-pressed="false">הצגת אירועים שעברו ובוטלו</button>
+    <button type="button" class="btn ic-chip" id="fSort" aria-pressed="false">האירוע הקרוב קודם</button>
     </div>
     <input type="search" id="q" placeholder="חיפוש: שם, טלפון, אירוע">
     <span class="meta" id="count"></span>
@@ -877,7 +887,7 @@
     });
     /* 18/11 Richard: the list is in the order the deals closed (newest on top); the button re-sorts by the nearest event date. Events with no date go last. */
     var near = $('fSort').getAttribute('aria-pressed') === 'true';
-    $('fSort').textContent = near ? 'מיין: לפי סדר הסגירה' : 'מיין: האירוע הקרוב קודם';
+    $('fSort').textContent = 'האירוע הקרוב קודם';   // 07/12 Richard: the label says the order shown now, not the next one
     if (near) rows = rows.map(function (e, i) { return { e: e, i: i }; }).sort(function (a, b) {
       var da = String(a.e.date || '').slice(0, 10), db = String(b.e.date || '').slice(0, 10);
       if (!da !== !db) return da ? -1 : 1;
@@ -885,7 +895,7 @@
       return a.i - b.i;
     }).map(function (x) { return x.e; });
     $('count').textContent = rows.length + ' אירועים' + (hidden ? ' · ' + hidden + ' שעברו/בוטלו מוסתרים' : '');
-    $('fPast').textContent = showPast ? 'הסתר אירועים שעברו ובוטלו' : 'הצג אירועים שעברו ובוטלו';
+    $('fPast').textContent = 'הצגת אירועים שעברו ובוטלו';   /* 07/12: a checkbox row in the סינון menu */
     $('empty').hidden = !!rows.length;
     $('list').innerHTML = rows.length ? '<div class="cr-list' + (invOwner ? ' has-inv' : '') + '" role="list">' + rowsHead() + rows.map(function (e) { return rowHtml(e) + subRows(e); }).join('') + '</div>' : '';
     if (menuT) { var mr = $('list').querySelector('.cr[data-t="' + menuT + '"]'); if (mr) mr.classList.add('on'); }
@@ -1705,6 +1715,27 @@
   }
   window.__clientsQuiet = quietLoad;
   if (window.IshurLive) IshurLive.every(quietLoad, { ms: 45000, busy: function () { return typeof menuT !== 'undefined' && !!menuT; } });
+})();
+</script>
+<script>
+/* 07/12 Richard: fPast + fSort inside one "סינון" dropdown; the buttons keep their own click handlers */
+(function () {
+  function mount() {
+    var a = document.getElementById('fPast'), b = document.getElementById('fSort'); if (!a || !b || document.querySelector('.cf-wrap')) return;
+    var w = document.createElement('span'); w.className = 'cf-wrap';
+    var t = document.createElement('button'); t.type = 'button'; t.className = 'btn ic-chip cf-btn'; t.setAttribute('aria-haspopup', 'true'); t.setAttribute('aria-expanded', 'false');
+    t.innerHTML = '<span class="dot" aria-hidden="true"></span>סינון<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+    var m = document.createElement('div'); m.className = 'cf-menu'; m.setAttribute('role', 'group'); m.setAttribute('aria-label', 'סינון');
+    a.parentNode.insertBefore(w, a); w.appendChild(t); w.appendChild(m); m.appendChild(a); m.appendChild(b);
+    [a, b].forEach(function (x) { x.classList.remove('btn', 'ic-chip'); });
+    var mark = function () { t.classList.toggle('has', a.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-pressed') === 'true'); };
+    new MutationObserver(mark).observe(m, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] }); mark();
+    var close = function () { m.classList.remove('on'); t.setAttribute('aria-expanded', 'false'); };
+    t.addEventListener('click', function (e) { e.stopPropagation(); var on = !m.classList.contains('on'); m.classList.toggle('on', on); t.setAttribute('aria-expanded', String(on)); if (on) a.focus(); });
+    document.addEventListener('click', function (e) { if (!w.contains(e.target)) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && m.classList.contains('on')) { close(); t.focus(); } });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 })();
 </script>
 </body>

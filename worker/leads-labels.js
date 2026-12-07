@@ -40,6 +40,21 @@ export function leadCreateVars(b) {
 }
 export const CREATE_Q = 'mutation($b:ID!,$n:String!,$v:JSON!){ create_item(board_id:$b,item_name:$n,column_values:$v,create_labels_if_missing:false){ id } }';
 export const READ_Q = `query($b:[ID!]){ boards(ids:$b){ columns(ids:["${MCOL.status}"]){ id revision settings_str } } }`;
+/* 07/12 Richard: the owner column (מי מטפל) is a status column too; its colours are edited the same way, names untouched */
+export const readQ = col => `query($b:[ID!]){ boards(ids:$b){ columns(ids:["${col}"]){ id revision settings_str } } }`;
+/* owner column: only the colour of an existing label may change (no rename, no add, no reorder, no delete) */
+export function planOwnerColors(cur, list) {
+  if (!Array.isArray(list) || list.length !== cur.length) return { ok: false, why: 'owner-colors-only' };
+  const out = [];
+  for (const [i, l] of cur.entries()) {
+    const x = list[i] || {};
+    if (Number(x.id) !== l.id || String(x.label || '').trim() !== l.label) return { ok: false, why: 'owner-colors-only', label: l.label };
+    const color = String(x.color || '');
+    if (!STATUS_COLORS[color]) return { ok: false, why: 'bad-color', label: l.label };
+    out.push({ id: l.id, label: l.label, color, index: i, ...(l.done ? { is_done: true } : {}) });
+  }
+  return { ok: true, labels: out };
+}
 export const SAVE_Q = 'mutation($b:ID!,$c:String!,$r:String!,$s:UpdateStatusColumnSettingsInput!){ update_status_column(board_id:$b,id:$c,revision:$r,settings:$s){ id } }';
 
 /* the column as the screen shows it: in monday's order, with a colour per label */
@@ -81,22 +96,23 @@ export async function handleLeadsExtra(env, b, gql) {
     return id ? { status: 200, ok: true, id: String(id) } : { status: 502, ok: false, why: 'monday-create-failed' };
   }
   if (b.labels === 'get' || b.labels === 'save') {
-    const r = await gql(env, READ_Q, { b: [String(BOARD)] });
+    const owner = b.column === 'owner', colId = owner ? MCOL.owner : MCOL.status, key = owner ? 'owner' : 'status';
+    const r = await gql(env, owner ? readQ(MCOL.owner) : READ_Q, { b: [String(BOARD)] });
     const col = r && r.boards && r.boards[0] && r.boards[0].columns && r.boards[0].columns[0];
     if (!col) return { status: 502, ok: false, why: 'monday-read-failed' };
     const cur = currentLabels(col.settings_str);
     if (b.labels === 'get') return { status: 200, ok: true, revision: col.revision, labels: cur, palette: STATUS_COLORS };
     if (cur.some(l => !l.color)) return { status: 409, ok: false, why: 'unknown-color-in-board', labels: cur.filter(l => !l.color).map(l => l.label) };
     if (b.revision && String(b.revision) !== String(col.revision)) return { status: 409, ok: false, why: 'changed-in-monday', revision: col.revision, labels: cur };
-    const p = planLabels(cur, b.list);
+    const p = owner ? planOwnerColors(cur, b.list) : planLabels(cur, b.list);
     if (!p.ok) return { status: 200, ...p };
-    await gql(env, SAVE_Q, { b: String(BOARD), c: MCOL.status, r: String(col.revision), s: { labels: p.labels } });
+    await gql(env, SAVE_Q, { b: String(BOARD), c: colId, r: String(col.revision), s: { labels: p.labels } });
     /* the screen's copy of the labels follows at once (the next reconcile re-reads monday anyway) */
     try {
       const snap = jparse(await env.RATE.get('mlb:snap'));
       if (snap && snap.labels) {
-        snap.labels.status = p.labels.map(l => l.label);
-        snap.labels.colors = { ...(snap.labels.colors || {}), status: Object.fromEntries(p.labels.map(l => [l.label, STATUS_COLORS[l.color]])) };
+        if (!owner) snap.labels.status = p.labels.map(l => l.label);
+        snap.labels.colors = { ...(snap.labels.colors || {}), [key]: Object.fromEntries(p.labels.map(l => [l.label, STATUS_COLORS[l.color]])) };
         await env.RATE.put('mlb:snap', JSON.stringify(snap));
       }
     } catch {}

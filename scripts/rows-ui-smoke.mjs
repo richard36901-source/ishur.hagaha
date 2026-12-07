@@ -226,10 +226,10 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
   const chat = await r1.$eval('a[data-chat]', a => a.getAttribute('href'));
   ok(chat === 'inbox.html#p=972521234567', 'chat bubble → inbox with the phone', chat);
   ok(await r1.$eval('a[href^="tel:"]', a => a.getAttribute('href')) === 'tel:+972521234567', 'phone icon is a tel: link');
-  await page.click('#fPast'); await page.waitForTimeout(100);
+  if (!(await page.isVisible('#fPast'))) await page.click('.cf-btn'); /* 07/12 inside the "סינון" menu */ await page.click('#fPast'); await page.waitForTimeout(100);
   const pills = await page.$$eval('#list .cr[data-t] .c-st .cr-b', bs => bs.map(b => b.textContent.trim()));
   ok(pills.length === 5 && pills.some(p => /נדחה עד|מוחזק/.test(p)) && pills.includes('עבר') && pills.includes('הזמנות יצאו') && pills.includes('הלקוח עצר'), '"הצג אירועים שעברו" brings back past + held, each with its pill', pills.join(' | '));
-  await page.click('#fPast'); await page.waitForTimeout(100);
+  if (!(await page.isVisible('#fPast'))) await page.click('.cf-btn'); /* 07/12 inside the "סינון" menu */ await page.click('#fPast'); await page.waitForTimeout(100);
   ok(await page.$('#list .cr.sub') !== null, 'the linked sub-event keeps its row');
   ok(await noHScroll(page), 'no horizontal scroll');
   const [rad, who] = await maxRadius(page, '#list');

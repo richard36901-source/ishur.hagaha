@@ -139,7 +139,7 @@ for (const w of [1280, 390]) {
   ok(`card ${w}: visible: update, call, WhatsApp, quote, payment, more`, /^עדכון חדש[^|]*\|חיוג\|וואטסאפ[^|]*\|הצעת מחיר[^|]*\|קישור תשלום[^|]*\|עוד פעולות$/.test(ib.map((x) => x.l).join('|')), ib.map((x) => x.l).join('|'));
   await acts.locator('[data-more]').click(); await p.waitForTimeout(200);
   const mi = await p.locator('#luMore [role=menuitem]').evaluateAll((a) => a.map((x) => ({ t: x.querySelector('b').textContent, h: Math.round(x.getBoundingClientRect().height) })));
-  ok(`menu ${w}: recordings, reach, agreement, inbox, client file; 44px rows`, mi.map((x) => x.t).join('|') === 'הקלטות|ניסינו להשיג|הסכם|אינבוקס|תיק לקוח' && mi.every((x) => x.h >= 44), JSON.stringify(mi));
+  ok(`menu ${w}: recordings, reach, agreement, client file (no inbox, 07/12); 44px rows`, mi.map((x) => x.t).join('|') === 'הקלטות|ניסינו להשיג|הסכם|תיק לקוח' && mi.every((x) => x.h >= 44), JSON.stringify(mi));
   ok(`menu ${w}: focus on the first item`, await p.evaluate(() => document.activeElement && document.activeElement.closest('#luMore') !== null));
   await p.keyboard.press('ArrowDown'); ok(`menu ${w}: arrow down moves`, (await p.evaluate(() => document.activeElement.querySelector('b') && document.activeElement.querySelector('b').textContent)) === 'ניסינו להשיג');
   ok(`menu ${w}: bottom sheet on a phone`, (await p.locator('#luMore').getAttribute('class') || '').includes('sheet') === (w < 600));
@@ -158,7 +158,7 @@ for (const w of [1280, 390]) {
   if (w === 1280) { const bx = await p.locator('#luIn').boundingBox(); ok('card 1280: dialog about 92vw x 90vh', Math.abs(bx.width - 1280 * 0.92) < 4 && Math.abs(bx.height - 900 * 0.9) < 4, JSON.stringify(bx)); }
   /* typing in the update form survives a change in the data strip */
   await p.locator('#luF textarea[data-c="note"]').fill('בדיקה שלא נמחק');
-  const ob = acts.locator('.lu-ow .im-btn').first(); let how = 'menu';
+  const ob = acts.locator('.lu-ow .stc[data-im-host]').first();   /* 07/12 the owner is a coloured pill (menu.js host), not a boxed button */ let how = 'menu';
   if (await ob.count()) { await ob.click(); await p.waitForTimeout(250); const opt = p.locator('.im-pop:visible [role=option], .im-pop:visible button, .im-pop:visible li').nth(1); if (await opt.count()) await opt.click(); else how = 'no-option'; }
   else { how = 'select'; await p.evaluate(() => { const s = document.querySelector('#luA select[data-f="owner"]'); if (s && s.options.length > 1) { s.value = s.options[1].value; s.dispatchEvent(new Event('change', { bubbles: true })); } }); }
   console.log('     owner changed via', how);

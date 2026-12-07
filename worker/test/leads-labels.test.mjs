@@ -83,3 +83,22 @@ test('labels save: a deleted label, or a column changed in monday meanwhile, wri
   assert.equal(old.j.why, 'changed-in-monday');
   assert.equal(muts(h.q).length, 0);
 });
+
+test('07/12 owner colours: the owner column, colours only (no rename, add, reorder or delete); the screen copy follows', async () => {
+  const h = harness();
+  const g = await h.call({ admin_key: 'k', labels: 'get', column: 'owner' });
+  assert.equal(g.j.ok, true);
+  assert.ok(h.q[0].query.includes(MCOL.owner) && !h.q[0].query.includes('"status"'), 'the owner column is read');
+  const all = g.j.labels.map(l => ({ id: l.id, label: l.label, color: l.color }));
+  for (const bad of [all.slice(1), [...all, { label: 'חדש2', color: 'purple' }], [all[1], all[0], ...all.slice(2)], [{ ...all[0], label: 'שם אחר' }, ...all.slice(1)]]) {
+    const r = await h.call({ admin_key: 'k', labels: 'save', column: 'owner', revision: 'R1', list: bad });
+    assert.equal(r.j.ok, false); assert.equal(r.j.why, 'owner-colors-only');
+  }
+  assert.equal(muts(h.q).length, 0, 'nothing written for a refused plan');
+  const r = await h.call({ admin_key: 'k', labels: 'save', column: 'owner', revision: 'R1', list: [{ ...all[0], color: 'purple' }, ...all.slice(1)] });
+  assert.equal(r.j.ok, true);
+  const m = muts(h.q); assert.equal(m.length, 1); assert.equal(m[0].vars.c, MCOL.owner);
+  const snap = JSON.parse(h.env.RATE.m.get('mlb:snap'));
+  assert.equal(snap.labels.colors.owner[all[0].label], STATUS_COLORS.purple);
+  assert.deepEqual(snap.labels.status, ['x'], 'the status names are untouched');
+});

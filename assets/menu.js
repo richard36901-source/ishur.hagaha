@@ -47,6 +47,7 @@
     '.im-o{display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 8px;border-radius:6px;cursor:pointer;user-select:none;-webkit-user-select:none}' +
     '.im-o .im-x{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.im-o .im-pl{display:inline-block;max-width:100%;height:24px;line-height:24px;padding:0 10px;border-radius:6px;font-size:12.5px;font-weight:600;background:#7A8A96;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}' +
+    '.im-sep{height:1px;margin:4px 2px;background:var(--line,#E1E4DE)}.im-o.im-f{min-height:44px;color:var(--ink2,#3d4a42);font-size:13.5px}' +
     '.im-o .im-ck{flex:none;color:var(--pine,#0F4C35);visibility:hidden}' +
     '.im-o[aria-selected=true] .im-ck{visibility:visible}' +
     '.im-o[aria-selected=true] .im-x{font-weight:600}' +
@@ -201,11 +202,16 @@
       return '<div class="im-o" role="option" id="im-o-' + i + '" data-i="' + i + '" aria-selected="' + (i === el.selectedIndex) + '"' + (o.disabled ? ' aria-disabled="true"' : '') + '>' +
         '<span class="im-x">' + (pill != null ? '<span class="im-pl" style="' + esc(pill) + '">' + esc(o.textContent) + '</span>' : esc(o.textContent)) + '</span>' + CHECK + '</div>';
     }).join('');
+    /* 07/12 opt-in footer row: <select data-im-foot="ניהול צבעים"> → a last row; Enter/click fires "im:foot" on the select */
+    var foot = el.getAttribute('data-im-foot');
+    if (foot) pop.innerHTML += '<div class="im-sep" role="separator"></div><div class="im-o im-f" role="option" id="im-o-' + opts.length + '" data-i="' + opts.length + '" aria-selected="false"><span class="im-x">⚙ ' + esc(foot) + '</span></div>';
+    var N = opts.length + (foot ? 1 : 0), dis = function (i) { return i < opts.length && opts[i].disabled; };
     var rows = pop.querySelectorAll('.im-o');
     function mark(i, scroll) { act = i; for (var k = 0; k < rows.length; k++) rows[k].classList.toggle('im-a', k === i); pop.setAttribute('aria-activedescendant', 'im-o-' + i); if (scroll && rows[i]) rows[i].scrollIntoView({ block: 'nearest' }); }
-    function step(d) { var i = act; for (var k = 0; k < opts.length; k++) { i = (i + d + opts.length) % opts.length; if (!opts[i].disabled) break; } mark(i, true); }
+    function step(d) { var i = act; for (var k = 0; k < N; k++) { i = (i + d + N) % N; if (!dis(i)) break; } mark(i, true); }
     function pick(i) {
-      if (opts[i].disabled) return;
+      if (i === opts.length && foot) { var tf = live() || el; close(); try { tf.dispatchEvent(new CustomEvent('im:foot', { bubbles: true })); } catch (x) {} return; }
+      if (dis(i)) return;
       var t = live(); if (!t) return; if (t.options.length !== opts.length) ask(t); if (t.options.length !== opts.length) { close(); return; }
       var changed = t.selectedIndex !== i; close();
       if (changed) { t.selectedIndex = i; sync(t); t.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -218,7 +224,7 @@
       if (k === 'ArrowDown') { e.preventDefault(); step(1); }
       else if (k === 'ArrowUp') { e.preventDefault(); step(-1); }
       else if (k === 'Home') { e.preventDefault(); act = -1; step(1); }
-      else if (k === 'End') { e.preventDefault(); act = opts.length; step(-1); }
+      else if (k === 'End') { e.preventDefault(); act = N; step(-1); }
       else if (k === 'Enter' || (k === ' ' && !buf)) { e.preventDefault(); pick(act); }
       else if (k === 'Tab') { e.preventDefault(); close(); }
       else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -296,7 +302,7 @@
     refresh();
   });
   document.addEventListener('keydown', function (e) {
-    if (cur && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }   /* Esc closes the menu only, not the sheet under it */
+    if (cur && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }   /* Esc closes the menu only, not the sheet under it */
     if (cur) return;
     var b = triggerOf(e.target); if (!b || b !== e.target) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || (b.hasAttribute('data-im-host') && (e.key === 'Enter' || e.key === ' '))) { e.preventDefault(); e.stopPropagation(); openFor(b); }
@@ -320,5 +326,5 @@
   }
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 
-  window.IshurMenu = { lazy: true /* fires "im:open" */, scan: function (root) { scan(root || document.body); }, refresh: refresh, close: function () { close(false); }, isOpen: function () { return !!cur; } };
+  window.IshurMenu = { foot: true, lazy: true /* fires "im:open" */, scan: function (root) { scan(root || document.body); }, refresh: refresh, close: function () { close(false); }, isOpen: function () { return !!cur; } };
 })();
