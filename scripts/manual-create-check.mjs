@@ -100,7 +100,8 @@ async function open(pg, samples) {
   ok('leads: status pill does not open the card', !sheetOpen);
   await p.keyboard.press('Escape'); await p.waitForTimeout(150);
   /* status manager */
-  await p.locator('button.mc-plus[aria-label="ניהול סטטוסים"]').click(); await p.waitForTimeout(300);
+  /* 07/12 the gear left the bar ("ניהול סטטוסים" is in the ⋯ menu, which clicks this same hidden button) */
+  await p.locator('button.mc-plus[aria-label="ניהול סטטוסים"]').evaluate(b => b.click()); await p.waitForTimeout(300);
   dlg = p.locator('.ic-dlg').last(); const names = async () => dlg.locator('ol input').evaluateAll((a) => a.map((x) => x.value));
   ok('status: labels listed', JSON.stringify(await names()) === JSON.stringify(['חדש', 'לא ענה', 'סגר']), JSON.stringify(await names()));
   await dlg.locator('.sm-h').nth(2).focus(); await p.keyboard.press('ArrowUp');

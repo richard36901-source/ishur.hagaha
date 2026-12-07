@@ -46,7 +46,7 @@ async function open({ manager = true, price = null } = {}) {
   /* quick outcomes on the title line */
   const tt = await p.evaluate(() => { const t = document.querySelector('#luF .ttl'), q = t && t.querySelector('.lu-quick'); const a = t.querySelector('.lu-ttlt').getBoundingClientRect(), r = q && q.getBoundingClientRect(); return { inTitle: !!q, sameRow: q ? Math.abs(a.top + a.height / 2 - (r.top + r.height / 2)) < 12 : false, titleRight: q ? a.left > r.left : false, own: document.querySelectorAll('#luF > .lu-quick').length, h: q ? [...q.querySelectorAll('button')].map(x => x.getBoundingClientRect().height) : [] }; });
   ok('quick: on the "עדכון חדש" line, title on the right, buttons on the left, no row of their own', tt.inTitle && tt.sameRow && tt.titleRight && tt.own === 0, JSON.stringify(tt));
-  ok('quick: targets ≥44px', tt.h.length === 2 && tt.h.every(h => h >= 44), JSON.stringify(tt.h));
+  ok('quick: 34px on desktop (07/12 coordinator: smaller there, 44px stays on a phone)', tt.h.length === 2 && tt.h.every(h => h >= 34), JSON.stringify(tt.h));
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/card-1440.png` });
   /* price: catalog 200 · פרמיום, compact, ₪ inside, nothing written on render */
   const pr = p.locator('#luS .lu-prin');

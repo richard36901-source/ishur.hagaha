@@ -537,6 +537,13 @@
   .lu-strip .kt.ed{align-items:center}.lu-strip .kt.ed dd{width:150px}
   .lu-strip .kt.ed .pr{height:36px}
   .lu-strip h4{width:100%;margin:6px 0 2px}
+  /* 07/12 Richard: the facts and the deal price on ONE line */
+  @media (min-width:769px){
+    .lu-strip .lu-dbody,.lu-strip .lu-kv{flex-wrap:nowrap!important;white-space:nowrap}
+    .lu-strip .lu-kv{gap:4px 14px;overflow-x:auto;scrollbar-width:none}
+    .lu-strip .kt.ed dd{width:92px}.lu-strip .kt.ed .pr{height:30px;min-height:30px;font-size:13px;padding:0 8px}
+    .lu-strip .kt.ed{order:99}
+  }
   /* in the name row: name+phone+status, then price and facts on the same line (wraps when narrow) */
   .lu-hrow{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line)}
   .lu-hrow .lu-h{display:contents}
