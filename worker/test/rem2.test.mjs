@@ -34,7 +34,8 @@ test('engine: wave 4 = reminder template, only the undecided, only after wave 1,
   assert.match(src, /\{ key: 4, kv: 'rem2', onlyUnanswered: true \}/);
   assert.match(src, /\{ key: 3, col: 41, onlyUnanswered: false \}/);
   assert.match(src, /wave\.key === 2 \|\| wave\.key === 4 \? remindTmpl : inviteTmpl/);
-  assert.match(src, /if \(wave\.key === 4 && env\.RATE && !\(await env\.RATE\.get\(`wave:\$\{token\}:1`\)\)\) continue;/);
+  /* 07/12 fix: "after wave 1" = wave 1 went out (wave1WentOut, see wave1-went-out.test.mjs), not the all-success flag */
+  assert.match(src, /if \(wave\.key === 4 && env\.RATE && !\(await wave1WentOut\(env, token, ev, today\)\)\) continue;/);
   assert.match(src, /send \|\| ''\)\.trim\(\) === 'reminder2'\) return rem2SetDate/);
   assert.match(src, /consentRefusal\(cgate\.reason, \{ cors \}, origin\);\n  \/\* 06\/12: the second reminder's day/, 'the setup form stores the day only after the consent gate');
 });

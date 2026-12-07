@@ -1,6 +1,6 @@
 /* 07/12/2026 Richard: a small "+" on the clients and leads screens opens one popup.
    · IshurManual.client(onDone) → POST /api/admin/manual-client  (worker/manual-client.js): name + phone required,
-     07/12 v2: payment method (required), package sum, invoice yes/no, each add-on free/paid at its catalog value, total paid (required). Nothing is sent to the client; the popup shows the board link.
+     07/12 v3: payment method (required), invoice yes/no (managers), the total prefilled from the catalog, each add-on free/paid at its catalog value, total paid (required). Nothing is sent to the client; the popup shows the board link.
    · IshurManual.lead(onDone)   → POST /api/leads-monday {create_lead} (worker/leads-labels.js): one monday item, status חדש.
    · IshurActs.can(id)          → Promise<bool>: the per-person switch from the users screen (auth.js ACTS).
      The shared admin key (no user session) is the owner's key: allowed. The server checks again either way.
@@ -16,9 +16,17 @@
       .catch(function () { return { ok: false, error: 'network' }; });
   }
   var mePromise = null;
+  /* 07/12 v3: manual clients + invoices follow the manager role; the server answers (the invoices route refuses everyone else) */
+  var mgrPromise = null;
+  function isManager() {
+    if (!mgrPromise) mgrPromise = post('/api/admin/invoices', { tokens: [] }).then(function (j) { return !!(j && j.ok && (j.manager || j.owner)); });
+    return mgrPromise;
+  }
   var IshurActs = {
+    manager: isManager,
     can: function (id) {
       var k = key(); if (!k) return Promise.resolve(false);
+      if (id === 'manual_client') return isManager();
       if (!/^us\./.test(k)) return Promise.resolve(true);
       if (!mePromise) mePromise = post('/api/auth/me', { session: k, admin_key: undefined }).then(function (j) { return j && j.ok && j.user ? j.user : null; });
       return mePromise.then(function (u) { if (!u) return false; if (u.role === 'owner') return true; var a = u.acts; return a === 'all' ? true : Array.isArray(a) && a.indexOf(id) >= 0; });
@@ -28,7 +36,7 @@
   var TIERS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];   /* mirrors worker/paylink.js RECORD_TIERS; the server checks */
   var PLANS = [['basic', 'בסיס'], ['pro', 'פרמיום'], ['premium', 'הכל כלול']];
   var ADDONS = [['design', 'עיצוב הזמנה'], ['extra_wave', 'שליחה נוספת'], ['calls', 'סבב שיחות נוסף'], ['std', 'Save the Date'], ['selfreg', 'הודעות לנרשמים מהקישור'], ['travel', 'נסיעות דיילת']];
-  var ERR = { 'no-name': 'חסר שם', 'bad-phone': 'מספר הטלפון לא תקין (נייד ישראלי)', 'bad-records': 'בחרו כמות רשומות', 'bad-plan': 'בחרו חבילה', 'no-method': 'בחרו אמצעי תשלום', 'no-total': 'מלאו את הסכום ששולם', 'bad-sum': 'סכום החבילה לא תקין',
+  var ERR = { 'no-name': 'חסר שם', 'bad-phone': 'מספר הטלפון לא תקין (נייד ישראלי)', 'bad-records': 'בחרו כמות רשומות', 'bad-plan': 'בחרו חבילה', 'no-method': 'בחרו אמצעי תשלום', 'no-total': 'מלאו את הסכום ששולם', 'manager-only': 'פתיחת לקוח ידנית פתוחה למנהלים בלבד',
     'bad-admin-key': 'אין הרשאה', 'action-blocked': 'הפעולה לא פתוחה למשתמש שלך', 'pipeline-failed': 'הלקוח לא נפתח. נסו שוב.', 'monday-create-failed': 'מאנדיי לא קיבל את הליד. נסו שוב.', network: 'אין חיבור. נסו שוב.' };
   function errHe(j) { var e = (j && (j.why || j.error)) || ''; return ERR[e] || (j && j.message_he) || 'לא נשמר' + (e ? ' (' + e + ')' : ''); }
 
@@ -70,10 +78,12 @@
 
   /* 07/12 v2: the catalog value of each add-on for a new event (mirrors worker/manual-client.js manualAddonPrices; the server recomputes) */
   var HOST_PRICE = { 1: 1790, 2: 1990 };
+  /* 07/12 v3: the package catalog price (mirrors worker/paylink.js PKG_PRICES) for the prefill of "סכום ששולם" */
+  var PKG = { 50: { basic: 50, pro: 95, premium: 140 }, 100: { basic: 99, pro: 149, premium: 199 }, 200: { basic: 199, pro: 279, premium: 339 }, 300: { basic: 299, pro: 379, premium: 449 }, 400: { basic: 399, pro: 489, premium: 559 }, 500: { basic: 499, pro: 589, premium: 669 }, 600: { basic: 599, pro: 699, premium: 789 }, 700: { basic: 699, pro: 819, premium: 919 }, 800: { basic: 799, pro: 929, premium: 1049 }, 900: { basic: 899, pro: 1049, premium: 1179 } };
   function addonPrice(id, records, host) {
     var n = Number(records) || 0;
     if (id === 'design') return 79; if (id === 'std') return 35;
-    if (id === 'hostesses') return HOST_PRICE[host] || 0; if (id === 'travel') return host ? (host >= 2 ? 500 : 250) : 0;
+    if (id === 'hostesses') return HOST_PRICE[host] || 0; if (id === 'travel') return host ? 250 : 0;   /* 07/12 v3: flat ₪250 */
     if (id === 'extra_wave') return Math.ceil(0.30 * n + 20); if (id === 'calls') return Math.ceil(2 * n + 20);
     if (id === 'selfreg') return Math.ceil(0.30 * n * 3 + 20); return 0;
   }
@@ -97,9 +107,8 @@
     var plan = el('select', { 'aria-label': 'חבילה' }, PLANS.map(function (p) { return el('option', { value: p[0], text: p[1] }); })); plan.value = 'pro';
     var host = el('select', { 'aria-label': 'דיילות', name: 'hostesses' }, [0, 1, 2, 3].map(function (n) { return el('option', { value: String(n), text: n ? n + (n === 1 ? ' דיילת' : ' דיילות') : 'בלי דיילות' }); }));
     var method = seg(METHODS, 'אמצעי תשלום');
-    var pkg = el('input', { type: 'text', inputmode: 'decimal', name: 'pkg_sum', autocomplete: 'off', placeholder: '0' });
-    var pkgWrap = field('סכום החבילה ששולם (₪)', pkg);
-    var inv = check('להפיק חשבונית', 'invoice');
+    var inv = check('להפיק חשבונית', 'invoice'), mgr = false; inv.wrap.hidden = true;
+    IshurActs.manager().then(function (y) { mgr = !!y; refresh(); });   /* 07/12 v3: the invoice box is for managers only */
     var total = el('input', { type: 'text', inputmode: 'decimal', name: 'total', autocomplete: 'off', required: '', 'aria-required': 'true' });
     var totalTouched = false; total.addEventListener('input', function () { totalTouched = true; });
     /* one row per add-on: [✓ name · ₪value] [חינם | בתשלום]; hostesses use the select above */
@@ -113,22 +122,22 @@
     });
     function refresh() {
       var m = method.get(), none = m === 'none', hv = Number(host.value) || 0, sum = 0;
-      pkgWrap.hidden = none; inv.wrap.hidden = none || !m; if (none) { pkg.value = ''; inv.input.checked = false; }
+      inv.wrap.hidden = none || !m || !mgr; if (none || !mgr) inv.input.checked = false;
       rows.forEach(function (r) {
         var v = addonPrice(r.id, rec.value, hv); r.price.textContent = '₪' + v.toLocaleString('he-IL');
         r.pay.wrap.hidden = !r.on() || none; if (none) r.pay.set('free');
         if (r.on() && r.pay.get() === 'paid') sum += v;
       });
-      if (!none) sum += Number(String(pkg.value).replace(/[^\d.]/g, '')) || 0;
+      if (!none) sum += (PKG[rec.value] && PKG[rec.value][plan.value]) || 0;
       if (!totalTouched) total.value = m ? String(Math.round(sum * 100) / 100) : '';
     }
-    method.on(refresh); [rec, host, pkg].forEach(function (x) { x.addEventListener('input', refresh); x.addEventListener('change', refresh); });
+    method.on(refresh); [rec, host, plan].forEach(function (x) { x.addEventListener('input', refresh); x.addEventListener('change', refresh); });
     rows.forEach(function (r) { if (r.c) r.c.input.addEventListener('change', refresh); r.pay.on(refresh); });
     var form = el('div', { cls: 'mc-f' }, [
       el('p', { style: 'margin:0', text: 'ללא קישור תשלום. לא נשלחת הודעה ללקוח: בסוף מופיע הקישור ללוח, ואתם שולחים אותו.' }),
       field('שם *', name), field('טלפון *', phone),
       el('div', { cls: 'mc-row' }, [field('רשומות', rec), field('חבילה', plan)]),
-      el('div', { cls: 'mc-lbl', text: 'אמצעי תשלום *' }), method.wrap, pkgWrap, inv.wrap,
+      el('div', { cls: 'mc-lbl', text: 'אמצעי תשלום *' }), method.wrap, inv.wrap,
       el('div', { cls: 'mc-lbl', text: 'תוספות' }), el('div', { cls: 'mc-ads' }, rows.map(function (r) { return r.wrap; })),
       field('סכום ששולם (₪) *', total), d.err]);
     d.body.appendChild(form); refresh(); setTimeout(function () { name.focus(); }, 30);
@@ -141,7 +150,7 @@
       var addons = { hostesses: Number(host.value) || 0 }, addonPaid = {};
       rows.forEach(function (r) { if (r.c) addons[r.id] = r.c.input.checked; if (r.on()) addonPaid[r.id] = r.pay.get() === 'paid'; });
       busy(d, true, 'פותח…');
-      post('/api/admin/manual-client', { name: name.value.trim(), phone: phone.value.trim(), method: method.get(), pkg_sum: pkg.value.trim() || '0', invoice: inv.input.checked,
+      post('/api/admin/manual-client', { name: name.value.trim(), phone: phone.value.trim(), method: method.get(), invoice: mgr && inv.input.checked,
         total: total.value.trim(), addon_paid: addonPaid, records: Number(rec.value), plan: plan.value, addons: addons }).then(function (j) {
         if (!j || !j.ok) { busy(d, false, 'פתיחת לקוח'); d.err.textContent = errHe(j); return; }
         d.body.innerHTML = ''; d.ok.remove(); d.no.textContent = 'סגירה';

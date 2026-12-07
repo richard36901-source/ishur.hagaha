@@ -9,10 +9,12 @@
 const TOKEN_RE = /^[0-9a-f-]{36}$/;
 const jp = s => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
 
-export async function ownerOf(request, env, b, d) {
+/* 07/12 v3 Richard: the manager role (owner, or roles.js 'admin' = "ניהול" on the users screen), crew.js accessOf().lead */
+export async function managerOf(request, env, b, d) {
   const acc = await d.access(request, env, (b && b.admin_key) || request.headers.get('x-admin-key') || '').catch(() => null);
-  return !!(acc && acc.owner);
+  return !!(acc && acc.lead);
 }
+export const ownerOf = managerOf;
 
 export async function invoiceMap(env, tokens) {
   const list = (Array.isArray(tokens) ? tokens : []).map(t => String(t || '').trim()).filter(t => TOKEN_RE.test(t)).slice(0, 600);
@@ -48,6 +50,7 @@ export async function produceInvoice(env, token, d) {
     }
     const at = new Date(d.now ? d.now() : Date.now()).toISOString();
     await env.RATE.put('invoice:' + token, JSON.stringify({ url: inv.url, number: inv.number, id: inv.id, at, kind: 'רכישה', sum }), { expirationTtl: 400 * 86400 });
+    if (d.closeTask) await d.closeTask(env, token).catch(() => {});
     if (d.logEvent) await d.logEvent(env, { area: 'חשבוניות', action: `חשבונית ${inv.number} הופקה מטבלת הלקוחות`, ok: true, token, detail: `₪${sum} · ${payMethod} · ${inv.url}` }).catch(() => {});
     return { ok: true, url: inv.url, number: inv.number };
   } finally { await env.RATE.delete(lock).catch(() => {}); }
@@ -56,8 +59,8 @@ export async function produceInvoice(env, token, d) {
 export async function invoiceColumnRoute(request, env, origin, path, d) {
   let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
   if (!env.RATE) return d.deny(503, 'no-kv', origin);
-  if (!(await ownerOf(request, env, b, d))) return d.deny(403, 'owner-only', origin);
-  if (path === '/api/admin/invoices') return d.okJson({ ok: true, owner: true, map: await invoiceMap(env, b.tokens) }, origin);
+  if (!(await managerOf(request, env, b, d))) return d.deny(403, 'manager-only', origin);
+  if (path === '/api/admin/invoices') return d.okJson({ ok: true, owner: true, manager: true, map: await invoiceMap(env, b.tokens) }, origin);
   const r = await produceInvoice(env, String(b.token || '').trim(), d);
   return d.okJson(r, origin);
 }

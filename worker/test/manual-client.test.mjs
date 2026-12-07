@@ -5,7 +5,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../index.js';
-import { validateManual, manualFlat, manualPhone, manualAddonPrices, MANUAL_PURCHASE } from '../manual-client.js';
+import { validateManual, manualFlat, manualPhone, manualAddonPrices, manualCatalogTotal, createManualClient, MANUAL_PURCHASE } from '../manual-client.js';
 
 function kv(init = {}) {
   const m = new Map(Object.entries(init).map(([k, v]) => [k, String(v)]));
@@ -93,11 +93,11 @@ test('v2 pure: method and total are required; add-ons carry their catalog value 
   assert.equal(validateManual({ ...base, method: 'cash', total: 'abc' }).why, 'no-total');
   const v = validateManual({ ...base, method: 'paybox', pkg_sum: '279', total: '358', invoice: true,
     addons: { design: true, calls: true }, addon_paid: { design: true, calls: false } }).v;
-  assert.equal(v.pkg_sum, 279); assert.equal(v.total, 358); assert.equal(v.invoice, true);
+  assert.equal(v.pkg_sum, undefined, '07/12 v3: the package-sum field is gone (ignored)'); assert.equal(v.total, 358); assert.equal(v.invoice, true);
   assert.deepEqual(v.addon_pay, { design: { paid: true, value: 79 }, calls: { paid: false, value: 420 } });
   const n = validateManual({ ...base, method: 'none', pkg_sum: '500', total: '0', invoice: true, addons: { design: true }, addon_paid: { design: true } }).v;
-  assert.equal(n.pkg_sum, 0); assert.equal(n.invoice, false, 'no invoice without payment'); assert.equal(n.addon_pay.design.paid, false); assert.equal(n.paid, false);
-  assert.equal(manualAddonPrices(100, 2).hostesses, 1990); assert.equal(manualAddonPrices(100, 2).travel, 500); assert.equal(manualAddonPrices(100, 0).travel, 0);
+  assert.equal(n.invoice, false, 'no invoice without payment'); assert.equal(n.addon_pay.design.paid, false); assert.equal(n.paid, false);
+  assert.equal(manualAddonPrices(100, 2).hostesses, 1990); assert.equal(manualAddonPrices(100, 2).travel, 250, '07/12 v3: flat ₪250'); assert.equal(manualAddonPrices(100, 0).travel, 0);
   const f = manualFlat(v, 'MANUAL-y');
   assert.equal(f.paymentSum, '358'); assert.match(f.paymentType, /פייבוקס/); assert.equal(f._manualInvoice, true);
 });
@@ -111,7 +111,7 @@ test('v2: the total is the event sum (profit table), everything stored on manual
   const hook = calls.filter(c => c.u === 'https://hook.test/grow').map(c => JSON.parse(c.body));
   assert.equal(hook[0].sum, '1500'); assert.match(hook[0].payMethod, /העברה/);
   const man = JSON.parse(e.RATE.m.get('manual:' + tok));
-  assert.equal(man.method, 'transfer'); assert.equal(man.pkg_sum, 279); assert.equal(man.total, 1500); assert.equal(man.invoice, false);
+  assert.equal(man.method, 'transfer'); assert.equal(man.pkg_sum, undefined); assert.equal(man.total, 1500); assert.equal(man.invoice, false);
   assert.equal(man.addon_pay.design.paid, true); assert.equal(man.addon_pay.calls.paid, false); assert.equal(man.addon_pay.hostesses.value, 1790);
   assert.equal(calls.filter(c => /morning\.co|greeninvoice/.test(c.u)).length, 0, 'invoice off → no Morning call');
 });
@@ -129,4 +129,40 @@ test('v2: invoice ticked → the Morning helper is called with the total and the
   assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(r.j.invoice, true); assert.equal(r.j.invoice_made, true);
   const doc = calls.filter(c => /\/documents$/.test(c.u)).map(c => JSON.parse(c.body));
   assert.equal(doc.length, 1); assert.equal(doc[0].income[0].price, 149); assert.equal(doc[0].payment[0].type, 10);
+});
+
+/* 07/12 v3 */
+test('v3 pure: the prefill = package catalog price + paid add-ons; travel flat 250; ללא תשלום → 0', () => {
+  assert.equal(manualCatalogTotal(200, 'pro', 'bit', {}, {}), 279);
+  assert.equal(manualCatalogTotal(200, 'pro', 'bit', { design: true, calls: true }, { design: true, calls: false }), 279 + 79);
+  assert.equal(manualCatalogTotal(100, 'basic', 'cash', { hostesses: 2, travel: true }, { hostesses: true, travel: true }), 99 + 1990 + 250);
+  assert.equal(manualCatalogTotal(100, 'basic', 'cash', { hostesses: 1, travel: true }, { travel: true }), 99 + 250);
+  assert.equal(manualCatalogTotal(200, 'pro', 'none', { design: true }, { design: true }), 0);
+});
+test('v3: a user who is not a manager is refused by the route (403), nothing created', async () => {
+  const e = env();
+  e.RATE.m.set('user:w@x.io', JSON.stringify({ email: 'w@x.io', role: 'staff', pages: ['clients'], layers: [], active: true }));
+  e.RATE.m.set('staffrole:w@x.io', JSON.stringify({ roles: ['staff'] }));
+  const { createSession } = await import('../auth.js');
+  const sess = await createSession(e, 'w@x.io'); const tok = typeof sess === 'string' ? sess : sess.token || sess.session;
+  const r = await worker.fetch(new Request('https://go.ishur.io/api/admin/manual-client', { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '1.2.3.4', Origin: 'https://ishur.io' }, body: JSON.stringify({ ...BODY, admin_key: tok }) }), e, ctx);
+  assert.equal(r.status, 403); assert.equal((await r.json()).error, 'manager-only');
+  assert.equal([...e.RATE.m.keys()].some(k => k.startsWith('grow:')), false);
+});
+test('v3: a non-manager paid save → exactly one task, no invoice, no Morning call; a manager save makes no task', async () => {
+  const { openInvoiceTask } = await import('../teamissues.js');
+  const e = { ...env(), MORNING_ID: 'id', MORNING_SECRET: 'sec' };
+  const tasks = [];
+  const run = (manager, body) => createManualClient(e, body, { manager, user: 'w@x.io', invoiceTask: async (en, x) => { tasks.push(x); return openInvoiceTask(en, x); },
+    runPayment: async f => { const tok = '11111111-2222-3333-4444-' + String(tasks.length + Math.random()).replace(/\D/g, '').padEnd(12, '0').slice(0, 12); await e.RATE.put('grow:' + f.asmachta, tok); return new Response('ok'); } });
+  const r = await run(false, { ...BODY, method: 'bit', total: '279', invoice: true, addons: {} });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.invoice, undefined, 'no invoice data to a non-manager'); assert.equal(r.invoice_task, true);
+  assert.equal(tasks.length, 1); assert.equal(tasks[0].total, 279); assert.equal(tasks[0].method, 'bit'); assert.equal(tasks[0].name, 'רוני לוי');
+  const ids = [...e.RATE.m.keys()].filter(k => k.startsWith('teamissue:')); assert.equal(ids.length, 1);
+  const it = JSON.parse(e.RATE.m.get(ids[0])); assert.equal(it.assignee, 'richardtomskiy@gmail.com'); assert.match(it.title, /להפיק חשבונית/); assert.match(it.text, new RegExp(r.token));
+  assert.equal(JSON.parse(e.RATE.m.get('manual:' + r.token)).invoice, false);
+  assert.equal(calls.filter(c => /morning\.co|greeninvoice|\/documents$/.test(c.u)).length, 0, 'no Morning call');
+  assert.equal(await openInvoiceTask(e, { token: r.token, name: 'x', total: 1, method: 'bit' }).then(x => x.existed), true, 'never a second task for the same client');
+  await run(false, { ...BODY, method: 'none', total: '0', addons: {} }); assert.equal(tasks.length, 1, 'unpaid → no task');
+  await run(true, { ...BODY, method: 'cash', total: '100', addons: {} }); assert.equal(tasks.length, 1, 'a manager → no task');
 });

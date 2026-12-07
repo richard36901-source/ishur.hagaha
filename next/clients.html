@@ -24,7 +24,7 @@
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=b509896c"></script>
 <script src="/assets/sendboard.js?v=8a888d60"></script>
-<script src="/assets/manual-create.js?v=6b849610"></script>   <!-- 07/12 "+" new client by hand (Richard/Shalev switch) -->
+<script src="/assets/manual-create.js?v=c3bdbb0a"></script>   <!-- 07/12 "+" new client by hand (Richard/Shalev switch) -->
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
 <script src="/assets/callslog.js?v=8cc7364e"></script>   <!-- 28/11 the client's own calls inside ניהול לקוח: the same rows, player, download and link as the calls log (lean mode) -->
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
@@ -827,7 +827,7 @@
       (invOwner ? '<div class="c-inv">' + invCell(t, e) + '</div>' : '') +
       fbLine(t) + '</div>';
   }
-  /* 07/12 Richard: invoice column, owner only. invOwner stays false unless the worker says this person is the owner. */
+  /* 07/12 Richard: invoice column, managers only (v3: the manager role). invOwner stays false unless the worker says this person is a manager. */
   var invOwner = false, invMap = {}, invAskedFor = '';
   function invCell(t, e) {
     var i = invMap[t];
@@ -841,7 +841,7 @@
     if (key === invAskedFor) return; invAskedFor = key;
     fetch(invUrl('/api/admin/invoices'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, tokens: toks }) })
       .then(function (r) { return r.json(); }).then(function (j) {
-        var was = invOwner; invOwner = !!(j && j.ok && j.owner); invMap = (invOwner && j.map) || {};
+        var was = invOwner; invOwner = !!(j && j.ok && (j.manager || j.owner)); invMap = (invOwner && j.map) || {};
         if (invOwner || was) render();
       }).catch(function () {});
   }
@@ -916,6 +916,10 @@
     for (var i = 1; i < ds.length; i++) if (ds[i] < ds[i - 1]) return '<div class="meta" role="status" style="margin-top:.3rem">שימו לב: המועדים לא בסדר הרגיל (Save the Date, הזמנה, תזכורות, שיחות). זה נשמר כמו שקבעתם.</div>';
     return '';
   }
+  /* 07/12 Richard: after a successful board-move the sheet showed the OLD date (KV reads lag about 60s), so it looked failed.
+     The saved date is kept here for 2 minutes and drawn instead of the lagging read. */
+  var MOVED = {};
+  function movedDate(t, type) { var m = MOVED[t + '|' + type]; return m && Date.now() - m.at < 120000 ? m.date : ''; }
   function loadSummary(t) {
     var box = document.getElementById('popSum'); if (!box) return;
     fetch(CFG.endpoint('status'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(window.IshurGuard ? IshurGuard.stamp({ token: t, view: 'dashboard' }) : { token: t, view: 'dashboard' }) })
@@ -929,6 +933,7 @@
         var sends = d.sends || [];
         html += '<table class="sends">' + sends.map(function (s) {
           var st = STATUS_HE[s.status] || ['', s.status], tp = WAVE_TYPE[s.key];
+          var mv = tp && movedDate(t, tp); if (mv) s.date = mv;   /* 07/12: a date just saved wins over a KV read that lags ~60s */
           var stats = s.stats ? (s.key === 'calls' ? 'חויגו ' + (s.stats.dialed || 0) + ' · ענו ' + (s.stats.answered || 0) : 'ענו ' + (s.stats.answered || 0) + ' · מגיעים ' + (s.stats.confirmed || 0) + ' · לא ' + (s.stats.declined || 0)) : '';
           var sentN = s.sent_n != null ? 'נשלחו ' + s.sent_n : '';
           var dateCell = tp ? '<input type="date" value="' + esc(String(s.date || '').slice(0, 10)) + '" data-move="' + tp + '" title="שינוי תאריך">' : s.key === 'event_day' ? addrCell(s) : '<span class="meta">' + esc(s.date ? heDate(String(s.date).slice(0, 10)) : '—') + '</span>';
@@ -945,7 +950,7 @@
             if (type === 'addr') { var why = addrWhy(date, inp.dataset.ev); if (why) { if (note) note.textContent = why; inp.value = inp.dataset.cur || ''; return; } if (note) note.textContent = ''; }
             var what = type === 'calls' ? 'סבב השיחות יתחיל ב-' : type === 'thanks' ? 'הודעת התודה תצא ב-' : type === 'addr' ? (date === inp.dataset.ev ? 'תזכורת הכתובת תצא ביום האירוע, ' : 'תזכורת הכתובת תצא יום לפני האירוע, ') : 'הגל יעבור ל-';
             if (!(await askConfirm(what + date.split('-').reverse().join('.') + '.', { title: 'לשנות תאריך?', ok: 'שנה' }))) { loadSummary(t); return; }
-            api('board-move', { tok8: tok8, type: type, date: date }).then(function (r) { return r.json(); }).then(function (j) { toast(j.ok ? 'התאריך עודכן' : 'לא עודכן: ' + (j.why_he || MOVE_ERR[j.error] || j.error || j.why || '')); loadSummary(t); });
+            api('board-move', { tok8: tok8, type: type, date: date }).then(function (r) { return r.json(); }).then(function (j) { if (j.ok) MOVED[t + '|' + type] = { date: String(j.date || date).slice(0, 10), at: Date.now() }; toast(j.ok ? 'התאריך עודכן' : 'לא עודכן: ' + (j.why_he || MOVE_ERR[j.error] || j.error || j.why || '')); loadSummary(t); });
           });
         });
       }).catch(function () { box.innerHTML = '<h3>מצב האירוע</h3><div class="meta">לא נטען</div>'; docsCache[t] = docsCache[t] || {}; docsCache[t].inv = null; docsCache[t].invFail = true; paintInvoices(t); });
@@ -1072,7 +1077,7 @@
   function popOf(t) { var p = document.querySelector('#pop .pop'); return p && p.dataset.t === t ? p : null; }
   function ilWhen(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'Asia/Jerusalem' }) + ' ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }); }
   function paintInvoices(t) {
-    var box = document.getElementById('popInv'), c = docsCache[t]; if (!box || !popOf(t) || !c) return;
+    var box = document.getElementById('popInv'), c = docsCache[t]; if (!invOwner || !box || !popOf(t) || !c) return;
     if (c.invFail && !c.inv) { box.innerHTML = '<p class="mg-note" data-doc-fail>החשבוניות לא נטענו כרגע. לסגור ולפתוח שוב את הלקוח.</p>'; return; }
     if (!c.inv) return;
     var okUrl = function (u) { return /^https:\/\//.test(String(u || '')); }, list = c.inv.filter(function (i) { return i && okUrl(i.url); });
@@ -1348,7 +1353,7 @@
       /* 28/11 Richard: "שבניהול לקוח יהיה קישור לחשבונית שלו, וגם לתקנון המאושר על ידו, וגם את הנתונים המשפטיים… וכמובן הקלטות שיחה מול המספר הזה" */
       P('docs',
         G('', A('<a class="mg-btn p ic-btn ic-btn-primary" id="popFile" href="client-file.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener">' + IC('file') + '<span>תיק לקוח · ציר זמן מלא</span></a>'), '', 'mg-top') +
-        G('חשבוניות', '<div class="mg-docl" id="popInv"><p class="mg-note">טוען…</p></div>' + A(mgB('data-ops="invoice_resend"', 'doc', 'שליחת חשבונית מחדש'))) +
+        (invOwner ? G('חשבוניות', '<div class="mg-docl" id="popInv"><p class="mg-note">טוען…</p></div>' + A(mgB('data-ops="invoice_resend"', 'doc', 'שליחת חשבונית מחדש'))) : '') +  /* 07/12 v3: managers only */
         G('אישור תקנון', '<div class="mg-docl" id="popCons"><p class="mg-note">טוען…</p></div>', '', '', 'popConsG') +
         G('הקלטות שיחה מול הלקוח', '<p class="mg-note mg-pad">' + (d972(e.phone) ? 'שיחות של שיר, נועה והנציגות מול ' + esc(phoneShow(e.phone)) + ' בלבד, החדשה למעלה. שיחות לאורחי האירוע נמצאות ביומן השיחות.' : 'אין ללקוח מספר טלפון תקין, אין מה לחפש.') + '</p><div id="popCalls"></div>' +
           A('<a class="mg-btn ic-btn ic-btn-secondary" id="popCallsAll" href="admin.html?view=calls&ev=' + esc(String(t).slice(0, 8)) + '" target="_blank" rel="noopener">' + IC('call') + '<span>כל השיחות של האירוע</span></a>'))) +

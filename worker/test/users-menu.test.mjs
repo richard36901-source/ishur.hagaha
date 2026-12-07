@@ -62,7 +62,7 @@ test('actions: the three groups by route and by the action in the body; a read i
 test('actions: the owner and a person with every page keep all three; a worker starts with none; the owner\'s choice is kept', () => {
   /* 07/12: four more switches exist (manual_client, manual_lead, status_labels, quote_texts; own test below); these lines check the first three */
   const B3 = ['guest_send', 'delete', 'payment'], aa3 = u => _aa(u).filter(id => B3.includes(id));
-  assert.deepEqual(_aa({ role: 'owner' }).length, 7); assert.deepEqual(aa3({ role: 'staff', pages: 'all' }).length, 3);
+  assert.deepEqual(_aa({ role: 'owner' }).length, 6);   /* 07/12 v3: manual_client left the switches (manager role) */ assert.deepEqual(aa3({ role: 'staff', pages: 'all' }).length, 3);
   assert.deepEqual(aa3({ role: 'staff', pages: ['sales'] }), []); assert.deepEqual(aa3({ role: 'staff', pages: ['sales'], acts: ['delete', 'x'] }), ['delete']);
   assert.deepEqual(aa3({ role: 'staff', pages: 'all', acts: [] }), [], 'an explicit empty list beats the default'); assert.deepEqual(_aa({ role: 'staff', pages: [], active: false, acts: 'all' }), []);
   assert.equal(_ab({ role: 'staff', pages: ['clients'] }, '/api/resend', {}), 'guest_send'); assert.equal(_ab({ role: 'staff', pages: ['clients'], acts: ['guest_send'] }, '/api/resend', {}), '');
@@ -79,7 +79,7 @@ test('actions 07/12: manual client and status labels default to Richard and Shal
   assert.deepEqual(_aa({ role: 'staff', email: 'w@x.io', pages: ['sales'], acts: [], acts_v: 2 }), [], 'a choice saved since 07/12 turns the default off');
   const owner = { role: 'owner', email: 'o@x.io' }, ex = { email: 'w@x.io', role: 'staff', pages: ['sales'], layers: [] };
   const r = _puc(owner, { email: 'w@x.io', acts: [] }, ex, [owner, ex]); assert.equal(r.user.acts_v, 2); assert.deepEqual(_aa(r.user), []);
-  assert.equal(_ab({ role: 'staff', email: 'w@x.io', pages: ['clients'] }, '/api/admin/manual-client', {}), 'manual_client');
+  assert.equal(_ab({ role: 'staff', email: 'w@x.io', pages: ['clients'] }, '/api/admin/manual-client', {}), '', '07/12 v3: no per-user switch; the route itself asks for the manager role');
   assert.equal(_ab({ role: 'staff', email: 'w@x.io', pages: ['sales'] }, '/api/leads-monday', { create_lead: {} }), '');
   assert.equal(_ab({ role: 'staff', email: 'w@x.io', pages: ['sales'] }, '/api/leads-monday', { labels: 'save' }), 'status_labels');
   assert.equal(_ab({ role: 'staff', email: 'w@x.io', pages: ['sales'] }, '/api/leads-monday', { labels: 'get' }), '');

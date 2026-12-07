@@ -347,3 +347,35 @@ export async function handleTeam(request, env, origin, d) {
   }
   return d.deny(400, 'bad-op', origin);
 }
+
+/* ── 07/12/2026 Richard: a paid client saved by someone who is not a manager → one task "להפיק חשבונית" for Richard.
+   invtask:<token> = the item id (exactly one per client; never counted by listing keys). The task closes itself when
+   the invoice is made (every place that writes invoice:<token> calls closeInvoiceTask). ── */
+export const INVOICE_TASK_TO = TEAMNOTE_TO;
+const METHOD_HE = { bit: 'ביט', paybox: 'פייבוקס', cash: 'מזומן', transfer: 'העברה' };
+export async function openInvoiceTask(env, { token, name, total, method, by }, now = Date.now()) {
+  if (!env || !env.RATE || !/^[0-9a-f-]{36}$/.test(String(token || ''))) return null;
+  const had = await env.RATE.get('invtask:' + token).catch(() => null);
+  if (had) return { id: had, existed: true };
+  const at = new Date(now).toISOString(), m = METHOD_HE[method] || String(method || '');
+  const it = { id: newId(now), type: 'request', title: clean(`להפיק חשבונית · ${name} · ₪${total} · ${m}`, 120),
+    text: clean(`לקוח נפתח ידנית ושולם: ${name}\nסכום: ₪${total}\nאמצעי תשלום: ${m}\nבטבלת הלקוחות: https://ishur.io/next/clients.html?t=${token}`, 2000),
+    event: { t8: String(token).slice(0, 8), name: clean(name, 80), date: '' }, opener: normEmail(by) || INVOICE_TASK_TO, assignee: INVOICE_TASK_TO, status: 'open',
+    created_at: at, updated_at: at, comments: [], history: [{ at, by: normEmail(by) || 'system', from: '', to: 'open' }], source: 'invoice', invoice_token: token };
+  await env.RATE.put('invtask:' + token, it.id, { expirationTtl: 400 * 86400 });
+  await saveItem(env, it);
+  await taskAssigned(env, it, { now }).catch(() => {});
+  return { id: it.id, existed: false, item: it };
+}
+export async function closeInvoiceTask(env, token, now = Date.now()) {
+  if (!env || !env.RATE) return false;
+  const id = await env.RATE.get('invtask:' + token).catch(() => null);
+  if (!id) return false;
+  const it = await getItem(env, id);
+  if (!it || it.status === 'closed') return false;
+  const at = new Date(now).toISOString();
+  it.history = [...(it.history || []), { at, by: 'system', from: it.status, to: 'closed', note: 'החשבונית הופקה · נסגר אוטומטית' }].slice(-100);
+  it.status = 'closed'; it.updated_at = at;
+  await saveItem(env, it);
+  return true;
+}

@@ -13,18 +13,29 @@
    Afterwards: Save the Date (std:<token>) and self-registration messages (selfregpaid:<token>)
    switched on, and manual:<token> {paid, by, at, addons} remembers that it was opened by hand.
    ============================================================================ */
-import { PKG_PRICES, PLAN_HE, HOSTESS_PRICE, travelFor, DESIGN_PRICE, RATES } from './paylink.js';
+import { PKG_PRICES, PLAN_HE, HOSTESS_PRICE, DESIGN_PRICE, RATES } from './paylink.js';
 import { STD_PRICE } from './std.js';
 
 /* 07/12 Richard v2: how it was paid, the package sum, an invoice yes/no, each add-on free or paid, and the total paid.
    The total is the event's sum (paymentSum), so the profit table shows the real money. */
 export const MANUAL_METHODS = { bit: 'ביט', paybox: 'פייבוקס', cash: 'מזומן', transfer: 'העברה', none: 'ללא תשלום' };
 /* the catalog value of each add-on for a new event of <records> (worker/index.js items{} with n = records; paylink.js) */
+/* 07/12 v3 Richard: "נסיעות דיילת" in this popup is a flat ₪250 (the hostess-package travel logic in index.js is unchanged) */
+export const TRAVEL_FLAT = 250;
 export function manualAddonPrices(records, hostesses) {
   const n = Number(records) || 0, up = Math.ceil;
   return { design: DESIGN_PRICE, hostesses: HOSTESS_PRICE[hostesses] || 0,
-    travel: hostesses ? travelFor(hostesses) : 0, extra_wave: up(RATES.msg * n + RATES.base), calls: up(RATES.call * n + RATES.base),
+    travel: hostesses ? TRAVEL_FLAT : 0, extra_wave: up(RATES.msg * n + RATES.base), calls: up(RATES.call * n + RATES.base),
     std: STD_PRICE, selfreg: up(RATES.msg * n * 3 + RATES.base) };
+}
+/* 07/12 v3: the prefill of "סכום ששולם": the package catalog price (unless ללא תשלום) + every add-on marked בתשלום */
+export function manualCatalogTotal(records, plan, method, addons, addonPaid) {
+  if (method === 'none') return 0;
+  const a = addons || {}, pp = addonPaid || {}, hv = Math.max(0, Math.min(3, parseInt(a.hostesses, 10) || 0));
+  const prices = manualAddonPrices(records, hv);
+  let sum = (PKG_PRICES[records] && PKG_PRICES[records][plan]) || 0;
+  for (const k of MANUAL_ADDONS) { const on = k === 'hostesses' ? hv > 0 : k === 'travel' ? hv > 0 && !!a.travel : !!a[k]; if (on && pp[k] === true) sum += prices[k] || 0; }
+  return Math.round(sum * 100) / 100;
 }
 function money(x) { if (x === '' || x == null || !/^\s*₪?\s*[\d,]+(\.\d+)?\s*$/.test(String(x))) return NaN; const n = Number(String(x).replace(/[^\d.]/g, '')); return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : NaN; }
 
@@ -39,7 +50,8 @@ export function manualPhone(raw) {
   return /^9725\d{8}$/.test(d) ? d : '';
 }
 
-export function validateManual(b) {
+/* 07/12 v3: "סכום החבילה ששולם" is gone (an old browser may still send pkg_sum: ignored). opts.manager: only a manager may ask for an invoice. */
+export function validateManual(b, opts = {}) {
   b = b || {};
   const name = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
   if (!name) return { ok: false, why: 'no-name' };
@@ -54,14 +66,12 @@ export function validateManual(b) {
   const addons = { design: !!a.design, hostesses, travel: hostesses > 0 && !!a.travel, extra_wave: !!a.extra_wave, calls: !!a.calls, std: !!a.std, selfreg: !!a.selfreg };
   const method = String(b.method || '');
   if (!MANUAL_METHODS[method]) return { ok: false, why: 'no-method' };
-  const pkgSum = method === 'none' ? 0 : money(b.pkg_sum === '' || b.pkg_sum == null ? 0 : b.pkg_sum);
-  if (!isFinite(pkgSum)) return { ok: false, why: 'bad-sum' };
   const total = money(b.total);
   if (!isFinite(total)) return { ok: false, why: 'no-total' };
   const prices = manualAddonPrices(records, hostesses), pp = b.addon_paid || {}, addon_pay = {};
   for (const k of Object.keys(addons)) if (addons[k]) addon_pay[k] = { paid: method !== 'none' && pp[k] === true, value: prices[k] || 0 };
-  const invoice = b.invoice === true && method !== 'none' && total > 0;
-  return { ok: true, v: { name, phone, records, plan, paid: method !== 'none', method, pkg_sum: pkgSum, total, invoice, addons, addon_pay } };
+  const invoice = opts.manager !== false && b.invoice === true && method !== 'none' && total > 0;
+  return { ok: true, v: { name, phone, records, plan, paid: method !== 'none', method, total, invoice, addons, addon_pay } };
 }
 
 export function manualFlat(v, ref) {
@@ -77,8 +87,11 @@ export function manualFlat(v, ref) {
 }
 
 /* d: { runPayment(flat) → Response, log?(row), now?() , uuid?() } */
+/* 07/12 v3: d.manager (bool, from the server's role check) · d.user (the signed-in email, never from the body) ·
+   d.invoiceTask(env, {token,name,total,method,by}) when a non-manager saves a paid client (no Morning call then) */
 export async function createManualClient(env, body, d) {
-  const val = validateManual(body);
+  const manager = d.manager !== false;
+  const val = validateManual(body, { manager });
   if (!val.ok) return { status: 400, ok: false, why: val.why };
   if (!env.RATE) return { status: 503, ok: false, why: 'no-kv' };
   const v = val.v;
@@ -92,8 +105,12 @@ export async function createManualClient(env, body, d) {
   const at = new Date(now).toISOString(), TTL = { expirationTtl: 400 * 86400 };
   if (v.addons.std) await env.RATE.put('std:' + token, JSON.stringify({ on: true, date: '', ref, at }), TTL);
   if (v.addons.selfreg) await env.RATE.put('selfregpaid:' + token, JSON.stringify({ at, ref }), TTL);
-  await env.RATE.put('manual:' + token, JSON.stringify({ paid: v.paid, method: v.method, pkg_sum: v.pkg_sum, total: v.total, invoice: v.invoice, addon_pay: v.addon_pay, by: String(body.by || 'admin').slice(0, 30), at, ref, records: v.records, plan: v.plan, addons: v.addons }), TTL);
+  await env.RATE.put('manual:' + token, JSON.stringify({ paid: v.paid, method: v.method, total: v.total, invoice: v.invoice, addon_pay: v.addon_pay, by: String(d.user || 'admin').slice(0, 60), at, ref, records: v.records, plan: v.plan, addons: v.addons }), TTL);
+  let task = null;
+  if (!manager && v.paid && v.total > 0 && d.invoiceTask) task = await d.invoiceTask(env, { token, name: v.name, total: v.total, method: v.method, by: d.user || '' }).catch(() => null);
   if (d.log) await d.log({ area: 'לקוחות', action: 'לקוח נפתח ידנית (ללא תשלום במערכת)', ok: true, phone: v.phone, token, ref,
     detail: `${v.records} ${PLAN_HE[v.plan]} · ${MANUAL_METHODS[v.method]} ₪${v.total}${v.invoice ? ' · חשבונית' : ''} · ${Object.keys(v.addons).filter(k => v.addons[k]).join(', ') || 'בלי תוספות'}` }).catch(() => {});
-  return { status: 200, ok: true, token, ref, paid: v.paid, method: v.method, total: v.total, invoice: v.invoice, invoice_made: !!inv, board: 'https://ishur.io/dashboard.html?t=' + token, upload: 'https://ishur.io/upload.html?t=' + token };
+  const out = { status: 200, ok: true, token, ref, paid: v.paid, method: v.method, total: v.total, board: 'https://ishur.io/dashboard.html?t=' + token, upload: 'https://ishur.io/upload.html?t=' + token };
+  if (manager) { out.invoice = v.invoice; out.invoice_made = !!inv; } else out.invoice_task = !!(task && task.id);
+  return out;
 }

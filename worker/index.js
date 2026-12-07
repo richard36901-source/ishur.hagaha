@@ -67,7 +67,7 @@ import { handleCallers } from './callers.js';
 import { crewRoute, crewDocRoute, crewCalRoute, accessOf as crewAccess } from './crew.js';   /* 04/12 the staff module: roles, availability, shifts, hours, earnings (crew.html) */
 import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from './rep-calls.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
 import { rolesOf as staffRolesOf } from './roles.js';
-import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment } from './teamissues.js';
+import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment, openInvoiceTask, closeInvoiceTask } from './teamissues.js';
 import { handleClientFile, handleClientFileMedia, archiveTick as clientFileArchive } from './client-file.js';   /* 28/11 תיק לקוח: one client's full timeline + proof export + the 7-year archive (client-file.js) */
 import { handleTeamUpload, handleTeamFile } from './teamfiles.js';   /* 26/11 files on team items (R2 team/…) */   /* 25/11 team issues panel + roles (teamissues.js, roles.js) */
 import { inboundExtras } from './wa-extras.js';
@@ -1145,6 +1145,7 @@ async function processGrowPayment(env, flat) {
         invoiceUrl = inv.url;
         if (env.RATE) {
           await env.RATE.put('invoice:' + token, JSON.stringify({ url: inv.url, number: inv.number, id: inv.id, at: new Date().toISOString() }), { expirationTtl: 400 * 86400 });
+          await closeInvoiceTask(env, token).catch(() => {});   /* 07/12 the "להפיק חשבונית" task closes itself */
           /* queued for the sheets: the event row does not exist yet (Make is
              still writing it), so the pacer places it a few minutes later */
           await env.RATE.put('invq:' + token, JSON.stringify({
@@ -7441,7 +7442,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
     for (const wave of WAVES) {
       const when = wave.kv ? rem2Day : String(ev[wave.col] || '').trim().slice(0, 10);
       /* the second reminder follows the invitation: nothing goes before wave 1 went out */
-      if (wave.key === 4 && env.RATE && !(await env.RATE.get(`wave:${token}:1`))) continue;
+      if (wave.key === 4 && env.RATE && !(await wave1WentOut(env, token, ev, today))) continue;   /* 07/12 fix: not the all-success flag */
       /* the engine never runs on Shabbat, and a date can be missed for other
          reasons too, so a wave stays claimable for three days. The KV flag
          below is what keeps it to a single send. */
@@ -7918,7 +7919,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
     const name = String(ev[2] || '').trim();
     const occasion = String(ev[5] || '').trim();
     const evName = guestEventName(ev, { article: true });   /* guests: bitul / dchiya / yom_lifnei */
-    const invited = env.RATE ? await env.RATE.get(`wave:${token}:1`) : null;
+    const invited = env.RATE ? await wave1WentOut(env, token, ev, today) : null;   /* 07/12 fix: wave 1 went out, even with a few failed guests */
     const time = String(ev[36] || '').trim() || 'בשעות הערב';
     const venue = [String(ev[38] || '').trim(), String(ev[37] || '').trim()].filter(Boolean).join(', ');
     const invite = String(ev[44] || '').trim();   /* 12/11: the invitation image rides on the D-1 (_img twins) */
@@ -9263,6 +9264,17 @@ function eventsForPhone(raw, phone) {
   return out;
 }
 
+/* 07/12/2026 production fix: "wave 1 went out" ≠ wave:<token>:1. That flag is written only when wave 1 ended with
+   no failed guest (not truncated, not held), so one failed guest blocked the second reminder for good (לירן סבח 36bd2cda).
+   Now: the flag, or the invitation date (ev[39]) on or before today AND at least one recorded send of wave 1
+   (wsent:<token>:1:*, the counter the dashboard's sent_n reads). No send at all → still false. */
+export async function wave1WentOut(env, token, ev, today) {
+  if (!env || !env.RATE || !token) return false;
+  if (await env.RATE.get(`wave:${token}:1`).catch(() => null)) return true;
+  const w1 = String((ev && ev[39]) || '').trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(w1) || !/^\d{4}-\d{2}-\d{2}$/.test(String(today || '')) || w1 > today) return false;
+  try { const l = await env.RATE.list({ prefix: `wsent:${token}:1:`, limit: 1 }); return !!(l && l.keys && l.keys.length); } catch { return false; }
+}
 /* 07/12: admin role only (owner, or roles.js 'admin'); the admin key alone (no signed-in person) counts as admin */
 async function adminOnly(request, env, b) {
   const key = (b && b.admin_key) || request.headers.get('x-admin-key') || '';
@@ -13005,6 +13017,7 @@ const WORKER = {
         const link = String(b.url || b.invoice_url || '').trim(); const num = String(b.number || '').trim();
         if (!phone || !link) return new Response('missing-phone-or-url', { status: 400 });
         if (env.RATE) await env.RATE.put('invoice:' + token, JSON.stringify({ link, num, at: new Date().toISOString() }), { expirationTtl: 400 * 86400 }).catch(() => {});
+        if (env.RATE) await closeInvoiceTask(env, token).catch(() => {});
         const first = (String(b.name || '').split(' ')[0] || '').trim() || 'לקוח יקר';
         const invTmpl = env.RATE ? await env.RATE.get('invoicetmpl') : null;
         let sent = null;
@@ -15038,12 +15051,15 @@ const WORKER = {
     }
     /* 06/12 Save the Date: the team switches it on/off for an event (a payment made by a free link) */
     if ((url.pathname === '/api/admin/invoices' || url.pathname === '/api/admin/invoice-produce') && request.method === 'POST')
-      return invoiceColumnRoute(request, env, origin, url.pathname, { access: crewAccess, okJson, deny, snapshot: e => readSnapshot(e, 'dashboard'), createInvoice, logEvent: (e, r) => logEvent(e, r) });
+      return invoiceColumnRoute(request, env, origin, url.pathname, { access: crewAccess, okJson, deny, snapshot: e => readSnapshot(e, 'dashboard'), createInvoice, logEvent: (e, r) => logEvent(e, r), closeTask: closeInvoiceTask });
     /* 07/12 Richard: a client opened by hand from the clients screen (manual-client.js) */
     if (url.pathname === '/api/admin/manual-client' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
-      const r = await createManualClient(env, b, { runPayment: f => processGrowPayment(env, f), log: x => logEvent(env, x) });
+      /* 07/12 v3 Richard: one rule, the manager role (owner, or "ניהול"/admin on the users screen); checked here, on the server */
+      const acc = await crewAccess(request, env, b.admin_key).catch(() => null);
+      if (!acc || !acc.lead) return deny(403, 'manager-only', origin);
+      const r = await createManualClient(env, b, { manager: true, user: (acc.me && acc.me.email) || '', invoiceTask: (e, x) => openInvoiceTask(e, x), runPayment: f => processGrowPayment(env, f), log: x => logEvent(env, x) });
       if (r.status === 400) return deny(400, r.why, origin);
       return okJson(r, origin);
     }

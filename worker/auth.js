@@ -145,7 +145,7 @@ export const ACTS = [
   { id: 'delete', label: 'מחיקה ואיפוס' },
   { id: 'payment', label: 'תשלומים, הטבות ועלויות' },
   /* 07/12 Richard: per-person switches on the users screen */
-  { id: 'manual_client', label: 'יצירת לקוח ידנית' },
+  /* 07/12 v3: 'manual_client' left this list: creating a client by hand follows the manager role (index.js, crew.js accessOf().lead) */
   { id: 'manual_lead', label: 'יצירת ליד ידנית' },
   { id: 'status_labels', label: 'ניהול סטטוסים של לידים' },
   { id: 'quote_texts', label: 'עריכת נוסחי הצעת מחיר והסכם' },
@@ -192,7 +192,6 @@ export function actGroupOf(path, body) {
   if (ACT_OF[p]) return fixedRead(p, b, verb) ? '' : ACT_OF[p];
   if (CRM_ACTION_RE.test(p)) return CRM_ACTION[String(b.action || '')] || '';
   if (p === '/api/admin/action') return ADMIN_ACTION[verb] || (DELETE_VERB.test(verb) ? 'delete' : '');
-  if (p === '/api/admin/manual-client') return 'manual_client';
   if (p === '/api/lead-quote') return b.texts === 'save' ? 'quote_texts' : '';
   if (p === '/api/leads-monday') return b.create_lead ? 'manual_lead' : b.labels === 'save' ? 'status_labels' : '';
   if (DELETE_PATHS.has(p) && DELETE_VERB.test(verb)) return 'delete';

@@ -16,6 +16,8 @@ const BOARD = { ok: true, monday: 'ok', cursor: 1, synced_at: '2026-12-06T08:00:
 const LABELS = { ok: true, revision: 'R1', palette: { explosive: '#c4c4c4', stuck_red: '#df2f4a', done_green: '#00c875', bright_blue: '#579bfc' },
   labels: [{ id: 5, label: 'חדש', color: 'explosive' }, { id: 2, label: 'לא ענה', color: 'stuck_red' }, { id: 1, label: 'סגר', color: 'done_green' }] };
 
+/* menu.js draws its own dropdown over a native <select>: set the value and fire change, as the menu does */
+const setSel = (dlg, sel, v) => dlg.locator(sel).evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, v);
 async function open(pg, samples) {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'he-IL' });
   await ctx.addInitScript(() => { try { localStorage.setItem('ishur_calls_key', 'fixture-shared-key'); } catch (e) {} });
@@ -29,6 +31,7 @@ async function open(pg, samples) {
     if (u.pathname === '/api/leads-monday' && j.labels === 'get') return route.fulfill({ json: LABELS });
     if (u.pathname === '/api/leads-monday' && j.labels === 'save') return route.fulfill({ json: { ok: true } });
     if (u.pathname === '/api/leads-monday' && j.create_lead) return route.fulfill({ json: { ok: true, id: '999' } });
+    if (u.pathname === '/api/admin/invoices') return route.fulfill({ json: { ok: true, owner: true, manager: true, map: {} } });   /* 07/12 v3: the manager role */
     if (u.pathname === '/api/admin/manual-client') return route.fulfill({ json: { ok: true, token: 't', paid: true, total: 250, invoice: true, invoice_made: true, board: 'https://ishur.io/dashboard.html?t=t' } });
     if (u.pathname === '/api/lead-samples' && j.play) return route.fulfill({ status: 200, contentType: 'audio/mpeg', body: '' });
     if (u.pathname === '/api/lead-samples' && j.send) return route.fulfill({ json: { ok: true, sent: (j.keys || []).length } });
@@ -57,13 +60,20 @@ async function open(pg, samples) {
   ok('clients: five methods', mBtns.join('|') === 'ביט|פייבוקס|מזומן|העברה|ללא תשלום', mBtns.join('|'));
   ok('clients: "סבב שיחות נוסף" listed', (await dlg.locator('[data-addon-row="calls"]').innerText()).includes('סבב שיחות נוסף'));
   await dlg.getByRole('radio', { name: 'ללא תשלום' }).click();
-  ok('clients: no payment → sum + invoice hidden, total 0', !(await dlg.locator('input[name=pkg_sum]').isVisible()) && !(await dlg.locator('input[name=invoice]').isVisible()) && (await dlg.locator('input[name=total]').inputValue()) === '0');
+  ok('clients: no package-sum field at all (v3)', (await dlg.locator('input[name=pkg_sum]').count()) === 0 && !/סכום החבילה ששולם/.test(await dlg.innerText()));
+  ok('clients: no payment → invoice hidden, total 0',  !(await dlg.locator('input[name=invoice]').isVisible()) && (await dlg.locator('input[name=total]').inputValue()) === '0');
   await dlg.getByRole('radio', { name: 'פייבוקס' }).click();
-  await dlg.locator('input[name=pkg_sum]').fill('149');
+  ok('clients: total prefilled from the catalog (200 · פרמיום → 279)', await (async () => { await setSel(dlg, 'select[aria-label="רשומות"]', '200'); return (await dlg.locator('input[name=total]').inputValue()) === '279'; })(), await dlg.locator('input[name=total]').inputValue());
+  await setSel(dlg, 'select[aria-label="רשומות"]', '100');
   await dlg.locator('input[name=design]').check(); await dlg.locator('input[name=calls]').check();
   ok('clients: design row shows ₪79', (await dlg.locator('[data-addon-row="design"] .mc-pr').innerText()).includes('79'));
   await dlg.locator('.mc-seg[data-addon="design"]').getByRole('radio', { name: 'בתשלום' }).click();
   ok('clients: total prefilled = package + paid add-ons', (await dlg.locator('input[name=total]').inputValue()) === '228', await dlg.locator('input[name=total]').inputValue());
+  await setSel(dlg, 'select[name=hostesses]', '2');
+  ok('clients: travel is a flat ₪250 even with 2 hostesses (v3)', (await dlg.locator('[data-addon-row="travel"] .mc-pr').innerText()).includes('250'));
+  await dlg.locator('input[name=travel]').check(); await dlg.locator('.mc-seg[data-addon="travel"]').getByRole('radio', { name: 'בתשלום' }).click();
+  ok('clients: paid travel adds 250 to the total', (await dlg.locator('input[name=total]').inputValue()) === '478', await dlg.locator('input[name=total]').inputValue());
+  await dlg.locator('input[name=travel]').uncheck(); await setSel(dlg, 'select[name=hostesses]', '0');
   await dlg.locator('input[name=total]').fill('');
   await dlg.getByRole('button', { name: 'פתיחת לקוח' }).click(); ok('clients: empty total blocks the save', /מלאו את הסכום ששולם/.test(await dlg.innerText()) && !posts.some((x) => x.path === '/api/admin/manual-client'));
   await dlg.locator('input[name=total]').fill('250'); await dlg.locator('input[name=invoice]').check();
@@ -71,7 +81,7 @@ async function open(pg, samples) {
   ok('clients: segmented targets ≥44px', tgt.every((h) => h >= 44), JSON.stringify(tgt));
   await dlg.getByRole('button', { name: 'פתיחת לקוח' }).click(); await p.waitForTimeout(300);
   const sent = posts.find((x) => x.path === '/api/admin/manual-client');
-  ok('clients: posted method/sums/invoice/add-ons', sent && sent.j.name === 'רוני' && sent.j.method === 'paybox' && sent.j.pkg_sum === '149' && sent.j.total === '250' && sent.j.invoice === true &&
+  ok('clients: posted method/sums/invoice/add-ons', sent && sent.j.name === 'רוני' && sent.j.method === 'paybox' && sent.j.pkg_sum === undefined && sent.j.total === '250' && sent.j.invoice === true &&
     sent.j.addons.design === true && sent.j.addons.calls === true && sent.j.addon_paid.design === true && sent.j.addon_paid.calls === false, JSON.stringify(sent && sent.j));
   ok('clients: board link shown', /dashboard\.html\?t=t/.test(await dlg.innerText()));
   ok('clients: no page errors', !errs.length, errs.join(' | ')); await ctx.close(); }
