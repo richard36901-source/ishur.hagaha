@@ -26,6 +26,7 @@
 import { verifyIdToken, linkIdentity, phoneForIdentity, linkedTo, unlinkAll, PROVIDERS } from './identity.js';
 import { termsOf } from './terms.js';
 import { splitRows } from './scheduled.js';   /* 29/11 "מתוזמן לשליחה" */
+import { handlePasskey } from './passkey.js';   /* 07/12 Face ID / fingerprint sign-in */
 
 /* 21/11 Richard: no credit for a Google review. Google's policy ("Rating Manipulation") forbids incentives and asking
    only satisfied customers, so a Google review is asked of everyone and earns nothing. The video testimonial is our
@@ -323,6 +324,9 @@ export async function handleAccount(request, env, origin, url, d) {
   /* 18/11: clients typed the right PIN and saw "wrong code"; nothing recorded why. Every refused PIN sign-in now leaves a journal row with the reason. */
   const pinFail = (why, x = {}) => d.logEvent(env, { area: 'אזור אישי', action: 'כניסה עם קוד קבוע נדחתה: ' + why, ok: false, review: true, phone: x.phone || '', token: String(x.token || '').slice(0, 8),
     detail: `${path} · ${String(request.headers.get('User-Agent') || '').slice(0, 90)} · ${String(request.headers.get('Origin') || '').slice(0, 40)}` }).catch(() => {});
+
+  /* 07/12 passkeys (passkey.js): login-options / login need no session; the rest check the owner's session there */
+  if (path.startsWith('passkey/')) return handlePasskey(path, b, env, origin, d, { verifySession, verifyEmailSession, mintSession, mintEmailSession }, request);
 
   if (path === 'otp') {
     const phone = d.normPhone(b.phone || '');

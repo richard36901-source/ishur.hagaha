@@ -72,6 +72,7 @@
     <button class="ic-chip filt" type="button" data-t="errors">תקלות</button>
     <button class="ic-chip filt" type="button" data-t="usage">שימוש</button>
     <button class="ic-chip filt" type="button" data-t="blocks">חסימות</button>
+    <button class="ic-chip filt" type="button" data-t="versions">גרסאות</button>
   </div>
   <section data-p="accounts">
     <div class="row"><input class="f" id="q" type="search" placeholder="חיפוש: טלפון, שם אירוע, מייל" style="max-width:420px"><span class="meta" id="acount"></span></div>
@@ -87,6 +88,10 @@
     <div class="note">כתובת IP שנגעה במלכודת (נתיב פריצה מוכר או מפתח מזויף) נחסמת ל-7 ימים מכל ה-API. ספקים (סליקה, Make, וואטסאפ, שיחות, כניסה עם אפל וגוגל) לא נחסמים אף פעם.</div>
     <div class="row"><input class="f ltr" id="ipnew" placeholder="IP לחסימה ידנית" style="max-width:260px"><button class="ic-btn ic-btn-secondary" id="ipblock" type="button">חסימה ל-7 ימים</button></div>
     <div class="scroll"><table class="tbl" id="blk"></table></div>
+  </section>
+  <section data-p="versions" hidden>
+    <div class="note">גרסה מינימלית: אפליקציה בגרסה נמוכה יותר מבקשת מהלקוח לעדכן. השוואה לפי מספרים (1.10 גבוהה מ-1.9). ריק או 0 = בלי חסימה.</div>
+    <div id="vers"></div>
   </section>
 </div>
 <dialog id="dlg"><div id="dlgIn"></div><div class="row" style="margin-top:.8rem"><span class="sp"></span><button class="ic-btn ic-btn-secondary" type="button" id="dlgX">סגירה</button></div></dialog>
@@ -122,7 +127,7 @@
   /* 07/12 Richard: the admin side of the client app. POST /api/app-admin (worker/app-admin.js); admin role only. */
   var EVU = { app_open: 'פתיחת האפליקציה', tab_view: 'מעבר מסך', home_row: 'שורה בבית', home_tool: 'כלי בבית', home_venue: 'כתובת האולם', whatsapp_tap: 'וואטסאפ', board_view: 'צפייה בלוח', board_click: 'לחיצה בלוח', js_error: 'תקלה', api_fail: 'קריאה נכשלה', guest_search: 'חיפוש מוזמן', push_open: 'פתיחת התראה' };
   var tab = 'accounts', days = 1, all = [];
-  var M = { pin: 'קוד אישי', apple: 'Apple', google: 'Google', code: 'קוד בוואטסאפ' };
+  var M = { pin: 'קוד אישי', apple: 'Apple', google: 'Google', code: 'קוד בוואטסאפ', passkey: 'Face ID / טביעת אצבע' };
   var EVN = { app_open: 'פתיחה', tab_view: 'מסך', board_click: 'לחיצה', guest_search: 'חיפוש', js_error: 'תקלה', api_fail: 'קריאה נכשלה', push_open: 'פתיחת התראה' };
   function setTab(t) {
     tab = t;
@@ -137,6 +142,7 @@
     if (tab === 'errors') return post('/api/app-admin', { action: 'errors', days: days }).then(paintErr).catch(function (e) { $('errs').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
     if (tab === 'usage') return post('/api/app-admin', { action: 'usage', days: 14 }).then(paintUse).catch(function (e) { $('use').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
     if (tab === 'blocks') return post('/api/app-admin', { action: 'blocks' }).then(paintBlk).catch(function (e) { fail('blk', e); });
+    if (tab === 'versions') return post('/api/app-admin', { action: 'min-version-get' }).then(paintVer).catch(function (e) { $('vers').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
   function match(a, q) {
     q = String(q || '').trim().toLowerCase(); if (!q) return true; var dg = q.replace(/\D/g, '').replace(/^0/, '');
@@ -168,8 +174,24 @@
     $('errs').innerHTML = j.items.map(function (g) {
       return '<div class="card' + (g.count > 5 ? ' red' : '') + '"><div class="row"><b class="ltr" style="word-break:break-word">' + esc(g.msg) + '</b><span class="sp"></span><span class="tag">' + g.count + ' פעמים</span></div>' +
         '<div class="meta">אחרונה: ' + esc(when(g.last)) + ' · גרסאות: ' + esc(g.versions.join(', ')) + '</div>' +
+        (g.sample ? '<div class="meta ltr">' + esc([g.sample.screen && ('screen: ' + g.sample.screen), g.sample.at && ('at: ' + g.sample.at), g.sample.ver && ('js ver: ' + g.sample.ver)].filter(Boolean).join(' · ')) + '</div>' +
+          (g.sample.stack ? '<details><summary class="meta" style="min-height:44px;display:flex;align-items:center;cursor:pointer">stack</summary><pre class="ltr" style="white-space:pre-wrap;word-break:break-word;font-size:.75rem;margin:0">' + esc(g.sample.stack) + '</pre></details>' : '') : '') +
         '<div class="meta">חשבונות: ' + g.accounts.map(function (a) { return /^972/.test(a.id) ? '<a href="#" data-ph="' + a.id + '">' + esc(a.label) + '</a>' : esc(a.label); }).join(' · ') + '</div></div>';
     }).join('');
+  }
+  function paintVer(j) {
+    $('vers').innerHTML = ['ios', 'android'].map(function (p) {
+      var r = j[p] || {};
+      return '<div class="card"><div class="row"><b style="min-width:70px">' + (p === 'ios' ? 'iPhone' : 'Android') + '</b>' +
+        '<input class="f ltr" id="mv_' + p + '" value="' + esc(r.min_version || '') + '" placeholder="1.0.0" inputmode="decimal" style="max-width:120px;min-height:44px">' +
+        '<input class="f" id="mm_' + p + '" value="' + esc(r.message || '') + '" placeholder="הודעה ללקוח (לא חובה)" style="flex:1;min-width:180px;min-height:44px">' +
+        '<button class="ic-btn ic-btn-primary" type="button" data-ver="' + p + '" style="min-height:44px">שמירה</button></div>' +
+        (r.at ? '<div class="meta">עודכן ' + esc(when(r.at)) + (r.by ? ' · ' + esc(r.by) : '') + '</div>' : '') + '</div>';
+    }).join('');
+    $('vers').querySelectorAll('[data-ver]').forEach(function (b) { b.addEventListener('click', function () {
+      var p = b.getAttribute('data-ver'); b.disabled = true;
+      post('/api/app-admin', { action: 'min-version-set', platform: p, min_version: $('mv_' + p).value.trim() || '0', message: $('mm_' + p).value }).then(function () { load(); }).catch(function (e) { b.disabled = false; alert(e.message); });
+    }); });
   }
   function bars(obj, label) {
     var E = Object.keys(obj || {}).map(function (k) { return [k, obj[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 12);
@@ -203,6 +225,7 @@
         '<button class="ic-btn ic-btn-secondary" type="button" data-act="' + (a.blocked ? 'unblock' : 'block') + '">' + (a.blocked ? 'הסרת חסימה' : 'חסימה') + '</button>' +
         '<button class="ic-btn ic-btn-secondary" type="button" data-act="delete" style="color:var(--warn)">מחיקת חשבון</button></div>' +
         '<div class="meta">כניסה: ' + esc((a.methods || []).map(function (m) { return M[m] || m; }).join(', ') || '—') + (a.emails && a.emails.length ? ' · ' + esc(a.emails.join(', ')) : '') + ' · התראות 7 ימים: ' + j.push.sent + ' נשלחו, ' + j.push.failed + ' נכשלו</div>' +
+        '<h2>Face ID / טביעת אצבע (' + (a.passkeys || []).length + ')</h2>' + ((a.passkeys || []).length ? a.passkeys.map(function (k) { return '<div class="row card"><span>' + esc(k.device || 'מכשיר') + '</span><span class="meta">נוסף ' + esc(when(k.created)) + (k.last ? ' · כניסה אחרונה ' + esc(when(k.last)) : '') + '</span><span class="sp"></span><span class="meta ltr">…' + esc(k.id) + '</span></div>'; }).join('') : '<div class="meta">אין מפתח.</div>') +
         '<h2>אירועים</h2>' + ((a.events || []).length ? a.events.map(function (e) { return '<div class="row card"><span>' + esc(e.name) + ' · ' + esc(e.date || '') + '</span><span class="sp"></span>' + (e.unlinked ? '<span class="tag red">נותק</span>' : '') +
           '<button class="ic-btn ic-btn-secondary ic-btn-sm" type="button" data-act="' + (e.unlinked ? 'relink' : 'unlink') + '" data-tok="' + esc(e.token) + '">' + (e.unlinked ? 'חיבור מחדש' : 'ניתוק מהאירוע') + '</button></div>'; }).join('') : '<div class="meta">אין אירוע מקושר.</div>') +
         '<h2>ציר זמן · 14 ימים (' + tl.length + ')</h2>' + (tl.length ? '<div class="scroll"><table class="tbl">' + tl.map(function (e) {

@@ -1,6 +1,7 @@
+import { readMin, setMin } from './app-config.js';   /* 07/12 */
 /* 07/12 Richard: "איפה אני מנהל את כל מה שקורה באפליקציה" — the admin side of the client app.
    POST /api/app-admin {admin_key, action, ...}; admin role only (d.authorize). Every change is written to the journal.
-   Accounts are phones that touched the app: a push device (apppush:), a linked Apple/Google identity (identof:),
+   Accounts are phones that touched the app: a push device (apppush:), a linked Apple/Google identity (identof:), a passkey (passkey:),
    a PIN (acctpin:) or a session (acctsess:). KV written here:
      acctblock:<phone>   blocked (account.js verifySession refuses every session; /api/app/* answers 403 'blocked')
      acctunlink:<phone>  [tokens] the account no longer opens these events (account.js)
@@ -29,6 +30,7 @@ export async function accounts(env, d) {
   for (const k of await keys(env, 'apppush:')) acc(k.slice(8));
   for (const k of await keys(env, 'identof:')) acc(k.slice(8));
   for (const k of await keys(env, 'acctpin:')) { const a = acc(k.slice(8)); if (a) a.methods.push('pin'); }
+  for (const k of await keys(env, 'passkey:')) acc(k.slice(8));   /* 07/12 passkeys (passkey.js) */
   const sess = await keys(env, 'acctsess:', 3000);
   for (let i = 0; i < sess.length; i += 50) {
     const vals = await Promise.all(sess.slice(i, i + 50).map(k => kvJson(env, k)));
@@ -37,7 +39,9 @@ export async function accounts(env, d) {
   const raw = await d.readSnapshot(env).catch(() => null);
   const list = Object.values(by);
   await Promise.all(list.map(async a => {
-    const [push, ids, blk, cut] = await Promise.all([kvJson(env, 'apppush:' + a.phone), d.linkedTo(env, a.phone).catch(() => []), env.RATE.get('acctblock:' + a.phone), kvJson(env, 'acctunlink:' + a.phone)]);
+    const [push, ids, blk, cut, pks] = await Promise.all([kvJson(env, 'apppush:' + a.phone), d.linkedTo(env, a.phone).catch(() => []), env.RATE.get('acctblock:' + a.phone), kvJson(env, 'acctunlink:' + a.phone), kvJson(env, 'passkey:' + a.phone)]);
+    a.passkeys = (Array.isArray(pks) ? pks : []).map(p => ({ id: String(p.credId || '').slice(-8), device: p.deviceLabel || '', created: p.created || '', last: p.last || '' }));
+    if (a.passkeys.length) a.methods.push('passkey');
     a.devices = ((push && push.devices) || []).map(x => ({ platform: x.platform, sandbox: !!x.sandbox, ver: x.ver || '', lang: x.lang || '', at: x.at || '', id: String(x.device || '').slice(-6) }));
     for (const x of ids || []) a.methods.push(x.provider);
     if (!a.methods.length && a.last_login) a.methods.push('code');
@@ -97,6 +101,7 @@ export async function handleAppAdmin(request, env, origin, d) {
     for (const e of evs) {
       const msg = (e.n === 'api_fail' ? 'api: ' : '') + String((e.p && (e.p.msg || e.p.id)) || 'unknown');
       const g = groups[msg] || (groups[msg] = { msg, kind: e.n, count: 0, last: 0, accounts: {}, versions: {} });
+      if (e.t >= g.last && e.n === 'js_error' && e.p) g.sample = { stack: e.p.stack || '', at: e.p.at || '', screen: e.p.screen || '', ver: e.p.ver || '' };   /* 07/12 the newest report's details */
       g.count++; g.last = Math.max(g.last, e.t); g.versions[(e.plat || '') + ' ' + (e.ver || '')] = 1;
       const a = uidPhone[e.uid]; g.accounts[a ? a.phone : e.uid] = a ? (a.name || a.phone) : 'לא מזוהה';
     }
@@ -104,6 +109,14 @@ export async function handleAppAdmin(request, env, origin, d) {
     return d.okJson({ ok: true, days, total: evs.length, items }, origin);
   }
   if (act === 'usage') return d.okJson(await d.evReport(env, { days: Math.min(90, Number(b.days) || 14) }), origin);
+  /* 07/12 minimum app version per platform (app-config.js) */
+  if (act === 'min-version-get') return d.okJson({ ok: true, ios: await readMin(env, 'ios'), android: await readMin(env, 'android') }, origin);
+  if (act === 'min-version-set') {
+    const r = await setMin(env, String(b.platform || ''), String(b.min_version || ''), b.message, (who && who.user) || '');
+    if (!r.ok) return d.deny(400, r.error, origin);
+    await log('גרסה מינימלית עודכנה: ' + b.platform + ' ' + r.rec.min_version, { detail: r.rec.message });
+    return d.okJson({ ok: true, rec: r.rec }, origin);
+  }
   if (act === 'blocks') return d.okJson({ ok: true, items: await d.listBlocked(env) }, origin);
   if (act === 'ip-unblock') {
     const ip = String(b.ip || '').trim(); if (!/^[0-9a-fA-F.:]{3,45}$/.test(ip)) return d.deny(400, 'bad-ip', origin);

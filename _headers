@@ -1,0 +1,5 @@
+# 07/12 staging site (Workers static assets): Apple needs the AASA as JSON. GitHub Pages (Jekyll) skips files that start with _.
+/.well-known/apple-app-site-association
+  Content-Type: application/json
+/.well-known/assetlinks.json
+  Content-Type: application/json

@@ -27,9 +27,14 @@ const SAFE = /^[A-Za-z0-9_.:\/ -]{0,60}$/;
 const TTL = 400 * 86400, BATCH_MAX = 50, PER_HOUR = 240;
 
 /* A value is kept only when it cannot be a person's name or phone: plain ASCII, short, no run of 7+ digits. */
-export function cleanProps(p) {
+/* 07/12 js_error carries p = {msg, at, stack, screen, ver} (the app's error reporter). These four extra keys are kept
+   only on js_error, printable ASCII, every run of 5+ digits masked, and cut short. */
+const ERR_KEYS = { at: 120, stack: 800, screen: 40, ver: 20 };
+export function cleanErrText(v, max) { return String(v).replace(/[^\x20-\x7E\n]/g, '').replace(/\d{5,}/g, '#').replace(/\n{2,}/g, '\n').slice(0, max); }
+export function cleanProps(p, name = '') {
   const out = {};
   if (!p || typeof p !== 'object') return out;
+  if (name === 'js_error') for (const k of Object.keys(ERR_KEYS)) if (typeof p[k] === 'string' && p[k]) out[k] = cleanErrText(p[k], ERR_KEYS[k]);
   for (const k of Object.keys(p).slice(0, 12)) {
     if (!PROP_KEYS.has(k)) continue;
     const v = p[k];
@@ -45,7 +50,7 @@ export function cleanEvent(e, now) {
   if (!e || typeof e !== 'object' || !NAMES.has(e.n)) return null;
   let t = Number(e.t); if (!Number.isFinite(t) || t > now + 300e3 || t < now - 7 * 86400e3) t = now;
   const s = typeof e.s === 'string' && /^[a-z0-9]{4,16}$/.test(e.s) ? e.s : '';
-  return { n: e.n, t: Math.round(t), s, p: cleanProps(e.p) };
+  return { n: e.n, t: Math.round(t), s, p: cleanProps(e.p, e.n) };
 }
 export function dayOf(d = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);

@@ -15,7 +15,7 @@ const TRAP_RE = new RegExp('^(' + TRAP_PATHS.map(p => p.replace(/[.*+?^${}()|[\]
 /* paths a partner system calls; a block on them would stop money, messages or calls */
 export const ALLOW_PATHS = [
   /^\/api\/grow-ipn/, /^\/api\/health$/, /^\/webhooks?\//, /^\/api\/webhook/, /^\/api\/wa-webhook/, /^\/api\/meta/,
-  /^\/api\/retell/, /^\/api\/telnyx/, /^\/api\/make/, /^\/api\/auth\//, /^\/api\/account\/(apple|google|id-login)/, /^\/api\/app\/apple/,
+  /^\/api\/retell/, /^\/api\/telnyx/, /^\/api\/make/, /^\/api\/auth\//, /^\/api\/account\/(apple|google|id-login)/, /^\/api\/app\/apple/, /^\/api\/app\/config$/,   /* 07/12 the app's version check: never counted or blocked */
 ];
 export const allowedPath = p => ALLOW_PATHS.some(r => r.test(String(p || '')));
 export const isTrap = p => TRAP_RE.test(String(p || ''));

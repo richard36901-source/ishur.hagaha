@@ -1,3 +1,4 @@
+import { configAnswer } from './app-config.js';   /* 07/12 /api/app/config */
 /* Client app (app/) · push notifications and the app's own routes. 20/11/2026, .sdlc/client-app/spec.md R6–R8.
 
    What it holds, per client phone, in KV `apppush:<phone>`:
@@ -237,6 +238,8 @@ export async function handleApp(request, env, origin, url, d) {
   if (request.method !== 'POST') return d.deny(404, 'unknown-app-route', origin);
   if (!env.RATE) return d.deny(503, 'kv-not-bound', origin);
   let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
+  /* 07/12 minimum app version (app-config.js); public, before anything else */
+  if (path === 'config') { const r = await configAnswer(env, b); return r.status === 200 ? d.okJson(r.body, origin) : d.deny(r.status, r.body.error, origin); }
 
   /* admin: can this Worker reach Apple's push service at all? (spec risk: APNs needs HTTP/2). Signs with a throwaway
      key, so Apple answers 403 InvalidProviderToken when the request arrives; anything else is printed as it came. */

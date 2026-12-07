@@ -55,3 +55,13 @@ test('delete needs the phone typed back; then wipes devices, PIN, and revokes se
   assert.ok(!env.RATE.m.has('apppush:' + P) && !env.RATE.m.has('acctpin:' + P)); assert.ok(env.RATE.m.has('acctrev:n1'));
   assert.equal(audits.at(-1).review, true);
 });
+
+test('07/12 passkeys: an account with a passkey shows it in the detail, without key material', async () => {
+  const Q = '972529990000';
+  env.RATE.m.set('passkey:' + Q, JSON.stringify([{ credId: 'AAAAAAAAAAAAAAAAcred1234', publicKey: 'SECRETCOSE', counter: 0, created: '2026-12-07T10:00:00Z', deviceLabel: 'iPhone', last: '' }]));
+  const j = await (await call({ admin_key: 'good', action: 'detail', phone: Q })).json();
+  assert.equal(j.account.phone, Q, 'a passkey alone makes an account');
+  assert.ok(j.account.methods.includes('passkey'));
+  assert.deepEqual(j.account.passkeys, [{ id: 'cred1234', device: 'iPhone', created: '2026-12-07T10:00:00Z', last: '' }]);
+  assert.ok(!JSON.stringify(j).includes('SECRETCOSE'));
+});

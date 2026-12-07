@@ -135,3 +135,12 @@ test('cost: with the database, a batch writes nothing to KV (the hourly cap is c
   assert.deepEqual(await E.ingest(e, A, { events: many }, { now }), { ok: false, error: 'slow-down' });
   assert.equal((await E.ingest(e, B, { events: [ev('app_open', {}, t)] }, { now })).ok, true, 'another client is not blocked');
 });
+
+test('07/12 js_error keeps msg, at, stack, screen, ver (cleaned); other events do not take them', () => {
+  const now = Date.now();
+  const p = { msg: 'TypeError: x is undefined', at: 'app.js:12:5', stack: 'TypeError: x\n    at f (app.js:12:5)\n    at 0521234567 g', screen: 'home', ver: '1.4.2' };
+  const e = E.cleanEvent({ n: 'js_error', t: now, p }, now);
+  assert.equal(e.p.msg, 'TypeError: x is undefined'); assert.equal(e.p.at, 'app.js:12:5'); assert.equal(e.p.screen, 'home'); assert.equal(e.p.ver, '1.4.2');
+  assert.match(e.p.stack, /at f \(app\.js:12:5\)/); assert.ok(!/0521234567/.test(e.p.stack), 'a phone-like number is masked');
+  assert.equal(E.cleanEvent({ n: 'tab_view', t: now, p }, now).p.stack, undefined);
+});

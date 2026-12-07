@@ -108,6 +108,12 @@
   .ev-mt{font-size:.82rem;color:var(--ink2);margin-top:.15rem}
   /* buttons, fields and the switch are the board's (assets/controls.css); here only where they sit */
   .acc-b{margin-top:.7rem;white-space:normal;height:auto;min-height:44px;padding-block:.5rem}
+  /* 07/12 passkeys: Face ID / fingerprint */
+  .pk-row{display:flex;align-items:center;gap:.6rem;min-height:44px;border-bottom:1px solid var(--bdr);padding:.3rem 0}
+  .pk-row:last-child{border-bottom:0}
+  .pk-row .pk-n{flex:1;min-width:0}.pk-row .pk-n b{display:block;font-size:.92rem}.pk-row .pk-n span{font-size:.8rem;color:var(--ink3)}
+  .pk-row .ic-btn{min-height:44px;height:auto}
+  .pk-offer{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}.pk-offer .ic-btn{flex:1;min-height:44px;height:auto}
   .card.lg .acc-b{margin-top:.8rem}
   .ev-acts .ic-btn{white-space:normal;height:auto;min-height:36px;padding-block:.3rem}
   .ev-go{margin-top:.7rem}
@@ -182,6 +188,7 @@
             <button type="button" class="ic-btn ic-btn-primary ic-btn-block acc-b" id="go">כניסה</button>
           </div>
         </div>
+        <button type="button" class="ic-btn ic-btn-secondary ic-btn-block acc-b" id="pkGo" hidden>כניסה עם Face ID / טביעת אצבע</button>
         <p class="err" id="lerr" aria-live="polite"></p>
         <p class="note"><span id="pinNote">הקוד נשלח אליכם בוואטסאפ יחד עם הקישור ללוח הבקרה. <a href="#" id="toOtp" target="_blank" rel="noopener">שכחתי את הקוד</a></span><span id="otpNote" hidden>נשלח קוד חד-פעמי לוואטסאפ של המספר, ואם לא, למייל שרשום אצלנו. <a href="#" id="toPin">חזרה לכניסה עם קוד קבוע</a></span><a id="waHelp" href="#" hidden></a></p>
         <a class="ic-btn ic-btn-secondary ic-btn-block acc-b" id="noAcct" href="index.html#pricing">אין לי אירוע אצלכם</a>
@@ -245,6 +252,21 @@
           <div class="refbox-a" style="justify-content:flex-end"><a class="ic-btn ic-btn-secondary ic-btn-sm" id="refKit" href="#">ערכת שיתוף לסטורי</a><a class="ic-btn ic-btn-primary ic-btn-sm" id="refShare" target="_blank" rel="noopener" href="#">שיתוף בוואטסאפ</a><a class="ic-btn ic-btn-secondary ic-btn-sm" id="refRedeem" target="_blank" rel="noopener" href="#" hidden>למימוש</a></div>
         </div>
         <p class="fine" id="creditFine">המלצת וידאו על אירוע שהסתיים = ₪30 · ביקורת בגוגל = ₪20. הזיכוי נרשם על שמכם ונשמר לאירוע הבא.</p>
+      </div>
+    </section>
+
+    <!-- 07/12 passkeys: offered once after a normal sign-in, and the list of this account's keys -->
+    <section class="card" id="pkCard" hidden>
+      <div class="card-h">כניסה עם Face ID / טביעת אצבע</div>
+      <div class="card-b">
+        <div id="pkOffer" hidden>
+          <p style="margin:0;font-weight:600">להיכנס בפעם הבאה עם Face ID?</p>
+          <p class="fine" style="margin:.2rem 0 0">בלי קוד ובלי וואטסאפ. אפשר להסיר בכל רגע.</p>
+          <div class="pk-offer"><button type="button" class="ic-btn ic-btn-primary" id="pkYes">כן, להפעיל</button><button type="button" class="ic-btn ic-btn-secondary" id="pkNo">לא עכשיו</button></div>
+        </div>
+        <div id="pkList"></div>
+        <button type="button" class="ic-btn ic-btn-secondary ic-btn-block acc-b" id="pkAdd" hidden>הוספת המכשיר הזה</button>
+        <p class="err" id="pkErr" aria-live="polite"></p>
       </div>
     </section>
 
@@ -450,7 +472,7 @@
       renderEvents(j.events || []); renderCredit(j.credit); renderContact(j.contact);
       if (j.pin) { $('myPin').hidden = false; $('myPin').textContent = 'קוד הכניסה שלכם לאזור האישי: ' + j.pin + ' (יחד עם מספר הטלפון)'; }
       if (j.referral && j.referral.token) { REF = j.referral; $('refBox').hidden = false; paintRef(REF); }
-      showApp();
+      showApp(); pkAfterApp();
       ph('account_opened', { events: (j.events || []).length, credit: j.credit && j.credit.balance_ils });
       setTimeout(function () { if (window.IshurTour) IshurTour.start('account', TOUR.map(function (st) { return Object.assign({}, st, { text: window.IshurTerms ? IshurTerms.t(st.text) : st.text }); })); }, 400);
     }).catch(function () { $('gerr').textContent = 'לא הצלחנו לטעון עכשיו. רעננו את העמוד.'; });
@@ -515,7 +537,7 @@
     var b = $('go'); b.disabled = true; b.textContent = 'נכנסים…';
     api('account-login', { phone: phone, code: code }).then(function (j) {
       b.disabled = false; b.textContent = 'כניסה';
-      if (j.status === 200 && j.session) { ls(SKEY, j.session); ph('account_login'); load(); return; }
+      if (j.status === 200 && j.session) { ls(SKEY, j.session); try { sessionStorage.setItem('pk_fresh', '1'); } catch (eF) {} ph('account_login'); load(); return; }
       $('lerr').textContent = j.status === 429 ? 'יותר מדי ניסיונות. חכו כמה דקות' : 'הקוד לא נכון או שפג תוקפו. אפשר לבקש קוד חדש';
     }).catch(function () { b.disabled = false; b.textContent = 'כניסה'; $('lerr').textContent = 'לא הצלחנו להיכנס עכשיו. נסו שוב'; });
   }
@@ -531,7 +553,7 @@
     var b = $('pgo'); b.disabled = true; b.textContent = 'נכנסים…';
     api('account-pin-login', { phone: phone, pin: pin }).then(function (j) {
       b.disabled = false; b.textContent = 'כניסה';
-      if (j.status === 200 && j.session) { ls(SKEY, j.session); ph('account_login_pin'); load(); return; }
+      if (j.status === 200 && j.session) { ls(SKEY, j.session); try { sessionStorage.setItem('pk_fresh', '1'); } catch (eF) {} ph('account_login_pin'); load(); return; }
       if (j.status === 429 && j.error === 'pin-locked') { way(true); $('lerr').textContent = 'היו יותר מדי ניסיונות, אז הפעם נכנסים עם קוד חד-פעמי לוואטסאפ'; return; }
       $('lerr').textContent = j.status === 429 ? 'יותר מדי ניסיונות. חכו שעה, או היכנסו עם קוד לוואטסאפ' : 'המספר או הקוד לא תואמים. בדקו שזה המספר שאיתו רכשתם';
     }).catch(function () { b.disabled = false; b.textContent = 'כניסה'; $('lerr').textContent = 'לא הצלחנו להיכנס עכשיו. נסו שוב'; });
@@ -556,11 +578,99 @@
       else $('cerr').textContent = j.error === 'bad-email' ? 'המייל לא נראה תקין' : j.status === 403 ? 'פג תוקף הכניסה, היכנסו שוב' : 'לא הצלחנו לשמור. נסו שוב';
     }).catch(function () { b.disabled = false; $('cerr').textContent = 'לא הצלחנו לשמור. נסו שוב'; });
   });
+  /* ── 07/12 passkeys (Face ID / fingerprint). Shown only where the device has a platform authenticator. ── */
+  var PK_OFFERED = 'ishur_pk_offered', pkOk = false;
+  /* the passkey routes are called straight on the Worker host config.js picked (go.ishur.io / go-staging.ishur.io), so config.js stays as it is */
+  function pkApi(route, body) {
+    return fetch(CFG.PROXY_BASE + '/api/account/passkey/' + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { j.status = r.status; return j; }); });
+  }
+  function b2u(buf) { var u = new Uint8Array(buf), s = ''; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function u2b(str) { var s = String(str).replace(/-/g, '+').replace(/_/g, '/'); s += '==='.slice((s.length + 3) % 4); var bin = atob(s), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; }
+  function pkCreateOpts(o) {
+    return { rp: o.rp, user: { id: u2b(o.user.id), name: o.user.name, displayName: o.user.displayName }, challenge: u2b(o.challenge), pubKeyCredParams: o.pubKeyCredParams, timeout: o.timeout,
+      authenticatorSelection: o.authenticatorSelection, attestation: o.attestation, excludeCredentials: (o.excludeCredentials || []).map(function (c) { return { type: c.type, id: u2b(c.id) }; }) };
+  }
+  function pkJson(c) {
+    var r = c.response, out = { id: c.id, rawId: b2u(c.rawId), type: c.type, response: { clientDataJSON: b2u(r.clientDataJSON) } };
+    if (r.attestationObject) out.response.attestationObject = b2u(r.attestationObject);
+    if (r.authenticatorData) out.response.authenticatorData = b2u(r.authenticatorData);
+    if (r.signature) out.response.signature = b2u(r.signature);
+    if (r.userHandle) out.response.userHandle = b2u(r.userHandle);
+    return out;
+  }
+  function pkDevice() { var u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : ''; }
+  function pkLogin() {
+    var b = $('pkGo'); b.disabled = true; $('lerr').className = 'err'; $('lerr').textContent = '';
+    pkApi('login-options', {}).then(function (j) {
+      if (!j.ok) throw new Error(j.status === 429 ? 'rate' : 'x');
+      var o = j.options;
+      return navigator.credentials.get({ publicKey: { challenge: u2b(o.challenge), rpId: o.rpId, timeout: o.timeout, userVerification: o.userVerification, allowCredentials: [] } });
+    }).then(function (c) { return pkApi('login', { credential: pkJson(c) }); }).then(function (j) {
+      b.disabled = false;
+      if (j.status === 200 && j.session) { ls(SKEY, j.session); ph('account_login_passkey'); load(); return; }
+      $('lerr').textContent = j.status === 429 ? 'יותר מדי ניסיונות. חכו כמה דקות' : 'המכשיר הזה לא מוכר לנו. היכנסו עם הקוד, ואז אפשר להפעיל Face ID';
+    }).catch(function (e) {
+      b.disabled = false;
+      if (e && e.name === 'NotAllowedError') return;   /* the client closed the Face ID sheet */
+      $('lerr').textContent = e && e.message === 'rate' ? 'יותר מדי ניסיונות. חכו כמה דקות' : 'הכניסה עם Face ID לא הצליחה. היכנסו עם הקוד';
+    });
+  }
+  function pkPaint(list) {
+    $('pkList').innerHTML = list.map(function (k) {
+      return '<div class="pk-row"><div class="pk-n"><b>' + esc(k.deviceLabel || 'מכשיר') + '</b><span>נוסף ' + esc(dateShort(k.created)) + (k.last ? ' · כניסה אחרונה ' + esc(dateShort(k.last)) : '') + '</span></div>' +
+        '<button type="button" class="ic-btn ic-btn-secondary" data-pk="' + esc(k.id) + '">הסרה</button></div>';
+    }).join('');
+    $('pkList').querySelectorAll('[data-pk]').forEach(function (btn) { btn.addEventListener('click', function () {
+      if (!confirm('להסיר את הכניסה עם Face ID מ' + (btn.parentNode.querySelector('b').textContent) + '?')) return;
+      btn.disabled = true;
+      pkApi('delete', { session: ls(SKEY), id: btn.getAttribute('data-pk') }).then(function (j) { if (!j.ok) throw 0; ph('account_passkey_removed'); pkRefresh(false); })
+        .catch(function () { btn.disabled = false; $('pkErr').textContent = 'לא הצלחנו להסיר. נסו שוב'; });
+    }); });
+    $('pkAdd').hidden = !pkOk;
+  }
+  function pkRefresh(offer) {
+    var s = ls(SKEY); if (!s || /^acct\.mock/.test(s)) return;
+    pkApi('list', { session: s }).then(function (j) {
+      if (!j.ok) return;
+      var list = j.passkeys || [];
+      if (!pkOk && !list.length) { $('pkCard').hidden = true; return; }
+      $('pkCard').hidden = false; $('pkErr').textContent = '';
+      $('pkOffer').hidden = !(offer && pkOk && !list.length && !ls(PK_OFFERED));
+      pkPaint(list);
+    }).catch(function () {});
+  }
+  function pkRegister(btn) {
+    btn.disabled = true; $('pkErr').textContent = '';
+    var s = ls(SKEY);
+    pkApi('register-options', { session: s }).then(function (j) {
+      if (!j.ok) throw new Error(j.error || 'x');
+      return navigator.credentials.create({ publicKey: pkCreateOpts(j.options) });
+    }).then(function (c) { return pkApi('register', { session: s, credential: pkJson(c), deviceLabel: pkDevice() }); }).then(function (j) {
+      btn.disabled = false; ls(PK_OFFERED, '1');
+      if (!j.ok) throw new Error(j.error || 'x');
+      ph('account_passkey_added'); pkRefresh(false);
+    }).catch(function (e) {
+      btn.disabled = false;
+      if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) return;
+      $('pkErr').textContent = e && e.name === 'InvalidStateError' ? 'המכשיר הזה כבר מחובר' : e && e.message === 'too-many-passkeys' ? 'אפשר עד 10 מכשירים. הסירו אחד קודם' : 'לא הצלחנו להפעיל. נסו שוב';
+    });
+  }
+  $('pkGo').addEventListener('click', pkLogin);
+  $('pkYes').addEventListener('click', function () { pkRegister(this); });
+  $('pkNo').addEventListener('click', function () { ls(PK_OFFERED, '1'); $('pkOffer').hidden = true; ph('account_passkey_declined'); });
+  $('pkAdd').addEventListener('click', function () { pkRegister(this); });
+  var pkReady = (window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable && !mock)
+    ? PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function () { return false; }) : Promise.resolve(false);
+  pkReady.then(function (ok) { pkOk = !!ok; $('pkGo').hidden = !pkOk; });
+  /* the offer appears once, right after a sign-in with a code (pk_fresh is set by those sign-ins) */
+  function pkAfterApp() { var fresh = false; try { fresh = sessionStorage.getItem('pk_fresh') === '1'; sessionStorage.removeItem('pk_fresh'); } catch (e) {} pkReady.then(function () { pkRefresh(fresh); }); }
+
   $('logout').addEventListener('click', function () {
     try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('ishur_board:') === 0) localStorage.removeItem(k); }); } catch (eB) {}   /* 28/11 board-speed: leaving this device → no board copy stays on it */ 
     var s = ls(SKEY); ls(SKEY, null);
     if (s) api('account-logout', { session: s }).catch(function () {});
-    $('codeWrap').hidden = true; $('code').value = ''; showLogin('');
+    $('codeWrap').hidden = true; $('code').value = ''; $('pkCard').hidden = true; showLogin('');
   });
 
   /* ── night mode (same key as the dashboard) ── */

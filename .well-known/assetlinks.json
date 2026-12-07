@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.ishur.client",
+      "sha256_cert_fingerprints": [
+        "01:D9:28:85:81:D8:E5:63:7E:8E:FB:5F:A3:A1:E7:75:34:2B:61:87:B5:A5:6C:96:0C:C6:D9:D7:C3:8A:C2:C8"
+      ]
+    }
+  }
+]
