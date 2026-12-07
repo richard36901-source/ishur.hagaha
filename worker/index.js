@@ -61,6 +61,7 @@ import { normPhone, isWaPhone, isIlMobile, sendingPaused, okJson, seenOnce, safe
 import { authGate, handleAuth, isSessionToken, readSession, getUser } from './auth.js';
 import { quietRead, teamActionAfter, describedPath, rsvpHe } from './team-log.js';
 import { alertDateSet, hostessReminders, arrivalOf } from './hostess-alerts.js';
+import { hostessCalReconcile } from './hostess-cal.js';   /* 07/12 events with hostesses → Richard's Google Calendar */
 import { swrHook, swrBust, OVERVIEW } from './swr.js';
 import { clientFlags } from './speed.js';   /* 26/11 track-speed: + the overview reads, swrBust on an admin change */
 import { handleCallers } from './callers.js';
@@ -609,6 +610,7 @@ async function grantPurchaseAddons(env, token, p, { ref, phone, sum }) {
     await env.RATE.put('hostess:' + token, JSON.stringify({ n: p.hostesses, at, ref, date: p.event_date || (req ? req.date : ''), city: req ? req.city : '',
       travel_included: p.travel ? (p.hostesses >= 2 ? 500 : 250) : (req && req.center ? 0 : null), quote: p.id || '' }), { expirationTtl: 400 * 86400 });
     done.push('host:' + p.hostesses);
+    await hostessCalDirty(env);
   }
   if (p.extra_wave) { await env.RATE.put('extrasend:' + token, at, { expirationTtl: 200 * 86400 }); done.push('wave'); }
   if (p.calls) { await env.RATE.put('callsaddon:' + token, JSON.stringify({ ref, at, sum: '' }), { expirationTtl: 200 * 86400 }); done.push('calls'); }
@@ -1022,6 +1024,7 @@ async function processGrowPayment(env, flat) {
         const travelIn = (cf2.match(/travel:(\d{1,3})/) || bought.desc.match(/נסיעות\s*(\d{3})/) || [])[1];
         await env.RATE.put('hostess:' + token, JSON.stringify({ n: bought.hostess, at: new Date().toISOString(), ref,
           date: req ? req.date : '', city: req ? req.city : '', travel_included: travelIn ? Number(travelIn) : (req && req.center ? 0 : null) }), { expirationTtl: 400 * 86400 }).catch(() => {});
+        await hostessCalDirty(env);
         try { await slackPost(env, `🧑‍💼 *נרכשו ${bought.hostess === 1 ? 'דיילת אחת' : bought.hostess + ' דיילות'}* · ${name || phone} · אירוע ${token.slice(0, 8)} · ${bought.desc}${flat._simulated ? ' · [בדיקה]' : ''} — לתאם דיילות, הנסיעות נקבעות בהגדרת האירוע לפי העיר`, { urgent: true, now: true, oneoff: true }); } catch {}   /* oneoff: a purchase */
       }
     } catch {}
@@ -2221,6 +2224,7 @@ async function applyAddon(env, { phone, name, sum, ref, addon, flat = {} }) {
     let cur = null; try { cur = JSON.parse(await env.RATE.get('hostess:' + token) || 'null'); } catch {}
     await env.RATE.put('hostess:' + token, JSON.stringify({ ...(cur || {}), n: ((cur && Number(cur.n)) || 0) + addon.n, at: new Date().toISOString(), ref,
       date: String(flat.cField1 || flat.cfield1 || '').slice(0, 10) || (cur && cur.date) || '', city: cityIn, travel_included: tr != null ? Number(tr) : null }), { expirationTtl: 400 * 86400 }).catch(() => {});
+    await hostessCalDirty(env);
     await logEvent(env, { area: 'תשלום', action: `תוספת נרכשה: ${addon.desc}`, ok: true, phone, token, ref, detail: `₪${sum}` });
     await slackSend(env, `🧑‍💼 *נרכשו ${addon.n === 1 ? 'דיילת אחת' : addon.n + ' דיילות'} (תוספת מהלוח)* · ${name || phone} · אירוע ${token.slice(0, 8)} · ₪${sum}${flat._simulated ? ' · [בדיקה]' : ''} — לתאם דיילות`, { urgent: true, oneoff: true });   /* oneoff: a payment */
     return { ok: true, kind: 'hostess', token };
@@ -8483,6 +8487,16 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
   /* 04/11 Make burn: sheet writes that failed while Make was down, replayed oldest first.
      Before everything else (Shabbat and paused included): a write is not a message. */
   const outbox = await step('sheet_outbox', () => drainSheetQueue(env, sheetBatchPost, { cap: 25 })).catch(e => ({ ok: false, error: String((e && e.message) || e) }));
+  /* 07/12 hostess calendar: every 30 minutes, and on the next tick after a hostess purchase / booking / assignment (hcaldirty).
+     Not a message, so it runs on Shabbat too. Off switch auto:off:hostess_calendar. */
+  if (env.GOOGLE_SA && !(await isOff(env, 'hostess_calendar'))) {
+    const hcTick = 'hcaltick:' + Math.floor(Date.now() / 1800e3), dirty = await env.RATE.get('hcaldirty').catch(() => null);
+    if (dirty || await env.RATE.get(hcTick) !== '1') {
+      await env.RATE.put(hcTick, '1', { expirationTtl: 3 * 3600 }).catch(() => {});
+      if (dirty) await env.RATE.delete('hcaldirty').catch(() => {});
+      await step('hostess_calendar', () => hostessCalReconcile(env, hostessCalDeps(env))).catch(() => {});
+    }
+  }
   if (isNoContactDay(today)) { const quiet = { ok: true, skipped: 'no-contact-day' }; await templateCheck(env, quiet); return quiet; }
 
   /* Phase 6: flush last night's queued Slack alerts once the 09:00 window
@@ -12122,6 +12136,9 @@ const MAX_BODY_BYTES = 12 * 1024 * 1024;   // the upload cap plus headroom
    Times are Israel local; stored as UTC ISO for the iCal feed. */
 /* the same verified income the money screen reads (cost-log), for the three-day report */
 function reportIncome(env) { return async () => { const raw = await readSnapshot(env, 'ops').catch(() => null); return buildIncomeDays(env, { ...opsDeps(), parsePaidDesc }, { raw }); }; }
+/* 07/12 hostess calendar (hostess-cal.js): the pacer syncs on its next tick (≤10 min) after any hostess change */
+async function hostessCalDirty(env) { if (env.RATE) await env.RATE.put('hcaldirty', '1', { expirationTtl: 86400 }).catch(() => {}); }
+function hostessCalDeps(env) { return { kvPrefix, readSnapshot: e => readSnapshot(e, 'guest'), navOk: navLinkOk, slack: (t, o) => slackSend(env, t, o) }; }
 async function writeHostessBooking(env, token, b) {
   if (!env.RATE || !/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ''))) return;
   const rec = /^(\d{1,2}):(\d{2})$/.exec(String(b.reception || '')) || [null, '19', '00'];
@@ -12139,6 +12156,7 @@ async function writeHostessBooking(env, token, b) {
   await env.RATE.put('hostessbook:' + token, JSON.stringify({ ...b, reception: rec[1] + ':' + rec[2], start: start.toISOString(), end: end.toISOString(), at: new Date().toISOString() }), { expirationTtl: 400 * 86400 }).catch(() => {});
   /* 16/11: Slack hears once when the date is set or changes (not on every save of the form) */
   await alertDateSet(env, String(token).slice(0, 8), { ...b, reception: rec[1] + ':' + rec[2] }, prevBook, { post: (t, o) => slackSend(env, t, o) }).catch(() => {});
+  await hostessCalDirty(env);
   /* Richard 05/10: the monday board "אירועים עם דיילות - אישור הגעה" (18433947622)
      gets one row per hostess event; the דיילת column links to the roster
      board. Updated in place when the setup form is saved again. */
@@ -16609,6 +16627,7 @@ const WORKER = {
         if (b.assign.on) { if (await env.RATE.get('staff:' + b.assign.phone)) cur.add(b.assign.phone); } else cur.delete(b.assign.phone);
         if (cur.size) await env.RATE.put(k, JSON.stringify([...cur].slice(0, 12)), { expirationTtl: 500 * 86400 }); else await env.RATE.delete(k);
         fresh.asg[b.assign.tok8] = [...cur].slice(0, 12);
+        await hostessCalDirty(env);
         /* the pay clock: a shift exists while she is assigned */
         await syncShift(env, { tok8: b.assign.tok8, phone: b.assign.phone, on: cur.has(b.assign.phone), date: b.assign.date, name: b.assign.name, city: b.assign.city }).catch(() => {});
       }

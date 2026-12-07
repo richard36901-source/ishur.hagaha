@@ -291,6 +291,10 @@ export const AUTOMATIONS = [
     conditions: ['פעם בשעה, 09:00–21:00 בישראל', 'לאירוע עם דיילות שהתאריך שלו בעוד 7 ימים או מחר', 'פעם אחת לכל אירוע, סוג ותאריך (hostrem:*)'],
     audience: 'סלאק', kv_markers: { global: ['hostremtick:<יום>:<שעה>'], per_event: ['hostrem:<tok8>:<d7|d1>:<תאריך>'] },
     source: S(7361, "await step('hostess_reminders', () => hostessReminders(env"), evidence: [E(1, 'export async function hostessReminders', 'מי משובצת, שעת הגעה 40 דקות לפני קבלת הפנים, ומה לעשות', 'worker/hostess-alerts.js')] },
+  { id: 'hostess_calendar', name_he: 'דיילות · סנכרון ליומן גוגל "דיילות אישורי הגעה"', layer: 2, from: ['d_pacer'], kind: 'internal', added: '2026-12-07',
+    conditions: ['כל 30 דקות, ובטיק הבא אחרי קניית דיילות, הגדרת אירוע או שיבוץ (hcaldirty)', 'רק אירועים מהיום והלאה, ששולמו ולא בוטלו', 'רק כשיש GOOGLE_SA'],
+    audience: 'היומן של ריצארד', kv_markers: { global: ['hcaltick:<חצי שעה>', 'hcaldirty', 'gsa:caltoken'], per_event: ['hcal:<token>'] },
+    source: S(8497, "await step('hostess_calendar', () => hostessCalReconcile(env"), evidence: [E(1, 'export async function hostessCalReconcile', 'כותרת עם שמות הדיילות או 🔴, הגעה 40 דקות לפני קבלת הפנים, מקום וקישור Waze רק אם הלקוח שמר', 'worker/hostess-cal.js')] },
   { id: 'crew_hub', name_he: 'צוות · תפקידים, זמינות, משמרות, שעות ושכר (לא שולח כלום)', layer: 2, from: [], kind: 'internal', added: '2026-12-04', routes: ['/api/crew'],
     trigger: { via: '/api/crew' }, conditions: ['כל פעולה עוברת דרך can(role, action): בעלים, מנהלת, מוקדנית, דיילת', 'דיילת מזוהה לפי הקישור האישי שלה, הצוות לפי הכניסה בגוגל', 'אין שליחת הודעות ואין חיוג'],
     audience: 'הצוות', kv_markers: { global: ['crewcfg', 'crewshift:<חודש>', 'crewaudit:<חודש>', 'crewavail:<pid>', 'crewpay:<טלפון>'] },
@@ -551,7 +555,7 @@ export function baseTemplate(name) { return String(name || '').replace(/_(f|n)$/
      desc_he       plain Hebrew, one sentence
      code          { file, symbol } — the function shown by /api/ops/code (defaults to source);
                    worker/registry-code.json holds the resolved lines (scripts/ops-snapshot-code.mjs) */
-export const KILL_SWITCH_IDS = ['report3', 'hostess_reminders', 'd_pacer', 'wave1', 'wave2', 'wave3', 'event_day_blast', 'autoretry', 'shir_dispatch', 'shir_callbacks', 'manual_blasts', 'party_nudges', 'subevent_continue', 'subevent_reminder', 'slack_digest', 'noa_chase'];
+export const KILL_SWITCH_IDS = ['report3', 'hostess_reminders', 'hostess_calendar', 'd_pacer', 'wave1', 'wave2', 'wave3', 'event_day_blast', 'autoretry', 'shir_dispatch', 'shir_callbacks', 'manual_blasts', 'party_nudges', 'subevent_continue', 'subevent_reminder', 'slack_digest', 'noa_chase'];
 const KS = id => ({ key: 'auto:off:' + id, wired: true });
 const C = (symbol, file = IX) => ({ file, symbol });
 const OPS_OVERRIDES = {
@@ -607,6 +611,8 @@ const OPS_OVERRIDES = {
                 desc_he: 'מסך הצוות: מי רואה מה לפי תפקיד, זמינות, שיבוץ משמרות, שעות ושכר. לא שולח הודעות ולא מחייג.' },
   hostess_reminders:{ kill_switch: KS('hostess_reminders'), side_effects: ['slack', 'kv'], risk: 'low', code: C('export async function hostessReminders', 'worker/hostess-alerts.js'),
                 desc_he: 'תזכורת לסלאק שבוע ויום לפני כל אירוע עם דיילות: לקוח, מקום, שעת הגעה, כמה דיילות ומי משובצת.' },
+  hostess_calendar:{ kill_switch: KS('hostess_calendar'), side_effects: ['google', 'kv'], risk: 'low', code: C('export async function hostessCalReconcile', 'worker/hostess-cal.js'),
+                desc_he: 'כל אירוע עם דיילות נכנס ליומן "דיילות אישורי הגעה": שמות המשובצות או 🔴 כשחסרות, שעת הגעה, מקום ופרטי האירוע. אירוע שבוטל נמחק.' },
   slack_digest:{ kill_switch: KS('slack_digest'), side_effects: ['slack', 'kv'], risk: 'low', code: C('export async function slackDigest', 'worker/slack-gate.js'),
                 desc_he: 'הודעת בוקר אחת לסלאק: תנאים פתוחים, מה נפתר בלילה, שורות מידע, תור הלילה ותוכנית היום.' },
   heartbeat:  { side_effects: ['slack', 'meta'], code: C('async function checkBilling') },

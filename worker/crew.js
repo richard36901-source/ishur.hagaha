@@ -545,6 +545,7 @@ const ACTIONS = {
     } else if (!on) cur.delete(phone);
     if (cur.size) await env.RATE.put(k, JSON.stringify([...cur].slice(0, 12)), { expirationTtl: 500 * 86400 }); else await env.RATE.delete(k);
     await syncShift(env, { tok8, phone, on: cur.has(phone), date, name: clean(b.name, 80), city: clean(b.city, 40) });
+    await env.RATE.put('hcaldirty', '1', { expirationTtl: 86400 }).catch(() => {});   /* 07/12 hostess calendar: the pacer syncs on its next tick */
     return { assigned: [...cur] };
   },
   /* a hand correction of worked hours, always with a reason, always written to the audit list */
