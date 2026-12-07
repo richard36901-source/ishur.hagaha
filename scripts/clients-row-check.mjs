@@ -135,14 +135,14 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   const direct = acts.filter(a => a.k !== 'more');
   ok(direct.length <= 3 && acts.every(a => a.text === '' && a.title && a.aria), 'row: at most three direct actions, each an icon with a tooltip and an aria-label', acts.map(a => a.k + ' ' + a.w + 'x' + a.h).join(', '));
   if (desk) {
-    ok(acts.some(a => a.k === 'more') && !acts.some(a => a.k === 'file'), 'the client file left the row; the three dots are there');
-    await page.click(row(1) + ' [data-go=more]'); await page.waitForSelector('#crMenu.in');
-    const menu = await page.evaluate(() => { const m = document.getElementById('crMenu'), r = m.getBoundingClientRect(); return { items: [...m.querySelectorAll('[data-cr]')].filter(x => x.getClientRects().length).map(x => x.dataset.cr), file: m.querySelector('[data-cr=file]').getAttribute('href'), dash: m.querySelector('[data-cr=dash]').getAttribute('href'), inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, rad: parseFloat(getComputedStyle(m).borderTopLeftRadius) || 0 }; });
-    ok(menu.items.join() === 'dash,manage,file' && menu.file === 'client-file.html?t=' + T(1) && menu.dash === '/dashboard.html?t=' + T(1) && menu.inside && menu.rad <= 8, 'three dots: the board, "ניהול לקוח" and the client file of this client', JSON.stringify(menu));
-    ok(!(await page.$('#pop')), 'the three dots do not open the client window');
-    if (shots) await page.screenshot({ path: path.join(shots, 'clients-dots-' + tag + '.png') });
-    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
-    ok(await vis(page, '#crMenu') === 0, 'Escape closes the menu');
+    /* 07/12 Richard: no three dots in the row; the client file opens from the header of ניהול לקוח */
+    ok(!acts.some(a => a.k === 'more') && !acts.some(a => a.k === 'file') && acts.filter(a => a.k === 'dash' || a.k === 'manage').length === 2, 'row: only the board and ניהול לקוח; no three dots', acts.map(a => a.k).join());
+    await page.click(row(1) + ' [data-go=manage]'); await page.waitForSelector('#pop #mgFile');
+    const mf = await page.evaluate(() => { const a = document.getElementById('mgFile'), r = a.getBoundingClientRect(); return { href: a.getAttribute('href'), tgt: a.target, text: a.textContent.trim(), vis: r.width > 0 && r.height >= 36 }; });
+    ok(mf.href === 'client-file.html?t=' + T(1) && mf.tgt === '_blank' && mf.text.indexOf('תיק לקוח') === 0 && mf.vis, 'ניהול לקוח: the client file link at the top opens this client\'s file', JSON.stringify(mf));
+    if (shots) await page.screenshot({ path: path.join(shots, 'clients-manage-file-' + tag + '.png') });
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    ok(!(await page.$('#pop')), 'Escape closes ניהול לקוח');
   } else ok(acts.every(a => a.w >= 44 && a.h >= 44), 'phone: every row action is a 44px target', acts.map(a => a.w + 'x' + a.h).join());
 
   /* 2 · a click on a button / link in the row does not open the client window */

@@ -34,7 +34,7 @@
   html[data-theme=dark]{--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;--paper:#131714;--card:#1A201C;--line:#2A322C;--pine:#7BC9A4;--gold:#C7AE7A;--warn:#E58C7C;--good:#6FC39B;--rail:#1F2622}
   *{box-sizing:border-box}
   body{margin:0;background:var(--paper);color:var(--ink);font-family:'Heebo',sans-serif;font-size:15px;line-height:1.5}
-  .wrap{max-width:1100px;margin:0 auto;padding:1.4rem 1rem 4rem}
+  .wrap{max-width:1240px;margin:0 auto;padding:1.1rem 1rem 4rem}   /* 07/12 Richard: the same width as next/leads.html */
   h1{font-family:'Frank Ruhl Libre',serif;color:var(--pine);font-size:1.6rem;margin:0 0 .2rem}
   .sub{color:var(--ink3);font-size:.82rem;margin:0 0 1rem}
   .bar{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-bottom:.8rem}
@@ -276,7 +276,7 @@
   }
   @media (max-width:768px){
     .wrap{padding:8px 12px 1.5rem}
-    #main>h1,#tabClients>.sub{display:none}   /* the bar above and the tab below already say "לקוחות" */
+    #main>h1,#main>.ttl h1,#tabClients>.sub{display:none}   /* the bar above and the tab below already say "לקוחות" */
     .tabs{margin-bottom:6px;overflow-x:auto;scrollbar-width:none}
     .tabs::-webkit-scrollbar{display:none}
     .tabs{flex-wrap:nowrap}
@@ -356,6 +356,26 @@
   .cf-menu>button:hover,.cf-menu>button:focus-visible{background:var(--paper)}
   .cf-menu>button::before{content:'';width:16px;height:16px;flex:none;border:1.5px solid var(--line);border-radius:4px}
   .cf-menu>button[aria-pressed=true]::before{background:var(--pine,#0F4C35) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center/12px no-repeat;border-color:var(--pine,#0F4C35)}
+  /* 07/12 Richard (2): count beside the title; the two dropdowns look like the leads dropdowns; "+" at the end, search fills the rest; the paid column lines up */
+  .ttl{display:flex;align-items:baseline;gap:.7rem;flex-wrap:wrap;margin:0 0 .6rem}
+  .ttl h1{margin:0}
+  .ttl #count{font-size:13px;color:var(--ink3);font-variant-numeric:tabular-nums}
+  body:has(#tabClients[hidden]) .ttl #count{display:none}
+  #tabClients>.bar{display:flex;align-items:center;gap:8px}
+  #tabClients>.bar #q{flex:1 1 auto!important;max-width:none!important;min-width:0}
+  #tabClients>.bar .mc-plus{flex:none;margin-inline-start:0}
+  #tabClients>.bar #fActiveBtn,#tabClients>.bar .cf-btn{height:36px;min-height:36px;box-sizing:border-box;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:13.5px;font-weight:400;box-shadow:none;white-space:nowrap;min-width:130px;gap:6px;justify-content:space-between}
+  #tabClients>.bar .cf-btn .im-l{flex:1;text-align:start}
+  #tabClients>.bar .cf-btn[aria-expanded=true]{border-color:var(--pine)}
+  .mg-file{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:8px;font-size:13.5px;text-decoration:none;white-space:nowrap}
+  .c-pd{display:flex;flex-direction:column;align-items:stretch;min-width:0}
+  .c-pd>span{display:block;direction:ltr;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  @media (max-width:768px){
+    #tabClients>.bar #fActiveBtn,#tabClients>.bar .cf-btn,#tabClients>.bar .mc-plus,#tabClients>.bar #q{min-height:44px;height:44px}
+    #tabClients>.bar .cf-btn,#tabClients>.bar #fActiveBtn{min-width:0}
+    .mg-file{min-height:44px}
+    .mg-file span{display:none}
+  }
 </style>
 </head>
 <body class="ic-ui">
@@ -367,7 +387,7 @@
   <p style="font-size:.75rem"><a href="/admin-login.html" style="color:var(--gold)">או כניסה עם קוד</a></p>
 </div>
 <main class="wrap" id="main" hidden>
-  <h1>לקוחות</h1>
+  <div class="ttl"><h1>לקוחות</h1><span class="meta" id="count"></span></div>
   <!-- 12/11 הזמן חבר: a second tab for referrals + review credits -->
   <div class="tabs" role="tablist">
     <button type="button" class="tab ic-chip is-on" data-tab="clients" role="tab" aria-selected="true">לקוחות</button>
@@ -376,7 +396,6 @@
     <button type="button" class="tab ic-chip" data-tab="designs" role="tab" aria-selected="false">עיצובים <span class="tbadge ic-badge ic-badge-gold" id="dzBadge" hidden></span></button>
   </div>
   <div id="tabClients">
-  <p class="sub">כל אירוע ששולם, החדש למעלה. מכאן נכנסים לדשבורד ולהעלאה של הלקוח, מחליפים רשימה, ונותנים תוספות בחינם.</p>
   <div class="bar">
     <div class="flt">
     <select id="fActive" aria-label="סינון: פעילים"><option value="all">הכל</option><option value="active">פעילים</option><option value="inactive">לא פעילים</option></select>
@@ -384,7 +403,6 @@
     <button type="button" class="btn ic-chip" id="fSort" aria-pressed="false">האירוע הקרוב קודם</button>
     </div>
     <input type="search" id="q" placeholder="חיפוש: שם, טלפון, אירוע">
-    <span class="meta" id="count"></span>
   </div>
   <div id="list"></div>
   <p class="empty" id="empty" hidden>אין אירועים.</p>
@@ -816,7 +834,7 @@
     var ad = [fl.video ? ['video', 'וידאו'] : null, fl.addon ? ['addp', '+' + fl.addon + ' מוזמנים'] : null, fl.extrasend ? ['repeat', 'שליחה נוספת'] : null, fl.calls ? ['call', 'סבב שיחות'] : null].filter(Boolean);
     return '<div class="cr' + (fl.active ? '' : ' off') + '" data-t="' + esc(t) + '" tabindex="0" aria-haspopup="dialog" aria-label="' + esc((e.client || e.name || '') + ' · פתיחה') + '">' +
       '<div class="c-go"><a class="cr-go ic-btn ic-btn-ghost ic-btn-icon ic-btn-sm" data-go="dash" href="/dashboard.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener" title="הדשבורד של הלקוח" aria-label="הדשבורד של הלקוח">' + IC('board', 18) + '</a><button type="button" class="cr-go ic-btn ic-btn-ghost ic-btn-icon ic-btn-sm" data-go="manage" title="ניהול לקוח" aria-label="ניהול לקוח">' + IC('manage', 18) + '</button>' +
-        '<button type="button" class="cr-go ic-btn ic-btn-ghost ic-btn-icon ic-btn-sm" data-go="more" aria-haspopup="menu" title="עוד פעולות: דשבורד, ניהול לקוח, תיק לקוח" aria-label="עוד פעולות">' + IC('dots', 18) + '</button></div>' +
+        '</div>' +   /* 07/12 Richard: two buttons only; "תיק לקוח" moved into ניהול לקוח (header link #mgFile) */
       '<div class="c-n"><b dir="auto">' + esc(e.client || e.name || '—') + '</b><span class="cr-s fx" dir="auto">' + esc(e.name || e.occasion || '') + '</span><span class="cr-s ms" dir="auto">' + esc([e.occasion || e.name || '', e.date ? dmy(e.date) : '', g ? c + '/' + g : 'אין רשימה'].filter(Boolean).join(' · ')) + '</span></div>' +
       '<div class="c-ph">' + phoneCell(e.phone, e) + '</div>' +
       '<div class="c-st"><span class="cr-b ' + st[0] + '">' + esc(st[1]) + '</span>' + (st[2] ? '<span class="cr-s" title="' + esc(st[2]) + '">' + esc(st[2]) + '</span>' : '') + '</div>' +
@@ -1302,6 +1320,7 @@
     var html = '<div class="pop-bg" id="pop"><div class="card pop mg" data-t="' + esc(t) + '" role="dialog" aria-modal="true" aria-labelledby="mgTitle">' +
       '<header class="mg-h"><div class="mg-hm"><h2 id="mgTitle"><span dir="auto">' + esc(e.client || e.name || '—') + '</span> <span class="mg-ev" dir="auto">· ' + esc(e.name || e.occasion || '') + '</span></h2>' +
         '<div class="mg-sub"><span class="cr-b ' + st[0] + '">' + esc(st[1]) + '</span>' + (e.date ? '<span>' + IC('cal', 15) + '<span class="num">' + esc(dmy(e.date)) + '</span></span>' : '') + (plan ? '<span>' + plan + '</span>' : '') + (e.phone ? '<span>' + IC('call', 15) + (d972(e.phone) ? dialNum(e.phone) : '<span dir="ltr" class="num">' + esc(phoneShow(e.phone)) + '</span>') + '</span>' : '') + '</div></div>' +
+        '<a class="mg-file ic-btn ic-btn-secondary" id="mgFile" href="client-file.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener" title="כל ההודעות, השיחות, התשלומים והפעולות של הלקוח, עם מסמך תיעוד">' + IC('file', 17) + '<span>תיק לקוח · ציר זמן מלא</span></a>' +
         '<button type="button" class="mg-x ic-dlg-x" data-close aria-label="סגירה">' + IC('x', 20) + '</button></header>' +
       '<div class="mg-b"><nav class="mg-nav" role="tablist" aria-label="קטגוריות" aria-orientation="vertical">' + MG_CATS.map(function (c) { var on = popCat === c[0]; return '<button type="button" class="ic-menu-i" role="tab" id="mgt-' + c[0] + '" data-mgcat="' + c[0] + '" aria-controls="mgp-' + c[0] + '" aria-selected="' + on + '"' + (on ? '' : ' tabindex="-1"') + '>' + IC(c[2]) + '<span>' + c[1] + '</span></button>'; }).join('') + '</nav>' +
       '<div class="mg-main">' +
@@ -1320,7 +1339,7 @@
             '<label>שם ראשון<input name="name1" maxlength="40"></label>' +
             '<label>שם שני (לא חובה)<input name="name2" maxlength="40"></label>' +
             '<label>טלפון<input name="phone" dir="ltr" inputmode="tel" value="' + esc(e.phone || '') + '"></label>' +
-            '<label>סוג אירוע<input name="occasion" value="' + esc(e.occasion || '') + '"></label>' +
+            '<label>סוג אירוע<select name="occasion">' + (function (v) { var L = ['חתונה', 'חינה', 'בר מצווה', 'בת מצווה', 'ברית', 'בריתה', 'יום הולדת', 'אירוע עסקי', 'אחר']; if (v && L.indexOf(v) < 0) L.unshift(v); return '<option value="">לא נקבע</option>' + L.map(function (o) { return '<option' + (o === v ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join(''); })(e.occasion || '') + '</select></label>' +   /* 07/12 Richard: from the list, our menu */
             '<label>תאריך האירוע<input name="event_date" type="date"></label>' +
             '<div class="acts"><button class="btn p ic-btn ic-btn-primary" type="submit">שמירה</button><button class="btn ic-btn ic-btn-secondary ic-btn-sm" type="button" data-ops="edit">סגירה</button></div>' +
             '<div class="meta">נשמר רק מה שמילאת או שינית. שדה ריק נשאר כמו שהוא.</div>' +
@@ -1699,7 +1718,7 @@
   $('fSort').addEventListener('click', function () { var on = $('fSort').getAttribute('aria-pressed') === 'true'; $('fSort').setAttribute('aria-pressed', on ? 'false' : 'true'); render(); });
   $('q').addEventListener('input', render);
   /* 07/12 Richard: "+" next to the search opens a new client by hand (assets/manual-create.js) */
-  if (window.IshurManual) IshurManual.plus($('q'), 'manual_client', 'לקוח חדש (ידני)', function () { IshurManual.client(function () { load(); }); });
+  if (window.IshurManual) { var cpl = IshurManual.plus($('q'), 'manual_client', 'לקוח חדש (ידני)', function () { IshurManual.client(function () { load(); }); }); if (cpl) cpl.parentNode.appendChild(cpl); }   /* 07/12: "+" at the far end of the bar */
 
   function gate(err) { $('gate').hidden = false; $('main').hidden = true; $('keyErr').textContent = err || ''; }
   $('keyGo').addEventListener('click', function () { adminKey = $('keyIn').value.trim(); if (!adminKey) return; localStorage.setItem('ishur_calls_key', adminKey); load(); });
@@ -1733,8 +1752,8 @@
   function mount() {
     var a = document.getElementById('fPast'), b = document.getElementById('fSort'); if (!a || !b || document.querySelector('.cf-wrap')) return;
     var w = document.createElement('span'); w.className = 'cf-wrap';
-    var t = document.createElement('button'); t.type = 'button'; t.className = 'btn ic-chip cf-btn'; t.setAttribute('aria-haspopup', 'true'); t.setAttribute('aria-expanded', 'false');
-    t.innerHTML = '<span class="dot" aria-hidden="true"></span>סינון<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+    var t = document.createElement('button'); t.type = 'button'; t.className = 'im-btn cf-btn'; t.setAttribute('aria-haspopup', 'true'); t.setAttribute('aria-expanded', 'false');
+    t.innerHTML = '<span class="dot" aria-hidden="true"></span><span class="im-l">סינון</span><svg class="im-ch" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
     var m = document.createElement('div'); m.className = 'cf-menu'; m.setAttribute('role', 'group'); m.setAttribute('aria-label', 'סינון');
     a.parentNode.insertBefore(w, a); w.appendChild(t); w.appendChild(m); m.appendChild(a); m.appendChild(b);
     [a, b].forEach(function (x) { x.classList.remove('btn', 'ic-chip'); });
