@@ -58,7 +58,7 @@
   function inviteWentOut() { return ((data && data.sends) || []).some(function (x) { return x.key === 'invite' && (x.status === 'sent' || x.status === 'passed'); }); }
   function notReached(g) {
     if (!g || g.status !== 'pending') return '';
-    if (g.sent === 'failed') return g.sent_code === '131026' ? 'אין וואטסאפ' : 'לא נמסר';
+    if (g.sent === 'failed') return g.no_wa ? 'אין וואטסאפ' : 'לא נמסר';   /* 07/12: only on the server's verdict (nowa.js), never on one 131026 */
     if (g.sent === 'retrying') return 'ננסה שוב';
     if ((!g.sent || g.sent === 'none') && inviteWentOut() && !g.self) return 'טרם נשלח';
     return '';
@@ -77,7 +77,7 @@
       event: { name1: e.name1, name2: e.name2, occasion: e.occasion, occasion_label: e.occasion_label, event_date: e.event_date, reception_time: e.reception_time, venue_name: e.venue_name, venue_city: e.venue_city },
       totals: { confirmed_seats: t.confirmed_seats },
       sends: (d.sends || []).map(function (s) { return { key: s.key, label: s.label, date: s.date, status: s.status, sent_n: s.sent_n, stats: s.stats ? { answered: s.stats.answered } : null }; }),
-      guests: (d.guests || []).map(function (g) { return { name: g.name, status: g.status, seats: g.seats, table: g.table, self: g.self, at: String(g.at || '').slice(0, 10), sent: g.sent, sent_code: g.sent_code, scheduled: !!g.scheduled }; })
+      guests: (d.guests || []).map(function (g) { return { name: g.name, status: g.status, seats: g.seats, table: g.table, self: g.self, at: String(g.at || '').slice(0, 10), sent: g.sent, sent_code: g.sent_code, no_wa: !!g.no_wa, scheduled: !!g.scheduled }; })
     };
   }
   function inFilter(g, k) { return k === 'all' ? true : k === 'failed' ? !!notReached(g) : g.status === k; }

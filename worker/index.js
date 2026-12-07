@@ -174,6 +174,7 @@ import { handleNoticePreview, handleNoticeSchedule, handleNoticeCancel, runGuest
 import { handleGuestAnswer, modulesOf, checkAnswer, setModuleAnswer, legacyAnswersById } from './board-modules.js';   /* 28/11: the board's module sections (manual answers, add a guest with an answer) */
 import { STD_TEMPLATE, STD_IMG_TEMPLATE, STD_PRICE, STD_LABEL, parseStd, stdDateError, stdDue, stdButton, parseStdTmpl, stdMessage } from './std.js';   /* 06/12 Save the Date add-on */
 import { actorOf, actorLabel, boardActor } from './actor.js';   /* 25/11 track-board: who did it on the client board (team vs client, PIN vs link) */   /* 25/11 track-board: the client's red stop button */
+import { recordFailure as nowaFailure, markReachable as nowaReachable, noWaFor } from './nowa.js';   /* 07/12 לירז ביטון: one 131026 is not "no WhatsApp" */
 import { normAudience, audienceIncludes, parseAddon, dateGuard, ilHM, addonDialOk, addonDayReady, addonOwesDial, addonUnserved, handleCallsAddonDate, deliveredCount, bumpDelivered, firstSentAt } from './send-plan.js';   /* 25/11 track-board: audience + day of an added round, the board's state line */
 
 const ROUTES = {
@@ -4197,9 +4198,22 @@ async function handleWaWebhook(request, env, url) {
                 const rank = { sent: 1, delivered: 2, read: 3, failed: 9 };
                 const k2 = `wst:${m2.token}:${m2.wave || 1}:${m2.phone}`;
                 const cur2 = await env.RATE.get(k2).catch(() => null);
-                if ((rank[st.status] || 0) >= (rank[cur2] || 0)) await env.RATE.put(k2, st.status, { expirationTtl: 120 * 86400 }).catch(() => {});
+                /* 07/12: delivered/read AFTER a failed status on the same message (Meta did that on 03/12, guest …303) is the truth:
+                   the guest got it. Overwrite 'failed' and clear the give-up marks; wsent: stays/is set so nothing is resent. */
+                const healed = (st.status === 'delivered' || st.status === 'read') && cur2 === 'failed';
+                if (healed || (rank[st.status] || 0) >= (rank[cur2] || 0)) await env.RATE.put(k2, st.status, { expirationTtl: 120 * 86400 }).catch(() => {});
+                if (healed) {
+                  const sfx = `${m2.token}:${m2.wave || 1}:${m2.phone}`;
+                  if (m2.gk) await env.RATE.put(m2.gk, '1', { expirationTtl: WSENT_TTL_S }).catch(() => {});
+                  for (const k of ['wdead:', 'wfail:', 'wferr:']) await env.RATE.delete(k + sfx).catch(() => {});
+                }
                 /* 25/11 track-board: the board's "412 נמסרו" — counted once per guest, when the message first reaches delivered/read */
                 if ((st.status === 'delivered' || st.status === 'read') && cur2 !== 'delivered' && cur2 !== 'read') await bumpDelivered(env, m2.token, m2.wave || 1).catch(() => {});
+              }
+              /* 07/12: evidence for the "no WhatsApp" label (nowa.js) — per phone, every send, not only waves */
+              if (st.recipient_id) {
+                if (st.status === 'delivered' || st.status === 'read') await nowaReachable(env, String(st.recipient_id), st.status);
+                else if (st.status === 'failed') await nowaFailure(env, String(st.recipient_id), String(((st.errors || [])[0] || {}).code || ''), ilDate());
               }
               const e1 = (st.errors && st.errors[0]) || {};
               stream(env, { kind: 'wa_status', area: stab === 'msg_guests' ? 'שיר' : 'נועה', action: (st.status === 'read' ? '👁 נקרא' : st.status === 'delivered' ? '✓✓ נמסר' : st.status === 'failed' ? '⛔ נכשל' : '✓ ' + st.status) + ' · ' + String(st.recipient_id || ''), ok: st.status !== 'failed', review: st.status === 'failed', phone: String(st.recipient_id || ''), token: m2 && m2.token ? m2.token : '', detail: st.status === 'failed' ? `${e1.code || ''} ${e1.title || ''} ${(e1.error_data && e1.error_data.details) || ''}`.trim() : (cat || ''), data: { wamid: st.id, status: st.status, meta_ts: st.timestamp, wave: m2 ? m2.wave : '', pricing: st.pricing || null }, cost: st.status === 'delivered' && st.pricing && st.pricing.billable !== false ? ({ utility: 0.02, marketing: 0.13, authentication: 0.05, service: 0 }[String(st.pricing.category || '').toLowerCase()] ?? 0.02) : 0 }).catch(() => {});
@@ -4364,7 +4378,7 @@ async function handleWaWebhook(request, env, url) {
             if (await env.RATE.get(bk)) continue;
             await env.RATE.put(bk, '1', { expirationTtl: 6 * 3600 }).catch(() => {});
           }
-          const WHY = { '131049': 'מגבלת הודעות שיווקיות של מטא לאיש הקשר', '130472': 'איש הקשר בניסוי של מטא', '131026': 'המספר לא בוואטסאפ / חסם', '131053': 'הקובץ לא נטען אצל מטא', '131042': 'בעיית תשלום בחשבון מטא', '131047': 'עברו 24 שעות, נדרשת תבנית', '132001': 'תבנית לא קיימת/לא מאושרת', '131056': 'יותר מדי הודעות לאותו מספר' };
+          const WHY = { '131049': 'מגבלת הודעות שיווקיות של מטא לאיש הקשר', '130472': 'איש הקשר בניסוי של מטא', '131026': 'לא נמסר (131026: אין וואטסאפ, גרסה ישנה, חסימה או הגבלת שיווק)', '131053': 'הקובץ לא נטען אצל מטא', '131042': 'בעיית תשלום בחשבון מטא', '131047': 'עברו 24 שעות, נדרשת תבנית', '132001': 'תבנית לא קיימת/לא מאושרת', '131056': 'יותר מדי הודעות לאותו מספר' };
           const who = st.recipient_id ? String(st.recipient_id).replace(/^972/, '0') : '?';
           let gname = ''; try { const mm = st.id && env.RATE ? JSON.parse(await env.RATE.get('wamid:' + st.id) || 'null') : null; if (mm && mm.phone) gname = (await env.RATE.get('waname:' + mm.phone).catch(() => '')) || ''; } catch {}
           await alert(env, 'לא נמסרה', `${gname ? gname + ' · ' : ''}${who} · ${WHY[String(err.code || '')] || err.title || ''} (${err.code || '?'})${retry.replace(/ · ניסיון/, ' · ניסיון').replace(' — יישלח שוב בפעימה הבאה', ', ינסה שוב').replace(' — נעצר, דורש טיפול ידני', ', נעצר')}`, '', { quiet: /^(131049|130472|131026|131047|131048|130429)$/.test(String(err.code || '')), key: /131042/.test(String(err.code || '')) ? '131042:4499' : 'undelivered:' + String(err.code || '?') + ':' + who, cls: /131026|130472|131049|131047/.test(String(err.code || '')) ? 'info' : 'p1', sev: /131042/.test(String(err.code || '')) ? 'P1' : 'P2' });
@@ -4470,6 +4484,7 @@ async function handleWaWebhook(request, env, url) {
             : undefined,
           at: new Date(ts).toISOString(),
         })).catch(() => {});
+      if (from) nowaReachable(env, String(from), 'inbound').catch(() => {});   /* 07/12: a message from the phone proves WhatsApp */
       stream(env, { kind: 'wa_in', area: ch === 'guests' ? 'שיר' : 'נועה', action: '📥 ' + from + (profileName ? ' · ' + profileName : ''), ok: true, phone: from, detail: body }).catch(() => {});
       await touchConversation(env, from, { ts, dir: 'in', text: body, ch, line: sendCh, pid: phoneId }).catch(() => {});
       await staffNotifyOwner(env, from).catch(() => {});   /* 05/12: the conversation's owner hears about it on her own devices (no customer detail in the alert) */
@@ -10490,7 +10505,7 @@ async function undeliveredByEvent(env, raw) {
   return out;
 }
 function undeliveredLines(byEv) {
-  const WHY = { '131049': 'מגבלת שיווק מטא', '130472': 'ניסוי מטא', '131026': 'לא בוואטסאפ', '131053': 'קובץ', '131042': 'תשלום מטא', 'stale': 'לא נמסר 24 שעות' };
+  const WHY = { '131049': 'מגבלת שיווק מטא', '130472': 'ניסוי מטא', '131026': 'לא נמסר 131026', '131053': 'קובץ', '131042': 'תשלום מטא', 'stale': 'לא נמסר 24 שעות' };
   const lines = [];
   for (const ev of Object.values(byEv)) {
     if (!ev.list.length) continue;
@@ -17109,9 +17124,12 @@ const WORKER = {
           if (stale) return { st, code: 'stale', delivery: '' };
           /* delivery: 'read' (blue ticks) > 'delivered' > 'sent'. A reply proves read. */
           const delivery = st !== 'sent' ? '' : (answered || dlv === 'read') ? 'read' : dlv === 'delivered' ? 'delivered' : 'sent';
-          return { st, code: st === 'sent' ? '' : String(code || dead || ''), delivery };
+          const code1 = st === 'sent' ? '' : String(code || dead || '');
+          /* 07/12: "no WhatsApp" only on repeated 131026 with no contrary evidence (nowa.js); else the board says "לא נמסר" */
+          const noWa = st === 'failed' && code1 === '131026' ? await noWaFor(env, ph, code1) : false;
+          return { st, code: code1, delivery, noWa };
         }));
-        snapshot.guests.forEach((g, i) => { g.sent = states[i].st; g.sent_code = states[i].code; g.delivery = states[i].delivery; });
+        snapshot.guests.forEach((g, i) => { g.sent = states[i].st; g.sent_code = states[i].code; g.delivery = states[i].delivery; g.no_wa = !!states[i].noWa; });
         /* 29/11 scheduled.js: a sent / failed / retrying guest is never "מתוזמן לשליחה"; nor one we will never message
            (wrong number, opted out, blocked). Read only for the few unsent guests once something went out (before that, all unsent). */
         const never = new Set(sentWaves.wrong instanceof Set ? sentWaves.wrong : []);
