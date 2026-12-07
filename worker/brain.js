@@ -36,6 +36,7 @@ import { payWatch } from './pay-direct.js';   /* 04/12 paid, no event row */
 import { getSettings as getEvSettings, eventCallWindowOpen } from './event-settings.js';   /* 25/11 per-event call hours */
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
+import { noWaRateFindings } from './nowa.js';
 export const GUEST_WABA = '1378764257421712';
 export const P = { finding: 'brain:finding:', pending: 'brain:pending:', log: 'brain:log:', index: 'brain:index', runs: 'brain:runs', last: 'brain:last', tmpl: 'brain:tmpl', biz: 'brain:biz', monday: 'brain:monday' };
 export const REALERT_MS = 6 * 3600e3;
@@ -207,6 +208,24 @@ export const CHECKS = [
     const items = rows.filter(r => r.kind === 'wa_out' && r.phone).slice(0, 20).map(r => ({ phone: String(r.phone), at: r.at, text: String(r.detail || '').split(' · ').slice(1).join(' · ').slice(0, 900) })).filter(x => x.text);
     return [{ id: 'reply_wrong_number', status: rows.length >= 10 ? 'fail' : 'warn', severity: rows.length >= 10 ? 'P2' : 'P3', playbook: items.length ? 'requeue_reply' : undefined,
       title_he: `${rows.length} הודעות נכשלו היום ב-131047 (נשלחו מהמספר הלא נכון / חלון 24 שעות)`, detail: `${phones.length} נמענים`, evidence: phones.slice(0, 10).map(mask), data: { items } }];
+  } },
+
+  /* 07/12 (Richard, לירז ביטון): a high "no WhatsApp" rate on one event means a misread Meta signal, not
+     that many guests lack WhatsApp. Daily: future events, wave give-ups (wdead:) of 131026 against waves sent. */
+  { id: 'nowa_rate', name_he: 'אחוז גבוה של "אין וואטסאפ" באירוע', every_min: 1440, async run(c) {
+    const raw = await c.snapshot(); const R = c.env.RATE; if (!raw || !R) return [];
+    const today = c.today; const rows = [];
+    const names = async prefix => { const out = []; let cursor; do { const l = await R.list({ prefix, limit: 1000, cursor }).catch(() => ({ keys: [] })); out.push(...(l.keys || []).map(k => k.name)); cursor = l.list_complete ? undefined : l.cursor; } while (cursor); return out; };
+    for (const e of (raw.events && raw.events.values) || []) {
+      const token = String((e || [])[1] || '').trim(), date = String(e[6] || '').slice(0, 10);
+      if (!token || !date || date < today) continue;
+      const sentPh = new Set((await names(`wsent:${token}:1:`)).map(k => k.split(':')[3]));
+      const dead = await names(`wdead:${token}:`); let nowa = 0;
+      for (const k of dead) { const ph = k.split(':')[3]; sentPh.add(ph); if (String(await R.get(k).catch(() => '')) === '131026') nowa++; }
+      rows.push({ token: token.slice(0, 8), name: String(e[2] || '').trim(), sent: sentPh.size, nowa });
+    }
+    const hits = noWaRateFindings(rows);
+    return hits.map(h => ({ id: 'nowa_rate:' + h.token, status: 'warn', severity: 'P3', title_he: `${h.name}: ${h.nowa} מתוך ${h.sent} (${h.rate}%) סומנו כלא נמסרו ב-131026`, detail: 'מעל 8% — כנראה הגבלה של מטא ולא אורחים בלי וואטסאפ. לבדוק לפני תיקון ידני.', evidence: [h.token], data: h }));
   } },
 
   { id: 'capacity_overflow', name_he: 'חריגת קיבולת ב-3 הימים הקרובים', every_min: 30, async run(c) {

@@ -1291,7 +1291,7 @@
 
   /* why an invitation did not arrive, in the hosts' language, with what happens next */
   var SEND_WHY = {
-    '131026': 'המספר לא פעיל בוואטסאפ, או שהגדרות הפרטיות שלו חוסמות הודעות ממי שלא שמור אצלו באנשי הקשר.',
+    '131026': 'וואטסאפ לא מסר את ההודעה. הסיבה יכולה להיות גרסה ישנה, הגדרות פרטיות שחוסמות מספרים לא שמורים, הגבלה זמנית של וואטסאפ, או מספר בלי וואטסאפ.',
     '131049': 'וואטסאפ מגביל לאיש הקשר הזה הודעות מעסקים שלא שמורים אצלו. זה מצב זמני מצד וואטסאפ.',
     '130472': 'וואטסאפ מגביל לאיש הקשר הזה הודעות מעסקים כרגע (מצב זמני מצד וואטסאפ).',
     '131053': 'הסרטון או התמונה לא נטענו אצל וואטסאפ באותו רגע.',
@@ -1303,7 +1303,7 @@
      A guest with no send at all counts only once the invitation wave went out (somebody added later). */
   function notReached(g) {
     if (!g || (g.status !== 'pending' && g.status !== 'failed')) return '';
-    if (g.sent === 'failed') return g.sent_code === '131026' ? 'אין וואטסאפ' : 'לא נמסר';
+    if (g.sent === 'failed') return g.no_wa ? 'אין וואטסאפ' : 'לא נמסר';   /* 07/12: only on the server's verdict (nowa.js), never on one 131026 */
     if (g.sent === 'retrying') return 'ישלח שוב בהמשך';
     var afterInvite = data.sends && data.sends.some(function (x) { return x.key === 'invite' && (x.status === 'sent' || x.status === 'passed'); });
     if ((!g.sent || g.sent === 'none') && afterInvite && !g.self) return 'ישלח בהמשך';
