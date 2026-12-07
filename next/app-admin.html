@@ -49,7 +49,7 @@
   .ltr{direction:ltr;unicode-bidi:isolate}
   .f{font:inherit;padding:.55rem .6rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:44px;width:100%}
   textarea.f{min-height:120px;line-height:1.5}
-  .ic-btn{min-height:44px}
+  .ic-btn,#main button,dialog button{min-height:44px}
   .gate{max-width:360px;margin:4rem auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:1.2rem}
   .note{font-size:.82rem;color:var(--ink2);padding:.5rem .6rem;border-radius:8px;background:var(--soft);margin:.4rem 0}
   .toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:.6rem 1rem;border-radius:8px;font-size:.86rem;z-index:50}
@@ -120,6 +120,7 @@
   }
   $('go').addEventListener('click', function () { key = $('key').value.trim(); try { localStorage.setItem('ishur_calls_key', key); } catch (e) {} $('gate').hidden = true; $('main').hidden = false; start(); });
   /* 07/12 Richard: the admin side of the client app. POST /api/app-admin (worker/app-admin.js); admin role only. */
+  var EVU = { app_open: 'פתיחת האפליקציה', tab_view: 'מעבר מסך', home_row: 'שורה בבית', home_tool: 'כלי בבית', home_venue: 'כתובת האולם', whatsapp_tap: 'וואטסאפ', board_view: 'צפייה בלוח', board_click: 'לחיצה בלוח', js_error: 'תקלה', api_fail: 'קריאה נכשלה', guest_search: 'חיפוש מוזמן', push_open: 'פתיחת התראה' };
   var tab = 'accounts', days = 1, all = [];
   var M = { pin: 'קוד אישי', apple: 'Apple', google: 'Google', code: 'קוד בוואטסאפ' };
   var EVN = { app_open: 'פתיחה', tab_view: 'מסך', board_click: 'לחיצה', guest_search: 'חיפוש', js_error: 'תקלה', api_fail: 'קריאה נכשלה', push_open: 'פתיחת התראה' };
@@ -183,7 +184,7 @@
       '<div class="kpi"><div class="l">פתיחות היום</div><div class="v">' + (last.opens || 0) + '</div></div>' +
       '<div class="kpi"><div class="l">פעילים ב-14 ימים (שיא יומי)</div><div class="v">' + peak + '</div></div></div>' +
       '<h2>פעילים בכל יום</h2><table class="tbl">' + d.map(function (x) { return '<tr><td style="width:90px">' + esc(x.day.slice(5).split('-').reverse().join('/')) + '</td><td><div class="bar" style="width:' + Math.round(x.clients / peak * 100) + '%"></div></td><td style="width:60px">' + x.clients + '</td></tr>'; }).join('') + '</table>' +
-      '<h2>מסכים</h2>' + bars(j.tabs) + '<h2>עמודי הלוח</h2>' + bars(j.board_pages) + '<h2>על מה לוחצים הכי הרבה</h2>' + bars(j.board_controls) + '<h2>גרסאות בשימוש</h2>' + bars(j.versions) + '<h2>מערכות הפעלה</h2>' + bars(j.platforms);
+      '<h2>מה עושים באפליקציה</h2>' + bars(j.events, function (k) { return EVU[k] || k; }) + '<h2>מסכים</h2>' + bars(j.tabs) + '<h2>עמודי הלוח</h2>' + bars(j.board_pages) + '<h2>על מה לוחצים הכי הרבה</h2>' + bars(j.board_controls) + '<h2>גרסאות בשימוש</h2>' + bars(j.versions) + '<h2>מערכות הפעלה</h2>' + bars(j.platforms);
   }
   function paintBlk(j) {
     if (!j.items.length) { $('blk').innerHTML = '<tr><td><div class="empty">אין כתובות חסומות.</div></td></tr>'; return; }

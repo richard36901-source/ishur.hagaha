@@ -19,6 +19,7 @@ export const NAMES = new Set([
   'help_open', 'help_topic', 'help_done',
   'delete_open', 'delete_request', 'js_error', 'api_fail',   /* 07/12 app admin: a failed server call (no PII: msg is cleaned) */
   'board_view', 'board_click',
+  'home_row', 'home_tool', 'home_venue',   /* 07/12 the app's home screen (app/www/track.js); same contract, names were dropped before */
   'purchase_view', 'purchase_start', 'purchase_done',   /* reserved for 1.1 */
 ]);
 const PROP_KEYS = new Set(['tab', 'page', 'id', 'topic', 'step', 'kind', 'from', 'ok', 'ms', 'n', 'msg', 'signed']);
