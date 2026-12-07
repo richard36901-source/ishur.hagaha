@@ -35,7 +35,7 @@ for (const w of [1440, 390]) {
   /* 07/12 the row's chat bubble opens the card with the WhatsApp chat in it, and the page stays */
   if (w > 500) {
     await p.locator('.lead[data-p="m01"] a[data-chat]').first().click(); await p.waitForTimeout(600);
-    ok(`${w}: chat bubble → card with the chat open, no inbox page`, (await p.locator('#lup').isVisible()) && (await p.locator('#luChat iframe').count()) === 1 && /leads\.html/.test(p.url()) && !(await p.locator('#luF').isVisible()));
+    ok(`${w}: chat bubble → card with the chat open, no inbox page`, (await p.locator('#lup').isVisible()) && (await p.locator('#luChat iframe').count()) === 1 && /\/next\/leads/.test(p.url()) && !/inbox/.test(p.url()) && !(await p.locator('#luF').isVisible()));
     await p.locator('#luA [data-more]').click(); await p.waitForTimeout(200);
     ok(`${w}: ⋯ menu has no "אינבוקס"`, !/אינבוקס/.test(await p.locator('#luMore').innerText()));
     await p.keyboard.press('Escape'); await p.waitForTimeout(150); await p.keyboard.press('Escape'); await p.waitForTimeout(400);
