@@ -376,6 +376,12 @@
     .mg-file{min-height:44px}
     .mg-file span{display:none}
   }
+  /* 07/12 Richard: scrolling like the leads page: the toolbar stays on top; on a wide screen the list scrolls inside with its header row fixed */
+  @media (min-width:769px){#tabClients>.bar{position:sticky;top:0;z-index:5;margin-inline:-1rem;padding:.55rem 1rem;background:color-mix(in srgb,var(--paper) 82%,transparent);-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%)}}
+  @media (min-width:1241px){
+    #list>.cr-list{overflow:auto;max-height:calc(100vh - var(--lt,240px) - 14px);min-height:260px}
+    #list>.cr-list>.cr-hd{position:sticky;top:0;z-index:3}
+  }
 </style>
 </head>
 <body class="ic-ui">
@@ -1747,6 +1753,9 @@
 })();
 </script>
 <script>
+/* 07/12 Richard: the list's top on the page, for its own scroll height (as next/leads.html fit()) */
+(function () { function fit() { var L = document.getElementById('list'); if (!L || !L.offsetParent) return; L.style.setProperty('--lt', Math.round(L.getBoundingClientRect().top + window.scrollY) + 'px'); }
+  window.addEventListener('resize', fit); new MutationObserver(function () { requestAnimationFrame(fit); }).observe(document.body, { childList: true, subtree: false }); setInterval(fit, 1500); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fit); else fit(); })();
 /* 07/12 Richard: fPast + fSort inside one "סינון" dropdown; the buttons keep their own click handlers */
 (function () {
   function mount() {
