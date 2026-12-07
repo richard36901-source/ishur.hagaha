@@ -625,7 +625,7 @@
 
   <h2 style="margin-top:1.4rem">סיכום מצטבר</h2>
   <div class="kpis">
-    <div class="kpi money"><b id="k-rev">–</b><span>הכנסות ₪</span></div>
+    <div class="kpi money"><b id="k-rev">–</b><span>כל ההכנסות ₪ (כולל מע״מ)</span></div>
     <div class="kpi"><b id="k-leads">–</b><span>לידים חדשים</span></div>
     <div class="kpi"><b id="k-conv">–</b><span>% המרה</span></div>
     <div class="kpi"><b id="k-events">–</b><span>אירועים בתשלום</span></div>
@@ -1516,7 +1516,9 @@
     }).then(function (d) {
       if (!d) return;
       $('gate').hidden = true; $('main').hidden = false;
-      $('k-rev').textContent = (d.money.revenue_ils || 0).toLocaleString('he-IL');
+      /* 07/12 Richard: one revenue number. #k-rev is painted ONLY from the payment ledger (IshurProfit.incomeTotal, in loadCost);
+         the sheet's money.revenue_ils (per-event package sums, no add-ons) is no longer shown here. */
+      paintRevKpi();
       $('k-leads').textContent = d.funnel.leads_new != null ? d.funnel.leads_new : '–';
       $('k-conv').textContent = d.funnel.conversion + '%';
       $('k-events').textContent = d.funnel.paid_events;
@@ -1740,7 +1742,17 @@
         return true;
       });
     }
-    return { BANDS: BANDS, bandOf: bandOf, rowOf: rowOf, filterRows: filterRows, sortRows: sortRows, median: median, summary: summary, whyLine: whyLine,
+    /* 07/12 Richard: THE revenue definition, used by the overview KPI and the profit strip alike.
+       Every payment in the ledger (costlog `income`: Grow payment log + Grow screen + sheet rows from before the log),
+       packages, add-ons, upgrades and design, linked to an event or not. Gross: VAT inside. AutoScale payments and test
+       events are already left out by the worker (ops-money.js classifyPay / eventsForMoney). No refund is recorded anywhere,
+       so a cancelled event's payment stays in. */
+    function incomeTotal(byDay) {
+      var rev = 0, payments = 0;
+      Object.keys(byDay || {}).forEach(function (d) { var x = byDay[d] || {}; rev += Number(x.revenue) || 0; payments += Number(x.payments) || 0; });
+      return { rev: r2(rev), payments: payments };
+    }
+    return { incomeTotal: incomeTotal, BANDS: BANDS, bandOf: bandOf, rowOf: rowOf, filterRows: filterRows, sortRows: sortRows, median: median, summary: summary, whyLine: whyLine,
       rangeBuckets: rangeBuckets, coverage: coverage, ilHour: ilHour, hourBuckets: hourBuckets, addDays: addDays };
   })();
   /*END-PROFIT*/
@@ -1843,11 +1855,13 @@
       return '<div class="pf-card' + (side === 'worst' ? ' pf-w' : '') + '"><span class="pf-ct">' + t + '</span><b>' + esc(r.name || '—') + ' · <span dir="ltr">' + r.pct + '%</span></b><p>' + esc(IshurProfit.whyLine(r, s.med, side)) + '</p></div>';
     };
     box.innerHTML = '<div class="pf-stats">' + st(pc(s.avg), 'רווח ממוצע לאירוע') + st(pc(s.median), 'חציון') + st(pc(s.total), 'רווח מכלל ההכנסות') +
-      st(n0(s.rev), 'הכנסות') + st(n0(s.cost), 'עלות') + st(n0(s.profit), 'רווח') + '</div>' +
+      (incLoaded ? st(n0(IshurProfit.incomeTotal(incByDay).rev) + (incTruncated ? '*' : ''), 'כל ההכנסות (כולל מע״מ)') : '') +
+      st(n0(s.rev), 'הכנסות מחבילות האירועים שבטבלה') + st(n0(s.cost), 'עלות') + st(n0(s.profit), 'רווח') + '</div>' +
       (s.best || s.worst ? '<div class="pf-cards">' + (s.best ? card('הכי רווחי', s.best, 'best') : '') + (s.worst ? card('הכי פחות רווחי', s.worst, 'worst') : '') + '</div>' : '') +
       '<p class="pf-note">' + s.n + ' אירועים בחישוב' + (s.skipped ? ', ' + s.skipped + ' בלי אחוז (בלי תשלום, או בוטלו עם זיכוי)' : '') + '. ' +
       (s.noCost ? 'ב-' + s.noCost + ' מהם לא נרשמה עלות, ולכן הם מופיעים כ-100%. ' : '') +
       (s.best || s.worst ? (s.fromDone ? 'שני הכרטיסים הם מבין האירועים שכבר התקיימו. ' : 'עוד אין שני אירועים שהתקיימו, אז הכרטיסים משווים בין כל האירועים. ') : '') +
+      (incLoaded ? '"כל ההכנסות" הוא כל התשלום שנכנס, כמו בסיכום המצטבר; "הכנסות מחבילות האירועים" הוא הסכום שרשום לכל אירוע בטבלה, בלי תוספות, שדרוגים ותשלומים שלא שויכו לאירוע, ולפי הסינון. ' : '') +
       'העלות כאן היא הודעות ושיחות יחד, כמספר אחד לאירוע; דיילות ועלויות שהוזנו ידנית לא נכללות בה.</p>';
   }
   /* a tap on a column name: ascending, again descending, a third time back to the usual order */
@@ -2244,7 +2258,7 @@
         if (!d || !d.ok) return;
         costDays = d.days || [];
         costEvents = d.events || [];
-        incByDay = d.income || {}; if (patchSeries()) { try { renderOps(); } catch (e) {} } if ($('k-rev') && Object.keys(incByDay).length) $('k-rev').textContent = Math.round(allTimeIncome()).toLocaleString('he-IL'); fixedByMonth = d.fixed || {}; extraByDay = {}; (d.extras || []).forEach(function (x) { if (x.day) (extraByDay[x.day] = extraByDay[x.day] || []).push(x); }); if (window.__evc) window.__evc.set(d.events || [], d.extras || []);
+        incByDay = d.income || {}; if (patchSeries()) { try { renderOps(); } catch (e) {} } incLoaded = true; incTruncated = !!d.income_truncated; paintRevKpi(); fixedByMonth = d.fixed || {}; extraByDay = {}; (d.extras || []).forEach(function (x) { if (x.day) (extraByDay[x.day] = extraByDay[x.day] || []).push(x); }); if (window.__evc) window.__evc.set(d.events || [], d.extras || []);
         costMap = {}; costLoaded = true;
         /* 25/10: the worker now sends ₪ per event (cost_ils). costMap keeps it as agorot × USD_ILS so the old formula still yields ₪ */
       costEvents.forEach(function (e) { costMap[e.token8] = e.cost_ils != null ? e.cost_ils * 100 / USD_ILS : e.cost_usd_cents; });
@@ -2259,7 +2273,7 @@
      knows but the message log does not (before 30.8) still get a row. */
   /* 16/11: income per day (payments, VAT inside them, Grow's fee) and the fixed subscriptions on their charge day,
      from the same /api/cost-log answer. profit = income − every cost of the day; net = profit − VAT on sales. */
-  var incByDay = {}, fixedByMonth = {}, extraByDay = {}, pj = null;
+  var incLoaded = false, incTruncated = false, incByDay = {}, fixedByMonth = {}, extraByDay = {}, pj = null;
   function ilTodayStr() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date()); }
   function costLines() {
     var seen = {}, today = ilTodayStr();
@@ -2741,7 +2755,15 @@
     opsData.series.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
     return true;
   }
-  function allTimeIncome() { var t = 0; Object.keys(incByDay || {}).forEach(function (d) { t += incByDay[d].revenue || 0; }); return t; }
+  function allTimeIncome() { return IshurProfit.incomeTotal(incByDay).rev; }
+  /* the one painter of #k-rev: every payment in the ledger, the same number the profit strip shows as "כל ההכנסות" */
+  function paintRevKpi() {
+    var el = $('k-rev'); if (!el) return;
+    if (!incLoaded) { el.textContent = '…'; el.title = 'יומן התשלומים עוד נטען'; return; }
+    var t = IshurProfit.incomeTotal(incByDay);
+    el.textContent = Math.round(t.rev).toLocaleString('he-IL') + (incTruncated ? '*' : '');
+    el.title = t.payments + ' תשלומים, כולל תוספות ושדרוגים, כולל מע״מ' + (incTruncated ? '. * חלקי: יומן התשלומים לא נקרא עד הסוף' : '');
+  }
   var rangeDays = 30;
 
   function loadOps() {
