@@ -156,6 +156,8 @@ for (const w of [1280, 390]) {
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/menu-${w}.png` });
   await p.keyboard.press('Escape'); ok(`menu ${w}: Esc closes`, (await p.locator('#luMore').count()) === 0);
   await acts.locator('[data-more]').click(); await p.locator('#luH .t').click(); await p.waitForTimeout(100); ok(`menu ${w}: outside click closes`, (await p.locator('#luMore').count()) === 0);
+  /* 07/12 the name/phone now open an inline edit on click (Richard's header edit): close it without saving */
+  if (await p.locator('#luH .lu-hin').count()) { await p.keyboard.press('Escape'); await p.waitForTimeout(100); } 
   ok(`card ${w}: name, phone and status pill on one top line`, /\d/.test(await p.locator('#luH .lu-ph').innerText()) && (await p.locator('#luH select[data-f="status"]').count()) === 1 && (await p.locator('#luH small').count()) === 0);
   ok(`card ${w}: owner select in the action row, not in the strip`, (await acts.locator('select[data-f="owner"]').count()) === 1 && (await p.locator('#luS select[data-f="owner"]').count()) === 0);
   ok(`card ${w}: quick outcomes above the form, no outcome chips`, (await p.locator('#luF .lu-quick [data-quick]').count()) === 2 && (await p.locator('#luF [data-oc]').count()) === 0);
@@ -215,7 +217,7 @@ for (const w of [1280, 390]) {
   ok(`nav ${w}: previous disabled at the start`, await p.locator('#luH [data-nav="-1"]').isDisabled());
   await p.locator('#luH [data-nav="1"]').click(); await p.waitForTimeout(300);
   const nm1 = await p.locator('#luN').innerText(); ok(`nav ${w}: next lead`, nm1 !== nm0 && (await p.locator('#luH [data-nav="1"]').isDisabled()), nm0 + ' → ' + nm1);
-  await p.locator('#luH .t').click(); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(300);
+  await p.locator('#luH .t').click(); if (await p.locator('#luH .lu-hin').count()) { await p.keyboard.press('Escape'); await p.waitForTimeout(100); } await p.keyboard.press('ArrowRight'); await p.waitForTimeout(300);
   ok(`nav ${w}: → goes back (RTL)`, (await p.locator('#luN').innerText()) === nm0);
   ok(`card ${w}: no page errors`, !errs.length, errs.join(' | ')); await ctx.close(); }
 
