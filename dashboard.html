@@ -2234,6 +2234,17 @@
   var query = '';
   document.addEventListener('click', function (e) { var k = e.target.closest && e.target.closest('#kpis .kpi[data-f]'); if (!k || e.target.closest('a,button,input,form')) return; tileFilter(k.getAttribute('data-f')); });
   document.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('#kpis .kpi[data-f]')) { e.preventDefault(); tileFilter(e.target.getAttribute('data-f')); } });
+  /* 07/12: the app (or our own pages) may open the guests list on one filter: postMessage({ishurFilter:'confirmed'}).
+     Only from our own origins or the app shell; the board's look does not change. */
+  (function () {
+    var OK = /^(https:\/\/([a-z0-9-]+\.)?ishur\.io|capacitor:\/\/localhost|ionic:\/\/localhost|https?:\/\/localhost(:\d+)?)$/;
+    var FIL = { confirmed: 1, undecided: 1, pending: 1, declined: 1, failed: 1 };
+    window.addEventListener('message', function (e) {
+      var f = e && e.data && e.data.ishurFilter; if (!f || !FIL[f]) return;
+      if (e.origin !== location.origin && !OK.test(String(e.origin || ''))) return;
+      var tries = 0; (function go() { if (data) tileFilter(String(f)); else if (tries++ < 40) setTimeout(go, 250); })();
+    });
+  })();
   function tileFilter(f) {
     if (!data) return;
     filter = f; filtersOpen = true; renderFilters(); renderRows(); paintTilePressed();

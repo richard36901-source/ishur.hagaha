@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>חתימה על הסכם · ishur.io</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="/assets/favicon.png">
+<script src="/config.js?v=8e25532b"></script>
+<style>
+  /* 07/12 Richard: our own e-sign (worker/esign.js), instead of FillFaster. No code by SMS: full name, ID number (check digit),
+     a drawn or typed signature, and the tick. Every open and the signing are kept with their evidence. */
+  :root{--pine:#0F2E22;--green:#0F4C35;--gold:#A8853C;--bg:#FAF8F1;--card:#fff;--ink:#16211B;--ink2:#4A554E;--line:#E6E1D3;--warn:#A8402F}
+  @media (prefers-color-scheme:dark){:root{--bg:#101612;--card:#19211C;--ink:#F1EEE4;--ink2:#C3C8C1;--line:#2A342E;--green:#6FC3A0;--warn:#E58C7C}}
+  *{box-sizing:border-box}
+  body{margin:0;font:400 16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans Hebrew",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:var(--pine);color:#F8F4EA;text-align:center;padding:1rem;font-weight:700}
+  header span{color:#C7AE7A}
+  main{max-width:760px;margin:0 auto;padding:1rem 1rem 3rem}
+  h1{font-size:1.35rem;margin:.4rem 0 .8rem}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:1rem;margin:1rem 0}
+  iframe{width:100%;height:62vh;border:1px solid var(--line);border-radius:8px;background:#fff}
+  label{display:block;font-size:.9rem;color:var(--ink2);margin:.7rem 0 .25rem}
+  input[type=text],input[inputmode]{width:100%;font:inherit;min-height:48px;padding:.5rem .7rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+  .err{color:var(--warn);font-size:.85rem;min-height:1.1em;margin-top:.2rem}
+  .tabs{display:flex;gap:.4rem;margin:.4rem 0}
+  .tabs button{flex:1;min-height:44px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
+  .tabs button[aria-pressed=true]{border-color:var(--green);color:var(--green);font-weight:600}
+  canvas{width:100%;height:180px;border:1px dashed var(--line);border-radius:8px;background:#fff;touch-action:none;display:block}
+  .typed{font-family:"Brush Script MT","Segoe Script",cursive;font-size:1.8rem}
+  .agree{display:flex;gap:.6rem;align-items:flex-start;margin-top:1rem;font-size:.95rem;cursor:pointer;min-height:44px}
+  .agree input{width:24px;height:24px;flex:none;margin-top:.1rem}
+  .btn{display:block;width:100%;min-height:52px;border:0;border-radius:8px;background:var(--pine);color:#F8F4EA;font:inherit;font-weight:600;cursor:pointer;margin-top:1rem}
+  .btn:disabled{opacity:.55;cursor:default}
+  .ghost{background:transparent;color:var(--ink2);border:1px solid var(--line);min-height:44px;border-radius:8px;font:inherit;padding:0 .9rem;cursor:pointer}
+  .muted{color:var(--ink2);font-size:.85rem}
+  .done{text-align:center;padding:2rem 1rem}
+  .done b{display:block;font-size:1.3rem;color:var(--green);margin-bottom:.4rem}
+</style>
+</head>
+<body>
+<header>ishur<span>.io</span> · חתימה על הסכם</header>
+<main>
+  <div id="state" class="card muted">טוען את ההסכם…</div>
+  <section id="doc" hidden>
+    <h1 id="title">ההסכם</h1>
+    <p class="muted">קראו את ההסכם ואת התקנון שבסופו (נספח א'). אחרי זה ממלאים את הפרטים למטה וחותמים.</p>
+    <iframe id="frame" title="ההסכם"></iframe>
+    <form class="card" id="form" novalidate>
+      <label for="name">שם מלא (פרטי ומשפחה)</label>
+      <input type="text" id="name" autocomplete="name" required>
+      <div class="err" id="eName"></div>
+      <label for="idno">תעודת זהות</label>
+      <input id="idno" inputmode="numeric" autocomplete="off" maxlength="9" dir="ltr" required>
+      <div class="err" id="eId"></div>
+      <label>חתימה</label>
+      <div class="tabs"><button type="button" id="tDraw" aria-pressed="true">ציור ביד</button><button type="button" id="tType" aria-pressed="false">הקלדה</button></div>
+      <div id="drawBox"><canvas id="pad" aria-label="אזור החתימה"></canvas><div style="margin-top:.4rem"><button type="button" class="ghost" id="clear">ניקוי</button></div></div>
+      <div id="typeBox" hidden><input type="text" id="typed" class="typed" placeholder="הקלידו את שמכם כחתימה"></div>
+      <div class="err" id="eSig"></div>
+      <label class="agree"><input type="checkbox" id="agree"><span>קראתי ואני מסכים להסכם ולתקנון</span></label>
+      <div class="err" id="eAgree"></div>
+      <button class="btn" id="send" type="submit">חתימה על ההסכם</button>
+      <p class="muted" style="margin-top:.8rem">בחתימה נשמרים: השם, תעודת הזהות, החתימה, שעת החתימה, כתובת ה-IP, סוג המכשיר והדפדפן. אם תאשרו את בקשת המיקום של הדפדפן, נשמר גם המיקום. אפשר לסרב, והחתימה תעבוד גם כך.</p>
+    </form>
+  </section>
+  <div id="done" class="card done" hidden><b>ההסכם נחתם. תודה!</b><span class="muted">עותק חתום נשמר אצלנו. אפשר לסגור את הדף.</span></div>
+</main>
+<script>
+(function () {
+  var CFG = window.ISHUR_CONFIG;
+  var $ = function (id) { return document.getElementById(id); };
+  function base() { return (CFG && CFG.endpoint) ? CFG.endpoint('status').replace(/\/api\/status$/, '') : 'https://go.ishur.io'; }
+  var D = (/[?&]d=([0-9a-f]{20}\.[0-9a-f]{24})\b/.exec(location.search) || [])[1] || '';
+  var gps = null, gpsRefused = false, kind = 'draw', drawn = false;
+  function facts() {
+    var c = { screen: (screen.width || 0) + 'x' + (screen.height || 0), lang: (navigator.language || '').slice(0, 12) };
+    try { c.tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    if (gps) c.gps = gps; else if (gpsRefused) c.gps_refused = true;
+    return c;
+  }
+  function api(body) { return fetch(base() + '/api/esign', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json().then(function (j) { j.__s = r.status; return j; }); }); }
+  function stop(msg) { $('state').hidden = false; $('state').textContent = msg; $('doc').hidden = true; }
+  if (!D) return stop('הקישור לא שלם. בקשו מאיתנו קישור חדש בוואטסאפ.');
+  api({ action: 'view', d: D, client: facts() }).then(function (j) {
+    if (j.__s === 404) return stop('הקישור הזה כבר לא בתוקף: נשלחה גרסה חדשה של ההסכם. בקשו מאיתנו את הקישור העדכני.');
+    if (!j.ok) return stop('לא הצלחנו לפתוח את ההסכם כרגע. נסו שוב בעוד רגע.');
+    $('frame').srcdoc = j.html;
+    $('state').hidden = true;
+    if (j.signed) { $('done').hidden = false; $('done').querySelector('b').textContent = 'ההסכם הזה כבר נחתם.'; $('doc').hidden = false; $('form').hidden = true; return; }
+    $('doc').hidden = false;
+    $('name').value = j.name || '';
+    sizePad();
+    /* the location only if the signer allows it; a refusal never blocks the signing */
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition(function (p) { gps = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; }, function () { gpsRefused = true; }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+  }).catch(function () { stop('אין חיבור כרגע. נסו שוב בעוד רגע.'); });
+
+  /* ID number: 9 digits with the Israeli check digit */
+  function idOk(v) { var s = String(v || '').replace(/\D/g, ''); if (!s || s.length > 9) return false; s = ('000000000' + s).slice(-9); var t = 0; for (var i = 0; i < 9; i++) { var n = +s[i] * (i % 2 + 1); t += n > 9 ? n - 9 : n; } return t % 10 === 0 && +s > 0; }
+  $('idno').addEventListener('input', function () { this.value = this.value.replace(/\D/g, '').slice(0, 9); $('eId').textContent = this.value.length >= 8 && !idOk(this.value) ? 'מספר תעודת הזהות לא תקין. בדקו את הספרות.' : ''; });
+
+  /* the signature pad */
+  var pad = $('pad'), ctx = pad.getContext('2d'), down = false, last = null;
+  function sizePad() { var r = pad.getBoundingClientRect(), k = window.devicePixelRatio || 1; pad.width = Math.max(1, r.width * k); pad.height = Math.max(1, r.height * k); ctx.setTransform(k, 0, 0, k, 0, 0); ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111'; drawn = false; }
+  function pt(e) { var r = pad.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  pad.addEventListener('pointerdown', function (e) { down = true; last = pt(e); pad.setPointerCapture(e.pointerId); e.preventDefault(); });
+  pad.addEventListener('pointermove', function (e) { if (!down) return; var p = pt(e); ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke(); last = p; drawn = true; $('eSig').textContent = ''; });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { pad.addEventListener(n, function () { down = false; }); });
+  $('clear').addEventListener('click', function () { ctx.clearRect(0, 0, pad.width, pad.height); drawn = false; });
+  window.addEventListener('resize', function () { if (!drawn) sizePad(); });
+  function setKind(k) { kind = k; $('tDraw').setAttribute('aria-pressed', k === 'draw'); $('tType').setAttribute('aria-pressed', k === 'type'); $('drawBox').hidden = k !== 'draw'; $('typeBox').hidden = k !== 'type'; if (k === 'draw') sizePad(); }
+  $('tDraw').addEventListener('click', function () { setKind('draw'); });
+  $('tType').addEventListener('click', function () { setKind('type'); if (!$('typed').value) $('typed').value = $('name').value; });
+
+  var ERR = { 'full-name-required': ['eName', 'כתבו שם פרטי ושם משפחה.'], 'bad-id-number': ['eId', 'מספר תעודת הזהות לא תקין.'], 'agree-required': ['eAgree', 'צריך לסמן שקראתם ואתם מסכימים.'], 'bad-signature': ['eSig', 'חסרה חתימה.'] };
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    ['eName', 'eId', 'eSig', 'eAgree'].forEach(function (k) { $(k).textContent = ''; });
+    var name = $('name').value.trim().replace(/\s+/g, ' '), bad = false;
+    if (name.replace(/\s/g, '').length < 4 || name.indexOf(' ') < 0) { $('eName').textContent = ERR['full-name-required'][1]; bad = true; }
+    if (!idOk($('idno').value)) { $('eId').textContent = ERR['bad-id-number'][1]; bad = true; }
+    var sig = kind === 'draw' ? (drawn ? pad.toDataURL('image/png') : '') : $('typed').value.trim();
+    if (!sig || (kind === 'type' && sig.length < 2)) { $('eSig').textContent = ERR['bad-signature'][1]; bad = true; }
+    if (!$('agree').checked) { $('eAgree').textContent = ERR['agree-required'][1]; bad = true; }
+    if (bad) return;
+    $('send').disabled = true; $('send').textContent = 'חותם…';
+    api({ action: 'sign', d: D, name: name, id_no: $('idno').value, kind: kind, signature: sig, agree: true, client: facts() }).then(function (j) {
+      if (j.ok) { $('doc').hidden = true; $('done').hidden = false; window.scrollTo(0, 0); return; }
+      if (j.__s === 404) return stop('הקישור הזה כבר לא בתוקף: נשלחה גרסה חדשה של ההסכם. בקשו מאיתנו את הקישור העדכני.');
+      if (j.error === 'already-signed') { $('doc').hidden = true; $('done').hidden = false; return; }
+      var m = ERR[j.error]; if (m) $(m[0]).textContent = m[1]; else $('eAgree').textContent = 'החתימה לא נשמרה כרגע. נסו שוב בעוד רגע.';
+    }).catch(function () { $('eAgree').textContent = 'אין חיבור כרגע. נסו שוב בעוד רגע.'; }).then(function () { $('send').disabled = false; $('send').textContent = 'חתימה על ההסכם'; });
+  });
+})();
+</script>
+</body>
+</html>

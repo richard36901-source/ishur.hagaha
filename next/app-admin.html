@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>אפליקציה · ishur.io</title>
+<link rel="icon" type="image/png" sizes="128x128" href="/assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/next/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ishur ניהול">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
+<script src="/config.js?v=8e25532b"></script>
+<script src="/assets/ux.js?v=d856c0a4"></script>
+<script src="/next/assets/adminbar.js?v=f8073d0e" defer></script>
+<script src="/assets/guard.js?v=3d3ebda2"></script>
+<script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+<style>
+  :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--pine-s:rgba(15,76,53,.09);--warn:#A8402F;--warn-s:rgba(168,64,47,.08);--amber:#9A5B00;--soft:#F4F2EC}
+  html[data-theme=dark]{--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;--paper:#131714;--card:#1A201C;--line:#2A322C;--pine:#7BC9A4;--pine-s:rgba(123,201,164,.14);--warn:#E58C7C;--warn-s:rgba(229,140,124,.12);--amber:#E3AA4C;--soft:#202722}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:'Heebo',sans-serif;font-size:14px;line-height:1.45}
+  .wrap{max-width:1100px;margin:0 auto;padding:1rem 1rem 4rem}
+  h1{font-family:'Frank Ruhl Libre',serif;color:var(--pine);font-size:1.5rem;margin:0}
+  h2{font-size:.95rem;margin:1.2rem 0 .5rem;color:var(--ink2)}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin-bottom:.6rem}
+  .tabs{display:flex;gap:.35rem;flex-wrap:wrap;margin:.4rem 0 .8rem}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.65rem .8rem;margin:.4rem 0}
+  .card.red{border-color:var(--warn);background:var(--warn-s)}
+  .meta{font-size:.78rem;color:var(--ink3)}
+  .row{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+  .sp{flex:1}
+  .scroll{overflow-x:auto}
+  .tbl{width:100%;border-collapse:collapse;font-size:.84rem}
+  .tbl td,.tbl th{padding:.45rem .35rem;border-top:1px solid var(--line);text-align:start;vertical-align:top}
+  .tbl th{font-weight:600;color:var(--ink3);font-size:.76rem;border-top:0}
+  .tbl tr.click{cursor:pointer}
+  .tbl tr.click:hover td{background:var(--soft)}
+  .tag{display:inline-block;font-size:.72rem;border-radius:6px;padding:0 .4rem;border:1px solid var(--line);color:var(--ink2);margin-inline-end:.25rem;white-space:nowrap}
+  .tag.red{color:var(--warn);border-color:var(--warn)}.tag.ok{color:var(--pine);border-color:var(--pine)}.tag.am{color:var(--amber);border-color:var(--amber)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.5rem}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.6rem .75rem}
+  .kpi .l{font-size:.76rem;color:var(--ink3)}.kpi .v{font-size:1.3rem;font-weight:700;font-variant-numeric:tabular-nums}
+  .bar{height:8px;border-radius:4px;background:var(--pine);min-width:2px}
+  .empty{color:var(--ink3);padding:1.2rem;text-align:center;border:1px dashed var(--line);border-radius:8px}
+  .ltr{direction:ltr;unicode-bidi:isolate}
+  .f{font:inherit;padding:.55rem .6rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:44px;width:100%}
+  textarea.f{min-height:120px;line-height:1.5}
+  .ic-btn{min-height:44px}
+  .gate{max-width:360px;margin:4rem auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:1.2rem}
+  .note{font-size:.82rem;color:var(--ink2);padding:.5rem .6rem;border-radius:8px;background:var(--soft);margin:.4rem 0}
+  .toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:.6rem 1rem;border-radius:8px;font-size:.86rem;z-index:50}
+  dialog{border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);max-width:min(920px,96vw);width:100%;padding:1rem}
+  dialog::backdrop{background:rgba(0,0,0,.35)}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.55rem}
+  label.l{display:block;font-size:.78rem;color:var(--ink3);margin-bottom:.2rem}
+  @media (max-width:640px){.hide-sm{display:none}}
+</style>
+</head>
+<body class="ic-ui">
+<div class="wrap" id="main">
+  <div class="top">
+    <h1>אפליקציה</h1>
+    <button class="ic-btn ic-btn-secondary ic-btn-sm" id="refresh" type="button">רענון</button>
+  </div>
+  <div class="tabs" role="tablist">
+    <button class="ic-chip filt is-on on" type="button" data-t="accounts">חשבונות</button>
+    <button class="ic-chip filt" type="button" data-t="devices">מכשירים והתראות</button>
+    <button class="ic-chip filt" type="button" data-t="errors">תקלות</button>
+    <button class="ic-chip filt" type="button" data-t="usage">שימוש</button>
+    <button class="ic-chip filt" type="button" data-t="blocks">חסימות</button>
+  </div>
+  <section data-p="accounts">
+    <div class="row"><input class="f" id="q" type="search" placeholder="חיפוש: טלפון, שם אירוע, מייל" style="max-width:420px"><span class="meta" id="acount"></span></div>
+    <div class="scroll"><table class="tbl" id="acc"></table></div>
+  </section>
+  <section data-p="devices" hidden><div class="scroll"><table class="tbl" id="dev"></table></div></section>
+  <section data-p="errors" hidden>
+    <div class="row"><button class="ic-chip filt is-on on" type="button" data-days="1">24 שעות</button><button class="ic-chip filt" type="button" data-days="7">7 ימים</button><span class="meta" id="ecount"></span></div>
+    <div id="errs"></div>
+  </section>
+  <section data-p="usage" hidden><div id="use"></div></section>
+  <section data-p="blocks" hidden>
+    <div class="note">כתובת IP שנגעה במלכודת (נתיב פריצה מוכר או מפתח מזויף) נחסמת ל-7 ימים מכל ה-API. ספקים (סליקה, Make, וואטסאפ, שיחות, כניסה עם אפל וגוגל) לא נחסמים אף פעם.</div>
+    <div class="row"><input class="f ltr" id="ipnew" placeholder="IP לחסימה ידנית" style="max-width:260px"><button class="ic-btn ic-btn-secondary" id="ipblock" type="button">חסימה ל-7 ימים</button></div>
+    <div class="scroll"><table class="tbl" id="blk"></table></div>
+  </section>
+</div>
+<dialog id="dlg"><div id="dlgIn"></div><div class="row" style="margin-top:.8rem"><span class="sp"></span><button class="ic-btn ic-btn-secondary" type="button" id="dlgX">סגירה</button></div></dialog>
+<div class="gate" id="gate" hidden>
+  <b>כניסת אדמין</b>
+  <input class="f" id="key" type="password" placeholder="מפתח אדמין" autocomplete="current-password" style="margin:.5rem 0">
+  <button class="ic-btn ic-btn-primary" id="go" type="button">כניסה</button>
+</div>
+<script>
+(function () {
+  var CFG = window.ISHUR_CONFIG;
+  var $ = function (id) { return document.getElementById(id); };
+  var key = '', sess = ''; try { key = localStorage.getItem('ishur_calls_key') || ''; sess = localStorage.getItem('ishur_session') || ''; } catch (e) {}
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function base() { return (CFG && CFG.endpoint) ? CFG.endpoint('status').replace(/\/api\/status$/, '') : 'https://go.ishur.io'; }
+  function when(ts) { var d = new Date(ts); return isNaN(d) ? '' : d.toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+  function ph(p) { p = String(p || ''); return /^972\d{9}$/.test(p) ? '0' + p.slice(3, 5) + '-' + p.slice(5, 8) + '-' + p.slice(8) : p; }
+  function toast(t) { var el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = t; document.body.appendChild(el); setTimeout(function () { el.remove(); }, 2800); }
+  function hdr() { var h = { 'Content-Type': 'application/json' }; if (key) h['x-admin-key'] = key; if (sess) h['x-ishur-session'] = sess; return h; }
+  function showGate() { $('gate').hidden = false; $('main').hidden = true; }
+  function post(path, body) {
+    body = body || {}; if (key && !body.admin_key) body.admin_key = key;
+    return fetch(base() + path, { method: 'POST', headers: hdr(), body: JSON.stringify(body) }).then(function (r) {
+      if (r.status === 401) { location.href = '/next/login.html'; throw new Error('401'); }
+      return r.json().catch(function () { return { ok: false, error: 'http-' + r.status }; }).then(function (j) {
+        if (r.status === 403 && j && (j.error === 'bad-admin-key' || j.error === 'role-required')) { showGate(); }
+        if (!j || j.ok === false) throw new Error((j && j.error) || 'failed');
+        return j;
+      });
+    });
+  }
+  $('go').addEventListener('click', function () { key = $('key').value.trim(); try { localStorage.setItem('ishur_calls_key', key); } catch (e) {} $('gate').hidden = true; $('main').hidden = false; start(); });
+  /* 07/12 Richard: the admin side of the client app. POST /api/app-admin (worker/app-admin.js); admin role only. */
+  var tab = 'accounts', days = 1, all = [];
+  var M = { pin: 'קוד אישי', apple: 'Apple', google: 'Google', code: 'קוד בוואטסאפ' };
+  var EVN = { app_open: 'פתיחה', tab_view: 'מסך', board_click: 'לחיצה', guest_search: 'חיפוש', js_error: 'תקלה', api_fail: 'קריאה נכשלה', push_open: 'פתיחת התראה' };
+  function setTab(t) {
+    tab = t;
+    document.querySelectorAll('[data-t]').forEach(function (b) { var on = b.getAttribute('data-t') === t; b.classList.toggle('is-on', on); b.classList.toggle('on', on); });
+    document.querySelectorAll('[data-p]').forEach(function (s) { s.hidden = s.getAttribute('data-p') !== t; });
+    load();
+  }
+  function fail(el, e) { $(el).innerHTML = '<tr><td><div class="empty">לא הצלחנו לקרוא כרגע (' + esc(e.message) + '). נסו שוב.</div></td></tr>'; }
+  function load() {
+    if (tab === 'accounts') return post('/api/app-admin', { action: 'accounts' }).then(function (j) { all = j.items; paintAcc(); }).catch(function (e) { fail('acc', e); });
+    if (tab === 'devices') return post('/api/app-admin', { action: 'devices' }).then(paintDev).catch(function (e) { fail('dev', e); });
+    if (tab === 'errors') return post('/api/app-admin', { action: 'errors', days: days }).then(paintErr).catch(function (e) { $('errs').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+    if (tab === 'usage') return post('/api/app-admin', { action: 'usage', days: 14 }).then(paintUse).catch(function (e) { $('use').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+    if (tab === 'blocks') return post('/api/app-admin', { action: 'blocks' }).then(paintBlk).catch(function (e) { fail('blk', e); });
+  }
+  function match(a, q) {
+    q = String(q || '').trim().toLowerCase(); if (!q) return true; var dg = q.replace(/\D/g, '').replace(/^0/, '');
+    if (dg.length >= 4 && a.phone.indexOf(dg) > -1) return true;
+    return [a.name].concat(a.emails || [], (a.events || []).map(function (e) { return e.name; })).some(function (x) { return String(x || '').toLowerCase().indexOf(q) > -1; });
+  }
+  function paintAcc() {
+    var L = all.filter(function (a) { return match(a, $('q').value); });
+    $('acount').textContent = L.length + ' מתוך ' + all.length + ' חשבונות';
+    if (!L.length) { $('acc').innerHTML = '<tr><td><div class="empty">אין חשבונות שמתאימים.</div></td></tr>'; return; }
+    $('acc').innerHTML = '<tr><th>טלפון</th><th>אירוע</th><th>כניסה</th><th class="hide-sm">מכשיר</th><th>כניסה אחרונה</th><th>מצב</th></tr>' + L.map(function (a) {
+      return '<tr class="click" data-ph="' + a.phone + '" tabindex="0"><td class="ltr">' + esc(ph(a.phone)) + '</td><td>' + esc((a.events || []).map(function (e) { return e.name + (e.unlinked ? ' (נותק)' : ''); }).join(' · ') || '—') + '</td>' +
+        '<td>' + (a.methods || []).map(function (m) { return '<span class="tag">' + esc(M[m] || m) + '</span>'; }).join('') + '</td>' +
+        '<td class="hide-sm">' + esc(a.platform ? a.platform + (a.ver ? ' ' + a.ver : '') : '—') + '</td><td>' + esc(a.last_login ? when(a.last_login) : '—') + '</td>' +
+        '<td>' + (a.blocked ? '<span class="tag red">חסום</span>' : '<span class="tag ok">פעיל</span>') + '</td></tr>';
+    }).join('');
+  }
+  function paintDev(j) {
+    if (!j.items.length) { $('dev').innerHTML = '<tr><td><div class="empty">אין עדיין מכשירים רשומים להתראות.</div></td></tr>'; return; }
+    $('dev').innerHTML = '<tr><th>טלפון</th><th>אירוע</th><th>מכשירים</th><th>התראות 7 ימים</th><th></th></tr>' + j.items.map(function (a) {
+      return '<tr><td class="ltr">' + esc(ph(a.phone)) + '</td><td>' + esc(a.name || '—') + '</td><td>' + a.devices.map(function (d) { return '<span class="tag">' + esc(d.platform + (d.sandbox ? ' (בדיקה)' : '') + (d.ver ? ' ' + d.ver : '') + ' · ' + when(d.at)) + '</span>'; }).join(' ') + '</td>' +
+        '<td>נשלחו ' + a.push.sent + (a.push.failed ? ' · <span class="tag red">נכשלו ' + a.push.failed + '</span>' : '') + '</td>' +
+        '<td><button class="ic-btn ic-btn-secondary ic-btn-sm" type="button" data-test="' + a.phone + '">התראת בדיקה</button></td></tr>';
+    }).join('');
+  }
+  function paintErr(j) {
+    $('ecount').textContent = j.total + ' אירועי תקלה';
+    if (!j.items.length) { $('errs').innerHTML = '<div class="empty">אין תקלות בתקופה הזו.</div>'; return; }
+    $('errs').innerHTML = j.items.map(function (g) {
+      return '<div class="card' + (g.count > 5 ? ' red' : '') + '"><div class="row"><b class="ltr" style="word-break:break-word">' + esc(g.msg) + '</b><span class="sp"></span><span class="tag">' + g.count + ' פעמים</span></div>' +
+        '<div class="meta">אחרונה: ' + esc(when(g.last)) + ' · גרסאות: ' + esc(g.versions.join(', ')) + '</div>' +
+        '<div class="meta">חשבונות: ' + g.accounts.map(function (a) { return /^972/.test(a.id) ? '<a href="#" data-ph="' + a.id + '">' + esc(a.label) + '</a>' : esc(a.label); }).join(' · ') + '</div></div>';
+    }).join('');
+  }
+  function bars(obj, label) {
+    var E = Object.keys(obj || {}).map(function (k) { return [k, obj[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 12);
+    if (!E.length) return '<div class="empty">אין נתונים עדיין.</div>';
+    var top = E[0][1] || 1;
+    return '<table class="tbl">' + E.map(function (e) { return '<tr><td style="width:40%">' + esc(label ? label(e[0]) : e[0]) + '</td><td><div class="bar" style="width:' + Math.round(e[1] / top * 100) + '%"></div></td><td style="width:60px">' + e[1] + '</td></tr>'; }).join('') + '</table>';
+  }
+  function paintUse(j) {
+    var d = j.daily || [], last = d[d.length - 1] || {};
+    var peak = Math.max.apply(null, d.map(function (x) { return x.clients; }).concat([1]));
+    $('use').innerHTML = '<div class="kpis"><div class="kpi"><div class="l">פעילים היום</div><div class="v">' + (last.clients || 0) + '</div></div>' +
+      '<div class="kpi"><div class="l">פתיחות היום</div><div class="v">' + (last.opens || 0) + '</div></div>' +
+      '<div class="kpi"><div class="l">פעילים ב-14 ימים (שיא יומי)</div><div class="v">' + peak + '</div></div></div>' +
+      '<h2>פעילים בכל יום</h2><table class="tbl">' + d.map(function (x) { return '<tr><td style="width:90px">' + esc(x.day.slice(5).split('-').reverse().join('/')) + '</td><td><div class="bar" style="width:' + Math.round(x.clients / peak * 100) + '%"></div></td><td style="width:60px">' + x.clients + '</td></tr>'; }).join('') + '</table>' +
+      '<h2>מסכים</h2>' + bars(j.tabs) + '<h2>עמודי הלוח</h2>' + bars(j.board_pages) + '<h2>על מה לוחצים הכי הרבה</h2>' + bars(j.board_controls) + '<h2>גרסאות בשימוש</h2>' + bars(j.versions) + '<h2>מערכות הפעלה</h2>' + bars(j.platforms);
+  }
+  function paintBlk(j) {
+    if (!j.items.length) { $('blk').innerHTML = '<tr><td><div class="empty">אין כתובות חסומות.</div></td></tr>'; return; }
+    var WHY = { 'trap-path': 'נתיב מלכודת', 'fake-key': 'מפתח מזויף', manual: 'ידני' };
+    $('blk').innerHTML = '<tr><th>IP</th><th>סיבה</th><th>נתיב</th><th>מתי</th><th>עד</th><th></th></tr>' + j.items.map(function (b) {
+      return '<tr><td class="ltr">' + esc(b.ip) + '</td><td>' + esc(WHY[b.why] || b.why || '') + '</td><td class="ltr">' + esc(b.path || '') + '</td><td>' + esc(when(b.at)) + '</td><td>' + esc(when(b.until)) + '</td>' +
+        '<td><button class="ic-btn ic-btn-secondary ic-btn-sm" type="button" data-unip="' + esc(b.ip) + '">הסרת חסימה</button></td></tr>';
+    }).join('');
+  }
+  function detail(phone) {
+    $('dlgIn').innerHTML = '<div class="meta">טוען…</div>'; if (!$('dlg').open) $('dlg').showModal();
+    post('/api/app-admin', { action: 'detail', phone: phone, days: 14 }).then(function (j) {
+      var a = j.account || { phone: phone, events: [], devices: [], methods: [] };
+      var tl = j.timeline || [];
+      $('dlgIn').innerHTML = '<div class="row"><h2 style="margin:0" class="ltr">' + esc(ph(a.phone)) + '</h2>' + (a.blocked ? '<span class="tag red">חסום</span>' : '') + '<span class="sp"></span>' +
+        '<button class="ic-btn ic-btn-secondary" type="button" data-act="' + (a.blocked ? 'unblock' : 'block') + '">' + (a.blocked ? 'הסרת חסימה' : 'חסימה') + '</button>' +
+        '<button class="ic-btn ic-btn-secondary" type="button" data-act="delete" style="color:var(--warn)">מחיקת חשבון</button></div>' +
+        '<div class="meta">כניסה: ' + esc((a.methods || []).map(function (m) { return M[m] || m; }).join(', ') || '—') + (a.emails && a.emails.length ? ' · ' + esc(a.emails.join(', ')) : '') + ' · התראות 7 ימים: ' + j.push.sent + ' נשלחו, ' + j.push.failed + ' נכשלו</div>' +
+        '<h2>אירועים</h2>' + ((a.events || []).length ? a.events.map(function (e) { return '<div class="row card"><span>' + esc(e.name) + ' · ' + esc(e.date || '') + '</span><span class="sp"></span>' + (e.unlinked ? '<span class="tag red">נותק</span>' : '') +
+          '<button class="ic-btn ic-btn-secondary ic-btn-sm" type="button" data-act="' + (e.unlinked ? 'relink' : 'unlink') + '" data-tok="' + esc(e.token) + '">' + (e.unlinked ? 'חיבור מחדש' : 'ניתוק מהאירוע') + '</button></div>'; }).join('') : '<div class="meta">אין אירוע מקושר.</div>') +
+        '<h2>ציר זמן · 14 ימים (' + tl.length + ')</h2>' + (tl.length ? '<div class="scroll"><table class="tbl">' + tl.map(function (e) {
+          var p = e.p || {}; var what = p.tab || p.page || p.id || p.msg || '';
+          return '<tr><td style="white-space:nowrap">' + esc(when(e.t)) + '</td><td>' + ((e.n === 'js_error' || e.n === 'api_fail') ? '<span class="tag red">' + esc(EVN[e.n]) + '</span>' : esc(EVN[e.n] || e.n)) + '</td><td class="ltr">' + esc(what) + '</td><td class="hide-sm">' + esc((e.plat || '') + ' ' + (e.ver || '')) + '</td></tr>';
+        }).join('') + '</table></div>' : '<div class="meta">אין פעילות בתקופה.</div>');
+      $('dlgIn').querySelectorAll('[data-act]').forEach(function (b) { b.addEventListener('click', function () { act(a.phone, b.getAttribute('data-act'), b.getAttribute('data-tok')); }); });
+    }).catch(function (e) { $('dlgIn').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+  function act(phone, what, tok) {
+    var body = { action: what, phone: phone };
+    if (what === 'delete') {
+      var t = prompt('מחיקת החשבון מוחקת את הכניסות, המכשירים, הקוד ונתוני השימוש. האירועים עצמם נשארים. אי אפשר לבטל.\nכדי לאשר, הקלידו את מספר הטלפון: ' + ph(phone));
+      if (!t) return; var dg = t.replace(/\D/g, '').replace(/^0/, '972'); if (dg !== phone) { toast('המספר לא תואם. לא נמחק כלום.'); return; } body.confirm = phone;
+    }
+    if (what === 'block' && !confirm('לחסום את החשבון? כל הכניסות שלו ייחסמו מיד.')) return;
+    if (what === 'unlink' && !confirm('לנתק את החשבון מהאירוע הזה? הוא לא יראה אותו יותר באפליקציה.')) return;
+    if (tok) body.token = tok;
+    post('/api/app-admin', body).then(function () { toast('בוצע'); if (what === 'delete') { $('dlg').close(); load(); } else { detail(phone); post('/api/app-admin', { action: 'accounts' }).then(function (j) { all = j.items; paintAcc(); }).catch(function () {}); } })
+      .catch(function (e) { toast('לא בוצע: ' + e.message); });
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-t]'); if (t) return setTab(t.getAttribute('data-t'));
+    var dd = e.target.closest('[data-days]'); if (dd) { days = +dd.getAttribute('data-days'); document.querySelectorAll('[data-days]').forEach(function (b) { var on = b === dd; b.classList.toggle('is-on', on); b.classList.toggle('on', on); }); return load(); }
+    var r = e.target.closest('[data-ph]'); if (r) { e.preventDefault(); return detail(r.getAttribute('data-ph')); }
+    var pt = e.target.closest('[data-test]'); if (pt) { pt.disabled = true; return post('/api/app/push-test', { phone: pt.getAttribute('data-test') }).then(function () { toast('ההתראה נשלחה'); }).catch(function (er) { toast('לא נשלחה: ' + er.message); }).then(function () { pt.disabled = false; }); }
+    var ub = e.target.closest('[data-unip]'); if (ub) { if (!confirm('להסיר את החסימה של ' + ub.getAttribute('data-unip') + '?')) return; return post('/api/app-admin', { action: 'ip-unblock', ip: ub.getAttribute('data-unip') }).then(function () { toast('החסימה הוסרה'); load(); }).catch(function (er) { toast(er.message); }); }
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches && e.target.matches('tr[data-ph]')) detail(e.target.getAttribute('data-ph')); });
+  $('q').addEventListener('input', paintAcc);
+  $('refresh').addEventListener('click', load);
+  $('dlgX').addEventListener('click', function () { $('dlg').close(); });
+  $('ipblock').addEventListener('click', function () { var ip = $('ipnew').value.trim(); if (!ip) return; post('/api/app-admin', { action: 'ip-block', ip: ip, days: 7 }).then(function () { $('ipnew').value = ''; toast('נחסם'); load(); }).catch(function (er) { toast(er.message); }); });
+  function start() { load(); }
+  if (key || sess) start(); else showGate();
+})();
+</script>
+</body>
+</html>

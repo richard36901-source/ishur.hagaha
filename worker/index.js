@@ -104,7 +104,15 @@ import { handleOutreach, handleOutreachTrack } from './outreach.js';   /* 02/11 
 /* 02/11 noa-chase: Monday "לא ענה" → Noa's cadence queue, post-call QA, memory. All behind NOA_CHASE. */
 import { noaChaseTick, noaChaseCallEnded, memoryBlock, getMemory } from './noa.js';
 import { reviewCall, applyReview, callFromRetell, transcriptAnswer } from './callqa.js';
-import { linkedTo as identLinkedTo } from './identity.js';   /* 06/12 app-code reply: a linked Apple/Google account goes to a person */
+import { linkedTo as identLinkedTo } from './identity.js';
+/* 07/12 app admin, IP guard, e-sign (app-admin.js · ipguard.js · esign.js) */
+import { handleAppAdmin } from './app-admin.js';
+import { guard as ipGuard, listBlocked as ipListBlocked, unblockIp, blockIp, bodyHasFakeKey, FAKE_KEY as IP_FAKE_KEY } from './ipguard.js';
+import { handleEsign } from './esign.js';
+import { TEMPLATE_ISHUR } from './esign-template-ishur.js';
+import { TERMS as TERMS_NOW } from './terms-version.js';
+import { unlinkAll as identUnlinkAll } from './identity.js';
+import { report as appEvReport, recent as appEvRecent, purge as appEvPurge, uidFor as appUidFor } from './app-events.js';   /* 06/12 app-code reply: a linked Apple/Google account goes to a person */
 import { isReviewPhone as isReviewPhoneAcct } from './account.js';
 import { handleApp, answerHook as appAnswerHook, morningRun as appMorningRun } from './app-push.js';
 /* 28/11 per-event old wording (terms.js): one event keeps the words it had before 26/11 */
@@ -9253,6 +9261,27 @@ function eventsForPhone(raw, phone) {
   return out;
 }
 
+/* 07/12: admin role only (owner, or roles.js 'admin'); the admin key alone (no signed-in person) counts as admin */
+async function adminOnly(request, env, b) {
+  const key = (b && b.admin_key) || request.headers.get('x-admin-key') || '';
+  if (!isAdmin(env, key)) return { ok: false, status: 403, error: 'bad-admin-key' };
+  const email = String(request.headers.get('x-ishur-user') || '').trim().toLowerCase();
+  if (!email) return { ok: true, user: '' };
+  const u = await getUser(env, email).catch(() => null);
+  if (u && u.role === 'owner') return { ok: true, user: email };
+  if ((await rolesOf(env, u || email)).includes('admin')) return { ok: true, user: email };
+  return { ok: false, status: 403, error: 'role-required' };
+}
+function appAdminDeps() {
+  return { okJson, deny, authorize: adminOnly, readSnapshot: e => readSnapshot(e, 'dashboard'), eventsForPhone, audit: (e, r) => logEvent(e, r),
+    unlinkAll: identUnlinkAll, linkedTo: identLinkedTo, evReport: appEvReport, evRecent: appEvRecent, evPurge: appEvPurge, uidFor: appUidFor,
+    listBlocked: ipListBlocked, unblockIp, blockIp };
+}
+function esignDeps(env) {
+  return { okJson, deny, isAdmin, authorize: adminOnly, terms: TERMS_NOW, template: TEMPLATE_ISHUR, pdf: (e, h) => reportPdf(e, h),
+    slack: (e, t, o) => slackPost(e, t, { oneoff: true, ...(o || {}) }), business: { name: 'ishur.io · אישורי הגעה', operator: 'ריצארד טומסקי, עוסק מורשה (ishur.io)' },
+    base: isStaging(env) ? 'https://staging.ishur.io' : 'https://ishur.io' };
+}
 /* 12/11 personal-area: what account.js needs from here (same pattern as raffle / crm deps) */
 function accountDeps() {
   return { okJson, deny, normPhone, overBudget, memOver, otpAttemptAllowed, safeEqual, tokenRecord, referralSummary: async (e, t) => referralSummary(e, t, await tokenRecord(e, t)), readSnapshot: (e, cls) => readSnapshot(e, cls).then(r => withDemo(e, r)), eventsForPhone, allPaidEvents, logEvent, slackSend,
@@ -12724,6 +12753,10 @@ const WORKER = {
   /* 16/11 login + users (auth.js): authGate is the one place a user session is accepted (and, only when KV cfg:auth_enforce = 'on', where a bare shared key from a browser is refused). No session and switch off = the same request, untouched. */
   async fetch(request, env, ctx) {
     installStagingGuard(env); env = meterEnv(wrapEmail(env));
+    /* 07/12 ipguard.js: blocked IPs and honeypot traps, before anything else */
+    { const gd = { slack: (e, t, o) => slackPost(e, t, { oneoff: true, ...(o || {}) }), audit: (e, r) => logEvent(e, r) };
+      const gr = await ipGuard(request, env, gd).catch(() => null); if (gr) return gr;
+      if (await bodyHasFakeKey(request).catch(() => false)) { const g2 = await ipGuard(new Request(request.url + (request.url.includes('?') ? '&' : '?') + 'k=' + IP_FAKE_KEY, { method: 'GET', headers: request.headers }), env, gd).catch(() => null); if (g2) return g2; } }
     const meter = beginInvocation(env, request.method + ' ' + new URL(request.url).pathname.replace(/[0-9a-f-]{20,}|\d{6,}/gi, '#'));
     const done = () => { const p = endInvocation(env, meter).catch(() => {}); try { ctx.waitUntil(p); } catch {} };
     try {
@@ -14676,6 +14709,9 @@ const WORKER = {
     }
     /* 28/11 client-file.js: the client's file (admin / client_comms; every access is written to the audit) and its signed attachment link */
     if (url.pathname === '/api/client-file') return handleClientFile(request, env, origin, clientFileDeps());
+    /* 07/12 app admin page (next/app-admin.html) and our own e-sign (esign.js, next/agreements.html, sign.html) */
+    if (url.pathname === '/api/app-admin') return handleAppAdmin(request, env, origin, appAdminDeps());
+    if (url.pathname === '/api/esign') return handleEsign(request, env, origin, esignDeps(env));
     if (url.pathname === '/api/client-file/media' && request.method === 'GET') return handleClientFileMedia(request, env, origin, clientFileDeps());
     if (url.pathname === '/api/call-link' && request.method === 'POST') {
       return handleCallLink(request, env, origin, { isAdmin, okJson, deny, logEvent, recordingLink: (e, id, days) => audit.recordingLink(e, id, days) });

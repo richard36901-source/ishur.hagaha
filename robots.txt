@@ -24,6 +24,7 @@ Disallow: /calls.html
 Disallow: /answers.html
 Disallow: /dashboard.html
 Disallow: /admin.html
+Disallow: /admin-backup/keys
 Disallow: /admin.new.html
 Disallow: /admin-login.html
 Disallow: /hq.html

@@ -95,12 +95,16 @@ export async function mintSession(env, phone) {
   if (env.RATE) await env.RATE.put('acctsess:' + nonce, JSON.stringify({ phone, at: new Date().toISOString() }), { expirationTtl: SESSION_DAYS * 86400 }).catch(() => {});
   return `acct.${phone}.${nonce}.${sig}`;
 }
+/* 07/12 app admin (app-admin.js): an admin can unlink one phone from one event; KV acctunlink:<phone> = [tokens] */
+export async function unlinkedList(env, phone) { try { const l = JSON.parse((env.RATE && await env.RATE.get('acctunlink:' + phone)) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } }
+export async function unlinkedFrom(env, phone, token) { return (await unlinkedList(env, phone)).includes(String(token || '')); }
 /* → phone, or '' */
 export async function verifySession(env, token, safeEqual) {
   const m = String(token || '').match(/^acct\.(972\d{8,9})\.([0-9a-f]{32})\.([0-9a-f]{32})$/);
   if (!m || !env.ADMIN_KEY) return '';
   if (!safeEqual(m[3], await sessionSig(env, m[2], m[1]))) return '';
   if (env.RATE && await env.RATE.get('acctrev:' + m[2]).catch(() => null)) return '';
+  if (env.RATE && await env.RATE.get('acctblock:' + m[1]).catch(() => null)) return '';   /* 07/12 app admin: a blocked account has no session anywhere */
   return m[1];
 }
 /* an email-only account: acctm.<email as hex>.<nonce>.<sig>. A different prefix and signing label than a phone session, so neither can pass as the other. */
@@ -225,6 +229,7 @@ export async function boardSessionOk(env, d, raw, token, session) {
   }
   const phone = await verifySession(env, session, d.safeEqual);
   if (!phone) return false;
+  if (await unlinkedFrom(env, phone, token)) return false;   /* 07/12 app admin: unlinked from this one event */
   /* 18/11: the PIN is checked against the phone on the token record, so that same phone must open the board.
      Asking the events sheet alone (paid, not cancelled, same owner cell) sent clients back to the code card
      after a correct code whenever the sheet row and the record disagreed. */
@@ -545,7 +550,8 @@ export async function handleAccount(request, env, origin, url, d) {
   if (path === 'me') {
     const raw = await d.readSnapshot(env, 'dashboard').catch(() => null);
     if (!raw) return d.deny(502, 'reader-failed', origin);
-    const evs = d.eventsForPhone(raw, phone);
+    const cut = await unlinkedList(env, phone);
+    const evs = d.eventsForPhone(raw, phone).filter(e => !cut.includes(e.token));
     const fbs = {};
     await Promise.all(evs.map(async e => { fbs[e.token] = await kvJson(env, 'fb:' + e.token); }));
     const [ledger, contact] = await Promise.all([readLedger(env, phone), readContact(env, phone)]);

@@ -17,7 +17,7 @@ export const NAMES = new Set([
   'pull_refresh', 'offline_view', 'events_open', 'ref_open', 'terms_open', 'review_prompt', 'review_go', 'review_later', 'rate_prompt', 'calendar_open', 'lang_set',
   'push_sheet_view', 'push_yes', 'push_no', 'push_granted', 'push_denied', 'push_pref', 'push_open',
   'help_open', 'help_topic', 'help_done',
-  'delete_open', 'delete_request', 'js_error',
+  'delete_open', 'delete_request', 'js_error', 'api_fail',   /* 07/12 app admin: a failed server call (no PII: msg is cleaned) */
   'board_view', 'board_click',
   'purchase_view', 'purchase_start', 'purchase_done',   /* reserved for 1.1 */
 ]);
@@ -115,7 +115,7 @@ export async function daySummary(env, day, { today = dayOf() } = {}) {
         if (e.n === 'tab_view' && p.tab) { bump(sum.tabs, p.tab); bump(u.tabs, p.tab); }
         if (e.n === 'board_view' && p.page) bump(sum.pages, p.page);
         if (e.n === 'board_click' && p.id) bump(sum.clicks, (p.page || '') + '#' + p.id);
-        if (e.n === 'js_error') bump(sum.errors, p.msg || 'unknown');
+        if (e.n === 'js_error' || e.n === 'api_fail') bump(sum.errors, (e.n === 'api_fail' ? 'api: ' : '') + (p.msg || p.id || 'unknown'));
       }
     }
   }
@@ -135,7 +135,7 @@ async function dbSummaries(env, list) {
     if (r.name === 'tab_view' && r.tab) { bump(sum.tabs, r.tab, c); bump(u.tabs, r.tab, c); }
     if (r.name === 'board_view' && r.page) bump(sum.pages, r.page, c);
     if (r.name === 'board_click' && r.ctl) bump(sum.clicks, (r.page || '') + '#' + r.ctl, c);
-    if (r.name === 'js_error') bump(sum.errors, r.msg || 'unknown', c);
+    if (r.name === 'js_error' || r.name === 'api_fail') bump(sum.errors, (r.name === 'api_fail' ? 'api: ' : '') + (r.msg || r.ctl || 'unknown'), c);
   }
   for (const sum of Object.values(by)) for (const u of Object.values(sum.users)) { bump(sum.plat, u.plat || 'web'); bump(sum.ver, u.ver || '?'); }
   return list.map(d => by[d]);
@@ -210,4 +210,26 @@ export async function purge(env, phone) {
   await Promise.all([...days].map(d => env.RATE.delete('appsum:' + d)));
   await env.RATE.delete('appfirst:' + uid);
   return { ok: true, removed: keys.length + removedDb };
+}
+
+/* 07/12 app admin (app-admin.js): raw events of the last `days`, newest first.
+   uid → only that client's (the timeline); errors → only js_error / api_fail, with the uid of each. */
+export async function recent(env, { days = 1, uid = '', errors = false, limit = 500, now = new Date() } = {}) {
+  const n = Math.max(1, Math.min(31, Number(days) || 1)), since = now.getTime() - n * 86400e3, out = [];
+  const want = e => (!errors || e.n === 'js_error' || e.n === 'api_fail');
+  if (env.APP_DB) {
+    const q = env.APP_DB.prepare('SELECT ts, uid, name, plat, ver, tab, page, ctl, msg, props FROM app_events WHERE ts >= ?' + (uid ? ' AND uid = ?' : '') + (errors ? " AND name IN ('js_error','api_fail')" : '') + ' ORDER BY ts DESC LIMIT ?');
+    const r = await (uid ? q.bind(since, uid, limit) : q.bind(since, limit)).all();
+    return (r.results || []).map(x => { let p = {}; try { p = JSON.parse(x.props || '{}'); } catch {} return { t: x.ts, uid: x.uid, n: x.name, plat: x.plat, ver: x.ver, p }; });
+  }
+  const today = dayOf(now);
+  for (let i = 0; i < n; i++) {
+    const day = addDays(today, -i);
+    const keys = (await listAll(env, 'appev:' + day + ':')).filter(k => !uid || k.split(':')[2] === uid);
+    for (let j = 0; j < keys.length; j += 40) {
+      const vals = await Promise.all(keys.slice(j, j + 40).map(k => env.RATE.get(k)));
+      for (const v of vals) { let rec; try { rec = JSON.parse(v); } catch { continue; } if (!rec || !Array.isArray(rec.ev)) continue; for (const e of rec.ev) if (e.t >= since && want(e)) out.push({ t: e.t, uid: rec.uid, n: e.n, plat: rec.plat, ver: rec.ver, p: e.p || {} }); }
+    }
+  }
+  return out.sort((a, b) => b.t - a.t).slice(0, limit);
 }

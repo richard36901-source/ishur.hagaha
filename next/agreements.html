@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>הסכמים · ishur.io</title>
+<link rel="icon" type="image/png" sizes="128x128" href="/assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/next/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ishur ניהול">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
+<script src="/config.js?v=8e25532b"></script>
+<script src="/assets/ux.js?v=d856c0a4"></script>
+<script src="/next/assets/adminbar.js?v=f8073d0e" defer></script>
+<script src="/assets/guard.js?v=3d3ebda2"></script>
+<script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+<style>
+  :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--pine-s:rgba(15,76,53,.09);--warn:#A8402F;--warn-s:rgba(168,64,47,.08);--amber:#9A5B00;--soft:#F4F2EC}
+  html[data-theme=dark]{--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;--paper:#131714;--card:#1A201C;--line:#2A322C;--pine:#7BC9A4;--pine-s:rgba(123,201,164,.14);--warn:#E58C7C;--warn-s:rgba(229,140,124,.12);--amber:#E3AA4C;--soft:#202722}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:'Heebo',sans-serif;font-size:14px;line-height:1.45}
+  .wrap{max-width:1100px;margin:0 auto;padding:1rem 1rem 4rem}
+  h1{font-family:'Frank Ruhl Libre',serif;color:var(--pine);font-size:1.5rem;margin:0}
+  h2{font-size:.95rem;margin:1.2rem 0 .5rem;color:var(--ink2)}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin-bottom:.6rem}
+  .tabs{display:flex;gap:.35rem;flex-wrap:wrap;margin:.4rem 0 .8rem}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.65rem .8rem;margin:.4rem 0}
+  .card.red{border-color:var(--warn);background:var(--warn-s)}
+  .meta{font-size:.78rem;color:var(--ink3)}
+  .row{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+  .sp{flex:1}
+  .scroll{overflow-x:auto}
+  .tbl{width:100%;border-collapse:collapse;font-size:.84rem}
+  .tbl td,.tbl th{padding:.45rem .35rem;border-top:1px solid var(--line);text-align:start;vertical-align:top}
+  .tbl th{font-weight:600;color:var(--ink3);font-size:.76rem;border-top:0}
+  .tbl tr.click{cursor:pointer}
+  .tbl tr.click:hover td{background:var(--soft)}
+  .tag{display:inline-block;font-size:.72rem;border-radius:6px;padding:0 .4rem;border:1px solid var(--line);color:var(--ink2);margin-inline-end:.25rem;white-space:nowrap}
+  .tag.red{color:var(--warn);border-color:var(--warn)}.tag.ok{color:var(--pine);border-color:var(--pine)}.tag.am{color:var(--amber);border-color:var(--amber)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.5rem}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.6rem .75rem}
+  .kpi .l{font-size:.76rem;color:var(--ink3)}.kpi .v{font-size:1.3rem;font-weight:700;font-variant-numeric:tabular-nums}
+  .bar{height:8px;border-radius:4px;background:var(--pine);min-width:2px}
+  .empty{color:var(--ink3);padding:1.2rem;text-align:center;border:1px dashed var(--line);border-radius:8px}
+  .ltr{direction:ltr;unicode-bidi:isolate}
+  .f{font:inherit;padding:.55rem .6rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:44px;width:100%}
+  textarea.f{min-height:120px;line-height:1.5}
+  .ic-btn{min-height:44px}
+  .gate{max-width:360px;margin:4rem auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:1.2rem}
+  .note{font-size:.82rem;color:var(--ink2);padding:.5rem .6rem;border-radius:8px;background:var(--soft);margin:.4rem 0}
+  .toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:.6rem 1rem;border-radius:8px;font-size:.86rem;z-index:50}
+  dialog{border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);max-width:min(920px,96vw);width:100%;padding:1rem}
+  dialog::backdrop{background:rgba(0,0,0,.35)}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.55rem}
+  label.l{display:block;font-size:.78rem;color:var(--ink3);margin-bottom:.2rem}
+  @media (max-width:640px){.hide-sm{display:none}}
+</style>
+</head>
+<body class="ic-ui">
+<div class="wrap" id="main">
+  <div class="top">
+    <h1>הסכמים</h1>
+    <div class="row">
+      <button class="ic-btn ic-btn-secondary" id="tplBtn" type="button">עריכת התבנית</button>
+      <button class="ic-btn ic-btn-primary" id="newBtn" type="button">הסכם חדש</button>
+    </div>
+  </div>
+  <div class="note">החתימה כאן: שם מלא, ת"ז (עם בדיקת ספרת ביקורת), חתימה ביד או בהקלדה, וסימון "קראתי ואני מסכים להסכם ולתקנון". בלי קוד ב-SMS. כל פתיחה וכל חתימה נשמרות עם ראיות. המערכת לא שולחת את הקישור לבד: מעתיקים אותו ושולחים.</div>
+  <div class="row"><input class="f" id="q" type="search" placeholder="חיפוש: שם, טלפון, אירוע" style="max-width:380px"><span class="meta" id="cnt"></span></div>
+  <div class="scroll"><table class="tbl" id="list"></table></div>
+</div>
+<dialog id="ed">
+  <h2 style="margin-top:0" id="edT">הסכם חדש</h2>
+  <div class="grid2">
+    <div><label class="l" for="fName">שם הלקוח *</label><input class="f" id="fName"></div>
+    <div><label class="l" for="fPhone">טלפון *</label><input class="f ltr" id="fPhone" inputmode="tel"></div>
+    <div><label class="l" for="fEvent">סוג האירוע</label><input class="f" id="fEvent" list="evTypes"><datalist id="evTypes"><option>חתונה</option><option>בר מצווה</option><option>בת מצווה</option><option>ברית</option><option>אירוע חברה</option><option>יום הולדת</option></datalist></div>
+    <div><label class="l" for="fDate">תאריך</label><input class="f" id="fDate" type="date"></div>
+    <div><label class="l" for="fGuests">מוזמנים</label><input class="f" id="fGuests" type="number" min="0" inputmode="numeric"></div>
+    <div><label class="l" for="fVenue">מקום</label><input class="f" id="fVenue"></div>
+  </div>
+  <h2>חבילה</h2>
+  <div class="grid2">
+    <div><label class="l" for="pPlan">חבילה</label><select class="f" id="pPlan"></select></div>
+    <div><label class="l" for="pRec">רשומות עד</label><select class="f" id="pRec"></select></div>
+    <div><label class="l" for="hCount">דיילות</label><select class="f" id="hCount"><option value="0">בלי</option><option value="1">1</option><option value="2">2</option></select></div>
+    <div><label class="l" for="tFee">נסיעות מחוץ למרכז</label><input class="f" id="tFee" placeholder="למשל: 250 ₪ לדיילת"></div>
+  </div>
+  <div id="items" class="meta" style="margin:.4rem 0"></div>
+  <h2>תוספות</h2>
+  <div id="addons"></div>
+  <button class="ic-btn ic-btn-secondary ic-btn-sm" type="button" id="addAddon">+ תוספת</button>
+  <h2>מחיר</h2>
+  <div class="grid2">
+    <div><label class="l" for="price">מחיר כולל (₪)</label><input class="f" id="price" type="number" min="0" inputmode="decimal"><div class="meta" id="calc"></div></div>
+    <div><label class="l" for="vat">מע"מ</label><select class="f" id="vat"><option>כולל מע"מ</option><option>+ מע"מ</option></select></div>
+    <div><label class="l" for="pay">תנאי תשלום</label><input class="f" id="pay" placeholder="למשל: קישור תשלום באשראי"></div>
+  </div>
+  <h2>תנאים מיוחדים</h2>
+  <textarea class="f" id="special" placeholder="ריק = הסעיף לא יופיע בהסכם"></textarea>
+  <div class="row" style="margin-top:.8rem"><span class="meta" id="edMsg"></span><span class="sp"></span>
+    <button class="ic-btn ic-btn-secondary" type="button" id="edX">ביטול</button>
+    <button class="ic-btn ic-btn-primary" type="button" id="edSave">שמירה</button></div>
+</dialog>
+<dialog id="dv"><div id="dvIn"></div><div class="row" style="margin-top:.8rem"><span class="sp"></span><button class="ic-btn ic-btn-secondary" type="button" id="dvX">סגירה</button></div></dialog>
+<dialog id="tp">
+  <h2 style="margin-top:0">תבנית ההסכם</h2>
+  <div class="note">שדות: {{client_name}} {{client_id}} {{client_phone}} {{event_type}} {{event_date}} {{event_venue}} {{records}} {{package_name}} {{package_items}} {{addons}} {{hostesses}} {{travel_fee}} {{price}} {{vat_note}} {{payment_terms}} {{special_terms}} {{terms_version}} {{signature}} {{signed_at}} {{date_signed}}. סעיף "דיילות" יופיע רק כשיש דיילות; סעיף "תנאים מיוחדים" נמחק כשהוא ריק. שמירה שומרת את הגרסה הקודמת בארכיון. הסכמים קיימים לא משתנים.</div>
+  <textarea class="f ltr-no" id="tpl" style="min-height:50vh;font-family:ui-monospace,Menlo,monospace;font-size:.82rem" dir="rtl"></textarea>
+  <div class="row" style="margin-top:.8rem"><span class="meta" id="tpMsg"></span><span class="sp"></span>
+    <button class="ic-btn ic-btn-secondary" type="button" id="tpX">ביטול</button>
+    <button class="ic-btn ic-btn-primary" type="button" id="tpSave">שמירת התבנית</button></div>
+</dialog>
+<div class="gate" id="gate" hidden>
+  <b>כניסת אדמין</b>
+  <input class="f" id="key" type="password" placeholder="מפתח אדמין" autocomplete="current-password" style="margin:.5rem 0">
+  <button class="ic-btn ic-btn-primary" id="go" type="button">כניסה</button>
+</div>
+<script>
+(function () {
+  var CFG = window.ISHUR_CONFIG;
+  var $ = function (id) { return document.getElementById(id); };
+  var key = '', sess = ''; try { key = localStorage.getItem('ishur_calls_key') || ''; sess = localStorage.getItem('ishur_session') || ''; } catch (e) {}
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function base() { return (CFG && CFG.endpoint) ? CFG.endpoint('status').replace(/\/api\/status$/, '') : 'https://go.ishur.io'; }
+  function when(ts) { var d = new Date(ts); return isNaN(d) ? '' : d.toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+  function ph(p) { p = String(p || ''); return /^972\d{9}$/.test(p) ? '0' + p.slice(3, 5) + '-' + p.slice(5, 8) + '-' + p.slice(8) : p; }
+  function toast(t) { var el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = t; document.body.appendChild(el); setTimeout(function () { el.remove(); }, 2800); }
+  function hdr() { var h = { 'Content-Type': 'application/json' }; if (key) h['x-admin-key'] = key; if (sess) h['x-ishur-session'] = sess; return h; }
+  function showGate() { $('gate').hidden = false; $('main').hidden = true; }
+  function post(path, body) {
+    body = body || {}; if (key && !body.admin_key) body.admin_key = key;
+    return fetch(base() + path, { method: 'POST', headers: hdr(), body: JSON.stringify(body) }).then(function (r) {
+      if (r.status === 401) { location.href = '/next/login.html'; throw new Error('401'); }
+      return r.json().catch(function () { return { ok: false, error: 'http-' + r.status }; }).then(function (j) {
+        if (r.status === 403 && j && (j.error === 'bad-admin-key' || j.error === 'role-required')) { showGate(); }
+        if (!j || j.ok === false) throw new Error((j && j.error) || 'failed');
+        return j;
+      });
+    });
+  }
+  $('go').addEventListener('click', function () { key = $('key').value.trim(); try { localStorage.setItem('ishur_calls_key', key); } catch (e) {} $('gate').hidden = true; $('main').hidden = false; start(); });
+  /* 07/12 Richard: our own e-sign instead of FillFaster. POST /api/esign (worker/esign.js).
+     Open from a lead: agreements.html?new=1&name=…&phone=…&event=…&date=YYYY-MM-DD&guests=…&venue=… */
+  var items = [], offers = null, editing = '';
+  var ST = { created: ['נוצר', ''], sent: ['נשלח', 'am'], opened: ['נפתח', 'am'], signed: ['נחתם', 'ok'] };
+  function ils(n) { return n == null || n === '' ? '—' : '₪' + Number(n).toLocaleString('he-IL'); }
+  function dmy(d) { return d ? String(d).split('-').reverse().join('/') : ''; }
+  function load() {
+    return post('/api/esign', { action: 'list' }).then(function (j) { items = j.items; paint(); }).catch(function (e) { $('list').innerHTML = '<tr><td><div class="empty">לא הצלחנו לקרוא (' + esc(e.message) + ').</div></td></tr>'; });
+  }
+  function paint() {
+    var q = $('q').value.trim().toLowerCase(), dg = q.replace(/\D/g, '').replace(/^0/, '');
+    var L = items.filter(function (x) { return !q || (dg.length >= 4 && String(x.phone).indexOf(dg) > -1) || [x.name, x.event].some(function (s) { return String(s || '').toLowerCase().indexOf(q) > -1; }); });
+    $('cnt').textContent = L.length + ' הסכמים';
+    if (!L.length) { $('list').innerHTML = '<tr><td><div class="empty">אין עדיין הסכמים. "הסכם חדש" פותח אחד.</div></td></tr>'; return; }
+    $('list').innerHTML = '<tr><th>לקוח</th><th>אירוע</th><th>מחיר</th><th>סטטוס</th><th class="hide-sm">נוצר</th><th class="hide-sm">ת"ז</th><th></th></tr>' + L.map(function (x) {
+      var s = ST[x.status] || [x.status, ''];
+      return '<tr class="click" data-id="' + x.id + '" tabindex="0"><td>' + esc(x.name) + '<div class="meta ltr">' + esc(ph(x.phone)) + '</div></td><td>' + esc(x.event || '—') + (x.date ? ' · ' + esc(dmy(x.date)) : '') + '</td><td>' + esc(ils(x.price)) + '</td>' +
+        '<td><span class="tag ' + s[1] + '">' + s[0] + '</span>' + (x.ver > 1 ? '<span class="tag">גרסה ' + x.ver + '</span>' : '') + (x.opened ? '<div class="meta">' + x.opened + ' פתיחות</div>' : '') + '</td>' +
+        '<td class="hide-sm">' + esc(when(x.created_at)) + '</td><td class="hide-sm ltr">' + esc(x.id_masked || '') + '</td><td><button class="ic-btn ic-btn-secondary ic-btn-sm" type="button" data-pdf="' + x.id + '">PDF</button></td></tr>';
+    }).join('');
+  }
+  /* ── the price list (offers.json, the same prices as the site) ── */
+  function loadOffers() { return offers ? Promise.resolve(offers) : fetch('/offers.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (o) { offers = o; fillPlans(); return o; }).catch(function () { offers = { packages: [], hostesses: { tiers: [] } }; return offers; }); }
+  function pkgOf(k) { return (offers.packages || []).filter(function (p) { return p.key === k; })[0] || null; }
+  function fillPlans() {
+    $('pPlan').innerHTML = '<option value="">בלי חבילה</option>' + (offers.packages || []).map(function (p) { return '<option value="' + esc(p.key) + '">' + esc(p.name) + '</option>'; }).join('');
+    fillRecs();
+  }
+  function fillRecs() {
+    var p = pkgOf($('pPlan').value), cur = $('pRec').value;
+    var R = p ? Object.keys(p.price_by_records).map(Number).sort(function (a, b) { return a - b; }) : [];
+    $('pRec').innerHTML = R.length ? R.map(function (r) { return '<option value="' + r + '">' + r + ' · ' + ils(p.price_by_records[r]) + '</option>'; }).join('') : '<option value="">—</option>';
+    var g = +$('fGuests').value || 0, pick = R.filter(function (r) { return r >= g; })[0] || R[R.length - 1];
+    $('pRec').value = cur && R.indexOf(+cur) > -1 ? cur : (pick || '');
+    $('items').innerHTML = p ? 'כולל: ' + p.includes.map(esc).join(' · ') : '';
+  }
+  function hostPrice(n) { var t = ((offers.hostesses || {}).tiers || []).filter(function (x) { return x.hostesses === n; })[0]; return t ? t.price : 0; }
+  function addonRows() { return Array.prototype.map.call($('addons').querySelectorAll('.ad'), function (r) { return { name: r.querySelector('.an').value.trim(), price: r.querySelector('.ap').value === '' ? null : +r.querySelector('.ap').value }; }).filter(function (a) { return a.name; }); }
+  function addAddon(a) {
+    var d = document.createElement('div'); d.className = 'row ad'; d.style.margin = '.3rem 0';
+    d.innerHTML = '<input class="f an" placeholder="שם התוספת" style="flex:2" value="' + esc(a && a.name || '') + '"><input class="f ap" type="number" min="0" placeholder="₪" style="flex:1;max-width:140px" value="' + (a && a.price != null ? a.price : '') + '"><button class="ic-btn ic-btn-secondary ic-btn-sm" type="button" aria-label="הסרה">✕</button>';
+    d.querySelector('button').addEventListener('click', function () { d.remove(); recalc(); });
+    d.querySelectorAll('input').forEach(function (i) { i.addEventListener('input', recalc); });
+    $('addons').appendChild(d);
+  }
+  function suggested() {
+    var p = pkgOf($('pPlan').value), r = $('pRec').value, s = 0;
+    if (p && r) s += +p.price_by_records[r] || 0;
+    s += hostPrice(+$('hCount').value);
+    addonRows().forEach(function (a) { s += +a.price || 0; });
+    return s;
+  }
+  var priceTouched = false;
+  function recalc() { var s = suggested(); $('calc').textContent = 'לפי המחירון: ' + ils(s) + (priceTouched && +$('price').value !== s ? ' (המחיר שונה ידנית)' : ''); if (!priceTouched) $('price').value = s || ''; }
+  function body() {
+    var p = pkgOf($('pPlan').value), r = $('pRec').value;
+    return { fields: { name: $('fName').value.trim(), phone: $('fPhone').value.trim(), event: $('fEvent').value.trim(), date: $('fDate').value, guests: $('fGuests').value === '' ? null : +$('fGuests').value, venue: $('fVenue').value.trim() },
+      pkg: { plan: p ? p.key : '', name: p ? p.name : '', records: r ? +r : null, items: p ? p.includes : [] }, addons: addonRows(), hostesses: +$('hCount').value,
+      travel_fee: $('tFee').value.trim(), price: $('price').value === '' ? null : +$('price').value, vat_note: $('vat').value, payment_terms: $('pay').value.trim(), special: $('special').value.trim() };
+  }
+  function openEditor(rec) {
+    loadOffers().then(function () {
+      editing = rec ? rec.id : ''; priceTouched = !!rec;
+      $('edT').textContent = rec ? 'עריכת הסכם' + (rec.status !== 'created' ? ' · ייווצר קישור חדש והקישור הקודם יפסיק לעבוד' : '') : 'הסכם חדש';
+      var f = (rec && rec.fields) || {}, qs = new URLSearchParams(location.search);
+      if (!rec) ['name', 'phone', 'event', 'date', 'guests', 'venue'].forEach(function (k) { if (qs.get(k)) f[k] = qs.get(k); });
+      $('fName').value = f.name || ''; $('fPhone').value = f.phone ? ph(f.phone) : ''; $('fEvent').value = f.event || ''; $('fDate').value = f.date || ''; $('fGuests').value = f.guests == null ? '' : f.guests; $('fVenue').value = f.venue || '';
+      $('pPlan').value = rec && rec.pkg ? rec.pkg.plan || '' : 'pro'; fillRecs(); if (rec && rec.pkg && rec.pkg.records) $('pRec').value = String(rec.pkg.records); fillRecs();
+      $('hCount').value = String(rec ? rec.hostesses || 0 : 0); $('tFee').value = rec ? rec.travel_fee || '' : '';
+      $('addons').innerHTML = ''; ((rec && rec.addons) || []).forEach(addAddon);
+      $('vat').value = rec ? rec.vat_note || 'כולל מע"מ' : 'כולל מע"מ'; $('pay').value = rec ? rec.payment_terms || '' : ''; $('special').value = rec ? rec.special || '' : '';
+      $('price').value = rec && rec.price != null ? rec.price : ''; recalc(); $('edMsg').textContent = '';
+      $('ed').showModal();
+    });
+  }
+  var ERR = { 'missing:name': 'חסר שם.', 'missing:phone': 'חסר טלפון תקין.', 'missing:name,phone': 'חסרים שם וטלפון תקין.', 'signed-locked': 'ההסכם נחתם ונעול. אי אפשר לערוך.' };
+  $('edSave').addEventListener('click', function () {
+    var b = body(); b.action = editing ? 'update' : 'create'; if (editing) b.id = editing;
+    $('edSave').disabled = true; $('edMsg').textContent = 'שומר…';
+    post('/api/esign', b).then(function (j) { $('ed').close(); toast(j.new_version ? 'נשמרה גרסה ' + j.item.ver + '. הקישור הקודם בוטל.' : 'נשמר'); return load().then(function () { view(j.item.id); }); })
+      .catch(function (e) { $('edMsg').textContent = ERR[e.message] || ('לא נשמר: ' + e.message); }).then(function () { $('edSave').disabled = false; });
+  });
+  /* ── one agreement: the document, the link, the evidence ── */
+  function evRow(o) {
+    var g = o.gps ? '<a href="https://maps.google.com/?q=' + o.gps.lat + ',' + o.gps.lng + '" target="_blank" rel="noopener">' + o.gps.lat + ', ' + o.gps.lng + ' (±' + Math.round(o.gps.acc || 0) + 'מ׳)</a>' : (o.gps_refused ? 'סירב למיקום' : '—');
+    return '<tr><td>' + esc(when(o.at)) + '</td><td class="ltr">' + esc(o.ip || '') + '</td><td>' + esc([o.city, o.region, o.country].filter(Boolean).join(', ')) + (o.asn ? ' · AS' + esc(o.asn) : '') + '</td><td>' + esc([o.device, o.os, o.browser].filter(Boolean).join(' · ')) + '</td><td class="ltr">' + esc(o.screen || '') + ' ' + esc(o.tz || '') + '</td><td>' + g + '</td></tr>';
+  }
+  function view(id) {
+    $('dvIn').innerHTML = '<div class="meta">טוען…</div>'; if (!$('dv').open) $('dv').showModal();
+    post('/api/esign', { action: 'get', id: id }).then(function (j) {
+      var r = j.record, s = ST[r.status] || [r.status, ''], sg = r.signed;
+      var ev = sg ? '<h2>ראיות החתימה</h2><table class="tbl"><tr><td>נחתם</td><td>' + esc(when(sg.at)) + ' (שעון השרת)</td></tr><tr><td>שם</td><td>' + esc(sg.name) + '</td></tr><tr><td>ת"ז</td><td class="ltr">' + esc(sg.id_no) + '</td></tr>' +
+        '<tr><td>קישור נשלח לטלפון</td><td class="ltr">' + esc(ph(sg.link_phone)) + '</td></tr><tr><td>חתימה</td><td>' + (sg.kind === 'draw' ? '<img alt="חתימה" src="' + esc(sg.data) + '" style="max-height:70px;background:#fff;border-radius:6px">' : '<span style="font-family:cursive;font-size:1.2rem">' + esc(sg.data) + '</span> (הוקלדה)') + '</td></tr>' +
+        '<tr><td>הסכמה</td><td>' + esc(sg.agreed) + '</td></tr><tr><td>תקנון</td><td>גרסה ' + esc(r.terms.updated) + ' · <span class="ltr">' + esc(r.terms.hash) + '</span></td></tr>' +
+        '<tr><td>טביעת המסמך</td><td class="ltr" style="word-break:break-all">' + esc(sg.doc_hash) + '</td></tr><tr><td>טביעת המסמך החתום</td><td class="ltr" style="word-break:break-all">' + esc(sg.signed_hash) + '</td></tr>' +
+        '<tr><td>מכשיר</td><td>' + esc([sg.device, sg.os, sg.browser].filter(Boolean).join(' · ')) + '<div class="meta ltr">' + esc(sg.ua || '') + '</div></td></tr></table>' +
+        '<div class="scroll"><table class="tbl"><tr><th>מתי</th><th>IP</th><th>מיקום רשת</th><th>מכשיר</th><th>מסך</th><th>GPS</th></tr>' + evRow(sg) + '</table></div>' : '';
+      var opens = (r.opened || []).length ? '<h2>פתיחות (' + r.opened.length + ')</h2><div class="scroll"><table class="tbl"><tr><th>מתי</th><th>IP</th><th>מיקום רשת</th><th>מכשיר</th><th>מסך</th><th>GPS</th></tr>' + r.opened.slice().reverse().map(evRow).join('') + '</table></div>' : '<div class="meta">עוד לא נפתח.</div>';
+      var old = (r.versions || []).length ? '<h2>גרסאות קודמות</h2>' + r.versions.map(function (v) { return '<div class="meta">גרסה ' + v.ver + ' · ' + esc((ST[v.status] || [v.status])[0]) + ' · הוחלפה ' + esc(when(v.at)) + ' · ' + (v.opened || []).length + ' פתיחות</div>'; }).join('') : '';
+      $('dvIn').innerHTML = '<div class="row"><h2 style="margin:0">' + esc(r.fields.name) + '</h2><span class="tag ' + s[1] + '">' + s[0] + '</span><span class="tag">גרסה ' + r.ver + '</span><span class="sp"></span>' +
+        (sg ? '' : '<button class="ic-btn ic-btn-secondary" type="button" id="vEdit">עריכה</button>') + '<button class="ic-btn ic-btn-secondary" type="button" data-pdf="' + r.id + '">הורדת PDF</button></div>' +
+        (sg ? '' : '<div class="card"><label class="l">קישור לחתימה (לשלוח ללקוח, ' + esc(ph(r.fields.phone)) + ')</label><div class="row"><input class="f ltr" readonly id="vLink" value="' + esc(j.link) + '"><button class="ic-btn ic-btn-primary" type="button" id="vCopy">העתקה</button>' +
+          (r.status === 'created' ? '<button class="ic-btn ic-btn-secondary" type="button" id="vSent">סימון כנשלח</button>' : '') + '</div><div class="meta">נוצר ' + esc(when(r.created_at)) + (r.sent_at ? ' · נשלח ' + esc(when(r.sent_at)) : '') + '</div></div>') +
+        ev + opens + old + '<h2>המסמך</h2><iframe title="המסמך" id="vDoc" style="width:100%;height:60vh;border:1px solid var(--line);border-radius:8px;background:#fff"></iframe>';
+      $('vDoc').srcdoc = j.html;
+      if ($('vEdit')) $('vEdit').addEventListener('click', function () { $('dv').close(); openEditor(r); });
+      if ($('vCopy')) $('vCopy').addEventListener('click', function () { var t = $('vLink').value; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('הקישור הועתק'); }).catch(function () { $('vLink').select(); document.execCommand('copy'); toast('הקישור הועתק'); }); });
+      if ($('vSent')) $('vSent').addEventListener('click', function () { post('/api/esign', { action: 'mark-sent', id: r.id }).then(function () { toast('סומן כנשלח'); load(); view(r.id); }).catch(function (e) { toast(e.message); }); });
+    }).catch(function (e) { $('dvIn').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+  function pdf(id, btn) {
+    if (btn) btn.disabled = true;
+    var b = { action: 'pdf', id: id }; if (key) b.admin_key = key;
+    fetch(base() + '/api/esign', { method: 'POST', headers: hdr(), body: JSON.stringify(b) }).then(function (r) {
+      if (!r.ok || !/pdf/.test(r.headers.get('Content-Type') || '')) throw new Error('ה-PDF לא זמין כרגע');
+      return r.blob();
+    }).then(function (bl) { var a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = 'agreement-' + id.slice(0, 8) + '.pdf'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000); })
+      .catch(function (e) { toast(e.message); }).then(function () { if (btn) btn.disabled = false; });
+  }
+  /* ── the template ── */
+  $('tplBtn').addEventListener('click', function () {
+    $('tpMsg').textContent = 'טוען…'; $('tp').showModal();
+    post('/api/esign', { action: 'template-get' }).then(function (j) { $('tpl').value = j.template; $('tpMsg').textContent = (j.custom ? 'תבנית שנערכה' : 'תבנית ברירת המחדל') + ' · תקנון גרסה ' + j.terms.updated; }).catch(function (e) { $('tpMsg').textContent = e.message; });
+  });
+  $('tpSave').addEventListener('click', function () { post('/api/esign', { action: 'template-save', template: $('tpl').value }).then(function () { $('tp').close(); toast('התבנית נשמרה. ההסכמים הבאים ישתמשו בה.'); }).catch(function (e) { $('tpMsg').textContent = 'לא נשמר: ' + e.message; }); });
+  $('tpX').addEventListener('click', function () { $('tp').close(); });
+  /* ── wiring ── */
+  document.addEventListener('click', function (e) {
+    var p = e.target.closest('[data-pdf]'); if (p) { e.stopPropagation(); return pdf(p.getAttribute('data-pdf'), p); }
+    var r = e.target.closest('tr[data-id]'); if (r) return view(r.getAttribute('data-id'));
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches && e.target.matches('tr[data-id]')) view(e.target.getAttribute('data-id')); });
+  $('q').addEventListener('input', paint);
+  $('newBtn').addEventListener('click', function () { openEditor(null); });
+  $('edX').addEventListener('click', function () { $('ed').close(); });
+  $('dvX').addEventListener('click', function () { $('dv').close(); });
+  $('addAddon').addEventListener('click', function () { addAddon(null); });
+  $('pPlan').addEventListener('change', function () { fillRecs(); recalc(); });
+  ['pRec', 'hCount'].forEach(function (k) { $(k).addEventListener('change', recalc); });
+  $('fGuests').addEventListener('change', function () { fillRecs(); recalc(); });
+  $('price').addEventListener('input', function () { priceTouched = true; recalc(); });
+  function start() { load().then(function () { if (/[?&]new=1/.test(location.search)) openEditor(null); }); loadOffers(); }
+  if (key || sess) start(); else showGate();
+})();
+</script>
+</body>
+</html>

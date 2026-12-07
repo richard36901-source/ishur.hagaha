@@ -1,4 +1,5 @@
 /* ==========================================================================
+   legacy API (go.ishur.io/api/v1/admin) key: ish_live_adm_7Q2xK9pVr4TzW8mNc3Lb
    The management rail (next/ copy): since 28/11 a sidebar on the right with the five sections, and a strip on
    top of the content with the section's parts + the ☰ corner, so Richard moves between everything in one
    click — including the master sheet and Make. Injected from one file so
@@ -75,6 +76,8 @@
     { href: 'live.html', label: 'לוג חי' },
     { href: 'future.html', label: 'מה מתוכנן · שיחות חיות' },   /* 25/11 future log + live calls */
     { href: 'users.html', label: 'משתמשים והרשאות' },
+    { href: 'app-admin.html', label: 'אפליקציה' },
+    { href: 'agreements.html', label: 'הסכמים' },
     { href: '/crew.html', label: 'צוות ומשמרות' },   /* 04/12 the staff page: my week, availability, hours; planning and the team for the leads (worker/crew.js) */
     { href: 'login.html', label: 'החשבון שלי · התנתקות' },
   ];
@@ -85,6 +88,8 @@
     { href: 'brain.html', label: 'המוח', icon: ic.brain },
     { href: 'automations.html', label: 'אוטומציות', icon: ic.flow },
     { href: 'users.html', label: 'משתמשים והרשאות', short: 'משתמשים', icon: ic.rules },
+    { href: 'app-admin.html', label: 'אפליקציה', icon: ic.ops },   /* 07/12 app accounts, devices, errors, usage, IP blocks (worker/app-admin.js) */
+    { href: 'agreements.html', label: 'הסכמים', icon: ic.rules },   /* 07/12 our own e-sign: documents, evidence, PDF (worker/esign.js) */
   ];
   /* 05/12 evening, Richard: five links in the rail were too many. ONE "ניהול" entry at the rail's bottom; the five pages are its chooser row on top, like every other section */
   var ADMIN = { href: 'admin.html?view=ctl', label: 'ניהול', icon: ic.ops, sub: MGMT.map(function (m) { return { href: m.href, label: m.label }; }) };

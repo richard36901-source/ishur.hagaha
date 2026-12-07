@@ -80,12 +80,12 @@ export function buildPush(kind, x = {}, lang = 'he') {
   return { title: scrub(title), body: scrub(body), data: { kind } };
 }
 
-export async function register(env, phone, { device, platform, sandbox = false, lang = 'he' } = {}) {
+export async function register(env, phone, { device, platform, sandbox = false, lang = 'he', ver = '' } = {}) {
   device = String(device || '').trim(); platform = platform === 'android' ? 'android' : 'ios';
   if (!/^[A-Za-z0-9_:\-]{32,4096}$/.test(device)) return { ok: false, error: 'bad-device' };
   const rec = await read(env, phone);
   lang = PUSH_LANGS.has(lang) ? lang : 'he';
-  rec.devices = [{ device, platform, sandbox: !!sandbox, lang, at: new Date().toISOString() }, ...rec.devices.filter(d => d.device !== device)].slice(0, MAX_DEVICES);
+  rec.devices = [{ device, platform, sandbox: !!sandbox, lang, ver: /^[0-9A-Za-z.()-]{1,20}$/.test(String(ver || '')) ? String(ver) : '', at: new Date().toISOString() }, ...rec.devices.filter(d => d.device !== device)].slice(0, MAX_DEVICES);
   await write(env, phone, rec);
   return { ok: true, prefs: rec.prefs };
 }
@@ -130,6 +130,14 @@ async function sendApns(env, dev, payload) {
   return { status: r.status, reason };
 }
 
+/* 07/12 app admin: sent / failed pushes per phone per day (8 days) */
+export async function pushStat(env, phone, sent, failed) {
+  if (!env.RATE || !phone || !(sent || failed)) return;
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date()).replace(/-/g, ''), k = 'pushst:' + phone + ':' + day;
+  let r = null; try { r = JSON.parse(await env.RATE.get(k)); } catch {}
+  r = r || { s: 0, f: 0 }; r.s += sent; r.f += Math.max(0, failed);
+  await env.RATE.put(k, JSON.stringify(r), { expirationTtl: 8 * 86400 });
+}
 async function deliver(env, phone, rec, payload, send) {
   let sent = 0; const gone = [];
   for (const dev of rec.devices) {
@@ -138,6 +146,7 @@ async function deliver(env, phone, rec, payload, send) {
     else if (r.status === 410 || /BadDeviceToken|Unregistered/.test(r.reason || '')) gone.push(dev.device);
   }
   if (gone.length) rec.devices = rec.devices.filter(d => !gone.includes(d.device));
+  await pushStat(env, phone, sent, rec.devices.length + gone.length - sent).catch(() => {});
   return { sent, dropped: gone.length };
 }
 
@@ -276,6 +285,9 @@ export async function handleApp(request, env, origin, url, d) {
     return d.okJson(await evReport(env, { days: b.days, phone: String(b.phone || '') }), origin);
   }
 
+  /* 07/12 app admin: a blocked account is refused with its own answer */
+  const sp = (String(b.session || '').match(/^acct\.(972\d{8,9})\./) || [])[1];
+  if (sp && await env.RATE.get('acctblock:' + sp).catch(() => null)) return d.deny(403, 'blocked', origin);
   const phone = await d.verifySession(env, String(b.session || ''));
   if (!phone) return d.deny(401, 'no-session', origin);
   if (path === 'events') return d.okJson(await evIngest(env, phone, b), origin);
