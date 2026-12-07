@@ -33,6 +33,9 @@ async function open(pg, samples) {
     if (u.pathname === '/api/lead-samples' && j.play) return route.fulfill({ status: 200, contentType: 'audio/mpeg', body: '' });
     if (u.pathname === '/api/lead-samples' && j.send) return route.fulfill({ json: { ok: true, sent: (j.keys || []).length } });
     if (u.pathname === '/api/lead-samples') return route.fulfill({ json: { ok: true, samples } });
+    if (u.pathname === '/api/lead-quote' && j.texts === 'get') return route.fulfill({ json: { ok: true, texts: { basic: '', pro: '', premium: '', hostesses: 'היי מה נשמע\nסה״כ: 1990 ש״ח', all: '' }, agreement: '' } });
+    if (u.pathname === '/api/lead-quote') return route.fulfill({ json: { ok: true } });
+    if (/^\/api\/crm\/leads\/m\d+\/send$/.test(u.pathname)) return route.fulfill({ json: j.confirm ? { ok: true, sent: true } : { ok: true, confirm_required: true, to: '052*****171' } });
     if (u.pathname === '/api/auth/config') return route.fulfill({ json: { configured: false, enforce: false } });
     return route.fulfill({ json: { ok: true, items: [], clients: [], events: [], rows: [] } }); });
   await p.goto(BASE + '/next/' + pg); await p.waitForTimeout(900);
@@ -99,6 +102,44 @@ async function open(pg, samples) {
   if (await sb.count()) { await sb.click(); await p.waitForTimeout(400); ok('samples: empty list message', /עוד לא נבחרו הקלטות/.test(await p.locator('.ic-dlg').last().innerText())); }
   else ok('samples(empty): button found', false);
   ok('leads(empty): no page errors', !errs.length, errs.join(' | ')); await ctx.close(); }
+
+/* 4. the card: action row, side panel, quote + agreement popups; screenshots desktop and 390px */
+const SHOTS = process.argv[2] || ''; if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+for (const w of [1280, 390]) {
+  const { p, ctx, errs, posts } = await open('leads.html', []);
+  if (w === 390) await p.setViewportSize({ width: 390, height: 844 });
+  await p.locator('.lead').first().locator('.n').first().click().catch(() => {}); await p.waitForTimeout(500);
+  if (w === 390) { await p.locator('.ls-upd:visible, [data-upd]:visible').first().click(); await p.waitForTimeout(500); }
+  const acts = p.locator('#luA');
+  const ib = await acts.locator('.lu-ib').evaluateAll((a) => a.map((x) => ({ l: x.getAttribute('aria-label'), t: x.getAttribute('title'), h: Math.round(x.getBoundingClientRect().height), w: Math.round(x.getBoundingClientRect().width), r: parseFloat(getComputedStyle(x).borderTopLeftRadius), svg: x.innerHTML.replace(/\s+/g, '') })));
+  ok(`card ${w}: icon buttons 44px, radius ≤8, label+title each`, ib.length >= 8 && ib.every((x) => x.h >= 44 && x.w >= 44 && x.r <= 8 && x.l && x.t === x.l), JSON.stringify(ib.map((x) => [x.l, x.h, x.w, x.r])));
+  ok(`card ${w}: no two icons alike`, new Set(ib.map((x) => x.svg)).size === ib.length);
+  ok(`card ${w}: order call, WhatsApp, quote, payment, recordings`, /^חיוג\|וואטסאפ.*\|הצעת מחיר.*\|קישור תשלום.*\|שליחת הקלטות/.test(ib.map((x) => x.l).join('|')), ib.map((x) => x.l).join('|'));
+  ok(`card ${w}: client file last, agreement before it`, /הסכם\|(לוח האירוע\|)?תיק לקוח$/.test(ib.map((x) => x.l).join('|')));
+  ok(`card ${w}: phone as text`, /\d/.test(await acts.locator('.lu-ph').innerText()));
+  ok(`card ${w}: reach button full width below`, (await acts.locator('.lu-reach button').innerText()).includes('שליחת ניסינו להשיג'));
+  const noScroll = await acts.evaluate((e) => e.scrollWidth <= e.clientWidth + 1); ok(`card ${w}: row wraps, no side scroll`, noScroll);
+  ok(`card ${w}: side has no "ניסינו להשיג"`, !(await p.locator('#luS').innerText()).includes('ניסינו להשיג'));
+  ok(`card ${w}: מתי לחייג is a picker with "קביעת מועד"`, (await p.locator('#luS').innerHTML()).includes('קביעת מועד'));
+  if (SHOTS) { await acts.screenshot({ path: `${SHOTS}/actions-${w}.png` }); await p.locator('#luS').screenshot({ path: `${SHOTS}/side-${w}.png` }); }
+  /* quote popup */
+  await acts.locator('[data-quote]').click(); await p.waitForTimeout(300); let dlg = p.locator('.ic-dlg').last();
+  ok(`quote ${w}: send disabled before a choice`, await dlg.locator('button.ok').isDisabled());
+  await dlg.getByRole('radio', { name: 'בסיס' }).click();
+  ok(`quote ${w}: empty option keeps send disabled`, (await dlg.locator('button.ok').isDisabled()) && (await dlg.locator('textarea').getAttribute('placeholder')).includes('עוד אין מלל'));
+  await dlg.getByRole('radio', { name: 'דיילות' }).click();
+  ok(`quote ${w}: hostesses text filled`, (await dlg.locator('textarea').inputValue()).includes('1990'));
+  ok(`quote ${w}: nothing sent before שלח`, !posts.some((x) => /\/send$/.test(x.path)));
+  if (SHOTS) await dlg.screenshot({ path: `${SHOTS}/quote-${w}.png` });
+  await dlg.locator('button.ok').click(); await p.waitForTimeout(300);
+  ok(`quote ${w}: confirm names the lead`, /דנה לוי/.test(await p.locator('.ux-dlg').last().innerText()));
+  await p.locator('.ux-dlg button').filter({ hasText: /^שליחה$/ }).click(); await p.waitForTimeout(300);
+  const ss = posts.filter((x) => /\/send$/.test(x.path));
+  ok(`quote ${w}: preview then confirm, kind hostesses, lead hours`, ss.length === 2 && !ss[0].j.confirm && ss[1].j.confirm === true && ss[1].j.quote_kind === 'hostesses' && ss[1].j.lead_hours === true);
+  /* agreement popup: empty → send disabled, placeholder */
+  await acts.locator('[data-agree]').click(); await p.waitForTimeout(300); dlg = p.locator('.ic-dlg').last();
+  ok(`agreement ${w}: empty placeholder, send disabled`, (await dlg.locator('button.ok').isDisabled()) && (await dlg.locator('textarea').getAttribute('placeholder')).includes('עוד אין הסכם'));
+  ok(`card ${w}: no page errors`, !errs.length, errs.join(' | ')); await ctx.close(); }
 
 await b.close(); server.close();
 const bad = res.filter((x) => !x).length; console.log(`\n${res.length - bad}/${res.length} passed`); process.exit(bad ? 1 : 0);

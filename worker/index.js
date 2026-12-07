@@ -127,6 +127,7 @@ import { handleAnswersLog } from './answers-log.js';   /* 25/11 who answered, ho
 import { cleanQuery, inboxSearch } from './inbox-search.js';   /* 23/11 inbox search box */
 import { handleInboxCompose, whoOf as inboxWhoOf } from './inbox-send.js';
 import { handleLeadSamples } from './lead-samples.js';
+import { handleQuoteTexts, sendImageData } from './lead-quote.js';
 import { inboxScope, inboxRefusal, leadsView, personOf as inboxPersonOf, NOT_OPEN } from './inbox-scope.js';   /* 06/12 a person without the inbox page: the conversation of a lead only */
 import { handleManagePay, readAddonKv, classifyAddons, giftsFromUs, customRefOf, customRefByIndex, CUSTOM_MARK } from './manage-pay.js';   /* 29/11 manage client: add-ons, gifts, payment links */   /* 25/11 inbox composer: send, files, templates */
 import { handleSubeventCreate, handleSubeventSend, handleSubeventRemind, handleSubeventSummary, continueSubevents, handleShabbatInbound, routeToSub, getSub, subsOf, SUBEVENT_KINDS } from './subevent.js';   /* 03/11 linked sub-events (שבת חתן) */
@@ -12424,7 +12425,7 @@ function crmDeps(ctx, request = null) {
     return triedReach(env, opsDeps(), { lead, who, source: 'screen' }, { store });
   };
   const userName = async (env, email) => { const u = await getUser(env, email).catch(() => null); return (u && u.name) || ''; };
-  return { ...opsDeps(), triedReach: triedReachDep, userName, fetchSnapshot: e => readSnapshot(e, 'write'), route, sheetBatchWrite: (e, data) => sheetBatchWrite(e, data), slackPost: (e, t, o) => slackPost(e, t, o), makePayLink: (e, b) => makePayLinkV2(e, b), pullMetaFormLeads: (e, o) => pullMetaFormLeads(e, o), SUBEVENT_KINDS, mondayGql: (e, q, v) => mondayGql(e, q, v) };
+  return { ...opsDeps(), sendImageData: (e, to, img, cap, c) => sendImageData(e, to, img, cap, c), triedReach: triedReachDep, userName, fetchSnapshot: e => readSnapshot(e, 'write'), route, sheetBatchWrite: (e, data) => sheetBatchWrite(e, data), slackPost: (e, t, o) => slackPost(e, t, o), makePayLink: (e, b) => makePayLinkV2(e, b), pullMetaFormLeads: (e, o) => pullMetaFormLeads(e, o), SUBEVENT_KINDS, mondayGql: (e, q, v) => mondayGql(e, q, v) };
 }
 /* brain playbook gift_blast_resume → the real /api/gift-blast handler (same refusals, same caps) */
 async function brainGiftBlast(env, token, { dry = true, max = 50 } = {}) {
@@ -15019,6 +15020,11 @@ const WORKER = {
       return handleMetaAdmin(request, env, origin);
     }
     /* 09/11 control center: the wording of the templates a card sent (guests WABA, then the client WABA) */
+    if (url.pathname === '/api/lead-quote' && request.method === 'POST') {   /* 07/12 the quote texts (lead-quote.js) */
+      const b = await request.clone().json().catch(() => ({}));
+      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      const r = await handleQuoteTexts(env, b); return r.status === 200 ? okJson(r, origin) : deny(r.status, r.why, origin);
+    }
     if (url.pathname === '/api/lead-samples' && request.method === 'POST') return handleLeadSamples(request, env, origin, { isAdmin, okJson, deny, cors });
     if (url.pathname === '/api/lead-tmpl-nobtn' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch {}

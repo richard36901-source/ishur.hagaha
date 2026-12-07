@@ -42,7 +42,8 @@ import { buildBizStats } from './dashboard.js';
 import { PLAN_HE, OCCASION_HE } from './paylink.js';
 import { ilDayOf, addDays, closedFromPay } from './ops.js';
 import { recordChange } from './changes.js';
-import { leadsBoardRoute, itemIdOf, storedLead, editLead } from './leads-sync.js';   /* 16/11 the leads screen ⇄ monday (board, changes, m<itemId>) */
+import { leadsBoardRoute, itemIdOf, storedLead, editLead } from './leads-sync.js';
+import { parseImage, SEND_KIND_HE } from './lead-quote.js';   /* 16/11 the leads screen ⇄ monday (board, changes, m<itemId>) */
 
 /* ══ §1 pure ═══════════════════════════════════════════════════════════════ */
 export const LEAD_STATUSES = ['new', 'talking', 'quoted', 'closed', 'not_relevant', 'lost'];
@@ -560,6 +561,9 @@ async function sendLead(env, d, store, lead, b, now = Date.now()) {
   const text = String(b.text || '').trim();
   if (text.length < 2) return { status: 400, body: { ok: false, error: 'empty-text' } };
   if (text.length > 4000) return { status: 400, body: { ok: false, error: 'text-too-long' } };
+  /* 07/12 the quote popup: one optional image (data URL), checked before anything else happens */
+  let img = null;
+  if (b.image) { img = parseImage(b.image); if (img.error) return { status: 400, body: { ok: false, error: img.error } }; img.name = b.file_name; }
   const conv = await kvJson(env, 'conv:' + lead.phone);
   const lastIn = lastInboundMs(lead, conv);
   if (!windowOpen(lead, conv, now)) {
@@ -570,7 +574,14 @@ async function sendLead(env, d, store, lead, b, now = Date.now()) {
   const window_closes_at = new Date(lastIn + WINDOW_MS).toISOString();
   if (b.confirm !== true) return { status: 200, body: { ok: true, preview: true, confirm_required: true, to: lead.phone.replace(/^972(\d{2})\d+(\d{3})$/, '0$1*****$2'), text, window_closes_at } };
   if (!d.sendText) return { status: 500, body: { ok: false, error: 'no-send-dep' } };
-  const r = await d.sendText(env, lead.phone, text, 'client', { who: 'ops · ' + clean(b.who || 'admin', 30), name: lead.name || '' });
+  const sctx = { who: 'ops · ' + clean(b.who || 'admin', 30), name: lead.name || '' };
+  let r;
+  if (img) {
+    if (!d.sendImageData) return { status: 500, body: { ok: false, error: 'no-send-dep' } };
+    const short = text.length <= 1024;
+    r = await d.sendImageData(env, lead.phone, img, short ? text : '', sctx);
+    if (r && r.ok && !short) r = await d.sendText(env, lead.phone, text, 'client', sctx);
+  } else r = await d.sendText(env, lead.phone, text, 'client', sctx);
   /* the outbound activity itself is written by the crmTouch hook inside whatsapp.js post() */
   if (!r || !r.ok) return { status: 200, body: { ok: false, error: 'send-failed', why: String((r && r.error) || 'unknown').slice(0, 200) } };
   const to = lead.quote_id && ['new', 'talking'].includes(lead.status) ? 'quoted' : lead.status === 'new' ? 'talking' : lead.status;
@@ -943,6 +954,8 @@ export async function handleCrm(request, env, origin, url, d) {
           if (c === 'quote') return res(await quoteLead(env, d, store, cl, body));
           const sr = await sendLead(env, d, store, cl, { ...body, who });
           if (sr.body && sr.body.sent) await offerSentNote(env, b, cl, String(body.text || ''), who).catch(() => {});
+          /* 07/12 a quote from the popup: a lead update (our store + monday Updates) */
+          if (sr.body && sr.body.sent && SEND_KIND_HE[body.quote_kind]) await editLead(env, b, { fields: { note: SEND_KIND_HE[body.quote_kind] + (body.image ? (/^data:application\/pdf/.test(String(body.image)) ? ' + קובץ' : ' + תמונה') : '') } }, { store, who, gql: d.mondayGql }).catch(() => {});
           return res(sr);
         }
         if (!b) {

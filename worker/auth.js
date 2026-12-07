@@ -148,6 +148,7 @@ export const ACTS = [
   { id: 'manual_client', label: 'יצירת לקוח ידנית' },
   { id: 'manual_lead', label: 'יצירת ליד ידנית' },
   { id: 'status_labels', label: 'ניהול סטטוסים של לידים' },
+  { id: 'quote_texts', label: 'עריכת נוסחי הצעת מחיר והסכם' },
 ];
 const ACT_IDS = ACTS.map(a => a.id);
 const BASE_ACTS = ['guest_send', 'delete', 'payment'];
@@ -185,13 +186,14 @@ const fixedRead = (p, b, verb) => (READ_BY_VERB.has(p) ? READ_VERB.test(verb)
 const CRM_ACTION_RE = { test: p => { if (!/^\/api\/crm(\/|$)/.test(p)) return false; try { const s = p.replace(/^\/api\/crm\/?/, '').split('/').filter(Boolean).map(decodeURIComponent); return s[0] === 'clients' && s[2] === 'action'; } catch { return false; } } };
 const CRM_ACTION = { grant_addon: 'payment', add_hostess: 'payment', reset_guests: 'delete', extra_send: 'guest_send' };
 /* a path on which an action can be asked at all: the gate reads the body of these whatever its type or size */
-export const actPath = path => { const p = String(path || ''); return !!ACT_OF[p] || p === '/api/admin/action' || p === '/api/admin/manual-client' || p === '/api/leads-monday' || p === '/api/admin/home' || DELETE_PATHS.has(p) || CRM_ACTION_RE.test(p); };
+export const actPath = path => { const p = String(path || ''); return !!ACT_OF[p] || p === '/api/admin/action' || p === '/api/admin/manual-client' || p === '/api/leads-monday' || p === '/api/lead-quote' || p === '/api/admin/home' || DELETE_PATHS.has(p) || CRM_ACTION_RE.test(p); };
 export function actGroupOf(path, body) {
   const p = String(path || ''), b = body && typeof body === 'object' ? body : {}, verb = String(b.action || b.op || '');
   if (ACT_OF[p]) return fixedRead(p, b, verb) ? '' : ACT_OF[p];
   if (CRM_ACTION_RE.test(p)) return CRM_ACTION[String(b.action || '')] || '';
   if (p === '/api/admin/action') return ADMIN_ACTION[verb] || (DELETE_VERB.test(verb) ? 'delete' : '');
   if (p === '/api/admin/manual-client') return 'manual_client';
+  if (p === '/api/lead-quote') return b.texts === 'save' ? 'quote_texts' : '';
   if (p === '/api/leads-monday') return b.create_lead ? 'manual_lead' : b.labels === 'save' ? 'status_labels' : '';
   if (DELETE_PATHS.has(p) && DELETE_VERB.test(verb)) return 'delete';
   return '';
