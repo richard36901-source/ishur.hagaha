@@ -182,7 +182,16 @@
     var top = r.bottom + 4;
     if (top + h > vh - 8) { top = r.top - h - 4; pop.setAttribute('data-up', ''); if (top < 8) { top = 8; } } else pop.removeAttribute('data-up');
     pop.style.left = left + 'px'; pop.style.top = top + 'px';
+    /* 07/12 Richard: the menu opened far from its trigger. If anything on the page makes "fixed" relative to another box
+       (a transform, filter or contain on an ancestor of the menu), measure where it really landed and move it by the difference */
+    var tr = pop.style.transition, tf = pop.style.transform; pop.style.transition = 'none'; pop.style.transform = 'none';   /* measured without the open animation's offset */
+    var got = pop.getBoundingClientRect(), dx = left - got.left, dy = top - got.top;
+    pop.style.transform = tf; void pop.offsetWidth; pop.style.transition = tr;
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) { pop.style.left = (left + dx) + 'px'; pop.style.top = (top + dy) + 'px'; }
   }
+  /* the page scrolls or resizes under an open menu: it stays under its trigger */
+  function follow() { if (!cur || phone() || !cur.trigger || !cur.trigger.isConnected) return; var r = cur.trigger.getBoundingClientRect(); if (!r.width && !r.height) return; place(cur.pop, cur.trigger); }
+  window.addEventListener('resize', follow); document.addEventListener('scroll', follow, true);
   function shell(trigger, el, role, title) {
     close(false);
     var bg = document.createElement('div'); bg.className = 'im-bg';
