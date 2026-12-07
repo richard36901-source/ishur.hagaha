@@ -85,7 +85,7 @@ async function open(pg, samples) {
   await p.locator('.lead').first().locator('.n').first().click().catch(() => {}); await p.waitForTimeout(400);
   const sb = p.locator('[data-samples]:visible').first();
   if (await sb.count()) {
-    await sb.click(); await p.waitForTimeout(400); dlg = p.locator('.ic-dlg').last();
+    await sb.click(); await p.waitForTimeout(400); dlg = p.locator('#luTool');
     const boxes = dlg.locator('input[type=checkbox]'); ok('samples: two listed, none ticked', (await boxes.count()) === 2 && !(await boxes.nth(0).isChecked()) && !(await boxes.nth(1).isChecked()));
     await boxes.nth(1).check(); p.once('dialog', (d) => d.accept());
     await dlg.locator('button.ok').click(); await p.waitForTimeout(300);
@@ -99,7 +99,7 @@ async function open(pg, samples) {
 { const { p, ctx, errs } = await open('leads.html', []);
   await p.locator('.lead').first().locator('.n').first().click().catch(() => {}); await p.waitForTimeout(400);
   const sb = p.locator('[data-samples]:visible').first();
-  if (await sb.count()) { await sb.click(); await p.waitForTimeout(400); ok('samples: empty list message', /עוד לא נבחרו הקלטות/.test(await p.locator('.ic-dlg').last().innerText())); }
+  if (await sb.count()) { await sb.click(); await p.waitForTimeout(400); ok('samples: empty list message', /עוד לא נבחרו הקלטות/.test(await p.locator('#luTool').innerText())); }
   else ok('samples(empty): button found', false);
   ok('leads(empty): no page errors', !errs.length, errs.join(' | ')); await ctx.close(); }
 
@@ -114,16 +114,31 @@ for (const w of [1280, 390]) {
   const ib = await acts.locator('.lu-ib').evaluateAll((a) => a.map((x) => ({ l: x.getAttribute('aria-label'), t: x.getAttribute('title'), h: Math.round(x.getBoundingClientRect().height), w: Math.round(x.getBoundingClientRect().width), r: parseFloat(getComputedStyle(x).borderTopLeftRadius), svg: x.innerHTML.replace(/\s+/g, '') })));
   ok(`card ${w}: icon buttons 44px, radius ≤8, label+title each`, ib.length >= 8 && ib.every((x) => x.h >= 44 && x.w >= 44 && x.r <= 8 && x.l && x.t === x.l), JSON.stringify(ib.map((x) => [x.l, x.h, x.w, x.r])));
   ok(`card ${w}: no two icons alike`, new Set(ib.map((x) => x.svg)).size === ib.length);
-  ok(`card ${w}: order call, WhatsApp, quote, payment, recordings`, /^חיוג\|וואטסאפ.*\|הצעת מחיר.*\|קישור תשלום.*\|שליחת הקלטות/.test(ib.map((x) => x.l).join('|')), ib.map((x) => x.l).join('|'));
+  ok(`card ${w}: order call, WhatsApp, quote, payment, recordings`, /^עדכון חדש[^|]*\|חיוג\|וואטסאפ.*\|הצעת מחיר.*\|קישור תשלום.*\|שליחת הקלטות/.test(ib.map((x) => x.l).join('|')), ib.map((x) => x.l).join('|'));
   ok(`card ${w}: client file last, agreement before it`, /הסכם\|(לוח האירוע\|)?תיק לקוח$/.test(ib.map((x) => x.l).join('|')));
-  ok(`card ${w}: phone as text`, /\d/.test(await acts.locator('.lu-ph').innerText()));
-  ok(`card ${w}: reach button full width below`, (await acts.locator('.lu-reach button').innerText()).includes('שליחת ניסינו להשיג'));
+  ok(`card ${w}: name, phone and status pill on one top line`, /\d/.test(await p.locator('#luH .lu-ph').innerText()) && (await p.locator('#luH select[data-f="status"]').count()) === 1 && (await p.locator('#luH small').count()) === 0);
+  ok(`card ${w}: owner select in the action row, not in the strip`, (await acts.locator('select[data-f="owner"]').count()) === 1 && (await p.locator('#luS select[data-f="owner"]').count()) === 0);
+  ok(`card ${w}: "ניסינו להשיג" small button in the row`, (await acts.locator('[data-reach]').innerText()).includes('ניסינו להשיג'));
   const noScroll = await acts.evaluate((e) => e.scrollWidth <= e.clientWidth + 1); ok(`card ${w}: row wraps, no side scroll`, noScroll);
   ok(`card ${w}: side has no "ניסינו להשיג"`, !(await p.locator('#luS').innerText()).includes('ניסינו להשיג'));
-  ok(`card ${w}: מתי לחייג is a picker with "קביעת מועד"`, (await p.locator('#luS').innerHTML()).includes('קביעת מועד'));
+  ok(`card ${w}: next call edited only in the update form`, (await p.locator('#luF [data-c="next"]').count()) === 1 && (await p.locator('#luS [data-f="next"]').count()) === 0);
+  ok(`card ${w}: data strip in the main area, feed in the side`, (await p.locator('.lu-main #luS').count()) === 1 && (await p.locator('.lu-side #luFeed').count()) === 1);
+  const pos = await p.locator('#luS').evaluate((e) => getComputedStyle(e).position); ok(`card ${w}: data strip is sticky`, pos === 'sticky', pos);
+  if (SHOTS) await p.screenshot({ path: `${SHOTS}/card-${w}.png` });
+  if (w === 1280) { const bx = await p.locator('#luIn').boundingBox(); ok('card 1280: dialog about 92vw x 90vh', Math.abs(bx.width - 1280 * 0.92) < 4 && Math.abs(bx.height - 900 * 0.9) < 4, JSON.stringify(bx)); }
+  /* typing in the update form survives a change in the data strip */
+  await p.locator('#luF textarea[data-c="note"]').fill('בדיקה שלא נמחק');
+  const ob = acts.locator('.lu-ow .im-btn').first(); let how = 'menu';
+  if (await ob.count()) { await ob.click(); await p.waitForTimeout(250); const opt = p.locator('.im-pop:visible [role=option], .im-pop:visible button, .im-pop:visible li').nth(1); if (await opt.count()) await opt.click(); else how = 'no-option'; }
+  else { how = 'select'; await p.evaluate(() => { const s = document.querySelector('#luA select[data-f="owner"]'); if (s && s.options.length > 1) { s.value = s.options[1].value; s.dispatchEvent(new Event('change', { bubbles: true })); } }); }
+  console.log('     owner changed via', how);
+  await p.waitForTimeout(600);
+  ok(`card ${w}: owner change keeps the typed update`, (await p.locator('#lup').isVisible()) && (await p.locator('#luF textarea[data-c="note"]').inputValue()) === 'בדיקה שלא נמחק' && await p.locator('#luF').isVisible());
+  await p.locator('#luF textarea[data-c="note"]').fill('');
   if (SHOTS) { await acts.screenshot({ path: `${SHOTS}/actions-${w}.png` }); await p.locator('#luS').screenshot({ path: `${SHOTS}/side-${w}.png` }); }
   /* quote popup */
-  await acts.locator('[data-quote]').click(); await p.waitForTimeout(300); let dlg = p.locator('.ic-dlg').last();
+  await acts.locator('[data-quote]').click(); await p.waitForTimeout(300); let dlg = p.locator('#luTool');
+  ok(`quote ${w}: opens in place of the form, button pressed`, (await dlg.isVisible()) && !(await p.locator('#luF').isVisible()) && (await acts.locator('[data-quote]').getAttribute('aria-pressed')) === 'true' && (await p.locator('.ic-dlg').count()) === 0);
   ok(`quote ${w}: send disabled before a choice`, await dlg.locator('button.ok').isDisabled());
   await dlg.getByRole('radio', { name: 'בסיס' }).click();
   ok(`quote ${w}: empty option keeps send disabled`, (await dlg.locator('button.ok').isDisabled()) && (await dlg.locator('textarea').getAttribute('placeholder')).includes('עוד אין מלל'));
@@ -137,7 +152,14 @@ for (const w of [1280, 390]) {
   const ss = posts.filter((x) => /\/send$/.test(x.path));
   ok(`quote ${w}: preview then confirm, kind hostesses, lead hours`, ss.length === 2 && !ss[0].j.confirm && ss[1].j.confirm === true && ss[1].j.quote_kind === 'hostesses' && ss[1].j.lead_hours === true);
   /* agreement popup: empty → send disabled, placeholder */
-  await acts.locator('[data-agree]').click(); await p.waitForTimeout(300); dlg = p.locator('.ic-dlg').last();
+  ok(`quote ${w}: after the send the form is back`, await p.locator('#luF').isVisible());
+  await acts.locator('[data-offer]').click(); await p.waitForTimeout(300);
+  ok(`offer ${w}: payment panel in place`, (await p.locator('#luO').isVisible()) && !(await p.locator('#luF').isVisible()));
+  await acts.locator('[data-offer]').click(); await p.waitForTimeout(200);
+  ok(`offer ${w}: same button again → base view`, (await p.locator('#luF').isVisible()) && !(await p.locator('#luO').isVisible()));
+  await acts.locator('[data-quote]').click(); await p.waitForTimeout(200); await acts.locator('[data-tool=""]').click(); await p.waitForTimeout(200);
+  ok(`card ${w}: "עדכון" button returns to the form`, (await p.locator('#luF').isVisible()) && !(await p.locator('#luTool').isVisible()));
+  await acts.locator('[data-agree]').click(); await p.waitForTimeout(300); dlg = p.locator('#luTool');
   ok(`agreement ${w}: empty placeholder, send disabled`, (await dlg.locator('button.ok').isDisabled()) && (await dlg.locator('textarea').getAttribute('placeholder')).includes('עוד אין הסכם'));
   ok(`card ${w}: no page errors`, !errs.length, errs.join(' | ')); await ctx.close(); }
 

@@ -19,7 +19,7 @@
 <script src="/assets/ux.js?v=d856c0a4"></script>
 <script src="/assets/menu.js?v=eb36bd81"></script>
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
-<script src="/next/assets/adminbar.js?v=bfaff9c9" defer></script>
+<script src="/next/assets/adminbar.js?v=f8073d0e" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=b509896c"></script>
@@ -353,7 +353,23 @@
   .lq-row{display:flex;align-items:center;gap:8px;justify-content:space-between}.lq-save{background:none;border:0;color:var(--pine);text-decoration:underline;cursor:pointer;min-height:44px;font:inherit}
   .lq-prev{display:flex;align-items:center;gap:8px}.lq-prev img{max-height:96px;max-width:160px;border-radius:8px;border:1px solid var(--line)}
   .lq-to{margin:0;font-size:.85rem;color:var(--ink3)}
-  .lu-reach{flex-basis:100%}.lu-reach .ic-btn{width:100%;min-height:44px}
+  .lu-reach{flex-basis:100%}
+  .lu-h .t{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.lu-h .t b{display:inline}.lu-h .lu-ph{font-size:15px}
+  .lu-h .stc{flex:none;min-width:110px;height:36px;line-height:36px}
+  .lu-acts{align-items:center}.lu-ow{display:flex;align-items:center;gap:6px;margin-inline-start:auto;font-size:12.5px;color:var(--ink3)}
+  .lu-ow select,.lu-ow .im-btn{min-height:44px;min-width:120px;border-radius:8px}
+  .lu-acts .rb{min-height:44px}
+  /* 07/12 the main area: the update form or one tool, the lead's data pinned at the bottom; the side: the updates */
+  .lu-main{display:flex;flex-direction:column;padding-bottom:0!important}.lu-top{flex:1 0 auto;padding-bottom:12px}
+  .lu-data{position:sticky;bottom:0;z-index:2;margin:0 -16px;padding:8px 16px 10px;background:var(--paper);border-top:1px solid var(--line2);box-shadow:0 -6px 14px rgba(0,0,0,.05);max-height:42vh;overflow-y:auto}
+  .lu-dtog{display:flex;align-items:center;width:100%;min-height:36px;border:0;background:none;padding:0;font:inherit;font-size:12.5px;font-weight:600;color:var(--ink3);cursor:pointer;text-align:start}
+  .lu-dtog::after{content:'';margin-inline-start:auto;width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);transition:transform .15s}
+  .lu-data.min .lu-dtog::after{transform:rotate(-135deg)}.lu-data.min .lu-dbody{display:none}
+  .lu-data .lu-kv{margin:0 0 6px}.lu-data .lu-kv.tiles:not(.lu-edit){grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+  .lu-data .lu-kv.tiles .kt{padding:4px 0}
+  .lu-tool .ttl{display:flex;align-items:center;gap:8px;margin-bottom:10px}.lu-tool-b{display:flex;flex-direction:column;gap:10px}
+  .lu-acts .lu-ib[data-tool][aria-pressed=true]{background:var(--pine,#1d4d3a)!important;border-color:var(--pine,#1d4d3a)!important;color:#fff!important}.lu-acts .lu-ib[aria-pressed=true] svg{stroke:#fff}
+  @media (max-width:768px){.lu-data{max-height:33vh}.lu-dtog{min-height:44px}}.lu-reach .ic-btn{width:100%;min-height:44px}
   .lu-kv.tiles .kt:has(a){grid-column:1/-1}
   @media (min-width:1241px){html:not(.lv-all) #statsLink{display:none!important}}
   html[data-theme=dark] .lu-bg{background:rgba(0,0,0,.78)}
@@ -401,7 +417,7 @@
   .lu-grid select{font:inherit;width:100%;min-height:44px;padding:.45rem .6rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
   .lu-sent{margin-top:.5rem;font-size:.82rem}.lu-sent summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--ink2,inherit)}.lu-sent p{margin:.2rem 0 0;padding:.6rem;border:1px solid var(--line);border-radius:8px;background:var(--zebra);white-space:normal;word-break:break-word}
   .repcall-bar{z-index:270!important}   /* the live-call bar stays above the updates window */
-  .lu{display:flex;flex-direction:column;width:100%;max-width:980px;height:min(760px,calc(100vh - 48px));height:min(760px,calc(100dvh - 48px));background:var(--card);color:var(--ink);border-radius:8px;box-shadow:0 24px 64px rgba(0,0,0,.3);overflow:hidden}
+  .lu{display:flex;flex-direction:column;width:92vw;max-width:1600px;height:90vh;height:90dvh;background:var(--card);color:var(--ink);border-radius:8px;box-shadow:0 24px 64px rgba(0,0,0,.3);overflow:hidden}
   .lu-h{flex:none;display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
   .lu-h .t{min-width:0;flex:1}
   .lu-h b{display:block;font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -462,7 +478,7 @@
   .lu-ores textarea{display:block;width:100%;box-sizing:border-box;min-height:120px;font:inherit;font-size:14px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
   @media (max-width:820px){
     .lu-bg{padding:0;align-items:stretch}
-    .lu{max-width:none;height:100vh;height:100dvh;border-radius:0}
+    .lu{width:100%;max-width:none;height:100vh;height:100dvh;border-radius:0}
     .lu-b{display:block;overflow-y:auto}
     .lu-main,.lu-side{overflow:visible}
     .lu-side{border:0;border-top:1px solid var(--line2)}
@@ -881,8 +897,9 @@
       return '<li class="lu-e k-' + x.kind + (x.state === 'failed' ? ' failed' : '') + '"><span class="lu-av" aria-hidden="true">' + esc(nm.trim().charAt(0) || '·') + '</span><div class="bx"><div class="lh"><b>' + esc(nm) + '</b>' + (x.at ? '<time>' + esc(heTime(x.at)) + '</time>' : '') + (KIND_HE[x.kind] ? '<i>' + KIND_HE[x.kind] + '</i>' : '') + '</div><p>' + esc(x.text) + '</p></div></li>';
     }).join('') + '</ul>';
   }
+  /* 07/12 Richard: one top line: the name, the phone and the status pill (changes the status like the row's pill) */
   function lupHead(l) {
-    return '<div class="t"><b id="luN" dir="auto">' + esc(l.name || 'ללא שם') + '</b><small>' + esc([fmtPhone(l.phone) || l.phone_text, subLine(l)].filter(Boolean).join(' · ')) + '</small></div><span class="mp" style="' + stStyle(l.status) + '">' + esc(l.status || 'ללא') + '</span><span data-ss>' + stateHtml(l.id) + '</span>' +
+    return '<div class="t"><b id="luN" dir="auto">' + esc(l.name || 'ללא שם') + '</b><span class="lu-ph" dir="ltr">' + esc(fmtPhone(p972(l.phone)) || l.phone_text || 'אין טלפון') + '</span></div>' + stHtml(l) + '<span data-ss>' + stateHtml(l.id) + '</span>' +
       '<button type="button" class="ic-btn ic-btn-ghost ic-btn-icon" data-luclose aria-label="סגירה">' + IC_X + '</button>';
   }
   /* 07/12 Richard: the phone as plain text, then one row of 44px icon buttons (title + aria-label each, no two alike):
@@ -892,17 +909,18 @@
     var d = p972(l.phone), q = QUOTE[l.id], no = 'אין לליד מספר טלפון';
     function ib(tag, attrs, icon, he) { return '<' + tag + ' class="ic-btn ic-btn-secondary lu-ib" ' + attrs + ' title="' + he + '" aria-label="' + he + '">' + icon + '</' + tag + '>'; }
     function bt(attr, icon, he) { return ib('button', 'type="button" ' + (d ? attr : 'disabled'), icon, d ? he : no); }
-    return '<span class="lu-ph" dir="ltr">' + esc(fmtPhone(d) || l.phone_text || 'אין טלפון') + '</span>' +
+    return ib('button', 'type="button" data-tool=""', IC_UPD, 'עדכון חדש (חזרה לתצוגה הראשית)') +
       bt('data-call="' + esc(l.id) + '"', IC_CALL, 'חיוג') +
-      bt('data-luchat="' + d + '" aria-pressed="false"', IC_CHAT, 'וואטסאפ: השיחה עם הליד, כאן בכרטיס') +
-      bt('data-quote="' + esc(l.id) + '"', IC_QUOTE, 'הצעת מחיר: הודעה מוכנה') +
-      bt('data-offer="' + esc(l.id) + '"', IC_PAY, q ? 'קישור תשלום (סליקה): הצעה חדשה' : 'קישור תשלום (סליקה)') +
-      bt('data-samples="' + d + '"', IC_MIC, 'שליחת הקלטות לדוגמה') +
+      bt('data-tool="chat" data-luchat="' + d + '" aria-pressed="false"', IC_CHAT, 'וואטסאפ: השיחה עם הליד, כאן בכרטיס') +
+      bt('data-tool="quote" data-quote="' + esc(l.id) + '"', IC_QUOTE, 'הצעת מחיר: הודעה מוכנה') +
+      bt('data-tool="offer" data-offer="' + esc(l.id) + '"', IC_PAY, q ? 'קישור תשלום (סליקה): הצעה חדשה' : 'קישור תשלום (סליקה)') +
+      bt('data-tool="samples" data-samples="' + d + '"', IC_MIC, 'שליחת הקלטות לדוגמה') +
       (d ? ib('a', 'data-chat href="inbox.html#p=' + d + '&only=1" target="_blank" rel="noopener"', IC_TRAY, 'פתיחת השיחה באינבוקס') : '') +
-      bt('data-agree="' + esc(l.id) + '"', IC_DOC, 'הסכם') +
+      bt('data-tool="agree" data-agree="' + esc(l.id) + '"', IC_DOC, 'הסכם') +
+      reachBtn(l, false, 'ניסינו להשיג') +
       (l.client_token ? ib('a', 'href="/dashboard.html?t=' + esc(l.client_token) + '" target="_blank" rel="noopener"', IC_BOARD, 'לוח האירוע') : '') +
       (d ? ib('a', 'href="client-file.html?p=' + d + '" target="_blank" rel="noopener"', IC_FOLDER, 'תיק לקוח') : ib('button', 'type="button" disabled', IC_FOLDER, 'עוד אין תיק לקוח')) +
-      '<div class="lu-reach">' + reachBtn(l, true, 'שליחת ניסינו להשיג') + '</div>';
+      '<label class="lu-ow"><span>מי מטפל</span>' + owHtml(l) + '</label>';
   }
   function lupSide(l) {
     var f = FACTS[l.id] || {}, q = QUOTE[l.id];
@@ -910,10 +928,12 @@
     function kt(k, v) { return v == null || v === '' || v === '—' ? '' : '<div class="kt"><dt>' + k + '</dt><dd>' + v + '</dd></div>'; }   /* 05/12 Richard: easier to read: only what is known, the value large under a small label */
     /* 07/12 Richard: one layout, label over value. What can be edited first (44px fields), the facts below, smaller. */
     function ed(k, v) { return '<div class="kt ed"><dt>' + k + '</dt><dd>' + v + '</dd></div>'; }
-    return '<h4>טיפול ומחיר</h4><dl class="lu-kv tiles lu-edit">' + ed('טיפול', owHtml(l)) + ed('מחיר העסקה', prHtml(l)) + '<div class="kt ed wide"><dt>מתי לחייג</dt><dd>' + fuHtml(l).replace('data-placeholder="ללא"', 'data-placeholder="קביעת מועד"') + '</dd></div></dl>' +
-      '<h4>פרטי הליד</h4><dl class="lu-kv tiles">' + kt('אירוע', esc(f.event || l.event || '—')) + kt('מוזמנים', esc(f.guests || (l.guests != null ? l.guests : '—'))) + kt('רשומות', esc(f.records || '—')) + kt('חבילה שהומלצה', esc(f.pkg || '—')) + kt('שיחות', esc(f.calls || '—')) + (f.event_date ? kt('תאריך', esc(heDate(f.event_date))) : '') + kt('חבילה במאנדיי', esc(l.package || '—')) + kt('שלב', esc(l.stage || '—')) + kt('מקור', esc(L.sourceKind(l.source) || '—')) + (l.email ? kt('מייל', '<a dir="ltr" href="mailto:' + esc(l.email) + '">' + esc(l.email) + '</a>') : '') + kt('נכנס', esc(entered(l) ? heDate(entered(l)) : '—')) + (l.created_at && heDate(l.created_at) !== heDate(entered(l)) ? kt('נוצר', esc(heDate(l.created_at))) : '') + kt('כניסות לאתר', esc(l.visits != null && l.visits !== '' ? l.visits : '—')) + kt('פעולה אחרונה', esc(L.relTime(l.touch_at) || '—')) + (l.ad ? kt('מודעה', esc(l.ad)) : '') + (l.dial ? kt('נועה תחייג', 'מסומן') : '') + '</dl>' +
+    /* 07/12 Richard: pinned at the bottom of the main area; "מתי לחייג" is edited only in the update form (here a fact) */
+    return '<button type="button" class="lu-dtog" data-dtog aria-expanded="' + (DATAMIN ? 'false' : 'true') + '">מחיר ופרטי הליד</button><div class="lu-dbody">' +
+      '<dl class="lu-kv tiles lu-edit">' + ed('מחיר העסקה', prHtml(l)) + '</dl>' +
+      '<dl class="lu-kv tiles">' + kt('חיוג הבא', l.next ? esc(heNext(l.next)) : '') + kt('אירוע', esc(f.event || l.event || '—')) + kt('מוזמנים', esc(f.guests || (l.guests != null ? l.guests : '—'))) + kt('רשומות', esc(f.records || '—')) + kt('חבילה שהומלצה', esc(f.pkg || '—')) + kt('שיחות', esc(f.calls || '—')) + (f.event_date ? kt('תאריך', esc(heDate(f.event_date))) : '') + kt('חבילה במאנדיי', esc(l.package || '—')) + kt('שלב', esc(l.stage || '—')) + kt('מקור', esc(L.sourceKind(l.source) || '—')) + (l.email ? kt('מייל', '<a dir="ltr" href="mailto:' + esc(l.email) + '">' + esc(l.email) + '</a>') : '') + kt('נכנס', esc(entered(l) ? heDate(entered(l)) : '—')) + (l.created_at && heDate(l.created_at) !== heDate(entered(l)) ? kt('נוצר', esc(heDate(l.created_at))) : '') + kt('כניסות לאתר', esc(l.visits != null && l.visits !== '' ? l.visits : '—')) + kt('פעולה אחרונה', esc(L.relTime(l.touch_at) || '—')) + (l.ad ? kt('מודעה', esc(l.ad)) : '') + (l.dial ? kt('נועה תחייג', 'מסומן') : '') + '</dl>' +
       (f.offer ? '<h4>מה נשלח בהצעה</h4><dl class="lu-kv">' + kv('נשלח', esc(heTime(f.offer.at)) + (f.offer.who ? ' · ' + esc(f.offer.who) : '')) + (f.offer.sum ? kv('סכום', '₪' + esc(f.offer.sum)) : '') + (f.offer.description ? kv('פירוט', esc(f.offer.description)) : '') + '</dl><details class="lu-sent"><summary>ההודעה שנשלחה בוואטסאפ</summary><p>' + esc(f.offer.text || '').replace(/\n/g, '<br>') + '</p></details>' : '') +
-      (q ? '<h4>ההצעה האחרונה</h4><dl class="lu-kv">' + kv('סכום', '₪' + esc(q.sum)) + kv('פירוט', esc(q.description || '')) + kv('קישור', '<a dir="ltr" href="' + esc(q.url) + '" target="_blank" rel="noopener">פתיחה</a>') + '</dl>' : '');
+      (q ? '<h4>ההצעה האחרונה</h4><dl class="lu-kv">' + kv('סכום', '₪' + esc(q.sum)) + kv('פירוט', esc(q.description || '')) + kv('קישור', '<a dir="ltr" href="' + esc(q.url) + '" target="_blank" rel="noopener">פתיחה</a>') + '</dl>' : '') + '</div>';
   }
   function selF(k, label, opts, v) { return '<label>' + label + '<select data-c="' + k + '" data-v0="' + esc(v) + '"><option value="">לא נקבע</option>' + opts.map(function (o) { return '<option' + (o === v ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label>'; }
   function lupForm(l) {
@@ -936,10 +956,13 @@
     if (!lupP) return;
     var l = by(lupP); if (!l) { closeLup(); toast('הליד הוסר במאנדיי'); return; }
     if (all || !$('luH')) {
-      lupIn.innerHTML = '<div class="lu-h" id="luH"></div><div class="lu-acts" id="luA"></div><div class="lu-b"><div class="lu-main"><div id="luO"></div><div id="luF"></div><div id="luChat" hidden></div><h4 id="luFeedH">כל העדכונים</h4><div id="luFeed"></div></div><aside class="lu-side" id="luS"></aside></div>';
+      /* 07/12 Richard: the main area = the update form (base view) or ONE tool panel in its place; the lead's data pinned at its
+         bottom; the side = every update */
+      TOOL = '';
+      lupIn.innerHTML = '<div class="lu-h" id="luH"></div><div class="lu-acts" id="luA"></div><div class="lu-b"><div class="lu-main"><div class="lu-top"><div id="luF"></div><div id="luO" hidden></div><div id="luChat" hidden></div><div id="luTool" hidden></div></div><section class="lu-data' + (DATAMIN ? ' min' : '') + '" id="luS" aria-label="פרטי הליד"></section></div><aside class="lu-side"><h4 id="luFeedH">כל העדכונים</h4><div id="luFeed"></div></aside></div>';
       $('luF').innerHTML = lupForm(l); paintOffer();
     }
-    $('luH').innerHTML = lupHead(l); $('luA').innerHTML = lupActs(l); $('luFeed').innerHTML = feedHtml(l); (function () { var cb = lupIn.querySelector('[data-luchat]'), cx = $('luChat'); if (cb && cx && !cx.hidden) { if (cx.getAttribute('data-for') === String(l.id)) cb.setAttribute('aria-pressed', 'true'); else lupChat(false); } if (cx) cx.setAttribute('data-for', String(l.id)); })();
+    $('luH').innerHTML = lupHead(l); $('luA').innerHTML = lupActs(l); $('luFeed').innerHTML = feedHtml(l); toolMarks();
     var a = document.activeElement; if (!($('luS').contains(a) && dirty(a))) $('luS').innerHTML = lupSide(l);
   }
   var DRAFT = {};   /* per lead: a call summary that was typed and not saved (Esc, a click outside, Back) */
@@ -956,20 +979,52 @@
     var ta = lupIn.querySelector('textarea[data-c="note"]'); if (ta && window.innerWidth > 820) ta.focus({ preventScroll: true });
   }
   /* 05/12 (Richard): the conversation with this lead inside the card: the inbox page itself, narrowed to this one person */
+  /* 07/12 Richard: a row button opens its tool IN the main area (no popup); the same button again, or "עדכון", brings the
+     update form back. One tool at a time: chat · quote · offer (payment link) · samples · agree. */
+  var TOOL = '', DATAMIN = window.innerWidth <= 768;
+  function toolMarks() {
+    if (!lupIn) return;
+    [].forEach.call(lupIn.querySelectorAll('#luA [data-tool]'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-tool') === TOOL ? 'true' : 'false'); });
+  }
+  function setTool(t) {
+    if (!$('luF')) return;
+    var was = TOOL; TOOL = t || '';
+    if (was === 'chat' && TOOL !== 'chat') $('luChat').innerHTML = '';
+    if (was === 'offer' && TOOL !== 'offer') { OFFER = null; paintOffer(); }
+    if (was !== TOOL && /^(quote|agree|samples)$/.test(was)) { var tl = $('luTool'); if (tl.__done) tl.__done(); tl.innerHTML = ''; tl.__done = null; }
+    $('luF').hidden = !!TOOL; $('luO').hidden = TOOL !== 'offer'; $('luChat').hidden = TOOL !== 'chat'; $('luTool').hidden = !/^(quote|agree|samples)$/.test(TOOL);
+    toolMarks();
+  }
+  /* the same shape as IshurManual.dialog, drawn in the main area: {body, ok, no, err, close} */
+  function cardPanel(name, title, okText) {
+    var M = IshurManual, host = $('luTool'); setTool(name);
+    var box = M.el('div', { cls: 'lu-tool' }), body = M.el('div', { cls: 'lu-tool-b' }), err = M.el('p', { cls: 'mc-err', role: 'alert' });
+    var x = M.el('button', { type: 'button', cls: 'ic-btn ic-btn-ghost ic-btn-sm', text: 'סגירה' });
+    var ok = M.el('button', { type: 'button', cls: 'ok ic-btn ic-btn-primary', text: okText }), no = M.el('button', { type: 'button', cls: 'ic-btn ic-btn-secondary', text: 'ביטול' });
+    box.appendChild(M.el('div', { cls: 'ttl' }, [M.el('b', { text: title }), M.el('span', { cls: 'sp', style: 'flex:1' }), x])); box.appendChild(body);
+    box.appendChild(M.el('div', { cls: 'lu-foot' }, [no, M.el('span', { cls: 'sp' }), ok]));
+    host.innerHTML = ''; host.appendChild(box);
+    var d = { body: body, ok: ok, no: no, err: err, close: function () { if (TOOL === name) setTool(''); } };
+    x.addEventListener('click', function () { d.close(); }); no.addEventListener('click', function () { d.close(); });
+    return d;
+  }
   function lupChat(on, d) {
-    var box = $('luChat'), b = lupIn && lupIn.querySelector('[data-luchat]'); if (!box) return;
-    if (on && d) box.innerHTML = '<iframe title="השיחה עם הליד" src="inbox.html?embed=1#p=' + d + '&only=1" loading="lazy"></iframe>'; else box.innerHTML = '';
-    box.hidden = !on; $('luFeed').hidden = on; $('luFeedH').hidden = on; if (b) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    var box = $('luChat'); if (!box) return;
+    if (on && d) { box.innerHTML = '<iframe title="השיחה עם הליד" src="inbox.html?embed=1#p=' + d + '&only=1" loading="lazy"></iframe>'; setTool('chat'); } else setTool('');
   }
   /* 07/12 Shalev: "הצעת מחיר" and "הסכם" — a small popup with a ready text (KV cfg:quote_texts / cfg:agreement_text through
      /api/lead-quote), editable, one optional attachment (image for a quote, PDF for the agreement). Nothing goes out before
      "שלח" and the confirm. The send is the lead send of the card (crm/leads/<id>/send: Noa's number, 10:00–20:00 and not
      on Shabbat, the 24h window); the server writes a lead update. */
+  /* 07/12 Richard: the texts show at once — read once when the page opens, kept here, refreshed in the background */
+  var QTX = null;
+  function loadQtx() { if (DEMO || !adminKey) return Promise.resolve(null); return quietPost('lead-quote', { texts: 'get' }).then(function (j) { if (j && j.ok) { QTX = Object.assign({}, j.texts || {}, { agreement: j.agreement || '' }); } return QTX; })['catch'](function () { return QTX; }); }
+  setTimeout(loadQtx, 1500);
   var QK = [['basic', 'בסיס'], ['pro', 'פרימיום'], ['premium', 'הכל כלול'], ['hostesses', 'דיילות'], ['all', 'הכל']];
   function openQuote(id, agree) {
     var l = by(id), M = window.IshurManual; if (!l || !M) return;
-    var d = M.dialog(agree ? 'שליחת הסכם' : 'שליחת הצעת מחיר', 'שלח'), texts = {}, kind = agree ? 'agreement' : '', file = null, fname = '';
-    d.ok.disabled = true; d.body.parentNode.classList.add('lq-dlg');
+    var d = cardPanel(agree ? 'agree' : 'quote', agree ? 'שליחת הסכם' : 'שליחת הצעת מחיר', 'שלח'), texts = {}, kind = agree ? 'agreement' : '', file = null, fname = '';
+    d.ok.disabled = true; d.body.parentNode.classList.add('lq-dlg'); if (QTX) { texts = Object.assign({}, QTX); }
     var empty = agree ? 'עוד אין הסכם — העלו קובץ או כתבו מלל ושמרו כברירת מחדל' : 'עוד אין מלל — כתבו ושמרו כברירת מחדל';
     var chips = agree ? null : M.el('div', { cls: 'lq-ch', role: 'radiogroup', 'aria-label': 'סוג ההצעה' }, QK.map(function (k) { return M.el('button', { type: 'button', role: 'radio', 'aria-checked': 'false', 'data-k': k[0], text: k[1] }); }));
     var ta = M.el('textarea', { rows: '9', maxlength: '4000', 'aria-label': 'ההודעה', placeholder: agree ? empty : 'בחרו סוג הצעה' });
@@ -999,10 +1054,12 @@
         prev.appendChild(agree ? M.el('span', { text: '📄 ' + f.name }) : M.el('img', { src: file, alt: 'התמונה שתצורף' })); prev.appendChild(rm);
       }; rd.readAsDataURL(f);
     });
-    quietPost('lead-quote', { texts: 'get' }).then(function (j) {
-      if (!j || !j.ok) { d.err.textContent = 'הנוסחים לא נטענו'; return; }
-      texts = j.texts || {}; texts.agreement = j.agreement || '';
-      if (agree) { ta.value = texts.agreement; sync(); }
+    if (agree && QTX) { ta.value = texts.agreement || ''; sync(); }
+    loadQtx().then(function (t) {
+      if (!t) { if (!QTX) d.err.textContent = 'הנוסחים לא נטענו'; return; }
+      var had = Object.keys(texts).length; texts = Object.assign({}, t);
+      if (agree) { if (!ta.value.trim()) { ta.value = texts.agreement; sync(); } }
+      else if (kind && !had && !ta.value.trim()) { ta.value = texts[kind] || ''; sync(); }
     });
     d.ok.addEventListener('click', function () {
       var text = ta.value.trim(); if (!kind || !text) return;
@@ -1028,16 +1085,19 @@
   }
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-quote],[data-agree]'); if (!b || b.disabled) return;
-    openQuote(b.getAttribute('data-quote') || b.getAttribute('data-agree'), b.hasAttribute('data-agree'));
+    var t = b.hasAttribute('data-agree') ? 'agree' : 'quote'; if (TOOL === t) { setTool(''); return; }
+    openQuote(b.getAttribute('data-quote') || b.getAttribute('data-agree'), t === 'agree');
   });
   /* 06/12 Richard: "שליחת הקלטות" — 07/12: a picker. The recordings on the list (KV cfg:sample_calls), each with a play
      button, none ticked; "שלח" sends only the ticked ones (worker/lead-samples.js checks each key, and the 24h window). */
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-samples]'); if (!b || b.disabled || !window.IshurManual) return;
     var ph = b.getAttribute('data-samples'), M = IshurManual, urls = [];
-    var d = M.dialog('שליחת הקלטות', 'שלח'); d.ok.disabled = true;
+    if (TOOL === 'samples' && $('luA') && $('luA').contains(b)) { setTool(''); return; }
+    var d = $('luA') && $('luA').contains(b) ? cardPanel('samples', 'שליחת הקלטות', 'שלח') : M.dialog('שליחת הקלטות', 'שלח'); d.ok.disabled = true;
     var box = M.el('div', { cls: 'mc-f' }, [M.el('p', { style: 'margin:0', text: 'טוען…' })]); d.body.appendChild(box);
-    var closeAll = d.close; d.close = function () { urls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} }); closeAll(); };
+    var closeAll = d.close, freeUrls = function () { urls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} }); urls = []; };
+    d.close = function () { freeUrls(); closeAll(); }; if ($('luTool') && $('luTool').contains(d.body)) $('luTool').__done = freeUrls;
     quietPost('lead-samples', {}).then(function (j) {
       var list = (j && j.ok && j.samples) || []; box.innerHTML = '';
       if (!list.length) { box.appendChild(M.el('p', { style: 'margin:0', text: 'עוד לא נבחרו הקלטות' })); return; }
@@ -1197,8 +1257,10 @@
     if (b.hasAttribute('data-cst')) { readForm(); lupSt.status = lupSt.status === b.dataset.cst ? '' : b.dataset.cst; lupSt.stOpen = false; drawForm(); return; }
     if (b.hasAttribute('data-usave')) { saveLup(); return; }
     if (b.hasAttribute('data-call')) { callLead(b.dataset.call); return; }
-    if (b.hasAttribute('data-offer')) { offerStart(b.dataset.offer); return; }
-    if (b.hasAttribute('data-oclose')) { OFFER = null; paintOffer(); return; }
+    if (b.hasAttribute('data-tool') && b.getAttribute('data-tool') === '') { setTool(''); return; }
+    if (b.hasAttribute('data-offer')) { if (TOOL === 'offer') { setTool(''); return; } offerStart(b.dataset.offer); setTool('offer'); return; }
+    if (b.hasAttribute('data-oclose')) { setTool(''); return; }
+    if (b.hasAttribute('data-dtog')) { DATAMIN = !DATAMIN; $('luS').classList.toggle('min', DATAMIN); b.setAttribute('aria-expanded', DATAMIN ? 'false' : 'true'); return; }
     if (b.hasAttribute('data-ocopy')) { var ta = lupIn.querySelector('[data-otext]'); if (ta && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(function () { toast('ההודעה הועתקה'); }, function () {}); return; }
     if (b.hasAttribute('data-osend')) { offerSend(); return; }
     if (OFFER && $('luOf') && $('luOf').contains(b)) { if (b.dataset.plg === 'copy' || b.dataset.plg === 'wa') return; offerClick(b); }
