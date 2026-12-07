@@ -233,3 +233,23 @@ test('revenueEntries: the sheet fallback skips demo events; a real client and a 
   const e = revenueEntries([], [ev({ client: 'דמו נועה ויונתן', name: 'נועה ויונתן' }), ev({ client: 'דמואל כהן', name: 'דמואל', tok8: 'aaaaaaaa', sum: 99 }), ev({ client: 'תאיר', name: 'תאיר ואביב', tok8: 'f85d36d5', sum: 789 })], { parsePaidDesc });
   assert.deepEqual(e.map((x) => x.sum).sort((a, b) => a - b), [99, 789]);
 });
+
+/* 07/12: real-shaped descriptions with "·" separators (index.js mintAddon, manage-pay customDesc, hostess page) */
+test('classifyPay: "·" descriptions classify by the first segment; lines always sum to the payment', () => {
+  const k = (d, s) => { const c = classifyPay(pay(d, s), { parsePaidDesc }); assert.equal(Math.round(c.lines.reduce((a, l) => a + l.ils, 0) * 100) / 100, s, d); return c; };
+  assert.deepEqual(k('תוספת: סבב שיחות AI למתלבטים · 120 מוזמנים · ab12cd34', 260).lines.map(l => l.kind), ['addon']);
+  assert.deepEqual(k('תוספת: שליחה נוספת לכולם · 300 מוזמנים · ab12cd34', 110).lines.map(l => l.kind), ['addon']);
+  assert.equal(k('תוספת: שליחה נוספת לכולם · 300 מוזמנים · ab12cd34', 110).tok8, 'ab12cd34');
+  assert.deepEqual(k('תשלום נוסף: 100 מוזמנים נוספים · 0f1e2d3c', 50).lines.map(l => l.kind), ['addon']);
+  assert.equal(k('תשלום נוסף: 100 מוזמנים נוספים · 0f1e2d3c', 50).tok8, '0f1e2d3c');
+  assert.deepEqual(k('תוספת: 2 דיילות לאירוע · ab12cd34', 1990).lines.map(l => l.kind), ['hostess']);
+  assert.deepEqual(k('תשלום נוסף: שליחת Save the Date', 35).lines.map(l => l.kind), ['addon']);
+  /* a package with a "·" detail stays a package */
+  assert.deepEqual(k('300 מוזמנים פרמיום · הנחת חבר', 339).lines, [{ kind: 'package', ils: 339, estimated: false }]);
+  assert.deepEqual(k('300 מוזמנים פרמיום · נפתח ידנית', 349).lines.map(l => l.kind), ['package']);
+  /* hostess bundle with the design as a gift: no design line comes off the package */
+  const g = k('300 רשומות פרמיום כולל 2 דיילות · מבצע winter + עיצוב הזמנה במתנה', 2369).lines;
+  assert.deepEqual(g.map(l => l.kind), ['package', 'hostess']);
+  const d = k('300 רשומות פרמיום כולל 2 דיילות + עיצוב הזמנה', 2448).lines;
+  assert.deepEqual(d.map(l => l.kind), ['package', 'hostess', 'design']);
+});

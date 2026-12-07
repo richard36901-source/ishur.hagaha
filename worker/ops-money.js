@@ -50,15 +50,20 @@ export function classifyPay(row, { parsePaidDesc = () => null } = {}) {
   const phone = String(f.payerPhone || f.phone || row.phone || '').replace(/\D/g, '').replace(/^0/, '972');
   const tokM = desc.match(/·\s*([0-9a-f]{8})\s*$/);
   const base = { day: ilDay(row.ts), at: Number(row.ts) || undefined, ref, phone, method: String(f.paymentType || f.paymentMethod || f.transactionType || ''), name: String(f.fullName || f.payerName || f.name || ''), desc: desc.slice(0, 80), sum, tok8: tokM ? tokM[1] : String(row.token || '').slice(0, 8) };
-  const pkg = parsePaidDesc(desc);
+  /* 07/12: descriptions are "<what> · <detail> · <tok8>". Classify by the FIRST segment only: a detail such as
+     "· 120 מוזמנים" on an add-on, or "תשלום נוסף: 100 מוזמנים נוספים · tok8" (manage-pay customDesc), was read as a
+     package; "+ עיצוב הזמנה במתנה" (free design in a hostess bundle) took ₪ off the package as a design line. */
+  const head = desc.split('·')[0].trim();
+  const isAddon = /תוספת|שדרוג|הרחב|תשלום\s*נוסף/.test(head);
+  const pkg = isAddon ? null : parsePaidDesc(head);
   const lines = [];
-  if (pkg && /\d{2,4}\s*(?:מוזמנים|רשומות)/.test(desc) && !/תוספת|שדרוג|הרחב/.test(desc)) {
+  if (pkg && /\d{2,4}\s*(?:מוזמנים|רשומות)/.test(head)) {
     let rest = sum;
     if (pkg.hostess) { const h = Math.min(rest, HOSTESS_PRICE[pkg.hostess] || HOSTESS_PRICE[2] || 0); if (h > 0) { lines.push({ kind: 'hostess', ils: h, estimated: true }); rest -= h; } }
-    if (/עיצוב|design/i.test(desc)) { const d = Math.min(rest, DESIGN_PRICE); if (d > 0) { lines.push({ kind: 'design', ils: d, estimated: true }); rest -= d; } }
+    if (/עיצוב|design/i.test(desc) && !/עיצוב[^·+]*במתנה/.test(desc)) { const d = Math.min(rest, DESIGN_PRICE); if (d > 0) { lines.push({ kind: 'design', ils: d, estimated: true }); rest -= d; } }
     lines.unshift({ kind: 'package', ils: r2(rest), estimated: lines.length > 0 });
-  } else if (/דייל/.test(desc)) lines.push({ kind: 'hostess', ils: sum, estimated: false });
-  else if (/עיצוב|design/i.test(desc)) lines.push({ kind: 'design', ils: sum, estimated: false });
+  } else if (/דייל/.test(head)) lines.push({ kind: 'hostess', ils: sum, estimated: false });
+  else if (/עיצוב|design/i.test(head)) lines.push({ kind: 'design', ils: sum, estimated: false });
   else lines.push({ kind: 'addon', ils: sum, estimated: false });
   return { ...base, lines };
 }

@@ -118,6 +118,22 @@
       '.tp-chip{display:inline-block;font-size:.7rem;padding:.05rem .4rem;border-radius:6px;background:var(--tp-chip);color:var(--tp-ink2);margin-inline-end:.25rem}' +
       '.tp-chip.s-open{color:var(--tp-warn)}.tp-chip.s-in_progress{color:var(--tp-gold)}.tp-chip.s-done{color:var(--tp-good)}' +
       '.tp-empty{color:var(--tp-ink3);font-size:.85rem;text-align:center;padding:2rem .5rem}' +
+      /* 07/12 Richard "easier to use": quick add on top, open/done switch with counts, one-tap complete, a real empty state */
+      '.tp-add{display:flex;gap:.35rem;align-items:stretch;margin:0 0 .6rem}' +
+      '.tp-add input{flex:1;min-width:0;min-height:44px;box-sizing:border-box;font:inherit;font-size:.9rem;padding:0 .7rem;border:1px solid var(--tp-line);border-radius:8px;background:var(--tp-card);color:var(--tp-ink)}' +
+      '.tp-add input:focus{outline:none;border-color:var(--tp-pine);box-shadow:0 0 0 2px color-mix(in srgb,var(--tp-pine) 25%,transparent)}' +
+      '.tp-add select{flex:none;max-width:7.2rem;min-height:44px;font:inherit;font-size:.8rem;padding:0 .4rem;border:1px solid var(--tp-line);border-radius:8px;background:var(--tp-card);color:var(--tp-ink2)}' +
+      '.tp-add .tp-addgo{flex:none;width:44px;min-height:44px;justify-content:center;padding:0;font-size:1.25rem}' +
+      '.tp-addmsg{font-size:.75rem;color:var(--tp-ink3);margin:-.35rem 0 .5rem;min-height:1em}.tp-addmsg.bad{color:var(--tp-warn)}' +
+      '.tp-st{display:flex;border:1px solid var(--tp-line);border-radius:8px;overflow:hidden;margin:0 0 .6rem}' +
+      '.tp-st button{flex:1;min-height:44px;font:inherit;font-size:.82rem;font-weight:600;border:0;background:none;color:var(--tp-ink3);cursor:pointer}' +
+      '.tp-st button+button{border-inline-start:1px solid var(--tp-line)}' +
+      '.tp-st button[aria-pressed=true]{background:var(--tp-card);color:var(--tp-pine);box-shadow:inset 0 -2px 0 var(--tp-pine)}' +
+      '.tp-line{display:flex;align-items:stretch;gap:.35rem;margin:0 0 .45rem}.tp-line .tp-row{margin:0;flex:1;min-width:0}' +
+      '.tp-done1{flex:none;width:44px;min-height:44px;display:grid;place-items:center;border:1px solid var(--tp-line);border-radius:8px;background:var(--tp-card);color:var(--tp-ink3);cursor:pointer;padding:0}' +
+      '.tp-done1:hover,.tp-done1:focus-visible{border-color:var(--tp-pine);color:var(--tp-pine);outline:none}.tp-done1[disabled]{opacity:.5;cursor:default}' +
+      '.tp-done1 svg{width:20px;height:20px}' +
+      '.tp-empty2{text-align:center;padding:1.6rem .8rem;color:var(--tp-ink3);font-size:.85rem}.tp-empty2 b{display:block;color:var(--tp-ink);font-size:.95rem;margin:.4rem 0 .2rem}.tp-empty2 svg{width:36px;height:36px;color:var(--tp-pine)}' +
       '.tp-d h3{margin:.2rem 0 .4rem;font-size:1.02rem}.tp-text{white-space:pre-wrap;background:var(--tp-card);border:1px solid var(--tp-line);border-radius:8px;padding:.6rem;margin:.5rem 0;font-size:.88rem}' +
       '.tp-c{border-inline-start:2px solid var(--tp-line);padding:.15rem .6rem;margin:.5rem 0}.tp-c p{margin:.1rem 0 0;white-space:pre-wrap;font-size:.86rem}' +
       '.tp-acts{display:flex;flex-wrap:wrap;gap:.35rem;margin:.6rem 0}' +
@@ -228,7 +244,7 @@
     function mineFor() { var me = S.me.email; return S.items.filter(function (r) { return S.tab === 'all' ? true : S.tab === 'opened' ? r.opener === me : r.assignee === me; }); }
     function rowsFor() {
       var rank = { open: 0, in_progress: 1, done: 2, closed: 3 };
-      return mineFor().filter(function (r) { return S.showClosed || r.status !== 'closed'; })
+      return mineFor().filter(function (r) { return S.done ? r.status === 'closed' : r.status !== 'closed'; })
         .sort(function (a, b) { return (rank[a.status] - rank[b.status]) || String(b.updated_at).localeCompare(String(a.updated_at)); });
     }
     function render() {
@@ -237,15 +253,8 @@
       if (S.view === 'new') return renderNew();
       if (S.view === 'detail' && S.item) return renderDetail();
       var rows = rowsFor();
-      var closedN = mineFor().filter(function (r) { return r.status === 'closed'; }).length;
-      var moreBtn = function () {
-        if (!closedN) return;
-        var mb = el('button', 'tp-btn', S.showClosed ? 'הסתר סגורות' : 'הצג הכל (' + closedN + ' סגורות)'); mb.type = 'button';
-        mb.style.cssText = 'display:block;margin:10px auto;min-height:44px';
-        mb.addEventListener('click', function () { S.showClosed = !S.showClosed; render(); });
-        body.appendChild(mb);
-      };
-      if (!rows.length) { S.sel = null; body.appendChild(el('div', 'tp-empty', S.tab === 'opened' ? 'אין משימות פתוחות שפתחת.' : 'אין משימות פתוחות אלייך.')); moreBtn(); return; }
+      addBox(); stSwitch();
+      if (!rows.length) { S.sel = null; emptyState(); return; }
       var open = rows.filter(function (r) { return r.status !== 'closed'; });
       if (S.sel) {   /* 06/12 Richard: "סגירה במקביל של כמה משימות" */
         Object.keys(S.sel).forEach(function (id) { if (!open.some(function (r) { return r.id === id; })) delete S.sel[id]; });
@@ -280,9 +289,77 @@
           ci.type = 'checkbox'; ci.checked = !!S.sel[r.id]; ci.setAttribute('aria-label', 'בחירת ' + r.title);
           ci.addEventListener('change', function () { toggle(r.id); });
           ck.appendChild(ci); wrap.appendChild(ck); wrap.appendChild(b); body.appendChild(wrap);
-        } else body.appendChild(b);
+        } else {
+          var one = oneTap(r);
+          if (one) { var line = el('div', 'tp-line'); line.appendChild(b); line.appendChild(one); body.appendChild(line); } else body.appendChild(b);
+        }
       });
-      moreBtn();
+    }
+    /* 07/12 Richard "easier to use": type a task, Enter, done. Same create call as the full form (type "request", no event). */
+    var IC_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    function addBox() {
+      var f = el('form', 'tp-add'); f.setAttribute('role', 'search'); f.setAttribute('aria-label', 'הוספת משימה מהירה');
+      var inp = el('input'); inp.type = 'text'; inp.maxLength = 120; inp.placeholder = 'משימה חדשה… Enter להוספה'; inp.setAttribute('aria-label', 'משימה חדשה'); inp.value = S.addText || '';
+      inp.addEventListener('input', function () { S.addText = inp.value; });
+      var who = el('select'); who.setAttribute('aria-label', 'למי');
+      S.team.forEach(function (t) { var o = el('option', '', t.email === S.me.email ? 'אני' : t.name); o.value = t.email; who.appendChild(o); });
+      var last = ''; try { last = sessionStorage.getItem('ishur_tp_who') || ''; } catch (e) {}
+      who.value = S.team.some(function (t) { return t.email === last; }) ? last : S.me.email;
+      who.addEventListener('change', function () { try { sessionStorage.setItem('ishur_tp_who', who.value); } catch (e) {} });
+      var go = el('button', 'tp-btn tp-pri tp-addgo', '+'); go.type = 'submit'; go.setAttribute('aria-label', 'הוספה');
+      f.appendChild(inp); f.appendChild(who); f.appendChild(go);
+      var msg = el('div', 'tp-addmsg' + (S.addBad ? ' bad' : ''), S.addMsg || ''); msg.setAttribute('role', 'status');
+      f.addEventListener('submit', function (e) {
+        e.preventDefault(); var t = inp.value.trim();
+        if (t.length < 2) { msg.className = 'tp-addmsg bad'; msg.textContent = 'כתבו לפחות שתי אותיות.'; inp.focus(); return; }
+        if (S.busy) return; S.busy = true; go.disabled = true; inp.disabled = true; msg.className = 'tp-addmsg'; msg.textContent = 'מוסיף…';
+        var to = who.value;
+        api({ action: 'create', type: 'request', title: t, text: '', assignee: to, event: null }).then(function (j) {
+          S.busy = false;
+          if (!j || !j.ok) { S.addBad = true; S.addMsg = 'לא נשמר, נסו שוב.'; S.addFocus = true; render(); return; }
+          take(j); S.addText = ''; S.addBad = false; S.addMsg = 'נוספה' + (to === S.me.email ? '' : ' ל' + nameOf(to)); S.addFocus = true; S.done = false;
+          if (to !== S.me.email && S.tab === 'assigned') S.addMsg += ' · מופיעה ב"פתחתי"';
+          render(); setTimeout(function () { if (S.addMsg && !S.addBad) { S.addMsg = ''; var m2 = body.querySelector('.tp-addmsg'); if (m2) m2.textContent = ''; } }, 4000);
+        });
+      });
+      body.appendChild(f); body.appendChild(msg);
+      if (S.addFocus) { S.addFocus = false; inp.focus(); }
+    }
+    function stSwitch() {
+      var all = mineFor(), openN = all.filter(function (r) { return r.status !== 'closed'; }).length, doneN = all.length - openN;
+      var w = el('div', 'tp-st'); w.setAttribute('role', 'group'); w.setAttribute('aria-label', 'הצגה');
+      [[false, 'פתוחות · ' + openN], [true, 'בוצעו · ' + doneN]].forEach(function (d) {
+        var b = el('button', '', d[1]); b.type = 'button'; b.setAttribute('aria-pressed', !!S.done === d[0] ? 'true' : 'false');
+        b.addEventListener('click', function () { S.done = d[0]; S.sel = null; render(); }); w.appendChild(b);
+      });
+      body.appendChild(w);
+    }
+    function emptyState() {
+      var e = el('div', 'tp-empty2');
+      e.innerHTML = IC_OK;
+      e.appendChild(el('b', '', S.done ? 'עוד אין משימות שבוצעו' : S.tab === 'opened' ? 'אין משימות פתוחות שפתחת' : 'אין משימות פתוחות אלייך'));
+      e.appendChild(el('span', '', S.done ? 'משימה שנסגרת עוברת לכאן.' : 'כתבו משימה בשורה למעלה ולחצו Enter.'));
+      body.appendChild(e);
+    }
+    /* one tap: the assignee marks it done (to the opener's check); the opener closes a done task. Only moves the server allows (moves()). */
+    function oneTap(r) {
+      if (r.status === 'closed') return null;
+      var mv = moves(r), to = mv.some(function (m) { return m[0] === 'done'; }) ? 'done' : r.status === 'done' && mv.some(function (m) { return m[0] === 'closed'; }) ? 'closed' : '';
+      if (!to) return null;
+      var lab = to === 'done' ? 'סימון כבוצע: ' + r.title : 'סגירה: ' + r.title;
+      var b = el('button', 'tp-done1'); b.type = 'button'; b.innerHTML = IC_OK; b.title = to === 'done' ? 'בוצע (עובר לבדיקה של מי שפתח/ה)' : 'סגירה'; b.setAttribute('aria-label', lab);
+      b.addEventListener('click', function () {
+        if (S.busy) return; S.busy = true; b.disabled = true;
+        var from = r.status;
+        api({ action: 'status', id: r.id, to: to, text: '', files: [] }).then(function (j) {
+          S.busy = false;
+          if (!j || !j.ok) { b.disabled = false; undoToast(j && j.error === 'opener-only' ? 'רק מי שפתח/ה סוגר/ת.' : 'לא עודכן, נסו שוב'); return; }
+          take(j); render();
+          undoToast(to === 'done' ? 'סומן כבוצע' : 'נסגרה', to === 'closed' ? [{ id: r.id, to: from, undo: true }] : null);
+          refresh();
+        });
+      });
+      return b;
     }
     function toggle(id) { if (!S.sel) S.sel = {}; if (S.sel[id]) delete S.sel[id]; else S.sel[id] = 1; render(); }
     var undoEl = null, undoT = null;
