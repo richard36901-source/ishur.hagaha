@@ -1057,7 +1057,7 @@
       bt('data-tool="offer" data-offer="' + esc(l.id) + '"', IC_PAY, q ? 'קישור תשלום (סליקה): הצעה חדשה' : 'קישור תשלום (סליקה)') +
       (MGR ? '<button type="button" class="ic-btn ic-btn-secondary lu-toc" data-toclient="' + esc(l.id) + '">הפוך ללקוח</button>' : '') +
       '<button type="button" class="ic-btn ic-btn-secondary lu-ib lu-more" data-more aria-haspopup="menu" aria-expanded="false" data-tip="עוד פעולות" aria-label="עוד פעולות">⋯</button>' +
-      '<div class="lu-ow"><span>מי מטפל</span>' + owPill(l) + '</div>';
+      '<div class="lu-ow" data-tip="מי מטפל" title="מי מטפל">' + owPill(l) + '</div>'   /* 07/12 Richard: no label, the tooltip says it */;
   }
   /* the "⋯" menu: 44px rows, icon + words; arrows, Esc, a click outside; a bottom sheet on a phone */
   function agreeUrl(l) {
