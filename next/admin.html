@@ -18,21 +18,22 @@
 <script src="/config.js?v=8e25532b"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
+<script src="/assets/askdlg.js?v=05c8fc51"></script>
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
 <script src="/next/assets/adminbar.js?v=139a3cb5" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/next/assets/lite.js?v=b509896c"></script>
 <link rel="stylesheet" href="/assets/picker.css">
 <script src="/assets/datepicker.js"></script>
-<script src="/assets/paylink-gen.js?v=db4e7e89"></script>
+<script src="/assets/paylink-gen.js?v=a4883974"></script>
 <script src="/assets/pnl-journal.js?v=cc1a9944"></script>
 <script src="/assets/fixed-costs.js?v=20c50c3f"></script>
-<script src="/assets/playbook.js?v=d976dfd2"></script>
+<script src="/assets/playbook.js?v=9da34a03"></script>
 <script src="/assets/sendboard.js?v=8a888d60"></script>
 <script src="/assets/callboard.js?v=7d6539bf"></script>
 <script src="/assets/callslog.js?v=8cc7364e"></script>
 <script src="/assets/week.js?v=9e16b7a9"></script>
-<script src="/assets/menu.js?v=b44a0731"></script>
+<script src="/assets/menu.js?v=c9c38fe9"></script>
 <style>
   :root{
     --pine:#0F2E22; --pine-deep:#0A2119; --gold:#A8853C; --gold-soft:#C7AE7A;
@@ -1559,8 +1560,8 @@
     if (!b) return;
     var txt = feedbackText(b.dataset.ev, b.dataset.token);
     function done() { b.textContent = '✓ הועתק'; setTimeout(function () { b.textContent = '📋 משוב'; }, 1800); }
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, function () { window.prompt('העתיקו ידנית:', txt); });
-    else window.prompt('העתיקו ידנית:', txt);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, function () { askCopy(txt); });
+    else askCopy(txt);
   });
   /* ══ 05/12 (Richard): the events table by profitability, and the growth chart by hour / day / week / month.
      Everything between the two markers is plain arithmetic with no page, no network and no clock of its own,

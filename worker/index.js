@@ -73,7 +73,7 @@ import { handleTeamUpload, handleTeamFile } from './teamfiles.js';   /* 26/11 fi
 import { inboundExtras } from './wa-extras.js';
 import { STYLES as INV_STYLES, normStyle, OWN_TEMPLATE, styledTemplate, eventStyle, refreshStatus as styleStatus, submitAll as styleSubmit, forgetStyle, approvedMap, tmplName as styleTmplName } from './invite-styles.js';
 import { handleLeadsMonday } from './leads-monday.js';
-import { createManualClient, MANUAL_PURCHASE } from './manual-client.js';
+import { createManualClient, MANUAL_PURCHASE, findDuplicateClient } from './manual-client.js';
 import { invoiceColumnRoute } from './invoice-column.js';   /* 07/12 the owner-only "חשבונית" column on the clients table */
 import { handleStaffFeed, leadNew as feedLeadNew, saleClosed as feedSaleClosed } from './staff-feed.js';   /* 06/12 the in-page alert (assets/staff-island.js): a new lead, a sale, an upgrade */
 import { handleStaffPush, notifyOwner as staffNotifyOwner } from './staff-push.js';   /* 05/12 alerts to a worker's own devices when a customer answers her conversation */
@@ -153,7 +153,7 @@ import { parkPayment, drainParked } from './parked-payments.js';   /* 22/11 a pa
 import { cleanItems, itemsToKeep } from './seatplan-items.js';   /* 22/11 the hall's chuppah, bar, stage… kept with the table map */
 import { precomputePlans, TELNYX_PAY_URL } from './ops-plan.js';   /* 04/11 the סקירה plan, precomputed every tick into plan:<period> */
 import { handleRaffle } from './raffle.js';
-import { handleMondayWebhook, reconcileLeads } from './leads-sync.js';   /* 16/11 leads screen ⇄ monday */
+import { handleMondayWebhook, reconcileLeads, editLead, autoCloseByPhone, autoCloseBackfill } from './leads-sync.js';   /* 16/11 leads screen ⇄ monday */
 import { handleOneoff, drainOneoffs } from './oneoff.js';   /* 29/11 one-off guest sends run by the Worker itself */
 import { triedReach, leadForId, drainTriedReach, handleMondayReach, handleReachReply, remindCallbacks } from './tried-reach.js';   /* 25/11 "ניסינו להשיג" button (screen + monday) */
 import { makeStore as makeCrmStore } from './store.js';
@@ -1102,6 +1102,8 @@ async function processGrowPayment(env, flat) {
     }
     /* 03/11 CRM: the lead (by quote id, else phone) flips to סגר and links to the client token */
     try { await crmOnPaid(env, { phone, token, quoteId: (purchase && purchase.id) || '', sum, ref, name, simulated: !!flat._simulated && !flat._manual }); } catch {}
+    /* 07/12 Richard: the monday lead with this phone moves to סגר on its own (open leads only; never one the team closed) */
+    if (!flat._simulated) try { const ac = await autoCloseByPhone(env, phone); for (const x of ac) await logEvent(env, { area: 'לידים', action: x.ok ? 'ליד עבר לסגור אוטומטית (שילם)' : 'סגירה אוטומטית של ליד נכשלה', ok: x.ok, review: !x.ok, phone, token, detail: `${x.name || ''} · ${x.from || ''}${x.error ? ' · ' + x.error : ''}` }).catch(() => {}); } catch {}
     /* every purchase lands in Slack — Richard doesn't always get Grow's email.
        03/11: one "נסגר" line in a fixed shape (paylink.js closeMessage) */
     await slackPost(env, closeMessage({
@@ -13963,6 +13965,24 @@ const WORKER = {
     /* 18/11 Richard: "איך זה נראה למוזמנים" on the client board — the reminder, the day-before and the event-day messages
        as THIS event would send them now (same resolvers the engine uses: nav link, gift links and seating decide the
        version), filled with the event's own details and an invented guest. Read-only: nothing is sent or written. */
+    /* 07/12 one-time backfill: open monday leads that show "שילם" → סגר (dry:true lists them only). Admin only. */
+    if (url.pathname === '/api/admin/leads-autoclose' && request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      const items = await autoCloseBackfill(env, makeCrmStore(env), { dry: b.dry !== false });
+      return okJson({ ok: true, dry: b.dry !== false, count: items.length, items }, origin);
+    }
+    /* 07/12 read-only: one template's registration on the GUESTS WABA (status, body, footer, buttons), for checks. Admin only, nothing is written. */
+    if (url.pathname === '/api/admin/template-info' && request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      const name = String(b.name || '');
+      if (!/^[a-z0-9_]{2,80}$/.test(name)) return deny(400, 'bad-name', origin);
+      const r = await fetch(`https://graph.facebook.com/v21.0/1378764257421712/message_templates?name=${encodeURIComponent(name)}&fields=name,status,category,language,components,rejected_reason`, { headers: { Authorization: 'Bearer ' + env.WA_TOKEN_GUESTS } }).catch(() => null);
+      const j = r ? await r.json().catch(() => null) : null;
+      if (!j || !Array.isArray(j.data)) return okJson({ ok: false, error: 'meta-unreachable', http: r ? r.status : 0 }, origin);
+      return okJson({ ok: true, templates: j.data.filter(x => x.name === name), approved: await templateApproved(env, name).catch(() => null) }, origin);
+    }
     if (url.pathname === '/api/preview-messages' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       const tok = String(b.token || '').trim();
@@ -15059,8 +15079,21 @@ const WORKER = {
       /* 07/12 v3 Richard: one rule, the manager role (owner, or "ניהול"/admin on the users screen); checked here, on the server */
       const acc = await crewAccess(request, env, b.admin_key).catch(() => null);
       if (!acc || !acc.lead) return deny(403, 'manager-only', origin);
+      /* 07/12 "הפוך ללקוח" (leads card): the same popup and pipeline; a client with this phone + event already → warn, offer to open it */
+      const fromLead = /^m?\d{1,15}$/.test(String(b.lead_id || ''));
+      if (fromLead && b.force !== true) {
+        const raw = await readSnapshot(env, 'dashboard').catch(() => null);
+        const dup = findDuplicateClient((raw && raw.events && raw.events.values) || [], b.phone, { event_date: String(b.event_date || ''), occasion: String(b.occasion || '') });
+        if (dup) return okJson({ ok: false, why: 'duplicate', existing: dup }, origin);
+      }
       const r = await createManualClient(env, b, { manager: true, user: (acc.me && acc.me.email) || '', invoiceTask: (e, x) => openInvoiceTask(e, x), runPayment: f => processGrowPayment(env, f), log: x => logEvent(env, x) });
       if (r.status === 400) return deny(400, r.why, origin);
+      if (r.ok && fromLead) {
+        const who = String((acc.me && (acc.me.name || acc.me.email)) || 'מנהל').slice(0, 40);
+        await env.RATE.put('leadclient:' + String(b.lead_id).replace(/^m/, ''), r.token, { expirationTtl: 400 * 86400 }).catch(() => {});
+        const le = await editLead(env, String(b.lead_id), { fields: { status: 'סגר', note: `הומר ללקוח ע״י ${who}` } }, { who, store: null }).catch(e => ({ status: 500, body: { error: String(e && e.message) } }));
+        r.lead = { linked: true, closed: !!(le && le.status === 200), why: le && le.status !== 200 ? (le.body && le.body.error) || 'failed' : undefined };
+      }
       return okJson(r, origin);
     }
     if (url.pathname === '/api/admin/std' && request.method === 'POST') {

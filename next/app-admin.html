@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
 <script src="/config.js?v=8e25532b"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
+<script src="/assets/askdlg.js?v=05c8fc51"></script>
 <script src="/next/assets/adminbar.js?v=139a3cb5" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
@@ -212,14 +213,14 @@
       $('dlgIn').querySelectorAll('[data-act]').forEach(function (b) { b.addEventListener('click', function () { act(a.phone, b.getAttribute('data-act'), b.getAttribute('data-tok')); }); });
     }).catch(function (e) { $('dlgIn').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
-  function act(phone, what, tok) {
+  async function act(phone, what, tok) {
     var body = { action: what, phone: phone };
     if (what === 'delete') {
-      var t = prompt('מחיקת החשבון מוחקת את הכניסות, המכשירים, הקוד ונתוני השימוש. האירועים עצמם נשארים. אי אפשר לבטל.\nכדי לאשר, הקלידו את מספר הטלפון: ' + ph(phone));
+      var t = await askText('מחיקת החשבון מוחקת את הכניסות, המכשירים, הקוד ונתוני השימוש. האירועים עצמם נשארים. אי אפשר לבטל.\nכדי לאשר, הקלידו את מספר הטלפון: ' + ph(phone), { title: 'מחיקת החשבון', ok: 'למחוק', danger: true, type: 'tel' });
       if (!t) return; var dg = t.replace(/\D/g, '').replace(/^0/, '972'); if (dg !== phone) { toast('המספר לא תואם. לא נמחק כלום.'); return; } body.confirm = phone;
     }
-    if (what === 'block' && !confirm('לחסום את החשבון? כל הכניסות שלו ייחסמו מיד.')) return;
-    if (what === 'unlink' && !confirm('לנתק את החשבון מהאירוע הזה? הוא לא יראה אותו יותר באפליקציה.')) return;
+    if (what === 'block' && !(await askConfirm('לחסום את החשבון? כל הכניסות שלו ייחסמו מיד.', { danger: true, ok: 'לחסום' }))) return;
+    if (what === 'unlink' && !(await askConfirm('לנתק את החשבון מהאירוע הזה? הוא לא יראה אותו יותר באפליקציה.', { danger: true, ok: 'לנתק' }))) return;
     if (tok) body.token = tok;
     post('/api/app-admin', body).then(function () { toast('בוצע'); if (what === 'delete') { $('dlg').close(); load(); } else { detail(phone); post('/api/app-admin', { action: 'accounts' }).then(function (j) { all = j.items; paintAcc(); }).catch(function () {}); } })
       .catch(function (e) { toast('לא בוצע: ' + e.message); });
@@ -229,7 +230,7 @@
     var dd = e.target.closest('[data-days]'); if (dd) { days = +dd.getAttribute('data-days'); document.querySelectorAll('[data-days]').forEach(function (b) { var on = b === dd; b.classList.toggle('is-on', on); b.classList.toggle('on', on); }); return load(); }
     var r = e.target.closest('[data-ph]'); if (r) { e.preventDefault(); return detail(r.getAttribute('data-ph')); }
     var pt = e.target.closest('[data-test]'); if (pt) { pt.disabled = true; return post('/api/app/push-test', { phone: pt.getAttribute('data-test') }).then(function () { toast('ההתראה נשלחה'); }).catch(function (er) { toast('לא נשלחה: ' + er.message); }).then(function () { pt.disabled = false; }); }
-    var ub = e.target.closest('[data-unip]'); if (ub) { if (!confirm('להסיר את החסימה של ' + ub.getAttribute('data-unip') + '?')) return; return post('/api/app-admin', { action: 'ip-unblock', ip: ub.getAttribute('data-unip') }).then(function () { toast('החסימה הוסרה'); load(); }).catch(function (er) { toast(er.message); }); }
+    var ub = e.target.closest('[data-unip]'); if (ub) { return askConfirm('להסיר את החסימה של ' + ub.getAttribute('data-unip') + '?').then(function (y) { if (!y) return; return post('/api/app-admin', { action: 'ip-unblock', ip: ub.getAttribute('data-unip') }).then(function () { toast('החסימה הוסרה'); load(); }).catch(function (er) { toast(er.message); }); }); }
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches && e.target.matches('tr[data-ph]')) detail(e.target.getAttribute('data-ph')); });
   $('q').addEventListener('input', paintAcc);

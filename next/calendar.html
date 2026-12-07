@@ -17,11 +17,12 @@
 <script src="/config.js?v=8e25532b"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
+<script src="/assets/askdlg.js?v=05c8fc51"></script>
 <script src="/next/assets/adminbar.js?v=139a3cb5" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/next/assets/lite.js?v=b509896c"></script>
 <script src="/assets/pnl-journal.js?v=cc1a9944"></script>
-<script src="/assets/menu.js?v=b44a0731"></script>
+<script src="/assets/menu.js?v=c9c38fe9"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
   :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--gold:#B4884A;--warn:#A8402F;--good:#2E7D5B;--rail:#F0EFE9;--blue:#2F6FED}
@@ -377,7 +378,7 @@
   function shift(n) { var d = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + n, 1)); month = d.toISOString().slice(0, 7); paint(); if (PS !== 'hidden') loadPay(); }
   $('prev').addEventListener('click', function () { shift(-1); }); $('next').addEventListener('click', function () { shift(1); }); $('today').addEventListener('click', function () { month = ilToday().slice(0, 7); pick = ilToday(); paint(); if (PS !== 'hidden') loadPay(); });
   function loadStaff(body) { return api('staff', body || {}).then(function (d) { if (d && d.ok) { S = d; } return api('journalHostess', {}).then(setH); }); }
-  $('sAdd').addEventListener('click', function () { var n = $('sName').value.trim(), p = $('sPhone').value.trim(); if (n.length < 2 || !p) return; if (!confirm('להוסיף את ' + n + '? קישור הדיווח האישי יישלח בוואטסאפ.')) return; loadStaff({ act: 'add', name: n, phone: p, g: $('sG').value }).then(function () { $('sName').value = ''; $('sPhone').value = ''; }); });
+  $('sAdd').addEventListener('click', function () { var n = $('sName').value.trim(), p = $('sPhone').value.trim(); if (n.length < 2 || !p) return; askConfirm('להוסיף את ' + n + '? קישור הדיווח האישי יישלח בוואטסאפ.', { ok: 'להוסיף' }).then(function (y) { if (!y) return; loadStaff({ act: 'add', name: n, phone: p, g: $('sG').value }).then(function () { $('sName').value = ''; $('sPhone').value = ''; }); }); });
   $('hStaff').addEventListener('click', function (e) {
     var c = e.target.closest('[data-copy]'); if (c) { if (navigator.clipboard) navigator.clipboard.writeText(c.dataset.copy).then(function () { toast('הקישור הועתק'); }); return; }
     var r = e.target.closest('[data-rm]'); if (r && sure(r, 'להסיר מהרשימה?')) { r.disabled = true; loadStaff({ act: 'remove', phone: r.dataset.rm }).then(function () { toast('הוסרה מהרשימה'); }); }

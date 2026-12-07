@@ -71,7 +71,11 @@ export function validateManual(b, opts = {}) {
   const prices = manualAddonPrices(records, hostesses), pp = b.addon_paid || {}, addon_pay = {};
   for (const k of Object.keys(addons)) if (addons[k]) addon_pay[k] = { paid: method !== 'none' && pp[k] === true, value: prices[k] || 0 };
   const invoice = opts.manager !== false && b.invoice === true && method !== 'none' && total > 0;
-  return { ok: true, v: { name, phone, records, plan, paid: method !== 'none', method, total, invoice, addons, addon_pay } };
+  /* 07/12 "הפוך ללקוח": what the lead already knows rides along (never required) */
+  const occasion = String(b.occasion || '').replace(/[<>]/g, '').trim().slice(0, 40);
+  const event_date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.event_date || '')) ? String(b.event_date) : '';
+  const lead_id = /^m?\d{1,15}$/.test(String(b.lead_id || '')) ? String(b.lead_id) : '';
+  return { ok: true, v: { name, phone, records, plan, paid: method !== 'none', method, total, invoice, addons, addon_pay, occasion, event_date, lead_id } };
 }
 
 export function manualFlat(v, ref) {
@@ -79,10 +83,11 @@ export function manualFlat(v, ref) {
   const flat = {
     asmachta: ref, payerPhone: v.phone, fullName: v.name, paymentSum: String(v.total), sum: String(v.total),
     paymentDesc: desc, paymentType: 'ידני · ' + MANUAL_METHODS[v.method],
+    ...(v.occasion ? { occasion: v.occasion } : {}),
     _simulated: true, _manual: true, _manualInvoice: !!v.invoice,
   };
   flat[MANUAL_PURCHASE] = { plan: v.plan, records: v.records, design: v.addons.design, hostesses: v.addons.hostesses,
-    travel: v.addons.travel, extra_wave: v.addons.extra_wave, calls: v.addons.calls, sum: v.total };
+    travel: v.addons.travel, extra_wave: v.addons.extra_wave, calls: v.addons.calls, sum: v.total, ...(v.occasion ? { occasion: v.occasion } : {}), ...(v.event_date ? { event_date: v.event_date } : {}) };
   return flat;
 }
 
@@ -105,7 +110,7 @@ export async function createManualClient(env, body, d) {
   const at = new Date(now).toISOString(), TTL = { expirationTtl: 400 * 86400 };
   if (v.addons.std) await env.RATE.put('std:' + token, JSON.stringify({ on: true, date: '', ref, at }), TTL);
   if (v.addons.selfreg) await env.RATE.put('selfregpaid:' + token, JSON.stringify({ at, ref }), TTL);
-  await env.RATE.put('manual:' + token, JSON.stringify({ paid: v.paid, method: v.method, total: v.total, invoice: v.invoice, addon_pay: v.addon_pay, by: String(d.user || 'admin').slice(0, 60), at, ref, records: v.records, plan: v.plan, addons: v.addons }), TTL);
+  await env.RATE.put('manual:' + token, JSON.stringify({ paid: v.paid, method: v.method, total: v.total, invoice: v.invoice, addon_pay: v.addon_pay, by: String(d.user || 'admin').slice(0, 60), at, ref, records: v.records, plan: v.plan, addons: v.addons, ...(v.lead_id ? { lead_id: v.lead_id } : {}), ...(v.occasion ? { occasion: v.occasion } : {}), ...(v.event_date ? { event_date: v.event_date } : {}) }), TTL);
   let task = null;
   if (!manager && v.paid && v.total > 0 && d.invoiceTask) task = await d.invoiceTask(env, { token, name: v.name, total: v.total, method: v.method, by: d.user || '' }).catch(() => null);
   if (d.log) await d.log({ area: 'לקוחות', action: 'לקוח נפתח ידנית (ללא תשלום במערכת)', ok: true, phone: v.phone, token, ref,
@@ -113,4 +118,20 @@ export async function createManualClient(env, body, d) {
   const out = { status: 200, ok: true, token, ref, paid: v.paid, method: v.method, total: v.total, board: 'https://ishur.io/dashboard.html?t=' + token, upload: 'https://ishur.io/upload.html?t=' + token };
   if (manager) { out.invoice = v.invoice; out.invoice_made = !!inv; } else out.invoice_task = !!(task && task.id);
   return out;
+}
+
+/* 07/12 "הפוך ללקוח": a paid event with the same phone and the same event (the date when both know it, else the event type,
+   else the phone alone) → the existing client, so the screen warns and offers to open it. rows = the events sheet values. */
+export function findDuplicateClient(rows, phone, { event_date = '', occasion = '' } = {}) {
+  const p = manualPhone(phone); if (!p) return null;
+  for (const ev of rows || []) {
+    const token = String((ev || [])[1] || '').trim();
+    if (!token || String(ev[7] || '').trim() !== 'כן' || String(ev[27] || '').trim() === 'כן') continue;
+    if (manualPhone(ev[3]) !== p && manualPhone(ev[46]) !== p) continue;
+    const d = String(ev[6] || '').trim().slice(0, 10), o = String(ev[5] || '').trim();
+    if (event_date && /^\d{4}-\d{2}-\d{2}$/.test(d) && d !== event_date) continue;
+    if (!event_date && occasion && o && o !== occasion) continue;
+    return { token, name: String(ev[2] || '').trim(), date: d, board: 'https://ishur.io/dashboard.html?t=' + token };
+  }
+  return null;
 }

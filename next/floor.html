@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
 <script src="/config.js?v=8e25532b"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
+<script src="/assets/askdlg.js?v=05c8fc51"></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/next/assets/adminbar.js?v=139a3cb5" defer></script>
 <link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
@@ -330,18 +331,19 @@
     if (b.dataset.rec) { var on = !openAudio[b.dataset.id]; openAudio[b.dataset.id] = on; (on ? recLoad(b.dataset.rec) : Promise.resolve()).then(function () { if (last) render(last); }); return; }
     if (b.dataset.delAgent) {
       var ag = b.dataset.delAgent; var at = b.dataset.at; var tx = b.dataset.text;
-      if (!confirm('למחוק את הלקח הזה מהזיכרון של ' + (ag === 'noa' ? 'נועה' : 'שיר') + '?')) return;
+      askConfirm('למחוק את הלקח הזה מהזיכרון של ' + (ag === 'noa' ? 'נועה' : 'שיר') + '?', { danger: true, ok: 'למחוק' }).then(function (y) { if (!y) return;
       b.disabled = true;
       (FIXTURE ? Promise.resolve({ ok: true }) : api('floor-note', { agent: ag, action: 'delete', at: at, text: tx })).then(function (r) {
         var st = $('note-st-' + ag); st.className = 'note-st ' + (r && r.ok ? 'ok' : 'err'); st.textContent = r && r.ok ? 'נמחק' : 'המחיקה נכשלה';
         if (r && r.ok && last) { last.agents[ag].lessons = last.agents[ag].lessons.filter(function (l) { return !(l.at === at && l.text === tx); }); render(last); }
       }).catch(function () { b.disabled = false; });
+      });
       return;
     }
     if (b.dataset.note) {
       var k = b.dataset.note; var ta = $('note-' + k); var text = (ta.value || '').trim(); var st2 = $('note-st-' + k);
       if (!text) { st2.className = 'note-st err'; st2.textContent = 'כתבו משהו קודם'; return; }
-      if (!BY) { var who = ''; try { who = prompt('מי כותב? (שם, פעם אחת)') || ''; } catch (x) { who = 'מוקד'; } BY = who.trim().slice(0, 24); if (!BY) return; try { localStorage.setItem('ishur_floor_by', BY); } catch (x) {} }
+      if (!BY) { askText('מי כותב? (שם, פעם אחת)', { title: 'שם הכותב' }).then(function (who) { BY = String(who || '').trim().slice(0, 24); if (!BY) return; try { localStorage.setItem('ishur_floor_by', BY); } catch (x) {} b.click(); }); return; }
       b.disabled = true; st2.className = 'note-st'; st2.textContent = 'שומר…';
       (FIXTURE ? Promise.resolve({ ok: true, msg: 'נשמר · ייכנס לשיחה הבאה', entry: { text: text, at: new Date().toISOString(), source: 'floor', by: BY } }) : api('floor-note', { agent: k, text: text, by: BY })).then(function (r) {
         b.disabled = false;

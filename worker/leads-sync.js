@@ -59,7 +59,8 @@ export const MCOL = {
   visits: 'numeric_mm7gax8x', stage: 'text_mm7gtpc5', email: 'email_mm7gj1rb', first: 'date_mm7gdy6v',
 };
 /* the only columns a screen edit may touch: field → column id */
-export const WRITABLE = { status: MCOL.status, owner: MCOL.owner, price: MCOL.price, next: MCOL.next, note: MCOL.notes };
+/* 07/12: name (the item's own name) and phone, edited in place in the lead card header */
+export const WRITABLE = { status: MCOL.status, owner: MCOL.owner, price: MCOL.price, next: MCOL.next, note: MCOL.notes, name: 'name', phone: MCOL.phone };
 export const EDIT_FIELDS = Object.keys(WRITABLE);
 export const HOLD_MS = 10 * 60e3;
 export const RECON_STALE_MS = 2 * 60e3;      /* someone is watching: the board is re-read at most this often */
@@ -104,6 +105,23 @@ export function itemToLead(it) {
   };
 }
 
+/* 07/12: an Israeli mobile → 9725XXXXXXXX, else '' */
+export function ilMobile(raw) {
+  let d = String(raw || '').replace(/\D/g, '');
+  if (d.startsWith('00972')) d = d.slice(2);
+  if (d.startsWith('0')) d = '972' + d.slice(1);
+  return /^9725\d{8}$/.test(d) ? d : '';
+}
+const ilShow = p => { const d = String(p || '').replace(/\D/g, ''); return /^9725\d{8}$/.test(d) ? '0' + d.slice(3, 5) + '-' + d.slice(5, 8) + '-' + d.slice(8) : String(p || ''); };
+export const nameLogLine = (from, to, who) => `שם שונה מ-${from || 'ללא'} ל-${to} ע״י ${who}`;
+export const phoneLogLine = (from, to, who) => `טלפון שונה מ-${ilShow(from) || 'ללא'} ל-${ilShow(to)} ע״י ${who}`;
+/* 07/12 Richard: "מחיר העסקה" — a value other than the catalog is a special price; going back logs the restore; equal → nothing */
+export function priceLogLine(price, catalog, restore, who) {
+  const c = Number(catalog);
+  if (restore) return isFinite(c) && c > 0 ? `הוחזר למחיר המחירון ₪${c} ע״י ${who}` : '';
+  if (price == null || !isFinite(c) || c <= 0 || Number(price) === c) return '';
+  return `שונה למחיר מיוחד של ₪${price} ע״י ${who}`;
+}
 /* the request → clean fields, or the reason it is refused */
 export function validateEdit(raw, labels = {}) {
   const f = {}, b = raw && typeof raw === 'object' ? raw : {};
@@ -116,6 +134,8 @@ export function validateEdit(raw, labels = {}) {
     else { const n = numOrNull(b.price); if (n === null || n < 0 || n > 1e6) return { error: 'bad-price' }; f.price = n; }
   }
   if (b.next !== undefined) { const d = String(b.next || '').trim(); if (d && !/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(d)) return { error: 'bad-date' }; f.next = d; }
+  if (b.name !== undefined) { const t = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 60); if (t.length < 2) return { error: 'bad-name' }; f.name = t; }
+  if (b.phone !== undefined) { const p = ilMobile(b.phone); if (!p) return { error: 'bad-phone' }; f.phone = p; }
   if (b.note !== undefined) { const t = String(b.note || '').replace(/\s+/g, ' ').trim().slice(0, 600); if (!t) return { error: 'empty-note' }; f.note = t; }
   if (!Object.keys(f).length) return { error: 'nothing-to-update' };
   return { fields: f };
@@ -151,6 +171,8 @@ export function nextFromMonday(value, txt) {
 }
 export function fieldsToColumns(fields, current = {}, { stamp = '' } = {}) {
   const v = {};
+  if (fields.name !== undefined) v.name = fields.name;
+  if (fields.phone !== undefined) v[MCOL.phone] = { phone: fields.phone, countryShortName: 'IL' };
   if (fields.status !== undefined) v[MCOL.status] = { label: fields.status };
   if (fields.owner !== undefined) v[MCOL.owner] = fields.owner ? { label: fields.owner } : null;       /* null clears a status column */
   if (fields.price !== undefined) v[MCOL.price] = fields.price === null ? '' : String(fields.price);
@@ -165,11 +187,12 @@ export function noteAppended(existing, note, stamp = '') {
 /* what the lead looks like once monday accepted `fields` */
 export function applyFields(lead, fields, { stamp = '' } = {}) {
   const out = { ...lead };
-  for (const k of ['status', 'owner', 'price', 'next']) if (fields[k] !== undefined) out[k] = fields[k];
+  for (const k of ['status', 'owner', 'price', 'next', 'name']) if (fields[k] !== undefined) out[k] = fields[k];
+  if (fields.phone !== undefined) { out.phone = fields.phone; out.phone_text = fields.phone; }
   if (fields.note !== undefined) out.notes = noteAppended(lead.notes, fields.note, stamp);
   return out;
 }
-const HELD = { status: 'status', owner: 'owner', price: 'price', next: 'next', note: 'notes' };
+const HELD = { status: 'status', owner: 'owner', price: 'price', next: 'next', note: 'notes', name: 'name', phone: 'phone' };
 
 /* ══ §1 pure: the conflict rule ════════════════════════════════════════════ */
 const same = (a, b) => (a ?? '') === (b ?? '') || (a == null && b === '') || (a === '' && b == null);
@@ -387,7 +410,7 @@ export async function handleMondayWebhook(request, env, url, { gql = mondayGql, 
 
 /* ══ §2 us → monday: one edit ══════════════════════════════════════════════ */
 const ddmm = t => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit' }).formatToParts(new Date(t)).map(x => [x.type, x.value])); return p.day + '.' + p.month; };
-const FIELD_HE = { status: 'סטטוס', owner: 'טיפול', price: 'מחיר', next: 'הצעד הבא' };
+const FIELD_HE = { status: 'סטטוס', owner: 'טיפול', price: 'מחיר', next: 'הצעד הבא', name: 'שם', phone: 'טלפון' };
 
 export async function editLead(env, id, body, { gql = mondayGql, now = Date.now(), store = null, who = 'admin' } = {}) {
   const itemId = itemIdOf(id);
@@ -398,6 +421,7 @@ export async function editLead(env, id, body, { gql = mondayGql, now = Date.now(
   const v = validateEdit(body.fields, snapLabels);
   if (v.error) return { status: 400, body: { ok: false, error: v.error, field: v.field } };
   const fields = v.fields;
+  const priceLog = body.price_log && typeof body.price_log === 'object' ? body.price_log : null;
   /* the item as monday holds it this second: existence, the conflict check, the notes to append to */
   let read; try { read = await readItem(env, gql, itemId); } catch (e) { return { status: 502, body: { ok: false, error: 'monday-failed', why: String((e && e.message) || e).slice(0, 200) } }; }
   if (read.gone) { await writeChange(env, itemId, { deleted: true }, now).catch(() => {}); return { status: 404, body: { ok: false, error: 'gone' } }; }
@@ -408,6 +432,13 @@ export async function editLead(env, id, body, { gql = mondayGql, now = Date.now(
     if (!had || !sameLead(had, merged)) await writeChange(env, itemId, { lead: merged }, now).catch(() => {});
     return { status: 409, body: { ok: false, error: 'conflict', fields: conflicts, lead: current } };
   }
+  /* 07/12 Richard: the change itself is written to the lead's updates and to monday Updates, through the notes path; the name is composed here */
+  const byWho = who && who !== 'admin' ? who : 'צוות';
+  const logs = [];
+  if (fields.name !== undefined && (current.name || '') !== fields.name) logs.push(nameLogLine(current.name, fields.name, byWho));
+  if (fields.phone !== undefined && (current.phone || '') !== fields.phone) logs.push(phoneLogLine(current.phone || current.phone_text, fields.phone, byWho));
+  if (fields.price !== undefined && priceLog) { const pl = priceLogLine(fields.price, priceLog.catalog, !!priceLog.restore, byWho); if (pl) logs.push(pl); }
+  if (logs.length) fields.note = [fields.note, ...logs].filter(Boolean).join(' · ').slice(0, 600);
   const stamp = ddmm(now) + (who && who !== 'admin' ? ' ' + who : '');
   const cols = fieldsToColumns(fields, current, { stamp });
   for (const c of Object.keys(cols)) if (!Object.values(WRITABLE).includes(c)) return { status: 500, body: { ok: false, error: 'column-not-writable' } };
@@ -491,4 +522,43 @@ export async function leadsBoardRoute(env, { b, isPost, body, q, store, who, gql
   if (store && lead.phone) { try { const c = await store.get('leads', 'L' + lead.phone); if (c) { if (c.quote && c.quote.url) quote = { url: c.quote.url, sum: c.quote.sum, description: c.quote.description, at: c.quote.at }; } } catch { /* optional */ } }
   try { facts = (await kvJson(env, 'leadfacts:' + itemIdOf(b))) || {}; } catch { facts = {}; }
   return { status: 200, body: { ok: true, lead: (await withCrm(store, [lead]))[0], notes, activities, facts, quote } };
+}
+
+/* ══ 07/12 Richard: a lead that became a paying client closes on its own ══════
+   The match is the one behind the "שילם" badge: our store's lead with this phone has a client_token.
+   Only open leads move. A lead already closed, or marked lost/not relevant by the team, is never touched. */
+export const AUTO_CLOSE_STATUS = 'סגר';
+export const AUTO_CLOSE_NOTE = 'עבר לסגור אוטומטית (שילם)';
+const TERMINAL = /סגר|נסגר|לא רלוונטי|לא מעוניין|אבוד|הוסר/;
+export function shouldAutoClose(lead) {
+  return !!lead && !!itemIdOf(lead.id) && !TERMINAL.test(String(lead.status || ''));
+}
+/* board leads + the paid phones → the leads to close (pure) */
+export function autoClosePlan(leads, paidPhones) {
+  const paid = paidPhones instanceof Set ? paidPhones : new Set(paidPhones || []);
+  return (leads || []).filter(l => l && l.phone && paid.has(l.phone) && shouldAutoClose(l));
+}
+async function closeOne(env, l, o) {
+  const r = await (o.edit || editLead)(env, l.id, { fields: { status: AUTO_CLOSE_STATUS, note: AUTO_CLOSE_NOTE } }, { gql: o.gql || mondayGql, now: o.now || Date.now(), store: null, who: 'אוטומטי' }).catch(e => ({ status: 500, body: { error: String((e && e.message) || e) } }));
+  return { id: l.id, name: l.name, phone: l.phone, from: l.status, ok: r.status === 200, error: r.status === 200 ? undefined : (r.body && r.body.error) };
+}
+/* on a payment / client creation: close every open board lead with this phone */
+export async function autoCloseByPhone(env, phone, o = {}) {
+  const p = digitsIl(String(phone || ''));
+  if (!/^972\d{8,9}$/.test(p) || !env.RATE) return [];
+  const { items } = await boardLeads(env, o.now || Date.now());
+  const out = [];
+  for (const l of autoClosePlan(items, [p])) out.push(await closeOne(env, l, o));
+  return out;
+}
+/* one-time backfill: every open board lead that shows "שילם" (store lead with a client_token) */
+export async function autoCloseBackfill(env, store, o = {}) {
+  let rows = []; try { rows = store ? await store.all('leads') : []; } catch { rows = []; }
+  const paid = new Set(rows.filter(r => r && r.phone && r.client_token).map(r => r.phone));
+  const { items } = await boardLeads(env, o.now || Date.now());
+  const plan = autoClosePlan(items, paid);
+  if (o.dry) return plan.map(l => ({ id: l.id, name: l.name, phone: l.phone, from: l.status, dry: true }));
+  const out = [];
+  for (const l of plan) out.push(await closeOne(env, l, o));
+  return out;
 }

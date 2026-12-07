@@ -88,7 +88,8 @@ test('fields → monday: the column values of an edit, clearing included; only t
   assert.deepEqual(fieldsToColumns({ note: 'חוזרת מחר' }, { notes: 'ישן' }, { stamp: '16.11' }), { [MCOL.notes]: { text: 'ישן\n16.11 · חוזרת מחר' } });
   assert.deepEqual(fieldsToColumns({ note: 'ראשונה' }, { notes: '' }), { [MCOL.notes]: { text: 'ראשונה' } });
   assert.ok(!Object.values(WRITABLE).includes(MCOL.dial), '"נועה תחייג" is never writable from the screen');
-  assert.deepEqual(Object.values(WRITABLE).sort(), [MCOL.status, MCOL.owner, MCOL.price, MCOL.next, MCOL.notes].sort());
+  /* 07/12 Richard: the name (item name) and the phone are edited in place in the lead card header */
+  assert.deepEqual(Object.values(WRITABLE).sort(), [MCOL.status, MCOL.owner, MCOL.price, MCOL.next, MCOL.notes, 'name', MCOL.phone].sort());
   /* there and back: what was written reads as the same fields */
   const it = item(5, 'a'); const cv = fieldsToColumns({ status: 'סגר', owner: 'נועה', price: 950, next: '2026-12-01' });
   for (const [c, v] of Object.entries(cv)) it.cols[c] = typeof v === 'string' ? v : v.label ?? v.date;
@@ -106,7 +107,8 @@ test('validateEdit: only status / owner / price / next / note, each checked', ()
   assert.equal(validateEdit({ next: '20/11' }).error, 'bad-date'); assert.equal(validateEdit({ note: '  ' }).error, 'empty-note');
   assert.equal(validateEdit({}).error, 'nothing-to-update');
   assert.deepEqual(validateEdit({ dial: true }), { error: 'field-not-editable', field: 'dial' });
-  assert.equal(validateEdit({ name: 'x' }).error, 'field-not-editable'); assert.equal(validateEdit({ phone: '050' }).error, 'field-not-editable');
+  /* 07/12: name and phone became editable (checked: 2+ letters, an Israeli mobile) */
+  assert.equal(validateEdit({ name: 'x' }).error, 'bad-name'); assert.equal(validateEdit({ phone: '050' }).error, 'bad-phone');
   assert.equal(validateEdit({ status: 'חדש מאוד' }, { status: ['חדש מאוד'] }).fields.status, 'חדש מאוד', 'the labels the board has today win over the built-in list');
   assert.equal(validateEdit({ price: '' }).fields.price, null);
 });

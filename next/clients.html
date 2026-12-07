@@ -17,14 +17,15 @@
 <script src="/config.js?v=8e25532b"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
-<script src="/assets/menu.js?v=b44a0731"></script>
+<script src="/assets/askdlg.js?v=05c8fc51"></script>
+<script src="/assets/menu.js?v=c9c38fe9"></script>
 <script src="/assets/addround.js?v=a05aa272"></script>
 <script src="/next/assets/adminbar.js?v=139a3cb5" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=b509896c"></script>
 <script src="/assets/sendboard.js?v=8a888d60"></script>
-<script src="/assets/manual-create.js?v=c3bdbb0a"></script>   <!-- 07/12 "+" new client by hand (Richard/Shalev switch) -->
+<script src="/assets/manual-create.js?v=dd9878ab"></script>   <!-- 07/12 "+" new client by hand (Richard/Shalev switch) -->
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
 <script src="/assets/callslog.js?v=8cc7364e"></script>   <!-- 28/11 the client's own calls inside ניהול לקוח: the same rows, player, download and link as the calls log (lean mode) -->
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
@@ -621,7 +622,7 @@
     var pp = document.getElementById('ppop'); if (!pp) return;
     if (ev.target === pp || ev.target.closest('[data-pclose]')) { pp.remove(); return; }
     var ph = ev.target.closest('#ppop [data-pphone]');
-    if (ph) { var p = PARTNERS[Number(ph.dataset.pphone)]; var v = prompt('טלפון של ' + (p.name || p.label), p.phone ? '0' + String(p.phone).slice(3) : ''); if (v == null) return; api('partner-update', { p: p.pid, phone: v }).then(function (r) { return r.json(); }).then(function (j) { toast(j && j.ok ? 'נשמר' : 'לא נשמר'); loadPartners(); }); return; }
+    if (ph) { var p = PARTNERS[Number(ph.dataset.pphone)]; askText('טלפון של ' + (p.name || p.label), { value: p.phone ? '0' + String(p.phone).slice(3) : '', type: 'tel' }).then(function (v) { if (v == null) return; api('partner-update', { p: p.pid, phone: v }).then(function (r) { return r.json(); }).then(function (j) { toast(j && j.ok ? 'נשמר' : 'לא נשמר'); loadPartners(); }); }); return; }
     var b = ev.target.closest('#ppop [data-pcopy]');
     if (b) (navigator.clipboard ? navigator.clipboard.writeText(b.dataset.pcopy) : Promise.reject()).then(function () { toast('הועתק'); }, function () { toast('לא הועתק'); });
   });
@@ -664,7 +665,7 @@
   $('pList').addEventListener('click', function (ev) {
     var mn = ev.target.closest('[data-pman]'); if (mn) { openPartner(Number(mn.dataset.pman)); return; }
     var ph = ev.target.closest('[data-pphone]');
-    if (ph) { var p = PARTNERS[Number(ph.dataset.pphone)]; var v = prompt('טלפון של ' + (p.name || p.label), p.phone ? '0' + String(p.phone).slice(3) : ''); if (v == null) return; api('partner-update', { p: p.pid, phone: v }).then(function (r) { return r.json(); }).then(function (j) { toast(j && j.ok ? 'נשמר' : 'לא נשמר'); loadPartners(); }); return; }
+    if (ph) { var p = PARTNERS[Number(ph.dataset.pphone)]; askText('טלפון של ' + (p.name || p.label), { value: p.phone ? '0' + String(p.phone).slice(3) : '', type: 'tel' }).then(function (v) { if (v == null) return; api('partner-update', { p: p.pid, phone: v }).then(function (r) { return r.json(); }).then(function (j) { toast(j && j.ok ? 'נשמר' : 'לא נשמר'); loadPartners(); }); }); return; }
     var b = ev.target.closest('[data-pcopy]'); if (!b) return;
     (navigator.clipboard ? navigator.clipboard.writeText(b.dataset.pcopy) : Promise.reject()).then(function () { toast('הועתק'); }, function () { toast('לא הועתק'); });
   });
@@ -684,7 +685,7 @@
   $('sList').addEventListener('click', function (ev) {
     var c = ev.target.closest('[data-scopy]'); if (c) { (navigator.clipboard ? navigator.clipboard.writeText(c.dataset.scopy) : Promise.reject()).then(function () { toast('הועתק'); }, function () { toast('לא הועתק'); }); return; }
     var fx = ev.target.closest('[data-sfix]'); if (fx) { loadStaff({ act: 'add', name: fx.dataset.name, phone: fx.dataset.sfix }); return; }
-    var b = ev.target.closest('[data-srm]'); if (b && confirm('להסיר את הדיילת מהרשימה?')) loadStaff({ act: 'remove', phone: b.dataset.srm }); });
+    var b = ev.target.closest('[data-srm]'); if (b && window.askConfirm) window.askConfirm('להסיר את הדיילת מהרשימה?', { title: 'הסרת דיילת', ok: 'הסרה', danger: true }).then(function (y) { if (y) loadStaff({ act: 'remove', phone: b.dataset.srm }); }); });
   $('tabReferrals').addEventListener('click', function (ev) { refAct(ev); });
   async function refAct(ev) {
     var b = ev.target.closest('button[data-ract]'); if (!b) return;
@@ -849,14 +850,18 @@
     var b = ev.target.closest && ev.target.closest('[data-invmk]'); if (!b || !invOwner) return;
     ev.stopPropagation(); ev.preventDefault();
     var t = b.getAttribute('data-invmk'), e = events.filter(function (x) { return x.token === t; })[0] || {};
-    if (!window.confirm('להפיק חשבונית מס-קבלה במורנינג ל' + (e.client || e.name || '') + ' על ₪' + (e.sum || 0) + '? לא נשלחת הודעה ללקוח.')) return;
+    /* 07/12 Richard: our own dialog, never Chrome's confirm */
+    var invQ = 'חשבונית מס-קבלה במורנינג ל' + (e.client || e.name || '') + ' על ₪' + (e.sum || 0) + '. לא נשלחת הודעה ללקוח.';
+    (window.askConfirm ? window.askConfirm(invQ, { title: 'הפקת חשבונית', ok: 'להפיק' }) : Promise.resolve(false)).then(function (yes) { if (yes) invGo(b, t); });
+  }, true);
+  function invGo(b, t) {
     b.disabled = true; b.textContent = 'מפיק…';
     fetch(invUrl('/api/admin/invoice-produce'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, token: t }) })
       .then(function (r) { return r.json(); }).then(function (j) {
         if (j && j.ok) { invMap[t] = { url: j.url, number: j.number }; toast('חשבונית ' + (j.number || '') + ' הופקה'); render(); }
         else { b.disabled = false; b.textContent = 'להפיק'; toast({ exists: 'כבר יש חשבונית', 'no-sum': 'אין סכום ששולם', 'not-configured': 'מורנינג לא מחובר', busy: 'כבר בהפקה' }[j && (j.why || j.error)] || 'החשבונית לא הופקה'); }
       }).catch(function () { b.disabled = false; b.textContent = 'להפיק'; toast('אין חיבור'); });
-  }, true);
+  }
   function rowsHead() { return '<div class="cr-hd" aria-hidden="true"><span></span><span>לקוח</span><span>טלפון</span><span>מצב</span><span>תאריך</span><span>אישורים</span><span class="h-pk">חבילה</span><span>שולם</span><span class="h-ad">תוספות</span>' + (invOwner ? '<span class="h-inv">חשבונית</span>' : '') + '</div>'; }
   /* 03/11: a linked sub-event (שבת חתן) gets its own row under its parent */
   function subRows(e) {
@@ -1553,7 +1558,7 @@
     } else if (act === 'copy-upload') {
       var first = String(e.client || '').trim().split(/\s+/)[0] || '';
       var msg = 'היי ' + first + ', הנה הקישור להעלאת רשימת המוזמנים והגדרות האירוע' + (e.name ? ' של ' + e.name : '') + ':\nhttps://go.ishur.io/upload.html?t=' + t;
-      try { await navigator.clipboard.writeText(msg); toast('ההודעה הועתקה, הדבק בוואטסאפ'); } catch (e3) { prompt('העתק:', msg); }
+      try { await navigator.clipboard.writeText(msg); toast('ההודעה הועתקה, הדבק בוואטסאפ'); } catch (e3) { askCopy(msg); }
       b.disabled = false; return;
     } else if (act === 'fblinks') {
       /* 29/10: copies the full end-of-event message (template ishur_syum_v3) with this
@@ -1561,7 +1566,7 @@
       var fbMsg = 'איזה כיף שהיה! 🎉 ' + (e.name || 'האירוע') + ' מאחוריכם, ותודה שסמכתם עלינו ברגע הכי חשוב.\n\n' +
         'נשמח לעשר שניות מכם: שתי שאלות קצרות על איך היה איתנו. זה עוזר לנו להשתפר לזוגות הבאים 💚\n' +
         'https://ishur.io/feedback.html?t=' + t + '\n\nמזל טוב מכל הלב,\nצוות ishur.io';
-      try { await navigator.clipboard.writeText(fbMsg); toast('הודעת בקשת המשוב הועתקה, הדבק בוואטסאפ'); } catch (e2) { prompt('העתק:', fbMsg); }
+      try { await navigator.clipboard.writeText(fbMsg); toast('הודעת בקשת המשוב הועתקה, הדבק בוואטסאפ'); } catch (e2) { askCopy(fbMsg); }
       b.disabled = false; return;
     } else if (act === 'hold') {
       /* Richard 14/10: stop every send and call for this event without touching the sheet; reversible */

@@ -17,7 +17,9 @@
 <script src="/config.js?v=8e25532b"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
-<script src="/assets/menu.js?v=b44a0731"></script>
+<script src="/assets/askdlg.js?v=05c8fc51"></script>
+<script src="/assets/when-presets.js"></script>   <!-- 07/12 "מתי לחייג" presets (menu.js) -->
+<script src="/assets/menu.js?v=c9c38fe9"></script>
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
 <script src="/next/assets/adminbar.js?v=139a3cb5" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
@@ -25,10 +27,10 @@
 <script src="/next/assets/lite.js?v=b509896c"></script>
 <link rel="stylesheet" href="/assets/picker.css">
 <script src="/assets/datepicker.js"></script>
-<script src="/assets/paylink-gen.js?v=db4e7e89"></script>
-<script src="/assets/playbook.js?v=d976dfd2"></script>
-<script src="/next/assets/leads-crm.js?v=94f1aa69"></script>
-<script src="/assets/manual-create.js?v=c3bdbb0a"></script>   <!-- 07/12 "+" new lead, status labels manager -->
+<script src="/assets/paylink-gen.js?v=a4883974"></script>
+<script src="/assets/playbook.js?v=9da34a03"></script>
+<script src="/next/assets/leads-crm.js?v=f083b4ab"></script>
+<script src="/assets/manual-create.js?v=dd9878ab"></script>   <!-- 07/12 "+" new lead, status labels manager -->
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
   :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--line2:#EEF0EB;--pine:#0F4C35;--pine-s:#E7F0EB;--gold:#B4884A;--warn:#A8402F;--warn-s:#FBEAE6;--good:#2E7D5B;--rail:#F3F2EE;--ease:cubic-bezier(.16,1,.3,1)}
@@ -355,6 +357,7 @@
   .lq-to{margin:0;font-size:.85rem;color:var(--ink3)}
   .lu-reach{flex-basis:100%}
   .lu-quick{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.lu-quick .ic-btn{min-height:44px}
+  .lu-form .ttl.lu-ttlq{justify-content:space-between;flex-wrap:wrap}.lu-ttlt{display:inline-flex;align-items:center;gap:8px}.lu-ttlq .lu-quick{margin:0;margin-inline-start:auto;font-weight:500}
   #luUndo{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:12px;padding:6px 8px 6px 14px;border-radius:8px;background:var(--ink);color:var(--bg);box-shadow:0 8px 24px rgba(0,0,0,.25)}
   #luUndo[hidden]{display:none}#luUndo .ic-btn{min-height:36px}
   .lu{position:relative}.lu-more{font-size:20px;line-height:1}
@@ -442,6 +445,13 @@
   .lu-split::after{content:'';position:absolute;inset-block:0;inset-inline-start:5px;width:2px;background:transparent;transition:background .15s}
   .lu-split:hover::after,.lu-split.on::after{background:var(--accent,#0F4C35)}
   .lu-main{min-width:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 20px}
+  .lu-pr{position:relative;display:inline-flex;align-items:center;width:110px;min-height:44px}.lu-pr .lu-cur{position:absolute;inset-inline-start:8px;font-size:14px;color:var(--ink3);pointer-events:none}.lu-side .lu-pr .lu-prin,.lu-edit .lu-pr .lu-prin,.lu-pr .lu-prin{width:110px;height:36px;min-height:36px;font-size:14px;padding-inline-start:22px;box-sizing:border-box}
+  .lu-spc{display:inline-block;margin-inline-start:6px;padding:1px 6px;border-radius:6px;background:rgba(255,221,87,.45);font-size:11.5px;font-weight:600}.lu-prauto{margin-inline-start:6px;font-size:11.5px;color:var(--ink3)}.lu-prback{min-height:44px;min-width:44px;margin-inline-start:4px;border:0;background:none;color:var(--pine,#0F4C35);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;text-decoration:underline}
+  .lu-toc{min-height:44px;padding:0 12px;white-space:nowrap}
+  .lu-he{cursor:text;border-radius:6px;padding:0 2px}.lu-he:hover{background:var(--line2,#EEF0EB)}.lu-he:focus-visible{outline:2px solid var(--pine,#0F4C35);outline-offset:1px}.lu-hin{font:inherit;min-height:36px;padding:0 6px;border:1px solid var(--pine,#0F4C35);border-radius:6px;background:var(--card);color:inherit;box-sizing:border-box}.lu-herr{color:var(--warn,#A8402F);font-size:12.5px}.lu-herr:empty{display:none}
+  .lu-sw{display:flex;gap:0;margin:0 0 10px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card)}.lu-sw button{flex:1;min-height:44px;border:0;background:none;color:var(--ink2);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}.lu-sw button.on{background:var(--pine,#0F4C35);color:#fff}.lu-sw button:focus-visible{outline:2px solid var(--pine,#0F4C35);outline-offset:-2px}
+  .lu-script{font-size:14px;line-height:1.6}.lu-script .pbs-h{margin:12px 0 6px;font-size:13px;font-weight:700;color:var(--ink2)}.lu-script .pbs-p{margin:0 0 6px;padding:4px 6px;border-radius:6px;cursor:pointer;transition:background-color .15s ease}.lu-script .pbs-p.note{color:var(--ink3);font-size:13px}.lu-script .pbs-p.hl{background:rgba(255,221,87,.45)}
+  @media (prefers-reduced-motion:reduce){.lu-script .pbs-p{transition:none}}
   .lu-side{overflow-y:auto;border-inline-start:1px solid var(--line2);padding:14px 16px;background:var(--paper)}
   .lu-side h4,.lu-main h4{margin:0 0 8px;font-size:12.5px;font-weight:600;color:var(--ink3)}
   .lu-kv{display:grid;grid-template-columns:84px minmax(0,1fr);gap:6px 8px;align-items:center;font-size:13.5px;margin:0 0 14px}
@@ -788,6 +798,8 @@
   /* 07/12 Richard: the manager entry at the bottom of the status and owner dropdowns (menu.js data-im-foot), for who may edit labels */
   var CAN_LABELS = false, FOOT = !!(window.IshurMenu && IshurMenu.foot);
   if (window.IshurActs && !DEMO) IshurActs.can('status_labels').then(function (y) { CAN_LABELS = !!y; });
+  /* 07/12 "הפוך ללקוח": managers only (the server refuses everyone else too) */
+  var MGR = false; if (window.IshurActs && IshurActs.manager && !DEMO) IshurActs.manager().then(function (y) { MGR = !!y; if (lupP && $('luA') && by(lupP)) $('luA').innerHTML = lupActs(by(lupP)); });
   function stFoot() { return CAN_LABELS && FOOT ? ' data-im-foot="ניהול סטטוסים"' : ''; }
   function owFoot() { return CAN_LABELS && FOOT ? ' data-im-foot="ניהול צבעים"' : ''; }
   /* the owner as a coloured pill (the card): the same select the row has, opened from the pill */
@@ -978,7 +990,7 @@
   }
   /* 07/12 Richard: one top line: the name, the phone and the status pill (changes the status like the row's pill) */
   function lupHead(l) {
-    return '<div class="t"><b id="luN" dir="auto">' + esc(l.name || 'ללא שם') + '</b><span class="lu-ph" dir="ltr">' + esc(fmtPhone(p972(l.phone)) || l.phone_text || 'אין טלפון') + '</span></div>' + stHtml(l) + '<span data-ss>' + stateHtml(l.id) + '</span>' +
+    return '<div class="t"><b id="luN" dir="auto" class="lu-he" data-hedit="name" role="button" tabindex="0" title="לחיצה לעריכת השם">' + esc(l.name || 'ללא שם') + '</b><span class="lu-ph lu-he" dir="ltr" data-hedit="phone" role="button" tabindex="0" title="לחיצה לעריכת הטלפון">' + esc(fmtPhone(p972(l.phone)) || l.phone_text || 'אין טלפון') + '</span><span class="lu-herr" role="alert" id="luHerr"></span></div>' + stHtml(l) + '<span data-ss>' + stateHtml(l.id) + '</span>' +
       navBtns(l) + '<button type="button" class="ic-btn ic-btn-ghost ic-btn-icon" data-luclose aria-label="סגירה">' + IC_X + '</button>';
   }
   /* 07/12 Richard: previous / next lead in the list as it is filtered and sorted now (RTL: → previous, ← next) */
@@ -1006,6 +1018,7 @@
       bt('data-tool="chat" data-luchat="' + d + '" aria-pressed="false"', IC_CHAT, 'וואטסאפ: השיחה עם הליד, כאן בכרטיס') +
       bt('data-tool="quote" data-quote="' + esc(l.id) + '"', IC_QUOTE, 'הצעת מחיר: הודעה מוכנה') +
       bt('data-tool="offer" data-offer="' + esc(l.id) + '"', IC_PAY, q ? 'קישור תשלום (סליקה): הצעה חדשה' : 'קישור תשלום (סליקה)') +
+      (MGR ? '<button type="button" class="ic-btn ic-btn-primary lu-toc" data-toclient="' + esc(l.id) + '">הפוך ללקוח</button>' : '') +
       '<button type="button" class="ic-btn ic-btn-secondary lu-ib lu-more" data-more aria-haspopup="menu" aria-expanded="false" data-tip="עוד פעולות" aria-label="עוד פעולות">⋯</button>' +
       '<div class="lu-ow"><span>מי מטפל</span>' + owPill(l) + '</div>';
   }
@@ -1053,6 +1066,17 @@
     if (items[0]) items[0].focus();
   }
 
+  /* 07/12 Richard: "מחיר העסקה" compact (110×36, ₪ inside), filled from the catalog (IshurPayLinkGen.leadCatalog: the same
+     price() the quote and the payment link use) by the recommended package + records. Shown only: nothing is written on
+     render, and a saved price is never replaced. A saved value other than the catalog = "מחיר מיוחד", with a way back. */
+  function catalogOf(l, f) { var G = window.IshurPayLinkGen; return G && G.leadCatalog ? G.leadCatalog({ records: f.records, guests: f.guests || l.guests, pkg: f.pkg }, window.ISHUR_CONFIG) : null; }
+  function prCard(l, f) {
+    var cat = catalogOf(l, f || {}), saved = l.price == null || l.price === '' ? null : Number(l.price), val = saved != null ? saved : cat;
+    var special = saved != null && cat != null && saved !== cat;
+    return '<span class="lu-pr"><span class="lu-cur" aria-hidden="true">₪</span><input class="pr lu-prin" data-f="price" inputmode="numeric" autocomplete="off" aria-label="מחיר העסקה" data-p="' + esc(l.id) + '"' + (cat != null ? ' data-cat="' + cat + '"' : '') + ' value="' + (val == null ? '' : esc(val)) + '"></span>' +
+      (special ? '<span class="lu-spc" title="המחירון: ₪' + cat + '">מחיר מיוחד</span><button type="button" class="lu-prback" data-prback="' + cat + '" aria-label="חזרה למחיר המחירון ₪' + cat + '">למחירון</button>'
+        : saved == null && cat != null ? '<span class="lu-prauto">מהמחירון</span>' : '');
+  }
   function lupSide(l) {
     var f = FACTS[l.id] || {}, q = QUOTE[l.id];
     function kv(k, v) { return '<dt>' + k + '</dt><dd>' + v + '</dd>'; }
@@ -1061,7 +1085,7 @@
     function ed(k, v) { return '<div class="kt ed"><dt>' + k + '</dt><dd>' + v + '</dd></div>'; }
     /* 07/12 Richard: pinned at the bottom of the main area; "מתי לחייג" is edited only in the update form (here a fact) */
     return '<button type="button" class="lu-dtog" data-dtog aria-expanded="' + (DATAMIN ? 'false' : 'true') + '">מחיר ופרטי הליד</button><div class="lu-dbody">' +
-      '<dl class="lu-kv tiles lu-edit">' + ed('מחיר העסקה', prHtml(l)) + '</dl>' +
+      '<dl class="lu-kv tiles lu-edit">' + ed('מחיר העסקה', prCard(l, f)) + '</dl>' +
       '<dl class="lu-kv tiles">' + kt('חיוג הבא', l.next ? esc(heNext(l.next)) : '') + kt('אירוע', esc(f.event || l.event || '—')) + kt('מוזמנים', esc(f.guests || (l.guests != null ? l.guests : '—'))) + kt('רשומות', esc(f.records || '—')) + kt('חבילה שהומלצה', esc(f.pkg || '—')) + kt('שיחות', esc(f.calls || '—')) + (f.event_date ? kt('תאריך', esc(heDate(f.event_date))) : '') + kt('חבילה במאנדיי', esc(l.package || '—')) + kt('שלב', esc(l.stage || '—')) + kt('מקור', esc(L.sourceKind(l.source) || '—')) + (l.email ? kt('מייל', '<a dir="ltr" href="mailto:' + esc(l.email) + '">' + esc(l.email) + '</a>') : '') + kt('נכנס', esc(entered(l) ? heDate(entered(l)) : '—')) + (l.created_at && heDate(l.created_at) !== heDate(entered(l)) ? kt('נוצר', esc(heDate(l.created_at))) : '') + kt('כניסות לאתר', esc(l.visits != null && l.visits !== '' ? l.visits : '—')) + kt('פעולה אחרונה', esc(L.relTime(l.touch_at) || '—')) + (l.ad ? kt('מודעה', esc(l.ad)) : '') + (l.dial ? kt('נועה תחייג', 'מסומן') : '') + '</dl>' +
       (f.offer ? '<h4>מה נשלח בהצעה</h4><dl class="lu-kv">' + kv('נשלח', esc(heTime(f.offer.at)) + (f.offer.who ? ' · ' + esc(f.offer.who) : '')) + (f.offer.sum ? kv('סכום', '₪' + esc(f.offer.sum)) : '') + (f.offer.description ? kv('פירוט', esc(f.offer.description)) : '') + '</dl><details class="lu-sent"><summary>ההודעה שנשלחה בוואטסאפ</summary><p>' + esc(f.offer.text || '').replace(/\n/g, '<br>') + '</p></details>' : '') +
       (q ? '<h4>ההצעה האחרונה</h4><dl class="lu-kv">' + kv('סכום', '₪' + esc(q.sum)) + kv('פירוט', esc(q.description || '')) + kv('קישור', '<a dir="ltr" href="' + esc(q.url) + '" target="_blank" rel="noopener">פתיחה</a>') + '</dl>' : '') + '</div>';
@@ -1098,7 +1122,8 @@
   function lupForm(l) {
     var f = FACTS[l.id] || {}, call = lupMode === 'call', s = lupSt;
     var open = call || !!(String(s.note || '').trim() || s.outcome || s.status || s.next || s.reach || s.msg);
-    return quickHtml(l) + '<div class="lu-form' + (call ? ' call' : '') + (open ? ' open' : '') + '" id="luForm"><div class="ttl">' + (call ? IC_CALL + 'סיכום שיחה' : IC_UPD + 'עדכון חדש') + '</div>' +
+    /* 07/12 Richard: the two quick outcomes sit on the title line (title on the right, buttons on the left in RTL), no row of their own */
+    return '<div class="lu-form' + (call ? ' call' : '') + (open ? ' open' : '') + '" id="luForm"><div class="ttl lu-ttlq"><span class="lu-ttlt">' + (call ? IC_CALL + 'סיכום שיחה' : IC_UPD + 'עדכון חדש') + '</span>' + quickHtml(l) + '</div>' +
       '<textarea data-c="note" maxlength="480" aria-label="העדכון" placeholder="מה נאמר, מה סוכם, מה הצעד הבא">' + esc(s.note) + '</textarea>' +
       '<span class="lu-lbl">סטטוס</span><div class="lu-fst">' + fStHtml(l, s) + '</div>' +
       '<div class="lu-grid"><label>מתי לחייג<input type="text" data-imdt data-c="next" data-placeholder="בחירת תאריך ושעה" value="' + esc(s.next) + '"></label>' +
@@ -1117,7 +1142,8 @@
       /* 07/12 Richard: the main area = the update form (base view) or ONE tool panel in its place; the lead's data pinned at its
          bottom; the side = every update */
       TOOL = '';
-      lupIn.innerHTML = '<div class="lu-hrow"><div class="lu-h" id="luH"></div><section class="lu-data lu-strip" id="luS" aria-label="פרטי הליד"></section></div><div class="lu-acts" id="luA"></div><div class="lu-b"><div class="lu-main"><div class="lu-top"><div id="luF"></div><div id="luO" hidden></div><div id="luChat" hidden></div><div id="luTool" hidden></div></div></div><div class="lu-split" id="luSplit" role="separator" aria-orientation="vertical" aria-label="גרירה לשינוי רוחב" title="גררו לשינוי רוחב · לחיצה כפולה מחזירה"></div><aside class="lu-side"><h4 id="luFeedH">כל העדכונים</h4><div id="luFeed"></div></aside></div>';
+      lupIn.innerHTML = '<div class="lu-hrow"><div class="lu-h" id="luH"></div><section class="lu-data lu-strip" id="luS" aria-label="פרטי הליד"></section></div><div class="lu-acts" id="luA"></div><div class="lu-b"><div class="lu-main"><div class="lu-top"><div id="luF"></div><div id="luO" hidden></div><div id="luChat" hidden></div><div id="luTool" hidden></div></div></div><div class="lu-split" id="luSplit" role="separator" aria-orientation="vertical" aria-label="גרירה לשינוי רוחב" title="גררו לשינוי רוחב · לחיצה כפולה מחזירה"></div><aside class="lu-side"><div class="lu-sw" role="tablist" aria-label="תצוגת הצד"><button type="button" role="tab" data-sidesw="feed">עדכונים</button><button type="button" role="tab" data-sidesw="script">תסריט שיחה</button></div><h4 id="luFeedH">כל העדכונים</h4><div id="luFeed"></div><div id="luScript" class="lu-script" hidden></div></aside></div>';
+      sideMode(SIDE_MODE, true);
       (function () { // 07/12 Richard: resizable feed column, remembered per browser
         var K = 'ishur_lu_side_w', b = lupIn.querySelector('.lu-b'), sp = document.getElementById('luSplit'), side = lupIn.querySelector('.lu-side');
         if (!b || !sp) return;
@@ -1133,9 +1159,79 @@
       })();
       $('luF').innerHTML = lupForm(l); paintOffer();
     }
-    $('luH').innerHTML = lupHead(l); $('luA').innerHTML = lupActs(l); $('luFeed').innerHTML = feedHtml(l); toolMarks();
+    if (!($('luH').querySelector('.lu-hin'))) $('luH').innerHTML = lupHead(l);   /* 07/12: an in-place name/phone edit is never wiped */
+    $('luA').innerHTML = lupActs(l); $('luFeed').innerHTML = feedHtml(l); toolMarks();
     var a = document.activeElement; if (!($('luS').contains(a) && dirty(a))) $('luS').innerHTML = lupSide(l);
   }
+  /* 07/12 Richard: "עדכונים" | "תסריט שיחה" above the side panel, remembered per browser. The script is drawn ONCE per
+     opening into #luScript (a sibling of #luFeed), so a live refresh of the feed never wipes it or the pinned marker. */
+  var SIDE_MODE = 'feed'; try { SIDE_MODE = localStorage.getItem('ishur_lu_side') === 'script' ? 'script' : 'feed'; } catch (e) {}
+  function sideMode(m, first) {
+    SIDE_MODE = m === 'script' ? 'script' : 'feed'; if (!first) { try { localStorage.setItem('ishur_lu_side', SIDE_MODE); } catch (e) {} }
+    var sc = SIDE_MODE === 'script', f = $('luFeed'), h = $('luFeedH'), x = $('luScript'); if (!f || !x) return;
+    f.hidden = sc; if (h) h.hidden = sc; x.hidden = !sc;
+    [].forEach.call(lupIn.querySelectorAll('[data-sidesw]'), function (b) { var on = b.getAttribute('data-sidesw') === SIDE_MODE; b.setAttribute('aria-selected', on ? 'true' : 'false'); b.classList.toggle('on', on); });
+    if (sc && !x.__drawn && window.IshurPlaybook && IshurPlaybook.side) { x.__drawn = true; x.innerHTML = '<p class="pbs-p note">טוען…</p>'; IshurPlaybook.side(x, adminKey).then(function (ok) { if (!ok) x.__drawn = false; }); }
+  }
+  /* the yellow reading marker: ONLY inside the script. Follows the paragraph under the mouse; a click pins it, a second click
+     on the same paragraph unpins; a tap pins on touch. */
+  (function () {
+    var pinned = null, hov = null;
+    function para(t) { return t && t.closest ? t.closest('#luScript .pbs-p') : null; }
+    document.addEventListener('mouseover', function (e) { var p = para(e.target); if (pinned || p === hov) return; if (hov) hov.classList.remove('hl'); hov = p; if (p) p.classList.add('hl'); });
+    document.addEventListener('mouseleave', function () { if (!pinned && hov) { hov.classList.remove('hl'); hov = null; } }, true);
+    document.addEventListener('click', function (e) {
+      var p = para(e.target); if (!p) return;
+      if (pinned === p) { p.classList.remove('pin'); pinned = null; return; }
+      if (pinned) pinned.classList.remove('pin', 'hl');
+      if (hov && hov !== p) hov.classList.remove('hl');
+      pinned = p; hov = p; p.classList.add('hl', 'pin');
+    });
+  })();
+  /* 07/12 Richard: the name and the phone in the card header are edited in place (no popup). Enter or leaving the field saves,
+     Esc cancels. The phone must be an Israeli mobile. Saved through the same lead edit (crm/leads/<id>, monday name + phone
+     columns); the server writes "שם שונה מ-X ל-Y ע״י …" to the updates. */
+  function ilMobile(raw) { var d = String(raw || '').replace(/\D/g, ''); if (d.indexOf('00972') === 0) d = d.slice(2); if (d.charAt(0) === '0') d = '972' + d.slice(1); return /^9725\d{8}$/.test(d) ? d : ''; }
+  window.__ilMobile = ilMobile;
+  function hEdit(span) {
+    var l = by(lupP); if (!l || span.querySelector('input')) return;
+    var k = span.getAttribute('data-hedit'), cur = k === 'name' ? (l.name || '') : (fmtPhone(p972(l.phone)) || l.phone_text || '');
+    var r = span.getBoundingClientRect(), inp = document.createElement('input');
+    inp.className = 'lu-hin'; inp.value = cur; inp.setAttribute('aria-label', k === 'name' ? 'שם' : 'טלפון'); inp.dir = k === 'phone' ? 'ltr' : 'auto';
+    if (k === 'phone') { inp.type = 'tel'; inp.inputMode = 'tel'; }
+    inp.style.width = Math.max(120, Math.round(r.width) + 24) + 'px';
+    span.textContent = ''; span.appendChild(inp); inp.focus(); inp.select();
+    var done = false, err = $('luHerr');
+    function end(save) {
+      if (done) return; var v = inp.value.trim();
+      if (save && k === 'phone' && v !== cur) { var p = ilMobile(v); if (!p) { if (err) err.textContent = 'מספר לא תקין: נייד ישראלי (05X-XXX-XXXX)'; inp.focus(); return; } v = p; }
+      if (save && k === 'name' && v !== cur && v.replace(/\s+/g, ' ').length < 2) { if (err) err.textContent = 'שם קצר מדי'; inp.focus(); return; }
+      done = true; if (err) err.textContent = '';
+      var id = lupP, f = {}; f[k] = v;
+      span.removeChild(inp); $('luH').innerHTML = lupHead(by(id));
+      if (save && v !== cur && (k !== 'phone' || v !== p972(l.phone))) edit(id, f);
+    }
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); end(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false); } });
+    inp.addEventListener('blur', function () { setTimeout(function () { end(true); }, 0); });
+  }
+  document.addEventListener('click', function (e) { var sp = e.target.closest && e.target.closest('#luH [data-hedit]'); if (sp && !e.target.closest('input')) hEdit(sp); });
+  document.addEventListener('keydown', function (e) { var sp = e.target.closest && e.target.closest('#luH [data-hedit]'); if (sp && e.target === sp && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); hEdit(sp); } });
+  /* 07/12 Richard: "הפוך ללקוח" = the clients "+" popup, filled from the lead. The server creates the client the same way,
+     links it to the lead, sets the lead to סגר and writes "הומר ללקוח ע״י …" to its updates. */
+  var PKG_PLAN = { 'בסיס': ['basic', 0], 'פרמיום': ['pro', 0], 'הכל כלול': ['premium', 0], 'הכל כלול + דיילת': ['premium', 1], 'הכל כלול + 2 דיילות': ['premium', 2], 'הכל כלול + 3 דיילות': ['premium', 3] };
+  function toClientPre(l) {
+    var f = FACTS[l.id] || {}, want = Number(f.records) || Number(f.guests) || Number(l.guests) || 0, T = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900], rec = 0;
+    for (var i = 0; i < T.length; i++) if (T[i] >= want) { rec = T[i]; break; } if (want > 900) rec = 900;
+    var pk = PKG_PLAN[String(f.pkg || '').trim()] || null, price = l.price != null && l.price !== '' ? Number(l.price) : catalogOf(l, f);
+    return { lead_id: l.id, name: l.name || '', phone: fmtPhone(p972(l.phone)) || l.phone_text || '', records: rec || '', plan: pk ? pk[0] : '', hostesses: pk ? pk[1] : 0,
+      total: price != null && !isNaN(price) ? price : '', occasion: String(f.event || l.event || '').trim(), event_date: f.event_date || '',
+      info: [['אירוע', f.event || l.event || ''], ['תאריך', f.event_date ? heDate(f.event_date) : ''], ['מוזמנים', f.guests || l.guests || ''], ['מקום', f.venue || l.venue || ''], ['מי מטפל', l.owner || ''], ['הערות', String(l.notes || '').split('\n').slice(-1)[0] || '']] };
+  }
+  function toClient(id) {
+    var l = by(id); if (!l || !window.IshurManual || !MGR) return;
+    IshurManual.client(function () { load(true); loadMup(id); }, toClientPre(l));
+  }
+  window.__toClientPre = function (id) { return toClientPre(by(id)); };
   var DRAFT = {};   /* per lead: a call summary that was typed and not saved (Esc, a click outside, Back) */
   function readForm() { var s = lupSt; [].forEach.call(lupIn.querySelectorAll('#luForm [data-c]'), function (el) { var k = el.getAttribute('data-c'); if (k === 'status') { var cl = by(lupP); s.status = cl && el.value === (cl.status || '') ? (s.status === el.value ? s.status : '') : el.value; return; } if ((k === 'event' || k === 'guests' || k === 'records') && el.value === el.defaultValue) return; if ((k === 'pkg' || k === 'calls' || k === 'reason') && el.value === el.getAttribute('data-v0')) return; s[k] = el.type === 'checkbox' ? el.checked : el.value; }); return s; }
   function drawForm() { var l = by(lupP); if (!l) return; var a = document.activeElement, k = a && $('luF').contains(a) ? a.getAttribute('data-c') : ''; $('luF').innerHTML = lupForm(l); if (k) { var n = $('luF').querySelector('[data-c="' + k + '"]'); if (n && n.focus) n.focus({ preventScroll: true }); } }
@@ -1328,7 +1424,7 @@
     if (lupFrom && lupFrom.focus && document.contains(lupFrom)) { try { lupFrom.focus({ preventScroll: true }); } catch (e) {} }
   }
   /* Esc closes the window before the sheet under it */
-  document.addEventListener('keydown', function (e) { if (e.key !== 'Escape' || !lupP || document.querySelector('.im-pop,.ux-dlg,.ux-confirm')) return; var a = document.activeElement; if (a && lupIn.contains(a) && dirty(a) && a.getAttribute('data-f')) return; e.stopImmediatePropagation(); closeLup(); }, true);
+  document.addEventListener('keydown', function (e) { if (e.key !== 'Escape' || !lupP || document.querySelector('.im-pop,.ux-dlg,.ux-confirm')) return; var a = document.activeElement; if (a && a.classList && a.classList.contains('lu-hin')) return; if (a && lupIn.contains(a) && dirty(a) && a.getAttribute('data-f')) return; e.stopImmediatePropagation(); closeLup(); }, true);
   window.addEventListener('popstate', closeLup);
   /* a call: the recorded dial of our call centre when this person may use it, else the phone's own dialler; either way the summary form opens */
   function callLead(id, viaLink) {
@@ -1432,6 +1528,9 @@
   lupEl.addEventListener('click', function (e) {
     if (e.target === lupEl || e.target.closest('[data-luclose]')) { closeLup(); return; }
     var b = e.target.closest('button,a'); if (!b) return;
+    if (b.hasAttribute('data-prback')) { var cv = Number(b.getAttribute('data-prback')); if (cv > 0) edit(lupP, { price: cv }, { price_log: { catalog: cv, restore: true } }); return; }
+    if (b.hasAttribute('data-toclient')) { toClient(b.getAttribute('data-toclient')); return; }
+    if (b.hasAttribute('data-sidesw')) { sideMode(b.getAttribute('data-sidesw')); return; }
     if (b.hasAttribute('data-quick')) { quick(lupP, b.getAttribute('data-quick')); return; }
     if (b.hasAttribute('data-qundo')) { quickUndo(lupP, b.getAttribute('data-qundo')); return; }
     if (b.hasAttribute('data-more')) { moreMenu(b); return; }
@@ -1488,8 +1587,8 @@
     paintState(id);
   }
   function paintState(id) { [].forEach.call(document.querySelectorAll('.lead[data-p="' + id + '"] [data-ss]' + (sheetP === id ? ', #lsIn [data-ss]' : '')), function (el) { el.innerHTML = stateHtml(id); }); }
-  var FIELD_HE = { status: 'סטטוס', owner: 'טיפול', next: 'מתי לחייג', price: 'מחיר', note: 'ההערה' };
-  function edit(id, fields) {
+  var FIELD_HE = { status: 'סטטוס', owner: 'טיפול', next: 'מתי לחייג', price: 'מחיר', note: 'ההערה', name: 'שם', phone: 'טלפון' };
+  function edit(id, fields, extra) {
     var l = by(id); if (!l) return;
     /* a second edit while the first is on its way waits its turn; it is not dropped */
     if (saving[id]) { var q0 = queued[id] || {}; for (var qk in fields) q0[qk] = fields[qk]; queued[id] = q0; return; }
@@ -1510,7 +1609,8 @@
       if (queued[id]) { var nextF = queued[id]; delete queued[id]; edit(id, nextF); }
     };
     if (DEMO) { var d = {}; for (var k in op.lead) d[k] = op.lead[k]; if (fields.note) d.notes = (l.notes ? l.notes + '\n' : '') + fields.note; d.touch_at = new Date().toISOString(); setTimeout(function () { finish(200, { ok: true, lead: d }); }, 200); return; }
-    postJ('crm/leads/' + encodeURIComponent(id), { fields: fields, base: op.base }).then(function (r) { finish(r.status, r.j); });
+    var bodyE = { fields: fields, base: op.base }; if (extra) for (var xk in extra) bodyE[xk] = extra[xk];
+    postJ('crm/leads/' + encodeURIComponent(id), bodyE).then(function (r) { finish(r.status, r.j); });
   }
   function commit(el) {
     var id = el.getAttribute('data-p'), f = el.getAttribute('data-f'), l = id && by(id); if (!l || !f) return;
@@ -1521,6 +1621,7 @@
       if (t !== '' && !(Number(t) >= 0)) { el.value = l.price == null ? '' : l.price; toast('מחיר הוא מספר'); return; }
       var n = t === '' ? null : Number(t);
       if (n === (l.price == null ? null : Number(l.price))) return;
+      if (el.hasAttribute('data-cat')) { if (el.value === el.defaultValue) return; el.defaultValue = el.value; edit(id, { price: n }, { price_log: { catalog: Number(el.getAttribute('data-cat')) } }); return; }   /* 07/12 the server logs a special price */
       el.defaultValue = el.value; edit(id, { price: n }); return;
     }
     if ((l[f] || '') === v) return;
@@ -1623,7 +1724,7 @@
     var listEl = M.el('ol', { style: 'list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.35rem', 'aria-label': 'הסטטוסים לפי הסדר' });
     var add = M.el('button', { type: 'button', cls: 'ic-btn ic-btn-secondary ic-btn-sm', text: '+ הוספת סטטוס' });
     if (OWN) add.hidden = true;
-    d.body.appendChild(M.el('div', { cls: 'mc-f' }, [M.el('p', { style: 'margin:0', text: OWN ? 'בחרו צבע לכל מטפל. הצבע נשמר במאנדיי, וכולם רואים אותו.' : 'גררו לשינוי הסדר (או חץ למעלה/למטה על הידית). שינוי שם לא משנה ללידים את הסטטוס. סטטוס קיים לא נמחק מכאן.' }), listEl, add, d.err]));
+    d.body.appendChild(M.el('div', { cls: 'mc-f' }, [M.el('p', { style: 'margin:0', text: OWN ? 'בחרו צבע לכל מטפל, וגררו לשינוי הסדר (או חץ למעלה/למטה על הידית). נשמר במאנדיי, וכולם רואים אותו.' : 'גררו לשינוי הסדר (או חץ למעלה/למטה על הידית). שינוי שם לא משנה ללידים את הסטטוס. סטטוס קיים לא נמחק מכאן.' }), listEl, add, d.err]));
     function swatchPick(btn, row) {
       var old = document.querySelector('.sm-pal'); if (old) old.remove();
       var pal = M.el('div', { cls: 'sm-pal', role: 'listbox', 'aria-label': 'צבע', style: 'display:grid;grid-template-columns:repeat(auto-fill,44px);max-width:400px;gap:4px;padding:6px;background:var(--card,#fff);border:1px solid var(--line,#ccd);border-radius:8px;margin-top:4px' });
@@ -1659,7 +1760,7 @@
         function up() { li.style.boxShadow = ''; li.style.zIndex = ''; document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); }
         document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
       });
-      if (OWN) { h.hidden = true; inp.readOnly = true; inp.setAttribute('aria-readonly', 'true'); }
+      if (OWN) { inp.readOnly = true; inp.setAttribute('aria-readonly', 'true'); }   /* 07/12: owners can be reordered (the handle stays); names stay */
       li.appendChild(h); li.appendChild(sw); li.appendChild(inp);
       return li;
     }

@@ -71,6 +71,9 @@
     '.im-f{display:flex;justify-content:space-between;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line,#E1E4DE)}' +
     '.im-fb{min-height:36px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--pine,#0F4C35);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}' +
     '.im-fb:hover{background:var(--rail,#F3F2EE)}' +
+    /* 07/12 Richard: our own time control (hour + minute, 44px) and the preset chips of "מתי לחייג" */
+    '.im-pre{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.im-pre button{min-height:44px;padding:0 12px;border:1px solid var(--line,#E1E4DE);border-radius:8px;background:var(--card,#fff);color:inherit;font:inherit;font-size:13.5px;cursor:pointer}.im-pre button:hover{background:var(--rail,#F3F2EE)}.im-pre button:focus-visible{outline:2px solid var(--pine,#0F4C35);outline-offset:1px}' +
+    '.im-tc{display:inline-flex;align-items:center;gap:4px;direction:ltr}.im-tc select{height:44px;min-width:64px;padding:0 6px;border:1px solid var(--line,#E1E4DE);border-radius:8px;background:var(--card,#fff);color:inherit;font:inherit;font-size:15px}.im-tm .im-fb[data-ok]{min-height:44px}' +
     '.im-tm{align-items:center}.im-tm label{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--ink2,#555)}.im-tm input{height:36px;padding:0 8px;border:1px solid var(--line,#E1E4DE);border-radius:6px;background:var(--card,#fff);color:inherit;font:inherit;font-size:14px}.im-fb[disabled]{opacity:.45;cursor:default}' +
     '@media (max-width:768px){' +
       '.im-bg{background:rgba(15,20,17,.42)}' +
@@ -243,17 +246,26 @@
     var sel = parse(el.value), focus = sel || today, mn = parse(el.min), mx = parse(el.max);
     var withT = el.hasAttribute('data-imdt'), tm = hm(el.value) || '';
     function off(d) { return (mn && d < mn) || (mx && d > mx); }
+    /* hour + minute selects (15-minute steps, 08–21); a stored time off that grid is kept as an extra option, unchanged */
+    function timeCtl(v) {
+      var m = /^(\d{2}):(\d{2})$/.exec(v || ''), H = m ? m[1] : '', M = m ? m[2] : '', hs = [], ms = ['00', '15', '30', '45'];
+      for (var i = 8; i <= 21; i++) hs.push(pad(i)); if (H && hs.indexOf(H) < 0) hs.push(H); if (M && ms.indexOf(M) < 0) ms.push(M);
+      hs.sort(); ms.sort();
+      var opt = function (list, cur) { return '<option value="">--</option>' + list.map(function (x) { return '<option' + (x === cur ? ' selected' : '') + '>' + x + '</option>'; }).join(''); };
+      return '<span class="im-tc"><select data-im="off" data-th aria-label="שעה">' + opt(hs, H) + '</select>:<select data-im="off" data-tmm aria-label="דקות">' + opt(ms, M) + '</select></span>';
+    }
+    function readTm() { var a = pop.querySelector('[data-th]'), b = pop.querySelector('[data-tmm]'); if (!a || !a.value) return ''; return a.value + ':' + (b && b.value ? b.value : '00'); }
     function draw(keep) {
       var y = focus.getFullYear(), m = focus.getMonth(), first = new Date(y, m, 1), n = new Date(y, m + 1, 0).getDate(), h = '';
-      h += (title ? '<div class="im-t">' + esc(title) + '</div>' : '') + '<div class="im-ch-row"><button type="button" class="im-nav" data-nav="-1" aria-label="החודש הקודם">' + ARROW('m9 6 6 6-6 6') + '</button><b aria-live="polite">' + MONTHS[m] + ' ' + y + '</b><button type="button" class="im-nav" data-nav="1" aria-label="החודש הבא">' + ARROW('m15 6-6 6 6 6') + '</button></div><div class="im-g">';
+      h += (title ? '<div class="im-t">' + esc(title) + '</div>' : '') + (withT && window.IshurWhen ? '<div class="im-pre" role="group" aria-label="קיצורים">' + window.IshurWhen.IDS.map(function (x) { return '<button type="button" data-pre="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' : '') + '<div class="im-ch-row"><button type="button" class="im-nav" data-nav="-1" aria-label="החודש הקודם">' + ARROW('m9 6 6 6-6 6') + '</button><b aria-live="polite">' + MONTHS[m] + ' ' + y + '</b><button type="button" class="im-nav" data-nav="1" aria-label="החודש הבא">' + ARROW('m15 6-6 6 6 6') + '</button></div><div class="im-g">';
       DAYS.forEach(function (d) { h += '<span aria-hidden="true">' + d + '</span>'; });
       for (var i = 0; i < first.getDay(); i++) h += '<i></i>';
       for (var d = 1; d <= n; d++) {
         var dt = new Date(y, m, d), v = iso(dt);
         h += '<button type="button" class="im-d' + (+dt === +today ? ' tod' : '') + (sel && +dt === +sel ? ' cur' : '') + '" data-d="' + v + '" tabindex="' + (+dt === +focus ? 0 : -1) + '"' + (off(dt) ? ' disabled' : '') + ' aria-label="' + d + ' ב' + MONTHS[m] + ' ' + y + '"' + (sel && +dt === +sel ? ' aria-pressed="true"' : '') + '>' + d + '</button>';
       }
-      if (withT) h += '</div><div class="im-f im-tm"><label>שעה <input type="time" step="900" data-tm value="' + esc(tm) + '"></label><button type="button" class="im-fb" data-ok' + (sel ? '' : ' disabled') + '>שמירה</button>';
-      h += '</div><div class="im-f"><button type="button" class="im-fb" data-today>היום</button>' + (el.required || el.min ? '' : '<button type="button" class="im-fb" data-clear>ללא תאריך</button>')   /* a field with an earliest date is one that needs a date */ + '</div>';
+      if (withT) h += '</div><div class="im-f im-tm"><label>שעה ' + timeCtl(tm) + '</label><button type="button" class="im-fb" data-ok' + (sel ? '' : ' disabled') + '>שמירה</button>';
+      h += '</div><div class="im-f">' + (withT ? '' : '<button type="button" class="im-fb" data-today>היום</button>') + (el.required || el.min ? '' : '<button type="button" class="im-fb" data-clear>ללא תאריך</button>')   /* a field with an earliest date is one that needs a date */ + '</div>';
       pop.innerHTML = h; place(pop, cur ? cur.trigger : trigger);
       if (keep !== false) { var b = pop.querySelector('.im-d[tabindex="0"]'); if (b) b.focus({ preventScroll: true }); }
     }
@@ -265,14 +277,15 @@
     pop.addEventListener('click', function (e) {
       var t = e.target.closest('button'); if (!t) return;
       if (t.dataset.nav) { focus = new Date(focus.getFullYear(), focus.getMonth() + (+t.dataset.nav), 1); draw(false); pop.querySelector('[data-nav="' + t.dataset.nav + '"]').focus({ preventScroll: true }); }
-      else if (t.dataset.d) { if (withT) { sel = parse(t.dataset.d); focus = sel; draw(false); var ti = pop.querySelector('[data-tm]'); if (ti) ti.focus(); } else set(t.dataset.d); }
-      else if (t.hasAttribute('data-ok')) { var tv = (pop.querySelector('[data-tm]') || {}).value || ''; if (sel) set(iso(sel) + (tv ? 'T' + tv.slice(0, 5) : '')); }
+      else if (t.dataset.d) { if (withT) { sel = parse(t.dataset.d); focus = sel; draw(false); var ti = pop.querySelector('[data-th]'); if (ti) ti.focus(); } else set(t.dataset.d); }
+      else if (t.hasAttribute('data-ok')) { var tv = readTm(); if (sel) set(iso(sel) + (tv ? 'T' + tv : '')); }
+      else if (t.dataset.pre && window.IshurWhen) { var pv = window.IshurWhen.preset(t.dataset.pre, new Date()); sel = parse(pv); focus = sel; tm = hm(pv); draw(false); var okb = pop.querySelector('[data-ok]'); if (okb) okb.focus({ preventScroll: true }); }   /* fills only; שמירה saves */
       else if (t.hasAttribute('data-today')) { if (!off(today)) { if (withT) { sel = new Date(today); focus = sel; draw(false); } else set(iso(today)); } }
       else if (t.hasAttribute('data-clear')) set('');
     });
-    pop.addEventListener('input', function (e) { if (e.target.hasAttribute && e.target.hasAttribute('data-tm')) tm = e.target.value; });
+    pop.addEventListener('change', function (e) { if (e.target.hasAttribute && (e.target.hasAttribute('data-th') || e.target.hasAttribute('data-tmm'))) tm = readTm(); });
     pop.addEventListener('keydown', function (e) {
-      if (withT && e.key === 'Enter' && e.target.hasAttribute && e.target.hasAttribute('data-tm')) { e.preventDefault(); var ok = pop.querySelector('[data-ok]'); if (ok && !ok.disabled) ok.click(); return; }
+      if (withT && e.key === 'Enter' && e.target.hasAttribute && (e.target.hasAttribute('data-th') || e.target.hasAttribute('data-tmm'))) { e.preventDefault(); var ok = pop.querySelector('[data-ok]'); if (ok && !ok.disabled) ok.click(); return; }
       var k = e.key, mv = { ArrowLeft: 1, ArrowRight: -1, ArrowDown: 7, ArrowUp: -7 }[k];
       if (mv && e.target.classList.contains('im-d')) { e.preventDefault(); focus = new Date(focus.getFullYear(), focus.getMonth(), focus.getDate() + mv); draw(); }
       else if (k === 'PageDown' || k === 'PageUp') { e.preventDefault(); focus = new Date(focus.getFullYear(), focus.getMonth() + (k === 'PageDown' ? 1 : -1), focus.getDate()); draw(); }

@@ -265,7 +265,20 @@
     draw();
   }
 
-  var api = { mount: mount, render: render, price: price, coerce: coerce, problems: problems, payload: payload, waText: waText, waHref: waHref, fresh: fresh };
+  /* 07/12 Richard: "מחיר העסקה" of a lead from the catalog — the same price() the quote and the payment link use.
+     f = {records, guests, pkg}: records (else guests) → the smallest tier that holds it; pkg = the recommended package
+     label of the lead card (בסיס / פרמיום / הכל כלול / הכל כלול + דיילת / + N דיילות); hostesses travel included.
+     → the total (₪) or null when the lead lacks a package or a size. */
+  var PKG_OF = { 'בסיס': ['basic', 0], 'פרמיום': ['pro', 0], 'הכל כלול': ['premium', 0], 'הכל כלול + דיילת': ['premium', 1], 'הכל כלול + 2 דיילות': ['premium', 2], 'הכל כלול + 3 דיילות': ['premium', 3] };
+  function leadCatalog(f, cfg) {
+    cfg = cfg || root.ISHUR_CONFIG || {}; f = f || {};
+    var pk = PKG_OF[String(f.pkg || '').trim()], want = Number(f.records) || Number(f.guests) || 0, ts = tiers(cfg);
+    if (!pk || !want || !ts.length) return null;
+    var rec = ts[ts.length - 1]; for (var i = 0; i < ts.length; i++) if (ts[i] >= want) { rec = ts[i]; break; }
+    var s = fresh(); s.records = rec; s.plan = pk[0]; s.hostesses = pk[1]; s.travel = pk[1] > 0;
+    var pr = price(s, cfg); return pr.total > 0 ? pr.total : null;
+  }
+  var api = { mount: mount, render: render, price: price, coerce: coerce, problems: problems, payload: payload, waText: waText, waHref: waHref, fresh: fresh, leadCatalog: leadCatalog, PKG_OF: PKG_OF };
   root.IshurPayLinkGen = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

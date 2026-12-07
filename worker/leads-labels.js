@@ -42,13 +42,15 @@ export const CREATE_Q = 'mutation($b:ID!,$n:String!,$v:JSON!){ create_item(board
 export const READ_Q = `query($b:[ID!]){ boards(ids:$b){ columns(ids:["${MCOL.status}"]){ id revision settings_str } } }`;
 /* 07/12 Richard: the owner column (מי מטפל) is a status column too; its colours are edited the same way, names untouched */
 export const readQ = col => `query($b:[ID!]){ boards(ids:$b){ columns(ids:["${col}"]){ id revision settings_str } } }`;
-/* owner column: only the colour of an existing label may change (no rename, no add, no reorder, no delete) */
+/* owner column: colour and ORDER of the existing labels may change (07/12 Richard: drag like the statuses);
+   no rename, no add, no delete — every existing id exactly once, with its own name */
 export function planOwnerColors(cur, list) {
   if (!Array.isArray(list) || list.length !== cur.length) return { ok: false, why: 'owner-colors-only' };
-  const out = [];
-  for (const [i, l] of cur.entries()) {
-    const x = list[i] || {};
-    if (Number(x.id) !== l.id || String(x.label || '').trim() !== l.label) return { ok: false, why: 'owner-colors-only', label: l.label };
+  const have = new Map(cur.map(l => [l.id, l])), seen = new Set(), out = [];
+  for (const [i, x] of list.entries()) {
+    const id = Number((x || {}).id), l = have.get(id);
+    if (!l || seen.has(id) || String((x || {}).label || '').trim() !== l.label) return { ok: false, why: 'owner-colors-only', label: l ? l.label : String((x || {}).label || '') };
+    seen.add(id);
     const color = String(x.color || '');
     if (!STATUS_COLORS[color]) return { ok: false, why: 'bad-color', label: l.label };
     out.push({ id: l.id, label: l.label, color, index: i, ...(l.done ? { is_done: true } : {}) });
@@ -111,7 +113,7 @@ export async function handleLeadsExtra(env, b, gql) {
     try {
       const snap = jparse(await env.RATE.get('mlb:snap'));
       if (snap && snap.labels) {
-        if (!owner) snap.labels.status = p.labels.map(l => l.label);
+        snap.labels[key] = p.labels.map(l => l.label);   /* 07/12: the owner order too (the dropdown follows it for everyone) */
         snap.labels.colors = { ...(snap.labels.colors || {}), [key]: Object.fromEntries(p.labels.map(l => [l.label, STATUS_COLORS[l.color]])) };
         await env.RATE.put('mlb:snap', JSON.stringify(snap));
       }

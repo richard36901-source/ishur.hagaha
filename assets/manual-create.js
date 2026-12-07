@@ -48,6 +48,7 @@
     '.mc-f [hidden]{display:none!important}.mc-lbl{font-weight:600;font-size:.85rem}.mc-seg{display:flex;flex-wrap:wrap;gap:.35rem}.mc-seg button{min-height:44px;padding:0 .8rem;border-radius:8px;border:1px solid var(--line,#ccd);background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer}' +
     '.mc-seg button.on{background:var(--brand,#0F4C35);border-color:var(--brand,#0F4C35);color:#fff;font-weight:600}.mc-seg-sm button{padding:0 .6rem;font-size:.85rem}' +
     '.mc-ads{display:flex;flex-direction:column}.mc-arow{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:.5rem;border-bottom:1px solid var(--line,#eef)}.mc-al{font-size:.9rem;padding-inline-start:.2rem}.mc-pr{font-size:.85rem;opacity:.75;white-space:nowrap}' +
+    '.mc-info{display:grid;grid-template-columns:auto 1fr;gap:.2rem .7rem;margin:0;font-size:.85rem}.mc-info dt{opacity:.7}.mc-info dd{margin:0}.mc-dup{font-size:.9rem;display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}.mc-dup .ic-btn{min-height:44px;display:inline-flex;align-items:center}' +
     '.mc-ok a{word-break:break-all}.mc-plus{min-width:44px;min-height:44px;font-size:1.3rem;line-height:1;padding:0}';
   function css() { if (document.getElementById('mcCss')) return; var s = document.createElement('style'); s.id = 'mcCss'; s.textContent = CSS; document.head.appendChild(s); }
   function el(tag, attrs, kids) {
@@ -99,18 +100,24 @@
     return { wrap: wrap, get: function () { return val; }, set: set, on: function (f) { cb = f; } };
   }
 
-  function client(onDone) {
-    var d = dialog('לקוח חדש (ידני)', 'פתיחת לקוח');
+  /* 07/12 "הפוך ללקוח": pre = {lead_id, name, phone, records, plan, hostesses, total, occasion, event_date, info:[[label, value]…]}
+     fills the same popup; nothing is typed twice. The server links the client to the lead and closes it. */
+  function client(onDone, pre) {
+    pre = pre || {};
+    var d = dialog(pre.lead_id ? 'הפיכת הליד ללקוח' : 'לקוח חדש (ידני)', 'פתיחת לקוח');
     var name = el('input', { type: 'text', autocomplete: 'off', required: '', 'aria-required': 'true' });
     var phone = el('input', { type: 'tel', inputmode: 'tel', autocomplete: 'off', placeholder: '05X-XXX-XXXX', required: '', 'aria-required': 'true' });
-    var rec = el('select', { 'aria-label': 'רשומות' }, TIERS.map(function (t) { return el('option', { value: String(t), text: 'עד ' + t }); })); rec.value = '100';
-    var plan = el('select', { 'aria-label': 'חבילה' }, PLANS.map(function (p) { return el('option', { value: p[0], text: p[1] }); })); plan.value = 'pro';
+    var rec = el('select', { 'aria-label': 'רשומות' }, TIERS.map(function (t) { return el('option', { value: String(t), text: 'עד ' + t }); })); rec.value = TIERS.indexOf(Number(pre.records)) >= 0 ? String(pre.records) : '100';
+    var plan = el('select', { 'aria-label': 'חבילה' }, PLANS.map(function (p) { return el('option', { value: p[0], text: p[1] }); })); plan.value = /^(basic|pro|premium)$/.test(pre.plan || '') ? pre.plan : 'pro';
     var host = el('select', { 'aria-label': 'דיילות', name: 'hostesses' }, [0, 1, 2, 3].map(function (n) { return el('option', { value: String(n), text: n ? n + (n === 1 ? ' דיילת' : ' דיילות') : 'בלי דיילות' }); }));
     var method = seg(METHODS, 'אמצעי תשלום');
     var inv = check('להפיק חשבונית', 'invoice'), mgr = false; inv.wrap.hidden = true;
     IshurActs.manager().then(function (y) { mgr = !!y; refresh(); });   /* 07/12 v3: the invoice box is for managers only */
     var total = el('input', { type: 'text', inputmode: 'decimal', name: 'total', autocomplete: 'off', required: '', 'aria-required': 'true' });
     var totalTouched = false; total.addEventListener('input', function () { totalTouched = true; });
+    if (pre.hostesses) host.value = String(Math.max(0, Math.min(3, Number(pre.hostesses) || 0)));
+    if (pre.total != null && pre.total !== '' && Number(pre.total) >= 0) { total.value = String(pre.total); totalTouched = true; }   /* the deal price (מחיר העסקה) */
+    if (pre.name) name.value = pre.name; if (pre.phone) phone.value = pre.phone;
     /* one row per add-on: [✓ name · ₪value] [חינם | בתשלום]; hostesses use the select above */
     var rows = [{ id: 'hostesses', label: 'דיילות', sel: host }].concat(ADDONS.map(function (a) { return { id: a[0], label: a[1] }; }));
     rows.forEach(function (r) {
@@ -133,14 +140,17 @@
     }
     method.on(refresh); [rec, host, plan].forEach(function (x) { x.addEventListener('input', refresh); x.addEventListener('change', refresh); });
     rows.forEach(function (r) { if (r.c) r.c.input.addEventListener('change', refresh); r.pay.on(refresh); });
+    var info = (pre.info || []).filter(function (x) { return x && x[1]; });
     var form = el('div', { cls: 'mc-f' }, [
       el('p', { style: 'margin:0', text: 'ללא קישור תשלום. לא נשלחת הודעה ללקוח: בסוף מופיע הקישור ללוח, ואתם שולחים אותו.' }),
+      info.length ? el('dl', { cls: 'mc-info', 'data-lead-info': '' }, info.reduce(function (a, x) { a.push(el('dt', { text: x[0] })); a.push(el('dd', { text: String(x[1]) })); return a; }, [])) : null,
       field('שם *', name), field('טלפון *', phone),
       el('div', { cls: 'mc-row' }, [field('רשומות', rec), field('חבילה', plan)]),
       el('div', { cls: 'mc-lbl', text: 'אמצעי תשלום *' }), method.wrap, inv.wrap,
       el('div', { cls: 'mc-lbl', text: 'תוספות' }), el('div', { cls: 'mc-ads' }, rows.map(function (r) { return r.wrap; })),
       field('סכום ששולם (₪) *', total), d.err]);
     d.body.appendChild(form); refresh(); setTimeout(function () { name.focus(); }, 30);
+    var force = false;
     d.ok.addEventListener('click', function () {
       d.err.textContent = '';
       if (!name.value.trim()) { d.err.textContent = 'חסר שם'; name.focus(); return; }
@@ -150,14 +160,23 @@
       var addons = { hostesses: Number(host.value) || 0 }, addonPaid = {};
       rows.forEach(function (r) { if (r.c) addons[r.id] = r.c.input.checked; if (r.on()) addonPaid[r.id] = r.pay.get() === 'paid'; });
       busy(d, true, 'פותח…');
-      post('/api/admin/manual-client', { name: name.value.trim(), phone: phone.value.trim(), method: method.get(), invoice: mgr && inv.input.checked,
-        total: total.value.trim(), addon_paid: addonPaid, records: Number(rec.value), plan: plan.value, addons: addons }).then(function (j) {
+      var payload = { name: name.value.trim(), phone: phone.value.trim(), method: method.get(), invoice: mgr && inv.input.checked,
+        total: total.value.trim(), addon_paid: addonPaid, records: Number(rec.value), plan: plan.value, addons: addons };
+      if (pre.lead_id) { payload.lead_id = pre.lead_id; if (pre.occasion) payload.occasion = pre.occasion; if (pre.event_date) payload.event_date = pre.event_date; if (force) payload.force = true; }
+      post('/api/admin/manual-client', payload).then(function (j) {
+        if (j && j.why === 'duplicate' && j.existing) {   /* a client with this phone and event exists: warn, offer to open it, or open a new one anyway */
+          busy(d, false, 'פתיחה בכל זאת'); force = true;
+          d.err.textContent = '';
+          var ex = j.existing, wrap = el('div', { cls: 'mc-dup', role: 'alert' }, [document.createTextNode('כבר יש לקוח עם הטלפון והאירוע האלה' + (ex.name ? ': ' + ex.name : '') + (ex.date ? ' · ' + ex.date.split('-').reverse().join('.') : '') + '. '),
+            el('a', { href: ex.board, target: '_blank', rel: 'noopener', text: 'פתיחת הלקוח הקיים', cls: 'ic-btn ic-btn-secondary ic-btn-sm' })]);
+          var old = d.body.querySelector('.mc-dup'); if (old) old.remove(); d.err.parentNode.insertBefore(wrap, d.err); return;
+        }
         if (!j || !j.ok) { busy(d, false, 'פתיחת לקוח'); d.err.textContent = errHe(j); return; }
         d.body.innerHTML = ''; d.ok.remove(); d.no.textContent = 'סגירה';
         var a = el('a', { href: j.board, target: '_blank', rel: 'noopener', text: j.board });
         var cp = el('button', { type: 'button', cls: 'ic-btn ic-btn-secondary', text: 'העתקת הקישור' });
         cp.addEventListener('click', function () { try { navigator.clipboard.writeText(j.board); cp.textContent = 'הועתק'; } catch (e) {} });
-        var head = 'הלקוח נפתח · ₪' + (j.total || 0) + (j.invoice ? (j.invoice_made ? ' · חשבונית הופקה' : ' · החשבונית לא הופקה, לבדוק') : '');
+        var head = 'הלקוח נפתח · ₪' + (j.total || 0) + (j.lead ? (j.lead.closed ? ' · הליד סומן סגר' : ' · הליד לא עודכן, לבדוק') : '') + (j.invoice ? (j.invoice_made ? ' · חשבונית הופקה' : ' · החשבונית לא הופקה, לבדוק') : '');
         d.body.appendChild(el('div', { cls: 'mc-f mc-ok' }, [el('p', { style: 'margin:0;font-weight:700', text: head }), el('p', { style: 'margin:0', text: 'הקישור ללוח של הלקוח (לשלוח לו בעצמכם):' }), a, cp]));
         if (onDone) onDone(j);
       });

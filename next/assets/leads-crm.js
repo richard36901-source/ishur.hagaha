@@ -11,7 +11,7 @@
     { k: 'source', he: 'מקור', t: 'text' }, { k: 'ad', he: 'מודעה', t: 'text' }, { k: 'status', he: 'סטטוס', t: 'text' },
     { k: 'owner', he: 'טיפול', t: 'text' }, { k: 'touch_at', he: 'נגיעה אחרונה', t: 'date' }, { k: 'next', he: 'הצעד הבא', t: 'date' }
   ];
-  var EDITABLE = ['status', 'owner', 'price', 'next'];
+  var EDITABLE = ['status', 'owner', 'price', 'next', 'name', 'phone'];   /* 07/12: name + phone edited in place in the card header */
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fmtPhone(p) {

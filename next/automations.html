@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
 <script src="/config.js?v=8e25532b"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
+<script src="/assets/askdlg.js?v=05c8fc51"></script>
 <script src="/next/assets/adminbar.js?v=139a3cb5" defer></script>
 <link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
 <!-- 01/11/2026 rewrite: node map + live state + 7-day timeline from POST /api/automations
@@ -397,7 +398,7 @@
       'זה כותב hold:' + e.tok8 + '… ועוצר: גלים, דוח, תודה, שולחן, יום-לפני, ביטול/דחייה, וחיוג של שיר.\n' +
       (blast ? '\n⚠ הודעת יום האירוע (edblast) לא נעצרת ע"י החזקה — לעצור אותה צריך /api/event-day action:clear.\n' : '') +
       '\nלשחרר: אותו מתג בלוח הבקרה (event-flag hold off).';
-    if (!window.confirm(msg)) return;
+    askConfirm(msg, { title: 'החזקת שליחות', ok: 'להחזיק' }).then(function (y) { if (!y) return;
     btn.disabled = true; btn.textContent = '…';
     fetch(CFG.endpoint('eventflag'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, token: e.token, flag: 'hold', on: true }) })
       .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
@@ -405,6 +406,7 @@
         if (x.s === 200 && x.j && x.j.ok && x.j.on === true) { var sp = el('span', { cls: 'held', text: '⏸ הוחזק עכשיו' }); btn.replaceWith(sp); }
         else { btn.disabled = false; btn.textContent = 'החזק'; alert('ההחזקה לא נשמרה: ' + JSON.stringify(x.j)); }
       }).catch(function (err) { btn.disabled = false; btn.textContent = 'החזק'; alert('שגיאת רשת: ' + (err && err.message)); });
+    });
   }
 
   /* ── tabs / tools ── */

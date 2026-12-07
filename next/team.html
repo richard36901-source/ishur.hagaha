@@ -17,6 +17,7 @@
 <script src="/config.js?v=8e25532b"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
+<script src="/assets/askdlg.js?v=05c8fc51"></script>
 <script src="/next/assets/adminbar.js?v=139a3cb5" defer></script>
 <script src="/assets/repcall.js?v=632696fa"></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
@@ -120,7 +121,7 @@
   $('cAdd').addEventListener('click', function () { var n = $('cName').value.trim(), p = $('cPhone').value.trim(); if (n.length < 2 || !p) return; api({ add: { name: n, phone: p, email: $('cMail').value.trim() } }).then(function (d) { if (d && d.ok) { $('cName').value = ''; $('cPhone').value = ''; $('cMail').value = ''; } paint(d); }); });
   $('cards').addEventListener('click', function (e) {
     var c = e.target.closest('[data-clock]'); if (c) { c.disabled = true; api({ clock: { phone: c.dataset.clock, on: c.dataset.on === '1' } }).then(paint); return; }
-    var r = e.target.closest('[data-rm]'); if (r && confirm('להסיר את המוקדנית מהרשימה? המשמרות שנרשמו נשארות.')) api({ remove: { phone: r.dataset.rm } }).then(paint);
+    var r = e.target.closest('[data-rm]'); if (r) askConfirm('להסיר את המוקדנית מהרשימה? המשמרות שנרשמו נשארות.', { danger: true, ok: 'להסיר' }).then(function (y) { if (y) api({ remove: { phone: r.dataset.rm } }).then(paint); });
   });
   if (!key) { $('gate').hidden = false; return; }
   $('main').hidden = false; api({}).then(paint); setInterval(function () { if (!document.hidden) api({}).then(paint); }, 60000);

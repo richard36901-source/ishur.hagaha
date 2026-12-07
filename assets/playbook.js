@@ -288,7 +288,7 @@ function pbCopyText(txt, done) {
   function old() {
     var ta = document.createElement('textarea'); ta.value = txt; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;opacity:0';
     document.body.appendChild(ta); ta.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} document.body.removeChild(ta);
-    if (ok) done(); else window.prompt('העתק:', txt);
+    if (ok) done(); else if (window.askCopy) askCopy(txt);
   }
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, old); else old();
 }
@@ -389,11 +389,11 @@ document.addEventListener('click', function (ev) {
   var card = b.closest('.lk'), i = Number(card.dataset.i), act = b.dataset.act;
   pbCollect();
   var l = pbData.links[i]; if (!l) return;
-  if (act === 'del') { if (!confirm('להסיר את "' + l.name + '"?')) return; pbData.links.splice(i, 1); pbRenderLinks(); pbSave(); return; }
+  if (act === 'del') { askConfirm('להסיר את "' + l.name + '"?', { danger: true, ok: 'להסיר' }).then(function (y) { if (!y) return; var j = pbData.links.indexOf(l); if (j >= 0) pbData.links.splice(j, 1); pbRenderLinks(); pbSave(); }); return; }
   if (act === 'copy' || act === 'copymsg') {
     var txt = act === 'copy' ? l.url : 'היי, הנה הקישור לתשלום ל' + l.name + ' – ₪' + l.sum + ' (' + 'הכל כלול עד ' + l.tier + ' רשומות' + (l.hostess ? ' + ' + (l.hostess === 1 ? 'דיילת' : l.hostess + ' דיילות') : '') + '):\n' + l.url + '\nמיד אחרי התשלום מגיע קישור להעלאת הרשימה. ריצארד · ishur.io';
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { b.textContent = '✓ הועתק'; setTimeout(pbRenderLinks, 1500); }, function () { window.prompt('העתק:', txt); });
-    else window.prompt('העתק:', txt);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { b.textContent = '✓ הועתק'; setTimeout(pbRenderLinks, 1500); }, function () { askCopy(txt); });
+    else askCopy(txt);
     return;
   }
   if (act === 'make') {
@@ -418,8 +418,34 @@ document.addEventListener('keydown', function (ev) {
 window.addEventListener('beforeunload', function (e) { if (pbDirty) { e.preventDefault(); e.returnValue = ''; } });
 
 
+  /* 07/12 Richard: the same script, read-only, in the lead card's side panel (next/leads.html "תסריט שיחה" switch).
+     One source: the /api/playbook blob drawn through pbModel(); it is edited only on the "תסריט שיחה" page.
+     Every paragraph is a .pbs-p (the reading marker in leads.html works on those). */
+  var sideP = null;
+  function sideHtml(d) {
+    var m = pbModel(d), h = '', P = function (cls, t) { return '<p class="pbs-p ' + cls + '">' + esc(t).replace(/\n/g, '<br>') + '</p>'; };
+    m.stages.forEach(function (st, i) {
+      h += '<h5 class="pbs-h">' + (i + 1) + '. ' + esc(st.title || 'שלב ' + (i + 1)) + '</h5>';
+      st.blocks.forEach(function (b) {
+        if (b.k === 'say') h += P('say', b.t); else if (b.k === 'note') h += P('note', b.t);
+        else b.rows.forEach(function (r) { h += P('br', 'אם עונים: ' + r.cond + ' → ' + r.then); });
+      });
+    });
+    if (m.cases.length) { h += '<h5 class="pbs-h">מקרים</h5>'; m.cases.forEach(function (c) { var q = pbUnq(c.body); h += P('br', (c.label ? c.label + ': ' : '') + (q != null ? q : c.body)); }); }
+    if (m.closeLead.length || m.closeRest.length) { h += '<h5 class="pbs-h">סגירה</h5>'; m.closeLead.concat(m.closeRest).forEach(function (c) { var q = pbUnq(c.body); h += P('say', (c.label ? c.label + ': ' : '') + (q != null ? q : c.body)); }); }
+    if (m.objections.length) { h += '<h5 class="pbs-h">התנגדויות</h5>'; m.objections.forEach(function (o) { var q = pbUnq(o.body); h += P('br', (o.said ? '"' + o.said + '" → ' : '') + (q != null ? q : o.body)); }); }
+    return h || '<p class="pbs-p note">התסריט ריק. עורכים אותו בעמוד "תסריט שיחה".</p>';
+  }
+  function side(el, key) {
+    if (!el) return Promise.resolve(false);
+    adminKey = key || adminKey;
+    if (pbData) { el.innerHTML = sideHtml(pbData); return Promise.resolve(true); }
+    if (!sideP) sideP = pbApi({}).then(function (j) { return j && j.ok ? (j.playbook || JSON.parse(JSON.stringify(PB_DEFAULT))) : null; }).catch(function () { return null; });
+    return sideP.then(function (d) { if (!d) { sideP = null; el.innerHTML = '<p class="pbs-p note">התסריט לא נטען כרגע.</p>'; return false; } el.innerHTML = sideHtml(pbData || d); return true; });
+  }
   var mounted = false;
   window.IshurPlaybook = {
+    side: side, sideHtml: sideHtml,
     mount: function (id, key) {
       adminKey = key || adminKey;
       var host = $(id); if (!host) return;

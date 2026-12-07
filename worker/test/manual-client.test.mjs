@@ -166,3 +166,33 @@ test('v3: a non-manager paid save → exactly one task, no invoice, no Morning c
   await run(false, { ...BODY, method: 'none', total: '0', addons: {} }); assert.equal(tasks.length, 1, 'unpaid → no task');
   await run(true, { ...BODY, method: 'cash', total: '100', addons: {} }); assert.equal(tasks.length, 1, 'a manager → no task');
 });
+
+/* 07/12 "הפוך ללקוח" from the lead card */
+test('convert: duplicate guard (phone + event), pure', async () => {
+  const { findDuplicateClient } = await import('../manual-client.js');
+  const row = (tok, phone, date, occ, paid = 'כן') => { const r = []; r[1] = tok; r[2] = 'דנה'; r[3] = phone; r[5] = occ; r[6] = date; r[7] = paid; return r; };
+  const T1 = '11111111-2222-3333-4444-555555555555';
+  const rows = [row(T1, '972525551234', '2027-03-01', 'חתונה'), row('22222222-2222-3333-4444-555555555555', '972525559999', '2027-03-01', 'חתונה', 'לא')];
+  assert.equal(findDuplicateClient(rows, '052-555-1234', { event_date: '2027-03-01' }).token, T1);
+  assert.equal(findDuplicateClient(rows, '052-555-1234', { event_date: '2027-05-01' }), null, 'another event of the same person is not a duplicate');
+  assert.equal(findDuplicateClient(rows, '052-555-1234', { occasion: 'חתונה' }).token, T1);
+  assert.equal(findDuplicateClient(rows, '052-555-1234', { occasion: 'בר מצווה' }), null);
+  assert.equal(findDuplicateClient(rows, '052-555-9999', {}), null, 'an unpaid row is no client');
+});
+test('convert: a manager converts a lead → the client is linked to the lead (leadclient:<item>) and the lead update is attempted', async () => {
+  const e = env();
+  const r = await post(e, { ...BODY, method: 'bit', total: '279', addons: {}, lead_id: 'm101', occasion: 'חתונה', event_date: '2027-03-01' });
+  assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(r.j.ok, true);
+  assert.equal(e.RATE.m.get('leadclient:101'), r.j.token);
+  assert.equal(r.j.lead.linked, true); assert.equal(r.j.lead.closed, false, 'no monday token in the test env: reported, not hidden');
+  const man = JSON.parse(e.RATE.m.get('manual:' + r.j.token)); assert.equal(man.lead_id, 'm101'); assert.equal(man.event_date, '2027-03-01');
+});
+test('convert: a non-manager is refused even with a lead id', async () => {
+  const e = env();
+  e.RATE.m.set('user:w@x.io', JSON.stringify({ email: 'w@x.io', role: 'staff', pages: ['sales'], layers: [], active: true }));
+  e.RATE.m.set('staffrole:w@x.io', JSON.stringify({ roles: ['sales'] }));
+  const { createSession } = await import('../auth.js');
+  const sess = await createSession(e, 'w@x.io'); const tok = typeof sess === 'string' ? sess : sess.token || sess.session;
+  const r = await post(e, { ...BODY, admin_key: tok, lead_id: 'm101' });
+  assert.equal(r.status, 403); assert.equal(e.RATE.m.has('leadclient:101'), false);
+});
