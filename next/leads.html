@@ -354,6 +354,17 @@
   .lq-prev{display:flex;align-items:center;gap:8px}.lq-prev img{max-height:96px;max-width:160px;border-radius:8px;border:1px solid var(--line)}
   .lq-to{margin:0;font-size:.85rem;color:var(--ink3)}
   .lu-reach{flex-basis:100%}
+  .lu-quick{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.lu-quick .ic-btn{min-height:44px}
+  #luUndo{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:12px;padding:6px 8px 6px 14px;border-radius:8px;background:var(--ink);color:var(--bg);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+  #luUndo[hidden]{display:none}#luUndo .ic-btn{min-height:36px}
+  .lu{position:relative}.lu-more{font-size:20px;line-height:1}
+  #luMore{position:absolute;z-index:40;min-width:250px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:4px}
+  #luMore.sheet{left:0;right:0;bottom:0;top:auto;border-radius:8px 8px 0 0;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+  #luMore [role=menuitem]{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 10px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:start;text-decoration:none;cursor:pointer;box-sizing:border-box}
+  #luMore [role=menuitem]:hover,#luMore [role=menuitem]:focus{background:var(--paper);outline:none}
+  #luMore [role=menuitem][disabled]{opacity:.5;cursor:default}
+  #luMore .tx{display:flex;flex-direction:column;min-width:0}#luMore small{color:var(--ink3);font-size:12px}
+  .lu-nav{width:44px;height:44px}
   .lu-h .t{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.lu-h .t b{display:inline}.lu-h .lu-ph{font-size:15px}
   .lu-h .stc{flex:none;min-width:110px;height:36px;line-height:36px}
   .lu-acts{align-items:center}.lu-ow{display:flex;align-items:center;gap:6px;margin-inline-start:auto;font-size:12.5px;color:var(--ink3)}
@@ -423,6 +434,7 @@
   .lu-h b{display:block;font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .lu-h small{display:block;font-size:13px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .lu-h .mp{flex:none}
+  @media (max-width:600px){.lu-h{flex-wrap:wrap;row-gap:6px}.lu-h .t{flex:1 1 100%;order:-1}.lu-h .stc{flex:1 1 auto}}
   .lu-acts{flex:none;display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line2)}
   .lu-acts .ic-btn{min-height:44px}
   .lu-b{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 280px}
@@ -900,7 +912,19 @@
   /* 07/12 Richard: one top line: the name, the phone and the status pill (changes the status like the row's pill) */
   function lupHead(l) {
     return '<div class="t"><b id="luN" dir="auto">' + esc(l.name || 'ללא שם') + '</b><span class="lu-ph" dir="ltr">' + esc(fmtPhone(p972(l.phone)) || l.phone_text || 'אין טלפון') + '</span></div>' + stHtml(l) + '<span data-ss>' + stateHtml(l.id) + '</span>' +
-      '<button type="button" class="ic-btn ic-btn-ghost ic-btn-icon" data-luclose aria-label="סגירה">' + IC_X + '</button>';
+      navBtns(l) + '<button type="button" class="ic-btn ic-btn-ghost ic-btn-icon" data-luclose aria-label="סגירה">' + IC_X + '</button>';
+  }
+  /* 07/12 Richard: previous / next lead in the list as it is filtered and sorted now (RTL: → previous, ← next) */
+  function navList() { return visible().map(function (x) { return x.id; }); }
+  function navBtns(l) {
+    var ids = navList(), i = ids.indexOf(l.id);
+    var A = function (dir, he, path, dis) { return '<button type="button" class="ic-btn ic-btn-ghost ic-btn-icon lu-nav" data-nav="' + dir + '" aria-label="' + he + '" title="' + he + '"' + (dis ? ' disabled' : '') + '><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + path + '"/></svg></button>'; };
+    return A(-1, 'ליד קודם', 'M9 6l6 6-6 6', i <= 0) + A(1, 'ליד הבא', 'M15 6l-6 6 6 6', i < 0 || i >= ids.length - 1);
+  }
+  function navLead(dir) {
+    var ids = navList(), i = ids.indexOf(lupP), to = ids[i + dir]; if (i < 0 || !to) return;
+    var from = lupFrom; closeLup(true); openLup(to, ''); lupFrom = from;
+    var nb = lupIn.querySelector('[data-nav="' + dir + '"]:not([disabled])') || lupIn.querySelector('[data-nav]:not([disabled])'); if (nb) nb.focus({ preventScroll: true });   /* closeLup keeps typed words in DRAFT; they come back on return */
   }
   /* 07/12 Richard: the phone as plain text, then one row of 44px icon buttons (title + aria-label each, no two alike):
      call · WhatsApp (the chat in the card) · quote text · payment link · recordings · inbox · agreement · event board · client file.
@@ -909,19 +933,55 @@
     var d = p972(l.phone), q = QUOTE[l.id], no = 'אין לליד מספר טלפון';
     function ib(tag, attrs, icon, he) { return '<' + tag + ' class="ic-btn ic-btn-secondary lu-ib" ' + attrs + ' title="' + he + '" aria-label="' + he + '">' + icon + '</' + tag + '>'; }
     function bt(attr, icon, he) { return ib('button', 'type="button" ' + (d ? attr : 'disabled'), icon, d ? he : no); }
+    /* 07/12 Richard: the important ones in the row, the rest under "⋯" (moreMenu) */
     return ib('button', 'type="button" data-tool=""', IC_UPD, 'עדכון חדש (חזרה לתצוגה הראשית)') +
       bt('data-call="' + esc(l.id) + '"', IC_CALL, 'חיוג') +
       bt('data-tool="chat" data-luchat="' + d + '" aria-pressed="false"', IC_CHAT, 'וואטסאפ: השיחה עם הליד, כאן בכרטיס') +
       bt('data-tool="quote" data-quote="' + esc(l.id) + '"', IC_QUOTE, 'הצעת מחיר: הודעה מוכנה') +
       bt('data-tool="offer" data-offer="' + esc(l.id) + '"', IC_PAY, q ? 'קישור תשלום (סליקה): הצעה חדשה' : 'קישור תשלום (סליקה)') +
-      bt('data-tool="samples" data-samples="' + d + '"', IC_MIC, 'שליחת הקלטות לדוגמה') +
-      (d ? ib('a', 'data-chat href="inbox.html#p=' + d + '&only=1" target="_blank" rel="noopener"', IC_TRAY, 'פתיחת השיחה באינבוקס') : '') +
-      bt('data-tool="agree" data-agree="' + esc(l.id) + '"', IC_DOC, 'הסכם') +
-      reachBtn(l, false, 'ניסינו להשיג') +
-      (l.client_token ? ib('a', 'href="/dashboard.html?t=' + esc(l.client_token) + '" target="_blank" rel="noopener"', IC_BOARD, 'לוח האירוע') : '') +
-      (d ? ib('a', 'href="client-file.html?p=' + d + '" target="_blank" rel="noopener"', IC_FOLDER, 'תיק לקוח') : ib('button', 'type="button" disabled', IC_FOLDER, 'עוד אין תיק לקוח')) +
+      '<button type="button" class="ic-btn ic-btn-secondary lu-ib lu-more" data-more aria-haspopup="menu" aria-expanded="false" title="עוד פעולות" aria-label="עוד פעולות">⋯</button>' +
       '<label class="lu-ow"><span>מי מטפל</span>' + owHtml(l) + '</label>';
   }
+  /* the "⋯" menu: 44px rows, icon + words; arrows, Esc, a click outside; a bottom sheet on a phone */
+  function moreItems(l) {
+    var d = p972(l.phone), rs = reachSt[l.id];
+    return [
+      d && { a: 'data-tool="samples" data-samples="' + d + '"', ic: IC_MIC, t: 'הקלטות', s: 'שליחת הקלטות לדוגמה' },
+      d && { a: 'data-reach="' + esc(l.id) + '"' + (rs && (rs.busy || rs.cls === 'saved') ? ' disabled' : ''), ic: IC_SEND, t: 'ניסינו להשיג', s: rs && !rs.busy ? rs.he : 'וואטסאפ עם שעות לחזרה' },
+      d && { a: 'data-tool="agree" data-agree="' + esc(l.id) + '"', ic: IC_DOC, t: 'הסכם', s: 'שליחה לחתימה' },
+      d && { href: 'inbox.html#p=' + d + '&only=1', ic: IC_TRAY, t: 'אינבוקס', s: 'פתיחת השיחה בעמוד האינבוקס' },
+      l.client_token && { href: '/dashboard.html?t=' + esc(l.client_token), ic: IC_BOARD, t: 'לוח האירוע', s: 'הלוח של הלקוח' },
+      d ? { href: 'client-file.html?p=' + d, ic: IC_FOLDER, t: 'תיק לקוח', s: 'כל מה שיש על הלקוח' } : { a: 'disabled', ic: IC_FOLDER, t: 'תיק לקוח', s: 'עוד אין תיק לקוח' }
+    ].filter(Boolean);
+  }
+  function moreMenu(btn) {
+    var old = document.getElementById('luMore'); if (old) { old.__close(); return; }
+    var l = by(lupP); if (!l) return;
+    var m = document.createElement('div'); m.id = 'luMore'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', 'עוד פעולות');
+    m.innerHTML = moreItems(l).map(function (x) {
+      var inner = '<span class="ic" aria-hidden="true">' + x.ic + '</span><span class="tx"><b>' + x.t + '</b><small>' + esc(x.s || '') + '</small></span>';
+      return x.href ? '<a role="menuitem" href="' + x.href + '" target="_blank" rel="noopener">' + inner + '</a>' : '<button type="button" role="menuitem" ' + x.a + '>' + inner + '</button>';
+    }).join('');
+    var sheet = window.innerWidth <= 600;
+    if (sheet) m.classList.add('sheet');
+    lupIn.appendChild(m);
+    if (!sheet) { var r = btn.getBoundingClientRect(), box = lupIn.getBoundingClientRect(); m.style.top = (r.bottom - box.top + 6) + 'px'; m.style.right = Math.max(8, box.right - r.right) + 'px'; }
+    btn.setAttribute('aria-expanded', 'true');
+    var items = [].slice.call(m.querySelectorAll('[role=menuitem]:not([disabled])'));
+    function close() { m.remove(); btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', out, true); window.removeEventListener('keydown', key, true); }
+    function out(e) { if (!m.contains(e.target) && e.target !== btn) close(); }
+    function key(e) {
+      var i = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); btn.focus(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); (items[i + 1] || items[0]).focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); (items[i - 1] || items[items.length - 1]).focus(); }
+    }
+    m.__close = close;
+    m.addEventListener('click', function (e) { var it = e.target.closest('[role=menuitem]'); if (!it || it.disabled) return; setTimeout(close, 0); });
+    document.addEventListener('pointerdown', out, true); window.addEventListener('keydown', key, true);
+    if (items[0]) items[0].focus();
+  }
+
   function lupSide(l) {
     var f = FACTS[l.id] || {}, q = QUOTE[l.id];
     function kv(k, v) { return '<dt>' + k + '</dt><dd>' + v + '</dd>'; }
@@ -936,11 +996,38 @@
       (q ? '<h4>ההצעה האחרונה</h4><dl class="lu-kv">' + kv('סכום', '₪' + esc(q.sum)) + kv('פירוט', esc(q.description || '')) + kv('קישור', '<a dir="ltr" href="' + esc(q.url) + '" target="_blank" rel="noopener">פתיחה</a>') + '</dl>' : '') + '</div>';
   }
   function selF(k, label, opts, v) { return '<label>' + label + '<select data-c="' + k + '" data-v0="' + esc(v) + '"><option value="">לא נקבע</option>' + opts.map(function (o) { return '<option' + (o === v ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label>'; }
+  /* 07/12 Richard: two quick outcomes above the update form. One click = one update in monday (who + when), the status stays,
+     nothing is sent; "לא ענה" is counted and the 10th moves the status (worker/lead-quick.js). Undo for 5 s. */
+  var QN = {}, QBUSY = false, undoT = null;
+  function quickHtml(l) {
+    var n = QN[l.id];
+    return '<div class="lu-quick" role="group" aria-label="תוצאה מהירה, נרשם מיד"><button type="button" class="ic-btn ic-btn-secondary" data-quick="ממתינה">ממתינה</button>' +
+      '<button type="button" class="ic-btn ic-btn-secondary" data-quick="לא ענה">לא ענה' + (n ? ' · ' + n.na + '/' + n.limit : '') + '</button></div>';
+  }
+  function loadQuick(id) { if (DEMO) return; getJ('crm/leads/' + encodeURIComponent(id) + '/quick').then(function (j) { if (j && j.ok) { QN[id] = { na: j.na, limit: j.limit }; if (lupP === id && $('luF')) [].forEach.call($('luF').querySelectorAll('.lu-quick'), function (q) { q.outerHTML = quickHtml(by(id)); }); } }); }
+  function quickPaint(id) { if (lupP === id && $('luF')) { var q = $('luF').querySelector('.lu-quick'); if (q) q.outerHTML = quickHtml(by(id)); } }
+  function quickUndoBar(id, uid) {
+    var bar = $('luUndo'); if (!bar) { bar = document.createElement('div'); bar.id = 'luUndo'; bar.setAttribute('role', 'status'); lupIn.appendChild(bar); }
+    bar.innerHTML = '<span>נרשם</span><button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" data-qundo="' + esc(uid) + '">ביטול</button>'; bar.hidden = false;
+    clearTimeout(undoT); undoT = setTimeout(function () { bar.hidden = true; }, 5000);
+  }
+  function quick(id, outcome) {
+    if (QBUSY) return; QBUSY = true;
+    postJ('crm/leads/' + encodeURIComponent(id) + '/quick', { outcome: outcome }).then(function (r) {
+      QBUSY = false; var j = r.j;
+      if (!j || !j.ok) { toast('לא נרשם' + (j && j.error ? ' (' + j.error + ')' : '')); return; }
+      QN[id] = { na: j.na, limit: j.limit }; quickPaint(id); quickUndoBar(id, j.uid); loadMup(id);
+      if (j.moved) { toast('עבר אוטומטית ל"לא ענה" אחרי ' + j.limit + ' ניסיונות'); load(true); }
+    });
+  }
+  function quickUndo(id, uid) {
+    var bar = $('luUndo'); if (bar) bar.hidden = true; clearTimeout(undoT);
+    postJ('crm/leads/' + encodeURIComponent(id) + '/quick', { undo: uid }).then(function (r) { var j = r.j; if (j && j.ok) { QN[id] = { na: j.na, limit: j.limit }; quickPaint(id); loadMup(id); toast('בוטל'); } else toast('לא בוטל'); });
+  }
   function lupForm(l) {
     var f = FACTS[l.id] || {}, call = lupMode === 'call', s = lupSt;
     var open = call || !!(String(s.note || '').trim() || s.outcome || s.status || s.next || s.reach || s.msg || s.stOpen);
-    return '<div class="lu-form' + (call ? ' call' : '') + (open ? ' open' : '') + '" id="luForm"><div class="ttl">' + (call ? IC_CALL + 'סיכום שיחה' : IC_UPD + 'עדכון חדש') + '</div>' +
-      '<div class="lu-chips" role="group" aria-label="מה קרה בשיחה">' + OUTCOMES.map(function (o) { return '<button type="button" class="lu-chip" data-oc="' + o + '" aria-pressed="' + (s.outcome === o) + '">' + o + '</button>'; }).join('') + '</div>' +
+    return quickHtml(l) + '<div class="lu-form' + (call ? ' call' : '') + (open ? ' open' : '') + '" id="luForm"><div class="ttl">' + (call ? IC_CALL + 'סיכום שיחה' : IC_UPD + 'עדכון חדש') + '</div>' +
       '<textarea data-c="note" maxlength="480" aria-label="העדכון" placeholder="מה נאמר, מה סוכם, מה הצעד הבא">' + esc(s.note) + '</textarea>' +
       '<span class="lu-lbl">סטטוס</span><button type="button" class="lu-stbtn" title="שינוי הסטטוס" aria-label="שינוי הסטטוס" data-stopen aria-expanded="' + !!s.stOpen + '"><span class="mp" style="' + stStyle(s.status || l.status) + '">' + esc(s.status || l.status || 'ללא') + '</span>' + ARR + '</button><div class="lu-chips" role="group" aria-label="סטטוס"' + (s.stOpen ? '' : ' hidden') + ' style="margin-top:8px">' + STATUSES.map(function (x) { return '<button type="button" class="lu-stp" data-cst="' + esc(x) + '" style="' + stStyle(x) + '" aria-pressed="' + (s.status === x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
       '<div class="lu-grid"><label>מתי לחייג<input type="text" data-imdt data-c="next" data-placeholder="בחירת תאריך ושעה" value="' + esc(s.next) + '"></label>' +
@@ -974,7 +1061,7 @@
     lupFrom = lupP ? lupFrom : document.activeElement; lupP = id; lupMode = mode || ''; lupBusy = false; OFFER = null;
     lupSt = { outcome: '', note: '', status: '', next: '', event: null, guests: null, records: null, reach: false, msg: '' };
     var dr = DRAFT[id]; if (dr) { for (var dk in dr) if (dk !== 'mode') lupSt[dk] = dr[dk]; if (!lupMode) lupMode = dr.mode || ''; }   /* words that were typed and not saved come back */
-    loadMup(id); paintLup(true);
+    loadMup(id); loadQuick(id); paintLup(true);
     lupEl.hidden = false; document.documentElement.style.overflow = 'hidden'; void lupEl.offsetWidth; lupEl.classList.add('in');
     var ta = lupIn.querySelector('textarea[data-c="note"]'); if (ta && window.innerWidth > 820) ta.focus({ preventScroll: true });
   }
@@ -1093,8 +1180,9 @@
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-samples]'); if (!b || b.disabled || !window.IshurManual) return;
     var ph = b.getAttribute('data-samples'), M = IshurManual, urls = [];
-    if (TOOL === 'samples' && $('luA') && $('luA').contains(b)) { setTool(''); return; }
-    var d = $('luA') && $('luA').contains(b) ? cardPanel('samples', 'שליחת הקלטות', 'שלח') : M.dialog('שליחת הקלטות', 'שלח'); d.ok.disabled = true;
+    var inCard = lupP && lupIn.contains(b);
+    if (TOOL === 'samples' && inCard) { setTool(''); return; }
+    var d = inCard ? cardPanel('samples', 'שליחת הקלטות', 'שלח') : M.dialog('שליחת הקלטות', 'שלח'); d.ok.disabled = true;
     var box = M.el('div', { cls: 'mc-f' }, [M.el('p', { style: 'margin:0', text: 'טוען…' })]); d.body.appendChild(box);
     var closeAll = d.close, freeUrls = function () { urls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} }); urls = []; };
     d.close = function () { freeUrls(); closeAll(); }; if ($('luTool') && $('luTool').contains(d.body)) $('luTool').__done = freeUrls;
@@ -1138,11 +1226,12 @@
     var b = ev.target.closest && ev.target.closest('[data-luchat]'); if (!b) return;
     lupChat(b.getAttribute('aria-pressed') !== 'true', b.getAttribute('data-luchat'));
   });
-  function closeLup() {
-    if (!lupP) return;
+  function closeLup(stay) {
+    if (!lupP) return; if (stay !== true) stay = false;
     var ds = lupSt && readForm(), did = lupP;
     if (ds && (String(ds.note || '').trim() || ds.outcome || ds.status || ds.next)) DRAFT[did] = { outcome: ds.outcome, note: ds.note, status: ds.status, next: ds.next, reach: ds.reach, mode: lupMode }; else delete DRAFT[did];
-    lupP = null; lupSt = null; OFFER = null;
+    lupP = null; lupSt = null; OFFER = null; TOOL = ''; var mm = document.getElementById('luMore'); if (mm && mm.__close) mm.__close();
+    if (stay) return;   /* 07/12 previous / next: the window stays, the next lead is drawn in it */
     lupEl.classList.remove('in'); if (!sheetP) document.documentElement.style.overflow = '';
     setTimeout(function () { if (!lupP) { lupEl.hidden = true; lupIn.innerHTML = ''; } }, 200);
     if (lupFrom && lupFrom.focus && document.contains(lupFrom)) { try { lupFrom.focus({ preventScroll: true }); } catch (e) {} }
@@ -1252,6 +1341,10 @@
   lupEl.addEventListener('click', function (e) {
     if (e.target === lupEl || e.target.closest('[data-luclose]')) { closeLup(); return; }
     var b = e.target.closest('button,a'); if (!b) return;
+    if (b.hasAttribute('data-quick')) { quick(lupP, b.getAttribute('data-quick')); return; }
+    if (b.hasAttribute('data-qundo')) { quickUndo(lupP, b.getAttribute('data-qundo')); return; }
+    if (b.hasAttribute('data-more')) { moreMenu(b); return; }
+    if (b.hasAttribute('data-nav')) { navLead(Number(b.getAttribute('data-nav'))); return; }
     if (b.hasAttribute('data-oc')) { readForm(); lupSt.outcome = lupSt.outcome === b.dataset.oc ? '' : b.dataset.oc; if (lupSt.outcome === 'לא ענה' && STATUSES.indexOf('לא ענה') >= 0 && !lupSt.status) lupSt.status = 'לא ענה'; if (lupSt.outcome) lupMode = 'call'; drawForm(); return; }
     if (b.hasAttribute('data-stopen')) { readForm(); lupSt.stOpen = !lupSt.stOpen; drawForm(); return; }
     if (b.hasAttribute('data-cst')) { readForm(); lupSt.status = lupSt.status === b.dataset.cst ? '' : b.dataset.cst; lupSt.stOpen = false; drawForm(); return; }
@@ -1404,6 +1497,11 @@
     if ((e.key === 'Enter' || e.key === ' ') && t.classList.contains('n')) { e.preventDefault(); t.click(); }
   }
   $('rows').addEventListener('keydown', onKey); sheetEl.addEventListener('keydown', onKey); lupEl.addEventListener('keydown', onKey);
+  document.addEventListener('keydown', function (e) {
+    if (!lupP || lupEl.hidden || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('.ux-dlg,.ic-dlg,#luMore')) return;
+    var t = e.target; if (t.closest && t.closest('input,textarea,select,[contenteditable],.im-pop,#luMore,.sm-h,[role=radiogroup]')) return;
+    e.preventDefault(); navLead(e.key === 'ArrowRight' ? -1 : 1);
+  });
   $('rows').addEventListener('focusout', function (e) { if (e.target.matches && e.target.matches('input.pr')) commit(e.target); });
   sheetEl.addEventListener('focusout', function (e) { if (e.target.matches && e.target.matches('input.pr')) commit(e.target); });
   lupEl.addEventListener('focusout', function (e) { if (e.target.matches && e.target.matches('input.pr')) commit(e.target); });

@@ -43,7 +43,8 @@ import { PLAN_HE, OCCASION_HE } from './paylink.js';
 import { ilDayOf, addDays, closedFromPay } from './ops.js';
 import { recordChange } from './changes.js';
 import { leadsBoardRoute, itemIdOf, storedLead, editLead } from './leads-sync.js';
-import { parseImage, SEND_KIND_HE } from './lead-quote.js';   /* 16/11 the leads screen ⇄ monday (board, changes, m<itemId>) */
+import { parseImage, SEND_KIND_HE } from './lead-quote.js';
+import { quickOutcome, quickCount } from './lead-quick.js';   /* 16/11 the leads screen ⇄ monday (board, changes, m<itemId>) */
 
 /* ══ §1 pure ═══════════════════════════════════════════════════════════════ */
 export const LEAD_STATUSES = ['new', 'talking', 'quoted', 'closed', 'not_relevant', 'lost'];
@@ -946,6 +947,8 @@ export async function handleCrm(request, env, origin, url, d) {
         }
         if (b && !c) { const ls = await leadsBoardRoute(env, { b, isPost, body, q, store, who, gql: d.mondayGql }); if (ls) return res(ls); }
         /* 05/12 the update popup and the offer on a board row (m<itemId>) */
+        /* 07/12 quick outcomes (lead-quick.js): one monday update, no status change, nothing sent; GET = the "לא ענה" count */
+        if (b && itemIdOf(b) && c === 'quick') { if (!isPost) return json({ ok: true, ...(await quickCount(env, b)) }); return res(await quickOutcome(env, b, body, { gql: d.mondayGql, store, who })); }
         if (b && itemIdOf(b) && c === 'call-log') { if (!isPost) return json({ ok: false, error: 'POST-only' }, 405); return res(await callLog(env, d, store, b, body, who)); }
         if (b && itemIdOf(b) && (c === 'quote' || c === 'send')) {
           if (!isPost) return json({ ok: false, error: 'POST-only' }, 405);

@@ -36,6 +36,7 @@ async function open(pg, samples) {
     if (u.pathname === '/api/lead-quote' && j.texts === 'get') return route.fulfill({ json: { ok: true, texts: { basic: '', pro: '', premium: '', hostesses: 'היי מה נשמע\nסה״כ: 1990 ש״ח', all: '' }, agreement: '' } });
     if (u.pathname === '/api/lead-quote') return route.fulfill({ json: { ok: true } });
     if (/^\/api\/crm\/leads\/m\d+\/send$/.test(u.pathname)) return route.fulfill({ json: j.confirm ? { ok: true, sent: true } : { ok: true, confirm_required: true, to: '052*****171' } });
+    if (/\/quick$/.test(u.pathname)) return route.fulfill({ json: j.undo ? { ok: true, undone: true, na: 2, limit: 10 } : j.outcome ? { ok: true, uid: 'u1', na: 3, limit: 10, moved: false } : { ok: true, na: 2, limit: 10 } });
     if (u.pathname === '/api/auth/config') return route.fulfill({ json: { configured: false, enforce: false } });
     return route.fulfill({ json: { ok: true, items: [], clients: [], events: [], rows: [] } }); });
   await p.goto(BASE + '/next/' + pg); await p.waitForTimeout(900);
@@ -83,7 +84,8 @@ async function open(pg, samples) {
   ok('status: save keeps every id, new order', sv && JSON.stringify(sv.j.list.map((l) => l.id)) === JSON.stringify([1, 2, 5]) && sv.j.revision === 'R1', JSON.stringify(sv && sv.j.list));
   /* samples picker: open a lead card, press שליחת הקלטות */
   await p.locator('.lead').first().locator('.n').first().click().catch(() => {}); await p.waitForTimeout(400);
-  const sb = p.locator('[data-samples]:visible').first();
+  await p.locator('#luA [data-more]').click().catch(() => {}); await p.waitForTimeout(150);
+  const sb = p.locator('#luMore [data-samples]').first();
   if (await sb.count()) {
     await sb.click(); await p.waitForTimeout(400); dlg = p.locator('#luTool');
     const boxes = dlg.locator('input[type=checkbox]'); ok('samples: two listed, none ticked', (await boxes.count()) === 2 && !(await boxes.nth(0).isChecked()) && !(await boxes.nth(1).isChecked()));
@@ -98,7 +100,8 @@ async function open(pg, samples) {
 /* 3. samples picker, empty list */
 { const { p, ctx, errs } = await open('leads.html', []);
   await p.locator('.lead').first().locator('.n').first().click().catch(() => {}); await p.waitForTimeout(400);
-  const sb = p.locator('[data-samples]:visible').first();
+  await p.locator('#luA [data-more]').click().catch(() => {}); await p.waitForTimeout(150);
+  const sb = p.locator('#luMore [data-samples]').first();
   if (await sb.count()) { await sb.click(); await p.waitForTimeout(400); ok('samples: empty list message', /עוד לא נבחרו הקלטות/.test(await p.locator('#luTool').innerText())); }
   else ok('samples(empty): button found', false);
   ok('leads(empty): no page errors', !errs.length, errs.join(' | ')); await ctx.close(); }
@@ -112,13 +115,21 @@ for (const w of [1280, 390]) {
   if (w === 390) { await p.locator('.ls-upd:visible, [data-upd]:visible').first().click(); await p.waitForTimeout(500); }
   const acts = p.locator('#luA');
   const ib = await acts.locator('.lu-ib').evaluateAll((a) => a.map((x) => ({ l: x.getAttribute('aria-label'), t: x.getAttribute('title'), h: Math.round(x.getBoundingClientRect().height), w: Math.round(x.getBoundingClientRect().width), r: parseFloat(getComputedStyle(x).borderTopLeftRadius), svg: x.innerHTML.replace(/\s+/g, '') })));
-  ok(`card ${w}: icon buttons 44px, radius ≤8, label+title each`, ib.length >= 8 && ib.every((x) => x.h >= 44 && x.w >= 44 && x.r <= 8 && x.l && x.t === x.l), JSON.stringify(ib.map((x) => [x.l, x.h, x.w, x.r])));
+  ok(`card ${w}: icon buttons 44px, radius ≤8, label+title each`, ib.length >= 6 && ib.every((x) => x.h >= 44 && x.w >= 44 && x.r <= 8 && x.l && x.t === x.l), JSON.stringify(ib.map((x) => [x.l, x.h, x.w, x.r])));
   ok(`card ${w}: no two icons alike`, new Set(ib.map((x) => x.svg)).size === ib.length);
-  ok(`card ${w}: order call, WhatsApp, quote, payment, recordings`, /^עדכון חדש[^|]*\|חיוג\|וואטסאפ.*\|הצעת מחיר.*\|קישור תשלום.*\|שליחת הקלטות/.test(ib.map((x) => x.l).join('|')), ib.map((x) => x.l).join('|'));
-  ok(`card ${w}: client file last, agreement before it`, /הסכם\|(לוח האירוע\|)?תיק לקוח$/.test(ib.map((x) => x.l).join('|')));
+  ok(`card ${w}: visible: update, call, WhatsApp, quote, payment, more`, /^עדכון חדש[^|]*\|חיוג\|וואטסאפ[^|]*\|הצעת מחיר[^|]*\|קישור תשלום[^|]*\|עוד פעולות$/.test(ib.map((x) => x.l).join('|')), ib.map((x) => x.l).join('|'));
+  await acts.locator('[data-more]').click(); await p.waitForTimeout(200);
+  const mi = await p.locator('#luMore [role=menuitem]').evaluateAll((a) => a.map((x) => ({ t: x.querySelector('b').textContent, h: Math.round(x.getBoundingClientRect().height) })));
+  ok(`menu ${w}: recordings, reach, agreement, inbox, client file; 44px rows`, mi.map((x) => x.t).join('|') === 'הקלטות|ניסינו להשיג|הסכם|אינבוקס|תיק לקוח' && mi.every((x) => x.h >= 44), JSON.stringify(mi));
+  ok(`menu ${w}: focus on the first item`, await p.evaluate(() => document.activeElement && document.activeElement.closest('#luMore') !== null));
+  await p.keyboard.press('ArrowDown'); ok(`menu ${w}: arrow down moves`, (await p.evaluate(() => document.activeElement.querySelector('b') && document.activeElement.querySelector('b').textContent)) === 'ניסינו להשיג');
+  ok(`menu ${w}: bottom sheet on a phone`, (await p.locator('#luMore').getAttribute('class') || '').includes('sheet') === (w < 600));
+  if (SHOTS) await p.screenshot({ path: `${SHOTS}/menu-${w}.png` });
+  await p.keyboard.press('Escape'); ok(`menu ${w}: Esc closes`, (await p.locator('#luMore').count()) === 0);
+  await acts.locator('[data-more]').click(); await p.locator('#luH .t').click(); await p.waitForTimeout(100); ok(`menu ${w}: outside click closes`, (await p.locator('#luMore').count()) === 0);
   ok(`card ${w}: name, phone and status pill on one top line`, /\d/.test(await p.locator('#luH .lu-ph').innerText()) && (await p.locator('#luH select[data-f="status"]').count()) === 1 && (await p.locator('#luH small').count()) === 0);
   ok(`card ${w}: owner select in the action row, not in the strip`, (await acts.locator('select[data-f="owner"]').count()) === 1 && (await p.locator('#luS select[data-f="owner"]').count()) === 0);
-  ok(`card ${w}: "ניסינו להשיג" small button in the row`, (await acts.locator('[data-reach]').innerText()).includes('ניסינו להשיג'));
+  ok(`card ${w}: quick outcomes above the form, no outcome chips`, (await p.locator('#luF .lu-quick [data-quick]').count()) === 2 && (await p.locator('#luF [data-oc]').count()) === 0);
   const noScroll = await acts.evaluate((e) => e.scrollWidth <= e.clientWidth + 1); ok(`card ${w}: row wraps, no side scroll`, noScroll);
   ok(`card ${w}: side has no "ניסינו להשיג"`, !(await p.locator('#luS').innerText()).includes('ניסינו להשיג'));
   ok(`card ${w}: next call edited only in the update form`, (await p.locator('#luF [data-c="next"]').count()) === 1 && (await p.locator('#luS [data-f="next"]').count()) === 0);
@@ -159,8 +170,24 @@ for (const w of [1280, 390]) {
   ok(`offer ${w}: same button again → base view`, (await p.locator('#luF').isVisible()) && !(await p.locator('#luO').isVisible()));
   await acts.locator('[data-quote]').click(); await p.waitForTimeout(200); await acts.locator('[data-tool=""]').click(); await p.waitForTimeout(200);
   ok(`card ${w}: "עדכון" button returns to the form`, (await p.locator('#luF').isVisible()) && !(await p.locator('#luTool').isVisible()));
-  await acts.locator('[data-agree]').click(); await p.waitForTimeout(300); dlg = p.locator('#luTool');
+  await acts.locator('[data-more]').click(); await p.locator('#luMore [data-agree]').click(); await p.waitForTimeout(300); dlg = p.locator('#luTool');
+  ok(`agreement ${w}: from the menu, in place`, (await dlg.isVisible()) && !(await p.locator('#luF').isVisible()));
   ok(`agreement ${w}: empty placeholder, send disabled`, (await dlg.locator('button.ok').isDisabled()) && (await dlg.locator('textarea').getAttribute('placeholder')).includes('עוד אין הסכם'));
+  /* quick outcomes: one click = one post, undo */
+  await acts.locator('[data-tool=""]').click(); await p.waitForTimeout(150);
+  const p0 = posts.length; await p.locator('#luF [data-quick="לא ענה"]').click(); await p.waitForTimeout(300);
+  const qp = posts.slice(p0).filter((x) => /\/quick$/.test(x.path) && x.j.outcome);
+  ok(`quick ${w}: one click → one post, no send`, qp.length === 1 && qp[0].j.outcome === 'לא ענה' && !posts.slice(p0).some((x) => /\/send$|lead-samples|tried-reach/.test(x.path)));
+  ok(`quick ${w}: count shown, undo bar`, /3\/10/.test(await p.locator('#luF [data-quick="לא ענה"]').innerText()) && await p.locator('#luUndo').isVisible());
+  await p.locator('#luUndo [data-qundo]').click(); await p.waitForTimeout(300);
+  ok(`quick ${w}: undo posts the uid`, posts.some((x) => /\/quick$/.test(x.path) && x.j.undo === 'u1'));
+  /* previous / next */
+  const nm0 = await p.locator('#luN').innerText();
+  ok(`nav ${w}: previous disabled at the start`, await p.locator('#luH [data-nav="-1"]').isDisabled());
+  await p.locator('#luH [data-nav="1"]').click(); await p.waitForTimeout(300);
+  const nm1 = await p.locator('#luN').innerText(); ok(`nav ${w}: next lead`, nm1 !== nm0 && (await p.locator('#luH [data-nav="1"]').isDisabled()), nm0 + ' → ' + nm1);
+  await p.locator('#luH .t').click(); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(300);
+  ok(`nav ${w}: → goes back (RTL)`, (await p.locator('#luN').innerText()) === nm0);
   ok(`card ${w}: no page errors`, !errs.length, errs.join(' | ')); await ctx.close(); }
 
 await b.close(); server.close();
