@@ -191,7 +191,7 @@
     panel.addEventListener('click', function (ev) { ev.stopPropagation(); });
     document.body.appendChild(panel); ls(SEENT, String(Date.now())); paintBell();
   }
-  document.addEventListener('click', function () { if (panel) { panel.remove(); panel = null; } });
+  document.addEventListener('pointerdown', function (ev) { if (panel && !panel.contains(ev.target) && !(bell && bell.contains(ev.target))) { panel.remove(); panel = null; } }, true);   /* 07/12: any click outside closes it */
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && panel) { panel.remove(); panel = null; } });
   window.addEventListener('storage', function (ev) { if (ev.key === LOG || ev.key === SEENT) paintBell(); });
   function mountBell() {

@@ -197,6 +197,8 @@
       body = el('div', 'tp-body'); panel.appendChild(body);
       document.body.appendChild(tab); document.body.appendChild(panel);
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.open && !document.querySelector('.tp-lb')) setOpen(false); });
+      /* 07/12 Richard: a click anywhere outside the panel closes it */
+      document.addEventListener('pointerdown', function (e) { if (!S.open || panel.contains(e.target) || docks.some(function (b) { return b.contains(e.target); }) || document.querySelector('.tp-lb') || (e.target.closest && e.target.closest('.im-pop,.ic-dlg,[role=dialog]'))) return; setOpen(false); }, true);
       ensureRec();
     }
     function setOpen(on) {

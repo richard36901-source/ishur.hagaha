@@ -309,6 +309,8 @@
   }
   function triggerOf(t) { var b = t && t.closest ? t.closest('.im-btn,[data-im-host]') : null; return b && b.__imEl ? b : null; }
 
+  /* 07/12 Richard: a click anywhere outside the open menu closes it (not only on its own backdrop or button) */
+  document.addEventListener('pointerdown', function (e) { if (cur && cur.pop && !cur.pop.contains(e.target) && !(cur.trigger && cur.trigger.contains(e.target))) close(false); }, true);
   document.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('.im-pop')) return;
     var b = triggerOf(e.target); if (b) { e.preventDefault(); openFor(b); }
