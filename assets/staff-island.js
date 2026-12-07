@@ -114,7 +114,7 @@
     if (party) confetti(el);
     beep(party); arm(party ? SALE_MS : SHOW_MS);
   }
-  function show(e) { if (!e || !e.title) return; var id = String(e.id || e.n || ''); if (id) { if (seen[id]) return; seen[id] = 1; } line.push(e); if (line.length > 5) line = line.slice(-5); next(); }
+  function show(e) { if (!e || !e.title) return; var id = String(e.id || e.n || ''); if (id) { if (seen[id]) return; seen[id] = 1; } logAdd(e); line.push(e); if (line.length > 5) line = line.slice(-5); next(); }
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && cur) hide(); });
 
   /* ── asking the server ── */
@@ -148,6 +148,66 @@
     slot.insertBefore(row, slot.firstChild); place(); paintRow(); return !!document.getElementById('saBtn');
   }
   var n = 0, iv = setInterval(function () { if (mount() || ++n > 40) clearInterval(iv); }, 250);
+
+  /* ── 07/12 Richard: every alert kept in a bell in the top corner, next to the tasks icon; read, open, clear ── */
+  var LOG = 'ishur_island_log', SEENT = 'ishur_island_seen_at', bell = null, panel = null;
+  function logGet() { try { return JSON.parse(ls(LOG) || '[]') || []; } catch (e) { return []; } }
+  function logSet(a) { ls(LOG, a.length ? JSON.stringify(a.slice(-60)) : null); paintBell(); }
+  function logAdd(e) { var a = logGet(); a.push({ id: String(e.id || e.n || ''), kind: e.kind || '', title: String(e.title || '').slice(0, 80), body: String(e.body || '').slice(0, 160), url: e.url || '', at: Date.now() }); logSet(a); }
+  function unread() { var t = Number(ls(SEENT)) || 0; return logGet().filter(function (x) { return x.at > t; }).length; }
+  function hm(t) { var d = new Date(t); return d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', timeZone: 'Asia/Jerusalem' }) + ' ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }); }
+  function bellCss() {
+    if (document.getElementById('islBellCss')) return;
+    var st = document.createElement('style'); st.id = 'islBellCss';
+    st.textContent = '.isl-bell{position:relative}.isl-bell .isl-n{position:absolute;top:4px;left:4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#C0392B;color:#fff;font:700 10px/16px system-ui;text-align:center}' +
+      '.isl-pan{position:fixed;z-index:9050;top:calc(60px + env(safe-area-inset-top,0px));left:12px;width:min(360px,calc(100vw - 24px));max-height:70vh;display:flex;flex-direction:column;background:var(--card,#fff);color:var(--ink,#111);border:1px solid var(--line,rgba(0,0,0,.12));border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.25);direction:rtl}' +
+      '.isl-pan header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line,rgba(0,0,0,.12));font-weight:700}' +
+      '.isl-pan header button,.isl-pan li button{min-height:44px;min-width:44px;padding:0 10px;background:none;border:0;color:inherit;font:inherit;cursor:pointer;border-radius:8px}' +
+      '.isl-pan ul{list-style:none;margin:0;padding:0;overflow:auto}.isl-pan li{display:flex;align-items:flex-start;gap:4px;padding:8px 12px;border-bottom:1px solid var(--line,rgba(0,0,0,.08))}' +
+      '.isl-pan li a,.isl-pan li .isl-pt{flex:1;min-width:0;color:inherit;text-decoration:none}.isl-pan b{display:block}.isl-pan small{display:block;opacity:.7;font-size:12px}.isl-pan .isl-e{padding:16px;text-align:center;opacity:.7}';
+    document.head.appendChild(st);
+  }
+  function paintBell() { if (!bell) return; var n = unread(), sp = bell.querySelector('.isl-n'); sp.textContent = n > 99 ? '99+' : String(n); sp.hidden = !n; bell.setAttribute('aria-label', 'התראות' + (n ? ' · ' + n + ' חדשות' : '')); if (panel) paintPanel(); }
+  function paintPanel() {
+    var a = logGet().slice().reverse(); panel.innerHTML = '';
+    var h = document.createElement('header'), ht = document.createElement('span'); ht.textContent = 'התראות (' + a.length + ')'; h.appendChild(ht);
+    var clr = document.createElement('button'); clr.type = 'button'; clr.textContent = 'ניקוי הכל'; clr.disabled = !a.length; clr.addEventListener('click', function (ev) { ev.stopPropagation(); logSet([]); }); h.appendChild(clr); panel.appendChild(h);
+    if (!a.length) { var e0 = document.createElement('p'); e0.className = 'isl-e'; e0.textContent = 'אין התראות'; panel.appendChild(e0); return; }
+    var ul = document.createElement('ul');
+    a.forEach(function (x) {
+      var li = document.createElement('li'), u = okUrl(x.url), m = document.createElement(u ? 'a' : 'div'); m.className = 'isl-pt'; if (u) m.href = u;
+      var b = document.createElement('b'); b.textContent = x.title; m.appendChild(b);
+      if (x.body) { var bd = document.createElement('small'); bd.textContent = x.body; m.appendChild(bd); }
+      var tm = document.createElement('small'); tm.textContent = hm(x.at); m.appendChild(tm);
+      var del = document.createElement('button'); del.type = 'button'; del.setAttribute('aria-label', 'מחיקה'); del.title = 'מחיקה'; del.innerHTML = ICON.x; del.style.width = '44px';
+      del.addEventListener('click', function (ev) { ev.stopPropagation(); logSet(logGet().filter(function (y) { return !(y.at === x.at && y.title === x.title); })); });
+      li.appendChild(m); li.appendChild(del); ul.appendChild(li);
+    });
+    panel.appendChild(ul);
+  }
+  function togglePanel() {
+    if (panel) { panel.remove(); panel = null; return; }
+    panel = document.createElement('div'); panel.className = 'isl-pan'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'התראות');
+    panel.addEventListener('click', function (ev) { ev.stopPropagation(); });
+    document.body.appendChild(panel); ls(SEENT, String(Date.now())); paintBell();
+  }
+  document.addEventListener('click', function () { if (panel) { panel.remove(); panel = null; } });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && panel) { panel.remove(); panel = null; } });
+  window.addEventListener('storage', function (ev) { if (ev.key === LOG || ev.key === SEENT) paintBell(); });
+  function mountBell() {
+    if (!key()) return;
+    var c = document.querySelector('.ibar-corner'); if (!c) return;
+    if (bell && bell.parentNode === c) return;
+    bellCss();
+    if (!bell) {
+      bell = document.createElement('button'); bell.type = 'button'; bell.className = 'ibar-ico isl-bell'; bell.title = 'התראות';
+      bell.innerHTML = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span class="isl-n" hidden></span>';
+      bell.addEventListener('click', function (ev) { ev.stopPropagation(); togglePanel(); });
+    }
+    c.appendChild(bell); paintBell();
+  }
+  document.addEventListener('ishur:bar', mountBell);
+  var bn = 0, biv = setInterval(function () { mountBell(); if (bell && bell.parentNode || ++bn > 40) clearInterval(biv); }, 250);
 
   window.IshurIsland = { show: show, poll: poll, muted: muted };
 })();
