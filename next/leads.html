@@ -19,7 +19,7 @@
 <script src="/assets/ux.js?v=d856c0a4"></script>
 <script src="/assets/askdlg.js?v=05c8fc51"></script>
 <script src="/assets/when-presets.js"></script>   <!-- 07/12 "מתי לחייג" presets (menu.js) -->
-<script src="/assets/menu.js?v=db07a6fa"></script>
+<script src="/assets/menu.js?v=27e3339c"></script>
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
 <script src="/next/assets/adminbar.js?v=139a3cb5" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
@@ -1187,10 +1187,11 @@
   document.addEventListener('change', function (e) { var t = e.target; if (t && t.matches && t.matches('input[data-qreach]') && lupP) QREACH[lupP] = t.checked; });
   function quickHtml(l) {
     var n = QN[l.id];
-    return '<div class="lu-quick" role="group" aria-label="תוצאה מהירה, נרשם מיד"><button type="button" class="ic-btn ic-btn-secondary" data-quick="ממתינה">ממתינה</button>' +
-      '<button type="button" class="ic-btn ic-btn-secondary" data-quick="לא ענה">לא ענה' + (n ? ' · ' + n.na + '/' + n.limit : '') + '</button>' +
-      /* 07/12 Richard: ticked + "לא ענה" = the "ניסינו להשיג" WhatsApp goes too (the same /tried-reach, its own guards); unticked = only the count */
-      '<label class="lu-qck" title="עם &quot;לא ענה&quot;: וואטסאפ מהמספר של נועה, ניסינו להשיג אותך, עם שעות לחזרה. בין 10:00 ל-20:00, אחרת ב-10:00 הבא; לא בשבת."><input type="checkbox" data-qreach' + (QREACH[l.id] ? ' checked' : '') + (l.phone ? '' : ' disabled') + '><span class="bx" aria-hidden="true"></span>לשלוח לליד "ניסינו להשיג"</label></div>';
+    /* 07/12 Richard: RTL order: the tick first, then the two buttons at the left end; ticked + "לא ענה" = the "ניסינו להשיג" WhatsApp goes too (/tried-reach, its own guards) */
+    return '<div class="lu-quick" role="group" aria-label="תוצאה מהירה, נרשם מיד">' +
+      '<label class="lu-qck" title="עם &quot;לא ענה&quot;: וואטסאפ מהמספר של נועה, ניסינו להשיג אותך, עם שעות לחזרה. בין 10:00 ל-20:00, אחרת ב-10:00 הבא; לא בשבת."><input type="checkbox" data-qreach' + (QREACH[l.id] ? ' checked' : '') + (l.phone ? '' : ' disabled') + '><span class="bx" aria-hidden="true"></span>לשלוח לליד "ניסינו להשיג"</label>' +
+      '<button type="button" class="ic-btn ic-btn-secondary" data-quick="ממתינה">ממתינה</button>' +
+      '<button type="button" class="ic-btn ic-btn-secondary" data-quick="לא ענה">לא ענה' + (n ? ' · ' + n.na + '/' + n.limit : '') + '</button></div>';
   }
   function loadQuick(id) { if (DEMO) return; getJ('crm/leads/' + encodeURIComponent(id) + '/quick').then(function (j) { if (j && j.ok) { QN[id] = { na: j.na, limit: j.limit }; if (lupP === id && $('luF')) [].forEach.call($('luF').querySelectorAll('.lu-quick'), function (q) { q.outerHTML = quickHtml(by(id)); }); } }); }
   function quickPaint(id) { if (lupP === id && $('luF')) { var q = $('luF').querySelector('.lu-quick'); if (q) q.outerHTML = quickHtml(by(id)); } }

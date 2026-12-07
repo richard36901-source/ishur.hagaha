@@ -176,11 +176,15 @@
     if (phone()) return;
     var r = trigger.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = window.innerHeight;
     pop.style.minWidth = Math.max(168, Math.min(r.width, 340)) + 'px';
+    pop.style.maxHeight = '';
     var w = pop.offsetWidth, h = pop.offsetHeight;
     var rtl = getComputedStyle(trigger).direction === 'rtl';
     var left = rtl ? r.right - w : r.left; left = Math.max(8, Math.min(vw - w - 8, left));
-    var top = r.bottom + 4;
-    if (top + h > vh - 8) { top = r.top - h - 4; pop.setAttribute('data-up', ''); if (top < 8) { top = 8; } } else pop.removeAttribute('data-up');
+    /* 07/12 Richard: always attached to the trigger: below it, or above when there is more room there; a list
+       that does not fit scrolls inside instead of sliding away from the field */
+    var below = vh - r.bottom - 12, above = r.top - 12, top;
+    if (h <= below || below >= 200 || below >= above) {   /* under the field whenever 200px fit there */ if (h > below) { h = Math.max(120, below); pop.style.maxHeight = h + 'px'; } top = r.bottom + 4; pop.removeAttribute('data-up'); }
+    else { if (h > above) { h = Math.max(120, above); pop.style.maxHeight = h + 'px'; } top = r.top - h - 4; pop.setAttribute('data-up', ''); }
     pop.style.left = left + 'px'; pop.style.top = top + 'px';
     /* 07/12 Richard: the menu opened far from its trigger. If anything on the page makes "fixed" relative to another box
        (a transform, filter or contain on an ancestor of the menu), measure where it really landed and move it by the difference */
@@ -190,7 +194,7 @@
     if (Math.abs(dx) > 1 || Math.abs(dy) > 1) { pop.style.left = (left + dx) + 'px'; pop.style.top = (top + dy) + 'px'; }
   }
   /* the page scrolls or resizes under an open menu: it stays under its trigger */
-  function follow() { if (!cur || phone() || !cur.trigger || !cur.trigger.isConnected) return; var r = cur.trigger.getBoundingClientRect(); if (!r.width && !r.height) return; place(cur.pop, cur.trigger); }
+  function follow(e) { if (e && e.target && cur && cur.pop && cur.pop.contains && e.target.nodeType === 1 && cur.pop.contains(e.target)) return; if (!cur || phone() || !cur.trigger || !cur.trigger.isConnected) return; var r = cur.trigger.getBoundingClientRect(); if (!r.width && !r.height) return; place(cur.pop, cur.trigger); }
   window.addEventListener('resize', follow); document.addEventListener('scroll', follow, true);
   function shell(trigger, el, role, title) {
     close(false);
