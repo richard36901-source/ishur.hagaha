@@ -11,6 +11,7 @@
    ============================================================================ */
 import { BOARD } from './leads-sync.js';
 import { reachWebhook } from './tried-reach.js';
+import { handleLeadsExtra } from './leads-labels.js';
 export const WEBHOOK_EVENTS = ['change_column_value', 'create_item', 'item_archived', 'item_deleted', 'change_name'];
 const KEY = 'mlb:webhooks';
 const pj = v => { try { return JSON.parse(v); } catch { return null; } };
@@ -50,6 +51,8 @@ export async function handleLeadsMonday(request, env, origin, d) {
   }
   if (!env.MONDAY_API_TOKEN) return d.okJson({ ok: false, error: 'no-monday-token' }, origin);
   const gql = d.gql;
+  /* 07/12 leads-labels.js: a new lead by hand, and the status labels */
+  if (b.create_lead || b.labels) { const r = await handleLeadsExtra(env, b, gql).catch(e => ({ status: 502, ok: false, why: 'monday-failed' })); if (r) { const { status, ...rest } = r; return status === 400 ? d.deny(400, rest.why || 'bad-request', origin) : d.okJson(rest, origin); } }
   if (b.updates_of_phone != null && d.findLead) { const f = await d.findLead(env, String(b.updates_of_phone).replace(/\D/g, '')).catch(() => null); if (!f || !f.found || !f.id) return d.okJson({ ok: true, updates: [], in_monday: false }, origin); b.updates_of = f.id; }
   if (b.update_counts) {
     const ck = 'mlb:updcount';

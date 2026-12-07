@@ -1,0 +1,104 @@
+#!/usr/bin/env node
+/* 07/12, Richard: "+" new client (clients screen), "+" new lead, the status pill in the row, "ניהול סטטוסים" (drag and keys),
+   and the recordings picker (leads screen). Serves this checkout, stubs every /api/* call, records what the page posts.
+   Run from the repo root:  PW_PATH=…/playwright/index.mjs node scripts/manual-create-check.mjs */
+import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import os from 'node:os';
+const ROOT = process.cwd();
+const T = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.html': 'text/html; charset=utf-8', '.webmanifest': 'application/manifest+json' };
+const server = http.createServer((q, r) => { const u = decodeURIComponent(new URL(q.url, 'http://x').pathname); const f = path.join(ROOT, u); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'Content-Type': T[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const BASE = 'http://127.0.0.1:' + server.address().port;
+const { chromium } = await import(process.env.PW_PATH || path.join(os.homedir(), '.ship-studio/playwright-env/node_modules/playwright/index.mjs'));
+let b; try { b = await chromium.launch(); } catch (e) { b = await chromium.launch({ channel: 'chrome' }); }
+const res = []; const ok = (n, c, i = '') => { res.push(!!c); console.log((c ? 'ok   ' : 'FAIL ') + n + (i ? ' · ' + i : '')); };
+const L = (id, name, status) => ({ id, name, phone: '9725211111' + id.slice(-2), event: 'חתונה', guests: 200, visits: 1, stage: 'LeadStart', package: '', price: null, source: 'ישיר', ad: '', status, owner: '', next: '', notes: '', dial: false, group: 'לידים', created_at: '2026-12-06T08:00:00Z', first_at: '2026-12-06', touch_at: '2026-12-06T08:00:00Z', touch_text: '' });
+const BOARD = { ok: true, monday: 'ok', cursor: 1, synced_at: '2026-12-06T08:00:00Z', items: [L('m71', 'דנה לוי', 'חדש'), L('m72', 'יוסי כהן', 'לא ענה')] };
+const LABELS = { ok: true, revision: 'R1', palette: { explosive: '#c4c4c4', stuck_red: '#df2f4a', done_green: '#00c875', bright_blue: '#579bfc' },
+  labels: [{ id: 5, label: 'חדש', color: 'explosive' }, { id: 2, label: 'לא ענה', color: 'stuck_red' }, { id: 1, label: 'סגר', color: 'done_green' }] };
+
+async function open(pg, samples) {
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'he-IL' });
+  await ctx.addInitScript(() => { try { localStorage.setItem('ishur_calls_key', 'fixture-shared-key'); } catch (e) {} });
+  const p = await ctx.newPage(); const errs = [], posts = [];
+  p.on('pageerror', (e) => errs.push(String(e)));
+  await p.route('**/*', (route) => { const u = new URL(route.request().url());
+    if (u.origin === BASE) return route.continue();
+    if (!u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'text/plain', body: '' });
+    let j = {}; try { j = JSON.parse(route.request().postData() || '{}'); } catch (e) {} posts.push({ path: u.pathname, j });
+    if (u.pathname === '/api/crm/leads/board') return route.fulfill({ json: BOARD });
+    if (u.pathname === '/api/leads-monday' && j.labels === 'get') return route.fulfill({ json: LABELS });
+    if (u.pathname === '/api/leads-monday' && j.labels === 'save') return route.fulfill({ json: { ok: true } });
+    if (u.pathname === '/api/leads-monday' && j.create_lead) return route.fulfill({ json: { ok: true, id: '999' } });
+    if (u.pathname === '/api/admin/manual-client') return route.fulfill({ json: { ok: true, token: 't', paid: true, board: 'https://ishur.io/dashboard.html?t=t' } });
+    if (u.pathname === '/api/lead-samples' && j.play) return route.fulfill({ status: 200, contentType: 'audio/mpeg', body: '' });
+    if (u.pathname === '/api/lead-samples' && j.send) return route.fulfill({ json: { ok: true, sent: (j.keys || []).length } });
+    if (u.pathname === '/api/lead-samples') return route.fulfill({ json: { ok: true, samples } });
+    if (u.pathname === '/api/auth/config') return route.fulfill({ json: { configured: false, enforce: false } });
+    return route.fulfill({ json: { ok: true, items: [], clients: [], events: [], rows: [] } }); });
+  await p.goto(BASE + '/next/' + pg); await p.waitForTimeout(900);
+  return { p, ctx, errs, posts };
+}
+
+/* 1. clients: "+" → popup, name+phone required, posts every add-on, shows the board link */
+{ const { p, ctx, errs, posts } = await open('clients.html', []);
+  const plus = p.locator('.mc-plus').first(); ok('clients: + visible', await plus.isVisible());
+  await plus.click(); const dlg = p.locator('.ic-dlg').last(); ok('clients: popup opens', await dlg.isVisible());
+  await dlg.getByRole('button', { name: 'פתיחת לקוח' }).click(); ok('clients: name required', /חסר שם/.test(await dlg.innerText()));
+  ok('clients: nothing posted yet', !posts.some((x) => x.path === '/api/admin/manual-client'));
+  const inputs = dlg.locator('input[type=text], input[type=tel]'); await inputs.nth(0).fill('רוני'); await inputs.nth(1).fill('0525551234');
+  await dlg.locator('input[name=paid]').check(); await dlg.locator('input[name=design]').check();
+  await dlg.getByRole('button', { name: 'פתיחת לקוח' }).click(); await p.waitForTimeout(300);
+  const sent = posts.find((x) => x.path === '/api/admin/manual-client');
+  ok('clients: posted name/phone/paid/addons', sent && sent.j.name === 'רוני' && sent.j.paid === true && sent.j.addons.design === true && sent.j.addons.calls === false, JSON.stringify(sent && sent.j.addons));
+  ok('clients: board link shown', /dashboard\.html\?t=t/.test(await dlg.innerText()));
+  ok('clients: no page errors', !errs.length, errs.join(' | ')); await ctx.close(); }
+
+/* 2. leads: + lead, status pill, status manager, samples picker (empty and with items) */
+{ const { p, ctx, errs, posts } = await open('leads.html', [{ key: 'samples/1.mp3', label: 'אחת' }, { key: 'samples/2.mp3', label: 'שתיים' }]);
+  const plusLead = p.locator('button.mc-plus[aria-label="ליד חדש"]'); ok('leads: + visible', await plusLead.isVisible());
+  await plusLead.click(); let dlg = p.locator('.ic-dlg').last();
+  await dlg.getByRole('button', { name: 'שמירה' }).click(); ok('leads: name required', /חסר שם/.test(await dlg.innerText()));
+  const inp = dlg.locator('input'); await inp.nth(0).fill('דנה'); await inp.nth(1).fill('0525551234');
+  await dlg.getByRole('button', { name: 'שמירה' }).click(); await p.waitForTimeout(300);
+  const cl = posts.find((x) => x.path === '/api/leads-monday' && x.j.create_lead); ok('leads: create_lead posted', cl && cl.j.create_lead.name === 'דנה' && cl.j.create_lead.phone === '0525551234');
+  /* the status pill: clicking it opens the status menu, not the lead card */
+  const pill = p.locator('.lead .stc').first(); await pill.click(); await p.waitForTimeout(250);
+  const sheetOpen = await p.evaluate(() => { const s = document.querySelector('#ls, .lsh, #lsIn'); return !!(s && s.offsetParent !== null && !s.hidden && getComputedStyle(s).visibility !== 'hidden'); });
+  ok('leads: status pill does not open the card', !sheetOpen);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  /* status manager */
+  await p.locator('button.mc-plus[aria-label="ניהול סטטוסים"]').click(); await p.waitForTimeout(300);
+  dlg = p.locator('.ic-dlg').last(); const names = async () => dlg.locator('ol input').evaluateAll((a) => a.map((x) => x.value));
+  ok('status: labels listed', JSON.stringify(await names()) === JSON.stringify(['חדש', 'לא ענה', 'סגר']), JSON.stringify(await names()));
+  await dlg.locator('.sm-h').nth(2).focus(); await p.keyboard.press('ArrowUp');
+  ok('status: keyboard up moves', JSON.stringify(await names()) === JSON.stringify(['חדש', 'סגר', 'לא ענה']), JSON.stringify(await names()));
+  const h0 = await dlg.locator('.sm-h').nth(0).boundingBox(), r2 = await dlg.locator('ol li').nth(2).boundingBox();
+  await p.mouse.move(h0.x + h0.width / 2, h0.y + h0.height / 2); await p.mouse.down(); await p.mouse.move(h0.x + h0.width / 2, r2.y + r2.height - 2, { steps: 8 }); await p.mouse.up();
+  ok('status: drag moves', (await names())[2] === 'חדש', JSON.stringify(await names()));
+  await dlg.getByRole('button', { name: 'שמירה' }).click(); await p.waitForTimeout(300);
+  const sv = posts.find((x) => x.j.labels === 'save');
+  ok('status: save keeps every id, new order', sv && JSON.stringify(sv.j.list.map((l) => l.id)) === JSON.stringify([1, 2, 5]) && sv.j.revision === 'R1', JSON.stringify(sv && sv.j.list));
+  /* samples picker: open a lead card, press שליחת הקלטות */
+  await p.locator('.lead').first().locator('.n').first().click().catch(() => {}); await p.waitForTimeout(400);
+  const sb = p.locator('[data-samples]:visible').first();
+  if (await sb.count()) {
+    await sb.click(); await p.waitForTimeout(400); dlg = p.locator('.ic-dlg').last();
+    const boxes = dlg.locator('input[type=checkbox]'); ok('samples: two listed, none ticked', (await boxes.count()) === 2 && !(await boxes.nth(0).isChecked()) && !(await boxes.nth(1).isChecked()));
+    await boxes.nth(1).check(); p.once('dialog', (d) => d.accept());
+    await dlg.locator('button.ok').click(); await p.waitForTimeout(300);
+    const conf = p.locator('.ux-dlg button').filter({ hasText: /^שליחה$/ }); if (await conf.count()) { await conf.last().click(); await p.waitForTimeout(300); }
+    const s = posts.find((x) => x.path === '/api/lead-samples' && x.j.send);
+    ok('samples: sends only the ticked key', s && JSON.stringify(s.j.keys) === JSON.stringify(['samples/2.mp3']), JSON.stringify(s && s.j));
+  } else ok('samples: button found in the lead card', false);
+  ok('leads: no page errors', !errs.length, errs.join(' | ')); await ctx.close(); }
+
+/* 3. samples picker, empty list */
+{ const { p, ctx, errs } = await open('leads.html', []);
+  await p.locator('.lead').first().locator('.n').first().click().catch(() => {}); await p.waitForTimeout(400);
+  const sb = p.locator('[data-samples]:visible').first();
+  if (await sb.count()) { await sb.click(); await p.waitForTimeout(400); ok('samples: empty list message', /עוד לא נבחרו הקלטות/.test(await p.locator('.ic-dlg').last().innerText())); }
+  else ok('samples(empty): button found', false);
+  ok('leads(empty): no page errors', !errs.length, errs.join(' | ')); await ctx.close(); }
+
+await b.close(); server.close();
+const bad = res.filter((x) => !x).length; console.log(`\n${res.length - bad}/${res.length} passed`); process.exit(bad ? 1 : 0);

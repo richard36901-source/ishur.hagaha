@@ -1,0 +1,106 @@
+/* ============================================================================
+   07/12/2026 Richard: from the leads screen —
+   1. a new lead by hand ("+"): one monday item, status חדש, source ידני. Nothing is sent, nobody is called.
+   2. "ניהול סטטוסים": add a status, rename, change colour, reorder. One update_status_column
+      mutation on the leads board's status column. Every existing label keeps its id, so no item
+      changes status; a label is never removed here (deleting is refused).
+   POST /api/leads-monday {admin_key, create_lead:{name, phone, event?, note?}}
+                          {admin_key, labels:'get'} | {admin_key, labels:'save', list:[{id?, label, color}], revision}
+   ============================================================================ */
+import { BOARD, MCOL } from './leads-sync.js';
+
+/* monday StatusColumnColors → hex (monday's own palette) */
+export const STATUS_COLORS = {
+  working_orange: '#fdab3d', done_green: '#00c875', stuck_red: '#df2f4a', dark_blue: '#007eb5', purple: '#9d50dd',
+  explosive: '#c4c4c4', grass_green: '#037f4c', bright_blue: '#579bfc', saladish: '#cab641', egg_yolk: '#ffcb00',
+  blackish: '#333333', dark_red: '#bb3354', sofia_pink: '#ff007f', lipstick: '#ff5ac4', dark_purple: '#784bd1',
+  bright_green: '#9cd326', chili_blue: '#66ccff', american_gray: '#808080', brown: '#7f5347', dark_orange: '#ff642e',
+  sunset: '#ff7575', bubble: '#faa1f1', peach: '#ffadad', berry: '#e2445c', winter: '#9aadbd', river: '#68a1bd',
+  navy: '#225091', aquamarine: '#4eccc6', indigo: '#5559df', dark_indigo: '#401694', pecan: '#563e3e', lavender: '#bda8f9',
+  royal: '#216edf', steel: '#a9bee8', orchid: '#e484bd', lilac: '#a25ddc', tan: '#d5c567', sky: '#a1e3f6', coffee: '#cd9282', teal: '#175a63',
+};
+const HEX2ENUM = Object.fromEntries(Object.entries(STATUS_COLORS).map(([k, v]) => [v, k]));
+const jparse = s => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
+
+export function localPhone(raw) {
+  let d = String(raw || '').replace(/\D/g, '');
+  if (d.startsWith('972')) d = '0' + d.slice(3);
+  return /^05\d{8}$/.test(d) ? d : '';
+}
+export function leadCreateVars(b) {
+  b = b || {};
+  const name = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!name) return { ok: false, why: 'no-name' };
+  const phone = localPhone(b.phone);
+  if (!phone) return { ok: false, why: 'bad-phone' };
+  const v = { [MCOL.status]: { label: 'חדש' }, [MCOL.phone]: { phone, countryShortName: 'IL' }, [MCOL.source]: 'ידני' };
+  const ev = String(b.event || '').trim().slice(0, 60); if (ev) v[MCOL.event] = ev;
+  const note = String(b.note || '').trim().slice(0, 500); if (note) v[MCOL.notes] = { text: note };
+  return { ok: true, vars: { b: String(BOARD), n: name, v: JSON.stringify(v) } };
+}
+export const CREATE_Q = 'mutation($b:ID!,$n:String!,$v:JSON!){ create_item(board_id:$b,item_name:$n,column_values:$v,create_labels_if_missing:false){ id } }';
+export const READ_Q = `query($b:[ID!]){ boards(ids:$b){ columns(ids:["${MCOL.status}"]){ id revision settings_str } } }`;
+export const SAVE_Q = 'mutation($b:ID!,$c:String!,$r:String!,$s:UpdateStatusColumnSettingsInput!){ update_status_column(board_id:$b,id:$c,revision:$r,settings:$s){ id } }';
+
+/* the column as the screen shows it: in monday's order, with a colour per label */
+export function currentLabels(settingsStr) {
+  const s = jparse(settingsStr) || {}, names = s.labels || {}, cols = s.labels_colors || {}, pos = s.labels_positions_v2 || {};
+  const done = new Set((s.done_colors || []).map(Number));
+  return Object.keys(names).filter(k => String(names[k] || '').trim()).sort((x, y) => (pos[x] ?? 999) - (pos[y] ?? 999) || Number(x) - Number(y))
+    .map(k => { const hex = String((cols[k] && cols[k].color) || '').toLowerCase(); return { id: Number(k), label: String(names[k]).trim(), hex, color: HEX2ENUM[hex] || '', done: done.has(Number(k)) }; });
+}
+/* the save: every label already in the column must still be there (same id); new ones have no id */
+export function planLabels(cur, list) {
+  if (!Array.isArray(list) || !list.length || list.length > 40) return { ok: false, why: 'bad-list' };
+  const have = new Map(cur.map(l => [l.id, l])), seenIds = new Set(), seenNames = new Set(), out = [];
+  for (const [i, x] of list.entries()) {
+    const label = String((x && x.label) || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!label) return { ok: false, why: 'empty-label' };
+    if (seenNames.has(label)) return { ok: false, why: 'duplicate-label', label };
+    seenNames.add(label);
+    const color = String((x && x.color) || '');
+    if (!STATUS_COLORS[color]) return { ok: false, why: 'bad-color', label };
+    const row = { label, color, index: i };
+    if (x.id != null && x.id !== '') {
+      const id = Number(x.id); if (!have.has(id) || seenIds.has(id)) return { ok: false, why: 'unknown-id', label };
+      seenIds.add(id); row.id = id; if (have.get(id).done) row.is_done = true;
+    }
+    out.push(row);
+  }
+  const missing = cur.filter(l => !seenIds.has(l.id));
+  if (missing.length) return { ok: false, why: 'cannot-delete', labels: missing.map(l => l.label) };
+  return { ok: true, labels: out };
+}
+
+export async function handleLeadsExtra(env, b, gql) {
+  if (b.create_lead) {
+    const c = leadCreateVars(b.create_lead);
+    if (!c.ok) return { status: 400, ok: false, why: c.why };
+    const r = await gql(env, CREATE_Q, c.vars);
+    const id = r && r.create_item && r.create_item.id;
+    return id ? { status: 200, ok: true, id: String(id) } : { status: 502, ok: false, why: 'monday-create-failed' };
+  }
+  if (b.labels === 'get' || b.labels === 'save') {
+    const r = await gql(env, READ_Q, { b: [String(BOARD)] });
+    const col = r && r.boards && r.boards[0] && r.boards[0].columns && r.boards[0].columns[0];
+    if (!col) return { status: 502, ok: false, why: 'monday-read-failed' };
+    const cur = currentLabels(col.settings_str);
+    if (b.labels === 'get') return { status: 200, ok: true, revision: col.revision, labels: cur, palette: STATUS_COLORS };
+    if (cur.some(l => !l.color)) return { status: 409, ok: false, why: 'unknown-color-in-board', labels: cur.filter(l => !l.color).map(l => l.label) };
+    if (b.revision && String(b.revision) !== String(col.revision)) return { status: 409, ok: false, why: 'changed-in-monday', revision: col.revision, labels: cur };
+    const p = planLabels(cur, b.list);
+    if (!p.ok) return { status: 200, ...p };
+    await gql(env, SAVE_Q, { b: String(BOARD), c: MCOL.status, r: String(col.revision), s: { labels: p.labels } });
+    /* the screen's copy of the labels follows at once (the next reconcile re-reads monday anyway) */
+    try {
+      const snap = jparse(await env.RATE.get('mlb:snap'));
+      if (snap && snap.labels) {
+        snap.labels.status = p.labels.map(l => l.label);
+        snap.labels.colors = { ...(snap.labels.colors || {}), status: Object.fromEntries(p.labels.map(l => [l.label, STATUS_COLORS[l.color]])) };
+        await env.RATE.put('mlb:snap', JSON.stringify(snap));
+      }
+    } catch {}
+    return { status: 200, ok: true, labels: p.labels };
+  }
+  return null;
+}

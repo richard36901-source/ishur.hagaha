@@ -182,7 +182,7 @@
         (MENU.length ? sections(u, v) : '<div class="perm"><div class="phead">עמודים</div><div class="ptabs" style="border-top:0">' + chips(u, 'pages', PAGES, v.pages) + '</div></div>') +
         '<div class="perm"><div class="phead">מה רואים ביומן</div><div class="ptabs" style="border-top:0">' + chips(u, 'layers', LAYERS, v.layers) + '</div></div>' +
         /* 05/12 Richard: what each worker may DO in client management; off = the server refuses it, whatever the screen shows */
-        (ACTS.length ? '<div class="perm"><div class="phead">מה מותר לעשות בניהול לקוח</div><div class="ptabs" style="border-top:0">' + chips(u, 'acts', ACTS, v.acts) + '</div></div>' : '') +
+        (ACTS.length ? '<div class="perm"><div class="phead">מה מותר לעשות</div><div class="ptabs" style="border-top:0">' + chips(u, 'acts', ACTS, v.acts) + '</div></div>' : '') +
         (u.role === 'owner' && self ? '' : '<div class="acts">' +
           (u.role === 'owner' ? '' : '<button type="button" class="ic-btn ic-btn-sm ic-btn-primary btn p" data-act="save"' + (dirty ? '' : ' disabled') + '>שמירה</button>') +
           '<button type="button" class="ic-btn ic-btn-sm ' + (u.active ? 'ic-btn-danger btn d' : 'ic-btn-secondary btn') + '" data-act="' + (u.active ? 'off' : 'on') + '">' + (u.active ? 'הסרה' : 'החזרה') + '</button></div>') +

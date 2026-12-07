@@ -60,14 +60,28 @@ test('actions: the three groups by route and by the action in the body; a read i
   assert.equal(_ag('/api/inbox/send', {}), '', 'answering a conversation is the work itself'); assert.equal(_ag('/api/crew', { action: 'shift-del' }), '');
 });
 test('actions: the owner and a person with every page keep all three; a worker starts with none; the owner\'s choice is kept', () => {
-  assert.deepEqual(_aa({ role: 'owner' }).length, 3); assert.deepEqual(_aa({ role: 'staff', pages: 'all' }).length, 3);
-  assert.deepEqual(_aa({ role: 'staff', pages: ['sales'] }), []); assert.deepEqual(_aa({ role: 'staff', pages: ['sales'], acts: ['delete', 'x'] }), ['delete']);
-  assert.deepEqual(_aa({ role: 'staff', pages: 'all', acts: [] }), [], 'an explicit empty list beats the default'); assert.deepEqual(_aa({ role: 'staff', pages: [], active: false, acts: 'all' }), []);
+  /* 07/12: three more switches exist (manual_client, manual_lead, status_labels, own test below); these lines check the first three */
+  const B3 = ['guest_send', 'delete', 'payment'], aa3 = u => _aa(u).filter(id => B3.includes(id));
+  assert.deepEqual(_aa({ role: 'owner' }).length, 6); assert.deepEqual(aa3({ role: 'staff', pages: 'all' }).length, 3);
+  assert.deepEqual(aa3({ role: 'staff', pages: ['sales'] }), []); assert.deepEqual(aa3({ role: 'staff', pages: ['sales'], acts: ['delete', 'x'] }), ['delete']);
+  assert.deepEqual(aa3({ role: 'staff', pages: 'all', acts: [] }), [], 'an explicit empty list beats the default'); assert.deepEqual(_aa({ role: 'staff', pages: [], active: false, acts: 'all' }), []);
   assert.equal(_ab({ role: 'staff', pages: ['clients'] }, '/api/resend', {}), 'guest_send'); assert.equal(_ab({ role: 'staff', pages: ['clients'], acts: ['guest_send'] }, '/api/resend', {}), '');
   const owner = { role: 'owner', email: 'o@x.io' }, ex = { email: 'w@x.io', role: 'staff', pages: ['clients'], layers: [] };
   const r = _puc(owner, { email: 'w@x.io', acts: ['payment', 'nope'] }, ex, [owner, ex]); assert.deepEqual(r.user.acts, ['payment']);
   assert.equal(_puc(owner, { email: 'w@x.io', name: 'ו' }, ex, [owner, ex]).user.acts, undefined, 'nothing stored until the owner chooses');
-  assert.equal(_pu({ email: 'a@x.io', role: 'staff', pages: 'all', layers: 'all' }).acts, 'all'); assert.deepEqual(_pu(ex).acts, []);
+  assert.deepEqual(aa3({ email: 'a@x.io', role: 'staff', pages: 'all', layers: 'all' }), B3); assert.equal(_pu({ role: 'owner', email: 'o@x.io' }).acts, 'all'); assert.deepEqual(_pu(ex).acts, []);
+});
+test('actions 07/12: manual client and status labels default to Richard and Shalev only; manual lead to whoever sees sales; a saved choice is kept', () => {
+  assert.deepEqual(_aa({ role: 'staff', email: 'w@x.io', pages: 'all' }).filter(id => id === 'manual_client' || id === 'status_labels'), []);
+  assert.deepEqual(_aa({ role: 'staff', email: 'w@x.io', pages: ['sales'] }), ['manual_lead']);
+  assert.deepEqual(_aa({ role: 'staff', email: 'w@x.io', pages: ['clients'] }), []);
+  assert.deepEqual(_aa({ role: 'staff', email: 'w@x.io', pages: ['sales'], acts: [], acts_v: 2 }), [], 'a choice saved since 07/12 turns the default off');
+  const owner = { role: 'owner', email: 'o@x.io' }, ex = { email: 'w@x.io', role: 'staff', pages: ['sales'], layers: [] };
+  const r = _puc(owner, { email: 'w@x.io', acts: [] }, ex, [owner, ex]); assert.equal(r.user.acts_v, 2); assert.deepEqual(_aa(r.user), []);
+  assert.equal(_ab({ role: 'staff', email: 'w@x.io', pages: ['clients'] }, '/api/admin/manual-client', {}), 'manual_client');
+  assert.equal(_ab({ role: 'staff', email: 'w@x.io', pages: ['sales'] }, '/api/leads-monday', { create_lead: {} }), '');
+  assert.equal(_ab({ role: 'staff', email: 'w@x.io', pages: ['sales'] }, '/api/leads-monday', { labels: 'save' }), 'status_labels');
+  assert.equal(_ab({ role: 'staff', email: 'w@x.io', pages: ['sales'] }, '/api/leads-monday', { labels: 'get' }), '');
 });
 test('actions: the gate refuses a blocked action before any handler, lets a read and an allowed action through', async () => {
   const m = new Map(), RATE = { get: async k => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, v); }, delete: async k => { m.delete(k); }, list: async () => ({ keys: [], list_complete: true }) };

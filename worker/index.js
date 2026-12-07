@@ -73,6 +73,7 @@ import { handleTeamUpload, handleTeamFile } from './teamfiles.js';   /* 26/11 fi
 import { inboundExtras } from './wa-extras.js';
 import { STYLES as INV_STYLES, normStyle, OWN_TEMPLATE, styledTemplate, eventStyle, refreshStatus as styleStatus, submitAll as styleSubmit, forgetStyle, approvedMap, tmplName as styleTmplName } from './invite-styles.js';
 import { handleLeadsMonday } from './leads-monday.js';
+import { createManualClient, MANUAL_PURCHASE } from './manual-client.js';
 import { handleStaffFeed, leadNew as feedLeadNew, saleClosed as feedSaleClosed } from './staff-feed.js';   /* 06/12 the in-page alert (assets/staff-island.js): a new lead, a sale, an upgrade */
 import { handleStaffPush, notifyOwner as staffNotifyOwner } from './staff-push.js';   /* 05/12 alerts to a worker's own devices when a customer answers her conversation */
 import { handleLeadStats } from './lead-stats.js';   /* 05/12 lead analytics: when leads come in and close, calls and time per lead (next/leads-stats.html) */
@@ -563,6 +564,8 @@ async function makePayLinkV2(env, b) {
 /* what a package payment bought besides the package: the stored quote first,
    then the code in cField1, then the words (the old free-form links). */
 async function purchaseOf(env, flat) {
+  /* 07/12 manual-client.js: a client opened by hand carries its package on a Symbol (never from an outside payload) */
+  if (flat && flat[MANUAL_PURCHASE]) return { source: 'manual', ...flat[MANUAL_PURCHASE] };
   const desc = String(flat.paymentDesc || flat.description || flat.productName || '');
   const ref = readQuoteRef(flat);
   let q = null;
@@ -1088,7 +1091,7 @@ async function processGrowPayment(env, flat) {
       await logEvent(env, { area: 'תשלום', action: 'הפעלת תוספות שנרכשו עם החבילה נכשלה', ok: false, review: true, phone, token, ref, detail: String(e && e.message).slice(0, 200) }).catch(() => {});
     }
     /* 03/11 CRM: the lead (by quote id, else phone) flips to סגר and links to the client token */
-    try { await crmOnPaid(env, { phone, token, quoteId: (purchase && purchase.id) || '', sum, ref, name, simulated: !!flat._simulated }); } catch {}
+    try { await crmOnPaid(env, { phone, token, quoteId: (purchase && purchase.id) || '', sum, ref, name, simulated: !!flat._simulated && !flat._manual }); } catch {}
     /* every purchase lands in Slack — Richard doesn't always get Grow's email.
        03/11: one "נסגר" line in a fixed shape (paylink.js closeMessage) */
     await slackPost(env, closeMessage({
@@ -14995,6 +14998,14 @@ const WORKER = {
       return okJson({ ok: !!j.id, id: j.id || '', status: j.status || '', category: j.category || '', error: j.error ? String(j.error.error_user_msg || j.error.message || '').slice(0, 200) : '' }, origin);
     }
     /* 06/12 Save the Date: the team switches it on/off for an event (a payment made by a free link) */
+    /* 07/12 Richard: a client opened by hand from the clients screen (manual-client.js) */
+    if (url.pathname === '/api/admin/manual-client' && request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      const r = await createManualClient(env, b, { runPayment: f => processGrowPayment(env, f), log: x => logEvent(env, x) });
+      if (r.status === 400) return deny(400, r.why, origin);
+      return okJson(r, origin);
+    }
     if (url.pathname === '/api/admin/std' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
@@ -15008,7 +15019,7 @@ const WORKER = {
       return handleMetaAdmin(request, env, origin);
     }
     /* 09/11 control center: the wording of the templates a card sent (guests WABA, then the client WABA) */
-    if (url.pathname === '/api/lead-samples' && request.method === 'POST') return handleLeadSamples(request, env, origin, { isAdmin, okJson, deny });
+    if (url.pathname === '/api/lead-samples' && request.method === 'POST') return handleLeadSamples(request, env, origin, { isAdmin, okJson, deny, cors });
     if (url.pathname === '/api/lead-tmpl-nobtn' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch {}
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);

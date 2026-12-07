@@ -24,6 +24,7 @@
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=b509896c"></script>
 <script src="/assets/sendboard.js?v=8a888d60"></script>
+<script src="/assets/manual-create.js?v=bba226be"></script>   <!-- 07/12 "+" new client by hand (Richard/Shalev switch) -->
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
 <script src="/assets/callslog.js?v=8cc7364e"></script>   <!-- 28/11 the client's own calls inside ניהול לקוח: the same rows, player, download and link as the calls log (lean mode) -->
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
@@ -1628,6 +1629,8 @@
   $('fPast').addEventListener('click', function () { var on = $('fPast').getAttribute('aria-pressed') === 'true'; $('fPast').setAttribute('aria-pressed', on ? 'false' : 'true'); render(); });
   $('fSort').addEventListener('click', function () { var on = $('fSort').getAttribute('aria-pressed') === 'true'; $('fSort').setAttribute('aria-pressed', on ? 'false' : 'true'); render(); });
   $('q').addEventListener('input', render);
+  /* 07/12 Richard: "+" next to the search opens a new client by hand (assets/manual-create.js) */
+  if (window.IshurManual) IshurManual.plus($('q'), 'manual_client', 'לקוח חדש (ידני)', function () { IshurManual.client(function () { load(); }); });
 
   function gate(err) { $('gate').hidden = false; $('main').hidden = true; $('keyErr').textContent = err || ''; }
   $('keyGo').addEventListener('click', function () { adminKey = $('keyIn').value.trim(); if (!adminKey) return; localStorage.setItem('ishur_calls_key', adminKey); load(); });

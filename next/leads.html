@@ -28,6 +28,7 @@
 <script src="/assets/paylink-gen.js?v=db4e7e89"></script>
 <script src="/assets/playbook.js?v=d976dfd2"></script>
 <script src="/next/assets/leads-crm.js?v=94f1aa69"></script>
+<script src="/assets/manual-create.js?v=bba226be"></script>   <!-- 07/12 "+" new lead, status labels manager -->
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
   :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--line2:#EEF0EB;--pine:#0F4C35;--pine-s:#E7F0EB;--gold:#B4884A;--warn:#A8402F;--warn-s:#FBEAE6;--good:#2E7D5B;--rail:#F3F2EE;--ease:cubic-bezier(.16,1,.3,1)}
@@ -930,18 +931,47 @@
     if (on && d) box.innerHTML = '<iframe title="השיחה עם הליד" src="inbox.html?embed=1#p=' + d + '&only=1" loading="lazy"></iframe>'; else box.innerHTML = '';
     box.hidden = !on; $('luFeed').hidden = on; $('luFeedH').hidden = on; if (b) b.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
-  /* 06/12 Richard: "שליחת הקלטות" sends the fixed sample recordings of Shir (worker/lead-samples.js) */
+  /* 06/12 Richard: "שליחת הקלטות" — 07/12: a picker. The recordings on the list (KV cfg:sample_calls), each with a play
+     button, none ticked; "שלח" sends only the ticked ones (worker/lead-samples.js checks each key, and the 24h window). */
   document.addEventListener('click', function (ev) {
-    var b = ev.target.closest && ev.target.closest('[data-samples]'); if (!b || b.disabled) return;
-    var ph = b.getAttribute('data-samples');
-    var ask = window.askConfirm ? window.askConfirm('ההקלטות לדוגמה של שיר יישלחו עכשיו בוואטסאפ מהמספר של נועה.', { title: 'שליחת הקלטות', ok: 'שליחה' }) : Promise.resolve(window.confirm('לשלוח את ההקלטות?'));
-    ask.then(function (yes) {
-      if (!yes) return; b.disabled = true;
-      quietPost('lead-samples', { send: 1, phone: ph }).then(function (j) {
-        b.disabled = false;
-        if (j && j.ok) { toast('נשלחו ' + j.sent + ' הקלטות' + (j.sent < j.total ? ' מתוך ' + j.total : '')); return; }
-        var e = j && j.error;
-        toast(e === 'no-samples' ? 'עוד לא נבחרו הקלטות לדוגמה' : e === 'window-closed' ? 'הליד לא כתב לנו ב-24 השעות האחרונות, אז וואטסאפ לא מאפשר לשלוח קובץ. שלחו קודם הודעה מוכנה.' : 'ההקלטות לא נשלחו');
+    var b = ev.target.closest && ev.target.closest('[data-samples]'); if (!b || b.disabled || !window.IshurManual) return;
+    var ph = b.getAttribute('data-samples'), M = IshurManual, urls = [];
+    var d = M.dialog('שליחת הקלטות', 'שלח'); d.ok.disabled = true;
+    var box = M.el('div', { cls: 'mc-f' }, [M.el('p', { style: 'margin:0', text: 'טוען…' })]); d.body.appendChild(box);
+    var closeAll = d.close; d.close = function () { urls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} }); closeAll(); };
+    quietPost('lead-samples', {}).then(function (j) {
+      var list = (j && j.ok && j.samples) || []; box.innerHTML = '';
+      if (!list.length) { box.appendChild(M.el('p', { style: 'margin:0', text: 'עוד לא נבחרו הקלטות' })); return; }
+      box.appendChild(M.el('p', { style: 'margin:0', text: 'סמנו את ההקלטות לשליחה בוואטסאפ מהמספר של נועה.' }));
+      var checks = list.map(function (x) {
+        var c = M.el('input', { type: 'checkbox', value: x.key });
+        var play = M.el('button', { type: 'button', cls: 'ic-btn ic-btn-secondary ic-btn-sm', text: '▶ השמעה', 'aria-label': 'השמעה: ' + (x.label || x.key) });
+        var slot = M.el('div');
+        play.addEventListener('click', function () {
+          play.disabled = true; play.textContent = 'טוען…';
+          fetch(BASE + '/api/lead-samples', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, play: x.key }) })
+            .then(function (r) { if (!r.ok) throw new Error('http'); return r.blob(); })
+            .then(function (bl) { var u = URL.createObjectURL(bl); urls.push(u); var au = M.el('audio', { controls: '', src: u, preload: 'auto' }); au.style.width = '100%'; slot.innerHTML = ''; slot.appendChild(au); play.remove(); try { au.play(); } catch (e) {} })
+            .catch(function () { play.disabled = false; play.textContent = '▶ השמעה'; d.err.textContent = 'ההקלטה לא נטענה'; });
+        });
+        c.addEventListener('change', function () { var n = checks.filter(function (k) { return k.checked; }).length; d.ok.disabled = !n; d.ok.textContent = n ? 'שלח ' + n : 'שלח'; });
+        box.appendChild(M.el('div', { style: 'display:flex;flex-direction:column;gap:.3rem;border-bottom:1px solid var(--line,#dde);padding-bottom:.5rem' }, [
+          M.el('label', { cls: 'mc-ck' }, [c, document.createTextNode(x.label || x.key.replace(/^samples\//, ''))]), play, slot]));
+        return c;
+      });
+      box.appendChild(d.err);
+      d.ok.addEventListener('click', function () {
+        var keys = checks.filter(function (k) { return k.checked; }).map(function (k) { return k.value; }); if (!keys.length) return;
+        var ask = window.askConfirm ? window.askConfirm(keys.length + ' הקלטות יישלחו עכשיו בוואטסאפ מהמספר של נועה.', { title: 'שליחת הקלטות', ok: 'שליחה' }) : Promise.resolve(window.confirm('לשלוח?'));
+        ask.then(function (yes) {
+          if (!yes) return; d.ok.disabled = true; b.disabled = true;
+          quietPost('lead-samples', { send: 1, phone: ph, keys: keys }).then(function (j) {
+            b.disabled = false;
+            if (j && j.ok) { d.close(); toast('נשלחו ' + j.sent + ' הקלטות' + (j.sent < j.total ? ' מתוך ' + j.total : '')); return; }
+            var e = j && j.error; d.ok.disabled = false;
+            d.err.textContent = e === 'no-samples' ? 'עוד לא נבחרו הקלטות' : e === 'window-closed' ? 'הליד לא כתב לנו ב-24 השעות האחרונות, אז וואטסאפ לא מאפשר לשלוח קובץ. שלחו קודם הודעה מוכנה.' : 'ההקלטות לא נשלחו';
+          });
+        });
       });
     });
   });
@@ -1224,11 +1254,79 @@
   /* 05/12 Richard: a click anywhere in a short row opens the lead's card, unless it is on a button, a link or a field */
   $('rows').addEventListener('click', function (e) {
     if (e.defaultPrevented || window.innerWidth <= 1240 || document.documentElement.classList.contains('lv-all')) return;
-    var r = e.target.closest('.lead'); if (!r || e.target.closest('button,a,input,select,textarea,label,[data-tog],[data-call],[data-upd],[contenteditable]')) return;
+    var r = e.target.closest('.lead'); if (!r || e.target.closest('button,a,input,select,textarea,label,.stc,.im-btn,.im-pop,[data-tog],[data-call],[data-upd],[contenteditable]')) return;   /* 07/12: the status pill changes the status in the row, it never opens the card */
     openLup(r.getAttribute('data-p'), '');
   });
   $('stSel').addEventListener('change', function () { st = $('stSel').value || 'all'; paint(); });
   $('q').addEventListener('input', function () { q = $('q').value; paint(); });
+  /* 07/12 Richard: "+" new lead by hand, and "ניהול סטטוסים" (assets/manual-create.js, worker/leads-labels.js) */
+  if (window.IshurManual && !DEMO) {
+    IshurManual.plus($('q'), 'manual_lead', 'ליד חדש', function () { IshurManual.lead(function () { toast('הליד נשמר במאנדיי'); load(true); }); });
+    var stg = IshurManual.plus($('stSel'), 'status_labels', 'ניהול סטטוסים', function () { openStatusManager(); });
+    if (stg) { stg.textContent = '⚙'; stg.style.fontSize = '1rem'; }
+  }
+  function openStatusManager() {
+    var M = IshurManual, d = M.dialog('ניהול סטטוסים', 'שמירה'), rev = '', PAL = {};
+    d.ok.disabled = true;
+    var listEl = M.el('ol', { style: 'list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.35rem', 'aria-label': 'הסטטוסים לפי הסדר' });
+    var add = M.el('button', { type: 'button', cls: 'ic-btn ic-btn-secondary ic-btn-sm', text: '+ הוספת סטטוס' });
+    d.body.appendChild(M.el('div', { cls: 'mc-f' }, [M.el('p', { style: 'margin:0', text: 'גררו לשינוי הסדר (או חץ למעלה/למטה על הידית). שינוי שם לא משנה ללידים את הסטטוס. סטטוס קיים לא נמחק מכאן.' }), listEl, add, d.err]));
+    function swatchPick(btn, row) {
+      var old = document.querySelector('.sm-pal'); if (old) old.remove();
+      var pal = M.el('div', { cls: 'sm-pal', role: 'listbox', 'aria-label': 'צבע', style: 'display:grid;grid-template-columns:repeat(8,32px);gap:4px;padding:6px;background:var(--card,#fff);border:1px solid var(--line,#ccd);border-radius:8px;margin-top:4px' });
+      Object.keys(PAL).forEach(function (k) {
+        var sw = M.el('button', { type: 'button', role: 'option', 'aria-label': k, title: k, style: 'width:32px;height:32px;border-radius:6px;border:2px solid ' + (row.dataset.color === k ? '#000' : 'transparent') + ';background:' + PAL[k] + ';cursor:pointer' });
+        sw.addEventListener('click', function () { row.dataset.color = k; btn.style.background = PAL[k]; pal.remove(); d.ok.disabled = false; });
+        pal.appendChild(sw);
+      });
+      row.appendChild(pal);
+    }
+    function rowOf(l) {
+      var li = M.el('li', { style: 'display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;padding:2px;border-radius:8px;background:var(--card,#fff)' });
+      if (l.id != null) li.dataset.id = String(l.id); li.dataset.color = l.color || 'explosive';
+      var h = M.el('button', { type: 'button', cls: 'sm-h', 'aria-label': 'גרירה: ' + l.label, title: 'גררו, או חץ למעלה/למטה', text: '⠿', style: 'min-width:44px;min-height:44px;border:0;background:none;cursor:grab;touch-action:none;font-size:1.2rem;color:inherit' });
+      var sw = M.el('button', { type: 'button', 'aria-label': 'צבע', title: 'צבע', style: 'width:44px;height:44px;border-radius:8px;border:1px solid var(--line,#ccd);cursor:pointer;background:' + (PAL[li.dataset.color] || '#c4c4c4') });
+      var inp = M.el('input', { type: 'text', value: l.label, 'aria-label': 'שם הסטטוס', maxlength: '40', style: 'flex:1;min-width:8rem;min-height:44px;border-radius:8px;border:1px solid var(--line,#ccd);padding:0 .6rem;font:inherit' });
+      inp.addEventListener('input', function () { d.ok.disabled = false; });
+      sw.addEventListener('click', function () { swatchPick(sw, li); });
+      h.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowUp' && li.previousElementSibling) { listEl.insertBefore(li, li.previousElementSibling); h.focus(); d.ok.disabled = false; e.preventDefault(); }
+        else if (e.key === 'ArrowDown' && li.nextElementSibling) { listEl.insertBefore(li.nextElementSibling, li); h.focus(); d.ok.disabled = false; e.preventDefault(); }
+      });
+      h.addEventListener('pointerdown', function (e) {
+        e.preventDefault(); try { h.setPointerCapture(e.pointerId); } catch (x) {}
+        li.style.boxShadow = '0 4px 14px rgba(0,0,0,.25)'; li.style.position = 'relative'; li.style.zIndex = '2';
+        function mv(ev) {
+          var rows = [].slice.call(listEl.children);
+          for (var i = 0; i < rows.length; i++) { var r = rows[i]; if (r === li) continue; var bx = r.getBoundingClientRect(), mid = bx.top + bx.height / 2;
+            if (ev.clientY < mid && r.compareDocumentPosition(li) & Node.DOCUMENT_POSITION_FOLLOWING) { listEl.insertBefore(li, r); d.ok.disabled = false; break; }
+            if (ev.clientY > mid && r.compareDocumentPosition(li) & Node.DOCUMENT_POSITION_PRECEDING) { listEl.insertBefore(li, r.nextSibling); d.ok.disabled = false; } }
+        }
+        /* on the document, not the handle: moving the row in the list drops the handle's pointer capture */
+        function up() { li.style.boxShadow = ''; li.style.zIndex = ''; document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); }
+        document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+      });
+      li.appendChild(h); li.appendChild(sw); li.appendChild(inp);
+      return li;
+    }
+    add.addEventListener('click', function () { var r = rowOf({ label: '', color: 'bright_blue' }); listEl.appendChild(r); r.querySelector('input').focus(); d.ok.disabled = false; });
+    function fill(j) { rev = j.revision || rev; PAL = j.palette || PAL; listEl.innerHTML = ''; (j.labels || []).forEach(function (l) { listEl.appendChild(rowOf(l)); }); }
+    quietPost('leads-monday', { labels: 'get' }).then(function (j) { if (!j || !j.ok) { d.err.textContent = 'לא נקרא ממאנדיי'; return; } fill(j); });
+    d.ok.addEventListener('click', function () {
+      d.err.textContent = '';
+      var list = [].slice.call(listEl.children).map(function (li) { return { id: li.dataset.id != null ? Number(li.dataset.id) : undefined, label: li.querySelector('input').value.trim(), color: li.dataset.color }; });
+      if (list.some(function (x) { return !x.label; })) { d.err.textContent = 'לכל סטטוס צריך שם'; return; }
+      d.ok.disabled = true; d.ok.textContent = 'שומר…';
+      quietPost('leads-monday', { labels: 'save', revision: rev, list: list }).then(function (j) {
+        d.ok.textContent = 'שמירה';
+        if (j && j.ok) { d.close(); toast('הסטטוסים נשמרו במאנדיי'); load(true); return; }
+        d.ok.disabled = false;
+        var e = j && (j.why || j.error);
+        d.err.textContent = e === 'cannot-delete' ? 'אי אפשר למחוק סטטוס מכאן: ' + (j.labels || []).join(', ') : e === 'changed-in-monday' ? 'הסטטוסים השתנו במאנדיי בינתיים. נטען מחדש; שמרו שוב.' : e === 'duplicate-label' ? 'יש שני סטטוסים באותו שם' : e === 'unknown-color-in-board' ? 'יש במאנדיי צבע שלא מוכר כאן: ' + (j.labels || []).join(', ') : 'לא נשמר' + (e ? ' (' + e + ')' : '');
+        if (e === 'changed-in-monday') quietPost('leads-monday', { labels: 'get' }).then(function (g) { if (g && g.ok) fill(g); });
+      });
+    });
+  }
   $('refresh').addEventListener('click', function () { load(true); });
 
   /* ── what changed in monday, every ten seconds while the page is in view ── */

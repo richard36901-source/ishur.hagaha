@@ -144,8 +144,21 @@ export const ACTS = [
   { id: 'guest_send', label: 'שליחה וחיוג לאורחים' },
   { id: 'delete', label: 'מחיקה ואיפוס' },
   { id: 'payment', label: 'תשלומים, הטבות ועלויות' },
+  /* 07/12 Richard: per-person switches on the users screen */
+  { id: 'manual_client', label: 'יצירת לקוח ידנית' },
+  { id: 'manual_lead', label: 'יצירת ליד ידנית' },
+  { id: 'status_labels', label: 'ניהול סטטוסים של לידים' },
 ];
 const ACT_IDS = ACTS.map(a => a.id);
+const BASE_ACTS = ['guest_send', 'delete', 'payment'];
+/* who has the 07/12 switches before the owner touches them: a manual client and the status labels → Richard and Shalev only;
+   a manual lead → everyone who sees the sales screens (the phone agents) */
+const PRIV_EMAILS = new Set(SEED_USERS.map(u => u.email));
+function actDefault(user, id) {
+  if (BASE_ACTS.includes(id)) return user.pages === 'all';
+  if (id === 'manual_lead') return canSee(user, 'sales');
+  return PRIV_EMAILS.has(normEmail(user.email));
+}
 const ACT_PATHS = {
   guest_send: ['/api/resend', '/api/wave-retry', '/api/wave-rest', '/api/oneoff', '/api/oneoff-invite', '/api/sms-blast', '/api/gift-blast', '/api/subevent-send', '/api/subevent-remind', '/api/call-round', '/api/ops/call-round', '/api/shir-dispatch', '/api/send-date'],
   delete: ['/api/guests-reset', '/api/guest-remove-dup', '/api/ads-delete'],
@@ -172,21 +185,24 @@ const fixedRead = (p, b, verb) => (READ_BY_VERB.has(p) ? READ_VERB.test(verb)
 const CRM_ACTION_RE = { test: p => { if (!/^\/api\/crm(\/|$)/.test(p)) return false; try { const s = p.replace(/^\/api\/crm\/?/, '').split('/').filter(Boolean).map(decodeURIComponent); return s[0] === 'clients' && s[2] === 'action'; } catch { return false; } } };
 const CRM_ACTION = { grant_addon: 'payment', add_hostess: 'payment', reset_guests: 'delete', extra_send: 'guest_send' };
 /* a path on which an action can be asked at all: the gate reads the body of these whatever its type or size */
-export const actPath = path => { const p = String(path || ''); return !!ACT_OF[p] || p === '/api/admin/action' || p === '/api/admin/home' || DELETE_PATHS.has(p) || CRM_ACTION_RE.test(p); };
+export const actPath = path => { const p = String(path || ''); return !!ACT_OF[p] || p === '/api/admin/action' || p === '/api/admin/manual-client' || p === '/api/leads-monday' || p === '/api/admin/home' || DELETE_PATHS.has(p) || CRM_ACTION_RE.test(p); };
 export function actGroupOf(path, body) {
   const p = String(path || ''), b = body && typeof body === 'object' ? body : {}, verb = String(b.action || b.op || '');
   if (ACT_OF[p]) return fixedRead(p, b, verb) ? '' : ACT_OF[p];
   if (CRM_ACTION_RE.test(p)) return CRM_ACTION[String(b.action || '')] || '';
   if (p === '/api/admin/action') return ADMIN_ACTION[verb] || (DELETE_VERB.test(verb) ? 'delete' : '');
+  if (p === '/api/admin/manual-client') return 'manual_client';
+  if (p === '/api/leads-monday') return b.create_lead ? 'manual_lead' : b.labels === 'save' ? 'status_labels' : '';
   if (DELETE_PATHS.has(p) && DELETE_VERB.test(verb)) return 'delete';
   return '';
 }
 export function allowedActs(user) {
   if (!user || user.active === false) return [];
   if (user.role === 'owner') return [...ACT_IDS];
-  if (user.acts === 'all') return [...ACT_IDS];
-  if (Array.isArray(user.acts)) return ACT_IDS.filter(id => user.acts.includes(id));
-  return user.pages === 'all' ? [...ACT_IDS] : [];
+  if (user.acts === 'all') return ACT_IDS.filter(id => BASE_ACTS.includes(id) || actDefault(user, id));
+  /* an array saved since 07/12 comes with acts_v 2: what is not in it is off. An older array decides only the first three. */
+  if (Array.isArray(user.acts)) return ACT_IDS.filter(id => user.acts.includes(id) || (user.acts_v !== 2 && !BASE_ACTS.includes(id) && actDefault(user, id)));
+  return ACT_IDS.filter(id => actDefault(user, id));
 }
 export const actBlocked = (user, path, body) => { const g = actGroupOf(path, body); return g && !allowedActs(user).includes(g) ? g : ''; };
 export const allowedPages = user => PAGE_IDS.filter(id => canSee(user, id));
@@ -205,7 +221,7 @@ export function planUserChange(actor, patch, existing, all = [], now = Date.now(
     role: p.role !== undefined ? (p.role === 'owner' ? 'owner' : 'staff') : (existing && existing.role) || 'staff',
     pages: p.pages !== undefined ? listOf(p.pages, PAGE_IDS) : existing ? existing.pages : [],
     layers: p.layers !== undefined ? listOf(p.layers, LAYER_IDS) : existing ? existing.layers : [],
-    ...(p.acts !== undefined ? { acts: listOf(p.acts, ACT_IDS) } : existing && existing.acts !== undefined ? { acts: existing.acts } : {}),
+    ...(p.acts !== undefined ? { acts: listOf(p.acts, ACT_IDS), acts_v: 2 } : existing && existing.acts !== undefined ? { acts: existing.acts, ...(existing.acts_v ? { acts_v: existing.acts_v } : {}) } : {}),
     hide: p.hide !== undefined ? [...new Set((Array.isArray(p.hide) ? p.hide : []).map(String))].filter(h => TAB_HREFS.includes(h)) : (existing && Array.isArray(existing.hide) ? existing.hide : []),
     active: p.active !== undefined ? p.active !== false : existing ? existing.active !== false : true,
     created_at: (existing && existing.created_at) || new Date(now).toISOString(),
