@@ -367,6 +367,11 @@
   #luIn .ic-btn-secondary{border:1px solid var(--line)!important;color:var(--ink)!important;background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0) 60%),var(--card)!important;box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 1px 2px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.12)!important;outline:0}
   #luIn .ic-btn-secondary:hover{background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.01) 60%),var(--card)!important}
   #luIn .ic-btn-secondary:active{box-shadow:0 1px 2px rgba(0,0,0,.25) inset!important;transform:translateY(1px)}
+  /* 07/12 Richard: pressed / active = the inside fills with our green (the colour "הפוך ללקוח" had) */
+  #luIn .ic-btn-secondary:active,#luIn .ic-btn-secondary[aria-pressed=true],#luIn .lu-ib[aria-pressed=true]{background:var(--pine)!important;border-color:var(--pine)!important;color:#fff!important}
+  #luIn .ic-btn-secondary:active svg,#luIn .ic-btn-secondary[aria-pressed=true] svg{stroke:currentColor}
+  [data-theme=dark] #luIn .ic-btn-secondary:active,[data-theme=dark] #luIn .ic-btn-secondary[aria-pressed=true],[data-theme=dark] #luIn .lu-ib[aria-pressed=true]{color:#0F2A20!important}
+  #luIn .lu-toc{font-weight:700}
   #luIn .ic-btn-secondary:focus-visible{outline:2px solid var(--pine);outline-offset:2px}
   .lu-quick .ic-btn{min-height:34px!important;height:34px;padding:0 12px!important;font-size:13px!important}
   @media (max-width:768px){.lu-quick .ic-btn{min-height:44px!important;height:44px}}
@@ -1043,7 +1048,7 @@
       bt('data-tool="chat" data-luchat="' + d + '" aria-pressed="false"', IC_CHAT, 'וואטסאפ: השיחה עם הליד, כאן בכרטיס') +
       bt('data-tool="quote" data-quote="' + esc(l.id) + '"', IC_QUOTE, 'הצעת מחיר: הודעה מוכנה') +
       bt('data-tool="offer" data-offer="' + esc(l.id) + '"', IC_PAY, q ? 'קישור תשלום (סליקה): הצעה חדשה' : 'קישור תשלום (סליקה)') +
-      (MGR ? '<button type="button" class="ic-btn ic-btn-primary lu-toc" data-toclient="' + esc(l.id) + '">הפוך ללקוח</button>' : '') +
+      (MGR ? '<button type="button" class="ic-btn ic-btn-secondary lu-toc" data-toclient="' + esc(l.id) + '">הפוך ללקוח</button>' : '') +
       '<button type="button" class="ic-btn ic-btn-secondary lu-ib lu-more" data-more aria-haspopup="menu" aria-expanded="false" data-tip="עוד פעולות" aria-label="עוד פעולות">⋯</button>' +
       '<div class="lu-ow"><span>מי מטפל</span>' + owPill(l) + '</div>';
   }
