@@ -12,6 +12,9 @@
 import { BOARD } from './leads-sync.js';
 import { reachWebhook } from './tried-reach.js';
 import { handleLeadsExtra } from './leads-labels.js';
+import { listUsers, SEED_USERS } from './auth.js';
+import { AUTHOR_KEY, BOT_NAMES, rememberAuthor } from './lead-author.js';
+export { AUTHOR_KEY, BOT_NAMES, rememberAuthor };
 export const WEBHOOK_EVENTS = ['change_column_value', 'create_item', 'item_archived', 'item_deleted', 'change_name'];
 const KEY = 'mlb:webhooks';
 const pj = v => { try { return JSON.parse(v); } catch { return null; } };
@@ -29,9 +32,39 @@ export function teamUpdateCounts(items) {
   for (const it of items || []) { const n = (it.updates || []).filter(u => isTeamUpdate(u.text_body)).length; if (n) out[String(it.id)] = n; }
   return out;
 }
-export function shapeUpdates(items) {
+/* 07/12/26 Richard: the worker writes to monday with Richard's token, so every note from our screens showed "Richard Tomskiy".
+   The real author: 1) the KV record written when we created the update (updauthor:<id> = {name, email}), else
+   2) the "<name> · " our writes put first, but only when <name> is one of ours (a user's name, צוות, מערכת, נועה, שיר).
+   The prefix is taken off the text. An update written in monday by a person keeps that person's name and its full text. */
+export function authorOf(text, creator, { author = null, known = [] } = {}) {
+  const t = String(text || '');
+  const m = /^([^\n·]{1,40}?) · ([\s\S]+)$/.exec(t);
+  const pre = m ? m[1].trim() : '';
+  const ours = !!pre && (known.includes(pre) || BOT_NAMES.includes(pre));
+  if (author && author.name) return { who: author.name, email: author.email || '', text: m && (pre === author.name || ours) ? m[2].trim() : t };
+  if (ours) return { who: pre, email: '', text: m[2].trim() };
+  return { who: String(creator || ''), email: '', text: t };
+}
+export function shapeUpdates(items, { authors = {}, known = [] } = {}) {
   const it = items && items[0]; if (!it) return [];
-  return (it.updates || []).map(u => ({ id: String(u.id || ''), at: String(u.created_at || ''), who: String((u.creator && u.creator.name) || '').slice(0, 40), text: String(u.text_body || '').replace(/\s+\n/g, '\n').trim().slice(0, 1500) })).filter(u => u.text);
+  return (it.updates || []).map(u => {
+    const id = String(u.id || ''), raw = String(u.text_body || '').replace(/\s+\n/g, '\n').trim();
+    const a = authorOf(raw, u.creator && u.creator.name, { author: authors[id] || null, known });
+    const o = { id, at: String(u.created_at || ''), who: a.who.slice(0, 40), text: a.text.slice(0, 1500) };
+    if (a.email) o.email = a.email;
+    return o;
+  }).filter(u => u.text);
+}
+async function authorsFor(env, items) {
+  const ids = ((items && items[0] && items[0].updates) || []).map(u => String(u.id || '')).filter(Boolean);
+  const out = {};
+  await Promise.all(ids.map(async id => { try { const v = JSON.parse((await env.RATE.get(AUTHOR_KEY(id))) || 'null'); if (v && v.name) out[id] = v; } catch {} }));
+  return out;
+}
+async function knownNames(env) {
+  const names = new Set(SEED_USERS.map(u => u.name));
+  try { for (const u of await listUsers(env)) if (u && u.name) names.add(String(u.name).trim()); } catch {}
+  return [...names];
 }
 export async function handleLeadsMonday(request, env, origin, d) {
   let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
@@ -73,7 +106,7 @@ export async function handleLeadsMonday(request, env, origin, d) {
   }
   if (b.updates_of != null) {
     const id = String(b.updates_of).replace(/\D/g, ''); if (!id) return d.okJson({ ok: false, error: 'bad-id' }, origin);
-    try { const r = await gql(env, 'query($i:[ID!]){ items(ids:$i){ id updates(limit:15){ id text_body created_at creator{ name } } } }', { i: [id] }); return d.okJson({ ok: true, updates: shapeUpdates(r && r.items) }, origin); }
+    try { const r = await gql(env, 'query($i:[ID!]){ items(ids:$i){ id updates(limit:15){ id text_body created_at creator{ name } } } }', { i: [id] }); const its = r && r.items; const [authors, known] = env.RATE ? await Promise.all([authorsFor(env, its), knownNames(env)]) : [{}, []]; return d.okJson({ ok: true, updates: shapeUpdates(its, { authors, known }) }, origin); }
     catch (e) { return d.okJson({ ok: false, error: 'monday-read-failed' }, origin); }
   }
   /* 28/11 the "ניסינו להשיג" button column → /webhooks/monday-tried-reach (tried-reach.js) */

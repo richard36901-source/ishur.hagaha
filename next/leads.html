@@ -14,14 +14,15 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
 <link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
-<script src="/config.js?v=8e25532b"></script>
+<script src="/config.js?v=420ab632"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=d856c0a4"></script>
 <script src="/assets/askdlg.js?v=05c8fc51"></script>
 <script src="/assets/when-presets.js"></script>   <!-- 07/12 "מתי לחייג" presets (menu.js) -->
 <script src="/assets/menu.js?v=27e3339c"></script>
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
-<script src="/next/assets/adminbar.js?v=139a3cb5" defer></script>
+<script src="/next/assets/avatars.js?v=0ba53a8b" defer></script>   <!-- 07/12 user pictures (window.IshurFaces) -->
+<script src="/next/assets/adminbar.js?v=e193146b" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=65326e61"></script>
@@ -510,6 +511,9 @@
   .lu-feed{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
   .lu-e{display:grid;grid-template-columns:30px minmax(0,1fr);gap:9px;align-items:start}
   .lu-av{display:grid;place-items:center;width:30px;height:30px;border-radius:6px;background:var(--pine);color:#fff;font-size:13px;font-weight:700}
+  img.lu-av,.lu-e.k-monday img.lu-av{background:var(--card);object-fit:cover;border:1px solid var(--line)}
+  .thr-av{width:18px;height:18px;border-radius:4px;object-fit:cover;vertical-align:-4px;margin-inline-end:.3rem}
+  .ow-av{width:18px;height:18px;border-radius:4px;object-fit:cover;vertical-align:-4px;margin-inline-end:.3rem;pointer-events:none}
   .lu-e.k-monday .lu-av{background:#6161FF}.lu-e.k-col .lu-av,.lu-e.k-act .lu-av{background:var(--line);color:var(--ink2)}
   .lu-e .bx{border:1px solid var(--line2);border-radius:8px;padding:7px 10px;background:var(--paper);min-width:0}
   .lu-e .lh{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;font-size:12px;color:var(--ink3)}
@@ -881,7 +885,7 @@
   function owFoot() { return CAN_LABELS && FOOT ? ' data-im-foot="ניהול צבעים"' : ''; }
   /* the owner as a coloured pill (the card): the same select the row has, opened from the pill */
   function owStyle(o) { var c = OW_COLOR[o]; return c ? 'background:' + c + ';border-color:' + c + ';color:' + inkOn(c) : ''; }
-  function owPill(l) { return '<span class="stc owc' + (l.owner ? '' : ' none') + '" style="' + owStyle(l.owner) + '">' + esc(l.owner || 'ללא') + '<select class="ow-p" data-im="parent" data-f="owner" data-ow="1"' + owFoot() + ' aria-label="מי מטפל" data-p="' + esc(l.id) + '">' + owOpts(l.owner) + '</select></span>'; }
+  function owPill(l) { return '<span class="stc owc' + (l.owner ? '' : ' none') + '" style="' + owStyle(l.owner) + '">' + faceImg(l.owner, '', 'ow-av') + esc(l.owner || 'ללא') + '<select class="ow-p" data-im="parent" data-f="owner" data-ow="1"' + owFoot() + ' aria-label="מי מטפל" data-p="' + esc(l.id) + '">' + owOpts(l.owner) + '</select></span>'; }
   /* the update form's status: the same pill and dropdown; the choice waits for "שמירת העדכון" like the rest of the form (a quick outcome sets it too) */
   function fStHtml(l, s) { var v = s.status || l.status || ''; return '<span class="stc" style="' + stStyle(v) + '">' + esc(v || 'ללא') + '<select class="st" data-im="parent" data-c="status"' + stFoot() + ' aria-label="סטטוס">' + stOpts(v) + '</select></span>'; }
   function stHtml(l) { return '<span class="stc" style="' + stStyle(l.status) + '">' + esc(l.status || 'ללא') + '<select class="st" data-im="parent" data-f="status"' + stFoot() + (LAZY ? ' data-lazy' : '') + ' aria-label="סטטוס" data-p="' + esc(l.id) + '">' + (LAZY ? '<option selected>' + esc(l.status || '') + '</option>' : stOpts(l.status)) + '</select></span>'; }
@@ -943,7 +947,7 @@
 
   /* ── inside a lead: what was written on it (monday's updates thread + the הערות column), a new note, the history.
      One block, drawn under the row on a wide screen and inside the sheet on a narrow one. ── */
-  function mupHtml(u) { return u.length ? '<ul class="thr">' + u.map(function (x) { return '<li><span class="who"><b>' + esc(x.who || 'צוות') + '</b> · ' + esc(heTime(x.at)) + '</span>' + esc(x.text) + '</li>'; }).join('') + '</ul>' : '<p class="e" style="margin:0 0 .4rem">אין עדכונים במאנדיי</p>'; }
+  function mupHtml(u) { return u.length ? '<ul class="thr">' + u.map(function (x) { return '<li><span class="who">' + faceImg(x.who, x.email, 'thr-av') + '<b>' + esc(x.who || 'צוות') + '</b> · ' + esc(heTime(x.at)) + '</span>' + esc(x.text) + '</li>'; }).join('') + '</ul>' : '<p class="e" style="margin:0 0 .4rem">אין עדכונים במאנדיי</p>'; }
   function historyHtml(id) {
     var t = timeline[id]; if (!t) return '<li class="e">טוען</li>';
     var th = L.thread(t.notes, t.activities), rows = th.comments.map(function (c) { return { at: c.at, who: c.who, text: c.text }; }).concat(th.history);
@@ -1051,20 +1055,25 @@
   var OUTCOMES = ['ענה', 'לא ענה', 'תפוס', 'מספר שגוי'];
   function feedOf(l) {
     var t = timeline[l.id], rows = [], seen = {};
-    if (t) { var th = L.thread(t.notes, t.activities); th.comments.forEach(function (c) { rows.push({ at: c.at, who: c.who || 'צוות', text: c.text, kind: 'note' }); seen[String(c.text).trim()] = 1; }); th.history.forEach(function (h) { rows.push({ at: h.at, who: h.who || '', text: h.text, kind: 'act', state: h.state }); }); }
-    (MUP[l.id] || []).forEach(function (u) { if (!seen[String(u.text).trim()]) rows.push({ at: u.at, who: u.who || 'צוות', text: u.text, kind: 'monday' }); });
+    if (t) { var th = L.thread(t.notes, t.activities); th.comments.forEach(function (c) { rows.push({ at: c.at, who: c.who || 'צוות', text: c.text, kind: 'note' }); var sk = String(c.text).trim(); seen[sk] = (seen[sk] || 0) + 1; }); th.history.forEach(function (h) { rows.push({ at: h.at, who: h.who || '', text: h.text, kind: 'act', state: h.state }); }); }
+    /* 07/12: one monday row per our own note (the author prefix is gone, so two quick "לא ענה" and one typed one stay three rows) */
+    (MUP[l.id] || []).forEach(function (u) { var mk = String(u.text).trim(); if (seen[mk] > 0) { seen[mk]--; return; } rows.push({ at: u.at, who: u.who || 'צוות', email: u.email || '', text: u.text, kind: 'monday' }); });
     rows.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
     /* lines of monday's הערות column that are not one of our own notes (written in monday, or before this screen) */
     var col = noteLines(l).filter(function (n) { for (var k in seen) if (k && n.indexOf(k) >= 0) return false; return true; }).reverse().map(function (n) { return { at: '', who: '', text: n, kind: 'col' }; });
     return rows.concat(col);
   }
   var KIND_HE = { monday: 'מאנדיי', col: 'עמודת הערות', act: '' };
+  /* 07/12 Richard: the user's picture in place of the letter (assets/avatars.js); faceImg = the picture only, nothing when there is none */
+  function face(nm, email, cls) { var F = window.IshurFaces; return F ? F.face(nm, email, cls) : '<span class="' + cls + '" aria-hidden="true">' + esc(String(nm || '').trim().charAt(0) || '·') + '</span>'; }
+  function faceImg(nm, email, cls) { var F = window.IshurFaces, u = F && nm ? F.find(nm, email) : null; return u && u.img ? F.face(nm, email, cls) : ''; }
+  document.addEventListener('DOMContentLoaded', function () { if (window.IshurFaces) window.IshurFaces.onChange(function () { var l = lupP && by(lupP); if (l && $('luFeed')) $('luFeed').innerHTML = feedHtml(l); }); });
   function feedHtml(l) {
     var f = feedOf(l), loading = !timeline[l.id] && !MUP[l.id];
     if (!f.length) return '<p class="lu-empty">' + (loading ? 'טוען' : 'עדיין אין עדכונים על הליד. העדכון הראשון נכתב למעלה.') + '</p>';
     return '<ul class="lu-feed">' + f.slice(0, 120).map(function (x) {
       var nm = x.who || (x.kind === 'act' ? 'מערכת' : x.kind === 'col' ? 'מאנדיי' : 'צוות');
-      return '<li class="lu-e k-' + x.kind + (x.state === 'failed' ? ' failed' : '') + '"><span class="lu-av" aria-hidden="true">' + esc(nm.trim().charAt(0) || '·') + '</span><div class="bx"><div class="lh"><b>' + esc(nm) + '</b>' + (x.at ? '<time>' + esc(heTime(x.at)) + '</time>' : '') + (KIND_HE[x.kind] ? '<i>' + KIND_HE[x.kind] + '</i>' : '') + '</div><p>' + esc(x.text) + '</p></div></li>';
+      return '<li class="lu-e k-' + x.kind + (x.state === 'failed' ? ' failed' : '') + '">' + face(nm, x.email, 'lu-av') + '<div class="bx"><div class="lh"><b>' + esc(nm) + '</b>' + (x.at ? '<time>' + esc(heTime(x.at)) + '</time>' : '') + (KIND_HE[x.kind] ? '<i>' + KIND_HE[x.kind] + '</i>' : '') + '</div><p>' + esc(x.text) + '</p></div></li>';
     }).join('') + '</ul>';
   }
   /* 07/12 Richard: one top line: the name, the phone and the status pill (changes the status like the row's pill) */

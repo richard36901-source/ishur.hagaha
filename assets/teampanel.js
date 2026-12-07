@@ -37,6 +37,8 @@
         .then(function (r) { return r.json().catch(function () { return { ok: false }; }); }).catch(function () { return { ok: false }; });
     }
     function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+    /* 07/12 Richard: the user's picture beside the name (next/assets/avatars.js); nothing when there is none */
+    function faceOf(email) { var F = window.IshurFaces, u = F && F.find('', email); if (!u || !u.img) return null; var i = document.createElement('img'); i.className = 'tp-av'; i.src = u.img; i.alt = ''; i.setAttribute('aria-hidden', 'true'); return i; }
     function nameOf(email) { for (var i = 0; i < S.team.length; i++) if (S.team[i].email === email) return S.team[i].name; return String(email || '').split('@')[0]; }
     function when(iso) { var d = new Date(iso); if (isNaN(d)) return ''; return d.toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }); }
     /* the same rules the Worker enforces (teamissues.js moveError), only to show the right buttons */
@@ -112,7 +114,7 @@
       '.tp-row{display:block;width:100%;text-align:right;font:inherit;color:inherit;background:var(--tp-card);border:1px solid var(--tp-line);border-radius:8px;padding:.55rem .65rem;margin:0 0 .45rem;cursor:pointer}' +
       '.tp-row:hover{border-color:var(--tp-ink3)}.tp-row.closed{opacity:.6}' +
       '.tp-row b{display:block;font-size:.9rem;font-weight:600;margin:.15rem 0}' +
-      '.tp-m{font-size:.74rem;color:var(--tp-ink3)}' +
+      '.tp-m{font-size:.74rem;color:var(--tp-ink3)}.tp-av{width:18px;height:18px;border-radius:4px;object-fit:cover;vertical-align:-4px;margin-inline-end:.3rem}' +
       '.tp-chip{display:inline-block;font-size:.7rem;padding:.05rem .4rem;border-radius:6px;background:var(--tp-chip);color:var(--tp-ink2);margin-inline-end:.25rem}' +
       '.tp-chip.s-open{color:var(--tp-warn)}.tp-chip.s-in_progress{color:var(--tp-gold)}.tp-chip.s-done{color:var(--tp-good)}' +
       '.tp-empty{color:var(--tp-ink3);font-size:.85rem;text-align:center;padding:2rem .5rem}' +
@@ -266,7 +268,7 @@
         top.appendChild(el('span', 'tp-chip s-' + r.status, S.sh[r.status] || r.status));
         if (r.source === 'whatsapp') top.appendChild(el('span', 'tp-chip', 'וואטסאפ'));
         b.appendChild(top); b.appendChild(el('b', '', r.title));
-        b.appendChild(el('div', 'tp-m', [r.ev, nameOf(r.opener) + ' ← ' + nameOf(r.assignee), when(r.updated_at), r.n ? r.n + ' תגובות' : ''].filter(Boolean).join(' · ')));
+        var rm = el('div', 'tp-m', [r.ev, nameOf(r.opener) + ' ← ' + nameOf(r.assignee), when(r.updated_at), r.n ? r.n + ' תגובות' : ''].filter(Boolean).join(' · ')), rf = faceOf(r.assignee); if (rf) rm.insertBefore(rf, rm.firstChild); b.appendChild(rm);
         var pressT = null;
         b.addEventListener('click', function () { if (b._lp) { b._lp = false; return; } if (S.sel && r.status !== 'closed') { toggle(r.id); return; } openItem(r.id); });
         if (r.status !== 'closed') {   /* long-press starts the selection */
@@ -348,7 +350,7 @@
         d.appendChild(acts);
       }
       (it.comments || []).forEach(function (c) {
-        var w = el('div', 'tp-c'); w.appendChild(el('div', 'tp-m', nameOf(c.by) + ' · ' + when(c.at)));
+        var w = el('div', 'tp-c'), hm = el('div', 'tp-m', nameOf(c.by) + ' · ' + when(c.at)), fa = faceOf(c.by); if (fa) hm.insertBefore(fa, hm.firstChild); w.appendChild(hm);
         if (c.text) w.appendChild(richText('tp-cp', c.text));
         if (c.files && c.files.length) w.appendChild(filesBox(c.files));
         d.appendChild(w);
