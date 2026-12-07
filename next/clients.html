@@ -338,7 +338,8 @@
     #tabClients>.bar #count{margin-inline-start:auto;white-space:nowrap;font-size:13px}
   }
   /* 07/12 Richard: the "חשבונית" column, the owner only (worker/invoice-column.js answers nobody else); desktop only */
-  .cr-list.has-inv .cr-hd,.cr-list.has-inv .cr:not(.sub){grid-template-columns:114px minmax(110px,1.5fr) 156px minmax(100px,1fr) 84px minmax(96px,.9fr) 88px 72px 80px 64px}
+  .cr-list.has-inv .cr-hd,.cr-list.has-inv .cr:not(.sub){grid-template-columns:114px minmax(110px,1.5fr) 156px minmax(100px,1fr) 84px minmax(96px,.9fr) 88px 72px 72px 52px;gap:10px}
+  .cr-hd .h-inv{text-align:center}
   .c-inv{display:flex;align-items:center}
   .c-inv a.inv-ok{display:inline-grid;place-items:center;min-width:44px;min-height:44px;border-radius:8px;color:var(--good);font-weight:700;font-size:18px;text-decoration:none}
   .c-inv a.inv-ok:hover{background:var(--wash)}

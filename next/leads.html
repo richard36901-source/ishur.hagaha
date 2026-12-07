@@ -527,6 +527,22 @@
   /* 07/12 Richard: the action icons say what they are at once on hover/focus (the browser title waited ~1s) */
   .lu-ib{position:relative}
   .lu-ib[data-tip]:hover::after,.lu-ib[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);inset-inline-start:50%;transform:translateX(50%);white-space:nowrap;background:#3a3a3a;color:#fff;font-size:12.5px;font-weight:500;line-height:1;padding:7px 9px;border-radius:6px;z-index:20;pointer-events:none}
+  /* 07/12 Richard: the leads toolbar in one size: every control 40px tall, 8px radius, 14px text; chips 36px */
+  @media (min-width:769px){
+    .bar .row2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .bar .row2>select,.bar .row2>input,.bar .row2>button,.bar .row2>.seg>*,.bar .row2 .mc-plus{height:40px!important;min-height:40px!important;box-sizing:border-box;border-radius:8px!important;font-size:14px!important;margin:0!important;border-width:1px!important}
+    .bar .row2>button.ic-btn-icon,.bar .row2 .mc-plus,.bar .row2>button[aria-label*="סטטוס"]:not(.im-btn){width:40px;min-width:40px;padding:0!important;display:inline-flex;align-items:center;justify-content:center}
+    .bar .row2>select,.bar .row2>[id$=SelBtn]{padding:0 12px!important;min-width:130px;flex:none;white-space:nowrap}
+    .bar .row2>input[type=search]{flex:1 1 240px;max-width:420px;padding:0 12px}
+    .bar .row2>.vtog{padding:0 14px!important}
+    .bar .row2>.shown{font-size:13px;white-space:nowrap}
+    .bar .row2>.vtog{margin-inline-start:auto!important}
+    html:not(.lv-all) .bar,.bar{flex-direction:column!important;align-items:stretch!important;flex-wrap:nowrap!important;gap:8px}
+    html:not(.lv-all) .bar .row2,.bar .row2{flex:none!important;width:100%;flex-wrap:nowrap!important;order:-1}
+    .bar .row2>[id$=SelBtn],.bar .row2>select{max-width:none!important}
+    .bar .chips{gap:8px}
+    .bar .chips>*{height:36px;min-height:36px;box-sizing:border-box;border-radius:8px;font-size:14px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;border-width:1px}
+  }
 </style>
 </head>
 <body>
