@@ -943,12 +943,17 @@
       '<label class="lu-ow"><span>מי מטפל</span>' + owHtml(l) + '</label>';
   }
   /* the "⋯" menu: 44px rows, icon + words; arrows, Esc, a click outside; a bottom sheet on a phone */
+  function agreeUrl(l) {
+    var f = FACTS[l.id] || {}, d = p972(l.phone), q = function (k, v) { return v == null || v === '' ? '' : '&' + k + '=' + encodeURIComponent(String(v)); };
+    return 'agreements.html?new=1' + q('name', l.name) + q('phone', d ? '0' + d.slice(3) : '') + q('event', f.event || l.event) + q('date', f.event_date) + q('guests', f.guests || l.guests) + q('venue', f.venue || l.venue);
+  }
   function moreItems(l) {
     var d = p972(l.phone), rs = reachSt[l.id];
     return [
       d && { a: 'data-tool="samples" data-samples="' + d + '"', ic: IC_MIC, t: 'הקלטות', s: 'שליחת הקלטות לדוגמה' },
       d && { a: 'data-reach="' + esc(l.id) + '"' + (rs && (rs.busy || rs.cls === 'saved') ? ' disabled' : ''), ic: IC_SEND, t: 'ניסינו להשיג', s: rs && !rs.busy ? rs.he : 'וואטסאפ עם שעות לחזרה' },
-      d && { a: 'data-tool="agree" data-agree="' + esc(l.id) + '"', ic: IC_DOC, t: 'הסכם', s: 'שליחה לחתימה' },
+      /* 07/12 the agreement is the e-sign page (agreements.html), filled from the lead */
+      { href: agreeUrl(l), ic: IC_DOC, t: 'הסכם', s: 'שליחה לחתימה' },
       d && { href: 'inbox.html#p=' + d + '&only=1', ic: IC_TRAY, t: 'אינבוקס', s: 'פתיחת השיחה בעמוד האינבוקס' },
       l.client_token && { href: '/dashboard.html?t=' + esc(l.client_token), ic: IC_BOARD, t: 'לוח האירוע', s: 'הלוח של הלקוח' },
       d ? { href: 'client-file.html?p=' + d, ic: IC_FOLDER, t: 'תיק לקוח', s: 'כל מה שיש על הלקוח' } : { a: 'disabled', ic: IC_FOLDER, t: 'תיק לקוח', s: 'עוד אין תיק לקוח' }
@@ -1171,9 +1176,9 @@
     });
   }
   document.addEventListener('click', function (ev) {
-    var b = ev.target.closest && ev.target.closest('[data-quote],[data-agree]'); if (!b || b.disabled) return;
-    var t = b.hasAttribute('data-agree') ? 'agree' : 'quote'; if (TOOL === t) { setTool(''); return; }
-    openQuote(b.getAttribute('data-quote') || b.getAttribute('data-agree'), t === 'agree');
+    var b = ev.target.closest && ev.target.closest('[data-quote]'); if (!b || b.disabled) return;
+    if (TOOL === 'quote') { setTool(''); return; }
+    openQuote(b.getAttribute('data-quote'), false);
   });
   /* 06/12 Richard: "שליחת הקלטות" — 07/12: a picker. The recordings on the list (KV cfg:sample_calls), each with a play
      button, none ticked; "שלח" sends only the ticked ones (worker/lead-samples.js checks each key, and the 24h window). */

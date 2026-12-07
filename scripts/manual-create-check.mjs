@@ -170,9 +170,9 @@ for (const w of [1280, 390]) {
   ok(`offer ${w}: same button again → base view`, (await p.locator('#luF').isVisible()) && !(await p.locator('#luO').isVisible()));
   await acts.locator('[data-quote]').click(); await p.waitForTimeout(200); await acts.locator('[data-tool=""]').click(); await p.waitForTimeout(200);
   ok(`card ${w}: "עדכון" button returns to the form`, (await p.locator('#luF').isVisible()) && !(await p.locator('#luTool').isVisible()));
-  await acts.locator('[data-more]').click(); await p.locator('#luMore [data-agree]').click(); await p.waitForTimeout(300); dlg = p.locator('#luTool');
-  ok(`agreement ${w}: from the menu, in place`, (await dlg.isVisible()) && !(await p.locator('#luF').isVisible()));
-  ok(`agreement ${w}: empty placeholder, send disabled`, (await dlg.locator('button.ok').isDisabled()) && (await dlg.locator('textarea').getAttribute('placeholder')).includes('עוד אין הסכם'));
+  await acts.locator('[data-more]').click(); const ag = await p.locator('#luMore [role=menuitem]').filter({ hasText: 'הסכם' }).getAttribute('href');
+  ok(`agreement ${w}: menu opens the e-sign page with the lead`, /^agreements\.html\?new=1&name=%D7%93%D7%A0%D7%94%20%D7%9C%D7%95%D7%99&phone=0521111171&event=/.test(ag || '') && (await p.locator('#luMore a[role=menuitem]').filter({ hasText: 'הסכם' }).getAttribute('target')) === '_blank', ag);
+  await p.keyboard.press('Escape');
   /* quick outcomes: one click = one post, undo */
   await acts.locator('[data-tool=""]').click(); await p.waitForTimeout(150);
   const p0 = posts.length; await p.locator('#luF [data-quick="לא ענה"]').click(); await p.waitForTimeout(300);
