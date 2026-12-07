@@ -7,7 +7,7 @@
    Friday or Saturday always moves to the next Sunday. */
 (function (root) {
   'use strict';
-  var IDS = [['today', 'היום'], ['tomorrow', 'מחר'], ['week', 'עוד שבוע'], ['month', 'עוד חודש'], ['month2', 'עוד חודשיים']];
+  var IDS = [['today', 'היום'], ['tomorrow', 'מחר'], ['week', 'שבוע'], ['month', 'חודש'], ['month2', 'חודשיים']];
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function ilParts(now) {
     var f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
