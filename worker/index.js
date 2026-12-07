@@ -22,6 +22,7 @@
    ========================================================================== */
 
 import { sheetHookFetch } from './sheetsdirect.js';
+import { CENTER_CITIES } from './travel-zone.js';
 import { handleTmplCreate } from './tmpl-create.js';
 import { handleStdText, WABA as STD_WABA } from './std-staff.js';   /* 07/12 Save the Date wording from staff */
 import { applyBtnMap, listParts as btnListParts, btnMapOf, putPart as btnPutPart, hideUnchosen as btnHideUnchosen, handleBtnMap, validateButtons, buttonsComponent, onCustomTemplateStatus, handleGuestChoice } from './btn-map.js';
@@ -15424,8 +15425,8 @@ const WORKER = {
       const withDesign = !!b.design;
       const designPrice = withDesign && !bundleOn ? DESIGN_PRICE : 0;
       if (bundleOn) plan = bundle.plan;
-      const CENTER = ['אשקלון','אשדוד','יבנה','גדרה','רחובות','נס ציונה','ראשון לציון','ראשלצ','חולון','בת ים','תל אביב','תא','יפו','רמת גן','גבעתיים','בני ברק','פתח תקווה','פת','ראש העין','כפר סבא','רעננה','הוד השרון','הרצליה','רמת השרון','מודיעין','לוד','רמלה','קריית אונו','אור יהודה','יהוד','גבעת שמואל','סביון','גני תקווה','שוהם','באר יעקב','קריית גת','קריית מלאכי','גן יבנה','בית דגן','אזור','כפר שמריהו'];
-      const center = CENTER.some(c => city.indexOf(c) > -1 || c.indexOf(city) > -1);
+      /* free travel zone: worker/travel-zone.js (07/12: Beer Sheva to Herzliya + Beit Shemesh) */
+      const center = CENTER_CITIES.some(c => city.indexOf(c) > -1 || c.indexOf(city) > -1);
       const travel0 = center ? 0 : (n >= 2 ? 500 : 250);
       /* bundle travel (01/11): the winter deals carry ₪250 flat whatever the hostess count */
       const travel = travel0 && bundle && bundle.travel != null && bundle.guests.includes(guests) ? Math.min(travel0, bundle.travel) : travel0;
