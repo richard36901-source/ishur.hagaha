@@ -382,6 +382,11 @@
     #list>.cr-list{overflow:auto;max-height:calc(100vh - var(--lt,240px) - 14px);min-height:260px}
     #list>.cr-list>.cr-hd{position:sticky;top:0;z-index:3}
   }
+  /* 07/12 Richard: Save the Date wording in ניהול לקוח */
+  .std-tx{padding:10px 0 4px;display:flex;flex-direction:column;gap:8px}
+  .std-pv{white-space:pre-wrap;background:var(--rail);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.55;color:var(--ink)}
+  .std-l{font-size:12.5px;font-weight:600;color:var(--ink2)}
+  .std-ta{width:100%;box-sizing:border-box;min-height:140px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:14px;line-height:1.5;resize:vertical}
 </style>
 </head>
 <body class="ic-ui">
@@ -1355,7 +1360,13 @@
       P('invite',
         G('תמונת ההזמנה', '<div class="mg-row"><span class="l">תמונה</span><span class="v mg-note">מחליפה מיד, גם אם ההזמנות כבר יצאו (שליחות הבאות עם התמונה החדשה)</span><span class="a"><label class="mg-btn ic-btn ic-btn-secondary">' + IC('image') + '<span>החלפת תמונה</span><input type="file" accept="image/*" data-img hidden></label></span></div>' +
           /* 06/12 Save the Date: its own image, apart from the invitation (only events that bought it accept the upload) */
-          '<div class="mg-row"><span class="l">Save the Date</span><span class="v mg-note"><img data-stdth alt="" hidden style="width:44px;height:44px;object-fit:cover;border-radius:8px;cursor:zoom-in;vertical-align:middle"> <span data-stdnote>תמונה נפרדת להודעת ה-Save the Date</span></span><span class="a"><label class="mg-btn ic-btn ic-btn-secondary">' + IC('image') + '<span>תמונת Save the Date</span><input type="file" accept="image/jpeg,image/png" data-stdimg hidden></label></span></div>') +
+          '<div class="mg-row"><span class="l">Save the Date</span><span class="v mg-note"><img data-stdth alt="" hidden style="width:44px;height:44px;object-fit:cover;border-radius:8px;cursor:zoom-in;vertical-align:middle"> <span data-stdnote>תמונה נפרדת להודעת ה-Save the Date</span></span><span class="a"><label class="mg-btn ic-btn ic-btn-secondary">' + IC('image') + '<span>תמונת Save the Date</span><input type="file" accept="image/jpeg,image/png" data-stdimg hidden></label></span></div>' +
+          /* 07/12 Richard: the Save the Date text exactly as it goes out, edit it (a new template to Meta), and Meta's state live */
+          '<div class="mg-row"><span class="l">נוסח Save the Date</span><span class="v"><span class="cr-b" data-stdst>טוען…</span> <span class="mg-note" data-stdtpl></span></span><span class="a"><button type="button" class="mg-btn ic-btn ic-btn-secondary" data-stdtx aria-expanded="false">' + IC('edit') + '<span>הצגה ועריכה</span></button></span></div>' +
+          '<div class="std-tx" data-stdbox hidden><p class="mg-note">כך ההודעה יוצאת לאורחים (עם התמונה וכפתור "הוספה ליומן"):</p><div class="std-pv" data-stdpv dir="auto">טוען…</div>' +
+            '<label class="std-l" for="stdTa">נוסח חדש</label><textarea id="stdTa" class="mg-in std-ta" rows="7" maxlength="900" dir="auto"></textarea>' +
+            '<p class="mg-note">בסוף ההודעה תמיד נוסף: <span dir="rtl">נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"</span>. נוסח חדש נשלח לאישור של Meta; עד שהוא מאושר, ה-Save the Date של האירוע לא יוצא. כאן לא נשלחת שום הודעה.</p>' +
+            '<div class="mg-acts"><button type="button" class="mg-btn p ic-btn ic-btn-primary" data-stdsave>שליחת הנוסח לאישור Meta</button><button type="button" class="mg-btn ic-btn ic-btn-secondary" data-stdtx>סגירה</button></div><p class="mg-note" data-stderr role="status"></p></div>') +
         G('נוסח ההזמנה', '<div class="mg-row"><label class="l" for="popStyle">נוסח</label><span class="v"><select id="popStyle" class="mg-in" aria-label="נוסח ההזמנה" disabled><option>טוען…</option></select><span class="mg-note" id="popStyleNote"></span></span><span class="a"></span></div>') +
         G('דוגמה ללקוח', A(mgB('data-act="preview"', 'send', 'שלח דוגמת הזמנה ללקוח', 'g')))) +
       P('links',
@@ -1544,6 +1555,40 @@
           toast(j.ok ? 'תמונת ה-Save the Date נשמרה' : j.error === 'std-not-paid' ? 'לאירוע הזה אין Save the Date' : 'לא נשמרה: ' + (j.error || ''));
           si.value = ''; if (j.ok) show(Date.now().toString(36));
         }).catch(function () { toast('לא נשמרה'); });
+      });
+    })();
+    (function () {   /* 07/12 the Save the Date wording: exact text (preview-messages, the send's own builder), Meta state live (admin/std-text) */
+      var st = bg.querySelector('[data-stdst]'), tpl = bg.querySelector('[data-stdtpl]'), box = bg.querySelector('[data-stdbox]'), pv = bg.querySelector('[data-stdpv]'), ta = bg.querySelector('#stdTa'), sv = bg.querySelector('[data-stdsave]'), er = bg.querySelector('[data-stderr]');
+      if (!st || !box) return;
+      var SENDER = /\n*נשלח ע["״]י ishur\.io · הגיע בטעות\? השיבו ["״]טעות["״]\s*$/;
+      function paintState(j) {
+        if (!j || !j.ok) { st.textContent = 'לא נקרא'; st.className = 'cr-b'; return; }
+        st.textContent = j.approval_he || 'לא ידוע';
+        st.className = 'cr-b ' + (j.approval === 'APPROVED' ? 'good' : j.approval === 'PENDING' || j.approval === 'IN_APPEAL' ? 'warn' : '');
+        if (/REJECTED|DISABLED|PAUSED/.test(j.approval || '')) st.style.cssText = 'background:var(--critbg);color:var(--critink)'; else st.style.cssText = '';
+        tpl.textContent = j.custom ? 'נוסח של האירוע' : 'הנוסח הקבוע';
+      }
+      function loadState(live) { return api('admin/std-text', { token: t, action: 'get', live: live ? 1 : 0 }).then(function (r) { return r.json(); }).then(function (j) { paintState(j); return j; }).catch(function () { paintState(null); return null; }); }
+      function loadText(j) {
+        return api('preview-messages', { token: t, send: 'std' }).then(function (r) { return r.json(); }).then(function (p) {
+          var m = p && p.messages && p.messages[0]; pv.textContent = m ? m.text : 'אין עדיין Save the Date לאירוע הזה';
+          if (!ta.value) ta.value = j && j.custom ? j.client_text : m ? String(m.text).replace(SENDER, '') : '';
+        }).catch(function () { pv.textContent = 'לא נקרא'; });
+      }
+      loadState();
+      bg.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-stdtx]'); if (!b || !bg.contains(b)) return;
+        var open = box.hidden; box.hidden = !open; bg.querySelector('.mg-row [data-stdtx]').setAttribute('aria-expanded', String(open));
+        if (open) { er.textContent = ''; loadState(true).then(loadText); ta.focus(); }
+      });
+      sv.addEventListener('click', function () {
+        var v = ta.value.trim(); if (!v) { er.textContent = 'הנוסח ריק'; return; }
+        sv.disabled = true; sv.textContent = 'שולח לאישור…'; er.textContent = '';
+        api('admin/std-text', { token: t, action: 'save', text: v }).then(function (r) { return r.json(); }).then(function (j) {
+          sv.disabled = false; sv.textContent = 'שליחת הנוסח לאישור Meta';
+          if (j && j.ok) { paintState(j); toast(j.unchanged ? 'הנוסח לא השתנה' : 'הנוסח נשלח לאישור Meta'); loadText(j); return; }
+          er.textContent = ({ empty: 'הנוסח ריק', 'too-long': 'הנוסח ארוך מדי (עד 900 תווים)', 'no-variables': 'בלי סוגריים מסולסלים {{ }}', 'too-many-blank-lines': 'יותר מדי שורות ריקות ברצף', 'no-image': 'קודם מעלים תמונת Save the Date', 'header-upload-failed': 'התמונה לא עלתה ל-Meta, נסו שוב', 'meta-refused': 'Meta לא קיבלה את הנוסח' }[j && j.error] || 'לא נשמר') + (j && j.meta && j.meta.error && j.meta.error.message ? ' · ' + j.meta.error.message : '');
+        }).catch(function () { sv.disabled = false; sv.textContent = 'שליחת הנוסח לאישור Meta'; er.textContent = 'לא נשמר'; });
       });
     })();
     var fi = bg.querySelector('[data-img]');

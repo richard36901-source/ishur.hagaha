@@ -23,6 +23,7 @@
 
 import { sheetHookFetch } from './sheetsdirect.js';
 import { handleTmplCreate } from './tmpl-create.js';
+import { handleStdText, WABA as STD_WABA } from './std-staff.js';   /* 07/12 Save the Date wording from staff */
 import { applyBtnMap, listParts as btnListParts, btnMapOf, putPart as btnPutPart, hideUnchosen as btnHideUnchosen, handleBtnMap, validateButtons, buttonsComponent, onCustomTemplateStatus, handleGuestChoice } from './btn-map.js';
 import { handleD1Mirror, reconcile as d1Reconcile } from './d1mirror.js';   /* 26/11 D1 phase 1: sheet mirror (staging only, DB binding) */
 import * as audit from './audit.js';
@@ -15150,6 +15151,21 @@ const WORKER = {
         r.lead = { linked: true, closed: !!(le && le.status === 200), why: le && le.status !== 200 ? (le.body && le.body.error) || 'failed' : undefined };
       }
       return okJson(r, origin);
+    }
+    if (url.pathname === '/api/admin/std-text' && request.method === 'POST') {   /* 07/12 Save the Date wording from ניהול לקוח (std-staff.js) */
+      let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      if (!env.RATE) return deny(503, 'not-configured', origin);
+      if (b.action === 'save') { const a = await actorOf(env, request, b, actorDeps()).catch(() => null); b.by = (a && (a.name || a.email)) || 'staff'; }
+      const r = await handleStdText(env, b, {
+        isAdmin, kvGet: k => env.RATE.get(k).catch(() => null), kvPut: (k, v) => env.RATE.put(k, v),
+        status: async name => { if (b.live && env.RATE) await env.RATE.delete('tmplst:' + name).catch(() => {}); return templateStatus(env, name); },   /* live:1 skips the 10-minute cache */
+        imageUrl: t => stdImageUrl(env, t).catch(() => ''), pubId: t => pubIdOf(env, t).catch(() => ''),
+        headerHandle: async u => { const h = await metaHeaderHandle(env, u, '1084149031015902', env.WA_TOKEN_GUESTS).catch(() => null); return h && !h.video ? h.handle : ''; },
+        createTemplate: async payload => { if (!env.WA_TOKEN_GUESTS) return { ok: false, meta: { error: 'not-configured' } };
+          const rr = await fetch(`https://graph.facebook.com/v21.0/${STD_WABA.guests}/message_templates`, { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN_GUESTS, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(() => null);
+          return { ok: !!(rr && rr.ok), meta: rr ? await rr.json().catch(() => null) : null }; },
+        log: o => logEvent(env, o).catch(() => {}), now: () => new Date().toISOString() });
+      return r.status === 200 ? okJson(r.body, origin) : deny(r.status, r.error, origin);
     }
     if (url.pathname === '/api/admin/std' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
