@@ -21,8 +21,8 @@
 <script src="/assets/when-presets.js"></script>   <!-- 07/12 "מתי לחייג" presets (menu.js) -->
 <script src="/assets/menu.js?v=3ccae145"></script>
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
-<script src="/next/assets/avatars.js?v=1" defer></script>   <!-- 07/12 user pictures (window.IshurFaces) -->
-<script src="/next/assets/adminbar.js?v=139a3cb5" defer></script>
+<script src="/next/assets/avatars.js?v=0ba53a8b" defer></script>   <!-- 07/12 user pictures (window.IshurFaces) -->
+<script src="/next/assets/adminbar.js?v=e193146b" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=65326e61"></script>
@@ -1013,8 +1013,9 @@
   var OUTCOMES = ['ענה', 'לא ענה', 'תפוס', 'מספר שגוי'];
   function feedOf(l) {
     var t = timeline[l.id], rows = [], seen = {};
-    if (t) { var th = L.thread(t.notes, t.activities); th.comments.forEach(function (c) { rows.push({ at: c.at, who: c.who || 'צוות', text: c.text, kind: 'note' }); seen[String(c.text).trim()] = 1; }); th.history.forEach(function (h) { rows.push({ at: h.at, who: h.who || '', text: h.text, kind: 'act', state: h.state }); }); }
-    (MUP[l.id] || []).forEach(function (u) { if (!seen[String(u.text).trim()]) rows.push({ at: u.at, who: u.who || 'צוות', email: u.email || '', text: u.text, kind: 'monday' }); });
+    if (t) { var th = L.thread(t.notes, t.activities); th.comments.forEach(function (c) { rows.push({ at: c.at, who: c.who || 'צוות', text: c.text, kind: 'note' }); var sk = String(c.text).trim(); seen[sk] = (seen[sk] || 0) + 1; }); th.history.forEach(function (h) { rows.push({ at: h.at, who: h.who || '', text: h.text, kind: 'act', state: h.state }); }); }
+    /* 07/12: one monday row per our own note (the author prefix is gone, so two quick "לא ענה" and one typed one stay three rows) */
+    (MUP[l.id] || []).forEach(function (u) { var mk = String(u.text).trim(); if (seen[mk] > 0) { seen[mk]--; return; } rows.push({ at: u.at, who: u.who || 'צוות', email: u.email || '', text: u.text, kind: 'monday' }); });
     rows.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
     /* lines of monday's הערות column that are not one of our own notes (written in monday, or before this screen) */
     var col = noteLines(l).filter(function (n) { for (var k in seen) if (k && n.indexOf(k) >= 0) return false; return true; }).reverse().map(function (n) { return { at: '', who: '', text: n, kind: 'col' }; });
