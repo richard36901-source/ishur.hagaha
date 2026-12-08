@@ -388,7 +388,7 @@ export async function crmTouch(env, rawPhone, { dir = 'in', text = '', ch = 'cli
   let lead = await store.get('leads', leadIdOf(phone));
   const isClient = !!client || !!(env.RATE && await env.RATE.get('client:' + phone).catch(() => null));
   if (!lead && !isClient && dir === 'in') lead = await store.upsert('leads', { id: leadIdOf(phone), phone, status: 'new', source: 'whatsapp', tags: [], created_at: when });
-  const act = { kind: dir === 'in' ? 'wa_in' : 'wa_out', dir, text: String(text || '').slice(0, 500), at: when, id, meta: { template: template || undefined, ok, who: who || undefined } };
+  const act = { kind: dir === 'in' ? 'wa_in' : 'wa_out', dir, text: String(text || '').slice(0, 4096), at: when, id, meta: { template: template || undefined, ok, who: who || undefined } };
   const done = [];
   if (lead) {
     await store.appendActivity({ entity_type: 'lead', entity_id: lead.id, ...act });

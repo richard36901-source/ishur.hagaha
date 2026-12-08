@@ -4410,7 +4410,7 @@ async function handleWaWebhook(request, env, url) {
         try {
           const echoCh = isGuestPhone(env, phoneId) ? 'guests' : 'client';
           const eParsed = parseInboundReply(msg);
-          const eBody = (eParsed ? textOf(eParsed) : '').slice(0, 300);
+          const eBody = (eParsed ? textOf(eParsed) : '').slice(0, 4096);   /* 08/12 Richard: phone messages were cut at 300 letters; 4096 = WhatsApp's own limit */
           const ets = await freeLogTs(env, peer, msgTime(msg, Date.now(), { echo: true }), msg.id ? String(msg.id).slice(0, 120) : '');   /* 28/11: Meta's send time, not the webhook's arrival (inbound.js) */
           await putLog(env, 'log:' + peer + ':' + ets, ({
             ...inboundExtras(msg),
