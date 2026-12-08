@@ -41,7 +41,12 @@
     if (!data) return null;
     var e = String(email || '').toLowerCase(), n = String(name || '').trim();
     var u = e ? data.users.filter(function (x) { return x.email === e; })[0] : null;
-    return u || (n ? data.users.filter(function (x) { return String(x.name || '').trim() === n; })[0] || null : null);
+    if (u || !n) return u || null;
+    var hit = data.users.filter(function (x) { return String(x.name || '').trim() === n; })[0];
+    if (hit) return hit;
+    /* 08/12 Richard: monday writes "Richard Tomskiy", the system knows richardtomskiy@gmail.com → match by the email's name part */
+    var flat = n.toLowerCase().replace(/[^a-z0-9]/g, ''), first = (n.toLowerCase().match(/^[a-z]+/) || [''])[0];
+    return data.users.filter(function (x) { var l = String(x.email || '').split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, ''); return flat && (l === flat || (first.length >= 4 && l.indexOf(first) === 0)); })[0] || null;
   }
   function face(name, email, cls) {
     var u = find(name, email), nm = String(name || (u && u.name) || '').trim();
