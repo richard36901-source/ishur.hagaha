@@ -10,6 +10,8 @@
    The pictures come only from POST /api/auth/avatar with the session (never an open URL). No session = letters only. */
 (function () {
   if (window.IshurFaces) return;
+  /* 08/12 Richard: pictures are round like an Instagram profile, everywhere */
+  try { var st = document.createElement('style'); st.textContent = '.ifc-img{border-radius:50%!important;object-fit:cover}'; (document.head || document.documentElement).appendChild(st); } catch (e) {}
   var API = ((window.ISHUR_CONFIG && window.ISHUR_CONFIG.endpoint) ? window.ISHUR_CONFIG.endpoint('status').replace(/\/api\/status$/, '') : (location.hostname === 'localhost' ? '' : 'https://go.ishur.io')) + '/api/auth/avatar';
   var CK = 'ishur_faces', TTL = 10 * 60 * 1000, P = null, data = null, subs = [];
   function sess() {
@@ -88,11 +90,11 @@
     var cur = find(name, email), V = 280;
     var css = '#ifcEd{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:1rem}' +
       '#ifcEd .bx{background:var(--card,#fff);color:var(--ink,#111);border-radius:8px;padding:1rem;width:min(340px,100%);display:flex;flex-direction:column;gap:.7rem;align-items:center}' +
-      '#ifcEd .vw{width:' + V + 'px;height:' + V + 'px;max-width:100%;position:relative;overflow:hidden;border-radius:50%;background:#ddd;touch-action:none;cursor:grab}' +
+      '#ifcEd .vw{background:#fff;width:' + V + 'px;height:' + V + 'px;max-width:100%;position:relative;overflow:hidden;border-radius:50%;background:#ddd;touch-action:none;cursor:grab}' +
       '#ifcEd .vw img{position:absolute;left:0;top:0;transform-origin:0 0;user-select:none;-webkit-user-drag:none;max-width:none}' +
       '#ifcEd input[type=range]{width:100%;min-height:44px}#ifcEd .r{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center;width:100%}#ifcEd .r>*{min-height:44px;cursor:pointer}#ifcEd .h{font-size:.8rem;opacity:.7}';
     var el = document.createElement('div'); el.id = 'ifcEd'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'עריכת תמונה');
-    el.innerHTML = '<style>' + css + '</style><div class="bx"><b>' + esc(name || email) + '</b><div class="vw"><img alt=""></div><div class="h">גררו להזזה, הסליידר לזום</div>' +
+    el.innerHTML = '<style>' + css + '</style><div class="bx"><b>' + esc(name || email) + '</b><div class="vw"><img alt=""></div><div class="h">גררו להזזה, הסליידר לזום (שמאלה עד הסוף = כל התמונה בעיגול)</div>' +
       '<input type="range" min="1" max="4" step="0.01" value="1" aria-label="זום"><div class="r">' +
       '<button type="button" class="ic-btn ic-btn-sm ic-btn-primary btn p" data-a="save">שמירה</button>' +
       '<label class="ic-btn ic-btn-sm ic-btn-secondary btn">החלפת תמונה<input type="file" accept="image/*" hidden></label>' +
@@ -101,11 +103,11 @@
     var vw = el.querySelector('.vw'), im = vw.querySelector('img'), rng = el.querySelector('input[type=range]');
     var src = null, base = 1, z = 1, x = 0, y = 0, W = 0, H = 0;
     function vs() { return vw.clientWidth || V; }
-    function clamp() { var s = base * z, S = vs(); x = Math.min(0, Math.max(S - W * s, x)); y = Math.min(0, Math.max(S - H * s, y)); }
+    function clamp() { var s = base * z, S = vs(); x = W * s <= S ? (S - W * s) / 2 : Math.min(0, Math.max(S - W * s, x)); y = H * s <= S ? (S - H * s) / 2 : Math.min(0, Math.max(S - H * s, y)); }
     function draw() { clamp(); im.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + (base * z) + ')'; }
     function use(img) {
       src = img; W = img.naturalWidth || img.width; H = img.naturalHeight || img.height; var S = vs();
-      base = S / Math.min(W, H); z = 1; rng.value = 1; x = (S - W * base) / 2; y = (S - H * base) / 2;
+      base = S / Math.min(W, H); z = 1; rng.min = (Math.min(W, H) / Math.max(W, H)).toFixed(3); rng.value = 1; x = (S - W * base) / 2; y = (S - H * base) / 2;
       var c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(img, 0, 0);
       im.src = c.toDataURL('image/png'); im.width = W; im.height = H; draw();
     }
@@ -117,13 +119,13 @@
     vw.addEventListener('pointerdown', function (e) { vw.setPointerCapture(e.pointerId); drag = { px: e.clientX, py: e.clientY, x: x, y: y }; vw.style.cursor = 'grabbing'; });
     vw.addEventListener('pointermove', function (e) { if (!drag) return; x = drag.x + e.clientX - drag.px; y = drag.y + e.clientY - drag.py; draw(); });
     vw.addEventListener('pointerup', function () { drag = null; vw.style.cursor = 'grab'; });
-    vw.addEventListener('wheel', function (e) { e.preventDefault(); rng.value = Math.min(4, Math.max(1, z * (e.deltaY < 0 ? 1.08 : 1 / 1.08))); rng.dispatchEvent(new Event('input')); }, { passive: false });
+    vw.addEventListener('wheel', function (e) { e.preventDefault(); rng.value = Math.min(4, Math.max(+rng.min, z * (e.deltaY < 0 ? 1.08 : 1 / 1.08))); rng.dispatchEvent(new Event('input')); }, { passive: false });
     el.addEventListener('click', function (e) {
       if (e.target === el || (e.target.getAttribute && e.target.getAttribute('data-a') === 'x')) return close(null);
       if (!(e.target.getAttribute && e.target.getAttribute('data-a') === 'save') || !src) return;
-      var s = base * z, S = vs(), side = S / s, sx = -x / s, sy = -y / s, O = Math.min(512, Math.round(side));
+      var s = base * z, S = vs(), O = Math.max(1, Math.min(512, Math.round(S / s))), k = O / S;
       var c = document.createElement('canvas'); c.width = O; c.height = O; var g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, O, O);
-      g.drawImage(src, sx, sy, side, side, 0, 0, O, O);
+      g.drawImage(src, x * k, y * k, W * s * k, H * s * k);
       e.target.disabled = true; set(email, encode(c)).then(function (j) { close(j); }, function () { close({ ok: false, error: 'net' }); });
     });
     el.querySelector('input[type=file]').addEventListener('change', function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ''; fromFile(f).catch(function (er) { close({ ok: false, error: er.message }); }); });
