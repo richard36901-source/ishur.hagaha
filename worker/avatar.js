@@ -7,7 +7,7 @@
      · 'name'  {email, name}     → the display name. A manager only.
    A manager = the owner, or a user with the "ניהול" role (roles.js 'admin'): Richard and Shalev.
    The browser makes the picture about 128px (a canvas) before it sends it. Here: JPEG, PNG or WebP only, checked by
-   its first bytes (never SVG: it can carry a script), at most 64 KB. Kept in KV avatar:<email>, never on an open URL:
+   its first bytes (never SVG: it can carry a script), at most 512 KB. Kept in KV avatar:<email>, never on an open URL:
    the picture only leaves this route, and the route only answers a valid session (read here, not from the gate,
    which lets a request through when it fails).
    ============================================================================ */
@@ -16,7 +16,7 @@ import { rolesOf } from './roles.js';
 import { okJson, deny } from './lib.js';
 
 export const AVATAR_KEY = email => 'avatar:' + normEmail(email);
-export const AVATAR_MAX = 64 * 1024;
+export const AVATAR_MAX = 512 * 1024;   /* 08/12 Richard: full quality — 512px pictures, up to 512 KB */
 const TYPES = { 'image/jpeg': [0xff, 0xd8, 0xff], 'image/png': [0x89, 0x50, 0x4e, 0x47], 'image/webp': [0x52, 0x49, 0x46, 0x46] };
 
 /* a data URL → {ok, mime, b64} or {ok:false, error} */

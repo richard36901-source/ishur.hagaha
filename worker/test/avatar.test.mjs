@@ -25,7 +25,7 @@ test('the image check: jpeg/png/webp by their first bytes; svg, a lie about the 
   assert.equal(checkImage('data:image/webp;base64,' + Buffer.from('RIFF\0\0\0\0WEBPVP8 ').toString('base64')).ok, true);
   assert.equal(checkImage('data:image/svg+xml;base64,' + Buffer.from('<svg onload=alert(1)>').toString('base64')).error, 'bad-type');
   assert.equal(checkImage('data:image/png;base64,' + Buffer.from('<html>').toString('base64')).error, 'bad-image');
-  assert.equal(checkImage('data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(70000)]).toString('base64')).error, 'too-big');
+  assert.equal(checkImage('data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(600000)]).toString('base64')).error, 'too-big');
   assert.equal(checkImage('https://evil.example/x.png').error, 'bad-type');
 });
 

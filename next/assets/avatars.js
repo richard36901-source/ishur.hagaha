@@ -45,20 +45,33 @@
     if (u && u.img) return '<img class="' + esc(cls || '') + ' ifc-img" src="' + esc(u.img) + '" alt="" aria-hidden="true" decoding="async">';
     return '<span class="' + esc(cls || '') + '" aria-hidden="true">' + esc(nm.charAt(0) || '·') + '</span>';
   }
-  function resize(file) {
+  /* 08/12 Richard: an upload was refused, and keep full quality. Accept any picture the browser can read
+     (also files with an empty type, judged by the name), honour the phone's rotation, and keep 512px. */
+  var IMG_EXT = /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i;
+  function decode(file) {
+    if (window.createImageBitmap) return createImageBitmap(file, { imageOrientation: 'from-image' }).catch(function () { return viaImg(file); });
+    return viaImg(file);
+  }
+  function viaImg(file) {
     return new Promise(function (res, rej) {
-      if (!file || !/^image\/(jpeg|png|webp|heic|heif|gif)$/.test(file.type || '')) { rej(new Error('bad-type')); return; }
       var url = URL.createObjectURL(file), img = new Image();
-      img.onload = function () {
-        var S = 128, c = document.createElement('canvas'); c.width = S; c.height = S;
-        var side = Math.min(img.naturalWidth, img.naturalHeight), sx = (img.naturalWidth - side) / 2, sy = (img.naturalHeight - side) / 2;
-        var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); g.drawImage(img, sx, sy, side, side, 0, 0, S, S);
-        URL.revokeObjectURL(url);
-        var out = c.toDataURL('image/webp', 0.86); if (out.indexOf('data:image/webp') !== 0) out = c.toDataURL('image/jpeg', 0.86);
-        res(out);
-      };
-      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error('bad-image')); };
+      img.onload = function () { URL.revokeObjectURL(url); res(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error(/hei[cf]/i.test((file.type || '') + file.name) ? 'heic' : 'bad-image')); };
       img.src = url;
+    });
+  }
+  function resize(file) {
+    if (!file || !(/^image\//.test(file.type || '') || (!file.type && IMG_EXT.test(file.name || '')))) return Promise.reject(new Error('bad-type'));
+    return decode(file).then(function (img) {
+      var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+      var side = Math.min(w, h), S = Math.min(512, side), sx = (w - side) / 2, sy = (h - side) / 2;
+      var c = document.createElement('canvas'); c.width = S; c.height = S;
+      var g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); g.drawImage(img, sx, sy, side, side, 0, 0, S, S);
+      if (img.close) try { img.close(); } catch (e) {}
+      var webp = c.toDataURL('image/webp', 0.5).indexOf('data:image/webp') === 0, type = webp ? 'image/webp' : 'image/jpeg';
+      var LIM = 500 * 1024 * 4 / 3, out = '';
+      for (var q = 0.95; q >= 0.6; q -= 0.07) { out = c.toDataURL(type, q); if (out.length < LIM) break; }
+      return out;
     });
   }
   function change(body) { return post(body).then(function (j) { if (j && j.ok) { try { sessionStorage.removeItem(CK); } catch (e) {} return load(true).then(function () { return j; }); } return j; }); }

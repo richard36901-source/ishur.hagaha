@@ -49,14 +49,14 @@
     <div class="who" id="who"></div>
     <div class="face" id="face" hidden>
       <span class="pic" id="pic" aria-hidden="true"></span>
-      <div class="facts"><label class="ic-btn ic-btn-secondary btn fbtn" for="picIn">החלפת תמונה</label><input type="file" id="picIn" accept="image/jpeg,image/png,image/webp,image/heic" hidden><button class="ic-btn ic-btn-ghost btn fbtn" id="picOff" type="button" hidden>הסרת התמונה</button></div>
+      <div class="facts"><label class="ic-btn ic-btn-secondary btn fbtn" for="picIn">החלפת תמונה</label><input type="file" id="picIn" accept="image/*" hidden><button class="ic-btn ic-btn-ghost btn fbtn" id="picOff" type="button" hidden>הסרת התמונה</button></div>
     </div>
     <div class="acts"><a class="ic-btn ic-btn-primary btn p" id="go" href="/next/admin.html">המשך</a><button class="ic-btn ic-btn-secondary btn" id="out" type="button">יציאה</button></div>
   </div>
   <div class="msg" id="msg" role="status" aria-live="polite"></div>
   <div class="info" id="info" hidden>נכנסים עם חשבון Google. רק כתובות שהבעלים אישר יכולות להיכנס. הכניסה נשמרת במכשיר הזה ל-30 יום, ואפשר לצאת בכל רגע.</div>
 </main>
-<script src="/next/assets/avatars.js?v=0ba53a8b"></script>
+<script src="/next/assets/avatars.js?v=9b8240f8"></script>
 <script>
 (function () {
   var API = (location.hostname === 'localhost' ? '' : 'https://go.ishur.io') + '/api/auth/';
@@ -82,7 +82,7 @@
       $('pic').innerHTML = img ? '<img src="' + img.replace(/"/g, '') + '" alt="">' : ''; if (!img) $('pic').textContent = String(meUser.name || meUser.email).trim().charAt(0);
       $('picOff').hidden = !img; });
   }
-  var FERR = { 'too-big': 'התמונה גדולה מדי', 'bad-type': 'רק תמונה (JPG, PNG או WebP)', 'bad-image': 'הקובץ לא נקרא כתמונה' };
+  var FERR = { 'too-big': 'התמונה גדולה מדי', 'bad-type': 'רק קובץ תמונה', 'bad-image': 'הקובץ לא נקרא כתמונה', 'heic': 'תמונת HEIC מהאייפון לא נפתחת בדפדפן הזה. שמרו אותה כ-JPG או העלו מהטלפון' };
   $('picIn').addEventListener('change', function () {
     var f = this.files && this.files[0]; this.value = ''; if (!f || !window.IshurFaces) return;
     say('שומר…');
