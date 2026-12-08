@@ -319,15 +319,21 @@
     corner.appendChild(bph);
     var theme = document.createElement('button');
     theme.type = 'button'; theme.className = 'ibar-ico ibar-theme';
-    var isDark = function () { return document.documentElement.getAttribute('data-theme') === 'dark'; };
-    var paintTheme = function () { theme.innerHTML = isDark() ? sun : moon; theme.setAttribute('aria-label', isDark() ? 'מעבר לתצוגה בהירה' : 'מעבר לתצוגה כהה'); theme.title = isDark() ? 'בהיר' : 'כהה'; };
+    /* 08/12 Richard: three modes — מערכת (follows the device, live) → בהיר → כהה; absent key = system */
+    var autoIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></svg>';
+    var tmq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+    var tMode = function () { var t = ''; try { t = localStorage.getItem('ishur_theme') || ''; } catch (e) {} return t === 'light' || t === 'dark' ? t : 'system'; };
+    var tApply = function () { var m = tMode(), d = m === 'dark' || (m === 'system' && !!(tmq && tmq.matches)); if (d) document.documentElement.setAttribute('data-theme', 'dark'); else if (m === 'light') document.documentElement.setAttribute('data-theme', 'light'); else document.documentElement.removeAttribute('data-theme'); };
+    var THE = { system: 'מערכת (לפי המכשיר)', light: 'בהיר', dark: 'כהה' };
+    var paintTheme = function () { var m = tMode(); theme.innerHTML = m === 'system' ? autoIco : m === 'dark' ? moon : sun; theme.setAttribute('aria-label', 'מצב תצוגה: ' + THE[m]); theme.title = 'מצב תצוגה: ' + THE[m]; };
     var flipTheme = function () {
-      var dark = isDark();
-      if (dark) document.documentElement.setAttribute('data-theme', 'light'); else document.documentElement.setAttribute('data-theme', 'dark');
-      try { localStorage.setItem('ishur_theme', dark ? 'light' : 'dark'); } catch (e) {}
-      paintTheme();
+      var m = tMode(), n = m === 'system' ? 'light' : m === 'light' ? 'dark' : 'system';
+      try { if (n === 'system') localStorage.removeItem('ishur_theme'); else localStorage.setItem('ishur_theme', n); } catch (e) {}
+      tApply(); paintTheme();
+      try { document.dispatchEvent(new CustomEvent('ishur:theme')); } catch (e) {}
     };
-    theme.addEventListener('click', flipTheme); paintTheme();
+    if (tmq && tmq.addEventListener) tmq.addEventListener('change', function () { if (tMode() === 'system') { tApply(); paintTheme(); } });
+    theme.addEventListener('click', flipTheme); tApply(); paintTheme();
     var tools = document.createElement('button');
     tools.type = 'button';
     tools.className = 'ibar-ico';
