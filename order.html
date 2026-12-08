@@ -95,7 +95,8 @@
   post('/api/promo-info', { o: o }).then(function (j) {
     if (!j || !j.ok) { gone(); return; }
     $('oT').textContent = j.title || 'חבילת אישורי הגעה';
-    var li = ['אישורי הגעה בוואטסאפ · ' + (j.plan || 'הכל כלול'), 'עד ' + j.tier + ' רשומות'];
+    /* 08/12 Richard: a hostess-only order (tier 0) shows only the hostesses, no RSVP lines */
+    var li = Number(j.tier) > 0 ? ['אישורי הגעה בוואטסאפ · ' + (j.plan || 'הכל כלול'), 'עד ' + j.tier + ' רשומות'] : [];
     if (j.hostess) li.push(j.hostess === 1 ? 'דיילת אחת באירוע' : j.hostess + ' דיילות באירוע');
     $('oL').innerHTML = ''; li.forEach(function (t) { var e = document.createElement('li'); e.textContent = t; $('oL').appendChild(e); });
     $('oS').textContent = '₪' + Number(j.sum).toLocaleString('he-IL');
