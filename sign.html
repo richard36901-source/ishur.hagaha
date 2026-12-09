@@ -48,17 +48,29 @@
     <p class="muted" id="lead">קראו את ההסכם ואת התקנון שבסופו (נספח א'). אחרי זה ממלאים את הפרטים למטה וחותמים.</p>
     <iframe id="frame" title="ההסכם"></iframe>
     <form class="card" id="form" novalidate>
+      <div id="s1">
       <label for="name">שם מלא (פרטי ומשפחה)</label>
       <input type="text" id="name" autocomplete="name" required>
       <div class="err" id="eName"></div>
       <label for="idno">תעודת זהות</label>
       <input id="idno" inputmode="numeric" autocomplete="off" maxlength="9" dir="ltr" required>
       <div class="err" id="eId"></div>
+      <div id="askEvent" hidden><label for="fEvent">סוג האירוע</label>
+        <input type="text" id="fEvent" list="evTypes" autocomplete="off"><datalist id="evTypes"><option>חתונה</option><option>בר מצווה</option><option>בת מצווה</option><option>ברית</option><option>חינה</option><option>יום הולדת</option></datalist>
+        <div class="err" id="eEvent"></div></div>
+      <div id="askDate" hidden><label for="fDate">תאריך האירוע</label>
+        <input type="date" id="fDate"><div class="err" id="eDate"></div></div>
+      <div id="askVenue" hidden><label for="fVenue">מקום האירוע</label>
+        <input type="text" id="fVenue" autocomplete="off"><div class="err" id="eVenue"></div></div>
       <div id="askHandles" hidden><label for="handles">העמודים שלך ברשתות (אינסטגרם, טיקטוק)</label>
         <input type="text" id="handles" dir="ltr" autocomplete="off" placeholder="@name">
         <div class="err" id="eHandles"></div></div>
       <fieldset id="askChoice" hidden style="border:0;padding:0;margin:0"><legend style="padding:0;font-weight:600;margin:.9rem 0 .3rem">ההטבה שבחרת</legend>
         <div id="choices"></div><div class="err" id="eChoice"></div></fieldset>
+      <button class="btn" id="next" type="button" hidden style="margin-top:1rem">המשך לצפייה בהסכם</button>
+      <div class="err" id="eNext"></div>
+      </div>
+      <div id="s2">
       <label>חתימה</label>
       <div class="tabs"><button type="button" id="tDraw" aria-pressed="true">ציור ביד</button><button type="button" id="tType" aria-pressed="false">הקלדה</button></div>
       <div id="drawBox"><canvas id="pad" aria-label="אזור החתימה"></canvas><div style="margin-top:.4rem"><button type="button" class="ghost" id="clear">ניקוי</button></div></div>
@@ -67,7 +79,9 @@
       <label class="agree"><input type="checkbox" id="agree"><span id="agreeTxt">קראתי ואני מסכים להסכם ולתקנון</span></label>
       <div class="err" id="eAgree"></div>
       <button class="btn" id="send" type="submit">חתימה על ההסכם</button>
+      <button type="button" class="ghost" id="back" hidden style="margin-top:.6rem;min-height:44px">חזרה לתיקון הפרטים</button>
       <p class="muted" style="margin-top:.8rem">בחתימה נשמרים: השם, תעודת הזהות, החתימה, שעת החתימה, כתובת ה-IP, סוג המכשיר והדפדפן. אם תאשרו את בקשת המיקום של הדפדפן, נשמר גם המיקום. אפשר לסרב, והחתימה תעבוד גם כך.</p>
+      </div>
     </form>
   </section>
   <div id="done" class="card done" hidden><b>ההסכם נחתם. תודה!</b><span class="muted">עותק חתום נשמר אצלנו. אפשר לסגור את הדף.</span></div>
@@ -78,7 +92,7 @@
   var $ = function (id) { return document.getElementById(id); };
   function base() { return (CFG && CFG.endpoint) ? CFG.endpoint('status').replace(/\/api\/status$/, '') : 'https://go.ishur.io'; }
   var D = (/[?&]d=([0-9a-f]{20}\.[0-9a-f]{24})\b/.exec(location.search) || [])[1] || '';
-  var gps = null, gpsRefused = false, kind = 'draw', drawn = false, ask = null;
+  var gps = null, gpsRefused = false, kind = 'draw', drawn = false, ask = null, steps = false;
   function facts() {
     var c = { screen: (screen.width || 0) + 'x' + (screen.height || 0), lang: (navigator.language || '').slice(0, 12) };
     try { c.tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
@@ -102,6 +116,9 @@
     if (j.kind === 'influencer') $('lead').textContent = 'קראו את ההסכם. אחרי זה ממלאים את הפרטים למטה וחותמים.';
     ask = j.ask || null;
     if (ask && ask.handles) $('askHandles').hidden = false;
+    if (ask && ask.event) $('askEvent').hidden = false; if (ask && ask.date) $('askDate').hidden = false; if (ask && ask.venue) $('askVenue').hidden = false;
+    /* 09/12 Richard: for a creator it is three steps — a form with every field, then the document with her details in, then signature and send */
+    if (j.kind === 'influencer') { steps = true; $('lead').textContent = 'שלב 1 מתוך 3: ממלאים את הפרטים. בשלב הבא תראו את ההסכם המלא עם הפרטים שלכם, ורק אחר כך חותמים.'; $('frame').hidden = true; $('s2').hidden = true; $('next').hidden = false; $('send').textContent = 'אישור ושליחה'; $('back').hidden = false; }
     if (ask && ask.choice) { $('askChoice').hidden = false; $('choices').innerHTML = Object.keys(ask.choice).map(function (k) {
       return '<label class="agree" style="margin:.2rem 0"><input type="radio" name="choice" value="' + k + '"><span></span></label>'; }).join('');
       Array.prototype.forEach.call($('choices').querySelectorAll('label'), function (l) { l.querySelector('span').textContent = ask.choice[l.querySelector('input').value]; }); }
@@ -127,27 +144,55 @@
   $('tDraw').addEventListener('click', function () { setKind('draw'); });
   $('tType').addEventListener('click', function () { setKind('type'); if (!$('typed').value) $('typed').value = $('name').value; });
 
-  var ERR = { 'full-name-required': ['eName', 'כתבו שם פרטי ושם משפחה.'], 'bad-id-number': ['eId', 'מספר תעודת הזהות לא תקין.'], 'agree-required': ['eAgree', 'צריך לסמן שקראתם ואתם מסכימים.'], 'bad-signature': ['eSig', 'חסרה חתימה.'], 'choice-required': ['eChoice', 'בחרו אחת משתי ההטבות.'], 'handles-required': ['eHandles', 'כתבו את שם העמוד שלכם.'] };
+  function fields() {
+    var pick = document.querySelector('input[name=choice]:checked');
+    return { name: $('name').value.trim().replace(/\s+/g, ' '), id_no: $('idno').value, choice: pick ? pick.value : undefined, handles: $('handles').value.trim() || undefined,
+      event: $('fEvent').value.trim() || undefined, date: $('fDate').value || undefined, venue: $('fVenue').value.trim() || undefined };
+  }
+  function checkFields(f) {
+    var bad = false; ['eName', 'eId', 'eChoice', 'eHandles', 'eEvent', 'eDate', 'eVenue', 'eNext'].forEach(function (k) { $(k).textContent = ''; });
+    if (f.name.replace(/\s/g, '').length < 4 || f.name.indexOf(' ') < 0) { $('eName').textContent = ERR['full-name-required'][1]; bad = true; }
+    if (!idOk(f.id_no)) { $('eId').textContent = ERR['bad-id-number'][1]; bad = true; }
+    if (ask && ask.choice && !f.choice) { $('eChoice').textContent = ERR['choice-required'][1]; bad = true; }
+    if (ask && ask.handles && (f.handles || '').length < 2) { $('eHandles').textContent = ERR['handles-required'][1]; bad = true; }
+    if (ask && ask.event && (f.event || '').length < 2) { $('eEvent').textContent = ERR['event-required'][1]; bad = true; }
+    if (ask && ask.date && !f.date) { $('eDate').textContent = ERR['date-required'][1]; bad = true; }
+    if (ask && ask.venue && (f.venue || '').length < 2) { $('eVenue').textContent = ERR['venue-required'][1]; bad = true; }
+    return !bad;
+  }
+  function step(n) {
+    $('s1').hidden = n !== 1; $('s2').hidden = n !== 2; $('frame').hidden = n !== 2;
+    $('lead').textContent = n === 1 ? 'שלב 1 מתוך 3: ממלאים את הפרטים. בשלב הבא תראו את ההסכם המלא עם הפרטים שלכם, ורק אחר כך חותמים.' : 'שלב 2 מתוך 3: קראו את ההסכם עם הפרטים שמילאתם. שלב 3: חותמים למטה ולוחצים "אישור ושליחה".';
+    if (n === 2) { sizePad(); if (!$('typed').value) $('typed').value = $('name').value; }
+    window.scrollTo(0, 0);
+  }
+  $('next').addEventListener('click', function () {
+    var f = fields(); if (!checkFields(f)) return;
+    var b = $('next'); b.disabled = true; b.textContent = 'מכין את ההסכם…';
+    f.action = 'preview'; f.d = D;
+    api(f).then(function (j) {
+      if (j.ok) { $('frame').srcdoc = j.html; step(2); return; }
+      var m = ERR[j.error]; if (m) $(m[0]).textContent = m[1]; else $('eNext').textContent = 'לא הצלחנו להכין את ההסכם כרגע. נסו שוב בעוד רגע.';
+    }).catch(function () { $('eNext').textContent = 'אין חיבור כרגע. נסו שוב בעוד רגע.'; }).then(function () { b.disabled = false; b.textContent = 'המשך לצפייה בהסכם'; });
+  });
+  $('back').addEventListener('click', function () { step(1); });
+  var ERR = { 'full-name-required': ['eName', 'כתבו שם פרטי ושם משפחה.'], 'bad-id-number': ['eId', 'מספר תעודת הזהות לא תקין.'], 'agree-required': ['eAgree', 'צריך לסמן שקראתם ואתם מסכימים.'], 'bad-signature': ['eSig', 'חסרה חתימה.'], 'choice-required': ['eChoice', 'בחרו אחת משתי ההטבות.'], 'handles-required': ['eHandles', 'כתבו את שם העמוד שלכם.'], 'event-required': ['eEvent', 'כתבו את סוג האירוע.'], 'date-required': ['eDate', 'בחרו את תאריך האירוע.'], 'venue-required': ['eVenue', 'כתבו את מקום האירוע.'] };
   $('form').addEventListener('submit', function (e) {
     e.preventDefault();
-    ['eName', 'eId', 'eSig', 'eAgree', 'eChoice', 'eHandles'].forEach(function (k) { $(k).textContent = ''; });
-    var name = $('name').value.trim().replace(/\s+/g, ' '), bad = false;
-    if (name.replace(/\s/g, '').length < 4 || name.indexOf(' ') < 0) { $('eName').textContent = ERR['full-name-required'][1]; bad = true; }
-    if (!idOk($('idno').value)) { $('eId').textContent = ERR['bad-id-number'][1]; bad = true; }
+    ['eSig', 'eAgree'].forEach(function (k) { $(k).textContent = ''; });
+    var f = fields(), name = f.name, bad = !checkFields(f);
+    if (bad && steps) { step(1); return; }
     var sig = kind === 'draw' ? (drawn ? pad.toDataURL('image/png') : '') : $('typed').value.trim();
     if (!sig || (kind === 'type' && sig.length < 2)) { $('eSig').textContent = ERR['bad-signature'][1]; bad = true; }
     if (!$('agree').checked) { $('eAgree').textContent = ERR['agree-required'][1]; bad = true; }
-    var pick = document.querySelector('input[name=choice]:checked'), handles = $('handles').value.trim();
-    if (ask && ask.choice && !pick) { $('eChoice').textContent = ERR['choice-required'][1]; bad = true; }
-    if (ask && ask.handles && handles.length < 2) { $('eHandles').textContent = ERR['handles-required'][1]; bad = true; }
     if (bad) return;
     $('send').disabled = true; $('send').textContent = 'חותם…';
-    api({ action: 'sign', d: D, name: name, id_no: $('idno').value, kind: kind, signature: sig, agree: true, choice: pick ? pick.value : undefined, handles: handles || undefined, client: facts() }).then(function (j) {
+    api({ action: 'sign', d: D, name: name, id_no: f.id_no, kind: kind, signature: sig, agree: true, choice: f.choice, handles: f.handles, event: f.event, date: f.date, venue: f.venue, client: facts() }).then(function (j) {
       if (j.ok) { $('doc').hidden = true; $('done').hidden = false; window.scrollTo(0, 0); return; }
       if (j.__s === 404) return stop('הקישור הזה כבר לא בתוקף: נשלחה גרסה חדשה של ההסכם. בקשו מאיתנו את הקישור העדכני.');
       if (j.error === 'already-signed') { $('doc').hidden = true; $('done').hidden = false; return; }
-      var m = ERR[j.error]; if (m) $(m[0]).textContent = m[1]; else $('eAgree').textContent = 'החתימה לא נשמרה כרגע. נסו שוב בעוד רגע.';
-    }).catch(function () { $('eAgree').textContent = 'אין חיבור כרגע. נסו שוב בעוד רגע.'; }).then(function () { $('send').disabled = false; $('send').textContent = 'חתימה על ההסכם'; });
+      var m = ERR[j.error]; if (m) { $(m[0]).textContent = m[1]; if (steps && !/^e(Sig|Agree)$/.test(m[0])) step(1); } else $('eAgree').textContent = 'החתימה לא נשמרה כרגע. נסו שוב בעוד רגע.';
+    }).catch(function () { $('eAgree').textContent = 'אין חיבור כרגע. נסו שוב בעוד רגע.'; }).then(function () { $('send').disabled = false; $('send').textContent = steps ? 'אישור ושליחה' : 'חתימה על ההסכם'; });
   });
 })();
 </script>

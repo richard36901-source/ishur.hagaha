@@ -80,13 +80,13 @@ export function cleanInput(b = {}) {
 /* 09/12 Richard: a second kind of document, the agreement with a content creator ("משפיענים"). Same link, signature and
    evidence; its own template, no client terms appendix. A record without `kind` is a service agreement, as before. */
 export const BENEFITS = { discount15: '15% הנחה על חבילת אישורי ההגעה', hostess2for1: '2 דיילות במחיר של דיילת אחת' };
-export const INF_DELIVERABLES = ['3 סטוריז בתקופת אישורי ההגעה, עם תיוג וקישור לאתר', 'סרטון אחד (Reel או TikTok) של 30 שניות לפחות על השירות', 'סרטון המלצה קצר (עד דקה) שנשלח ל-ishur לשימוש בפרסום'];
+export const INF_DELIVERABLES = ['3 סטוריז בתקופת אישורי ההגעה, עם תיוג וקישור לאתר (יסופק קישור מותאם)', 'סרטון אחד (Reel ו-TikTok) של 30 שניות לפחות על השירות', 'סרטון המלצה קצר (עד דקה) שנשלח ל-ishur לשימוש בפרסום'];
 export function cleanInf(i = {}) {
   const int = (v, def, max) => { const n = Math.round(+v); return Number.isFinite(n) && n > 0 && n <= max ? n : def; };
   const dl = (Array.isArray(i.deliverables) ? i.deliverables : []).slice(0, 12).map(x => str(x, 200)).filter(Boolean);
   return { handles: str(i.handles, 120), benefit: ['discount15', 'hostess2for1', 'choice'].includes(i.benefit) ? i.benefit : 'choice', deliverables: dl.length ? dl : INF_DELIVERABLES.slice(),
     publish_days: int(i.publish_days, 14, 365), keep_months: int(i.keep_months, 12, 120), code: str(i.code, 30), code_pct: int(i.code_pct, 10, 100),
-    code_until: /^\d{4}-\d{2}-\d{2}$/.test(String(i.code_until || '')) ? i.code_until : '', tag: str(i.tag, 40) || '@ishur.io' };
+    code_until: /^\d{4}-\d{2}-\d{2}$/.test(String(i.code_until || '')) ? i.code_until : '2027-06-30',   /* Richard's standard 09/12 (he wrote 31.6, a day that does not exist) */ tag: str(i.tag, 40) || '@ishur.io' };
 }
 export const isInf = rec => !!rec && rec.kind === 'influencer';
 export function missing(x) { const m = []; if (!x.fields.name) m.push('name'); if (!x.fields.phone) m.push('phone'); return m; }
@@ -99,30 +99,32 @@ const ilTime = iso => { try { return new Date(iso).toLocaleString('he-IL', { tim
 const heDate = d => (d ? d.split('-').reverse().join('.') : '');
 
 /* {{field}} values; an empty optional value reads "—" */
-export function mergeValues(rec, signed) {
+export function mergeValues(rec, signed, fill = null) {
+  const w = signed || fill || null;   /* fill = what the signer typed, shown in the document before she signs */
   const dash = v => (v === null || v === undefined || v === '' ? '—' : String(v));
   const list = a => (a.length ? a.map(x => '- ' + x).join('\n') : '- —');
-  const inf = rec.inf || {}, pick = signed && signed.choice ? signed.choice : inf.benefit;
-  const infV = isInf(rec) ? { creator_name: dash(signed ? signed.name : rec.fields.name), creator_id: signed ? signed.id_no : '________', creator_phone: dash(localPhone(rec.fields.phone)),
-    handles: dash((signed && signed.handles) || inf.handles), business: dash((rec.business && (rec.business.operator || rec.business.name)) || 'ishur.io'),
+  const inf = rec.inf || {}, pick = w && w.choice ? w.choice : inf.benefit;
+  const infV = isInf(rec) ? { creator_name: dash(w ? w.name : rec.fields.name), creator_id: w && w.id_no ? w.id_no : '________', creator_phone: dash(localPhone(rec.fields.phone)),
+    handles: dash((w && w.handles) || inf.handles), event_type: dash(rec.fields.event || (w && w.event)), event_date: dash(heDate(rec.fields.date || (w && w.date) || '')), event_venue: dash(rec.fields.venue || (w && w.venue)), business: dash((rec.business && (rec.business.operator || rec.business.name)) || 'ishur.io'),
     benefit: BENEFITS[pick] || `לבחירת היוצר/ת בעת החתימה: ${BENEFITS.discount15}, או ${BENEFITS.hostess2for1}`, deliverables: list(inf.deliverables || []),
-    publish_days: dash(inf.publish_days), keep_months: dash(inf.keep_months), code: dash(inf.code), code_pct: dash(inf.code_pct), code_until: dash(heDate(inf.code_until)), tag: dash(inf.tag) } : {};
-  return { ...infV,
+    publish_days: dash(inf.publish_days), keep_months: dash(inf.keep_months), code: inf.code || 'יסופק בהמשך', code_pct: dash(inf.code_pct), code_until: dash(heDate(inf.code_until)), tag: dash(inf.tag) } : {};
+  return {
     date_signed: signed ? ilTime(signed.at).split(',')[0] : '—', client_name: dash(signed ? signed.name : rec.fields.name), client_id: signed ? signed.id_no : '________',
     client_phone: dash(localPhone(rec.fields.phone)), event_type: dash(rec.fields.event), event_date: dash(heDate(rec.fields.date)), event_venue: dash(rec.fields.venue),
     records: dash(rec.pkg.records || rec.fields.guests), package_name: dash(rec.pkg.name), package_items: list(rec.pkg.items || []),
     addons: list((rec.addons || []).map(a => a.name + (a.price != null ? ' · ₪' + Number(a.price).toLocaleString('he-IL') : ''))),
     hostesses: dash(rec.hostesses || ''), travel_fee: dash(rec.travel_fee), price: rec.price == null ? '—' : Number(rec.price).toLocaleString('he-IL'), vat_note: rec.vat_note || '',
-    payment_terms: dash(rec.payment_terms), special_terms: dash(rec.special), terms_version: dash(rec.terms.updated), signature: signed ? '[[SIGNATURE]]' : '________', signed_at: signed ? ilTime(signed.at) : '________',
+    payment_terms: dash(rec.payment_terms), special_terms: isInf(rec) ? rec.special || 'אין' : dash(rec.special), terms_version: dash(rec.terms.updated), signature: signed ? '[[SIGNATURE]]' : '________', signed_at: signed ? ilTime(signed.at) : '________',
+    ...infV,
   };
 }
 /* the template with values in, and the conditional sections removed: 3 (hostesses) only with hostesses; 8 (special) only when written */
-export function fillTemplate(tpl, rec, signed) {
-  const v = mergeValues(rec, signed);
+export function fillTemplate(tpl, rec, signed, fill = null) {
+  const v = mergeValues(rec, signed, fill);
   let t = String(tpl || '');
   const drop = (re) => { t = t.replace(re, ''); };
   if (!isInf(rec) && !(rec.hostesses > 0)) drop(/^## \d+\. דיילות[^\n]*\n[\s\S]*?(?=^## |^---)/m);
-  if (!rec.special) drop(/^## \d+\. תנאים מיוחדים[^\n]*\n[\s\S]*?(?=^## |^---)/m);
+  if (!rec.special && !isInf(rec)) drop(/^## \d+\. תנאים מיוחדים[^\n]*\n[\s\S]*?(?=^## |^---)/m);
   /* renumber the remaining sections 1..n so a dropped one leaves no gap */
   let n = 0; t = t.replace(/^## \d+\. /gm, () => `## ${++n}. `);
   t = t.replace(/ \(חל רק אם נרכשו דיילות\)/, '');
@@ -146,14 +148,14 @@ export function mdHtml(md, sigHtml = '') {
 }
 
 /* the document, one self-contained HTML (also the PDF source) */
-export function docHtml(rec, { terms = null, signed = null, template = '' } = {}) {
+export function docHtml(rec, { terms = null, signed = null, template = '', fill = null } = {}) {
   const row = (k, v) => (v || v === 0 ? `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>` : '');
   const sig = signed ? (signed.kind === 'draw' && /^data:image\/png;base64,[A-Za-z0-9+/=]{20,}$/.test(signed.data) ? `<img class="sig" alt="חתימה" src="${signed.data}">` : `<span class="sigt">${esc(signed.data)}</span>`) : '________';
-  const body = mdHtml(fillTemplate(rec.template || template, rec, signed), sig);
+  const body = mdHtml(fillTemplate(rec.template || template, rec, signed, fill), sig);
   const opens = (rec.opened || []).map(o => `${ilTime(o.at)} · ${o.ip || '—'} · ${[o.city, o.country].filter(Boolean).join(', ')} · ${[o.device, o.os, o.browser].filter(Boolean).join(' / ')}`);
   const ev = signed ? `<section class="pg"><h2>עמוד תיעוד חתימה</h2><table>
     ${row('מזהה מסמך', rec.id + ' · גרסה ' + rec.ver)}${row('הקישור נוצר עבור הטלפון', localPhone(rec.fields.phone))}${row('נחתם (שעון השרת)', ilTime(signed.at) + ' · ' + signed.at)}
-    ${row('שם מלא שהוקלד', signed.name)}${row('ת"ז', signed.id_no)}${row('אופן החתימה', signed.kind === 'draw' ? 'ציור ביד' : 'הקלדת שם')}${row('השליחה אושרה על ידי', rec.approved ? rec.approved.by + ' · ' + ilTime(rec.approved.at) : '')}${row('אישור', 'סומן: ' + (signed.agreed || 'קראתי ואני מסכים להסכם ולתקנון'))}${row('ההטבה שנבחרה בחתימה', signed.choice ? BENEFITS[signed.choice] : '')}${row('עמודים ברשתות (מילוי החותם)', signed.handles)}
+    ${row('שם מלא שהוקלד', signed.name)}${row('ת"ז', signed.id_no)}${row('אופן החתימה', signed.kind === 'draw' ? 'ציור ביד' : 'הקלדת שם')}${row('השליחה אושרה על ידי', rec.approved ? rec.approved.by + ' · ' + ilTime(rec.approved.at) : '')}${row('אישור', 'סומן: ' + (signed.agreed || 'קראתי ואני מסכים להסכם ולתקנון'))}${row('ההטבה שנבחרה בחתימה', signed.choice ? BENEFITS[signed.choice] : '')}${row('עמודים ברשתות (מילוי החותם)', signed.handles)}${row('פרטי האירוע (מילוי החותם)', [signed.event, heDate(signed.date || ''), signed.venue].filter(Boolean).join(' · '))}
     ${row('כתובת IP', signed.ip)}${row('מיקום לפי הרשת', [signed.city, signed.region, signed.country].filter(Boolean).join(', '))}${row('ספק רשת (ASN)', signed.asn)}
     ${row('מכשיר', [signed.device, signed.os, signed.browser].filter(Boolean).join(' · '))}${row('User agent', signed.ua)}${row('גודל מסך', signed.screen)}${row('אזור זמן בדפדפן', signed.tz)}
     ${row('מיקום GPS', signed.gps ? `${signed.gps.lat}, ${signed.gps.lng} (±${signed.gps.acc == null ? '?' : signed.gps.acc} מ')` : signed.gps_refused ? 'החותם לא אישר שיתוף מיקום' : 'לא נמסר')}
@@ -203,6 +205,17 @@ export async function currentTemplate(env, d, kind = '') { const t = env.RATE ? 
 /* 09/12 Richard: "כל הסכם שהשם שלי כתוב עליו אני צריך לאשר שליחה שלו ידנית". An influencer agreement carries his name, so
    its link does not exist for anyone until an owner, signed in as himself, approves that exact version. The shared admin key
    alone (scripts, Claude) cannot approve. An edit makes a new version and asks for the approval again. */
+/* what the signer of an influencer agreement fills herself: the benefit (when it is her choice) and every detail the admin left empty */
+export const askOf = rec => (isInf(rec) && !rec.signed ? { choice: rec.inf.benefit === 'choice' ? BENEFITS : null, handles: !rec.inf.handles, event: !rec.fields.event, date: !rec.fields.date, venue: !rec.fields.venue } : null);
+export function signerFill(rec, b = {}) {
+  const extra = {}, a = askOf(rec); if (!a) return { extra };
+  if (a.choice) { if (!Object.keys(BENEFITS).includes(b.choice)) return { error: 'choice-required' }; extra.choice = b.choice; }
+  if (a.handles) { const h = str(b.handles, 120); if (h.length < 2) return { error: 'handles-required' }; extra.handles = h; }
+  if (a.event) { const v = str(b.event, 60); if (v.length < 2) return { error: 'event-required' }; extra.event = v; }
+  if (a.date) { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ''))) return { error: 'date-required' }; extra.date = b.date; }
+  if (a.venue) { const v = str(b.venue, 120); if (v.length < 2) return { error: 'venue-required' }; extra.venue = v; }
+  return { extra };
+}
 export const needsOk = rec => isInf(rec) && !(rec.approved && rec.approved.ver === rec.ver);
 const linkFor = (rec, base) => (needsOk(rec) ? '' : publicLink(rec, base));
 const AGREE = rec => (isInf(rec) ? 'קראתי ואני מסכים/ה להסכם' : 'קראתי ואני מסכים להסכם ולתקנון');
@@ -217,7 +230,7 @@ export async function handleEsign(request, env, origin, d) {
   const base = String(d.base || 'https://ishur.io');
 
   /* ── the signer's side: needs the link, nothing else ── */
-  if (act === 'view' || act === 'sign') {
+  if (act === 'view' || act === 'sign' || act === 'preview') {
     const [id, nonce] = String(b.d || '').split('.');
     if (!ID_RE.test(id || '') || !NONCE_RE.test(nonce || '')) return d.deny(400, 'bad-link', origin);
     const rec = await kvJson(env, 'esign:' + id);
@@ -234,21 +247,22 @@ export async function handleEsign(request, env, origin, d) {
           try { await d.slack(env, `👀 *${KIND_HE(rec)} נפתח* · ${rec.fields.name} · פתיחה ${rec.opened.length} · ${[o.device, o.os, o.browser].filter(Boolean).join(' / ') || '—'} · ${[o.city, o.country].filter(Boolean).join(', ') || '—'} · מסמך ${id.slice(0, 8)}`, { oneoff: true }); } catch {}
         }
       }
-      return d.okJson({ ok: true, kind: rec.kind || '', agree: AGREE(rec), ask: isInf(rec) && !rec.signed ? { choice: rec.inf.benefit === 'choice' ? BENEFITS : null, handles: !rec.inf.handles } : null, status: rec.status, signed: !!rec.signed, html: docHtml(rec, { terms: d.terms, signed: rec.signed || null, template: d.template }), name: rec.fields.name }, origin);
+      return d.okJson({ ok: true, kind: rec.kind || '', agree: AGREE(rec), ask: askOf(rec), status: rec.status, signed: !!rec.signed, html: docHtml(rec, { terms: d.terms, signed: rec.signed || null, template: d.template }), name: rec.fields.name }, origin);
     }
     if (rec.signed) return d.deny(409, 'already-signed', origin);
     const name = str(b.name, 80);
     if (name.replace(/\s/g, '').length < 4 || !/\s/.test(name)) return d.deny(400, 'full-name-required', origin);
     if (!validIsraeliId(b.id_no)) return d.deny(400, 'bad-id-number', origin);
+    if (act === 'preview') {   /* the document with her details in, to read before she signs; nothing is saved */
+      const pf = signerFill(rec, b); if (pf.error) return d.deny(400, pf.error, origin);
+      return d.okJson({ ok: true, html: docHtml(rec, { terms: d.terms, template: d.template, fill: { name, id_no: String(b.id_no).replace(/\D/g, '').padStart(9, '0'), ...pf.extra } }) }, origin);
+    }
     if (b.agree !== true) return d.deny(400, 'agree-required', origin);
     const kind = b.kind === 'draw' ? 'draw' : 'type';
     const data = String(b.signature || '');
     if (kind === 'draw' ? !/^data:image\/png;base64,[A-Za-z0-9+/=]{20,400000}$/.test(data) : str(data, 80).length < 2) return d.deny(400, 'bad-signature', origin);
-    let extra = {};
-    if (isInf(rec)) {
-      if (rec.inf.benefit === 'choice') { if (!Object.keys(BENEFITS).includes(b.choice)) return d.deny(400, 'choice-required', origin); extra.choice = b.choice; }
-      if (!rec.inf.handles) { const h = str(b.handles, 120); if (h.length < 2) return d.deny(400, 'handles-required', origin); extra.handles = h; }
-    }
+    const sf = signerFill(rec, b); if (sf.error) return d.deny(400, sf.error, origin);
+    const extra = sf.extra;
     const docHash = await sha256Hex(canon(contentOf(rec)));
     rec.signed = { at: iso, kind, data: kind === 'draw' ? data : str(data, 80), name, id_no: String(b.id_no).replace(/\D/g, '').padStart(9, '0'), link_phone: rec.fields.phone,
       ...whereOf(request), ...clientFacts(b.client || {}), doc_hash: docHash, agreed: AGREE(rec), ...extra };

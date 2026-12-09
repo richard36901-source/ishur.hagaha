@@ -116,13 +116,18 @@ test('influencer agreement: own template, signer picks the benefit and fills her
   const dd = dOf(ap.link);
   const v = await (await call({ action: 'view', d: dd })).json();
   assert.equal(v.kind, 'influencer'); assert.ok(v.ask.choice.discount15); assert.equal(v.ask.handles, true); assert.equal(v.agree, 'קראתי ואני מסכים/ה להסכם');
-  assert.match(v.html, /הסכם שיתוף פעולה/); assert.match(v.html, /NOA10/); assert.match(v.html, /10% הנחה/); assert.match(v.html, /01\.06\.2027/); assert.match(v.html, /לבחירת היוצר/);
+  assert.match(v.html, /הסכם שיתוף פעולה/); assert.match(v.html, /NOA10/); assert.match(v.html, /10% הנחה/); assert.match(v.html, /או עד 01\.06\.2027/); assert.match(v.html, /דירוג ishur\.io בגוגל/); assert.match(v.html, /תנאים מיוחדים<\/h2>\s*<p>אין<\/p>/); assert.match(v.html, /לבחירת היוצר/);
   assert.doesNotMatch(v.html, /תקנון מלא כאן/); assert.doesNotMatch(v.html, /\{\{/); assert.match(v.html, /ריצארד טומסקי/);
   assert.match(slack[0], /הסכם משפיענים נפתח.*נועה לוי/);
   const sign = x => call({ action: 'sign', d: dd, name: 'נועה לוי', id_no: GOOD_ID, agree: true, kind: 'type', signature: 'נועה לוי', ...x });
   assert.equal((await (await sign({ handles: '@noa' })).json()).error, 'choice-required');
   assert.equal((await (await sign({ choice: 'free-everything', handles: '@noa' })).json()).error, 'choice-required');
   assert.equal((await (await sign({ choice: 'hostess2for1' })).json()).error, 'handles-required');
+  /* the document with her details in, before she signs: nothing saved, no signature */
+  const pv = await (await call({ action: 'preview', d: dd, name: 'נועה לוי', id_no: GOOD_ID, choice: 'hostess2for1', handles: '@noa.levi' })).json();
+  assert.equal(pv.ok, true); assert.match(pv.html, /@noa\.levi/); assert.match(pv.html, new RegExp(GOOD_ID)); assert.match(pv.html, /2 דיילות במחיר של דיילת אחת/); assert.doesNotMatch(pv.html, /עמוד תיעוד חתימה/);
+  assert.equal(JSON.parse(env.RATE.m.get('esign:' + id)).signed, undefined);
+  assert.equal((await (await call({ action: 'preview', d: dd, name: 'נועה לוי', id_no: '123', choice: 'hostess2for1', handles: '@n' })).json()).error, 'bad-id-number');
   assert.equal((await (await sign({ choice: 'hostess2for1', handles: '@noa.levi' })).json()).ok, true);
   const rec = JSON.parse(env.RATE.m.get('esign:' + id));
   assert.equal(rec.signed.choice, 'hostess2for1'); assert.equal(rec.signed.handles, '@noa.levi');
@@ -146,4 +151,18 @@ test('influencer agreement: own template, signer picks the benefit and fills her
   await call({ admin_key: 'good', action: 'template-save', kind: 'influencer', template: 'x'.repeat(60) });
   assert.equal((await (await call({ admin_key: 'good', action: 'template-get' })).json()).custom, false);
   assert.equal((await (await call({ admin_key: 'good', action: 'template-get', kind: 'influencer' })).json()).custom, true);
+});
+
+test('influencer agreement: the signer fills the event details the admin left empty', async () => {
+  d.templates = { influencer: TEMPLATE_INFLUENCER }; d.isOwner = async () => true;
+  const j = await (await call({ admin_key: 'good', action: 'create', kind: 'influencer', fields: { name: 'נועה לוי', phone: '0521234567' }, inf: { benefit: 'discount15', handles: '@n' } })).json();
+  const ap = await (await call({ admin_key: 'good', action: 'approve', id: j.item.id })).json(), dd = dOf(ap.link);
+  const v = await (await call({ action: 'view', d: dd })).json();
+  assert.deepEqual({ ...v.ask }, { choice: null, handles: false, event: true, date: true, venue: true });
+  const base = { d: dd, name: 'נועה לוי', id_no: GOOD_ID, agree: true, kind: 'type', signature: 'נועה לוי' };
+  assert.equal((await (await call({ action: 'sign', ...base })).json()).error, 'event-required');
+  assert.equal((await (await call({ action: 'sign', ...base, event: 'חתונה', date: '1.3.27', venue: 'גן' })).json()).error, 'date-required');
+  assert.equal((await (await call({ action: 'sign', ...base, event: 'חתונה', date: '2027-03-01', venue: 'גן האירועים' })).json()).ok, true);
+  const html = env.AUDIT_R2.m.get(`esign/${j.item.id}/v1-signed.html`);
+  assert.match(html, /סוג האירוע: חתונה/); assert.match(html, /תאריך: 01\.03\.2027/); assert.match(html, /מקום: גן האירועים/); assert.match(html, /פרטי האירוע \(מילוי החותם\)/);
 });
