@@ -67,7 +67,7 @@ export async function slackSend(env, text, opts = {}) {
      per 24h (digits stripped, so "27/28/29 failed" is one title). */
   const strict = String(env.SLACK_STRICT || '') === '1';
   if (strict && !opts.digest && !slackImportant(text, opts)) opts = { ...opts, cls: 'info' };
-  if (strict && opts.cls !== 'info' && !opts.digest && env.RATE) {
+  if (strict && opts.cls !== 'info' && !opts.digest && !opts.every && env.RATE) {   /* every: Richard asked for this line on EVERY occurrence (an agreement opened) */
     const mk = 'slackmute:' + muteKey(text, opts);
     if (await env.RATE.get(mk).catch(() => null)) { opts = { ...opts, cls: 'info' }; }
     else await env.RATE.put(mk, '1', { expirationTtl: 86400 }).catch(() => {});

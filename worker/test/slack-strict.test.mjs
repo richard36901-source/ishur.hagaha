@@ -43,3 +43,11 @@ test('strict: 🎉 תשלום חדש / שדרוג נרכש are important and pos
   assert.equal(posts.length, 1);
   assert.match(posts[0], /🎉/);
 });
+
+test('strict: an agreement alert (important + every) posts on every open', async () => {
+  const e = env(), posts = capture();
+  for (let i = 0; i < 3; i++) await slackSend(e, '👀 *הסכם משפיענים נפתח* · מוריה', { oneoff: true, urgent: true, important: true, every: true, now: noon });
+  assert.equal(posts.length, 3);
+  await slackSend(e, '👀 *הסכם משפיענים נפתח* · מוריה', { oneoff: true, urgent: true, now: noon });
+  assert.equal(posts.length, 3);
+});
