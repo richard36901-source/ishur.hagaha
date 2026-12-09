@@ -90,6 +90,7 @@
   if (!D) return stop('הקישור לא שלם. בקשו מאיתנו קישור חדש בוואטסאפ.');
   api({ action: 'view', d: D, client: facts() }).then(function (j) {
     if (j.__s === 404) return stop('הקישור הזה כבר לא בתוקף: נשלחה גרסה חדשה של ההסכם. בקשו מאיתנו את הקישור העדכני.');
+    if (j.error === 'not-approved') return stop('ההסכם הזה עוד לא נפתח לחתימה. נעדכן אתכם כשהוא מוכן.');
     if (!j.ok) return stop('לא הצלחנו לפתוח את ההסכם כרגע. נסו שוב בעוד רגע.');
     $('frame').srcdoc = j.html;
     $('state').hidden = true;

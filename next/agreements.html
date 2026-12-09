@@ -181,7 +181,7 @@
     $('list').innerHTML = '<tr><th>לקוח</th><th>אירוע</th><th>מחיר</th><th>סטטוס</th><th class="hide-sm">נוצר</th><th class="hide-sm">ת"ז</th><th></th></tr>' + L.map(function (x) {
       var s = ST[x.status] || [x.status, ''];
       return '<tr class="click" data-id="' + x.id + '" tabindex="0"><td>' + esc(x.name) + (x.kind === 'influencer' ? ' <span class="tag">משפיענים</span>' : '') + '<div class="meta ltr">' + esc(ph(x.phone)) + '</div></td><td>' + esc(x.event || '—') + (x.date ? ' · ' + esc(dmy(x.date)) : '') + '</td><td>' + esc(ils(x.price)) + '</td>' +
-        '<td><span class="tag ' + s[1] + '">' + s[0] + '</span>' + (x.ver > 1 ? '<span class="tag">גרסה ' + x.ver + '</span>' : '') + (x.opened ? '<div class="meta">' + x.opened + ' פתיחות</div>' : '') + '</td>' +
+        '<td><span class="tag ' + s[1] + '">' + s[0] + '</span>' + (x.needs_approval && x.status !== 'signed' ? '<span class="tag am">מחכה לאישור</span>' : '') + (x.ver > 1 ? '<span class="tag">גרסה ' + x.ver + '</span>' : '') + (x.opened ? '<div class="meta">' + x.opened + ' פתיחות</div>' : '') + '</td>' +
         '<td class="hide-sm">' + esc(when(x.created_at)) + '</td><td class="hide-sm ltr">' + esc(x.id_masked || '') + '</td><td><button class="ic-btn ic-btn-secondary ic-btn-sm" type="button" data-pdf="' + x.id + '">PDF</button></td></tr>';
     }).join('');
   }
@@ -251,7 +251,7 @@
   $('edSave').addEventListener('click', function () {
     var b = body(); b.action = editing ? 'update' : 'create'; if (editing) b.id = editing;
     $('edSave').disabled = true; $('edMsg').textContent = 'שומר…';
-    post('/api/esign', b).then(function (j) { $('ed').close(); toast(j.new_version ? 'נשמרה גרסה ' + j.item.ver + '. הקישור הקודם בוטל.' : 'נשמר'); return load().then(function () { view(j.item.id); }); })
+    post('/api/esign', b).then(function (j) { $('ed').close(); toast(j.needs_approval ? 'נשמר. מחכה לאישור של ריצארד.' : j.new_version ? 'נשמרה גרסה ' + j.item.ver + '. הקישור הקודם בוטל.' : 'נשמר'); return load().then(function () { view(j.item.id); }); })
       .catch(function (e) { $('edMsg').textContent = ERR[e.message] || ('לא נשמר: ' + e.message); }).then(function () { $('edSave').disabled = false; });
   });
   /* ── one agreement: the document, the link, the evidence ── */
@@ -273,10 +273,13 @@
       var old = (r.versions || []).length ? '<h2>גרסאות קודמות</h2>' + r.versions.map(function (v) { return '<div class="meta">גרסה ' + v.ver + ' · ' + esc((ST[v.status] || [v.status])[0]) + ' · הוחלפה ' + esc(when(v.at)) + ' · ' + (v.opened || []).length + ' פתיחות</div>'; }).join('') : '';
       $('dvIn').innerHTML = '<div class="row"><h2 style="margin:0">' + esc(r.fields.name) + '</h2><span class="tag ' + s[1] + '">' + s[0] + '</span><span class="tag">גרסה ' + r.ver + '</span><span class="sp"></span>' +
         (sg ? '' : '<button class="ic-btn ic-btn-secondary" type="button" id="vEdit">עריכה</button>') + '<button class="ic-btn ic-btn-secondary" type="button" data-pdf="' + r.id + '">הורדת PDF</button></div>' +
-        (sg ? '' : '<div class="card"><label class="l">קישור לחתימה (לשלוח ללקוח, ' + esc(ph(r.fields.phone)) + ')</label><div class="row"><input class="f ltr" readonly id="vLink" value="' + esc(j.link) + '"><button class="ic-btn ic-btn-primary" type="button" id="vCopy">העתקה</button>' +
+        (sg ? '' : j.needs_approval ? '<div class="card"><b>מחכה לאישור של ריצארד</b><div class="meta" style="margin:.3rem 0 .6rem">השם של ריצארד כתוב על ההסכם הזה, ולכן אין קישור לחתימה עד שהוא מאשר את הגרסה הזאת. רק ריצארד, מהמשתמש שלו, יכול לאשר.</div><button class="ic-btn ic-btn-primary" type="button" id="vOk">אישור שליחה</button></div>' :
+        '<div class="card">' + (r.approved ? '<div class="meta" style="margin-bottom:.4rem">השליחה אושרה: ' + esc(r.approved.by) + ' · ' + esc(when(r.approved.at)) + '</div>' : '') + '<label class="l">קישור לחתימה (לשלוח ללקוח, ' + esc(ph(r.fields.phone)) + ')</label><div class="row"><input class="f ltr" readonly id="vLink" value="' + esc(j.link) + '"><button class="ic-btn ic-btn-primary" type="button" id="vCopy">העתקה</button>' +
           (r.status === 'created' ? '<button class="ic-btn ic-btn-secondary" type="button" id="vSent">סימון כנשלח</button>' : '') + '</div><div class="meta">נוצר ' + esc(when(r.created_at)) + (r.sent_at ? ' · נשלח ' + esc(when(r.sent_at)) : '') + '</div></div>') +
         ev + opens + old + '<h2>המסמך</h2><iframe title="המסמך" id="vDoc" style="width:100%;height:60vh;border:1px solid var(--line);border-radius:8px;background:#fff"></iframe>';
       $('vDoc').srcdoc = j.html;
+      if ($('vOk')) $('vOk').addEventListener('click', function () { var b = this; b.disabled = true;
+        post('/api/esign', { action: 'approve', id: r.id }).then(function () { toast('אושר. הקישור מוכן לשליחה.'); load(); view(r.id); }).catch(function (e) { b.disabled = false; toast(e.message === 'owner-only' ? 'רק ריצארד יכול לאשר, מהמשתמש שלו.' : e.message); }); });
       if ($('vEdit')) $('vEdit').addEventListener('click', function () { $('dv').close(); openEditor(r); });
       if ($('vCopy')) $('vCopy').addEventListener('click', function () { var t = $('vLink').value; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('הקישור הועתק'); }).catch(function () { $('vLink').select(); document.execCommand('copy'); toast('הקישור הועתק'); }); });
       if ($('vSent')) $('vSent').addEventListener('click', function () { post('/api/esign', { action: 'mark-sent', id: r.id }).then(function () { toast('סומן כנשלח'); load(); view(r.id); }).catch(function (e) { toast(e.message); }); });

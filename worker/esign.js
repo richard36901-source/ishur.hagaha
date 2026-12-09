@@ -153,7 +153,7 @@ export function docHtml(rec, { terms = null, signed = null, template = '' } = {}
   const opens = (rec.opened || []).map(o => `${ilTime(o.at)} · ${o.ip || '—'} · ${[o.city, o.country].filter(Boolean).join(', ')} · ${[o.device, o.os, o.browser].filter(Boolean).join(' / ')}`);
   const ev = signed ? `<section class="pg"><h2>עמוד תיעוד חתימה</h2><table>
     ${row('מזהה מסמך', rec.id + ' · גרסה ' + rec.ver)}${row('הקישור נוצר עבור הטלפון', localPhone(rec.fields.phone))}${row('נחתם (שעון השרת)', ilTime(signed.at) + ' · ' + signed.at)}
-    ${row('שם מלא שהוקלד', signed.name)}${row('ת"ז', signed.id_no)}${row('אופן החתימה', signed.kind === 'draw' ? 'ציור ביד' : 'הקלדת שם')}${row('אישור', 'סומן: ' + (signed.agreed || 'קראתי ואני מסכים להסכם ולתקנון'))}${row('ההטבה שנבחרה בחתימה', signed.choice ? BENEFITS[signed.choice] : '')}${row('עמודים ברשתות (מילוי החותם)', signed.handles)}
+    ${row('שם מלא שהוקלד', signed.name)}${row('ת"ז', signed.id_no)}${row('אופן החתימה', signed.kind === 'draw' ? 'ציור ביד' : 'הקלדת שם')}${row('השליחה אושרה על ידי', rec.approved ? rec.approved.by + ' · ' + ilTime(rec.approved.at) : '')}${row('אישור', 'סומן: ' + (signed.agreed || 'קראתי ואני מסכים להסכם ולתקנון'))}${row('ההטבה שנבחרה בחתימה', signed.choice ? BENEFITS[signed.choice] : '')}${row('עמודים ברשתות (מילוי החותם)', signed.handles)}
     ${row('כתובת IP', signed.ip)}${row('מיקום לפי הרשת', [signed.city, signed.region, signed.country].filter(Boolean).join(', '))}${row('ספק רשת (ASN)', signed.asn)}
     ${row('מכשיר', [signed.device, signed.os, signed.browser].filter(Boolean).join(' · '))}${row('User agent', signed.ua)}${row('גודל מסך', signed.screen)}${row('אזור זמן בדפדפן', signed.tz)}
     ${row('מיקום GPS', signed.gps ? `${signed.gps.lat}, ${signed.gps.lng} (±${signed.gps.acc == null ? '?' : signed.gps.acc} מ')` : signed.gps_refused ? 'החותם לא אישר שיתוף מיקום' : 'לא נמסר')}
@@ -164,8 +164,11 @@ export function docHtml(rec, { terms = null, signed = null, template = '' } = {}
   return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>הסכם ${esc(rec.id.slice(0, 8))}</title><style>
 body{font-family:Heebo,Arial,sans-serif;color:#111;margin:0;padding:24px;line-height:1.6;font-size:14px}h1{font-size:21px;margin:0 0 6px}h2{font-size:16px;margin:18px 0 6px}ul{margin:4px 0;padding-inline-start:20px}
 table{border-collapse:collapse;width:100%}th,td{text-align:right;padding:5px 8px;border-bottom:1px solid #e3e0d6;vertical-align:top;font-size:12px}th{width:32%;color:#555;font-weight:600}
-.note{color:#666;font-size:12px}.sig{max-height:80px;vertical-align:middle}.sigt{font-family:cursive;font-size:22px}.terms{font-size:10.5px;color:#333}.pg{page-break-before:always}.meta{color:#777;font-size:11px}</style></head><body>
-<p class="meta">מסמך ${esc(rec.id)} · גרסה ${esc(rec.ver)}</p>${body}${ev}${appx}</body></html>`;
+.note{color:#666;font-size:12px}.sig{max-height:80px;vertical-align:middle}.sigt{font-family:cursive;font-size:22px}.terms{font-size:10.5px;color:#333}.pg{page-break-before:always}.meta{color:#777;font-size:11px}
+.brand{display:flex;align-items:baseline;justify-content:space-between;gap:12px;background:#0F2E22;color:#F8F4EA;padding:14px 18px;border-radius:8px;margin:0 0 14px;border-bottom:3px solid #C7AE7A;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.brand b{font-family:"Frank Ruhl Libre",Georgia,serif;font-size:24px;letter-spacing:.01em}.brand i{font-style:normal;color:#C7AE7A}.brand span{font-size:12px;color:#E2C98A}
+.brand~h1{color:#0F2E22}.brand~h2{color:#0F2E22;border-bottom:1px solid #C7AE7A;padding-bottom:3px}</style></head><body>
+${isInf(rec) ? '<div class="brand"><b>ishur<i>.io</i></b><span>אישורי הגעה · שיתופי פעולה</span></div>' : ''}<p class="meta">מסמך ${esc(rec.id)} · גרסה ${esc(rec.ver)}</p>${body}${ev}${appx}</body></html>`;
 }
 
 async function r2Put(env, key, body, type) {
@@ -183,7 +186,7 @@ const pdfCors = o => (o ? { 'Access-Control-Allow-Origin': o, 'Access-Control-Ex
 const publicLink = (rec, base) => `${base}/sign.html?d=${rec.id}.${rec.nonce}`;
 const summary = rec => ({ id: rec.id, ver: rec.ver, status: rec.status, status_he: STATUS_HE[rec.status] || rec.status, name: rec.fields.name, phone: rec.fields.phone,
   kind: rec.kind || '', event: rec.fields.event, date: rec.fields.date, price: rec.price, pkg: { name: rec.pkg.name, records: rec.pkg.records }, created_at: rec.created_at, sent_at: rec.sent_at || '',
-  opened: (rec.opened || []).length, signed_at: rec.signed ? rec.signed.at : '', id_masked: rec.signed ? maskId(rec.signed.id_no) : '', by: rec.by || '' });
+  needs_approval: needsOk(rec), approved_by: (rec.approved && rec.approved.ver === rec.ver && rec.approved.by) || '', opened: (rec.opened || []).length, signed_at: rec.signed ? rec.signed.at : '', id_masked: rec.signed ? maskId(rec.signed.id_no) : '', by: rec.by || '' });
 
 async function listAll(env) {
   const out = []; let cursor;
@@ -197,6 +200,11 @@ async function listAll(env) {
 const tplKey = kind => (kind === 'influencer' ? 'cfg:esign_template_influencer' : 'cfg:esign_template');
 const tplDefault = (d, kind) => (kind === 'influencer' ? (d.templates && d.templates.influencer) || '' : d.template || '');
 export async function currentTemplate(env, d, kind = '') { const t = env.RATE ? await env.RATE.get(tplKey(kind)).catch(() => null) : null; return t || tplDefault(d, kind); }
+/* 09/12 Richard: "כל הסכם שהשם שלי כתוב עליו אני צריך לאשר שליחה שלו ידנית". An influencer agreement carries his name, so
+   its link does not exist for anyone until an owner, signed in as himself, approves that exact version. The shared admin key
+   alone (scripts, Claude) cannot approve. An edit makes a new version and asks for the approval again. */
+export const needsOk = rec => isInf(rec) && !(rec.approved && rec.approved.ver === rec.ver);
+const linkFor = (rec, base) => (needsOk(rec) ? '' : publicLink(rec, base));
 const AGREE = rec => (isInf(rec) ? 'קראתי ואני מסכים/ה להסכם' : 'קראתי ואני מסכים להסכם ולתקנון');
 const KIND_HE = rec => (isInf(rec) ? 'הסכם משפיענים' : 'הסכם שירות');
 
@@ -214,6 +222,7 @@ export async function handleEsign(request, env, origin, d) {
     if (!ID_RE.test(id || '') || !NONCE_RE.test(nonce || '')) return d.deny(400, 'bad-link', origin);
     const rec = await kvJson(env, 'esign:' + id);
     if (!rec || rec.nonce !== nonce) return d.deny(404, 'link-expired', origin);   /* a newer version replaced this link */
+    if (needsOk(rec)) return d.deny(403, 'not-approved', origin);
     if (act === 'view') {
       if (!rec.signed) {
         rec.opened = (rec.opened || []).concat([{ at: iso, ...whereOf(request), ...clientFacts(b.client || {}) }]).slice(-200);
@@ -278,14 +287,15 @@ export async function handleEsign(request, env, origin, d) {
     const rec = { id: hex(10), ver: 1, nonce: hex(12), status: 'created', ...x, terms: { hash: d.terms.hash, updated: d.terms.updated }, business: d.business || {}, created_at: iso, updated_at: iso, by, opened: [], versions: [] };
     await env.RATE.put('esign:' + rec.id, JSON.stringify(rec));
     const saved = await archiveDraft(env, rec, d);
-    return d.okJson({ ok: true, item: summary(rec), link: publicLink(rec, base), saved }, origin);
+    if (needsOk(rec) && d.slack) { try { await d.slack(env, `📝 *הסכם משפיענים מחכה לאישור שלך* · ${rec.fields.name} · נוצר על ידי ${by} · מסמך ${rec.id.slice(0, 8)} · אין קישור עד שתאשר בעמוד ההסכמים`, { oneoff: true }); } catch {} }
+    return d.okJson({ ok: true, item: summary(rec), link: linkFor(rec, base), needs_approval: needsOk(rec), saved }, origin);
   }
   if (!ID_RE.test(id)) return d.deny(400, 'bad-id', origin);
   const rec = await kvJson(env, 'esign:' + id);
   if (!rec) return d.deny(404, 'not-found', origin);
   if (act === 'get') {
     const r = { ...rec }; delete r.nonce;
-    return d.okJson({ ok: true, item: summary(rec), record: r, link: publicLink(rec, base), html: docHtml(rec, { terms: d.terms, signed: rec.signed || null, template: d.template }) }, origin);
+    return d.okJson({ ok: true, item: summary(rec), record: r, link: linkFor(rec, base), needs_approval: needsOk(rec), html: docHtml(rec, { terms: d.terms, signed: rec.signed || null, template: d.template }) }, origin);
   }
   if (act === 'pdf') {
     const key = (rec.r2 && rec.r2.pdf) || `esign/${id}/v${rec.ver}-draft.pdf`;
@@ -298,6 +308,13 @@ export async function handleEsign(request, env, origin, d) {
     return d.deny(503, 'pdf-unavailable', origin);
   }
   if (rec.signed) return d.deny(409, 'signed-locked', origin);
+  if (act === 'approve') {
+    if (!isInf(rec)) return d.deny(400, 'no-approval-needed', origin);
+    if (!who.user || !d.isOwner || !(await d.isOwner(env, who.user))) return d.deny(403, 'owner-only', origin);
+    rec.approved = { ver: rec.ver, by: who.user, at: iso }; rec.updated_at = iso;
+    await env.RATE.put('esign:' + id, JSON.stringify(rec));
+    return d.okJson({ ok: true, item: summary(rec), link: linkFor(rec, base), needs_approval: false }, origin);
+  }
   if (act === 'update') {
     const x = cleanInput({ ...b, kind: rec.kind }), m = missing(x);   /* the kind of a document never changes */
     if (m.length) return d.deny(400, 'missing:' + m.join(','), origin);
@@ -307,14 +324,15 @@ export async function handleEsign(request, env, origin, d) {
     Object.assign(rec, x, { updated_at: iso, by, terms: { hash: d.terms.hash, updated: d.terms.updated } });
     await env.RATE.put('esign:' + id, JSON.stringify(rec));
     const saved = await archiveDraft(env, rec, d);
-    return d.okJson({ ok: true, item: summary(rec), link: publicLink(rec, base), new_version: wasOut, saved }, origin);
+    return d.okJson({ ok: true, item: summary(rec), link: linkFor(rec, base), needs_approval: needsOk(rec), new_version: wasOut, saved }, origin);
   }
   if (act === 'mark-sent') {
     /* we never message the client from here: the page gives the link, a person sends it */
+    if (needsOk(rec)) return d.deny(403, 'not-approved', origin);
     if (rec.status === 'created') rec.status = 'sent';
     rec.sent_at = iso; rec.updated_at = iso;
     await env.RATE.put('esign:' + id, JSON.stringify(rec));
-    return d.okJson({ ok: true, item: summary(rec), link: publicLink(rec, base) }, origin);
+    return d.okJson({ ok: true, item: summary(rec), link: linkFor(rec, base), needs_approval: needsOk(rec) }, origin);
   }
   return d.deny(404, 'unknown-action', origin);
 }

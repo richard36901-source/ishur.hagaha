@@ -102,7 +102,18 @@ test('influencer agreement: own template, signer picks the benefit and fills her
   const j = await (await call({ admin_key: 'good', action: 'create', kind: 'influencer', fields: { name: 'נועה לוי', phone: '0521234567', event: 'חתונה', date: '2027-03-01', venue: 'אולם' },
     inf: { code: 'NOA10', code_until: '2027-06-01' } })).json();
   assert.equal(j.ok, true); assert.equal(j.item.kind, 'influencer');
-  const dd = dOf(j.link), id = j.item.id;
+  /* his name is on it: no link until an owner, signed in as himself, approves this version */
+  assert.equal(j.link, ''); assert.equal(j.needs_approval, true); assert.match(slack[0], /מחכה לאישור שלך/); slack.length = 0;
+  const id = j.item.id, hidden = JSON.parse(env.RATE.m.get('esign:' + id));
+  assert.equal((await call({ action: 'view', d: id + '.' + hidden.nonce })).status, 403);
+  assert.equal((await call({ admin_key: 'good', action: 'mark-sent', id })).status, 403);
+  d.isOwner = async (e, email) => email === 'r@x';
+  d.authorize = async (r, e, b) => (b.admin_key === 'good' ? { ok: true, user: b.as === undefined ? 'r@x' : b.as } : { ok: false, status: 403 });
+  assert.equal((await (await call({ admin_key: 'good', action: 'approve', id, as: '' })).json()).error, 'owner-only');          /* the bare key, no person */
+  assert.equal((await (await call({ admin_key: 'good', action: 'approve', id, as: 'staff@x' })).json()).error, 'owner-only');   /* a worker */
+  const ap = await (await call({ admin_key: 'good', action: 'approve', id })).json();
+  assert.equal(ap.ok, true); assert.match(ap.link, /sign\.html\?d=/);
+  const dd = dOf(ap.link);
   const v = await (await call({ action: 'view', d: dd })).json();
   assert.equal(v.kind, 'influencer'); assert.ok(v.ask.choice.discount15); assert.equal(v.ask.handles, true); assert.equal(v.agree, 'קראתי ואני מסכים/ה להסכם');
   assert.match(v.html, /הסכם שיתוף פעולה/); assert.match(v.html, /NOA10/); assert.match(v.html, /10% הנחה/); assert.match(v.html, /01\.06\.2027/); assert.match(v.html, /לבחירת היוצר/);
@@ -122,9 +133,16 @@ test('influencer agreement: own template, signer picks the benefit and fills her
   assert.match(slack[slack.length - 1], /הסכם משפיענים נחתם.*2 דיילות/);
   /* the kind cannot be changed by an edit, and each kind keeps its own template */
   const k = await (await call({ admin_key: 'good', action: 'create', kind: 'influencer', fields: { name: 'א ב', phone: '0521234567' }, inf: { benefit: 'discount15', handles: '@x' } })).json();
-  await call({ admin_key: 'good', action: 'update', id: k.item.id, fields: { name: 'א ב', phone: '0521234567' }, inf: { benefit: 'discount15', handles: '@x' } });
-  assert.equal(JSON.parse(env.RATE.m.get('esign:' + k.item.id)).kind, 'influencer');
-  assert.equal((await (await call({ action: 'view', d: dOf(k.link) })).json()).ask.choice, null);
+  const k1 = await (await call({ admin_key: 'good', action: 'approve', id: k.item.id })).json();
+  await call({ admin_key: 'good', action: 'mark-sent', id: k.item.id });
+  /* an edit after sending = a new version: the approval is asked again and the old link is dead */
+  const k2 = await (await call({ admin_key: 'good', action: 'update', id: k.item.id, fields: { name: 'א ב', phone: '0521234567' }, inf: { benefit: 'discount15', handles: '@x' } })).json();
+  assert.equal(JSON.parse(env.RATE.m.get('esign:' + k.item.id)).kind, 'influencer'); assert.equal(k2.needs_approval, true); assert.equal(k2.link, '');
+  assert.equal((await call({ action: 'view', d: dOf(k1.link) })).status, 404);
+  const k3 = await (await call({ admin_key: 'good', action: 'approve', id: k.item.id })).json();
+  assert.equal((await (await call({ action: 'view', d: dOf(k3.link) })).json()).ask.choice, null);
+  /* a service agreement needs no approval */
+  assert.match((await mk()).link, /sign\.html/);
   await call({ admin_key: 'good', action: 'template-save', kind: 'influencer', template: 'x'.repeat(60) });
   assert.equal((await (await call({ admin_key: 'good', action: 'template-get' })).json()).custom, false);
   assert.equal((await (await call({ admin_key: 'good', action: 'template-get', kind: 'influencer' })).json()).custom, true);
