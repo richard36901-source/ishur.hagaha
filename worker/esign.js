@@ -84,7 +84,8 @@ export const INF_DELIVERABLES = ['3 סטוריז בתקופת אישורי הה�
 export function cleanInf(i = {}) {
   const int = (v, def, max) => { const n = Math.round(+v); return Number.isFinite(n) && n > 0 && n <= max ? n : def; };
   const dl = (Array.isArray(i.deliverables) ? i.deliverables : []).slice(0, 12).map(x => str(x, 200)).filter(Boolean);
-  return { handles: str(i.handles, 120), benefit: ['discount15', 'hostess2for1', 'choice'].includes(i.benefit) ? i.benefit : 'choice', deliverables: dl.length ? dl : INF_DELIVERABLES.slice(),
+  const bt = str(i.benefit_text, 240);   /* 09/12 Richard: the benefit written out in his own words ("חבילת הכל כלול עד 700 מוזמנים + 2 דיילות, מחיר 1,790 ₪") */
+  return { handles: str(i.handles, 120), benefit: i.benefit === 'custom' && bt ? 'custom' : ['discount15', 'hostess2for1', 'choice'].includes(i.benefit) ? i.benefit : 'choice', ...(i.benefit === 'custom' && bt ? { benefit_text: bt } : {}), deliverables: dl.length ? dl : INF_DELIVERABLES.slice(),
     publish_days: int(i.publish_days, 14, 365), keep_months: int(i.keep_months, 12, 120), code: str(i.code, 30), code_pct: int(i.code_pct, 10, 100),
     code_until: /^\d{4}-\d{2}-\d{2}$/.test(String(i.code_until || '')) ? i.code_until : '2027-06-30',   /* Richard's standard 09/12 (he wrote 31.6, a day that does not exist) */ tag: str(i.tag, 40) || '@ishur.io' };
 }
@@ -106,7 +107,7 @@ export function mergeValues(rec, signed, fill = null) {
   const inf = rec.inf || {}, pick = w && w.choice ? w.choice : inf.benefit;
   const infV = isInf(rec) ? { creator_name: dash(w ? w.name : rec.fields.name), creator_id: w && w.id_no ? w.id_no : '________', creator_phone: dash(localPhone(rec.fields.phone)),
     handles: dash((w && w.handles) || inf.handles), event_type: dash(rec.fields.event || (w && w.event)), event_date: dash(heDate(rec.fields.date || (w && w.date) || '')), event_venue: dash(rec.fields.venue || (w && w.venue)), business: dash((rec.business && (rec.business.operator || rec.business.name)) || 'ishur.io'),
-    benefit: BENEFITS[pick] || `לבחירת היוצר/ת בעת החתימה: ${BENEFITS.discount15}, או ${BENEFITS.hostess2for1}`, deliverables: list(inf.deliverables || []),
+    benefit: inf.benefit === 'custom' ? inf.benefit_text : BENEFITS[pick] || `לבחירת היוצר/ת בעת החתימה: ${BENEFITS.discount15}, או ${BENEFITS.hostess2for1}`, deliverables: list(inf.deliverables || []),
     publish_days: dash(inf.publish_days), keep_months: dash(inf.keep_months), code: inf.code || 'יסופק בהמשך', code_pct: dash(inf.code_pct), code_until: dash(heDate(inf.code_until)), tag: dash(inf.tag) } : {};
   return {
     date_signed: signed ? ilTime(signed.at).split(',')[0] : '—', client_name: dash(signed ? signed.name : rec.fields.name), client_id: signed ? signed.id_no : '________',

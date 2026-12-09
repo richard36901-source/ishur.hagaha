@@ -155,7 +155,7 @@ test('influencer agreement: own template, signer picks the benefit and fills her
 
 test('influencer agreement: the signer fills the event details the admin left empty', async () => {
   d.templates = { influencer: TEMPLATE_INFLUENCER }; d.isOwner = async () => true;
-  const j = await (await call({ admin_key: 'good', action: 'create', kind: 'influencer', fields: { name: 'נועה לוי', phone: '0521234567' }, inf: { benefit: 'discount15', handles: '@n' } })).json();
+  const j = await (await call({ admin_key: 'good', action: 'create', kind: 'influencer', fields: { name: 'נועה לוי', phone: '0521234567' }, inf: { benefit: 'custom', benefit_text: 'חבילת הכל כלול עד 700 מוזמנים + 2 דיילות, מחיר 1,790 ₪', handles: '@n' } })).json();
   const ap = await (await call({ admin_key: 'good', action: 'approve', id: j.item.id })).json(), dd = dOf(ap.link);
   const v = await (await call({ action: 'view', d: dd })).json();
   assert.deepEqual({ ...v.ask }, { choice: null, handles: false, event: true, date: true, venue: true });
@@ -165,4 +165,5 @@ test('influencer agreement: the signer fills the event details the admin left em
   assert.equal((await (await call({ action: 'sign', ...base, event: 'חתונה', date: '2027-03-01', venue: 'גן האירועים' })).json()).ok, true);
   const html = env.AUDIT_R2.m.get(`esign/${j.item.id}/v1-signed.html`);
   assert.match(html, /סוג האירוע: חתונה/); assert.match(html, /תאריך: 01\.03\.2027/); assert.match(html, /מקום: גן האירועים/); assert.match(html, /פרטי האירוע \(מילוי החותם\)/);
+  assert.match(html, /ההטבה: <b>חבילת הכל כלול עד 700 מוזמנים \+ 2 דיילות, מחיר 1,790 ₪<\/b>/); assert.doesNotMatch(html, /15% הנחה על חבילת/);
 });

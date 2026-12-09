@@ -88,7 +88,8 @@
     <h2>שיתוף הפעולה</h2>
     <div class="grid2">
       <div><label class="l" for="iHandles">עמודים ברשתות</label><input class="f ltr" id="iHandles" placeholder="ריק = היא ממלאת בחתימה"></div>
-      <div><label class="l" for="iBenefit">ההטבה</label><select class="f" id="iBenefit"><option value="choice">לבחירתה בחתימה (15% או 2 דיילות במחיר 1)</option><option value="discount15">15% הנחה על החבילה</option><option value="hostess2for1">2 דיילות במחיר של אחת</option></select></div>
+      <div><label class="l" for="iBenefit">ההטבה</label><select class="f" id="iBenefit"><option value="custom">הטבה בניסוח חופשי</option><option value="choice">לבחירתה בחתימה (15% או 2 דיילות במחיר 1)</option><option value="discount15">15% הנחה על החבילה</option><option value="hostess2for1">2 דיילות במחיר של אחת</option></select></div>
+      <div id="iBtWrap" style="grid-column:1/-1"><label class="l" for="iBText">ההטבה, כמו שתופיע בהסכם</label><input class="f" id="iBText" placeholder="למשל: חבילת הכל כלול עד 700 מוזמנים + 2 דיילות, מחיר 1,790 ₪"></div>
       <div><label class="l" for="iDays">פרסום אחרון עד (ימים אחרי האירוע)</label><input class="f" id="iDays" type="number" min="1" max="365" inputmode="numeric"></div>
       <div><label class="l" for="iKeep">התוכן נשאר בעמוד (חודשים)</label><input class="f" id="iKeep" type="number" min="1" max="120" inputmode="numeric"></div>
       <div><label class="l" for="iCode">קוד הנחה לעוקבים</label><input class="f ltr" id="iCode" placeholder="למשל NOA10"></div>
@@ -221,7 +222,7 @@
   function body() {
     var p = pkgOf($('pPlan').value), r = $('pRec').value;
     if (edKind === 'influencer') return { kind: 'influencer', fields: { name: $('fName').value.trim(), phone: $('fPhone').value.trim(), event: $('fEvent').value.trim(), date: $('fDate').value, venue: $('fVenue').value.trim() },
-      inf: { handles: $('iHandles').value.trim(), benefit: $('iBenefit').value, publish_days: +$('iDays').value, keep_months: +$('iKeep').value, code: $('iCode').value.trim(), code_pct: +$('iPct').value, code_until: $('iUntil').value, tag: $('iTag').value.trim(),
+      inf: { handles: $('iHandles').value.trim(), benefit: $('iBenefit').value, benefit_text: $('iBText').value.trim(), publish_days: +$('iDays').value, keep_months: +$('iKeep').value, code: $('iCode').value.trim(), code_pct: +$('iPct').value, code_until: $('iUntil').value, tag: $('iTag').value.trim(),
         deliverables: $('iDeliv').value.split('\n').map(function (x) { return x.replace(/^\s*[-•]\s*/, '').trim(); }).filter(Boolean) }, special: $('special').value.trim() };
     return { fields: { name: $('fName').value.trim(), phone: $('fPhone').value.trim(), event: $('fEvent').value.trim(), date: $('fDate').value, guests: $('fGuests').value === '' ? null : +$('fGuests').value, venue: $('fVenue').value.trim() },
       pkg: { plan: p ? p.key : '', name: p ? p.name : '', records: r ? +r : null, items: p ? p.includes : [] }, addons: addonRows(), hostesses: +$('hCount').value,
@@ -233,7 +234,7 @@
       editing = rec ? rec.id : ''; priceTouched = !!rec; edKind = rec ? rec.kind || '' : kind || '';
       var isInf = edKind === 'influencer', i = (rec && rec.inf) || INF || {};
       $('infOnly').hidden = !isInf; $('svcOnly').hidden = isInf; $('gWrap').hidden = isInf;
-      $('iHandles').value = i.handles || ''; $('iBenefit').value = i.benefit || 'choice'; $('iDays').value = i.publish_days || 14; $('iKeep').value = i.keep_months || 12; $('iCode').value = i.code || '';
+      $('iHandles').value = i.handles || ''; $('iBenefit').value = i.benefit || 'choice'; $('iBText').value = i.benefit_text || ''; $('iBtWrap').hidden = $('iBenefit').value !== 'custom'; $('iDays').value = i.publish_days || 14; $('iKeep').value = i.keep_months || 12; $('iCode').value = i.code || '';
       $('iPct').value = i.code_pct || 10; $('iUntil').value = i.code_until || ''; $('iTag').value = i.tag || ''; $('iDeliv').value = (i.deliverables || []).join('\n');
       $('edT').textContent = rec ? 'עריכת הסכם' + (rec.status !== 'created' ? ' · ייווצר קישור חדש והקישור הקודם יפסיק לעבוד' : '') : isInf ? 'הסכם משפיענים חדש' : 'הסכם חדש';
       var f = (rec && rec.fields) || {}, qs = new URLSearchParams(location.search);
@@ -250,6 +251,7 @@
   var ERR = { 'missing:name': 'חסר שם.', 'missing:phone': 'חסר טלפון תקין.', 'missing:name,phone': 'חסרים שם וטלפון תקין.', 'signed-locked': 'ההסכם נחתם ונעול. אי אפשר לערוך.' };
   $('edSave').addEventListener('click', function () {
     var b = body(); b.action = editing ? 'update' : 'create'; if (editing) b.id = editing;
+    if (b.kind === 'influencer' && b.inf.benefit === 'custom' && !b.inf.benefit_text) { $('edMsg').textContent = 'כתבו את ההטבה, או בחרו אחת מהרשימה.'; $('iBText').focus(); return; }
     $('edSave').disabled = true; $('edMsg').textContent = 'שומר…';
     post('/api/esign', b).then(function (j) { $('ed').close(); toast(j.needs_approval ? 'נשמר. מחכה לאישור של ריצארד.' : j.new_version ? 'נשמרה גרסה ' + j.item.ver + '. הקישור הקודם בוטל.' : 'נשמר'); return load().then(function () { view(j.item.id); }); })
       .catch(function (e) { $('edMsg').textContent = ERR[e.message] || ('לא נשמר: ' + e.message); }).then(function () { $('edSave').disabled = false; });
@@ -312,6 +314,7 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches && e.target.matches('tr[data-id]')) view(e.target.getAttribute('data-id')); });
   $('q').addEventListener('input', paint);
   $('newBtn').addEventListener('click', function () { openEditor(null); });
+  $('iBenefit').addEventListener('change', function () { $('iBtWrap').hidden = this.value !== 'custom'; if (!$('iBtWrap').hidden) $('iBText').focus(); });
   $('newInf').addEventListener('click', function () { openEditor(null, 'influencer'); });
   $('edX').addEventListener('click', function () { $('ed').close(); });
   $('dvX').addEventListener('click', function () { $('dv').close(); });
