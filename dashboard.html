@@ -118,7 +118,7 @@
 
   
   /* 09/12 hostess-only client (event.hostess_only) */
-  body.host-only #mediaCard,body.host-only #sendsCard,body.host-only #journeyCard,body.host-only #giftsCard,body.host-only #designCard,body.host-only #guestLangCard,body.host-only #addonsCard,body.host-only #afterCard,body.host-only #prog{display:none!important}
+  body.host-only #mediaCard,body.host-only #sendsCard,body.host-only #journeyCard,body.host-only #giftsCard,body.host-only #designCard,body.host-only #guestLangCard,body.host-only #addonsCard,body.host-only #afterCard,body.host-only #prog,body.host-only #statusCard,body.host-only #refCard{display:none!important}
 </style>
 
 <style>
@@ -1911,7 +1911,7 @@
 
     /* 09/12 hostess-only client: the board is for the guest list only. No invitation, no send board, no send add-ons. */
     document.body.classList.toggle('host-only', !!ev.hostess_only);
-    if (ev.hostess_only && !$('hostOnlyNote')) { var hn = document.createElement('section'); hn.className = 'card'; hn.id = 'hostOnlyNote'; hn.innerHTML = '<div class="card-h">חבילת דיילות</div><div class="card-b" style="font-size:.92rem;color:var(--ink2)">הזמנתם דיילות לאירוע. כאן מעלים ומעדכנים את רשימת המוזמנים, והדיילות יעבדו לפיה באירוע. לא נשלחות הודעות למוזמנים.</div>'; var sc0 = $('statusCard'); if (sc0 && sc0.parentNode) sc0.parentNode.insertBefore(hn, sc0); }
+    if (ev.hostess_only && !$('hostOnlyNote')) { var hn = document.createElement('section'); hn.className = 'card'; hn.id = 'hostOnlyNote'; hn.innerHTML = '<div class="card-h">חבילת דיילות</div><div class="card-b" style="font-size:.92rem;color:var(--ink2)">הזמנתם דיילות לאירוע. כאן מעלים ומעדכנים את רשימת המוזמנים, והדיילות יעבדו לפיה באירוע. לא נשלחות הודעות למוזמנים.' + (token ? '<div style="margin-top:.7rem"><a class="ic-btn ic-btn-primary" style="min-height:44px;display:inline-flex;align-items:center" href="seating.html?v=5&t=' + encodeURIComponent(token) + '">סידורי הושבה</a></div>' : '') + '</div>'; if ($('seatMsg')) $('seatMsg').textContent = 'כותבים מספר שולחן ליד כל רשומה. הדיילות מושיבות לפי השיבוץ.'; var sc0 = $('statusCard'); if (sc0 && sc0.parentNode) sc0.parentNode.insertBefore(hn, sc0); }
     var names = [ev.name1, ev.name2].filter(Boolean).join(' ו');
     $('title').textContent = names || 'האירוע שלכם';
     $('title').classList.remove('skel');
@@ -2426,7 +2426,7 @@
       $('seatSave').removeAttribute('title');
       $('seatSave').disabled = !Object.keys(seatDirty).length;
       if (!Object.keys(seatDirty).length) {
-        $('seatMsg').textContent = 'מי שאישרו הגעה יקבלו ביום האירוע הודעה עם מספר השולחן';
+        $('seatMsg').textContent = document.body.classList.contains('host-only') ? 'כותבים מספר שולחן ליד כל רשומה. הדיילות מושיבות לפי השיבוץ.' : 'מי שאישרו הגעה יקבלו ביום האירוע הודעה עם מספר השולחן';
       }
     }
   }
