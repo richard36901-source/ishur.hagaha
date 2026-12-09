@@ -189,6 +189,8 @@
   .cr-ph{display:inline-flex;align-items:center;gap:0;white-space:nowrap}
   .cr-own{font-size:.62rem;border-radius:99px;padding:.05rem .4rem;background:rgba(168,133,60,.16);color:var(--gold,#8A6D2F);margin-inline-start:.3rem;white-space:nowrap}html[data-theme=dark] .cr-own{color:#E2C98A}
   .cr-ph .num{direction:ltr;unicode-bidi:embed;color:var(--ink2);margin-inline-end:4px}
+  /* 09/12 Richard: a name in English stays on the right like every other row (dir=auto made the line start on the left) */
+  .c-n > b[dir=auto],.c-n > .cr-s[dir=auto],#crMenuN,#crMenuS{text-align:right}
   /* 05/12 Richard: the number itself dials (recorded dial for whoever may, the phone's dialler otherwise); no separate call button */
   a.num[data-dial]{display:inline-flex;align-items:center;min-height:32px;padding:0 4px;border-radius:6px;color:var(--ink2);text-decoration:none;cursor:pointer}
   a.num[data-dial]:hover{background:var(--wash);color:var(--pine);text-decoration:underline}
@@ -965,9 +967,9 @@
         var log = (it.log || []).map(function (l) { return '<div class="mg-note" style="margin-top:6px;white-space:pre-wrap">' + (l.done ? '✓ ' : '') + '<b>' + esc(l.by) + '</b> · ' + dt(l.at) + '<br>' + esc(l.how) + '</div>'; }).join('');
         return '<div style="border:1px solid var(--line,rgba(127,127,127,.3));border-radius:8px;padding:12px;margin-bottom:8px">' +
           '<div style="display:flex;gap:8px;justify-content:space-between;align-items:flex-start"><div style="white-space:pre-wrap;font-weight:600">' + esc(it.text) + '</div>' +
-          '<span class="pill" style="flex:none;white-space:nowrap">' + (it.status === 'done' ? 'בוצע' : 'פתוח') + '</span></div>' +
+          '<span class="pill" style="flex:none;white-space:nowrap">' + (it.status === 'done' ? 'בוצע' : it.status === 'open' ? 'הופעל, ממתין לביצוע' : 'טיוטה') + '</span></div>' +
           '<div class="mg-note" style="margin-top:4px">' + esc(it.by) + ' · ' + dt(it.at) + (it.edited_at ? ' · עודכן ' + dt(it.edited_at) : '') + '</div>' + log +
-          '<div style="margin-top:8px"><button type="button" class="mg-btn ic-btn ic-btn-secondary" style="min-height:44px" data-sp="edit" data-id="' + esc(it.id) + '">עריכה</button></div></div>';
+          '<div style="margin-top:8px"><button type="button" class="mg-btn ic-btn ic-btn-secondary" style="min-height:44px" data-sp="edit" data-id="' + esc(it.id) + '">עריכה</button>' + (it.status === 'open' ? '' : ' <button type="button" class="mg-btn p ic-btn ic-btn-primary" style="min-height:44px" data-sp="run" data-id="' + esc(it.id) + '">' + (it.status === 'done' ? 'הפעל שוב' : 'הפעל') + '</button>') + '</div></div>';
       }).join('') : '<p class="mg-note">אין הנחיות מיוחדות ללקוח הזה.</p>';
       box._items = items || [];
     };
@@ -977,6 +979,7 @@
       var b = ev.target.closest('[data-sp]'); if (!b) return;
       var ta = document.getElementById('spText');
       if (b.dataset.sp === 'edit') { var it = (box._items || []).filter(function (x) { return x.id === b.dataset.id; })[0]; if (it) { ta.value = it.text; ta.dataset.id = it.id; ta.focus(); } return; }
+      if (b.dataset.sp === 'run') { b.disabled = true; api('special', { action: 'run', token: t, id: b.dataset.id, client: nm }).then(function () { load(); }); return; }
       var text = (ta.value || '').trim(); if (!text) { ta.focus(); return; }
       b.disabled = true;
       api('special', ta.dataset.id ? { action: 'edit', token: t, id: ta.dataset.id, text: text, client: nm } : { action: 'add', token: t, text: text, client: nm })
@@ -1371,7 +1374,7 @@
         G('הנחיות מיוחדות', '<div id="spList"><p class="mg-note">טוען…</p></div>' +
           '<div class="mg-row"><label class="l" for="spText">הנחיה חדשה</label><span class="v"><textarea id="spText" class="mg-in" rows="3" maxlength="2000" style="width:100%;min-height:72px;resize:vertical" placeholder="מה צריך לעשות ללקוח הזה, ומתי"></textarea></span><span class="a"></span></div>' +
           A(mgB('data-sp="add"', 'plus', 'שמירת הנחיה', 'p')),
-          'קלוד קורא כל הנחיה פתוחה, מבצע, וכותב כאן בדיוק מה נעשה. שליחה ללקוח או לאורחים עדיין מחכה ל"שלח" של ריצארד.') +
+          'שמירה לא מפעילה כלום. רק "הפעל" שולח את ההנחיה לביצוע, פעם אחת. קלוד מבצע וכותב כאן בדיוק מה נעשה. שליחה ללקוח או לאורחים עדיין מחכה ל"שלח" של ריצארד.') +
         G('כניסה וקשר',
           /* 18/11 Richard: the client's sign-in code, hidden until asked for */
           '<div class="mg-row" id="popPin"><span class="l">קוד כניסה</span><span class="v"><b id="popPinV" class="mg-code" dir="ltr">••••</b></span><span class="a"><button type="button" class="mg-btn ic-btn ic-btn-secondary" data-pin="toggle">הצג</button><button type="button" class="mg-btn ic-btn ic-btn-secondary" data-pin="copy" hidden>' + IC('copy') + '<span>העתק</span></button></span></div>' +
