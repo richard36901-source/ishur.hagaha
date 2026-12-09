@@ -80,7 +80,7 @@ export function cleanInput(b = {}) {
 /* 09/12 Richard: a second kind of document, the agreement with a content creator ("משפיענים"). Same link, signature and
    evidence; its own template, no client terms appendix. A record without `kind` is a service agreement, as before. */
 export const BENEFITS = { discount15: '15% הנחה על חבילת אישורי ההגעה', hostess2for1: '2 דיילות במחיר של דיילת אחת' };
-export const INF_DELIVERABLES = ['3 סטוריז בתקופת אישורי ההגעה, עם תיוג וקישור לאתר (יסופק קישור מותאם)', 'סרטון אחד (Reel ו-TikTok) של 30 שניות לפחות על השירות', 'סרטון המלצה קצר (עד דקה) שנשלח ל-ishur לשימוש בפרסום'];
+export const INF_DELIVERABLES = ['3 סטוריז בתקופת אישורי ההגעה, עם תיוג וקישור לאתר (יסופק קישור מותאם)', 'סרטון אחד לפחות (Reel ו-TikTok), באורך 30 שניות לפחות, על השירות', 'סרטון המלצה קצר (עד דקה) שנשלח ל-ishur לשימוש בפרסום'];
 export function cleanInf(i = {}) {
   const int = (v, def, max) => { const n = Math.round(+v); return Number.isFinite(n) && n > 0 && n <= max ? n : def; };
   const dl = (Array.isArray(i.deliverables) ? i.deliverables : []).slice(0, 12).map(x => str(x, 200)).filter(Boolean);
