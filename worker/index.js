@@ -13381,7 +13381,11 @@ const WORKER = {
       const c = i => String(ev[i] ?? '').trim();
       const date = c(6).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return new Response('no-date', { status: 404 });
       const tm = (c(36).match(/^(\d{1,2}):(\d{2})/) || [null, '19', '30']);
-      const start = new Date(`${date}T${String(tm[1]).padStart(2, '0')}:${tm[2]}:00+03:00`);
+      /* 09/12: the hour was always written as summer time (+03:00), so a winter event showed one hour early. Pick the
+         offset under which Jerusalem really shows the wanted hour on that day. */
+      const hh = String(tm[1]).padStart(2, '0');
+      const ilHourOf = d => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hourCycle: 'h23' }).format(d);
+      const start = ['+02:00', '+03:00'].map(o => new Date(`${date}T${hh}:${tm[2]}:00${o}`)).find(d => ilHourOf(d) === hh) || new Date(`${date}T${hh}:${tm[2]}:00+02:00`);
       const end = new Date(start.getTime() + 5 * 3600e3);
       const fmt = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
       const occ = c(5) ? 'ה' + c(5) : 'האירוע', hosts = c(34) || c(2);
@@ -13396,7 +13400,26 @@ const WORKER = {
         'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', `DESCRIPTION:${esc('מחר: ' + title)}`, 'END:VALARM',
         'BEGIN:VALARM', 'TRIGGER:-PT3H', 'ACTION:DISPLAY', `DESCRIPTION:${esc('בעוד 3 שעות: ' + title)}`, 'END:VALARM',
         'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
-      return new Response(ics, { headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="ishur-${pub.slice(0, 8)}.ics"`, 'Cache-Control': 'no-store', ...cors(origin) } });
+      /* 09/12 Richard: the WhatsApp "הוספה ליומן" button did nothing on his phone: a browser that is handed the file as a
+         download saves it and opens no calendar. A person who opens the link now gets a small page with two buttons
+         (the phone's own calendar · Google Calendar); the file itself is ?dl=1 and is served inline so the phone offers to add it. */
+      if (/text\/html/.test(request.headers.get('accept') || '') && !url.searchParams.get('dl')) {
+        const h = t => String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        const g = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(title) + '&dates=' + fmt(start) + '/' + fmt(end) + (where ? '&location=' + encodeURIComponent(where) : '') + '&details=' + encodeURIComponent(desc);
+        const when = new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(start);
+        const page = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${h(title)}</title>
+<style>body{margin:0;font-family:-apple-system,'Segoe UI',Heebo,Arial,sans-serif;background:#f6f4ee;color:#16302b;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:1.2rem;box-sizing:border-box}
+.c{background:#fff;border:1px solid #e4dfd2;border-radius:8px;padding:1.4rem 1.2rem;width:min(420px,100%);text-align:center}
+h1{font-size:1.25rem;margin:0 0 .5rem}p{margin:.25rem 0;color:#4a5a55;font-size:.95rem}
+a.b{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:.7rem;border-radius:8px;text-decoration:none;font-weight:600;font-size:1rem}
+a.p{background:#1d4d42;color:#fff}a.s{border:1px solid #1d4d42;color:#1d4d42}small{display:block;margin-top:1rem;color:#8a938f;font-size:.75rem}</style></head>
+<body><div class="c"><h1>${h(title)}</h1><p>${h(when)}</p>${where ? `<p>${h(where)}</p>` : ''}
+<a class="b p" href="${h(url.pathname)}?dl=1">הוספה ליומן בטלפון</a>
+<a class="b s" href="${h(g)}">הוספה ליומן Google</a>
+<small>ishur.io</small></div></body></html>`;
+        return new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
+      }
+      return new Response(ics, { headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `${url.searchParams.get('dl') ? 'inline' : 'attachment'}; filename="ishur-${pub.slice(0, 8)}.ics"`, 'Cache-Control': 'no-store', ...cors(origin) } });
     }
     if (url.pathname.startsWith('/vid/') && request.method === 'GET') {
       const tok = await fromPub(env, url.pathname.slice(5));
