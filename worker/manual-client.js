@@ -29,11 +29,11 @@ export function manualAddonPrices(records, hostesses) {
     std: STD_PRICE, selfreg: up(RATES.msg * n * 3 + RATES.base) };
 }
 /* 07/12 v3: the prefill of "סכום ששולם": the package catalog price (unless ללא תשלום) + every add-on marked בתשלום */
-export function manualCatalogTotal(records, plan, method, addons, addonPaid) {
+export function manualCatalogTotal(records, plan, method, addons, addonPaid, hostessOnly) {
   if (method === 'none') return 0;
   const a = addons || {}, pp = addonPaid || {}, hv = Math.max(0, Math.min(3, parseInt(a.hostesses, 10) || 0));
   const prices = manualAddonPrices(records, hv);
-  let sum = (PKG_PRICES[records] && PKG_PRICES[records][plan]) || 0;
+  let sum = hostessOnly ? 0 : (PKG_PRICES[records] && PKG_PRICES[records][plan]) || 0;
   for (const k of MANUAL_ADDONS) { const on = k === 'hostesses' ? hv > 0 : k === 'travel' ? hv > 0 && !!a.travel : !!a[k]; if (on && pp[k] === true) sum += prices[k] || 0; }
   return Math.round(sum * 100) / 100;
 }
@@ -59,11 +59,15 @@ export function validateManual(b, opts = {}) {
   if (!phone) return { ok: false, why: 'bad-phone' };
   const records = Number(b.records);
   if (!PKG_PRICES[records]) return { ok: false, why: 'bad-records' };
-  const plan = String(b.plan || '');
+  /* 09/12 Richard "רק דיילות": hostesses at the event and nothing else. No RSVP messages, no calls, no send add-ons. */
+  const hostess_only = b.hostess_only === true;
+  const plan = hostess_only ? 'basic' : String(b.plan || '');
   if (!MANUAL_PLANS.includes(plan)) return { ok: false, why: 'bad-plan' };
   const a = b.addons || {};
   const hostesses = Math.max(0, Math.min(3, parseInt(a.hostesses, 10) || 0));
-  const addons = { design: !!a.design, hostesses, travel: hostesses > 0 && !!a.travel, extra_wave: !!a.extra_wave, calls: !!a.calls, std: !!a.std, selfreg: !!a.selfreg };
+  if (hostess_only && !hostesses) return { ok: false, why: 'no-hostesses' };
+  const addons = hostess_only ? { design: false, hostesses, travel: !!a.travel, extra_wave: false, calls: false, std: false, selfreg: false }
+    : { design: !!a.design, hostesses, travel: hostesses > 0 && !!a.travel, extra_wave: !!a.extra_wave, calls: !!a.calls, std: !!a.std, selfreg: !!a.selfreg };
   const method = String(b.method || '');
   if (!MANUAL_METHODS[method]) return { ok: false, why: 'no-method' };
   const total = money(b.total);
@@ -75,11 +79,11 @@ export function validateManual(b, opts = {}) {
   const occasion = String(b.occasion || '').replace(/[<>]/g, '').trim().slice(0, 40);
   const event_date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.event_date || '')) ? String(b.event_date) : '';
   const lead_id = /^m?\d{1,15}$/.test(String(b.lead_id || '')) ? String(b.lead_id) : '';
-  return { ok: true, v: { name, phone, records, plan, paid: method !== 'none', method, total, invoice, addons, addon_pay, occasion, event_date, lead_id } };
+  return { ok: true, v: { name, phone, records, plan, paid: method !== 'none', method, total, invoice, addons, addon_pay, occasion, event_date, lead_id, hostess_only } };
 }
 
 export function manualFlat(v, ref) {
-  const desc = `${v.records} מוזמנים ${PLAN_HE[v.plan]}` + (v.addons.hostesses ? ` + ${v.addons.hostesses} דיילות` : '') + ' · נפתח ידנית';
+  const desc = (v.hostess_only ? `דיילות בלבד · ${v.addons.hostesses} דיילות · רשימה עד ${v.records}` : `${v.records} מוזמנים ${PLAN_HE[v.plan]}` + (v.addons.hostesses ? ` + ${v.addons.hostesses} דיילות` : '')) + ' · נפתח ידנית';
   const flat = {
     asmachta: ref, payerPhone: v.phone, fullName: v.name, paymentSum: String(v.total), sum: String(v.total),
     paymentDesc: desc, paymentType: 'ידני · ' + MANUAL_METHODS[v.method],
@@ -108,14 +112,15 @@ export async function createManualClient(env, body, d) {
   const token = String((await env.RATE.get('grow:' + ref).catch(() => null)) || '');
   if (!res || res.status !== 200 || !/^[0-9a-f-]{36}$/.test(token)) return { status: 502, ok: false, why: 'pipeline-failed', detail: text.slice(0, 120), ref };
   const at = new Date(now).toISOString(), TTL = { expirationTtl: 400 * 86400 };
+  if (v.hostess_only) await env.RATE.put('hostonly:' + token, JSON.stringify({ at, ref, by: String(d.user || 'admin').slice(0, 60), hostesses: v.addons.hostesses }));   /* no expiry: it never becomes a sending event by itself */
   if (v.addons.std) await env.RATE.put('std:' + token, JSON.stringify({ on: true, date: '', ref, at }), TTL);
   if (v.addons.selfreg) await env.RATE.put('selfregpaid:' + token, JSON.stringify({ at, ref }), TTL);
-  await env.RATE.put('manual:' + token, JSON.stringify({ paid: v.paid, method: v.method, total: v.total, invoice: v.invoice, addon_pay: v.addon_pay, by: String(d.user || 'admin').slice(0, 60), at, ref, records: v.records, plan: v.plan, addons: v.addons, ...(v.lead_id ? { lead_id: v.lead_id } : {}), ...(v.occasion ? { occasion: v.occasion } : {}), ...(v.event_date ? { event_date: v.event_date } : {}) }), TTL);
+  await env.RATE.put('manual:' + token, JSON.stringify({ paid: v.paid, method: v.method, total: v.total, invoice: v.invoice, addon_pay: v.addon_pay, by: String(d.user || 'admin').slice(0, 60), at, ref, records: v.records, plan: v.plan, addons: v.addons, ...(v.hostess_only ? { hostess_only: true } : {}), ...(v.lead_id ? { lead_id: v.lead_id } : {}), ...(v.occasion ? { occasion: v.occasion } : {}), ...(v.event_date ? { event_date: v.event_date } : {}) }), TTL);
   let task = null;
   if (!manager && v.paid && v.total > 0 && d.invoiceTask) task = await d.invoiceTask(env, { token, name: v.name, total: v.total, method: v.method, by: d.user || '' }).catch(() => null);
   if (d.log) await d.log({ area: 'לקוחות', action: 'לקוח נפתח ידנית (ללא תשלום במערכת)', ok: true, phone: v.phone, token, ref,
-    detail: `${v.records} ${PLAN_HE[v.plan]} · ${MANUAL_METHODS[v.method]} ₪${v.total}${v.invoice ? ' · חשבונית' : ''} · ${Object.keys(v.addons).filter(k => v.addons[k]).join(', ') || 'בלי תוספות'}` }).catch(() => {});
-  const out = { status: 200, ok: true, token, ref, paid: v.paid, method: v.method, total: v.total, board: 'https://ishur.io/dashboard.html?t=' + token, upload: 'https://ishur.io/upload.html?t=' + token };
+    detail: `${v.hostess_only ? 'דיילות בלבד · ' : ''}${v.records} ${PLAN_HE[v.plan]} · ${MANUAL_METHODS[v.method]} ₪${v.total}${v.invoice ? ' · חשבונית' : ''} · ${Object.keys(v.addons).filter(k => v.addons[k]).join(', ') || 'בלי תוספות'}` }).catch(() => {});
+  const out = { status: 200, ok: true, token, ref, ...(v.hostess_only ? { hostess_only: true } : {}), paid: v.paid, method: v.method, total: v.total, board: 'https://ishur.io/dashboard.html?t=' + token, upload: 'https://ishur.io/upload.html?t=' + token };
   if (manager) { out.invoice = v.invoice; out.invoice_made = !!inv; } else out.invoice_task = !!(task && task.id);
   return out;
 }

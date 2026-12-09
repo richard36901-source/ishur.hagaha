@@ -3546,7 +3546,7 @@ async function runShirDispatch(env, { max = 25, force = false, quiet = false } =
       const [dd, served] = await Promise.all([env.RATE.get('dialed:' + g.guest_id).catch(() => null), env.RATE.get('addoncall:' + g.token + ':' + g.guest_id).catch(() => null)]);
       if (!addonOwesDial(st, { tries: g.tries, cap: g.max_tries, dialedDay: dd, served: !!served, eventDate: g.event_date, today: day })) continue;
     }
-    if (env.RATE && await env.RATE.get('hold:' + g.token)) { blocked++; continue; }
+    if (env.RATE && (await env.RATE.get('hold:' + g.token) || await hostOnlyEv(env, g.token))) { blocked++; continue; }
     /* 03/11 ops call center: a round stopped for this event (POST /api/ops/call-round action stop) */
     if (env.RATE && await env.RATE.get('callstop:' + g.token)) { blocked++; continue; }
     if (!force && !(await evWinOpen(g.token))) { blocked++; continue; }   /* outside this event's own call hours */
@@ -6041,7 +6041,7 @@ async function urgentGuestSends(env, evRows, gRows, today) {
     /* 04/12: the day-before day is D-1, or the Friday before a Sunday event (dayBeforeAllowed) */
     const dbToday = date !== today && dayBeforeAllowed(today, date);
     if (date !== today && !dbToday) continue;
-    if (env.RATE && await env.RATE.get('hold:' + token)) continue;
+    if (env.RATE && (await env.RATE.get('hold:' + token) || await hostOnlyEv(env, token))) continue;
     if (dbToday && env.RATE && await env.RATE.get('daybefore:' + token)) continue;
     if (dbToday && env.RATE && addrOnEventDay(await env.RATE.get('addrdate:' + token).catch(() => null), date)) continue;   /* 29/11: no D-1 for it */
     const giftOn = giftActive(await giftLinksOf(env, token)), navOn = await navOnFor(env, token);
@@ -6175,7 +6175,7 @@ async function lateInvite(env, ev, tok, name, phone) {
   if (!sendWindowState().open) return queue('outside-hours');
   if (isNoContactDay(ilDate())) return queue('no-contact-day');
   if (await sendingPaused(env)) return queue('paused');
-  if (await env.RATE.get('hold:' + tok)) return queue('hold');
+  if ((await env.RATE.get('hold:' + tok) || await hostOnlyEv(env, tok))) return queue('hold');
   const occasion = String(ev[5] || '').trim() || 'אירוע';
   const hosts = eventHosts(ev) || 'בעלי השמחה';
   const date = heDate(String(ev[6] || '').trim());
@@ -6340,7 +6340,7 @@ async function runEventDayBlasts(env, { dry = false, only = '' } = {}) {
     /* 02/11 audit: the job is a KV record set by hand; the event can be
        cancelled or put on hold after it was set — never blast those */
     const evRow = eventRowOf(raw, token);
-    if (!dry && (!evRow || String(evRow[27] || '').trim() === 'כן' || await env.RATE.get('hold:' + token))) {
+    if (!dry && (!evRow || String(evRow[27] || '').trim() === 'כן' || (await env.RATE.get('hold:' + token) || await hostOnlyEv(env, token)))) {
       if (!(await seenOnce(env, `edblastoff:${token}:${today}`))) await alert(env, 'הודעת יום האירוע', 'האירוע מבוטל / מושהה / לא נמצא בגיליון — ההודעה לא יצאה', token.slice(0, 8), { key: 'eventday:' + token.slice(0, 8) });
       res.push({ token: token.slice(0, 8), skipped: 'cancelled-or-hold' }); continue;
     }
@@ -7385,7 +7385,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
       const cancelled = String(ev[27] || '').trim() === 'כן';
       const fileUp = String(ev[43] || '').trim() === 'כן';
       if (!token || !paid || cancelled || !fileUp) continue;
-      if (await env.RATE.get('hold:' + token)) continue;
+      if ((await env.RATE.get('hold:' + token) || await hostOnlyEv(env, token))) continue;
       const evDay = String(ev[6] || '').trim().slice(0, 10);
       if (/^\d{4}-\d{2}-\d{2}$/.test(evDay) && evDay < today) continue;  // event already happened
       const w1 = String(ev[39] || '').trim().slice(0, 10);
@@ -7468,7 +7468,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
     if (!token || !paid || cancelled || !fileUp) continue;
     /* service-suspension lever: hold:<token> in KV freezes all guest sending
        for one event (unpaid balance, dispute) without touching the sheet */
-    if (env.RATE && await env.RATE.get('hold:' + token)) continue;
+    if (env.RATE && (await env.RATE.get('hold:' + token) || await hostOnlyEv(env, token))) continue;
 
     const guests = gRows.filter(g => String(g[28] || '').trim() === token);
     if (!guests.length) continue;
@@ -7696,7 +7696,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
     const date = String(ev[6] || '').trim();
     const phone = String(ev[3] || '').trim();
     if (!token || !paid || cancelled || !phone || !/^\d{4}-\d{2}-\d{2}/.test(date)) continue;
-    if (env.RATE && await env.RATE.get('hold:' + token)) continue;
+    if (env.RATE && (await env.RATE.get('hold:' + token) || await hostOnlyEv(env, token))) continue;
 
     const daysLeft = Math.round((Date.parse(date.slice(0, 10)) - Date.parse(today)) / 864e5);
     if (daysLeft < 0 || daysLeft > 7) continue;
@@ -7746,7 +7746,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
     const phone = String(ev[3] || '').trim();
     if (!token || !paid || cancelled || !phone || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
 
-    if (env.RATE && await env.RATE.get('hold:' + token)) continue;
+    if (env.RATE && (await env.RATE.get('hold:' + token) || await hostOnlyEv(env, token))) continue;
     const daysAfter = Math.round((Date.parse(today) - Date.parse(date)) / 864e5);
     const todaOv = env.RATE ? await env.RATE.get('todadate:' + token).catch(() => null) : null;   /* 12/11: a day set from the clients screen */
     if (todaOv ? (today < todaOv || daysAfter > 30) : (daysAfter < 1 || daysAfter > 14)) continue; // day-after and up to two weeks late, then let it go
@@ -7868,7 +7868,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
     const date = String(ev[6] || '').trim().slice(0, 10);
     if (!token || !paid || cancelled || date !== today) continue;
     if (env.RATE && await env.RATE.get('seat:' + token)) continue;
-    if (env.RATE && await env.RATE.get('hold:' + token)) continue;
+    if (env.RATE && (await env.RATE.get('hold:' + token) || await hostOnlyEv(env, token))) continue;
     /* 25/11: once the event has started nothing of "today" goes out; said once in Slack so a person can reach the hosts */
     if (eventStarted(ev[36], ilTime()) || pastEventDayCutoff(ev[36], ilTime())) {
       /* the Slack line only when someone was actually still waiting for the message (counted once a day) */
@@ -7964,7 +7964,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
     const cancelled = String(ev[27] || '').trim() === 'כן';
     const date = String(ev[6] || '').trim().slice(0, 10);
     if (!token || !paid || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-    if (env.RATE && await env.RATE.get('hold:' + token)) continue;
+    if (env.RATE && (await env.RATE.get('hold:' + token) || await hostOnlyEv(env, token))) continue;
     const plan = planKeyOf(ev);
     /* an unreadable plan cell silently downgrades a הכל כלול customer to one
        call round — never let that pass quietly */
@@ -9363,6 +9363,8 @@ function appAdminDeps() {
     unlinkAll: identUnlinkAll, linkedTo: identLinkedTo, evReport: appEvReport, evRecent: appEvRecent, evPurge: appEvPurge, uidFor: appUidFor,
     listBlocked: ipListBlocked, unblockIp, blockIp };
 }
+/* 09/12: a hostess-only client (hostonly:<token>, never released): every place that stops on hold: stops on it too */
+async function hostOnlyEv(env, token) { return env.RATE.get('hostonly:' + token).catch(() => null); }
 function esignDeps(env) {
   return { okJson, deny, isAdmin, authorize: adminOnly, terms: TERMS_NOW, template: TEMPLATE_ISHUR, templates: { influencer: TEMPLATE_INFLUENCER }, log: (e, o) => logEvent(e, o), isOwner: async (e, email) => { const u = await getUser(e, email).catch(() => null); return !!(u && u.role === 'owner' && u.active !== false); }, pdf: (e, h) => reportPdf(e, h),
     slack: (e, t, o) => slackPost(e, t, { oneoff: true, important: true, every: true, ...(o || {}) }), business: { name: 'ishur.io · אישורי הגעה', operator: 'ריצארד טומסקי, עוסק מורשה (ishur.io)' },
@@ -14818,7 +14820,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         const paid = String(ev[7] || '').trim() === 'כן', cancelled = String(ev[27] || '').trim() === 'כן', fileUp = String(ev[43] || '').trim() === 'כן';
         const w1 = String(ev[39] || '').trim().slice(0, 10);
         if (!paid || cancelled || !fileUp || !w1 || w1 > today) continue;
-        const held = env.RATE ? !!(await env.RATE.get('hold:' + token)) : false;
+        const held = env.RATE ? !!((await env.RATE.get('hold:' + token) || await hostOnlyEv(env, token))) : false;
         const gl = gByTok[token] || [];
         const r = { token: token.slice(0, 8), name: String(ev[34] || ev[2] || '').trim(), date: String(ev[6] || '').slice(0, 10), wave1: w1, held, guests: gl.length, sent: 0, answered: 0, dead: 0, optout: 0, missing: [] };
         /* KV in parallel, 40 guests at a time — sequential reads took 18s on 800 guests */
@@ -17187,6 +17189,12 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         const unsent = snapshot.guests.filter(g => g.status === 'pending' && (!g.sent || g.sent === 'none') && normPhone(g.phone || ''));
         if (unsent.length && unsent.length <= 60) await Promise.all(unsent.map(async g => { const p = normPhone(g.phone); if (await phoneBlocked(env, p).catch(() => false)) never.add(p); }));
         applyScheduled(snapshot, { never, normPhone });
+        /* 09/12 hostess-only client: nothing is scheduled and there is no send board */
+        if (await env.RATE.get('hostonly:' + token).catch(() => null)) {
+          snapshot.event.hostess_only = true; snapshot.sends = []; snapshot.pick_date = [];
+          for (const g of snapshot.guests) g.scheduled = false;
+          if (snapshot.totals) { snapshot.totals.pending = (snapshot.totals.pending || 0) + (snapshot.totals.scheduled || 0); snapshot.totals.scheduled = 0; snapshot.totals.scheduled_seats = 0; }
+        }
         /* when the next automatic attempt is: today while the send window is open, otherwise the next send day */
         const nxt = (() => { const d = new Date(); for (let i = 0; i < 8; i++) { const iso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(d); if (!isNoContactDay(iso) && (i > 0 || sendWindowState().open)) return iso; d.setDate(d.getDate() + 1); } return ''; })();
         snapshot.next_attempt = nxt;

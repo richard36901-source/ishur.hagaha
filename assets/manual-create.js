@@ -36,7 +36,7 @@
   var TIERS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];   /* mirrors worker/paylink.js RECORD_TIERS; the server checks */
   var PLANS = [['basic', 'בסיס'], ['pro', 'פרמיום'], ['premium', 'הכל כלול']];
   var ADDONS = [['design', 'עיצוב הזמנה'], ['extra_wave', 'שליחה נוספת'], ['calls', 'סבב שיחות נוסף'], ['std', 'Save the Date'], ['selfreg', 'הודעות לנרשמים מהקישור'], ['travel', 'נסיעות דיילת']];
-  var ERR = { 'no-name': 'חסר שם', 'bad-phone': 'מספר הטלפון לא תקין (נייד ישראלי)', 'bad-records': 'בחרו כמות רשומות', 'bad-plan': 'בחרו חבילה', 'no-method': 'בחרו אמצעי תשלום', 'no-total': 'מלאו את הסכום ששולם', 'manager-only': 'פתיחת לקוח ידנית פתוחה למנהלים בלבד',
+  var ERR = { 'no-name': 'חסר שם', 'bad-phone': 'מספר הטלפון לא תקין (נייד ישראלי)', 'bad-records': 'בחרו כמות רשומות', 'no-hostesses': 'בחרו כמה דיילות', 'bad-plan': 'בחרו חבילה', 'no-method': 'בחרו אמצעי תשלום', 'no-total': 'מלאו את הסכום ששולם', 'manager-only': 'פתיחת לקוח ידנית פתוחה למנהלים בלבד',
     'bad-admin-key': 'אין הרשאה', 'action-blocked': 'הפעולה לא פתוחה למשתמש שלך', 'pipeline-failed': 'הלקוח לא נפתח. נסו שוב.', 'monday-create-failed': 'מאנדיי לא קיבל את הליד. נסו שוב.', network: 'אין חיבור. נסו שוב.' };
   function errHe(j) { var e = (j && (j.why || j.error)) || ''; return ERR[e] || (j && j.message_he) || 'לא נשמר' + (e ? ' (' + e + ')' : ''); }
 
@@ -111,6 +111,8 @@
     var plan = el('select', { 'aria-label': 'חבילה' }, PLANS.map(function (p) { return el('option', { value: p[0], text: p[1] }); })); plan.value = /^(basic|pro|premium)$/.test(pre.plan || '') ? pre.plan : 'pro';
     var host = el('select', { 'aria-label': 'דיילות', name: 'hostesses' }, [0, 1, 2, 3].map(function (n) { return el('option', { value: String(n), text: n ? n + (n === 1 ? ' דיילת' : ' דיילות') : 'בלי דיילות' }); }));
     var method = seg(METHODS, 'אמצעי תשלום');
+    /* 09/12 Richard: "רק דיילות" — hostesses at the event and nothing else: no messages, no calls. He can still upload a list. */
+    var honly = check('רק דיילות באירוע (בלי אישורי הגעה, בלי הודעות ובלי שיחות)', 'hostess_only'); if (pre.hostess_only) honly.input.checked = true;
     var inv = check('להפיק חשבונית', 'invoice'), mgr = false; inv.wrap.hidden = true;
     IshurActs.manager().then(function (y) { mgr = !!y; refresh(); });   /* 07/12 v3: the invoice box is for managers only */
     var total = el('input', { type: 'text', inputmode: 'decimal', name: 'total', autocomplete: 'off', required: '', 'aria-required': 'true' });
@@ -127,7 +129,13 @@
       r.on = function () { return r.sel ? Number(r.sel.value) > 0 : r.c.input.checked; };
       r.wrap = el('div', { cls: 'mc-arow', 'data-addon-row': r.id }, [r.sel ? r.sel : r.c.wrap, r.price, r.pay.wrap]);
     });
+    var planField = null, wasHo = false;
     function refresh() {
+      var ho = honly.input.checked;
+      if (ho && !wasHo) { if (!(Number(host.value) > 0)) host.value = '2'; rows.forEach(function (r) { if (r.id === 'hostesses') r.pay.set('paid'); else if (r.c && r.id !== 'travel') r.c.input.checked = false; }); }
+      wasHo = ho;
+      rows.forEach(function (r) { r.wrap.hidden = ho && r.id !== 'hostesses' && r.id !== 'travel'; });
+      if (planField) planField.hidden = ho;
       var m = method.get(), none = m === 'none', hv = Number(host.value) || 0, sum = 0;
       inv.wrap.hidden = none || !m || !mgr; if (none || !mgr) inv.input.checked = false;
       rows.forEach(function (r) {
@@ -135,17 +143,18 @@
         r.pay.wrap.hidden = !r.on() || none; if (none) r.pay.set('free');
         if (r.on() && r.pay.get() === 'paid') sum += v;
       });
-      if (!none) sum += (PKG[rec.value] && PKG[rec.value][plan.value]) || 0;
+      if (!none && !ho) sum += (PKG[rec.value] && PKG[rec.value][plan.value]) || 0;
       if (!totalTouched) total.value = m ? String(Math.round(sum * 100) / 100) : '';
     }
+    honly.input.addEventListener('change', refresh);
     method.on(refresh); [rec, host, plan].forEach(function (x) { x.addEventListener('input', refresh); x.addEventListener('change', refresh); });
     rows.forEach(function (r) { if (r.c) r.c.input.addEventListener('change', refresh); r.pay.on(refresh); });
     var info = (pre.info || []).filter(function (x) { return x && x[1]; });
     var form = el('div', { cls: 'mc-f' }, [
       el('p', { style: 'margin:0', text: 'ללא קישור תשלום. לא נשלחת הודעה ללקוח: בסוף מופיע הקישור ללוח, ואתם שולחים אותו.' }),
       info.length ? el('dl', { cls: 'mc-info', 'data-lead-info': '' }, info.reduce(function (a, x) { a.push(el('dt', { text: x[0] })); a.push(el('dd', { text: String(x[1]) })); return a; }, [])) : null,
-      field('שם *', name), field('טלפון *', phone),
-      el('div', { cls: 'mc-row' }, [field('רשומות', rec), field('חבילה', plan)]),
+      field('שם *', name), field('טלפון *', phone), honly.wrap,
+      el('div', { cls: 'mc-row' }, [field('רשומות', rec), (planField = field('חבילה', plan))]),
       el('div', { cls: 'mc-lbl', text: 'אמצעי תשלום *' }), method.wrap, inv.wrap,
       el('div', { cls: 'mc-lbl', text: 'תוספות' }), el('div', { cls: 'mc-ads' }, rows.map(function (r) { return r.wrap; })),
       field('סכום ששולם (₪) *', total), d.err]);
@@ -156,12 +165,14 @@
       if (!name.value.trim()) { d.err.textContent = 'חסר שם'; name.focus(); return; }
       if (!phone.value.trim()) { d.err.textContent = 'חסר טלפון'; phone.focus(); return; }
       if (!method.get()) { d.err.textContent = 'בחרו אמצעי תשלום'; return; }
+      if (honly.input.checked && !(Number(host.value) > 0)) { d.err.textContent = 'בחרו כמה דיילות'; host.focus(); return; }
       if (!/^\d+(\.\d+)?$/.test(String(total.value).trim())) { d.err.textContent = 'מלאו את הסכום ששולם (0 אם לא שולם)'; total.focus(); return; }
       var addons = { hostesses: Number(host.value) || 0 }, addonPaid = {};
       rows.forEach(function (r) { if (r.c) addons[r.id] = r.c.input.checked; if (r.on()) addonPaid[r.id] = r.pay.get() === 'paid'; });
       busy(d, true, 'פותח…');
       var payload = { name: name.value.trim(), phone: phone.value.trim(), method: method.get(), invoice: mgr && inv.input.checked,
         total: total.value.trim(), addon_paid: addonPaid, records: Number(rec.value), plan: plan.value, addons: addons };
+      if (honly.input.checked) payload.hostess_only = true;
       if (pre.lead_id) { payload.lead_id = pre.lead_id; if (pre.occasion) payload.occasion = pre.occasion; if (pre.event_date) payload.event_date = pre.event_date; if (force) payload.force = true; }
       post('/api/admin/manual-client', payload).then(function (j) {
         if (j && j.why === 'duplicate' && j.existing) {   /* a client with this phone and event exists: warn, offer to open it, or open a new one anyway */

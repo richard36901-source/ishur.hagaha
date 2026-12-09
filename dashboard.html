@@ -117,6 +117,8 @@
   #gaddCard.ga-off{display:none}
 
   
+  /* 09/12 hostess-only client (event.hostess_only) */
+  body.host-only #mediaCard,body.host-only #sendsCard,body.host-only #journeyCard,body.host-only #giftsCard,body.host-only #designCard,body.host-only #guestLangCard,body.host-only #addonsCard,body.host-only #afterCard,body.host-only #prog{display:none!important}
 </style>
 
 <style>
@@ -1907,6 +1909,9 @@
     /* 25/11: the advanced-settings card (its own script below) needs the occasion */
     window.__ishurEv = ev; try { document.dispatchEvent(new CustomEvent('ishur:event', { detail: ev })); } catch (e) {}
 
+    /* 09/12 hostess-only client: the board is for the guest list only. No invitation, no send board, no send add-ons. */
+    document.body.classList.toggle('host-only', !!ev.hostess_only);
+    if (ev.hostess_only && !$('hostOnlyNote')) { var hn = document.createElement('section'); hn.className = 'card'; hn.id = 'hostOnlyNote'; hn.innerHTML = '<div class="card-h">חבילת דיילות</div><div class="card-b" style="font-size:.92rem;color:var(--ink2)">הזמנתם דיילות לאירוע. כאן מעלים ומעדכנים את רשימת המוזמנים, והדיילות יעבדו לפיה באירוע. לא נשלחות הודעות למוזמנים.</div>'; var sc0 = $('statusCard'); if (sc0 && sc0.parentNode) sc0.parentNode.insertBefore(hn, sc0); }
     var names = [ev.name1, ev.name2].filter(Boolean).join(' ו');
     $('title').textContent = names || 'האירוע שלכם';
     $('title').classList.remove('skel');

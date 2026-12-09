@@ -783,6 +783,8 @@ export function cleanParam(v) {
 /* The production path. `params` are the positional body variables; `imageUrl`
    fills a header of type IMAGE when the template has one. */
 export async function sendTemplate(env, to, name, params = [], imageUrl = '', lang = 'he', channel, ctx) {
+  /* 09/12 Richard: a hostess-only client ("רק דיילות") — nothing is ever sent to its guests, whoever asks (hostonly:<token>, manual-client.js) */
+  if (channel === 'guests' && ctx && ctx.token && !ctx.preview && ctx.wave !== 'sample' && env && env.RATE && await env.RATE.get('hostonly:' + ctx.token).catch(() => null)) return { ok: false, error: 'hostess-only', permanent: true };
   /* Richard, 11/09: every template gets the ishur.io footer. The footer
      copies are submitted as <name>_f; the pacer writes tmplf:<name> once Meta
      approves one, and from then on the copy goes out instead. */

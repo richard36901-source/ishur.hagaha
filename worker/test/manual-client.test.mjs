@@ -196,3 +196,24 @@ test('convert: a non-manager is refused even with a lead id', async () => {
   const r = await post(e, { ...BODY, admin_key: tok, lead_id: 'm101' });
   assert.equal(r.status, 403); assert.equal(e.RATE.m.has('leadclient:101'), false);
 });
+
+/* 09/12 Richard "רק דיילות": hostesses at the event and nothing else */
+test('hostess-only client: flag kept for good, no send add-ons, and no template ever goes to its guests', async () => {
+  const e = env();
+  const r = await post(e, { ...BODY, hostess_only: true, plan: '', method: 'bit', total: '1690', addons: { hostesses: 3, std: true, calls: true, extra_wave: true, selfreg: true, design: true }, addon_paid: { hostesses: true } });
+  assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(r.j.hostess_only, true);
+  const tok = r.j.token;
+  assert.ok(e.RATE.m.has('hostonly:' + tok)); assert.ok(e.RATE.m.has('hostess:' + tok));
+  for (const k of ['std:', 'selfregpaid:', 'callsaddon:', 'extrasend:', 'design:']) assert.equal(e.RATE.m.has(k + tok), false, k);
+  const man = JSON.parse(e.RATE.m.get('manual:' + tok)); assert.equal(man.hostess_only, true); assert.equal(man.total, 1690); assert.equal(man.addons.hostesses, 3);
+  /* the one door every guest template goes through refuses it, and Meta is never called */
+  const { sendTemplate } = await import('../whatsapp.js');
+  calls = [];
+  const g = { ...e, WA_PHONE_ID_GUESTS: 'G', WA_TOKEN_GUESTS: 'gt' };
+  const wa = await sendTemplate(g, '972501234567', 'ishur_hazmana', ['a'], '', 'he', 'guests', { token: tok, wave: 1 });
+  assert.equal(wa.ok, false); assert.equal(wa.error, 'hostess-only');
+  assert.equal(calls.filter(c => /graph\.facebook\.com/.test(c.u)).length, 0);
+  /* hostess-only with no hostesses is refused; the catalog total has no package in it */
+  assert.equal(validateManual({ ...BODY, hostess_only: true, addons: {} }).why, 'no-hostesses');
+  assert.equal(manualCatalogTotal(200, 'basic', 'bit', { hostesses: 2 }, { hostesses: true }, true), 1990);
+});
