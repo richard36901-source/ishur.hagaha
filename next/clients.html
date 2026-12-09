@@ -954,6 +954,37 @@
      The saved date is kept here for 2 minutes and drawn instead of the lagging read. */
   var MOVED = {};
   function movedDate(t, type) { var m = MOVED[t + '|' + type]; return m && Date.now() - m.at < 120000 ? m.date : ''; }
+  /* 09/12 special instructions (worker/special.js) */
+  function loadSpecial(t, e) {
+    var box = document.getElementById('spList'); if (!box) return;
+    var nm = (e && (e.title || e.name || e.name1)) || '';
+    var dt = function (s) { try { return new Date(s).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (x) { return ''; } };
+    var paint = function (items) {
+      if (!document.body.contains(box)) return;
+      box.innerHTML = items && items.length ? items.slice().reverse().map(function (it) {
+        var log = (it.log || []).map(function (l) { return '<div class="mg-note" style="margin-top:6px;white-space:pre-wrap">' + (l.done ? '✓ ' : '') + '<b>' + esc(l.by) + '</b> · ' + dt(l.at) + '<br>' + esc(l.how) + '</div>'; }).join('');
+        return '<div style="border:1px solid var(--line,rgba(127,127,127,.3));border-radius:8px;padding:12px;margin-bottom:8px">' +
+          '<div style="display:flex;gap:8px;justify-content:space-between;align-items:flex-start"><div style="white-space:pre-wrap;font-weight:600">' + esc(it.text) + '</div>' +
+          '<span class="pill" style="flex:none;white-space:nowrap">' + (it.status === 'done' ? 'בוצע' : 'פתוח') + '</span></div>' +
+          '<div class="mg-note" style="margin-top:4px">' + esc(it.by) + ' · ' + dt(it.at) + (it.edited_at ? ' · עודכן ' + dt(it.edited_at) : '') + '</div>' + log +
+          '<div style="margin-top:8px"><button type="button" class="mg-btn ic-btn ic-btn-secondary" style="min-height:44px" data-sp="edit" data-id="' + esc(it.id) + '">עריכה</button></div></div>';
+      }).join('') : '<p class="mg-note">אין הנחיות מיוחדות ללקוח הזה.</p>';
+      box._items = items || [];
+    };
+    var load = function () { api('special', { action: 'list', token: t }).then(function (r) { return r.json(); }).then(function (d) { paint(d && d.items); })['catch'](function () { box.innerHTML = '<p class="mg-note">ההנחיות לא נטענו. נסו לפתוח שוב.</p>'; }); };
+    var pop = document.getElementById('pop');
+    if (pop) pop.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-sp]'); if (!b) return;
+      var ta = document.getElementById('spText');
+      if (b.dataset.sp === 'edit') { var it = (box._items || []).filter(function (x) { return x.id === b.dataset.id; })[0]; if (it) { ta.value = it.text; ta.dataset.id = it.id; ta.focus(); } return; }
+      var text = (ta.value || '').trim(); if (!text) { ta.focus(); return; }
+      b.disabled = true;
+      api('special', ta.dataset.id ? { action: 'edit', token: t, id: ta.dataset.id, text: text, client: nm } : { action: 'add', token: t, text: text, client: nm })
+        .then(function (r) { return r.json(); }).then(function (d) { if (d && d.ok) { ta.value = ''; delete ta.dataset.id; load(); } })
+        ['finally'](function () { b.disabled = false; });
+    });
+    load();
+  }
   function loadSummary(t) {
     var box = document.getElementById('popSum'); if (!box) return;
     fetch(CFG.endpoint('status'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(window.IshurGuard ? IshurGuard.stamp({ token: t, view: 'dashboard' }) : { token: t, view: 'dashboard' }) })
@@ -1336,6 +1367,11 @@
       '<div class="mg-b"><nav class="mg-nav" role="tablist" aria-label="קטגוריות" aria-orientation="vertical">' + MG_CATS.map(function (c) { var on = popCat === c[0]; return '<button type="button" class="ic-menu-i" role="tab" id="mgt-' + c[0] + '" data-mgcat="' + c[0] + '" aria-controls="mgp-' + c[0] + '" aria-selected="' + on + '"' + (on ? '' : ' tabindex="-1"') + '>' + IC(c[2]) + '<span>' + c[1] + '</span></button>'; }).join('') + '</nav>' +
       '<div class="mg-main">' +
       P('details',
+        /* 09/12 Richard: special instructions for this client. Claude reads the open ones, does them and writes back how (worker/special.js). */
+        G('הנחיות מיוחדות', '<div id="spList"><p class="mg-note">טוען…</p></div>' +
+          '<div class="mg-row"><label class="l" for="spText">הנחיה חדשה</label><span class="v"><textarea id="spText" class="mg-in" rows="3" maxlength="2000" style="width:100%;min-height:72px;resize:vertical" placeholder="מה צריך לעשות ללקוח הזה, ומתי"></textarea></span><span class="a"></span></div>' +
+          A(mgB('data-sp="add"', 'plus', 'שמירת הנחיה', 'p')),
+          'קלוד קורא כל הנחיה פתוחה, מבצע, וכותב כאן בדיוק מה נעשה. שליחה ללקוח או לאורחים עדיין מחכה ל"שלח" של ריצארד.') +
         G('כניסה וקשר',
           /* 18/11 Richard: the client's sign-in code, hidden until asked for */
           '<div class="mg-row" id="popPin"><span class="l">קוד כניסה</span><span class="v"><b id="popPinV" class="mg-code" dir="ltr">••••</b></span><span class="a"><button type="button" class="mg-btn ic-btn ic-btn-secondary" data-pin="toggle">הצג</button><button type="button" class="mg-btn ic-btn ic-btn-secondary" data-pin="copy" hidden>' + IC('copy') + '<span>העתק</span></button></span></div>' +
@@ -1430,6 +1466,7 @@
     if (keep) bg.querySelector('.mg-main').scrollTop = keep;
     bg.addEventListener('click', function (ev) { if (ev.target === bg || ev.target.closest('[data-close]')) bg.remove(); });
     loadSummary(t);
+    loadSpecial(t, e);
     if (popCat === 'docs') loadDocs(t);
     if (popCat === 'addons') loadPay(t);
     payWire(bg, t);

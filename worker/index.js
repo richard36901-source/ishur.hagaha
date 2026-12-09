@@ -167,6 +167,7 @@ import { runBrain } from './brain.js';   /* 03/11 ops brain: checks + playbooks 
 import { withCfg, paceSends, paceSendsMax, dailyCallCap } from './cfg.js';   /* 03/11 edit-in-place settings (cfg:<key>) */
 import { JOB_TO_ID, AUTOMATIONS } from './automations-registry.js';
 import { hostOnlyTokens, confirmHostOnlyGuests } from './hostonly.js';
+import { handleSpecial } from './special.js';
 import { readSnapshot as readSnapshotSheet, snapInfo, snapWhy, sheetWrite, drainSheetQueue, noteSheetWrite, noteHookWrite, markSnapDirty, makeStatus } from './snapshot.js';   /* 04/11 Make burn */
 import { handleAdminAction, crmMoneyGate } from './admin-actions.js';   /* 05/12 the owner's own buttons: call round, resend to the refused, invoice number, waiting for payment */
 import { payDirectWrite, payTokenFor } from './pay-direct.js';   /* 04/12: the event row of a paid order without Make (off until cfg:pay_direct is on) */
@@ -14878,6 +14879,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     /* 07/12 app admin page (next/app-admin.html) and our own e-sign (esign.js, next/agreements.html, sign.html) */
     if (url.pathname === '/api/app-admin') return handleAppAdmin(request, env, origin, appAdminDeps());
     if (url.pathname === '/api/esign') return handleEsign(request, env, origin, esignDeps(env));
+    /* 09/12 special instructions per client (special.js) */
+    if (url.pathname === '/api/special' && request.method === 'POST') { const ed = esignDeps(env); return handleSpecial(request, env, origin, { okJson, deny, authorize: adminOnly, isOwner: ed.isOwner, slack: ed.slack, log: (e, o) => logEvent(e, o) }); }
     if (url.pathname === '/api/client-file/media' && request.method === 'GET') return handleClientFileMedia(request, env, origin, clientFileDeps());
     if (url.pathname === '/api/call-link' && request.method === 'POST') {
       return handleCallLink(request, env, origin, { isAdmin, okJson, deny, logEvent, recordingLink: (e, id, days) => audit.recordingLink(e, id, days) });
