@@ -9364,7 +9364,7 @@ function appAdminDeps() {
     listBlocked: ipListBlocked, unblockIp, blockIp };
 }
 function esignDeps(env) {
-  return { okJson, deny, isAdmin, authorize: adminOnly, terms: TERMS_NOW, template: TEMPLATE_ISHUR, templates: { influencer: TEMPLATE_INFLUENCER }, isOwner: async (e, email) => { const u = await getUser(e, email).catch(() => null); return !!(u && u.role === 'owner' && u.active !== false); }, pdf: (e, h) => reportPdf(e, h),
+  return { okJson, deny, isAdmin, authorize: adminOnly, terms: TERMS_NOW, template: TEMPLATE_ISHUR, templates: { influencer: TEMPLATE_INFLUENCER }, log: (e, o) => logEvent(e, o), isOwner: async (e, email) => { const u = await getUser(e, email).catch(() => null); return !!(u && u.role === 'owner' && u.active !== false); }, pdf: (e, h) => reportPdf(e, h),
     slack: (e, t, o) => slackPost(e, t, { oneoff: true, ...(o || {}) }), business: { name: 'ishur.io · אישורי הגעה', operator: 'ריצארד טומסקי, עוסק מורשה (ishur.io)' },
     base: isStaging(env) ? 'https://staging.ishur.io' : 'https://ishur.io' };
 }

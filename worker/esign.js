@@ -245,6 +245,7 @@ export async function handleEsign(request, env, origin, d) {
         /* 09/12 Richard: an alert on every open (Slack). A reload inside 30 seconds from the same address is not a new open. */
         const o = rec.opened[rec.opened.length - 1], prev = rec.opened[rec.opened.length - 2];
         if (d.slack && !(prev && prev.ip === o.ip && Date.parse(o.at) - Date.parse(prev.at) < 30000)) {
+          try { if (d.log) await d.log(env, { area: 'הסכמים', action: `${KIND_HE(rec)} נפתח · ${rec.fields.name} · פתיחה ${rec.opened.length}`, ok: true, phone: rec.fields.phone, detail: [o.device, o.os, o.browser, o.city, o.country].filter(Boolean).join(' · ') }); } catch {}
           try { await d.slack(env, `👀 *${KIND_HE(rec)} נפתח* · ${rec.fields.name} · פתיחה ${rec.opened.length} · ${[o.device, o.os, o.browser].filter(Boolean).join(' / ') || '—'} · ${[o.city, o.country].filter(Boolean).join(', ') || '—'} · מסמך ${id.slice(0, 8)}`, { oneoff: true }); } catch {}
         }
       }
@@ -275,6 +276,7 @@ export async function handleEsign(request, env, origin, d) {
     rec.r2 = { json: (await r2Put(env, sb + '.json', JSON.stringify(ev), 'application/json')) ? sb + '.json' : '', html: (await r2Put(env, sb + '.html', html, 'text/html; charset=utf-8')) ? sb + '.html' : '' };
     if (d.pdf) { const p = await d.pdf(env, html).catch(() => null); if (p && p.ok && await r2Put(env, sb + '.pdf', p.bytes, 'application/pdf')) rec.r2.pdf = sb + '.pdf'; }
     await env.RATE.put('esign:' + id, JSON.stringify(rec));
+    try { if (d.log) await d.log(env, { area: 'הסכמים', action: `${KIND_HE(rec)} נחתם · ${name}`, ok: true, phone: rec.fields.phone, detail: 'מסמך ' + id.slice(0, 8) + ' · גרסה ' + rec.ver }); } catch {}
     try { if (d.slack) await d.slack(env, `✍️ *${KIND_HE(rec)} נחתם* · ${name}${extra.choice ? ' · בחרה: ' + BENEFITS[extra.choice] : ''} · מסמך ${id.slice(0, 8)} · גרסה ${rec.ver}`, { oneoff: true }); } catch {}
     return d.okJson({ ok: true, signed: true, at: iso }, origin);
   }
@@ -328,6 +330,7 @@ export async function handleEsign(request, env, origin, d) {
     if (!who.user || !d.isOwner || !(await d.isOwner(env, who.user))) return d.deny(403, 'owner-only', origin);
     rec.approved = { ver: rec.ver, by: who.user, at: iso }; rec.updated_at = iso;
     await env.RATE.put('esign:' + id, JSON.stringify(rec));
+    try { if (d.log) await d.log(env, { area: 'הסכמים', action: `שליחת הסכם משפיענים אושרה · ${rec.fields.name}`, ok: true, phone: rec.fields.phone, detail: 'אישר: ' + who.user + ' · גרסה ' + rec.ver }); } catch {}
     return d.okJson({ ok: true, item: summary(rec), link: linkFor(rec, base), needs_approval: false }, origin);
   }
   if (act === 'update') {
