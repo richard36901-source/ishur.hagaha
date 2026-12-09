@@ -13864,6 +13864,22 @@ const WORKER = {
       if (b.action === 'register') return okJson(await call('register', { messaging_product: 'whatsapp', pin: String(b.pin || '') }), origin);
       return deny(400, 'bad-action', origin);
     }
+    /* 09/12 Richard: "send me this Save the Date to my WhatsApp" — the event's own Save the Date, exactly as a guest gets it
+       (same template, picture and calendar button), to ONE staff phone. Admin only; writes no guest mark (no token in the opts). */
+    if (url.pathname === '/api/std-sample' && request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      const token = String(b.token || ''), phone = normPhone(b.phone || '');
+      if (!/^[0-9a-f-]{36}$/.test(token) || !phone) return deny(400, 'bad-input', origin);
+      const stc = parseStdTmpl(await env.RATE.get('stdtmpl:' + token).catch(() => null));
+      const img = await stdImageUrl(env, token);
+      if (!stc) return okJson({ ok: false, error: 'no-own-wording' }, origin);
+      if (!img) return okJson({ ok: false, error: 'no-image' }, origin);
+      const sm = stdMessage({ custom: stc });
+      const r = await sendTemplate(env, phone, sm.template, sm.params, img, 'he', 'guests', { wave: 'sample', name: 'דוגמה', components: stdButton(await pubIdOf(env, token)) });
+      await logEvent(env, { area: 'Save the Date', action: 'דוגמה נשלחה לטלפון צוות', ok: !!(r && r.ok), token, phone }).catch(() => {});
+      return okJson({ ok: !!(r && r.ok), error: r && r.ok ? undefined : String((r && (r.error || r.why)) || 'send-failed').slice(0, 200) }, origin);
+    }
     if (url.pathname === '/api/linear-test' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
