@@ -1876,7 +1876,7 @@
     var nav = $('toc'); if (!nav) return;
     var items = [];
     document.querySelectorAll('#main section.card').forEach(function (sec, i) {
-      if (sec.hidden) return;
+      if (sec.hidden || getComputedStyle(sec).display === 'none') return;   /* 09/12: a card the page hides (hostess-only client) is not in the side list either */
       var h = sec.querySelector('.card-h'); if (!h) return;
       var label = (sec.getAttribute('data-title') || (h.querySelector('span') ? h.querySelector('span').textContent : h.textContent)).trim().split('\n')[0].slice(0, 28);
       if (!label) return;
