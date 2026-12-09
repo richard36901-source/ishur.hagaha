@@ -17107,6 +17107,9 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         sentWaves.std = { rec: sr, count: (ls.keys || []).length, dead: (ld.keys || []).length, flag: !!fl, img, approval }; } } catch {} }
       sentWaves.normPhone = normPhone;
       const snapshot = buildDashboard(token, raw, refCount, sentWaves);
+      /* 09/12 hostess-only client: marked here, so a board with no guests yet is marked too */
+      const hostOnly = !!(env.RATE && await env.RATE.get('hostonly:' + token).catch(() => null));
+      if (hostOnly && snapshot && snapshot.event) { snapshot.event.hostess_only = true; snapshot.sends = []; snapshot.pick_date = []; }
       /* 12/11 security: the id the board puts in the links it hands to GUESTS (group RSVP link, table QR) */
       if (snapshot && snapshot.ok) snapshot.pub = await pubIdOf(env, token);
       /* 25/11 track-board: opened by the team → the board shows "מצב צוות · <name>" (attribution only) */
@@ -17190,8 +17193,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         if (unsent.length && unsent.length <= 60) await Promise.all(unsent.map(async g => { const p = normPhone(g.phone); if (await phoneBlocked(env, p).catch(() => false)) never.add(p); }));
         applyScheduled(snapshot, { never, normPhone });
         /* 09/12 hostess-only client: nothing is scheduled and there is no send board */
-        if (await env.RATE.get('hostonly:' + token).catch(() => null)) {
-          snapshot.event.hostess_only = true; snapshot.sends = []; snapshot.pick_date = [];
+        if (hostOnly) {
           for (const g of snapshot.guests) g.scheduled = false;
           if (snapshot.totals) { snapshot.totals.pending = (snapshot.totals.pending || 0) + (snapshot.totals.scheduled || 0); snapshot.totals.scheduled = 0; snapshot.totals.scheduled_seats = 0; }
         }
