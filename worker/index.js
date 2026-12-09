@@ -172,7 +172,7 @@ import { payDirectWrite, payTokenFor } from './pay-direct.js';   /* 04/12: the e
 import { handleClientStop, handleClientStopLift, clientStopOf, publicStop } from './client-stop.js';
 import { handleNoticePreview, handleNoticeSchedule, handleNoticeCancel, runGuestNotices, NOTICE_TEMPLATES, publicNotice, isPending } from './guest-notice.js';   /* 26/11 track-cancel */
 import { handleGuestAnswer, modulesOf, checkAnswer, setModuleAnswer, legacyAnswersById } from './board-modules.js';   /* 28/11: the board's module sections (manual answers, add a guest with an answer) */
-import { STD_TEMPLATE, STD_IMG_TEMPLATE, STD_PRICE, STD_LABEL, parseStd, stdDateError, stdDue, stdButton, parseStdTmpl, stdMessage } from './std.js';   /* 06/12 Save the Date add-on */
+import { STD_TEMPLATE, STD_IMG_TEMPLATE, STD_PRICE, STD_LABEL, parseStd, stdDateError, stdDue, stdButton, parseStdTmpl, stdMessage, calHelpAsked, calHelpText } from './std.js';   /* 06/12 Save the Date add-on */
 import { actorOf, actorLabel, boardActor } from './actor.js';   /* 25/11 track-board: who did it on the client board (team vs client, PIN vs link) */   /* 25/11 track-board: the client's red stop button */
 import { recordFailure as nowaFailure, markReachable as nowaReachable, noWaFor } from './nowa.js';   /* 07/12 לירז ביטון: one 131026 is not "no WhatsApp" */
 import { normAudience, audienceIncludes, parseAddon, dateGuard, ilHM, addonDialOk, addonDayReady, addonOwesDial, addonUnserved, handleCallsAddonDate, deliveredCount, bumpDelivered, firstSentAt } from './send-plan.js';   /* 25/11 track-board: audience + day of an added round, the board's state line */
@@ -4713,6 +4713,13 @@ async function handleWaWebhook(request, env, url) {
     if (ch === 'guests' && !guest && parsed.kind !== 'mistake' && parsed.kind !== 'optout' && parsed.kind !== 'nocall') {
       await say('היי 🙂 המספר הזה משמש לאישורי הגעה של מוזמנים בלבד. לשירות לקוחות כתבו לנועה: https://wa.me/972559504499');
       await logEvent(env, { area: 'ווצאפ', action: `${isClient ? 'לקוח' : 'ליד/לא מזוהה'} כתב למספר של שיר — הופנה לנועה`, ok: true, phone: from });
+      continue;
+    }
+
+    /* 09/12 Richard: "לא עובד לי ההוספה ליומן" from a guest → the calendar link again, as text (free: the guest just wrote) */
+    if (ch === 'guests' && guest && guest.token && msg.type === 'text' && calHelpAsked(msg.text && msg.text.body)) {
+      await say(calHelpText(await pubIdOf(env, guest.token)));
+      await logEvent(env, { area: 'ווצאפ', action: 'אורח כתב שהוספה ליומן לא עובדת — נשלח קישור ליומן', ok: true, phone: from, token: guest.token }).catch(() => {});
       continue;
     }
 

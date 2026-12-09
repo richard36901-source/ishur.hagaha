@@ -114,3 +114,14 @@ export function stdApprovalHe(st) {
   if (s === 'PENDING' || s === 'IN_APPEAL' || s === 'PENDING_DELETION') return 'ממתין לאישור Meta';
   return '';
 }
+
+/* 09/12/2026 Richard: a guest who writes that the calendar button does not work gets the link again as plain text.
+   True only for words about the calendar together with words of a problem ("לא עובד לי ההוספה ליומן", "היומן לא נפתח"). */
+export function calHelpAsked(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!t || t.length > 200 || !/יומן/.test(t)) return false;
+  return /לא (עובד|עובדת|מוסיף|מוסיפה|נפתח|נפתחת|מצליח|מצליחה|נותן|נשמר|קורה|פועל)|תקלה|בעיה|תקוע|שגיאה/.test(t);
+}
+export function calHelpText(pub) {
+  return 'מצטערים על התקלה 🙏 אפשר להוסיף את האירוע ליומן כאן:\nhttps://go.ishur.io/cal/' + String(pub) + '.ics';
+}
