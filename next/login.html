@@ -65,7 +65,12 @@
   /* back to where the person came from, only inside /next/ on this site */
   var back = new URLSearchParams(location.search).get('back') || '';
   if (!/^\/next\/[a-z0-9-]+\.html(?:[?#][\w\-=&%.#?]*)?$/i.test(back)) back = '/next/admin.html';
-  $('go').setAttribute('href', back);
+  /* 09/12 Richard: entering lands on the person's home page (default: the week board, in week view), not on נתונים */
+  var HOME_OK = /^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/, isDefault = /^\/next\/admin\.html(\?pwa=1)?$/.test(back);
+  var PHONE = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent), HK = PHONE ? 'ishur_home_m' : 'ishur_home';
+  function homeUrl(h) { h = HOME_OK.test(h || '') ? h : 'admin.html?view=week'; if (h === 'admin.html?view=week') { try { localStorage.removeItem('wk_view'); } catch (e) {} } return '/next/' + h; }
+  function target(h) { try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {} return isDefault ? homeUrl(h) : back; }
+  $('go').setAttribute('href', isDefault ? '/next/' + (HOME_OK.test(ls(HK) || '') ? ls(HK) : 'admin.html?view=week') : back);
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k) || ''; if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return ''; }
   function say(t, bad) { $('msg').textContent = t || ''; $('msg').className = 'msg' + (bad ? ' bad' : ''); }
   function post(name, body) { return fetch(API + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(function (r) { return r.json().catch(function () { return { ok: false }; }); }); }
@@ -112,7 +117,9 @@
       ls('ishur_session', d.session);
       /* once sign-in is required, the existing pages read their key from here; the server accepts the session in that slot */
       ls('ishur_calls_key', d.session);
-      location.replace(back);
+      if (d.user && d.user.home) ls('ishur_home', d.user.home);
+      if (d.user && d.user.home_m) ls('ishur_home_m', d.user.home_m);
+      location.replace(target(d.user && (PHONE ? d.user.home_m : d.user.home)));
     }).catch(function () { say('אין חיבור, נסו שוב', true); });
   }
   $('out').addEventListener('click', function () {

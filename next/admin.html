@@ -13,6 +13,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ishur ניהול">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>/* 09/12 Richard: entering the system (the phone app, or the site in a new tab) opens the person's home page — by default the
+   week board in week view — and not נתונים. A click on סקירה inside the system still opens סקירה. */
+(function(){try{var q=location.search;if(/[?&](view|embed)=/.test(q))return;var first=!sessionStorage.getItem('ishur_in');sessionStorage.setItem('ishur_in','1');
+var pwa=/[?&]pwa=1/.test(q),inApp=false;try{var r=new URL(document.referrer);inApp=r.origin===location.origin&&/^\/next\/(?!login\.html)/.test(r.pathname);}catch(e){}
+if(!first||(!pwa&&inApp))return;var h=localStorage.getItem(/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)?'ishur_home_m':'ishur_home')||'admin.html?view=week';
+if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return;if(h==='admin.html?view=week')localStorage.removeItem('wk_view');location.replace('/next/'+h);}catch(e){}})();</script>
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
 <link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
 <script src="/config.js?v=420ab632"></script>
@@ -20,7 +26,7 @@
 <script src="/assets/ux.js?v=d856c0a4"></script>
 <script src="/assets/askdlg.js?v=05c8fc51"></script>
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
-<script src="/next/assets/adminbar.js?v=e2052760" defer></script>
+<script src="/next/assets/adminbar.js?v=8aa3ef4d" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/next/assets/lite.js?v=65326e61"></script>
 <link rel="stylesheet" href="/assets/picker.css">

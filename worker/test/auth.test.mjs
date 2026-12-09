@@ -273,3 +273,24 @@ test('gate: the signed-in user reaches the handler as x-ishur-user, and a client
   const a = await authGate(mk({ 'x-ishur-user': 'evil@x.co' }, { admin_key: ss }), e, { waitUntil() {} }); assert.equal(a.request.headers.get('x-ishur-user'), STAFF);
   const b = await authGate(mk({ 'x-ishur-user': 'evil@x.co' }, { admin_key: 'k' }), e, { waitUntil() {} }); assert.equal(b.request.headers.get('x-ishur-user'), null); assert.equal((await b.request.json()).admin_key, 'k');
 });
+
+test('home page: default is the week board, the owner sets another, a closed page falls back', async () => {
+  const { homeOf, HOME_DEFAULT, publicUser } = await import('../auth.js');
+  const owner = { email: 'o@x.co', role: 'owner', active: true };
+  assert.equal(HOME_DEFAULT, 'admin.html?view=week');
+  assert.equal(homeOf(owner), 'admin.html?view=week');
+  const set = planUserChange(owner, { email: 's@x.co', pages: 'all', home: 'leads.html' }, null, [owner]).user;
+  assert.equal(set.home, 'leads.html'); assert.equal(publicUser(set).home, 'leads.html');
+  assert.equal(planUserChange(owner, { email: 's@x.co', home: 'https://evil.example/' }, set, [owner]).user.home, undefined);
+  assert.equal(planUserChange(owner, { email: 's@x.co', name: 'ש' }, set, [owner]).user.home, 'leads.html');
+  assert.equal(homeOf({ role: 'staff', pages: ['sales'], home: 'admin.html?view=money' }), 'leads.html');
+  assert.equal(homeOf({ role: 'staff', pages: 'all', hide: ['admin.html?view=week'] }), 'admin.html');
+});
+
+test('home page on the phone: its own choice, else the computer one', async () => {
+  const { homeOf, publicUser } = await import('../auth.js');
+  const owner = { email: 'o@x.co', role: 'owner', active: true };
+  assert.equal(homeOf({ ...owner, home: 'inbox.html' }, 'home_m'), 'inbox.html');
+  const u = planUserChange(owner, { email: 'o@x.co', home_m: 'clients.html' }, owner, [owner]).user;
+  assert.equal(publicUser(u).home_m, 'clients.html'); assert.equal(publicUser(u).home, 'admin.html?view=week');
+});

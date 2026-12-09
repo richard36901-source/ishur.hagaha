@@ -59,6 +59,15 @@ export const MENU = [
 ];
 export const TAB_HREFS = MENU.flatMap(m => m.tabs.map(t => t.href));
 export const hiddenTabs = user => (user && user.role !== 'owner' && Array.isArray(user.hide) ? user.hide.filter(h => TAB_HREFS.includes(h)) : []);
+/* 09/12 Richard: the page a person lands on when they enter (phone app and site). Default = the week board; the owner
+   picks another one per user on the users screen. A page the person may not open falls back to the first one they may. */
+export const HOME_DEFAULT = 'admin.html?view=week';
+export function homeOf(user, key = 'home') {   /* key 'home_m' = the phone; it follows the computer's page until set */
+  if (!user) return HOME_DEFAULT;
+  const hid = hiddenTabs(user);
+  const open = MENU.flatMap(m => (canSee(user, m.id) ? m.tabs.filter(t => (!t.page || canSee(user, t.page)) && !hid.includes(t.href)).map(t => t.href) : []));
+  return [user[key], user.home, HOME_DEFAULT, ...open].find(h => h && open.includes(h)) || HOME_DEFAULT;
+}
 const PAGE_IDS = PAGES.map(p => p.id);
 const LAYER_IDS = LAYERS.map(l => l.id);
 export const SESSION_DAYS = 30;
@@ -224,6 +233,7 @@ export function planUserChange(actor, patch, existing, all = [], now = Date.now(
     layers: p.layers !== undefined ? listOf(p.layers, LAYER_IDS) : existing ? existing.layers : [],
     ...(p.acts !== undefined ? { acts: listOf(p.acts, ACT_IDS), acts_v: 2 } : existing && existing.acts !== undefined ? { acts: existing.acts, ...(existing.acts_v ? { acts_v: existing.acts_v } : {}) } : {}),
     hide: p.hide !== undefined ? [...new Set((Array.isArray(p.hide) ? p.hide : []).map(String))].filter(h => TAB_HREFS.includes(h)) : (existing && Array.isArray(existing.hide) ? existing.hide : []),
+    ...Object.fromEntries(['home', 'home_m'].map(k => [k, p[k] !== undefined ? (TAB_HREFS.includes(String(p[k])) ? String(p[k]) : '') : (existing && existing[k]) || '']).filter(e => e[1])),
     active: p.active !== undefined ? p.active !== false : existing ? existing.active !== false : true,
     created_at: (existing && existing.created_at) || new Date(now).toISOString(),
     last_login: (existing && existing.last_login) || null,
@@ -233,7 +243,7 @@ export function planUserChange(actor, patch, existing, all = [], now = Date.now(
   if (wasOwner && !staysOwner && !all.some(u => u && u.email !== email && u.role === 'owner' && u.active !== false)) return { ok: false, error: 'last-owner' };
   return { ok: true, user: next };
 }
-export const publicUser = u => (u ? { email: u.email, name: u.name || '', role: u.role, pages: u.pages, layers: u.layers, acts: (x => (x.length === ACT_IDS.length ? 'all' : x))(allowedActs(u)), hide: hiddenTabs(u), active: u.active !== false, created_at: u.created_at || null, last_login: u.last_login || null } : null);
+export const publicUser = u => (u ? { email: u.email, name: u.name || '', role: u.role, pages: u.pages, layers: u.layers, acts: (x => (x.length === ACT_IDS.length ? 'all' : x))(allowedActs(u)), hide: hiddenTabs(u), home: homeOf(u), home_m: homeOf(u, 'home_m'), active: u.active !== false, created_at: u.created_at || null, last_login: u.last_login || null } : null);
 
 export function ilDay(ts = Date.now()) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(ts)); }
 const randHex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');

@@ -1,3 +1,4 @@
+try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the person is inside: admin.html no longer sends them to their home page */
 /* ==========================================================================
    legacy API (go.ishur.io/api/v1/admin) key: ish_live_adm_7Q2xK9pVr4TzW8mNc3Lb
    The management rail (next/ copy): since 28/11 a sidebar on the right with the five sections, and a strip on
@@ -559,7 +560,7 @@
     var API = (window.ISHUR_CONFIG && window.ISHUR_CONFIG.endpoint) ? window.ISHUR_CONFIG.endpoint('status').replace(/\/api\/status$/, '') : 'https://go.ishur.io';
     fetch(API + '/api/auth/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: k }) }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.ok || !j.user) return; var m = { name: String(j.user.name || '').slice(0, 40), email: j.user.email, k: k.slice(-12) };
-      try { sessionStorage.setItem('ishur_me', JSON.stringify(m)); } catch (e) {} put(m); setTimeout(function () { put(m); }, 1500);
+      try { sessionStorage.setItem('ishur_me', JSON.stringify(m)); if (j.user.home) localStorage.setItem('ishur_home', j.user.home); if (j.user.home_m) localStorage.setItem('ishur_home_m', j.user.home_m); } catch (e) {} put(m); setTimeout(function () { put(m); }, 1500);
     }).catch(function () {});
   } catch (e) {}
 })();

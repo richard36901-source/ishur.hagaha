@@ -86,7 +86,7 @@
   [hidden]{display:none!important}
 </style>
 <script src="/next/assets/avatars.js?v=0e458a24"></script>
-<script src="/next/assets/adminbar.js?v=e2052760" defer></script>
+<script src="/next/assets/adminbar.js?v=8aa3ef4d" defer></script>
 </head>
 <body class="ic-ui">
 <div class="wrap">
@@ -186,6 +186,17 @@
     });
     return h;
   }
+  /* 09/12 Richard: the page each person lands on when they enter. Only pages that person may open; saved at once. */
+  function homeRow(u, v) {
+    var owner = u.role === 'owner', pg = owner ? pageIds() : pagesList(v.pages), hide = owner ? [] : (v.hide || []), tabs = [];
+    MENU.forEach(function (m) { if (pg.indexOf(m.id) < 0) return; m.tabs.forEach(function (t) {
+      if (hide.indexOf(t.href) >= 0 || (t.page && pg.indexOf(t.page) < 0)) return; tabs.push([t.href, m.label + ' · ' + t.label]); }); });
+    if (!tabs.length) return '';
+    var sel = function (key, label) { return '<label style="display:flex;flex-direction:column;gap:.25rem;font-size:.8rem;flex:1 1 220px;max-width:340px">' + label +
+      '<select data-home="' + key + '" style="min-height:44px;border:1px solid var(--line,#d9d4c7);border-radius:8px;padding:0 .6rem;font:inherit;font-size:.9rem;background:var(--card,#fff);color:inherit">' +
+      tabs.map(function (t) { return '<option value="' + esc(t[0]) + '"' + (t[0] === u[key] ? ' selected' : '') + '>' + esc(t[1]) + '</option>'; }).join('') + '</select></label>'; };
+    return '<div class="perm"><div class="phead">דף הבית בכניסה</div><div class="ptabs" style="border-top:0;display:flex;flex-wrap:wrap;gap:.75rem">' + sel('home', 'במחשב') + sel('home_m', 'בטלפון') + '</div></div>';
+  }
   function render() {
     $('users').innerHTML = users.map(function (u) {
       var v = view(u), dirty = !!draft[u.email], self = me && u.email === me.email;
@@ -193,6 +204,7 @@
         '<div class="top"><span class="name">' + esc(u.name || u.email.split('@')[0]) + '</span><span class="mail">' + esc(u.email) + '</span>' +
         '<span class="tag">' + (u.role === 'owner' ? 'בעלים' : 'צוות') + '</span>' + (u.active ? '' : '<span class="tag">כבוי</span>') +
         '<span class="seen">' + (u.last_login ? 'כניסה אחרונה ' + esc(when(u.last_login)) : 'עוד לא נכנס/ה') + '</span></div>' +
+        homeRow(u, v) +
         (MENU.length ? sections(u, v) : '<div class="perm"><div class="phead">עמודים</div><div class="ptabs" style="border-top:0">' + chips(u, 'pages', PAGES, v.pages) + '</div></div>') +
         '<div class="perm"><div class="phead">מה רואים ביומן</div><div class="ptabs" style="border-top:0">' + chips(u, 'layers', LAYERS, v.layers) + '</div></div>' +
         /* 05/12 Richard: what each worker may DO in client management; off = the server refuses it, whatever the screen shows */
@@ -211,6 +223,14 @@
     if (!d.ok) { toast(ERR[d.error] || 'לא נשמר', true); return false; }
     users = d.users || []; PAGES = d.all_pages || PAGES; LAYERS = d.all_layers || LAYERS; ACTS = d.all_acts || ACTS; MENU = d.menu || MENU; render(); return true;
   }
+  $('users').addEventListener('change', function (ev) {
+    var sel = ev.target; if (!sel.matches || !sel.matches('select[data-home]')) return;
+    var email = sel.closest('.card').getAttribute('data-email'); sel.disabled = true;
+    var hk = sel.getAttribute('data-home') === 'home_m' ? 'home_m' : 'home', usr = { email: email }; usr[hk] = sel.value;
+    post('users', { action: 'upsert', user: usr }).then(function (d) {
+      if (take(d)) { toast('דף הבית נשמר'); if (me && email === me.email) { try { localStorage.setItem('ishur_' + hk, sel.value); } catch (e) {} } } else { sel.disabled = false; toast('לא נשמר', true); }
+    }).catch(function () { sel.disabled = false; toast('לא נשמר', true); });
+  });
   $('users').addEventListener('click', function (ev) {
     var b = ev.target.closest('button'); if (!b || b.disabled) return;
     var card = b.closest('.card'), email = card.getAttribute('data-email');
