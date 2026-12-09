@@ -22,7 +22,7 @@
   .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:1rem;margin:1rem 0}
   iframe{width:100%;height:62vh;border:1px solid var(--line);border-radius:8px;background:#fff}
   label{display:block;font-size:.9rem;color:var(--ink2);margin:.7rem 0 .25rem}
-  input[type=text],input[inputmode]{width:100%;font:inherit;min-height:48px;padding:.5rem .7rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+  input[type=text],input[type=date],input[inputmode]{width:100%;box-sizing:border-box;-webkit-appearance:none;appearance:none;font:inherit;min-height:48px;padding:.5rem .7rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
   .err{color:var(--warn);font-size:.85rem;min-height:1.1em;margin-top:.2rem}
   .tabs{display:flex;gap:.4rem;margin:.4rem 0}
   .tabs button{flex:1;min-height:44px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
@@ -118,7 +118,7 @@
     if (ask && ask.handles) $('askHandles').hidden = false;
     if (ask && ask.event) $('askEvent').hidden = false; if (ask && ask.date) $('askDate').hidden = false; if (ask && ask.venue) $('askVenue').hidden = false;
     /* 09/12 Richard: for a creator it is three steps — a form with every field, then the document with her details in, then signature and send */
-    if (j.kind === 'influencer') { steps = true; $('lead').textContent = 'שלב 1 מתוך 3: ממלאים את הפרטים. בשלב הבא תראו את ההסכם המלא עם הפרטים שלכם, ורק אחר כך חותמים.'; $('frame').hidden = true; $('s2').hidden = true; $('next').hidden = false; $('send').textContent = 'אישור ושליחה'; $('back').hidden = false; }
+    if (j.kind === 'influencer') { steps = true; $('title').textContent = 'הסכם שיתוף פעולה'; $('lead').textContent = 'שלב 1 מתוך 3: ממלאים את הפרטים. בשלב הבא תראו את ההסכם המלא עם הפרטים שלכם, ורק אחר כך חותמים.'; $('frame').hidden = true; $('s2').hidden = true; $('next').hidden = false; $('send').textContent = 'אישור ושליחה'; $('back').hidden = false; }
     if (ask && ask.choice) { $('askChoice').hidden = false; $('choices').innerHTML = Object.keys(ask.choice).map(function (k) {
       return '<label class="agree" style="margin:.2rem 0"><input type="radio" name="choice" value="' + k + '"><span></span></label>'; }).join('');
       Array.prototype.forEach.call($('choices').querySelectorAll('label'), function (l) { l.querySelector('span').textContent = ask.choice[l.querySelector('input').value]; }); }
@@ -176,6 +176,9 @@
     }).catch(function () { $('eNext').textContent = 'אין חיבור כרגע. נסו שוב בעוד רגע.'; }).then(function () { b.disabled = false; b.textContent = 'המשך לצפייה בהסכם'; });
   });
   $('back').addEventListener('click', function () { step(1); });
+  /* a red line goes away as soon as its field is filled */
+  [['name', 'eName'], ['fEvent', 'eEvent'], ['fDate', 'eDate'], ['fVenue', 'eVenue'], ['handles', 'eHandles']].forEach(function (x) { ['input', 'change'].forEach(function (n) { $(x[0]).addEventListener(n, function () { $(x[1]).textContent = ''; }); }); });
+  $('choices').addEventListener('change', function () { $('eChoice').textContent = ''; });
   var ERR = { 'full-name-required': ['eName', 'כתבו שם פרטי ושם משפחה.'], 'bad-id-number': ['eId', 'מספר תעודת הזהות לא תקין.'], 'agree-required': ['eAgree', 'צריך לסמן שקראתם ואתם מסכימים.'], 'bad-signature': ['eSig', 'חסרה חתימה.'], 'choice-required': ['eChoice', 'בחרו אחת משתי ההטבות.'], 'handles-required': ['eHandles', 'כתבו את שם העמוד שלכם.'], 'event-required': ['eEvent', 'כתבו את סוג האירוע.'], 'date-required': ['eDate', 'בחרו את תאריך האירוע.'], 'venue-required': ['eVenue', 'כתבו את מקום האירוע.'] };
   $('form').addEventListener('submit', function (e) {
     e.preventDefault();
