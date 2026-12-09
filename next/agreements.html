@@ -297,7 +297,8 @@
   /* ── the template ── */
   function loadTpl() {
     var k = $('tpKind').value; $('tpNoteInf').hidden = k !== 'influencer'; $('tpNoteSvc').hidden = k === 'influencer'; $('tpMsg').textContent = 'טוען…'; $('tpl').value = '';
-    post('/api/esign', { action: 'template-get', kind: k }).then(function (j) { $('tpl').value = j.template; $('tpMsg').textContent = (j.custom ? 'תבנית שנערכה' : 'תבנית ברירת המחדל') + (k ? '' : ' · תקנון גרסה ' + j.terms.updated); }).catch(function (e) { $('tpMsg').textContent = e.message; });
+    post('/api/esign', { action: 'template-get', kind: k }).then(function (j) { if ($('tpKind').value !== k) return;   /* an older answer after the type was switched */
+      $('tpl').value = j.template; $('tpMsg').textContent = (j.custom ? 'תבנית שנערכה' : 'תבנית ברירת המחדל') + (k ? '' : ' · תקנון גרסה ' + j.terms.updated); }).catch(function (e) { $('tpMsg').textContent = e.message; });
   }
   $('tpKind').addEventListener('change', loadTpl);
   $('tplBtn').addEventListener('click', function () { $('tp').showModal(); loadTpl(); });
