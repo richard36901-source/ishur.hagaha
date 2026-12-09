@@ -2,7 +2,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../esign.js';
-import { TEMPLATE_ISHUR } from '../esign-template-ishur.js';
+import { TEMPLATE_ISHUR, TEMPLATE_INFLUENCER } from '../esign-template-ishur.js';
 import { mintSession, verifySession } from '../account.js';
 
 function kv() {
@@ -63,7 +63,8 @@ test('view records every open; sign stores evidence, hashes, R2 signed files, Sl
   for (const ext of ['json', 'html', 'pdf']) assert.ok(env.AUDIT_R2.m.has(`esign/${id}/v1-signed.${ext}`), ext);
   const html = env.AUDIT_R2.m.get(`esign/${id}/v1-signed.html`);
   assert.match(html, /abc123/); assert.match(html, /תקנון מלא כאן/); assert.match(html, new RegExp(GOOD_ID));
-  assert.equal(slack.length, 1);
+  /* 09/12 Richard asked for an alert on every open: one open alert (the second view, same address inside 30 s, is a reload) + the signing */
+  assert.equal(slack.length, 2); assert.match(slack[0], /נפתח/); assert.match(slack[1], /נחתם/);
   assert.equal((await call({ admin_key: 'good', action: 'update', id, fields: { name: 'x y', phone: '0521234567' } })).status, 409);
   assert.equal((await call({ action: 'sign', d: dd, name: 'דנה כהן', id_no: GOOD_ID, agree: true, kind: 'type', signature: 'xx' })).status, 409);
   const list = await (await call({ admin_key: 'good', action: 'list' })).json();
@@ -94,4 +95,37 @@ test('a blocked app account: its sessions stop working (account.js)', async () =
   assert.equal(await verifySession(env, t, eq), '972521234567');
   await env.RATE.put('acctblock:972521234567', '{}');
   assert.equal(await verifySession(env, t, eq), '');
+});
+
+test('influencer agreement: own template, signer picks the benefit and fills her pages, no client terms, alert on open', async () => {
+  d.templates = { influencer: TEMPLATE_INFLUENCER }; d.business = { name: 'ishur.io', operator: 'ריצארד טומסקי, עוסק מורשה (ishur.io)' };
+  const j = await (await call({ admin_key: 'good', action: 'create', kind: 'influencer', fields: { name: 'נועה לוי', phone: '0521234567', event: 'חתונה', date: '2027-03-01', venue: 'אולם' },
+    inf: { code: 'NOA10', code_until: '2027-06-01' } })).json();
+  assert.equal(j.ok, true); assert.equal(j.item.kind, 'influencer');
+  const dd = dOf(j.link), id = j.item.id;
+  const v = await (await call({ action: 'view', d: dd })).json();
+  assert.equal(v.kind, 'influencer'); assert.ok(v.ask.choice.discount15); assert.equal(v.ask.handles, true); assert.equal(v.agree, 'קראתי ואני מסכים/ה להסכם');
+  assert.match(v.html, /הסכם שיתוף פעולה/); assert.match(v.html, /NOA10/); assert.match(v.html, /10% הנחה/); assert.match(v.html, /01\.06\.2027/); assert.match(v.html, /לבחירת היוצר/);
+  assert.doesNotMatch(v.html, /תקנון מלא כאן/); assert.doesNotMatch(v.html, /\{\{/); assert.match(v.html, /ריצארד טומסקי/);
+  assert.match(slack[0], /הסכם משפיענים נפתח.*נועה לוי/);
+  const sign = x => call({ action: 'sign', d: dd, name: 'נועה לוי', id_no: GOOD_ID, agree: true, kind: 'type', signature: 'נועה לוי', ...x });
+  assert.equal((await (await sign({ handles: '@noa' })).json()).error, 'choice-required');
+  assert.equal((await (await sign({ choice: 'free-everything', handles: '@noa' })).json()).error, 'choice-required');
+  assert.equal((await (await sign({ choice: 'hostess2for1' })).json()).error, 'handles-required');
+  assert.equal((await (await sign({ choice: 'hostess2for1', handles: '@noa.levi' })).json()).ok, true);
+  const rec = JSON.parse(env.RATE.m.get('esign:' + id));
+  assert.equal(rec.signed.choice, 'hostess2for1'); assert.equal(rec.signed.handles, '@noa.levi');
+  const html = env.AUDIT_R2.m.get(`esign/${id}/v1-signed.html`);
+  assert.match(html, /2 דיילות במחיר של דיילת אחת/); assert.doesNotMatch(html, /לבחירת היוצר/); assert.match(html, /@noa\.levi/); assert.match(html, /עמוד תיעוד חתימה/); assert.match(html, /פתיחות הקישור/);
+  assert.doesNotMatch(html, /תקנון מלא כאן/); assert.doesNotMatch(html, /\{\{/);
+  assert.ok(env.AUDIT_R2.m.has(`esign/${id}/v1-signed.pdf`));
+  assert.match(slack[slack.length - 1], /הסכם משפיענים נחתם.*2 דיילות/);
+  /* the kind cannot be changed by an edit, and each kind keeps its own template */
+  const k = await (await call({ admin_key: 'good', action: 'create', kind: 'influencer', fields: { name: 'א ב', phone: '0521234567' }, inf: { benefit: 'discount15', handles: '@x' } })).json();
+  await call({ admin_key: 'good', action: 'update', id: k.item.id, fields: { name: 'א ב', phone: '0521234567' }, inf: { benefit: 'discount15', handles: '@x' } });
+  assert.equal(JSON.parse(env.RATE.m.get('esign:' + k.item.id)).kind, 'influencer');
+  assert.equal((await (await call({ action: 'view', d: dOf(k.link) })).json()).ask.choice, null);
+  await call({ admin_key: 'good', action: 'template-save', kind: 'influencer', template: 'x'.repeat(60) });
+  assert.equal((await (await call({ admin_key: 'good', action: 'template-get' })).json()).custom, false);
+  assert.equal((await (await call({ admin_key: 'good', action: 'template-get', kind: 'influencer' })).json()).custom, true);
 });

@@ -66,6 +66,7 @@
     <h1>הסכמים</h1>
     <div class="row">
       <button class="ic-btn ic-btn-secondary" id="tplBtn" type="button">עריכת התבנית</button>
+      <button class="ic-btn ic-btn-secondary" id="newInf" type="button">הסכם משפיענים</button>
       <button class="ic-btn ic-btn-primary" id="newBtn" type="button">הסכם חדש</button>
     </div>
   </div>
@@ -80,9 +81,25 @@
     <div><label class="l" for="fPhone">טלפון *</label><input class="f ltr" id="fPhone" inputmode="tel"></div>
     <div><label class="l" for="fEvent">סוג האירוע</label><input class="f" id="fEvent" list="evTypes"><datalist id="evTypes"><option>חתונה</option><option>בר מצווה</option><option>בת מצווה</option><option>ברית</option><option>אירוע חברה</option><option>יום הולדת</option></datalist></div>
     <div><label class="l" for="fDate">תאריך</label><input class="f" id="fDate" type="date"></div>
-    <div><label class="l" for="fGuests">מוזמנים</label><input class="f" id="fGuests" type="number" min="0" inputmode="numeric"></div>
+    <div id="gWrap"><label class="l" for="fGuests">מוזמנים</label><input class="f" id="fGuests" type="number" min="0" inputmode="numeric"></div>
     <div><label class="l" for="fVenue">מקום</label><input class="f" id="fVenue"></div>
   </div>
+  <div id="infOnly" hidden>
+    <h2>שיתוף הפעולה</h2>
+    <div class="grid2">
+      <div><label class="l" for="iHandles">עמודים ברשתות</label><input class="f ltr" id="iHandles" placeholder="ריק = היא ממלאת בחתימה"></div>
+      <div><label class="l" for="iBenefit">ההטבה</label><select class="f" id="iBenefit"><option value="choice">לבחירתה בחתימה (15% או 2 דיילות במחיר 1)</option><option value="discount15">15% הנחה על החבילה</option><option value="hostess2for1">2 דיילות במחיר של אחת</option></select></div>
+      <div><label class="l" for="iDays">פרסום אחרון עד (ימים אחרי האירוע)</label><input class="f" id="iDays" type="number" min="1" max="365" inputmode="numeric"></div>
+      <div><label class="l" for="iKeep">התוכן נשאר בעמוד (חודשים)</label><input class="f" id="iKeep" type="number" min="1" max="120" inputmode="numeric"></div>
+      <div><label class="l" for="iCode">קוד הנחה לעוקבים</label><input class="f ltr" id="iCode" placeholder="למשל NOA10"></div>
+      <div><label class="l" for="iPct">אחוז ההנחה לעוקבים</label><input class="f" id="iPct" type="number" min="1" max="100" inputmode="numeric"></div>
+      <div><label class="l" for="iUntil">הקוד בתוקף עד</label><input class="f" id="iUntil" type="date"></div>
+      <div><label class="l" for="iTag">התיוג שלנו</label><input class="f ltr" id="iTag"></div>
+    </div>
+    <label class="l" for="iDeliv">התוכן שהיא מפרסמת (שורה לכל פריט)</label>
+    <textarea class="f" id="iDeliv" style="min-height:7rem"></textarea>
+  </div>
+  <div id="svcOnly">
   <h2>חבילה</h2>
   <div class="grid2">
     <div><label class="l" for="pPlan">חבילה</label><select class="f" id="pPlan"></select></div>
@@ -100,6 +117,7 @@
     <div><label class="l" for="vat">מע"מ</label><select class="f" id="vat"><option>כולל מע"מ</option><option>+ מע"מ</option></select></div>
     <div><label class="l" for="pay">תנאי תשלום</label><input class="f" id="pay" placeholder="למשל: קישור תשלום באשראי"></div>
   </div>
+  </div>
   <h2>תנאים מיוחדים</h2>
   <textarea class="f" id="special" placeholder="ריק = הסעיף לא יופיע בהסכם"></textarea>
   <div class="row" style="margin-top:.8rem"><span class="meta" id="edMsg"></span><span class="sp"></span>
@@ -109,7 +127,9 @@
 <dialog id="dv"><div id="dvIn"></div><div class="row" style="margin-top:.8rem"><span class="sp"></span><button class="ic-btn ic-btn-secondary" type="button" id="dvX">סגירה</button></div></dialog>
 <dialog id="tp">
   <h2 style="margin-top:0">תבנית ההסכם</h2>
-  <div class="note">שדות: {{client_name}} {{client_id}} {{client_phone}} {{event_type}} {{event_date}} {{event_venue}} {{records}} {{package_name}} {{package_items}} {{addons}} {{hostesses}} {{travel_fee}} {{price}} {{vat_note}} {{payment_terms}} {{special_terms}} {{terms_version}} {{signature}} {{signed_at}} {{date_signed}}. סעיף "דיילות" יופיע רק כשיש דיילות; סעיף "תנאים מיוחדים" נמחק כשהוא ריק. שמירה שומרת את הגרסה הקודמת בארכיון. הסכמים קיימים לא משתנים.</div>
+  <div class="row" style="margin-bottom:.5rem"><label class="l" for="tpKind" style="margin:0">איזו תבנית</label><select class="f" id="tpKind" style="max-width:260px"><option value="">הסכם שירות (לקוחות)</option><option value="influencer">הסכם משפיענים</option></select></div>
+  <div class="note" id="tpNoteInf" hidden>שדות: {{business}} {{creator_name}} {{creator_id}} {{creator_phone}} {{handles}} {{event_type}} {{event_date}} {{event_venue}} {{benefit}} {{deliverables}} {{tag}} {{publish_days}} {{keep_months}} {{code}} {{code_pct}} {{code_until}} {{special_terms}} {{signature}} {{signed_at}} {{date_signed}}. סעיף "תנאים מיוחדים" נמחק כשהוא ריק. שמירה שומרת את הגרסה הקודמת בארכיון. הסכמים קיימים לא משתנים.</div>
+  <div class="note" id="tpNoteSvc">שדות: {{client_name}} {{client_id}} {{client_phone}} {{event_type}} {{event_date}} {{event_venue}} {{records}} {{package_name}} {{package_items}} {{addons}} {{hostesses}} {{travel_fee}} {{price}} {{vat_note}} {{payment_terms}} {{special_terms}} {{terms_version}} {{signature}} {{signed_at}} {{date_signed}}. סעיף "דיילות" יופיע רק כשיש דיילות; סעיף "תנאים מיוחדים" נמחק כשהוא ריק. שמירה שומרת את הגרסה הקודמת בארכיון. הסכמים קיימים לא משתנים.</div>
   <textarea class="f ltr-no" id="tpl" style="min-height:50vh;font-family:ui-monospace,Menlo,monospace;font-size:.82rem" dir="rtl"></textarea>
   <div class="row" style="margin-top:.8rem"><span class="meta" id="tpMsg"></span><span class="sp"></span>
     <button class="ic-btn ic-btn-secondary" type="button" id="tpX">ביטול</button>
@@ -146,7 +166,7 @@
   $('go').addEventListener('click', function () { key = $('key').value.trim(); try { localStorage.setItem('ishur_calls_key', key); } catch (e) {} $('gate').hidden = true; $('main').hidden = false; start(); });
   /* 07/12 Richard: our own e-sign instead of FillFaster. POST /api/esign (worker/esign.js).
      Open from a lead: agreements.html?new=1&name=…&phone=…&event=…&date=YYYY-MM-DD&guests=…&venue=… */
-  var items = [], offers = null, editing = '';
+  var items = [], offers = null, editing = '', edKind = '', INF = null;
   var ST = { created: ['נוצר', ''], sent: ['נשלח', 'am'], opened: ['נפתח', 'am'], signed: ['נחתם', 'ok'] };
   function ils(n) { return n == null || n === '' ? '—' : '₪' + Number(n).toLocaleString('he-IL'); }
   function dmy(d) { return d ? String(d).split('-').reverse().join('/') : ''; }
@@ -160,7 +180,7 @@
     if (!L.length) { $('list').innerHTML = '<tr><td><div class="empty">אין עדיין הסכמים. "הסכם חדש" פותח אחד.</div></td></tr>'; return; }
     $('list').innerHTML = '<tr><th>לקוח</th><th>אירוע</th><th>מחיר</th><th>סטטוס</th><th class="hide-sm">נוצר</th><th class="hide-sm">ת"ז</th><th></th></tr>' + L.map(function (x) {
       var s = ST[x.status] || [x.status, ''];
-      return '<tr class="click" data-id="' + x.id + '" tabindex="0"><td>' + esc(x.name) + '<div class="meta ltr">' + esc(ph(x.phone)) + '</div></td><td>' + esc(x.event || '—') + (x.date ? ' · ' + esc(dmy(x.date)) : '') + '</td><td>' + esc(ils(x.price)) + '</td>' +
+      return '<tr class="click" data-id="' + x.id + '" tabindex="0"><td>' + esc(x.name) + (x.kind === 'influencer' ? ' <span class="tag">משפיענים</span>' : '') + '<div class="meta ltr">' + esc(ph(x.phone)) + '</div></td><td>' + esc(x.event || '—') + (x.date ? ' · ' + esc(dmy(x.date)) : '') + '</td><td>' + esc(ils(x.price)) + '</td>' +
         '<td><span class="tag ' + s[1] + '">' + s[0] + '</span>' + (x.ver > 1 ? '<span class="tag">גרסה ' + x.ver + '</span>' : '') + (x.opened ? '<div class="meta">' + x.opened + ' פתיחות</div>' : '') + '</td>' +
         '<td class="hide-sm">' + esc(when(x.created_at)) + '</td><td class="hide-sm ltr">' + esc(x.id_masked || '') + '</td><td><button class="ic-btn ic-btn-secondary ic-btn-sm" type="button" data-pdf="' + x.id + '">PDF</button></td></tr>';
     }).join('');
@@ -200,14 +220,22 @@
   function recalc() { var s = suggested(); $('calc').textContent = 'לפי המחירון: ' + ils(s) + (priceTouched && +$('price').value !== s ? ' (המחיר שונה ידנית)' : ''); if (!priceTouched) $('price').value = s || ''; }
   function body() {
     var p = pkgOf($('pPlan').value), r = $('pRec').value;
+    if (edKind === 'influencer') return { kind: 'influencer', fields: { name: $('fName').value.trim(), phone: $('fPhone').value.trim(), event: $('fEvent').value.trim(), date: $('fDate').value, venue: $('fVenue').value.trim() },
+      inf: { handles: $('iHandles').value.trim(), benefit: $('iBenefit').value, publish_days: +$('iDays').value, keep_months: +$('iKeep').value, code: $('iCode').value.trim(), code_pct: +$('iPct').value, code_until: $('iUntil').value, tag: $('iTag').value.trim(),
+        deliverables: $('iDeliv').value.split('\n').map(function (x) { return x.replace(/^\s*[-•]\s*/, '').trim(); }).filter(Boolean) }, special: $('special').value.trim() };
     return { fields: { name: $('fName').value.trim(), phone: $('fPhone').value.trim(), event: $('fEvent').value.trim(), date: $('fDate').value, guests: $('fGuests').value === '' ? null : +$('fGuests').value, venue: $('fVenue').value.trim() },
       pkg: { plan: p ? p.key : '', name: p ? p.name : '', records: r ? +r : null, items: p ? p.includes : [] }, addons: addonRows(), hostesses: +$('hCount').value,
       travel_fee: $('tFee').value.trim(), price: $('price').value === '' ? null : +$('price').value, vat_note: $('vat').value, payment_terms: $('pay').value.trim(), special: $('special').value.trim() };
   }
-  function openEditor(rec) {
-    loadOffers().then(function () {
-      editing = rec ? rec.id : ''; priceTouched = !!rec;
-      $('edT').textContent = rec ? 'עריכת הסכם' + (rec.status !== 'created' ? ' · ייווצר קישור חדש והקישור הקודם יפסיק לעבוד' : '') : 'הסכם חדש';
+  function infDefaults() { return INF ? Promise.resolve(INF) : post('/api/esign', { action: 'template-get', kind: 'influencer' }).then(function (j) { INF = j.inf_defaults || {}; return INF; }).catch(function () { INF = {}; return INF; }); }
+  function openEditor(rec, kind) {
+    Promise.all([loadOffers(), infDefaults()]).then(function () {
+      editing = rec ? rec.id : ''; priceTouched = !!rec; edKind = rec ? rec.kind || '' : kind || '';
+      var isInf = edKind === 'influencer', i = (rec && rec.inf) || INF || {};
+      $('infOnly').hidden = !isInf; $('svcOnly').hidden = isInf; $('gWrap').hidden = isInf;
+      $('iHandles').value = i.handles || ''; $('iBenefit').value = i.benefit || 'choice'; $('iDays').value = i.publish_days || 14; $('iKeep').value = i.keep_months || 12; $('iCode').value = i.code || '';
+      $('iPct').value = i.code_pct || 10; $('iUntil').value = i.code_until || ''; $('iTag').value = i.tag || ''; $('iDeliv').value = (i.deliverables || []).join('\n');
+      $('edT').textContent = rec ? 'עריכת הסכם' + (rec.status !== 'created' ? ' · ייווצר קישור חדש והקישור הקודם יפסיק לעבוד' : '') : isInf ? 'הסכם משפיענים חדש' : 'הסכם חדש';
       var f = (rec && rec.fields) || {}, qs = new URLSearchParams(location.search);
       if (!rec) ['name', 'phone', 'event', 'date', 'guests', 'venue'].forEach(function (k) { if (qs.get(k)) f[k] = qs.get(k); });
       $('fName').value = f.name || ''; $('fPhone').value = f.phone ? ph(f.phone) : ''; $('fEvent').value = f.event || ''; $('fDate').value = f.date || ''; $('fGuests').value = f.guests == null ? '' : f.guests; $('fVenue').value = f.venue || '';
@@ -237,7 +265,7 @@
       var r = j.record, s = ST[r.status] || [r.status, ''], sg = r.signed;
       var ev = sg ? '<h2>ראיות החתימה</h2><table class="tbl"><tr><td>נחתם</td><td>' + esc(when(sg.at)) + ' (שעון השרת)</td></tr><tr><td>שם</td><td>' + esc(sg.name) + '</td></tr><tr><td>ת"ז</td><td class="ltr">' + esc(sg.id_no) + '</td></tr>' +
         '<tr><td>קישור נשלח לטלפון</td><td class="ltr">' + esc(ph(sg.link_phone)) + '</td></tr><tr><td>חתימה</td><td>' + (sg.kind === 'draw' ? '<img alt="חתימה" src="' + esc(sg.data) + '" style="max-height:70px;background:#fff;border-radius:6px">' : '<span style="font-family:cursive;font-size:1.2rem">' + esc(sg.data) + '</span> (הוקלדה)') + '</td></tr>' +
-        '<tr><td>הסכמה</td><td>' + esc(sg.agreed) + '</td></tr><tr><td>תקנון</td><td>גרסה ' + esc(r.terms.updated) + ' · <span class="ltr">' + esc(r.terms.hash) + '</span></td></tr>' +
+        '<tr><td>הסכמה</td><td>' + esc(sg.agreed) + '</td></tr>' + (sg.choice ? '<tr><td>ההטבה שנבחרה</td><td>' + esc({ discount15: '15% הנחה על החבילה', hostess2for1: '2 דיילות במחיר של אחת' }[sg.choice] || sg.choice) + '</td></tr>' : '') + (sg.handles ? '<tr><td>עמודים ברשתות</td><td class="ltr">' + esc(sg.handles) + '</td></tr>' : '') + (r.kind === 'influencer' ? '' : '<tr><td>תקנון</td><td>גרסה ' + esc(r.terms.updated) + ' · <span class="ltr">' + esc(r.terms.hash) + '</span></td></tr>') +
         '<tr><td>טביעת המסמך</td><td class="ltr" style="word-break:break-all">' + esc(sg.doc_hash) + '</td></tr><tr><td>טביעת המסמך החתום</td><td class="ltr" style="word-break:break-all">' + esc(sg.signed_hash) + '</td></tr>' +
         '<tr><td>מכשיר</td><td>' + esc([sg.device, sg.os, sg.browser].filter(Boolean).join(' · ')) + '<div class="meta ltr">' + esc(sg.ua || '') + '</div></td></tr></table>' +
         '<div class="scroll"><table class="tbl"><tr><th>מתי</th><th>IP</th><th>מיקום רשת</th><th>מכשיר</th><th>מסך</th><th>GPS</th></tr>' + evRow(sg) + '</table></div>' : '';
@@ -264,11 +292,13 @@
       .catch(function (e) { toast(e.message); }).then(function () { if (btn) btn.disabled = false; });
   }
   /* ── the template ── */
-  $('tplBtn').addEventListener('click', function () {
-    $('tpMsg').textContent = 'טוען…'; $('tp').showModal();
-    post('/api/esign', { action: 'template-get' }).then(function (j) { $('tpl').value = j.template; $('tpMsg').textContent = (j.custom ? 'תבנית שנערכה' : 'תבנית ברירת המחדל') + ' · תקנון גרסה ' + j.terms.updated; }).catch(function (e) { $('tpMsg').textContent = e.message; });
-  });
-  $('tpSave').addEventListener('click', function () { post('/api/esign', { action: 'template-save', template: $('tpl').value }).then(function () { $('tp').close(); toast('התבנית נשמרה. ההסכמים הבאים ישתמשו בה.'); }).catch(function (e) { $('tpMsg').textContent = 'לא נשמר: ' + e.message; }); });
+  function loadTpl() {
+    var k = $('tpKind').value; $('tpNoteInf').hidden = k !== 'influencer'; $('tpNoteSvc').hidden = k === 'influencer'; $('tpMsg').textContent = 'טוען…'; $('tpl').value = '';
+    post('/api/esign', { action: 'template-get', kind: k }).then(function (j) { $('tpl').value = j.template; $('tpMsg').textContent = (j.custom ? 'תבנית שנערכה' : 'תבנית ברירת המחדל') + (k ? '' : ' · תקנון גרסה ' + j.terms.updated); }).catch(function (e) { $('tpMsg').textContent = e.message; });
+  }
+  $('tpKind').addEventListener('change', loadTpl);
+  $('tplBtn').addEventListener('click', function () { $('tp').showModal(); loadTpl(); });
+  $('tpSave').addEventListener('click', function () { post('/api/esign', { action: 'template-save', kind: $('tpKind').value, template: $('tpl').value }).then(function () { $('tp').close(); toast('התבנית נשמרה. ההסכמים הבאים ישתמשו בה.'); }).catch(function (e) { $('tpMsg').textContent = 'לא נשמר: ' + e.message; }); });
   $('tpX').addEventListener('click', function () { $('tp').close(); });
   /* ── wiring ── */
   document.addEventListener('click', function (e) {
@@ -278,6 +308,7 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches && e.target.matches('tr[data-id]')) view(e.target.getAttribute('data-id')); });
   $('q').addEventListener('input', paint);
   $('newBtn').addEventListener('click', function () { openEditor(null); });
+  $('newInf').addEventListener('click', function () { openEditor(null, 'influencer'); });
   $('edX').addEventListener('click', function () { $('ed').close(); });
   $('dvX').addEventListener('click', function () { $('dv').close(); });
   $('addAddon').addEventListener('click', function () { addAddon(null); });

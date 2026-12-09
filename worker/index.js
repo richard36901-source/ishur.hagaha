@@ -114,7 +114,7 @@ import { linkedTo as identLinkedTo } from './identity.js';
 import { handleAppAdmin } from './app-admin.js';
 import { guard as ipGuard, listBlocked as ipListBlocked, unblockIp, blockIp, bodyHasFakeKey, FAKE_KEY as IP_FAKE_KEY } from './ipguard.js';
 import { handleEsign } from './esign.js';
-import { TEMPLATE_ISHUR } from './esign-template-ishur.js';
+import { TEMPLATE_ISHUR, TEMPLATE_INFLUENCER } from './esign-template-ishur.js';
 import { TERMS as TERMS_NOW } from './terms-version.js';
 import { unlinkAll as identUnlinkAll } from './identity.js';
 import { report as appEvReport, recent as appEvRecent, purge as appEvPurge, uidFor as appUidFor } from './app-events.js';   /* 06/12 app-code reply: a linked Apple/Google account goes to a person */
@@ -9364,7 +9364,7 @@ function appAdminDeps() {
     listBlocked: ipListBlocked, unblockIp, blockIp };
 }
 function esignDeps(env) {
-  return { okJson, deny, isAdmin, authorize: adminOnly, terms: TERMS_NOW, template: TEMPLATE_ISHUR, pdf: (e, h) => reportPdf(e, h),
+  return { okJson, deny, isAdmin, authorize: adminOnly, terms: TERMS_NOW, template: TEMPLATE_ISHUR, templates: { influencer: TEMPLATE_INFLUENCER }, pdf: (e, h) => reportPdf(e, h),
     slack: (e, t, o) => slackPost(e, t, { oneoff: true, ...(o || {}) }), business: { name: 'ishur.io · אישורי הגעה', operator: 'ריצארד טומסקי, עוסק מורשה (ishur.io)' },
     base: isStaging(env) ? 'https://staging.ishur.io' : 'https://ishur.io' };
 }

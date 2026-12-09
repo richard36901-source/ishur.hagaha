@@ -45,7 +45,7 @@
   <div id="state" class="card muted">טוען את ההסכם…</div>
   <section id="doc" hidden>
     <h1 id="title">ההסכם</h1>
-    <p class="muted">קראו את ההסכם ואת התקנון שבסופו (נספח א'). אחרי זה ממלאים את הפרטים למטה וחותמים.</p>
+    <p class="muted" id="lead">קראו את ההסכם ואת התקנון שבסופו (נספח א'). אחרי זה ממלאים את הפרטים למטה וחותמים.</p>
     <iframe id="frame" title="ההסכם"></iframe>
     <form class="card" id="form" novalidate>
       <label for="name">שם מלא (פרטי ומשפחה)</label>
@@ -54,12 +54,17 @@
       <label for="idno">תעודת זהות</label>
       <input id="idno" inputmode="numeric" autocomplete="off" maxlength="9" dir="ltr" required>
       <div class="err" id="eId"></div>
+      <div id="askHandles" hidden><label for="handles">העמודים שלך ברשתות (אינסטגרם, טיקטוק)</label>
+        <input type="text" id="handles" dir="ltr" autocomplete="off" placeholder="@name">
+        <div class="err" id="eHandles"></div></div>
+      <fieldset id="askChoice" hidden style="border:0;padding:0;margin:0"><legend style="padding:0;font-weight:600;margin:.9rem 0 .3rem">ההטבה שבחרת</legend>
+        <div id="choices"></div><div class="err" id="eChoice"></div></fieldset>
       <label>חתימה</label>
       <div class="tabs"><button type="button" id="tDraw" aria-pressed="true">ציור ביד</button><button type="button" id="tType" aria-pressed="false">הקלדה</button></div>
       <div id="drawBox"><canvas id="pad" aria-label="אזור החתימה"></canvas><div style="margin-top:.4rem"><button type="button" class="ghost" id="clear">ניקוי</button></div></div>
       <div id="typeBox" hidden><input type="text" id="typed" class="typed" placeholder="הקלידו את שמכם כחתימה"></div>
       <div class="err" id="eSig"></div>
-      <label class="agree"><input type="checkbox" id="agree"><span>קראתי ואני מסכים להסכם ולתקנון</span></label>
+      <label class="agree"><input type="checkbox" id="agree"><span id="agreeTxt">קראתי ואני מסכים להסכם ולתקנון</span></label>
       <div class="err" id="eAgree"></div>
       <button class="btn" id="send" type="submit">חתימה על ההסכם</button>
       <p class="muted" style="margin-top:.8rem">בחתימה נשמרים: השם, תעודת הזהות, החתימה, שעת החתימה, כתובת ה-IP, סוג המכשיר והדפדפן. אם תאשרו את בקשת המיקום של הדפדפן, נשמר גם המיקום. אפשר לסרב, והחתימה תעבוד גם כך.</p>
@@ -73,7 +78,7 @@
   var $ = function (id) { return document.getElementById(id); };
   function base() { return (CFG && CFG.endpoint) ? CFG.endpoint('status').replace(/\/api\/status$/, '') : 'https://go.ishur.io'; }
   var D = (/[?&]d=([0-9a-f]{20}\.[0-9a-f]{24})\b/.exec(location.search) || [])[1] || '';
-  var gps = null, gpsRefused = false, kind = 'draw', drawn = false;
+  var gps = null, gpsRefused = false, kind = 'draw', drawn = false, ask = null;
   function facts() {
     var c = { screen: (screen.width || 0) + 'x' + (screen.height || 0), lang: (navigator.language || '').slice(0, 12) };
     try { c.tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
@@ -91,6 +96,14 @@
     if (j.signed) { $('done').hidden = false; $('done').querySelector('b').textContent = 'ההסכם הזה כבר נחתם.'; $('doc').hidden = false; $('form').hidden = true; return; }
     $('doc').hidden = false;
     $('name').value = j.name || '';
+    /* 09/12 the agreement with a content creator: no client terms, and the signer fills her pages and picks the benefit */
+    if (j.agree) $('agreeTxt').textContent = j.agree;
+    if (j.kind === 'influencer') $('lead').textContent = 'קראו את ההסכם. אחרי זה ממלאים את הפרטים למטה וחותמים.';
+    ask = j.ask || null;
+    if (ask && ask.handles) $('askHandles').hidden = false;
+    if (ask && ask.choice) { $('askChoice').hidden = false; $('choices').innerHTML = Object.keys(ask.choice).map(function (k) {
+      return '<label class="agree" style="margin:.2rem 0"><input type="radio" name="choice" value="' + k + '"><span></span></label>'; }).join('');
+      Array.prototype.forEach.call($('choices').querySelectorAll('label'), function (l) { l.querySelector('span').textContent = ask.choice[l.querySelector('input').value]; }); }
     sizePad();
     /* the location only if the signer allows it; a refusal never blocks the signing */
     if (navigator.geolocation) navigator.geolocation.getCurrentPosition(function (p) { gps = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; }, function () { gpsRefused = true; }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
@@ -113,19 +126,22 @@
   $('tDraw').addEventListener('click', function () { setKind('draw'); });
   $('tType').addEventListener('click', function () { setKind('type'); if (!$('typed').value) $('typed').value = $('name').value; });
 
-  var ERR = { 'full-name-required': ['eName', 'כתבו שם פרטי ושם משפחה.'], 'bad-id-number': ['eId', 'מספר תעודת הזהות לא תקין.'], 'agree-required': ['eAgree', 'צריך לסמן שקראתם ואתם מסכימים.'], 'bad-signature': ['eSig', 'חסרה חתימה.'] };
+  var ERR = { 'full-name-required': ['eName', 'כתבו שם פרטי ושם משפחה.'], 'bad-id-number': ['eId', 'מספר תעודת הזהות לא תקין.'], 'agree-required': ['eAgree', 'צריך לסמן שקראתם ואתם מסכימים.'], 'bad-signature': ['eSig', 'חסרה חתימה.'], 'choice-required': ['eChoice', 'בחרו אחת משתי ההטבות.'], 'handles-required': ['eHandles', 'כתבו את שם העמוד שלכם.'] };
   $('form').addEventListener('submit', function (e) {
     e.preventDefault();
-    ['eName', 'eId', 'eSig', 'eAgree'].forEach(function (k) { $(k).textContent = ''; });
+    ['eName', 'eId', 'eSig', 'eAgree', 'eChoice', 'eHandles'].forEach(function (k) { $(k).textContent = ''; });
     var name = $('name').value.trim().replace(/\s+/g, ' '), bad = false;
     if (name.replace(/\s/g, '').length < 4 || name.indexOf(' ') < 0) { $('eName').textContent = ERR['full-name-required'][1]; bad = true; }
     if (!idOk($('idno').value)) { $('eId').textContent = ERR['bad-id-number'][1]; bad = true; }
     var sig = kind === 'draw' ? (drawn ? pad.toDataURL('image/png') : '') : $('typed').value.trim();
     if (!sig || (kind === 'type' && sig.length < 2)) { $('eSig').textContent = ERR['bad-signature'][1]; bad = true; }
     if (!$('agree').checked) { $('eAgree').textContent = ERR['agree-required'][1]; bad = true; }
+    var pick = document.querySelector('input[name=choice]:checked'), handles = $('handles').value.trim();
+    if (ask && ask.choice && !pick) { $('eChoice').textContent = ERR['choice-required'][1]; bad = true; }
+    if (ask && ask.handles && handles.length < 2) { $('eHandles').textContent = ERR['handles-required'][1]; bad = true; }
     if (bad) return;
     $('send').disabled = true; $('send').textContent = 'חותם…';
-    api({ action: 'sign', d: D, name: name, id_no: $('idno').value, kind: kind, signature: sig, agree: true, client: facts() }).then(function (j) {
+    api({ action: 'sign', d: D, name: name, id_no: $('idno').value, kind: kind, signature: sig, agree: true, choice: pick ? pick.value : undefined, handles: handles || undefined, client: facts() }).then(function (j) {
       if (j.ok) { $('doc').hidden = true; $('done').hidden = false; window.scrollTo(0, 0); return; }
       if (j.__s === 404) return stop('הקישור הזה כבר לא בתוקף: נשלחה גרסה חדשה של ההסכם. בקשו מאיתנו את הקישור העדכני.');
       if (j.error === 'already-signed') { $('doc').hidden = true; $('done').hidden = false; return; }

@@ -74,13 +74,26 @@ export function cleanInput(b = {}) {
     items: (Array.isArray(p.items) ? p.items : []).slice(0, 20).map(x => str(x, 160)).filter(Boolean) };
   const addons = (Array.isArray(b.addons) ? b.addons : []).slice(0, 12).map(a => ({ name: str(a && a.name, 80), price: num(a && a.price) })).filter(a => a.name);
   return { fields, pkg, addons, hostesses: Math.min(20, Math.max(0, Math.round(+b.hostesses || 0))), travel_fee: str(b.travel_fee, 120), payment_terms: str(b.payment_terms, 200),
-    vat_note: str(b.vat_note, 60) || 'כולל מע"מ', price: num(b.price), special: str(b.special, 4000), template: str(b.template, 30000) };
+    vat_note: str(b.vat_note, 60) || 'כולל מע"מ', price: num(b.price), special: str(b.special, 4000), template: str(b.template, 30000),
+    ...(b.kind === 'influencer' ? { kind: 'influencer', inf: cleanInf(b.inf || {}) } : {}) };
 }
+/* 09/12 Richard: a second kind of document, the agreement with a content creator ("משפיענים"). Same link, signature and
+   evidence; its own template, no client terms appendix. A record without `kind` is a service agreement, as before. */
+export const BENEFITS = { discount15: '15% הנחה על חבילת אישורי ההגעה', hostess2for1: '2 דיילות במחיר של דיילת אחת' };
+export const INF_DELIVERABLES = ['3 סטוריז בתקופת אישורי ההגעה, עם תיוג וקישור לאתר', 'סרטון אחד (Reel או TikTok) של 30 שניות לפחות על השירות', 'סרטון המלצה קצר (עד דקה) שנשלח ל-ishur לשימוש בפרסום'];
+export function cleanInf(i = {}) {
+  const int = (v, def, max) => { const n = Math.round(+v); return Number.isFinite(n) && n > 0 && n <= max ? n : def; };
+  const dl = (Array.isArray(i.deliverables) ? i.deliverables : []).slice(0, 12).map(x => str(x, 200)).filter(Boolean);
+  return { handles: str(i.handles, 120), benefit: ['discount15', 'hostess2for1', 'choice'].includes(i.benefit) ? i.benefit : 'choice', deliverables: dl.length ? dl : INF_DELIVERABLES.slice(),
+    publish_days: int(i.publish_days, 14, 365), keep_months: int(i.keep_months, 12, 120), code: str(i.code, 30), code_pct: int(i.code_pct, 10, 100),
+    code_until: /^\d{4}-\d{2}-\d{2}$/.test(String(i.code_until || '')) ? i.code_until : '', tag: str(i.tag, 40) || '@ishur.io' };
+}
+export const isInf = rec => !!rec && rec.kind === 'influencer';
 export function missing(x) { const m = []; if (!x.fields.name) m.push('name'); if (!x.fields.phone) m.push('phone'); return m; }
 
 /* what is signed: the content, the terms version, the version number. Its hash is "the document before signing". */
 export const contentOf = rec => ({ id: rec.id, ver: rec.ver, fields: rec.fields, pkg: rec.pkg, addons: rec.addons, hostesses: rec.hostesses, travel_fee: rec.travel_fee, payment_terms: rec.payment_terms,
-  vat_note: rec.vat_note, price: rec.price, special: rec.special, template: rec.template, terms: { hash: rec.terms.hash, updated: rec.terms.updated }, business: rec.business });
+  vat_note: rec.vat_note, price: rec.price, special: rec.special, template: rec.template, terms: { hash: rec.terms.hash, updated: rec.terms.updated }, business: rec.business, kind: rec.kind, inf: rec.inf });
 
 const ilTime = iso => { try { return new Date(iso).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' }); } catch { return String(iso || ''); } };
 const heDate = d => (d ? d.split('-').reverse().join('.') : '');
@@ -89,7 +102,12 @@ const heDate = d => (d ? d.split('-').reverse().join('.') : '');
 export function mergeValues(rec, signed) {
   const dash = v => (v === null || v === undefined || v === '' ? '—' : String(v));
   const list = a => (a.length ? a.map(x => '- ' + x).join('\n') : '- —');
-  return {
+  const inf = rec.inf || {}, pick = signed && signed.choice ? signed.choice : inf.benefit;
+  const infV = isInf(rec) ? { creator_name: dash(signed ? signed.name : rec.fields.name), creator_id: signed ? signed.id_no : '________', creator_phone: dash(localPhone(rec.fields.phone)),
+    handles: dash((signed && signed.handles) || inf.handles), business: dash((rec.business && (rec.business.operator || rec.business.name)) || 'ishur.io'),
+    benefit: BENEFITS[pick] || `לבחירת היוצר/ת בעת החתימה: ${BENEFITS.discount15}, או ${BENEFITS.hostess2for1}`, deliverables: list(inf.deliverables || []),
+    publish_days: dash(inf.publish_days), keep_months: dash(inf.keep_months), code: dash(inf.code), code_pct: dash(inf.code_pct), code_until: dash(heDate(inf.code_until)), tag: dash(inf.tag) } : {};
+  return { ...infV,
     date_signed: signed ? ilTime(signed.at).split(',')[0] : '—', client_name: dash(signed ? signed.name : rec.fields.name), client_id: signed ? signed.id_no : '________',
     client_phone: dash(localPhone(rec.fields.phone)), event_type: dash(rec.fields.event), event_date: dash(heDate(rec.fields.date)), event_venue: dash(rec.fields.venue),
     records: dash(rec.pkg.records || rec.fields.guests), package_name: dash(rec.pkg.name), package_items: list(rec.pkg.items || []),
@@ -103,7 +121,7 @@ export function fillTemplate(tpl, rec, signed) {
   const v = mergeValues(rec, signed);
   let t = String(tpl || '');
   const drop = (re) => { t = t.replace(re, ''); };
-  if (!(rec.hostesses > 0)) drop(/^## \d+\. דיילות[^\n]*\n[\s\S]*?(?=^## |^---)/m);
+  if (!isInf(rec) && !(rec.hostesses > 0)) drop(/^## \d+\. דיילות[^\n]*\n[\s\S]*?(?=^## |^---)/m);
   if (!rec.special) drop(/^## \d+\. תנאים מיוחדים[^\n]*\n[\s\S]*?(?=^## |^---)/m);
   /* renumber the remaining sections 1..n so a dropped one leaves no gap */
   let n = 0; t = t.replace(/^## \d+\. /gm, () => `## ${++n}. `);
@@ -135,14 +153,14 @@ export function docHtml(rec, { terms = null, signed = null, template = '' } = {}
   const opens = (rec.opened || []).map(o => `${ilTime(o.at)} · ${o.ip || '—'} · ${[o.city, o.country].filter(Boolean).join(', ')} · ${[o.device, o.os, o.browser].filter(Boolean).join(' / ')}`);
   const ev = signed ? `<section class="pg"><h2>עמוד תיעוד חתימה</h2><table>
     ${row('מזהה מסמך', rec.id + ' · גרסה ' + rec.ver)}${row('הקישור נוצר עבור הטלפון', localPhone(rec.fields.phone))}${row('נחתם (שעון השרת)', ilTime(signed.at) + ' · ' + signed.at)}
-    ${row('שם מלא שהוקלד', signed.name)}${row('ת"ז', signed.id_no)}${row('אופן החתימה', signed.kind === 'draw' ? 'ציור ביד' : 'הקלדת שם')}${row('אישור', 'סומן: קראתי ואני מסכים להסכם ולתקנון')}
+    ${row('שם מלא שהוקלד', signed.name)}${row('ת"ז', signed.id_no)}${row('אופן החתימה', signed.kind === 'draw' ? 'ציור ביד' : 'הקלדת שם')}${row('אישור', 'סומן: ' + (signed.agreed || 'קראתי ואני מסכים להסכם ולתקנון'))}${row('ההטבה שנבחרה בחתימה', signed.choice ? BENEFITS[signed.choice] : '')}${row('עמודים ברשתות (מילוי החותם)', signed.handles)}
     ${row('כתובת IP', signed.ip)}${row('מיקום לפי הרשת', [signed.city, signed.region, signed.country].filter(Boolean).join(', '))}${row('ספק רשת (ASN)', signed.asn)}
     ${row('מכשיר', [signed.device, signed.os, signed.browser].filter(Boolean).join(' · '))}${row('User agent', signed.ua)}${row('גודל מסך', signed.screen)}${row('אזור זמן בדפדפן', signed.tz)}
     ${row('מיקום GPS', signed.gps ? `${signed.gps.lat}, ${signed.gps.lng} (±${signed.gps.acc == null ? '?' : signed.gps.acc} מ')` : signed.gps_refused ? 'החותם לא אישר שיתוף מיקום' : 'לא נמסר')}
-    ${row('SHA-256 של המסמך לפני החתימה', signed.doc_hash)}${row('גרסת התקנון', (rec.terms.updated || '') + ' · SHA-256 ' + rec.terms.hash)}
+    ${row('SHA-256 של המסמך לפני החתימה', signed.doc_hash)}${isInf(rec) ? '' : row('גרסת התקנון', (rec.terms.updated || '') + ' · SHA-256 ' + rec.terms.hash)}
     ${row('פתיחות הקישור', opens.join(' | '))}</table>
     <p class="note">ה-SHA-256 של המסמך החתום נשמר ברשומת התיעוד ובקובץ JSON שנשמר יחד עם ה-PDF.</p></section>` : '';
-  const appx = terms && terms.text ? `<section class="pg"><h2>נספח א': תנאי שימוש ומדיניות פרטיות (עודכן ${esc(terms.updated)})</h2><p class="note">SHA-256: ${esc(terms.hash)}</p><div class="terms">${esc(terms.text).replace(/\n/g, '<br>')}</div></section>` : '';
+  const appx = terms && terms.text && !isInf(rec) ? `<section class="pg"><h2>נספח א': תנאי שימוש ומדיניות פרטיות (עודכן ${esc(terms.updated)})</h2><p class="note">SHA-256: ${esc(terms.hash)}</p><div class="terms">${esc(terms.text).replace(/\n/g, '<br>')}</div></section>` : '';
   return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>הסכם ${esc(rec.id.slice(0, 8))}</title><style>
 body{font-family:Heebo,Arial,sans-serif;color:#111;margin:0;padding:24px;line-height:1.6;font-size:14px}h1{font-size:21px;margin:0 0 6px}h2{font-size:16px;margin:18px 0 6px}ul{margin:4px 0;padding-inline-start:20px}
 table{border-collapse:collapse;width:100%}th,td{text-align:right;padding:5px 8px;border-bottom:1px solid #e3e0d6;vertical-align:top;font-size:12px}th{width:32%;color:#555;font-weight:600}
@@ -164,7 +182,7 @@ async function archiveDraft(env, rec, d) {
 const pdfCors = o => (o ? { 'Access-Control-Allow-Origin': o, 'Access-Control-Expose-Headers': 'Content-Disposition', Vary: 'Origin' } : {});
 const publicLink = (rec, base) => `${base}/sign.html?d=${rec.id}.${rec.nonce}`;
 const summary = rec => ({ id: rec.id, ver: rec.ver, status: rec.status, status_he: STATUS_HE[rec.status] || rec.status, name: rec.fields.name, phone: rec.fields.phone,
-  event: rec.fields.event, date: rec.fields.date, price: rec.price, pkg: { name: rec.pkg.name, records: rec.pkg.records }, created_at: rec.created_at, sent_at: rec.sent_at || '',
+  kind: rec.kind || '', event: rec.fields.event, date: rec.fields.date, price: rec.price, pkg: { name: rec.pkg.name, records: rec.pkg.records }, created_at: rec.created_at, sent_at: rec.sent_at || '',
   opened: (rec.opened || []).length, signed_at: rec.signed ? rec.signed.at : '', id_masked: rec.signed ? maskId(rec.signed.id_no) : '', by: rec.by || '' });
 
 async function listAll(env) {
@@ -176,7 +194,11 @@ async function listAll(env) {
   }
   return out.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
 }
-export async function currentTemplate(env, d) { const t = env.RATE ? await env.RATE.get('cfg:esign_template').catch(() => null) : null; return t || d.template || ''; }
+const tplKey = kind => (kind === 'influencer' ? 'cfg:esign_template_influencer' : 'cfg:esign_template');
+const tplDefault = (d, kind) => (kind === 'influencer' ? (d.templates && d.templates.influencer) || '' : d.template || '');
+export async function currentTemplate(env, d, kind = '') { const t = env.RATE ? await env.RATE.get(tplKey(kind)).catch(() => null) : null; return t || tplDefault(d, kind); }
+const AGREE = rec => (isInf(rec) ? 'קראתי ואני מסכים/ה להסכם' : 'קראתי ואני מסכים להסכם ולתקנון');
+const KIND_HE = rec => (isInf(rec) ? 'הסכם משפיענים' : 'הסכם שירות');
 
 /* /api/esign — POST JSON {action, ...} */
 export async function handleEsign(request, env, origin, d) {
@@ -197,8 +219,13 @@ export async function handleEsign(request, env, origin, d) {
         rec.opened = (rec.opened || []).concat([{ at: iso, ...whereOf(request), ...clientFacts(b.client || {}) }]).slice(-200);
         if (rec.status === 'sent' || rec.status === 'created') rec.status = 'opened';
         await env.RATE.put('esign:' + id, JSON.stringify(rec));
+        /* 09/12 Richard: an alert on every open (Slack). A reload inside 30 seconds from the same address is not a new open. */
+        const o = rec.opened[rec.opened.length - 1], prev = rec.opened[rec.opened.length - 2];
+        if (d.slack && !(prev && prev.ip === o.ip && Date.parse(o.at) - Date.parse(prev.at) < 30000)) {
+          try { await d.slack(env, `👀 *${KIND_HE(rec)} נפתח* · ${rec.fields.name} · פתיחה ${rec.opened.length} · ${[o.device, o.os, o.browser].filter(Boolean).join(' / ') || '—'} · ${[o.city, o.country].filter(Boolean).join(', ') || '—'} · מסמך ${id.slice(0, 8)}`, { oneoff: true }); } catch {}
+        }
       }
-      return d.okJson({ ok: true, status: rec.status, signed: !!rec.signed, html: docHtml(rec, { terms: d.terms, signed: rec.signed || null, template: d.template }), name: rec.fields.name }, origin);
+      return d.okJson({ ok: true, kind: rec.kind || '', agree: AGREE(rec), ask: isInf(rec) && !rec.signed ? { choice: rec.inf.benefit === 'choice' ? BENEFITS : null, handles: !rec.inf.handles } : null, status: rec.status, signed: !!rec.signed, html: docHtml(rec, { terms: d.terms, signed: rec.signed || null, template: d.template }), name: rec.fields.name }, origin);
     }
     if (rec.signed) return d.deny(409, 'already-signed', origin);
     const name = str(b.name, 80);
@@ -208,9 +235,14 @@ export async function handleEsign(request, env, origin, d) {
     const kind = b.kind === 'draw' ? 'draw' : 'type';
     const data = String(b.signature || '');
     if (kind === 'draw' ? !/^data:image\/png;base64,[A-Za-z0-9+/=]{20,400000}$/.test(data) : str(data, 80).length < 2) return d.deny(400, 'bad-signature', origin);
+    let extra = {};
+    if (isInf(rec)) {
+      if (rec.inf.benefit === 'choice') { if (!Object.keys(BENEFITS).includes(b.choice)) return d.deny(400, 'choice-required', origin); extra.choice = b.choice; }
+      if (!rec.inf.handles) { const h = str(b.handles, 120); if (h.length < 2) return d.deny(400, 'handles-required', origin); extra.handles = h; }
+    }
     const docHash = await sha256Hex(canon(contentOf(rec)));
     rec.signed = { at: iso, kind, data: kind === 'draw' ? data : str(data, 80), name, id_no: String(b.id_no).replace(/\D/g, '').padStart(9, '0'), link_phone: rec.fields.phone,
-      ...whereOf(request), ...clientFacts(b.client || {}), doc_hash: docHash, agreed: 'קראתי ואני מסכים להסכם ולתקנון' };
+      ...whereOf(request), ...clientFacts(b.client || {}), doc_hash: docHash, agreed: AGREE(rec), ...extra };
     const html = docHtml(rec, { terms: d.terms, signed: rec.signed, template: d.template });
     rec.signed.signed_hash = await sha256Hex(html);
     rec.status = 'signed'; rec.updated_at = iso;
@@ -219,7 +251,7 @@ export async function handleEsign(request, env, origin, d) {
     rec.r2 = { json: (await r2Put(env, sb + '.json', JSON.stringify(ev), 'application/json')) ? sb + '.json' : '', html: (await r2Put(env, sb + '.html', html, 'text/html; charset=utf-8')) ? sb + '.html' : '' };
     if (d.pdf) { const p = await d.pdf(env, html).catch(() => null); if (p && p.ok && await r2Put(env, sb + '.pdf', p.bytes, 'application/pdf')) rec.r2.pdf = sb + '.pdf'; }
     await env.RATE.put('esign:' + id, JSON.stringify(rec));
-    try { if (d.slack) await d.slack(env, `✍️ *הסכם נחתם* · ${name} · מסמך ${id.slice(0, 8)} · גרסה ${rec.ver}`, { oneoff: true }); } catch {}
+    try { if (d.slack) await d.slack(env, `✍️ *${KIND_HE(rec)} נחתם* · ${name}${extra.choice ? ' · בחרה: ' + BENEFITS[extra.choice] : ''} · מסמך ${id.slice(0, 8)} · גרסה ${rec.ver}`, { oneoff: true }); } catch {}
     return d.okJson({ ok: true, signed: true, at: iso }, origin);
   }
 
@@ -229,19 +261,20 @@ export async function handleEsign(request, env, origin, d) {
   const by = who.user || 'admin';
 
   if (act === 'list') return d.okJson({ ok: true, items: (await listAll(env)).map(summary) }, origin);
-  if (act === 'template-get') return d.okJson({ ok: true, template: await currentTemplate(env, d), custom: !!(await env.RATE.get('cfg:esign_template')), terms: { hash: d.terms.hash, updated: d.terms.updated } }, origin);
+  const tk = b.kind === 'influencer' ? 'influencer' : '';
+  if (act === 'template-get') return d.okJson({ ok: true, template: await currentTemplate(env, d, tk), custom: !!(await env.RATE.get(tplKey(tk))), inf_defaults: cleanInf({}), benefits: BENEFITS, terms: { hash: d.terms.hash, updated: d.terms.updated } }, origin);
   if (act === 'template-save') {
     const t = str(b.template, 30000); if (t.length < 50) return d.deny(400, 'template-too-short', origin);
-    const old = await currentTemplate(env, d);
-    await r2Put(env, `esign/templates/${Date.parse(iso)}.md`, old, 'text/markdown; charset=utf-8');   /* the previous one is kept */
-    await env.RATE.put('cfg:esign_template', t);
+    const old = await currentTemplate(env, d, tk);
+    await r2Put(env, `esign/templates/${tk ? tk + '-' : ''}${Date.parse(iso)}.md`, old, 'text/markdown; charset=utf-8');   /* the previous one is kept */
+    await env.RATE.put(tplKey(tk), t);
     return d.okJson({ ok: true }, origin);
   }
   const id = String(b.id || '');
   if (act === 'create') {
     const x = cleanInput(b), m = missing(x);
     if (m.length) return d.deny(400, 'missing:' + m.join(','), origin);
-    if (!x.template) x.template = await currentTemplate(env, d);
+    if (!x.template) x.template = await currentTemplate(env, d, x.kind || '');
     const rec = { id: hex(10), ver: 1, nonce: hex(12), status: 'created', ...x, terms: { hash: d.terms.hash, updated: d.terms.updated }, business: d.business || {}, created_at: iso, updated_at: iso, by, opened: [], versions: [] };
     await env.RATE.put('esign:' + rec.id, JSON.stringify(rec));
     const saved = await archiveDraft(env, rec, d);
@@ -266,7 +299,7 @@ export async function handleEsign(request, env, origin, d) {
   }
   if (rec.signed) return d.deny(409, 'signed-locked', origin);
   if (act === 'update') {
-    const x = cleanInput(b), m = missing(x);
+    const x = cleanInput({ ...b, kind: rec.kind }), m = missing(x);   /* the kind of a document never changes */
     if (m.length) return d.deny(400, 'missing:' + m.join(','), origin);
     if (!x.template) x.template = rec.template;
     const wasOut = rec.status !== 'created';
