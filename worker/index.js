@@ -166,7 +166,8 @@ const crmStoreOrNull = env => { try { return (env && (env.RATE || env.OPS_DB)) ?
 import { runBrain } from './brain.js';   /* 03/11 ops brain: checks + playbooks every 10 min */
 import { withCfg, paceSends, paceSendsMax, dailyCallCap } from './cfg.js';   /* 03/11 edit-in-place settings (cfg:<key>) */
 import { JOB_TO_ID, AUTOMATIONS } from './automations-registry.js';
-import { readSnapshot, snapInfo, snapWhy, sheetWrite, drainSheetQueue, noteSheetWrite, noteHookWrite, markSnapDirty, makeStatus } from './snapshot.js';   /* 04/11 Make burn */
+import { hostOnlyTokens, confirmHostOnlyGuests } from './hostonly.js';
+import { readSnapshot as readSnapshotSheet, snapInfo, snapWhy, sheetWrite, drainSheetQueue, noteSheetWrite, noteHookWrite, markSnapDirty, makeStatus } from './snapshot.js';   /* 04/11 Make burn */
 import { handleAdminAction, crmMoneyGate } from './admin-actions.js';   /* 05/12 the owner's own buttons: call round, resend to the refused, invoice number, waiting for payment */
 import { payDirectWrite, payTokenFor } from './pay-direct.js';   /* 04/12: the event row of a paid order without Make (off until cfg:pay_direct is on) */
 import { handleClientStop, handleClientStopLift, clientStopOf, publicStop } from './client-stop.js';
@@ -9362,6 +9363,12 @@ function appAdminDeps() {
   return { okJson, deny, authorize: adminOnly, readSnapshot: e => readSnapshot(e, 'dashboard'), eventsForPhone, audit: (e, r) => logEvent(e, r),
     unlinkAll: identUnlinkAll, linkedTo: identLinkedTo, evReport: appEvReport, evRecent: appEvRecent, evPurge: appEvPurge, uidFor: appUidFor,
     listBlocked: ipListBlocked, unblockIp, blockIp };
+}
+/* 09/12: the sheet as every reader here sees it. A hostess-only client's guests with no answer count as מגיע (hostonly.js). */
+async function readSnapshot(env, cls, deps) {
+  const raw = await readSnapshotSheet(env, cls, deps);
+  try { if (raw && env && env.RATE) confirmHostOnlyGuests(raw, await hostOnlyTokens(env)); } catch {}
+  return raw;
 }
 /* 09/12: a hostess-only client (hostonly:<token>, never released): every place that stops on hold: stops on it too */
 async function hostOnlyEv(env, token) { return env.RATE.get('hostonly:' + token).catch(() => null); }
