@@ -336,6 +336,7 @@ export async function handleEsign(request, env, origin, d) {
     if (!x.template) x.template = rec.template;
     const wasOut = rec.status !== 'created';
     if (wasOut) { rec.versions = (rec.versions || []).concat([{ ver: rec.ver, at: iso, status: rec.status, opened: rec.opened || [], sent_at: rec.sent_at || '' }]); rec.ver++; rec.nonce = hex(12); rec.status = 'created'; rec.opened = []; rec.sent_at = ''; }
+    delete rec.approved;   /* any edit, also before sending: the owner approves the text he sees, so the approval is asked again */
     Object.assign(rec, x, { updated_at: iso, by, terms: { hash: d.terms.hash, updated: d.terms.updated } });
     await env.RATE.put('esign:' + id, JSON.stringify(rec));
     const saved = await archiveDraft(env, rec, d);

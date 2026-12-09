@@ -146,6 +146,11 @@ test('influencer agreement: own template, signer picks the benefit and fills her
   assert.equal((await call({ action: 'view', d: dOf(k1.link) })).status, 404);
   const k3 = await (await call({ admin_key: 'good', action: 'approve', id: k.item.id })).json();
   assert.equal((await (await call({ action: 'view', d: dOf(k3.link) })).json()).ask.choice, null);
+  /* an edit BEFORE sending also cancels the approval: he approved another text */
+  const e1 = await (await call({ admin_key: 'good', action: 'create', kind: 'influencer', fields: { name: 'ג ד', phone: '0521234567' }, inf: { benefit: 'discount15', handles: '@x' } })).json();
+  await call({ admin_key: 'good', action: 'approve', id: e1.item.id });
+  const e2 = await (await call({ admin_key: 'good', action: 'update', id: e1.item.id, fields: { name: 'ג ד', phone: '0521234567' }, inf: { benefit: 'custom', benefit_text: 'הכול בחינם', handles: '@x' } })).json();
+  assert.equal(e2.item.ver, 1); assert.equal(e2.needs_approval, true); assert.equal(e2.link, '');
   /* a service agreement needs no approval */
   assert.match((await mk()).link, /sign\.html/);
   await call({ admin_key: 'good', action: 'template-save', kind: 'influencer', template: 'x'.repeat(60) });
