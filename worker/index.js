@@ -13421,9 +13421,13 @@ h1{font-size:1.25rem;margin:0 0 .5rem}p{margin:.25rem 0;color:#4a5a55;font-size:
 a.b{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:.7rem;border-radius:8px;text-decoration:none;font-weight:600;font-size:1rem}
 a.p{background:#1d4d42;color:#fff}a.s{border:1px solid #1d4d42;color:#1d4d42}small{display:block;margin-top:1rem;color:#8a938f;font-size:.75rem}</style></head>
 <body><div class="c"><h1>${h(title)}</h1><p>${h(when)}</p>${where ? `<p>${h(where)}</p>` : ''}
-<a class="b p" href="${h(url.pathname)}?dl=1">הוספה ליומן בטלפון</a>
+<a class="b p" id="ip" href="${h(url.pathname)}?dl=1">הוספה ליומן באייפון</a>
 <a class="b s" href="${h(g)}">הוספה ליומן Google</a>
-<small>ishur.io</small></div></body></html>`;
+<small>ishur.io</small></div>
+<script>/* 09/12: WhatsApp's own browser shows the calendar file as text. On an iPhone the button hands the link to Safari, which opens the "add to calendar" sheet; if that does not happen, the plain link is followed. */
+(function(){var a=document.getElementById('ip'),u=location.origin+a.getAttribute('href');if(!/iPhone|iPad|iPod/.test(navigator.userAgent))return;
+a.addEventListener('click',function(e){e.preventDefault();var left=false;document.addEventListener('visibilitychange',function(){if(document.hidden)left=true});
+location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500)});})();</script></body></html>`;
         return new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
       }
       return new Response(ics, { headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `${url.searchParams.get('dl') ? 'inline' : 'attachment'}; filename="ishur-${pub.slice(0, 8)}.ics"`, 'Cache-Control': 'no-store', ...cors(origin) } });
