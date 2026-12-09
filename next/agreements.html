@@ -95,7 +95,7 @@
       <div><label class="l" for="iCode">קוד הנחה לעוקבים</label><input class="f ltr" id="iCode" placeholder="למשל NOA10"></div>
       <div><label class="l" for="iPct">אחוז ההנחה לעוקבים</label><input class="f" id="iPct" type="number" min="1" max="100" inputmode="numeric"></div>
       <div><label class="l" for="iUntil">הקוד בתוקף עד</label><input class="f" id="iUntil" type="date"></div>
-      <div><label class="l" for="iTag">התיוג שלנו</label><input class="f ltr" id="iTag"></div>
+      <div hidden><label class="l" for="iTag">התיוג שלנו</label><input class="f ltr" id="iTag"></div>
     </div>
     <label class="l" for="iDeliv">התוכן שהיא מפרסמת (שורה לכל פריט)</label>
     <textarea class="f" id="iDeliv" style="min-height:7rem"></textarea>
@@ -129,7 +129,7 @@
 <dialog id="tp">
   <h2 style="margin-top:0">תבנית ההסכם</h2>
   <div class="row" style="margin-bottom:.5rem"><label class="l" for="tpKind" style="margin:0">איזו תבנית</label><select class="f" id="tpKind" style="max-width:260px"><option value="">הסכם שירות (לקוחות)</option><option value="influencer">הסכם משפיענים</option></select></div>
-  <div class="note" id="tpNoteInf" hidden>שדות: {{business}} {{creator_name}} {{creator_id}} {{creator_phone}} {{handles}} {{event_type}} {{event_date}} {{event_venue}} {{benefit}} {{deliverables}} {{tag}} {{publish_days}} {{keep_months}} {{code}} {{code_pct}} {{code_until}} {{special_terms}} {{signature}} {{signed_at}} {{date_signed}}. סעיף "תנאים מיוחדים" נמחק כשהוא ריק. שמירה שומרת את הגרסה הקודמת בארכיון. הסכמים קיימים לא משתנים.</div>
+  <div class="note" id="tpNoteInf" hidden>שדות: {{business}} {{creator_name}} {{creator_id}} {{creator_phone}} {{handles}} {{event_type}} {{event_date}} {{event_venue}} {{benefit}} {{deliverables}} {{publish_days}} {{keep_months}} {{code}} {{code_pct}} {{code_until}} {{special_terms}} {{signature}} {{signed_at}} {{date_signed}}. סעיף "תנאים מיוחדים" נמחק כשהוא ריק. שמירה שומרת את הגרסה הקודמת בארכיון. הסכמים קיימים לא משתנים.</div>
   <div class="note" id="tpNoteSvc">שדות: {{client_name}} {{client_id}} {{client_phone}} {{event_type}} {{event_date}} {{event_venue}} {{records}} {{package_name}} {{package_items}} {{addons}} {{hostesses}} {{travel_fee}} {{price}} {{vat_note}} {{payment_terms}} {{special_terms}} {{terms_version}} {{signature}} {{signed_at}} {{date_signed}}. סעיף "דיילות" יופיע רק כשיש דיילות; סעיף "תנאים מיוחדים" נמחק כשהוא ריק. שמירה שומרת את הגרסה הקודמת בארכיון. הסכמים קיימים לא משתנים.</div>
   <textarea class="f ltr-no" id="tpl" style="min-height:50vh;font-family:ui-monospace,Menlo,monospace;font-size:.82rem" dir="rtl"></textarea>
   <div class="row" style="margin-top:.8rem"><span class="meta" id="tpMsg"></span><span class="sp"></span>
