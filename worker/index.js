@@ -46,7 +46,7 @@ import { sendCtaUrl, sendReplyButtons, sendList, guestCapacity, guestCapScope, p
 import { fitBatch, dynamicPace } from './budget.js';
 import * as tguard from './templateguard.js';
 import { eventDayMessageFor, edMarkKey, ED_MARK_TTL, dayBeforeAllowed, dayBeforeDropped, dayBeforeSendDay, dayBeforeEarly, setFridayDayBefore, addrOnEventDay, addrDayCheck, ADDR_DAY_HE, navTarget, COMBO_NAMES, dayBeforeMessageFor, eventDayNeeded, eventStarted, retryDayAllowed, pastEventDayCutoff, eventDayOver, eventDayRetryAllowed, EVENT_DAY_CUTOFF_MIN } from './eventday.js';
-import { giftActive, giftView, giftKey, declineGiftText, eventDayGiftSlot, eventHasSeating, giftVariantName, giftButtonComponent, giftSlug, planGiftBlast, giftPageHtml, cleanLink, giftRoute, giftCountable, giftHitKey, giftStats, GIFT_HIT_TTL, GIFT_METHODS } from './gifts.js';
+import { giftActive, giftThanksWait, GIFT_THANKS_PROMO, giftView, giftKey, declineGiftText, eventDayGiftSlot, eventHasSeating, giftVariantName, giftButtonComponent, giftSlug, planGiftBlast, giftPageHtml, cleanLink, giftRoute, giftCountable, giftHitKey, giftStats, GIFT_HIT_TTL, GIFT_METHODS } from './gifts.js';
 import { waveNoteDeps } from './whatsapp.js';
 import { sendText, sendImage, sendTemplate, sendOtpTemplate, inviteText, parseInboundReply, extractInbound, findGuestByPhone, partyFromText, guestIntent, isQuestion, touchConversation, convPutOpts, guestsReady } from './whatsapp.js';
 import { isAppAutoReply, chaseStopReason, leadAlertHeader, lastInboundTs, msgTime, freeLogTs, PHONE_APP_WHO } from './inbound.js';
@@ -7781,8 +7781,16 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
     /* Richard, 11/09: the thank-you goes out on every package — it is our
        spot for a word about ishur.io */
     /* Richard 21/10: thank-you is פרמיום and up; בסיס gets none */
-    if (planKeyOf(ev) !== 'basic' && !(env.RATE && await env.RATE.get('toda:' + token))) {
-      if (dry) { out.push({ token, type: 'guest_thanks', would_send: confirmed }); }
+    /* 11/12 Richard: a gift thank-you without our line + site link does not go while its v3 is still in Meta's review */
+    const giftPick = planKeyOf(ev) !== 'basic' && giftActive(await giftLinksOf(env, token)) && await giftSwitchOn(env, token, 'gift_on_thanks') ? await giftTemplateFor(env, 'thanks') : '';
+    const promoWait = giftThanksWait(giftPick, giftPick && giftPick !== GIFT_THANKS_PROMO ? (await templateInfo(env, GIFT_THANKS_PROMO)).status : '', daysAfter);
+    if (promoWait) out.push({ token, type: 'guest_thanks_deferred', why: 'promo-template-pending', days_after: daysAfter });
+    else if (!dry && giftPick && giftPick !== GIFT_THANKS_PROMO && !(env.RATE && await env.RATE.get('toda:' + token)) && !(await env.RATE.get('alertonce:todapromo:' + token).catch(() => null))) {
+      await env.RATE.put('alertonce:todapromo:' + token, today, { expirationTtl: 30 * 86400 }).catch(() => {});
+      await alert(env, 'תודה לאורחים', 'הודעת התודה עם המתנה יוצאת בלי שורת הפרסום והקישור לאתר — התבנית ishur_toda_matana_v3 לא מאושרת במטא', token.slice(0, 8), { key: 'toda_promo:' + token.slice(0, 8), sev: 'P1' }).catch(() => {});
+    }
+    if (!promoWait && planKeyOf(ev) !== 'basic' && !(env.RATE && await env.RATE.get('toda:' + token))) {
+      if (dry) { out.push({ token, type: 'guest_thanks', would_send: confirmed, template: giftPick || 'ishur_toda_orach_v2' }); }
       else {
         let tsent = 0, tfail = 0, tcut = false; const tseen = new Set();
         /* 01/11 (Richard): the thank-you carries a soft "want this for your

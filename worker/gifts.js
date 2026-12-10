@@ -192,3 +192,12 @@ ${GIFT_HEAD}
 <body><a class="top" href="${SITE}/" aria-label="ishur.io · אישורי הגעה"><img src="${SITE}/assets/logo.png" alt="" width="56" height="56"><img class="d" src="${SITE}/assets/logo-light.png" alt="" width="56" height="56">אישורי <span>הגעה</span></a>
 <main>${body}${bit || pb ? QR_BLOCK : ''}</main><footer><a href="${SITE}/">ishur.io · אישורי הגעה</a></footer></body></html>`;
 }
+
+/* 11/12 Richard: every thank-you carries our own line and the site link. Of the gift thank-yous only
+   ishur_toda_matana_v3 has them. While Meta still reviews it, the gift thank-you waits (up to 4 days after the
+   event); approved → it goes; rejected or too late → the older gift template goes and Slack is told. */
+export const GIFT_THANKS_PROMO = 'ishur_toda_matana_v3';
+export const GIFT_THANKS_MAX_WAIT = 4;
+export function giftThanksWait(picked, v3Status, daysAfter) {
+  return !!picked && picked !== GIFT_THANKS_PROMO && String(v3Status || '') === 'PENDING' && Number(daysAfter) <= GIFT_THANKS_MAX_WAIT;
+}
