@@ -46,7 +46,8 @@ export function tableFor(raw, guest, { max = 30 } = {}) {
 /* the WhatsApp text */
 export function tableReply(info) {
   if (!info) return '';
-  const label = /^שולחן/.test(info.table) ? info.table : `שולחן ${info.table}`;
+  /* 10/12: a party that sits at two tables has both names in its cell ("3, 7") */
+  const label = /^שולחן/.test(info.table) ? info.table : (info.table.includes(', ') ? 'שולחנות ' : 'שולחן ') + info.table;
   const lines = [`🪑 ${label}`];
   if (info.mates.length > 1) {
     lines.push('', 'יושבים בשולחן:');

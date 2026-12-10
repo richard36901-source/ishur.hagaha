@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { tableFor, tableReply } from '../seating.js';
 import { cleanSplits, splitsToKeep, splitCell, MAX_PARTS } from '../seatplan-splits.js';
 
 test('the cell of a split guest names each table once, the first part first', () => {
@@ -57,4 +58,24 @@ test('the seating page: a part is its own row, the cell is composed from the par
   for (const [main, parts] of [['3', [{ t: '7', n: 2 }]], ['3', [{ t: '3', n: 1 }]], ['', [{ t: '7', n: 2 }]], ['ראשי', []], ['3', [{ t: '', n: 2 }, { t: '9', n: 1 }]]]) {
     assert.equal(cellOf([main].concat(parts.map(x => x.t))), splitCell(main, parts));
   }
+});
+
+test('"which table am I" for a split party names both tables; a guest who is not split reads as before', () => {
+  const row = (id, name, table) => { const r = []; r[2] = id; r[3] = name; r[15] = 'מגיע'; r[28] = 'tok'; r[30] = table; return r; };
+  const raw = { guests: { values: [row('G-1', 'דנה', '3, 7'), row('G-2', 'יוסי', '3'), row('G-3', 'מאיה', '3')] } };
+  assert.match(tableReply(tableFor(raw, { token: 'tok', guest_id: 'G-1' })), /^🪑 שולחנות 3, 7\n/);
+  const one = tableReply(tableFor(raw, { token: 'tok', guest_id: 'G-2' }));
+  assert.match(one, /^🪑 שולחן 3\n/); assert.match(one, /• יוסי\n• מאיה/);
+});
+
+test('the hostess list puts a split party under each of its tables with that table\'s count', () => {
+  const page = readFileSync(new URL('../../checklist.html', import.meta.url), 'utf8');
+  const cut = (a, b) => page.slice(page.indexOf(a), page.indexOf(b, page.indexOf(a)));
+  const code = cut('  var splits = {};', '    return names.length > 1 ?') + "    return names.length > 1 ? names.map(function (t) { return { table: t, n: null, split: true }; }) : [{ table: cell, n: seatsOf(g), split: false }];\n  }";
+  const placesOf = new Function('S', 'function tableKey(t) { return String(t || "").trim(); }\n' + code + '\n splits = S; return placesOf;');
+  const S = { 'G-1': { main: '3', parts: [{ t: '7', n: 2 }] } };
+  assert.deepEqual(placesOf(S)({ id: 'G-1', seats: 5, table: '3, 7' }), [{ table: '7', n: 2, split: true }, { table: '3', n: 3, split: true }]);
+  assert.deepEqual(placesOf(S)({ id: 'G-2', seats: 4, table: '3' }), [{ table: '3', n: 4, split: false }]);
+  assert.deepEqual(placesOf({})({ id: 'G-1', seats: 5, table: '3, 7' }), [{ table: '3', n: null, split: true }, { table: '7', n: null, split: true }], 'no counts kept: listed under both, no number');
+  assert.deepEqual(placesOf(S)({ id: 'G-1', seats: 5, table: '9' }), [{ table: '9', n: 5, split: false }], 'the cell was changed elsewhere: it wins');
 });

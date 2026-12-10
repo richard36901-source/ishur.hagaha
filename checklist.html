@@ -87,6 +87,24 @@
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function heDate(iso) { var d = new Date(iso + 'T12:00:00'); return isNaN(d) ? iso : d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
   function tableKey(t) { return String(t || '').trim(); }
+  /* 10/12: one invited party at two tables. The guest's cell names both ("3, 7"); how many sit at each comes with the hall's map
+     (worker/seatplan-splits.js). The guest is listed under each of the tables, with that table's own count when it is known. */
+  var splits = {};
+  function cellOf(names) { var out = []; names.forEach(function (n) { n = String(n || '').trim(); if (n && out.indexOf(n) < 0) out.push(n); }); return out.join(', ').slice(0, 60); }
+  function seatsOf(g) { return Number(g.seats) || 1; }
+  function placesOf(g) {   /* → [{ table, n (null = not known), split }] */
+    var cell = tableKey(g.table), s = splits[g.id];
+    if (s && Array.isArray(s.parts) && cellOf([s.main].concat(s.parts.map(function (x) { return x && x.t; }))) === cell) {
+      var rest = seatsOf(g), by = {}, order = [];
+      var add = function (t, n) { t = tableKey(t); if (!(t in by)) { by[t] = 0; order.push(t); } by[t] += n; };
+      s.parts.forEach(function (x) { var n = Math.min(Math.max(0, Math.floor(Number(x.n)) || 0), Math.max(0, rest - 1)); rest -= n; if (n) add(x.t, n); });
+      add(s.main, rest);
+      if (order.length > 1) return order.map(function (t) { return { table: t, n: by[t], split: true }; });
+      return [{ table: order[0] || '', n: seatsOf(g), split: false }];
+    }
+    var names = cell.indexOf(', ') > 0 ? cell.split(', ').filter(Boolean) : [cell];
+    return names.length > 1 ? names.map(function (t) { return { table: t, n: null, split: true }; }) : [{ table: cell, n: seatsOf(g), split: false }];
+  }
   function tableSort(a, b) { var na = parseInt(a, 10), nb = parseInt(b, 10); if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb; return String(a).localeCompare(String(b), 'he'); }
   function render() {
     if (!data) return;
@@ -103,22 +121,23 @@
     $('ttl').textContent = title;
     var h = '<h1>' + esc(title) + '</h1><p class="sub">' + esc(heDate(ev.event_date)) + (ev.reception_time ? ' · קבלת פנים ' + esc(ev.reception_time) : '') + (ev.venue_name ? ' · ' + esc(ev.venue_name) : '') + (ev.venue_city ? ', ' + esc(ev.venue_city) : '') + '</p>';
     h += '<div class="tot"><span>מגיעים <b>' + coming + '</b></span><span>סועדים <b>' + seats + '</b></span>' + (data.totals ? '<span>לא מגיעים <b>' + (data.totals.declined || 0) + '</b></span><span>' + (window.IshurTerms ? IshurTerms.t('מתלבטים') : 'מתלבטים') + ' <b>' + ((data.totals.pending || 0) + (data.totals.awaiting_call || 0)) + '</b></span>' + (data.totals.scheduled ? '<span>מתוזמן לשליחה <b>' + data.totals.scheduled + '</b></span>' : '') : '') + '<span>הגיעו בפועל: ________</span></div>';
-    var row = function (g) {
+    var row = function (g, pl) {   /* pl: the guest's place at this table, when the list is by table */
       var cls = g.status === 'undecided' ? 'maybe' : g.status === 'confirmed' ? '' : (g.status === 'pending' && g.scheduled) ? 'sched' : 'none';   /* 29/11: nothing sent yet */
-      return '<tr class="' + cls + '"><td class="c"><span class="box"></span></td><td class="name">' + esc(g.name || '') + '</td><td class="n">' + (g.status === 'confirmed' ? (Number(g.seats) || 1) : '') + '</td>' + (by === 'name' ? '<td class="n">' + esc(g.table || '') + '</td>' : '') + '<td class="c"><span class="box"></span></td></tr>';
+      var part = pl && pl.split, many = part ? (pl.n == null ? '' : pl.n + ' מתוך ' + seatsOf(g)) : seatsOf(g);
+      return '<tr class="' + cls + '"><td class="c"><span class="box"></span></td><td class="name">' + esc(g.name || '') + (part ? ' <small>(מפוצל: ' + esc(tableKey(g.table)) + ')</small>' : '') + '</td><td class="n">' + (g.status === 'confirmed' ? many : '') + '</td>' + (by === 'name' ? '<td class="n">' + esc(g.table || '') + '</td>' : '') + '<td class="c"><span class="box"></span></td></tr>';
     };
     var head = '<tr><th>הגיעו</th><th>שם</th><th>כמה</th>' + (by === 'name' ? '<th>שולחן</th>' : '') + '<th>מתנה</th></tr>';
     if (!gs.length) h += '<div class="empty">אין מוזמנים להצגה בסינון הזה.</div>';
     else if (by === 'table') {
       var groups = {};
-      gs.forEach(function (g) { var k = tableKey(g.table) || 'בלי שולחן'; (groups[k] = groups[k] || []).push(g); });
+      gs.forEach(function (g) { placesOf(g).forEach(function (pl) { var k = pl.table || 'בלי שולחן'; (groups[k] = groups[k] || []).push({ g: g, pl: pl }); }); });
       Object.keys(groups).sort(function (a, b) { if (a === 'בלי שולחן') return 1; if (b === 'בלי שולחן') return -1; return tableSort(a, b); }).forEach(function (k) {
-        var list = groups[k].sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'he'); });
-        var s = list.reduce(function (n, g) { return n + (g.status === 'confirmed' ? (Number(g.seats) || 1) : 0); }, 0);
-        h += '<h2>' + (k === 'בלי שולחן' ? k : /^שולחן/.test(k) ? esc(k) : 'שולחן ' + esc(k)) + '<span>' + list.length + ' הזמנות · ' + s + ' סועדים</span></h2><table>' + head + list.map(row).join('') + '</table>';
+        var list = groups[k].sort(function (a, b) { return String(a.g.name).localeCompare(String(b.g.name), 'he'); });
+        var s = list.reduce(function (n, x) { return n + (x.g.status === 'confirmed' ? (x.pl.n == null ? 0 : x.pl.n) : 0); }, 0);
+        h += '<h2>' + (k === 'בלי שולחן' ? k : /^שולחן/.test(k) ? esc(k) : 'שולחן ' + esc(k)) + '<span>' + list.length + ' הזמנות · ' + s + ' סועדים</span></h2><table>' + head + list.map(function (x) { return row(x.g, x.pl); }).join('') + '</table>';
       });
     } else {
-      h += '<table>' + head + gs.sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'he'); }).map(row).join('') + '</table>';
+      h += '<table>' + head + gs.sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'he'); }).map(function (g) { return row(g); }).join('') + '</table>';
     }
     h += '<div class="foot"><span>הופק ' + new Date().toLocaleString('he-IL') + '</span><span>ishur.io · אישורי הגעה</span></div>';
     $('sheet').innerHTML = h;
@@ -128,7 +147,9 @@
   var body = { token: tok }; if (window.IshurGuard) body = IshurGuard.stamp(body);
   fetch(CFG.endpoint('status'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (d) { if (!d || !d.ok) { $('sheet').innerHTML = '<div class="empty">לא הצלחנו לטעון את הרשימה. נסו שוב בעוד רגע.</div>'; return; } if (window.IshurTerms) { IshurTerms.set(d.terms); $('withMaybeL').textContent = IshurTerms.t('גם אולי'); } data = d; render(); })
+    .then(function (d) { if (!d || !d.ok) { $('sheet').innerHTML = '<div class="empty">לא הצלחנו לטעון את הרשימה. נסו שוב בעוד רגע.</div>'; return; } if (window.IshurTerms) { IshurTerms.set(d.terms); $('withMaybeL').textContent = IshurTerms.t('גם אולי'); } data = d; render();
+      /* the counts of split parties, when there are any (the list is already on the page; a failure changes nothing) */
+      if ((d.guests || []).some(function (g) { return String(g.table || '').indexOf(', ') > 0; })) fetch(CFG.endpoint('seatplan'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: tok }) }).then(function (r) { return r.ok ? r.json() : null; }).then(function (pj) { if (pj && pj.ok && pj.splits) { splits = pj.splits; render(); } }).catch(function () {}); })
     .catch(function () { $('sheet').innerHTML = '<div class="empty">לא הצלחנו לטעון את הרשימה.</div>'; });
 })();
 </script>
