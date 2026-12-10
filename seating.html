@@ -347,6 +347,51 @@
   function toast(m) { IshurSub.toast(m, 2400); }
   function seatsWord(n) { return n + (n === 1 ? ' מקום' : ' מקומות'); }
   function byId(id) { return guests.filter(function (x) { return x.id === id; })[0] || null; }
+  /* 10/12 (Richard: "מוזמן אמר שהם 5, אז 3 לשולחן מסויים ו2 לשולחן מסויים"): one invited party at more than one table.
+     A part is one more row in `guests` ({ of: the guest's id, party: its own seats }), so every count, drag, list and print works for it as for a guest.
+     In the sheet the guest's cell holds the tables' names with ", " between them; how many sit at each table is kept with the map (worker/seatplan-splits.js). */
+  var MAX_PARTS = 6;
+  function partsOf(g) { return guests.filter(function (x) { return x.of === g.id; }); }
+  function cellOf(names) { var out = []; names.forEach(function (n) { n = String(n || '').trim(); if (n && out.indexOf(n) < 0) out.push(n); }); return out.join(', ').slice(0, 60); }
+  function cellNow(g) { return cellOf([g.table].concat(partsOf(g).map(function (x) { return x.table; }))); }
+  function unsaved() { return guests.filter(function (g) { return !g.of && cellNow(g) !== (origTable[g.id] || ''); }).map(function (g) { return { id: g.id, table: cellNow(g) }; }); }
+  function splitsNow() { var o = {}; guests.forEach(function (g) { if (g.of) return; var ps = partsOf(g); if (ps.length) o[g.id] = { main: g.table || '', parts: ps.map(function (x) { return { t: x.table || '', n: x.party }; }) }; }); return o; }
+  function partRow(g, k, n, table) { return { id: g.id + '#' + k, of: g.id, name: g.name + ' · חלק ' + k, party: n, status: g.status, scheduled: g.scheduled, table: table || '', raw: g.raw }; }
+  function splitOff(g, n) {   /* n seats of the party become a part of their own, not at a table yet */
+    n = Math.floor(Number(n)) || 0;
+    if (g.of || n < 1 || n > g.party - 1 || partsOf(g).length >= MAX_PARTS - 1) return null;
+    var k = 2; while (byId(g.id + '#' + k)) k++;
+    var part = partRow(g, k, n, '');
+    guests.splice(guests.indexOf(g) + 1 + partsOf(g).length, 0, part);
+    g.party -= n; if (groups[g.id]) groups[part.id] = groups[g.id];
+    return part;
+  }
+  function joinBack(g) {   /* the whole party sits together again, at the first part's table when it has room */
+    var m = g.of ? byId(g.of) : g; if (!m) return null;
+    var ps = partsOf(m), extra = ps.reduce(function (a, x) { return a + x.party; }, 0);
+    guests = guests.filter(function (x) { return x.of !== m.id; });
+    ps.forEach(function (x) { delete groups[x.id]; delete picked[x.id]; });
+    var t = m.table ? tableByName(m.table) : null;
+    if (t && capOf(t) - seatedAt(t) < extra) { m.table = ''; toast('אין מקום ל-' + (m.party + extra) + ' בשולחן ' + t.name + '. ' + m.name + ' חזר/ה לרשימה'); }
+    m.party += extra; return m;
+  }
+  function applySplits(sp) {   /* at load: the kept counts become part rows, when they still match the guest's cell */
+    var out = [], known = function (n) { return !!tableByName(n); };
+    guests.forEach(function (g) {
+      out.push(g);
+      var s = sp && sp[g.id];
+      if (s && Array.isArray(s.parts) && cellOf([s.main].concat(s.parts.map(function (x) { return x && x.t; }))) === g.table) {
+        var parts = s.parts.map(function (x) { return { t: String(x.t || ''), n: Math.floor(Number(x.n)) || 0 }; }).filter(function (x) { return x.n >= 1; }).slice(0, MAX_PARTS - 1);
+        var sum = parts.reduce(function (a, x) { return a + x.n; }, 0);
+        while (parts.length && g.party - sum < 1) sum -= parts.pop().n;   /* the party got smaller since the split: the last parts go first */
+        g.table = String(s.main || ''); g.party -= sum;
+        parts.forEach(function (x, i) { var r = partRow(g, i + 2, x.n, x.t); out.push(r); if (groups[g.id]) groups[r.id] = groups[g.id]; });
+      } else if (g.table.indexOf(', ') > 0 && !known(g.table)) {
+        var names = g.table.split(', '); if (names.every(known)) g.table = names[0];   /* two tables in the cell and no counts kept: the whole party is shown at the first */
+      }
+    });
+    guests = out;
+  }
   function tbl(id) { return tables.filter(function (x) { return x.id === id; })[0] || null; }
   var mqPhone = window.matchMedia('(max-width:760px)');
   function phone() { return mqPhone.matches; }
@@ -455,13 +500,32 @@
     var t = { id: 'T' + Date.now() + n, name: name, shape: 'round', x: 60 + (n % 5) * 150, y: 80 + Math.floor(n / 5) * 160, w: 120, h: 120 };
     tables.push(t); return t;
   }
+  function splitDialog(g) {   /* how many of the party sit at another table → a part, then its table */
+    var max = g.party - 1;
+    var d = IshurDialog.open({ id: 'splitDlg', title: 'פיצול בין שולחנות',
+      html: '<p class="sd-cur" style="margin-bottom:.2rem"><b data-noi18n>' + esc(g.name) + '</b></p><p class="sd-cur"><span>' + seatsWord(g.party) + (g.table ? ' · שולחן ' + esc(g.table) : '') + '</span></p>' +
+        '<p class="sp-note" style="margin:.6rem 0 .3rem">כמה מהם יושבים בשולחן אחר?</p>' +
+        '<div class="sd-in"><input class="ic-input" id="spn" type="number" inputmode="numeric" min="1" max="' + max + '" value="' + Math.max(1, Math.floor(g.party / 2)) + '" aria-label="כמה מקומות"><button type="button" class="ic-btn ic-btn-primary" id="spGo">פיצול</button></div>' +
+        '<p class="sd-msg" id="spMsg" role="status" aria-live="polite"></p>' });
+    var box = d.el, inp = box.querySelector('#spn');
+    function go() {
+      var n = Math.floor(Number(inp.value)) || 0;
+      if (n < 1 || n > max) { box.querySelector('#spMsg').textContent = 'אפשר להעביר בין 1 ל-' + max; inp.focus(); return; }
+      var part = splitOff(g, n); if (!part) { box.querySelector('#spMsg').textContent = 'אי אפשר לפצל עוד'; return; }
+      d.close(); markDirty(); repaint(); toast(seatsWord(n) + ' פוצלו. בוחרים להם שולחן'); seatDialog({ g: part });
+    }
+    box.addEventListener('click', function (e) { if (e.target.closest('#spGo')) go(); });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  }
   function seatDialog(who) {   /* who: {g} one guest · {group} a group name · {many} several guests */
     var g = who.g || null, grp = who.group || '', many = who.many || null;
     var need = g ? g.party : many ? many.reduce(function (a, x) { return a + x.party; }, 0) : guests.filter(function (x) { return groups[x.id] === grp && !x.table; }).reduce(function (a, x) { return a + x.party; }, 0);
     var chips = tables.map(function (t) { var free = capOf(t) - seatedAt(t) + (g && g.table === t.name ? g.party : 0); return '<button type="button" class="ic-chip chip' + ((g && free < g.party) || (many && free < 1) ? ' full' : '') + '" aria-pressed="' + (g && g.table === t.name ? 'true' : 'false') + '" data-tn="' + esc(t.name) + '"><span data-noi18n>' + esc(t.name) + '</span> <small data-noi18n dir="ltr">' + seatedAt(t) + '/' + capOf(t) + '</small></button>'; }).join('');
     var cur = g ? '<span>' + (g.table ? 'יושב/ת עכשיו בשולחן ' + esc(g.table) : 'עדיין בלי שולחן') + '</span> · <span>' + seatsWord(g.party) + '</span>'
       : many ? '<span>' + many.length + ' אורחים נבחרו</span> · <span>' + seatsWord(need) + '</span>' : '<span>' + need + ' מקומות מהקבוצה עדיין בלי שולחן</span>';
-    var foot = (g && g.table ? '<button type="button" class="ic-btn ic-btn-ghost" id="stUn" style="color:var(--warn);margin-inline-end:auto">הסרה מהשולחן</button>' : '') + (grp ? '<button type="button" class="ic-btn ic-btn-secondary" id="stFlt" style="margin-inline-end:auto">' + (grpFilter === grp ? 'הצגת כל האורחים' : 'הצגת הקבוצה ברשימה') + '</button>' : '');
+    var foot = (g && g.table ? '<button type="button" class="ic-btn ic-btn-ghost" id="stUn" style="color:var(--warn);margin-inline-end:auto">הסרה מהשולחן</button>' : '') +
+      (g && (g.of || partsOf(g).length) ? '<button type="button" class="ic-btn ic-btn-ghost" id="stJoin">איחוד חזרה</button>' : '') +
+      (g && !g.of && g.party >= 2 && partsOf(g).length < MAX_PARTS - 1 ? '<button type="button" class="ic-btn ic-btn-secondary" id="stSplit">פיצול בין שולחנות</button>' : '') + (grp ? '<button type="button" class="ic-btn ic-btn-secondary" id="stFlt" style="margin-inline-end:auto">' + (grpFilter === grp ? 'הצגת כל האורחים' : 'הצגת הקבוצה ברשימה') + '</button>' : '');
     var d = IshurDialog.open({ id: 'seatDlg', title: g ? 'לאיזה שולחן?' : many ? 'שבץ לשולחן…' : 'שיבוץ קבוצה', foot: foot || null,
       html: (g || grp ? '<p class="sd-cur" style="margin-bottom:.2rem"><b data-noi18n>' + esc(g ? g.name : grp) + '</b></p>' : '') + '<p class="sd-cur">' + cur + '</p>' +
         '<div class="sd-in"><input class="ic-input" id="stn" maxlength="12" inputmode="text" enterkeyhint="done" placeholder="מספר או שם שולחן" autocomplete="off"><button type="button" class="ic-btn ic-btn-primary" id="stGo">שיבוץ</button></div>' +
@@ -491,6 +555,8 @@
       var c = e.target.closest('.chip'); if (c) { go(c.dataset.tn); return; }
       if (e.target.closest('#stGo')) { go(inp.value); return; }
       if (e.target.closest('#stUn')) { g.table = ''; close(); markDirty(); repaint(); toast(g.name + ' חזר/ה לרשימה בלי שולחן'); return; }
+      if (e.target.closest('#stSplit')) { close(); splitDialog(g); return; }
+      if (e.target.closest('#stJoin')) { var m = joinBack(g); close(); markDirty(); repaint(); if (m) toast(m.name + ': ' + seatsWord(m.party) + ' יחד'); return; }
       if (e.target.closest('#stFlt')) { grpFilter = grpFilter === grp ? '' : grp; close(); paintList(); if (phone()) setView('guests'); }
     });
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(inp.value); } });
@@ -993,13 +1059,13 @@
   var origTable = {};
   /* 10/12: the map goes up only when the map itself changed (it used to go up with every seated guest and ran into the server's hourly limit, after which nothing was saved). A save that fails is tried again by itself. */
   var planSent = null, failN = 0, loadFail = false;
-  function planNow() { return JSON.stringify({ tables: tables.map(function (t) { return { name: t.name, shape: t.shape, x: t.x, y: t.y, w: t.w, h: t.h, cap: capOf(t) }; }), groups: groups, items: items.map(function (o) { return { kind: o.kind, label: o.label, shape: o.shape, color: o.color, x: o.x, y: o.y, w: o.w, h: o.h }; }) }); }
+  function planNow() { return JSON.stringify({ tables: tables.map(function (t) { return { name: t.name, shape: t.shape, x: t.x, y: t.y, w: t.w, h: t.h, cap: capOf(t) }; }), groups: (function () { var gr = {}; Object.keys(groups).forEach(function (k) { if (k.indexOf('#') < 0) gr[k] = groups[k]; }); return gr; })(), items: items.map(function (o) { return { kind: o.kind, label: o.label, shape: o.shape, color: o.color, x: o.x, y: o.y, w: o.w, h: o.h }; }), splits: splitsNow() }); }
   function postJson(name, body) { return fetch(CFG.endpoint(name), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body }).then(function (r) { return r.json(); }).catch(function () { return null; }); }
   $('save').addEventListener('click', function () {
     if (loadFail) { clearTimeout(autoT); setStatus('לא נטען, רעננו את העמוד', 'dirty'); return; }   /* nothing is saved over a map that was never read */
     if (saving) { clearTimeout(autoT); autoT = setTimeout(function () { $('save').click(); }, 800); return; }
     clearTimeout(autoT);
-    var changed = guests.filter(function (g) { return (g.table || '') !== (origTable[g.id] || ''); }).map(function (g) { return { id: g.id, table: g.table || '' }; });
+    var changed = unsaved();
     var plan = planNow(), sendPlan = plan !== planSent;
     if (!sendPlan && !changed.length) { dirty = false; failN = 0; setStatus('נשמר ✓', 'ok'); $('save').disabled = true; return; }
     saving = true; $('save').disabled = true; setStatus('שומר…', 'saving');
@@ -1017,7 +1083,7 @@
         return;
       }
       failN = 0;
-      if (planNow() !== planSent || guests.some(function (g) { return (g.table || '') !== (origTable[g.id] || ''); })) { clearTimeout(autoT); autoT = setTimeout(function () { $('save').click(); }, 600); return; }   /* more changed while this was on its way */
+      if (planNow() !== planSent || unsaved().length) { clearTimeout(autoT); autoT = setTimeout(function () { $('save').click(); }, 600); return; }   /* more changed while this was on its way */
       dirty = false; setStatus('נשמר ✓', 'ok'); $('save').disabled = true;
     });
   });
@@ -1055,6 +1121,7 @@
       tables = ((p && p.tables) || []).map(function (t, i) { return { id: 'T' + i, name: t.name || String(i + 1), shape: t.shape, x: t.x, y: t.y, w: t.w, h: t.h, capManual: t.cap }; });
       groups = (p && p.groups && typeof p.groups === 'object') ? p.groups : {};
       items = ((p && Array.isArray(p.items)) ? p.items : []).map(function (o, i) { return { id: 'O' + i, kind: o.kind, label: String(o.label || ''), shape: o.shape, color: o.color, x: Number(o.x) || 0, y: Number(o.y) || 0, w: Number(o.w) || 140, h: Number(o.h) || 100 }; });
+      applySplits(p.splits);
       /* tables named in the sheet but missing from the map get a spot */
       var known = {}; tables.forEach(function (t) { known[t.name] = 1; });
       guests.forEach(function (g) { if (g.table && !known[g.table]) { known[g.table] = 1; var n = tables.length; tables.push({ id: 'T' + Date.now() + n, name: g.table, shape: 'round', x: 60 + (n % 5) * 150, y: 80 + Math.floor(n / 5) * 160, w: 120, h: 120 }); } });

@@ -154,6 +154,7 @@ import BUILD_INFO from './build-info.json' with { type: 'json' };   /* written b
 import { handleOps, brainFns, buildCapacity, buildSendLive, planFns } from './ops.js';
 import { readLogValues, plannedMarks, putLog, logMeta, listLogKeys } from './calendar-log.js';   /* 21/11 the calendar's read of the message log, old days kept */
 import { parkPayment, drainParked } from './parked-payments.js';   /* 22/11 a payment that arrived without the payer's phone waits, then runs as a real payment */
+import { cleanSplits, splitsToKeep, CELL_MAX } from './seatplan-splits.js';   /* 10/12 one party at two tables */
 import { cleanItems, itemsToKeep } from './seatplan-items.js';   /* 22/11 the hall's chuppah, bar, stage… kept with the table map */
 import { precomputePlans, TELNYX_PAY_URL } from './ops-plan.js';   /* 04/11 the סקירה plan, precomputed every tick into plan:<period> */
 import { handleRaffle } from './raffle.js';
@@ -9447,7 +9448,7 @@ async function handleSeating(request, env, origin) {
   for (const a of list) {
     const row = rowOf[String((a || {}).id || '').trim()];
     if (!row) continue; // not this event's guest — silently skipped
-    const table = String((a || {}).table ?? '').trim().slice(0, 12);
+    const table = String((a || {}).table ?? '').trim().slice(0, CELL_MAX);
     data.push({ range: `אורחים!AE${row}`, values: [[table]] });
   }
   if (!data.length) return deny(400, 'no-matching-guests', origin);
@@ -15705,14 +15706,16 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         }
         /* 22/11: chuppah, bar, stage… live with the plan too. A save that carries no groups / no items (an older copy of the page) keeps what is there. */
         let prev = null;
-        if (!(b.groups && typeof b.groups === 'object') || !Array.isArray(b.items)) { try { prev = JSON.parse(await env.RATE.get('seatplan:' + tok)); } catch {} }
+        const noSplits = !(b.splits && typeof b.splits === 'object' && !Array.isArray(b.splits));   /* 10/12: a party at two tables (seatplan-splits.js) */
+        if (!(b.groups && typeof b.groups === 'object') || !Array.isArray(b.items) || noSplits) { try { prev = JSON.parse(await env.RATE.get('seatplan:' + tok)); } catch {} }
         if (!(b.groups && typeof b.groups === 'object')) groups = (prev && prev.groups) || {};
         const items = itemsToKeep(b.items, prev && prev.items);
-        await env.RATE.put('seatplan:' + tok, JSON.stringify({ tables, groups, items, at: new Date().toISOString() }));
-        return okJson({ ok: true, tables, groups, items }, origin);
+        const splits = splitsToKeep(b.splits, prev && prev.splits);
+        await env.RATE.put('seatplan:' + tok, JSON.stringify({ tables, groups, items, splits, at: new Date().toISOString() }));
+        return okJson({ ok: true, tables, groups, items, splits }, origin);
       }
       let plan = null; try { plan = JSON.parse(await env.RATE.get('seatplan:' + tok)); } catch {}
-      return okJson({ ok: true, tables: (plan && plan.tables) || [], groups: (plan && plan.groups) || {}, items: cleanItems(plan && plan.items) }, origin);
+      return okJson({ ok: true, tables: (plan && plan.tables) || [], groups: (plan && plan.groups) || {}, items: cleanItems(plan && plan.items), splits: cleanSplits(plan && plan.splits) }, origin);
     }
     /* 22/11 round 7 Part B: the language the event's guest messages go out in (guest-lang.js), set on the board */
     if (url.pathname === '/api/guest-lang' && request.method === 'POST') {
