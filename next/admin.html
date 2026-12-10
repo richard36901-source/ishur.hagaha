@@ -1897,10 +1897,15 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && box.classList.contains('pf-full')) full(false); });
   })();
 
+  /* 11/12 Richard: the package together with the hostesses sold with it — "הכל כלול + 2 דיילות" is its own row */
+  function planWithHostess(plan, n) {
+    var p = String(plan || '').trim() || 'ללא חבילה'; n = Number(n) || 0;
+    return n <= 0 ? p + ' בלבד' : p + (n === 1 ? ' + דיילת אחת' : ' + ' + n + ' דיילות');
+  }
   function renderPlans() {
     var byPlan = {};
     bizEvents.filter(function (e) { return e.paid && !e.cancelled; }).forEach(function (e) {
-      var p = e.plan || 'ללא חבילה';
+      var p = planWithHostess(e.plan, e.hostesses);
       (byPlan[p] = byPlan[p] || { n: 0, rev: 0 });
       byPlan[p].n++; byPlan[p].rev += e.sum;
     });
@@ -1908,7 +1913,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
       .sort(function (a, b) { return b.n - a.n || b.rev - a.rev; });
     $('planEmpty').hidden = list.length > 0;
     $('planRows').innerHTML = list.map(function (r, i) {
-      return '<tr><td>' + (i + 1) + '</td><td>' + r.plan + '</td><td>' + r.n + '</td><td>' +
+      return '<tr><td>' + (i + 1) + '</td><td>' + esc(r.plan) + '</td><td>' + r.n + '</td><td>' +
         r.rev.toLocaleString('he-IL') + '</td><td>' + Math.round(r.rev / r.n).toLocaleString('he-IL') + '</td></tr>';
     }).join('');
     syncFolds();

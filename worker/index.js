@@ -16965,6 +16965,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
              The board must never say "חסרה" for an invoice that exists. */
           const biz = buildBizStats(raw);
           if (env.RATE && Array.isArray(biz.events)) {
+            /* 11/12 Richard: "מה נמכר" splits each package by the hostesses bought with it (hostess:<token>, the one record every hostess sale writes) */
+            try { const hs = await kvPrefix(env, 'hostess:'); for (const e of biz.events) { let h = null; try { h = JSON.parse(hs[e.token] || 'null'); } catch {} e.hostesses = Math.max(0, Math.min(9, Number(h && h.n) || 0)); } } catch {}
             await Promise.all(biz.events.map(async e => {
               if (e.invoice || !e.token) return;
               try { const inv = JSON.parse((await env.RATE.get('invoice:' + e.token)) || 'null'); if (inv && inv.url) e.invoice = (inv.number ? inv.number + ' · ' : '') + inv.url; } catch {}
