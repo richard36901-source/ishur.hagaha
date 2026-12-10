@@ -410,7 +410,7 @@ test('one request through the worker writes exactly one access line (the generic
   const env = { ADMIN_KEY: 'k', RATE: s }; const ctx = { waitUntil: p => { jobs.push(Promise.resolve(p).catch(() => {})); }, passThroughOnException: () => {} };
   const count = () => [...s.m.keys()].filter(k => k.startsWith('stream:')).length, acts = () => [...s.m.keys()].filter(k => k.startsWith('act:')).length;
   const before = count(), a0 = acts();
-  const r = await worker.fetch(new Request('https://go.ishur.io/api/client-file', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://ishur.io' }, body: JSON.stringify({ admin_key: 'k', token: TOK }) }), env, ctx);
+  const r = await worker.fetch(new Request('https://go.ishur.io/api/client-file', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://ishur.io' }, body: JSON.stringify({ admin_key: 'k', token: TOK, before: '20261128' }   /* 11/12: the fixture's days are in November; without a day the request read "the last 14 days" of the real clock and found nothing from 11/12 on */) }), env, ctx);
   await Promise.all(jobs);
   const j = await r.json();
   assert.equal(r.status, 200); assert.equal(j.ok, true); assert.ok(j.entries.length > 0);
