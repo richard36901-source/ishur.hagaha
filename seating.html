@@ -366,13 +366,14 @@
     g.party -= n; if (groups[g.id]) groups[part.id] = groups[g.id];
     return part;
   }
-  function joinBack(g) {   /* the whole party sits together again, at the first part's table when it has room */
+  function joinBack(g) {   /* the whole party sits together again at the first part's table; with no room there, nothing changes */
     var m = g.of ? byId(g.of) : g; if (!m) return null;
     var ps = partsOf(m), extra = ps.reduce(function (a, x) { return a + x.party; }, 0);
+    var t = m.table ? tableByName(m.table) : null;
+    var free = t ? capOf(t) - seatedAt(t) + ps.filter(function (x) { return x.table === t.name; }).reduce(function (a, x) { return a + x.party; }, 0) : 0;
+    if (t && free < extra) { var tn = t.name; toast('אין מקום ל-' + seatsWord(m.party + extra) + ' בשולחן ' + tn + '. מפנים מקום או מעבירים שולחן, ואז מאחדים'); return null; }   /* the toast is plain text (dialog.js textContent) */
     guests = guests.filter(function (x) { return x.of !== m.id; });
     ps.forEach(function (x) { delete groups[x.id]; delete picked[x.id]; });
-    var t = m.table ? tableByName(m.table) : null;
-    if (t && capOf(t) - seatedAt(t) < extra) { m.table = ''; toast('אין מקום ל-' + (m.party + extra) + ' בשולחן ' + t.name + '. ' + m.name + ' חזר/ה לרשימה'); }
     m.party += extra; return m;
   }
   function applySplits(sp) {   /* at load: the kept counts become part rows, when they still match the guest's cell */
@@ -556,7 +557,7 @@
       if (e.target.closest('#stGo')) { go(inp.value); return; }
       if (e.target.closest('#stUn')) { g.table = ''; close(); markDirty(); repaint(); toast(g.name + ' חזר/ה לרשימה בלי שולחן'); return; }
       if (e.target.closest('#stSplit')) { close(); splitDialog(g); return; }
-      if (e.target.closest('#stJoin')) { var m = joinBack(g); close(); markDirty(); repaint(); if (m) toast(m.name + ': ' + seatsWord(m.party) + ' יחד'); return; }
+      if (e.target.closest('#stJoin')) { var m = joinBack(g); if (!m) return; close(); markDirty(); repaint(); toast(m.name + ': ' + seatsWord(m.party) + ' יחד'); return; }
       if (e.target.closest('#stFlt')) { grpFilter = grpFilter === grp ? '' : grp; close(); paintList(); if (phone()) setView('guests'); }
     });
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(inp.value); } });
