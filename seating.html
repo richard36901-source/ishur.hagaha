@@ -992,10 +992,11 @@
 
   var origTable = {};
   /* 10/12: the map goes up only when the map itself changed (it used to go up with every seated guest and ran into the server's hourly limit, after which nothing was saved). A save that fails is tried again by itself. */
-  var planSent = null, failN = 0;
+  var planSent = null, failN = 0, loadFail = false;
   function planNow() { return JSON.stringify({ tables: tables.map(function (t) { return { name: t.name, shape: t.shape, x: t.x, y: t.y, w: t.w, h: t.h, cap: capOf(t) }; }), groups: groups, items: items.map(function (o) { return { kind: o.kind, label: o.label, shape: o.shape, color: o.color, x: o.x, y: o.y, w: o.w, h: o.h }; }) }); }
   function postJson(name, body) { return fetch(CFG.endpoint(name), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body }).then(function (r) { return r.json(); }).catch(function () { return null; }); }
   $('save').addEventListener('click', function () {
+    if (loadFail) { clearTimeout(autoT); setStatus('לא נטען, רעננו את העמוד', 'dirty'); return; }   /* nothing is saved over a map that was never read */
     if (saving) { clearTimeout(autoT); autoT = setTimeout(function () { $('save').click(); }, 800); return; }
     clearTimeout(autoT);
     var changed = guests.filter(function (g) { return (g.table || '') !== (origTable[g.id] || ''); }).map(function (g) { return { id: g.id, table: g.table || '' }; });
@@ -1040,6 +1041,8 @@
     ]).then(function (rs) {
       var d = rs[0], p = rs[1];
       if (!d || d.ok === false) { $('sub').textContent = 'לא הצלחנו לטעון את האירוע'; var fl0 = $('floorLoad'); if (fl0) fl0.textContent = 'לא הצלחנו לטעון'; return; }
+      /* 10/12: a map that did not load is not an empty hall. The page used to open two default tables and save them over the stored map. */
+      if (!p || p.ok !== true || !Array.isArray(p.tables)) { $('sub').textContent = 'לא הצלחנו לטעון את סידור השולחנות. רעננו את העמוד בעוד רגע'; var fl1 = $('floorLoad'); if (fl1) fl1.textContent = 'לא הצלחנו לטעון'; loadFail = true; $('save').disabled = true; return; }
       DATA = d;
       if (window.IshurTerms) { IshurTerms.set(d.terms); var fp = document.querySelector('#flt [data-f="pending"]'); if (fp) fp.textContent = TT('מתלבטים'); }
       { var fs = document.querySelector('#flt [data-f="scheduled"]'); if (fs) fs.hidden = !(d.guests || []).some(function (g) { return g.status === 'pending' && g.scheduled; }); }   /* 29/11: nothing sent yet = its own chip (worker/scheduled.js) */

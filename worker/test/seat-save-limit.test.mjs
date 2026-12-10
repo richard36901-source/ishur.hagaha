@@ -21,3 +21,8 @@ test('the page sends the map only when it changed and tries a failed save again'
   assert.match(page, /sendPlan \? postJson\('seatplan'/);
   assert.match(page, /failN\+\+;[\s\S]{0,400}autoT = setTimeout\(function \(\) \{ \$\('save'\)\.click\(\); \}/, 'a failed save is retried by itself');
 });
+
+test('a map that did not load is never saved over', () => {
+  assert.match(page, /if \(!p \|\| p\.ok !== true \|\| !Array\.isArray\(p\.tables\)\) \{[^\n]*loadFail = true;[^\n]*return; \}/);
+  assert.match(page, /if \(loadFail\) \{ clearTimeout\(autoT\);[^\n]*return; \}/, 'the save handler stops first');
+});
