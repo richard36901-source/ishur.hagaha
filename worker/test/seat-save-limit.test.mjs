@@ -26,3 +26,9 @@ test('a map that did not load is never saved over', () => {
   assert.match(page, /if \(!p \|\| p\.ok !== true \|\| !Array\.isArray\(p\.tables\)\) \{[^\n]*loadFail = true;[^\n]*return; \}/);
   assert.match(page, /if \(loadFail\) \{ clearTimeout\(autoT\);[^\n]*return; \}/, 'the save handler stops first');
 });
+
+test('the seating screen is never handed an older copy of the hall from the browser', () => {
+  const ux = readFileSync(new URL('../../assets/ux.js', import.meta.url), 'utf8');
+  assert.match(ux, /var EDIT_PAGE = \/\\\/seating\(\\\.html\)\?\$\/\.test\(location\.pathname\);/);
+  assert.match(ux, /if \(!isApi \|\| fresh \|\| EDIT_PAGE\) return origFetch\(url, opts\);/);
+});

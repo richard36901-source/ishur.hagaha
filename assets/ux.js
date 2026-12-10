@@ -139,6 +139,10 @@
   var CFG = window.ISHUR_CONFIG || window.CFG || null;
   var origFetch = window.fetch.bind(window);
   var fresh = false, dirty = false, inflight = 0, settleT = null;
+  /* 10/12: a page where the client edits and saves never starts from an older copy. The seating screen was handed the
+     tab's first answer after every refresh: the client saw the hall from before the work, and the next change saved that
+     old hall over the new one ("סידרתי 4 פעמים ולא נשמר"). */
+  var EDIT_PAGE = /\/seating(\.html)?$/.test(location.pathname);
   function isReadBody(b) {
     for (var k in b) { if (!READ_KEYS[k]) return false; }
     if (b.action != null && !READ_ACTIONS[String(b.action)]) return false;
@@ -333,7 +337,7 @@
       var isApi = /\/api\//.test(u) && opts.method === 'POST' && typeof opts.body === 'string';
       /* consent-gate.js adds ?cg=1 to the address; a call marked __early is the one boardEarly() sent through the page's whole fetch chain */
       if (isApi && BOARD_PAGE && /\/api\/status(\?|$)/.test(u)) { var bb = boardBody(opts.body); if (bb) { if (opts.__early) { var ek = boardKey(bb), eo = Object.assign({}, opts); delete eo.__early; return boardNet(url, eo, bb, ek); } return boardFetch(url, opts, bb); } }
-      if (!isApi || fresh) return origFetch(url, opts);
+      if (!isApi || fresh || EDIT_PAGE) return origFetch(url, opts);
       var b = JSON.parse(opts.body);
       if (!b || !isReadBody(b)) return origFetch(url, opts);
       var k = keyOf(u, b), cached = null;
