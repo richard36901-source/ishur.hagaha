@@ -9419,13 +9419,14 @@ async function handleOtpSend(request, env, origin) {
    the sheet proxy, only into rows that belong to this event. On event day the
    engine sends each confirmed guest their table number (stage 4).
    ─────────────────────────────────────────────────────────────────────────── */
+const SEAT_SAVES_PER_HOUR = 1500;   /* 10/12: the seating page saves by itself after every change; 30 and 60 an hour ran out in minutes */
 async function handleSeating(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
   const token = String(body.token || '').trim();
   if (!/^[0-9a-f-]{36}$/.test(token)) return deny(403, 'bad-token', origin);
   if (!(await tokenRecord(env, token))) return deny(404, 'unknown-token', origin);
-  if (await overBudget(env, 'rl:seating:' + token, 30, 3600)) return deny(429, 'slow-down', origin);
+  if (await overBudget(env, 'rl:seating:' + token, SEAT_SAVES_PER_HOUR, 3600)) return deny(429, 'slow-down', origin);
 
   const list = Array.isArray(body.assignments) ? body.assignments.slice(0, 400) : [];
   if (!list.length) return deny(400, 'no-assignments', origin);
@@ -15688,7 +15689,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       const tok = String(b.token || '').trim();
       if (!/^[0-9a-f-]{36}$/.test(tok) || !(await tokenRecord(env, tok))) return deny(404, 'unknown-token', origin);
-      if (await overBudget(env, 'rl:seatplan:' + tok, 60, 3600)) return deny(429, 'slow-down', origin);
+      /* 10/12: a read never counts, and a save has room for a whole evening of arranging (60 an hour locked a client out: the page saves after every change) */
+      if (Array.isArray(b.tables) && await overBudget(env, 'rl:seatplan:' + tok, SEAT_SAVES_PER_HOUR, 3600)) return deny(429, 'slow-down', origin);
       if (Array.isArray(b.tables)) {
         const tables = b.tables.slice(0, 80).map(t => ({
           name: String(t.name || '').slice(0, 12), shape: t.shape === 'rect' ? 'rect' : 'round',

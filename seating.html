@@ -991,20 +991,34 @@
   window.IshurSeatDoc = { svg: planSvg, png: planPng, paint: paintPrint };
 
   var origTable = {};
+  /* 10/12: the map goes up only when the map itself changed (it used to go up with every seated guest and ran into the server's hourly limit, after which nothing was saved). A save that fails is tried again by itself. */
+  var planSent = null, failN = 0;
+  function planNow() { return JSON.stringify({ tables: tables.map(function (t) { return { name: t.name, shape: t.shape, x: t.x, y: t.y, w: t.w, h: t.h, cap: capOf(t) }; }), groups: groups, items: items.map(function (o) { return { kind: o.kind, label: o.label, shape: o.shape, color: o.color, x: o.x, y: o.y, w: o.w, h: o.h }; }) }); }
+  function postJson(name, body) { return fetch(CFG.endpoint(name), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body }).then(function (r) { return r.json(); }).catch(function () { return null; }); }
   $('save').addEventListener('click', function () {
-    var changed = guests.filter(function (g) { return (g.table || '') !== (origTable[g.id] || ''); }).map(function (g) { return { id: g.id, table: g.table || '' }; });
-    var plan = tables.map(function (t) { return { name: t.name, shape: t.shape, x: t.x, y: t.y, w: t.w, h: t.h, cap: capOf(t) }; });
     if (saving) { clearTimeout(autoT); autoT = setTimeout(function () { $('save').click(); }, 800); return; }
+    clearTimeout(autoT);
+    var changed = guests.filter(function (g) { return (g.table || '') !== (origTable[g.id] || ''); }).map(function (g) { return { id: g.id, table: g.table || '' }; });
+    var plan = planNow(), sendPlan = plan !== planSent;
+    if (!sendPlan && !changed.length) { dirty = false; failN = 0; setStatus('נשמר ✓', 'ok'); $('save').disabled = true; return; }
     saving = true; $('save').disabled = true; setStatus('שומר…', 'saving');
-    var p1 = fetch(CFG.endpoint('seatplan'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, tables: plan, groups: groups, items: items.map(function (o) { return { kind: o.kind, label: o.label, shape: o.shape, color: o.color, x: o.x, y: o.y, w: o.w, h: o.h }; }) }) }).then(function (r) { return r.json(); });
-    var p2 = changed.length ? fetch(CFG.endpoint('seating'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, assignments: changed }) }).then(function (r) { return r.json(); }) : Promise.resolve({ ok: true });
+    var p1 = sendPlan ? postJson('seatplan', '{"token":' + JSON.stringify(token) + ',' + plan.slice(1)) : Promise.resolve({ ok: true });
+    var p2 = changed.length ? postJson('seating', JSON.stringify({ token: token, assignments: changed })) : Promise.resolve({ ok: true });
     Promise.all([p1, p2]).then(function (rs) {
       saving = false;
-      if (!rs[0] || !rs[0].ok || !rs[1] || !rs[1].ok) { $('save').disabled = false; setStatus('לא נשמר, לחצו לניסיון נוסף', 'dirty'); toast('לא הצלחנו לשמור'); return; }
-      changed.forEach(function (c) { origTable[c.id] = c.table; });
-      if (guests.some(function (g) { return (g.table || '') !== (origTable[g.id] || ''); })) return;   /* more changed while this was on its way: the next save is already set */
+      var ok1 = !!(rs[0] && rs[0].ok), ok2 = !!(rs[1] && rs[1].ok);
+      if (ok1 && sendPlan) planSent = plan;
+      if (ok2) changed.forEach(function (c) { origTable[c.id] = c.table; });
+      if (!ok1 || !ok2) {
+        failN++; $('save').disabled = false; setStatus('לא נשמר, מנסים שוב…', 'dirty');
+        if (failN === 1 || failN % 6 === 0) toast('השמירה לא הצליחה. ממשיכים לנסות, לא לסגור את העמוד');
+        clearTimeout(autoT); autoT = setTimeout(function () { $('save').click(); }, Math.min(60000, 4000 * failN));
+        return;
+      }
+      failN = 0;
+      if (planNow() !== planSent || guests.some(function (g) { return (g.table || '') !== (origTable[g.id] || ''); })) { clearTimeout(autoT); autoT = setTimeout(function () { $('save').click(); }, 600); return; }   /* more changed while this was on its way */
       dirty = false; setStatus('נשמר ✓', 'ok'); $('save').disabled = true;
-    }).catch(function () { saving = false; $('save').disabled = false; setStatus('לא נשמר, לחצו לניסיון נוסף', 'dirty'); });
+    });
   });
   $('back').href = 'dashboard.html?t=' + encodeURIComponent(token);
   $('back').addEventListener('click', function (e) {
