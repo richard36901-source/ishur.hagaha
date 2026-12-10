@@ -1960,7 +1960,8 @@
       li.appendChild(h); li.appendChild(sw); li.appendChild(inp);
       return li;
     }
-    add.addEventListener('click', function () { var r = rowOf({ label: '', color: 'bright_blue' }); listEl.appendChild(r); r.querySelector('input').focus(); d.ok.disabled = false; });
+    add.addEventListener('click', function () { var used = {}; [].forEach.call(listEl.children, function (li) { used[li.dataset.color] = 1; }); var free = Object.keys(PAL).filter(function (k) { return !used[k]; })[0] || 'bright_blue';   /* 10/12: monday refuses a colour that another status has */
+      var r = rowOf({ label: '', color: free }); listEl.appendChild(r); r.querySelector('input').focus(); d.ok.disabled = false; });
     function fill(j) { rev = j.revision || rev; PAL = j.palette || PAL; listEl.innerHTML = ''; (j.labels || []).forEach(function (l) { listEl.appendChild(rowOf(l)); }); }
     quietPost('leads-monday', Object.assign({ labels: 'get' }, COLQ)).then(function (j) { if (!j || !j.ok) { d.err.textContent = 'לא נקרא ממאנדיי'; return; } fill(j); });
     d.ok.addEventListener('click', function () {
@@ -1973,7 +1974,7 @@
         if (j && j.ok) { d.close(); toast(OWN ? 'הצבעים נשמרו במאנדיי' : 'הסטטוסים נשמרו במאנדיי'); load(true); return; }
         d.ok.disabled = false;
         var e = j && (j.why || j.error);
-        d.err.textContent = e === 'cannot-delete' ? 'אי אפשר למחוק סטטוס מכאן: ' + (j.labels || []).join(', ') : e === 'changed-in-monday' ? 'הסטטוסים השתנו במאנדיי בינתיים. נטען מחדש; שמרו שוב.' : e === 'duplicate-label' ? 'יש שני סטטוסים באותו שם' : e === 'unknown-color-in-board' ? 'יש במאנדיי צבע שלא מוכר כאן: ' + (j.labels || []).join(', ') : 'לא נשמר' + (e ? ' (' + e + ')' : '');
+        d.err.textContent = e === 'cannot-delete' ? 'אי אפשר למחוק סטטוס מכאן: ' + (j.labels || []).join(', ') : e === 'changed-in-monday' ? 'הסטטוסים השתנו במאנדיי בינתיים. נטען מחדש; שמרו שוב.' : e === 'duplicate-label' ? 'יש שני סטטוסים באותו שם' : e === 'duplicate-color' ? 'לשני סטטוסים יש אותו צבע: ' + (j.labels || []).join(' / ') + '. בחרו צבע אחר לאחד מהם.' : e === 'unknown-color-in-board' ? 'יש במאנדיי צבע שלא מוכר כאן: ' + (j.labels || []).join(', ') : 'לא נשמר' + (e ? ' (' + e + ')' : '');
         if (e === 'changed-in-monday') quietPost('leads-monday', Object.assign({ labels: 'get' }, COLQ)).then(function (g) { if (g && g.ok) fill(g); });
       });
     });

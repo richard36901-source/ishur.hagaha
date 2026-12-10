@@ -86,6 +86,9 @@ export function planLabels(cur, list) {
   }
   const missing = cur.filter(l => !seenIds.has(l.id));
   if (missing.length) return { ok: false, why: 'cannot-delete', labels: missing.map(l => l.label) };
+  /* 10/12 Richard ("לא נשמר (monday-failed)" on a new status): monday refuses two labels with one colour (INVALID_INPUT) */
+  const byColor = {};
+  for (const l of out) { if (byColor[l.color]) return { ok: false, why: 'duplicate-color', labels: [byColor[l.color], l.label] }; byColor[l.color] = l.label; }
   return { ok: true, labels: out };
 }
 

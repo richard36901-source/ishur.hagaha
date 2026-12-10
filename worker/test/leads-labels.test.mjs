@@ -110,3 +110,11 @@ test('07/12 owner colours: the owner column, colours and order (no rename, add o
   assert.deepEqual(m2.vars.s.labels.map(l => [l.id, l.index]), rev.map((l, i) => [l.id, i]));
   assert.deepEqual(JSON.parse(h.env.RATE.m.get('mlb:snap')).labels.owner, rev.map(l => l.label));
 });
+
+test('two statuses with one colour are refused before monday is called (10/12: monday answers INVALID_INPUT)', () => {
+  const cur = [{ id: 1, label: 'א', color: 'purple' }, { id: 2, label: 'ב', color: 'blackish' }];
+  const all = cur.map(l => ({ id: l.id, label: l.label, color: l.color }));
+  const r = planLabels(cur, [...all, { label: 'רשימה שחורה', color: 'blackish' }]);
+  assert.equal(r.ok, false); assert.equal(r.why, 'duplicate-color'); assert.deepEqual(r.labels, ['ב', 'רשימה שחורה']);
+  assert.equal(planLabels(cur, [...all, { label: 'רשימה שחורה', color: 'dark_red' }]).ok, true);
+});
