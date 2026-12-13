@@ -21,6 +21,7 @@
    Then set USE_PROXY to true and PROXY_BASE to the deployed URL in config.js.
    ========================================================================== */
 
+import { arrivedView, arrivedRecentOf, arrivedRecentPut } from './arrivals.js';
 import { sheetHookFetch } from './sheetsdirect.js';
 import { CENTER_CITIES } from './travel-zone.js';
 import { handleTmplCreate } from './tmpl-create.js';
@@ -16214,6 +16215,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       const n = Math.max(0, Math.min(99, parseInt(b.arrived, 10) || 0));
       const key = `arrived:${tok}:${gid}`;
       if (n > 0) await env.RATE.put(key, String(n), { expirationTtl: 120 * 86400 }); else await env.RATE.delete(key).catch(() => {});
+      await arrivedRecentPut(env, tok, gid, n);   /* 13/12: list() lags its own writes — the board reads this for the last minutes */
       return okJson({ ok: true, guest_id: gid, arrived: n }, origin);
     }
     if (url.pathname === '/api/guest-choice' && request.method === 'POST') {   /* 28/11: the host sets a guest's own-button choice (btn-map.js) */
@@ -17271,8 +17273,10 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
           /* Richard 21/10: check-in is for everyone on the event day (some hosts do it themselves) */
           const enabled = evDate === today || b_isAdminish(stampFields);
           const arr = (evDate === today || evDate < today || b_isAdminish(stampFields)) ? await kvPrefix(env, `arrived:${token}:`) : {};
+          /* 13/12: kvPrefix keys are guest ids (the prefix is cut off); the last minutes' marks come from arrnew (arrivals.js) */
+          const av = arrivedView(arr, enabled ? await arrivedRecentOf(env, token) : {});
           let total = 0, people = 0;
-          (snapshot.guests || []).forEach(g => { const v = parseInt(arr[`arrived:${token}:${g.id}`], 10) || 0; g.arrived = v; if (v) { total += v; people++; } });
+          (snapshot.guests || []).forEach(g => { const v = av.byId[g.id] || 0; g.arrived = v; if (v) { total += v; people++; } });
           snapshot.checkin = { enabled, hostess: hasHostess, event_day: evDate === today, arrived_total: total, arrived_people: people };
         } catch { snapshot.checkin = { enabled: false }; }
         /* 03/11: linked sub-events → a small card on the parent board */
