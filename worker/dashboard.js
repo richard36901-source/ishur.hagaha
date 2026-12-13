@@ -367,7 +367,9 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
          a round that does not fit before the event is dropped (shown only if it already dialled) */
       const evDay = /^\d{4}-\d{2}-\d{2}$/.test(c(6).slice(0, 10)) ? c(6).slice(0, 10) : '';
       const fits = day => !evDay || day < evDay;
-      if (fits(start) || called) sends.push({ key: 'calls', label: 'שיחה טלפונית למתלבטים' + (ownRounds > 1 ? ' · סבב 1' : ''), date: start, status: status1, auto: true, queued: queued1, editable: status1 === 'scheduled', own: !!ownRounds });
+      /* 13/12 Richard: the same hours for round 1 on its own day */
+      const status1h = (!over && start === todayIso && queued1 && status1 !== 'sent') ? (ilHourNow < 10 ? 'scheduled' : ilHourNow <= 20 ? 'running' : called ? 'sent' : status1) : status1;
+      if (fits(start) || called) sends.push({ key: 'calls', label: 'שיחה טלפונית למתלבטים' + (ownRounds > 1 ? ' · סבב 1' : ''), date: start, status: status1h, auto: true, queued: queued1, editable: status1h === 'scheduled', own: !!ownRounds });
       let prev = start;
       for (let k = 2; k <= ownRounds; k++) {
         const nd = new Date(prev + 'T12:00:00Z'); nd.setUTCDate(nd.getUTCDate() + 1);
@@ -377,14 +379,17 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
         const dk = /^\d{4}-\d{2}-\d{2}$/.test(ovk) ? ovk : nd.toISOString().slice(0, 10); prev = dk;
         const reached = guests.filter(g => planTries(g) >= k).length;
         const waitingK = guests.filter(g => planWaits(g) && g.tries < k).length;
-        /* 13/12 Richard (אליה: round 3 of tomorrow read "בתהליך" today because ONE guest already had three calls): a round whose
-           day has not come, with more guests still waiting for it than guests it reached, has not started — it keeps its day */
-        const ahead = dk > todayIso && waitingK > reached;
-        let stK = (dk > todayIso && !reached) || ahead ? 'scheduled' : over ? (reached ? 'sent' : 'passed') : waitingK ? (reached || dk <= todayIso ? 'running' : 'scheduled') : (reached || status === 'sent') ? 'sent' : 'scheduled';
+        let stK = dk > todayIso && !reached ? 'scheduled' : over ? (reached ? 'sent' : 'passed') : waitingK ? (reached || dk <= todayIso ? 'running' : 'scheduled') : (reached || status === 'sent') ? 'sent' : 'scheduled';
         if (!over && dk < todayIso && reached) stK = 'sent';   /* 24/11: yesterday's round is done. 25/11 Richard ("שלושה ימים של תהליך?"): the last round too - a round is its day, whoever is still owed a call is simply called */
         /* a round that already dialled cannot carry a day that has not come yet (the first round's day was moved by hand
            after it started: שילת 23/11, rounds 2 and 3 were shown as done on 24/11 and 25/11) */
-        const shownDay = reached && dk > todayIso && !ahead ? todayIso : dk;
+        /* 13/12 Richard (אליה: round 3 of tomorrow read "בתהליך" today because ONE guest already had three calls):
+           "תאריכים עתידיים תמיד מתוזמן, ורק התאריך של היום בין 10 ל-20 בתהליך, אלא אם הסתיים — אז בוצע".
+           A round of a day to come, with guests still waiting for it, is scheduled on its day, whoever it already reached. Today's round with guests still
+           waiting: scheduled before 10:00, running through the calling hours, done after them (if it dialled). */
+        if (!over && dk > todayIso && (waitingK || !reached)) stK = 'scheduled';   /* nobody waits and it dialled = it is finished (23/11 שילת): done, on a day that has come */
+        else if (!over && dk === todayIso && waitingK) stK = ilHourNow < 10 ? 'scheduled' : ilHourNow <= 20 ? 'running' : reached ? 'sent' : stK;
+        const shownDay = stK !== 'scheduled' && reached && dk > todayIso ? todayIso : dk;
         if (!fits(dk) && !reached) continue;
         sends.push({ key: 'calls_r' + k, label: 'שיחה טלפונית למתלבטים · סבב ' + k, date: shownDay, status: stK, auto: true, queued: waitingK, round: k, dialed_n: reached, editable: stK === 'scheduled' && !reached, own: true });
       }
