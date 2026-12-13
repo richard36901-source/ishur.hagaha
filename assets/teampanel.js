@@ -30,8 +30,10 @@
     function cacheGet() { try { var c = JSON.parse(sessionStorage.getItem(CK) || 'null'); if (c && c.k === k.slice(-12) && c.j && Date.now() - c.at < CK_MAX) return c; } catch (e) {} return null; }
     function cachePut(j) { try { sessionStorage.setItem(CK, JSON.stringify({ k: k.slice(-12), at: Date.now(), j: j })); } catch (e) {} }
     function cacheDrop() { try { sessionStorage.removeItem(CK); } catch (e) {} }
+    var writes = 0;   /* 13/12: a list asked before one of my own writes must not put the old state back */
     function api(body) {
       if (body.op !== 'me' && body.op !== 'list') cacheDrop();
+      if (body.action !== undefined) { writes++; lastSig = ''; }
       body.session = k;
       return fetch(API + '/api/team', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
         .then(function (r) { return r.json().catch(function () { return { ok: false }; }); }).catch(function () { return { ok: false }; });
@@ -823,13 +825,26 @@
         S.items = S.items.filter(function (r) { return r.id !== s.id; }).concat([s]);
       }
     }
+    /* 13/12 Richard: "שלו סגרה משימות וזה לא נסגר אצלי מיידית". The list was asked once in 3 minutes, and a page opened within a minute
+       of the last one waited the full 3 minutes. Now: every 12 s while the panel is open (45 s for the badge alone), and at once when
+       the tab is looked at again. The screen is redrawn only when something changed, so typing, focus and scroll are not disturbed. */
+    var lastSig = '', lastAsk = 0, askN = 0, shownN = 0, POLL_OPEN = 12000, POLL_BADGE = 45000;
     function refresh() {
+      var w = writes, n = ++askN; lastAsk = Date.now();
       return api({ op: 'list', all: S.all }).then(function (j) {
         if (!j || !j.ok) return;
+        if (w !== writes || n < shownN) return;   /* older than my own write, or than an answer already shown */
+        var sig = JSON.stringify([j.items || [], j.counts || {}]);
+        if (sig === lastSig) return;
+        shownN = n; lastSig = sig;
         S.items = j.items || []; S.counts = j.counts || {};
-        if (S.view === 'list') render(); else badge();
+        if (S.view !== 'list' || !panel || panel.hidden) return badge();
+        var a = document.activeElement, typing = a && body.contains(a) && a.tagName === 'INPUT' && a.type === 'text', top = body.scrollTop;
+        if (typing) { S.addText = a.value; S.addFocus = true; }
+        render(); body.scrollTop = top;
       });
     }
+    function seen() { if (document.visibilityState === 'visible' && Date.now() - lastAsk > 2000) refresh(); }
 
     var started = false;
     function start(j) {
@@ -845,7 +860,9 @@
       tab.hidden = false; badge();
       var m = location.hash.match(/team=([A-Za-z0-9]+)/);
       if (m) { setOpen(true); openItem(m[1]); } else if (S.open) setOpen(true);
-      setInterval(function () { if (document.visibilityState === 'visible') refresh(); }, 180000);
+      if (!lastAsk) lastAsk = Date.now();   /* a page drawn from the saved copy asks at its first poll, not while it loads */
+      setInterval(function () { if (document.visibilityState === 'visible' && Date.now() - lastAsk >= (S.open ? POLL_OPEN : POLL_BADGE)) refresh(); }, 3000);
+      try { document.addEventListener('visibilitychange', seen); window.addEventListener('focus', seen); } catch (e) {}
     }
     function boot() {
       var c = cacheGet();
