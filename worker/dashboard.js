@@ -298,7 +298,8 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
   if (c(40)) sends.push({ key: 'reminder', label: 'תזכורת למתלבטים', date: c(40), status: state(2, c(40)), editable: state(2, c(40)) === 'scheduled', sent_n: cnt(2) });
   /* 06/12 Richard: a second reminder to the undecided in every package; no day yet → the client picks one (nothing sends by itself) */
   { const r2 = /^\d{4}-\d{2}-\d{2}$/.test(String(sent.rem2 || '')) ? String(sent.rem2) : '';
-    if (c(39) || r2) sends.push(r2 ? { key: 'reminder2', label: 'תזכורת שנייה למתלבטים', date: r2, status: state(4, r2), editable: state(4, r2) === 'scheduled', sent_n: cnt(4) }
+    /* 13/12 Richard (מורן אדיבי: "להוריד תזכורת שניה לגמרי ולהוריד מהלוח"): rem2off:<token> = no second reminder for this event, no row */
+    if (!sent.rem2Off && (c(39) || r2)) sends.push(r2 ? { key: 'reminder2', label: 'תזכורת שנייה למתלבטים', date: r2, status: state(4, r2), editable: state(4, r2) === 'scheduled', sent_n: cnt(4) }
       : { key: 'reminder2', label: 'תזכורת שנייה למתלבטים', date: '', status: 'scheduled', editable: true, pick: true, sent_n: 0 }); }
   /* 04/11: a granted/paid extra send shows even before a date was picked */
   if (c(41) && (sent.extraPaid || sent[3])) sends.push({ key: 'extra', label: 'תזכורת נוספת', date: c(41), status: state(3, c(41)), editable: state(3, c(41)) === 'scheduled', sent_n: cnt(3) });

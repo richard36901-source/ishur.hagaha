@@ -7503,7 +7503,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
       }
     }
 
-    const rem2Day = env.RATE ? String((await env.RATE.get('rem2:' + token).catch(() => null)) || '').slice(0, 10) : '';
+    const rem2Day = env.RATE && !(await env.RATE.get('rem2off:' + token).catch(() => null)) ? String((await env.RATE.get('rem2:' + token).catch(() => null)) || '').slice(0, 10) : '';   /* 13/12: rem2off = this event has no second reminder */
     for (const wave of WAVES) {
       const when = wave.kv ? rem2Day : String(ev[wave.col] || '').trim().slice(0, 10);
       /* the second reminder follows the invitation: nothing goes before wave 1 went out */
@@ -11180,6 +11180,7 @@ export function rem2DateError(date, { today, d1 = '', d2 = '', evDate = '' }) {
 }
 async function rem2SetDate(env, token, date, origin) {
   if (await clientStopOf(env, token)) return deny(409, 'client-stopped', origin);
+  if (env.RATE && await env.RATE.get('rem2off:' + token)) return deny(409, 'rem2-off', origin);   /* 13/12: taken off this event by the owner */
   if (env.RATE && await env.RATE.get(`wave:${token}:4`)) return deny(409, 'already-sent', origin);
   const raw = await readSnapshot(env, 'write');
   if (!raw) return deny(502, 'reader-failed', origin);
@@ -17120,7 +17121,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         const hits = await Promise.all(waitIds.map(id => env.RATE.get('dialed:' + id).catch(() => null)));
         waitIds.forEach((id, i) => { if (hits[i]) sentWaves.dialed.add(id); });
       }
-      sentWaves.rem2 = env.RATE ? await env.RATE.get('rem2:' + token).catch(() => null) : null;   /* 06/12 the second reminder's day */
+      sentWaves.rem2 = env.RATE ? await env.RATE.get('rem2:' + token).catch(() => null) : null;
+      sentWaves.rem2Off = env.RATE ? !!(await env.RATE.get('rem2off:' + token).catch(() => null)) : false;   /* 13/12 */   /* 06/12 the second reminder's day */
       /* 06/12 Save the Date: its row reads the delivery marks only */
       if (env.RATE) { try { const sr = parseStd(await env.RATE.get('std:' + token)); if (sr) {
         const [ls, ld, fl] = await Promise.all([env.RATE.list({ prefix: `wsent:${token}:std:`, limit: 1000 }), env.RATE.list({ prefix: `wdead:${token}:std:`, limit: 1000 }), env.RATE.get(`wave:${token}:std`)]);
