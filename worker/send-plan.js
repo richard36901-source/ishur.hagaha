@@ -186,6 +186,18 @@ export async function handleCallsAddonDate(request, env, origin, d) {
    calls bumpDelivered once per guest, on the first delivered/read), so the board reads ONE key instead of every guest.
    KV is not atomic: two statuses in the same instant can lose one count — this is a display number, not billing.
    No counter (a wave sent before 25/11) → null, and the board says "N נשלחו" instead. */
+/* 13/12 Richard (כחלון: the invitation row said "109 נמסרו" while 197 guests carried delivery ticks): the wdlvn counter is a
+   read-then-write on KV, so webhooks that land together lose counts. The guests' own ticks are the truth: the invitation
+   row shows the larger of the two, never above what was sent. Only the invitation row (a later wave's ticks cannot be told
+   apart per guest). Pure; changes the row in place and returns it. */
+export function inviteDeliveredFromGuests(sends, guests, ctx = {}) {
+  const row = (sends || []).find(x => x && x.key === 'invite' && x.status === 'sent');
+  if (!row) return null;
+  const reached = (guests || []).filter(g => g && (g.delivery === 'delivered' || g.delivery === 'read')).length;
+  const sentN = Number(row.sent_n) || 0, cap = sentN ? Math.min(reached, sentN) : reached;
+  if (cap > (Number(row.delivered_n) || 0)) { row.delivered_n = cap; if (row.state_he && /נמסרו|נשלחו/.test(row.state_he)) row.state_he = rowStateHe(row, ctx); }
+  return row;
+}
 export async function deliveredCount(env, token, n) {
   const v = await env.RATE.get(`wdlvn:${token}:${n}`).catch(() => null);
   return v == null || v === '' ? null : Number(v) || 0;

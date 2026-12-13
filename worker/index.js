@@ -178,7 +178,7 @@ import { handleGuestAnswer, modulesOf, checkAnswer, setModuleAnswer, legacyAnswe
 import { STD_TEMPLATE, STD_IMG_TEMPLATE, STD_PRICE, STD_LABEL, parseStd, stdDateError, stdDue, stdButton, parseStdTmpl, stdMessage, calHelpAsked, calHelpText } from './std.js';   /* 06/12 Save the Date add-on */
 import { actorOf, actorLabel, boardActor } from './actor.js';   /* 25/11 track-board: who did it on the client board (team vs client, PIN vs link) */   /* 25/11 track-board: the client's red stop button */
 import { recordFailure as nowaFailure, markReachable as nowaReachable, noWaFor } from './nowa.js';   /* 07/12 לירז ביטון: one 131026 is not "no WhatsApp" */
-import { normAudience, audienceIncludes, parseAddon, dateGuard, ilHM, addonDialOk, addonDayReady, addonOwesDial, addonUnserved, handleCallsAddonDate, deliveredCount, bumpDelivered, firstSentAt } from './send-plan.js';   /* 25/11 track-board: audience + day of an added round, the board's state line */
+import { normAudience, audienceIncludes, parseAddon, dateGuard, ilHM, addonDialOk, addonDayReady, addonOwesDial, addonUnserved, handleCallsAddonDate, deliveredCount, bumpDelivered, firstSentAt, inviteDeliveredFromGuests } from './send-plan.js';   /* 25/11 track-board: audience + day of an added round, the board's state line */
 
 const ROUTES = {
   '/api/lead':   { secret: 'HOOK_LEADS',  limit: 12,  window: 3600 },
@@ -17210,6 +17210,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
           return { st, code: code1, delivery, noWa };
         }));
         snapshot.guests.forEach((g, i) => { g.sent = states[i].st; g.sent_code = states[i].code; g.delivery = states[i].delivery; g.no_wa = !!states[i].noWa; });
+        inviteDeliveredFromGuests(snapshot.sends, snapshot.guests, { today: ilDate(), stopped: !!sentWaves.clientStop });   /* 13/12: the row's "נמסרו" follows the guests' ticks */
         /* 29/11 scheduled.js: a sent / failed / retrying guest is never "מתוזמן לשליחה"; nor one we will never message
            (wrong number, opted out, blocked). Read only for the few unsent guests once something went out (before that, all unsent). */
         const never = new Set(sentWaves.wrong instanceof Set ? sentWaves.wrong : []);

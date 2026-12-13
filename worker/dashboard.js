@@ -377,11 +377,14 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
         const dk = /^\d{4}-\d{2}-\d{2}$/.test(ovk) ? ovk : nd.toISOString().slice(0, 10); prev = dk;
         const reached = guests.filter(g => planTries(g) >= k).length;
         const waitingK = guests.filter(g => planWaits(g) && g.tries < k).length;
-        let stK = dk > todayIso && !reached ? 'scheduled' : over ? (reached ? 'sent' : 'passed') : waitingK ? (reached || dk <= todayIso ? 'running' : 'scheduled') : (reached || status === 'sent') ? 'sent' : 'scheduled';
+        /* 13/12 Richard (אליה: round 3 of tomorrow read "בתהליך" today because ONE guest already had three calls): a round whose
+           day has not come, with more guests still waiting for it than guests it reached, has not started — it keeps its day */
+        const ahead = dk > todayIso && waitingK > reached;
+        let stK = (dk > todayIso && !reached) || ahead ? 'scheduled' : over ? (reached ? 'sent' : 'passed') : waitingK ? (reached || dk <= todayIso ? 'running' : 'scheduled') : (reached || status === 'sent') ? 'sent' : 'scheduled';
         if (!over && dk < todayIso && reached) stK = 'sent';   /* 24/11: yesterday's round is done. 25/11 Richard ("שלושה ימים של תהליך?"): the last round too - a round is its day, whoever is still owed a call is simply called */
         /* a round that already dialled cannot carry a day that has not come yet (the first round's day was moved by hand
            after it started: שילת 23/11, rounds 2 and 3 were shown as done on 24/11 and 25/11) */
-        const shownDay = reached && dk > todayIso ? todayIso : dk;
+        const shownDay = reached && dk > todayIso && !ahead ? todayIso : dk;
         if (!fits(dk) && !reached) continue;
         sends.push({ key: 'calls_r' + k, label: 'שיחה טלפונית למתלבטים · סבב ' + k, date: shownDay, status: stK, auto: true, queued: waitingK, round: k, dialed_n: reached, editable: stK === 'scheduled' && !reached, own: true });
       }
