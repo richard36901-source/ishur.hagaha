@@ -15708,6 +15708,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
           x: Math.max(0, Math.min(4000, Number(t.x) || 0)), y: Math.max(0, Math.min(4000, Number(t.y) || 0)),
           w: Math.max(60, Math.min(500, Number(t.w) || 120)), h: Math.max(50, Math.min(300, Number(t.h) || 120)),
           cap: Math.max(1, Math.min(60, Number(t.cap) || 8)),
+          /* 14/12: what the table is for (חתן כלה / משפחה / הפרדה…); absent when not set, so an old map reads the same */
+          ...(String(t.kind || '').replace(/[<>"]/g, '').trim() ? { kind: String(t.kind).replace(/[<>"]/g, '').trim().slice(0, 24) } : {}),
         }));
         /* Richard 21/10: guest groups (משפחה / חברים / …) live with the plan */
         let groups = {};
@@ -16311,22 +16313,25 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
          sent to them (every send skips a row without a phone) and the add-a-guest allowance is not used. */
       if (b.walkin) {
         if (!name) return deny(400, 'bad-name', origin);
-        if (!ev || String(ev[6] || '').trim().slice(0, 10) !== ilDate()) return deny(409, 'not-event-day', origin);
+        /* 14/12 Richard: the seating screen adds a name-only guest straight to a table before the event too (seat_only).
+           Until the event day it is a seat on the map, not an arrival; nobody without a phone ever gets a message. */
+        const wEvDate = ev ? String(ev[6] || '').trim().slice(0, 10) : '', wToday = !!wEvDate && wEvDate === ilDate();
+        if (!ev || !(wToday || (b.seat_only === true && wEvDate > ilDate()))) return deny(409, 'not-event-day', origin);
+        if (!wToday && await overBudget(env, 'rl:seatonly:' + tok, 300, 86400)) return deny(429, 'slow-down', origin);
         const wParty = Math.max(1, Math.min(20, parseInt(b.party, 10) || 1));
         const wTable = String(b.table ?? '').replace(/[<>]/g, '').trim().slice(0, 12);
         const wNow = new Date().toISOString();
         const wRow = new Array(29).fill('');
         wRow[0] = rec.clientId; wRow[1] = rec.name || ''; wRow[2] = newGuestId();
         wRow[3] = name; wRow[5] = String(wParty); wRow[13] = String(wParty); wRow[15] = 'מגיע';
-        wRow[24] = 'נוסף בכניסה'; wRow[25] = wNow; wRow[28] = tok;
+        wRow[24] = wToday ? 'נוסף בכניסה' : 'נוסף בסידור הושבה'; wRow[25] = wNow; wRow[28] = tok;
         const wr = await hookFetch(env, env.HOOK_EVENTS, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ event_type: 'guests_file', token: tok, file_name: 'dashboard', guest_count: 1, skipped_count: 0, append_body: JSON.stringify({ values: [wRow] }) }),
         }).catch(() => null);
         if (!wr || wr.status !== 200) return deny(502, 'writer-failed', origin);
         await env.RATE.put('uploaded:' + tok, wNow).catch(() => {});
-        await env.RATE.put(`arrived:${tok}:${wRow[2]}`, String(wParty), { expirationTtl: 120 * 86400 }).catch(() => {});
-        await arrivedRecentPut(env, tok, wRow[2], wParty);
+        if (wToday) { await env.RATE.put(`arrived:${tok}:${wRow[2]}`, String(wParty), { expirationTtl: 120 * 86400 }).catch(() => {}); await arrivedRecentPut(env, tok, wRow[2], wParty); }
         await env.RATE.delete('ciids:' + tok).catch(() => {});
         /* the table goes through the seating write, which needs the new row on the sheet; when it is not there yet the board keeps the table and saves it with its own button */
         let tableSaved = false;
@@ -16338,8 +16343,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
           }
         }
         const wActor = await actorOf(env, request, b, actorDeps()).catch(() => null);
-        await logEvent(env, { area: 'לוח לקוח', action: `${actorLabel(wActor)}: אורח נוסף בכניסה (בלי טלפון)`, ok: true, token: tok, detail: `${name} · ${wParty}${wTable ? ' · שולחן ' + wTable + (tableSaved ? '' : ' (עוד לא נשמר)') : ''}` }).catch(() => {});
-        return okJson({ ok: true, walkin: true, guest_id: wRow[2], name, party: wParty, table: wTable, table_saved: tableSaved }, origin);
+        await logEvent(env, { area: 'לוח לקוח', action: `${actorLabel(wActor)}: ${wToday ? 'אורח נוסף בכניסה' : 'אורח נוסף בסידור ההושבה'} (בלי טלפון)`, ok: true, token: tok, detail: `${name} · ${wParty}${wTable ? ' · שולחן ' + wTable + (tableSaved ? '' : ' (עוד לא נשמר)') : ''}` }).catch(() => {});
+        return okJson({ ok: true, walkin: true, guest_id: wRow[2], name, party: wParty, table: wTable, table_saved: tableSaved, arrived: wToday ? wParty : 0 }, origin);
       }
       const phone = normPhone(b.phone || '');
       const party = Math.max(1, Math.min(20, parseInt(b.party, 10) || 1));

@@ -98,6 +98,18 @@
   .tbl.full .tc b{color:var(--warn)}
   .tbl .seat{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--bdr);pointer-events:none}
   .tbl .seat.on{background:var(--green);transform:scale(1.15)}
+  /* 14/12 check-in: a seat somebody already sits in is full, a seat that still waits for its guest is a ring */
+  .tbl .seat.wait{background:var(--card);box-shadow:inset 0 0 0 2px var(--green)}
+  .tbl.closed{border-color:var(--green);background:color-mix(in srgb,var(--green) 12%,var(--card))}
+  .tbl.closed .tc b{color:var(--green)}
+  .tbl.over{border-color:var(--warn);border-style:dashed}.tbl .tc .ov{color:var(--warn)}
+  .pop .povr{color:var(--warn);font-size:.74rem;font-weight:600;padding:.25rem 0}
+  .tbl .tk{font-size:.6rem;color:var(--ink3);max-width:86%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.1}
+  .pop .pk{display:flex;align-items:center;gap:.4rem;font-size:.76rem;color:var(--ink2);padding:.35rem 0 .1rem}.pop .pk select{flex:1;min-width:0;font:inherit;font-size:.76rem;border:1px solid var(--bdr);border-radius:6px;background:var(--card);color:var(--ink);padding:.2rem}
+  .pop .pr button.pck,.td-g button.pck{color:var(--ink2);border:1px solid var(--bdr);border-radius:6px;padding:.15rem .4rem;margin-inline-start:auto;margin-inline-end:.4rem;background:transparent;font:inherit;font-size:.72rem;cursor:pointer}
+  .pop .pr button.pck.on,.td-g button.pck.on{background:var(--green);border-color:var(--green);color:#fff;font-weight:600}
+  .pop .pact{display:flex;flex-wrap:wrap;gap:.35rem;padding:.4rem 0 .1rem}.pop .pact button{font:inherit;font-size:.74rem;border:1px solid var(--bdr);border-radius:6px;background:transparent;color:var(--ink);padding:.3rem .5rem;cursor:pointer}
+  .pop .pact .done{color:var(--green);font-size:.76rem;font-weight:600;align-self:center}
   .tbl .rz,.obj .orz{position:absolute;right:-9px;bottom:-9px;width:22px;height:22px;border-radius:50%;background:var(--card);border:2px solid var(--gold);cursor:nwse-resize;touch-action:none}
   .tbl .rz::after,.obj .orz::after{content:'';position:absolute;inset:5px;border-radius:50%;background:var(--gold)}
   .tbl .rz::before,.obj .orz::before{content:'';position:absolute;inset:-11px}
@@ -429,7 +441,7 @@
     var lb = $('leftBadge'); lb.textContent = left; lb.hidden = !left;
     /* 14/12 Richard: on this screen too — who arrived (a tap marks it), and a guest who is not on the list is added without a phone */
     var ckOn = !!(DATA && DATA.checkin && DATA.checkin.enabled), wk = $('wkAdd');
-    if (wk) { wk.hidden = !(DATA && DATA.checkin && DATA.checkin.event_day); wk.textContent = q && !guests.some(function (g) { return g.name.indexOf(q) >= 0; }) ? 'הוספת "' + q.slice(0, 30) + '" כאורח חדש' : 'הוספת אורח שלא ברשימה'; }
+    if (wk) { wk.hidden = !canWalkin(); wk.textContent = q && !guests.some(function (g) { return g.name.indexOf(q) >= 0; }) ? 'הוספת "' + q.slice(0, 30) + '" כאורח חדש' : 'הוספת אורח שלא ברשימה'; }
     $('list').innerHTML = guests.filter(function (g) { return (!q || g.name.indexOf(q) >= 0) && (!grpFilter || (groups[g.id] || '') === grpFilter) && (flt === 'all' || (flt === 'unseated' ? !g.table : flt === 'scheduled' ? (g.status === 'pending' && !!g.scheduled) : flt === 'pending' ? ((g.status === 'pending' && !g.scheduled) || g.status === 'awaiting_call') : g.status === flt)); }).sort(function (a, b) { return (a.table ? 1 : 0) - (b.table ? 1 : 0); }).map(function (g) {
       var gl = groups[g.id] || '', sw = statusWord(g);
       return '<div class="g' + (g.table ? ' seated' : '') + (picked[g.id] ? ' picked' : '') + '" data-id="' + esc(g.id) + '"><label class="gsel"><input type="checkbox" data-pick="' + esc(g.id) + '"' + (picked[g.id] ? ' checked' : '') + ' aria-label="בחירה"></label><span class="av" data-noi18n>' + esc(initials(g.name)) + '</span><span class="gm"><span class="nm" data-noi18n>' + esc(g.name) + '</span><span class="pp">' + g.party + (g.party === 1 ? ' מקום' : ' מקומות') + (sw ? ' · ' + esc(sw) : '') + '</span></span>' + (g.table ? '<span class="at ic-badge" data-noi18n>' + esc(g.table) + '</span>' : '') + (ckOn && !g.of ? '<button type="button" class="ck' + (g.arrived ? ' on' : '') + '" data-ck="' + esc(g.id) + '" aria-label="סימון הגעה">' + (g.arrived ? '✓ ' + g.arrived : 'הגיע?') + '</button>' : '') + '<span class="gt' + (gl ? '' : ' none') + '" data-grp="' + esc(g.id) + '" title="קבוצה">' + esc(gl || '+ קבוצה') + '</span></div>';
@@ -449,7 +461,8 @@
   $('tgtX').addEventListener('click', function () { var t = target; setTarget(null); if (flt === 'unseated') setFilter('all'); if (phone() && t) setView('list'); });
   function seatOne(g, t, quiet) {
     var free = Math.max(0, capOf(t) - seatedAt(t) + (g.table === t.name ? g.party : 0));
-    if (free < g.party) { if (!quiet) toast('אין מקום בשולחן ' + t.name + ' (' + free + ' פנויים, צריך ' + g.party + ')'); return false; }
+    /* 14/12 Richard: on the event day a full table does not refuse a guest (people sit where they sit); the table then shows it has more people than seats */
+    if (free < g.party && !evDay()) { if (!quiet) toast('אין מקום בשולחן ' + t.name + ' (' + free + ' פנויים, צריך ' + g.party + ')'); return false; }
     g.table = t.name; return true;
   }
   function groupNames() { var s = {}; DEFAULT_GROUPS.forEach(function (n) { s[n] = 1; }); Object.keys(groups).forEach(function (id) { if (groups[id]) s[groups[id]] = 1; }); return Object.keys(s); }
@@ -474,35 +487,81 @@
   $('list').addEventListener('click', function (e) {
     var c = e.target.closest('.ck'); if (!c) return;
     e.stopPropagation();
-    var g = byId(c.dataset.ck); if (!g || c.disabled) return;
-    var was = g.arrived || 0, n = was ? 0 : g.party;
-    g.arrived = n; c.disabled = true; paintList();
-    postJson('checkin', JSON.stringify({ token: token, guest_id: g.id, arrived: n })).then(function (j) {
-      if (!j || !j.ok) { g.arrived = was; toast('הסימון לא נשמר. נסו שוב'); } else toast(n ? g.name + ': הגיעו ' + n : g.name + ': הסימון הוסר');
-      paintList();
-    });
+    var g = byId(c.dataset.ck); if (g) toggleArrived(g);
   });
-  function walkinDialog(name) {
+  function evDay() { return !!(DATA && DATA.checkin && DATA.checkin.event_day); }
+  /* a name-only guest: on the event day somebody who came, before it a seat on the map */
+  function canWalkin() { var d = DATA && DATA.event && String(DATA.event.event_date || '').slice(0, 10); return evDay() || (!!d && d > new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' })); }
+  function ckEnabled() { return !!(DATA && DATA.checkin && DATA.checkin.enabled); }
+  function mainOf(g) { return g && g.of ? byId(g.of) : g; }
+  function fullParty(m) { return m.party + partsOf(m).reduce(function (a, x) { return a + x.party; }, 0); }
+  function hasArrived(g) { var m = mainOf(g); return !!(m && m.arrived); }
+  function tableClosed(t) { var at = guests.filter(function (g) { return g.table === t.name; }); return ckEnabled() && at.length > 0 && at.every(hasArrived); }
+  var ckTapAt = 0;
+  function setArrived(m, n, quiet) {
+    var was = m.arrived || 0; m.arrived = n; ckTapAt = Date.now(); repaint();
+    return postJson('checkin', JSON.stringify({ token: token, guest_id: m.id, arrived: n })).then(function (j) {
+      ckTapAt = Date.now();
+      if (!j || !j.ok) { m.arrived = was; toast('הסימון לא נשמר. נסו שוב'); repaint(); return false; }
+      if (!quiet) toast(n ? m.name + ': הגיעו ' + n : m.name + ': הסימון הוסר');
+      return true;
+    });
+  }
+  function toggleArrived(g) { var m = mainOf(g); if (!m) return Promise.resolve(false); return setArrived(m, m.arrived ? 0 : fullParty(m)); }
+  function closeTable(t) {   /* everybody at this table arrived: one tap marks them all */
+    var ms = []; guests.forEach(function (g) { if (g.table !== t.name) return; var m = mainOf(g); if (m && !m.arrived && ms.indexOf(m) < 0) ms.push(m); });
+    return ms.reduce(function (pr, m) { return pr.then(function () { return setArrived(m, fullParty(m), true); }); }, Promise.resolve()).then(function () { toast('שולחן ' + t.name + ': כולם סומנו שהגיעו'); repaint(); });
+  }
+  /* the marks other devices made, and guests added at the door, without a reload */
+  var ckReloadAt = 0;
+  setInterval(function () {
+    if (!ckEnabled() || document.visibilityState !== 'visible' || Date.now() - ckTapAt < 6000) return;
+    postJson('checkin', JSON.stringify({ token: token, list: true })).then(function (j) {
+      if (!j || !j.ok || !j.arrived || Date.now() - ckTapAt < 6000) return;
+      var ch = false, miss = false;
+      Object.keys(j.arrived).forEach(function (id) { if (!byId(id)) miss = true; });
+      guests.forEach(function (g) { if (g.of) return; var v = Number(j.arrived[g.id]) || 0; if ((g.arrived || 0) !== v) { g.arrived = v; ch = true; } });
+      var ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && ae.id !== 'q';
+      if (ch && !typing) repaint();
+      if (miss && Date.now() - ckReloadAt > 30000) {
+        ckReloadAt = Date.now();
+        var payload = { token: token };
+        postJson('status', JSON.stringify(window.IshurGuard ? IshurGuard.stamp(payload) : payload)).then(function (d) {
+          if (!d || d.ok === false || !Array.isArray(d.guests)) return;
+          var add = 0;
+          d.guests.forEach(function (x) {
+            if (!x.id || x.status === 'declined' || byId(x.id)) return;
+            var tb = String(x.table || '').trim();
+            if (tb && !tableByName(tb)) newTableNamed(tb);
+            guests.push({ id: x.id, name: x.name || 'ללא שם', party: Number(x.seats) || 1, status: x.status || 'pending', scheduled: !!x.scheduled, table: tb, arrived: Number(x.arrived) || 0, raw: x });
+            origTable[x.id] = tb; add++;
+          });
+          if (add) repaint();
+        });
+      }
+    });
+  }, 5000);
+  function walkinDialog(name, tableName) {
     var d = IshurDialog.open({ id: 'wkDlg', title: 'אורח שלא ברשימה',
-      html: '<p class="sp-note" style="margin:0 0 .5rem">נרשם כמי שהגיע, בלי טלפון ובלי הודעה.</p>' +
+      html: '<p class="sp-note" style="margin:0 0 .5rem">' + (evDay() ? 'נרשם כמי שהגיע, בלי טלפון ובלי הודעה.' : 'נרשם בלי טלפון ובלי הודעה, ותופס מקומות בשולחן לפי הכמות.') + '</p>' +
         '<div class="sd-in"><input class="ic-input" id="wkName" maxlength="60" placeholder="שם" aria-label="שם" autocomplete="off"></div>' +
         '<div class="sd-in" style="margin-top:.4rem"><input class="ic-input" id="wkParty" type="number" inputmode="numeric" min="1" max="30" value="1" aria-label="כמה אנשים"><input class="ic-input" id="wkTable" maxlength="12" placeholder="שולחן" aria-label="שולחן" list="wkTables" autocomplete="off"><datalist id="wkTables">' + tables.map(function (t) { return '<option value="' + esc(t.name) + '">'; }).join('') + '</datalist></div>' +
         '<div class="sd-in" style="margin-top:.6rem"><button type="button" class="ic-btn ic-btn-primary" id="wkSave" style="width:100%">הוספה</button></div>' +
         '<p class="sd-msg" id="wkMsg" role="status" aria-live="polite"></p>' });
     var box = d.el, busy = false;
-    box.querySelector('#wkName').value = name || '';
+    box.querySelector('#wkName').value = name || ''; box.querySelector('#wkTable').value = tableName || '';
     function msg(m) { box.querySelector('#wkMsg').textContent = m; }
     function go() {
       if (busy) return;
       var nm = box.querySelector('#wkName').value.replace(/\s+/g, ' ').trim(), party = Math.max(1, Math.min(30, Math.floor(Number(box.querySelector('#wkParty').value)) || 1)), table = box.querySelector('#wkTable').value.trim().slice(0, 12);
       if (nm.length < 2) { msg('כתבו שם'); return; }
       busy = true; msg('שומר…');
-      postJson('guest-add', JSON.stringify({ token: token, walkin: true, name: nm, party: party, table: table })).then(function (j) {
+      postJson('guest-add', JSON.stringify({ token: token, walkin: true, seat_only: true, name: nm, party: party, table: table })).then(function (j) {
         busy = false;
         if (!j || !j.ok || !j.guest_id) { msg(j && j.error === 'not-event-day' ? 'אפשר להוסיף כך רק ביום האירוע' : 'לא נשמר. נסו שוב'); return; }
         var made = false;
         if (table && !tableByName(table)) { newTableNamed(table); made = true; }
-        guests.push({ id: j.guest_id, name: nm, party: party, status: 'confirmed', scheduled: false, table: table, arrived: party, raw: {} });
+        guests.push({ id: j.guest_id, name: nm, party: party, status: 'confirmed', scheduled: false, table: table, arrived: Number(j.arrived != null ? j.arrived : party) || 0, raw: {} });
         origTable[j.guest_id] = j.table_saved ? table : '';
         d.close(); $('q').value = ''; repaint();
         if (made || (table && !j.table_saved)) markDirty();
@@ -543,6 +602,9 @@
   /* 22/11 Richard: "click on person or group to write which table they are at and it will attach them, and from the list they can change or remove".
      A tap (not a drag) on a guest or a group opens this: type a table or pick one. A table that does not exist yet is created.
      29/11: the same dialog seats several ticked guests at once. */
+  /* 14/12 Richard: what a table is for (bride and groom, family, friends, a separated table…), kept with the map */
+  var TABLE_KINDS = ['חתן כלה', 'משפחה', 'משפחת כלה', 'משפחת חתן', 'חברים', 'הפרדה גברים', 'הפרדה נשים'];
+  function kindSelect(t, id) { var ks = TABLE_KINDS.slice(); if (t.kind && ks.indexOf(t.kind) < 0) ks.push(t.kind); return '<select id="' + id + '" aria-label="סוג השולחן"><option value="">בלי סוג</option>' + ks.map(function (k) { return '<option' + (t.kind === k ? ' selected' : '') + '>' + esc(k) + '</option>'; }).join('') + '</select>'; }
   function tableByName(n) { return tables.filter(function (t) { return t.name === n; })[0] || null; }
   function newTableNamed(name) {
     var n = tables.length;
@@ -590,7 +652,7 @@
       if (!t) { t = newTableNamed(name); made = true; }
       if (g) {
         var free = Math.max(0, capOf(t) - seatedAt(t) + (g.table === t.name ? g.party : 0));
-        if (free < g.party) { if (made) tables.pop(); msg('אין מקום בשולחן ' + t.name + ' (' + free + ' פנויים, צריך ' + g.party + ')'); return; }
+        if (free < g.party && !evDay()) { if (made) tables.pop(); msg('אין מקום בשולחן ' + t.name + ' (' + free + ' פנויים, צריך ' + g.party + ')'); return; }
         g.table = t.name; sel = phone() ? null : t.id; selObj = null; close(); markDirty(); paintObjs(); repaint();
         toast(g.name + ' → שולחן ' + t.name + (made ? ' (שולחן חדש)' : ''));
       } else if (many) {
@@ -646,6 +708,25 @@
   }
   function setZoom(z, user) { Z = Math.max(.3, Math.min(2, Math.round(z * 100) / 100)); if (user) zoomed = true; fitWorld(); }
   function zoomFit() { var e = extent(), cw = fscroll.clientWidth, ch = fscroll.clientHeight; if (!cw || !e.w) { setZoom(1); return; } setZoom(phone() ? Math.max(.5, Math.min(1, (cw - 4) / (e.w + 40))) : Math.min(1, (cw - 4) / (e.w + 40), (ch - 4) / (e.h + 40))); fscroll.scrollLeft = 0; fscroll.scrollTop = 0; }
+  /* 14/12 Richard: the hall moves with the Mac trackpad and with fingers on an iPad, not only with + and −.
+     Two fingers scroll (the box scrolls by itself once the hall is larger than the screen); a pinch zooms around the fingers. */
+  function zoomAt(z, cx, cy) {
+    var r = fscroll.getBoundingClientRect(), px = cx - r.left, py = cy - r.top, wx = (fscroll.scrollLeft + px) / Z, wy = (fscroll.scrollTop + py) / Z;
+    setZoom(z, true);
+    fscroll.scrollLeft = wx * Z - px; fscroll.scrollTop = wy * Z - py;
+  }
+  fscroll.addEventListener('wheel', function (e) { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomAt(Z * Math.exp(-e.deltaY / 220), e.clientX, e.clientY); }, { passive: false });
+  (function () {
+    var z0 = 1, d0 = 0, touch = 'ontouchstart' in window;
+    function dist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
+    fscroll.addEventListener('touchstart', function (e) { if (e.touches.length === 2) { z0 = Z; d0 = dist(e.touches); } }, { passive: true });
+    fscroll.addEventListener('touchmove', function (e) { if (e.touches.length !== 2 || !d0) return; e.preventDefault(); zoomAt(z0 * dist(e.touches) / d0, (e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2); }, { passive: false });
+    fscroll.addEventListener('touchend', function (e) { if (e.touches.length < 2) d0 = 0; }, { passive: true });
+    if (!touch) {   /* Safari on a Mac sends a pinch as gesture events */
+      fscroll.addEventListener('gesturestart', function (e) { e.preventDefault(); z0 = Z; });
+      fscroll.addEventListener('gesturechange', function (e) { e.preventDefault(); zoomAt(z0 * e.scale, e.clientX, e.clientY); });
+    }
+  })();
   $('zIn').addEventListener('click', function () { setZoom(Z + .15, true); });
   $('zOut').addEventListener('click', function () { setZoom(Z - .15, true); });
   $('zFit').addEventListener('click', function () { zoomed = false; zoomFit(); });
@@ -659,14 +740,14 @@
   function paintTables() {
     world.querySelectorAll('.tbl').forEach(function (el) { el.remove(); });
     tables.forEach(function (t) {
-      var cap = capOf(t), used = seatedAt(t);
+      var cap = capOf(t), used = seatedAt(t), ckE = ckEnabled(), inN = ckE ? guests.filter(function (g) { return g.table === t.name && hasArrived(g); }).reduce(function (a, g) { return a + g.party; }, 0) : 0, closed = tableClosed(t);
       var el = document.createElement('div');
-      el.className = 'tbl ' + (t.shape === 'rect' ? 'rect' : '') + (used >= cap ? ' full' : '') + (sel === t.id ? ' sel' : '') + (target === t ? ' pickme' : '');
+      el.className = 'tbl ' + (t.shape === 'rect' ? 'rect' : '') + (used >= cap ? ' full' : '') + (used > cap ? ' over' : '') + (closed ? ' closed' : '') + (sel === t.id ? ' sel' : '') + (target === t ? ' pickme' : '');
       el.dataset.id = t.id;
       el.style.cssText = 'left:' + t.x + 'px;top:' + t.y + 'px;width:' + t.w + 'px;height:' + t.h + 'px';
       var seats = '';
-      for (var i = 0; i < cap; i++) { var p = seatPt(t, i, cap); seats += '<span class="seat' + (i < used ? ' on' : '') + '" style="left:' + (p[0] - 5) + 'px;top:' + (p[1] - 5) + 'px"></span>'; }
-      el.innerHTML = seats + '<span class="tn" data-noi18n>' + esc(t.name) + '</span><span class="tc" data-noi18n><b>' + used + '</b> / ' + cap + '</span><span class="rz" title="גררו להגדלה"></span><span class="x" title="הסרת שולחן">×</span>';
+      for (var i = 0; i < cap; i++) { var p = seatPt(t, i, cap); seats += '<span class="seat' + (i < used ? (ckE && i >= inN ? ' wait' : ' on') : '') + '" style="left:' + (p[0] - 5) + 'px;top:' + (p[1] - 5) + 'px"></span>'; }
+      el.innerHTML = seats + '<span class="tn" data-noi18n>' + esc(t.name) + '</span>' + (t.kind ? '<span class="tk">' + esc(t.kind) + '</span>' : '') + '<span class="tc" data-noi18n><b>' + (closed ? '✓ ' : '') + used + '</b> / ' + cap + (used > cap ? ' <b class="ov">+' + (used - cap) + '</b>' : '') + '</span><span class="rz" title="גררו להגדלה"></span><span class="x" title="הסרת שולחן">×</span>';
       world.appendChild(el);
     });
     fitWorld(); paintPop(); stalePrint();
@@ -756,12 +837,19 @@
     var p = document.createElement('div'); p.className = 'pop';
     p.style.left = Math.max(8, Math.min(t.x + t.w + 12, WW - 250)) + 'px'; p.style.top = Math.max(8, t.y) + 'px';
     p.innerHTML = '<div class="ph"><input id="tnm" maxlength="12" value="' + esc(t.name) + '"><small style="color:var(--ink3)" data-noi18n>' + seatedAt(t) + '/' + capOf(t) + '</small></div>' +
-      (at.length ? at.map(function (g) { return '<div class="pr"><span data-noi18n>' + esc(g.name) + ' <small>' + esc(g.party) + '</small></span><button data-un="' + esc(g.id) + '">הסרה</button></div>'; }).join('') : '<div style="color:var(--ink3);font-size:.78rem;padding:.3rem 0">גררו אורחים לכאן</div>') +
+      (at.length ? at.map(function (g) { return '<div class="pr"><span data-noi18n>' + esc(g.name) + ' <small>' + esc(g.party) + '</small></span>' + (ckEnabled() ? '<button type="button" class="pck' + (hasArrived(g) ? ' on' : '') + '" data-ck="' + esc(g.id) + '">' + (hasArrived(g) ? '✓ הגיע' : 'הגיע?') + '</button>' : '') + '<button data-un="' + esc(g.id) + '">הסרה</button></div>'; }).join('') : '<div style="color:var(--ink3);font-size:.78rem;padding:.3rem 0">גררו אורחים לכאן</div>') +
+      (ckEnabled() || canWalkin() ? '<div class="pact">' + (tableClosed(t) ? '<span class="done">✓ שולחן סגור: כולם הגיעו</span>' : (ckEnabled() && at.length ? '<button type="button" id="pClose">סגירת שולחן: כולם הגיעו</button>' : '')) + (canWalkin() ? '<button type="button" id="pWalk">+ אורח חדש לשולחן</button>' : '') + '</div>' : '') +
+      (seatedAt(t) > capOf(t) ? '<div class="povr">יש כאן יותר יושבים ממקומות (+' + (seatedAt(t) - capOf(t)) + ')</div>' : '') +
+      '<div class="pk"><span>סוג:</span>' + kindSelect(t, 'tkind') + '</div>' +
       '<div class="cap">מקומות: <input type="number" id="tcap" min="2" max="40" value="' + capOf(t) + '"> <small>או משכו את הנקודה הזהובה</small></div>';
     world.appendChild(p);
     p.querySelector('#tnm').addEventListener('change', function (e) { if (!renameTable(t, e.target.value)) e.target.value = t.name; });
+    p.querySelector('#tkind').addEventListener('change', function (e) { t.kind = e.target.value; markDirty(); paintTables(); });
     p.querySelector('#tcap').addEventListener('change', function (e) { t.capManual = Math.max(2, Math.min(40, Number(e.target.value) || 2)); markDirty(); paintTables(); });
     p.querySelectorAll('[data-un]').forEach(function (b) { b.addEventListener('click', function () { var g = byId(b.dataset.un); if (g) { g.table = ''; markDirty(); repaint(); } }); });
+    p.querySelectorAll('[data-ck]').forEach(function (b) { b.addEventListener('click', function () { var g = byId(b.dataset.ck); if (g) toggleArrived(g); }); });
+    var pc = p.querySelector('#pClose'); if (pc) pc.addEventListener('click', function () { pc.disabled = true; closeTable(t); });
+    var pw = p.querySelector('#pWalk'); if (pw) pw.addEventListener('click', function () { walkinDialog('', t.name); });
   }
   /* one table, in the dialog: name, seats, shape, who sits there (move / remove), add guests, delete. The phone's way to
      do what the little card beside a table does on a wide screen; the tables list opens it on every screen. */
@@ -773,9 +861,11 @@
       d.body.innerHTML = '<label class="ic-field"><span class="ic-label">שם או מספר השולחן</span><input class="ic-input" id="tdName" maxlength="12" enterkeyhint="done" autocomplete="off" value="' + esc(t.name) + '"></label>' +
         '<div class="ic-row"><span class="ic-row-l">מקומות<small><span>תפוסים</span> <b id="tdUsed" data-noi18n dir="ltr">' + used + '/' + cap + '</b></small></span><span class="ic-step"><button type="button" data-cap="-1" aria-label="פחות">−</button><input type="number" id="tdCap" inputmode="numeric" min="2" max="40" value="' + cap + '" aria-label="מקומות"><button type="button" data-cap="1" aria-label="עוד">+</button></span></div>' +
         '<div class="ic-row"><span class="ic-row-l">צורה</span><span style="display:flex;gap:.35rem"><button type="button" class="ic-chip" style="min-height:44px" data-shp="round" aria-pressed="' + (t.shape !== 'rect') + '">עגול</button><button type="button" class="ic-chip" style="min-height:44px" data-shp="rect" aria-pressed="' + (t.shape === 'rect') + '">ארוך</button></span></div>' +
+        '<div class="ic-row"><span class="ic-row-l">סוג השולחן</span><span>' + kindSelect(t, 'tdKind').replace('<select ', '<select class="ic-input" style="min-height:44px" ') + '</span></div>' +
         '<p class="td-sec">מי יושב כאן</p>' +
-        (at.length ? at.map(function (g) { return '<div class="td-g"><span data-noi18n>' + esc(g.name) + ' <small>· ' + g.party + '</small></span><button type="button" class="ic-btn ic-btn-ghost" data-mv="' + esc(g.id) + '">העברה</button><button type="button" class="ic-btn ic-btn-ghost" style="color:var(--warn)" data-un="' + esc(g.id) + '">הסרה</button></div>'; }).join('') : '<p class="sp-note" style="margin:0 0 .4rem">עוד אין אורחים בשולחן הזה.</p>') +
-        '<button type="button" class="ic-btn ic-btn-secondary ic-btn-block" id="tdAdd" style="margin-top:.7rem">' + IshurIcons.svg('plus') + '<span>הוספת אורחים לשולחן</span></button>';
+        (at.length ? at.map(function (g) { return '<div class="td-g"><span data-noi18n>' + esc(g.name) + ' <small>· ' + g.party + '</small></span>' + (ckEnabled() ? '<button type="button" class="pck' + (hasArrived(g) ? ' on' : '') + '" data-ck="' + esc(g.id) + '">' + (hasArrived(g) ? '✓ הגיע' : 'הגיע?') + '</button>' : '') + '<button type="button" class="ic-btn ic-btn-ghost" data-mv="' + esc(g.id) + '">העברה</button><button type="button" class="ic-btn ic-btn-ghost" style="color:var(--warn)" data-un="' + esc(g.id) + '">הסרה</button></div>'; }).join('') : '<p class="sp-note" style="margin:0 0 .4rem">עוד אין אורחים בשולחן הזה.</p>') +
+        '<button type="button" class="ic-btn ic-btn-secondary ic-btn-block" id="tdAdd" style="margin-top:.7rem">' + IshurIcons.svg('plus') + '<span>הוספת אורחים לשולחן</span></button>' +
+        (ckEnabled() ? (tableClosed(t) ? '<p class="sp-note" style="margin:.6rem 0 0;color:var(--green);font-weight:600">✓ שולחן סגור: כולם הגיעו</p>' : (at.length ? '<button type="button" class="ic-btn ic-btn-secondary ic-btn-block" id="tdClose" style="margin-top:.5rem">סגירת שולחן: כולם הגיעו</button>' : '')) : '') + (canWalkin() ? '<button type="button" class="ic-btn ic-btn-secondary ic-btn-block" id="tdWalk" style="margin-top:.5rem">+ אורח חדש לשולחן</button>' : '');
     }
     render();
     function setCap(v) { t.capManual = Math.max(2, Math.min(40, Number(v) || 2)); markDirty(); paintTables(); render(); }
@@ -785,11 +875,15 @@
       if ((b = e.target.closest('[data-shp]'))) { if (t.shape !== b.dataset.shp) { t.shape = b.dataset.shp; var s = t.shape === 'round' ? [120, 120] : [180, 90]; t.w = s[0]; t.h = s[1]; markDirty(); paintTables(); render(); } return; }
       if ((b = e.target.closest('[data-un]'))) { var g = byId(b.dataset.un); if (g) { g.table = ''; markDirty(); repaint(); render(); toast(g.name + ' חזר/ה לרשימה בלי שולחן'); } return; }
       if ((b = e.target.closest('[data-mv]'))) { var g2 = byId(b.dataset.mv); if (g2) { d.close(); seatDialog({ g: g2 }); } return; }
+      if ((b = e.target.closest('[data-ck]'))) { var g3 = byId(b.dataset.ck); if (g3) toggleArrived(g3).then(render); return; }
+      if (e.target.closest('#tdClose')) { closeTable(t).then(render); return; }
+      if (e.target.closest('#tdWalk')) { d.close(); walkinDialog('', t.name); return; }
       if (e.target.closest('#tdAdd')) { d.close(); setTarget(t); }
     });
     d.body.addEventListener('change', function (e) {
       if (e.target.id === 'tdName') { if (!renameTable(t, e.target.value)) e.target.value = t.name; }
       if (e.target.id === 'tdCap') setCap(e.target.value);
+      if (e.target.id === 'tdKind') { t.kind = e.target.value; markDirty(); paintTables(); }
     });
     d.foot.querySelector('#tdOk').addEventListener('click', function () { var n = d.body.querySelector('#tdName'); if (n && n.value.trim() !== t.name && !renameTable(t, n.value)) return; d.close(); });
     d.foot.querySelector('#tdDel').addEventListener('click', function () { removeTable(t, function () { d.close(); }); });
@@ -802,11 +896,11 @@
         var at = guests.filter(function (g) { return g.table === t.name; }), used = seatedAt(t), cap = capOf(t);
         return '<section class="ic-card tl-card' + (used >= cap ? ' full' : '') + '" data-id="' + esc(t.id) + '"><button type="button" class="tl-h" data-open="' + esc(t.id) + '"><span class="tl-n" data-noi18n>' + esc(tName(t)) + '</span><span class="ic-badge' + (used >= cap ? ' ic-badge-alert' : '') + '" data-noi18n dir="ltr">' + used + '/' + cap + '</span>' + IshurIcons.chev('go') + '</button>' +
           '<div class="tl-meter"><i style="width:' + Math.min(100, Math.round(used / cap * 100)) + '%"></i></div>' +
-          at.map(function (g) { return '<button type="button" class="tl-g" data-g="' + esc(g.id) + '"><span data-noi18n>' + esc(g.name) + '</span><small data-noi18n>' + g.party + '</small></button>'; }).join('') +
+          at.map(function (g) { return '<button type="button" class="tl-g" data-g="' + esc(g.id) + '"><span data-noi18n>' + esc(g.name) + '</span><small data-noi18n>' + (ckEnabled() && hasArrived(g) ? '✓ ' : '') + g.party + '</small></button>'; }).join('') +
           '<div class="tl-add"><button type="button" class="ic-btn ic-btn-ghost ic-btn-block" data-add="' + esc(t.id) + '">' + IshurIcons.svg('plus') + '<span>הוספת אורחים לשולחן</span></button></div></section>';
       }).join('') + '</div>' + (tables.length ? '' : '<p class="sp-empty">עוד אין שולחנות.</p>');
   }
-  function tName(t) { return /^\d+$/.test(t.name) ? T('שולחן') + ' ' + t.name : t.name; }
+  function tName(t) { return (/^\d+$/.test(t.name) ? T('שולחן') + ' ' + t.name : t.name) + (t.kind ? ' · ' + t.kind : ''); }
   $('tlist').addEventListener('click', function (e) {
     var b;
     if ((b = e.target.closest('[data-open]'))) { var t = tbl(b.dataset.open); if (t) tableDialog(t); return; }
@@ -1108,7 +1202,7 @@
   var origTable = {};
   /* 10/12: the map goes up only when the map itself changed (it used to go up with every seated guest and ran into the server's hourly limit, after which nothing was saved). A save that fails is tried again by itself. */
   var planSent = null, failN = 0, loadFail = false;
-  function planNow() { return JSON.stringify({ tables: tables.map(function (t) { return { name: t.name, shape: t.shape, x: t.x, y: t.y, w: t.w, h: t.h, cap: capOf(t) }; }), groups: (function () { var gr = {}; Object.keys(groups).forEach(function (k) { if (k.indexOf('#') < 0) gr[k] = groups[k]; }); return gr; })(), items: items.map(function (o) { return { kind: o.kind, label: o.label, shape: o.shape, color: o.color, x: o.x, y: o.y, w: o.w, h: o.h }; }), splits: splitsNow() }); }
+  function planNow() { return JSON.stringify({ tables: tables.map(function (t) { return { name: t.name, shape: t.shape, x: t.x, y: t.y, w: t.w, h: t.h, cap: capOf(t), kind: t.kind || '' }; }), groups: (function () { var gr = {}; Object.keys(groups).forEach(function (k) { if (k.indexOf('#') < 0) gr[k] = groups[k]; }); return gr; })(), items: items.map(function (o) { return { kind: o.kind, label: o.label, shape: o.shape, color: o.color, x: o.x, y: o.y, w: o.w, h: o.h }; }), splits: splitsNow() }); }
   function postJson(name, body) { return fetch(CFG.endpoint(name), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body }).then(function (r) { return r.json(); }).catch(function () { return null; }); }
   $('save').addEventListener('click', function () {
     if (loadFail) { clearTimeout(autoT); setStatus('לא נטען, רעננו את העמוד', 'dirty'); return; }   /* nothing is saved over a map that was never read */
@@ -1167,7 +1261,7 @@
       $('sub').textContent = evSub;
       guests = (d.guests || []).filter(function (g) { return g.id && g.status !== 'declined'; }).map(function (g) { return { id: g.id, name: g.name || 'ללא שם', party: Number(g.seats) || 1, status: g.status || 'pending', scheduled: !!g.scheduled, table: String(g.table || '').trim(), arrived: Number(g.arrived) || 0, raw: g }; });
       guests.forEach(function (g) { origTable[g.id] = g.table; });
-      tables = ((p && p.tables) || []).map(function (t, i) { return { id: 'T' + i, name: t.name || String(i + 1), shape: t.shape, x: t.x, y: t.y, w: t.w, h: t.h, capManual: t.cap }; });
+      tables = ((p && p.tables) || []).map(function (t, i) { return { id: 'T' + i, name: t.name || String(i + 1), shape: t.shape, x: t.x, y: t.y, w: t.w, h: t.h, capManual: t.cap, kind: String(t.kind || '') }; });
       groups = (p && p.groups && typeof p.groups === 'object') ? p.groups : {};
       items = ((p && Array.isArray(p.items)) ? p.items : []).map(function (o, i) { return { id: 'O' + i, kind: o.kind, label: String(o.label || ''), shape: o.shape, color: o.color, x: Number(o.x) || 0, y: Number(o.y) || 0, w: Number(o.w) || 140, h: Number(o.h) || 100 }; });
       applySplits(p.splits);
