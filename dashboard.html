@@ -2337,7 +2337,86 @@
     window.__ishurRowsAll = function () { while (rowsMore) rowsMore(); };   /* for code that must find a row that is further down */
   })();
 
+  /* 13/12 Richard (first event with our hostesses): a guest who came and is not on the list — added without a phone,
+     confirmed + arrived, with a table. The button sits above the list on the event day; the search text is the name. */
+  var ckLastTap = 0, ckBusy = false, ckPending = false, ckReloadAt = 0;
+  function walkinBar(found) {
+    var on = !!(data && data.checkin && data.checkin.enabled && data.checkin.event_day) && !demo;
+    var bar = document.getElementById('walkinBar');
+    if (!on) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'walkinBar'; bar.style.cssText = 'margin:.5rem 0;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap';
+      bar.innerHTML = '<button type="button" class="ic-btn ic-btn-primary ic-btn-sm" id="walkinBtn" style="min-height:44px"></button><span id="walkinHint" style="font-size:.82rem;color:var(--ink2)"></span>';
+      var ls = $('listSum'); ls.parentNode.insertBefore(bar, ls);
+      bar.querySelector('#walkinBtn').addEventListener('click', function () { openWalkin((query || '').trim()); });
+    }
+    var q = (query || '').trim();
+    bar.querySelector('#walkinBtn').textContent = q && !found ? 'הוספת "' + q + '" כאורח חדש' : 'הוספת אורח שלא ברשימה';
+    bar.querySelector('#walkinHint').textContent = q && !found ? 'לא נמצא ברשימה' : '';
+  }
+  /* the sheet may show the new row a little later: a guest added here stays in the list until the sheet has them */
+  var walkinLocal = [];
+  function walkinMerge() {
+    if (!data) return; data.guests = data.guests || [];
+    walkinLocal = walkinLocal.filter(function (w) { return Date.now() - w.at < 15 * 60000; });
+    walkinLocal.forEach(function (w) { if (!data.guests.some(function (x) { return x.id === w.g.id; })) data.guests.unshift(w.g); });
+  }
+  function arrTotals() { var tot = 0, ppl = 0; (data.guests || []).forEach(function (x) { if (x.arrived) { tot += x.arrived; ppl++; } }); if (data.checkin) { data.checkin.arrived_total = tot; data.checkin.arrived_people = ppl; } }
+  function openWalkin(name) {
+    var box = document.createElement('div'); box.className = 'ic-dlg-bg kpad';
+    var inp = 'style="min-height:44px;font-size:16px;padding:0 .6rem;border:1px solid var(--line,#ccc);border-radius:8px;width:100%;box-sizing:border-box"';
+    box.innerHTML = '<div class="kp"><h3>אורח שלא ברשימה</h3><p class="kp-sub">בלי טלפון, לא נשלחת אליו הודעה. נרשם כמגיע וכמי שהגיע.</p>' +
+      '<div style="display:grid;gap:.5rem">' +
+      '<input id="wkName" placeholder="שם" autocomplete="off" maxlength="60" ' + inp + '>' +
+      '<input id="wkParty" type="number" inputmode="numeric" min="1" max="20" value="1" aria-label="כמה הגיעו" ' + inp + '>' +
+      '<input id="wkTable" placeholder="שולחן (אפשר להשאיר ריק)" maxlength="12" autocomplete="off" ' + inp + '>' +
+      '<p id="wkMsg" style="font-size:.82rem;margin:0;min-height:1.2em;color:var(--ink2)"></p>' +
+      '<div style="display:flex;gap:.5rem"><button type="button" class="ic-btn ic-btn-primary" id="wkSave" style="flex:1;min-height:44px">הוספה</button><button type="button" class="ic-btn ic-btn-secondary" id="wkNo" style="min-height:44px">ביטול</button></div></div></div>';
+    document.body.appendChild(box); try { dlgUp(box); } catch (e) {}
+    var q = function (id) { return box.querySelector('#' + id); };
+    q('wkName').value = name || ''; (name ? q('wkTable') : q('wkName')).focus();
+    q('wkNo').addEventListener('click', function () { box.remove(); });
+    box.addEventListener('click', function (e) { if (e.target === box) box.remove(); });
+    q('wkSave').addEventListener('click', function () {
+      var nm = q('wkName').value.trim(), party = Math.max(1, Math.min(20, parseInt(q('wkParty').value, 10) || 1)), table = q('wkTable').value.trim();
+      if (!nm) { q('wkMsg').textContent = 'חסר שם'; q('wkName').focus(); return; }
+      q('wkSave').disabled = true; q('wkMsg').textContent = 'שומרים…';
+      fetch(CFG.endpoint('guest-add'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, walkin: true, name: nm, party: party, table: table }) })
+        .then(function (r) { return r.json(); }).then(function (j) {
+          if (!j || !j.ok) { q('wkSave').disabled = false; q('wkMsg').textContent = 'לא נשמר, נסו שוב'; return; }
+          data.guests = data.guests || [];
+          walkinLocal.push({ at: Date.now(), g: { id: j.guest_id, name: j.name, phone: '', status: 'confirmed', seats: j.party, arrived: j.party, table: j.table || '' } });
+          walkinMerge();
+          if (j.table && !j.table_saved) { seatDirty[j.guest_id] = j.table; setTimeout(function () { try { $('seatSave').disabled = false; $('seatSave').click(); } catch (e) {} }, 5000); }
+          if (data.totals) { data.totals.confirmed = (data.totals.confirmed || 0) + 1; data.totals.confirmed_seats = (data.totals.confirmed_seats || 0) + j.party; data.totals.invitations = (data.totals.invitations || 0) + 1; }
+          ckLastTap = Date.now(); arrTotals(); box.remove(); query = ''; $('gsearch').value = ''; try { render(); } catch (e) { renderRows(); }
+          IshurUX.toast('נוסף: ' + j.name + ' · ' + j.party + (j.table ? ' · שולחן ' + j.table : ''));
+        }).catch(function (e) { try { console.error('walkin', e && e.stack || e); } catch (x) {} q('wkSave').disabled = false; q('wkMsg').textContent = 'לא נשמר, נסו שוב'; });
+    });
+  }
+  /* 13/12 Richard: "שיציג אפילו בלי רענון מכל מכשיר" — while the check-in sheet is open the marks are asked for every 5 s */
+  setInterval(function () {
+    if (demo || !token || !data || !data.checkin || !data.checkin.enabled || document.visibilityState !== 'visible' || ckBusy) return;
+    if (document.querySelector('.kpad')) return;
+    ckBusy = true;
+    fetch(CFG.endpoint('checkin'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, list: true }) })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        ckBusy = false;
+        if (!j || !j.ok || !j.arrived || Date.now() - ckLastTap < 6000) return;
+        var known = {}, changed = false, unknown = false;
+        (data.guests || []).forEach(function (g) { if (!g.id) return; known[g.id] = 1; var n = j.arrived[g.id] || 0; if ((g.arrived || 0) !== n) { g.arrived = n; changed = true; } });
+        Object.keys(j.arrived).forEach(function (id) { if (!known[id]) unknown = true; });
+        if (unknown && Date.now() - ckReloadAt > 30000) { ckReloadAt = Date.now(); reloadData(); return; }
+        if (!changed) return;
+        arrTotals();
+        var a = document.activeElement; if (a && a.classList && a.classList.contains('tbl-in')) { ckPending = true; return; }
+        renderRows();
+      }).catch(function () { ckBusy = false; });
+  }, 5000);
+  document.addEventListener('focusout', function () { if (!ckPending) return; ckPending = false; setTimeout(function () { var a = document.activeElement; if (!a || !a.classList || !a.classList.contains('tbl-in')) renderRows(); }, 300); });
+
   function renderRows() {
+    walkinMerge();
     var needle = query.trim().toLowerCase();
     var list = (data.guests || []).filter(function (g) {
       if (filter === 'failed') { if (!notReached(g)) return false; }
@@ -2369,6 +2448,7 @@
         ? list.length + ' רשומות · ' + sum + ' מוזמנים'
         : '';
     }
+    walkinBar(list.length);
     if (!list.length) {
       $('rows').innerHTML = '<div class="empty">' +
         (needle ? 'לא נמצא מוזמן שמתאים לחיפוש.' : filter === 'failed' ? ((data.sends || []).some(function (x) { return x.key === 'invite' && (x.status === 'sent' || x.status === 'passed'); }) ? 'ההזמנה הגיעה לכל המוזמנים.' : 'ההזמנות עוד לא נשלחו.') : 'אין כאן אף אחד עדיין.') + '</div>';
@@ -2400,7 +2480,7 @@
       if (filter === 'failed') st = { pill: 'no', label: notReached(g) || st.label };
       /* confirmed guests get a table box; the rest keep the layout aligned */
       var esc = function (s) { return String(s || '').replace(/[&<>"]/g, ''); };
-      var tbl = '<span class="row-t">' + (g.status === 'confirmed' && g.id
+      var tbl = '<span class="row-t">' + (g.status === 'confirmed' && g.id || g.arrived && g.id
         ? '<input class="tbl-in" data-id="' + esc(g.id) + '" value="' + esc(seatDirty[g.id] != null ? seatDirty[g.id] : g.table) + '" placeholder="שולחן" aria-label="שולחן" inputmode="text" maxlength="12"' + (over ? ' disabled title="' + OVER_HINT + '"' : '') + '>'
         : (g.table ? '<span class="tbl-chip">' + esc(g.table) + '</span>' : '')) + '</span>' +
         /* 25/11 Richard: a guest who confirmed can still be changed by hand (not coming / undecided / another count) */
@@ -2416,7 +2496,7 @@
              '<span class="row-s">' + (g.seats ? escH(g.seats) : '—') + '</span>' + tbl + '</div>' + fq;
     };
     drawRows(list, rowHtml, rowsHead);
-    var anyConfirmed = (data.guests || []).some(function (g) { return g.status === 'confirmed' && g.id; });
+    var anyConfirmed = (data.guests || []).some(function (g) { return (g.status === 'confirmed' || g.arrived) && g.id; });
     $('seatBar').hidden = !anyConfirmed;
     if (over) {
       $('seatSave').disabled = true;
@@ -2496,7 +2576,7 @@
         fetch(CFG.endpoint('checkin'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, guest_id: gid, arrived: n }) })
           .then(function (r) { return r.json(); }).then(function (j) {
             if (!j || !j.ok) { b.disabled = false; IshurUX.toast('לא נשמר, נסו שוב'); return; }
-            g.arrived = n;
+            g.arrived = n; ckLastTap = Date.now();
             var tot = 0, ppl = 0; (data.guests || []).forEach(function (x) { if (x.arrived) { tot += x.arrived; ppl++; } });
             data.checkin.arrived_total = tot; data.checkin.arrived_people = ppl;
             box.remove(); render();

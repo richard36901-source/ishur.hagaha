@@ -16192,6 +16192,12 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       const tok = String(b.token || '').trim();
       const rec = /^[0-9a-f-]{36}$/.test(tok) ? await tokenRecord(env, tok) : null;
       if (!rec || !env.RATE) return deny(404, 'unknown-token', origin);
+      /* 13/12 (Richard: "שיציג בלי רענון מכל מכשיר"): the open boards ask for the marks every few seconds */
+      if (b.list) {
+        if (await overBudget(env, 'rl:checkinlist:' + tok, 20000, 3600)) return deny(429, 'slow-down', origin);
+        const av = arrivedView(await kvPrefixPar(env, `arrived:${tok}:`), await arrivedRecentOf(env, tok));
+        return okJson({ ok: true, arrived: av.byId, total: av.total, people: av.people }, origin);
+      }
       if (await overBudget(env, 'rl:checkin:' + tok, 2000, 3600)) return deny(429, 'slow-down', origin);
       const gid = String(b.guest_id || '').trim(); if (!gid || gid.length > 60) return deny(400, 'bad-guest', origin);
       /* 06/12 security review: any string became a KV key. The id must be a guest of THIS event, by the sheet the board reads.
@@ -16299,6 +16305,42 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       if (b.mode === 'tier' && tier.left <= 0) return okJson({ ok: false, error: 'tier-full', used, left: Math.max(0, LIMIT - used), limit: LIMIT, tier }, origin);
       if (mode === 'free' && used >= LIMIT) return okJson({ ok: false, error: 'limit', used, left: 0, limit: LIMIT, tier }, origin);
       const name = String(b.name || '').replace(/[<>]/g, '').trim().slice(0, 60);   /* 12/11 security: a name is text, never markup */
+      const newGuestId = () => 'G-' + tok.slice(0, 8) + '-' + nextGuestSeq((raw && raw.guests && raw.guests.values) || [], tok.slice(0, 8));   /* 24/11: a removed guest keeps its id, so count from the highest, not from the live rows */
+      /* 13/12 (Richard, at the door of the first event with our hostesses): a guest who came and is not on the list is
+         added without a phone — confirmed, marked as arrived, with a table when one is given. Event day only; nothing is
+         sent to them (every send skips a row without a phone) and the add-a-guest allowance is not used. */
+      if (b.walkin) {
+        if (!name) return deny(400, 'bad-name', origin);
+        if (!ev || String(ev[6] || '').trim().slice(0, 10) !== ilDate()) return deny(409, 'not-event-day', origin);
+        const wParty = Math.max(1, Math.min(20, parseInt(b.party, 10) || 1));
+        const wTable = String(b.table ?? '').replace(/[<>]/g, '').trim().slice(0, 12);
+        const wNow = new Date().toISOString();
+        const wRow = new Array(29).fill('');
+        wRow[0] = rec.clientId; wRow[1] = rec.name || ''; wRow[2] = newGuestId();
+        wRow[3] = name; wRow[5] = String(wParty); wRow[13] = String(wParty); wRow[15] = 'מגיע';
+        wRow[24] = 'נוסף בכניסה'; wRow[25] = wNow; wRow[28] = tok;
+        const wr = await hookFetch(env, env.HOOK_EVENTS, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event_type: 'guests_file', token: tok, file_name: 'dashboard', guest_count: 1, skipped_count: 0, append_body: JSON.stringify({ values: [wRow] }) }),
+        }).catch(() => null);
+        if (!wr || wr.status !== 200) return deny(502, 'writer-failed', origin);
+        await env.RATE.put('uploaded:' + tok, wNow).catch(() => {});
+        await env.RATE.put(`arrived:${tok}:${wRow[2]}`, String(wParty), { expirationTtl: 120 * 86400 }).catch(() => {});
+        await arrivedRecentPut(env, tok, wRow[2], wParty);
+        await env.RATE.delete('ciids:' + tok).catch(() => {});
+        /* the table goes through the seating write, which needs the new row on the sheet; when it is not there yet the board keeps the table and saves it with its own button */
+        let tableSaved = false;
+        if (wTable) {
+          for (let i = 0; i < 2 && !tableSaved; i++) {
+            const sr = await handleSeating(new Request(request.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: tok, assignments: [{ id: wRow[2], table: wTable }] }) }), env, origin).catch(() => null);
+            tableSaved = !!(sr && sr.ok);
+            if (!tableSaved && i === 0) await new Promise(r => setTimeout(r, 1500));
+          }
+        }
+        const wActor = await actorOf(env, request, b, actorDeps()).catch(() => null);
+        await logEvent(env, { area: 'לוח לקוח', action: `${actorLabel(wActor)}: אורח נוסף בכניסה (בלי טלפון)`, ok: true, token: tok, detail: `${name} · ${wParty}${wTable ? ' · שולחן ' + wTable + (tableSaved ? '' : ' (עוד לא נשמר)') : ''}` }).catch(() => {});
+        return okJson({ ok: true, walkin: true, guest_id: wRow[2], name, party: wParty, table: wTable, table_saved: tableSaved }, origin);
+      }
       const phone = normPhone(b.phone || '');
       const party = Math.max(1, Math.min(20, parseInt(b.party, 10) || 1));
       if (!name) return deny(400, 'bad-name', origin);
@@ -16306,7 +16348,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       if (gRows.some(g => normPhone(g[4] || '') === phone)) return okJson({ ok: false, error: 'duplicate', used, left: LIMIT - used, tier }, origin);
       const now = new Date().toISOString();
       const row = new Array(29).fill('');
-      row[0] = rec.clientId; row[1] = rec.name || ''; row[2] = 'G-' + tok.slice(0, 8) + '-' + nextGuestSeq((raw && raw.guests && raw.guests.values) || [], tok.slice(0, 8));   /* 24/11: a removed guest keeps its id, so count from the highest, not from the live rows */
+      row[0] = rec.clientId; row[1] = rec.name || ''; row[2] = newGuestId();   /* 24/11: a removed guest keeps its id, so count from the highest, not from the live rows */
       row[3] = name; row[4] = phone; row[5] = String(party);
       row[24] = 'נוסף מהדשבורד'; row[25] = now; row[28] = tok;
       const r = await hookFetch(env, env.HOOK_EVENTS, {
