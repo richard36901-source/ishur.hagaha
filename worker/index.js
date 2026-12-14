@@ -17313,7 +17313,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
           const today = ilDate();
           /* ?checkin=1 on the board previews the sheet before the day (demo to a client, hostess rehearsal) */
           /* Richard 21/10: check-in is for everyone on the event day (some hosts do it themselves) */
-          const enabled = evDate === today || b_isAdminish(stampFields);
+          /* 14/12 Richard: after the event the list still shows who arrived and a mark can still be set */
+          const enabled = (!!evDate && evDate <= today) || b_isAdminish(stampFields);
           const arr = (evDate === today || evDate < today || b_isAdminish(stampFields)) ? await kvPrefix(env, `arrived:${token}:`) : {};
           /* 13/12: kvPrefix keys are guest ids (the prefix is cut off); the last minutes' marks come from arrnew (arrivals.js) */
           const av = arrivedView(arr, enabled ? await arrivedRecentOf(env, token) : {});
