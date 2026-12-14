@@ -1469,6 +1469,44 @@
       }).catch(function () {});
   })();
 
+  /* 14/12 Richard: ?view=1 opens step 2 filled with what the client set, to look at only. Nothing can be saved from it. */
+  (function () {
+    if (qs.get('view') !== '1' || !token) return;
+    fetch(String(CFG.endpoint('status') || '').replace(/\/api\/status$/, '/api/setup-view'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token }) })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        var v = j && j.ok && j.setup; if (!v) return;
+        show('setupView');
+        var set = function (id, val) { var el = $(id); if (el && val != null && val !== '') { el.value = val; if (el._idate && el._idate.syncLabel) el._idate.syncLabel(); } };
+        var fire = function (id, ev) { var el = $(id); if (el) el.dispatchEvent(new Event(ev, { bubbles: true })); };
+        var o = CFG.OCCASIONS.filter(function (x) { return x.label === v.occasion_label || x.value === v.occasion_label; })[0];
+        if (o) { occ.value = o.value; S.occasion = o.value; $('occRow').hidden = true; $('occFixed').hidden = false; $('occFixedTxt').textContent = o.label; syncOccasion(); }
+        else if (v.occasion_label) { $('occFixed').hidden = false; $('occFixedTxt').textContent = v.occasion_label; }
+        var two = !!CFG.occasionNames(S.occasion)[1], parts = two ? String(v.title || '').split(/ ו(?=\S)/) : [v.title];
+        set('f-name1', parts[0] || v.title); if (two && parts.length > 1) set('f-name2', parts.slice(1).join(' ו'));
+        set('f-title', v.title);
+        set('f-venue', v.venue); set('f-addr', v.addr); set('f-city', v.city); set('f-extra', v.description);
+        set('f-edate', v.date); fire('f-edate', 'input'); fire('f-edate', 'change');
+        set('f-time', v.time); fire('f-time', 'change');
+        if (v.style) { S.style = v.style; try { renderStyles(); } catch (e) {} }
+        if (v.image_url) { $('imgChip').hidden = false; $('imgThumb').src = v.image_url; $('imgName').textContent = 'התמונה שהועלתה'; $('imgBtn').hidden = true; }
+        try { renderPreview(); } catch (e) {}
+        var lock = function () {
+          set('f-sd1', v.sd1); set('f-sd2', v.sd2); set('f-sd3', v.sd3); set('f-sd4', v.sd4);
+          try { renderTimeline(); } catch (e) {}
+          var sv = $('setupView');
+          sv.querySelectorAll('input,select,textarea,button').forEach(function (el) { el.disabled = true; });
+          var sb = $('saveBtn'); if (sb) sb.hidden = true;
+          if (!$('viewNote')) {
+            var n = document.createElement('div'); n.id = 'viewNote'; n.setAttribute('role', 'status');
+            n.style.cssText = 'position:sticky;top:0;z-index:5;background:#FFF6DA;color:#5A4500;border:1px solid #E5CF8A;border-radius:8px;padding:.6rem .8rem;margin:0 0 .8rem;font-size:.86rem;font-weight:600';
+            n.textContent = 'תצוגה בלבד: כך הלקוח הגדיר את האירוע' + (v.sd1 ? ' · שליחה 1: ' + v.sd1 : '') + (v.sd2 ? ' · שליחה 2: ' + v.sd2 : '') + (v.sd4 ? ' · תזכורת שנייה: ' + v.sd4 : '') + (v.sd3 ? ' · שליחה 3: ' + v.sd3 : '') + (v.mode ? ' · מצב לוח: ' + v.mode : '') + '. אי אפשר לשמור מכאן.';
+            sv.insertBefore(n, sv.firstChild);
+          }
+        };
+        setTimeout(lock, 400); setTimeout(lock, 1800);   /* the parents' names and the schedule arrive a moment later */
+      }).catch(function () {});
+  })();
+
   /* Richard 27/10: upgrade from the upload page — the same picker as the
      dashboard (more guests and/or a higher plan, pay the difference), with the
      guest count pre-selected to the smallest tier that fits the file. */

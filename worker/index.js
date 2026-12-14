@@ -15695,6 +15695,21 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       let rec = null; try { rec = JSON.parse(await env.RATE.get('budget:' + tok)); } catch {}
       return okJson({ ok: true, items: (rec && rec.items) || null, gifts: (rec && rec.gifts) || 0, gifts_n: (rec && rec.gifts_n) || 0 }, origin);
     }
+    /* 14/12 Richard: the setup step exactly as the client filled it (upload.html?t=…&view=1, read only). The event row and the
+       few keys the form writes; the token is the key, like the board. Nothing is written. */
+    if (url.pathname === '/api/setup-view' && request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      const tok = String(b.token || '').trim();
+      if (!/^[0-9a-f-]{36}$/.test(tok) || !(await tokenRecord(env, tok))) return deny(404, 'unknown-token', origin);
+      if (await overBudget(env, 'rl:setupview:' + tok, 120, 3600)) return deny(429, 'slow-down', origin);
+      const raw = await readSnapshot(env, 'dashboard').catch(() => null);
+      const ev = raw && raw.events && Array.isArray(raw.events.values) ? raw.events.values.find(r => String((r || [])[1] || '').trim() === tok) : null;
+      if (!ev) return deny(404, 'event-not-found', origin);
+      const c = i => String(ev[i] ?? '').trim(), day = i => c(i).slice(0, 10);
+      const [st, r2] = env.RATE ? await Promise.all([env.RATE.get('invstyle:' + tok).catch(() => null), env.RATE.get('rem2:' + tok).catch(() => null)]) : [null, null];
+      return okJson({ ok: true, setup: { occasion_label: c(5), title: c(34), date: day(6), time: c(36), venue: c(4), addr: c(38), city: c(37), style: String(st || c(33) || ''), description: c(35),
+        mode: c(42), sd1: day(39), sd2: day(40), sd3: day(41), sd4: String(r2 || '').slice(0, 10), image_url: c(44), plan: c(31), tier: c(32) } }, origin);
+    }
     if (url.pathname === '/api/seatplan' && request.method === 'POST') {
       let b = {};
       try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
