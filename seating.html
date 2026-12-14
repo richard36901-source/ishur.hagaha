@@ -698,10 +698,12 @@
   /* ── the hall: a world in its own pixels behind a scrolling, scaled window ── */
   var world = $('world'), fscroll = $('fscroll'), Z = 1, zoomed = false, WW = 0, WH = 0;
   function extent() { var mx = 0, my = 0; tables.concat(items).forEach(function (o) { mx = Math.max(mx, o.x + o.w); my = Math.max(my, o.y + o.h); }); return { w: mx, h: my }; }
+  var BOARD = 4200;   /* the server keeps a table up to x/y 4000 */
   function fitWorld() {
     var e = extent(), ph = phone(), cw = fscroll.clientWidth, ch = fscroll.clientHeight;
     if (!cw || !ch) return;
-    WW = Math.ceil(Math.max(cw / Z, e.w + (ph ? 60 : 14), ph ? 700 : 0)); WH = Math.ceil(Math.max(ch / Z, e.h + (ph ? 80 : 14), ph ? 560 : 0));
+    /* 14/12 Richard: the hall is an open board (like a whiteboard), not a frame fixed to the screen: on a wide screen it is BOARD wide and high and you move over it */
+    WW = Math.ceil(Math.max(cw / Z, e.w + (ph ? 60 : 14), ph ? 700 : BOARD)); WH = Math.ceil(Math.max(ch / Z, e.h + (ph ? 80 : 14), ph ? 560 : BOARD));
     world.style.width = WW + 'px'; world.style.height = WH + 'px'; world.style.transform = 'scale(' + Z + ')';
     $('fsize').style.width = Math.floor(WW * Z) + 'px'; $('fsize').style.height = Math.floor(WH * Z) + 'px';
     $('zVal').textContent = Math.round(Z * 100) + '%';
@@ -1029,7 +1031,12 @@
     var tEl = e.target.closest('.tbl');
     if (tEl) { var t2 = tbl(tEl.dataset.id); if (t2) { var p1 = wpt(e); begin({ kind: 'table', t: t2, ox: p1.x - t2.x, oy: p1.y - t2.y, moved: false, el: tEl, hold: true }, e); } return; }
     if (e.target.closest('.fscroll') && (sel || selObj)) { sel = null; if (selObj) { selObj = null; paintObjs(); } paintTables(); }
+    /* the empty floor, held with the mouse, moves the board */
+    if (e.pointerType === 'mouse' && e.target.closest('.fscroll') && !e.target.closest('.zoom,.fab')) { panAt = { x: e.clientX, y: e.clientY, l: fscroll.scrollLeft, t: fscroll.scrollTop }; fscroll.style.cursor = 'grabbing'; e.preventDefault(); }
   });
+  var panAt = null;
+  document.addEventListener('pointermove', function (e) { if (!panAt) return; fscroll.scrollLeft = panAt.l - (e.clientX - panAt.x); fscroll.scrollTop = panAt.t - (e.clientY - panAt.y); });
+  document.addEventListener('pointerup', function () { if (panAt) { panAt = null; fscroll.style.cursor = ''; } });
   function moveTo(pt) {
     var e = { clientX: pt.x, clientY: pt.y };
     if (drag.kind === 'group' || drag.kind === 'guest') {

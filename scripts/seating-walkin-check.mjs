@@ -93,6 +93,8 @@ const z0 = await p2.locator('#zVal').textContent();
 await p2.evaluate(() => { const f = document.getElementById('fscroll'), r = f.getBoundingClientRect(); f.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, ctrlKey: true, bubbles: true, cancelable: true, clientX: r.left + 200, clientY: r.top + 200 })); });
 const z1 = await p2.locator('#zVal').textContent();
 ok(parseInt(z1) > parseInt(z0), 'a trackpad pinch zooms the hall', z0 + ' → ' + z1);
+const pan = await p2.evaluate(async () => { const f = document.getElementById('fscroll'); f.scrollLeft = 0; f.scrollTop = 0; const r = f.getBoundingClientRect(); const w = document.getElementById('world'); const at = { clientX: r.left + r.width - 80, clientY: r.top + r.height - 80 }; const tgt = document.elementFromPoint(at.clientX, at.clientY); tgt.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse', button: 0, pointerId: 5, ...at })); document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pointerId: 5, clientX: at.clientX - 300, clientY: at.clientY - 200 })); document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 5 })); return { l: f.scrollLeft, t: f.scrollTop, sw: f.scrollWidth, cw: f.clientWidth }; });
+ok(pan.sw > pan.cw * 2 && pan.l >= 290 && pan.t >= 190, 'the hall is a wide board and a drag on the empty floor moves it', JSON.stringify(pan));
 ok(!errs.length, 'no page errors', errs.join(' | ').slice(0, 300));
 await br.close(); server.close();
 console.log(fail ? 'FAIL ' + fail : 'PASS'); process.exit(fail ? 1 : 0);
