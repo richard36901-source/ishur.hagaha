@@ -2462,7 +2462,8 @@
        planner seats people who have not answered yet, and hosts want to see
        it here too. Confirmed guests can still type a table in place. */
     var anyConfirmedNow = (data.guests || []).some(function (g) { return g.id; });
-    if (data.checkin && data.checkin.enabled) {
+    /* 14/12 Richard: after the event the total of who arrived stays on the board */
+    if (data.checkin && (data.checkin.enabled || data.checkin.arrived_total)) {
       var ckSum = $('listSum');
       if (ckSum) ckSum.insertAdjacentHTML('afterbegin', '<b style="color:var(--green2)">הגיעו ' + (data.checkin.arrived_total || 0) + ' אנשים (' + (data.checkin.arrived_people || 0) + ' רשומות)</b> · ');
     }
