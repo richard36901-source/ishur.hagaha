@@ -86,7 +86,7 @@ import { handleLeadStats } from './lead-stats.js';   /* 05/12 lead analytics: wh
 import { periodicReport, monthIncome, reportText, monthCut, ilDay as reportDay, reportHtml, reportPdfHtml, reportPdf } from './periodic-report.js';
 import { handleHostessPay, handleReceiptUpload, handleReceiptGet, syncShift, hostessDayMessages } from './hostess-pay.js';
 import { checkinUrl } from './staff.js';
-import { META_PIXEL_ID, META_AD_ACCOUNT, META_CAMPAIGN_ID, META_OTHER_CAMPAIGNS, AD_BAD, adsHealth, adsHealthAlert, ADS_STATUS, adsHealthWatch, metaAds, capiEvent, capiPurchase, handleAdReports } from './ads.js';
+import { META_PIXEL_ID, META_AD_ACCOUNT, META_CAMPAIGN_ID, META_OTHER_CAMPAIGNS, AD_BAD, adsHealth, adsHealthAlert, ADS_STATUS, adsHealthWatch, metaAds, capiEvent, capiPurchase, handleAdReports, crmEventsOn, capiSkip, keepLeadMatch, leadStageToMeta } from './ads.js';
 import { validateDesignBrief, createDesignItem, designItemName, isDesignPayment, designTokenOf } from './design.js';
 import { validateClientBrief, newFlow, addVersion, approveDesign, requestChanges, buyRound, grantPaidRound, markDone, roundsTotal, canRequestChanges, designRoundRef, DESIGN_ROUND_PRICE, DESIGN_ROUND_DESC, DESIGN_REF_MAX, DFILE_ID_RE } from './design.js';   /* 03/11 dashboard design flow */
 import { priceQuote, readQuoteRef, purchaseCovered, descHasPackage, addonList, closeMessage, hostessesFor, buildCode, DESIGN_PRICE, HOSTESS_PRICE, BUNDLES as PL_BUNDLES, bundleLive, pickBundle } from './paylink.js';   /* 03/11 pay links v2 */
@@ -162,7 +162,9 @@ import { handleRaffle } from './raffle.js';
 import { handleMondayWebhook, reconcileLeads, editLead, autoCloseByPhone, autoCloseBackfill, boardLeads } from './leads-sync.js';   /* 16/11 leads screen ⇄ monday */
 import { handleOneoff, drainOneoffs } from './oneoff.js';   /* 29/11 one-off guest sends run by the Worker itself */
 import { triedReach, leadForId, drainTriedReach, handleMondayReach, handleReachReply, remindCallbacks } from './tried-reach.js';   /* 25/11 "ניסינו להשיג" button (screen + monday) */
-import { makeStore as makeCrmStore } from './store.js';
+import { makeStore as makeCrmStore, onLeadStatus } from './store.js';
+/* AUT-1236: every real change of a lead's status is offered to Meta (only for instant-form leads, only with META_CRM_EVENTS on) */
+onLeadStatus((env, row) => leadStageToMeta(env, row));
 import { handleCrm, crmOnPaid, crmTouch, mondayNewLeads } from './crm.js';   /* 03/11 CRM (docs/CRM-API-2026-11-03.md) */
 const crmStoreOrNull = env => { try { return (env && (env.RATE || env.OPS_DB)) ? makeCrmStore(env) : null; } catch { return null; } };
 import { runBrain } from './brain.js';   /* 03/11 ops brain: checks + playbooks every 10 min */
@@ -1432,6 +1434,7 @@ async function pullMetaFormLeads(env, { dry = false, since = null } = {}) {
       const ts = Math.floor(Date.parse(l.created_time) / 1000); if (ts > newest) newest = ts;
       if (dry) continue;
       await env.RATE.put(key, l.created_time, { expirationTtl: 180 * 86400 });
+      if (phone) await env.RATE.put('mleadid:' + phone, JSON.stringify({ id: String(l.id), at: l.created_time }), { expirationTtl: 400 * 86400 }).catch(() => {});   /* AUT-1236: the CRM stage events need it */
       if (!phone) { await slackPost(env, `📋 *ליד מטופס מטא בלי טלפון* · ${name || '?'} · ${email || ''} · ${ad.name}`, { oneoff: true }); continue; }   /* oneoff: a lead arrived */
       const fields = {
         name, phone, email, occasion: cleanOccasion(occasion), notes: extra, event_type: 'lead',
@@ -15290,7 +15293,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         const dup = findDuplicateClient((raw && raw.events && raw.events.values) || [], b.phone, { event_date: String(b.event_date || ''), occasion: String(b.occasion || '') });
         if (dup) return okJson({ ok: false, why: 'duplicate', existing: dup }, origin);
       }
-      const r = await createManualClient(env, b, { manager: true, user: (acc.me && acc.me.email) || '', invoiceTask: (e, x) => openInvoiceTask(e, x), runPayment: f => processGrowPayment(env, f), log: x => logEvent(env, x) });
+      const r = await createManualClient(env, b, { manager: true, user: (acc.me && acc.me.email) || '', invoiceTask: (e, x) => openInvoiceTask(e, x), runPayment: f => processGrowPayment(env, f),
+        reportPurchase: async (e, x) => { if (!crmEventsOn(e)) return { skip: 'off' }; const why = capiSkip(e, { phone: x.phone, ref: x.ref }); if (why) return { skip: why }; await capiPurchase(e, { phone: x.phone, value: x.value, ref: x.ref, source: 'system' }); return { sent: true }; }, log: x => logEvent(env, x) });
       if (r.status === 400) return deny(400, r.why, origin);
       if (r.ok && fromLead) {
         const who = String((acc.me && (acc.me.name || acc.me.email)) || 'מנהל').slice(0, 40);
@@ -17554,6 +17558,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         const eid = String(stampFields.event_id || '');
         /* 27/09: only a completed form is a Lead. Partials went out as Lead too, so Meta optimised toward people who type a phone and leave (and bots). */
         const capiX = { fbp: stampFields.fbp, fbc: stampFields.fbc, ua: stampFields.user_agent || request.headers.get('User-Agent'), ip: request.headers.get('CF-Connecting-IP') };
+        if (crmEventsOn(env) && stampFields.phone) await keepLeadMatch(env, stampFields.phone, capiX).catch(() => {});   /* AUT-1236 (3): kept for the Purchase */
         if (eid && et === 'lead_partial') await capiEvent(env, 'LeadStart', { ...capiX, phone: stampFields.phone, email: stampFields.email, eventId: eid });
         if (et === 'lead_submitted' && stampFields.lead_event_id) await capiEvent(env, 'Lead', { ...capiX, phone: stampFields.phone, email: stampFields.email, eventId: String(stampFields.lead_event_id) });
         if (eid && /checkout/i.test(et)) await capiEvent(env, 'InitiateCheckout', { ...capiX, phone: stampFields.phone, email: stampFields.email, eventId: eid, value: stampFields.price || stampFields.sum || 0 });

@@ -5,7 +5,7 @@
    callBoard stay in index.js for now (they lean on ops stats / Retell).
    Shalev's campaign (META_OTHER_CAMPAIGNS) is read-only here, always.
    ========================================================================== */
-import { normPhone, seenOnce, sha256Hex, isAdmin, okJson, deny } from './lib.js';
+import { normPhone, seenOnce, sha256Hex, isAdmin, okJson, deny, isTestPhone } from './lib.js';
 import { slackPost, slackSend, slackResolve, alert } from './slack.js';
 import { logEvent } from './evlog.js';
 import { ilDate } from './shir.js';
@@ -179,23 +179,109 @@ export async function capiEvent(env, name, { phone, email, eventId, value, fbp, 
   if (!r || !r.ok) await logEvent(env, { area: 'מטא', action: `CAPI ${name} לא דווח`, ok: false, phone: ph, detail: JSON.stringify((r && r.data && r.data.error) || 'no-response').slice(0, 200) }).catch(() => {});
 }
 
-export async function capiPurchase(env, { phone, email, value, ref }) {
+/* ══ AUT-1236 · closings go back to Meta (15/12/2026) ══════════════════════════════════════════════════════════════
+   Three additions, all behind META_CRM_EVENTS = "1" (off = the worker behaves exactly as before):
+   1. capiLeadStage   — a CRM stage event for a lead that came from a Meta instant form (lead_id), on every status
+   2. capiPurchase    — a manual client (bit / paybox / cash / transfer) reports its paid sum (opts.source 'system')
+   3. capiPurchase    — the browser ids kept on the lead at form time (fbp, fbc, IP, UA) + external_id + lead_id
+   Tests never reach Meta: a test phone, a TEST- ref and a simulated run are refused here (capiSkip). On staging nothing
+   is sent without META_TEST_EVENT_CODE (Events Manager → Test events), so staging never writes real events. */
+export const crmEventsOn = env => String((env && env.META_CRM_EVENTS) || '') === '1';
+export function capiSkip(env, { phone, ref = '', simulated = false, tags = [] } = {}) {
+  if (simulated) return 'simulated';
+  if (/^TEST-/i.test(String(ref || ''))) return 'test-ref';
+  if ((tags || []).includes('בדיקה')) return 'test-tag';
+  if (isTestPhone(env, phone)) return 'test-phone';
+  if (String((env && env.STAGING) || '') === '1' && !env.META_TEST_EVENT_CODE) return 'staging-without-test-code';
+  return '';
+}
+/* lead_id is a 15-17 digit number: JSON.stringify of a JS number would round it, so it goes out as a bare integer */
+export function capiBody(env, ev) {
+  const data = JSON.stringify([ev]).replace(/"lead_id":"(\d{5,20})"/g, '"lead_id":$1');
+  return { data, ...(env.META_TEST_EVENT_CODE ? { test_event_code: String(env.META_TEST_EVENT_CODE) } : {}) };
+}
+export const LEAD_STAGE_EVENT = { new: 'Lead', talking: 'LeadContacted', quoted: 'LeadQuoted', closed: 'LeadConverted', not_relevant: 'LeadNotRelevant', lost: 'LeadLost' };
+const STAGE_TTL = 400 * 86400;
+/* the Meta ids kept beside a lead: mleadid:<phone> = {id, at} (instant form) · leadmatch:<phone> = {fbp, fbc, ip, ua, at} (site form) */
+export async function leadMetaIds(env, phone) {
+  const ph = normPhone(phone); const out = { lead_id: '', lead_at: '', fbp: '', fbc: '', ip: '', ua: '' };
+  if (!ph || !env.RATE) return out;
+  try { const m = JSON.parse((await env.RATE.get('mleadid:' + ph)) || 'null'); if (m && /^\d{5,20}$/.test(String(m.id || ''))) { out.lead_id = String(m.id); out.lead_at = String(m.at || ''); } } catch {}
+  try { const m = JSON.parse((await env.RATE.get('leadmatch:' + ph)) || 'null'); if (m) for (const k of ['fbp', 'fbc', 'ip', 'ua']) if (m[k]) out[k] = String(m[k]).slice(0, 400); } catch {}
+  return out;
+}
+export async function keepLeadMatch(env, phone, { fbp, fbc, ip, ua } = {}) {
+  const ph = normPhone(phone); if (!ph || !env.RATE || !(fbp || fbc)) return false;
+  let cur = null; try { cur = JSON.parse((await env.RATE.get('leadmatch:' + ph)) || 'null'); } catch {}
+  /* the first click id stays (it is the ad that brought them); blanks are filled */
+  const rec = { ...(cur || {}), at: (cur && cur.at) || new Date().toISOString() };
+  for (const [k, v] of Object.entries({ fbp, fbc, ip, ua })) if (v && !rec[k]) rec[k] = String(v).slice(0, 400);
+  await env.RATE.put('leadmatch:' + ph, JSON.stringify(rec), { expirationTtl: 180 * 86400 });
+  return true;
+}
+/* one CRM stage → one event, once per lead + status. Returns {sent} | {skip} | {error}. */
+export async function capiLeadStage(env, { leadId, phone, email, status, createdAt, value, tags, now = Date.now() } = {}, d = {}) {
+  const send = d.metaAds || metaAds;
+  if (!crmEventsOn(env)) return { skip: 'off' };
+  if (!env.META_ADS_TOKEN) return { skip: 'no-token' };
+  const name = LEAD_STAGE_EVENT[status]; if (!name) return { skip: 'unknown-status' };
+  const id = String(leadId || ''); if (!/^\d{5,20}$/.test(id)) return { skip: 'no-lead-id' };
+  const why = capiSkip(env, { phone, tags }); if (why) return { skip: why };
+  const key = 'capils:' + id + ':' + status;
+  if (env.RATE && await env.RATE.get(key)) return { skip: 'already-sent' };
+  const user_data = { lead_id: id };
+  const ph = normPhone(phone); if (ph) user_data.ph = [await sha256Hex(ph)];
+  const em = String(email || '').trim().toLowerCase(); if (em) user_data.em = [await sha256Hex(em)];
+  /* never earlier than the lead itself */
+  const nowS = Math.floor(now / 1000), madeS = Math.floor((Date.parse(createdAt || '') || 0) / 1000);
+  const custom_data = { event_source: 'crm', lead_event_source: 'ishur' };
+  if (status === 'closed') { custom_data.value = Number(value) || 0; custom_data.currency = 'ILS'; }
+  const ev = { event_name: name, event_time: Math.max(nowS, madeS), event_id: 'ls_' + id + '_' + status, action_source: 'system_generated', user_data, custom_data };
+  const r = await send(env, `/${META_PIXEL_ID}/events`, 'POST', capiBody(env, ev));
+  if (!r || !r.ok) {
+    const err = JSON.stringify((r && r.data && r.data.error) || 'no-response').slice(0, 200);
+    await logEvent(env, { area: 'מטא', action: `CAPI שלב ליד (${name}) לא דווח`, ok: false, phone: ph, detail: err }).catch(() => {});
+    return { error: err };
+  }
+  if (env.RATE) await env.RATE.put(key, new Date(now).toISOString(), { expirationTtl: STAGE_TTL });
+  return { sent: name, event_time: ev.event_time };
+}
+/* the store's hook: every lead whose status really changed comes through here */
+export async function leadStageToMeta(env, row, d = {}) {
+  if (!crmEventsOn(env) || !row || !row.phone) return { skip: 'off' };
+  const ids = (row.origin && /^\d{5,20}$/.test(String(row.origin.meta_lead_id || ''))) ? { lead_id: String(row.origin.meta_lead_id), lead_at: '' } : await leadMetaIds(env, row.phone);
+  if (!ids.lead_id) return { skip: 'not-a-meta-form-lead' };
+  return capiLeadStage(env, { leadId: ids.lead_id, phone: row.phone, email: row.email, status: row.status, createdAt: ids.lead_at || row.created_at,
+    value: row.paid_sum, tags: row.tags }, d);
+}
+
+export async function capiPurchase(env, { phone, email, value, ref, match = null, source = '' }) {
   if (!env.META_ADS_TOKEN || !ref) return;
   const user_data = {};
   const ph = normPhone(phone);
   if (ph) user_data.ph = [await sha256Hex(ph)];
   const em = String(email || '').trim().toLowerCase();
   if (em) user_data.em = [await sha256Hex(em)];
+  /* AUT-1236 (3): what the lead's browser gave us at form time, and the instant-form lead id. Only with the switch on. */
+  const m = crmEventsOn(env) ? (match || await leadMetaIds(env, phone)) : null;
+  if (m) {
+    if (ph) user_data.external_id = [await sha256Hex(ph)];
+    if (m.fbp) user_data.fbp = String(m.fbp);
+    if (m.fbc) user_data.fbc = String(m.fbc);
+    if (m.ua) user_data.client_user_agent = String(m.ua).slice(0, 400);
+    if (m.ip) user_data.client_ip_address = String(m.ip);
+    if (m.lead_id) user_data.lead_id = String(m.lead_id);
+  }
   const ev = {
     event_name: 'Purchase',
     event_time: Math.floor(Date.now() / 1000),
     event_id: 'pur_' + String(ref),
-    action_source: 'website',
-    event_source_url: 'https://ishur.io/thanks.html',
+    /* a manual client paid outside the site (bit / paybox / cash / transfer): reported by the system, no page */
+    ...(source === 'system' ? { action_source: 'system_generated' } : { action_source: 'website', event_source_url: 'https://ishur.io/thanks.html' }),
     user_data,
     custom_data: { value: Number(value) || 0, currency: 'ILS' },
   };
-  const r = await metaAds(env, `/${META_PIXEL_ID}/events`, 'POST', { data: [ev] });
+  const r = await metaAds(env, `/${META_PIXEL_ID}/events`, 'POST', (m || source === 'system') ? capiBody(env, ev) : { data: [ev] });
   if (!r || !r.ok) {
     await slackPost(env, `⚠️ CAPI: רכישה ${ref} לא דווחה למטא — ` +
       JSON.stringify((r && r.data && r.data.error) || 'no-response').slice(0, 220), { oneoff: true }).catch(() => {});   /* oneoff: one purchase, one CAPI attempt */

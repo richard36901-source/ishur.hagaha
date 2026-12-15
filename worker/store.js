@@ -238,8 +238,25 @@ export function d1Store(db) {
   };
 }
 
+/* AUT-1236: one place sees every real change of a lead's status, whoever made it (the leads screen, the monday board,
+   a payment, an import). The hook is told (env, row, prev) after the write; it can never fail the write. */
+let leadStatusHook = null;
+export function onLeadStatus(fn) { leadStatusHook = typeof fn === 'function' ? fn : null; }
+export function withLeadStatusHook(env, s) {
+  if (!leadStatusHook || !s || s.__leadHook) return s;
+  const up = s.upsert.bind(s);
+  s.upsert = async (table, row) => {
+    if (table !== 'leads' || !row || row.status === undefined) return up(table, row);
+    let prev = null; try { prev = row.id ? await s.get('leads', row.id) : null; } catch {}
+    const out = await up(table, row);
+    try { if (out && out.status && (!prev || prev.status !== out.status)) await leadStatusHook(env, out, prev); } catch {}
+    return out;
+  };
+  s.__leadHook = true;
+  return s;
+}
 export function makeStore(env) {
-  if (env && env.OPS_DB && String(env.CRM_STORE || '') !== 'kv') return d1Store(env.OPS_DB);
-  if (env && env.RATE) return kvStore(env.RATE);
+  if (env && env.OPS_DB && String(env.CRM_STORE || '') !== 'kv') return withLeadStatusHook(env, d1Store(env.OPS_DB));
+  if (env && env.RATE) return withLeadStatusHook(env, kvStore(env.RATE));
   throw new Error('no-store: neither OPS_DB nor RATE bound');
 }
