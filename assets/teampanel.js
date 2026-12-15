@@ -242,7 +242,10 @@
       document.body.appendChild(tab); document.body.appendChild(panel);
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.open && !document.querySelector('.tp-lb')) setOpen(false); });
       /* 07/12 Richard: a click anywhere outside the panel closes it */
-      document.addEventListener('pointerdown', function (e) { if (!S.open || panel.contains(e.target) || docks.some(function (b) { return b.contains(e.target); }) || document.querySelector('.tp-lb') || (e.target.closest && e.target.closest('.im-pop,.ic-dlg,[role=dialog]'))) return; setOpen(false); }, true);
+      /* 15/12 Richard (picked "אני / שלו", then pressed inside the panel and it closed): a press that lands inside the panel's box is inside,
+         even when a redraw already took the pressed element out of the page */
+      var inPanelBox = function (e) { var r = panel.getBoundingClientRect(); return r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+      document.addEventListener('pointerdown', function (e) { if (!S.open || panel.contains(e.target) || inPanelBox(e) || docks.some(function (b) { return b.contains(e.target); }) || document.querySelector('.tp-lb') || (e.target.closest && e.target.closest('.im-pop,.ic-dlg,[role=dialog]'))) return; setOpen(false); }, true);
       ensureRec();
     }
     function setOpen(on) {
@@ -444,9 +447,9 @@
       var evWrap = el('span', 'tp-evw'); evWrap.appendChild(evIn); evWrap.appendChild(evBox);
       panel.addEventListener('pointerdown', function shut(e) { if (!f.isConnected) { panel.removeEventListener('pointerdown', shut); return; } if (!evWrap.contains(e.target)) evShut(); });
       /* 15/12 Richard: the client and the assignee show only once the task box is in use */
-      if (S.addOpen) f.classList.add('tp-open');
-      var addOpenNow = function () { S.addOpen = true; f.classList.add('tp-open'); };
-      inp.addEventListener('pointerdown', addOpenNow); inp.addEventListener('input', addOpenNow); inp.addEventListener('keydown', function (e) { if (e.key !== 'Tab' && e.key !== 'Escape') addOpenNow(); });
+      /* 15/12 Richard ("שיהיה דינמי"): the client + assignee line shows only while the task box has text; an emptied box hides it again */
+      var addSync = function () { S.addOpen = !!String(inp.value || '').trim(); f.classList.toggle('tp-open', S.addOpen); };
+      addSync(); inp.addEventListener('input', addSync);
       f.appendChild(inp); f.appendChild(mic); f.appendChild(go); f.appendChild(el('span', 'tp-brk')); f.appendChild(evWrap); f.appendChild(who);
       var msg = el('div', 'tp-addmsg' + (S.addBad ? ' bad' : ''), S.addMsg || ''); msg.setAttribute('role', 'status');
       f.addEventListener('submit', function (e) {

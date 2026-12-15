@@ -335,6 +335,8 @@ export async function handleTeam(request, env, origin, d) {
       if (it.from_note && (m.to === 'done' || m.to === 'closed')) for (const k of (it.from_notes || [it.from_note])) if (NOTE_RE.test(k)) await closeNote(env, k, 'נסגר בסגירה מרובה').catch(() => false);
       await saveItem(env, it);
       done.push({ id: it.id, from, to: m.to });
+      /* 15/12 Richard: the other side hears about a task closed in a batch too (not about its undo) */
+      if (!undoOk) await notify(env, d, 'status', it, who, '').catch(() => {});
     }
     if (d.logEvent) await d.logEvent(env, { area: 'צוות', action: `סגירה מרובה: ${done.length} משימות`, ok: !failed.length, detail: done.map(x => x.id + ':' + x.from + '→' + x.to).join(' ').slice(0, 400) }).catch(() => {});
     const rows = await readIndex(env);
