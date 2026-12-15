@@ -17,7 +17,8 @@
 
 export const PER_TICK = 25;
 export const MAX_TRIES = 3;
-const KINDS = new Set(['btnmap', 'resend', 'confirmed']);   /* confirmed (30/11): an event reminder without buttons to every guest who is מגיע at send time */
+const KINDS = new Set(['btnmap', 'resend', 'confirmed', 'table']);   /* table (15/12): the short table-number follow-up, only to a מגיע guest who has a table at send time */
+export const PER_TICK_MAX = 60;   /* confirmed (30/11): an event reminder without buttons to every guest who is מגיע at send time */
 
 export function ilHour(ms) {
   return Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hourCycle: 'h23' }).format(new Date(ms)));
@@ -37,7 +38,7 @@ export function validateJob(b, nowMs = Date.now()) {
   const items = Array.isArray(b.items) ? [...new Set(b.items.map(x => String(x || '').trim()).filter(Boolean))] : [];
   if (kind === 'resend' && !items.length) return { error: 'no-items' };
   if (items.length > 2000) return { error: 'too-many' };
-  return { job: { kind, token, at: at.toISOString(), items, only_open: b.only_open !== false, note: String(b.note || '').slice(0, 200) } };
+  return { job: { kind, token, at: at.toISOString(), items, only_open: b.only_open !== false, note: String(b.note || '').slice(0, 200), per_tick: Math.min(PER_TICK_MAX, Math.max(1, Math.round(Number(b.per_tick) || PER_TICK))) } };
 }
 
 export async function createJob(env, b, nowMs = Date.now()) {
@@ -85,7 +86,7 @@ export async function runJob(env, job, deps) {
   job.status = 'running';
   let used = 0;
   for (const it of job.items) {
-    if (used >= PER_TICK) break;
+    if (used >= (job.per_tick || PER_TICK)) break;
     const r = job.results[it] || { tries: 0 };
     if (r.ok || r.skip || r.tries >= MAX_TRIES) continue;
     if (!hoursOpen(deps.now(), deps.shabbatHold)) break;

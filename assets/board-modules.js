@@ -148,6 +148,45 @@
   function seats(g) { return Number(g.seats) || 1; }
   function guests() { return (D().guests || []).filter(function (g) { return g.id; }); }
   function locked() { return !live || B.over(); }
+  /*MW-BEGIN 15/12 Richard (separate-seating event): when the client's own open question asks about men and women, the
+     numbers in each answer are read and added up. An answer that cannot be read is counted apart, never guessed. */
+  function mwParse(text, menFirst) {
+    var t = ' ' + String(text || '').replace(/[֑-ׇ]/g, '').replace(/[.,;:!?()\-–\/\\+&]/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+    if (!t.trim()) return null;
+    var W = [['אחד', 1], ['אחת', 1], ['שניים', 2], ['שתיים', 2], ['שני', 2], ['שתי', 2], ['שלושה', 3], ['שלוש', 3], ['ארבעה', 4], ['ארבע', 4], ['חמישה', 5], ['חמש', 5], ['שישה', 6], ['שש', 6], ['שבעה', 7], ['שבע', 7], ['שמונה', 8], ['תשעה', 9], ['תשע', 9], ['עשרה', 10], ['עשר', 10]];
+    W.forEach(function (w) { t = t.split(' ' + w[0] + ' ').join(' ' + w[1] + ' ').split(' ו' + w[0] + ' ').join(' ' + w[1] + ' '); });
+    t = t.replace(/ (?:ללא|בלי|אין|אפס) /g, ' 0 ');
+    var M = '(?:גברים|גבר|בנים|בן|זכרים|זכר)', F = '(?:נשים|אישה|אשה|בנות|בת|נקבות|נקבה)';
+    var tok = t.trim().split(' '), isM = new RegExp('^ו?' + M + '$'), isF = new RegExp('^ו?' + F + '$'), isN = /^ו?\d{1,2}$/;
+    var kinds = tok.map(function (x) { return isM.test(x) ? 'm' : isF.test(x) ? 'f' : isN.test(x) ? 'n' : ''; });
+    var num = function (i) { return Number(tok[i].replace(/\D/g, '')); };
+    var hasM = kinds.indexOf('m') > -1, hasF = kinds.indexOf('f') > -1, nums = []; kinds.forEach(function (k, i) { if (k === 'n') nums.push(i); });
+    if (!hasM && !hasF) {
+      /* two bare numbers follow the order of the question */
+      if (nums.length === 2 && kinds.filter(Boolean).length === tok.length) { var a = num(nums[0]), b = num(nums[1]); return menFirst === false ? { m: b, w: a } : { m: a, w: b }; }
+      return null;
+    }
+    /* the first of {number, word} says which way the pairs read: "2 גברים" or "גברים 2" */
+    var first = ''; for (var i = 0; i < kinds.length && !first; i++) if (kinds[i]) first = kinds[i];
+    var before = first === 'n', out = { m: null, w: null };
+    kinds.forEach(function (k, i) {
+      if (k !== 'm' && k !== 'f') return;
+      var j = before ? i - 1 : i + 1, key = k === 'm' ? 'm' : 'w';
+      var v = (j >= 0 && j < kinds.length && kinds[j] === 'n') ? num(j) : (/ים$|ות$/.test(tok[i]) ? null : 1);
+      if (v === null) { out.bad = true; return; }
+      out[key] = (out[key] || 0) + v;
+    });
+    if (out.bad || (out.m === null && out.w === null)) return null;
+    return { m: out.m || 0, w: out.w || 0 };
+  }
+  function mwOn(s) { return !!s && s.key === 'custom' && !(s.options || []).length && /גברים/.test(s.q || '') && /נשים/.test(s.q || ''); }
+  function mwOf(g, s) { var q = String(s.q || ''); return mwParse(ansOf(g, s.key), q.indexOf('גברים') <= q.indexOf('נשים')); }
+  function mwTotals(s) {
+    var t = { m: 0, w: 0, read: 0, unread: 0 };
+    guests().forEach(function (g) { if (!ansOf(g, s.key)) return; var r = mwOf(g, s); if (r) { t.m += r.m; t.w += r.w; t.read++; } else t.unread++; });
+    return t;
+  }
+  /*MW-END*/
   function counts(s) {
     var by = {}, n = 0;
     guests().forEach(function (g) { var v = ansOf(g, s.key); if (!v) return; n++; if (!by[v]) by[v] = { n: 0, seats: 0 }; by[v].n++; by[v].seats += seats(g); });
@@ -158,6 +197,7 @@
     var k = Object.keys(MOD_ID).filter(function (x) { return MOD_ID[x] === id; })[0]; var s = k && stepOf(k);
     if (id === 'journeyCard') { var n = steps().length; return n ? n + ' תוספות פעילות' : ''; }   /* 29/11 Richard: the section is "התאמה אישית" — where the client turns things on; the send schedule is its own section, as it always was */
     if (!s) return '';
+    if (mwOn(s)) { var mt = mwTotals(s); return mt.m + ' גברים · ' + mt.w + ' נשים'; }
     var c = counts(s);
     /* 29/11 Richard: the overall number on the header — shuttle: seats and records that asked for it; food / own question:
        how many records answered and how many people they cover */
@@ -198,6 +238,12 @@
     var tile = function (lab, x, raw) { return '<span class="mod-chip"' + (raw ? ' data-wait' : ' data-opt="' + esc(lab) + '"') + '><span' + (raw ? '' : ' data-noi18n') + '>' + esc(lab) + '</span><b>' + x.n + '</b><span>רשומות</span><span>·</span><b>' + x.seats + '</b><span>' + (s.key === 'shuttle' ? 'מקומות' : 'אנשים') + '</span></span>'; };
     var chips = keysT.map(function (v) { return tile(v, c.by[v] || { n: 0, seats: 0 }); }).join('') + (keysT.length || wait.n ? tile('טרם ענו', wait, true) : '') +
       (c.n && s.key !== 'shuttle' ? '<p class="jr-note" style="flex-basis:100%;margin:.2rem 0 0">לפי רשומה: התשובה היא של הרשומה כולה, ו"אנשים" הוא מספר המאשרים בה.</p>' : '');
+    if (mwOn(s)) {
+      var mt = mwTotals(s), big = function (lab, n, at) { return '<span class="mod-chip" ' + at + '><span>' + lab + '</span><b>' + n + '</b></span>'; };
+      chips = big('גברים', mt.m, 'data-mw="m"') + big('נשים', mt.w, 'data-mw="w"') + big('סה"כ', mt.m + mt.w, 'data-mw="t"') +
+        (mt.unread ? big('תשובות שלא זוהו', mt.unread, 'data-mw="u"') : '') + (wait.n ? tile('טרם ענו', wait, true) : '') +
+        '<p class="jr-note" style="flex-basis:100%;margin:.2rem 0 0">הסיכום מחושב מהמספרים שהאורחים כתבו.' + (mt.unread ? ' תשובה שלא זוהתה לא נספרת: אפשר לתקן אותה ברשימה למטה, למשל "2 גברים 1 נשים".' : '') + '</p>';
+    }
     var list = guests().filter(function (g) { return listed(g, s); });
     var opts = s.options || [];
     var addAns = opts.length
@@ -276,11 +322,11 @@
       var m2 = $(MOD_ID[s.key]) && $(MOD_ID[s.key]).querySelector('[data-madd-msg]'); if (m2) m2.textContent = j.sent ? 'נוסף וההזמנה נשלחה ✓' : 'נוסף ✓ ההזמנה תישלח עם כולם';
     }).catch(function () { btn.disabled = false; msg.textContent = 'לא הצלחנו להוסיף, נסו שוב'; });
   }
-  function exportRows(s) { return guests().filter(function (g) { return listed(g, s); }).map(function (g) { return [g.name || '', g.phone || '', seats(g), ansOf(g, s.key), B.status(g)]; }); }
-  var HEAD = ['שם', 'טלפון', 'כמות', 'תשובה', 'סטטוס'];
+  function exportRows(s) { var mw = mwOn(s); return guests().filter(function (g) { return listed(g, s); }).map(function (g) { var r = [g.name || '', g.phone || '', seats(g), ansOf(g, s.key), B.status(g)]; if (mw) { var x = mwOf(g, s); r.push(x ? x.m : '', x ? x.w : ''); } return r; }); }
+  function headOf(s) { var h = ['שם', 'טלפון', 'כמות', 'תשובה', 'סטטוס']; return mwOn(s) ? h.concat(['גברים', 'נשים']) : h; }
   function exportCsv(s) {
     var cell = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    var csv = '﻿' + [HEAD].concat(exportRows(s)).map(function (r) { return r.map(cell).join(','); }).join('\r\n');
+    var csv = '﻿' + [headOf(s)].concat(exportRows(s)).map(function (r) { return r.map(cell).join(','); }).join('\r\n');
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     a.download = title(s) + '.csv'; document.body.appendChild(a); a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
@@ -290,7 +336,7 @@
     document.body.appendChild(f);
     var doc = f.contentWindow.document;
     doc.open(); doc.write('<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>' + esc(title(s)) + '</title><style>body{font-family:Heebo,Arial,sans-serif;padding:16px;color:#111}h1{font-size:18px;margin:0 0 4px}p{margin:0 0 12px;color:#555;font-size:13px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #ccc;padding:6px 8px;text-align:right}th{background:#f3f3f0}</style></head><body><h1>' + esc(title(s)) + '</h1><p>' + esc(s.q || '') + '</p><table><thead><tr>' +
-      HEAD.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' + exportRows(s).map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></body></html>'); doc.close();
+      headOf(s).map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' + exportRows(s).map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></body></html>'); doc.close();
     setTimeout(function () { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) {} setTimeout(function () { f.remove(); }, 60000); }, 150);
   }
   document.addEventListener('change', function (e) {
