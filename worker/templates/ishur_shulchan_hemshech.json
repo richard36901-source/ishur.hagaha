@@ -1,0 +1,29 @@
+{
+ "_note": "15/12/2026 Richard: a short follow-up on the event day for a guest who already got the event-day message without a table (רומי). No greeting; it continues the earlier message.",
+ "channel": "guests",
+ "method": "POST",
+ "path": "/1378764257421712/message_templates",
+ "payload": {
+  "name": "ishur_shulchan_hemshech",
+  "language": "he",
+  "category": "UTILITY",
+  "allow_category_change": false,
+  "components": [
+   {
+    "type": "BODY",
+    "text": "מס' השולחן שלך הוא: {{1}}.\nנתראה באירוע 🎉",
+    "example": {
+     "body_text": [
+      [
+       "12"
+      ]
+     ]
+    }
+   },
+   {
+    "type": "FOOTER",
+    "text": "נשלח ע\"י ishur.io · הגיע בטעות? השיבו \"טעות\""
+   }
+  ]
+ }
+}

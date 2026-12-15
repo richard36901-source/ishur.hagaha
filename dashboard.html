@@ -4037,6 +4037,17 @@
     if (/בסיס|basic/i.test(p)) return 'basic';
     return 'pro';
   }
+  /* 15/12 Richard: a link that opens the upgrade popup — <board link>#upgrade. Waits for the board's data, opens once. */
+  (function () {
+    var done = false, go = function () {
+      if (done || location.hash !== '#upgrade') return;
+      var n = 0, t = setInterval(function () {
+        if (done || ++n > 60) { clearInterval(t); return; }
+        if (data && data.event && document.getElementById('main') && !document.getElementById('main').hidden) { done = true; clearInterval(t); try { askUpgrade(); } catch (e) {} }
+      }, 250);
+    };
+    window.addEventListener('hashchange', function () { done = false; go(); }); go();
+  })();
   function askUpgrade() {
     var ev = data.event || {};
     var T = CFG.PRICE_TABLE, RANK = { basic: 0, pro: 1, premium: 2 };
