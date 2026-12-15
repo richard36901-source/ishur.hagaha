@@ -94,8 +94,9 @@ export const TOOLS = [
         .filter(g => !a.answer || g.answer === a.answer);
       return { event_id: id, total: all.length, offset: off, guests: all.slice(off, off + n) }; } },
   { name: 'send_board', title: 'Send board', description: 'The message rounds per event for the next days (1-10, default 3) and the WhatsApp daily capacity. Without event_id: every event. Same data as the admin send board (kept 5 minutes).',
-    input: schema({ event_id: P.event_id, days: { type: 'integer', description: 'Days ahead, 1-10 (default 3).' } }),
-    run: async (c, a) => { const { ok, ...j } = await inner(c, '/api/send-board', { token: eventId(a, false), days: int(a.days, 3, 1, 10), detail: false }); return j; } },
+    input: schema({ event_id: P.event_id, days: { type: 'integer', description: 'Days ahead, 1-10 (default 3).' }, limit: { type: 'integer', description: 'How many events (default 20).' } }),
+    run: async (c, a) => { const n = int(a.limit, 20, 1, 100); const { ok, ...j } = await inner(c, '/api/send-board', { token: eventId(a, false), days: int(a.days, 3, 1, 10), detail: false });
+      const evs = Array.isArray(j.events) ? j.events : []; return { ...j, events_total: evs.length, events: evs.slice(0, n) }; } },   /* the whole board is over 200 KB; a transcript gets a page of it */
   { name: 'wave_audit', title: 'Round audit', description: 'Events whose first round was due: guests, sent, answered, failed, opted out, and who is still missing a message.', input: schema(),
     run: async c => { const { ok, ...j } = await inner(c, '/api/wave-audit', {}); return j; } },
   { name: 'event_flags', title: 'Pause and hold', description: 'Is all sending paused (the global stop)? With event_id: is that event on hold, until when, and is it cancelled.',

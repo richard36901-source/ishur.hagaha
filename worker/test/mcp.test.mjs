@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
 import { mcpRoute, mcpOn, isMcpPath, TOOLS, toolList, scrub, maskPhone, ownerUser, ownerFromGoogle, registrationGate, challenge, MCP_SCOPE } from '../mcp.js';
-import { homeReadOk } from '../index.js';
+import worker, { homeReadOk } from '../index.js';
 
 const OWNER = 'owner@example.test', STAFF = 'staff@example.test', GONE = 'gone@example.test', CLIENT_ID = 'test-client.apps.googleusercontent.com';
 const KEY = 'test-admin-key-0123456789', TOKEN = 'aaaaaaaa-1111-4222-8333-bbbbbbbbbbbb', T8 = 'aaaaaaaa';
@@ -14,7 +14,8 @@ const HOST = 'https://go-staging.ishur.io';
 
 function memKv(init = {}) {
   const m = new Map(Object.entries(init));
-  return { m, get: async k => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, String(v)); }, delete: async k => { m.delete(k); } };
+  return { m, get: async k => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, String(v)); }, delete: async k => { m.delete(k); },
+    list: async ({ prefix = '' } = {}) => ({ keys: [...m.keys()].filter(k => k.startsWith(prefix)).sort().map(name => ({ name })), list_complete: true }) };
 }
 const users = () => ({
   ['user:' + OWNER]: JSON.stringify({ email: OWNER, name: 'בעלים לבדיקה', role: 'owner', active: true }),
@@ -35,7 +36,7 @@ const FIX = {
   'POST /api/wave-audit': { ok: true, events: [{ token: T8, name: 'חתונת בדיקה א', guests: 3, sent: 2, answered: 1, missing: [P3, 972500005002] }] },
   'POST /api/pause': { ok: true, paused: false },
   'POST /api/team': { ok: true, items: [{ id: 'ti1', title: 'משימת בדיקה', text: 'להתקשר ל-050-000-5001 בקשר ל-' + TOKEN, status: 'open', updated_at: '2026-12-15T09:00:00Z' }, { id: 'ti2', title: 'משימה שנייה', status: 'open' }], all: false, counts: { open: 2 } },
-  'POST /api/calls-log': { ok: true, from: '2026-12-09', to: '2026-12-15', rows: [{ ts: TS, to: P1, from: '+97233820000', name: 'אורח לבדיקה', outcome: 'answered', duration_s: 42, call_id: 'call_123', admin_key: KEY }] },
+  'POST /api/calls-log': { ok: true, from: '2026-12-09', to: '2026-12-15', rows: [{ ts: TS, to: P1, from: '+972500005004', name: 'אורח לבדיקה', outcome: 'answered', duration_s: 42, call_id: 'call_123', admin_key: KEY }] },
   'GET /api/ops/finance': { ok: true, range: { from: '2026-09-17', to: '2026-12-15' }, totals: { income: 1000, costs: 200, profit: 800 }, events: [{ token: TOKEN, name: 'חתונת בדיקה א', income: 1000 }] },
 };
 function deps(over = {}) {
@@ -177,7 +178,7 @@ test('each tool against the stub store: the answer, and the exact read it asked 
 
   r = await call('send_board', { event_id: T8, days: 5 }); j = JSON.parse(r.text);
   assert.deepEqual(r.d.calls.map(c => [c.p, c.body]), [['/api/send-board', { token: T8, days: 5, detail: false, admin_key: KEY }]]);
-  assert.equal(j.events[0].event_id, T8); assert.equal(j.events[0].at, TS); assert.equal(j.cap.remaining, 238);
+  assert.equal(j.events[0].event_id, T8); assert.equal(j.events[0].at, TS); assert.equal(j.cap.remaining, 238); assert.equal(j.events_total, 1);
   assert.deepEqual((await call('send_board')).d.calls[0].body, { token: '', days: 3, detail: false, admin_key: KEY });
 
   r = await call('wave_audit'); j = JSON.parse(r.text); assert.deepEqual(j.events[0], { event_id: T8, name: 'חתונת בדיקה א', guests: 3, sent: 2, answered: 1, missing: ['***5003', '***5002'] });
@@ -192,7 +193,7 @@ test('each tool against the stub store: the answer, and the exact read it asked 
   assert.deepEqual(r.d.calls.map(c => [c.p, c.body, c.user]), [['/api/team', { op: 'list', admin_key: KEY }, OWNER]]);
 
   r = await call('calls_log', { q: 'אורח', limit: 10 }); j = JSON.parse(r.text);
-  assert.deepEqual(j.rows[0], { ts: TS, to: '***5001', from: '***0000', name: 'אורח לבדיקה', outcome: 'answered', duration_s: 42, call_id: 'call_123' });
+  assert.deepEqual(j.rows[0], { ts: TS, to: '***5001', from: '***5004', name: 'אורח לבדיקה', outcome: 'answered', duration_s: 42, call_id: 'call_123' });
   assert.deepEqual([j.from, j.to], ['2026-12-09', '2026-12-15'], 'a date under a key named from/to is not a phone');
   assert.deepEqual(r.d.calls.map(c => [c.p, c.body]), [['/api/calls-log', { limit: 10, q: 'אורח', admin_key: KEY }]]);
 
@@ -230,12 +231,12 @@ test('a caller\'s arguments never reach a request: unknown ones are refused, typ
 test('phones are masked everywhere: a field, a number, a key, free text, a wa.me link; times and ids stay', async () => {
   assert.deepEqual([maskPhone(P1), maskPhone('050-000-5002'), maskPhone('+972 50 000 5003'), maskPhone(''), maskPhone('12')], ['***5001', '***5002', '***5003', '', '***']);
   const s = scrub({ phone: P1, client_phone: '0500005002', n: 972500005003, [P2]: { x: 1 }, note: 'חזרו אל 050-000-5001 או +972500005002, https://wa.me/972500005003?text=hi', list: [P1, '0500005002'],
-    ts: TS, ts_s: String(TS), id: 'call_1765814400', amount: 1050, order: '0512', from: '2026-12-09', to: P3, intl: 'call +14155550123 now', nested: { mobile: '+1 (415) 555-0123' } });
-  const text = JSON.stringify(s); noLeak(text); assert.doesNotMatch(text, /4155550123/);
-  assert.deepEqual([s.phone, s.client_phone, s.n, s.to, s.nested.mobile], ['***5001', '***5002', '***5003', '***5003', '***0123']);
+    ts: TS, ts_s: String(TS), id: 'call_1765814400', amount: 1050, order: '0512', from: '2026-12-09', to: P3, intl: 'call +9725000050019 now', nested: { mobile: '+972 (50) 000-5005' } });
+  const text = JSON.stringify(s); noLeak(text);
+  assert.deepEqual([s.phone, s.client_phone, s.n, s.to, s.nested.mobile], ['***5001', '***5002', '***5003', '***5003', '***5005']);
   assert.deepEqual(s['***5002'], { x: 1 });
   assert.equal(s.note, 'חזרו אל ***5001 או ***5002, https://wa.me/***5003?text=hi');
-  assert.deepEqual([s.ts, s.ts_s, s.id, s.amount, s.order, s.from, s.intl], [TS, String(TS), 'call_1765814400', 1050, '0512', '2026-12-09', 'call ***0123 now']);
+  assert.deepEqual([s.ts, s.ts_s, s.id, s.amount, s.order, s.from, s.intl], [TS, String(TS), 'call_1765814400', 1050, '0512', '2026-12-09', 'call ***0019 now']);
   /* through the tools: every fixture carries test phones in all those places */
   for (const [name, args] of [['event_board', { event_id: T8 }], ['list_guests', { event_id: T8 }], ['send_board', {}], ['wave_audit', {}], ['team_tasks', {}], ['calls_log', {}], ['finance', {}]]) noLeak((await call(name, args)).text);
   const sb = JSON.parse((await call('send_board')).text);
@@ -276,4 +277,31 @@ test('wiring: mcp.js answers before the back-office gate, with no token resolver
   assert.deepEqual([...src.matchAll(/^import .* from '([^']+)';/gm)].map(m => m[1]), ['./auth.js']);
   assert.doesNotMatch(src, /\.RATE\.(put|delete|list)\(/, 'mcp.js itself writes nothing and lists nothing');
   assert.doesNotMatch(readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8'), /^\s*MCP_ON\s*=/m, 'the switch is not turned on in the repo');
+});
+
+test('through the real Worker entry: off = 404, on = 401 with the challenge, and other paths answer as before', async () => {
+  const at = (path, env, init = {}) => worker.fetch(new Request('https://go.ishur.io' + path, init), env, { waitUntil: () => {}, passThroughOnException: () => {} });
+  const off = { ADMIN_KEY: KEY, RATE: memKv(users()) }, on = envOn();
+  assert.equal((await at('/mcp', off, { method: 'POST', headers: { Authorization: 'Bearer ' + KEY }, body: '{}' })).status, 404);
+  assert.equal((await at('/.well-known/oauth-protected-resource/mcp', off)).status, 404);
+  for (const tok of ['', KEY, 'tok-owner']) {
+    const r = await at('/mcp', on, { method: 'POST', headers: { 'content-type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
+    assert.equal(r.status, 401); assert.equal(r.headers.get('WWW-Authenticate'), challenge('https://go.ishur.io', !!tok));
+    assert.equal(r.headers.get('X-Content-Type-Options'), 'nosniff', 'the answer leaves with the Worker\'s usual headers');
+  }
+  assert.equal((await (await at('/.well-known/oauth-protected-resource/mcp', on)).json()).resource, 'https://go.ishur.io/mcp');
+  for (const env of [off, on]) { const h = await at('/api/health', env); assert.equal(h.status, 200); assert.equal((await h.json()).worker, 'ishur-webhooks'); }
+});
+
+test('the inner request is one the real handlers accept: health, the pause read, the team list and the calls log, on an empty store', async () => {
+  const env = envOn(), d = deps({ fetchMain: (r, e, c) => worker.fetchMain(r, e, c) });
+  assert.equal(JSON.parse((await call('health', {}, d, env)).text).worker, 'ishur-webhooks');
+  assert.deepEqual(JSON.parse((await call('event_flags', {}, d, env)).text), { paused_all: false });
+  await env.RATE.put('paused', '2026-12-15T10:00:00Z');
+  assert.deepEqual(JSON.parse((await call('event_flags', {}, d, env)).text), { paused_all: true });
+  assert.equal(env.RATE.m.get('paused'), '2026-12-15T10:00:00Z', 'reading the stop does not lift it');
+  const team = JSON.parse((await call('team_tasks', {}, d, env)).text); assert.deepEqual([team.total, team.items], [0, []]); assert.equal(typeof team.counts, 'object');
+  const log = JSON.parse((await call('calls_log', {}, d, env)).text); assert.deepEqual(log.rows, []); assert.match(log.from, /^\d{4}-\d{2}-\d{2}$/);
+  /* no event behind the id: the real route says so, and the words reach the caller as an error */
+  assert.equal((await call('event_board', { event_id: T8 }, d, env)).text, 'Error: read-failed 404 event-not-found');
 });
