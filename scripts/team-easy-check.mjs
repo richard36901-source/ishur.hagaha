@@ -51,8 +51,11 @@ try {
     ok(ones.length === 1 && /סימון כבוצע/.test(ones[0].a), th + ': "פתוחים אליי": one-tap "done" on my open task', JSON.stringify(ones));
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/team-panel-${th}.png` });
     /* 15/12: the client + assignee line opens only when the task box has focus, and the client is a button */
-    await page.focus('.tp-add input'); await page.waitForTimeout(250);
-    const sizes = await page.$$eval('.tp-add input, .tp-add select, .tp-evbtn, .tp-addgo, .tp-st button, .tp-done1', a => a.filter(e => e.offsetParent !== null).map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0]; }));
+    await page.click('.tp-add input'); await page.waitForTimeout(250);
+    /* 15/12 Richard ("ענק מידי"): the open / done / archive switch is a compact 32px bar at the bottom */
+    const stH = await page.$$eval('.tp-st button', a => a.map(e => Math.round(e.getBoundingClientRect().height)));
+    ok(stH.length === 3 && stH.every(h => h >= 32), th + ': status switch has three views, 32px high', JSON.stringify(stH));
+    const sizes = await page.$$eval('.tp-add input, .tp-add select, .tp-evbtn, .tp-addgo, .tp-done1', a => a.filter(e => e.offsetParent !== null).map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0]; }));
     ok(sizes.every(s => s[0] >= 44 && s[1] >= 44 && s[2] <= 8), th + ': targets ≥ 44px, radius ≤ 8px', JSON.stringify(sizes));
     /* the client list (closed until asked for) is measured open */
     await page.click('.tp-evbtn'); await page.waitForTimeout(300);
@@ -78,6 +81,7 @@ try {
     ok(cr.length === 1 && cr[0].title === 'לשלוח חשבונית לכהן' && cr[0].assignee === ME && cr[0].type === 'request', th + ': Enter adds the task (to me)', JSON.stringify(cr[0]));
     ok(await page.$eval('.tp-add input', e => e.value === '' && document.activeElement === e), th + ': the line is cleared and keeps focus for the next one');
     ok(await page.$$eval('.tp-row b', a => a.some(b => b.textContent === 'לשלוח חשבונית לכהן')), th + ': the new task shows in the list');
+    await page.click('.tp-add input'); await page.waitForTimeout(150);   /* 15/12: after a task is added the second line folds again; a click opens it */
     await page.selectOption('.tp-add select', DEV); await page.fill('.tp-add input', 'לבדוק את הדוח'); await page.click('.tp-addgo'); await page.waitForTimeout(500);
     cr = calls.filter(c => c.action === 'create');
     ok(cr.length === 2 && cr[1].assignee === DEV, th + ': the picked person gets it');

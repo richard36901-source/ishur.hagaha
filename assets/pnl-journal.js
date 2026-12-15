@@ -64,10 +64,12 @@
   /* ── 16/11 (Richard: "שני אלה אומרים לי את אותם נתונים, למה לא לאחד"): ONE money block. Tiles for the chosen period,
      then the same days three ways: יומן (calendar), רשימה (table), גרף (bars with axes). Week / month / quarter / year
      change everything at once. All of it is drawn from the same day lines. */
-  var RANGES = [['week', 'שבוע'], ['month', 'חודש'], ['quarter', 'רבעון'], ['year', 'שנה'], ['all', 'כל הזמנים']], VIEWS = [['cal', 'יומן'], ['list', 'רשימה'], ['chart', 'גרף']];
+  var RANGES = [['week', 'שבוע'], ['month', 'חודש'], ['prev', 'חודש קודם'], ['quarter', 'רבעון'], ['year', 'שנה'], ['all', 'כל הזמנים']], VIEWS = [['cal', 'יומן'], ['list', 'רשימה'], ['chart', 'גרף']];
   function shiftDay(d, n) { return new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
   function rangeOf(key, today) {
     if (key === 'week') return { from: shiftDay(today, -6), to: today };
+    /* 15/12 Richard: the whole previous calendar month */
+    if (key === 'prev') { var pm = addMonth(today.slice(0, 7), -1); return { from: pm + '-01', to: pm + '-' + String(new Date(Date.UTC(+pm.slice(0, 4), +pm.slice(5, 7), 0)).getUTCDate()).padStart(2, '0') }; }
     if (key === 'quarter') return { from: addMonth(today.slice(0, 7), -2) + '-01', to: today };
     if (key === 'year') return { from: addMonth(today.slice(0, 7), -11) + '-01', to: today };
     if (key === 'all') return { from: '2026-01-01', to: today, all: true };

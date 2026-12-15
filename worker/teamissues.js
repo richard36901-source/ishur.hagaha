@@ -91,7 +91,7 @@ export function countsFor(rows, who) {
 }
 export const summaryOf = it => ({ id: it.id, type: it.type, title: it.title, opener: it.opener, assignee: it.assignee, status: it.status,
   ev: it.event ? it.event.name || '' : '', n: (it.comments || []).length, created_at: it.created_at, updated_at: it.updated_at,
-  source: it.source || '', from_note: it.from_note || '' });
+  source: it.source || '', from_note: it.from_note || '', ...(it.archived ? { arch: 1 } : {}) });
 export function newId(now = Date.now()) { return 'ti' + now.toString(36) + [...crypto.getRandomValues(new Uint8Array(4))].map(b => (b % 36).toString(36)).join(''); }
 export const noteIssueId = key => 'tn' + String(key).split(':')[1] + String(key).split(':')[2];
 /* a team note as an item (read-only until someone acts on it) */
@@ -195,7 +195,7 @@ export async function handleTeam(request, env, origin, d) {
   const who = normEmail(request.headers.get('x-ishur-user') || '');
   /* reads come as {op}, writes as {action} — the sign-in gate logs a POST with `action` and the admin home batch only takes reads,
      so a write named in `op` (or a read named in `action`) is refused rather than slipping past the action log */
-  const READS = ['me', 'list', 'get', 'events'], WRITES = ['create', 'comment', 'status', 'status-many', 'roles', 'attach', 'file-delete', 'to-claude'];
+  const READS = ['me', 'list', 'get', 'events'], WRITES = ['create', 'comment', 'status', 'status-many', 'roles', 'attach', 'file-delete', 'to-claude', 'archive'];
   const op = b.action !== undefined ? String(b.action) : String(b.op || 'me');
   if (b.action !== undefined ? !WRITES.includes(op) : !READS.includes(op)) return d.deny(400, 'bad-op', origin);
   const now = d.now ? d.now() : Date.now();
@@ -210,7 +210,7 @@ export async function handleTeam(request, env, origin, d) {
   if (op === 'me' || op === 'list') {
     const rows = await readIndex(env);
     const merged = [...rows, ...(await noteItems(env, rows, now)).map(summaryOf).map(s => ({ ...s, readonly: true }))];
-    const items = visible(merged).filter(r => r.status !== 'closed' || now - Date.parse(r.updated_at || 0) < 30 * 86400e3);
+    const items = visible(merged).filter(r => r.status !== 'closed' || r.arch || now - Date.parse(r.updated_at || 0) < 30 * 86400e3);
     if (op === 'list') return reply({ items, all }, merged);
     const user = await getUser(env, who).catch(() => null);
     return reply({ me: { email: who, name: await nameOf(env, who), roles, lead }, pages: pagesFor(roles, user), page_of: PAGE_OF, hide: hiddenTabs(user),
@@ -340,6 +340,19 @@ export async function handleTeam(request, env, origin, d) {
     const rows = await readIndex(env);
     return reply({ done, failed }, [...rows, ...(await noteItems(env, rows, now)).map(summaryOf)]);
   }
+  /* 15/12 (Richard): a closed task goes to the archive, by hand (many at once) or every Sunday morning (archiveClosed) */
+  if (op === 'archive') {
+    const ids = (Array.isArray(b.ids) ? b.ids : []).slice(0, 200).map(x => String(x || '')), on = b.on !== false, done = [], failed = [];
+    if (!ids.length) return d.okJson({ ok: false, error: 'empty' }, origin);
+    for (const id of ids) {
+      const it = await getItem(env, id);
+      if (!it || !canView(it, who, roles, true)) { failed.push({ id, error: 'no-item' }); continue; }
+      if (it.status !== 'closed') { failed.push({ id, error: 'not-closed' }); continue; }
+      if (!!it.archived !== on) { it.archived = on; it.history = [...(it.history || []), { at: new Date(now).toISOString(), by: who, from: 'closed', to: 'closed', note: on ? 'הועבר לארכיון' : 'הוחזר מהארכיון' }].slice(-100); await saveItem(env, it); }
+      done.push(id);
+    }
+    return reply({ done, failed }, await readIndex(env));
+  }
   if (op === 'roles') {
     const plan = planRoles(who, roles, b.email, b.roles);
     if (!plan.ok) return d.okJson({ ok: false, error: plan.error }, origin);
@@ -379,4 +392,18 @@ export async function closeInvoiceTask(env, token, now = Date.now()) {
   it.status = 'closed'; it.updated_at = at;
   await saveItem(env, it);
   return true;
+}
+
+
+/* every Sunday morning: each closed task that is not in the archive yet moves there (the cron calls this once a week) */
+export async function archiveClosed(env, now = Date.now()) {
+  const rows = (await readIndex(env)).filter(r => r.status === 'closed' && !r.arch);
+  let n = 0;
+  for (const r of rows) {
+    const it = await getItem(env, r.id);
+    if (!it || it.status !== 'closed' || it.archived) continue;
+    it.archived = true; it.history = [...(it.history || []), { at: new Date(now).toISOString(), by: 'system', from: 'closed', to: 'closed', note: 'הועבר לארכיון · ראשון בבוקר' }].slice(-100);
+    await saveItem(env, it); n++;
+  }
+  return n;
 }

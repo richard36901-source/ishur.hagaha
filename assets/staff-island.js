@@ -164,7 +164,8 @@
       '.isl-pan header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line,rgba(0,0,0,.12));font-weight:700}' +
       '.isl-pan header button,.isl-pan li button{min-height:44px;min-width:44px;padding:0 10px;background:none;border:0;color:inherit;font:inherit;cursor:pointer;border-radius:8px}' +
       '.isl-pan ul{list-style:none;margin:0;padding:0;overflow:auto}.isl-pan li{display:flex;align-items:flex-start;gap:4px;padding:8px 12px;border-bottom:1px solid var(--line,rgba(0,0,0,.08))}' +
-      '.isl-pan li a,.isl-pan li .isl-pt{flex:1;min-width:0;color:inherit;text-decoration:none}.isl-pan b{display:block}.isl-pan small{display:block;opacity:.7;font-size:12px}.isl-pan .isl-e{padding:16px;text-align:center;opacity:.7}';
+      '.isl-pan li a,.isl-pan li .isl-pt{flex:1;min-width:0;color:inherit;text-decoration:none}.isl-pan b{display:block}.isl-pan small{display:block;opacity:.7;font-size:12px}.isl-pan .isl-e{padding:16px;text-align:center;opacity:.7}' +
+      '.isl-ki{flex:none;align-self:center;width:36px;height:36px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:rgba(27,67,50,.1);color:#1B4332;margin-inline-end:10px}.isl-ki svg{width:19px;height:19px}.isl-ki.win{background:rgba(196,160,82,.22);color:#8A6A1F}.isl-ki.lead{background:rgba(46,110,160,.14);color:#2E6EA0}.isl-pan b{font-size:15px}';
     document.head.appendChild(st);
   }
   function paintBell() { if (!bell) return; var n = unread(), sp = bell.querySelector('.isl-n'); sp.textContent = n > 99 ? '99+' : String(n); sp.hidden = !n; bell.setAttribute('aria-label', 'התראות' + (n ? ' · ' + n + ' חדשות' : '')); if (panel) paintPanel(); }
@@ -176,12 +177,16 @@
     var ul = document.createElement('ul');
     a.forEach(function (x) {
       var li = document.createElement('li'), u = okUrl(x.url), m = document.createElement(u ? 'a' : 'div'); m.className = 'isl-pt'; if (u) m.href = u;
-      var b = document.createElement('b'); b.textContent = x.title; m.appendChild(b);
-      if (x.body) { var bd = document.createElement('small'); bd.textContent = x.body; m.appendChild(bd); }
+      /* 15/12 Richard: the name (who / what about) is the large line, what happened is the small one */
+      var win = x.kind === 'sale' || x.kind === 'upgrade';
+      var b = document.createElement('b'); b.textContent = (x.body || x.title) + (win ? ' 🎉' : ''); m.appendChild(b);
+      if (x.body) { var bd = document.createElement('small'); bd.textContent = x.title; m.appendChild(bd); }
       var tm = document.createElement('small'); tm.textContent = hm(x.at); m.appendChild(tm);
       var del = document.createElement('button'); del.type = 'button'; del.setAttribute('aria-label', 'מחיקה'); del.title = 'מחיקה'; del.innerHTML = ICON.x; del.style.width = '44px';
       del.addEventListener('click', function (ev) { ev.stopPropagation(); logSet(logGet().filter(function (y) { return !(y.at === x.at && y.title === x.title); })); });
-      li.appendChild(m); li.appendChild(del); ul.appendChild(li);
+      /* 15/12 Richard: an icon per kind, so the list reads at a glance — lead, sale / upgrade (gold), task */
+      var ki = document.createElement('span'); ki.className = 'isl-ki' + (win ? ' win' : x.kind === 'lead' ? ' lead' : ''); ki.setAttribute('aria-hidden', 'true'); ki.innerHTML = win ? ICON.sale : ICON[x.kind] || ICON.task;
+      li.appendChild(ki); li.appendChild(m); li.appendChild(del); ul.appendChild(li);
     });
     panel.appendChild(ul);
   }

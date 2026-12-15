@@ -72,7 +72,7 @@ import { crewRoute, crewDocRoute, crewCalRoute, accessOf as crewAccess } from '.
 import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from './rep-calls.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
 import { rolesOf as staffRolesOf } from './roles.js';
 import { handleAvatar } from './avatar.js';   /* 07/12 staff pictures */
-import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment, openInvoiceTask, closeInvoiceTask } from './teamissues.js';
+import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment, openInvoiceTask, closeInvoiceTask, archiveClosed } from './teamissues.js';
 import { handleClientFile, handleClientFileMedia, archiveTick as clientFileArchive } from './client-file.js';   /* 28/11 תיק לקוח: one client's full timeline + proof export + the 7-year archive (client-file.js) */
 import { handleTeamUpload, handleTeamFile } from './teamfiles.js';   /* 26/11 files on team items (R2 team/…) */   /* 25/11 team issues panel + roles (teamissues.js, roles.js) */
 import { inboundExtras } from './wa-extras.js';
@@ -12809,7 +12809,15 @@ const WORKER = {
       ctx.waitUntil(opsJob(env, 'drainLeadPings', () => drainLeadPings(env)).catch(() => {}));
       ctx.waitUntil(reconcileLeads(env).catch(() => {}));
       ctx.waitUntil(drainTriedReach(env, opsDeps(), { store: crmStoreOrNull(env) }).catch(() => {}));
-      ctx.waitUntil(opsJob(env, 'drainOneoffs', () => drainOneoffs(env, oneoffDeps())).catch(() => {}));   /* 29/11 one-off sends (oneoff.js) */
+      ctx.waitUntil(opsJob(env, 'drainOneoffs', () => drainOneoffs(env, oneoffDeps())).catch(() => {}));
+      /* 15/12 team tasks: Sunday 06:00–08:59 Israel, once: closed tasks move to the archive (teamissues.js archiveClosed) */
+      ctx.waitUntil((async () => {
+        const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', weekday: 'short', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
+        if (p.weekday !== 'Sun' || Number(p.hour) < 6 || Number(p.hour) > 8 || !env.RATE) return;
+        const k = 'tiarch:' + ilDate(); if (await env.RATE.get(k)) return;
+        await env.RATE.put(k, '1', { expirationTtl: 3 * 86400 });
+        await archiveClosed(env);
+      })().catch(() => {}));   /* 29/11 one-off sends (oneoff.js) */
       ctx.waitUntil(remindCallbacks(env, opsDeps()).catch(() => {}));   /* 28/11 a lead picked a callback window → Slack about ten minutes before it starts */   /* 25/11 "ניסינו להשיג" pressed after hours → sent at 10:00 */   /* 16/11 the monday leads board against its mirror: a missed webhook heals here (read-only) */
       ctx.waitUntil(opsJob(env, 'pullMetaFormLeads', () => pullMetaFormLeads(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainPartyNudges', () => drainPartyNudges(env)).catch(() => {}));
