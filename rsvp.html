@@ -125,6 +125,9 @@
   var CFG = window.ISHUR_CONFIG, $ = function (id) { return document.getElementById(id); };
   var token = new URLSearchParams(location.search).get('t') || '';
   var party = 1, info = null;
+  /* 15/12 the personal link from an SMS (?g=…): the guest is known, so the name is filled in, the phone is not asked,
+     and "not coming" / "not sure yet" are offered too. Without g the page is exactly as before. */
+  var gkey = new URLSearchParams(location.search).get('g') || '', guest = null;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function heDate(iso) { if (!iso) return ''; var d = new Date(iso + 'T12:00:00'); return d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
   function open() {
@@ -153,14 +156,52 @@
       (d.date ? '<div><b>מתי</b><span>' + esc(heDate(d.date)) + (d.time ? ' · ' + esc(d.time) : '') + '</span></div>' : '') +
       (where ? '<div><b>איפה</b><span>' + esc(where) + (d.nav_link ? '<br><a class="nav" href="' + esc(d.nav_link) + '" target="_blank" rel="noopener">🧭 ניווט</a>' : '') + '</span></div>' : '');
   }
-  fetch(CFG.endpoint('rsvp-info'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token }) })
-    .then(function (r) { return r.json(); })
-    .then(function (d) { if (!d || !d.ok) { $('hosts').textContent = 'ההזמנה לא נמצאה'; $('ask').hidden = true; return; } paint(d); })
-    .catch(function () { $('hosts').textContent = 'לא הצלחנו לטעון את ההזמנה'; $('ask').hidden = true; });
+  function loadInfo() {
+    fetch(CFG.endpoint('rsvp-info'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token }) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { if (!d || !d.ok) { $('hosts').textContent = 'ההזמנה לא נמצאה'; $('ask').hidden = true; return; } paint(d); })
+      .catch(function () { $('hosts').textContent = 'לא הצלחנו לטעון את ההזמנה'; $('ask').hidden = true; });
+  }
+  function sendG(answer) {
+    $('send').disabled = true; $('err').textContent = '';
+    fetch(CFG.endpoint('rsvp-g'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ g: gkey, answer: answer, party: party }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) { $('send').disabled = false; $('err').textContent = j && j.error === 'event-passed' ? 'האירוע כבר מאחורינו, תודה!' : 'לא הצלחנו לשמור, נסו שוב'; return; }
+        $('ask').hidden = true; $('thanks').hidden = false;
+        if (answer === 'yes') {
+          $('thanksSub').textContent = guest.name + ' · ' + j.party + (j.party === 1 ? ' מקום' : ' מקומות') + (info && info.date ? ' · ' + heDate(info.date) : '');
+          var base = CFG.endpoint('rsvp-info').replace(/\/api\/rsvp-info$/, '');
+          $('calApple').href = base + '/cal/' + token + '.ics';
+          $('calGoogle').href = 'cal.html?t=' + token;
+        } else {
+          $('thanks').querySelector('h1').textContent = answer === 'no' ? 'תודה שעדכנתם 💚' : 'תודה, נשמח לשמוע כשתדעו';
+          $('thanksSub').textContent = answer === 'no' ? guest.name : guest.name + ' · אפשר לעדכן בכל רגע דרך אותו קישור';
+          $('calApple').style.display = 'none'; $('calGoogle').style.display = 'none';
+        }
+      }).catch(function () { $('send').disabled = false; $('err').textContent = 'לא הצלחנו לשמור, נסו שוב'; });
+  }
+  if (gkey && !token) {
+    fetch(CFG.endpoint('rsvp-g'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ g: gkey }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) { $('hosts').textContent = 'ההזמנה לא נמצאה'; $('ask').hidden = true; return; }
+        guest = j; token = j.t;
+        $('name').value = j.name || ''; $('name').readOnly = true; $('phone').hidden = true;
+        if (j.party > 0) { party = j.party; $('party').textContent = party; }
+        [['no', 'לא מגיע/ה'], ['maybe', 'עדיין לא בטוח/ה']].forEach(function (x) {
+          var b = document.createElement('button'); b.type = 'button'; b.className = 'btn sec'; b.textContent = x[1];
+          b.addEventListener('click', function () { sendG(x[0]); });
+          $('f').insertBefore(b, $('err'));
+        });
+        loadInfo();
+      }).catch(function () { $('hosts').textContent = 'לא הצלחנו לטעון את ההזמנה'; $('ask').hidden = true; });
+  } else loadInfo();
   $('minus').addEventListener('click', function () { party = Math.max(1, party - 1); $('party').textContent = party; });
   $('plus').addEventListener('click', function () { party = Math.min(20, party + 1); $('party').textContent = party; });
   $('f').addEventListener('submit', function (e) {
     e.preventDefault();
+    if (guest) { sendG('yes'); return; }
     var name = $('name').value.trim(), phone = $('phone').value.trim();
     if (!name) { $('err').textContent = 'חסר שם'; return; }
     if (phone.replace(/\D/g, '').length < 9) { $('err').textContent = 'הטלפון לא נראה תקין'; return; }

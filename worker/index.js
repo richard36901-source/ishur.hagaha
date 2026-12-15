@@ -58,6 +58,7 @@ import { startFollowups, handleFollowupReply, yesGift, introNow, whoIsText, call
 import { promoCheck, promoGo, promoBurn, promoAdmin, normCode } from './promo.js';
 import { logEvent, flushEventLog, readLogTail, OWNER_PHONE, stream } from './evlog.js';
 import { holdIfClosed, drainHeld } from './wa-hold.js';   /* 15/12: a team message that meets a closed window waits behind a template */
+import { handleSmsRsvp, handleSmsFallback, runSmsFallback } from './sms-fallback.js';   /* 15/12: one SMS to a guest WhatsApp could not reach */
 import { recordHit, recordPurchase, trafficReport } from './traffic.js';
 import { slackQuietHours, slackSend, flushSlackQueue, slackPost, slackResolve, alert, URGENT_ALERT_RE, SLACK_FOOTERS, slackFormat } from './slack.js';
 import { slackDigest } from './slack-gate.js';   /* 04/11 the 09:00 morning digest (registry: slack_digest) */
@@ -1699,7 +1700,9 @@ async function chaseAbandonedLeads(env, dry, budget) {
    POST {admin_key, token, flag:'extrasend'|'hold', on:bool}; omit `on` to read. */
 /* 15/12 Richard (איה, בסיס: "את התזכורת למתלבטים לשנות לסבב שיחות, את השנייה להודעת תודה"): three per-event switches —
    remoff = no first reminder · rem2off = no second reminder (13/12) · todaon = the day-after thank-you also on בסיס */
-const EVENT_FLAGS = ['extrasend', 'hold', 'cancel', 'postponeok', 'clearsends', 'remoff', 'rem2off', 'todaon'];
+/* 15/12 Richard (SMS למי שנכשל בוואטסאפ): smsfb = this event's guests whose invitation failed for good get one SMS
+   with a personal answer link (sms-fallback.js). Works only while env.SMS_FALLBACK = '1'. */
+const EVENT_FLAGS = ['extrasend', 'hold', 'cancel', 'postponeok', 'clearsends', 'smsfb', 'remoff', 'rem2off', 'todaon'];
 async function handleEventFlag(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -1770,7 +1773,7 @@ async function handleEventFlag(request, env, origin) {
   else await env.RATE.delete(key);
   /* 09/11: a released hold must wake the pacer, or the waves wait for tomorrow's engine ("nothing-pending") */
   if (flag === 'hold' && !body.on) await env.RATE.put('pacer:pending', ilDate(), { expirationTtl: 86400 }).catch(() => {});
-  await slackPost(env, `⚙️ ${({ hold: 'השהיית שירות', remoff: 'בלי תזכורת למתלבטים', rem2off: 'בלי תזכורת שנייה', todaon: 'הודעת תודה (גם בבסיס)' })[flag] || 'תוסף שליחה נוספת'} ${body.on ? 'הופעל' : 'בוטל'} לאירוע ${token.slice(0, 8)}`, { quiet: true, oneoff: true });   /* oneoff: an admin action */
+  await slackPost(env, `⚙️ ${({ hold: 'השהיית שירות', remoff: 'בלי תזכורת למתלבטים', rem2off: 'בלי תזכורת שנייה', todaon: 'הודעת תודה (גם בבסיס)', smsfb: 'SMS למי שנכשל בוואטסאפ' })[flag] || 'תוסף שליחה נוספת'} ${body.on ? 'הופעל' : 'בוטל'} לאירוע ${token.slice(0, 8)}`, { quiet: true, oneoff: true });   /* oneoff: an admin action */
   return okJson({ ok: true, flag, on: body.on }, origin);
 }
 
@@ -8675,6 +8678,11 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
     out.sends = { ran: false, why: sendWin.open ? 'nothing-pending' : sendWin.why };
   }
 
+  /* 15/12 SMS fallback (sms-fallback.js): guests whose invitation failed for good, one SMS each, asked once an hour.
+     Off unless env.SMS_FALLBACK = '1' (read first, so an off switch costs nothing) and the event carries the smsfb flag.
+     A plain call, not a ledger step: it must never throw into the pacer. */
+  if (env.SMS_FALLBACK === '1' && sendWin.open) { try { out.sms = await runSmsFallback(env, { ...smsDeps(), readSnapshot: e => snapshotCached(e, 'send') }); } catch (e) { out.sms = { ok: false, why: String((e && e.message) || e) }; } }
+
   /* 04/11: a sub-event Richard started ("שלח") keeps going by itself, one
      capped slice per tick, until everyone is sent → completed_at + Slack.
      Never starts one that was not started by hand. auto:off:subevent_continue. */
@@ -12154,6 +12162,11 @@ function oneoffDeps() {
     },
   };
 }
+/* 15/12 sms-fallback.js deps (the two routes and the pacer step) */
+function smsDeps() {
+  return { isAdmin, shabbatHold, phoneBlocked, wrongNum, logEvent, addEvCost, overBudget, pubIdOf,
+    readSnapshot: e => readSnapshot(e, 'guest'), writeAnswer: (e, guest, outcome, party) => writeGuestReply(e, guest, outcome, party) };
+}
 export function shabbatHold(now = Date.now()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', weekday: 'short', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now)).map(x => [x.type, x.value]));
   const h = Number(p.hour);
@@ -15469,6 +15482,9 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         /* the artwork addresses carry the public id too — the real token never reaches a guest page */
         image_url: (c(44) || '').split(tok).join(await pubIdOf(env, tok)), video_url: vidOk ? 'https://go.ishur.io/vid/' + await pubIdOf(env, tok) : '', nav_link: nav || '', roles: c(47) }, origin);
     }
+    /* 15/12 sms-fallback.js: the personal link from the SMS (rsvp.html?g=…) — who it belongs to, and the answer */
+    if (url.pathname === '/api/rsvp-g' && request.method === 'POST') return handleSmsRsvp(request, env, origin, smsDeps());
+    if (url.pathname === '/api/sms-fallback' && request.method === 'POST') return handleSmsFallback(request, env, origin, smsDeps());
     if (url.pathname === '/api/rsvp-self' && request.method === 'POST') {
       let b = {};
       try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
