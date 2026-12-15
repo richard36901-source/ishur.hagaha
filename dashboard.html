@@ -1054,9 +1054,38 @@
     <div class="card-h">לוח השליחות</div>
     <div id="sends"></div>
     <p class="note" id="changeNote" style="margin:0;padding:.7rem 1rem">
-    אפשר להזיז תאריך שליחה בעצמכם, כל עוד לא עברה השעה <b>06:00</b> ביום שהוא נקבע.
-    אחרי זה השליחה כבר יצאה לדרך.
+    שינויים אפשר לעשות עד <b>06:00</b> ביום השליחה
+    <!-- 15/12 Richard: the rules of a send day in one place, behind an "i" -->
+    <button type="button" id="sendRulesBtn" aria-haspopup="dialog" aria-label="כללי השליחה, הסבר מלא" title="כללי השליחה"
+      style="display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-.75rem -.4rem -.75rem 0;vertical-align:middle;border:0;background:none;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
+    </button>
   </p>
+  <dialog id="sendRules" aria-labelledby="sendRulesH" style="max-width:min(460px,calc(100vw - 2rem));padding:0;border:1px solid var(--line,#e3e0d8);border-radius:8px;background:var(--card,#fff);color:var(--ink,#1c1f1c)">
+    <div style="padding:1.1rem 1.1rem .4rem">
+      <h3 id="sendRulesH" style="margin:0 0 .7rem;font-size:1.05rem">כללי השליחה</h3>
+      <p style="margin:0 0 .35rem;font-weight:700">עד מתי אפשר לשנות</p>
+      <ul style="margin:0 0 .8rem;padding-inline-start:1.1rem;line-height:1.55">
+        <li>תאריך שליחה, נוסח ושעת שליחה אפשר לשנות עד <b>06:00</b> בבוקר של יום השליחה.</li>
+        <li>אחרי 06:00 השליחה של אותו יום נעולה, ואי אפשר לשנות אותה.</li>
+      </ul>
+      <p style="margin:0 0 .35rem;font-weight:700">מה נכנס להודעה</p>
+      <ul style="margin:0 0 .8rem;padding-inline-start:1.1rem;line-height:1.55">
+        <li>ההודעה יוצאת עם מה שמופיע בלוח ב-06:00: מספר שולחן, קישור ניווט, קישור ביט או פייבוקס.</li>
+        <li>פרט שחסר בלוח לא נכנס להודעה. אם יש רק חלק מהפרטים, ההודעה יוצאת עם החלק הזה.</li>
+        <li>אם אין אף אחד מהפרטים, האורחים מקבלים תזכורת רגילה על האירוע.</li>
+      </ul>
+      <p style="margin:0 0 .35rem;font-weight:700">הודעה אחת ביום</p>
+      <ul style="margin:0;padding-inline-start:1.1rem;line-height:1.55">
+        <li>כל אורח מקבל הודעה אחת בלבד ביום. אחרי שההודעה יצאה, לא נשלחת לו הודעה נוספת באותו יום.</li>
+        <li>לכן את מספרי השולחנות יש למלא עד 06:00 בבוקר של יום השליחה.</li>
+      </ul>
+    </div>
+    <div style="padding:.8rem 1.1rem 1.1rem;text-align:end"><button type="button" id="sendRulesX" style="min-height:44px;min-width:96px;border-radius:8px;border:0;background:#0f4c35;color:#fff;font:inherit;font-weight:700;cursor:pointer">הבנתי</button></div>
+  </dialog>
+  <script>(function () { var b = document.getElementById('sendRulesBtn'), d = document.getElementById('sendRules'), x = document.getElementById('sendRulesX'); if (!b || !d || !d.showModal) return;
+    b.addEventListener('click', function () { d.showModal(); }); x.addEventListener('click', function () { d.close(); });
+    d.addEventListener('click', function (e) { if (e.target === d) d.close(); }); })();</script>
   </section>
 
   <!-- 28/11 Richard: "שללקוח תהיה אפשרות ממש לעשות קסטום על כל התהליך ומה נשלח לאורחים שלו" — the whole guest journey in one
