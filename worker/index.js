@@ -15484,7 +15484,10 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     }
     /* 15/12 sms-fallback.js: the personal link from the SMS (rsvp.html?g=…) — who it belongs to, and the answer */
     if (url.pathname === '/api/rsvp-g' && request.method === 'POST') return handleSmsRsvp(request, env, origin, smsDeps());
-    if (url.pathname === '/api/sms-fallback' && request.method === 'POST') return handleSmsFallback(request, env, origin, smsDeps());
+    if (url.pathname === '/api/sms-fallback' && request.method === 'POST') {
+      { const off = await manualBlastsOff(request, env, origin); if (off) return off; }   /* a manual guest send: closed with the others */
+      return handleSmsFallback(request, env, origin, smsDeps());
+    }
     if (url.pathname === '/api/rsvp-self' && request.method === 'POST') {
       let b = {};
       try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }

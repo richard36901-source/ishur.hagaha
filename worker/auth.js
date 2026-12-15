@@ -170,7 +170,7 @@ function actDefault(user, id) {
   return PRIV_EMAILS.has(normEmail(user.email));
 }
 const ACT_PATHS = {
-  guest_send: ['/api/resend', '/api/wave-retry', '/api/wave-rest', '/api/oneoff', '/api/oneoff-invite', '/api/sms-blast', '/api/gift-blast', '/api/subevent-send', '/api/subevent-remind', '/api/call-round', '/api/ops/call-round', '/api/shir-dispatch', '/api/send-date'],
+  guest_send: ['/api/resend', '/api/wave-retry', '/api/wave-rest', '/api/oneoff', '/api/oneoff-invite', '/api/sms-blast', '/api/sms-fallback', '/api/gift-blast', '/api/subevent-send', '/api/subevent-remind', '/api/call-round', '/api/ops/call-round', '/api/shir-dispatch', '/api/send-date'],
   delete: ['/api/guests-reset', '/api/guest-remove-dup', '/api/ads-delete'],
   payment: ['/api/grant-addon', '/api/promo', '/api/event-cost', '/api/fixedcost', '/api/ledger', '/api/vendor-expense'],
 };
@@ -186,7 +186,7 @@ const READ_VERB = /^(list|status|preview|get|read|info|check|summary|dry)$/i;
      READ_BY_DRY   the handler has a real dry run (dry:true and nothing else is a preview; a read verb is ignored there)
    /api/wave-retry is on neither: its dry run deletes markers. /api/fixedcost never reads an action: a list of items is the write. */
 const READ_BY_VERB = new Set(['/api/oneoff', '/api/oneoff-invite', '/api/call-round', '/api/ops/call-round', '/api/promo', '/api/event-cost', '/api/ledger', '/api/vendor-expense']);
-const READ_BY_DRY = new Set(['/api/sms-blast', '/api/gift-blast', '/api/subevent-send', '/api/subevent-remind', '/api/guest-remove-dup']);
+const READ_BY_DRY = new Set(['/api/sms-blast', '/api/sms-fallback', '/api/gift-blast', '/api/subevent-send', '/api/subevent-remind', '/api/guest-remove-dup']);
 const fixedRead = (p, b, verb) => (READ_BY_VERB.has(p) ? READ_VERB.test(verb)
   : READ_BY_DRY.has(p) ? b.dry === true && !(p === '/api/subevent-remind' && (b.when != null || b.cancel === true))
   : p === '/api/fixedcost' ? !Array.isArray(b.items) : false);

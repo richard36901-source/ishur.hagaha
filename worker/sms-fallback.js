@@ -188,8 +188,11 @@ export async function smsFallbackTick(env, token, d = {}) {
     if (isTestPhone(env, phone) && d.allowTest !== true) { skip('test-phone'); continue; }   /* allowTest: unit tests only */
     if (d.phoneBlocked && await d.phoneBlocked(env, phone)) { skip('optout'); continue; }   /* asked not to hear from us: on any channel */
     if (d.wrongNum && await d.wrongNum(env, token, phone)) { skip('wrong-number'); continue; }
+    /* 131050 = this person told WhatsApp to stop marketing messages from us: not somebody to reach another way */
+    const code = String((await env.RATE.get(`wdead:${token}:1:${phone}`).catch(() => '')) || '');
+    if (code === '131050') { skip('stopped-marketing'); continue; }
     if (out.list.length >= cap) { out.truncated = true; break; }
-    if (dry) { out.list.push({ name, phone, would: true, text: smsText(event, smsLink('XXXXXXXX')) }); continue; }
+    if (dry) { out.list.push({ name, phone, code, would: true, text: smsText(event, smsLink('XXXXXXXX')) }); continue; }
     const key = await mintGuestKey(env, { token, guest_id: gid, phone });
     if (!key) { skip('no-key'); continue; }
     const text = smsText(event, smsLink(key)), at = new Date(now).toISOString();
@@ -197,7 +200,7 @@ export async function smsFallbackTick(env, token, d = {}) {
     await env.RATE.put(`smsfb:${token}:${phone}`, JSON.stringify({ at, g: key, st: 'sending' }), { expirationTtl: MARK_TTL });
     const r = await sendSms(env, phone, text, { fetch: d.fetch, allowTest: d.allowTest === true });
     await env.RATE.put(`smsfb:${token}:${phone}`, JSON.stringify({ at, g: key, st: r.ok ? 'sent' : 'failed', id: r.id || '', error: r.error || '' }), { expirationTtl: MARK_TTL }).catch(() => {});
-    out.list.push({ name, phone, ok: r.ok, error: r.error || '' });
+    out.list.push({ name, phone, code, ok: r.ok, error: r.error || '' });
     if (r.ok) { out.sent++; streak = 0; if (d.addEvCost) await d.addEvCost(env, token, SMS_PART_CENTS * (r.parts || 1)).catch(() => {}); }
     else { out.failed++; streak++; }
     if (d.logEvent) await d.logEvent(env, { area: 'SMS', action: r.ok ? '📤 SMS לאורח שלא קיבל את ההזמנה בוואטסאפ' : 'SMS לאורח לא יצא', ok: r.ok, review: !r.ok, token, phone,

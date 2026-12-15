@@ -19,7 +19,7 @@ import { rsvpHe } from './team-log.js';
 import { btnMapOf, listParts, hideUnchosen } from './btn-map.js';
 import { termsOf } from './terms.js';
 
-export const METHODS = { call: 'שיחת טלפון', wa: 'וואטסאפ', link: 'קישור הרשמה', manual: 'סומן ידנית', unknown: 'לא ידוע', none: '' };
+export const METHODS = { call: 'שיחת טלפון', wa: 'וואטסאפ', link: 'קישור הרשמה', sms: 'קישור ב-SMS', manual: 'סומן ידנית', unknown: 'לא ידוע', none: '' };
 
 /* how the answer on the row was given, from what the sheet keeps */
 export function methodOf(g) {
@@ -28,6 +28,7 @@ export function methodOf(g) {
   if (/נרשם מהקישור/.test(note)) return 'link';
   if (/ידנית/.test(w)) return 'manual';
   if (w === 'ענה בוואטסאפ') return 'wa';
+  if (w === 'ענה בקישור SMS') return 'sms';   /* 15/12 sms-fallback.js SMS_ANSWER_LABEL: the personal link sent by SMS */
   if (/^ענה($| - )/.test(w)) return 'call';
   return 'unknown';
 }

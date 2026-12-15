@@ -96,7 +96,7 @@ test('sendSms on staging: off the allow-list = refused before the network; on it
 
 /* ── 4. the trigger ── */
 test('the tick: one SMS to each guest with a wdead mark and no answer; everyone else is skipped; a second run sends nothing', async () => {
-  const env = onEnv({ ...dead(1, 2, 3, 4, 5, 6), [`wdead:${TOK}:2:${P(7)}`]: '131026',   /* a reminder that failed is not our case */
+  const env = onEnv({ ...dead(1, 2, 3, 4, 5, 6), [`wdead:${TOK}:1:${P(8)}`]: '131050', [`wdead:${TOK}:2:${P(7)}`]: '131026',   /* a reminder that failed is not our case */
     'rsvpfinal:G-aaaaaaaa-3': 'מגיע', [`smsfb:${TOK}:${P(4)}`]: '{"st":"sent"}', ['optout:' + P(5)]: '1' });
   const raw = snap([gRow(1), gRow(2, { rsvp: 'לא מגיע' }), gRow(3), gRow(4), gRow(5), gRow(7), gRow(8)]);   /* 6 is no longer on the list */
   const f = telnyx(), logs = [], cost = [];
@@ -104,8 +104,8 @@ test('the tick: one SMS to each guest with a wdead mark and no answer; everyone 
   const f2 = async (u, i) => { seenBefore.push(JSON.parse(env.RATE.m.get(`smsfb:${TOK}:${P(1)}`)).st); return f(u, i); };
   const d = deps({ raw, fetch: f2, phoneBlocked: async (e, p) => !!(await e.RATE.get('optout:' + p)), wrongNum: async () => false, logEvent: async (e, r) => { logs.push(r); }, addEvCost: async (e, t, c) => { cost.push(c); } });
   const r = await smsFallbackTick(env, TOK, d);
-  assert.deepEqual([r.ok, r.dead, r.sent, r.failed], [true, 6, 1, 0]);
-  assert.deepEqual(r.skipped, { answered: 2, 'already-sent': 1, optout: 1, 'not-on-list': 1 });
+  assert.deepEqual([r.ok, r.dead, r.sent, r.failed], [true, 7, 1, 0]);
+  assert.deepEqual(r.skipped, { answered: 2, 'already-sent': 1, optout: 1, 'not-on-list': 1, 'stopped-marketing': 1 });   /* 131050: asked WhatsApp to stop our marketing */
   assert.equal(f.calls.length, 1);
   assert.equal(f.calls[0].body.to, '+' + P(1));
   assert.deepEqual(seenBefore, ['sending'], 'the mark is in KV before the request leaves');
@@ -183,7 +183,7 @@ test('a dry run lists who WOULD get it and the closed gates, sends nothing and w
   const env = onEnv(dead(1, 2), { SMS_FALLBACK: undefined }); const before = env.RATE.m.size, f = telnyx();
   const r = await smsFallbackTick(env, TOK, deps({ raw: snap([gRow(1), gRow(2, { rsvp: 'מגיע' })]), fetch: f, dry: true, now: Date.parse('2026-12-19T10:00:00Z') }));
   assert.deepEqual(r.gates, ['off', 'shabbat']);
-  assert.deepEqual(r.list.map(x => [x.name, x.would]), [['אורח 1', true]]);
+  assert.deepEqual(r.list.map(x => [x.name, x.code, x.would]), [['אורח 1', '131026', true]]);
   assert.deepEqual([r.sent, f.calls.length, env.RATE.m.size], [0, 0, before]);
 });
 test('the pacer side: env switch first, once an hour, only flagged future events, one shared cap', async () => {
@@ -286,13 +286,22 @@ test('/api/sms-fallback: admin key, dry by default, phones masked, counts for th
   assert.equal((await post(e, '/api/sms-fallback', { admin_key: 'wrong', token: TOK })).status, 403);
   const j = await (await post(e, '/api/sms-fallback', { admin_key: 'k', token: TOK })).json();
   assert.equal(j.dry, true); assert.ok(j.gates.includes('off'));
-  assert.equal(j.dead, 1); assert.equal(j.sent, 0);
+  assert.equal(j.dead, 1); assert.equal(j.sent, 0); assert.deepEqual([j.list.length, j.skipped['test-phone']], [0, 1]);   /* a test phone is never texted through the route */
   assert.ok(!JSON.stringify(j).includes(P(1)));
   assert.equal(j.stats.sms_answered, 1);
   /* a real run without the switch sends nothing either */
   const real = await (await post(e, '/api/sms-fallback', { admin_key: 'k', token: TOK, dry: false })).json();
   assert.deepEqual([real.dry, real.skipped_why, real.sent], [false, 'off', 0]);
   assert.equal(e.RATE.m.has(`smsfb:${TOK}:${P(1)}`), false);
+});
+test('the team route is a guest send for permissions and for the manual-sends switch; an SMS answer is its own method in the answers log', async () => {
+  const { actGroupOf } = await import('../auth.js'); const { methodOf, METHODS } = await import('../answers-log.js');
+  assert.equal(actGroupOf('/api/sms-fallback', { dry: false }), 'guest_send'); assert.equal(actGroupOf('/api/sms-fallback', {}), 'guest_send');
+  assert.equal(actGroupOf('/api/sms-fallback', { dry: true }), '');
+  const a = src.indexOf("url.pathname === '/api/sms-fallback'"); assert.ok(src.slice(a, a + 200).includes('manualBlastsOff(request, env, origin)'));
+  const g = gRow(1, { rsvp: 'מגיע' }); g[22] = SMS_ANSWER_LABEL;
+  assert.deepEqual([methodOf(g), METHODS.sms], ['sms', 'קישור ב-SMS']);
+  assert.ok(!/^ענה($| - )/.test(SMS_ANSWER_LABEL), 'never read as an answer given on a phone call (dashboard.js byPhone)');
 });
 test('the event flag smsfb is a known flag and switches through /api/event-flag', async () => {
   assert.match(src, /const EVENT_FLAGS = \[[^\]]*'smsfb'/);
