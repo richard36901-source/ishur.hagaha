@@ -1689,7 +1689,9 @@ async function chaseAbandonedLeads(env, dry, budget) {
    flipped without a deploy: extrasend (unlocks wave 3, the paid add-on) and
    hold (freezes every guest send for one event).
    POST {admin_key, token, flag:'extrasend'|'hold', on:bool}; omit `on` to read. */
-const EVENT_FLAGS = ['extrasend', 'hold', 'cancel', 'postponeok', 'clearsends'];
+/* 15/12 Richard (איה, בסיס: "את התזכורת למתלבטים לשנות לסבב שיחות, את השנייה להודעת תודה"): three per-event switches —
+   remoff = no first reminder · rem2off = no second reminder (13/12) · todaon = the day-after thank-you also on בסיס */
+const EVENT_FLAGS = ['extrasend', 'hold', 'cancel', 'postponeok', 'clearsends', 'remoff', 'rem2off', 'todaon'];
 async function handleEventFlag(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -1760,7 +1762,7 @@ async function handleEventFlag(request, env, origin) {
   else await env.RATE.delete(key);
   /* 09/11: a released hold must wake the pacer, or the waves wait for tomorrow's engine ("nothing-pending") */
   if (flag === 'hold' && !body.on) await env.RATE.put('pacer:pending', ilDate(), { expirationTtl: 86400 }).catch(() => {});
-  await slackPost(env, `⚙️ ${flag === 'hold' ? 'השהיית שירות' : 'תוסף שליחה נוספת'} ${body.on ? 'הופעל' : 'בוטל'} לאירוע ${token.slice(0, 8)}`, { quiet: true, oneoff: true });   /* oneoff: an admin action */
+  await slackPost(env, `⚙️ ${({ hold: 'השהיית שירות', remoff: 'בלי תזכורת למתלבטים', rem2off: 'בלי תזכורת שנייה', todaon: 'הודעת תודה (גם בבסיס)' })[flag] || 'תוסף שליחה נוספת'} ${body.on ? 'הופעל' : 'בוטל'} לאירוע ${token.slice(0, 8)}`, { quiet: true, oneoff: true });   /* oneoff: an admin action */
   return okJson({ ok: true, flag, on: body.on }, origin);
 }
 
@@ -7506,8 +7508,10 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
     }
 
     const rem2Day = env.RATE && !(await env.RATE.get('rem2off:' + token).catch(() => null)) ? String((await env.RATE.get('rem2:' + token).catch(() => null)) || '').slice(0, 10) : '';   /* 13/12: rem2off = this event has no second reminder */
+    const remOff = env.RATE ? !!(await env.RATE.get('remoff:' + token).catch(() => null)) : false;   /* 15/12: this event has no first reminder */
+    const waveDay = w => w.kv ? rem2Day : (w.key === 2 && remOff) ? '' : String(ev[w.col] || '').trim().slice(0, 10);
     for (const wave of WAVES) {
-      const when = wave.kv ? rem2Day : String(ev[wave.col] || '').trim().slice(0, 10);
+      const when = waveDay(wave);
       /* the second reminder follows the invitation: nothing goes before wave 1 went out */
       if (wave.key === 4 && env.RATE && !(await wave1WentOut(env, token, ev, today))) continue;   /* 07/12 fix: not the all-success flag */
       /* the engine never runs on Shabbat, and a date can be missed for other
@@ -7595,7 +7599,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
 
     /* escalation: the morning after the LAST planned send, whoever still has
        no answer is queued for a call */
-    const lastSend = WAVES.map(w => w.kv ? rem2Day : String(ev[w.col] || '').trim().slice(0, 10))
+    const lastSend = WAVES.map(waveDay)
       .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().pop();
     /* calls are a plan feature: בסיס never enters the call queue — the basic
        upsell stage offers the upgrade instead of silently marking calls */
@@ -7791,7 +7795,10 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
       await env.RATE.put('alertonce:todapromo:' + token, today, { expirationTtl: 30 * 86400 }).catch(() => {});
       await alert(env, 'תודה לאורחים', 'הודעת התודה עם המתנה יוצאת בלי שורת הפרסום והקישור לאתר — התבנית ishur_toda_matana_v3 לא מאושרת במטא', token.slice(0, 8), { key: 'toda_promo:' + token.slice(0, 8), sev: 'P1' }).catch(() => {});
     }
-    if (!promoWait && planKeyOf(ev) !== 'basic' && !(env.RATE && await env.RATE.get('toda:' + token))) {
+    let todaGo = false;
+    if (!promoWait && planKeyOf(ev) !== 'basic') todaGo = true;
+    else if (!promoWait && env.RATE && await env.RATE.get('todaon:' + token).catch(() => null)) todaGo = true;   /* 15/12: בסיס gets it when the owner switched it on (todaon:<token>) */
+    if (todaGo && !(env.RATE && await env.RATE.get('toda:' + token))) {
       if (dry) { out.push({ token, type: 'guest_thanks', would_send: confirmed, template: giftPick || 'ishur_toda_orach_v2' }); }
       else {
         let tsent = 0, tfail = 0, tcut = false; const tseen = new Set();
@@ -11240,6 +11247,7 @@ async function handleSendDate(request, env, origin) {
   { const m = /^calls(?:_r([2-4]))?$/.exec(String(body.send || '').trim()); if (m) return callSetDate(env, token, m[1] ? Number(m[1]) : 1, String(body.date || '').trim().slice(0, 10), origin); }
   const spec = SEND_COL[String(body.send || '').trim()];
   if (!spec) return deny(400, 'bad-send', origin);
+  if (spec.n === 2 && env.RATE && await env.RATE.get('remoff:' + token)) return deny(409, 'rem-off', origin);   /* 15/12: taken off this event by the owner */
   const date = String(body.date || '').trim().slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return deny(400, 'bad-date', origin);
 
@@ -14247,10 +14255,10 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       /* 28/11 "מה נשלח לאורחים": the day-after thank-you exactly as the engine picks it (stage 3), and the automatic
          replies a guest gets in the chat, from the same constants the inbound handler sends */
       const glPv = await giftLinksOf(env, tok).catch(() => null);
-      const thanksInfo = { plan: planKeyOf(ev) !== 'basic', gift: false };
+      const thanksInfo = { plan: planKeyOf(ev) !== 'basic' || !!(env.RATE && await env.RATE.get('todaon:' + tok).catch(() => null)), gift: false };
       try {
         if (thanksInfo.plan) {
-          const giftT = giftActive(glPv) && await giftSwitchOn(env, tok, 'gift_on_thanks') ? await giftTemplateFor(env, 'thanks') : '';
+          const giftT = planKeyOf(ev) !== 'basic' && giftActive(glPv) && await giftSwitchOn(env, tok, 'gift_on_thanks') ? await giftTemplateFor(env, 'thanks') : '';
           thanksInfo.gift = !!giftT;
           await add('thanks', 'תודה אחרי האירוע', 'יוצאת יום אחרי האירוע, למי שאישר הגעה', giftT || (await templateApproved(env, 'ishur_toda_orach_v2') ? 'ishur_toda_orach_v2' : 'ishur_toda_orach'), ['דנה', guestEventName(ev, { article: true })], false);
         }
@@ -15896,7 +15904,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       const kind = String(b.kind || '');
       /* 25/11 track-board: an added send / calls round says when (a day from today on, today only before 19:00, or
          'client' = the client picks it on the board) and for whom (all / unanswered / noanswer / undecided) */
-      const when = b.when == null ? '' : String(b.when).trim();
+      const autoDay = String(b.when == null ? '' : b.when).trim() === 'auto';   /* 15/12: the engine picks the day (the morning after the last planned send) */
+      const when = (b.when == null || autoDay) ? '' : String(b.when).trim();
       if (when && when !== 'client') { const why = dateGuard(when, { today: ilDate(), hm: ilHM() }); if (why) return deny(422, why, origin); }
       let dateRes = null;
       if (kind === 'extrasend') {
@@ -15912,7 +15921,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       } else if (kind === 'calls' && b.when != null) {
         const scope = normAudience(b.scope, { calls: true });
         await env.RATE.put('callsaddon:' + tok, JSON.stringify({ at: new Date().toISOString(), ref: 'admin', scope, start: when === 'client' ? '' : when, ...(when === 'client' ? { client_decides: true } : {}) }), { expirationTtl: 200 * 86400 });
-        dateRes = when === 'client' ? null : { date: when, saved: true };
+        dateRes = (when === 'client' || autoDay) ? null : { date: when, saved: true };
       } else if (kind === 'guests') {
         const n = Math.min(Math.max(parseInt(b.n, 10) || 0, 1), 900);
         let cur = { n: 0 }; try { cur = JSON.parse(await env.RATE.get('addon:' + tok)) || cur; } catch {}
@@ -17234,7 +17243,9 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         waitIds.forEach((id, i) => { if (hits[i]) sentWaves.dialed.add(id); });
       }
       sentWaves.rem2 = env.RATE ? await env.RATE.get('rem2:' + token).catch(() => null) : null;
-      sentWaves.rem2Off = env.RATE ? !!(await env.RATE.get('rem2off:' + token).catch(() => null)) : false;   /* 13/12 */   /* 06/12 the second reminder's day */
+      sentWaves.rem2Off = env.RATE ? !!(await env.RATE.get('rem2off:' + token).catch(() => null)) : false;
+      sentWaves.remOff = env.RATE ? !!(await env.RATE.get('remoff:' + token).catch(() => null)) : false;   /* 15/12 */
+      sentWaves.todaOn = env.RATE ? !!(await env.RATE.get('todaon:' + token).catch(() => null)) : false;   /* 15/12 */   /* 13/12 */   /* 06/12 the second reminder's day */
       /* 06/12 Save the Date: its row reads the delivery marks only */
       if (env.RATE) { try { const sr = parseStd(await env.RATE.get('std:' + token)); if (sr) {
         const [ls, ld, fl] = await Promise.all([env.RATE.list({ prefix: `wsent:${token}:std:`, limit: 1000 }), env.RATE.list({ prefix: `wdead:${token}:std:`, limit: 1000 }), env.RATE.get(`wave:${token}:std`)]);

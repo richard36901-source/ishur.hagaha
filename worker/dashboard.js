@@ -295,7 +295,8 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
   /* 06/12 Save the Date: its own row first, delivery only (std.js) */
   if (sent.std) { const r = stdRow(sent.std.rec, { count: sent.std.count, total: eligible(1), dead: sent.std.dead, flag: sent.std.flag, todayIso, ilHour: ilHourNow, img: sent.std.img || '', approval: sent.std.approval || '' }); if (r) sends.push(r); }
   if (c(39)) sends.push({ key: 'invite', label: 'ההזמנה ואישור ההגעה', date: c(39), status: state(1, c(39)), editable: state(1, c(39)) === 'scheduled', sent_n: cnt(1) });
-  if (c(40)) sends.push({ key: 'reminder', label: 'תזכורת למתלבטים', date: c(40), status: state(2, c(40)), editable: state(2, c(40)) === 'scheduled', sent_n: cnt(2) });
+  /* 15/12 Richard (איה): remoff:<token> = no first reminder for this event, no row (a reminder that already went stays) */
+  if (c(40) && !(sent.remOff && !sent[2])) sends.push({ key: 'reminder', label: 'תזכורת למתלבטים', date: c(40), status: state(2, c(40)), editable: state(2, c(40)) === 'scheduled', sent_n: cnt(2) });
   /* 06/12 Richard: a second reminder to the undecided in every package; no day yet → the client picks one (nothing sends by itself) */
   { const r2 = /^\d{4}-\d{2}-\d{2}$/.test(String(sent.rem2 || '')) ? String(sent.rem2) : '';
     /* 13/12 Richard (מורן אדיבי: "להוריד תזכורת שניה לגמרי ולהוריד מהלוח"): rem2off:<token> = no second reminder for this event, no row */
@@ -328,7 +329,7 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
   const isWrong = g => wrongSet.size > 0 && wrongSet.has(String(g.phone || '').replace(/\D/g, '').replace(/^0/, '972'));
   const planWaits = g => g.status === 'awaiting_call' && !xrIds.has(g.id) && !isWrong(g);
   if (!sent.noCalls && (planMaxCallTries(planKeyOf(ev)) > 0 || sent.callsAddon)) {
-    const last = [c(39), c(40), sent.extraPaid || sent[3] ? c(41) : '', String(sent.rem2 || '')]
+    const last = [c(39), sent.remOff && !sent[2] ? '' : c(40), sent.extraPaid || sent[3] ? c(41) : '', sent.rem2Off ? '' : String(sent.rem2 || '')]
       .map(d => d.slice(0, 10)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().pop();
     if (last) {
       const d = new Date(last + 'T12:00:00Z');
@@ -430,7 +431,7 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
      day when the team chose it on the client card (addrdate:<token>) or the day before is Shabbat. event_date = the event. */
   if (c(6)) sends.push({ key: 'event_day', label: 'תזכורת עם הכתובת', date: addrDayOf(sent.addrDate, c(6).slice(0, 10)) || c(6), event_date: c(6).slice(0, 10), addr_on_day: addrOnEventDay(sent.addrDate, c(6)), status: sent.eventDay ? 'sent' : (c(6).slice(0, 10) < todayIso ? 'passed' : 'scheduled'), auto: true });
   /* the day after: a thank-you to everyone who came (פרמיום and up, Richard 21/10) */
-  if (/^\d{4}-\d{2}-\d{2}$/.test(c(6).slice(0, 10)) && planKeyOf(ev) !== 'basic') {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(c(6).slice(0, 10)) && (planKeyOf(ev) !== 'basic' || sent.todaOn)) {   /* 15/12: todaon:<token> = also on בסיס */
     const d = new Date(c(6).slice(0, 10) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 1);
     const dayAfter = (sent.todaDate && /^\d{4}-\d{2}-\d{2}$/.test(sent.todaDate)) ? sent.todaDate : d.toISOString().slice(0, 10);   /* 12/11: admin-set day wins */
     sends.push({ key: 'day_after', label: 'הודעת תודה לאורחים', date: dayAfter, status: sent.dayAfter ? 'sent' : (dayAfter < todayIso ? 'passed' : 'scheduled'), auto: true });
