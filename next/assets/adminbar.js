@@ -216,8 +216,16 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     '.ibar-tmenu a,.ibar-menu .tl{display:block;padding:.5rem .8rem;font-size:.82rem;color:rgba(248,244,234,.85);text-decoration:none;border-radius:6px}' +
     '.ibar-tmenu a:hover{background:rgba(199,174,122,.12);color:#F8F4EA}' +
     /* 05/12 night, Richard: alerts and install-as-app live INSIDE the account icon. Its menu: the account link + the two rows (every row 44px) */
-    '.ibar-amenu{display:none;position:fixed;z-index:61;background:#0F2E22;border:1px solid rgba(199,174,122,.4);border-radius:8px;padding:.35rem;box-shadow:0 8px 30px rgba(0,0,0,.35);min-width:15rem;max-width:calc(100vw - 16px);box-sizing:border-box;direction:rtl;font-family:Heebo,system-ui,sans-serif}' +
+    /* 15/12 Richard: this menu, the tasks panel (assets/teampanel.js .tp) and the notifications list (assets/staff-island.js .isl-pan) are ONE family:
+       the same card under the top bar (12px from the edge, 380px wide, radius 8px, 1px line, one shadow), the same 48px head, the same 44px rows (14px text),
+       the same colours (the tasks panel's own, light and dark). A change to one of the three goes into all three. On the phone the rows sit in "עוד" and keep its look. */
+    '.ibar-amenu{--tp-bg:#FBFAF7;--tp-card:#fff;--tp-ink:#1B2620;--tp-ink3:#7F8C86;--tp-line:#E1E4DE;--tp-pine:#0F4C35;--tp-gold:#A8853C;--tp-chip:#F0EFE9;display:none;position:fixed;z-index:61;top:calc(60px + env(safe-area-inset-top,0px));left:12px;width:min(380px,calc(100vw - 24px));max-height:70vh;overflow:auto;box-sizing:border-box;padding:0 0 .3rem;background:var(--tp-bg);color:var(--tp-ink);border:1px solid var(--tp-line);border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.25);direction:rtl;font-family:Heebo,system-ui,sans-serif;font-size:13px;line-height:1.45}' +
+    'html[data-theme=dark] .ibar-amenu{--tp-bg:#131714;--tp-card:#1A201C;--tp-ink:#E8EBE7;--tp-ink3:#8D968C;--tp-line:#2A322C;--tp-pine:#7BC9A4;--tp-gold:#C7AE7A;--tp-chip:#232A25}' +
     '.ibar-amenu.on{display:block}.ibar-aslot{display:contents}' +
+    '.ibar-ahd{display:flex;align-items:center;box-sizing:border-box;height:48px;margin:0 0 .45rem;padding:0 12px;border-bottom:1px solid var(--tp-line)}.ibar-ahd span{font:700 15px/1.3 Heebo,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.ibar-amenu .ibar-arow{width:calc(100% - 1.2rem);min-height:44px;margin:0 .6rem .3rem;padding:0 10px;gap:10px;font-size:14px;font-weight:600;color:var(--tp-ink);background:var(--tp-card);border:1px solid var(--tp-line);border-radius:8px}' +
+    '.ibar-amenu .ibar-arow svg{box-sizing:content-box;width:18px;height:18px;padding:7px;margin-inline-start:-1px;border-radius:8px;background:var(--tp-chip);color:var(--tp-pine)}' +
+    '.ibar-amenu .ibar-arow:hover,.ibar-amenu .ibar-arow:active{background:var(--tp-card);color:var(--tp-ink);border-color:var(--tp-ink3)}.ibar-amenu .ibar-arow:focus-visible{outline:2px solid var(--tp-gold);outline-offset:-2px}' +
     '.ibar-arow,.ibar-menu a.ibar-arow{display:flex;align-items:center;gap:.6rem;width:100%;min-height:44px;margin:0;padding:0 .8rem;box-sizing:border-box;font:inherit;font-size:.86rem;font-weight:400;line-height:1.3;color:rgba(248,244,234,.85);background:none;border:0;border-radius:6px;text-decoration:none;text-align:start;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
     '.ibar-arow svg{width:19px;height:19px;flex-shrink:0}' +
     '.ibar-arow:hover,.ibar-arow:active{background:rgba(199,174,122,.12);color:#F8F4EA}.ibar-arow:focus-visible{outline:2px solid #C7AE7A;outline-offset:-2px}' +
@@ -352,7 +360,11 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     var acct = document.createElement('button'); acct.type = 'button'; acct.className = 'ibar-ico ibar-acct'; acct.title = 'החשבון שלי'; acct.setAttribute('aria-label', 'החשבון שלי');
     acct.setAttribute('aria-haspopup', 'true'); acct.setAttribute('aria-expanded', 'false'); acct.innerHTML = person;
     var amenu = document.createElement('div'); amenu.className = 'ibar-amenu'; amenu.id = 'ibarAcctMenu'; amenu.setAttribute('role', 'group'); amenu.setAttribute('aria-label', 'החשבון שלי'); acct.setAttribute('aria-controls', 'ibarAcctMenu');
-    var alink = document.createElement('a'); alink.className = 'ibar-arow'; alink.href = rel('login.html'); alink.innerHTML = person + '<span>החשבון שלי · התנתקות</span>'; amenu.appendChild(alink);
+    var alink = document.createElement('a'); alink.className = 'ibar-arow'; alink.href = rel('login.html'); alink.innerHTML = person + '<span>החשבון שלי · התנתקות</span>';
+    /* 15/12: the same head as the other two popups; it says who is signed in (plain text, nothing to press) */
+    var ahd = document.createElement('div'); ahd.className = 'ibar-ahd'; var ahn = document.createElement('span'); ahn.textContent = 'החשבון שלי'; ahd.appendChild(ahn); amenu.appendChild(ahd);
+    var whoAmI = function () { var m = null; try { m = JSON.parse(sessionStorage.getItem('ishur_me') || 'null'); } catch (e) {} ahn.textContent = (m && m.name) || 'החשבון שלי'; };
+    amenu.appendChild(alink);
     var aslot = document.createElement('div'); aslot.className = 'ibar-aslot'; aslot.setAttribute('data-acct-slot', ''); amenu.appendChild(aslot);
     var arows = function () { return [].filter.call(amenu.querySelectorAll('a,button'), function (x) { return x.offsetParent !== null; }); };
     var closeAcct = function (back) { if (!amenu.classList.contains('on')) return; amenu.classList.remove('on'); acct.setAttribute('aria-expanded', 'false'); if (back) acct.focus(); };
@@ -360,11 +372,14 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
       e.stopPropagation();
       if (amenu.classList.contains('on')) return closeAcct(false);
       tmenu.classList.remove('on'); tools.setAttribute('aria-expanded', 'false');
-      amenu.classList.add('on'); acct.setAttribute('aria-expanded', 'true');
-      var r = acct.getBoundingClientRect(); amenu.style.top = (r.bottom + 4) + 'px'; amenu.style.left = Math.max(8, Math.min(r.left, innerWidth - amenu.offsetWidth - 8)) + 'px';
+      whoAmI(); amenu.classList.add('on'); acct.setAttribute('aria-expanded', 'true');   /* its place is in the css: the same corner as the tasks panel and the notifications list */
+      try { document.dispatchEvent(new CustomEvent('ishur:pop', { detail: 'acct' })); } catch (e2) {}
       var f = arows()[0]; if (f) f.focus();
     });
     document.addEventListener('click', function () { closeAcct(false); });
+    /* 15/12: closes as the other two do: a press anywhere outside; and one popup of the top bar at a time */
+    document.addEventListener('pointerdown', function (e) { if (amenu.classList.contains('on') && !amenu.contains(e.target) && !acct.contains(e.target)) closeAcct(false); }, true);
+    document.addEventListener('ishur:pop', function (e) { if (e.detail !== 'acct') closeAcct(false); if (e.detail !== 'tools') { tmenu.classList.remove('on'); tools.setAttribute('aria-expanded', 'false'); } });
     document.addEventListener('keydown', function (e) {
       if (!amenu.classList.contains('on')) return;
       if (e.key === 'Escape') { e.preventDefault(); return closeAcct(true); }
@@ -382,7 +397,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     /* the bell: alerts to this worker's own computer and phone when a customer answers her conversation (assets/staff-alerts.js) */
     if (!document.getElementById('saJs')) { var saj = document.createElement('script'); saj.id = 'saJs'; saj.src = '/assets/staff-alerts.js?v=2'; document.head.appendChild(saj); }
     /* 06/12 the in-page alert: a pill at the top centre for a task given to me, a new lead, a sale (assets/staff-island.js); its mute row sits after the alerts row */
-    if (!document.getElementById('isJs')) { var isj = document.createElement('script'); isj.id = 'isJs'; isj.src = '/assets/staff-island.js?v=3'; document.head.appendChild(isj); }
+    if (!document.getElementById('isJs')) { var isj = document.createElement('script'); isj.id = 'isJs'; isj.src = '/assets/staff-island.js?v=4'; document.head.appendChild(isj); }
     top.appendChild(corner);
     var tmenu = document.createElement('div');
     tmenu.className = 'ibar-tmenu';
@@ -400,7 +415,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     tools.addEventListener('click', function (e) {
       e.stopPropagation(); closeAcct(false);
       var on = tmenu.classList.toggle('on');
-      if (on) { var r = tools.getBoundingClientRect(); tmenu.style.top = (r.bottom + 4) + 'px'; tmenu.style.left = Math.max(8, Math.min(r.left, innerWidth - tmenu.offsetWidth - 8)) + 'px'; }
+      if (on) { try { document.dispatchEvent(new CustomEvent('ishur:pop', { detail: 'tools' })); } catch (e2) {} tmenu.classList.add('on'); var r = tools.getBoundingClientRect(); tmenu.style.top = (r.bottom + 4) + 'px'; tmenu.style.left = Math.max(8, Math.min(r.left, innerWidth - tmenu.offsetWidth - 8)) + 'px'; }
       tools.setAttribute('aria-expanded', on ? 'true' : 'false');
     });
     document.addEventListener('click', function () { tmenu.classList.remove('on'); tools.setAttribute('aria-expanded', 'false'); });
@@ -570,7 +585,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
   try {
     if (/[?&]embed=1/.test(location.search) || document.querySelector('script[data-teampanel]')) return;
     if (!window.IshurRec && !document.querySelector('script[src*="rec-player.js"]')) { var rp = document.createElement('script'); rp.src = '/assets/rec-player.js?v=3'; rp.defer = true; document.head.appendChild(rp); }   /* 26/11: our player replaces every <audio controls> */
-    var s = document.createElement('script'); s.src = '/assets/teampanel.js?v=10'; s.defer = true; s.setAttribute('data-teampanel', '1');
+    var s = document.createElement('script'); s.src = '/assets/teampanel.js?v=12'; s.defer = true; s.setAttribute('data-teampanel', '1');
     (document.head || document.documentElement).appendChild(s);
   } catch (e) {}
 })();

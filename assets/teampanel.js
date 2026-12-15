@@ -99,17 +99,20 @@
       'html[data-theme=dark] .tp-tab{color:#0F1A14}' +
       '.tp-tab:focus-visible{outline:2px solid var(--tp-gold);outline-offset:2px}' +
       '.tp-badge{writing-mode:horizontal-tb;min-width:1.2rem;height:1.2rem;padding:0 .3rem;border-radius:8px;background:var(--tp-warn);color:#fff;font-size:.7rem;line-height:1.2rem;text-align:center}' +
-      '.tp{position:fixed;left:0;top:0;bottom:0;width:min(380px,100vw);z-index:70;background:var(--tp-bg);color:var(--tp-ink);border-right:1px solid var(--tp-line);box-shadow:4px 0 24px rgba(0,0,0,.14);display:flex;flex-direction:column;font-size:14px;line-height:1.45;padding-top:env(safe-area-inset-top)}' +
+      /* 15/12 Richard: the tasks panel, the notifications list (assets/staff-island.js .isl-pan) and the account menu (next/assets/adminbar.js .ibar-amenu) are ONE family:
+         the same card under the top bar (12px from the edge, 380px wide, radius 8px, 1px line, one shadow), the same 48px head, the same 44px rows (14px / 12px text), the same colours.
+         A change to one of the three goes into all three. */
+      '.tp{position:fixed;left:12px;top:calc(var(--tp-t,12px) + env(safe-area-inset-top,0px));bottom:var(--tp-b,12px);width:min(380px,calc(100vw - 24px));box-sizing:border-box;z-index:70;background:var(--tp-bg);color:var(--tp-ink);border:1px solid var(--tp-line);border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.25);overflow:hidden;display:flex;flex-direction:column;font-size:14px;line-height:1.45}' +
       '.tp[hidden],.tp-tab[hidden],.tp-tabs[hidden],.tp-sw[hidden],.tp-tab.tp-off{display:none}' +
       '.tp-dock{position:relative}.tp-dot{position:absolute;top:3px;inset-inline-end:3px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:#D8402F;color:#fff;font:700 10px/16px system-ui,sans-serif;font-style:normal;text-align:center}' +
       '@media (max-width:768px){.ibar-more.tp-dock .tp-dot{top:4px;inset-inline-end:calc(50% - 22px)}}' +
-      '.tp-hd{display:flex;align-items:center;gap:.4rem;padding:.7rem .8rem;border-bottom:1px solid var(--tp-line)}' +
+      '.tp-hd{display:flex;align-items:center;gap:8px;flex:none;box-sizing:border-box;height:48px;padding:0 12px;border-bottom:1px solid var(--tp-line)}' +
       '.tp-hd h2{flex:1;margin:0;font:700 1.02rem "Frank Ruhl Libre",serif;color:var(--tp-pine)}' +
       '.tp-btn{font:inherit;font-size:.82rem;font-weight:600;min-height:34px;padding:0 .75rem;border:1px solid var(--tp-line);border-radius:8px;background:var(--tp-card);color:var(--tp-ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:.3rem}' +
       '.tp-btn:hover{border-color:var(--tp-ink3)}.tp-btn:disabled{opacity:.55;cursor:default}' +
       '.tp-pri{background:var(--tp-pine);border-color:var(--tp-pine);color:#fff}html[data-theme=dark] .tp-pri{color:#0F1A14}' +
       '.tp-x{width:34px;justify-content:center;padding:0}' +
-      '.tp-tabs{display:flex;gap:.3rem;padding:.55rem .8rem;border-bottom:1px solid var(--tp-line)}' +
+      '.tp-tabs{flex:1;min-width:0;display:flex;gap:.3rem}' +
       '.tp-tabs button{flex:1;font:inherit;font-size:.82rem;min-height:32px;border:1px solid var(--tp-line);border-radius:8px;background:none;color:var(--tp-ink2);cursor:pointer}' +
       '.tp-tabs button[aria-selected=true]{background:var(--tp-chip);color:var(--tp-ink);font-weight:700;border-color:var(--tp-ink3)}' +
       '.tp-body{flex:1;overflow:auto;padding:.6rem .8rem 1.2rem}' +
@@ -135,7 +138,7 @@
       '.tp-done1{flex:none;width:44px;min-height:44px;display:grid;place-items:center;border:1px solid var(--tp-line);border-radius:8px;background:var(--tp-card);color:var(--tp-ink3);cursor:pointer;padding:0}' +
       '.tp-done1:hover,.tp-done1:focus-visible{border-color:var(--tp-pine);color:var(--tp-pine);outline:none}.tp-done1[disabled]{opacity:.5;cursor:default}' +
       '.tp-done1 svg{width:20px;height:20px}' +
-      '.tp-empty2{text-align:center;padding:1.6rem .8rem;color:var(--tp-ink3);font-size:.85rem}.tp-empty2 b{display:block;color:var(--tp-ink);font-size:.95rem;margin:.4rem 0 .2rem}.tp-empty2 svg{width:36px;height:36px;color:var(--tp-pine)}' +
+      '.tp-empty2{text-align:center;padding:24px 12px;color:var(--tp-ink3);font-size:13px}.tp-empty2 b{display:block;color:var(--tp-ink);font-size:.95rem;margin:.4rem 0 .2rem}.tp-empty2 svg{width:36px;height:36px;color:var(--tp-pine)}' +
       '.tp-d h3{margin:.2rem 0 .4rem;font-size:1.02rem}.tp-text{white-space:pre-wrap;background:var(--tp-card);border:1px solid var(--tp-line);border-radius:8px;padding:.6rem;margin:.5rem 0;font-size:.88rem}' +
       '.tp-c{border-inline-start:2px solid var(--tp-line);padding:.15rem .6rem;margin:.5rem 0}.tp-c p{margin:.1rem 0 0;white-space:pre-wrap;font-size:.86rem}' +
       '.tp-acts{display:flex;flex-wrap:wrap;gap:.35rem;margin:.6rem 0}' +
@@ -148,21 +151,21 @@
       '.tp-gate{position:fixed;inset:0;z-index:57;background:var(--tp-bg);display:flex;align-items:center;justify-content:center;padding:16px}' +
       '.tp-gate-card{max-width:360px;text-align:center;color:var(--tp-ink)}.tp-gate-card h2{font:700 1.2rem "Frank Ruhl Libre",serif;color:var(--tp-pine);margin:0 0 .5rem}.tp-gate-card p{color:var(--tp-ink2);font-size:.9rem;margin:0 0 1rem}' +
       /* 15/12 Richard: smaller and lighter. Rows are one or two lines with icons; controls a finger presses stay 44px. */
-      '.tp{font-size:13px}.tp-hd{padding:.4rem .6rem}.tp-hd h2{font-size:.95rem}.tp-tabs{padding:.35rem .6rem}.tp-tabs button{min-height:28px;font-size:.76rem}.tp-body{padding:.45rem .6rem 1rem}' +
-      '.tp-row{display:flex;flex-direction:column;justify-content:center;gap:.1rem;min-height:44px;padding:.28rem .5rem;margin:0 0 .3rem}.tp-line{margin:0 0 .3rem}' +
-      '.tp-row b{font-size:.84rem;margin:0;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
-      '.tp-row .tp-m{font-size:.68rem;display:flex;align-items:center;gap:.45rem;white-space:nowrap;overflow:hidden}.tp-row .tp-av{width:15px;height:15px;margin:0;vertical-align:0}' +
+      '.tp{font-size:13px}.tp-hd h2{font-size:.95rem}.tp-tabs button{min-height:28px;font-size:.76rem}.tp-body{padding:.45rem .6rem 1rem}' +
+      '.tp-row{display:flex;flex-direction:column;justify-content:center;gap:.1rem;box-sizing:border-box;min-height:44px;padding:6px 10px;margin:0 0 .3rem}.tp-line{margin:0 0 .3rem}' +
+      '.tp-row b{font-size:14px;margin:0;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
+      '.tp-row .tp-m{font-size:12px;display:flex;align-items:center;gap:.45rem;white-space:nowrap;overflow:hidden}.tp-row .tp-av{width:15px;height:15px;margin:0;vertical-align:0}' +
       '.tp-row.sel{border-color:var(--tp-pine);box-shadow:inset -3px 0 0 var(--tp-pine)}' +
       '.tp-sd{display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-end:.35rem;vertical-align:middle;background:var(--tp-warn)}.tp-sd.s-in_progress{background:var(--tp-gold)}.tp-sd.s-done{background:var(--tp-good)}.tp-sd.s-closed{background:var(--tp-ink3)}' +
       '.tp-i{display:inline-flex;align-items:center;gap:.18rem;min-width:0}.tp-i svg{flex:none;width:11px;height:11px}.tp-i.tp-cl{color:var(--tp-pine);font-weight:600;overflow:hidden;text-overflow:ellipsis}' +
       '.tp-add{flex-wrap:wrap;margin:0 0 .35rem}.tp-add .tp-evw{flex:1 1 0;min-width:0;position:relative;display:block}.tp-evbtn{display:flex;align-items:center;justify-content:space-between;gap:.4rem;width:100%;min-height:44px;padding:0 .7rem;border:1px solid var(--tp-line);border-radius:8px;background:var(--tp-card);color:var(--tp-ink3);font:inherit;cursor:pointer;text-align:right}.tp-evbtn.has{color:var(--tp-ink)}.tp-evl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tp-evbtn svg{width:14px;height:14px}.tp-evpop{position:absolute;top:calc(100% + 4px);inset-inline:0;z-index:6;background:var(--tp-card);border:1px solid var(--tp-line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.16);padding:.35rem}.tp-evpop[hidden]{display:none}.tp-evtabs{display:flex;gap:.25rem;margin-bottom:.3rem}.tp-evtabs button{flex:1;min-height:44px;border:0;border-radius:6px;background:none;color:var(--tp-ink2);font:inherit;font-size:.82rem;cursor:pointer}.tp-evtabs button[aria-pressed=true]{background:var(--tp-chip);color:var(--tp-ink);font-weight:700}.tp-add .tp-evpop input{width:100%;min-height:44px;flex:none}.tp-evlist{height:240px;overflow:auto;margin-top:.3rem}.tp-evo{display:flex;justify-content:space-between;align-items:center;gap:.5rem;width:100%;min-height:44px;padding:0 .5rem;border:0;border-radius:6px;background:none;color:var(--tp-ink);font:inherit;font-size:.86rem;text-align:right;cursor:pointer}.tp-evo:hover,.tp-evo:focus-visible{background:var(--tp-chip);outline:none}.tp-evnone{padding:.5rem}.tp-brk{flex-basis:100%;height:0}.tp-add:not(.tp-open) .tp-brk,.tp-add:not(.tp-open) .tp-evw,.tp-add:not(.tp-open) select{display:none!important}' +
       '.tp-mic{flex:none;width:44px;min-height:44px;justify-content:center;padding:0}.tp-mic svg{width:18px;height:18px}.tp-mic.on{background:var(--tp-warn);border-color:var(--tp-warn);color:#fff}' +
       '.tp-bar2{display:flex;gap:.35rem;margin:auto -.6rem -1rem;padding:.35rem .6rem .5rem;position:sticky;bottom:-1rem;z-index:2;background:var(--tp-bg);border-top:1px solid var(--tp-line)}.tp-bar2 .tp-st{flex:1;margin:0}.tp-bar2 .tp-selbtn{width:40px;min-height:32px}' +
-      '.tp-hd h2{display:none}@media (min-width:601px){.tp-hd{display:none}}' +
+      '.tp-hd h2{display:none}.tp-hd.tp-hd0{display:none}@media (max-width:768px){.tp-hd.tp-hd0{display:flex}}' +
       '.tp-body:not(.tp-split),.tp-colL{display:flex;flex-direction:column}.tp-body:not(.tp-split)>*,.tp-colL>*{flex:none}' +
       '.tp-selbtn{flex:none;width:44px;min-height:44px;justify-content:center;padding:0;color:var(--tp-ink3)}.tp-selbtn svg{width:18px;height:18px}' +
       '.tp-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:.3rem;min-height:34px}.tp-tabs button svg{width:17px;height:17px}.tp-tabs button[aria-selected=true]{color:var(--tp-pine);border-color:var(--tp-pine)}' +
-      '.tp-hd .tp-x{display:none}@media (max-width:600px){.tp-hd .tp-x{display:inline-flex}}' +
+      '.tp-hd .tp-x{display:none}@media (max-width:768px){.tp-hd .tp-x{display:inline-flex;flex:none;width:44px;min-height:44px;margin-inline-start:auto;margin-inline-end:-8px;border-color:transparent;background:none;font-size:1.2rem}}' +
       '.tp-dbar{display:flex;align-items:center;gap:.35rem;margin:0 0 .6rem}.tp-dst{flex:1;font-size:.74rem;color:var(--tp-ink3)}' +
       '.tp-ib{flex:none;width:36px;min-height:36px;justify-content:center;padding:0;border-radius:8px}.tp-ib svg{width:17px;height:17px}.tp-ib.tp-wait{opacity:.55}' +
       '.tp-btn{transition:transform .1s ease-out}.tp-btn:active{transform:scale(.96)}@media (prefers-reduced-motion:reduce){.tp-btn{transition:none}.tp-btn:active{transform:none}}' +
@@ -171,7 +174,7 @@
       '.tp-d h3{margin:.1rem 0 .35rem;font-size:1.25rem;line-height:1.25;font-weight:700;letter-spacing:-.01em}.tp-dm{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;font-size:.76rem}.tp-dm .tp-av{margin:0}.tp-d>.tp-cl{margin-top:.25rem;font-size:.78rem}.tp-d>.tp-cl svg{width:12px;height:12px}' +
       '.tp-d textarea{min-height:60px;margin-top:.7rem}.tp-crow{display:flex;align-items:center;gap:.35rem;justify-content:space-between;margin-top:.35rem}' +
       /* a chosen task opens beside the list: the panel doubles, the list stays on the left */
-      '.tp.tp-wide{width:min(760px,100vw)}.tp-split{display:flex;padding:0;overflow:hidden}.tp-col{flex:1 1 0;min-width:0;overflow:auto;padding:.45rem .6rem 1rem}.tp-colD{border-inline-end:1px solid var(--tp-line)}' +
+      '.tp.tp-wide{width:min(760px,calc(100vw - 24px))}.tp-split{display:flex;padding:0;overflow:hidden}.tp-col{flex:1 1 0;min-width:0;overflow:auto;padding:.45rem .6rem 1rem}.tp-colD{border-inline-end:1px solid var(--tp-line)}' +
       /* 26/11 files */
       '.tp-tx{white-space:pre-wrap;overflow-wrap:anywhere}.tp-tx a{color:var(--tp-pine)}.tp-cp{font-size:.86rem;margin:.1rem 0 0}' +
       '.tp-sm{min-height:30px;font-size:.76rem;padding:0 .55rem}' +
@@ -203,8 +206,7 @@
       '.tp-lb-bar{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;justify-content:center;max-width:100%}.tp-lb-cap{color:#E8EBE7;font-size:.8rem;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
       '.tp-lb .tp-btn{background:#1A201C;color:#E8EBE7;border-color:#3A443D}' +
       '@media (max-width:640px){.tp-pdf{height:60vh}.tp-lb-cap{flex-basis:100%;max-width:100%;text-align:center}}' +
-      '@media (max-width:640px){.tp-tab{top:auto;bottom:calc(72px + env(safe-area-inset-bottom));writing-mode:horizontal-tb;flex-direction:row;border-radius:0 8px 8px 0;padding:.5rem .6rem}' +
-        '.tp{width:100vw;bottom:0;border-right:none;z-index:70}}' +
+      '@media (max-width:640px){.tp-tab{top:auto;bottom:calc(72px + env(safe-area-inset-bottom));writing-mode:horizontal-tb;flex-direction:row;border-radius:0 8px 8px 0;padding:.5rem .6rem}}' +
       /* 06/12 multi-select close */
       '.tp-selrow{display:flex;align-items:stretch;gap:.4rem;margin:0 0 .45rem}.tp-selrow .tp-row{margin:0;flex:1;min-width:0}' +
       '.tp-ck{flex:none;width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;border:1px solid var(--tp-line);border-radius:8px;background:var(--tp-card);cursor:pointer}.tp-ck input{width:20px;height:20px;margin:0;accent-color:var(--tp-pine)}' +
@@ -212,8 +214,7 @@
       '.tp-selbar{position:sticky;top:-.6rem;z-index:2;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;margin:-.6rem -.8rem .6rem;padding:.5rem .8rem;background:var(--tp-bg);border-bottom:1px solid var(--tp-line)}' +
       '.tp-selbar .tp-btn,.tp-selbtn{min-height:44px}.tp-selbar b{flex:1;font-size:.85rem}.tp-selbar .tp-sw{min-height:44px}.tp-selbar .tp-sw input{width:18px;height:18px}' +
       '.tp-undo{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:.6rem;background:#1B2420;color:#fff;padding:.4rem .5rem .4rem .9rem;border-radius:8px;font:600 .85rem Heebo,system-ui,sans-serif;direction:rtl;box-shadow:0 8px 24px rgba(0,0,0,.2)}' +
-      '.tp-undo .tp-btn{min-height:44px;background:transparent;color:#F2C46B;border-color:#3A443D}' +
-      '@media (prefers-reduced-motion:no-preference){.tp{animation:tpIn .16s ease-out}@keyframes tpIn{from{transform:translateX(-12px)}to{transform:none}}}';
+      '.tp-undo .tp-btn{min-height:44px;background:transparent;color:#F2C46B;border-color:#3A443D}';
 
     var tab, panel, body, tabsBox, allSw, docks = [];
     function mount() {
@@ -235,9 +236,9 @@
       panel = el('aside', 'tp'); panel.hidden = true; panel.setAttribute('aria-label', 'משימות צוות');
       var hd = el('div', 'tp-hd'); hd.appendChild(el('h2', '', 'משימות צוות'));
       allSw = { hidden: true };   /* 15/12: "הכל" is a third tab for a lead, not a switch */
-      var x = el('button', 'tp-btn tp-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'סגירת הפאנל'); x.addEventListener('click', function () { setOpen(false); }); hd.appendChild(x);
+      var x = el('button', 'tp-btn tp-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'סגירת הפאנל'); x.addEventListener('click', function () { setOpen(false); });
+      tabsBox = el('div', 'tp-tabs'); tabsBox.setAttribute('role', 'tablist'); hd.appendChild(tabsBox); hd.appendChild(x);   /* 15/12: the tabs are the head of the card */
       panel.appendChild(hd);
-      tabsBox = el('div', 'tp-tabs'); tabsBox.setAttribute('role', 'tablist'); panel.appendChild(tabsBox);
       body = el('div', 'tp-body'); panel.appendChild(body);
       document.body.appendChild(tab); document.body.appendChild(panel);
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.open && !document.querySelector('.tp-lb')) setOpen(false); });
@@ -246,11 +247,25 @@
          even when a redraw already took the pressed element out of the page */
       var inPanelBox = function (e) { var r = panel.getBoundingClientRect(); return r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
       document.addEventListener('pointerdown', function (e) { if (!S.open || panel.contains(e.target) || inPanelBox(e) || docks.some(function (b) { return b.contains(e.target); }) || document.querySelector('.tp-lb') || (e.target.closest && e.target.closest('.im-pop,.ic-dlg,[role=dialog]'))) return; setOpen(false); }, true);
+      /* 15/12: one popup of the top bar at a time (the notifications list and the account menu say when they open) */
+      document.addEventListener('ishur:pop', function (e) { if (e.detail !== 'tasks' && S.open) setOpen(false); });
+      try { window.addEventListener('resize', function () { if (S.open) seat(); }); } catch (e) {}   /* as the focus listener below: a host without window events still gets the panel */
       ensureRec();
+    }
+    /* the card sits 8px under the top bar (60px, as the other two popups) and, on the phone, 8px above the bottom bar; 12px where there is no bar */
+    function seat() {
+      var t = 12, b = 12, top = document.querySelector('.ibar-top'), nav = document.querySelector('nav.ibar');
+      var rail = nav && nav.getClientRects().length ? nav.getBoundingClientRect() : null;
+      if (top && top.getClientRects().length && window.innerWidth > 768) t = 60;
+      else if (rail && rail.width > rail.height && rail.top < window.innerHeight / 2) t = Math.round(rail.bottom) + 8;   /* the older bar: one row on top */
+      if (window.innerWidth > 768) { /* the computer: nothing at the bottom */ }
+      else if (nav && nav.getClientRects().length) { var r = nav.getBoundingClientRect(); if (r.top > window.innerHeight / 2) b = Math.round(window.innerHeight - r.top) + 8; }
+      panel.style.setProperty('--tp-t', t + 'px'); panel.style.setProperty('--tp-b', b + 'px');
     }
     function setOpen(on) {
       S.open = on; try { sessionStorage.setItem('ishur_tp_open', on ? '1' : '0'); } catch (e) {}
       panel.hidden = !on; tab.hidden = on;
+      if (on) { seat(); try { document.dispatchEvent(new CustomEvent('ishur:pop', { detail: 'tasks' })); } catch (e) {} }
       if (on) { S.view = S.view === 'detail' && S.item ? 'detail' : 'list'; render(); refresh(); }
     }
     function badge() {
@@ -272,7 +287,7 @@
         b.addEventListener('click', function () { var was = !!S.all; S.tab = d[0]; S.all = d[0] === 'all'; if (!isSplit()) S.view = 'list'; try { sessionStorage.setItem('ishur_tp_tab', d[0]); } catch (e) {} render(); if (was !== S.all) refresh(); });
         tabsBox.appendChild(b);
       });
-      tabsBox.hidden = S.view !== 'list' && !isSplit();
+      tabsBox.hidden = S.view !== 'list' && !isSplit(); if (tabsBox.parentNode && tabsBox.parentNode.classList) tabsBox.parentNode.classList.toggle('tp-hd0', tabsBox.hidden);
     }
     /* 28/11 Richard: closed tasks are hidden by default; "הצג הכל" brings them back */
     function mineFor() { var me = S.me.email; return S.items.filter(function (r) { return S.tab === 'all' ? true : S.tab === 'opened' ? r.opener === me : r.assignee === me; }); }

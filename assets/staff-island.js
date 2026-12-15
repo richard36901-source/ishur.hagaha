@@ -160,12 +160,23 @@
     if (document.getElementById('islBellCss')) return;
     var st = document.createElement('style'); st.id = 'islBellCss';
     st.textContent = '.isl-bell{position:relative}.isl-bell .isl-n{position:absolute;top:4px;left:4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#C0392B;color:#fff;font:700 10px/16px system-ui;text-align:center}' +
-      '.isl-pan{position:fixed;z-index:9050;top:calc(60px + env(safe-area-inset-top,0px));left:12px;width:min(360px,calc(100vw - 24px));max-height:70vh;display:flex;flex-direction:column;background:var(--card,#fff);color:var(--ink,#111);border:1px solid var(--line,rgba(0,0,0,.12));border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.25);direction:rtl}' +
-      '.isl-pan header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line,rgba(0,0,0,.12));font-weight:700}' +
-      '.isl-pan header button,.isl-pan li button{min-height:44px;min-width:44px;padding:0 10px;background:none;border:0;color:inherit;font:inherit;cursor:pointer;border-radius:8px}' +
-      '.isl-pan ul{list-style:none;margin:0;padding:0;overflow:auto}.isl-pan li{display:flex;align-items:flex-start;gap:4px;padding:8px 12px;border-bottom:1px solid var(--line,rgba(0,0,0,.08))}' +
-      '.isl-pan li a,.isl-pan li .isl-pt{flex:1;min-width:0;color:inherit;text-decoration:none}.isl-pan b{display:block}.isl-pan small{display:block;opacity:.7;font-size:12px}.isl-pan .isl-e{padding:16px;text-align:center;opacity:.7}' +
-      '.isl-ki{flex:none;align-self:center;width:36px;height:36px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:rgba(27,67,50,.1);color:#1B4332;margin-inline-end:10px}.isl-ki svg{width:19px;height:19px}.isl-ki.win{background:rgba(196,160,82,.22);color:#8A6A1F}.isl-ki.lead{background:rgba(46,110,160,.14);color:#2E6EA0}.isl-pan b{font-size:15px}';
+      /* 15/12 Richard: this list, the tasks panel (assets/teampanel.js .tp) and the account menu (next/assets/adminbar.js .ibar-amenu) are ONE family:
+         the same card under the top bar (12px from the edge, 380px wide, radius 8px, 1px line, one shadow), the same 48px head, the same 44px rows (14px / 12px text),
+         the same colours (the tasks panel's own, light and dark). A change to one of the three goes into all three. */
+      '.isl-pan{--tp-bg:#FBFAF7;--tp-card:#fff;--tp-ink:#1B2620;--tp-ink3:#7F8C86;--tp-line:#E1E4DE;--tp-pine:#0F4C35;--tp-gold:#A8853C;--tp-chip:#F0EFE9;position:fixed;z-index:9050;top:calc(60px + env(safe-area-inset-top,0px));left:12px;width:min(380px,calc(100vw - 24px));max-height:70vh;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;background:var(--tp-bg);color:var(--tp-ink);border:1px solid var(--tp-line);border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.25);direction:rtl;font-family:Heebo,system-ui,sans-serif;font-size:13px;line-height:1.45}' +
+      'html[data-theme=dark] .isl-pan{--tp-bg:#131714;--tp-card:#1A201C;--tp-ink:#E8EBE7;--tp-ink3:#8D968C;--tp-line:#2A322C;--tp-pine:#7BC9A4;--tp-gold:#C7AE7A;--tp-chip:#232A25}' +
+      '.isl-pan header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;box-sizing:border-box;height:48px;padding:0 12px;border-bottom:1px solid var(--tp-line)}' +
+      '.isl-pan header span{font:700 15px/1.3 Heebo,system-ui,sans-serif}' +
+      '.isl-pan header button{min-height:44px;min-width:44px;margin-inline-end:-8px;padding:0 8px;background:none;border:0;border-radius:8px;color:var(--tp-pine);font:600 13px Heebo,system-ui,sans-serif;cursor:pointer}.isl-pan header button:disabled{color:var(--tp-ink3);cursor:default}' +
+      '.isl-pan ul{list-style:none;margin:0;padding:.45rem .6rem .6rem;overflow:auto}' +
+      '.isl-pan li{display:flex;align-items:center;gap:10px;box-sizing:border-box;min-height:44px;margin:0 0 .3rem;padding-inline:10px 0;background:var(--tp-card);border:1px solid var(--tp-line);border-radius:8px}.isl-pan li:last-child{margin-bottom:0}.isl-pan li:hover{border-color:var(--tp-ink3)}' +
+      '.isl-pan li a,.isl-pan li .isl-pt{flex:1;min-width:0;padding:6px 0;color:inherit;text-decoration:none}' +
+      '.isl-pan b{display:block;font-size:14px;font-weight:600;line-height:1.3}.isl-pan small{display:block;font-size:12px;color:var(--tp-ink3)}' +
+      '.isl-pan li button{flex:none;display:grid;place-items:center;width:44px;min-height:44px;padding:0;background:none;border:0;border-radius:8px;color:var(--tp-ink3);cursor:pointer}.isl-pan li button svg{width:16px;height:16px}.isl-pan li button:hover{color:var(--tp-ink)}' +
+      '.isl-pan button:focus-visible,.isl-pan a:focus-visible{outline:2px solid var(--tp-gold);outline-offset:-2px}' +
+      '.isl-pan .isl-e{margin:0;padding:24px 12px;text-align:center;color:var(--tp-ink3);font-size:13px}' +
+      '.isl-ki{flex:none;width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:var(--tp-chip);color:var(--tp-pine)}.isl-ki svg{width:18px;height:18px}.isl-ki.win{background:rgba(196,160,82,.22);color:#8A6A1F}.isl-ki.lead{background:rgba(46,110,160,.14);color:#2E6EA0}' +
+      'html[data-theme=dark] .isl-ki.win{color:#C7AE7A}html[data-theme=dark] .isl-ki.lead{color:#7FB2DA}';
     document.head.appendChild(st);
   }
   function paintBell() { if (!bell) return; var n = unread(), sp = bell.querySelector('.isl-n'); sp.textContent = n > 99 ? '99+' : String(n); sp.hidden = !n; bell.setAttribute('aria-label', 'התראות' + (n ? ' · ' + n + ' חדשות' : '')); if (panel) paintPanel(); }
@@ -195,7 +206,9 @@
     panel = document.createElement('div'); panel.className = 'isl-pan'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'התראות');
     panel.addEventListener('click', function (ev) { ev.stopPropagation(); });
     document.body.appendChild(panel); ls(SEENT, String(Date.now())); paintBell();
+    try { document.dispatchEvent(new CustomEvent('ishur:pop', { detail: 'bell' })); } catch (e) {}   /* 15/12: one popup of the top bar at a time */
   }
+  document.addEventListener('ishur:pop', function (ev) { if (ev.detail !== 'bell' && panel) { panel.remove(); panel = null; } });
   document.addEventListener('pointerdown', function (ev) { if (panel && !panel.contains(ev.target) && !(bell && bell.contains(ev.target))) { panel.remove(); panel = null; } }, true);   /* 07/12: any click outside closes it */
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && panel) { panel.remove(); panel = null; } });
   window.addEventListener('storage', function (ev) { if (ev.key === LOG || ev.key === SEENT) paintBell(); });
