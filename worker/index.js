@@ -117,6 +117,7 @@ import { linkedTo as identLinkedTo } from './identity.js';
 import { handleAppAdmin } from './app-admin.js';
 import { guard as ipGuard, listBlocked as ipListBlocked, unblockIp, blockIp, bodyHasFakeKey, FAKE_KEY as IP_FAKE_KEY } from './ipguard.js';
 import { handleEsign } from './esign.js';
+import { mcpRoute } from './mcp.js';   /* 15/12 MCP server, phase A read only (mcp.js); off unless MCP_ON = "1" */
 import { TEMPLATE_ISHUR, TEMPLATE_INFLUENCER } from './esign-template-ishur.js';
 import { TERMS as TERMS_NOW } from './terms-version.js';
 import { unlinkAll as identUnlinkAll } from './identity.js';
@@ -12599,6 +12600,18 @@ function opsDeps() {
 }
 /* 25/11 future-log.js / guest-card.js: the ops deps + the wave template the sender would pick now */
 /* 26/11 track-speed: what swr.js swrHook needs from here */
+/* 15/12 mcp.js: what the MCP tools may reach. guestRows resolves the 8-character id HERE, so the full event token (it opens the
+   client board) never enters mcp.js. No resolveToken yet: the OAuth glue is not built, so every /mcp call answers 401. */
+function mcpDeps() {
+  return { fetchMain: (r, e, c) => WORKER.fetchMain(r, e, c), homeReadOk, listEvents: teamEvents, audit: (e, r) => logEvent(e, r),
+    guestRows: async (env, t8) => {
+      const raw = await readSnapshot(env, 'guest').catch(() => null);
+      const ev = ((raw && raw.events && raw.events.values) || []).find(r => String((r || [])[1] || '').trim().slice(0, 8) === t8);
+      if (!ev) return null;
+      const tk = String(ev[1]).trim();
+      return ((raw.guests && raw.guests.values) || []).filter(g => String(g[28] || '').trim() === tk).map(g => ({ name: g[3], phone: g[4], rsvp: g[15], people: g[13] || g[5], table: g[30] }));
+    } };
+}
 function swrDeps() { return { isAdmin, cors, isRead: (p, b) => quietRead(p, b), fetchMain: (r, e, c) => WORKER.fetchMain(r, e, c) }; }
 /* admin read routes that are not on the batch list but are polled by the pages (inbox: callers every 60 s; leads: playbook) —
    never "a change" for the overview copies */
@@ -12952,6 +12965,7 @@ const WORKER = {
     const meter = beginInvocation(env, request.method + ' ' + new URL(request.url).pathname.replace(/[0-9a-f-]{20,}|\d{6,}/gi, '#'));
     const done = () => { const p = endInvocation(env, meter).catch(() => {}); try { ctx.waitUntil(p); } catch {} };
     try {
+      { const mr = await mcpRoute(request, env, ctx, mcpDeps()); if (mr) return hardenResponse(mr); }   /* 15/12 MCP (mcp.js): its own sign-in, so it answers before the back-office gate; null = not an MCP path */
       const g = await authGate(request, env, ctx, { isRead: (p, m, b) => homeReadOk(p, m, b) || quietRead(p, b) }); if (g.response) return hardenResponse(g.response);
       /* 25/11 team-log.js: a signed-in user's successful change → one line in words on the users page */
       const tq = g.user && g.request.method === 'POST' && describedPath(new URL(g.request.url).pathname, CHANGE_ROUTES) ? g.request.clone() : null;
