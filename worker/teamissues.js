@@ -161,7 +161,7 @@ async function notify(env, d, kind, it, actor, extra) {
   if (d && typeof d.slackSend === 'function') { try { await d.slackSend(env, text, { oneoff: true, important: true, key: 'teamissue:' + it.id + ':' + letters(6) }); out.slack = true; } catch {} }
   try {
     const nf = d && d.notifyEvent ? d.notifyEvent : (await import('./notify.js')).notifyEvent;
-    const n = await nf(env, null, 'info', { title_he: text.split('\n')[0].replace(/[*]/g, ''), body_he: `אל ${tn}`, entity: 'teamissue:' + it.id, deep_link: '#/overview' });
+    const n = await nf(env, null, 'info', { title_he: `${text.split('\n')[0].replace(/[*]/g, '').split(' · ').slice(0, 2).join(' · ')} · מאת ${an} אל ${tn}`, body_he: clean(it.title, 120), entity: 'teamissue:' + it.id, deep_link: '#/overview' });
     out.app = !!n;
   } catch {}
   return out;
