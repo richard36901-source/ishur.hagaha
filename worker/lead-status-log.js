@@ -21,12 +21,18 @@
 export const SLOG = 'lsc:';
 export const SLOG_SINCE = 'lsc:since';
 
+/* AUT-1236: whoever wants to know about a status change on the board registers here (index.js offers it to Meta).
+   Called after the change is written down; it can never fail the log. */
+let boardStatusHook = null;
+export function onBoardStatus(fn) { boardStatusHook = typeof fn === 'function' ? fn : null; }
+
 export async function logStatus(env, itemId, from, to, { now = Date.now(), at = 0, via = '', approx = false } = {}) {
   const id = String(itemId || '').replace(/\D/g, ''), f = String(from || '').trim(), t = String(to || '').trim();
   if (!env || !env.RATE || !id || !t || f === t) return false;
   const when = Number(at) > 0 ? Number(at) : now;
   try {
     await env.RATE.put(SLOG + id + ':' + when, '1', { metadata: { i: id, f: f.slice(0, 40), t: t.slice(0, 40), at: when, v: String(via || ''), ...(approx ? { x: 1 } : {}) } });
+    if (boardStatusHook) { try { await boardStatusHook(env, { itemId: id, from: f, to: t, via: String(via || '') }); } catch {} }
     return true;
   } catch { return false; }
 }

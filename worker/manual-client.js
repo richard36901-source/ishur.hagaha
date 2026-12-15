@@ -117,6 +117,10 @@ export async function createManualClient(env, body, d) {
   if (v.addons.selfreg) await env.RATE.put('selfregpaid:' + token, JSON.stringify({ at, ref }), TTL);
   await env.RATE.put('manual:' + token, JSON.stringify({ paid: v.paid, method: v.method, total: v.total, invoice: v.invoice, addon_pay: v.addon_pay, by: String(d.user || 'admin').slice(0, 60), at, ref, records: v.records, plan: v.plan, addons: v.addons, ...(v.hostess_only ? { hostess_only: true } : {}), ...(v.lead_id ? { lead_id: v.lead_id } : {}), ...(v.occasion ? { occasion: v.occasion } : {}), ...(v.event_date ? { event_date: v.event_date } : {}) }), TTL);
   let task = null;
+  /* AUT-1236 (2): a manual client who really paid (bit / paybox / cash / transfer) is a purchase for Meta too. A gift ("ללא תשלום"),
+     a zero sum and a test phone are not reported (d.reportPurchase refuses tests itself). */
+  let meta = null;
+  if (v.paid && v.method !== 'none' && v.total > 0 && d.reportPurchase) meta = await d.reportPurchase(env, { phone: v.phone, value: v.total, ref }).catch(() => null);
   if (!manager && v.paid && v.total > 0 && d.invoiceTask) task = await d.invoiceTask(env, { token, name: v.name, total: v.total, method: v.method, by: d.user || '' }).catch(() => null);
   if (d.log) await d.log({ area: 'לקוחות', action: 'לקוח נפתח ידנית (ללא תשלום במערכת)', ok: true, phone: v.phone, token, ref,
     detail: `${v.hostess_only ? 'דיילות בלבד · ' : ''}${v.records} ${PLAN_HE[v.plan]} · ${MANUAL_METHODS[v.method]} ₪${v.total}${v.invoice ? ' · חשבונית' : ''} · ${Object.keys(v.addons).filter(k => v.addons[k]).join(', ') || 'בלי תוספות'}` }).catch(() => {});
