@@ -46,7 +46,7 @@ import { clientWaba, clientToken, clientOnPortfolio, clientPhoneId, isGuestPhone
 import { sendCtaUrl, sendReplyButtons, sendList, guestCapacity, guestCapScope, pinGuestPhone, guestPortfolioBudget } from './whatsapp.js';
 import { fitBatch, dynamicPace } from './budget.js';
 import * as tguard from './templateguard.js';
-import { eventDayMessageFor, edMarkKey, ED_MARK_TTL, dayBeforeAllowed, dayBeforeDropped, dayBeforeSendDay, dayBeforeEarly, setFridayDayBefore, addrOnEventDay, addrDayCheck, ADDR_DAY_HE, navTarget, COMBO_NAMES, dayBeforeMessageFor, eventDayNeeded, eventStarted, retryDayAllowed, pastEventDayCutoff, eventDayOver, eventDayRetryAllowed, EVENT_DAY_CUTOFF_MIN } from './eventday.js';
+import { eventDayMessageFor, eventDayOwner, edMarkKey, ED_MARK_TTL, dayBeforeAllowed, dayBeforeDropped, dayBeforeSendDay, dayBeforeEarly, setFridayDayBefore, addrOnEventDay, addrDayCheck, ADDR_DAY_HE, navTarget, COMBO_NAMES, dayBeforeMessageFor, eventDayNeeded, eventStarted, retryDayAllowed, pastEventDayCutoff, eventDayOver, eventDayRetryAllowed, EVENT_DAY_CUTOFF_MIN } from './eventday.js';
 import { giftActive, giftThanksWait, GIFT_THANKS_PROMO, giftView, giftKey, declineGiftText, eventDayGiftSlot, eventHasSeating, giftVariantName, giftButtonComponent, giftSlug, planGiftBlast, giftPageHtml, cleanLink, giftRoute, giftCountable, giftHitKey, giftStats, GIFT_HIT_TTL, GIFT_METHODS } from './gifts.js';
 import { waveNoteDeps } from './whatsapp.js';
 import { sendText, sendImage, sendTemplate, sendOtpTemplate, inviteText, parseInboundReply, extractInbound, findGuestByPhone, partyFromText, guestIntent, isQuestion, touchConversation, convPutOpts, guestsReady } from './whatsapp.js';
@@ -159,7 +159,7 @@ import { cleanSplits, splitsToKeep, CELL_MAX } from './seatplan-splits.js';   /*
 import { cleanItems, itemsToKeep } from './seatplan-items.js';   /* 22/11 the hall's chuppah, bar, stage… kept with the table map */
 import { precomputePlans, TELNYX_PAY_URL } from './ops-plan.js';   /* 04/11 the סקירה plan, precomputed every tick into plan:<period> */
 import { handleRaffle } from './raffle.js';
-import { handleMondayWebhook, reconcileLeads, editLead, autoCloseByPhone, autoCloseBackfill } from './leads-sync.js';   /* 16/11 leads screen ⇄ monday */
+import { handleMondayWebhook, reconcileLeads, editLead, autoCloseByPhone, autoCloseBackfill, boardLeads } from './leads-sync.js';   /* 16/11 leads screen ⇄ monday */
 import { handleOneoff, drainOneoffs } from './oneoff.js';   /* 29/11 one-off guest sends run by the Worker itself */
 import { triedReach, leadForId, drainTriedReach, handleMondayReach, handleReachReply, remindCallbacks } from './tried-reach.js';   /* 25/11 "ניסינו להשיג" button (screen + monday) */
 import { makeStore as makeCrmStore } from './store.js';
@@ -5731,7 +5731,7 @@ async function eventDayRecipients(env, token, raw, job = {}) {
     if (!confirmed && !s5d[phone]) continue;
     /* 01/11: job.no_table — guests with a table already get ishur_shulchan today; one message per guest */
     if (job.no_table && String(g[30] || '').trim()) continue;
-    seen.add(phone); out.push({ phone, name: String(g[3] || '').trim(), table: String(g[30] || '').trim() });
+    seen.add(phone); out.push({ phone, name: String(g[3] || '').trim(), table: String(g[30] || '').trim(), confirmed });
   }
   return out;
 }
@@ -6377,6 +6377,7 @@ async function runEventDayBlasts(env, { dry = false, only = '' } = {}) {
     for (const p of people) {
       if (pastEventDayCutoff(evRow && evRow[36], ilTime())) { lateCut = people.length - sent - failed - skipped - heldCap - waitTmpl - toTable; break; }   /* the cutoff passed mid-run */
       const mk = `s5e:${token}:${p.phone}`;
+      if (eventDayOwner({ hasJob: true, table: p.table, confirmed: p.confirmed }) !== 'blast') { toTable++; continue; }   /* 15/12: the table stage owns this guest — never both */
       if (!p.table && (await edExtraOf(env, token)).table_only) { skipped++; continue; }   /* 30/11 table-only event */
       if (await env.RATE.get(mk)) { skipped++; continue; }
       /* 03/11 R2: one event-day message per guest — the table stage (or an earlier tick) already sent it */
@@ -7919,6 +7920,7 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
       const rsvp = String(g[15] || '').trim();
       if (!phone || rsvp !== 'מגיע' || seenPhones.has(phone)) continue;
       if (edTableOnly && !table) continue;   /* 30/11: this event sends the event-day message only to guests with a table */
+      if (!dry && eventDayOwner({ hasJob: !!edJob, table, confirmed: true }) !== 'table') continue;   /* 15/12: the blast owns this guest — never both */
       seenPhones.add(phone);
       /* 08/11 (Richard): ONE message across D-1 + the day — only what D-1 did not carry */
       const dbMark = env.RATE ? await env.RATE.get(`s5d:${token}:${normPhone(phone)}`).catch(() => null) : null;
@@ -12654,8 +12656,15 @@ const HOME_MUTATING = ['action', 'act', 'mode', 'set', 'on', 'date', 'order', 't
 async function teamEvents(env) {
   const raw = await readSnapshot(env, 'ops').catch(() => null); if (!raw) return [];
   const iso = v => { const m = String(v || '').match(/(\d{1,2})[./](\d{1,2})[./](\d{2,4})/); if (m) return (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0'); return (String(v || '').match(/\d{4}-\d{2}-\d{2}/) || [''])[0]; };
-  return (buildBizStats(raw).events || []).filter(e => e.token && (e.name || e.client)).map(e => ({ t8: String(e.token).slice(0, 8), name: e.name || e.client, date: iso(e.date) || String(e.date || '') }))
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  /* 15/12 Richard: the newest client first (by the moment it paid), not by the event date */
+  return (buildBizStats(raw).events || []).filter(e => e.token && (e.name || e.client)).map(e => ({ t8: String(e.token).slice(0, 8), name: e.name || e.client, date: iso(e.date) || String(e.date || ''), at: e.paid_ts || e.paid_at || '' }))
+    .sort((a, b) => String(b.at).localeCompare(String(a.at)) || String(b.date).localeCompare(String(a.date)));
+}
+/* the leads tab of the same picker: the monday leads, newest first; a lead has no event token, the task keeps its name */
+async function teamLeads(env) {
+  const r = await boardLeads(env).catch(() => null);
+  return ((r && r.items) || []).filter(l => l && l.name && l.state !== 'deleted' && l.state !== 'archived').map(l => ({ t8: '', name: String(l.name).slice(0, 80), date: '', at: String(l.created_at || '') }))
+    .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 400);
 }
 export function homeReadOk(p, m, body) {
   const path = String(p || '').split('?')[0];
@@ -16780,7 +16789,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     if (url.pathname === '/api/callers' && request.method === 'POST') return handleCallers(request, env, origin, { okJson, deny, isAdmin, normPhone, kvPrefix, rolesOf: staffRolesOf, access: crewAccess });
     /* 28/11 recorded outbound calls of the human reps: the switch cfg:rep_calls is OFF by default (rep-calls.js) */
     if (url.pathname === '/api/rep-call' && request.method === 'POST') return handleRepCall(request, env, origin, repCallDeps());
-    if (url.pathname === '/api/team' && request.method === 'POST') return handleTeam(request, env, origin, { okJson, deny, isAdmin, slackSend, logEvent, listEvents: teamEvents });
+    if (url.pathname === '/api/team' && request.method === 'POST') return handleTeam(request, env, origin, { okJson, deny, isAdmin, slackSend, logEvent, listEvents: teamEvents, listLeads: teamLeads });
     if (url.pathname === '/api/hostess-pay' && request.method === 'POST') return handleHostessPay(request, env, origin, { okJson, deny, isAdmin, kvPrefix, access: crewAccess });
     if (url.pathname === '/api/hostess-receipt' && request.method === 'POST') return handleReceiptUpload(request, env, origin, { okJson, deny, adminKeyOk: payKeyOk });
     if (url.pathname === '/api/hostess-receipt' && request.method === 'GET') return handleReceiptGet(env, url);

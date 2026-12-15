@@ -218,7 +218,8 @@ export async function handleTeam(request, env, origin, d) {
   }
   if (op === 'events') {
     const evs = d.listEvents ? await d.listEvents(env).catch(() => []) : [];
-    return reply({ events: evs.slice(0, 400) });
+    const leads = d.listLeads ? await d.listLeads(env).catch(() => []) : [];
+    return reply({ events: evs.slice(0, 400), leads });
   }
   if (op === 'get') {
     let it = await getItem(env, b.id);

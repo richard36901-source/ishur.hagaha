@@ -33,6 +33,16 @@ export const COMBO = {
 const NO_GIFT_BUTTON = new Set([COMBO.t, COMBO.n]);
 const NO_TABLE_PARAM = new Set([COMBO.g, COMBO.gb, COMBO.gp, COMBO.n]);
 export const COMBO_NAMES = Object.values(COMBO);
+/* 15/12 (Richard, רומי: 39 guests got the event-day message twice): the event-day blast and the table stage both
+   ran in the same minutes, each read "not sent yet" from KV before the other's claim landed (a KV read-then-write is
+   not atomic), and both sent. One path owns each guest, so the two can never meet:
+     a confirmed guest with a table            → the table stage
+     everyone else, while a blast job exists   → the blast
+     no blast job at all                       → the table stage (as before) */
+export function eventDayOwner({ hasJob = false, table = '', confirmed = false } = {}) {
+  if (String(table || '').trim() && confirmed) return 'table';
+  return hasJob ? 'blast' : 'table';
+}
 export function edMarkKey(token, phone) { return `ed:${token}:${String(phone || '').replace(/\D/g, '')}`; }
 export const ED_MARK_TTL = 2 * 86400;
 export function navSlug(token) { return String(token || '').slice(0, 8); }
