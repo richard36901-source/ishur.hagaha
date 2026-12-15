@@ -50,19 +50,26 @@ try {
     const ones = await page.$$eval('.tp-line', ls => ls.map(l => ({ t: l.querySelector('.tp-row b').textContent, a: l.querySelector('.tp-done1').getAttribute('aria-label') })));
     ok(ones.length === 1 && /סימון כבוצע/.test(ones[0].a), th + ': "פתוחים אליי": one-tap "done" on my open task', JSON.stringify(ones));
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/team-panel-${th}.png` });
-    const sizes = await page.$$eval('.tp-add input, .tp-add select, .tp-addgo, .tp-st button, .tp-done1', a => a.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0]; }));
+    /* 15/12: the client + assignee line opens only when the task box has focus, and the client is a button */
+    await page.focus('.tp-add input'); await page.waitForTimeout(250);
+    const sizes = await page.$$eval('.tp-add input, .tp-add select, .tp-evbtn, .tp-addgo, .tp-st button, .tp-done1', a => a.filter(e => e.offsetParent !== null).map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0]; }));
     ok(sizes.every(s => s[0] >= 44 && s[1] >= 44 && s[2] <= 8), th + ': targets ≥ 44px, radius ≤ 8px', JSON.stringify(sizes));
+    /* the client list (closed until asked for) is measured open */
+    await page.click('.tp-evbtn'); await page.waitForTimeout(300);
+    const pop = await page.$$eval('.tp-evpop input, .tp-evpop button', a => a.filter(e => e.offsetParent !== null).map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
+    ok(pop.length >= 3 && pop.every(s => s[1] >= 44), th + ': client list: tabs, search and rows ≥ 44px high', JSON.stringify(pop));
+    await page.click('.tp-evbtn'); await page.waitForTimeout(150);
     await page.click('.tp-line:has-text("להתקשר לאולם") .tp-done1'); await page.waitForTimeout(400);
     const st = calls.filter(c => c.action === 'status');
     ok(st.length === 1 && st[0].id === 'a1' && st[0].to === 'done', th + ': one tap sends status → done', JSON.stringify(st));
-    await page.click('.tp-tabs button:has-text("פתחתי")'); await page.waitForTimeout(200);
+    await page.click('.tp-tabs button[aria-label^="משימות שאני פתחתי"]'); await page.waitForTimeout(200);
     const ones2 = await page.$$eval('.tp-line', ls => ls.map(l => ({ t: l.querySelector('.tp-row b').textContent, a: l.querySelector('.tp-done1').getAttribute('aria-label') })));
     ok(ones2.length === 1 && ones2[0].t === 'באג בטופס' && /סגירה/.test(ones2[0].a), th + ': "פתחתי": one-tap close only on the done task', JSON.stringify(ones2));
     await page.click('.tp-line:has-text("באג בטופס") .tp-done1'); await page.waitForTimeout(400);
     ok(calls.filter(c => c.action === 'status').at(-1).to === 'closed', th + ': one tap closes a done task I opened');
     ok(/בוצעו · 2/.test(await page.$eval('.tp-st', e => e.textContent)), th + ': the closed one moved to "בוצעו"', await page.$eval('.tp-st', e => e.textContent));
     ok(await page.$('.tp-undobtn') !== null, th + ': closing offers undo');
-    await page.click('.tp-tabs button:has-text("פתוחים אליי")'); await page.waitForTimeout(200);
+    await page.click('.tp-tabs button[aria-label^="משימות שלי"]'); await page.waitForTimeout(200);
     /* quick add: Enter, then to someone else */
     await page.fill('.tp-add input', 'x'); await page.press('.tp-add input', 'Enter'); await page.waitForTimeout(200);
     ok(/שתי אותיות/.test(await page.$eval('.tp-addmsg', e => e.textContent)) && !calls.some(c => c.action === 'create'), th + ': one letter is not added, says why');
