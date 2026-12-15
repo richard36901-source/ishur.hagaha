@@ -86,7 +86,7 @@ import { handleLeadStats } from './lead-stats.js';   /* 05/12 lead analytics: wh
 import { periodicReport, monthIncome, reportText, monthCut, ilDay as reportDay, reportHtml, reportPdfHtml, reportPdf } from './periodic-report.js';
 import { handleHostessPay, handleReceiptUpload, handleReceiptGet, syncShift, hostessDayMessages } from './hostess-pay.js';
 import { checkinUrl } from './staff.js';
-import { META_PIXEL_ID, META_AD_ACCOUNT, META_CAMPAIGN_ID, META_OTHER_CAMPAIGNS, AD_BAD, adsHealth, adsHealthAlert, ADS_STATUS, adsHealthWatch, metaAds, capiEvent, capiPurchase, handleAdReports, crmEventsOn, capiSkip, keepLeadMatch, leadStageToMeta } from './ads.js';
+import { META_PIXEL_ID, META_AD_ACCOUNT, META_CAMPAIGN_ID, META_OTHER_CAMPAIGNS, AD_BAD, adsHealth, adsHealthAlert, ADS_STATUS, adsHealthWatch, metaAds, capiEvent, capiPurchase, handleAdReports, crmEventsOn, capiSkip, keepLeadMatch, leadStageToMeta, capiLeadStage, boardStatusToMeta } from './ads.js';
 import { validateDesignBrief, createDesignItem, designItemName, isDesignPayment, designTokenOf } from './design.js';
 import { validateClientBrief, newFlow, addVersion, approveDesign, requestChanges, buyRound, grantPaidRound, markDone, roundsTotal, canRequestChanges, designRoundRef, DESIGN_ROUND_PRICE, DESIGN_ROUND_DESC, DESIGN_REF_MAX, DFILE_ID_RE } from './design.js';   /* 03/11 dashboard design flow */
 import { priceQuote, readQuoteRef, purchaseCovered, descHasPackage, addonList, closeMessage, hostessesFor, buildCode, DESIGN_PRICE, HOSTESS_PRICE, BUNDLES as PL_BUNDLES, bundleLive, pickBundle } from './paylink.js';   /* 03/11 pay links v2 */
@@ -159,12 +159,15 @@ import { cleanSplits, splitsToKeep, CELL_MAX } from './seatplan-splits.js';   /*
 import { cleanItems, itemsToKeep } from './seatplan-items.js';   /* 22/11 the hall's chuppah, bar, stage… kept with the table map */
 import { precomputePlans, TELNYX_PAY_URL } from './ops-plan.js';   /* 04/11 the סקירה plan, precomputed every tick into plan:<period> */
 import { handleRaffle } from './raffle.js';
-import { handleMondayWebhook, reconcileLeads, editLead, autoCloseByPhone, autoCloseBackfill, boardLeads } from './leads-sync.js';   /* 16/11 leads screen ⇄ monday */
+import { handleMondayWebhook, reconcileLeads, editLead, autoCloseByPhone, autoCloseBackfill, boardLeads, storedLead } from './leads-sync.js';
+import { onBoardStatus } from './lead-status-log.js';   /* 16/11 leads screen ⇄ monday */
 import { handleOneoff, drainOneoffs } from './oneoff.js';   /* 29/11 one-off guest sends run by the Worker itself */
 import { triedReach, leadForId, drainTriedReach, handleMondayReach, handleReachReply, remindCallbacks } from './tried-reach.js';   /* 25/11 "ניסינו להשיג" button (screen + monday) */
 import { makeStore as makeCrmStore, onLeadStatus } from './store.js';
 /* AUT-1236: every real change of a lead's status is offered to Meta (only for instant-form leads, only with META_CRM_EVENTS on) */
-onLeadStatus((env, row) => leadStageToMeta(env, row));
+onLeadStatus((env, row) => leadStageToMeta(env, row), env => crmEventsOn(env));
+/* the leads board: every status change the worker sees (monday webhook, the leads screen, the healing read) */
+onBoardStatus(async (env, x) => { if (!crmEventsOn(env)) return; const lead = await storedLead(env, x.itemId); if (lead) await boardStatusToMeta(env, lead, x.to); });
 import { handleCrm, crmOnPaid, crmTouch, mondayNewLeads } from './crm.js';   /* 03/11 CRM (docs/CRM-API-2026-11-03.md) */
 const crmStoreOrNull = env => { try { return (env && (env.RATE || env.OPS_DB)) ? makeCrmStore(env) : null; } catch { return null; } };
 import { runBrain } from './brain.js';   /* 03/11 ops brain: checks + playbooks every 10 min */
@@ -1435,6 +1438,7 @@ async function pullMetaFormLeads(env, { dry = false, since = null } = {}) {
       if (dry) continue;
       await env.RATE.put(key, l.created_time, { expirationTtl: 180 * 86400 });
       if (phone) await env.RATE.put('mleadid:' + phone, JSON.stringify({ id: String(l.id), at: l.created_time }), { expirationTtl: 400 * 86400 }).catch(() => {});   /* AUT-1236: the CRM stage events need it */
+      if (phone && crmEventsOn(env)) await capiLeadStage(env, { leadId: String(l.id), phone, email, status: 'new', createdAt: l.created_time }).catch(() => {});   /* AUT-1236 (1): the first stage */
       if (!phone) { await slackPost(env, `📋 *ליד מטופס מטא בלי טלפון* · ${name || '?'} · ${email || ''} · ${ad.name}`, { oneoff: true }); continue; }   /* oneoff: a lead arrived */
       const fields = {
         name, phone, email, occasion: cleanOccasion(occasion), notes: extra, event_type: 'lead',

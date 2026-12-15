@@ -6,6 +6,7 @@
    Shalev's campaign (META_OTHER_CAMPAIGNS) is read-only here, always.
    ========================================================================== */
 import { normPhone, seenOnce, sha256Hex, isAdmin, okJson, deny, isTestPhone } from './lib.js';
+import { makeStore } from './store.js';
 import { slackPost, slackSend, slackResolve, alert } from './slack.js';
 import { logEvent } from './evlog.js';
 import { ilDate } from './shir.js';
@@ -139,6 +140,12 @@ export async function adsHealthWatch(env) {
 export async function metaAds(env, path, method, payload) {
   if (!env.META_ADS_TOKEN) return null;
   const init = { method: method || 'GET', headers: { Authorization: 'Bearer ' + env.META_ADS_TOKEN } };
+  /* AUT-1236: staging never writes real data to Meta. Every write there is refused, except an event that carries the
+     Events Manager test code (it is added here, so the older senders are covered too). Production is not touched. */
+  if (String(env.STAGING || '') === '1' && init.method !== 'GET') {
+    if (!/\/events$/.test(String(path)) || !env.META_TEST_EVENT_CODE) return { ok: false, status: 0, data: { error: { message: 'staging: write to Meta refused' } } };
+    payload = { ...(payload || {}), test_event_code: String(env.META_TEST_EVENT_CODE) };
+  }
   if (payload && init.method !== 'GET') {
     const b = new URLSearchParams();
     for (const [k, v] of Object.entries(payload)) b.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
@@ -180,7 +187,9 @@ export async function capiEvent(env, name, { phone, email, eventId, value, fbp, 
 }
 
 /* ══ AUT-1236 · closings go back to Meta (15/12/2026) ══════════════════════════════════════════════════════════════
-   Three additions, all behind META_CRM_EVENTS = "1" (off = the worker behaves exactly as before):
+   Three additions. Nothing is sent to Meta unless META_CRM_EVENTS = "1". With the switch off two things still run:
+   the instant-form pull keeps the Meta lead id beside the phone (mleadid:<phone>, one small write per new lead), and
+   on staging metaAds refuses writes to Meta. Everything else is as before:
    1. capiLeadStage   — a CRM stage event for a lead that came from a Meta instant form (lead_id), on every status
    2. capiPurchase    — a manual client (bit / paybox / cash / transfer) reports its paid sum (opts.source 'system')
    3. capiPurchase    — the browser ids kept on the lead at form time (fbp, fbc, IP, UA) + external_id + lead_id
@@ -200,7 +209,8 @@ export function capiBody(env, ev) {
   const data = JSON.stringify([ev]).replace(/"lead_id":"(\d{5,20})"/g, '"lead_id":$1');
   return { data, ...(env.META_TEST_EVENT_CODE ? { test_event_code: String(env.META_TEST_EVENT_CODE) } : {}) };
 }
-export const LEAD_STAGE_EVENT = { new: 'Lead', talking: 'LeadContacted', quoted: 'LeadQuoted', closed: 'LeadConverted', not_relevant: 'LeadNotRelevant', lost: 'LeadLost' };
+/* 'Lead' is the standard event the pixel already sends from the site, so the CRM stage for a new lead has its own name */
+export const LEAD_STAGE_EVENT = { new: 'LeadNew', talking: 'LeadContacted', quoted: 'LeadQuoted', closed: 'LeadConverted', not_relevant: 'LeadNotRelevant', lost: 'LeadLost' };
 const STAGE_TTL = 400 * 86400;
 /* the Meta ids kept beside a lead: mleadid:<phone> = {id, at} (instant form) · leadmatch:<phone> = {fbp, fbc, ip, ua, at} (site form) */
 export async function leadMetaIds(env, phone) {
@@ -229,6 +239,9 @@ export async function capiLeadStage(env, { leadId, phone, email, status, created
   const why = capiSkip(env, { phone, tags }); if (why) return { skip: why };
   const key = 'capils:' + id + ':' + status;
   if (env.RATE && await env.RATE.get(key)) return { skip: 'already-sent' };
+  /* a closing goes out once, with the money. Closed by hand with no payment yet = wait (nothing is marked as sent);
+     the payment fires it again with the sum. A gift (sum 0) is never reported. */
+  if (status === 'closed' && !(Number(value) > 0)) return { skip: 'closed-without-value' };
   const user_data = { lead_id: id };
   const ph = normPhone(phone); if (ph) user_data.ph = [await sha256Hex(ph)];
   const em = String(email || '').trim().toLowerCase(); if (em) user_data.em = [await sha256Hex(em)];
@@ -253,6 +266,19 @@ export async function leadStageToMeta(env, row, d = {}) {
   if (!ids.lead_id) return { skip: 'not-a-meta-form-lead' };
   return capiLeadStage(env, { leadId: ids.lead_id, phone: row.phone, email: row.email, status: row.status, createdAt: ids.lead_at || row.created_at,
     value: row.paid_sum, tags: row.tags }, d);
+}
+
+/* the leads board (monday owns the status): every change the worker sees is logged by lead-status-log.js, and offered here.
+   The labels are the board's own; the map must stay equal to crm.js MONDAY_TO_STATUS (a unit test holds them together). */
+export const BOARD_LABEL_STAGE = { 'חדש': 'new', 'נשלח פרטים': 'quoted', 'לא ענה': 'new', 'שיחה חוזרת': 'talking', 'בטיפול': 'talking', 'סגר': 'closed', 'סגר במקום אחר': 'lost', 'לא רלוונטי': 'not_relevant' };
+export async function boardStatusToMeta(env, lead, label, d = {}) {
+  if (!crmEventsOn(env)) return { skip: 'off' };
+  const status = BOARD_LABEL_STAGE[String(label || '').trim()]; if (!status) return { skip: 'label-without-stage' };
+  if (!lead || !lead.phone) return { skip: 'no-phone' };
+  const ids = await leadMetaIds(env, lead.phone); if (!ids.lead_id) return { skip: 'not-a-meta-form-lead' };
+  let value = 0;
+  if (status === 'closed') { try { const row = await (d.store || makeStore(env)).get('leads', 'L' + normPhone(lead.phone)); value = Number(row && row.paid_sum) || 0; } catch {} }
+  return capiLeadStage(env, { leadId: ids.lead_id, phone: lead.phone, email: lead.email, status, createdAt: ids.lead_at || lead.created_at, value }, d);
 }
 
 export async function capiPurchase(env, { phone, email, value, ref, match = null, source = '' }) {

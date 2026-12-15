@@ -238,18 +238,23 @@ export function d1Store(db) {
   };
 }
 
-/* AUT-1236: one place sees every real change of a lead's status, whoever made it (the leads screen, the monday board,
-   a payment, an import). The hook is told (env, row, prev) after the write; it can never fail the write. */
-let leadStatusHook = null;
-export function onLeadStatus(fn) { leadStatusHook = typeof fn === 'function' ? fn : null; }
+/* AUT-1236: one place sees a real change of a lead's status in this store (a payment, the leads screen, a board row
+   that became a lead), and a closing that got its paid sum. The hook is told (env, row, prev) after the write; it can
+   never fail the write. `when(env)` false = the store is exactly as before (no extra read). upsertMany (the bulk import
+   of old leads) is not hooked on purpose: a backfill is not a status change that happened now. */
+let leadStatusHook = null, leadStatusWhen = null;
+export function onLeadStatus(fn, when) { leadStatusHook = typeof fn === 'function' ? fn : null; leadStatusWhen = typeof when === 'function' ? when : null; }
 export function withLeadStatusHook(env, s) {
   if (!leadStatusHook || !s || s.__leadHook) return s;
   const up = s.upsert.bind(s);
   s.upsert = async (table, row) => {
-    if (table !== 'leads' || !row || row.status === undefined) return up(table, row);
+    if (table !== 'leads' || !row || row.status === undefined || (leadStatusWhen && !leadStatusWhen(env))) return up(table, row);
     let prev = null; try { prev = row.id ? await s.get('leads', row.id) : null; } catch {}
     const out = await up(table, row);
-    try { if (out && out.status && (!prev || prev.status !== out.status)) await leadStatusHook(env, out, prev); } catch {}
+    try {
+      const gotPaid = out && out.status === 'closed' && Number(out.paid_sum || 0) > 0 && !(prev && Number(prev.paid_sum || 0) > 0);
+      if (out && out.status && (!prev || prev.status !== out.status || gotPaid)) await leadStatusHook(env, out, prev);
+    } catch {}
     return out;
   };
   s.__leadHook = true;

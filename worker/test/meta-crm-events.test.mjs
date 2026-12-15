@@ -6,7 +6,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { capiLeadStage, leadStageToMeta, capiSkip, capiBody, capiPurchase, keepLeadMatch, leadMetaIds, LEAD_STAGE_EVENT, crmEventsOn } from '../ads.js';
+import { capiLeadStage, leadStageToMeta, capiSkip, capiBody, capiPurchase, keepLeadMatch, leadMetaIds, LEAD_STAGE_EVENT, crmEventsOn, boardStatusToMeta, BOARD_LABEL_STAGE, metaAds } from '../ads.js';
+import { logStatus, onBoardStatus } from '../lead-status-log.js';
+import { MONDAY_TO_STATUS } from '../crm.js';
 import { kvStore, withLeadStatusHook, onLeadStatus } from '../store.js';
 import { createManualClient } from '../manual-client.js';
 
@@ -43,6 +45,9 @@ test('1 · a stage event: system_generated, lead_id as a bare integer, hashed ph
 
 test('1 · every status has an event; a closing carries value and ILS', async () => {
   assert.deepEqual(Object.keys(LEAD_STAGE_EVENT).sort(), ['closed', 'lost', 'new', 'not_relevant', 'quoted', 'talking']);
+  /* no stage reuses a name the pixel already sends, so the site's own counts do not move */
+  for (const n of Object.values(LEAD_STAGE_EVENT)) assert.ok(!['Lead', 'LeadStart', 'InitiateCheckout', 'Purchase', 'PageView'].includes(n), n);
+  assert.equal(new Set(Object.values(LEAD_STAGE_EVENT)).size, 6);
   const send = catcher(); const env = envOn();
   for (const st of Object.keys(LEAD_STAGE_EVENT)) await capiLeadStage(env, { leadId: LEAD, phone: PHONE, status: st, value: 399 }, { metaAds: send });
   assert.equal(send.calls.length, 6);
@@ -108,7 +113,82 @@ test('1 · the store tells the hook about a real status change only, and a faili
     const row = await s.upsert('leads', { id: 'L1', status: 'talking' });
     assert.equal(row.status, 'talking');
     assert.deepEqual(seen, [[null, 'new'], ['new', 'talking']]);
+    /* a closing that gets its paid sum later is told once more; the same sum again is not */
+    await s.upsert('leads', { id: 'L1', status: 'closed' });
+    await s.upsert('leads', { id: 'L1', status: 'closed', paid_sum: 249 });
+    await s.upsert('leads', { id: 'L1', status: 'closed', paid_sum: 249 });
+    assert.deepEqual(seen.slice(2), [['talking', 'closed'], ['closed', 'closed']]);
   } finally { onLeadStatus(null); }
+});
+
+test('1 · with the switch off the store does no extra read and tells nobody', async () => {
+  const seen = []; let on = false;
+  onLeadStatus(async (env, row) => { seen.push(row.status); }, () => on);
+  try {
+    const kv = memKv(); let gets = 0; const s0 = kvStore(kv); const g = s0.get.bind(s0); s0.get = async (...a) => { gets++; return g(...a); };
+    const s = withLeadStatusHook({}, s0);
+    await s.upsert('leads', { id: 'L2', phone: PHONE, status: 'new', tags: [] });
+    assert.equal(gets, 0); assert.deepEqual(seen, []);
+    on = true;
+    await s.upsert('leads', { id: 'L2', status: 'talking' });
+    assert.equal(gets, 1); assert.deepEqual(seen, ['talking']);
+  } finally { onLeadStatus(null); }
+});
+
+test('1 · a closing waits for the money: no value = nothing sent and nothing locked; with the sum it goes once', async () => {
+  const send = catcher(); const env = envOn();
+  assert.deepEqual(await capiLeadStage(env, { leadId: LEAD, phone: PHONE, status: 'closed', value: 0 }, { metaAds: send }), { skip: 'closed-without-value' });
+  assert.equal(send.calls.length, 0); assert.equal(env.RATE.m.has('capils:' + LEAD + ':closed'), false);
+  assert.equal((await capiLeadStage(env, { leadId: LEAD, phone: PHONE, status: 'closed', value: 249 }, { metaAds: send })).sent, 'LeadConverted');
+  assert.deepEqual(await capiLeadStage(env, { leadId: LEAD, phone: PHONE, status: 'closed', value: 249 }, { metaAds: send }), { skip: 'already-sent' });
+  assert.equal(send.calls.length, 1); assert.equal(send.calls[0].ev.custom_data.value, 249);
+});
+
+test('1 · the leads board: its labels map like crm.js, a change is offered for a Meta-form lead only, a closing takes the paid sum', async () => {
+  assert.deepEqual(BOARD_LABEL_STAGE, MONDAY_TO_STATUS);
+  const send = catcher(); const env = envOn();
+  const lead = { phone: PHONE, email: 'a@b.co', created_at: '2026-12-10T08:00:00Z' };
+  const store = { rows: {}, get: async (t, id) => store.rows[id] || null };
+  assert.deepEqual(await boardStatusToMeta(env, lead, 'שיחה חוזרת', { metaAds: send, store }), { skip: 'not-a-meta-form-lead' });
+  await env.RATE.put('mleadid:' + PHONE, JSON.stringify({ id: LEAD, at: '2026-12-10T08:00:00Z' }));
+  assert.equal((await boardStatusToMeta(env, lead, 'שיחה חוזרת', { metaAds: send, store })).sent, 'LeadContacted');
+  assert.deepEqual(await boardStatusToMeta(env, lead, 'בטיפול', { metaAds: send, store }), { skip: 'already-sent' });   /* the same stage */
+  assert.deepEqual(await boardStatusToMeta(env, lead, 'דיילות', { metaAds: send, store }), { skip: 'label-without-stage' });
+  assert.deepEqual(await boardStatusToMeta(env, lead, 'סגר', { metaAds: send, store }), { skip: 'closed-without-value' });
+  store.rows['L' + PHONE] = { paid_sum: 399 };
+  assert.equal((await boardStatusToMeta(env, lead, 'סגר', { metaAds: send, store })).sent, 'LeadConverted');
+  assert.equal(send.calls[1].ev.custom_data.value, 399);
+  assert.deepEqual(await boardStatusToMeta(envOn({ META_CRM_EVENTS: '0' }), lead, 'סגר', { metaAds: send, store }), { skip: 'off' });
+  assert.equal(send.calls.length, 2);
+});
+
+test('1 · the status log tells the hook after it wrote the change, and a failing hook never fails the log', async () => {
+  const seen = []; const env = { RATE: memKv() };
+  onBoardStatus(async (e, x) => { seen.push(x); throw new Error('meta is down'); });
+  try {
+    assert.equal(await logStatus(env, '123', 'חדש', 'סגר', { now: 1000, via: 'webhook' }), true);
+    assert.equal(await logStatus(env, '123', 'סגר', 'סגר', { now: 2000 }), false);   /* not a change */
+    assert.deepEqual(seen, [{ itemId: '123', from: 'חדש', to: 'סגר', via: 'webhook' }]);
+    assert.ok(env.RATE.m.has('lsc:123:1000'));
+  } finally { onBoardStatus(null); }
+});
+
+test('staging never writes real data to Meta: no test code = refused, a non-event write = refused, an event gets the test code', async () => {
+  const realFetch = globalThis.fetch; const sent = [];
+  globalThis.fetch = async (url, init) => { sent.push({ url: String(url), body: init.body ? Object.fromEntries(init.body) : null }); return new Response('{}', { status: 200 }); };
+  try {
+    const st = { META_ADS_TOKEN: 't', STAGING: '1' };
+    assert.equal((await metaAds(st, '/123/events', 'POST', { data: [{ a: 1 }] })).ok, false);
+    assert.equal((await metaAds({ ...st, META_TEST_EVENT_CODE: 'TEST1' }, '/23850000000000000', 'POST', { status: 'DELETED' })).ok, false);
+    assert.equal(sent.length, 0, 'nothing left the worker');
+    await metaAds({ ...st, META_TEST_EVENT_CODE: 'TEST1' }, '/123/events', 'POST', { data: [{ a: 1 }] });
+    assert.equal(sent[0].body.test_event_code, 'TEST1');
+    await metaAds(st, '/act_1/insights', 'GET');
+    assert.equal(sent.length, 2, 'reads still pass');
+    /* production: the body is exactly what the caller gave */
+    await metaAds({ META_ADS_TOKEN: 't', META_TEST_EVENT_CODE: 'TEST1' }, '/123/events', 'POST', { data: [{ a: 1 }] });
+    assert.deepEqual(Object.keys(sent[2].body), ['data']);
+  } finally { globalThis.fetch = realFetch; }
 });
 
 test('2 · a manual client who paid reports a Purchase by the manual ref; a gift and an unpaid one do not', async () => {
@@ -167,7 +247,9 @@ test('wiring: the pull keeps the lead id, the site form keeps the browser ids, t
   const idx = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
   assert.match(idx, /await env\.RATE\.put\('mleadid:' \+ phone, JSON\.stringify\(\{ id: String\(l\.id\), at: l\.created_time \}\)/);
   assert.match(idx, /if \(crmEventsOn\(env\) && stampFields\.phone\) await keepLeadMatch\(env, stampFields\.phone, capiX\)/);
-  assert.match(idx, /onLeadStatus\(\(env, row\) => leadStageToMeta\(env, row\)\);/);
+  assert.match(idx, /onLeadStatus\(\(env, row\) => leadStageToMeta\(env, row\), env => crmEventsOn\(env\)\);/);
+  assert.match(idx, /onBoardStatus\(async \(env, x\) => \{ if \(!crmEventsOn\(env\)\) return; const lead = await storedLead\(env, x\.itemId\); if \(lead\) await boardStatusToMeta\(env, lead, x\.to\); \}\);/);
+  assert.match(idx, /if \(phone && crmEventsOn\(env\)\) await capiLeadStage\(env, \{ leadId: String\(l\.id\), phone, email, status: 'new', createdAt: l\.created_time \}\)/);
   /* the Grow purchase call is untouched */
   assert.match(idx, /if \(!flat\._simulated\) \{ try \{ await capiPurchase\(env, \{ phone, email, value: parseFloat\(sum\) \|\| 0, ref \}\); \} catch \{\} \}/);
 });
