@@ -57,6 +57,7 @@ import { handleGuestName, handleGuestNameTwins, guestNameOn, anonTwin, decideGue
 import { startFollowups, handleFollowupReply, yesGift, introNow, whoIsText, callWindowGate, getSettings as evSettings, saveSettings as evSettingsSave, shirFollowupVars, legacyShuttleSettings, saveRetellFollowups, rsvpishText, giftSwitchOn, seatsAsked, listAnswers as fqList, enabledSteps as fqSteps, handleEventSettings, Q_LABEL as FQ_LABEL, questionMessage, FOOD_OPTIONS, GIFT_YES_LINE } from './event-settings.js';   /* 25/11 הגדרות מתקדמות */
 import { promoCheck, promoGo, promoBurn, promoAdmin, normCode } from './promo.js';
 import { logEvent, flushEventLog, readLogTail, OWNER_PHONE, stream } from './evlog.js';
+import { holdIfClosed, drainHeld } from './wa-hold.js';   /* 15/12: a team message that meets a closed window waits behind a template */
 import { recordHit, recordPurchase, trafficReport } from './traffic.js';
 import { slackQuietHours, slackSend, flushSlackQueue, slackPost, slackResolve, alert, URGENT_ALERT_RE, SLACK_FOOTERS, slackFormat } from './slack.js';
 import { slackDigest } from './slack-gate.js';   /* 04/11 the 09:00 morning digest (registry: slack_digest) */
@@ -4493,6 +4494,7 @@ async function handleWaWebhook(request, env, url) {
       if (from) nowaReachable(env, String(from), 'inbound').catch(() => {});   /* 07/12: a message from the phone proves WhatsApp */
       stream(env, { kind: 'wa_in', area: ch === 'guests' ? 'שיר' : 'נועה', action: '📥 ' + from + (profileName ? ' · ' + profileName : ''), ok: true, phone: from, detail: body }).catch(() => {});
       await touchConversation(env, from, { ts, dir: 'in', text: body, ch, line: sendCh, pid: phoneId }).catch(() => {});
+      if (sendCh !== 'guests' && ch !== 'guests') await drainHeld(env, from, { sendText }).catch(() => {});   /* 15/12 wa-hold.js: their message opened the window */
       await staffNotifyOwner(env, from).catch(() => {});   /* 05/12: the conversation's owner hears about it on her own devices (no customer detail in the alert) */
       if (ch !== 'guests') await crmTouch(env, from, { dir: 'in', text: body, ch: 'client', at: new Date(ts).toISOString(), id: msg.id ? 'wa:' + msg.id : undefined }).catch(() => {});
       await logRow(env, ch === 'guests' ? 'msg_guests' : 'msg_clients', {
@@ -12185,7 +12187,9 @@ async function handleWaSend(request, env, origin) {
       if (env.RATE && String(body.channel || '') !== 'guests') {
         await env.RATE.put('human:' + normPhone(to), JSON.stringify({ at: new Date().toISOString(), via: 'inbox' }), { expirationTtl: 7 * 86400 }).catch(() => {});
       }
-      res = await sendText(env, to, body.text || '');
+      /* 15/12 Richard: to a team member with a closed window the text is kept and the "message waiting" template goes out (wa-hold.js) */
+      if (String(body.channel || '') !== 'guests') res = await holdIfClosed(env, to, body.text || '', { ownerPhone: OWNER_PHONE, sendTemplate, shabbat: shabbatHold() });
+      if (!res) res = await sendText(env, to, body.text || '');
   }
   return okJson(res, origin);
 }
