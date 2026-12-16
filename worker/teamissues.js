@@ -24,11 +24,16 @@
    closed in teamnotes.js as well, so the ops brain stops raising it.
 
    Notifications: the other side gets a Slack line and an in-app notification (notify.js,
-   rule 'info'). Never WhatsApp.
+   rule 'info'). 16/12 (Richard): a NEW task also reaches the assignee's devices as an app push and,
+   when cfg:task_wa is "1", as a WhatsApp from Noa's number (task-notify.js: hours, Shabbat, the
+   night queue). cfg:task_slack "0" stops the Slack line of a new task. Comments and status changes
+   stay Slack + in-app only.
+   Urgency (16/12): item.urgency = urgent | today | soon | week | none (default none); the index row
+   carries it as `urg` when it is not none; the opener or the assignee may change it (action 'urgency').
 
    Route  POST /api/team   (admin key / Google session, like every admin route)
      reads  {op:'me'|'list'|'get'|'events', all?, id?}
-     writes {action:'create'|'comment'|'status'|'roles'|'attach'|'file-delete', ...}
+     writes {action:'create'|'comment'|'status'|'urgency'|'roles'|'attach'|'file-delete', ...}
    26/11 files (teamfiles.js): comment {files:[keys]} (text may then be empty), attach {id, files} (the opener,
    onto the opening message, right after create), file-delete {id, key} (the uploader or an admin; logged).
    ========================================================================== */
@@ -36,6 +41,8 @@ import { normEmail, getUser, hiddenTabs } from './auth.js';
 import { rolesOf, isLead, pagesFor, teamList, planRoles, setRoles, PAGE_OF, ROLES, ROLE_HE, cleanRoles } from './roles.js';
 import { listNotes, closeNote, noteRuns, runIsTask } from './teamnotes.js';
 import { resolveFiles, filesOf, deleteError } from './teamfiles.js';
+import { URGENCIES, URGENCY_HE, urgencyOf, byUrgency, announceTask, drainTaskQueue } from './task-notify.js';   /* 16/12 urgency + the new-task push / WhatsApp */
+export { URGENCIES, URGENCY_HE, urgencyOf, byUrgency };
 import { taskAssigned } from './staff-feed.js';   /* 06/12 the in-page alert: a task that was given to me */
 
 export const TYPES = { issue: 'באג / תקלה', request: 'בקשת לקוח' };
@@ -91,7 +98,19 @@ export function countsFor(rows, who) {
 }
 export const summaryOf = it => ({ id: it.id, type: it.type, title: it.title, opener: it.opener, assignee: it.assignee, status: it.status,
   ev: it.event ? it.event.name || '' : '', n: (it.comments || []).length, created_at: it.created_at, updated_at: it.updated_at,
-  source: it.source || '', from_note: it.from_note || '', ...(it.archived ? { arch: 1 } : {}) });
+  source: it.source || '', from_note: it.from_note || '', ...(it.archived ? { arch: 1 } : {}), ...(urgencyOf(it.urgency) !== 'none' ? { urg: it.urgency } : {}) });
+/* the list order (the panel sorts the same way): urgency, then open → in progress → done → closed, then the newest change */
+const ST_RANK = { open: 0, in_progress: 1, done: 2, closed: 3 };
+export const listOrder = (a, b) => byUrgency(a, b) || ((ST_RANK[a.status] || 0) - (ST_RANK[b.status] || 0)) || String(b.updated_at).localeCompare(String(a.updated_at));
+/* the opener or the assignee may change the urgency of a task that is not closed. → '' when allowed, else the reason */
+export function urgencyError(item, who, to) {
+  if (!item) return 'no-item';
+  if (!URGENCIES.includes(to)) return 'bad-urgency';
+  const me = normEmail(who);
+  if (!me || (me !== item.opener && me !== item.assignee)) return 'not-yours';
+  if (item.status === 'closed') return 'closed';
+  return urgencyOf(item.urgency) === to ? 'same-urgency' : '';
+}
 export function newId(now = Date.now()) { return 'ti' + now.toString(36) + [...crypto.getRandomValues(new Uint8Array(4))].map(b => (b % 36).toString(36)).join(''); }
 export const noteIssueId = key => 'tn' + String(key).split(':')[1] + String(key).split(':')[2];
 /* a team note as an item (read-only until someone acts on it) */
@@ -143,7 +162,7 @@ async function adopt(env, id, now) {
   return it;
 }
 
-/* ── notifications (Slack + in-app; never WhatsApp) ──────────────────────── */
+/* ── notifications (Slack + in-app; a new task also goes through task-notify.js) ──────────────────────── */
 const letters = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => String.fromCharCode(97 + (b % 26))).join('');
 export function noticeText(kind, it, actorName, targetName, extra = '') {
   const what = { create: (it.type === 'request' ? 'בקשת לקוח חדשה' : 'באג חדש'), comment: 'תגובה חדשה', status: 'סטטוס: ' + (STATUS_HE[it.status] || it.status) }[kind] || 'עדכון';
@@ -158,7 +177,9 @@ async function notify(env, d, kind, it, actor, extra) {
   const [an, tn] = await Promise.all([nameOf(env, actor), nameOf(env, target)]);
   const text = noticeText(kind, it, an, tn, extra);
   const out = { sent: true, to: target, slack: false, app: false };
-  if (d && typeof d.slackSend === 'function') { try { await d.slackSend(env, text, { oneoff: true, important: true, key: 'teamissue:' + it.id + ':' + letters(6) }); out.slack = true; } catch {} }
+  /* 16/12: cfg:task_slack "0" stops the Slack line of a NEW task only (default on) */
+  const slackOn = kind !== 'create' || (await env.RATE.get('cfg:task_slack').catch(() => null)) !== '0';
+  if (slackOn && d && typeof d.slackSend === 'function') { try { await d.slackSend(env, text, { oneoff: true, important: true, key: 'teamissue:' + it.id + ':' + letters(6) }); out.slack = true; } catch {} }
   try {
     const nf = d && d.notifyEvent ? d.notifyEvent : (await import('./notify.js')).notifyEvent;
     const n = await nf(env, null, 'info', { title_he: `${text.split('\n')[0].replace(/[*]/g, '').split(' · ').slice(0, 2).join(' · ')} · מאת ${an} אל ${tn}`, body_he: clean(it.title, 120), entity: 'teamissue:' + it.id, deep_link: '#/overview' });
@@ -195,7 +216,7 @@ export async function handleTeam(request, env, origin, d) {
   const who = normEmail(request.headers.get('x-ishur-user') || '');
   /* reads come as {op}, writes as {action} — the sign-in gate logs a POST with `action` and the admin home batch only takes reads,
      so a write named in `op` (or a read named in `action`) is refused rather than slipping past the action log */
-  const READS = ['me', 'list', 'get', 'events'], WRITES = ['create', 'comment', 'status', 'status-many', 'roles', 'attach', 'file-delete', 'to-claude', 'archive'];
+  const READS = ['me', 'list', 'get', 'events'], WRITES = ['create', 'comment', 'status', 'status-many', 'urgency', 'roles', 'attach', 'file-delete', 'to-claude', 'archive'];
   const op = b.action !== undefined ? String(b.action) : String(b.op || 'me');
   if (b.action !== undefined ? !WRITES.includes(op) : !READS.includes(op)) return d.deny(400, 'bad-op', origin);
   const now = d.now ? d.now() : Date.now();
@@ -214,7 +235,7 @@ export async function handleTeam(request, env, origin, d) {
     if (op === 'list') return reply({ items, all }, merged);
     const user = await getUser(env, who).catch(() => null);
     return reply({ me: { email: who, name: await nameOf(env, who), roles, lead }, pages: pagesFor(roles, user), page_of: PAGE_OF, hide: hiddenTabs(user),
-      roles_all: ROLES.map(r => ({ id: r, he: ROLE_HE[r] })), team: await teamList(env), types: TYPES, status_he: STATUS_HE, items, all }, merged);
+      roles_all: ROLES.map(r => ({ id: r, he: ROLE_HE[r] })), team: await teamList(env), types: TYPES, status_he: STATUS_HE, urgency_he: URGENCY_HE, items, all }, merged);
   }
   if (op === 'events') {
     const evs = d.listEvents ? await d.listEvents(env).catch(() => []) : [];
@@ -233,14 +254,31 @@ export async function handleTeam(request, env, origin, d) {
     if (!type || title.length < 2 || !assignee) return d.okJson({ ok: false, error: 'bad-input' }, origin);
     const team = await teamList(env);
     if (!team.some(t => t.email === assignee)) return d.okJson({ ok: false, error: 'unknown-assignee' }, origin);
+    const urgency = b.urgency == null || b.urgency === '' ? 'none' : String(b.urgency);
+    if (!URGENCIES.includes(urgency)) return d.okJson({ ok: false, error: 'bad-urgency' }, origin);
     const ev = b.event && typeof b.event === 'object' ? { t8: clean(b.event.t8, 8).replace(/[^A-Za-z0-9]/g, ''), name: clean(b.event.name, 80), date: clean(b.event.date, 20) } : null;
     const at = new Date(now).toISOString();
-    const it = { id: newId(now), type, title, text, event: ev && (ev.t8 || ev.name) ? ev : null, opener: who, assignee, status: 'open',
+    const it = { id: newId(now), type, title, text, event: ev && (ev.t8 || ev.name) ? ev : null, opener: who, assignee, status: 'open', urgency,
       created_at: at, updated_at: at, comments: [], history: [{ at, by: who, from: '', to: 'open' }] };
     const rows = await saveItem(env, it);
     const sent = await notify(env, d, 'create', it, who, text);
     await taskAssigned(env, it, { now }).catch(() => {});
-    return reply({ item: it, notified: sent }, rows);
+    const told = await announceTask(env, it, d, now);   /* 16/12 app push (+ WhatsApp when cfg:task_wa is "1") */
+    return reply({ item: it, notified: { ...sent, task: told } }, rows);
+  }
+  /* 16/12 Richard: the urgency of a task can be changed later, by whoever opened it or whoever it is given to. No notification. */
+  if (op === 'urgency') {
+    const id = String(b.id || ''), to = String(b.urgency || '');
+    let it = await getItem(env, id);
+    if (!it && /^tn/.test(id)) it = await adopt(env, id, now);
+    if (!it || !canView(it, who, roles, true)) return d.deny(404, 'no-item', origin);
+    const err = urgencyError(it, who, to);
+    if (err) return d.okJson({ ok: false, error: err, item: it }, origin);
+    const at = new Date(now).toISOString(), was = urgencyOf(it.urgency);
+    it.history = [...(it.history || []), { at, by: who, from: it.status, to: it.status, urg: to, note: `דחיפות: ${URGENCY_HE[was]} ← ${URGENCY_HE[to]}` }].slice(-100);
+    it.urgency = to; it.updated_at = at;
+    const rows = await saveItem(env, it);
+    return reply({ item: it }, rows);
   }
   /* 26/11 Richard: "work on it in Claude" — the whole task (client, thread, files) is queued for the Claude chat,
      which reads claudeq:<ts>:<id> on every message he writes there (ops-scripts/claude-queue.mjs via a prompt hook). */
@@ -369,7 +407,7 @@ export async function handleTeam(request, env, origin, d) {
    the invoice is made (every place that writes invoice:<token> calls closeInvoiceTask). ── */
 export const INVOICE_TASK_TO = TEAMNOTE_TO;
 const METHOD_HE = { bit: 'ביט', paybox: 'פייבוקס', cash: 'מזומן', transfer: 'העברה' };
-export async function openInvoiceTask(env, { token, name, total, method, by }, now = Date.now()) {
+export async function openInvoiceTask(env, { token, name, total, method, by }, now = Date.now(), deps = null) {
   if (!env || !env.RATE || !/^[0-9a-f-]{36}$/.test(String(token || ''))) return null;
   const had = await env.RATE.get('invtask:' + token).catch(() => null);
   if (had) return { id: had, existed: true };
@@ -381,6 +419,7 @@ export async function openInvoiceTask(env, { token, name, total, method, by }, n
   await env.RATE.put('invtask:' + token, it.id, { expirationTtl: 400 * 86400 });
   await saveItem(env, it);
   await taskAssigned(env, it, { now }).catch(() => {});
+  if (deps) await announceTask(env, it, deps, now);   /* 16/12: the same push / WhatsApp as a task opened by hand */
   return { id: it.id, existed: false, item: it };
 }
 export async function closeInvoiceTask(env, token, now = Date.now()) {
@@ -409,3 +448,6 @@ export async function archiveClosed(env, now = Date.now()) {
   }
   return n;
 }
+
+/* 16/12 the cron tick (index.js, every 10 minutes): new-task notices that waited for the morning or for the end of Shabbat */
+export const drainTaskNotices = (env, d = {}, now = Date.now()) => drainTaskQueue(env, { ...d, getItem }, now);

@@ -1,6 +1,6 @@
 /* 05/12/2026 Richard: a worker gets an alert on her computer and phone when a customer answers in a conversation that is
    hers. Since 05/12 night it is the alerts row inside the account menu (the slot [data-acct-slot] of next/assets/adminbar.js; on the phone the slot sits in "עוד"). The server side is worker/staff-push.js; the
-   alert itself carries no customer detail. On an iPhone alerts work only from the home screen, so the bell opens the
+   alert itself carries no customer detail. 16/12: the same switch also brings "משימה חדשה" (a task given to me). On an iPhone alerts work only from the home screen, so the bell opens the
    add-to-home-screen sheet there (assets/staff-install.js). */
 (function () {
   'use strict';
@@ -39,7 +39,7 @@
       if (p !== 'granted') { tip('ההתראות חסומות בדפדפן. מאשרים אותן בהגדרות האתר ולוחצים שוב.'); return; }
       return sw().then(function (r) { return r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(state.key) }); })
         .then(function (sub) { return api({ action: 'sub', endpoint: sub.endpoint }); })
-        .then(function (j) { if (!j || !j.ok) throw new Error('sub'); state.on = true; paint(); tip('ההתראות פועלות. כשלקוח יענה בשיחה שמשויכת אליך, תגיע התראה למכשיר הזה.'); });
+        .then(function (j) { if (!j || !j.ok) throw new Error('sub'); state.on = true; paint(); tip('ההתראות פועלות. משימה חדשה בשבילך, או תשובה של לקוח בשיחה שלך, יגיעו כהתראה למכשיר הזה.'); });
     })['catch'](function () { tip('לא הצלחנו להפעיל התראות. נסו שוב.'); }).then(function () { busy = false; });
   }
   function mount() {

@@ -11,6 +11,9 @@
      POST /api/staff-push {admin_key, action:'state'|'sub'|'unsub'|'test', endpoint?}
        the person is the signed-in address (x-ishur-user); nobody can subscribe for somebody else.
 
+   16/12: a second kind, "a new task was given to you" (pushTask below, called by task-notify.js). Still no payload:
+   the service worker asks POST /api/staff-push-kind what the push is about and gets a kind and a task id.
+
    Rules: nothing between 21:00 and 09:00 Israel time; nothing without the keys
    (VAPID_PUBLIC in wrangler.toml, VAPID_PRIVATE_JWK a Worker secret); switch cfg:staff_push "0" turns it off.
    A device the push service answers 404 / 410 for is forgotten.
@@ -62,6 +65,35 @@ export async function pushTo(env, email, opts = {}) {
   for (const s of r.subs) { let st = 0; try { st = await sendOne(env, s.endpoint, opts); } catch { st = 0; } if (st >= 200 && st < 300) sent++; else if (st === 404 || st === 410) gone.push(s.endpoint); }
   if (gone.length) { const subs = r.subs.filter(s => !gone.includes(s.endpoint)); if (subs.length) await env.RATE.put(KEY(email), JSON.stringify({ subs })); else await env.RATE.delete(KEY(email)); }
   return { sent, gone: gone.length, devices: r.subs.length };
+}
+/* 16/12 a second kind of alert: "a new task was given to you" (task-notify.js). The push itself stays empty. Before it goes,
+   a 10-minute mark is kept per device under a hash of its push address: staffpushk:<sha256(endpoint)> = {kind:'task', id}.
+   The service worker asks POST /api/staff-push-kind {endpoint} with its OWN address (only the browser and we know it) and
+   gets back the kind and the task id, nothing else: no title, no name, no text.
+   Hours are the caller's (task-notify.js mayNow: an urgent task may go at night, nothing goes on Shabbat). */
+const KIND = h => 'staffpushk:' + h, KIND_TTL = 600, TASK_ID = /^t[in][A-Za-z0-9]{8,40}$/;
+export async function endpointHash(endpoint) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(endpoint || ''))); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+export async function pushTask(env, email, taskId, { now = Date.now(), fetcher } = {}) {
+  try {
+    const to = normEmail(email), id = String(taskId || '');
+    if (!ready(env) || !env.RATE) return { ok: false, why: 'not-ready' };
+    if ((await env.RATE.get('cfg:staff_push').catch(() => null)) === '0') return { ok: false, why: 'off' };
+    if (!to || !TASK_ID.test(id)) return { ok: false, why: 'bad-input' };
+    const r0 = await read(env, to); if (!r0.subs.length) return { ok: false, why: 'no-device' };
+    for (const s of r0.subs) await env.RATE.put(KIND(await endpointHash(s.endpoint)), JSON.stringify({ kind: 'task', id }), { expirationTtl: KIND_TTL });
+    const r = await pushTo(env, to, { now, fetcher });
+    return { ok: r.sent > 0, ...r };
+  } catch (e) { return { ok: false, why: 'error' }; }
+}
+/* the service worker's question. Public (a service worker holds no session); the address is the secret. Read once. d: { okJson, deny } */
+export async function handleStaffPushKind(request, env, origin, d) {
+  let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
+  const ep = b && typeof b === 'object' ? String(b.endpoint || '') : '';
+  if (!env.RATE || !okEndpoint(ep)) return d.okJson({ ok: true, kind: '' }, origin);
+  const key = KIND(await endpointHash(ep)), m = pj(await env.RATE.get(key).catch(() => null));
+  if (!m || m.kind !== 'task' || !TASK_ID.test(String(m.id || ''))) return d.okJson({ ok: true, kind: '' }, origin);
+  await env.RATE.delete(key).catch(() => {});
+  return d.okJson({ ok: true, kind: 'task', id: m.id }, origin);
 }
 /* the hook: a customer wrote. Alerts the conversation's owner, if there is one and she has a device. */
 export async function notifyOwner(env, customer, { now = new Date(), fetcher } = {}) {

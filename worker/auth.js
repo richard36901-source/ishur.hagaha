@@ -220,6 +220,7 @@ export const allowedLayers = user => LAYER_IDS.filter(id => canLayer(user, id));
 
 /* The rules of a user change. actor = who asks, patch = what they sent, existing = the stored
    record (or null), all = every stored user. → {ok:true, user} (the record to store) or {ok:false, error}. */
+export const userPhone = v => { let x = String(v == null ? '' : v).replace(/\D/g, ''); if (/^0\d{8,9}$/.test(x)) x = '972' + x.slice(1); return /^972\d{8,9}$/.test(x) ? x : ''; };
 export function planUserChange(actor, patch, existing, all = [], now = Date.now()) {
   if (!actor || actor.active === false || actor.role !== 'owner') return { ok: false, error: 'owner-only' };
   const email = normEmail(patch && patch.email);
@@ -234,6 +235,8 @@ export function planUserChange(actor, patch, existing, all = [], now = Date.now(
     ...(p.acts !== undefined ? { acts: listOf(p.acts, ACT_IDS), acts_v: 2 } : existing && existing.acts !== undefined ? { acts: existing.acts, ...(existing.acts_v ? { acts_v: existing.acts_v } : {}) } : {}),
     hide: p.hide !== undefined ? [...new Set((Array.isArray(p.hide) ? p.hide : []).map(String))].filter(h => TAB_HREFS.includes(h)) : (existing && Array.isArray(existing.hide) ? existing.hide : []),
     ...Object.fromEntries(['home', 'home_m'].map(k => [k, p[k] !== undefined ? (TAB_HREFS.includes(String(p[k])) ? String(p[k]) : '') : (existing && existing[k]) || '']).filter(e => e[1])),
+    /* 16/12 the person's WhatsApp number (972…), for a new-task message (task-notify.js); '' removes it */
+    ...(ph => (ph ? { phone: ph } : {}))(p.phone !== undefined ? userPhone(p.phone) : (existing && existing.phone) || ''),
     active: p.active !== undefined ? p.active !== false : existing ? existing.active !== false : true,
     created_at: (existing && existing.created_at) || new Date(now).toISOString(),
     last_login: (existing && existing.last_login) || null,
@@ -243,7 +246,7 @@ export function planUserChange(actor, patch, existing, all = [], now = Date.now(
   if (wasOwner && !staysOwner && !all.some(u => u && u.email !== email && u.role === 'owner' && u.active !== false)) return { ok: false, error: 'last-owner' };
   return { ok: true, user: next };
 }
-export const publicUser = u => (u ? { email: u.email, name: u.name || '', role: u.role, pages: u.pages, layers: u.layers, acts: (x => (x.length === ACT_IDS.length ? 'all' : x))(allowedActs(u)), hide: hiddenTabs(u), home: homeOf(u), home_m: homeOf(u, 'home_m'), active: u.active !== false, created_at: u.created_at || null, last_login: u.last_login || null } : null);
+export const publicUser = u => (u ? { email: u.email, name: u.name || '', role: u.role, pages: u.pages, layers: u.layers, acts: (x => (x.length === ACT_IDS.length ? 'all' : x))(allowedActs(u)), hide: hiddenTabs(u), home: homeOf(u), home_m: homeOf(u, 'home_m'), active: u.active !== false, created_at: u.created_at || null, last_login: u.last_login || null, ...(u.phone ? { phone: u.phone } : {}) } : null);
 
 export function ilDay(ts = Date.now()) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(ts)); }
 const randHex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
