@@ -32,7 +32,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
 <link rel="stylesheet" href="/assets/picker.css">
 <script src="/assets/datepicker.js"></script>
 <script src="/assets/paylink-gen.js?v=a4883974"></script>
-<script src="/assets/pnl-journal.js?v=c3be7699"></script>
+<script src="/assets/pnl-journal.js?v=b707c3e2"></script>
 <script src="/assets/fixed-costs.js?v=20c50c3f"></script>
 <script src="/assets/playbook.js?v=9da34a03"></script>
 <script src="/assets/sendboard.js?v=8a888d60"></script>
@@ -1751,8 +1751,8 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
     /* 07/12 Richard: THE revenue definition, used by the overview KPI and the profit strip alike.
        Every payment in the ledger (costlog `income`: Grow payment log + Grow screen + sheet rows from before the log),
        packages, add-ons, upgrades and design, linked to an event or not. Gross: VAT inside. AutoScale payments and test
-       events are already left out by the worker (ops-money.js classifyPay / eventsForMoney). No refund is recorded anywhere,
-       so a cancelled event's payment stays in. */
+       events are already left out by the worker (ops-money.js classifyPay / eventsForMoney). 16/12: a recorded refund
+       (worker/refunds.js) is already taken off `revenue` of its day by the worker; a cancelled event with no refund recorded stays in. */
     function incomeTotal(byDay) {
       var rev = 0, payments = 0;
       Object.keys(byDay || {}).forEach(function (d) { var x = byDay[d] || {}; rev += Number(x.revenue) || 0; payments += Number(x.payments) || 0; });
@@ -1795,7 +1795,9 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
     $('empty').hidden = shown.length > 0;
     var missingInv = 0;
     /* 05/12: every row with its profit %, the strip above them, and the order the owner asked for (none = today's order) */
-    var list = shown.map(function (e) { return IshurProfit.rowOf(e, (costMap[(e.token || '').slice(0, 8)] || 0) / 100 * USD_ILS, { costKnown: costLoaded, done: isDone(e), hold: !!(e.token && holdMap[e.token]) }); });
+    /* 16/12 Richard: a refunded event counts what is left of its payment (refunded_ils from worker/refunds.js); cancelled with a refund has no % */
+    var list = shown.map(function (e) { var back = Number(e.refunded_ils) || 0, ev = back ? Object.assign({}, e, { sum: Math.max(0, Math.round(((Number(e.sum) || 0) - back) * 100) / 100), paid_gross: e.sum }) : e;
+      return IshurProfit.rowOf(ev, (costMap[(e.token || '').slice(0, 8)] || 0) / 100 * USD_ILS, { costKnown: costLoaded, done: isDone(e), hold: !!(e.token && holdMap[e.token]), refunded: back > 0 }); });
     list = IshurProfit.filterRows(list, pfFilter, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }));
     if (shown.length && !list.length) rows.innerHTML = '<tr><td colspan="15" style="text-align:center;color:var(--ink3);padding:1.2rem">אין אירועים בסינון הזה</td></tr>';
     /* 06/12 Richard: free-text search over the rows */
@@ -2303,7 +2305,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
       var evItems = extraByDay[r.date] || [], evc = evItems.reduce(function (t, x) { return t + (Number(x.ils) || 0); }, 0);
       var total = r2(wa + shir + ads + inc.fees + fixed + evc), profit = r2(inc.revenue - total);
       return { date: r.date, out: r.wa_out, tmpl: r.wa_tmpl, fail: r.wa_fail || '', wa: wa, shir: shir, ads: ads,
-        rev: inc.revenue, vat: inc.vat, fee: inc.fees, feeEst: !!inc.fee_estimated, pay: inc.payments, deals: inc.deals || [], fixed: fixed, fixedItems: fxItems, evc: evc, evItems: evItems,
+        rev: inc.revenue, vat: inc.vat, fee: inc.fees, feeEst: !!inc.fee_estimated, pay: inc.payments, deals: inc.deals || [], refunds: inc.refund_deals || [], fixed: fixed, fixedItems: fxItems, evc: evc, evItems: evItems,
         total: total, profit: profit, net: r2(profit - inc.vat) };
     });
   }

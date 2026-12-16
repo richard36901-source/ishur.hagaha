@@ -17,6 +17,7 @@
 
 const API = 'https://api.greeninvoice.co.il/api/v1';
 const DOC_INVOICE_RECEIPT = 320;   // חשבונית מס קבלה
+const DOC_CREDIT_INVOICE = 330;    // חשבונית זיכוי
 
 /* Grow's free-text payment method → Morning payment type.
 
@@ -146,4 +147,33 @@ export async function createInvoice(env, p) {
   if (!r.ok || !j.id) return { ok: false, why: 'rejected', detail: JSON.stringify(j).slice(0, 300) };
   const url = (j.url && (j.url.he || j.url.origin)) || '';
   return { ok: true, id: String(j.id), number: String(j.number || ''), url };
+}
+
+/* 16/12 Richard: the credit invoice of a refund, linked to the document it corrects. The shape Morning accepted on
+   16/12/2026 (credit invoice 18 against 1251): type 330, linkedDocumentIds with the ORIGINAL DOCUMENT'S ID (Morning's
+   uuid, kept as `id` in invoice:<token>; not its number), one income line with the price including VAT, no payment block.
+   Nothing here returns the money: that is done at the clearing company. fetchFn is for the tests.
+   → {ok, url, number, id} | {ok:false, why, detail} */
+export async function createCreditInvoice(env, p, fetchFn = fetch) {
+  if (!env.MORNING_ID || !env.MORNING_SECRET) return { ok: false, why: 'not-configured' };
+  const sum = Number(String(p.sum || '').replace(/[^\d.]/g, '')) || 0;
+  if (!sum) return { ok: false, why: 'no-sum' };
+  if (!/^[0-9a-f-]{36}$/.test(String(p.originalDocId || ''))) return { ok: false, why: 'no-original-document' };
+  const a = await fetchFn(AUTH, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ grant_type: 'client_credentials', client_id: env.MORNING_ID, client_secret: env.MORNING_SECRET }) }).catch(() => null);
+  const aj = a ? await a.json().catch(() => ({})) : {}, t = a && a.ok ? (aj.accessToken || aj.access_token || aj.token) : null;
+  if (!t) return { ok: false, why: 'auth-failed' };
+  const line = ('זיכוי' + (p.originalNumber ? ' בגין חשבונית ' + p.originalNumber : '') + (p.reason ? ' · ' + p.reason : '')).slice(0, 160);
+  const doc = {
+    type: DOC_CREDIT_INVOICE, lang: 'he', currency: 'ILS', date: new Date().toISOString().slice(0, 10), description: line,
+    footer: 'שירות לקוחות בוואטסאפ 055-950-4499 · ishur.io',
+    linkedDocumentIds: [String(p.originalDocId)],
+    client: { name: String(p.name || 'לקוח ishur.io').slice(0, 100), phone: String(p.phone || '').replace(/^972/, '0'), emails: p.email ? [String(p.email)] : [], country: 'IL', add: false },
+    income: [{ description: line, quantity: 1, price: sum, currency: 'ILS', vatType: 1 }],
+  };
+  const r = await fetchFn(API + '/documents', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify(doc) }).catch(() => null);
+  if (!r) return { ok: false, why: 'unreachable' };
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.id) return { ok: false, why: 'rejected', detail: JSON.stringify(j).slice(0, 300) };
+  return { ok: true, id: String(j.id), number: String(j.number || ''), url: (j.url && (j.url.he || j.url.origin)) || '' };
 }

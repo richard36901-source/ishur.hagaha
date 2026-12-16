@@ -66,34 +66,43 @@ export async function pushTo(env, email, opts = {}) {
   if (gone.length) { const subs = r.subs.filter(s => !gone.includes(s.endpoint)); if (subs.length) await env.RATE.put(KEY(email), JSON.stringify({ subs })); else await env.RATE.delete(KEY(email)); }
   return { sent, gone: gone.length, devices: r.subs.length };
 }
-/* 16/12 a second kind of alert: "a new task was given to you" (task-notify.js). The push itself stays empty. Before it goes,
-   a 10-minute mark is kept per device under a hash of its push address: staffpushk:<sha256(endpoint)> = {kind:'task', id}.
+/* 16/12 a second kind of alert: "a new task was given to you" (task-notify.js). The push itself stays empty. Before any
+   push goes, a note is kept per device under a hash of its push address:
+     staffpushk:<sha256(endpoint)> = [{kind:'task', id} | {kind:'inbox'}]   oldest first, at most 10, one hour (the push's own TTL)
    The service worker asks POST /api/staff-push-kind {endpoint} with its OWN address (only the browser and we know it) and
-   gets back the kind and the task id, nothing else: no title, no name, no text.
+   gets back the oldest note: the kind and, for a task, the task id. Nothing else: no title, no name, no text.
+   No note found → kind '' and the service worker shows a neutral line (it never claims "a customer answered" by guessing).
    Hours are the caller's (task-notify.js mayNow: an urgent task may go at night, nothing goes on Shabbat). */
-const KIND = h => 'staffpushk:' + h, KIND_TTL = 600, TASK_ID = /^t[in][A-Za-z0-9]{8,40}$/;
+const KIND = h => 'staffpushk:' + h, KIND_TTL = 3600, KIND_MAX = 10, TASK_ID = /^t[in][A-Za-z0-9]{8,40}$/;
 export async function endpointHash(endpoint) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(endpoint || ''))); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+const readKinds = async (env, key) => { const a = pj(await env.RATE.get(key).catch(() => null)); return Array.isArray(a) ? a : []; };
+/* one note for each device of this person, then the push */
+async function pushKind(env, email, note, opts = {}) {
+  const r0 = await read(env, email);
+  for (const s of r0.subs) { try { const key = KIND(await endpointHash(s.endpoint)); await env.RATE.put(key, JSON.stringify([...(await readKinds(env, key)), note].slice(-KIND_MAX)), { expirationTtl: KIND_TTL }); } catch {} }
+  return pushTo(env, email, opts);
+}
 export async function pushTask(env, email, taskId, { now = Date.now(), fetcher } = {}) {
   try {
     const to = normEmail(email), id = String(taskId || '');
     if (!ready(env) || !env.RATE) return { ok: false, why: 'not-ready' };
     if ((await env.RATE.get('cfg:staff_push').catch(() => null)) === '0') return { ok: false, why: 'off' };
     if (!to || !TASK_ID.test(id)) return { ok: false, why: 'bad-input' };
-    const r0 = await read(env, to); if (!r0.subs.length) return { ok: false, why: 'no-device' };
-    for (const s of r0.subs) await env.RATE.put(KIND(await endpointHash(s.endpoint)), JSON.stringify({ kind: 'task', id }), { expirationTtl: KIND_TTL });
-    const r = await pushTo(env, to, { now, fetcher });
+    if (!(await read(env, to)).subs.length) return { ok: false, why: 'no-device' };
+    const r = await pushKind(env, to, { kind: 'task', id }, { now, fetcher });
     return { ok: r.sent > 0, ...r };
   } catch (e) { return { ok: false, why: 'error' }; }
 }
-/* the service worker's question. Public (a service worker holds no session); the address is the secret. Read once. d: { okJson, deny } */
+/* the service worker's question. Public (a service worker holds no session); the address is the secret. Each note is read once. d: { okJson, deny } */
 export async function handleStaffPushKind(request, env, origin, d) {
   let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
   const ep = b && typeof b === 'object' ? String(b.endpoint || '') : '';
   if (!env.RATE || !okEndpoint(ep)) return d.okJson({ ok: true, kind: '' }, origin);
-  const key = KIND(await endpointHash(ep)), m = pj(await env.RATE.get(key).catch(() => null));
-  if (!m || m.kind !== 'task' || !TASK_ID.test(String(m.id || ''))) return d.okJson({ ok: true, kind: '' }, origin);
-  await env.RATE.delete(key).catch(() => {});
-  return d.okJson({ ok: true, kind: 'task', id: m.id }, origin);
+  const key = KIND(await endpointHash(ep)), list = await readKinds(env, key), m = list.shift();
+  if (!m) return d.okJson({ ok: true, kind: '' }, origin);
+  if (list.length) await env.RATE.put(key, JSON.stringify(list), { expirationTtl: KIND_TTL }).catch(() => {}); else await env.RATE.delete(key).catch(() => {});
+  if (m.kind === 'task' && TASK_ID.test(String(m.id || ''))) return d.okJson({ ok: true, kind: 'task', id: m.id }, origin);
+  return d.okJson({ ok: true, kind: m.kind === 'inbox' ? 'inbox' : '' }, origin);
 }
 /* the hook: a customer wrote. Alerts the conversation's owner, if there is one and she has a device. */
 export async function notifyOwner(env, customer, { now = new Date(), fetcher } = {}) {
@@ -106,7 +115,7 @@ export async function notifyOwner(env, customer, { now = new Date(), fetcher } =
     const caller = pj(await env.RATE.get('caller:' + own.owner) || 'null'); const email = normEmail(caller && caller.email);
     if (!email || caller.active === false) return { ok: false, why: 'no-address' };
     const mark = `staffpushd:${email}:${cust}`; if (await env.RATE.get(mark)) return { ok: false, why: 'recent' };
-    const r = await pushTo(env, email, { now: now.getTime(), fetcher }); if (!r.devices) return { ok: false, why: 'no-device' };
+    const r = await pushKind(env, email, { kind: 'inbox' }, { now: now.getTime(), fetcher }); if (!r.devices) return { ok: false, why: 'no-device' };
     await env.RATE.put(mark, '1', { expirationTtl: GAP_S });
     return { ok: true, ...r };
   } catch (e) { return { ok: false, why: 'error' }; }
@@ -122,7 +131,7 @@ export async function handleStaffPush(request, env, origin, d) {
   const act = String(b.action || 'state');
   if (act === 'sub') { const r = await subscribe(env, email, b.endpoint, request.headers.get('user-agent') || ''); return d.okJson({ ...base, ...r }, origin); }
   if (act === 'unsub') { const r = await unsubscribe(env, email, String(b.endpoint || '')); return d.okJson({ ...base, ...r }, origin); }
-  if (act === 'test') { if (!ready(env)) return d.okJson({ ...base, ok: false, error: 'not-ready' }, origin); const r = await pushTo(env, email); return d.okJson({ ...base, ...r }, origin); }
+  if (act === 'test') { if (!ready(env)) return d.okJson({ ...base, ok: false, error: 'not-ready' }, origin); const r = await pushKind(env, email, { kind: 'inbox' }); return d.okJson({ ...base, ...r }, origin); }
   const r = await read(env, email);
   return d.okJson({ ...base, devices: r.subs.length, mine: !!(b.endpoint && r.subs.some(s => s.endpoint === b.endpoint)) }, origin);
 }

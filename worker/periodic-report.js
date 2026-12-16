@@ -25,12 +25,13 @@ export function monthIncome(income, month, upToDay) {
     out.revenue = r2(out.revenue + (Number(d.revenue) || 0)); out.vat = r2(out.vat + (Number(d.vat) || 0)); out.fees = r2(out.fees + (Number(d.fees) || 0)); out.payments += Number(d.payments) || 0;
     if (Number(d.revenue) > 0) out.days_with_income++; if (d.fee_estimated) out.fee_estimated = true;
     if (day >= from3) out.last3 = r2(out.last3 + (Number(d.revenue) || 0));
+    if (Number(d.refunds) > 0) out.refunds = r2((out.refunds || 0) + Number(d.refunds));   /* 16/12: revenue above is already net of these */
   }
   out.after_vat = r2(out.revenue - out.vat); return out;
 }
 export function reportText(m, month, day, { truncated = false } = {}) {
   const title = `📊 *הדוח התקופתי · ${HE_MON[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}* (עד ${day.slice(8, 10)}/${day.slice(5, 7)})`;
-  return [title, '', `• הכנסות החודש: ${nis(m.revenue)} · ${m.payments} תשלומים`, `• בשלושת הימים האחרונים: ${nis(m.last3)}`, `• אחרי מע״מ: ${nis(m.after_vat)} (מע״מ לתשלום ${nis(m.vat)})`,
+  return [title, '', `• הכנסות החודש: ${nis(m.revenue)} · ${m.payments} תשלומים`, ...(m.refunds > 0 ? [`• אחרי זיכויים ללקוחות: ${nis(m.refunds)} (כבר ירדו מההכנסות)`] : []), `• בשלושת הימים האחרונים: ${nis(m.last3)}`, `• אחרי מע״מ: ${nis(m.after_vat)} (מע״מ לתשלום ${nis(m.vat)})`,
     `• עמלות סליקה: ${nis(m.fees)}${m.fee_estimated ? ' (חלקן הערכה)' : ''}`, truncated ? '• שים לב: ' + (typeof truncated === 'string' ? truncated : 'יומן התשלומים נקרא חלקית, ייתכן שחסר תשלום') : '', '', 'מה לעשות: הוצאות ורווח בדוח המלא', REPORT_URL].filter((l, i, a) => l !== '' || (i > 0 && a[i - 1] !== '')).join('\n');
 }
 /* ── the mail (06/12 Richard: "still not tidy enough"): a brand band, the title, the date range, sections with a heading,

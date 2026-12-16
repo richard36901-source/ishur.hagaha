@@ -212,13 +212,17 @@ test('pushTask: an empty push per device + a 10-minute mark the service worker r
   const r = await pushTask(env, B, 'tiabc12345', { now: NIGHT, fetcher });   /* night: the hours are the caller's (urgent goes at night) */
   assert.deepEqual([r.ok, r.sent, r.devices], [true, 2, 2]);
   assert.deepEqual(hits.map(h => [h.u, h.body, h.len]), [[EP, undefined, '0'], [EP2, undefined, '0']], 'no payload');
-  assert.equal(env.RATE.m.get('staffpushk:' + await endpointHash(EP)), JSON.stringify({ kind: 'task', id: 'tiabc12345' }));
+  assert.equal(env.RATE.m.get('staffpushk:' + await endpointHash(EP)), JSON.stringify([{ kind: 'task', id: 'tiabc12345' }]));
   const d = { okJson: o => new Response(JSON.stringify(o)), deny: (s, e) => new Response(JSON.stringify({ ok: false, error: e }), { status: s }) };
   const ask = async ep => (await handleStaffPushKind(new Request('https://x/api/staff-push-kind', { method: 'POST', body: JSON.stringify({ endpoint: ep }) }), env, '', d)).json();
   assert.deepEqual(await ask(EP), { ok: true, kind: 'task', id: 'tiabc12345' }, 'only the kind and the id');
   assert.deepEqual(await ask(EP), { ok: true, kind: '' }, 'read once');
   assert.deepEqual(await ask('https://evil.example/x'), { ok: true, kind: '' });
   assert.deepEqual(await ask(EP2), { ok: true, kind: 'task', id: 'tiabc12345' }, 'each device has its own mark');
+  /* the morning drain sends several in a row to one device: each alert gets its own task, in order, and then nothing is guessed */
+  await pushTask(env, B, 'tifirst00001', { fetcher }); await pushTask(env, B, 'tisecond0001', { fetcher });
+  assert.deepEqual([(await ask(EP)).id, (await ask(EP)).id, (await ask(EP)).kind], ['tifirst00001', 'tisecond0001', '']);
+  hits.length = 2; await env.RATE.delete('staffpushk:' + await endpointHash(EP2));
   /* off switch, no device, a bad id */
   await env.RATE.put('cfg:staff_push', '0'); assert.equal((await pushTask(env, B, 'tiabc12345', { fetcher })).why, 'off'); await env.RATE.delete('cfg:staff_push');
   assert.equal((await pushTask(env, C, 'tiabc12345', { fetcher })).why, 'no-device');
@@ -237,6 +241,7 @@ test('user record: an optional phone, kept as 972…, kept through later edits, 
   assert.equal('phone' in planUserChange(owner, { email: B, phone: '' }, set, [owner, set]).user, false);
   assert.equal('phone' in planUserChange(owner, { email: B, name: 'x' }, staff, [owner, staff]).user, false, 'no phone → no field');
   assert.equal(planUserChange(staff, { email: B, phone: '0500007002' }, staff, [owner, staff]).error, 'owner-only');
+  assert.deepEqual(planUserChange(owner, { email: B, phone: '05-typo' }, set, [owner, set]), { ok: false, error: 'bad-phone' }, 'a mistyped number does not wipe the stored one');
   assert.equal(publicUser(set).phone, '972500007002'); assert.equal('phone' in publicUser(staff), false);
 });
 
@@ -256,11 +261,28 @@ test('service worker: an empty push asks what it is about with its own address; 
   const t = await run({ ok: true, kind: 'task', id: 'tiabc12345' });
   assert.equal(t.asked[0].u, 'https://go.ishur.io/api/staff-push-kind'); assert.deepEqual(JSON.parse(t.asked[0].init.body), { endpoint: 'https://fcm.googleapis.com/fcm/send/dev1' });
   assert.equal(t.shown.length, 1); assert.equal(t.shown[0].t, 'ishur · משימה חדשה'); assert.equal(t.shown[0].o.data.url, '/next/admin.html#team=tiabc12345');
-  const inbox = await run({ ok: true, kind: '' });
+  const inbox = await run({ ok: true, kind: 'inbox' });
   assert.equal(inbox.shown[0].t, 'ishur · תשובה חדשה'); assert.equal(inbox.shown[0].o.data.url, '/next/inbox.html?own=mine', 'a customer answer: as before');
   const bad = await run({ ok: true, kind: 'task', id: '"><x' });
-  assert.equal(bad.shown[0].t, 'ishur · תשובה חדשה', 'an id that is not a task id never reaches a link');
+  assert.equal(bad.shown[0].t, 'ishur · עדכון חדש', 'an id that is not a task id never reaches a link');
+  assert.equal((await run({ ok: true, kind: '' })).shown[0].t, 'ishur · עדכון חדש', 'nothing known about the push → the neutral line, never a guess');
   const off = await run('fail');
   assert.equal(off.shown.length, 1, 'an alert is always shown'); assert.equal(off.shown[0].t, 'ishur · עדכון חדש');
   assert.equal((await run({ ok: true, kind: '' }, 'staging.ishur.io')).asked[0].u, 'https://go-staging.ishur.io/api/staff-push-kind', 'staging asks the staging Worker');
+});
+
+test('the customer-answer alert leaves an "inbox" note, and the question passes the real Worker (gate + CORS) from the site and from staging', async () => {
+  const { default: worker } = await import('../index.js');
+  const { notifyOwner } = await import('../staff-push.js');
+  const EP = 'https://fcm.googleapis.com/fcm/send/dev9';
+  const jwk = await crypto.subtle.exportKey('jwk', (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign'])).privateKey);
+  const env = { ADMIN_KEY: 'k', VAPID_PUBLIC: 'BPub', VAPID_PRIVATE_JWK: JSON.stringify(jwk), RATE: kv({ ['staffpush:' + B]: JSON.stringify({ subs: [{ endpoint: EP }] }),
+    'convown:972500007009': JSON.stringify({ owner: '972500007002' }), 'caller:972500007002': JSON.stringify({ email: B, active: true }) }) };
+  const fetcher = async () => ({ status: 201 });
+  assert.equal((await notifyOwner(env, '972500007009', { now: new Date(DAY), fetcher })).ok, true);
+  await pushTask(env, B, 'tiabc12345', { now: DAY, fetcher });
+  const ask = async origin => { const r = await worker.fetch(new Request('https://go.ishur.io/api/staff-push-kind', { method: 'POST', headers: { Origin: origin, 'User-Agent': 'Mozilla/5.0 Chrome/130' }, body: JSON.stringify({ endpoint: EP }) }), env, { waitUntil() {} }); return { status: r.status, acao: r.headers.get('Access-Control-Allow-Origin'), body: await r.json() }; };
+  assert.deepEqual(await ask('https://ishur.io'), { status: 200, acao: 'https://ishur.io', body: { ok: true, kind: 'inbox' } });
+  assert.deepEqual(await ask('https://staging.ishur.io'), { status: 200, acao: 'https://staging.ishur.io', body: { ok: true, kind: 'task', id: 'tiabc12345' } });
+  assert.deepEqual((await ask('https://ishur.io')).body, { ok: true, kind: '' });
 });

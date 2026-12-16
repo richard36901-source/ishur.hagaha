@@ -21,7 +21,7 @@
 <script src="/next/assets/adminbar.js?v=32a0e1d7" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/next/assets/lite.js?v=65326e61"></script>
-<script src="/assets/pnl-journal.js?v=c3be7699"></script>
+<script src="/assets/pnl-journal.js?v=b707c3e2"></script>
 <script src="/assets/menu.js?v=27e3339c"></script>
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
@@ -358,7 +358,8 @@
       var safe = /^https:\/\/go\.ishur\.io\/dashboard\.html\?t=[0-9a-f-]{36}$/.test(String(e.board || '')) ? e.board : '';
       return '<h3>' + esc(e.name) + '</h3>' + kv('סוג האירוע', e.occasion) + kv('מקום', [e.venue, e.city].filter(Boolean).join(', ')) + kv('שעה', e.time) + kv('לקוח', e.buyer) + kv('טלפון', fmtPhone(e.phone)) +
         kv('דיילות', e.need ? e.need + ' נרכשו' + (e.state === 'bought' ? ' · ממתין לפרטי האירוע' : '') : 'לא נרכשו') +
-        (st.length ? '<div class="acts" style="display:flex;gap:.35rem;flex-wrap:wrap;margin:.4rem 0">' + st.map(function (s) { var on = (e.assigned || []).indexOf(s.phone) >= 0, na = (s.unavail || []).indexOf(iso) >= 0; return '<button class="ic-btn ic-btn-sm ' + (on ? 'ic-btn-primary' : 'ic-btn-secondary') + ' hbtn" data-as="' + e.tok8 + '|' + s.phone + '" aria-pressed="' + on + '"' + (na && !on ? ' disabled title="לא זמינה ביום הזה"' : '') + '>' + esc(s.name) + (na ? ' · לא זמינה' : '') + '</button>'; }).join('') + '</div>' : '<p class="empty" style="padding:.3rem 0;text-align:start">מוסיפים דיילות בתחתית המסך כדי לשבץ.</p>') +
+        /* 16/12 Richard: "אל תציג שיבוץ דיילות באירוע שאין בו דיילות". The names show only when hostesses were bought, or when one is already assigned (so she can be taken off). */
+        (!(e.need > 0) && !(e.assigned || []).length ? '' : st.length ? '<div class="acts" style="display:flex;gap:.35rem;flex-wrap:wrap;margin:.4rem 0">' + st.map(function (s) { var on = (e.assigned || []).indexOf(s.phone) >= 0, na = (s.unavail || []).indexOf(iso) >= 0; return '<button class="ic-btn ic-btn-sm ' + (on ? 'ic-btn-primary' : 'ic-btn-secondary') + ' hbtn" data-as="' + e.tok8 + '|' + s.phone + '" aria-pressed="' + on + '"' + (na && !on ? ' disabled title="לא זמינה ביום הזה"' : '') + '>' + esc(s.name) + (na ? ' · לא זמינה' : '') + '</button>'; }).join('') + '</div>' : '<p class="empty" style="padding:.3rem 0;text-align:start">מוסיפים דיילות בתחתית המסך כדי לשבץ.</p>') +
         (safe ? '<a class="ic-btn ic-btn-sm ic-btn-secondary hbtn" href="' + esc(safe) + '" target="_blank" rel="noopener">ללוח הבקרה של הלקוח <svg class="ic-chev ic-chev-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></a>' : '');
     }).join('') : '<p class="empty">אין אירועים ביום הזה.</p>';
     if (st.length) h += '<h3>זמינות ביום הזה</h3><div class="acts" style="display:flex;gap:.35rem;flex-wrap:wrap">' + st.map(function (s) { var na = (s.unavail || []).indexOf(iso) >= 0; return '<button class="ic-btn ic-btn-sm ' + (na ? 'ic-btn-secondary' : 'ic-btn-primary') + ' hbtn" data-av="' + s.phone + '" aria-pressed="' + !na + '">' + esc(s.name) + ' · ' + (na ? 'לא זמינה' : 'זמינה') + '</button>'; }).join('') + '</div>';
