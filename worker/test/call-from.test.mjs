@@ -23,4 +23,7 @@ test('wiring: the dispatcher filters its queue by the record, and the admin rout
   const idx = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
   assert.match(idx, /queue = queue\.filter\(g => callFromOk\(froms\[g\.token\], dNow, hNow\)\)/);
   assert.match(idx, /Number\.isInteger\(hour\) && hour >= 10 && hour <= 19/);
+  /* the last look before each call reads the key itself, and `force` does not lift it */
+  assert.match(idx, /if \(env\.RATE && !callFromOk\(await env\.RATE\.get\('callfrom:' \+ g\.token\)\.catch\(\(\) => null\), ilDate\(\), ilHourNow\(\)\)\) \{ blocked\+\+; continue; \}/);
+  assert.match(idx, /callFromOk\(await env\.RATE\.get\('callfrom:' \+ target\.token\)/);
 });

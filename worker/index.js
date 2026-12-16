@@ -3581,6 +3581,8 @@ async function runShirDispatch(env, { max = 25, force = false, quiet = false } =
     if (env.RATE && (await env.RATE.get('hold:' + g.token) || await hostOnlyEv(env, g.token))) { blocked++; continue; }
     /* 03/11 ops call center: a round stopped for this event (POST /api/ops/call-round action stop) */
     if (env.RATE && await env.RATE.get('callstop:' + g.token)) { blocked++; continue; }
+    /* 16/12: the last look for the start hour, read by its own key (a KV list can lag a fresh write) and not lifted by `force` */
+    if (env.RATE && !callFromOk(await env.RATE.get('callfrom:' + g.token).catch(() => null), ilDate(), ilHourNow())) { blocked++; continue; }
     if (!force && !(await evWinOpen(g.token))) { blocked++; continue; }   /* outside this event's own call hours */
     /* was phoneBlocked() — which counts an opt-out. An opt-out is about
        messages, never about calls. See the note on callBlocked. */
@@ -3859,6 +3861,8 @@ async function runShirCallbacks(env, { max = 3, force = false } = {}) {
     };
     /* 25/11 track-board: a guest of an event the client stopped is not rung back by Shir */
     if (hit.caller_kind === 'guest' && target.token && await clientStopOf(env, target.token)) { await cbqClear(env, r.phone); skipped++; continue; }
+    /* 16/12: a ring back to a guest waits for the event's start hour too (the entry stays in the queue) */
+    if (hit.caller_kind === 'guest' && target.token && env.RATE && !callFromOk(await env.RATE.get('callfrom:' + target.token).catch(() => null), ilDate(), ilHourNow())) { waiting++; continue; }
     /* Separation rule: a guest is rung back by Shir from her number; a
        client, a lead or a stranger is rung back by Noa from hers. Never the
        other way round. Without Noa's line configured the entry waits. */
