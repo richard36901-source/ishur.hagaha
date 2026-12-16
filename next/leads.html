@@ -1848,7 +1848,10 @@
     if (e.currentTarget === sheetEl && (e.target === sheetEl || e.target.closest('[data-close]'))) { closeSheet(); return; }
     var ub = e.target.closest('[data-upd]'); if (ub) { e.preventDefault(); openLup(ub.dataset.upd, ''); return; }
     var cb0 = e.target.closest('[data-call]'); if (cb0) { e.preventDefault(); callLead(cb0.dataset.call); return; }
-    var tl = e.target.closest('a[href^="tel:"]'); if (tl) { var lh = tl.closest('.lead'), tid = lh ? lh.dataset.p : sheetP; if (tid) callLead(tid, true); return; }
+    var tl = e.target.closest('a[href^="tel:"]'); if (tl) {
+      /* 16/12 Richard: on a phone the call icon only dials (the phone shows its own call button); the summary window does not open over the card */
+      if (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches) return;
+      var lh = tl.closest('.lead'), tid = lh ? lh.dataset.p : sheetP; if (tid) callLead(tid, true); return; }
     var rb = e.target.closest('[data-reach]'); if (rb) { reach(rb.dataset.reach); return; }
     if (e.currentTarget === sheetEl && sheetP) {
       var qb = e.target.closest('[data-quick]'); if (qb) { quick(sheetP, qb.getAttribute('data-quick')); return; }
