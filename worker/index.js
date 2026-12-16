@@ -3478,6 +3478,15 @@ async function callsAddonTokens(env) {
   try { return new Set(Object.keys(await kvPrefix(env, 'callsaddon:'))); } catch { return new Set(); }
 }
 
+const ilHourNow = (now = Date.now()) => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hour12: false }).format(now)) % 24;
+/* true = may be dialled now. A record that cannot be read never blocks a call. */
+export function callFromOk(raw, today, hourNow) {
+  if (!raw) return true;
+  let r = null; try { r = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { return true; }
+  const h = Number(r && r.hour); if (!r || !(h >= 0 && h <= 23)) return true;
+  if (r.day && r.day !== today) return true;
+  return hourNow >= h;
+}
 async function runShirDispatch(env, { max = 25, force = false, quiet = false } = {}) {
   if (await isOff(env, 'shir_dispatch')) return { ok: true, dialed: 0, skipped: 'off:shir_dispatch' };
   if (!env.RETELL_KEY || !env.SHIR_FROM) return { ok: false, why: 'not-configured' };
@@ -3504,6 +3513,12 @@ async function runShirDispatch(env, { max = 25, force = false, quiet = false } =
     addonRecs = addons || {};
     const today0 = ilDate();
     queue = queue.filter(g => !stops[g.token] && addonDialOk(addons[g.token], g, today0));
+  } catch {}
+  /* 16/12 Richard ("שיחות של איה תוציא ב-13 ולא ב-9"): callfrom:<token> = {day, hour}. On that day the event's guests
+     are not dialled before that hour (Israel time); other days and other events are untouched. */
+  try {
+    const froms = await kvPrefix(env, 'callfrom:');
+    if (froms && Object.keys(froms).length) { const hNow = ilHourNow(), dNow = ilDate(); queue = queue.filter(g => callFromOk(froms[g.token], dNow, hNow)); }
   } catch {}
   /* a closed window with people waiting is worth saying out loud: silence here
      is exactly how the queue grew unnoticed */
@@ -14655,6 +14670,15 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         return okJson({ ok: true, job }, origin);
       }
       if (b.action === 'clear') { await env.RATE.delete('callround:' + tok); return okJson({ ok: true }, origin); }
+      /* 16/12: {action:'from', day:'YYYY-MM-DD', hour:13} = no dialling for this event before that hour on that day; hour:null removes it */
+      if (b.action === 'from') {
+        if (b.hour === null || b.hour === '') { await env.RATE.delete('callfrom:' + tok); return okJson({ ok: true, from: null }, origin); }
+        const hour = Number(b.hour), day = String(b.day || '');
+        if (!(Number.isInteger(hour) && hour >= 10 && hour <= 19) || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return deny(400, 'bad-from', origin);
+        const rec = { day, hour, set_at: new Date().toISOString() };
+        await env.RATE.put('callfrom:' + tok, JSON.stringify(rec), { expirationTtl: 30 * 86400 });
+        return okJson({ ok: true, from: rec }, origin);
+      }
       /* 25/11 (the day's audit): answers written from a call in which the guest never said them are taken back, and
          answers a guest did say and were never written are put in — any event, one request.
          {action:'fix-answers', corrections:[{guest_id, to:''|'מתלבט'}], records:[{guest_id, rsvp, party}]}.
