@@ -29,7 +29,7 @@ import { handleStdText, WABA as STD_WABA } from './std-staff.js';   /* 07/12 Sav
 import { applyBtnMap, listParts as btnListParts, btnMapOf, putPart as btnPutPart, hideUnchosen as btnHideUnchosen, handleBtnMap, validateButtons, buttonsComponent, onCustomTemplateStatus, handleGuestChoice } from './btn-map.js';
 import { handleD1Mirror, reconcile as d1Reconcile } from './d1mirror.js';   /* 26/11 D1 phase 1: sheet mirror (staging only, DB binding) */
 import * as audit from './audit.js';
-import { parseGuestFile, guestsFromRows, nextGuestSeq } from './parse.js';
+import { parseGuestFile, guestsFromRows, nextGuestSeq, reidPlan } from './parse.js';
 import { buildDashboard, buildCallQueue, callOutcome, buildBizStats, planKeyOf, isTestEventRow, planMaxCallTries } from './dashboard.js';
 import { applyScheduled, splitRows } from './scheduled.js';   /* 29/11 Richard: "מתוזמן לשליחה" until something was sent */
 import { logRow, logUpdate, flushSheetLogs, readTabTail, readTabAll, upsertClientRow, ilTime } from './sheetlogs.js';
@@ -2412,6 +2412,19 @@ async function deleteGuestRows(env, token) {
   return { ok: true, deleted: rows.length };
 }
 
+/* 16/12 (Kahlon: six guests on G-…-162, and the answers of five of them landed on the first row): two adds seconds apart
+   read the same sheet snapshot and got the same number. The last number given to an event is kept in KV as well, and
+   wins when it is higher. `count` numbers are taken in one go (an upload). Returns the first one. */
+async function claimGuestSeq(env, tok8, letter, fromSheet, count = 1) {
+  let n = Math.max(1, Number(fromSheet) || 1);
+  if (env.RATE) {
+    const k = 'gseq:' + tok8 + ':' + (letter || 'n');
+    const last = parseInt(await env.RATE.get(k).catch(() => null), 10) || 0;
+    if (last >= n) n = last + 1;
+    await env.RATE.put(k, String(n + Math.max(1, count) - 1), { expirationTtl: 400 * 86400 }).catch(() => {});
+  }
+  return n;
+}
 /* One-off sheet repairs, admin-gated, dry by default (Richard 12/10):
    dedupe-guests — an event whose list was written twice keeps the first row
      of every guest id and loses the copies (Esti 96b7dec2: 106 → 53);
@@ -2442,6 +2455,17 @@ async function handleSheetCleanup(request, env, origin) {
       if (!id) return;
       if (seen.has(id)) rows.push(i); else seen.add(id);
     });
+  } else if (b.action === 'reid-guests') {
+    /* 16/12: guests that share one id get their own (nobody is deleted). The first row keeps the id: every answer went to it. */
+    const ids = (await evProxy(env, `spreadsheets/${SID}/values/אורחים!C1:C30000`) || {}).values || [];
+    const toks = (await evProxy(env, `spreadsheets/${SID}/values/אורחים!AC1:AC30000`) || {}).values || [];
+    const plan = reidPlan(ids, toks, token);
+    if (dry || !plan.length) return okJson({ ok: true, dry, tab: 'אורחים', plan }, origin);
+    const wrote = await sheetBatchWrite(env, plan.map(x => ({ range: `אורחים!C${x.row}`, values: [[x.to]] })));
+    if (!wrote) return deny(502, 'write-failed', origin);
+    await markSnapDirty(env, 'all').catch(() => {});
+    await logEvent(env, { area: 'גיליון', action: `מזהי אורח כפולים תוקנו: ${plan.length} שורות`, ok: true, token, detail: plan.map(x => `${x.from}→${x.to}`).join(', ').slice(0, 400) }).catch(() => {});
+    return okJson({ ok: true, dry: false, tab: 'אורחים', plan }, origin);
   } else if (b.action === 'delete-event') {
     tab = 'אירועים';
     const col = (await evProxy(env, `spreadsheets/${SID}/values/אירועים!B1:B3000`) || {}).values || [];
@@ -2556,8 +2580,8 @@ async function handleGuestFile(form, file, rec, token, env, origin, target, st) 
     const now = new Date().toISOString();
     /* 24/11: ids continue after the highest one the event ever had (a removed guest keeps its id). On a first or a
        replacing upload the event's own rows are gone, so only rows that stayed behind (removed guests) count. */
-    const idBase = nextGuestSeq(((capSnap && capSnap.guests && capSnap.guests.values) || [])
-      .filter(g => merge || String((g && g[28]) || '').trim() !== token), token.slice(0, 8)) - 1;
+    const idBase = (await claimGuestSeq(env, token.slice(0, 8), '', nextGuestSeq(((capSnap && capSnap.guests && capSnap.guests.values) || [])
+      .filter(g => merge || String((g && g[28]) || '').trim() !== token), token.slice(0, 8)), guests.length)) - 1;
     const values = guests.map((g, i) => {
       const row = new Array(29).fill('');
       row[0] = rec.clientId;                        // מזהה לקוח
@@ -2850,7 +2874,7 @@ async function waGuestFile(env, from, doc) {
     return;
   }
   const now = new Date().toISOString();
-  const idBase = nextGuestSeq(((snap && snap.guests && snap.guests.values) || []).filter(g => String((g && g[28]) || '').trim() !== token), token.slice(0, 8)) - 1;   /* 24/11: never an id a removed guest still holds */
+  const idBase = (await claimGuestSeq(env, token.slice(0, 8), '', nextGuestSeq(((snap && snap.guests && snap.guests.values) || []).filter(g => String((g && g[28]) || '').trim() !== token), token.slice(0, 8)), guests.length)) - 1;   /* 24/11: never an id a removed guest still holds */
   const values = guests.map((g, i) => {
     const row = new Array(29).fill('');
     row[0] = rec.clientId;
@@ -15559,7 +15583,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       }
       const now = new Date().toISOString();
       const row = new Array(29).fill('');
-      row[0] = rec.clientId; row[1] = rec.name || ''; row[2] = 'G-' + tok.slice(0, 8) + '-L' + Math.max(gRows.length + 1, nextGuestSeq((raw && raw.guests && raw.guests.values) || [], tok.slice(0, 8), 'L'));   /* 24/11: never an id already on the sheet */
+      row[0] = rec.clientId; row[1] = rec.name || ''; row[2] = 'G-' + tok.slice(0, 8) + '-L' + await claimGuestSeq(env, tok.slice(0, 8), 'L', Math.max(gRows.length + 1, nextGuestSeq((raw && raw.guests && raw.guests.values) || [], tok.slice(0, 8), 'L')));   /* 24/11: never an id already on the sheet */
       row[3] = name; row[4] = phone; row[5] = String(party); row[13] = String(party); row[15] = 'מגיע'; row[14] = now;
       row[24] = 'נרשם מהקישור · לא בהודעות'; row[25] = now; row[28] = tok;
       const r = await hookFetch(env, env.HOOK_EVENTS, { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -16438,7 +16462,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       if (b.mode === 'tier' && tier.left <= 0) return okJson({ ok: false, error: 'tier-full', used, left: Math.max(0, LIMIT - used), limit: LIMIT, tier }, origin);
       if (mode === 'free' && used >= LIMIT) return okJson({ ok: false, error: 'limit', used, left: 0, limit: LIMIT, tier }, origin);
       const name = String(b.name || '').replace(/[<>]/g, '').trim().slice(0, 60);   /* 12/11 security: a name is text, never markup */
-      const newGuestId = () => 'G-' + tok.slice(0, 8) + '-' + nextGuestSeq((raw && raw.guests && raw.guests.values) || [], tok.slice(0, 8));   /* 24/11: a removed guest keeps its id, so count from the highest, not from the live rows */
+      const newGuestId = async () => 'G-' + tok.slice(0, 8) + '-' + await claimGuestSeq(env, tok.slice(0, 8), '', nextGuestSeq((raw && raw.guests && raw.guests.values) || [], tok.slice(0, 8)));   /* 24/11: a removed guest keeps its id, so count from the highest, not from the live rows */
       /* 13/12 (Richard, at the door of the first event with our hostesses): a guest who came and is not on the list is
          added without a phone — confirmed, marked as arrived, with a table when one is given. Event day only; nothing is
          sent to them (every send skips a row without a phone) and the add-a-guest allowance is not used. */
@@ -16453,7 +16477,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         const wTable = String(b.table ?? '').replace(/[<>]/g, '').trim().slice(0, 12);
         const wNow = new Date().toISOString();
         const wRow = new Array(29).fill('');
-        wRow[0] = rec.clientId; wRow[1] = rec.name || ''; wRow[2] = newGuestId();
+        wRow[0] = rec.clientId; wRow[1] = rec.name || ''; wRow[2] = await newGuestId();
         wRow[3] = name; wRow[5] = String(wParty); wRow[13] = String(wParty); wRow[15] = 'מגיע';
         wRow[24] = wToday ? 'נוסף בכניסה' : 'נוסף בסידור הושבה'; wRow[25] = wNow; wRow[28] = tok;
         const wr = await hookFetch(env, env.HOOK_EVENTS, {
@@ -16484,7 +16508,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       if (gRows.some(g => normPhone(g[4] || '') === phone)) return okJson({ ok: false, error: 'duplicate', used, left: LIMIT - used, tier }, origin);
       const now = new Date().toISOString();
       const row = new Array(29).fill('');
-      row[0] = rec.clientId; row[1] = rec.name || ''; row[2] = newGuestId();   /* 24/11: a removed guest keeps its id, so count from the highest, not from the live rows */
+      row[0] = rec.clientId; row[1] = rec.name || ''; row[2] = await newGuestId();   /* 24/11: a removed guest keeps its id, so count from the highest, not from the live rows */
       row[3] = name; row[4] = phone; row[5] = String(party);
       row[24] = 'נוסף מהדשבורד'; row[25] = now; row[28] = tok;
       const r = await hookFetch(env, env.HOOK_EVENTS, {

@@ -130,6 +130,21 @@ export function nextGuestSeq(rows, tok8, letter = '') {
   return Math.max(max, n) + 1;
 }
 
+/* 16/12 (Kahlon, six guests on one id): the rows of one event that hold an id an earlier row already holds, each with a fresh id → [{row, from, to}] (row is 1-based) */
+export function reidPlan(ids, toks, token) {
+  const tok8 = token.slice(0, 8), mine = [];
+  toks.forEach((r, i) => { if (String((r || [])[0] || '').trim() === token) { const id = String((ids[i] || [])[0] || '').trim(); if (id) mine.push([i, id]); } });
+  const like = mine.map(([, id]) => [, , id]);
+  let nextN = nextGuestSeq(like, tok8), nextL = nextGuestSeq(like, tok8, 'L');
+  const seen = new Set(), plan = [];
+  for (const [i, id] of mine) {
+    if (!seen.has(id)) { seen.add(id); continue; }
+    const to = 'G-' + tok8 + '-' + (/-L\d+$/.test(id) ? 'L' + nextL++ : String(nextN++));
+    seen.add(to); plan.push({ row: i + 1, from: id, to });
+  }
+  return plan;
+}
+
 /* Rows → guests, applying the column contract.
    Row 1 is treated as a header when its phone column is not a phone.
    Kept out: bad phones, landlines, duplicates — each with a reason, so the
