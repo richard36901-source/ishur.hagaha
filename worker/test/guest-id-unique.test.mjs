@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { reidPlan } from '../parse.js';
+import { reidPlan, dupGuestIds } from '../parse.js';
 const idx = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
 const T = 'aaaaaaaa-0000-4000-8000-000000000001', O = 'bbbbbbbb-0000-4000-8000-000000000002';
 
@@ -23,4 +23,11 @@ test('every place that issues a guest id takes the number through the KV counter
   assert.match(idx, /if \(last >= n\) n = last \+ 1;/);
   assert.doesNotMatch(idx, /row\[2\] = newGuestId\(\);/);
   assert.match(idx, /b\.action === 'reid-guests'/);
+});
+test('the daily engine looks for an id two rows of one event hold, and says so once a day', () => {
+  const row = (id, tok) => { const r = new Array(29).fill(''); r[2] = id; r[28] = tok; return r; };
+  assert.deepEqual(dupGuestIds([row('G-a-1', T), row('G-a-1', T), row('G-a-1', T), row('G-a-1', O), row('G-a-2', T)]), { [T]: ['G-a-1'] });
+  assert.deepEqual(dupGuestIds([row('G-a-1', T), row('G-a-1', O)]), {});
+  assert.match(idx, /const dup = dupGuestIds\(\(raw\.guests && raw\.guests\.values\) \|\| \[\]\);/);
+  assert.match(idx, /key: 'dup_guest_id', sev: 'P1'/);
 });

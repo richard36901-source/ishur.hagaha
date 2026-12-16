@@ -29,7 +29,7 @@ import { handleStdText, WABA as STD_WABA } from './std-staff.js';   /* 07/12 Sav
 import { applyBtnMap, listParts as btnListParts, btnMapOf, putPart as btnPutPart, hideUnchosen as btnHideUnchosen, handleBtnMap, validateButtons, buttonsComponent, onCustomTemplateStatus, handleGuestChoice } from './btn-map.js';
 import { handleD1Mirror, reconcile as d1Reconcile } from './d1mirror.js';   /* 26/11 D1 phase 1: sheet mirror (staging only, DB binding) */
 import * as audit from './audit.js';
-import { parseGuestFile, guestsFromRows, nextGuestSeq, reidPlan } from './parse.js';
+import { parseGuestFile, guestsFromRows, nextGuestSeq, reidPlan, dupGuestIds } from './parse.js';
 import { buildDashboard, buildCallQueue, callOutcome, buildBizStats, planKeyOf, isTestEventRow, planMaxCallTries } from './dashboard.js';
 import { applyScheduled, splitRows } from './scheduled.js';   /* 29/11 Richard: "מתוזמן לשליחה" until something was sent */
 import { logRow, logUpdate, flushSheetLogs, readTabTail, readTabAll, upsertClientRow, ilTime } from './sheetlogs.js';
@@ -7235,6 +7235,17 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
   const today = (dry && /^\d{4}-\d{2}-\d{2}$/.test(String(todayOverride || '')))
     ? String(todayOverride) : ilDate();
   const isShabbat = new Date(today + 'T12:00:00Z').getUTCDay() === 6;
+  /* 16/12 (Kahlon): two guests on one id means one of them never gets an answer written. Said once a day, to Slack, with the fix. */
+  if (!dry && env.RATE) {
+    try {
+      const dup = dupGuestIds((raw.guests && raw.guests.values) || []);
+      const live = Object.keys(dup).filter(tok => { const ev = ((raw.events && raw.events.values) || []).find(r => String(r[1] || '').trim() === tok); return ev && String(ev[6] || '').trim().slice(0, 10) >= today; });
+      if (live.length && !(await env.RATE.get('dupid:' + today))) {
+        await env.RATE.put('dupid:' + today, '1', { expirationTtl: 2 * 86400 });
+        await alert(env, 'מזהה אורח כפול', live.map(tok => `${tok.slice(0, 8)}: ${dup[tok].join(', ')}`).join(' · ').slice(0, 600) + ' — תשובות של אורחים נכתבות לשורה הלא נכונה. תיקון: /api/sheet-cleanup action reid-guests', '', { key: 'dup_guest_id', sev: 'P1' });
+      }
+    } catch {}
+  }
   /* force: admin-only, for a test run against the owner's own numbers when
      the calendar says no. Never reachable from a cron or the pacer. */
   if (isShabbat && !dry && !opts.force) return { ok: true, skipped: 'shabbat' };

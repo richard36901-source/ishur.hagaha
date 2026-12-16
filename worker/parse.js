@@ -145,6 +145,18 @@ export function reidPlan(ids, toks, token) {
   return plan;
 }
 
+/* 16/12: the guest ids that more than one row of the same event holds → { token: [id, …] }. Rows are sheet rows (id in C, token in AC). */
+export function dupGuestIds(rows) {
+  const seen = new Map(), out = {};
+  for (const g of rows || []) {
+    const id = String((g && g[2]) || '').trim(), tok = String((g && g[28]) || '').trim();
+    if (!id || !tok) continue;
+    const k = tok + '|' + id, n = (seen.get(k) || 0) + 1; seen.set(k, n);
+    if (n === 2) (out[tok] = out[tok] || []).push(id);
+  }
+  return out;
+}
+
 /* Rows → guests, applying the column contract.
    Row 1 is treated as a header when its phone column is not a phone.
    Kept out: bad phones, landlines, duplicates — each with a reason, so the
