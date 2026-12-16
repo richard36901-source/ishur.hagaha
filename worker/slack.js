@@ -154,6 +154,25 @@ async function defaultInfoNotify(env, cand) {
    (Phase 6): urgent categories ping now, everything else queues for the
    09:00 window. Telegram (ALERT_HOOK → Make) is only the fallback when the
    Slack secret is missing — Richard asked for Slack-only, 30.8. */
+/* 16/12 Richard: "אני רוצה שיהיה לך סביבה משלך להתראות שאני לא רואה אבל כן יכול להכנס לבדוק מדי פעם, ולא לקבל התראה
+   על כל דבר שאתה מטפל בסלאק". A technical fault (a crash, a backup, a webhook error) stays out of Slack: it is in the
+   journal as always and in KV techal:<key> (POST /api/tech-alerts lists them). A fault that is still coming back
+   two hours after it first showed is not being handled, so it goes to Slack once. A lost answer, money, balances and
+   anything that needs HIS decision are not on this list. */
+export const TECH_ALERT_KEYS = ['pacer_crash', 'pacer_sub_crash', 'pacer_calls_crash', 'pacer_failed', 'tmplguard_crash', 'wa_webhook_error', 'sheet_write_plan',
+  'backup_fail', 'backup_r2_fail', 'backup_state_fail', 'engine_crash', 'dup_guest_id', 'client_stuck_check', 'channel_health', 'call_queue_stuck', 'promoorder_fail'];
+export const TECH_ESCALATE_MS = 2 * 3600e3, TECH_FRESH_MS = 24 * 3600e3;
+/* true = keep this alert out of Slack */
+export async function techAlertHold(env, key, rec = {}, now = Date.now()) {
+  if (!env || !env.RATE || !TECH_ALERT_KEYS.includes(String(key || ''))) return false;
+  let s = null; try { s = JSON.parse(await env.RATE.get('techal:' + key)); } catch {}
+  if (!s || !(now - Number(s.last) < TECH_FRESH_MS)) s = { first: now, n: 0 };
+  s.last = now; s.n = (Number(s.n) || 0) + 1; s.where = String(rec.where || '').slice(0, 80); s.what = String(rec.what || '').slice(0, 300);
+  const escalate = now - Number(s.first) >= TECH_ESCALATE_MS && !s.esc;
+  if (escalate) s.esc = now;
+  try { await env.RATE.put('techal:' + key, JSON.stringify(s), { expirationTtl: 14 * 86400 }); } catch { return false; }   /* not recorded = not hidden */
+  return !escalate;
+}
 export const URGENT_ALERT_RE = /131042|מנוע היומי|לא רץ כבר|ניסיון לחלץ הוראות|פנייה מספק|שאלה על מתחרה|תקרת וואטסאפ/;
 export async function alert(env, where, what, detail, opts = {}) {
   const what300 = String(what || '').slice(0, 300);
@@ -162,6 +181,7 @@ export async function alert(env, where, what, detail, opts = {}) {
   await logEvent(env, { area: where, action: what300, ok: false, review: true, detail: detail500 });
   /* Richard reads Slack alerts; a second ping on WhatsApp was noise (his call, 06/09) */
   if (opts.quiet && String(env.SLACK_VERBOSE || '') !== '1') return;
+  if (opts.key && await techAlertHold(env, String(opts.key), { where, what: what300 })) return;
   if (env.SLACK_ALERT_HOOK) {
     const urgent = URGENT_ALERT_RE.test(where + ' ' + what300 + ' ' + detail500);
     /* Richard 28/09: one line, organised; a newline only when the detail is long */

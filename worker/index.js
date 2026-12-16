@@ -14101,6 +14101,16 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       return handleVoicePrompt(request, env, origin);
     }
     if (url.pathname === '/api/sheet-cleanup' && request.method === 'POST') return handleSheetCleanup(request, env, origin);
+    /* 16/12: the technical faults that were kept out of Slack (slack.js techAlertHold), newest first; {clear:key} forgets one that was fixed */
+    if (url.pathname === '/api/tech-alerts' && request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      if (b.clear) { await env.RATE.delete('techal:' + String(b.clear).replace(/[^a-z0-9_]/g, '')).catch(() => {}); }
+      const all = await kvPrefix(env, 'techal:');
+      const items = Object.keys(all || {}).map(k => { let v = {}; try { v = typeof all[k] === 'string' ? JSON.parse(all[k]) : (all[k] || {}); } catch {} return { key: k.replace(/^techal:/, ''), first: v.first ? new Date(v.first).toISOString() : '', last: v.last ? new Date(v.last).toISOString() : '', n: v.n || 0, where: v.where || '', what: v.what || '', escalated: !!v.esc }; })
+        .sort((x, y) => (x.last < y.last ? 1 : -1));
+      return okJson({ ok: true, items }, origin);
+    }
     if (url.pathname === '/api/brain-admin' && request.method === 'POST') {
       return handleBrainAdmin(request, env, origin);
     }
