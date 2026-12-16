@@ -29,7 +29,7 @@ dialog.ic-pop{position:fixed;inset:0;margin:auto;height:fit-content}
 dialog.ic-pop::backdrop{background:rgba(10,14,12,.45)}
 .ic-pop-h{display:flex;flex-direction:column;justify-content:center;box-sizing:border-box;min-height:48px;padding:6px 12px;border-bottom:1px solid var(--tp-line)}
 .ic-pop-h b{font:700 15px/1.3 Heebo,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ic-pop-h small{font-size:12px;line-height:1.3;color:var(--tp-ink3)}
+.ic-pop-h small{font-size:12px;line-height:1.3;color:var(--tp-ink3)}.ic-pop-h small[dir=ltr]{text-align:right}
 .ic-pop-b{padding:.45rem .6rem .3rem}
 .ic-pop-row{display:flex;align-items:center;gap:10px;box-sizing:border-box;width:100%;min-height:44px;margin:0 0 .3rem;padding:0 10px;font:inherit;font-size:14px;font-weight:600;line-height:1.3;
   color:var(--tp-ink);background:var(--tp-card);border:1px solid var(--tp-line);border-radius:8px;text-decoration:none;text-align:start;cursor:pointer;-webkit-tap-highlight-color:transparent}

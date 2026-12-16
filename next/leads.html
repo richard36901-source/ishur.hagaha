@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="ishur ניהול">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
-<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=2c09e9b2">
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=7220498a">
 <script src="/config.js?v=6126f0a7"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=77c9bcfe"></script>
@@ -1623,7 +1623,7 @@
     function row(tag, attrs, icon, he) { return '<' + tag + ' class="ic-pop-row" ' + attrs + '>' + icon + '<span>' + he + '</span></' + tag + '>'; }
     var IC_SMS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
       IC_CP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
-    dg.innerHTML = '<div class="ic-pop-h"><b>' + esc(l.name || '') + '</b><small dir="ltr" style="text-align:right">' + esc(fmtPhone(l.phone)) + '</small></div><div class="ic-pop-b">' +
+    dg.innerHTML = '<div class="ic-pop-h"><b>' + esc(l.name || '') + '</b><small dir="ltr">' + esc(fmtPhone(l.phone)) + '</small></div><div class="ic-pop-b">' +
       row('a', 'data-pc="call" href="tel:+' + d + '"', IC_CALL, 'להתקשר') +
       row('a', 'data-pc="sms" href="sms:+' + d + '"', IC_SMS, 'לשלוח SMS') +
       row('a', 'data-pc="wa" href="inbox.html#p=' + d + '&only=1"', IC_CHAT, 'לשלוח וואטסאפ') +
