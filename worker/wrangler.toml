@@ -15,9 +15,6 @@ subrequests = 50000
 cpu_ms = 120000
 
 [vars]
-# 16/12 Richard: the Claude connector (worker/mcp*.js). Owner-only Google sign-in. KV cfg:mcp = off / cfg:mcp_act = off closes it without a deploy.
-MCP_ON = "1"
-MCP_ACT_ON = "1"
 REVIEW_TOKEN = "eeeeeeee-0000-4000-8000-00000000000e"   # 25/11 Richard: App Store review demo on production (review-demo.js; not in the sheet, nothing can be sent for it)
 REVIEW_PHONE = "0500005201"   # its owner: a test phone
 GOOGLE_CLIENT_IDS = "141736472121-38deufih5suu1nvrch1a4mvh53qv0qoh.apps.googleusercontent.com"   # 22/11 Sign in with Google: the app's iOS OAuth client (identity.js); public, not a secret
@@ -173,9 +170,11 @@ GOOGLE_CLIENT_IDS = "141736472121-38deufih5suu1nvrch1a4mvh53qv0qoh.apps.googleus
 #   KV cfg:mcp_act = off closes it again without a deploy. Without it the server only reads.
 # No new secret and no new KV namespace: the sign-in keeps its records in RATE under mcpo:*. The Google client behind
 # KV cfg:google_client_id must list https://go.ishur.io (and https://go-staging.ishur.io) as an authorised JavaScript origin.
-# To turn on: put the line(s) in [vars] (production) or [env.staging.vars] (staging) and deploy.
-MCP_ON = "1"
-MCP_ACT_ON = "1"
+# To turn on: NOT in this file (the tests keep the repo off). Set it on the Worker itself as a secret, value 1:
+#   wrangler secret put MCP_ON [--env staging]   and, for the action tools,   wrangler secret put MCP_ACT_ON [--env staging]
+# To turn off for good: wrangler secret delete <name>. The two lines below stay commented.
+# MCP_ON = "1"
+# MCP_ACT_ON = "1"
 SLACK_STRICT = "1"
 SHIR_INBOUND_AGENT = "agent_c7d317f758ed084571630ce25e"
 NOA_FROM = "+972555077733"
