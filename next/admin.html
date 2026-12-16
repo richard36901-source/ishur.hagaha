@@ -20,13 +20,13 @@ var pwa=/[?&]pwa=1/.test(q),inApp=false;try{var r=new URL(document.referrer);inA
 if(!first||(!pwa&&inApp))return;var h=localStorage.getItem(/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)?'ishur_home_m':'ishur_home')||'admin.html?view=week';
 if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return;if(h==='admin.html?view=week')localStorage.removeItem('wk_view');location.replace('/next/'+h);}catch(e){}})();</script>
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
-<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=2c09e9b2">
 <script src="/config.js?v=6126f0a7"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=77c9bcfe"></script>
 <script src="/assets/askdlg.js?v=05c8fc51"></script>
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
-<script src="/next/assets/adminbar.js?v=06524c9e" defer></script>
+<script src="/next/assets/adminbar.js?v=8ffb5193" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/next/assets/lite.js?v=65326e61"></script>
 <link rel="stylesheet" href="/assets/picker.css">
