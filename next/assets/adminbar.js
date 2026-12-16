@@ -395,7 +395,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     /* 05/12 night, Richard: a button for every worker to put the system on the home screen (assets/staff-install.js) */
     if (!document.getElementById('siJs')) { var sij = document.createElement('script'); sij.id = 'siJs'; sij.src = '/assets/staff-install.js?v=2'; document.head.appendChild(sij); }
     /* the bell: alerts to this worker's own computer and phone when a customer answers her conversation (assets/staff-alerts.js) */
-    if (!document.getElementById('saJs')) { var saj = document.createElement('script'); saj.id = 'saJs'; saj.src = '/assets/staff-alerts.js?v=2'; document.head.appendChild(saj); }
+    if (!document.getElementById('saJs')) { var saj = document.createElement('script'); saj.id = 'saJs'; saj.src = '/assets/staff-alerts.js?v=3'; document.head.appendChild(saj); }
     /* 06/12 the in-page alert: a pill at the top centre for a task given to me, a new lead, a sale (assets/staff-island.js); its mute row sits after the alerts row */
     if (!document.getElementById('isJs')) { var isj = document.createElement('script'); isj.id = 'isJs'; isj.src = '/assets/staff-island.js?v=4'; document.head.appendChild(isj); }
     top.appendChild(corner);
@@ -585,7 +585,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
   try {
     if (/[?&]embed=1/.test(location.search) || document.querySelector('script[data-teampanel]')) return;
     if (!window.IshurRec && !document.querySelector('script[src*="rec-player.js"]')) { var rp = document.createElement('script'); rp.src = '/assets/rec-player.js?v=3'; rp.defer = true; document.head.appendChild(rp); }   /* 26/11: our player replaces every <audio controls> */
-    var s = document.createElement('script'); s.src = '/assets/teampanel.js?v=12'; s.defer = true; s.setAttribute('data-teampanel', '1');
+    var s = document.createElement('script'); s.src = '/assets/teampanel.js?v=13'; s.defer = true; s.setAttribute('data-teampanel', '1');
     (document.head || document.documentElement).appendChild(s);
   } catch (e) {}
 })();
