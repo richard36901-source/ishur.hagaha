@@ -51,6 +51,27 @@
       s.value = urgOf(val); return s;
     }
     function urgChip(v) { v = urgOf(v); if (v === 'none') return null; var c = el('span', 'tp-chip tp-u u-' + v, (S.uh && S.uh[v]) || URG_HE[v]); c.title = 'דחיפות: ' + c.textContent; return c; }
+    /* 16/12 Richard ("דחיפות בכיתוב במקום אייקון?"): on a row the urgency is an icon, not a word. One shape per level, so the colour is not the only cue:
+       a filled bolt = דחוף, a sun = היום, a clock = בזמן הקרוב, a calendar = השבוע. The dash is for "ללא דחיפות" beside a control only; a row shows nothing. */
+    var IC_U0 = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+    var IC_URG = {
+      urgent: IC_U0.replace('fill="none"', 'fill="currentColor"') + '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+      today: IC_U0 + '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+      soon: IC_U0 + '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+      week: IC_U0 + '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+      none: IC_U0 + '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>'
+    };
+    /* the icon of a row: it carries the label for a reader and for a long press */
+    function urgIcon(v) { v = urgOf(v); if (v === 'none') return null; var c = el('span', 'tp-u tp-ui u-' + v); c.innerHTML = IC_URG[v]; c.title = 'דחיפות: ' + ((S.uh && S.uh[v]) || URG_HE[v]); c.setAttribute('role', 'img'); c.setAttribute('aria-label', c.title); return c; }
+    /* the same icon in front of a control or a label that already says the word */
+    function urgMark(v) { v = urgOf(v); var c = el('span', 'tp-ui u-' + v); c.innerHTML = IC_URG[v]; c.setAttribute('aria-hidden', 'true'); return c; }
+    /* 16/12 Richard ("לא אני או שלו אלא אייקון"): a person on a row is a picture; with no picture, a tile with the first letter. The name is in the title and the label. */
+    function rowFace(email) {
+      var n = nameOf(email), f = faceOf(email);
+      if (f) { f.alt = n; f.removeAttribute('aria-hidden'); }
+      else { f = el('span', 'tp-av tp-avi', String(n).trim().charAt(0) || '·'); f.setAttribute('role', 'img'); }
+      f.title = n; f.setAttribute('aria-label', n); return f;
+    }
     function when(iso) { var d = new Date(iso); if (isNaN(d)) return ''; return d.toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }); }
     /* the same rules the Worker enforces (teamissues.js moveError), only to show the right buttons */
     function moves(it) {
@@ -163,11 +184,22 @@
       '.tp{font-size:13px}.tp-hd h2{font-size:.95rem}.tp-tabs button{min-height:28px;font-size:.76rem}.tp-body{padding:.45rem .6rem 1rem}' +
       '.tp-row{display:flex;flex-direction:column;justify-content:center;gap:.1rem;box-sizing:border-box;min-height:44px;padding:6px 10px;margin:0 0 .3rem}.tp-line{margin:0 0 .3rem}' +
       '.tp-row b{font-size:14px;margin:0;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
-      '.tp-row .tp-m{font-size:12px;display:flex;align-items:center;gap:.45rem;white-space:nowrap;overflow:hidden}.tp-row .tp-av{width:15px;height:15px;margin:0;vertical-align:0}' +
+      '.tp-row .tp-m{font-size:12px;display:flex;align-items:center;gap:.45rem;white-space:nowrap;overflow:hidden}.tp-row .tp-av{width:18px;height:18px;margin:0;vertical-align:0}' +
       '.tp-row.sel{border-color:var(--tp-pine);box-shadow:inset -3px 0 0 var(--tp-pine)}' +
       '.tp-sd{display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-end:.35rem;vertical-align:middle;background:var(--tp-warn)}.tp-sd.s-in_progress{background:var(--tp-gold)}.tp-sd.s-done{background:var(--tp-good)}.tp-sd.s-closed{background:var(--tp-ink3)}' +
       '.tp-i{display:inline-flex;align-items:center;gap:.18rem;min-width:0}.tp-i svg{flex:none;width:11px;height:11px}.tp-i.tp-cl{color:var(--tp-pine);font-weight:600;overflow:hidden;text-overflow:ellipsis}' +
-      '.tp-add{flex-wrap:wrap;margin:0 0 .35rem}.tp-add .tp-evw{flex:1 1 0;min-width:0;position:relative;display:block}.tp-evbtn{display:flex;align-items:center;justify-content:space-between;gap:.4rem;width:100%;min-height:44px;padding:0 .7rem;border:1px solid var(--tp-line);border-radius:8px;background:var(--tp-card);color:var(--tp-ink3);font:inherit;cursor:pointer;text-align:right}.tp-evbtn.has{color:var(--tp-ink)}.tp-evl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tp-evbtn svg{width:14px;height:14px}.tp-evpop{position:absolute;top:calc(100% + 4px);inset-inline:0;z-index:6;background:var(--tp-card);border:1px solid var(--tp-line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.16);padding:.35rem}.tp-evpop[hidden]{display:none}.tp-evtabs{display:flex;gap:.25rem;margin-bottom:.3rem}.tp-evtabs button{flex:1;min-height:44px;border:0;border-radius:6px;background:none;color:var(--tp-ink2);font:inherit;font-size:.82rem;cursor:pointer}.tp-evtabs button[aria-pressed=true]{background:var(--tp-chip);color:var(--tp-ink);font-weight:700}.tp-add .tp-evpop input{width:100%;min-height:44px;flex:none}.tp-evlist{height:240px;overflow:auto;margin-top:.3rem}.tp-evo{display:flex;justify-content:space-between;align-items:center;gap:.5rem;width:100%;min-height:44px;padding:0 .5rem;border:0;border-radius:6px;background:none;color:var(--tp-ink);font:inherit;font-size:.86rem;text-align:right;cursor:pointer}.tp-evo:hover,.tp-evo:focus-visible{background:var(--tp-chip);outline:none}.tp-evnone{padding:.5rem}.tp-brk{flex-basis:100%;height:0}.tp-add:not(.tp-open) .tp-brk,.tp-add:not(.tp-open) .tp-evw,.tp-add:not(.tp-open) select{display:none!important}' +
+      '.tp-add{flex-wrap:wrap;margin:0 0 .35rem;position:relative}.tp-add .tp-evw{flex:1 1 0;min-width:0;display:block}.tp-evbtn{display:flex;align-items:center;justify-content:space-between;gap:.4rem;width:100%;min-height:44px;padding:0 .7rem;border:1px solid var(--tp-line);border-radius:8px;background:var(--tp-card);color:var(--tp-ink3);font:inherit;cursor:pointer;text-align:right}.tp-evbtn.has{color:var(--tp-ink)}.tp-evl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tp-evi{flex:none}.tp-evbtn svg{width:14px;height:14px}.tp-evpop{position:absolute;top:calc(100% + 4px);inset-inline:0;z-index:6;background:var(--tp-card);border:1px solid var(--tp-line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.16);padding:.35rem}.tp-evpop[hidden]{display:none}.tp-evtabs{display:flex;gap:.25rem;margin-bottom:.3rem}.tp-evtabs button{flex:1;min-height:44px;border:0;border-radius:6px;background:none;color:var(--tp-ink2);font:inherit;font-size:.82rem;cursor:pointer}.tp-evtabs button[aria-pressed=true]{background:var(--tp-chip);color:var(--tp-ink);font-weight:700}.tp-add .tp-evpop input{width:100%;min-height:44px;flex:none}.tp-evlist{height:240px;overflow:auto;margin-top:.3rem}.tp-evo{display:flex;justify-content:space-between;align-items:center;gap:.5rem;width:100%;min-height:44px;padding:0 .5rem;border:0;border-radius:6px;background:none;color:var(--tp-ink);font:inherit;font-size:.86rem;text-align:right;cursor:pointer}.tp-evo:hover,.tp-evo:focus-visible{background:var(--tp-chip);outline:none}.tp-evnone{padding:.5rem}.tp-brk{flex-basis:100%;height:0}.tp-add:not(.tp-open) .tp-brk,.tp-add:not(.tp-open) .tp-evw,.tp-add:not(.tp-open) select{display:none!important}' +
+      /* 16/12 Richard: urgency icons, people as pictures, and the client field on a phone. The list of clients opens under the whole add line (the form), not under its own button. */
+      '.tp-ui{display:inline-flex;flex:none;align-items:center;justify-content:center;width:14px;height:14px;color:var(--tp-ink2)}.tp-ui svg{width:14px;height:14px}.tp-ui.u-urgent,.tp-u.tp-ui.u-urgent{color:var(--tp-warn);box-shadow:none}.tp-ui.u-today{color:var(--tp-gold)}.tp-ui.u-none{color:var(--tp-ink3)}' +
+      '.tp-avi{display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;background:var(--tp-chip);color:var(--tp-ink2);font-size:11px;font-weight:700;line-height:1;box-shadow:inset 0 0 0 1px var(--tp-line)}img.tp-av{flex:none}.tp-ppl{flex:none;gap:.25rem}.tp-arw{color:var(--tp-ink3);font-size:11px}' +
+      '.tp-ww{display:flex;flex:none;position:relative;min-width:0}.tp-wf{display:none}' +
+      '.tp-uw{display:flex;flex:none;align-items:center;box-sizing:border-box;min-height:44px;padding-inline-start:.5rem;border-radius:8px;background:var(--tp-card);box-shadow:inset 0 0 0 1px var(--tp-line)}.tp-uw:focus-within{box-shadow:inset 0 0 0 1px var(--tp-pine)}' +
+      '.tp-add .im-btn{flex:none;box-sizing:border-box;min-height:44px;max-width:7.2rem;font-size:.8rem;padding:0 .4rem;border:1px solid var(--tp-line);border-radius:8px;background:var(--tp-card);color:var(--tp-ink2)}.tp-add .tp-uw select,.tp-add .tp-uw .im-btn{border:0;background:none}.tp-add .tp-uw select:focus{outline:none}' +
+      '.tp-add:not(.tp-open) .tp-ww,.tp-add:not(.tp-open) .tp-uw{display:none!important}.tp-d .tp-durg .im-btn{min-height:44px}' +
+      '@media (max-width:768px){.tp-evopt{display:none}.tp-add .tp-evw{min-width:6rem}' +
+      '.tp-ww{box-sizing:border-box;min-width:58px;min-height:44px;border-radius:8px;background:var(--tp-card);box-shadow:inset 0 0 0 1px var(--tp-line)}.tp-ww:focus-within{box-shadow:inset 0 0 0 1px var(--tp-pine)}' +
+      '.tp-wf{display:flex;align-items:center;justify-content:center;gap:.3rem;width:100%;padding:0 .5rem;color:var(--tp-ink3)}.tp-wf .tp-av{width:22px;height:22px;margin:0;vertical-align:0;font-size:12px}.tp-wf svg{width:14px;height:14px}' +
+      '.tp-add .tp-ww select,.tp-add .tp-ww .im-btn{position:absolute;inset:0;width:100%;height:100%;max-width:none;opacity:0;cursor:pointer}}' +
       '.tp-add select.tp-urg{max-width:6.6rem}.tp-u{flex:none;margin:0;font-weight:600}.tp-u.u-urgent{color:var(--tp-warn);font-weight:700;box-shadow:inset 0 0 0 1px var(--tp-warn)}.tp-u.u-today{color:var(--tp-gold);font-weight:700}' +
       '.tp-durg{display:flex;align-items:center;gap:.4rem;margin:.45rem 0 0;font-size:.78rem;color:var(--tp-ink2)}.tp-d .tp-durg select{width:auto;min-height:44px;box-sizing:border-box;padding:0 .5rem;font:inherit;font-size:.84rem;border:1px solid var(--tp-line);border-radius:8px;background:var(--tp-card);color:var(--tp-ink)}.tp-d .tp-durg select:focus-visible{outline:none;border-color:var(--tp-pine)}' +
       '.tp-mic{flex:none;width:44px;min-height:44px;justify-content:center;padding:0}.tp-mic svg{width:18px;height:18px}.tp-mic.on{background:var(--tp-warn);border-color:var(--tp-warn);color:#fff}' +
@@ -345,10 +377,10 @@
         var b = el('button', 'tp-row' + (r.status === 'closed' ? ' closed' : '') + (S.view === 'detail' && (S.openId === r.id) ? ' sel' : '')); b.type = 'button';
         var tl = el('b'), sd = el('i', 'tp-sd s-' + r.status); sd.title = S.sh[r.status] || r.status; sd.setAttribute('role', 'img'); sd.setAttribute('aria-label', S.sh[r.status] || r.status);
         tl.appendChild(sd); tl.appendChild(document.createTextNode(r.title)); b.appendChild(tl);
-        var rm = el('div', 'tp-m'); var uc = urgChip(r.urg); if (uc) rm.appendChild(uc);
+        var rm = el('div', 'tp-m'); var uc = urgIcon(r.urg); if (uc) rm.appendChild(uc);
         if (r.ev) { var cl = el('span', 'tp-i tp-cl'); cl.innerHTML = IC_USER; cl.appendChild(document.createTextNode(r.ev)); cl.title = 'לקוח: ' + r.ev; rm.appendChild(cl); }
-        var ppl = el('span', 'tp-i');
-        [r.opener, r.assignee].forEach(function (em, i) { if (i) ppl.appendChild(document.createTextNode('←')); var f = faceOf(em); if (f) ppl.appendChild(f); ppl.appendChild(document.createTextNode(nameOf(em))); });
+        var ppl = el('span', 'tp-i tp-ppl');
+        (r.opener === r.assignee ? [r.assignee] : [r.opener, r.assignee]).forEach(function (em, i) { if (i) { var ar = el('span', 'tp-arw', '←'); ar.setAttribute('aria-hidden', 'true'); ppl.appendChild(ar); } ppl.appendChild(rowFace(em)); });
         rm.appendChild(ppl); rm.appendChild(el('span', '', when(r.updated_at)));
         if (r.n) { var cm = el('span', 'tp-i'); cm.innerHTML = IC_MSG; cm.appendChild(document.createTextNode(String(r.n))); cm.title = r.n + ' תגובות'; rm.appendChild(cm); }
         if (r.type !== 'request') rm.appendChild(el('span', 'tp-chip', S.types[r.type] || r.type));
@@ -442,8 +474,8 @@
       /* 15/12 Richard: the client is picked from a list, newest first; a second tab lists the leads */
       var IC_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
       var evIn = el('button', 'tp-ev tp-evbtn'); evIn.type = 'button'; evIn.setAttribute('aria-label', 'שיוך ללקוח'); evIn.setAttribute('aria-haspopup', 'listbox'); evIn.setAttribute('aria-expanded', 'false');
-      var evLbl = el('span', 'tp-evl'); evIn.appendChild(evLbl); var evCar = el('span', 'tp-i'); evCar.innerHTML = IC_DOWN; evIn.appendChild(evCar);
-      var evPaint = function () { var e = pickedEv(); evLbl.textContent = e ? e.name : 'לקוח (לא חובה)'; evIn.classList.toggle('has', !!e); };
+      var evIc = el('span', 'tp-i tp-evi'); evIc.innerHTML = IC_USER; evIn.appendChild(evIc); var evLbl = el('span', 'tp-evl'); evIn.appendChild(evLbl); var evCar = el('span', 'tp-i'); evCar.innerHTML = IC_DOWN; evIn.appendChild(evCar);
+      var evPaint = function () { var e = pickedEv(); evLbl.textContent = e ? e.name : 'לקוח'; if (!e) evLbl.appendChild(el('span', 'tp-evopt', ' (לא חובה)')); evIn.classList.toggle('has', !!e); };
       evPaint();
       var evBox = el('div', 'tp-evpop'); evBox.hidden = true;
       var evTabs = el('div', 'tp-evtabs'), evQ = el('input'), evList = el('div', 'tp-evlist'); evQ.type = 'search'; evQ.placeholder = 'חיפוש…'; evQ.setAttribute('aria-label', 'חיפוש לקוח או ליד'); evList.setAttribute('role', 'listbox');
@@ -477,7 +509,14 @@
       /* 15/12 Richard ("שיהיה דינמי"): the client + assignee line shows only while the task box has text; an emptied box hides it again */
       var addSync = function () { S.addOpen = !!String(inp.value || '').trim(); f.classList.toggle('tp-open', S.addOpen); };
       addSync(); inp.addEventListener('input', addSync);
-      f.appendChild(inp); f.appendChild(mic); f.appendChild(go); f.appendChild(el('span', 'tp-brk')); f.appendChild(evWrap); f.appendChild(who); f.appendChild(urg);
+      /* 16/12 Richard: on a phone the assignee is a picture (the names stay inside the list), so the client field keeps its room; the urgency has its icon in front.
+         The two wrappers are also what hides with the line: a page with assets/menu.js draws its own button beside each select, and that button escaped the old rule. */
+      var whoW = el('span', 'tp-ww'), whoF = el('span', 'tp-wf'); whoF.setAttribute('aria-hidden', 'true');
+      var whoPaint = function () { whoF.textContent = ''; whoF.appendChild(rowFace(who.value)); var c = el('span', 'tp-i'); c.innerHTML = IC_DOWN; whoF.appendChild(c); whoW.title = 'למי: ' + (who.value === S.me.email ? 'אני' : nameOf(who.value)); };
+      whoPaint(); who.addEventListener('change', whoPaint); whoW.appendChild(whoF); whoW.appendChild(who);
+      var urgW = el('span', 'tp-uw'), urgI = urgMark(urg.value); urgW.appendChild(urgI); urgW.appendChild(urg);
+      urg.addEventListener('change', function () { urgI.className = 'tp-ui u-' + urgOf(urg.value); urgI.innerHTML = IC_URG[urgOf(urg.value)]; });
+      f.appendChild(inp); f.appendChild(mic); f.appendChild(go); f.appendChild(el('span', 'tp-brk')); f.appendChild(evWrap); f.appendChild(whoW); f.appendChild(urgW);
       var msg = el('div', 'tp-addmsg' + (S.addBad ? ' bad' : ''), S.addMsg || ''); msg.setAttribute('role', 'status');
       f.addEventListener('submit', function (e) {
         e.preventDefault(); var t = inp.value.trim();
@@ -635,7 +674,7 @@
       var meE = S.me && S.me.email, mayUrg = !it.readonly && it.status !== 'closed' && (it.opener === meE || it.assignee === meE);
       if (mayUrg) {
         var ur = el('label', 'tp-durg'); ur.appendChild(el('span', '', 'דחיפות'));
-        var us = urgSelect(it.urgency, 'שינוי דחיפות'); ur.appendChild(us);
+        var us = urgSelect(it.urgency, 'שינוי דחיפות'); ur.appendChild(urgMark(it.urgency)); ur.appendChild(us);
         us.addEventListener('change', function () {
           if (S.busy) { us.value = urgOf(it.urgency); return; } S.busy = true; us.disabled = true;
           api({ action: 'urgency', id: it.id, urgency: us.value }).then(function (j) {
@@ -645,7 +684,7 @@
           });
         });
         d.appendChild(ur);
-      } else { var uc2 = urgChip(it.urgency); if (uc2) { var uw = el('div', 'tp-durg'); uw.appendChild(el('span', '', 'דחיפות')); uw.appendChild(uc2); d.appendChild(uw); } }
+      } else { var uc2 = urgChip(it.urgency); if (uc2) { var uw = el('div', 'tp-durg'); uw.appendChild(el('span', '', 'דחיפות')); uw.appendChild(urgMark(it.urgency)); uw.appendChild(uc2); d.appendChild(uw); } }
       if (it.event && it.event.name) { var evl = el('div', 'tp-m tp-i tp-cl'); evl.innerHTML = IC_USER; evl.appendChild(document.createTextNode(it.event.name + (it.event.date ? ' · ' + it.event.date : ''))); d.appendChild(evl); }
       if (it.text || (it.files || []).length) { var op = richText('tp-text', it.text); if ((it.files || []).length) op.appendChild(filesBox(it.files)); d.appendChild(op); }
       (it.comments || []).forEach(function (c) {
