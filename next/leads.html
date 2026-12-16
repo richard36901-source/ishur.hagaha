@@ -1628,8 +1628,7 @@
       row('a', 'data-pc="call" href="tel:+' + d + '"', IC_CALL, 'להתקשר') +
       row('a', 'data-pc="sms" href="sms:+' + d + '"', IC_SMS, 'לשלוח SMS') +
       row('a', 'data-pc="wa" href="inbox.html#p=' + d + '&only=1"', IC_CHAT, 'לשלוח וואטסאפ') +
-      row('button', 'type="button" data-pc="copy"', IC_CP, 'להעתיק את המספר') +
-      '<button type="button" data-pc="x" style="display:block;width:100%;min-height:48px;border:0;border-top:1px solid var(--line,#e3e0d8);background:none;color:inherit;font:inherit;font-weight:600;cursor:pointer">ביטול</button>';
+      row('button', 'type="button" data-pc="copy"', IC_CP, 'להעתיק את המספר');   /* 16/12 Richard: no cancel row, a press outside closes */
     function shut() { try { dg.close(); } catch (e) {} dg.remove(); if (from && from.focus && document.contains(from)) { try { from.focus({ preventScroll: true }); } catch (e) {} } }
     dg.addEventListener('click', function (ev) {
       ev.stopPropagation();   /* the list's own handler must not read these links as "call and open the summary" */
