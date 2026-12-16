@@ -40,6 +40,7 @@
 import { rolesOf } from './roles.js';
 import { normEmail } from './auth.js';
 import { uidFor } from './app-events.js';
+import { refundsOf, refundLine } from './refunds.js';   /* 16/12 a refund is part of the client's record */
 
 export const TOKEN_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const ALLOWED_ROLES = ['admin', 'client_comms'];
@@ -59,6 +60,7 @@ export const MEDIA_MAX_BYTES = 25 * 1024 * 1024;
 const BULK = new Set(['wa_out', 'wa_status', 'call']);         /* sends and calls to the guests: counted, not listed */
 const SKIP_KINDS = new Set(['cron', 'slack', 'system', 'meta']);
 
+const CREDIT_HE = { referral: 'הפניית חבר', review_google: 'ביקורת בגוגל', review_video: 'סרטון המלצה', review_text: 'המלצה בכתב' };
 export const KIND_HE = {
   message: 'הודעה', call: 'שיחה', action: 'פעולה בלוח', view: 'כניסה ללוח', login: 'כניסה לאזור האישי', payment: 'תשלום',
   invoice: 'חשבונית', consent: 'אישור תקנון', upload: 'רשימת מוזמנים', note: 'הערת צוות', task: 'משימת צוות', lead: 'ליד',
@@ -640,6 +642,18 @@ export async function readAnchors(env, id, budget) {
         out.entries.push(entry({ id: 'i' + ts + '_' + String(i.number || '').slice(-4), ts, kind: 'invoice', actor: SYS('חשבוניות'), title_he: 'חשבונית הונפקה' + (i.number ? ' · מס׳ ' + i.number : ''), detail: i.addon ? 'תוספת / שדרוג' : '', refs: { key: name, invoice: String(i.number || ''), url: String(i.url || '') }, dispute: true, source: 'invoice' })); }
       return g.rows.length;
     });
+    /* 16/12 Richard: money given back (refunds.js). One entry per refund, on the day it was given. */
+    await src('refunds', async () => {
+      const all = need(await getJson(env, 'refunds', budget)); let n = 0;
+      const paidSum = Number(String((out.stamps.paid && out.stamps.paid.sum) || '').replace(/[^\d.]/g, '')) || 0;
+      const mine = refundsOf(Array.isArray(all) ? all : [], tok), total = mine.reduce((s, r) => s + Number(r.amount_ils), 0);
+      for (const r of mine) { const ts = Date.parse(r.at || '') || 0; if (!ts) continue; n++;
+        out.entries.push(entry({ id: 'r' + ts + '_' + String(r.credit_invoice_number || '').slice(-4), ts, kind: 'payment', actor: r.by ? TEAM(String(r.by).replace(/@.*$/, ''), String(r.by)) : SYS('חשבוניות'), title_he: refundLine(r),
+          detail: [r.reason, r.original_invoice_number ? 'מול חשבונית ' + r.original_invoice_number : '', paidSum ? `שולם ₪${paidSum} · סה״כ זוכה ₪${Math.round(total * 100) / 100} · נשאר ₪${Math.round((paidSum - total) * 100) / 100}` : ''].filter(Boolean).join(' · '),
+          refs: { key: 'refund:' + tok + ':' + String(r.credit_invoice_number || ''), invoice: String(r.credit_invoice_number || ''), url: String(r.credit_invoice_url || '') }, dispute: true, source: 'refund' })); }
+      if (n) out.stamps.refund = { total_ils: Math.round(total * 100) / 100, n, net_paid_ils: paidSum ? Math.round((paidSum - total) * 100) / 100 : null };
+      return n;
+    });
     await src('list', async () => {
       const u = budget.take(1) ? await env.RATE.get('uploaded:' + tok) : undefined; need(u);
       const fp = await getJson(env, 'listfp:' + tok, budget);
@@ -689,6 +703,15 @@ export async function readAnchors(env, id, budget) {
     });
   }
   for (const p of id.phones) {
+    /* 16/12: a credit for a future purchase (credit:<phone>, account.js). Not a refund: no money went back. */
+    await src('credit:' + p.slice(-4), async () => {
+      const L = need(await getJson(env, 'credit:' + p, budget)); let n = 0;
+      const sum = a => (Array.isArray(a) ? a : []).reduce((s, x) => s + (Number(x && x.ils) || 0), 0), bal = Math.max(0, sum(L && L.entries) - sum(L && L.redeemed));
+      for (const x of (L && Array.isArray(L.entries) ? L.entries : [])) { const ts = Date.parse((x && x.at) || '') || 0; if (!ts) continue; n++;
+        out.entries.push(entry({ id: 'c' + ts + '_' + p.slice(-4), ts, kind: 'payment', actor: SYS(), title_he: 'זיכוי לרכישה עתידית ₪' + (Number(x.ils) || 0), detail: [CREDIT_HE[x.kind] || cut(x.kind, 200), 'יתרת זיכוי ₪' + bal].filter(Boolean).join(' · '), refs: { key: 'credit:' + p }, source: 'credit' })); }
+      if (n) out.stamps.credit = { balance_ils: bal };
+      return n;
+    });
     await src('lead:' + p.slice(-4), async () => {
       const lx = need(await getJson(env, 'leadx:' + p, budget)); let n = 0;
       for (const x of (lx && Array.isArray(lx.notes) ? lx.notes : [])) { const ts = Date.parse((x && x.at) || '') || 0; if (!ts) continue; n++;

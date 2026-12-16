@@ -172,7 +172,7 @@ function actDefault(user, id) {
 const ACT_PATHS = {
   guest_send: ['/api/resend', '/api/wave-retry', '/api/wave-rest', '/api/oneoff', '/api/oneoff-invite', '/api/sms-blast', '/api/sms-fallback', '/api/gift-blast', '/api/subevent-send', '/api/subevent-remind', '/api/call-round', '/api/ops/call-round', '/api/shir-dispatch', '/api/send-date'],
   delete: ['/api/guests-reset', '/api/guest-remove-dup', '/api/ads-delete'],
-  payment: ['/api/grant-addon', '/api/promo', '/api/event-cost', '/api/fixedcost', '/api/ledger', '/api/vendor-expense'],
+  payment: ['/api/grant-addon', '/api/promo', '/api/event-cost', '/api/fixedcost', '/api/ledger', '/api/vendor-expense', '/api/refund'],
 };
 const ACT_OF = Object.fromEntries(Object.entries(ACT_PATHS).flatMap(([g, list]) => list.map(p => [p, g])));
 const DELETE_VERB = /^(delete|remove|del|wipe|reset|purge)([-_.:]|$)/i, DELETE_PATHS = new Set(['/api/admin/action', '/api/client-file', '/api/event', '/api/event-change', '/api/client-flags']);

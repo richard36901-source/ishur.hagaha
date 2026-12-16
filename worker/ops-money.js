@@ -19,6 +19,7 @@ import { rangeOf, bucketOf, clientHoursOpen } from './crm.js';
 import { HOSTESS_PRICE, DESIGN_PRICE } from './paylink.js';
 import { makeStore } from './store.js';
 import { computeTemplateStats, compactRecord } from './template-stats.js';
+import { readRefunds, refundByTok8 } from './refunds.js';   /* 16/12 refunds come off income */
 import { loadVexp, loadShare, monthFixedItems, callTopups, rowIls, isCallVendor } from './vendorexp.js';   /* 26/11 the real vendor charges */
 
 export const USD_ILS = 3.7;                      /* same flat rate as index.js / admin.html */
@@ -69,7 +70,9 @@ export function classifyPay(row, { parsePaidDesc = () => null } = {}) {
 }
 
 /* sheet fallback: a paid event with no pay audit row (audit pay rows start 22/10) counts as a package */
-export function revenueEntries(payRows, events = [], { parsePaidDesc } = {}) {
+/* 16/12 refunds: a cancelled event's sheet row is dropped whole (nothing is known about the money). When a refund IS recorded
+   for it (refundedTok8), the row stays and the refund comes off on its own day: what was not given back remains income. */
+export function revenueEntries(payRows, events = [], { parsePaidDesc, refundedTok8 = null } = {}) {
   const seen = new Set(), out = [];
   const byPhone = {};
   for (const r of payRows || []) {
@@ -77,7 +80,7 @@ export function revenueEntries(payRows, events = [], { parsePaidDesc } = {}) {
     out.push({ ...c, source: 'grow' }); if (c.phone) byPhone[c.phone.slice(-9)] = true;
   }
   for (const e of events) {
-    if (!e.paid || e.cancelled || !e.paid_day || !e.sum) continue;
+    if (!e.paid || (e.cancelled && !(refundedTok8 && refundedTok8.has(e.tok8))) || !e.paid_day || !e.sum) continue;
     /* 28/11: a demo event ("דמו …") marked paid by hand is not money; a real payment for it would be a Grow row above */
     if (/^\s*דמו(?:\s|$)/.test(String(e.client || '')) || /^\s*דמו(?:\s|$)/.test(String(e.name || ''))) continue;
     if (e.phone && byPhone[String(e.phone).replace(/\D/g, '').slice(-9)]) continue;
@@ -106,7 +109,7 @@ export function mergeGrowTx(entries, growtx, { parsePaidDesc } = {}) {
 }
 
 export const REV_KINDS = ['package', 'addon', 'hostess', 'design'];
-export function revenueSeries(entries, { from, to, group }) {
+export function revenueSeries(entries, { from, to, group }, refunds = []) {
   const m = {};
   for (let d = from; d <= to; d = new Date(Date.parse(d + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10)) { const k = bucketOf(d, group); m[k] = m[k] || { bucket: k, package: 0, addon: 0, hostess: 0, design: 0, total: 0, payments: 0 }; }
   for (const e of entries) {
@@ -115,6 +118,8 @@ export function revenueSeries(entries, { from, to, group }) {
     s.payments++;
     for (const l of e.lines) { s[l.kind] = r2(s[l.kind] + l.ils); s.total = r2(s.total + l.ils); }
   }
+  /* 16/12: a refund comes off the total of its own day (the kinds stay what was sold) */
+  for (const x of refunds || []) { if (!x || x.day < from || x.day > to) continue; const s = m[bucketOf(x.day, group)]; if (!s) continue; const a = Number(x.amount_ils) || 0; s.refunds = r2((s.refunds || 0) + a); s.total = r2(s.total - a); }
   return Object.values(m).sort((a, b) => a.bucket.localeCompare(b.bucket));
 }
 
@@ -166,7 +171,7 @@ export function monthsBetween(from, to) { const out = []; let m = from.slice(0, 
 
 /* per event: revenue (sheet sum + matching add-on pay lines), messages, calls, hostess pay, margin.
    msgs = evcost (₪, all spend on the event) − calls from the audit: an estimate when evcost lags. */
-export function eventEconomics(events, { entries = [], evcostIls = {}, callsIls = {}, hostessPay = {}, extraIls = {}, feeByTok = {}, vat = false } = {}) {
+export function eventEconomics(events, { entries = [], evcostIls = {}, callsIls = {}, hostessPay = {}, extraIls = {}, feeByTok = {}, vat = false, refundIls = {} } = {}) {
   const extra = {};
   for (const e of entries) if (e.source === 'grow' && e.tok8) for (const l of e.lines) if (l.kind !== 'package') extra[e.tok8] = r2((extra[e.tok8] || 0) + l.ils);
   return events.filter(e => e.paid && !e.cancelled).map(e => {
@@ -174,10 +179,10 @@ export function eventEconomics(events, { entries = [], evcostIls = {}, callsIls 
     const total = r2(evcostIls[e.tok8] || 0);
     const msgs = r2(Math.max(0, total - calls));
     const hostess = r2(hostessPay[e.tok8] || 0);
-    const revenue = r2(e.sum + (extra[e.tok8] || 0));
+    const refunded = r2(refundIls[e.tok8] || 0), revenue = r2(e.sum + (extra[e.tok8] || 0) - refunded);   /* 16/12: net of what was given back */
     const v = vat ? vatOf(revenue) : 0, fee = r2(feeByTok[e.tok8] || 0), extra_cost = r2(extraIls[e.tok8] || 0), base = r2(revenue - v);
     const margin = r2(base - fee - msgs - calls - hostess - extra_cost);
-    return { tok8: e.tok8, token: e.token, name: e.name, date: e.date, plan: e.plan, revenue, vat: v, fee, msgs_cost: msgs, calls_cost: calls, hostess_pay: hostess, extra_cost, margin, margin_pct: base > 0 ? Math.round(1000 * margin / base) / 10 : null };
+    return { tok8: e.tok8, token: e.token, name: e.name, date: e.date, plan: e.plan, revenue, ...(refunded ? { refunded } : {}), vat: v, fee, msgs_cost: msgs, calls_cost: calls, hostess_pay: hostess, extra_cost, margin, margin_pct: base > 0 ? Math.round(1000 * margin / base) / 10 : null };
   }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
@@ -437,7 +442,7 @@ export async function loadFeeCfg(env) {
   const [c, a] = env.RATE ? await Promise.all([env.RATE.get('cfg:growfee').catch(() => null), env.RATE.get('growfeeact').catch(() => null)]) : [null, null];
   return { cfg: jp(c) || FEE_DEFAULT, actual: jp(a) || {} };
 }
-export function incomeDays(entries, { cfg, actual } = {}) {
+export function incomeDays(entries, { cfg, actual, refunds = [] } = {}) {
   const out = {};
   for (const e of entries) {
     const d = out[e.day] = out[e.day] || { revenue: 0, vat: 0, fees: 0, payments: 0, fee_estimated: false, deals: [] };
@@ -449,6 +454,14 @@ export function incomeDays(entries, { cfg, actual } = {}) {
     const est = (e.lines || []).filter((l, i) => i > 0 && l.estimated).map((l) => `${({ hostess: 'דיילות', design: 'עיצוב' })[l.kind] || l.kind} ₪${l.ils}`).join(', ');
     d.deals.push({ name: e.name || '', desc: e.desc || '', sum: e.sum, fee: f.ils, method: viaGrow ? methodKey(e.method, e.source === 'grow' ? e.ref : e.grow_ref) : 'direct',
       ref: String(e.ref || ''), tok8: e.tok8 || '', source: e.source || '', grow_ref: e.grow_ref || '', kind: (e.lines && e.lines[0] && e.lines[0].kind) || '', at: e.from_screen ? undefined : e.at, fee_actual: !!f.actual, split: est ? est + ' (חלוקה משוערת)' : '' });
+  }
+  /* 16/12 refunds (refunds.js): on the day the money went back the income drops by the refund and by the VAT inside it.
+     Grow's fee on the first payment stays a cost; `payments` and `deals` stay what came in. A day with no refund is unchanged. */
+  for (const x of refunds || []) {
+    const a = r2(x && x.amount_ils); if (!(a > 0) || !x.day) continue;
+    const d = out[x.day] = out[x.day] || { revenue: 0, vat: 0, fees: 0, payments: 0, fee_estimated: false, deals: [] };
+    d.revenue = r2(d.revenue - a); d.vat = r2(d.vat - vatOf(a)); d.refunds = r2((d.refunds || 0) + a);
+    (d.refund_deals = d.refund_deals || []).push({ name: x.name || '', sum: a, vat: vatOf(a), tok8: x.tok8 || '', credit_invoice: String(x.credit_invoice_number || ''), original_invoice: String(x.original_invoice_number || ''), reason: x.reason || '', at: Date.parse(x.at || '') || undefined });
   }
   return out;
 }
@@ -484,14 +497,15 @@ export async function buildIncomeDays(env, d, { raw, days = 45, fresh = false } 
   const today = d.ilDate(new Date()), from = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10), far = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
   const pay = await payRowsByDay(env, d, { from, today });
   const growtx = env.RATE ? jp(await env.RATE.get('growtx').catch(() => null)) || [] : [];
-  const entries = mergeGrowTx(revenueEntries(pay.items, eventsForMoney(raw, d), { parsePaidDesc: d.parsePaidDesc || (() => null) }), growtx, { parsePaidDesc: d.parsePaidDesc || (() => null) });
+  const refunds = await readRefunds(env), refundedTok8 = new Set(refunds.map((x) => x.tok8));
+  const entries = mergeGrowTx(revenueEntries(pay.items, eventsForMoney(raw, d), { parsePaidDesc: d.parsePaidDesc || (() => null), refundedTok8 }), growtx, { parsePaidDesc: d.parsePaidDesc || (() => null) });
   const fee = await loadFeeCfg(env);
   const fixedRec = await loadFixed(env, today.slice(0, 7));
   const vxMonths = monthsBetween(far, today), [vx, share] = await Promise.all([loadVexp(env, vxMonths), loadShare(env)]);
   /* 26/11: a recurring row gives way to that vendor's real charges (on their own days); call top-ups are in the series, not here */
   const fixed = {}; for (const m of vxMonths) fixed[m] = monthFixedItems(fixedForMonth(fixedRec, m).items.filter((x) => !x.unknown && x.ils > 0).map((x) => ({ name: x.name, ils: x.ils, day: x.day || 10, approx: m === today.slice(0, 7) ? true : undefined })), vx[m], share).filter((x) => x.ils > 0);
   /* `oldest` = how far back the payment log was really read (it is read newest first, so a cut read loses the oldest days) */
-  const data = { income: incomeDays(entries, fee), fixed, vat_rate: VAT_RATE, fee_cfg: fee.cfg, truncated: !!pay.truncated, oldest: pay.oldest_ts || null, gaps: pay.gaps || [] };
+  const data = { income: incomeDays(entries, { ...fee, refunds }), fixed, vat_rate: VAT_RATE, fee_cfg: fee.cfg, truncated: !!pay.truncated, oldest: pay.oldest_ts || null, gaps: pay.gaps || [] };
   if (env.RATE) await env.RATE.put('incdays', JSON.stringify({ at: Date.now(), data }), { expirationTtl: 3600 }).catch(() => {});
   return data;
 }
@@ -508,8 +522,9 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
       storeAll(env, 'hostess_assignments'), balances ? balances().catch(() => null) : null]);
     const fixedRec = await loadFixed(env, today.slice(0, 7));
     const growtx = env.RATE ? jp(await env.RATE.get('growtx').catch(() => null)) || [] : [];
-    const entries = mergeGrowTx(revenueEntries(pay.items, events, { parsePaidDesc: d.parsePaidDesc || (() => null) }), growtx, { parsePaidDesc: d.parsePaidDesc || (() => null) });
-    const series = revenueSeries(entries, r);
+    const refunds = await readRefunds(env), refundedTok8 = new Set(refunds.map((x) => x.tok8));
+    const entries = mergeGrowTx(revenueEntries(pay.items, events, { parsePaidDesc: d.parsePaidDesc || (() => null), refundedTok8 }), growtx, { parsePaidDesc: d.parsePaidDesc || (() => null) });
+    const series = revenueSeries(entries, r, refunds);
     /* costs per day → per month */
     const mo = {}; const M = m => (mo[m] = mo[m] || { wa: 0, calls: 0, hostess: 0, wa_estimated: false });
     const days = new Set([...Object.keys(wacost), ...Object.keys(wastat)]);
@@ -526,6 +541,7 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
       if (a.status === 'paid') paidOut += p; else owed += p;
     }
     const revM = {}; for (const e of entries) for (const l of e.lines) revM[e.day.slice(0, 7)] = (revM[e.day.slice(0, 7)] || 0) + l.ils;
+    for (const x of refunds) revM[x.day.slice(0, 7)] = (revM[x.day.slice(0, 7)] || 0) - Number(x.amount_ils);   /* 16/12: the month's P&L is net of refunds */
     const finMonths = monthsBetween(r.from, today), [vx, share] = await Promise.all([loadVexp(env, finMonths), loadShare(env)]);
     for (const m of finMonths) { const t = callTopups(vx[m], share); if (t) M(m).calls = Object.values(t).reduce((a, c) => a + c / 100 * USD_ILS, 0); }   /* 26/11: top-ups replace the per-call usage */
     const months = finMonths.map(m => {
@@ -542,7 +558,7 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
     const meta = bal && bal.vendors ? Object.fromEntries(bal.vendors.map(v => [v.vendor, v])) : {};
     return { ok: true, at: new Date().toISOString(), range: r, usd_ils: USD_ILS,
       revenue: { series, kinds: REV_KINDS, total: r2(series.reduce((s, x) => s + x.total, 0)), payments: series.reduce((s, x) => s + x.payments, 0),
-        by_kind: Object.fromEntries(REV_KINDS.map(k => [k, r2(series.reduce((s, x) => s + x[k], 0))])), entries: entries.filter(e => e.day >= r.from).slice(-300).reverse() },
+        by_kind: Object.fromEntries(REV_KINDS.map(k => [k, r2(series.reduce((s, x) => s + x[k], 0))])), refunds: r2(series.reduce((s, x) => s + (x.refunds || 0), 0)), entries: entries.filter(e => e.day >= r.from).slice(-300).reverse() },
       pnl: months, growth: growth(months),
       vendors: { meta_wa: meta.meta_wa ? { spend_mtd_usd: meta.meta_wa.amount, wabas: meta.meta_wa.extra.wabas || [] } : null,
         telnyx: meta.telnyx ? { balance_usd: meta.telnyx.amount } : null, meta_ads: meta.meta_ads ? { owed_ils: meta.meta_ads.extra.balance_owed, spent_ils: meta.meta_ads.extra.amount_spent } : null,
@@ -550,7 +566,7 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
       adspend: Object.fromEntries(Object.entries(adspend).map(([k, v]) => [k.replace(/^adspend:/, ''), Number(v) || 0])),
       fixed_recurring: fixedRec,
       fixedcost: Object.fromEntries(Object.entries(fixedcost).map(([k, v]) => [k.replace(/^fixedcost:/, ''), jp(v) || []])),
-      events: eventEconomics(events, { entries, evcostIls, callsIls, hostessPay }),
+      events: eventEconomics(events, { entries, evcostIls, callsIls, hostessPay, refundIls: refundByTok8(refunds) }),
       invoices: invoiceRows(events, invByToken),
       cash: { hostess_owed: r2(owed), hostess_paid: r2(paidOut), meta_ads_owed: meta.meta_ads ? meta.meta_ads.extra.balance_owed : null, telnyx_balance_usd: meta.telnyx ? meta.telnyx.amount : null },
       estimates: ['revenue split of package payments that include hostesses/design (list price)', 'WhatsApp cost on days without wacost (tmpl × $0.0053)', 'calls ₪ = Retell USD × 3.7', 'per-event msgs = evcost − audited calls'],
