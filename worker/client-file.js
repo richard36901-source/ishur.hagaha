@@ -301,9 +301,13 @@ const DERIVE_KEY = { '/api/send-date': b => 'send:' + (b.send || ''), '/api/even
 export function mergeTimeline(entries, statuses = []) {
   const list = entries.filter(Boolean);
   const chat = list.filter(e => e.source === 'chat');
+  /* 16/12: a refund is one entry, on the day it was given (the refund record). The journal line written when it was recorded
+     ("… · נרשם") is the same fact: its audit reference is kept on the entry and the line is not shown a second time. */
+  const refundBy = new Map(list.filter(e => e.source === 'refund').map(e => [e.title_he, e]));
   const byWamid = new Map(chat.filter(e => e.refs.wamid).map(e => [e.refs.wamid, e]));
   const out = [];
   for (const e of list) {
+    if (e.journal && e.kind === 'payment' && refundBy.size) { const r = refundBy.get(String(e.title_he || '').replace(/ · נרשם$/, '')); if (r) { if (e.refs && e.refs.audit) r.refs.audit = e.refs.audit; continue; } }
     if (e.kind === 'message' && e.source === 'audit') {
       let m = e.refs.wamid ? byWamid.get(e.refs.wamid) : null;
       if (!m) m = chat.find(c => c.message.dir === e.message.dir && Math.abs(c.ts - e.ts) <= 8000 && !c.refs.audit);

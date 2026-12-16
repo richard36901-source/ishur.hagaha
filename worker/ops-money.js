@@ -74,13 +74,17 @@ export function classifyPay(row, { parsePaidDesc = () => null } = {}) {
    for it (refundedTok8), the row stays and the refund comes off on its own day: what was not given back remains income. */
 export function revenueEntries(payRows, events = [], { parsePaidDesc, refundedTok8 = null } = {}) {
   const seen = new Set(), out = [];
-  const byPhone = {};
+  const byPhone = {}, pkgTok = new Set();   /* pkgTok: events whose PACKAGE payment is a Grow row here */
   for (const r of payRows || []) {
     const c = classifyPay(r, { parsePaidDesc }); if (!c || seen.has(c.ref)) continue; seen.add(c.ref);
     out.push({ ...c, source: 'grow' }); if (c.phone) byPhone[c.phone.slice(-9)] = true;
+    if (c.tok8 && c.lines[0] && c.lines[0].kind === 'package') pkgTok.add(c.tok8);
   }
   for (const e of events) {
     if (!e.paid || (e.cancelled && !(refundedTok8 && refundedTok8.has(e.tok8))) || !e.paid_day || !e.sum) continue;
+    /* a cancelled row kept only because of its refund must not be a second copy of the Grow payment (the payer's phone and the
+       reference can both differ from the event's): the package of this very event already came in above */
+    if (e.cancelled && pkgTok.has(e.tok8)) continue;
     /* 28/11: a demo event ("דמו …") marked paid by hand is not money; a real payment for it would be a Grow row above */
     if (/^\s*דמו(?:\s|$)/.test(String(e.client || '')) || /^\s*דמו(?:\s|$)/.test(String(e.name || ''))) continue;
     if (e.phone && byPhone[String(e.phone).replace(/\D/g, '').slice(-9)]) continue;

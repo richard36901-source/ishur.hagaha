@@ -13,7 +13,7 @@ import { buildLedgerRows, ledgerTotals } from '../ledger.js';
 import { monthIncome, reportText } from '../periodic-report.js';
 import { incomeMonth } from '../bills.js';
 import { buildStats } from '../crm.js';
-import { readAnchors, makeBudget } from '../client-file.js';
+import { readAnchors, makeBudget, mergeTimeline } from '../client-file.js';
 
 function kv(init = {}) {
   const m = new Map(Object.entries(init).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]));
@@ -127,7 +127,7 @@ test('issue:true creates the credit invoice first (stubbed), off by default; cre
 });
 
 /* ── the money ── */
-const payRow = (day, sum, ref, tok8, name) => ({ kind: 'pay', ts: Date.parse(day + 'T10:00:00Z'), token: tok8, data: { ipn: { paymentSum: String(sum), paymentDesc: 'חבילת בסיס · 100 מוזמנים · ' + tok8, asmachta: ref, payerPhone: '0500000001', fullName: name } } });
+const payRow = (day, sum, ref, tok8, name) => ({ kind: 'pay', ts: Date.parse(day + 'T10:00:00Z'), token: tok8, data: { ipn: { paymentSum: String(sum), paymentDesc: 'חבילת בסיס 100 מוזמנים · ' + tok8, asmachta: ref, payerPhone: '0500000001', fullName: name } } });
 const parsePaidDesc = () => ({ planText: 'בסיס', tier: 100 });
 const REFUND = { token: TOK, tok8: T8, amount_ils: 134, day: '2026-12-16', at: '2026-12-16T10:00:00.000Z', reason: 'האירוע בוטל', credit_invoice_number: '18', original_invoice_number: '9001', name: 'דנה בדיקה' };
 const EVENTS = [{ paid: true, cancelled: true, paid_day: '2026-12-10', sum: 149, phone: '972500000001', ref: '531234567', tok8: T8, token: TOK, name: 'דנה בדיקה', plan: 'בסיס', client: 'דנה בדיקה' },
@@ -161,6 +161,19 @@ test('income: a cancelled event paid outside Grow is dropped whole as before; wi
   const withRefund = revenueEntries([], EVENTS, { parsePaidDesc, refundedTok8: new Set([T8]) });
   assert.deepEqual(withRefund.map(e => e.tok8).sort(), [T8, 'bbbb1111']);
   assert.equal(sumRev(incomeDays(withRefund, { cfg: FEE_DEFAULT, actual: {}, refunds: [REFUND] })), 315, '300 + (149 − 134): never minus 134 on a payment that was not counted');
+});
+
+test('income: the Grow payment and the sheet row of the same cancelled event are one payment, also when the payer\'s phone and the reference differ', () => {
+  const other = { kind: 'pay', ts: Date.parse('2026-12-10T10:00:00Z'), token: T8, data: { ipn: { paymentSum: '149', paymentDesc: 'חבילת בסיס 100 מוזמנים · ' + T8, asmachta: '539999999', payerPhone: '0500000099', fullName: 'משלם אחר' } } };
+  const ev = [{ ...EVENTS[0], ref: '' }];
+  const entries = revenueEntries([other], ev, { parsePaidDesc, refundedTok8: new Set([T8]) });
+  assert.equal(entries.length, 1, 'one payment, not two');
+  assert.equal(sumRev(incomeDays(entries, { cfg: FEE_DEFAULT, actual: {}, refunds: [REFUND] })), 15);
+  /* an add-on paid through Grow does not hide a package that was paid directly */
+  const addon = { kind: 'pay', ts: Date.parse('2026-12-12T10:00:00Z'), token: T8, data: { ipn: { paymentSum: '49', paymentDesc: 'תוספת · שליחה נוספת · ' + T8, asmachta: '538888888', payerPhone: '0500000099' } } };
+  const e2 = revenueEntries([addon], ev, { parsePaidDesc, refundedTok8: new Set([T8]) });
+  assert.deepEqual(e2.map(x => x.sum).sort((a, b) => a - b), [49, 149]);
+  assert.equal(sumRev(incomeDays(e2, { cfg: FEE_DEFAULT, actual: {}, refunds: [REFUND] })), 64, '149 + 49 − 134');
 });
 
 test('ledger, monthly series, per-event table and the CRM chart are net of the refund; a credit for later changes nothing', () => {
@@ -203,6 +216,11 @@ test('the client\'s file: the refund is an entry on its day, with the credit inv
   assert.deepEqual(out.stamps.refund, { total_ils: 134, n: 1, net_paid_ils: 15 }); assert.equal(out.sources.refunds.ok, true);
   const cr = out.entries.filter(x => x.source === 'credit');
   assert.equal(cr.length, 1); assert.equal(cr[0].title_he, 'זיכוי לרכישה עתידית ₪99'); assert.match(cr[0].detail, /יתרת זיכוי ₪99/); assert.deepEqual(out.stamps.credit, { balance_ils: 99 });
+  /* the journal line written when the refund was recorded is the same fact: one entry in the timeline, not two */
+  const jl = { id: 'j1', ts: NOW, title_he: rf[0].title_he + ' · נרשם', kind: 'payment', journal: true, source: 'audit', refs: { audit: 'stream:20261216:1' }, detail: '' };
+  const other = { id: 'j2', ts: NOW + 1, title_he: 'התשלום התקבל', kind: 'payment', journal: true, source: 'audit', refs: { audit: 'stream:20261216:2' }, detail: '' };
+  const merged = mergeTimeline([rf[0], jl, other]);
+  assert.deepEqual(merged.map(x => x.id).sort(), [rf[0].id, 'j2'].sort()); assert.equal(merged.find(x => x.id === rf[0].id).refs.audit, 'stream:20261216:1');
   const none = await readAnchors(mkEnv(), { token: TOK, phones: [], event: {} }, makeBudget(200));
   assert.equal(none.entries.some(x => x.source === 'refund'), false); assert.equal('refund' in none.stamps, false);
 });
