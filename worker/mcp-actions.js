@@ -38,7 +38,7 @@ export function noLift(body) { const walk = v => { if (!v || typeof v !== 'objec
 
 /* the only requests this file may make. A read here is a preview's look at the present state; a write is the action itself. */
 const READS = { '/api/inbox/state': ['phone'], '/api/inbox/templates': ['phone'], '/api/board-event': ['tok8'], '/api/event-settings': ['token'] };
-const WRITES = { '/api/inbox/send': ['phone', 'kind', 'text', 'template'], '/api/answers-log': ['token', 'guest_id', 'action', 'rsvp', 'party', 'who', 'reason'], '/api/event-settings': ['token', 'settings'], '/api/team': ['action', 'type', 'title', 'text', 'assignee', 'event'] };
+const WRITES = { '/api/inbox/send': ['phone', 'kind', 'text', 'template'], '/api/answers-log': ['token', 'guest_id', 'action', 'rsvp', 'party', 'who', 'reason'], '/api/event-settings': ['token', 'settings'], '/api/team': ['action', 'type', 'title', 'text', 'assignee', 'event', 'urgency'] };
 async function inner(c, path, body, write) {
   const keys = (write ? WRITES : READS)[path];
   if (!keys || Object.keys(body).some(k => !keys.includes(k))) throw new Error('not-allowed: ' + path);
@@ -148,17 +148,18 @@ export const ACTIONS = [
     result: j => (j.ok ? { ok: true, said: 'saved' } : { ok: false, said: String(j.error || 'not saved').slice(0, 120) }) },
 
   { name: 'team_task_create', title: 'Open a team task',
-    description: 'Opens ONE item in the team panel (a bug / fault, or a client request), assigned to a team member (default: the owner). The assignee is notified the way the panel notifies (Slack).' + TWO_STEP,
+    description: 'Opens ONE item in the team panel (a bug / fault, or a client request), assigned to a team member (default: the owner). The assignee is notified the way the team panel notifies its people (app push; Slack or WhatsApp when the panel\'s own switches are on).' + TWO_STEP,
     input: schema({ type: { type: 'string', enum: ['issue', 'request'], description: 'issue = a bug or a fault, request = a client request.' }, title: { type: 'string', description: '2-120 characters.' }, text: { type: 'string', description: 'Details, up to 2000 characters.' },
-      assignee: { type: 'string', description: 'The e-mail of a team member (default: the owner).' }, event_id: P_EVENT }),
+      assignee: { type: 'string', description: 'The e-mail of a team member (default: the owner).' }, urgency: { type: 'string', description: 'The panel\'s urgency value (default: none).' }, event_id: P_EVENT }),
     async plan(c, a) {
       need(a.type === 'issue' || a.type === 'request', 'type must be issue or request');
       const title = str(a.title, 'title', 2, 120), text = a.text == null ? '' : str(a.text, 'text', 1, 2000);
       const assignee = a.assignee == null ? c.email : String(a.assignee).trim().toLowerCase(); need(/^[^\s@:]+@[^\s@:]+\.[^\s@:]+$/.test(assignee) && assignee.length <= 120, 'assignee must be an e-mail address');
+      const urgency = a.urgency == null ? '' : str(a.urgency, 'urgency', 1, 20); need(/^[a-z_-]*$/.test(urgency), 'urgency must be one of the panel\'s values');
       let event = null;
       if (a.event_id != null) { const id = eventId(a.event_id); const e = ((await c.deps.listEvents(c.env)) || []).find(x => String(x.t8 || '').slice(0, 8) === id); need(e, 'event-not-found'); event = { t8: id, name: String(e.name || '').slice(0, 80), date: String(e.date || '').slice(0, 20) }; }
-      return { blocked: '', exec: { path: '/api/team', body: { action: 'create', type: a.type, title, text, assignee, ...(event ? { event } : {}) } }, what: `משימת צוות (${a.type}) "${title.slice(0, 60)}" אל ${assignee}`,
-        preview: { action: 'open a team task', type: a.type, title, assignee, event: event ? { event_id: event.t8, name: event.name } : null, note: 'The assignee is notified.' }, exact_text: text || '(no details)' };
+      return { blocked: '', exec: { path: '/api/team', body: { action: 'create', type: a.type, title, text, assignee, ...(urgency ? { urgency } : {}), ...(event ? { event } : {}) } }, what: `משימת צוות (${a.type}) "${title.slice(0, 60)}" אל ${assignee}`,
+        preview: { action: 'open a team task', type: a.type, title, assignee, urgency: urgency || 'none', event: event ? { event_id: event.t8, name: event.name } : null, note: 'The assignee is notified.' }, exact_text: text || '(no details)' };
     },
     result: j => (j.ok !== false && j.item ? { ok: true, said: 'opened', item_id: String(j.item.id || '').slice(0, 40) } : { ok: false, said: String(j.error || 'not opened').slice(0, 120) }) },
 ];

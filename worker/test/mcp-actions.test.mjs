@@ -231,6 +231,8 @@ test('real handlers: a team task is really opened by the owner; an event setting
   let r = await run(c, 'team_task_create', { confirm_id: p.j.confirm_id }); assert.deepEqual([r.j.ok, r.j.result], [true, 'opened'], r.text); assert.ok(r.j.item_id);
   const saved = [...env.RATE.m.values()].map(v => { try { return JSON.parse(v); } catch { return null; } }).find(v => v && v.id === r.j.item_id);
   assert.deepEqual([saved.title, saved.type, saved.opener, saved.assignee, saved.status], ['בקשת לקוח לבדיקה', 'request', OWNER, OWNER, 'open'], 'opened by the signed-in owner, not by "Claude"');
+  /* an urgency the panel does not know: the handler says so */
+  p = await run(c, 'team_task_create', { type: 'issue', title: 'משימה עם דחיפות לא קיימת', urgency: 'zzz' }); r = await run(c, 'team_task_create', { confirm_id: p.j.confirm_id }); assert.deepEqual([r.j.ok, r.j.result], [false, 'bad-urgency']);
   /* an assignee who is not on the team: the handler says so */
   p = await run(c, 'team_task_create', { type: 'issue', title: 'משימה למישהו זר', assignee: 'stranger@example.test' }); r = await run(c, 'team_task_create', { confirm_id: p.j.confirm_id });
   assert.deepEqual([r.isError, r.j.ok, r.j.result], [true, false, 'unknown-assignee']); assert.equal(c.deps.audits.at(-1).ok, false);
