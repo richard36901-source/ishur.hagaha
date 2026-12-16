@@ -42,6 +42,7 @@ import { buildBizStats } from './dashboard.js';
 import { PLAN_HE, OCCASION_HE } from './paylink.js';
 import { ilDayOf, addDays, closedFromPay } from './ops.js';
 import { recordChange } from './changes.js';
+import { readRefunds } from './refunds.js';   /* 16/12 */
 import { leadsBoardRoute, itemIdOf, storedLead, editLead } from './leads-sync.js';
 import { parseImage, SEND_KIND_HE } from './lead-quote.js';
 import { quickOutcome, quickCount } from './lead-quick.js';   /* 16/11 the leads screen ⇄ monday (board, changes, m<itemId>) */
@@ -235,13 +236,14 @@ export function bucketOf(day, group) {
   if (group === 'week') { const t = Date.parse(day + 'T12:00:00Z'); const dow = new Date(t).getUTCDay(); return new Date(t - dow * DAY).toISOString().slice(0, 10); }  /* week starts Sunday */
   return day;
 }
-export function buildStats({ range, today, leads = [], pay = [], out = [], status = [], calls = [], parsePaidDesc = () => null, group: g }) {
+export function buildStats({ range, today, leads = [], pay = [], out = [], status = [], calls = [], parsePaidDesc = () => null, group: g, refunds = [] }) {
   const r = rangeOf(range, today); const group = g || r.group;
   const inR = d => d >= r.from && d <= r.to;
   const series = () => ({});
   const bump = (m, k, f, n = 1) => { m[k] = m[k] || { bucket: k }; m[k][f] = (m[k][f] || 0) + n; };
   const rev = series(), vol = series();
   for (const c of closedFromPay(pay, { parsePaidDesc })) if (inR(c.day)) { bump(rev, bucketOf(c.day, group), 'revenue', c.sum); bump(rev, bucketOf(c.day, group), 'orders'); }
+  for (const x of refunds || []) if (x && inR(x.day)) bump(rev, bucketOf(x.day, group), 'revenue', -(Number(x.amount_ils) || 0));   /* 16/12: revenue is net of refunds, on the day they were given */
   let rejected = 0, failedAsync = 0; const failBy = {};
   for (const x of out) { const d = ilDayOf(x.ts); if (!inR(d)) continue; bump(vol, bucketOf(d, group), 'sends'); if (!x.ok) { rejected++; bump(vol, bucketOf(d, group), 'failed'); const code = String(((x.data || {}).error || '').split(':')[0] || 'x'); failBy[code] = (failBy[code] || 0) + 1; } }
   for (const x of status) { const d = ilDayOf(x.ts); if (!inR(d) || String((x.data || {}).status || x.action || '').indexOf('failed') < 0) continue; failedAsync++; bump(vol, bucketOf(d, group), 'failed'); const code = String((x.data || {}).code || 'async'); failBy[code] = (failBy[code] || 0) + 1; }
@@ -1122,7 +1124,7 @@ export async function handleCrm(request, env, origin, url, d) {
         const aq = kind => d.auditQueryEx(env, { from, to, kind, limit: 20000, budget: 1500 }).catch(() => ({ items: [], truncated: true }));
         const [pay, out, st, calls, leads] = await Promise.all([aq('pay'), aq('wa_out'), aq('wa_status'), aq('call'), store.all('leads')]);
         const g = ['day', 'week', 'month'].includes(q('group')) ? q('group') : undefined;
-        return json({ ok: true, at: nowIso(), ...buildStats({ range: q('range') || '30d', today, leads, pay: pay.items, out: out.items, status: st.items, calls: calls.items, parsePaidDesc: d.parsePaidDesc || (() => null), group: g }),
+        return json({ ok: true, at: nowIso(), ...buildStats({ refunds: await readRefunds(env), range: q('range') || '30d', today, leads, pay: pay.items, out: out.items, status: st.items, calls: calls.items, parsePaidDesc: d.parsePaidDesc || (() => null), group: g }),
           audit_truncated: !!(pay.truncated || out.truncated || st.truncated || calls.truncated) });
       }
       default: return json({ ok: false, error: 'unknown-crm-route', routes: ['leads', 'leads/import', 'leads/bulk', 'leads/:id', 'leads/:id/quote', 'leads/:id/send', 'leads/:id/tried-reach', 'clients', 'clients/:token', 'hostesses', 'hostesses/import', 'hostesses/:id', 'assignments', 'assignments/conflicts', 'notes', 'notes/pin', 'reminders', 'reminders/:id', 'agenda', 'stats'] }, 404);

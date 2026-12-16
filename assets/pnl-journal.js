@@ -134,6 +134,8 @@
     if (!has) return h + '<p class="pj-note">אין הכנסות או הוצאות ביום הזה.</p>';
     h += '<div class="pj-big pj-' + (dl.net > 0 ? 'profit' : dl.net < 0 ? 'loss' : 'none') + '"><b>' + signed(dl.net) + '</b><span>רווח אחרי מע״מ</span></div>';
     if ((dl.deals || []).length) h += '<div class="pj-sec">הכנסות</div>' + dl.deals.map(function (x) { return '<div class="pj-deal"><div><b>' + esc(x.name || 'לקוח') + '</b><span>' + esc(String(x.desc || '')) + '</span><span>' + esc(METHOD[x.method] || '') + (x.fee ? ' · עמלה ₪' + n2(x.fee) : '') + '</span></div><b>₪' + n2(x.sum) + '</b></div>'; }).join('');
+    /* 16/12: refunds given on this day (worker/refunds.js); the day's income above is already net of them */
+    if ((dl.refunds || []).length) h += '<div class="pj-sec">זיכויים ללקוחות</div>' + dl.refunds.map(function (x) { return '<div class="pj-deal"><div><b>' + esc(x.name || 'לקוח') + '</b><span>' + esc(x.reason || '') + '</span><span>' + esc(x.credit_invoice ? 'חשבונית זיכוי ' + x.credit_invoice : '') + '</span></div><b dir="ltr">-₪' + n2(x.sum) + '</b></div>'; }).join('');
     h += '<div class="pj-sec">הוצאות</div>';
     if (dl.rev > 0) h += row('מע״מ בתוך ההכנסות', '−₪' + n2(dl.vat));
     if (dl.fee > 0) h += row('עמלות סליקה' + (dl.feeEst ? ' ≈' : ''), '−₪' + n2(dl.fee));
@@ -275,7 +277,7 @@
       var items = (fx[r.date.slice(0, 7)] || []).filter(function (x) { return (x.day || 10) === Number(r.date.slice(8, 10)); });
       var evItems = exd[r.date] || [], evc = evItems.reduce(function (t, x) { return t + (Number(x.ils) || 0); }, 0);
       var fixed = items.reduce(function (t, x) { return t + (Number(x.ils) || 0); }, 0), total = r2(wa + shir + ads + i.fees + fixed + evc), profit = r2(i.revenue - total);
-      return { date: r.date, wa: wa, shir: shir, ads: ads, rev: i.revenue, vat: i.vat, fee: i.fees, feeEst: !!i.fee_estimated, pay: i.payments, deals: i.deals || [], fixed: fixed, fixedItems: items, evc: evc, evItems: evItems, total: total, profit: profit, net: r2(profit - i.vat) };
+      return { date: r.date, wa: wa, shir: shir, ads: ads, rev: i.revenue, vat: i.vat, fee: i.fees, feeEst: !!i.fee_estimated, pay: i.payments, deals: i.deals || [], refunds: i.refund_deals || [], fixed: fixed, fixedItems: items, evc: evc, evItems: evItems, total: total, profit: profit, net: r2(profit - i.vat) };
     });
   }
   var api = { mount: mount, render: render, dayHtml: dayHtml, buildLines: buildLines, chartBars: chartBars, ensureCss: ensureCss, signed: signed, n0: n0, panelHtml: panelHtml, totals: totals, rangeOf: rangeOf, chartHtml: chartHtml, listHtml: listHtml, monthTotals: monthTotals, toneOf: toneOf, addMonth: addMonth };

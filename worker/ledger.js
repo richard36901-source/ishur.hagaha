@@ -122,6 +122,13 @@ export function buildLedgerRows(cost, adByDay = {}, { from = '0000-00-00', to = 
       const k = r2(d.sum) + '|' + (d.name || ''); weak[k] = (weak[k] || 0) + 1;
       rows.push(...dealRows(day, d, weak[k]));
     }
+    /* 16/12 refunds: a row of its own on the day the money went back, a NEGATIVE income (the totals sum by the סוג column,
+       so income and the VAT inside it both drop). Its id is the credit invoice: stable, written once. */
+    for (const x of (cost.income[day].refund_deals || [])) {
+      if (!includeDemo && x.tok8 && demoTok8s(cost.events).has(String(x.tok8))) continue;
+      rows.push({ day, time: x.at ? ilHm(x.at) : '', type: IN, cat: 'זיכוי', desc: ['זיכוי', x.name, x.reason].map((v) => String(v || '').trim()).filter(Boolean).join(' · '), amount: -r2(x.sum), vat: -vatOf(x.sum),
+        src: 'חשבונית זיכוי' + (x.credit_invoice ? ' ' + x.credit_invoice : ''), id: `refund:${x.tok8 || ''}:${x.credit_invoice || day}`, note: x.original_invoice ? 'מול חשבונית ' + x.original_invoice : '' });
+    }
   }
   const topMonths = new Set((topups || []).map((t) => String(t.day).slice(0, 7)));
   for (const r of cost.days || []) {

@@ -184,7 +184,7 @@ export function lastTopup(rowsByMonth, vendor, share) {
 }
 export function incomeMonth(income, today) {
   const m = monthOf(today); let gross = 0, n = 0;
-  for (const [d, v] of Object.entries(income || {})) if (monthOf(d) === m) { gross += Number(v.revenue) || 0; n += Number(v.payments) || 0; }
+  for (const [d, v] of Object.entries(income || {})) if (monthOf(d) === m) { gross += Number(v.revenue) || 0; n += Number(v.payments) || 0; }   /* v.revenue is net of refunds (ops-money incomeDays, 16/12) */
   return { gross: r2(gross), ex_vat: r2(gross - gross * VAT_RATE / (1 + VAT_RATE)), payments: n };
 }
 

@@ -37,7 +37,8 @@ import { proxy as evProxy, appendTab, sheetId } from './evlog.js';
 import { installStagingGuard, wrapEmail, isStaging, isAllowedPhone } from './staging-guard.js';
 import { warmStatus, boardFast, timed } from './status-warm.js';   /* 28/11 board-speed: the board's KV reads start together */
 import { meterEnv, beginInvocation, endInvocation, dailyRollup } from './kvmeter.js';   /* 25/11 the KV bill: every KV call counted by prefix, no extra reads */   /* dev-staging 12/11: staging never reaches a real guest */
-import { createInvoice, token as morningToken, invoiceTerms, HOSTESS_TERMS } from './invoice.js';
+import { createInvoice, createCreditInvoice, token as morningToken, invoiceTerms, HOSTESS_TERMS } from './invoice.js';
+import { handleRefund, readRefunds, refundByTok8, refundsOf, refundView } from './refunds.js';   /* 16/12 refunds */
 import { safeCallParty, invitedFromCall } from './shir.js';   /* 23/11 headcount guard */
 import { callWindowState, msUntilCallWindow, sendWindowState, isNoContactDay, buildCallPayload, introFor, retellToCallResult, verifyRetellSignature, ilDate, shouldDial, inboundLookup, inboundVariables, inboundMetadata, inboundCallVerdict, leadFromRow, noaInboundVariables, openingLine } from './shir.js';
 import { mondayMarkWon, mondayUpsertLead, mondayGql, mondayFindLead, mondayLeadNotes } from './monday.js';
@@ -15934,6 +15935,10 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       return new Response(JSON.stringify(r.body), { status: r.status, headers: { 'Content-Type': 'application/json' } });
     }
     /* 28/11 the "תנועות" tab: status / preview / backfill / flush / sweep (ledger.js) */
+    /* 16/12 Richard: a refund is recorded (refunds.js): it shows on the client card and comes off income and profit. Managers only. */
+    if (url.pathname === '/api/refund' && request.method === 'POST')
+      return handleRefund(request, env, origin, { access: crewAccess, okJson, deny, logEvent: (e, r) => logEvent(e, r), createCreditInvoice,
+        nameOf: async (e, token) => { const raw = await readSnapshot(e, 'dashboard').catch(() => null); const ev = ((raw && raw.events && raw.events.values) || []).find(r => String((r || [])[1] || '').trim() === token); return ev ? String(ev[2] || ev[34] || '').trim() : ''; } });
     if (url.pathname === '/api/ledger' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
@@ -17197,6 +17202,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
               if (e.invoice || !e.token) return;
               try { const inv = JSON.parse((await env.RATE.get('invoice:' + e.token)) || 'null'); if (inv && inv.url) e.invoice = (inv.number ? inv.number + ' · ' : '') + inv.url; } catch {}
             }));
+            /* 16/12 Richard: who was refunded shows on the clients screen and on the client card (refunds.js, one read) */
+            try { const rf = await readRefunds(env), by = refundByTok8(rf); if (rf.length) for (const e of biz.events) { const t8 = String(e.token || '').slice(0, 8); if (!by[t8]) continue; e.refunded_ils = by[t8]; e.refunds = refundsOf(rf, e.token).map(refundView); } } catch {}
           }
           /* 03/11: linked sub-events (שבת חתן) — their own rows on the admin clients page */
           try {
