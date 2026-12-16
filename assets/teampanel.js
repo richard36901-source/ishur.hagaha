@@ -20,7 +20,7 @@
     var k = ''; try { k = localStorage.getItem('ishur_calls_key') || ''; } catch (e) {}
     if (!/^us\./.test(k)) return;   /* the panel needs a person: a Google session */
     var API = (window.ISHUR_CONFIG && window.ISHUR_CONFIG.endpoint) ? window.ISHUR_CONFIG.endpoint('status').replace(/\/api\/status$/, '') : 'https://go.ishur.io';
-    var S = { me: null, team: [], items: [], counts: {}, tab: 'assigned', all: false, open: false, view: 'list', item: null, events: null, busy: false, types: {}, sh: {} };
+    var S = { me: null, team: [], items: [], counts: {}, tab: 'assigned', all: false, open: false, view: 'list', item: null, events: null, busy: false, types: {}, sh: {}, uh: {} };
     try { S.open = sessionStorage.getItem('ishur_tp_open') === '1'; S.tab = sessionStorage.getItem('ishur_tp_tab') || 'assigned'; } catch (e) {}
 
     /* 26/11 track-speed: the panel's first answer (op 'me': who I am, the team, my items, the role map) is kept per tab
@@ -42,6 +42,15 @@
     /* 07/12 Richard: the user's picture beside the name (next/assets/avatars.js); nothing when there is none */
     function faceOf(email) { var F = window.IshurFaces, u = F && F.find('', email); if (!u || !u.img) return null; var i = document.createElement('img'); i.className = 'tp-av'; i.src = u.img; i.alt = ''; i.setAttribute('aria-hidden', 'true'); return i; }
     function nameOf(email) { for (var i = 0; i < S.team.length; i++) if (S.team[i].email === email) return S.team[i].name; return String(email || '').split('@')[0]; }
+    /* 16/12 Richard: a task has an urgency. The same five the Worker takes (task-notify.js), in list order. */
+    var URG = ['urgent', 'today', 'soon', 'week', 'none'], URG_HE = { urgent: 'דחוף', today: 'היום', soon: 'בזמן הקרוב', week: 'השבוע', none: 'ללא דחיפות' };
+    function urgOf(v) { return URG.indexOf(v) > -1 ? v : 'none'; }
+    function urgSelect(val, label) {
+      var s = el('select', 'tp-urg'); s.setAttribute('aria-label', label || 'דחיפות');
+      URG.forEach(function (u) { var o = el('option', '', (S.uh && S.uh[u]) || URG_HE[u]); o.value = u; s.appendChild(o); });
+      s.value = urgOf(val); return s;
+    }
+    function urgChip(v) { v = urgOf(v); if (v === 'none') return null; var c = el('span', 'tp-chip tp-u u-' + v, (S.uh && S.uh[v]) || URG_HE[v]); c.title = 'דחיפות: ' + c.textContent; return c; }
     function when(iso) { var d = new Date(iso); if (isNaN(d)) return ''; return d.toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }); }
     /* the same rules the Worker enforces (teamissues.js moveError), only to show the right buttons */
     function moves(it) {
@@ -159,6 +168,8 @@
       '.tp-sd{display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-end:.35rem;vertical-align:middle;background:var(--tp-warn)}.tp-sd.s-in_progress{background:var(--tp-gold)}.tp-sd.s-done{background:var(--tp-good)}.tp-sd.s-closed{background:var(--tp-ink3)}' +
       '.tp-i{display:inline-flex;align-items:center;gap:.18rem;min-width:0}.tp-i svg{flex:none;width:11px;height:11px}.tp-i.tp-cl{color:var(--tp-pine);font-weight:600;overflow:hidden;text-overflow:ellipsis}' +
       '.tp-add{flex-wrap:wrap;margin:0 0 .35rem}.tp-add .tp-evw{flex:1 1 0;min-width:0;position:relative;display:block}.tp-evbtn{display:flex;align-items:center;justify-content:space-between;gap:.4rem;width:100%;min-height:44px;padding:0 .7rem;border:1px solid var(--tp-line);border-radius:8px;background:var(--tp-card);color:var(--tp-ink3);font:inherit;cursor:pointer;text-align:right}.tp-evbtn.has{color:var(--tp-ink)}.tp-evl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tp-evbtn svg{width:14px;height:14px}.tp-evpop{position:absolute;top:calc(100% + 4px);inset-inline:0;z-index:6;background:var(--tp-card);border:1px solid var(--tp-line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.16);padding:.35rem}.tp-evpop[hidden]{display:none}.tp-evtabs{display:flex;gap:.25rem;margin-bottom:.3rem}.tp-evtabs button{flex:1;min-height:44px;border:0;border-radius:6px;background:none;color:var(--tp-ink2);font:inherit;font-size:.82rem;cursor:pointer}.tp-evtabs button[aria-pressed=true]{background:var(--tp-chip);color:var(--tp-ink);font-weight:700}.tp-add .tp-evpop input{width:100%;min-height:44px;flex:none}.tp-evlist{height:240px;overflow:auto;margin-top:.3rem}.tp-evo{display:flex;justify-content:space-between;align-items:center;gap:.5rem;width:100%;min-height:44px;padding:0 .5rem;border:0;border-radius:6px;background:none;color:var(--tp-ink);font:inherit;font-size:.86rem;text-align:right;cursor:pointer}.tp-evo:hover,.tp-evo:focus-visible{background:var(--tp-chip);outline:none}.tp-evnone{padding:.5rem}.tp-brk{flex-basis:100%;height:0}.tp-add:not(.tp-open) .tp-brk,.tp-add:not(.tp-open) .tp-evw,.tp-add:not(.tp-open) select{display:none!important}' +
+      '.tp-add select.tp-urg{max-width:6.6rem}.tp-u{flex:none;margin:0;font-weight:600}.tp-u.u-urgent{color:var(--tp-warn);font-weight:700;box-shadow:inset 0 0 0 1px var(--tp-warn)}.tp-u.u-today{color:var(--tp-gold);font-weight:700}' +
+      '.tp-durg{display:flex;align-items:center;gap:.4rem;margin:.45rem 0 0;font-size:.78rem;color:var(--tp-ink2)}.tp-d .tp-durg select{width:auto;min-height:44px;box-sizing:border-box;padding:0 .5rem;font:inherit;font-size:.84rem;border:1px solid var(--tp-line);border-radius:8px;background:var(--tp-card);color:var(--tp-ink)}.tp-d .tp-durg select:focus-visible{outline:none;border-color:var(--tp-pine)}' +
       '.tp-mic{flex:none;width:44px;min-height:44px;justify-content:center;padding:0}.tp-mic svg{width:18px;height:18px}.tp-mic.on{background:var(--tp-warn);border-color:var(--tp-warn);color:#fff}' +
       '.tp-bar2{display:flex;gap:.35rem;margin:auto -.6rem -1rem;padding:.35rem .6rem .5rem;position:sticky;bottom:-1rem;z-index:2;background:var(--tp-bg);border-top:1px solid var(--tp-line)}.tp-bar2 .tp-st{flex:1;margin:0}.tp-bar2 .tp-selbtn{width:40px;min-height:32px}' +
       '.tp-hd h2{display:none}.tp-hd.tp-hd0{display:none}@media (max-width:768px){.tp-hd.tp-hd0{display:flex}}' +
@@ -294,7 +305,7 @@
     function rowsFor() {
       var rank = { open: 0, in_progress: 1, done: 2, closed: 3 };
       return mineFor().filter(function (r) { return S.done === 'arch' ? r.status === 'closed' && r.arch : S.done ? r.status === 'closed' && !r.arch : r.status !== 'closed'; })
-        .sort(function (a, b) { return (rank[a.status] - rank[b.status]) || String(b.updated_at).localeCompare(String(a.updated_at)); });
+        .sort(function (a, b) { return (URG.indexOf(urgOf(a.urg)) - URG.indexOf(urgOf(b.urg))) || (rank[a.status] - rank[b.status]) || String(b.updated_at).localeCompare(String(a.updated_at)); });
     }
     function render() {
       if (!panel) return;
@@ -334,7 +345,7 @@
         var b = el('button', 'tp-row' + (r.status === 'closed' ? ' closed' : '') + (S.view === 'detail' && (S.openId === r.id) ? ' sel' : '')); b.type = 'button';
         var tl = el('b'), sd = el('i', 'tp-sd s-' + r.status); sd.title = S.sh[r.status] || r.status; sd.setAttribute('role', 'img'); sd.setAttribute('aria-label', S.sh[r.status] || r.status);
         tl.appendChild(sd); tl.appendChild(document.createTextNode(r.title)); b.appendChild(tl);
-        var rm = el('div', 'tp-m');
+        var rm = el('div', 'tp-m'); var uc = urgChip(r.urg); if (uc) rm.appendChild(uc);
         if (r.ev) { var cl = el('span', 'tp-i tp-cl'); cl.innerHTML = IC_USER; cl.appendChild(document.createTextNode(r.ev)); cl.title = 'לקוח: ' + r.ev; rm.appendChild(cl); }
         var ppl = el('span', 'tp-i');
         [r.opener, r.assignee].forEach(function (em, i) { if (i) ppl.appendChild(document.createTextNode('←')); var f = faceOf(em); if (f) ppl.appendChild(f); ppl.appendChild(document.createTextNode(nameOf(em))); });
@@ -401,7 +412,7 @@
       var title = String(S.addText || '').trim(); if (title.length < 2) title = 'הקלטה קולית · ' + len;
       var name = 'הקלטה ' + pad(d.getDate()) + '-' + pad(d.getMonth() + 1) + ' ' + pad(d.getHours()) + '-' + pad(d.getMinutes()) + '.' + (/mp4|aac|m4a/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : 'webm');
       S.busy = true; addSay('שומר את ההקלטה…');
-      api({ action: 'create', type: 'request', title: title.slice(0, 120), text: '', assignee: to, event: pickedEv() }).then(function (j) {
+      api({ action: 'create', type: 'request', title: title.slice(0, 120), text: '', assignee: to, event: pickedEv(), urgency: urgOf(S.addUrg) }).then(function (j) {
         if (!j || !j.ok || !j.item) { S.busy = false; return addSay('המשימה לא נשמרה, נסו שוב.', true); }
         take(j);
         return fetch(API + '/api/team-upload?id=' + encodeURIComponent(j.item.id) + '&name=' + encodeURIComponent(name) + '&hint=audio', { method: 'POST', headers: { 'x-ishur-session': k, 'Content-Type': 'application/octet-stream' }, body: blob })
@@ -409,7 +420,7 @@
             if (!u || !u.ok || !u.file) { S.busy = false; S.addText = ''; S.addMsg = 'המשימה נפתחה, אבל ההקלטה לא עלתה.'; S.addBad = true; S.done = false; return render(); }
             return api({ action: 'attach', id: j.item.id, files: [u.file.key] }).then(function (a) {
               S.busy = false; if (a && a.ok) take(a);
-              S.addText = ''; S.addEv = ''; S.done = false; S.addBad = !(a && a.ok); S.addMsg = a && a.ok ? 'ההקלטה נשמרה כמשימה' + (to === S.me.email ? '' : ' ל' + nameOf(to)) : 'ההקלטה עלתה אבל לא צורפה למשימה.';
+              S.addText = ''; S.addEv = ''; S.addUrg = ''; S.done = false; S.addBad = !(a && a.ok); S.addMsg = a && a.ok ? 'ההקלטה נשמרה כמשימה' + (to === S.me.email ? '' : ' ל' + nameOf(to)) : 'ההקלטה עלתה אבל לא צורפה למשימה.';
               render();
             });
           });
@@ -424,6 +435,7 @@
       var last = ''; try { last = sessionStorage.getItem('ishur_tp_who') || ''; } catch (e) {}
       who.value = S.team.some(function (t) { return t.email === last; }) ? last : (S.me.email !== 'richardtomskiy@gmail.com' && S.team.some(function (t) { return t.email === 'richardtomskiy@gmail.com'; }) ? 'richardtomskiy@gmail.com' : S.me.email);
       who.addEventListener('change', function () { try { sessionStorage.setItem('ishur_tp_who', who.value); } catch (e) {} });
+      var urg = urgSelect(S.addUrg, 'דחיפות'); urg.addEventListener('change', function () { S.addUrg = urg.value; });
       var go = el('button', 'tp-btn tp-pri tp-addgo', '+'); go.type = 'submit'; go.setAttribute('aria-label', 'הוספה');
       var mic = el('button', 'tp-btn tp-mic' + (S.rec ? ' on' : '')); mic.type = 'button'; mic.innerHTML = S.rec ? IC_STOP : IC_MIC; mic.title = 'הקלטה במקום כתיבה'; mic.setAttribute('aria-label', S.rec ? 'סיום ההקלטה ושמירה' : 'הקלטת משימה');
       mic.addEventListener('click', recToggle);
@@ -465,17 +477,17 @@
       /* 15/12 Richard ("שיהיה דינמי"): the client + assignee line shows only while the task box has text; an emptied box hides it again */
       var addSync = function () { S.addOpen = !!String(inp.value || '').trim(); f.classList.toggle('tp-open', S.addOpen); };
       addSync(); inp.addEventListener('input', addSync);
-      f.appendChild(inp); f.appendChild(mic); f.appendChild(go); f.appendChild(el('span', 'tp-brk')); f.appendChild(evWrap); f.appendChild(who);
+      f.appendChild(inp); f.appendChild(mic); f.appendChild(go); f.appendChild(el('span', 'tp-brk')); f.appendChild(evWrap); f.appendChild(who); f.appendChild(urg);
       var msg = el('div', 'tp-addmsg' + (S.addBad ? ' bad' : ''), S.addMsg || ''); msg.setAttribute('role', 'status');
       f.addEventListener('submit', function (e) {
         e.preventDefault(); var t = inp.value.trim();
         if (t.length < 2) { msg.className = 'tp-addmsg bad'; msg.textContent = 'כתבו לפחות שתי אותיות.'; inp.focus(); return; }
         if (S.busy) return; S.busy = true; go.disabled = true; inp.disabled = true; msg.className = 'tp-addmsg'; msg.textContent = 'מוסיף…';
         var to = who.value;
-        api({ action: 'create', type: 'request', title: t, text: '', assignee: to, event: pickedEv() }).then(function (j) {
+        api({ action: 'create', type: 'request', title: t, text: '', assignee: to, event: pickedEv(), urgency: urg.value }).then(function (j) {
           S.busy = false;
           if (!j || !j.ok) { S.addBad = true; S.addMsg = 'לא נשמר, נסו שוב.'; S.addFocus = true; render(); return; }
-          take(j); S.addText = ''; S.addEv = ''; S.addBad = false; S.addMsg = 'נוספה' + (to === S.me.email ? '' : ' ל' + nameOf(to)); S.addFocus = true; S.addOpen = false; S.done = false;
+          take(j); S.addText = ''; S.addEv = ''; S.addUrg = ''; S.addBad = false; S.addMsg = 'נוספה' + (to === S.me.email ? '' : ' ל' + nameOf(to)); S.addFocus = true; S.addOpen = false; S.done = false;
           if (to !== S.me.email && S.tab === 'assigned') S.addMsg += ' · מופיעה ב"פתחתי"';
           render(); setTimeout(function () { if (S.addMsg && !S.addBad) { S.addMsg = ''; var m2 = panel.querySelector('.tp-addmsg'); if (m2) m2.textContent = ''; } }, 4000);
         });
@@ -619,6 +631,21 @@
       if (it.type !== 'request') who.appendChild(el('span', 'tp-chip', S.types[it.type] || it.type));
       if (it.source === 'whatsapp') who.appendChild(el('span', 'tp-chip', 'מהוואטסאפ'));
       d.appendChild(who);
+      /* 16/12: the urgency. Whoever opened the task or holds it changes it here; anyone else sees the label. */
+      var meE = S.me && S.me.email, mayUrg = !it.readonly && it.status !== 'closed' && (it.opener === meE || it.assignee === meE);
+      if (mayUrg) {
+        var ur = el('label', 'tp-durg'); ur.appendChild(el('span', '', 'דחיפות'));
+        var us = urgSelect(it.urgency, 'שינוי דחיפות'); ur.appendChild(us);
+        us.addEventListener('change', function () {
+          if (S.busy) { us.value = urgOf(it.urgency); return; } S.busy = true; us.disabled = true;
+          api({ action: 'urgency', id: it.id, urgency: us.value }).then(function (j) {
+            S.busy = false; us.disabled = false;
+            if (!j || !j.ok) { us.value = urgOf(it.urgency); msg.textContent = 'הדחיפות לא נשמרה, נסו שוב.'; return; }
+            take(j); S.item = j.item; render();
+          });
+        });
+        d.appendChild(ur);
+      } else { var uc2 = urgChip(it.urgency); if (uc2) { var uw = el('div', 'tp-durg'); uw.appendChild(el('span', '', 'דחיפות')); uw.appendChild(uc2); d.appendChild(uw); } }
       if (it.event && it.event.name) { var evl = el('div', 'tp-m tp-i tp-cl'); evl.innerHTML = IC_USER; evl.appendChild(document.createTextNode(it.event.name + (it.event.date ? ' · ' + it.event.date : ''))); d.appendChild(evl); }
       if (it.text || (it.files || []).length) { var op = richText('tp-text', it.text); if ((it.files || []).length) op.appendChild(filesBox(it.files)); d.appendChild(op); }
       (it.comments || []).forEach(function (c) {
@@ -627,7 +654,7 @@
         if (c.files && c.files.length) w.appendChild(filesBox(c.files));
         d.appendChild(w);
       });
-      (it.history || []).slice(1).forEach(function (h) { d.appendChild(el('div', 'tp-m', '· ' + nameOf(h.by) + (h.file ? ' · ' + (h.note || 'קובץ נמחק') : ' העביר/ה ל' + (S.sh[h.to] || h.to)) + ' · ' + when(h.at))); });
+      (it.history || []).slice(1).forEach(function (h) { d.appendChild(el('div', 'tp-m', '· ' + nameOf(h.by) + (h.file ? ' · ' + (h.note || 'קובץ נמחק') : h.urg ? ' · ' + (h.note || 'דחיפות') : ' העביר/ה ל' + (S.sh[h.to] || h.to)) + ' · ' + when(h.at))); });
       var ta = el('textarea'); ta.placeholder = 'תגובה…'; ta.setAttribute('aria-label', 'תגובה'); ta.style.marginTop = '.7rem'; d.appendChild(ta);
       var cmp = composer(it.id, ta, true); d.appendChild(cmp.el);
       var msg = el('div', 'tp-msg'); d.appendChild(msg);
@@ -681,6 +708,8 @@
       S.team.forEach(function (t) { var o = el('option', '', t.name + (t.email === S.me.email ? ' (אני)' : '')); o.value = t.email; as.appendChild(o); });
       var others = S.team.filter(function (t) { return t.email !== S.me.email; }), other = others.filter(function (t) { return (t.roles || []).indexOf('dev') > -1; })[0] || others[0]; if (other) as.value = other.email;   /* a bug goes to the developer by default */
       f.appendChild(as);
+      f.appendChild(el('label', '', 'דחיפות'));
+      var ug = urgSelect('none', 'דחיפות'); f.appendChild(ug);
       var msg = el('div', 'tp-msg'); f.appendChild(msg);
       var acts = el('div', 'tp-acts');
       var ok = el('button', 'tp-btn tp-pri', 'פתיחת משימה'); ok.type = 'button';
@@ -691,7 +720,7 @@
         (S.events || []).forEach(function (e) { if (!ev && v && (e.name + (e.date ? ' · ' + e.date : '')) === v) ev = e; });
         if (!ev && v) ev = { t8: '', name: v.slice(0, 80), date: '' };
         if (S.busy) return; S.busy = true; ok.disabled = true;
-        api({ action: 'create', type: pick.type, title: ti.value.trim(), text: tx.value.trim(), assignee: as.value, event: ev }).then(function (j) {
+        api({ action: 'create', type: pick.type, title: ti.value.trim(), text: tx.value.trim(), assignee: as.value, event: ev, urgency: ug.value }).then(function (j) {
           if (!j || !j.ok) { S.busy = false; ok.disabled = false; msg.textContent = 'לא נשמר, נסו שוב.'; return; }
           take(j); S.tab = 'opened'; S.item = j.item;
           var finish = function () { S.busy = false; ok.disabled = false; S.view = 'detail'; render(); };
@@ -1019,7 +1048,7 @@
     function take(j) {
       if (j.counts) S.counts = j.counts;
       if (j.item) {
-        var s = { id: j.item.id, type: j.item.type, title: j.item.title, opener: j.item.opener, assignee: j.item.assignee, status: j.item.status, arch: j.item.archived ? 1 : 0, ev: j.item.event ? j.item.event.name : '', n: (j.item.comments || []).length, updated_at: j.item.updated_at, source: j.item.source || '' };
+        var s = { id: j.item.id, type: j.item.type, title: j.item.title, opener: j.item.opener, assignee: j.item.assignee, status: j.item.status, arch: j.item.archived ? 1 : 0, ev: j.item.event ? j.item.event.name : '', n: (j.item.comments || []).length, updated_at: j.item.updated_at, source: j.item.source || '', urg: urgOf(j.item.urgency) };
         S.items = S.items.filter(function (r) { return r.id !== s.id; }).concat([s]);
       }
     }
@@ -1047,7 +1076,7 @@
 
     var started = false;
     function start(j) {
-      S.me = j.me; S.team = j.team || []; S.items = j.items || []; S.counts = j.counts || {}; S.types = j.types || {}; S.sh = j.status_he || {};
+      S.me = j.me; S.team = j.team || []; S.items = j.items || []; S.counts = j.counts || {}; S.types = j.types || {}; S.sh = j.status_he || {}; S.uh = j.urgency_he || {};
       try { var adm = (j.me && j.me.roles || []).indexOf('admin') > -1; document.documentElement.classList.toggle('ibar-adm', adm); if (adm) localStorage.setItem('ishur_adm', '1'); else localStorage.removeItem('ishur_adm'); } catch (e) {}
       var sig = JSON.stringify([j.pages || [], j.page_of || {}, j.hide || []]);
       if (sig !== rolesSig) { roleNodes.forEach(function (n) { if (n.parentNode) n.parentNode.removeChild(n); }); roleNodes = []; rolesSig = sig; try { applyRoles(j); } catch (e) {} }
@@ -1059,6 +1088,8 @@
       tab.hidden = false; badge();
       var m = location.hash.match(/team=([A-Za-z0-9]+)/);
       if (m) { setOpen(true); openItem(m[1]); } else if (S.open) setOpen(true);
+      /* 16/12: a tap on the "משימה חדשה" alert takes an open page to #team=<id> (next/staff-sw.js) */
+      try { window.addEventListener('hashchange', function () { var h = location.hash.match(/team=([A-Za-z0-9]+)/); if (h && h[1] !== S.openId) { setOpen(true); openItem(h[1]); } }); } catch (e) {}
       if (!lastAsk) lastAsk = Date.now();   /* a page drawn from the saved copy asks at its first poll, not while it loads */
       setInterval(function () { if (document.visibilityState === 'visible' && Date.now() - lastAsk >= (S.open ? POLL_OPEN : POLL_BADGE)) refresh(); }, 3000);
       try { document.addEventListener('visibilitychange', seen); window.addEventListener('focus', seen); } catch (e) {}

@@ -27,7 +27,8 @@ const readList = async (env, p) => { try { const a = JSON.parse((await env.RATE.
 /* null = not our case (send as usual) · {ok, held:true, …} = kept */
 export async function holdIfClosed(env, to, text, d = {}) {
   const p = normPhone(to), body = String(text || '');
-  if (!p || !body || !env.RATE || !(await isTeamPhone(env, p, d.ownerPhone))) return null;
+  /* d.team: the caller already knows this is a team member (task-notify.js: the phone on a back-office user record) */
+  if (!p || !body || !env.RATE || !(d.team === true || await isTeamPhone(env, p, d.ownerPhone))) return null;
   const now = d.now || Date.now();
   let c = null; try { c = JSON.parse((await env.RATE.get('conv:' + p)) || 'null'); } catch {}
   /* the window that counts is Noa's line: a last message to the guests' number does not open it */

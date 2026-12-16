@@ -75,7 +75,7 @@ import { crewRoute, crewDocRoute, crewCalRoute, accessOf as crewAccess } from '.
 import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from './rep-calls.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
 import { rolesOf as staffRolesOf } from './roles.js';
 import { handleAvatar } from './avatar.js';   /* 07/12 staff pictures */
-import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment, openInvoiceTask, closeInvoiceTask, archiveClosed } from './teamissues.js';
+import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment, openInvoiceTask, closeInvoiceTask, archiveClosed, drainTaskNotices } from './teamissues.js';
 import { handleClientFile, handleClientFileMedia, archiveTick as clientFileArchive } from './client-file.js';   /* 28/11 תיק לקוח: one client's full timeline + proof export + the 7-year archive (client-file.js) */
 import { handleTeamUpload, handleTeamFile } from './teamfiles.js';   /* 26/11 files on team items (R2 team/…) */   /* 25/11 team issues panel + roles (teamissues.js, roles.js) */
 import { inboundExtras } from './wa-extras.js';
@@ -84,7 +84,7 @@ import { handleLeadsMonday } from './leads-monday.js';
 import { createManualClient, MANUAL_PURCHASE, findDuplicateClient } from './manual-client.js';
 import { invoiceColumnRoute } from './invoice-column.js';   /* 07/12 the owner-only "חשבונית" column on the clients table */
 import { handleStaffFeed, leadNew as feedLeadNew, saleClosed as feedSaleClosed } from './staff-feed.js';   /* 06/12 the in-page alert (assets/staff-island.js): a new lead, a sale, an upgrade */
-import { handleStaffPush, notifyOwner as staffNotifyOwner } from './staff-push.js';   /* 05/12 alerts to a worker's own devices when a customer answers her conversation */
+import { handleStaffPush, handleStaffPushKind, pushTask as staffPushTask, notifyOwner as staffNotifyOwner } from './staff-push.js';   /* 05/12 alerts to a worker's own devices when a customer answers her conversation */
 import { handleLeadStats } from './lead-stats.js';   /* 05/12 lead analytics: when leads come in and close, calls and time per lead (next/leads-stats.html) */
 import { periodicReport, monthIncome, reportText, monthCut, ilDay as reportDay, reportHtml, reportPdfHtml, reportPdf } from './periodic-report.js';
 import { handleHostessPay, handleReceiptUpload, handleReceiptGet, syncShift, hostessDayMessages } from './hostess-pay.js';
@@ -12227,6 +12227,10 @@ export function shabbatHold(now = Date.now()) {
   const h = Number(p.hour);
   return (p.weekday === 'Fri' && h >= 14) || p.weekday === 'Sat' || (p.weekday === 'Sun' && h < 6);
 }
+/* 16/12 task-notify.js: how a new task reaches its assignee (app push; WhatsApp from Noa's line when cfg:task_wa is "1") */
+function taskDeps(env) {
+  return { pushTask: staffPushTask, sendText: (e, to, text) => sendText(e, to, text, 'client', { who: 'נועה (משימה חדשה)' }), sendTemplate, shabbatHold, ownerPhone: (env && env.OWNER_PHONE) || OWNER_PHONE };
+}
 async function handleWaSend(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -12897,6 +12901,7 @@ const WORKER = {
       ctx.waitUntil(reconcileLeads(env).catch(() => {}));
       ctx.waitUntil(drainTriedReach(env, opsDeps(), { store: crmStoreOrNull(env) }).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainOneoffs', () => drainOneoffs(env, oneoffDeps())).catch(() => {}));
+      ctx.waitUntil(drainTaskNotices(env, taskDeps(env)).catch(() => {}));   /* 16/12 new-task notices that waited for 09:00 / the end of Shabbat */
       /* 15/12 team tasks: Sunday 06:00–08:59 Israel, once: closed tasks move to the archive (teamissues.js archiveClosed) */
       ctx.waitUntil((async () => {
         const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', weekday: 'short', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
@@ -15388,7 +15393,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         const dup = findDuplicateClient((raw && raw.events && raw.events.values) || [], b.phone, { event_date: String(b.event_date || ''), occasion: String(b.occasion || '') });
         if (dup) return okJson({ ok: false, why: 'duplicate', existing: dup }, origin);
       }
-      const r = await createManualClient(env, b, { manager: true, user: (acc.me && acc.me.email) || '', invoiceTask: (e, x) => openInvoiceTask(e, x), runPayment: f => processGrowPayment(env, f),
+      const r = await createManualClient(env, b, { manager: true, user: (acc.me && acc.me.email) || '', invoiceTask: (e, x) => openInvoiceTask(e, x, Date.now(), taskDeps(e)), runPayment: f => processGrowPayment(env, f),
         reportPurchase: async (e, x) => { if (!crmEventsOn(e)) return { skip: 'off' }; const why = capiSkip(e, { phone: x.phone, ref: x.ref }); if (why) return { skip: why }; await capiPurchase(e, { phone: x.phone, value: x.value, ref: x.ref, source: 'system' }); return { sent: true }; }, log: x => logEvent(env, x) });
       if (r.status === 400) return deny(400, r.why, origin);
       if (r.ok && fromLead) {
@@ -16943,10 +16948,11 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     if (url.pathname === '/api/crew-doc' && request.method === 'POST') return crewDocRoute(request, env, origin);
     if (url.pathname === '/api/staff-feed' && request.method === 'POST') return handleStaffFeed(request, env, origin, { okJson, deny, isAdmin });
     if (url.pathname === '/api/staff-push' && request.method === 'POST') return handleStaffPush(request, env, origin, { okJson, deny, isAdmin });
+    if (url.pathname === '/api/staff-push-kind' && request.method === 'POST') return handleStaffPushKind(request, env, origin, { okJson, deny });   /* 16/12 the service worker asks what its empty push is about */
     if (url.pathname === '/api/callers' && request.method === 'POST') return handleCallers(request, env, origin, { okJson, deny, isAdmin, normPhone, kvPrefix, rolesOf: staffRolesOf, access: crewAccess });
     /* 28/11 recorded outbound calls of the human reps: the switch cfg:rep_calls is OFF by default (rep-calls.js) */
     if (url.pathname === '/api/rep-call' && request.method === 'POST') return handleRepCall(request, env, origin, repCallDeps());
-    if (url.pathname === '/api/team' && request.method === 'POST') return handleTeam(request, env, origin, { okJson, deny, isAdmin, slackSend, logEvent, listEvents: teamEvents, listLeads: teamLeads });
+    if (url.pathname === '/api/team' && request.method === 'POST') return handleTeam(request, env, origin, { okJson, deny, isAdmin, slackSend, logEvent, listEvents: teamEvents, listLeads: teamLeads, ...taskDeps(env) });
     if (url.pathname === '/api/hostess-pay' && request.method === 'POST') return handleHostessPay(request, env, origin, { okJson, deny, isAdmin, kvPrefix, access: crewAccess });
     if (url.pathname === '/api/hostess-receipt' && request.method === 'POST') return handleReceiptUpload(request, env, origin, { okJson, deny, adminKeyOk: payKeyOk });
     if (url.pathname === '/api/hostess-receipt' && request.method === 'GET') return handleReceiptGet(env, url);
