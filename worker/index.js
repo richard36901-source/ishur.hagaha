@@ -118,7 +118,8 @@ import { linkedTo as identLinkedTo } from './identity.js';
 import { handleAppAdmin } from './app-admin.js';
 import { guard as ipGuard, listBlocked as ipListBlocked, unblockIp, blockIp, bodyHasFakeKey, FAKE_KEY as IP_FAKE_KEY } from './ipguard.js';
 import { handleEsign } from './esign.js';
-import { mcpRoute } from './mcp.js';   /* 15/12 MCP server, phase A read only (mcp.js); off unless MCP_ON = "1" */
+import { mcpRoute } from './mcp.js';
+import { mcpOauthRoute } from './mcp-oauth.js';   /* 16/12 the MCP sign-in (OAuth 2.1, mcp-oauth.js): it adds the token resolver and answers /mcp; off with the same switch */   /* 15/12 MCP server, phase A read only (mcp.js); off unless MCP_ON = "1" */
 import { TEMPLATE_ISHUR, TEMPLATE_INFLUENCER } from './esign-template-ishur.js';
 import { TERMS as TERMS_NOW } from './terms-version.js';
 import { unlinkAll as identUnlinkAll } from './identity.js';
@@ -12668,6 +12669,8 @@ function mcpDeps() {
     } };
 }
 function swrDeps() { return { isAdmin, cors, isRead: (p, b) => quietRead(p, b), fetchMain: (r, e, c) => WORKER.fetchMain(r, e, c) }; }
+/* 16/12 mcp-oauth.js: the same reach as mcpDeps, plus the per-IP counter for the sign-in endpoints */
+function mcpOauthDeps() { return { ...mcpDeps(), overBudget }; }
 /* admin read routes that are not on the batch list but are polled by the pages (inbox: callers every 60 s; leads: playbook) —
    never "a change" for the overview copies */
 const SWR_READS = new Set(['/api/callers', '/api/playbook']);
@@ -13020,6 +13023,7 @@ const WORKER = {
     const meter = beginInvocation(env, request.method + ' ' + new URL(request.url).pathname.replace(/[0-9a-f-]{20,}|\d{6,}/gi, '#'));
     const done = () => { const p = endInvocation(env, meter).catch(() => {}); try { ctx.waitUntil(p); } catch {} };
     try {
+      { const og = await mcpOauthRoute(request, env, ctx, mcpOauthDeps()); if (og) return hardenResponse(og); }   /* 16/12 MCP sign-in (mcp-oauth.js): /authorize, /oauth/*, and /mcp with the token resolver; null = not its path, or the server is off */
       { const mr = await mcpRoute(request, env, ctx, mcpDeps()); if (mr) return hardenResponse(mr); }   /* 15/12 MCP (mcp.js): its own sign-in, so it answers before the back-office gate; null = not an MCP path */
       const g = await authGate(request, env, ctx, { isRead: (p, m, b) => homeReadOk(p, m, b) || quietRead(p, b) }); if (g.response) return hardenResponse(g.response);
       /* 25/11 team-log.js: a signed-in user's successful change → one line in words on the users page */
