@@ -1614,6 +1614,33 @@
   document.addEventListener('keydown', function (e) { if (e.key !== 'Escape' || !lupP || document.querySelector('.im-pop,.ux-dlg,.ux-confirm')) return; var a = document.activeElement; if (a && a.classList && a.classList.contains('lu-hin')) return; if (a && lupIn.contains(a) && dirty(a) && a.getAttribute('data-f')) return; e.stopImmediatePropagation(); closeLup(); }, true);
   window.addEventListener('popstate', closeLup);
   /* a call: the recorded dial of our call centre when this person may use it, else the phone's own dialler; either way the summary form opens */
+  /* the phone's choice popup (16/12): native <dialog>, centred by its own inline style (the page zeroes every margin),
+     four rows of 48px. WhatsApp opens the lead's chat in our inbox, so the message leaves from Noa's number. */
+  function phoneChoice(id, from) {
+    var l = by(id), d = l && p972(l.phone); if (!d) return;
+    var old = document.getElementById('phCh'); if (old) old.remove();
+    var local = '0' + d.slice(3), dg = document.createElement('dialog'); dg.id = 'phCh'; dg.setAttribute('aria-label', 'פעולות למספר ' + local);
+    dg.style.cssText = 'position:fixed;inset:0;margin:auto;height:fit-content;width:min(320px,calc(100vw - 2rem));padding:0;border:1px solid var(--line,#e3e0d8);border-radius:8px;background:var(--card,#fff);color:var(--ink,#1c1f1c);box-shadow:0 16px 48px rgba(0,0,0,.22)';
+    function row(tag, attrs, icon, he) { return '<' + tag + ' ' + attrs + ' style="display:flex;align-items:center;gap:.7rem;width:100%;min-height:48px;padding:0 1rem;border:0;border-top:1px solid var(--line,#e3e0d8);background:none;color:inherit;font:inherit;font-size:.95rem;text-decoration:none;text-align:start;cursor:pointer;box-sizing:border-box">' + icon + '<span>' + he + '</span></' + tag + '>'; }
+    var IC_SMS = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
+      IC_CP = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+    dg.innerHTML = '<div style="padding:.8rem 1rem .7rem"><div style="font-weight:700;font-size:1rem">' + esc(l.name || '') + '</div><div dir="ltr" style="text-align:right;font-size:.9rem;opacity:.75">' + esc(fmtPhone(l.phone)) + '</div></div>' +
+      row('a', 'data-pc="call" href="tel:+' + d + '"', IC_CALL, 'להתקשר') +
+      row('a', 'data-pc="sms" href="sms:+' + d + '"', IC_SMS, 'לשלוח SMS') +
+      row('a', 'data-pc="wa" href="inbox.html#p=' + d + '&only=1"', IC_CHAT, 'לשלוח וואטסאפ') +
+      row('button', 'type="button" data-pc="copy"', IC_CP, 'להעתיק את המספר') +
+      '<button type="button" data-pc="x" style="display:block;width:100%;min-height:48px;border:0;border-top:1px solid var(--line,#e3e0d8);background:none;color:inherit;font:inherit;font-weight:600;cursor:pointer">ביטול</button>';
+    function shut() { try { dg.close(); } catch (e) {} dg.remove(); if (from && from.focus && document.contains(from)) { try { from.focus({ preventScroll: true }); } catch (e) {} } }
+    dg.addEventListener('click', function (ev) {
+      ev.stopPropagation();   /* the list's own handler must not read these links as "call and open the summary" */
+      if (ev.target === dg) { shut(); return; }
+      var b = ev.target.closest('[data-pc]'); if (!b) return; var k = b.getAttribute('data-pc');
+      if (k === 'copy') { var done = function () { toast('המספר הועתק'); }; try { navigator.clipboard.writeText(local).then(done, function () {}); } catch (e) {} }
+      shut();   /* a link row: the browser follows it after this handler */
+    });
+    dg.addEventListener('cancel', function (ev) { ev.preventDefault(); shut(); });
+    document.body.appendChild(dg); if (dg.showModal) dg.showModal(); else dg.setAttribute('open', '');
+  }
   function callLead(id, viaLink) {
     var l = by(id), d = l && p972(l.phone); if (!d) return;
     openLup(id, 'call');
@@ -1850,7 +1877,8 @@
     var cb0 = e.target.closest('[data-call]'); if (cb0) { e.preventDefault(); callLead(cb0.dataset.call); return; }
     var tl = e.target.closest('a[href^="tel:"]'); if (tl) {
       /* 16/12 Richard: on a phone the call icon only dials (the phone shows its own call button); the summary window does not open over the card */
-      if (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches) return;
+      /* 16/12 Richard, later the same day: on a phone the icon opens a small centred choice: call, SMS, WhatsApp, copy */
+      if (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches) { var ph0 = tl.closest('.lead'), pid0 = ph0 ? ph0.dataset.p : sheetP; e.preventDefault(); phoneChoice(pid0, tl); return; }
       var lh = tl.closest('.lead'), tid = lh ? lh.dataset.p : sheetP; if (tid) callLead(tid, true); return; }
     var rb = e.target.closest('[data-reach]'); if (rb) { reach(rb.dataset.reach); return; }
     if (e.currentTarget === sheetEl && sheetP) {
