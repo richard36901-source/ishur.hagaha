@@ -163,10 +163,16 @@ REVIEW_PHONE = "0500005201"   # its owner: a test phone
 TEAMNOTE_LINEAR = "on"   # 04/12: a team note that is a task opens a Linear issue (teamnotes.js); staging only until Richard says go, then the same line goes into [vars]
 GUEST_LANG = "on"   # 22/11 round 7 Part B: guest messages in the event's language (guest-lang.js); staging only, production stays off
 GOOGLE_CLIENT_IDS = "141736472121-38deufih5suu1nvrch1a4mvh53qv0qoh.apps.googleusercontent.com"   # 22/11 Sign in with Google: the app's iOS OAuth client (identity.js); public, not a secret
-# 15/12 MCP server (mcp.js), phase A read only. OFF: it answers 404 until the line below is uncommented and deployed.
-# Even then every /mcp call answers 401 until the OAuth glue is built (it needs @cloudflare/workers-oauth-provider and a
-# new KV namespace bound as OAUTH_KV). KV cfg:mcp = off closes it again without a deploy.
+# 15/12 MCP server for Claude (mcp.js read tools, 16/12 mcp-oauth.js sign-in, mcp-actions.js action tools). OFF.
+# Switch 1, MCP_ON = "1": /mcp, /authorize, /oauth/token, /oauth/register and the two /.well-known/oauth-* documents answer.
+#   Without it every one of them answers as before (404). KV cfg:mcp = off closes it again without a deploy.
+# Switch 2, MCP_ACT_ON = "1" (needs switch 1): the action tools and the "actions" tick on the consent page.
+#   KV cfg:mcp_act = off closes it again without a deploy. Without it the server only reads.
+# No new secret and no new KV namespace: the sign-in keeps its records in RATE under mcpo:*. The Google client behind
+# KV cfg:google_client_id must list https://go.ishur.io (and https://go-staging.ishur.io) as an authorised JavaScript origin.
+# To turn on: put the line(s) in [vars] (production) or [env.staging.vars] (staging) and deploy.
 # MCP_ON = "1"
+# MCP_ACT_ON = "1"
 SLACK_STRICT = "1"
 SHIR_INBOUND_AGENT = "agent_c7d317f758ed084571630ce25e"
 NOA_FROM = "+972555077733"

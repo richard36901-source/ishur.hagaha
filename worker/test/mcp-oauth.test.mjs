@@ -411,8 +411,8 @@ test('end to end through the real Worker entry: register, authorize as the owner
 test('wiring: the sign-in route sits right before mcp.js\'s own line, adds the resolver itself, and the switch stays off in the repo', () => {
   const idx = readFileSync(new URL('../index.js', import.meta.url), 'utf8'), src = readFileSync(new URL('../mcp-oauth.js', import.meta.url), 'utf8'), toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
   assert.match(idx, /\{ const og = await mcpOauthRoute\(request, env, ctx, mcpOauthDeps\(\)\); if \(og\) return hardenResponse\(og\); \}[^\n]*\n\s+\{ const mr = await mcpRoute\(request, env, ctx, mcpDeps\(\)\);/);
-  assert.match(idx, /function mcpOauthDeps\(\) \{ return \{ \.\.\.mcpDeps\(\), overBudget \}; \}/);
-  assert.match(src, /mcpRoute\(request, env, ctx, \{ \.\.\.deps, resolveToken \}\)/);
-  assert.deepEqual([...src.matchAll(/^import .* from '([^']+)';/gm)].map(m => m[1]), ['./mcp.js', './auth.js'], 'no OAuth library, nothing that needs cloudflare:workers');
+  assert.match(idx, /function mcpOauthDeps\(\) \{\n  return \{ \.\.\.mcpDeps\(\), overBudget, /);
+  assert.match(src, /mcpRoute\(request, env, ctx, \{ \.\.\.deps, resolveToken, actions \}\)/);
+  assert.deepEqual([...src.matchAll(/^import .* from '([^']+)';/gm)].map(m => m[1]), ['./mcp.js', './auth.js', './mcp-actions.js'], 'no OAuth library, nothing that needs cloudflare:workers');
   assert.doesNotMatch(toml, /^\s*MCP_(ACT_)?ON\s*=/m);
 });

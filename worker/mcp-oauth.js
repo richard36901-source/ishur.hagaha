@@ -31,8 +31,9 @@
    access tokens run out within the hour), or switch the server off. */
 import { mcpRoute, mcpOn, isMcpPath, ownerUser, ownerFromGoogle, registrationGate, MCP_SCOPE, MCP_HOSTS } from './mcp.js';
 import { parseJwt, normEmail } from './auth.js';
+import { actions, actOn, ACT_SCOPE } from './mcp-actions.js';
+export { actOn, ACT_SCOPE };
 
-export const ACT_SCOPE = 'ishur.act';
 export const SCOPES = [MCP_SCOPE, ACT_SCOPE];
 const AS_META = '/.well-known/oauth-authorization-server';
 export const OAUTH_PATHS = ['/authorize', '/oauth/token', '/oauth/register', AS_META];
@@ -80,14 +81,6 @@ export function scopesOf(value) {
   const known = SCOPES.filter(s => asked.includes(s));
   return known.length ? [...new Set([MCP_SCOPE, ...known])] : null;   /* act never comes without read */
 }
-/* the second switch: the action tools (mcp-actions.js). Off unless MCP_ACT_ON = "1"; KV cfg:mcp_act = off closes it without a deploy. */
-export async function actOn(env) {
-  if (!env || env.MCP_ACT_ON !== '1' || !(await mcpOn(env))) return false;
-  let v = ''; try { v = String((await env.RATE.get('cfg:mcp_act')) || '').trim(); } catch { return false; }
-  if (v.startsWith('{')) { try { v = String(JSON.parse(v).value || ''); } catch { v = 'off'; } }
-  return v !== 'off';
-}
-
 /* ── metadata (RFC 8414) ──────────────────────────────────────────────────── */
 export const serverMetadata = origin => ({
   issuer: origin, authorization_endpoint: origin + '/authorize', token_endpoint: origin + '/oauth/token', registration_endpoint: origin + '/oauth/register',
@@ -121,7 +114,7 @@ async function register(request, env, deps) {
 const PAGE_HEADERS = nonce => ({ 'content-type': 'text/html; charset=utf-8', ...NO_STORE, 'x-frame-options': 'DENY', 'cross-origin-opener-policy': 'same-origin-allow-popups', 'referrer-policy': 'strict-origin-when-cross-origin',
   'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src https://accounts.google.com/gsi/; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; img-src data:; frame-ancestors 'none'; base-uri 'none'` });
 const READS = 'אירועים ופרטיהם, רשימות אורחים (שם, תשובה, שולחן; טלפון רק 4 ספרות אחרונות), לוח השליחות, ביקורת סבבים, עצירות, משימות צוות, יומן שיחות, הכנסות והוצאות.';
-const ACTS = 'שליחת הודעת WhatsApp ללקוח או לליד מהקו של נועה, הערה וסטטוס של ליד, הגדרות אירוע, תשובת אורח, משימת צוות. כל פעולה מוצגת קודם לאישור שלך ועוברת את כל הכללים של המערכת (שעות שקטות, שבת, תבניות, תקרות).';
+const ACTS = 'שליחת הודעת WhatsApp ללקוח או לליד מהקו של נועה, שינוי תשובה של אורח, הגדרות אירוע, פתיחת משימת צוות. כל פעולה מוצגת קודם לאישור שלך ועוברת את כל הכללים של המערכת (שעות שקטות, שבת, תבניות, תקרות).';
 export function consentPage({ handle, clientName, redirectHost, loopback, googleClientId, gNonce, scopes, actOpen, note = '' }, nonce) {
   const act = scopes.includes(ACT_SCOPE) && actOpen;
   return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="color-scheme" content="light dark">
@@ -289,7 +282,7 @@ export async function resolveToken(env, tok, request) {
 export async function mcpOauthRoute(request, env, ctx, deps = {}) {
   const url = new URL(request.url), path = url.pathname, oauth = isOauthPath(path);
   if (!oauth && !isMcpPath(path)) return null;
-  if (!oauth) return mcpRoute(request, env, ctx, { ...deps, resolveToken });   /* /mcp and its metadata: mcp.js, with the resolver only this file may add */
+  if (!oauth) return mcpRoute(request, env, ctx, { ...deps, resolveToken, actions });   /* /mcp and its metadata: mcp.js, with the resolver only this file may add, and the action tools (mcp-actions.js, their own switch) */
   if (!MCP_HOSTS.includes(url.hostname) || !(await mcpOn(env))) return null;
   if (path !== '/authorize' && request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (path === AS_META) return request.method === 'GET' ? json(serverMetadata(url.origin)) : new Response(null, { status: 405, headers: { allow: 'GET, OPTIONS' } });

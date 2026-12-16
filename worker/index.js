@@ -12669,8 +12669,18 @@ function mcpDeps() {
     } };
 }
 function swrDeps() { return { isAdmin, cors, isRead: (p, b) => quietRead(p, b), fetchMain: (r, e, c) => WORKER.fetchMain(r, e, c) }; }
-/* 16/12 mcp-oauth.js: the same reach as mcpDeps, plus the per-IP counter for the sign-in endpoints */
-function mcpOauthDeps() { return { ...mcpDeps(), overBudget }; }
+/* 16/12 mcp-oauth.js: the same reach as mcpDeps, plus the per-IP counter for the sign-in endpoints; mcp-actions.js: the Shabbat
+   rule, and an event's guests with their ids. The full event token is resolved HERE and goes only into the request an action builds. */
+function mcpOauthDeps() {
+  return { ...mcpDeps(), overBudget, shabbatHold: () => shabbatHold(),
+    eventGuests: async (env, t8) => {
+      const raw = await readSnapshot(env, 'guest').catch(() => null);
+      const ev = ((raw && raw.events && raw.events.values) || []).find(r => String((r || [])[1] || '').trim().slice(0, 8) === t8);
+      if (!ev) return null;
+      const tk = String(ev[1]).trim(), named = ((await teamEvents(env).catch(() => null)) || []).find(e => String(e.t8 || '').slice(0, 8) === t8);
+      return { token: tk, name: (named && named.name) || '', guests: ((raw.guests && raw.guests.values) || []).filter(g => String(g[28] || '').trim() === tk).map(g => ({ id: g[2], name: g[3], phone: g[4], rsvp: g[15], people: g[13] || g[5] })) };
+    } };
+}
 /* admin read routes that are not on the batch list but are polled by the pages (inbox: callers every 60 s; leads: playbook) —
    never "a change" for the overview copies */
 const SWR_READS = new Set(['/api/callers', '/api/playbook']);
