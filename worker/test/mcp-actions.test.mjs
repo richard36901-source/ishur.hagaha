@@ -4,13 +4,14 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { actions, ACTIONS, actionList, actOn, noLift, ACT_SCOPE, CONFIRM_TTL, ACT_LIMIT } from '../mcp-actions.js';
+import { actions, ACTIONS, actionList, actOn, noLift, eventOfSnapshot, onGuestList, ACT_SCOPE, CONFIRM_TTL, ACT_LIMIT } from '../mcp-actions.js';
+import { leadSendOpen } from '../crm.js';
 import { mcpOauthRoute } from '../mcp-oauth.js';
 import { MCP_SCOPE, TOOLS } from '../mcp.js';
 import worker, { shabbatHold } from '../index.js';
 
 const OWNER = 'owner@example.test', STAFF = 'staff@example.test', KEY = 'test-admin-key-0123456789';
-const TOKEN = 'aaaaaaaa-1111-4222-8333-bbbbbbbbbbbb', T8 = 'aaaaaaaa', CLIENT = '972500005201', LEAD = '972500005202', GUESTLINE = '972500005203';
+const TOKEN = 'aaaaaaaa-1111-4222-8333-bbbbbbbbbbbb', T8 = 'aaaaaaaa', CLIENT = '972500005201', LEAD = '972500005202', GUESTLINE = '972500005203', ONLIST = '972500005211';
 /* Wednesday 16/12/2026: noon, 22:00 (quiet), 08:30 (quiet); Saturday 19/12 noon (Shabbat) — Israel is UTC+2 in December */
 const NOON = Date.parse('2026-12-16T10:00:00Z'), NIGHT = Date.parse('2026-12-16T20:00:00Z'), EARLY = Date.parse('2026-12-17T06:30:00Z'), SHABBAT = Date.parse('2026-12-19T10:00:00Z');
 const at = ms => { mock.timers.reset(); mock.timers.enable({ apis: ['Date'], now: ms }); };
@@ -26,6 +27,7 @@ const users = () => ({ ['user:' + OWNER]: JSON.stringify({ email: OWNER, name: '
 const envAct = (extra = {}, kv = {}) => ({ MCP_ON: '1', MCP_ACT_ON: '1', ADMIN_KEY: KEY, RATE: memKv({ ...users(), ...kv }), ...extra });
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
 const GUESTS = [{ id: 'g1', name: 'אורח בדיקה אחת', phone: '972500005211', rsvp: 'מגיע', people: '2' }, { id: 'g2', name: 'אורחת בדיקה שתיים', phone: '0500005212', rsvp: '', people: '' }, { id: 'g3', name: 'אורחת בדיקה שתיים', phone: '0500005213', rsvp: 'לא מגיע', people: '' }];
+const LEADS = [{ id: 'm7001', name: 'ליד בדיקה אחת', phone: '0500005202', status: 'חדש', next: '' }, { id: 'm7002', name: 'ליד בדיקה כפול', phone: '0500005204', status: 'בטיפול', next: '2026-12-20' }, { id: 'm7003', name: 'ליד בדיקה כפול', phone: '0500005204', status: 'חדש', next: '' }];
 const TEMPLATES = [{ name: 'ishur_test_followup', lang: 'he', body: 'שלום {{1}}, רצינו לבדוק מה שלומך לקראת {{2}}.', params: ['שם', 'אירוע'], supported: true }, { name: 'ishur_test_old', lang: 'he', body: 'x', params: [], supported: false }];
 /* the stub back office: what its routes would answer; every call is recorded */
 function mkDeps(over = {}, st = {}) {
@@ -40,25 +42,27 @@ function mkDeps(over = {}, st = {}) {
     '/api/answers-log': () => ({ ok: true, guest_id: 'g2', rsvp: 'מגיע', party: 3 }),
     '/api/event-settings': b => ({ ok: true, settings: { gift_on_yes: true, gift_on_no: true, gift_on_thanks: false, call_window: null, ...(b.settings || {}) } }),
     '/api/team': b => ({ ok: true, item: { id: 'ti_test_1', title: b.title }, notified: true }),
+    '/api/crm/leads/board': () => ({ ok: true, items: LEADS, statuses: ['חדש', 'בטיפול', 'סגר', 'לא רלוונטי'] }),
+    '/api/crm/leads/m7001/call-log': b => (state.leadAnswer || { ok: true, lead: { id: 'm7001', status: b.status || 'חדש' } }),
   };
-  return { calls, audits, state, audit: async (env, r) => { audits.push(r); }, overBudget: async () => false, shabbatHold: () => shabbatHold(),
+  return { calls, audits, state, audit: async (env, r) => { audits.push(r); }, overBudget: async () => false, shabbatHold: () => shabbatHold(), leadHoursOpen: () => leadSendOpen(Date.now()), guestPhone: async (env, phone) => phone === ONLIST,
     listEvents: async () => [{ t8: T8, name: 'חתונת בדיקה א', date: '2026-12-20' }],
     eventGuests: async (env, t8) => (t8 === T8 ? { token: TOKEN, name: 'חתונת בדיקה א', guests: GUESTS } : null),
-    fetchMain: async rq => { const p = new URL(rq.url).pathname, body = await rq.json(); calls.push({ p, body, user: rq.headers.get('x-ishur-user') }); const f = routes[p]; const j = f ? f(body) : { ok: false, error: 'no-route' }; return new Response(JSON.stringify(j), { status: f && j.ok !== false || j.error === 'needs-confirm' ? 200 : 404 }); },
+    fetchMain: async rq => { const p = new URL(rq.url).pathname, body = await rq.json(); calls.push({ p, body, user: rq.headers.get('x-ishur-user') }); const f = routes[p]; const j = f ? f(body) : { ok: false, error: 'no-route' }; return new Response(JSON.stringify(j), { status: f && j.ok !== false || j.error === 'needs-confirm' ? 200 : j.error === 'conflict' ? 409 : 404 }); },
     ...over };
 }
 const mkC = (env = envAct(), deps = mkDeps(), over = {}) => ({ env, ctx, deps, email: OWNER, scope: [MCP_SCOPE, ACT_SCOPE], grant: 'a'.repeat(32), ...over });
 const run = async (c, name, args) => { const r = await actions.call(c, name, args); const text = r.content[0].text; return { isError: r.isError, text, j: text.startsWith('{') ? JSON.parse(text) : null }; };
-const WRITE_PATHS = ['/api/inbox/send', '/api/answers-log', '/api/team'];
+const WRITE_PATHS = ['/api/inbox/send', '/api/answers-log', '/api/team', '/api/crm/leads/m7001/call-log'];
 const writes = c => c.deps.calls.filter(x => WRITE_PATHS.includes(x.p) && (x.p !== '/api/team' || x.body.action) || (x.p === '/api/event-settings' && x.body.settings));
 const xKeys = env => [...env.RATE.m.keys()].filter(k => k.startsWith('mcpo:x:'));
 /* one valid first step per tool */
 const ARGS = { send_message: { phone: '0500005202', text: 'שלום, זו הודעת בדיקה.' }, guest_answer_set: { event_id: T8, guest: 'אורח בדיקה אחת', answer: 'not_coming', reason: 'ביקש בטלפון' },
-  event_settings_change: { event_id: T8, gift_on_no: false }, team_task_create: { type: 'request', title: 'משימת בדיקה', text: 'פרטים לבדיקה' } };
+  event_settings_change: { event_id: T8, gift_on_no: false }, lead_update: { phone: '0500005202', note: 'ביקשה שנחזור ביום ראשון', status: 'בטיפול' }, team_task_create: { type: 'request', title: 'משימת בדיקה', text: 'פרטים לבדיקה' } };
 
-test('the list: four action tools, each two-step, none deletes, pays or sends to many; shown only with the scope and the switch', async () => {
+test('the list: five action tools, each two-step, none deletes, pays or sends to many; shown only with the scope and the switch', async () => {
   at(NOON);
-  assert.deepEqual(ACTIONS.map(t => t.name), ['send_message', 'guest_answer_set', 'event_settings_change', 'team_task_create']);
+  assert.deepEqual(ACTIONS.map(t => t.name), ['send_message', 'guest_answer_set', 'event_settings_change', 'lead_update', 'team_task_create']);
   for (const t of actionList()) {
     assert.deepEqual(Object.keys(t).sort(), ['annotations', 'description', 'inputSchema', 'name', 'title']);
     assert.equal(t.annotations.readOnlyHint, false); assert.equal(t.inputSchema.additionalProperties, false); assert.ok('confirm_id' in t.inputSchema.properties);
@@ -124,7 +128,7 @@ for (const name of Object.keys(ARGS)) {
     at(NOON);
     /* the handler refuses or throws: said so, journaled as failed, and the id is spent all the same */
     c = mkC(envAct(), mkDeps()); const p3 = (await run(c, name, ARGS[name])).j; const orig = c.deps.fetchMain;
-    c.deps.fetchMain = async rq => { const p = new URL(rq.url).pathname; if (p.startsWith('/api/inbox/state')) return orig(rq); throw new Error('boom ' + KEY); };
+    c.deps.fetchMain = async rq => { const p = new URL(rq.url).pathname; if (p.startsWith('/api/inbox/state') || p === '/api/crm/leads/board') return orig(rq); throw new Error('boom ' + KEY); };
     r = await run(c, name, { confirm_id: p3.confirm_id }); assert.equal(r.isError, true); assert.deepEqual([r.j.step, r.j.ok], ['done', false]); assert.equal(r.text.includes(KEY), false);
     assert.deepEqual([c.deps.audits.length, c.deps.audits[0].ok, c.deps.audits[0].review], [1, false, true]); assert.equal(c.deps.audits[0].detail.includes(KEY), false);
   });
@@ -168,10 +172,33 @@ test('send_message: the preview names the person, the last 4 digits and the exac
   for (const t of [NIGHT, EARLY]) { at(t); await blockedCase(mkC(), ARGS.send_message, /^quiet-hours: no message to a client or a lead from 21:00 to 09:00/); await blockedCase(mkC(), { phone: '0500005202', template: 'ishur_test_followup', template_params: ['a', 'b'] }, /^quiet-hours/); }
   at(SHABBAT); assert.equal(shabbatHold(), true);
   await blockedCase(mkC(), { phone: '0500005202', template: 'ishur_test_followup', template_params: ['a', 'b'] }, /^shabbat-hold/);
-  assert.equal((await run(mkC(), 'send_message', ARGS.send_message)).j.blocked_now, null, 'an answer inside the 24 hours is not a new conversation');
+  await blockedCase(mkC(), ARGS.send_message, /^shabbat-hold: nothing is sent from this connector/);
+  await blockedCase(mkC(), { event_id: T8, text: 'x' }, /^shabbat-hold/);
+  at(Date.parse('2026-12-18T12:30:00Z')); await blockedCase(mkC(), ARGS.send_message, /^shabbat-hold/);   /* Friday 14:30 */
+  at(Date.parse('2026-12-20T03:30:00Z')); await blockedCase(mkC(), { event_id: T8, text: 'x' }, /^shabbat-hold/);   /* Sunday 05:30 */
+
+  /* lead hours: a number that is not the client of an event, only 10:00-20:00; the client of an event from 09:00 to 21:00 */
+  for (const t of ['2026-12-16T07:30:00Z', '2026-12-16T18:30:00Z']) {   /* Wednesday 09:30 and 20:30 */
+    at(Date.parse(t)); await blockedCase(mkC(), ARGS.send_message, /^lead-hours/);
+    assert.equal((await run(mkC(), 'send_message', { event_id: T8, text: 'x' })).j.blocked_now, null);
+  }
+  /* a number that is on a guest list never gets a message from Noa's line, even when the line resolver would say "client" */
+  at(NOON); await blockedCase(mkC(), { phone: '0500005211', text: 'x' }, /^number-separation: this number is on a guest list/);
+  await blockedCase(mkC(), { phone: '0500005211', template: 'ishur_test_followup', template_params: ['a', 'b'] }, /^number-separation: this number is on a guest list/);
+  /* a rule that cannot be asked blocks: a missing or a failing check is never a pass */
+  await blockedCase(mkC(envAct(), mkDeps({ shabbatHold: undefined })), ARGS.send_message, /^shabbat-hold/);
+  await blockedCase(mkC(envAct(), mkDeps({ shabbatHold: () => { throw new Error('x'); } })), { event_id: T8, text: 'x' }, /^shabbat-hold/);
+  await blockedCase(mkC(envAct(), mkDeps({ leadHoursOpen: undefined })), ARGS.send_message, /^lead-hours/);
+  await blockedCase(mkC(envAct(), mkDeps({ guestPhone: undefined })), ARGS.send_message, /^number-separation: the guest lists could not be read/);
+  await blockedCase(mkC(envAct(), mkDeps({ guestPhone: async () => { throw new Error('no-snapshot'); } })), ARGS.send_message, /^number-separation: the guest lists could not be read/);
+  assert.equal((await run(mkC(envAct(), mkDeps({ guestPhone: undefined, leadHoursOpen: undefined })), 'send_message', { event_id: T8, text: 'x' })).j.blocked_now, null, 'the client of an event needs neither');
+  /* a template to a person who did not write in the last 24 hours: allowed (as in the back office), and said in the preview */
+  assert.match((await run(mkC(envAct(), mkDeps({}, { windowOpen: false })), 'send_message', { phone: '0500005202', template: 'ishur_test_followup', template_params: ['a', 'b'] })).j.warnings[0], /opens a new conversation/);
 
   /* previewed at 20:55, confirmed at 21:01: the rule is asked again and the message does not leave */
-  at(Date.parse('2026-12-16T18:55:00Z')); c = mkC(); let p = (await run(c, 'send_message', ARGS.send_message)).j; assert.equal(p.blocked_now, null);
+  at(Date.parse('2026-12-16T18:55:00Z')); c = mkC(); let p = (await run(c, 'send_message', { event_id: T8, text: 'שלום, זו הודעת בדיקה.' })).j; assert.equal(p.blocked_now, null);   /* the client of an event: until 21:00 */
+  /* a lead previewed at 19:55 and confirmed at 20:01: lead hours are asked again too */
+  { at(Date.parse('2026-12-16T17:55:00Z')); const cl = mkC(), pl = (await run(cl, 'send_message', ARGS.send_message)).j; assert.equal(pl.blocked_now, null); at(Date.parse('2026-12-16T18:01:00Z')); const rl = await run(cl, 'send_message', { confirm_id: pl.confirm_id }); assert.match(rl.j.result, /^blocked: lead-hours/); assert.deepEqual(writes(cl), []); at(Date.parse('2026-12-16T18:55:00Z')); }
   at(Date.parse('2026-12-16T19:01:00Z')); r = await run(c, 'send_message', { confirm_id: p.confirm_id });
   assert.equal(r.isError, true); assert.match(r.j.result, /^blocked: quiet-hours/); assert.deepEqual(writes(c), []);
   assert.deepEqual([c.deps.audits[0].ok, c.deps.audits[0].action], [false, 'פעולה: send_message']);
@@ -180,7 +207,7 @@ test('send_message: the preview names the person, the last 4 digits and the exac
   at(NOON); c = mkC(); p = (await run(c, 'send_message', ARGS.send_message)).j; c.deps.state.windowOpen = false;
   r = await run(c, 'send_message', { confirm_id: p.confirm_id }); assert.match(r.j.result, /^blocked: window-closed/); assert.deepEqual(writes(c), []);
   /* even if this file's own check were wrong, the handler's answer is reported as a block, and no lift is ever sent */
-  at(NIGHT); c = mkC(); const rec = { tool: 'send_message', grant: c.grant, email: OWNER, exec: { path: '/api/inbox/send', body: { phone: LEAD, kind: 'text', text: 'x' } }, what: 'בדיקה', exp: Date.now() + 60000 };
+  at(NIGHT); c = mkC(); const rec = { tool: 'send_message', grant: c.grant, email: OWNER, meta: { byPhone: true }, exec: { path: '/api/inbox/send', body: { phone: LEAD, kind: 'text', text: 'x' } }, what: 'בדיקה', exp: Date.now() + 60000 };
   const realRecheck = ACTIONS[0].recheck; ACTIONS[0].recheck = async () => '';
   try { const idx = 'cf_' + 'c'.repeat(48), h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(idx)))].map(b => b.toString(16).padStart(2, '0')).join(''); await c.env.RATE.put('mcpo:x:' + h, JSON.stringify(rec));
     r = await run(c, 'send_message', { confirm_id: idx }); assert.deepEqual([r.j.ok, r.j.result], [false, 'blocked by quiet hours']); assert.equal('confirm_quiet' in writes(c)[0].body, false); } finally { ACTIONS[0].recheck = realRecheck; }
@@ -220,6 +247,43 @@ test('guest_answer_set, event_settings_change, team_task_create: the exact reque
   for (const a of [{ title: 'x' }, { type: 'note', title: 'xx' }, { type: 'issue', title: 'x' }, { type: 'issue', title: 'xx', assignee: 'not-an-email' }, { type: 'issue', title: 'xx', event_id: 'dddddddd' }, { type: 'issue', title: 'xx', status: 'done' }, { type: 'issue', title: 'xx', action: 'archive' }]) assert.equal((await run(mkC(), 'team_task_create', a)).isError, true, JSON.stringify(a));
 });
 
+test('lead_update: the exact request of the leads screen, never a field that sends or counts a call; who matches; the statuses of the board', async () => {
+  at(NOON);
+  let c = mkC(), r = await run(c, 'lead_update', ARGS.lead_update);
+  assert.deepEqual([r.j.lead, r.j.change, r.j.exact_text], [{ lead_id: 'm7001', name: 'ליד בדיקה אחת', phone_last4: '***5202' }, { status: { from: 'חדש', to: 'בטיפול' }, note_added: true }, 'ביקשה שנחזור ביום ראשון']);
+  r = await run(c, 'lead_update', { confirm_id: r.j.confirm_id }); assert.deepEqual([r.j.ok, r.j.result], [true, 'saved']);
+  assert.deepEqual(writes(c).map(x => [x.p, x.body]), [['/api/crm/leads/m7001/call-log', { note: 'ביקשה שנחזור ביום ראשון', status: 'בטיפול', base: { status: 'חדש', next: '' }, admin_key: KEY }]]);
+  for (const k of ['reach', 'call', 'outcome', 'facts']) assert.equal(k in writes(c)[0].body, false, k);
+  assert.match(c.deps.audits[0].detail, /ליד ליד בדיקה אחת \*\*\*5202 \(m7001\): סטטוס חדש → בטיפול, הערה · saved$/);
+  /* a note alone, by name; a status alone */
+  c = mkC(); r = await run(c, 'lead_update', { name: 'ליד בדיקה אחת', note: 'הערה בלבד' }); await run(c, 'lead_update', { confirm_id: r.j.confirm_id });
+  assert.deepEqual(writes(c)[0].body, { note: 'הערה בלבד', base: { status: 'חדש', next: '' }, admin_key: KEY });
+  /* two leads with one phone: listed with their ids, then named by lead_id */
+  r = await run(mkC(), 'lead_update', { phone: '0500005204', status: 'סגר' }); assert.equal(r.isError, true); assert.match(r.text, /2 leads match: m7002 ליד בדיקה כפול \*\*\*5204 \[בטיפול\], m7003 ליד בדיקה כפול \*\*\*5204 \[חדש\]\. Name one by lead_id/);
+  /* the board changed since the preview: the handler refuses, said as it is */
+  c = mkC(envAct(), mkDeps({}, { leadAnswer: { ok: false, error: 'conflict', fields: ['status'] } })); r = await run(c, 'lead_update', ARGS.lead_update); r = await run(c, 'lead_update', { confirm_id: r.j.confirm_id });
+  assert.deepEqual([r.isError, r.j.ok], [true, false]); assert.match(r.j.result, /changed on the board since the preview/); assert.equal(c.deps.audits[0].ok, false);
+  for (const a of [{ phone: '0500005202' }, { note: 'x' }, { phone: '0500005202', name: 'x', note: 'x' }, { phone: '0500005299', note: 'x' }, { phone: '0500005202', status: 'סטטוס שלא קיים' }, { lead_id: 'L972500005202', note: 'x' }, { lead_id: 'm7001/../x', note: 'x' }, { phone: '0500005202', note: 'x'.repeat(481) },
+    { phone: '0500005202', note: 'x', reach: true }, { phone: '0500005202', note: 'x', owner: 'נועה' }, { phone: '0500005202', note: 'x', price: 100 }, { phone: '0500005202', note: 'x', outcome: 'ענה' }]) { const c2 = mkC(), x = await run(c2, 'lead_update', a); assert.equal(x.isError, true, JSON.stringify(a)); assert.deepEqual(xKeys(c2.env), []); }
+  assert.match((await run(mkC(), 'lead_update', { phone: '0500005202', status: 'סטטוס שלא קיים' })).text, /status must be one of: חדש, בטיפול, סגר, לא רלוונטי/);
+});
+
+test('the guest sheet columns: an event\'s guests by the 8-character id, and whether a number is on any guest list', () => {
+  const row = (o) => { const r = Array(45).fill(''); for (const [i, v] of Object.entries(o)) r[i] = v; return r; };
+  const OTHER = 'cccccccc-1111-4222-8333-dddddddddddd';
+  const raw = { events: { values: [row({ 1: 'token' }), row({ 1: ' ' + TOKEN + ' ', 2: 'לקוחה לבדיקה' }), row({ 1: OTHER })] },
+    guests: { values: [row({ 2: 'id' }), row({ 2: 'g1', 3: 'אורח בדיקה אחת', 4: '050-000-5211', 5: '2', 13: '3', 15: 'מגיע', 28: TOKEN }), row({ 2: 'g2', 3: 'אורחת בדיקה שתיים', 4: '972500005212', 5: '4', 28: TOKEN }), row({ 2: 'g9', 3: 'אורח של אירוע אחר', 4: '0500005219', 28: OTHER })] } };
+  assert.deepEqual(eventOfSnapshot(raw, T8), { token: TOKEN, guests: [{ id: 'g1', name: 'אורח בדיקה אחת', phone: '050-000-5211', rsvp: 'מגיע', people: '3' }, { id: 'g2', name: 'אורחת בדיקה שתיים', phone: '972500005212', rsvp: '', people: '4' }] });
+  for (const bad of ['dddddddd', '', 'token', TOKEN, null]) assert.equal(eventOfSnapshot(raw, bad), null); assert.equal(eventOfSnapshot(null, T8), null);
+  const norm = v => { const d = String(v).replace(/\D/g, ''); return d.startsWith('0') ? '972' + d.slice(1) : d; };
+  assert.equal(onGuestList(raw, '972500005211', norm), true); assert.equal(onGuestList(raw, '972500005219', norm), true, 'a guest of any event'); assert.equal(onGuestList(raw, LEAD, norm), false);
+  for (const none of [null, {}, { guests: {} }]) assert.throws(() => onGuestList(none, LEAD, norm), /no-snapshot/, 'no sheet = no answer, and no answer blocks');
+  const idx = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  assert.match(idx, /guestPhone: async \(env, phone\) => onGuestList\(await readSnapshot\(env, 'guest'\), phone, normPhone\),/);
+  assert.match(idx, /const ev = eventOfSnapshot\(await readSnapshot\(env, 'guest'\)\.catch\(\(\) => null\), t8\);/);
+  assert.match(idx, /shabbatHold: \(\) => shabbatHold\(\), leadHoursOpen: \(\) => leadSendOpen\(Date\.now\(\)\),/);
+});
+
 /* ── against the back office's real handlers (worker.fetchMain), on an in-memory store ── */
 const realDeps = (over = {}) => mkDeps({ fetchMain: (r, e, c) => worker.fetchMain(r, e, c), ...over });
 
@@ -243,6 +307,11 @@ test('real handlers: a team task is really opened by the owner; an event setting
   assert.equal(JSON.parse(env.RATE.m.get('evsettings:' + TOKEN)).gift_on_no, undefined, 'the preview saved nothing');
   r = await run(c, 'event_settings_change', { confirm_id: p.j.confirm_id }); assert.deepEqual([r.j.ok, r.j.result], [true, 'saved'], r.text);
   const s = JSON.parse(env.RATE.m.get('evsettings:' + TOKEN)); assert.deepEqual([s.gift_on_no, s.gift_on_yes, s.parents.bride], [false, false, 'הורי הכלה לבדיקה']);
+  /* the leads board is not connected here (no monday token): the real route says so, nothing is saved, and it is journaled as failed */
+  const cl = mkC(env, realDeps()); const realFetchMain = cl.deps.fetchMain, stubBoard = mkDeps().fetchMain;
+  cl.deps.fetchMain = (rq, e, x) => (new URL(rq.url).pathname === '/api/crm/leads/board' ? stubBoard(rq) : realFetchMain(rq, e, x));
+  p = await run(cl, 'lead_update', ARGS.lead_update); assert.equal(p.isError, false, p.text); r = await run(cl, 'lead_update', { confirm_id: p.j.confirm_id });
+  assert.deepEqual([r.isError, r.j.ok], [true, false], r.text); assert.match(r.j.result, /^(sync-off|no-token)$/); assert.equal(cl.deps.audits.at(-1).ok, false);
   /* a window the handler does not accept is refused by the handler */
   p = await run(c, 'event_settings_change', { event_id: T8, call_window_start: '03:00', call_window_end: '04:00' }); r = await run(c, 'event_settings_change', { confirm_id: p.j.confirm_id });
   assert.equal(r.j.ok, false, 'the legal calling window cannot be widened: ' + r.text); assert.equal(JSON.parse(env.RATE.m.get('evsettings:' + TOKEN)).call_window || null, null);
@@ -312,5 +381,6 @@ test('this file: no business rule of its own to lift, only the allowed routes, n
   assert.deepEqual([...src.matchAll(/^import .* from '([^']+)';/gm)].map(m => m[1]), ['./mcp.js']);
   assert.doesNotMatch(src, /console\.(log|warn|error|info)/); assert.doesNotMatch(src, /\.RATE\.list\(/);
   assert.doesNotMatch(src, /confirm_quiet\s*:|allow_shabbat\s*:|force\s*:\s*true/);
+  assert.doesNotMatch(src, /reach\s*:|outcome\s*:|call\s*:\s*true/);
   for (const p of ['/api/wa-send', '/api/blast', '/api/oneoff', '/api/refund', '/api/invoice', '/api/auth/users', '/api/grant', 'delete']) assert.equal(src.includes("'" + p + "'"), false, p);
 });

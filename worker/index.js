@@ -119,7 +119,8 @@ import { handleAppAdmin } from './app-admin.js';
 import { guard as ipGuard, listBlocked as ipListBlocked, unblockIp, blockIp, bodyHasFakeKey, FAKE_KEY as IP_FAKE_KEY } from './ipguard.js';
 import { handleEsign } from './esign.js';
 import { mcpRoute } from './mcp.js';
-import { mcpOauthRoute } from './mcp-oauth.js';   /* 16/12 the MCP sign-in (OAuth 2.1, mcp-oauth.js): it adds the token resolver and answers /mcp; off with the same switch */   /* 15/12 MCP server, phase A read only (mcp.js); off unless MCP_ON = "1" */
+import { mcpOauthRoute } from './mcp-oauth.js';
+import { eventOfSnapshot, onGuestList } from './mcp-actions.js';   /* 16/12 the MCP sign-in (OAuth 2.1, mcp-oauth.js): it adds the token resolver and answers /mcp; off with the same switch */   /* 15/12 MCP server, phase A read only (mcp.js); off unless MCP_ON = "1" */
 import { TEMPLATE_ISHUR, TEMPLATE_INFLUENCER } from './esign-template-ishur.js';
 import { TERMS as TERMS_NOW } from './terms-version.js';
 import { unlinkAll as identUnlinkAll } from './identity.js';
@@ -173,7 +174,7 @@ import { makeStore as makeCrmStore, onLeadStatus } from './store.js';
 onLeadStatus((env, row) => leadStageToMeta(env, row), env => crmEventsOn(env));
 /* the leads board: every status change the worker sees (monday webhook, the leads screen, the healing read) */
 onBoardStatus(async (env, x) => { if (!crmEventsOn(env)) return; const lead = await storedLead(env, x.itemId); if (lead) await boardStatusToMeta(env, lead, x.to); });
-import { handleCrm, crmOnPaid, crmTouch, mondayNewLeads } from './crm.js';   /* 03/11 CRM (docs/CRM-API-2026-11-03.md) */
+import { handleCrm, crmOnPaid, crmTouch, mondayNewLeads, leadSendOpen } from './crm.js';   /* 03/11 CRM (docs/CRM-API-2026-11-03.md) */
 const crmStoreOrNull = env => { try { return (env && (env.RATE || env.OPS_DB)) ? makeCrmStore(env) : null; } catch { return null; } };
 import { runBrain } from './brain.js';   /* 03/11 ops brain: checks + playbooks every 10 min */
 import { withCfg, paceSends, paceSendsMax, dailyCallCap } from './cfg.js';   /* 03/11 edit-in-place settings (cfg:<key>) */
@@ -12674,15 +12675,15 @@ function mcpDeps() {
 }
 function swrDeps() { return { isAdmin, cors, isRead: (p, b) => quietRead(p, b), fetchMain: (r, e, c) => WORKER.fetchMain(r, e, c) }; }
 /* 16/12 mcp-oauth.js: the same reach as mcpDeps, plus the per-IP counter for the sign-in endpoints; mcp-actions.js: the Shabbat
-   rule, and an event's guests with their ids. The full event token is resolved HERE and goes only into the request an action builds. */
+   rule, lead hours, the guest lists, and an event's guests with their ids (the columns are read in mcp-actions.js). */
 function mcpOauthDeps() {
-  return { ...mcpDeps(), overBudget, shabbatHold: () => shabbatHold(),
+  return { ...mcpDeps(), overBudget, shabbatHold: () => shabbatHold(), leadHoursOpen: () => leadSendOpen(Date.now()),
+    guestPhone: async (env, phone) => onGuestList(await readSnapshot(env, 'guest'), phone, normPhone),
     eventGuests: async (env, t8) => {
-      const raw = await readSnapshot(env, 'guest').catch(() => null);
-      const ev = ((raw && raw.events && raw.events.values) || []).find(r => String((r || [])[1] || '').trim().slice(0, 8) === t8);
+      const ev = eventOfSnapshot(await readSnapshot(env, 'guest').catch(() => null), t8);
       if (!ev) return null;
-      const tk = String(ev[1]).trim(), named = ((await teamEvents(env).catch(() => null)) || []).find(e => String(e.t8 || '').slice(0, 8) === t8);
-      return { token: tk, name: (named && named.name) || '', guests: ((raw.guests && raw.guests.values) || []).filter(g => String(g[28] || '').trim() === tk).map(g => ({ id: g[2], name: g[3], phone: g[4], rsvp: g[15], people: g[13] || g[5] })) };
+      const named = ((await teamEvents(env).catch(() => null)) || []).find(e => String(e.t8 || '').slice(0, 8) === t8);
+      return { ...ev, name: (named && named.name) || '' };
     } };
 }
 /* admin read routes that are not on the batch list but are polled by the pages (inbox: callers every 60 s; leads: playbook) —

@@ -12,16 +12,32 @@
         rule that blocks it right now) and a confirm id that lives 10 minutes and works once. The request itself is kept
         on the server under that id, so call 2 (the id alone) runs exactly what was shown. Nothing blocked gets an id.
      4. The rules are asked again at call 2, then the handler asks them once more.
+        For a message, three rules the inbox composer does not ask are asked HERE, and a rule that cannot be asked blocks:
+        the Shabbat hold (no send at all from this connector), lead hours 10:00-20:00 for a number that is not the client
+        of an event, and the guest lists (a number that is on one never gets a message from Noa's line).
      5. At most 30 executed actions an hour per connection. Every execution (and every refusal at call 2) is one
         journal line: area MCP, who, what, the result. A preview is not an action and is not journaled.
    NOT here on purpose: deleting, money (refunds, invoices, payments), bulk guest sends, users and roles, a message to
-   a guest, lead note / lead status (three lead stores and no lead read tool yet; see the report). */
+   a guest. */
 import { maskPhone, scrub, MCP_SCOPE, mcpOn } from './mcp.js';
 
 export const ACT_SCOPE = 'ishur.act';
 export const CONFIRM_TTL = 600, ACT_LIMIT = 30;
 const KX = 'mcpo:x:';
 const LIFTS = ['confirm_quiet', 'allow_shabbat', 'force', 'fresh', 'confirm', 'skip_guard', 'override'];
+
+/* the guest sheet as index.js reads it (events: [1] token; guests: [2] id, [3] name, [4] phone, [13]/[5] people, [15] answer, [28] the event's token).
+   Pure, so the columns are tested here; index.js hands in the snapshot. The full token goes only into the request an action builds. */
+export function eventOfSnapshot(raw, t8) {
+  const ev = ((raw && raw.events && raw.events.values) || []).find(r => String((r || [])[1] || '').trim().slice(0, 8) === t8);
+  if (!ev || !/^[0-9a-f]{8}$/.test(String(t8 || ''))) return null;
+  const tk = String(ev[1]).trim();
+  return { token: tk, guests: ((raw.guests && raw.guests.values) || []).filter(g => String((g || [])[28] || '').trim() === tk).map(g => ({ id: g[2], name: g[3], phone: g[4], rsvp: g[15], people: g[13] || g[5] })) };
+}
+export function onGuestList(raw, phone, norm) {
+  if (!raw || !raw.guests || !Array.isArray(raw.guests.values)) throw new Error('no-snapshot');
+  return raw.guests.values.some(g => norm((g || [])[4] || '') === phone);
+}
 
 /* the second switch. Off unless MCP_ACT_ON = "1"; KV cfg:mcp_act = off closes it without a deploy; a switch that cannot be read is closed. */
 export async function actOn(env) {
@@ -37,10 +53,11 @@ const newId = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); r
 export function noLift(body) { const walk = v => { if (!v || typeof v !== 'object') return; for (const [k, x] of Object.entries(v)) { if (LIFTS.includes(k)) throw new Error('a request may not lift a rule: ' + k); walk(x); } }; walk(body); return body; }
 
 /* the only requests this file may make. A read here is a preview's look at the present state; a write is the action itself. */
-const READS = { '/api/inbox/state': ['phone'], '/api/inbox/templates': ['phone'], '/api/board-event': ['tok8'], '/api/event-settings': ['token'] };
+const READS = { '/api/inbox/state': ['phone'], '/api/inbox/templates': ['phone'], '/api/board-event': ['tok8'], '/api/event-settings': ['token'], '/api/crm/leads/board': [] };
 const WRITES = { '/api/inbox/send': ['phone', 'kind', 'text', 'template'], '/api/answers-log': ['token', 'guest_id', 'action', 'rsvp', 'party', 'who', 'reason'], '/api/event-settings': ['token', 'settings'], '/api/team': ['action', 'type', 'title', 'text', 'assignee', 'event', 'urgency'] };
+const LEAD_LOG = /^\/api\/crm\/leads\/m\d{1,20}\/call-log$/, LEAD_LOG_KEYS = ['note', 'status', 'base'];   /* never reach / call / outcome / facts: those send a message or count a call */
 async function inner(c, path, body, write) {
-  const keys = (write ? WRITES : READS)[path];
+  const keys = write && LEAD_LOG.test(path) ? LEAD_LOG_KEYS : (write ? WRITES : READS)[path];
   if (!keys || Object.keys(body).some(k => !keys.includes(k))) throw new Error('not-allowed: ' + path);
   noLift(body);
   if (!c.env.ADMIN_KEY) throw new Error('not-configured');
@@ -65,19 +82,23 @@ const ANS = { coming: 'מגיע', not_coming: 'לא מגיע', maybe: 'מתלב�
 const eventOf = async (c, id) => { const ev = c.deps.eventGuests ? await c.deps.eventGuests(c.env, id) : null; need(ev && /^[0-9a-f-]{36}$/.test(String(ev.token || '')), 'event-not-found'); return ev; };
 
 /* ── send_message: the rules of the moment, asked from the inbox composer's own state route ── */
-async function sendGuards(c, phone, kind, tplName, nParams) {
+async function sendGuards(c, phone, kind, tplName, nParams, byPhone) {
   const st = await read(c, '/api/inbox/state', { phone });
   const line = st.line || {}, out = { line: line.label || '', window_open: !!(st.window && st.window.open), blocked: '', template: null };
-  if (line.error) out.blocked = 'line-not-ready: ' + String(line.error).slice(0, 60);
-  else if (line.channel !== 'client') out.blocked = 'number-separation: this person is on the guests line. This tool sends only from Noa (4499) to a client or a lead.';
-  else if (st.quiet && st.quiet.quiet) out.blocked = `quiet-hours: no message to a client or a lead from ${st.quiet.from} to ${st.quiet.until} (Israel time).`;
-  else if (kind === 'text' && !out.window_open) out.blocked = 'window-closed: free text only within 24 hours of their last message. Use an approved template.';
-  else if (kind === 'template' && c.deps.shabbatHold && c.deps.shabbatHold()) out.blocked = 'shabbat-hold: no new conversation from Friday 14:00 until Sunday 06:00. A template starts one.';
+  const ask = async (name, ...a) => { try { return typeof c.deps[name] === 'function' ? await c.deps[name](...a) : null; } catch { return null; } };   /* null = the rule could not be asked */
+  const block = why => { out.blocked = out.blocked || why; };
+  if (line.error) block('line-not-ready: ' + String(line.error).slice(0, 60));
+  else if (line.channel !== 'client') block('number-separation: this person is on the guests line. This tool sends only from Noa (4499) to a client or a lead.');
+  if (byPhone) { const g = await ask('guestPhone', c.env, phone); if (g !== false) block(g === true ? 'number-separation: this number is on a guest list. A guest never gets a message from Noa\'s line. If this person is the client of an event, give event_id.' : 'number-separation: the guest lists could not be read, so the number could not be checked.'); }
+  const sh = await ask('shabbatHold'); if (sh !== false) block('shabbat-hold: nothing is sent from this connector from Friday 14:00 until Sunday 06:00.');
+  if (st.quiet && st.quiet.quiet) block(`quiet-hours: no message to a client or a lead from ${st.quiet.from} to ${st.quiet.until} (Israel time).`);
+  if (byPhone) { const lh = await ask('leadHoursOpen'); if (lh !== true) block('lead-hours: a number that is not the client of an event gets a message only from 10:00 to 20:00.'); }
+  if (kind === 'text' && !out.window_open) block('window-closed: free text only within 24 hours of their last message. Use an approved template.');
   if (kind === 'template' && !line.error && line.channel === 'client') {
     const tl = await read(c, '/api/inbox/templates', { phone });
     const t = (Array.isArray(tl.templates) ? tl.templates : []).find(x => x && x.name === tplName && x.supported !== false);
-    if (!t) out.blocked = out.blocked || 'template-guard: no approved template of that name on this line.';
-    else { out.template = t; const n = Array.isArray(t.params) ? t.params.length : Number(t.params) || 0; if (n !== nParams) out.blocked = out.blocked || `template-guard: the template takes ${n} values, ${nParams} were given.`; }
+    if (!t) block('template-guard: no approved template of that name on this line.');
+    else { out.template = t; const n = Array.isArray(t.params) ? t.params.length : Number(t.params) || 0; if (n !== nParams) block(`template-guard: the template takes ${n} values, ${nParams} were given.`); }
   }
   return out;
 }
@@ -85,7 +106,7 @@ const fill = (body, params) => String(body || '').replace(/\{\{(\d+)\}\}/g, (m, 
 
 export const ACTIONS = [
   { name: 'send_message', title: 'Send a WhatsApp message to a client or a lead', openWorld: true,
-    description: 'Sends ONE WhatsApp message from Noa\'s line (4499) to a client or a lead: free text (only within 24 hours of their last message) or an approved template by name. The recipient is the client of an event (event_id) or a phone number the owner gave. Never to a guest. The back office\'s rules decide and cannot be lifted: quiet hours 21:00-09:00, Shabbat, the 24-hour window, the template list.' + TWO_STEP,
+    description: 'Sends ONE WhatsApp message from Noa\'s line (4499) to a client or a lead: free text (only within 24 hours of their last message) or an approved template by name. The recipient is the client of an event (event_id) or a phone number the owner gave. Never to a guest. Rules that cannot be lifted: quiet hours 21:00-09:00, nothing from Friday 14:00 to Sunday 06:00, 10:00-20:00 for a number that is not the client of an event, the 24-hour window, the template list, and never a number that is on a guest list.' + TWO_STEP,
     input: schema({ event_id: P_EVENT, phone: { type: 'string', description: 'An Israeli mobile number, when the recipient is not the client of an event.' }, text: { type: 'string', description: 'The message, word for word (up to 1000 characters).' },
       template: { type: 'string', description: 'The name of an approved template, instead of text.' }, template_params: { type: 'array', items: { type: 'string' }, description: 'The values of the template, in order.' } }),
     async plan(c, a) {
@@ -102,17 +123,19 @@ export const ACTIONS = [
         const params = a.template_params == null ? [] : a.template_params; need(Array.isArray(params) && params.length <= 10 && params.every(p => typeof p === 'string' && p.length <= 300), 'template_params must be up to 10 short texts');
         body = { phone, kind, template: { name: a.template, lang: 'he', params } };
       }
-      const g = await sendGuards(c, phone, kind, a.template, kind === 'template' ? body.template.params.length : 0);
+      const byPhone = a.event_id == null;
+      const g = await sendGuards(c, phone, kind, a.template, kind === 'template' ? body.template.params.length : 0, byPhone);
+      if (!g.window_open && !g.blocked) warn.push('this person did not write to us in the last 24 hours: the template opens a new conversation');
       if (g.template) { body.template.lang = String(g.template.lang || 'he'); text = fill(g.template.body, body.template.params); }
-      return { blocked: g.blocked, exec: { path: '/api/inbox/send', body }, what: `הודעה (${kind === 'template' ? 'תבנית ' + a.template : 'טקסט'}) אל ${name || 'לא ידוע'} ${maskPhone(phone)}`,
+      return { blocked: g.blocked, meta: { byPhone }, exec: { path: '/api/inbox/send', body }, what: `הודעה (${kind === 'template' ? 'תבנית ' + a.template : 'טקסט'}) אל ${name || 'לא ידוע'} ${maskPhone(phone)}`,
         preview: { action: 'send a WhatsApp message', to: { name: name || '(name not known)', phone_last4: maskPhone(phone), who: via }, from_line: g.line || 'Noa · 4499', kind, ...(kind === 'template' ? { template: a.template } : {}), warnings: warn },
         exact_text: text || '(the template text could not be read)' };
     },
-    async recheck(c, rec) { const b = rec.exec.body; return (await sendGuards(c, b.phone, b.kind, b.template && b.template.name, b.template ? b.template.params.length : 0)).blocked; },
+    async recheck(c, rec) { const b = rec.exec.body; return (await sendGuards(c, b.phone, b.kind, b.template && b.template.name, b.template ? b.template.params.length : 0, !(rec.meta && rec.meta.byPhone === false))).blocked; },
     result: j => (j.ok ? { ok: true, said: 'sent', message_id: String(j.id || '').slice(0, 12) } : { ok: false, said: j.error === 'needs-confirm' ? 'blocked by quiet hours' : String(j.error || 'send-failed').slice(0, 120) }) },
 
   { name: 'guest_answer_set', title: 'Set one guest\'s answer',
-    description: 'Sets the answer of ONE guest of one event (coming with a number of people, not_coming, maybe), as the team does from the answers log. The guest is named exactly as in list_guests, or by the last 4 digits of the phone. No message is sent to the guest.' + TWO_STEP,
+    description: 'Sets the answer of ONE guest of one event (coming with a number of people, not_coming, maybe), through the same route as the team\'s manual correction in the answers log. The guest is named exactly as in list_guests, or by the last 4 digits of the phone. This route sends no message from the system to the guest and no app notice to the client.' + TWO_STEP,
     input: schema({ event_id: P_EVENT, guest: { type: 'string', description: 'The guest\'s full name, exactly as in list_guests.' }, phone_last4: { type: 'string', pattern: '^\\d{4}$', description: 'Or the last 4 digits of the guest\'s phone.' },
       answer: { type: 'string', enum: ['coming', 'not_coming', 'maybe'] }, people: { type: 'integer', description: 'With coming: how many people, 1-30 (default 1).' }, reason: { type: 'string', description: 'Why (kept in the journal, up to 120 characters).' } }),
     async plan(c, a) {
@@ -127,7 +150,7 @@ export const ACTIONS = [
       const was = ANS_BACK[String(g.rsvp || '').trim()] || 'no_answer';
       return { blocked: '', exec: { path: '/api/answers-log', body: { token: ev.token, guest_id: String(g.id).trim(), action: 'set', rsvp: ANS[a.answer], ...(a.answer === 'coming' ? { party: people } : {}), who: 'Claude (MCP)', ...(reason ? { reason } : {}) } },
         what: `תשובת אורח ${String(g.name || '').trim()} ${maskPhone(g.phone)} · אירוע ${id}: ${was} → ${a.answer}${a.answer === 'coming' ? ' ' + people : ''}`,
-        preview: { action: 'set a guest\'s answer', event: { event_id: id, name: String(ev.name || '').slice(0, 80) }, guest: { name: String(g.name || '').trim(), phone_last4: maskPhone(g.phone) }, change: { from: was, to: a.answer, ...(a.answer === 'coming' ? { people } : {}) }, note: 'No message is sent to the guest.' } };
+        preview: { action: 'set a guest\'s answer', event: { event_id: id, name: String(ev.name || '').slice(0, 80) }, guest: { name: String(g.name || '').trim(), phone_last4: maskPhone(g.phone) }, change: { from: was, to: a.answer, ...(a.answer === 'coming' ? { people } : {}) }, note: 'Written as a manual correction by the team. The system sends no message for it.' } };
     },
     result: j => (j.ok ? { ok: true, said: 'saved' } : { ok: false, said: String(j.error || 'the sheet did not take the answer').slice(0, 120) }) },
 
@@ -146,6 +169,33 @@ export const ACTIONS = [
         preview: { action: 'change event settings', event: { event_id: id, name: String(ev.name || '').slice(0, 80) }, changes } };
     },
     result: j => (j.ok ? { ok: true, said: 'saved' } : { ok: false, said: String(j.error || 'not saved').slice(0, 120) }) },
+
+  { name: 'lead_update', title: 'Add a note to a lead, or change its status',
+    description: 'Adds a note to ONE lead of the leads board and / or changes its status, through the route of the leads screen\'s "update" form. The lead is named by phone, by exact name, or by lead_id when several match. No message is sent to the lead and no call is counted. The status must be one of the board\'s own statuses (the preview lists them when it is not).' + TWO_STEP,
+    input: schema({ phone: { type: 'string', description: 'The lead\'s Israeli mobile number.' }, name: { type: 'string', description: 'Or the lead\'s name, exactly as on the board.' }, lead_id: { type: 'string', pattern: '^m\\d{1,20}$', description: 'Or the id this tool listed when several leads matched.' },
+      note: { type: 'string', description: 'The note, word for word (up to 480 characters).' }, status: { type: 'string', description: 'The new status, exactly as on the board.' } }),
+    async plan(c, a) {
+      need([a.phone, a.name, a.lead_id].filter(v => v != null).length === 1, 'name the lead once: phone, name or lead_id');
+      need(a.note != null || a.status != null, 'give a note, a status, or both');
+      const note = a.note == null ? '' : str(a.note, 'note', 1, 480), status = a.status == null ? '' : str(a.status, 'status', 1, 40);
+      const b = await read(c, '/api/crm/leads/board', {}), items = Array.isArray(b.items) ? b.items : [];
+      const digits = v => { const d = String(v || '').replace(/\D/g, ''); return d.startsWith('972') ? d : d.startsWith('0') ? '972' + d.slice(1) : d; };
+      let hit;
+      if (a.lead_id != null) { need(typeof a.lead_id === 'string' && /^m\d{1,20}$/.test(a.lead_id), 'lead_id must look like m123'); hit = items.filter(x => x && x.id === a.lead_id); }
+      else if (a.phone != null) { const p = ilPhone(a.phone); hit = items.filter(x => x && digits(x.phone) === p); }
+      else { const n = str(a.name, 'name', 2, 60); hit = items.filter(x => x && String(x.name || '').trim() === n); }
+      need(hit.length > 0, 'lead-not-found on the leads board');
+      need(hit.length === 1, `${hit.length} leads match: ` + hit.slice(0, 6).map(x => `${x.id} ${String(x.name || '').trim() || '(no name)'} ${maskPhone(x.phone)} [${String(x.status || '')}]`).join(', ') + '. Name one by lead_id.');
+      const l = hit[0]; need(/^m\d{1,20}$/.test(String(l.id || '')), 'this lead has no board id');
+      const statuses = Array.isArray(b.statuses) ? b.statuses.map(String) : [];
+      if (status) need(statuses.includes(status), 'status must be one of: ' + statuses.join(', '));
+      const was = String(l.status || '');
+      return { blocked: '', exec: { path: '/api/crm/leads/' + l.id + '/call-log', body: { ...(note ? { note } : {}), ...(status ? { status } : {}), base: { status: was, next: String(l.next || '') } } },
+        what: `ליד ${String(l.name || '').trim() || '(ללא שם)'} ${maskPhone(l.phone)} (${l.id}): ` + [status && `סטטוס ${was || '-'} → ${status}`, note && 'הערה'].filter(Boolean).join(', '),
+        preview: { action: 'update a lead', lead: { lead_id: l.id, name: String(l.name || '').trim() || '(no name)', phone_last4: maskPhone(l.phone) }, change: { ...(status ? { status: { from: was, to: status } } : {}), note_added: !!note },
+          note: 'No message is sent to the lead. If the status changed on the board since this preview, the confirm is refused.' }, ...(note ? { exact_text: note } : {}) };
+    },
+    result: j => (j.ok ? { ok: true, said: 'saved' } : { ok: false, said: j.error === 'conflict' ? 'the lead changed on the board since the preview. Make a new preview.' : String(j.error || 'not saved').slice(0, 120) }) },
 
   { name: 'team_task_create', title: 'Open a team task',
     description: 'Opens ONE item in the team panel (a bug / fault, or a client request), assigned to a team member (default: the owner). The assignee is notified the way the team panel notifies its people (app push; Slack or WhatsApp when the panel\'s own switches are on).' + TWO_STEP,
@@ -189,7 +239,7 @@ export const actions = {
         const out = { step: 'preview', nothing_was_done: true, ...scrub(p.preview, secrets), ...(p.exact_text !== undefined ? { exact_text: clean(p.exact_text) } : {}), blocked_now: p.blocked || null };
         if (p.blocked) return answer({ ...out, next: 'Blocked right now by a rule of the system. Tell the owner the reason. There is nothing to confirm.' });
         const id = newId();
-        await c.env.RATE.put(KX + await hashHex(id), JSON.stringify({ tool: t.name, grant: c.grant, email: c.email, exec: { path: p.exec.path, body: noLift(p.exec.body) }, what: p.what, exp: Date.now() + CONFIRM_TTL * 1000 }), { expirationTtl: CONFIRM_TTL });
+        await c.env.RATE.put(KX + await hashHex(id), JSON.stringify({ tool: t.name, grant: c.grant, email: c.email, meta: p.meta || null, exec: { path: p.exec.path, body: noLift(p.exec.body) }, what: p.what, exp: Date.now() + CONFIRM_TTL * 1000 }), { expirationTtl: CONFIRM_TTL });
         return answer({ ...out, confirm_id: id, expires_in_seconds: CONFIRM_TTL, next: 'Show this preview to the owner as it is. Only after his explicit word in the chat ("שלח" / "אשר"), call ' + t.name + ' again with confirm_id alone.' });
       }
 

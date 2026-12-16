@@ -114,7 +114,7 @@ async function register(request, env, deps) {
 const PAGE_HEADERS = nonce => ({ 'content-type': 'text/html; charset=utf-8', ...NO_STORE, 'x-frame-options': 'DENY', 'cross-origin-opener-policy': 'same-origin-allow-popups', 'referrer-policy': 'strict-origin-when-cross-origin',
   'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src https://accounts.google.com/gsi/; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; img-src data:; frame-ancestors 'none'; base-uri 'none'` });
 const READS = 'אירועים ופרטיהם, רשימות אורחים (שם, תשובה, שולחן; טלפון רק 4 ספרות אחרונות), לוח השליחות, ביקורת סבבים, עצירות, משימות צוות, יומן שיחות, הכנסות והוצאות.';
-const ACTS = 'שליחת הודעת WhatsApp ללקוח או לליד מהקו של נועה, שינוי תשובה של אורח, הגדרות אירוע, פתיחת משימת צוות. כל פעולה מוצגת קודם לאישור שלך ועוברת את כל הכללים של המערכת (שעות שקטות, שבת, תבניות, תקרות).';
+const ACTS = 'שליחת הודעת WhatsApp ללקוח או לליד מהקו של נועה, שינוי תשובה של אורח, הגדרות אירוע, הערה וסטטוס של ליד, פתיחת משימת צוות. כל פעולה מוצגת קודם לאישור שלך ועוברת את כל הכללים של המערכת (שעות שקטות, שבת, תבניות, תקרות).';
 export function consentPage({ handle, clientName, redirectHost, loopback, googleClientId, gNonce, scopes, actOpen, note = '' }, nonce) {
   const act = scopes.includes(ACT_SCOPE) && actOpen;
   return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="color-scheme" content="light dark">
