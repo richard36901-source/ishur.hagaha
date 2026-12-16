@@ -40,6 +40,7 @@
    Every settings change is written to the change log (kind 'edit').
    ========================================================================== */
 import { recordChange, listChanges } from './changes.js';
+import { readRefunds, refundSum, refundRows } from './refunds.js';   /* 16/12 income is net of refunds */
 import { sweep as gateSweep, info as gateInfo } from './slack-gate.js';
 
 /* 04/11 slack-gate: the Slack key of a notification = the CONDITION, shared with
@@ -479,8 +480,9 @@ async function weekStats(env, d, now, leads) {
   const aq = kind => d.auditQueryEx ? d.auditQueryEx(env, { from: from.replace(/-/g, ''), to: today.replace(/-/g, ''), kind, limit: 20000, budget: 1500 }).catch(() => ({ items: [] })) : { items: [] };
   const [{ closedFromPay }, pay, out, calls] = await Promise.all([import('./ops.js'), aq('pay'), aq('wa_out'), aq('call')]);
   const cl = closedFromPay(pay.items, { parsePaidDesc: d.parsePaidDesc || (() => null) });
+  const back = refundSum(await readRefunds(env), from, today);   /* 16/12: the week's income is net of refunds */
   const ls = (leads || []).filter(l => l.created_at && ilDay(Date.parse(l.created_at)) >= from);
-  return { from, to: today, revenue: cl.reduce((s, x) => s + x.sum, 0), orders: cl.length, leads: ls.length, closed: ls.filter(l => l.status === 'closed').length, sends: (out.items || []).filter(x => x.ok !== false).length, calls: (calls.items || []).length };
+  return { from, to: today, revenue: cl.reduce((s, x) => s + x.sum, 0) - back, ...(back ? { refunds: back } : {}), orders: cl.length, leads: ls.length, closed: ls.filter(l => l.status === 'closed').length, sends: (out.items || []).filter(x => x.ok !== false).length, calls: (calls.items || []).length };
 }
 const series = (rows, days, valueOf) => days.map(dd => rows.filter(r => r.day === dd).reduce((s, r) => s + valueOf(r), 0));
 
@@ -533,10 +535,12 @@ export async function buildOverview(env, d, { now = Date.now(), fns = {} } = {})
   /* money */
   const closed = ops.closedFromPay((v(4, { items: [] }).items || []), { parsePaidDesc: d.parsePaidDesc || (() => null) });
   const sum = xs => xs.reduce((s, x) => s + (x.sum || 0), 0);
-  const money = { today: sum(closed.filter(c => c.day === today)), today_orders: closed.filter(c => c.day === today).length,
-    month: sum(closed.filter(c => c.day >= monthStart)), last_month_to_date: sum(closed.filter(c => c.day >= lastMonthStart && c.day < monthStart && c.day <= sameDayLastMonth)),
+  /* 16/12: every income number here is net of the refunds given in the same days (refunds.js) */
+  const back = refundRows(await readRefunds(env).catch(() => []));
+  const money = { today: sum(closed.filter(c => c.day === today)) - sum(back.filter(c => c.day === today)), today_orders: closed.filter(c => c.day === today).length,
+    month: sum(closed.filter(c => c.day >= monthStart)) - sum(back.filter(c => c.day >= monthStart)), last_month_to_date: sum(closed.filter(c => c.day >= lastMonthStart && c.day < monthStart && c.day <= sameDayLastMonth)) - sum(back.filter(c => c.day >= lastMonthStart && c.day < monthStart && c.day <= sameDayLastMonth)),
     open_quotes: leads.filter(l => l.status === 'quoted').length, open_quotes_sum: sum(leads.filter(l => l.status === 'quoted').map(l => ({ sum: Number(l.quote_sum || l.sum) || 0 }))),
-    spark: series(closed, days7, r => r.sum), recent: closed.slice(-5).reverse().map(c => ({ at: c.at, sum: c.sum, event: c.event, package: c.package })) };
+    spark: series(closed, days7, r => r.sum).map((v, i) => v - sum(back.filter(c => c.day === days7[i]))), recent: closed.slice(-5).reverse().map(c => ({ at: c.at, sum: c.sum, event: c.event, package: c.package })) };
   /* leads */
   const dayOf = iso => (iso ? ilDay(Date.parse(iso)) : '');
   const convs = inbox.items || [];
@@ -647,6 +651,7 @@ export async function buildSeries(env, d, { range = 'month', offset = 0, now = D
   const { leads, store } = await storeLeads(env);
   const clients = await clientRows(env, d, store, now).catch(() => []);
   const sales = await salesAll(env, d, clients, prev.start, now);
+  const back = refundRows(await readRefunds(env).catch(() => []));   /* 16/12: revenue is net of refunds, on the day they were given */
   const cnt = w.group === 'day' ? await readCounters(env, w.start, w.end, ['wa_out', 'wa_fail', 'call']) : await readMonths(env, buckets, ['wa_out', 'wa_fail', 'call']);
   let traffic = null, trafficWhy = '';
   if (w.n <= 30 && !(Number(offset) > 0)) { try { const { trafficReport } = await import('./traffic.js'); traffic = await trafficReport(env, w.n); } catch (e) { trafficWhy = 'traffic-unreadable'; } } else trafficWhy = 'traffic-30d-only';
@@ -655,7 +660,7 @@ export async function buildSeries(env, d, { range = 'month', offset = 0, now = D
   const tRows = traffic ? traffic.days || [] : [];
   const tot = (rows, f, win) => rows.filter(r => r.day && r.day >= win.start && r.day <= win.end).reduce((a, r) => a + f(r), 0);
   const series = {
-    revenue: sumInto(buckets, w, sales, r => r.sum), orders: sumInto(buckets, w, sales, () => 1),
+    revenue: sumInto(buckets, w, sales, r => r.sum).map((v, i) => v - sumInto(buckets, w, back, r => r.sum)[i]), orders: sumInto(buckets, w, sales, () => 1),
     leads: sumInto(buckets, w, leadRows, () => 1), closed: sumInto(buckets, w, leadRows, r => (r.closed ? 1 : 0)),
     sends: cnt.series.wa_out, fails: cnt.series.wa_fail, calls: cnt.series.call,
     visits: traffic ? buckets.map(b => (tRows.find(r => r.date === b) || {}).visitors || 0) : null,
@@ -669,8 +674,8 @@ export async function buildSeries(env, d, { range = 'month', offset = 0, now = D
     ads: ads ? '' : env.META_ADS_TOKEN ? 'מטא לא החזירה נתונים' : 'אין מפתח META_ADS_TOKEN בוורקר',
   };
   return { ok: true, at: new Date(now).toISOString(), window: w, buckets, series, why,
-    totals: { revenue: tot(sales, r => r.sum, w), orders: tot(sales, () => 1, w), leads: tot(leadRows, () => 1, w) },
-    prev_totals: { revenue: tot(sales, r => r.sum, prev), orders: tot(sales, () => 1, prev), leads: tot(leadRows, () => 1, prev) },
+    totals: { revenue: tot(sales, r => r.sum, w) - tot(back, r => r.sum, w), orders: tot(sales, () => 1, w), leads: tot(leadRows, () => 1, w) },
+    prev_totals: { revenue: tot(sales, r => r.sum, prev) - tot(back, r => r.sum, prev), orders: tot(sales, () => 1, prev), leads: tot(leadRows, () => 1, prev) },
     undated_sales: sales.filter(s => !s.day).length };
 }
 
@@ -687,14 +692,15 @@ export async function overviewExtras(env, d, { now = Date.now(), clients = [], l
   const src = traffic ? Object.entries((traffic.days || []).reduce((m, r) => { for (const [k, v] of Object.entries(r.src || {})) m[k] = (m[k] || 0) + v; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => ({ src: k, n: v })) : [];
   const pct = (a, b) => (b ? Math.round(1000 * a / b) / 10 : null);
   const month = today.slice(0, 7), lastMonth = (() => { const [y, m] = month.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; })();
-  const mRev = mo => sales.filter(s => s.day && s.day.startsWith(mo)).reduce((a, s) => a + s.sum, 0);
+  const back = refundRows(await readRefunds(env).catch(() => []));   /* 16/12: net of refunds */
+  const mRev = mo => sales.filter(s => s.day && s.day.startsWith(mo)).reduce((a, s) => a + s.sum, 0) - back.filter(s => s.day.startsWith(mo)).reduce((a, s) => a + s.sum, 0);
   const ls = leads;
   return {
     ads: ads ? { ...ads, spark: (adsRows || []).slice(-7).map(r => r.spend) } : { why: env.META_ADS_TOKEN ? 'מטא לא החזירה נתונים' : 'אין מפתח META_ADS_TOKEN בוורקר' },
     traffic: traffic ? { visitors_7d: tsum.visitors, live_now: traffic.live_now ?? null, spark: (traffic.days || []).map(r => r.visitors), top_sources: src, lead_pct: pct(tsum.lead, tsum.visitors), purchase_pct: pct(tsum.purchase, tsum.visitors) } : { why: 'לא הצלחנו לקרוא את מונה התנועה' },
     funnel: { visitors_7d: tsum ? tsum.visitors : null, leads: ls.length, quoted: ls.filter(l => ['quoted', 'closed'].includes(l.status) || l.quote_id).length, closed: ls.filter(l => l.status === 'closed').length },
     growth: { month: mRev(month), last_month: mRev(lastMonth), mom_pct: mRev(lastMonth) ? Math.round(100 * (mRev(month) - mRev(lastMonth)) / mRev(lastMonth)) : null },
-    totals: { revenue: sales.reduce((a, s) => a + s.sum, 0), sales: sales.length, undated: sales.filter(s => !s.day).length, events: clients.length, guests: clients.reduce((a, c) => a + ((c.counts || {}).invited || 0), 0) },
+    totals: { revenue: sales.reduce((a, s) => a + s.sum, 0) - back.reduce((a, s) => a + s.sum, 0), sales: sales.length, undated: sales.filter(s => !s.day).length, events: clients.length, guests: clients.reduce((a, c) => a + ((c.counts || {}).invited || 0), 0) },
   };
 }
 

@@ -13,14 +13,14 @@
 <meta name="apple-mobile-web-app-title" content="ishur ניהול">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
-<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=a1238cdb">
-<script src="/config.js?v=420ab632"></script>
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=7220498a">
+<script src="/config.js?v=6126f0a7"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=77c9bcfe"></script>
 <script src="/assets/askdlg.js?v=05c8fc51"></script>
 <script src="/assets/menu.js?v=27e3339c"></script>
 <script src="/assets/addround.js?v=a05aa272"></script>
-<script src="/next/assets/adminbar.js?v=06524c9e" defer></script>
+<script src="/next/assets/adminbar.js?v=8ffb5193" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=65326e61"></script>
@@ -854,7 +854,7 @@
       '<div class="c-dt"><span class="num">' + esc(e.date ? dmy(e.date) : '—') + '</span><span class="cr-s">' + esc(relDay(e.date)) + '</span></div>' +
       '<div class="c-rs">' + (g ? '<span class="num"><b>' + c + '</b><span class="muted" style="color:var(--ink3)"> / ' + g + '</span></span><div class="cr-m" aria-hidden="true"><i style="width:' + pc + '%"></i></div>' : '<span class="cr-s">אין רשימה עדיין</span>') + '</div>' +
       '<div class="c-pk">' + esc(e.plan || '—') + (e.tier ? '<span class="cr-s num">עד ' + esc(e.tier) + '</span>' : '') + '</div>' +
-      '<div class="c-pd"><span class="num">' + (e.sum ? '₪' + esc(e.sum) : '—') + '</span><span class="cr-s num">' + esc(e.paid_at ? heDate(e.paid_at) : '') + '</span></div>' +
+      '<div class="c-pd"><span class="num">' + (e.sum ? '₪' + esc(e.sum) : '—') + '</span><span class="cr-s num">' + esc(e.paid_at ? heDate(e.paid_at) : '') + '</span>' + (e.refunded_ils ? '<span class="cr-s num" data-refunded>זיכוי ₪' + esc(e.refunded_ils) + '</span>' : '') + '</div>' +
       '<div class="c-ad' + (ad.length ? '' : ' none') + '">' + (ad.length ? ad.map(function (a) { return '<span class="ai" title="' + esc(a[1]) + '" aria-label="' + esc(a[1]) + '">' + IC(a[0], 14) + '</span>'; }).join('') : '<span class="cr-s">—</span>') + '</div>' +
       (invOwner ? '<div class="c-inv">' + invCell(t, e) + '</div>' : '') +
       fbLine(t) + '</div>';
@@ -1144,6 +1144,21 @@
   var docsCache = {};
   function popOf(t) { var p = document.querySelector('#pop .pop'); return p && p.dataset.t === t ? p : null; }
   function ilWhen(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'Asia/Jerusalem' }) + ' ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }); }
+  /* 16/12 Richard: who was refunded shows on the card, for the whole team: each refund (worker/refunds.js, on the event in
+     status view:'biz'), what is left of the payment, and a credit kept for a future purchase (credit:<phone>, the הפניות data). */
+  function creditOf(e) { var L = (REFS && REFS.ledgers) || {}, p9 = String((e && e.phone) || '').replace(/\D/g, '').slice(-9); if (p9.length < 9) return 0; var k = Object.keys(L).filter(function (p) { return String(p).slice(-9) === p9; })[0]; return k ? Number(L[k].balance) || 0 : 0; }
+  function moneyRows(e) {
+    var rf = (e && e.refunds) || [], cr = creditOf(e), okUrl = function (u) { return /^https:\/\//.test(String(u || '')); }, rows = '';
+    var n2 = function (x) { return String(Math.round((Number(x) || 0) * 100) / 100); };
+    rf.forEach(function (r) {
+      rows += '<div class="mg-doc" data-refund><span class="l">זיכוי</span><span class="v"><span>' + esc(r.line || ('זיכוי ₪' + n2(r.amount_ils))) + '</span>' + (r.reason ? '<span class="mg-note" dir="auto">' + esc(r.reason) + '</span>' : '') + '</span>' +
+        '<span class="a">' + (invOwner && okUrl(r.credit_invoice_url) ? '<a class="mg-btn ic-btn ic-btn-secondary" data-doc="invoice" href="' + esc(r.credit_invoice_url) + '" target="_blank" rel="noopener">' + IC('doc') + '<span>חשבונית הזיכוי</span></a>' : '') + '</span></div>';
+    });
+    if (rf.length) { var paid = Number(String(e.sum || '').replace(/[^\d.]/g, '')) || 0, back = Number(e.refunded_ils) || 0;
+      rows += '<div class="mg-doc" data-netpaid><span class="l">שולם נטו</span><span class="v"><span class="num">₪' + esc(n2(paid - back)) + '</span><span class="mg-note">שולם ₪' + esc(n2(paid)) + ' פחות זיכוי ₪' + esc(n2(back)) + '. הזיכוי ירד מההכנסות ומהרווח.</span></span><span class="a"></span></div>'; }
+    if (cr > 0) rows += '<div class="mg-doc" data-credit><span class="l">יתרת זיכוי</span><span class="v"><span class="num">יתרת זיכוי ₪' + esc(n2(cr)) + '</span><span class="mg-note">לרכישה עתידית. לא הוחזר כסף, ולכן לא ירד מההכנסות.</span></span><span class="a"></span></div>';
+    return rows;
+  }
   function paintInvoices(t) {
     var box = document.getElementById('popInv'), c = docsCache[t]; if (!invOwner || !box || !popOf(t) || !c) return;
     if (c.invFail && !c.inv) { box.innerHTML = '<p class="mg-note" data-doc-fail>החשבוניות לא נטענו כרגע. לסגור ולפתוח שוב את הלקוח.</p>'; return; }
@@ -1364,13 +1379,14 @@
       : mgB('data-act="freeze"', fl.hold ? 'play' : 'pause', fl.hold ? 'שחרור הקפאת שליחות' : 'הקפאת שליחות');
     var html = '<div class="pop-bg" id="pop"><div class="card pop mg" data-t="' + esc(t) + '" role="dialog" aria-modal="true" aria-labelledby="mgTitle">' +
       '<header class="mg-h"><div class="mg-hm"><h2 id="mgTitle"><span dir="auto">' + esc(e.client || e.name || '—') + '</span> <span class="mg-ev" dir="auto">· ' + esc(e.name || e.occasion || '') + '</span></h2>' +
-        '<div class="mg-sub"><span class="cr-b ' + st[0] + '">' + esc(st[1]) + '</span>' + (e.date ? '<span>' + IC('cal', 15) + '<span class="num">' + esc(dmy(e.date)) + '</span></span>' : '') + (plan ? '<span>' + plan + '</span>' : '') + (e.phone ? '<span>' + IC('call', 15) + (d972(e.phone) ? dialNum(e.phone) : '<span dir="ltr" class="num">' + esc(phoneShow(e.phone)) + '</span>') + '</span>' : '') + '</div></div>' +
+        '<div class="mg-sub"><span class="cr-b ' + st[0] + '">' + esc(st[1]) + '</span>' + (e.date ? '<span>' + IC('cal', 15) + '<span class="num">' + esc(dmy(e.date)) + '</span></span>' : '') + (plan ? '<span>' + plan + '</span>' : '') + (e.refunded_ils ? '<span class="cr-b warn" data-refunded>זיכוי ₪' + esc(e.refunded_ils) + '</span>' : '') + (creditOf(e) ? '<span class="cr-b good" data-credit>יתרת זיכוי ₪' + esc(creditOf(e)) + '</span>' : '') + (e.phone ? '<span>' + IC('call', 15) + (d972(e.phone) ? dialNum(e.phone) : '<span dir="ltr" class="num">' + esc(phoneShow(e.phone)) + '</span>') + '</span>' : '') + '</div></div>' +
         '<a class="mg-file ic-btn ic-btn-secondary" id="mgFile" href="client-file.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener" title="כל ההודעות, השיחות, התשלומים והפעולות של הלקוח, עם מסמך תיעוד">' + IC('file', 17) + '<span>תיק לקוח · ציר זמן מלא</span></a>' +
         '<button type="button" class="mg-x ic-dlg-x" data-close aria-label="סגירה">' + IC('x', 20) + '</button></header>' +
       '<div class="mg-b"><nav class="mg-nav" role="tablist" aria-label="קטגוריות" aria-orientation="vertical">' + MG_CATS.map(function (c) { var on = popCat === c[0]; return '<button type="button" class="ic-menu-i" role="tab" id="mgt-' + c[0] + '" data-mgcat="' + c[0] + '" aria-controls="mgp-' + c[0] + '" aria-selected="' + on + '"' + (on ? '' : ' tabindex="-1"') + '>' + IC(c[2]) + '<span>' + c[1] + '</span></button>'; }).join('') + '</nav>' +
       '<div class="mg-main">' +
       P('details',
         /* 09/12 Richard: special instructions for this client. Claude reads the open ones, does them and writes back how (worker/special.js). */
+        (moneyRows(e) ? G('תשלום וזיכוי', '<div class="mg-docl" id="popMoney">' + moneyRows(e) + '</div>') : '') +
         G('הנחיות מיוחדות', '<div id="spList"><p class="mg-note">טוען…</p></div>' +
           '<div class="mg-row"><label class="l" for="spText">הנחיה חדשה</label><span class="v"><textarea id="spText" class="mg-in" rows="3" maxlength="2000" style="width:100%;min-height:72px;resize:vertical" placeholder="מה צריך לעשות ללקוח הזה, ומתי"></textarea></span><span class="a"></span></div>' +
           A(mgB('data-sp="add"', 'plus', 'שמירת הנחיה', 'p')),

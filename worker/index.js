@@ -29,7 +29,7 @@ import { handleStdText, WABA as STD_WABA } from './std-staff.js';   /* 07/12 Sav
 import { applyBtnMap, listParts as btnListParts, btnMapOf, putPart as btnPutPart, hideUnchosen as btnHideUnchosen, handleBtnMap, validateButtons, buttonsComponent, onCustomTemplateStatus, handleGuestChoice } from './btn-map.js';
 import { handleD1Mirror, reconcile as d1Reconcile } from './d1mirror.js';   /* 26/11 D1 phase 1: sheet mirror (staging only, DB binding) */
 import * as audit from './audit.js';
-import { parseGuestFile, guestsFromRows, nextGuestSeq } from './parse.js';
+import { parseGuestFile, guestsFromRows, nextGuestSeq, reidPlan, dupGuestIds } from './parse.js';
 import { buildDashboard, buildCallQueue, callOutcome, buildBizStats, planKeyOf, isTestEventRow, planMaxCallTries } from './dashboard.js';
 import { applyScheduled, splitRows } from './scheduled.js';   /* 29/11 Richard: "מתוזמן לשליחה" until something was sent */
 import { logRow, logUpdate, flushSheetLogs, readTabTail, readTabAll, upsertClientRow, ilTime } from './sheetlogs.js';
@@ -37,7 +37,8 @@ import { proxy as evProxy, appendTab, sheetId } from './evlog.js';
 import { installStagingGuard, wrapEmail, isStaging, isAllowedPhone } from './staging-guard.js';
 import { warmStatus, boardFast, timed } from './status-warm.js';   /* 28/11 board-speed: the board's KV reads start together */
 import { meterEnv, beginInvocation, endInvocation, dailyRollup } from './kvmeter.js';   /* 25/11 the KV bill: every KV call counted by prefix, no extra reads */   /* dev-staging 12/11: staging never reaches a real guest */
-import { createInvoice, token as morningToken, invoiceTerms, HOSTESS_TERMS } from './invoice.js';
+import { createInvoice, createCreditInvoice, token as morningToken, invoiceTerms, HOSTESS_TERMS } from './invoice.js';
+import { handleRefund, readRefunds, refundByTok8, refundsOf, refundView } from './refunds.js';   /* 16/12 refunds */
 import { safeCallParty, invitedFromCall } from './shir.js';   /* 23/11 headcount guard */
 import { callWindowState, msUntilCallWindow, sendWindowState, isNoContactDay, buildCallPayload, introFor, retellToCallResult, verifyRetellSignature, ilDate, shouldDial, inboundLookup, inboundVariables, inboundMetadata, inboundCallVerdict, leadFromRow, noaInboundVariables, openingLine } from './shir.js';
 import { mondayMarkWon, mondayUpsertLead, mondayGql, mondayFindLead, mondayLeadNotes } from './monday.js';
@@ -2413,6 +2414,19 @@ async function deleteGuestRows(env, token) {
   return { ok: true, deleted: rows.length };
 }
 
+/* 16/12 (Kahlon: six guests on G-…-162, and the answers of five of them landed on the first row): two adds seconds apart
+   read the same sheet snapshot and got the same number. The last number given to an event is kept in KV as well, and
+   wins when it is higher. `count` numbers are taken in one go (an upload). Returns the first one. */
+async function claimGuestSeq(env, tok8, letter, fromSheet, count = 1) {
+  let n = Math.max(1, Number(fromSheet) || 1);
+  if (env.RATE) {
+    const k = 'gseq:' + tok8 + ':' + (letter || 'n');
+    const last = parseInt(await env.RATE.get(k).catch(() => null), 10) || 0;
+    if (last >= n) n = last + 1;
+    await env.RATE.put(k, String(n + Math.max(1, count) - 1), { expirationTtl: 400 * 86400 }).catch(() => {});
+  }
+  return n;
+}
 /* One-off sheet repairs, admin-gated, dry by default (Richard 12/10):
    dedupe-guests — an event whose list was written twice keeps the first row
      of every guest id and loses the copies (Esti 96b7dec2: 106 → 53);
@@ -2443,6 +2457,17 @@ async function handleSheetCleanup(request, env, origin) {
       if (!id) return;
       if (seen.has(id)) rows.push(i); else seen.add(id);
     });
+  } else if (b.action === 'reid-guests') {
+    /* 16/12: guests that share one id get their own (nobody is deleted). The first row keeps the id: every answer went to it. */
+    const ids = (await evProxy(env, `spreadsheets/${SID}/values/אורחים!C1:C30000`) || {}).values || [];
+    const toks = (await evProxy(env, `spreadsheets/${SID}/values/אורחים!AC1:AC30000`) || {}).values || [];
+    const plan = reidPlan(ids, toks, token);
+    if (dry || !plan.length) return okJson({ ok: true, dry, tab: 'אורחים', plan }, origin);
+    const wrote = await sheetBatchWrite(env, plan.map(x => ({ range: `אורחים!C${x.row}`, values: [[x.to]] })));
+    if (!wrote) return deny(502, 'write-failed', origin);
+    await markSnapDirty(env, 'all').catch(() => {});
+    await logEvent(env, { area: 'גיליון', action: `מזהי אורח כפולים תוקנו: ${plan.length} שורות`, ok: true, token, detail: plan.map(x => `${x.from}→${x.to}`).join(', ').slice(0, 400) }).catch(() => {});
+    return okJson({ ok: true, dry: false, tab: 'אורחים', plan }, origin);
   } else if (b.action === 'delete-event') {
     tab = 'אירועים';
     const col = (await evProxy(env, `spreadsheets/${SID}/values/אירועים!B1:B3000`) || {}).values || [];
@@ -2557,8 +2582,8 @@ async function handleGuestFile(form, file, rec, token, env, origin, target, st) 
     const now = new Date().toISOString();
     /* 24/11: ids continue after the highest one the event ever had (a removed guest keeps its id). On a first or a
        replacing upload the event's own rows are gone, so only rows that stayed behind (removed guests) count. */
-    const idBase = nextGuestSeq(((capSnap && capSnap.guests && capSnap.guests.values) || [])
-      .filter(g => merge || String((g && g[28]) || '').trim() !== token), token.slice(0, 8)) - 1;
+    const idBase = (await claimGuestSeq(env, token.slice(0, 8), '', nextGuestSeq(((capSnap && capSnap.guests && capSnap.guests.values) || [])
+      .filter(g => merge || String((g && g[28]) || '').trim() !== token), token.slice(0, 8)), guests.length)) - 1;
     const values = guests.map((g, i) => {
       const row = new Array(29).fill('');
       row[0] = rec.clientId;                        // מזהה לקוח
@@ -2851,7 +2876,7 @@ async function waGuestFile(env, from, doc) {
     return;
   }
   const now = new Date().toISOString();
-  const idBase = nextGuestSeq(((snap && snap.guests && snap.guests.values) || []).filter(g => String((g && g[28]) || '').trim() !== token), token.slice(0, 8)) - 1;   /* 24/11: never an id a removed guest still holds */
+  const idBase = (await claimGuestSeq(env, token.slice(0, 8), '', nextGuestSeq(((snap && snap.guests && snap.guests.values) || []).filter(g => String((g && g[28]) || '').trim() !== token), token.slice(0, 8)), guests.length)) - 1;   /* 24/11: never an id a removed guest still holds */
   const values = guests.map((g, i) => {
     const row = new Array(29).fill('');
     row[0] = rec.clientId;
@@ -3479,6 +3504,15 @@ async function callsAddonTokens(env) {
   try { return new Set(Object.keys(await kvPrefix(env, 'callsaddon:'))); } catch { return new Set(); }
 }
 
+const ilHourNow = (now = Date.now()) => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hour12: false }).format(now)) % 24;
+/* true = may be dialled now. A record that cannot be read never blocks a call. */
+export function callFromOk(raw, today, hourNow) {
+  if (!raw) return true;
+  let r = null; try { r = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { return true; }
+  const h = Number(r && r.hour); if (!r || !(h >= 0 && h <= 23)) return true;
+  if (r.day && r.day !== today) return true;
+  return hourNow >= h;
+}
 async function runShirDispatch(env, { max = 25, force = false, quiet = false } = {}) {
   if (await isOff(env, 'shir_dispatch')) return { ok: true, dialed: 0, skipped: 'off:shir_dispatch' };
   if (!env.RETELL_KEY || !env.SHIR_FROM) return { ok: false, why: 'not-configured' };
@@ -3505,6 +3539,12 @@ async function runShirDispatch(env, { max = 25, force = false, quiet = false } =
     addonRecs = addons || {};
     const today0 = ilDate();
     queue = queue.filter(g => !stops[g.token] && addonDialOk(addons[g.token], g, today0));
+  } catch {}
+  /* 16/12 Richard ("שיחות של איה תוציא ב-13 ולא ב-9"): callfrom:<token> = {day, hour}. On that day the event's guests
+     are not dialled before that hour (Israel time); other days and other events are untouched. */
+  try {
+    const froms = await kvPrefix(env, 'callfrom:');
+    if (froms && Object.keys(froms).length) { const hNow = ilHourNow(), dNow = ilDate(); queue = queue.filter(g => callFromOk(froms[g.token], dNow, hNow)); }
   } catch {}
   /* a closed window with people waiting is worth saying out loud: silence here
      is exactly how the queue grew unnoticed */
@@ -3567,6 +3607,8 @@ async function runShirDispatch(env, { max = 25, force = false, quiet = false } =
     if (env.RATE && (await env.RATE.get('hold:' + g.token) || await hostOnlyEv(env, g.token))) { blocked++; continue; }
     /* 03/11 ops call center: a round stopped for this event (POST /api/ops/call-round action stop) */
     if (env.RATE && await env.RATE.get('callstop:' + g.token)) { blocked++; continue; }
+    /* 16/12: the last look for the start hour, read by its own key (a KV list can lag a fresh write) and not lifted by `force` */
+    if (env.RATE && !callFromOk(await env.RATE.get('callfrom:' + g.token).catch(() => null), ilDate(), ilHourNow())) { blocked++; continue; }
     if (!force && !(await evWinOpen(g.token))) { blocked++; continue; }   /* outside this event's own call hours */
     /* was phoneBlocked() — which counts an opt-out. An opt-out is about
        messages, never about calls. See the note on callBlocked. */
@@ -3845,6 +3887,8 @@ async function runShirCallbacks(env, { max = 3, force = false } = {}) {
     };
     /* 25/11 track-board: a guest of an event the client stopped is not rung back by Shir */
     if (hit.caller_kind === 'guest' && target.token && await clientStopOf(env, target.token)) { await cbqClear(env, r.phone); skipped++; continue; }
+    /* 16/12: a ring back to a guest waits for the event's start hour too (the entry stays in the queue) */
+    if (hit.caller_kind === 'guest' && target.token && env.RATE && !callFromOk(await env.RATE.get('callfrom:' + target.token).catch(() => null), ilDate(), ilHourNow())) { waiting++; continue; }
     /* Separation rule: a guest is rung back by Shir from her number; a
        client, a lead or a stranger is rung back by Noa from hers. Never the
        other way round. Without Noa's line configured the entry waits. */
@@ -7193,6 +7237,17 @@ async function runDailyEngine(env, dry, todayOverride, opts = {}) {
   const today = (dry && /^\d{4}-\d{2}-\d{2}$/.test(String(todayOverride || '')))
     ? String(todayOverride) : ilDate();
   const isShabbat = new Date(today + 'T12:00:00Z').getUTCDay() === 6;
+  /* 16/12 (Kahlon): two guests on one id means one of them never gets an answer written. Said once a day, to Slack, with the fix. */
+  if (!dry && env.RATE) {
+    try {
+      const dup = dupGuestIds((raw.guests && raw.guests.values) || []);
+      const live = Object.keys(dup).filter(tok => { const ev = ((raw.events && raw.events.values) || []).find(r => String(r[1] || '').trim() === tok); return ev && String(ev[6] || '').trim().slice(0, 10) >= today; });
+      if (live.length && !(await env.RATE.get('dupid:' + today))) {
+        await env.RATE.put('dupid:' + today, '1', { expirationTtl: 2 * 86400 });
+        await alert(env, 'מזהה אורח כפול', live.map(tok => `${tok.slice(0, 8)}: ${dup[tok].join(', ')}`).join(' · ').slice(0, 600) + ' — תשובות של אורחים נכתבות לשורה הלא נכונה. תיקון: /api/sheet-cleanup action reid-guests', '', { key: 'dup_guest_id', sev: 'P1' });
+      }
+    } catch {}
+  }
   /* force: admin-only, for a test run against the owner's own numbers when
      the calendar says no. Never reachable from a cron or the pacer. */
   if (isShabbat && !dry && !opts.force) return { ok: true, skipped: 'shabbat' };
@@ -14061,6 +14116,16 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       return handleVoicePrompt(request, env, origin);
     }
     if (url.pathname === '/api/sheet-cleanup' && request.method === 'POST') return handleSheetCleanup(request, env, origin);
+    /* 16/12: the technical faults that were kept out of Slack (slack.js techAlertHold), newest first; {clear:key} forgets one that was fixed */
+    if (url.pathname === '/api/tech-alerts' && request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      if (b.clear) { await env.RATE.delete('techal:' + String(b.clear).replace(/[^a-z0-9_]/g, '')).catch(() => {}); }
+      const all = await kvPrefix(env, 'techal:');
+      const items = Object.keys(all || {}).map(k => { let v = {}; try { v = typeof all[k] === 'string' ? JSON.parse(all[k]) : (all[k] || {}); } catch {} return { key: k.replace(/^techal:/, ''), first: v.first ? new Date(v.first).toISOString() : '', last: v.last ? new Date(v.last).toISOString() : '', n: v.n || 0, where: v.where || '', what: v.what || '', escalated: !!v.esc }; })
+        .sort((x, y) => (x.last < y.last ? 1 : -1));
+      return okJson({ ok: true, items }, origin);
+    }
     if (url.pathname === '/api/brain-admin' && request.method === 'POST') {
       return handleBrainAdmin(request, env, origin);
     }
@@ -14669,6 +14734,15 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         return okJson({ ok: true, job }, origin);
       }
       if (b.action === 'clear') { await env.RATE.delete('callround:' + tok); return okJson({ ok: true }, origin); }
+      /* 16/12: {action:'from', day:'YYYY-MM-DD', hour:13} = no dialling for this event before that hour on that day; hour:null removes it */
+      if (b.action === 'from') {
+        if (b.hour === null || b.hour === '') { await env.RATE.delete('callfrom:' + tok); return okJson({ ok: true, from: null }, origin); }
+        const hour = Number(b.hour), day = String(b.day || '');
+        if (!(Number.isInteger(hour) && hour >= 10 && hour <= 19) || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return deny(400, 'bad-from', origin);
+        const rec = { day, hour, set_at: new Date().toISOString() };
+        await env.RATE.put('callfrom:' + tok, JSON.stringify(rec), { expirationTtl: 30 * 86400 });
+        return okJson({ ok: true, from: rec }, origin);
+      }
       /* 25/11 (the day's audit): answers written from a call in which the guest never said them are taken back, and
          answers a guest did say and were never written are put in — any event, one request.
          {action:'fix-answers', corrections:[{guest_id, to:''|'מתלבט'}], records:[{guest_id, rsvp, party}]}.
@@ -15545,7 +15619,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       }
       const now = new Date().toISOString();
       const row = new Array(29).fill('');
-      row[0] = rec.clientId; row[1] = rec.name || ''; row[2] = 'G-' + tok.slice(0, 8) + '-L' + Math.max(gRows.length + 1, nextGuestSeq((raw && raw.guests && raw.guests.values) || [], tok.slice(0, 8), 'L'));   /* 24/11: never an id already on the sheet */
+      row[0] = rec.clientId; row[1] = rec.name || ''; row[2] = 'G-' + tok.slice(0, 8) + '-L' + await claimGuestSeq(env, tok.slice(0, 8), 'L', Math.max(gRows.length + 1, nextGuestSeq((raw && raw.guests && raw.guests.values) || [], tok.slice(0, 8), 'L')));   /* 24/11: never an id already on the sheet */
       row[3] = name; row[4] = phone; row[5] = String(party); row[13] = String(party); row[15] = 'מגיע'; row[14] = now;
       row[24] = 'נרשם מהקישור · לא בהודעות'; row[25] = now; row[28] = tok;
       const r = await hookFetch(env, env.HOOK_EVENTS, { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -15875,6 +15949,10 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       return new Response(JSON.stringify(r.body), { status: r.status, headers: { 'Content-Type': 'application/json' } });
     }
     /* 28/11 the "תנועות" tab: status / preview / backfill / flush / sweep (ledger.js) */
+    /* 16/12 Richard: a refund is recorded (refunds.js): it shows on the client card and comes off income and profit. Managers only. */
+    if (url.pathname === '/api/refund' && request.method === 'POST')
+      return handleRefund(request, env, origin, { access: crewAccess, okJson, deny, logEvent: (e, r) => logEvent(e, r), createCreditInvoice,
+        nameOf: async (e, token) => { const raw = await readSnapshot(e, 'dashboard').catch(() => null); const ev = ((raw && raw.events && raw.events.values) || []).find(r => String((r || [])[1] || '').trim() === token); return ev ? String(ev[2] || ev[34] || '').trim() : ''; } });
     if (url.pathname === '/api/ledger' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
@@ -16424,7 +16502,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       if (b.mode === 'tier' && tier.left <= 0) return okJson({ ok: false, error: 'tier-full', used, left: Math.max(0, LIMIT - used), limit: LIMIT, tier }, origin);
       if (mode === 'free' && used >= LIMIT) return okJson({ ok: false, error: 'limit', used, left: 0, limit: LIMIT, tier }, origin);
       const name = String(b.name || '').replace(/[<>]/g, '').trim().slice(0, 60);   /* 12/11 security: a name is text, never markup */
-      const newGuestId = () => 'G-' + tok.slice(0, 8) + '-' + nextGuestSeq((raw && raw.guests && raw.guests.values) || [], tok.slice(0, 8));   /* 24/11: a removed guest keeps its id, so count from the highest, not from the live rows */
+      const newGuestId = async () => 'G-' + tok.slice(0, 8) + '-' + await claimGuestSeq(env, tok.slice(0, 8), '', nextGuestSeq((raw && raw.guests && raw.guests.values) || [], tok.slice(0, 8)));   /* 24/11: a removed guest keeps its id, so count from the highest, not from the live rows */
       /* 13/12 (Richard, at the door of the first event with our hostesses): a guest who came and is not on the list is
          added without a phone — confirmed, marked as arrived, with a table when one is given. Event day only; nothing is
          sent to them (every send skips a row without a phone) and the add-a-guest allowance is not used. */
@@ -16439,7 +16517,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         const wTable = String(b.table ?? '').replace(/[<>]/g, '').trim().slice(0, 12);
         const wNow = new Date().toISOString();
         const wRow = new Array(29).fill('');
-        wRow[0] = rec.clientId; wRow[1] = rec.name || ''; wRow[2] = newGuestId();
+        wRow[0] = rec.clientId; wRow[1] = rec.name || ''; wRow[2] = await newGuestId();
         wRow[3] = name; wRow[5] = String(wParty); wRow[13] = String(wParty); wRow[15] = 'מגיע';
         wRow[24] = wToday ? 'נוסף בכניסה' : 'נוסף בסידור הושבה'; wRow[25] = wNow; wRow[28] = tok;
         const wr = await hookFetch(env, env.HOOK_EVENTS, {
@@ -16470,7 +16548,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       if (gRows.some(g => normPhone(g[4] || '') === phone)) return okJson({ ok: false, error: 'duplicate', used, left: LIMIT - used, tier }, origin);
       const now = new Date().toISOString();
       const row = new Array(29).fill('');
-      row[0] = rec.clientId; row[1] = rec.name || ''; row[2] = newGuestId();   /* 24/11: a removed guest keeps its id, so count from the highest, not from the live rows */
+      row[0] = rec.clientId; row[1] = rec.name || ''; row[2] = await newGuestId();   /* 24/11: a removed guest keeps its id, so count from the highest, not from the live rows */
       row[3] = name; row[4] = phone; row[5] = String(party);
       row[24] = 'נוסף מהדשבורד'; row[25] = now; row[28] = tok;
       const r = await hookFetch(env, env.HOOK_EVENTS, {
@@ -17138,6 +17216,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
               if (e.invoice || !e.token) return;
               try { const inv = JSON.parse((await env.RATE.get('invoice:' + e.token)) || 'null'); if (inv && inv.url) e.invoice = (inv.number ? inv.number + ' · ' : '') + inv.url; } catch {}
             }));
+            /* 16/12 Richard: who was refunded shows on the clients screen and on the client card (refunds.js, one read) */
+            try { const rf = await readRefunds(env), by = refundByTok8(rf); if (rf.length) for (const e of biz.events) { const t8 = String(e.token || '').slice(0, 8); if (!by[t8]) continue; e.refunded_ils = by[t8]; e.refunds = refundsOf(rf, e.token).map(refundView); } } catch {}
           }
           /* 03/11: linked sub-events (שבת חתן) — their own rows on the admin clients page */
           try {
