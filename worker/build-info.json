@@ -1,91 +1,35 @@
 {
-  "version_tag": "20261112-8f7c986-dirty",
-  "commit": "8f7c98662241",
-  "branch": "integ-2026-11-02",
-  "date": "2026-11-12T12:50:31.231Z",
+  "version_tag": "20261216-2f62b1c-dirty",
+  "commit": "2f62b1c10eed",
+  "branch": "staging",
+  "date": "2026-12-16T14:09:28.036Z",
   "by": "AutoScale",
-  "since": null,
+  "since": "2218b21d15b7ab232a5c7d701e0d296eca30f86a",
   "dirty": true,
   "commits": [
     {
-      "hash": "8f7c986",
-      "subject": "undelivered 24h: Meta-accepted but never delivered → red 'לא נמסר עדיין' on the client board + one automatic resend by the morning retry (Ri"
+      "hash": "2f62b1c1",
+      "subject": "mcp actions: lead_update, and three message rules asked here that fail closed"
     },
     {
-      "hash": "e848344",
-      "subject": "clients: hide past/cancelled/held events by default + toggle button (Richard 12/11)"
+      "hash": "37e3339c",
+      "subject": "mcp: team_task_create carries the panel's urgency (staging 16/12); merged staging again"
     },
     {
-      "hash": "1ef73e9",
-      "subject": "client board: wave status from real send counts (flag is reopened for retries) → בוצע ✓ + results; בתהליך while partial; info shown while ru"
+      "hash": "1dd454a5",
+      "subject": "mcp: phase B action tools behind their own switch and scope (off), two steps with a one-use confirm id"
     },
     {
-      "hash": "a79c9e2",
-      "subject": "pay links: clean title to Make (token stays in cField1) — ishur image/gold button set in the Make scenario (Richard 12/11)"
+      "hash": "bf7fe4f0",
+      "subject": "mcp: the sign-in layer (OAuth 2.1 for Claude's custom connector), off with the same switch"
     },
     {
-      "hash": "3598c77",
-      "subject": "slack: purchases and upgrades post at once as 🎉 (were info/digest or red P1) — Richard 12/11"
+      "hash": "1f69f72c",
+      "subject": "mcp: tests through the real Worker entry and handlers; send board paged; test phones in range"
     },
     {
-      "hash": "6de582c",
-      "subject": "sdlc(admin-only): intent + plan sketch (Richard 11/11: one admin, delete ops, speed)"
-    },
-    {
-      "hash": "49e3353",
-      "subject": "ops לייב: late-invite queue card (guests added after wave 1) — Richard 11/11 Mor added guests"
-    },
-    {
-      "hash": "7645dd4",
-      "subject": "sdlc(ops-self-serve): report (deployed 11/11)"
-    },
-    {
-      "hash": "e72f62f",
-      "subject": "ops לייב: live counter + release timeline + today/tomorrow per event + 4499/verification cards (#/messages?tab=now); morning digest carries "
-    },
-    {
-      "hash": "fafc80b",
-      "subject": "ops: GET /api/ops/sendlive — live counter, releases, per-event rows, 4499 + verification (Richard 11/11) + route test"
-    },
-    {
-      "hash": "01f949b",
-      "subject": "sendlive: pure live-send math (release timeline, day counts, ETA, event rows) + tests; guest margin 20→10 (Richard 11/11)"
-    },
-    {
-      "hash": "394318e",
-      "subject": "sdlc(ops-self-serve): plan approved + margin 20→10 (Richard 11/11)"
-    },
-    {
-      "hash": "d57e0fa",
-      "subject": "sdlc(ops-self-serve): per-number cap only after verification (Richard 11/11)"
-    },
-    {
-      "hash": "81686df",
-      "subject": "sdlc(ops-self-serve): intent + plan — live cap counter, release times, today/tomorrow per event, 4499 + verification cards (Richard 11/11)"
-    },
-    {
-      "hash": "1478634",
-      "subject": "dashboard: guest row never shows 'לא נשלח' in red — blank until sent; נשלח/התקבל/נקרא unchanged (Richard 11/11)"
-    },
-    {
-      "hash": "4993afe",
-      "subject": "wavenote: one Slack note per guest round per day — exact wording + artwork, no buttons (Richard 10/11)"
-    },
-    {
-      "hash": "e964733",
-      "subject": "lite.js: admin pages open instantly from the last cached read, refresh in the background (ishur:fresh), 'מתעדכן…' badge; reads only, never m"
-    },
-    {
-      "hash": "183ecb4",
-      "subject": "plan precompute on cron: cached board + 3 past days so it actually finishes"
-    },
-    {
-      "hash": "5925f4a",
-      "subject": "Retell: model via model_config (deprecation notice 09/11, legacy field ends 31/01/2027)"
-    },
-    {
-      "hash": "d7cdab9",
-      "subject": "planner: timed holds release on their day, waveprio share per day, waveorder first (Shoham missing from tomorrow)"
+      "hash": "c738707b",
+      "subject": "mcp: phase A read-only MCP server at /mcp (off by default, OAuth glue not built)"
     }
   ]
 }

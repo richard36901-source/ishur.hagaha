@@ -118,6 +118,9 @@ import { linkedTo as identLinkedTo } from './identity.js';
 import { handleAppAdmin } from './app-admin.js';
 import { guard as ipGuard, listBlocked as ipListBlocked, unblockIp, blockIp, bodyHasFakeKey, FAKE_KEY as IP_FAKE_KEY } from './ipguard.js';
 import { handleEsign } from './esign.js';
+import { mcpRoute } from './mcp.js';
+import { mcpOauthRoute } from './mcp-oauth.js';
+import { eventOfSnapshot, onGuestList } from './mcp-actions.js';   /* 16/12 the MCP sign-in (OAuth 2.1, mcp-oauth.js): it adds the token resolver and answers /mcp; off with the same switch */   /* 15/12 MCP server, phase A read only (mcp.js); off unless MCP_ON = "1" */
 import { TEMPLATE_ISHUR, TEMPLATE_INFLUENCER } from './esign-template-ishur.js';
 import { TERMS as TERMS_NOW } from './terms-version.js';
 import { unlinkAll as identUnlinkAll } from './identity.js';
@@ -171,7 +174,7 @@ import { makeStore as makeCrmStore, onLeadStatus } from './store.js';
 onLeadStatus((env, row) => leadStageToMeta(env, row), env => crmEventsOn(env));
 /* the leads board: every status change the worker sees (monday webhook, the leads screen, the healing read) */
 onBoardStatus(async (env, x) => { if (!crmEventsOn(env)) return; const lead = await storedLead(env, x.itemId); if (lead) await boardStatusToMeta(env, lead, x.to); });
-import { handleCrm, crmOnPaid, crmTouch, mondayNewLeads } from './crm.js';   /* 03/11 CRM (docs/CRM-API-2026-11-03.md) */
+import { handleCrm, crmOnPaid, crmTouch, mondayNewLeads, leadSendOpen } from './crm.js';   /* 03/11 CRM (docs/CRM-API-2026-11-03.md) */
 const crmStoreOrNull = env => { try { return (env && (env.RATE || env.OPS_DB)) ? makeCrmStore(env) : null; } catch { return null; } };
 import { runBrain } from './brain.js';   /* 03/11 ops brain: checks + playbooks every 10 min */
 import { withCfg, paceSends, paceSendsMax, dailyCallCap } from './cfg.js';   /* 03/11 edit-in-place settings (cfg:<key>) */
@@ -12658,7 +12661,31 @@ function opsDeps() {
 }
 /* 25/11 future-log.js / guest-card.js: the ops deps + the wave template the sender would pick now */
 /* 26/11 track-speed: what swr.js swrHook needs from here */
+/* 15/12 mcp.js: what the MCP tools may reach. guestRows resolves the 8-character id HERE, so the full event token (it opens the
+   client board) never enters mcp.js. No resolveToken yet: the OAuth glue is not built, so every /mcp call answers 401. */
+function mcpDeps() {
+  return { fetchMain: (r, e, c) => WORKER.fetchMain(r, e, c), homeReadOk, listEvents: teamEvents, audit: (e, r) => logEvent(e, r),
+    guestRows: async (env, t8) => {
+      const raw = await readSnapshot(env, 'guest').catch(() => null);
+      const ev = ((raw && raw.events && raw.events.values) || []).find(r => String((r || [])[1] || '').trim().slice(0, 8) === t8);
+      if (!ev) return null;
+      const tk = String(ev[1]).trim();
+      return ((raw.guests && raw.guests.values) || []).filter(g => String(g[28] || '').trim() === tk).map(g => ({ name: g[3], phone: g[4], rsvp: g[15], people: g[13] || g[5], table: g[30] }));
+    } };
+}
 function swrDeps() { return { isAdmin, cors, isRead: (p, b) => quietRead(p, b), fetchMain: (r, e, c) => WORKER.fetchMain(r, e, c) }; }
+/* 16/12 mcp-oauth.js: the same reach as mcpDeps, plus the per-IP counter for the sign-in endpoints; mcp-actions.js: the Shabbat
+   rule, lead hours, the guest lists, and an event's guests with their ids (the columns are read in mcp-actions.js). */
+function mcpOauthDeps() {
+  return { ...mcpDeps(), overBudget, shabbatHold: () => shabbatHold(), leadHoursOpen: () => leadSendOpen(Date.now()),
+    guestPhone: async (env, phone) => onGuestList(await readSnapshot(env, 'guest'), phone, normPhone),
+    eventGuests: async (env, t8) => {
+      const ev = eventOfSnapshot(await readSnapshot(env, 'guest').catch(() => null), t8);
+      if (!ev) return null;
+      const named = ((await teamEvents(env).catch(() => null)) || []).find(e => String(e.t8 || '').slice(0, 8) === t8);
+      return { ...ev, name: (named && named.name) || '' };
+    } };
+}
 /* admin read routes that are not on the batch list but are polled by the pages (inbox: callers every 60 s; leads: playbook) —
    never "a change" for the overview copies */
 const SWR_READS = new Set(['/api/callers', '/api/playbook']);
@@ -13012,6 +13039,8 @@ const WORKER = {
     const meter = beginInvocation(env, request.method + ' ' + new URL(request.url).pathname.replace(/[0-9a-f-]{20,}|\d{6,}/gi, '#'));
     const done = () => { const p = endInvocation(env, meter).catch(() => {}); try { ctx.waitUntil(p); } catch {} };
     try {
+      { const og = await mcpOauthRoute(request, env, ctx, mcpOauthDeps()); if (og) return hardenResponse(og); }   /* 16/12 MCP sign-in (mcp-oauth.js): /authorize, /oauth/*, and /mcp with the token resolver; null = not its path, or the server is off */
+      { const mr = await mcpRoute(request, env, ctx, mcpDeps()); if (mr) return hardenResponse(mr); }   /* 15/12 MCP (mcp.js): its own sign-in, so it answers before the back-office gate; null = not an MCP path */
       const g = await authGate(request, env, ctx, { isRead: (p, m, b) => homeReadOk(p, m, b) || quietRead(p, b) }); if (g.response) return hardenResponse(g.response);
       /* 25/11 team-log.js: a signed-in user's successful change → one line in words on the users page */
       const tq = g.user && g.request.method === 'POST' && describedPath(new URL(g.request.url).pathname, CHANGE_ROUTES) ? g.request.clone() : null;
