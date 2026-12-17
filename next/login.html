@@ -64,7 +64,8 @@
   var ERR = { 'not-configured': 'הכניסה עם Google עוד לא הופעלה', 'not-allowed': 'הכתובת הזאת לא מורשית', 'expired': 'פג תוקף, נסו שוב', 'email-not-verified': 'הכתובת לא מאומתת ב-Google' };
   /* back to where the person came from, only inside /next/ on this site */
   var back = new URLSearchParams(location.search).get('back') || '';
-  if (!/^\/next\/[a-z0-9-]+\.html(?:[?#][\w\-=&%.#?]*)?$/i.test(back)) back = '/next/admin.html';
+  /* 17/12 Richard: the staff area (/crew.html) sends people here too, and they must land back on it (Shalev could not get in) */
+  if (!/^\/next\/[a-z0-9-]+\.html(?:[?#][\w\-=&%.#?]*)?$/i.test(back) && !/^\/crew\.html(\?pwa=1)?$/.test(back)) back = '/next/admin.html';
   /* 09/12 Richard: entering lands on the person's home page (default: the week board, in week view), not on נתונים */
   var HOME_OK = /^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/, isDefault = /^\/next\/admin\.html(\?pwa=1)?$/.test(back);
   var PHONE = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent), HK = PHONE ? 'ishur_home_m' : 'ishur_home';
