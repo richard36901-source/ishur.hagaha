@@ -163,7 +163,7 @@ async function readLeads(env, token, fetcher) {
 }
 
 /* ── the watch list: one KV key per payment reference (no shared key to lose an update on) ── */
-const pendKey = ref => PEND_PREFIX + keyPart(ref);
+export const pendKey = ref => PEND_PREFIX + keyPart(ref);   /* 17/12 pay-recover.js reads it: "this payment reached the writer" */
 async function pendGet(env, key) { try { const v = JSON.parse((await env.RATE.get(key)) || 'null'); return v && typeof v === 'object' && v.ref ? v : null; } catch { return null; } }
 const pendPut = (env, e) => env.RATE.put(pendKey(e.ref), JSON.stringify(e), { expirationTtl: 35 * 86400 });
 /* every payment still waiting for its row (list() may lag a write by a minute; the check only acts on entries 5 minutes old) */

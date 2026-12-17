@@ -160,6 +160,7 @@ import { loadVexp, loadShare, applyToSeries, monthFixedItems, isCallVendor, vend
 import BUILD_INFO from './build-info.json' with { type: 'json' };   /* written by scripts/build-info.mjs at deploy */
 import { handleOps, brainFns, buildCapacity, buildSendLive, planFns } from './ops.js';
 import { readLogValues, plannedMarks, putLog, logMeta, listLogKeys } from './calendar-log.js';   /* 21/11 the calendar's read of the message log, old days kept */
+import { sweepLostPayments } from './pay-recover.js';   /* 17/12 a paid order whose handler died half-way is found by the ten-minute cron and run once more */
 import { parkPayment, drainParked } from './parked-payments.js';   /* 22/11 a payment that arrived without the payer's phone waits, then runs as a real payment */
 import { cleanSplits, splitsToKeep, CELL_MAX } from './seatplan-splits.js';   /* 10/12 one party at two tables */
 import { cleanItems, itemsToKeep } from './seatplan-items.js';   /* 22/11 the hall's chuppah, bar, stage… kept with the table map */
@@ -943,6 +944,15 @@ async function handleGrowIpn(request, env, url) {
 
 /* Everything after the ishur gate. Split out so a payment the gate wrongly
    rejected can be replayed from KV through the identical path. */
+const CLIENT_ROW_WAIT_MS = 8000;
+/* 17/12 pay-recover.js: a forced re-run is "simulated" to the payment path, which therefore leaves the lead open. A recovered payment is a
+   real one: its lead closes here, with the same two calls the payment path makes for a real payment (monday only, nothing is sent to anyone). */
+async function recoveredLeadClose(env, { phone, token, sum, ref }) {
+  const out = [];
+  try { for (const x of await autoCloseByPhone(env, phone)) { out.push(x.ok ? 'board' : 'board-failed'); await logEvent(env, { area: 'לידים', action: x.ok ? 'ליד עבר לסגור אוטומטית (שילם)' : 'סגירה אוטומטית של ליד נכשלה', ok: x.ok, review: !x.ok, phone, token, detail: `${x.name || ''} · ${x.from || ''}${x.error ? ' · ' + x.error : ''} · שחזור תשלום` }).catch(() => {}); } } catch (e) { out.push('board-threw'); }
+  try { const mw = await mondayMarkWon(env, phone, `שילם ₪${sum || '?'} · אסמכתא ${ref} · ${new Date().toISOString().slice(0, 10)}`); out.push(mw.ok ? 'monday' : 'monday:' + (mw.why || 'failed')); } catch (e) { out.push('monday-threw'); }
+  return out;
+}
 async function processGrowPayment(env, flat) {
   const ref = String(
     flat.asmachta || flat.transactionId || flat.transactionToken ||
@@ -1059,7 +1069,13 @@ async function processGrowPayment(env, flat) {
 
   /* the clients list is the worker's job now (Make never wrote a row) */
   try {
-    const cr = await upsertClientRow(env, { clientId: 'C-' + phone.slice(-9), name, phone, taxId: String(flat.payerId || flat.taxId || flat.idNumber || '').trim(), token, eventName: '' });
+    /* 17/12 incident: this call (two network requests, no time limit) never came back, and the handler ended here: no event row,
+       no invoice, no alert. The clients list is a convenience; the event row is the order. After CLIENT_ROW_WAIT_MS the handler moves on to the writer. */
+    let waitTimer;
+    const cr = await Promise.race([
+      upsertClientRow(env, { clientId: 'C-' + phone.slice(-9), name, phone, taxId: String(flat.payerId || flat.taxId || flat.idNumber || '').trim(), token, eventName: '' }).catch(e => ({ ok: false, why: 'threw:' + String(e && e.message).slice(0, 80) })),
+      new Promise(done => { waitTimer = setTimeout(() => done({ ok: false, why: 'timeout' }), CLIENT_ROW_WAIT_MS); }),
+    ]).finally(() => clearTimeout(waitTimer));
     await logEvent(env, { area: 'תשלום', action: cr.added ? 'לקוח חדש נוסף לרשימת הלקוחות' : 'לקוח קיים עודכן ברשימת הלקוחות', ok: !!cr.ok, review: !cr.ok, phone, token, detail: JSON.stringify(cr) });
   } catch {}
   const clean = {
@@ -12942,6 +12958,8 @@ const WORKER = {
       ctx.waitUntil(opsJob(env, 'drainPartyNudges', () => drainPartyNudges(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'runEventDayBlasts', () => runEventDayBlasts(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainLateInvites', () => drainLateInvites(env)).catch(() => {}));
+      /* 17/12 pay-recover.js: paid, the handler died half-way, no event row → run once more with the same token, and say so */
+      ctx.waitUntil(sweepLostPayments(env, { process: flat => processGrowPayment(env, flat), readSnapshot: e => readSnapshot(e, 'guest'), snapInfo, isTestPhone, alert, log: logEvent, closeLead: recoveredLeadClose }).catch(e => alert(env, 'תשלום Grow', 'סריקת התשלומים שנתקעו נפלה', String((e && e.message) || e), { key: 'paid_sweep_crash' })));
       ctx.waitUntil(drainParked(env, flat => processGrowPayment(env, flat), { log: r => logEvent(env, { area: 'תשלום', action: r.ok ? 'תשלום שחיכה לטלפון הופעל' : 'תשלום שחיכה לטלפון לא הופעל', ok: r.ok, review: !r.ok, phone: r.phone, ref: r.ref, detail: String(r.text || '').slice(0, 200) }) }).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainCallRounds', () => drainCallRounds(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'runQaDigests', () => runQaDigests(env)).catch(() => {}));

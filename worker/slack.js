@@ -160,7 +160,8 @@ async function defaultInfoNotify(env, cand) {
    two hours after it first showed is not being handled, so it goes to Slack once. A lost answer, money, balances and
    anything that needs HIS decision are not on this list. */
 export const TECH_ALERT_KEYS = ['pacer_crash', 'pacer_sub_crash', 'pacer_calls_crash', 'pacer_failed', 'tmplguard_crash', 'wa_webhook_error', 'sheet_write_plan',
-  'backup_fail', 'backup_r2_fail', 'backup_state_fail', 'engine_crash', 'dup_guest_id', 'client_stuck_check', 'channel_health', 'call_queue_stuck', 'promoorder_fail'];
+  'backup_fail', 'backup_r2_fail', 'backup_state_fail', 'engine_crash', 'dup_guest_id', 'client_stuck_check', 'channel_health', 'call_queue_stuck', 'promoorder_fail',
+  'paid_recovered', 'paid_sweep_crash'];   /* 17/12 pay-recover.js: a lost payment that was put right by itself, and a crash of the sweep. "Not recovered" is never held: it goes to Slack */
 export const TECH_ESCALATE_MS = 2 * 3600e3, TECH_FRESH_MS = 24 * 3600e3;
 /* true = keep this alert out of Slack */
 export async function techAlertHold(env, key, rec = {}, now = Date.now()) {
