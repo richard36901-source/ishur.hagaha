@@ -141,6 +141,8 @@ try {
       ok(pr.length === 5 && pr.every(r => !/דנה|יואב|אלכסנדרה|ברקוביץ|מוקד|אני/.test(r.meta)), tag + ': no person\'s name on any row', pr.map(r => r.meta).join(' | '));
       ok(pr[0].av.join(' ') === 'IMG:יואב:יואב SPAN:דנה:ד' && pr[0].arrows === 1 && pr[1].av.join(' ') === 'SPAN:אלכסנדרה ברקוביץ:א SPAN:דנה:ד' && pr[2].av.join(' ') === 'SPAN:דנה:ד' && pr[2].arrows === 0, tag + ': a picture where there is one, a letter tile where not, each with its name in aria-label; opener = assignee shows one', JSON.stringify(pr.map(r => r.av)));
       ok(pr.map(r => r.u).join('|') === 'דחיפות: דחוף|דחיפות: היום|דחיפות: בזמן הקרוב|דחיפות: השבוע|' && pr.every(r => !r.over), tag + ': the urgency icons carry their labels, and no row is wider than the list', pr.map(r => r.u).join('|'));
+      const cutm = await page.$$eval('.tp-row .tp-m', a => a.map(m => { const b = m.getBoundingClientRect(); return [...m.children].filter(c => !c.classList.contains('tp-cl')).every(c => { const r = c.getBoundingClientRect(); return r.left >= b.left - .5 && r.right <= b.right + .5; }); }));
+      ok(cutm.every(Boolean), tag + ': on a row the icon, the people, the time and the reply count are whole (only a long client name may be shortened)', JSON.stringify(cutm));
     }
     if (SHOTS && vp.width === 390 && host === 'menu') await page.screenshot({ path: `${SHOTS}/phone-390x844-${theme}-1-list.png` });
     await page.fill('.tp-add > input', 'לתאם פגישה'); await page.waitForTimeout(250);
