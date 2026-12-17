@@ -141,7 +141,7 @@ try {
       ok(pr.length === 5 && pr.every(r => !/דנה|יואב|אלכסנדרה|ברקוביץ|מוקד|אני/.test(r.meta)), tag + ': no person\'s name on any row', pr.map(r => r.meta).join(' | '));
       ok(pr[0].av.join(' ') === 'IMG:יואב:יואב SPAN:דנה:ד' && pr[0].arrows === 1 && pr[1].av.join(' ') === 'SPAN:אלכסנדרה ברקוביץ:א SPAN:דנה:ד' && pr[2].av.join(' ') === 'SPAN:דנה:ד' && pr[2].arrows === 0, tag + ': a picture where there is one, a letter tile where not, each with its name in aria-label; opener = assignee shows one', JSON.stringify(pr.map(r => r.av)));
       ok(pr.map(r => r.u).join('|') === 'דחיפות: דחוף|דחיפות: היום|דחיפות: בזמן הקרוב|דחיפות: השבוע|' && pr.every(r => !r.over), tag + ': the urgency icons carry their labels, and no row is wider than the list', pr.map(r => r.u).join('|'));
-      const cutm = await page.$$eval('.tp-row .tp-m', a => a.map(m => { const b = m.getBoundingClientRect(); return [...m.children].filter(c => !c.classList.contains('tp-cl')).every(c => { const r = c.getBoundingClientRect(); return r.left >= b.left - .5 && r.right <= b.right + .5; }); }));
+      const cutm = await page.$$eval('.tp-row .tp-m', a => a.map(m => { const b = m.getBoundingClientRect(); return [...m.children].filter(c => !c.classList.contains('tp-cl')).every(c => { const r = c.getBoundingClientRect(); return r.left >= b.left - .5 && r.right <= b.right + .5 && c.scrollWidth <= c.clientWidth + 1; }); }));
       ok(cutm.every(Boolean), tag + ': on a row the icon, the people, the time and the reply count are whole (only a long client name may be shortened)', JSON.stringify(cutm));
     }
     if (SHOTS && vp.width === 390 && host === 'menu') await page.screenshot({ path: `${SHOTS}/phone-390x844-${theme}-1-list.png` });
@@ -160,6 +160,23 @@ try {
       ok(g.who.w <= 64 && g.whoAv === 'אלכסנדרה ברקוביץ' && g.whoTxt === 'א', tag + ': the person is a tile (the name is in aria-label and inside the list), so a long name takes no room', `w ${g.who.w} "${g.whoTxt}" ${g.whoAv}`);
       ok(await page.$eval('.tp-add select:not(.tp-urg)', s => s.value + '|' + [...s.options].map(o => o.textContent).join(',')) === LONG + '|אני,אלכסנדרה ברקוביץ,יואב,מוקד השיחות', tag + ': the list of people keeps the names');
     }
+    /* 17/12: the person and the urgency are really operated on the phone line. On a page with assets/menu.js that is a tap on the (see-through) button it draws and a tap in its list. */
+    if (theme === 'light') {
+      const pick = async (wrap, sel, label, value) => {
+        let pop = null;
+        if (host === 'menu') { await page.tap(wrap + ' .im-btn'); await page.waitForSelector('.im-pop .im-o', { timeout: 4000 }); await page.waitForTimeout(250); pop = await page.$eval('.im-pop', e => { const r = e.getBoundingClientRect(); return { in: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.width > 0, oh: Math.min(...[...e.querySelectorAll('.im-o')].map(o => Math.round(o.getBoundingClientRect().height))) }; }); await page.tap(`.im-pop .im-o:has-text("${label}")`); }
+        else await page.selectOption(sel, value);
+        await page.waitForTimeout(250); return pop;
+      };
+      const whoNow = () => page.evaluate(() => { const w = document.querySelector('.tp-add .tp-ww'), a = w.querySelector('.tp-wf .tp-av'); return w.querySelector('select').value + '|' + a.getAttribute('aria-label') + '|' + (a.tagName === 'IMG' ? 'IMG' : a.textContent) + '|' + w.title; });
+      const p1 = await pick('.tp-add .tp-ww', '.tp-add select:not(.tp-urg)', 'יואב', OTHER);
+      ok(await whoNow() === OTHER + '|יואב|IMG|למי: יואב', tag + ': a tap on the person tile opens the list, and a pick changes the person, the tile and its label', await whoNow());
+      const p2 = await pick('.tp-add .tp-ww', '.tp-add select:not(.tp-urg)', 'אלכסנדרה ברקוביץ', LONG);
+      ok(await whoNow() === LONG + '|אלכסנדרה ברקוביץ|א|למי: אלכסנדרה ברקוביץ', tag + ': and a second pick changes it again', await whoNow());
+      const p3 = await pick('.tp-add .tp-uw', '.tp-add select.tp-urg', 'היום', 'today');
+      ok(await page.$eval('.tp-add .tp-uw', w => w.querySelector('select').value + '|' + w.querySelector('.tp-ui').className) === 'today|tp-ui u-today', tag + ': the urgency control is operated the same way and its icon follows');
+      if (host === 'menu') ok([p1, p2, p3].every(p => p && p.in), tag + ': the lists that assets/menu.js opens for the person and the urgency are inside the screen', JSON.stringify([p1, p2, p3]));
+    }
     /* the list of clients */
     await page.tap('.tp-evbtn'); await page.waitForSelector('.tp-evpop:not([hidden]) .tp-evo', { timeout: 4000 }); await page.waitForTimeout(200);
     const pop = await page.evaluate(() => { const R = e => e.getBoundingClientRect(), p = R(document.querySelector('.tp-evpop')), t = R(document.querySelector('.tp')), f = R(document.querySelector('.tp-add')); return { x0: p.left, x1: p.right, y0: p.top, y1: p.bottom, w: Math.round(p.width), fw: Math.round(f.width), tp: [t.left, t.right, t.top, t.bottom], vh: innerHeight, vw: innerWidth, o: [...document.querySelectorAll('.tp-evo')].map(e => [e.clientWidth, e.scrollWidth, Math.round(R(e).height), e.textContent]), top: (() => { const e = document.querySelector('.tp-evo'), r = R(e), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && e.contains(hit); })() }; });
@@ -176,6 +193,7 @@ try {
       await page.press('.tp-add > input', 'Enter'); await page.waitForTimeout(450);
       const cr = calls.filter(c => c.action === 'create');
       ok(cr.length === 1 && cr[0].event && cr[0].event.name === 'משפחת לדוגמה חתונה ארוכה מאוד' && cr[0].event.t8 === 'bbbbbbbb' && cr[0].assignee === LONG && cr[0].title === 'לתאם פגישה', tag + ': the created task carries the picked client (and the chosen person)', JSON.stringify(cr.map(c => [c.title, c.assignee, c.event])));
+      ok(cr.length === 1 && cr[0].urgency === 'today', tag + ': the created task carries the picked urgency', JSON.stringify(cr.map(c => c.urgency)));
       ok((await vis()).length === 3, tag + ': after the add the line of three is hidden again');
       await page.tap('.tp-tabs button[aria-label^="משימות שאני פתחתי"]'); await page.waitForTimeout(250);
       ok(await page.$eval('.tp-row:has-text("לתאם פגישה") .tp-cl', e => e.textContent).catch(() => '') === 'משפחת לדוגמה חתונה ארוכה מאוד', tag + ': and its row (in the list of what I opened) shows that client');

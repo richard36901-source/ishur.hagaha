@@ -52,10 +52,10 @@
     }
     function urgChip(v) { v = urgOf(v); if (v === 'none') return null; var c = el('span', 'tp-chip tp-u u-' + v, (S.uh && S.uh[v]) || URG_HE[v]); c.title = 'דחיפות: ' + c.textContent; return c; }
     /* 16/12 Richard ("דחיפות בכיתוב במקום אייקון?"): on a row the urgency is an icon, not a word. One shape per level, so the colour is not the only cue:
-       a filled bolt = דחוף, a sun = היום, a clock = בזמן הקרוב, a calendar = השבוע. The dash is for "ללא דחיפות" beside a control only; a row shows nothing. */
+       a bolt = דחוף, a sun = היום, a clock = בזמן הקרוב, a calendar = השבוע. The dash is for "ללא דחיפות" beside a control only; a row shows nothing. */
     var IC_U0 = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
     var IC_URG = {
-      urgent: IC_U0.replace('fill="none"', 'fill="currentColor"') + '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+      urgent: IC_U0 + '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
       today: IC_U0 + '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
       soon: IC_U0 + '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
       week: IC_U0 + '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
