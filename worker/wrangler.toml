@@ -131,6 +131,15 @@ binding = "BROWSER"
 [build]
 command = "node scripts/build-info.mjs"
 
+# 18/12 engine-lock.js: one send-engine run at a time (guests got messages twice when two runs overlapped).
+[[durable_objects.bindings]]
+name = "ENGINE_LOCK"
+class_name = "EngineLock"
+
+[[migrations]]
+tag = "v1-engine-lock"
+new_sqlite_classes = ["EngineLock"]
+
 # ═══════════════════════════════════════════════════════════════════════════
 # dev-staging (12/11/2026, .sdlc/dev-staging) — `npx wrangler deploy --env staging`
 # ---------------------------------------------------------------------------
@@ -206,6 +215,10 @@ OUTREACH_ENABLED = "off"
 [[env.staging.kv_namespaces]]
 binding = "RATE"
 id = "ef2534eafecf4dc9bcdbfef042b5bb37"
+
+[[env.staging.durable_objects.bindings]]
+name = "ENGINE_LOCK"
+class_name = "EngineLock"
 
 [env.staging.ai]
 binding = "AI"

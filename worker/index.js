@@ -21,6 +21,8 @@
    Then set USE_PROXY to true and PROXY_BASE to the deployed URL in config.js.
    ========================================================================== */
 
+export { EngineLock } from './engine-lock.js';
+import { withEngineLock } from './engine-lock.js';
 import { arrivedView, arrivedRecentOf, arrivedRecentPut } from './arrivals.js';
 import { sheetHookFetch } from './sheetsdirect.js';
 import { CENTER_CITIES } from './travel-zone.js';
@@ -7229,7 +7231,13 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
 
 /* 09/11: thank-you messages wait for the waves at most this many days after the event, then go regardless */
 const THANKS_MAX_WAIT = 4;
+/* 18/12 engine-lock.js: one engine run at a time. A real run that finds the lock held sends nothing
+   and returns { skipped: 'engine-busy' }; dry runs never take the lock (they send nothing). */
 async function runDailyEngine(env, dry, todayOverride, opts = {}) {
+  if (dry) return runDailyEngineBody(env, dry, todayOverride, opts);
+  return withEngineLock(env, opts.owner || 'engine', () => runDailyEngineBody(env, dry, todayOverride, opts), { alert });
+}
+async function runDailyEngineBody(env, dry, todayOverride, opts = {}) {
   /* how many guest messages this invocation may send before it stops and
      leaves the rest for the next tick. null = no ceiling (the nightly run). */
   /* 02/11 audit: the contact window was only enforced by the CALLERS (cron
