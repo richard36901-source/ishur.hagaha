@@ -6,7 +6,7 @@
    deletes that update and takes it off the count.
    POST /api/crm/leads/m<itemId>/quick {outcome} | {undo: uid}
    ============================================================================ */
-import { itemIdOf, editLead } from './leads-sync.js';
+import { itemIdOf, editLead, ownOn } from './leads-sync.js';
 import { rememberAuthor } from './lead-author.js';
 
 export const QUICK = ['ממתינה', 'לא ענה'];
@@ -15,6 +15,7 @@ const key = id => 'quick:' + itemIdOf(id);
 async function readQ(env, id) { try { return JSON.parse((await env.RATE.get(key(id))) || 'null') || { na: 0, log: [] }; } catch { return { na: 0, log: [] }; } }
 
 export async function quickOutcome(env, id, b, { gql, store = null, who = 'admin', email = '', now = Date.now() }) {
+  if (ownOn(env)) gql = (await import('./leads-own.js')).ownGql;   /* 19/12: the update goes to our own copy */
   const itemId = itemIdOf(id);
   if (!itemId || !env.RATE) return { status: 400, body: { ok: false, error: 'bad-id' } };
   const q = await readQ(env, id);

@@ -419,6 +419,9 @@ export const AUTOMATIONS = [
     kv_markers: { per_guest: ['lateinv:<token>:<phone>'] }, live: { jobs: ['drainLateInvites'] }, source: S(4390, 'async function drainLateInvites') },
   { id: 'calendar_build', name_he: 'בניית מטמון לוח שנה', layer: 2, from: ['t_cron10'], kind: 'internal',
     conditions: ['כל פעימה, החודש הנוכחי'], audience: '—', live: { jobs: ['buildCalendarMonth'] }, source: S(9223, 'async function buildCalendarMonth') },
+  { id: 'leads_own_fold', name_he: 'בניית רשימת הלידים מהעותק שלנו (בלי מאנדיי)', layer: 2, from: ['t_cron10'], kind: 'internal', added: '2026-12-19',
+    trigger: { cron: '5-55/10 * * * *', il: 'כל 10 דקות, רק כש-LEADS_OWN פעיל', via: 'opsJob leadsOwnFold' },
+    conditions: ['LEADS_OWN = on'], audience: '—', live: { jobs: ['leadsOwnFold'] }, source: S(1, 'export async function fold', 'worker/leads-own.js') },
   { id: 'noa_chase', name_he: 'נועה רודפת (לידים "לא ענה" במאנדיי)', layer: 2, from: ['t_cron10'], kind: 'call',
     conditions: ['NOA_CHASE="on" וגם המתג auto:off:noa_chase לא כבוי', 'חלון שיחות'], audience: 'לידים', live: { jobs: ['noaChaseTick'] }, source: S(481, 'export async function noaChaseTick', 'worker/noa.js') },
   { id: 'audit_meta', name_he: 'יומן ביקורת · רענון מטא-דאטה + מראה לגיליון', layer: 2, from: ['t_cron10'], kind: 'internal',
@@ -644,7 +647,7 @@ export function opsMeta(n) {
 export const JOB_TO_ID = {
   runPacer: 'd_pacer', adsHealthWatch: 'ads_watch', drainLeadPings: 'lead_pings', drainOneoffs: 'oneoff_sends', pullMetaFormLeads: 'meta_form_leads',
   drainPartyNudges: 'party_nudges', runEventDayBlasts: 'event_day_blast', drainLateInvites: 'late_invites', drainCallRounds: 'call_rounds', runQaDigests: 'qa_digest',
-  checkCustomTemplates: 'custom_tmpl', buildCalendarMonth: 'calendar_build', drainNoaQueue: 'noa_queue', drainAdminCalls: 'admin_calls', salesTick: 'sales_flow',
+  checkCustomTemplates: 'custom_tmpl', buildCalendarMonth: 'calendar_build', leadsOwnFold: 'leads_own_fold', drainNoaQueue: 'noa_queue', drainAdminCalls: 'admin_calls', salesTick: 'sales_flow',
   noaChaseTick: 'noa_chase', auditMeta: 'audit_meta', auditMirror: 'audit_meta', abEvaluate: 'ab_evaluate', syncCallCosts: 'call_cost_sync',
   auditDailyRoot: 'audit_root', runDailyImprove: 'daily_improve', snapshotTraffic: 'journal_digest', dailyJournalDigest: 'journal_digest',
   runTeamReminders: 'team_reminders',

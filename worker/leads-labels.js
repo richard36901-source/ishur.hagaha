@@ -7,7 +7,7 @@
    POST /api/leads-monday {admin_key, create_lead:{name, phone, event?, note?}}
                           {admin_key, labels:'get'} | {admin_key, labels:'save', list:[{id?, label, color}], revision}
    ============================================================================ */
-import { BOARD, MCOL } from './leads-sync.js';
+import { BOARD, MCOL, ownOn, loadBoard, writeChange } from './leads-sync.js';
 
 /* monday StatusColumnColors → hex (monday's own palette) */
 export const STATUS_COLORS = {
@@ -93,6 +93,7 @@ export function planLabels(cur, list) {
 }
 
 export async function handleLeadsExtra(env, b, gql) {
+  if (ownOn(env)) return leadsExtraOwn(env, b);
   if (b.create_lead) {
     const c = leadCreateVars(b.create_lead);
     if (!c.ok) return { status: 400, ok: false, why: c.why };
@@ -122,6 +123,52 @@ export async function handleLeadsExtra(env, b, gql) {
       }
     } catch {}
     return { status: 200, ok: true, labels: p.labels };
+  }
+  return null;
+}
+
+/* ══ 19/12 leads-own.js: the same two actions with no monday ═══════════════
+   A new lead is a new item in our own copy (status חדש, source ידני, owner unset, like the monday create).
+   The labels live in KV mlb:labeldef:<status|owner> = {revision, cur:[{id,label,hex,color,done}]} (copied from
+   monday's column settings on the switch day). A renamed label renames it on every lead that carries it,
+   which is what monday did by keeping the label id. */
+export const LABELDEF = key => 'mlb:labeldef:' + key;
+export function renamesOf(cur, planned) {
+  const old = new Map(cur.map(l => [l.id, l.label]));
+  return planned.filter(l => l.id != null && old.has(l.id) && old.get(l.id) !== l.label).map(l => [old.get(l.id), l.label]);
+}
+async function leadsExtraOwn(env, b, now = Date.now()) {
+  const own = await import('./leads-own.js');
+  if (b.create_lead) {
+    const c = leadCreateVars(b.create_lead);
+    if (!c.ok) return { status: 400, ok: false, why: c.why };
+    const x = b.create_lead, local = localPhone(x.phone), phone = '972' + local.slice(1), id = own.newItemId(now);
+    const lead = { id: 'm' + id, item_id: id, name: String(x.name || '').replace(/\s+/g, ' ').trim().slice(0, 60), phone, phone_text: local,
+      event: String(x.event || '').trim().slice(0, 60), guests: null, package: '', price: null, source: 'ידני', ad: '', status: 'חדש', owner: '', dial: false,
+      notes: String(x.note || '').trim().slice(0, 500), next: '', touch_text: '', visits: null, stage: '', email: '', first_at: '', group: 'לידים',
+      created_at: new Date(now).toISOString(), m_at: new Date(now).toISOString() };
+    await writeChange(env, id, { lead }, now);
+    return { status: 200, ok: true, id };
+  }
+  if (b.labels === 'get' || b.labels === 'save') {
+    const owner = b.column === 'owner', key = owner ? 'owner' : 'status';
+    const def = jparse(await env.RATE.get(LABELDEF(key))) || null;
+    if (!def || !Array.isArray(def.cur)) return { status: 503, ok: false, why: 'labels-not-copied' };
+    const cur = def.cur, revision = String(def.revision || 1);
+    if (b.labels === 'get') return { status: 200, ok: true, revision, labels: cur, palette: STATUS_COLORS };
+    if (b.revision && String(b.revision) !== revision) return { status: 409, ok: false, why: 'changed-in-monday', revision, labels: cur };
+    const p = owner ? planOwnerColors(cur, b.list) : planLabels(cur, b.list);
+    if (!p.ok) return { status: 200, ...p };
+    let next = Math.max(0, ...cur.map(l => Number(l.id) || 0)) + 1;
+    const saved = p.labels.map(l => ({ id: l.id != null ? Number(l.id) : next++, label: l.label, color: l.color, hex: STATUS_COLORS[l.color] || '', done: !!l.is_done }));
+    await env.RATE.put(LABELDEF(key), JSON.stringify({ revision: String(Number(revision) + 1), cur: saved }));
+    const ren = renamesOf(cur, saved);
+    if (ren.length) {
+      const map = new Map(ren), { items } = await loadBoard(env, now);
+      for (const [id, l] of items) if (map.has(l[key])) await writeChange(env, id, { lead: { ...l, [key]: map.get(l[key]), m_at: new Date(now).toISOString() } }, now);
+    }
+    await own.setLabels(env, key, saved.map(l => l.label), Object.fromEntries(saved.map(l => [l.label, l.hex])));
+    return { status: 200, ok: true, labels: saved };
   }
   return null;
 }

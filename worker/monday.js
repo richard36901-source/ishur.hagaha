@@ -16,8 +16,13 @@ const COLUMNS = [
   ['מקור', 'text'], ['עדכונים', 'text'], ['נכנס לראשונה', 'date'], ['הערות', 'long_text'],
 ];
 
+const own = env => String((env && env.LEADS_OWN) || 'off') === 'on';
+const O = () => import('./leads-own.js');
 export async function mondayGql(env, query, variables) { return gql(env, query, variables); }
+/* 19/12 leads-own.js: with LEADS_OWN="on" nothing of ours talks to monday — any call that was missed fails here, at once */
+export class MondayOff extends Error { constructor() { super('monday-off'); this.code = 'monday-off'; } }
 async function gql(env, query, variables) {
+  if (String((env && env.LEADS_OWN) || 'off') === 'on') return (await O()).ownGql(env, query, variables);
   const r = await fetch(API, {
     method: 'POST',
     headers: { Authorization: env.MONDAY_API_TOKEN, 'Content-Type': 'application/json', 'API-Version': '2026-07' },
@@ -137,6 +142,7 @@ export async function findItemByPhone(env, cols, phone) {
 
 /* read-only, for /api/lead-monday {action:'find'} */
 export async function mondayFindLead(env, phone) {
+  if (own(env)) { const l = await (await O()).findByPhone(env, phone); return l ? { found: true, id: l.item_id, name: l.name, notes: l.notes || '', phoneText: l.phone_text || '', own: true } : { found: false, variants: phoneVariants(phone) }; }
   if (!env.MONDAY_API_TOKEN) return { found: false, why: 'no-token' };
   const cols = await columnMap(env);
   const hit = await findItemByPhone(env, cols, phone);
@@ -145,6 +151,7 @@ export async function mondayFindLead(env, phone) {
 
 /* create-or-update by phone. Returns { ok, id, created } or { ok:false, why }. */
 export async function mondayUpsertLead(env, phone, rec) {
+  if (own(env)) return (await O()).upsertByPhone(env, phone, rec);
   if (!env.MONDAY_API_TOKEN) return { ok: false, why: 'no-token' };
   const cols = await columnMap(env);
   const local = phone.replace(/^972/, '0');
@@ -169,6 +176,7 @@ export async function mondayUpsertLead(env, phone, rec) {
    the join key, same as mondayUpsertLead. { ok, id } or { ok:false, why }.
    02/11: the payment line is APPENDED to הערות — it used to replace them. */
 export async function mondayMarkWon(env, phone, note) {
+  if (own(env)) return (await O()).markWon(env, phone, note);
   if (!env.MONDAY_API_TOKEN) return { ok: false, why: 'no-token' };
   const cols = await columnMap(env);
   const hit = await findItemByPhone(env, cols, phone);
@@ -183,6 +191,7 @@ export async function mondayMarkWon(env, phone, note) {
    column (no timestamp; the flow compares it with its own snapshot) and the
    item's updates (timestamped). { found, notes, updates:[{at, text}] } */
 export async function mondayLeadNotes(env, phone) {
+  if (own(env)) return (await O()).leadNotes(env, phone);
   if (!env.MONDAY_API_TOKEN) return { found: false, why: 'no-token', notes: '', updates: [] };
   const cols = await columnMap(env);
   const hit = await findItemByPhone(env, cols, phone);

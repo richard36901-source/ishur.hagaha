@@ -672,7 +672,9 @@ async function handleDesignBrief(request, env, origin) {
   if (!v.ok) return okJson({ ok: false, why: v.why }, origin);
   const br = v.brief;
   let itemId = null, mErr = '';
-  try { itemId = await createDesignItem(mondayGql, env, br); } catch (e) { mErr = String(e && e.message || e).slice(0, 300); }
+  const ownMode = String(env.LEADS_OWN || 'off') === 'on';   /* 19/12: no monday — the brief lives in KV + Slack only */
+  if (!ownMode) { try { itemId = await createDesignItem(mondayGql, env, br); } catch (e) { mErr = String(e && e.message || e).slice(0, 300); } }
+  if (ownMode && env.RATE) await env.RATE.put('designbrief:' + (br.token || br.phone + ':' + Date.now()), JSON.stringify({ ...br, at: new Date().toISOString() }), { expirationTtl: 400 * 86400 }).catch(() => {});
   let paid = '';
   if (br.token && env.RATE) {
     try { const d = JSON.parse(await env.RATE.get('design:' + br.token) || 'null'); paid = d && d.status === 'paid' ? 'שולם' : 'לא נמצא תשלום'; } catch {}
@@ -681,9 +683,9 @@ async function handleDesignBrief(request, env, origin) {
   const local = br.phone.replace(/^972/, '0');
   try {
     await slackSend(env, `🎨 *בריף עיצוב הזמנה* · ${designItemName(br)} · ${local}${paid ? ' · ' + paid : ''}` +
-      (itemId ? ' · נפתח במאנדיי' : `\n⚠️ לא נפתח פריט במאנדיי — לפתוח ידנית. ${mErr}`), { urgent: true, now: true, oneoff: true });   /* oneoff: a brief was submitted */
+      (ownMode ? ' · נשמר במערכת' : itemId ? ' · נפתח במאנדיי' : `\n⚠️ לא נפתח פריט במאנדיי — לפתוח ידנית. ${mErr}`), { urgent: true, now: true, oneoff: true });   /* oneoff: a brief was submitted */
   } catch {}
-  await logEvent(env, { area: 'עיצוב הזמנה', action: itemId ? 'בריף התקבל ונפתח במאנדיי' : 'בריף התקבל, מאנדיי נכשל', ok: !!itemId, review: !itemId,
+  await logEvent(env, { area: 'עיצוב הזמנה', action: ownMode ? 'בריף התקבל ונשמר' : itemId ? 'בריף התקבל ונפתח במאנדיי' : 'בריף התקבל, מאנדיי נכשל', ok: ownMode || !!itemId, review: !ownMode && !itemId,
     phone: br.phone, token: br.token, detail: itemId ? 'item ' + itemId : mErr }).catch(() => {});
   /* the brief is safe in KV + Slack even when Monday failed, so the client hears "received" */
   return okJson({ ok: true }, origin);
@@ -1318,6 +1320,42 @@ const LEAD_TTL = 45 * 86400;
    nochase, and the sequence skips it. One phone = one sequence per LEAD_TTL already (lead:/leadchase:). */
 const LEAD_CHASE_NEW_PER_IP_DAY = 5;
 const LEAD_CHASE_NEW_PER_DAY = 80;
+/* 19/12 Richard: "שליד לא יאבד כש-Make לא מאשר את הכתיבה לגיליון". A form lead Make refused (or could not be reached for) is
+   kept in our own system and announced, with nochase (no automatic template: a refused or forged POST never earns one).
+   Bounded: 5 phones per IP and 60 in all per day; past that only a log line. The sheet write is queued for retry. */
+const FORM_KEEP_PER_IP_DAY = 5, FORM_KEEP_PER_DAY = 60;
+async function keepRefusedFormLead(env, f, ip, target, forwardBody, status) {
+  const phone = normPhone(f.phone || f.telefon || f.tel || '');
+  if (!phone || phone.length < 11 || !/^9725\d{8}$/.test(phone)) return { kept: false, why: 'no-mobile' };
+  if (await overBudget(env, 'rl:formkeep:ip:' + (ip || 'x'), FORM_KEEP_PER_IP_DAY, 86400).catch(() => true)
+    || await overBudget(env, 'rl:formkeep:day:' + ilDate(), FORM_KEEP_PER_DAY, 86400).catch(() => true)) {
+    await logEvent(env, { area: 'אתר', action: 'ליד מהטופס לא נשמר (מעל התקרה, מייק לא אישר)', ok: false, review: true, phone, detail: 'HTTP ' + status }).catch(() => {});
+    return { kept: false, why: 'cap' };
+  }
+  try { await noteLead(env, f, { ip, nochase: 'sheet' }); } catch {}
+  if (typeof forwardBody === 'string' && forwardBody.length < 20000)
+    await env.RATE.put('sheetq:' + Date.now() + ':' + phone.slice(-9), JSON.stringify({ target, body: forwardBody, ip, tries: 0, first: Date.now(), status }), { expirationTtl: 3 * 86400 }).catch(() => {});
+  await logEvent(env, { area: 'אתר', action: 'ליד מהטופס נשמר במערכת (מייק לא אישר, נשלח שוב לגיליון)', ok: true, review: true, phone, detail: `${String(f.name || '').slice(0, 40)} · HTTP ${status}` }).catch(() => {});
+  return { kept: true };
+}
+/* 19/12: the sheet writes Make refused, retried every 10 minutes for up to 2 days; the lead itself is already kept */
+async function drainLeadSheetRetry(env, { max = 10 } = {}) {
+  if (!env.RATE) return { ok: false };
+  const l = await env.RATE.list({ prefix: 'sheetq:', limit: max }).catch(() => ({ keys: [] }));
+  let sent = 0, kept = 0;
+  for (const k of l.keys) {
+    let q = null; try { q = JSON.parse(await env.RATE.get(k.name)); } catch {}
+    if (!q || !q.target) { await env.RATE.delete(k.name).catch(() => {}); continue; }
+    const h = new Headers({ 'Content-Type': 'application/json', 'X-Forwarded-For': q.ip || '' });
+    const r = await hookFetch(env, q.target, { method: 'POST', headers: h, body: q.body }).catch(() => null);
+    if (r && r.ok) { await env.RATE.delete(k.name).catch(() => {}); sent++; continue; }
+    q.tries = (q.tries || 0) + 1;
+    if (q.tries >= 288) { await env.RATE.delete(k.name).catch(() => {}); await logEvent(env, { area: 'אתר', action: 'ליד מהטופס לא נכתב לגיליון אחרי יומיים (שמור במערכת)', ok: false, review: true, detail: k.name }).catch(() => {}); continue; }
+    await env.RATE.put(k.name, JSON.stringify(q), { expirationTtl: 3 * 86400 }).catch(() => {}); kept++;
+    if (r && r.status >= 500) break;
+  }
+  return { ok: true, sent, kept };
+}
 async function noteLead(env, f, meta = {}) {
   const phone = normPhone(f.phone || f.telefon || f.tel || '');
   if (!phone || phone.length < 11) return;
@@ -1359,6 +1397,8 @@ async function noteLead(env, f, meta = {}) {
   /* someone who already went through the whole sequence starts nothing new */
   if (await env.RATE.get('leadchase:' + phone)) return;
   rec = { ...facts, at: now, lastAt: now, consent, seen: 1, types: facts.type ? [facts.type] : [] };
+  /* 19/12: a form lead whose sheet write Make refused is kept and announced, but earns no automatic template (review finding #12) */
+  if (meta.nochase) rec.nochase = meta.nochase;
   if (meta.ip) {
     const overIp = await overBudget(env, 'rl:leadnew:ip:' + meta.ip, LEAD_CHASE_NEW_PER_IP_DAY, 86400).catch(() => false);
     const overDay = !overIp && await overBudget(env, 'rl:leadnew:day:' + ilDate(), LEAD_CHASE_NEW_PER_DAY, 86400).catch(() => false);
@@ -12362,8 +12402,9 @@ async function writeHostessBooking(env, token, b) {
   await hostessCalDirty(env);
   /* Richard 05/10: the monday board "אירועים עם דיילות - אישור הגעה" (18433947622)
      gets one row per hostess event; the דיילת column links to the roster
-     board. Updated in place when the setup form is saved again. */
-  if (env.MONDAY_API_TOKEN) {
+     board. Updated in place when the setup form is saved again.
+     19/12 LEADS_OWN on: no monday row; the booking already lives in hostessbook:<token>, the hostess calendar and Slack. */
+  if (env.MONDAY_API_TOKEN && String(env.LEADS_OWN || 'off') !== 'on') {
     try {
       const hm = String(startMin >= 0 ? Math.floor(startMin / 60) : 0).padStart(2, '0') + ':' + String(((startMin % 60) + 60) % 60).padStart(2, '0');
       const cols = {
@@ -12859,6 +12900,8 @@ const WORKER = {
      off silently. The handler now also awaits every job it queued; a cron
      invocation may run up to 15 minutes. */
   async scheduled(event, env, ctx) {
+    /* 19/12 leads-own.js: with LEADS_OWN on, code gated on the monday token keeps working when the token is gone (monday is never called) */
+    if (String(env.LEADS_OWN || 'off') === 'on' && !env.MONDAY_API_TOKEN) env = { ...env, MONDAY_API_TOKEN: 'own-mode' };
     installStagingGuard(env); env = meterEnv(wrapEmail(env));
     const jobs = []; const meter = beginInvocation(env, 'cron ' + String(event.cron || ''));
     const inner = { waitUntil: p => { const q = Promise.resolve(p).catch(() => {}); jobs.push(q); ctx.waitUntil(q); } };
@@ -12942,6 +12985,7 @@ const WORKER = {
       return;
     }
     if (String(event.cron || '').startsWith('5-55/10')) {
+      if (String(env.LEADS_OWN || 'off') === 'on') ctx.waitUntil(opsJob(env, 'leadsOwnFold', () => import('./leads-own.js').then(m => m.fold(env))).catch(() => {}));   /* 19/12: the leads snapshot rebuilt from our own keys (not in the send cron) */
       ctx.waitUntil(opsJob(env, 'buildCalendarMonth', () => buildCalendarMonth(env, ilDate().slice(0, 7))).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'auditMeta', async () => audit.refreshMeta(env, await readSnapshot(env, 'background'))).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'runPacer', (run) => runPacer(env, run, { part: 'plan' })).catch(() => {}));
@@ -12955,6 +12999,7 @@ const WORKER = {
       ctx.waitUntil(opsJob(env, 'adsHealthWatch', () => adsHealthWatch(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainLeadPings', () => drainLeadPings(env)).catch(() => {}));
       ctx.waitUntil(reconcileLeads(env).catch(() => {}));
+      ctx.waitUntil(drainLeadSheetRetry(env).catch(() => {}));   /* 19/12 site-form leads whose sheet write Make refused */
       ctx.waitUntil(drainTriedReach(env, opsDeps(), { store: crmStoreOrNull(env) }).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainOneoffs', () => drainOneoffs(env, oneoffDeps())).catch(() => {}));
       ctx.waitUntil(drainTaskNotices(env, taskDeps(env)).catch(() => {}));   /* 16/12 new-task notices that waited for 09:00 / the end of Shabbat */
@@ -13064,6 +13109,8 @@ const WORKER = {
      handed to other sites. A header a route already set is left as it is. */
   /* 16/11 login + users (auth.js): authGate is the one place a user session is accepted (and, only when KV cfg:auth_enforce = 'on', where a bare shared key from a browser is refused). No session and switch off = the same request, untouched. */
   async fetch(request, env, ctx) {
+    /* 19/12 leads-own.js: with LEADS_OWN on, code gated on the monday token keeps working when the token is gone (monday is never called) */
+    if (String(env.LEADS_OWN || 'off') === 'on' && !env.MONDAY_API_TOKEN) env = { ...env, MONDAY_API_TOKEN: 'own-mode' };
     installStagingGuard(env); env = meterEnv(wrapEmail(env));
     /* 07/12 ipguard.js: blocked IPs and honeypot traps, before anything else */
     { const gd = { slack: (e, t, o) => slackPost(e, t, { oneoff: true, ...(o || {}) }), audit: (e, r) => logEvent(e, r) };
@@ -17005,7 +17052,27 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         styles: Object.entries(INV_STYLES).map(([k2, v2]) => ({ key: k2, he: v2.he, note: v2.note, body: v2.body || '', ready: !OWN_TEMPLATE(k2) || (!!ok2[styleTmplName(k2, 'text')] && !!ok2[styleTmplName(k2, 'img')]) })) }, origin); }
     /* 05/12 lead analytics, read-only; the owner and the manager only (names and phones), asked inside with crew.js accessOf */
     if (url.pathname === '/api/lead-stats' && request.method === 'POST') return handleLeadStats(request, env, origin, { okJson, deny, isAdmin, access: crewAccess, auditQueryEx: (e, q) => audit.queryEx(e, q), store: crmStoreOrNull });
-    if (url.pathname === '/api/leads-monday' && request.method === 'POST') return handleLeadsMonday(request, env, origin, { okJson, deny, isAdmin, gql: mondayGql, findLead: mondayFindLead });
+    /* 19/12 leads-own.js: the one-time copy from monday, the state check, a rebuild. POST {admin_key, op:'status'|'import'|'fold'} */
+    if (url.pathname === '/api/leads-own' && request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      const own = await import('./leads-own.js');
+      if (b.op === 'import') {
+        if (String(env.LEADS_OWN || 'off') === 'on') return okJson({ ok: false, why: 'already-own: the copy is taken while LEADS_OWN is off' }, origin);
+        return okJson(await own.importFromMonday(env, { gql: mondayGql, reconcile: reconcileLeads }), origin);
+      }
+      if (b.op === 'fold') return okJson(await own.fold(env), origin);
+      const snap = JSON.parse(await env.RATE.get('mlb:snap').catch(() => null) || 'null') || {};
+      const refused = await env.RATE.list({ prefix: 'mlb:refused:' }).catch(() => ({ keys: [] }));
+      const mmq = await env.RATE.list({ prefix: 'mmq:' }).catch(() => ({ keys: [] }));
+      const sheetq = await env.RATE.list({ prefix: 'sheetq:' }).catch(() => ({ keys: [] }));
+      const lastRefused = await Promise.all(refused.keys.slice(-5).map(k => env.RATE.get(k.name).then(v => JSON.parse(v || 'null')).catch(() => null)));
+      return okJson({ ok: true, mode: String(env.LEADS_OWN || 'off'), snapshot_own: !!snap.own, leads: Object.keys(snap.items || {}).length, snapshot_at: snap.at ? new Date(snap.at).toISOString() : '',
+        refused: refused.keys.length, last_refused: lastRefused, mirror_queue: mmq.keys.length, sheet_retry_queue: sheetq.keys.length }, origin);
+    }
+    if (url.pathname === '/api/leads-monday' && request.method === 'POST') return handleLeadsMonday(request, env, origin, { okJson, deny, isAdmin, gql: mondayGql, findLead: mondayFindLead,
+      /* 19/12 own mode: a lead added by hand on our screen is announced like the monday create_item hook did */
+      onLeadCreated: async (id, name, phone) => { await feedLeadNew(env, id, name, '').catch(() => {}); await slackPost(env, `➕ ליד חדש (ידני) · ${name} · ${String(phone || '').replace(/^972/, '0')}`, { oneoff: true }).catch(() => {}); } });
     if (url.pathname === '/api/crew' && request.method === 'POST') return crewRoute(request, env, origin, { overBudget });
     if (url.pathname === '/api/crew-doc' && request.method === 'POST') return crewDocRoute(request, env, origin);
     if (url.pathname === '/api/staff-feed' && request.method === 'POST') return handleStaffFeed(request, env, origin, { okJson, deny, isAdmin });
@@ -17717,6 +17784,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     try {
       upstream = await hookFetch(env, target, { method: 'POST', headers, body: forwardBody });
     } catch (e) {
+      /* 19/12: Make unreachable — the site lead is still kept (no template), the sheet write retried */
+      if (url.pathname === '/api/lead' && env.RATE) await keepRefusedFormLead(env, stampFields, ip, target, forwardBody, 0).catch(() => {});
       return deny(502, 'upstream-unreachable', origin);
     }
 
@@ -17727,6 +17796,12 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       await logEvent(env, { area: 'אתר', action: 'ליד מהטופס → מייק', ok: upstream.ok, review: !upstream.ok,
         phone: stampFields.phone || '', detail: `${stampFields.name || ''} · ${stampFields.occasion || ''} · HTTP ${upstream.status}` });
       if (upstream.ok) { try { await noteLead(env, stampFields, { ip }); } catch {} }
+      else {
+        /* 19/12 Richard: "שליד לא יאבד כש-Make לא מאשר את הכתיבה לגיליון". The lead is kept in our own system and
+           announced (Slack ping + leads screen), with nochase: a refused or forged POST never earns a template.
+           The sheet write is queued and retried by the 10-minute cron (drainLeadSheetRetry). */
+        await keepRefusedFormLead(env, stampFields, ip, target, forwardBody, upstream.status).catch(() => {});
+      }
       /* server-side copy of the pixel's Lead / InitiateCheckout (10.9) */
       try {
         const et = String(stampFields.event_type || '');

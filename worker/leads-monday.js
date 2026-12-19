@@ -9,7 +9,7 @@
    POST /api/leads-monday {admin_key, updates_of:<item id>} | {webhook:'status'|'register'|'remove'}
         | {webhook:'reach-status'|'reach-register'|'reach-remove'}   (28/11, the button column's own webhook)
    ============================================================================ */
-import { BOARD } from './leads-sync.js';
+import { BOARD, ownOn, loadBoard } from './leads-sync.js';
 import { reachWebhook } from './tried-reach.js';
 import { handleLeadsExtra } from './leads-labels.js';
 import { listUsers, SEED_USERS } from './auth.js';
@@ -82,8 +82,30 @@ export async function handleLeadsMonday(request, env, origin, d) {
     } catch { return d.okJson({ ok: false, error: 'kv-read-failed' }, origin); }
     return d.okJson({ ok: true, counts, byItem }, origin);
   }
-  if (!env.MONDAY_API_TOKEN) return d.okJson({ ok: false, error: 'no-monday-token' }, origin);
   const gql = d.gql;
+  /* 19/12 leads-own.js: no monday — the threads and counts come from our own copy */
+  if (ownOn(env)) {
+    const own = await import('./leads-own.js');
+    if (b.create_lead || b.labels) { const r = await handleLeadsExtra(env, b, gql).catch(e => ({ status: 500, ok: false, why: String((e && e.message) || e).slice(0, 120) })); if (r) { const { status, ...rest } = r; if (b.create_lead && rest.ok && d.onLeadCreated) await d.onLeadCreated(rest.id, String(b.create_lead.name || ''), String(b.create_lead.phone || '')).catch(() => {}); return status === 400 ? d.deny(400, rest.why || 'bad-request', origin) : d.okJson(rest, origin); } }
+    if (b.updates_of_phone != null && d.findLead) { const f = await d.findLead(env, String(b.updates_of_phone).replace(/\D/g, '')).catch(() => null); if (!f || !f.found || !f.id) return d.okJson({ ok: true, updates: [], in_monday: false }, origin); b.updates_of = f.id; }
+    if (b.update_counts) {
+      const ck = 'mlb:updcount';
+      if (!b.fresh) { const c = await env.RATE.get(ck).catch(() => null); if (c) return d.okJson({ ok: true, counts: JSON.parse(c), cached: true }, origin); }
+      const { items } = await loadBoard(env);
+      const counts = teamUpdateCounts(await own.allUpdates(env, [...items.keys()]));
+      await env.RATE.put(ck, JSON.stringify(counts), { expirationTtl: 300 }).catch(() => {});
+      return d.okJson({ ok: true, counts }, origin);
+    }
+    if (b.updates_of != null) {
+      const id = String(b.updates_of).replace(/\D/g, ''); if (!id) return d.okJson({ ok: false, error: 'bad-id' }, origin);
+      const its = [{ id, updates: await own.listUpdates(env, id, 15) }];
+      const [authors, known] = await Promise.all([authorsFor(env, its), knownNames(env)]);
+      return d.okJson({ ok: true, updates: shapeUpdates(its, { authors, known }) }, origin);
+    }
+    if (b.webhook) return d.okJson({ ok: true, own: true, note: 'monday is not used (LEADS_OWN on)' }, origin);
+    return d.deny(400, 'bad-request', origin);
+  }
+  if (!env.MONDAY_API_TOKEN) return d.okJson({ ok: false, error: 'no-monday-token' }, origin);
   /* 07/12 leads-labels.js: a new lead by hand, and the status labels */
   if (b.create_lead || b.labels) { const r = await handleLeadsExtra(env, b, gql).catch(e => ({ status: 502, ok: false, why: 'monday-failed' })); if (r) { const { status, ...rest } = r; return status === 400 ? d.deny(400, rest.why || 'bad-request', origin) : d.okJson(rest, origin); } }
   if (b.updates_of_phone != null && d.findLead) { const f = await d.findLead(env, String(b.updates_of_phone).replace(/\D/g, '')).catch(() => null); if (!f || !f.found || !f.id) return d.okJson({ ok: true, updates: [], in_monday: false }, origin); b.updates_of = f.id; }

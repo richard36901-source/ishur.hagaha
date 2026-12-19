@@ -243,6 +243,7 @@
   .tick{display:inline-flex;align-items:center;gap:.35rem;font-size:12.5px;color:var(--ink3);white-space:nowrap}
   .tick i{width:14px;height:14px;border-radius:4px;border:1.5px solid var(--ink3)}
   .tick.on{color:var(--ink)}.tick.on i{background:var(--pine);border-color:var(--pine)}
+  button.tick{background:none;border:0;padding:.35rem .2rem;min-height:32px;cursor:pointer;font:inherit}button.tick:focus-visible{outline:2px solid var(--pine);outline-offset:2px;border-radius:4px}
   .ss{font-size:11px;font-weight:600;margin-inline-start:.4rem;padding:.02rem .4rem;border-radius:6px;background:var(--rail);color:var(--ink2);vertical-align:middle}
   .ss.saved{background:var(--pine-s);color:var(--good)}.ss.failed,.ss.conflict{background:var(--warn-s);color:var(--warn)}
   .lead .n small.cb{color:var(--pine);font-weight:600}
@@ -778,7 +779,7 @@
       var c = d.colors || {}, k; for (k in (c.status || {})) ST_COLOR[k] = c.status[k]; for (k in (c.owner || {})) OW_COLOR[k] = c.owner[k];
       mondayOk = d.monday === 'ok'; lastSync = Date.parse(d.synced_at || '') || 0;
       if (!loadedOnce && window.IshurPlaybook) IshurPlaybook.mount('sales', adminKey);
-      loadedOnce = true; show(); if (fresh) toast(mondayOk ? 'הרשימה נקראה ממאנדיי' : 'אין חיבור למאנדיי, מוצג העותק האחרון');
+      loadedOnce = true; show(); if (fresh) toast(mondayOk ? 'הרשימה עודכנה' : 'אין חיבור, מוצג העותק האחרון');
       loadLegacy(); loadUpdN(fresh); loadReasons();
     }, function () { $('refresh').classList.remove('spin'); toast('אין חיבור'); });
   }
@@ -841,7 +842,7 @@
   function paintSync() {
     var el = $('sync'), bad = !mondayOk || !lastSync || Date.now() - lastSync > 10 * 60e3;
     el.className = 'sync' + (bad ? ' bad' : '');
-    $('syncT').textContent = !mondayOk ? 'אין חיבור למאנדיי' + (lastSync ? ' · עודכן ' + agoHe(lastSync) : '') : lastSync ? 'עודכן ממאנדיי ' + agoHe(lastSync) : 'עוד לא נקרא ממאנדיי';
+    $('syncT').textContent = !mondayOk ? 'אין חיבור' + (lastSync ? ' · עודכן ' + agoHe(lastSync) : '') : lastSync ? 'עודכן ' + agoHe(lastSync) : 'עוד לא נקרא';
     el.title = lastSync ? 'הקריאה האחרונה של הלוח: ' + heTime(new Date(lastSync).toISOString()) : '';
   }
   setInterval(paintSync, 15000);
@@ -951,7 +952,7 @@
         cell('fu', 'מתי לחייג', fuHtml(l) + (l.next_text ? '<small class="nx" title="' + esc(l.next_text) + '">' + esc(l.next_text) + '</small>' : '')) +
         cell('pr', 'מחיר', prHtml(l)) +
         cell('up', 'עדכונים', updBtn(l) + txt(l.touch_text) + '<span class="uat" title="העדכון האחרון">' + esc(l.touch_at ? heTime(l.touch_at) : '') + '</span>') +
-        cell('dl', 'נועה תחייג', '<span class="tick' + (l.dial ? ' on' : '') + '" title="מסמנים במאנדיי בלבד"><i></i>' + (l.dial ? 'מסומן' : 'לא') + '</span>') +
+        cell('dl', 'נועה תחייג', '<button type="button" class="tick' + (l.dial ? ' on' : '') + '" data-dial="' + esc(l.id) + '" aria-pressed="' + (l.dial ? 'true' : 'false') + '" title="לחיצה מסמנת או מורידה"><i></i>' + (l.dial ? 'מסומן' : 'לא') + '</button>') +
         cell('ad', 'מודעה', txt(l.ad)) +
         cell('rc', 'ניסינו להשיג', reachBtn(l)) +
         '<div class="acts">' + (l.phone ? '<a class="act wa ic-btn ic-btn-secondary ic-btn-sm" href="https://wa.me/' + esc(l.phone) + '" target="_blank" rel="noopener">וואטסאפ</a>' : '') + evLink + '<button class="act ic-btn ic-btn-secondary ic-btn-sm' + (open[l.id] ? ' on' : '') + '" data-tog="' + id + '">הערות' + (noteCount(l) ? ' ' + noteCount(l) : '') + '</button></div>' +
@@ -1028,7 +1029,7 @@
       f('מקור', '<span data-f="source">' + esc(L.sourceKind(l.source)) + '</span>' + (l.source || l.ad ? '<small dir="auto">' + esc([l.source, l.ad ? 'מודעה: ' + l.ad : ''].filter(Boolean).join(' · ')) + '</small>' : '')) +
       (l.email ? f('מייל', '<a dir="ltr" href="mailto:' + esc(l.email) + '">' + esc(l.email) + '</a>') : '') +
       f('סטטוס', stHtml(l)) + f('טיפול', owHtml(l)) + f('מתי לחייג', fuHtml(l) + (l.next_text ? '<small>' + esc(l.next_text) + '</small>' : '')) + f('מחיר', prHtml(l)) +
-      f('נועה תחייג', '<span class="tick' + (l.dial ? ' on' : '') + '"><i></i>' + (l.dial ? 'מסומן' : 'לא מסומן') + '</span><small>מסמנים במאנדיי בלבד</small>') +
+      f('נועה תחייג', '<button type="button" class="tick' + (l.dial ? ' on' : '') + '" data-dial="' + esc(l.id) + '" aria-pressed="' + (l.dial ? 'true' : 'false') + '"><i></i>' + (l.dial ? 'מסומן' : 'לא מסומן') + '</button><small>נועה מתקשרת רק ללידים מסומנים בסטטוס "לא ענה"</small>') +
       detailHtml(l, 'sheet') +
       '</div>';
   }
@@ -1801,7 +1802,9 @@
     paintState(id);
   }
   function paintState(id) { [].forEach.call(document.querySelectorAll('.lead[data-p="' + id + '"] [data-ss]' + (sheetP === id ? ', #lsIn [data-ss]' : '')), function (el) { el.innerHTML = stateHtml(id); }); }
-  var FIELD_HE = { status: 'סטטוס', owner: 'טיפול', next: 'מתי לחייג', price: 'מחיר', note: 'ההערה', name: 'שם', phone: 'טלפון' };
+  var FIELD_HE = { status: 'סטטוס', owner: 'טיפול', next: 'מתי לחייג', price: 'מחיר', note: 'ההערה', name: 'שם', phone: 'טלפון', dial: 'נועה תחייג' };
+  /* 19/12: the "נועה תחייג" tick, set here (it was set on monday only) */
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-dial]'); if (!b) return; e.preventDefault(); e.stopPropagation(); var l = by(b.getAttribute('data-dial')); if (l) edit(l.id, { dial: !l.dial }); }, true);
   function edit(id, fields, extra) {
     var l = by(id); if (!l) return;
     /* a second edit while the first is on its way waits its turn; it is not dropped */
@@ -1817,9 +1820,9 @@
       paint(); setState(id, s);
       var k0 = Object.keys(fields)[0], v0 = fields[k0];
       if (s === 'saved' && k0 === 'note') bumpUpd(id);
-      if (s === 'saved') { toast(k0 === 'note' ? 'ההערה נשמרה במאנדיי' : FIELD_HE[k0] + ': ' + (k0 === 'next' ? (v0 ? heNext(v0) : 'ללא תאריך') : k0 === 'price' ? (v0 == null ? 'ללא' : '₪' + v0) : (v0 || 'ללא'))); if (fields.note) loadMup(id); }
-      if (s === 'failed') toast('לא נשמר במאנדיי' + (j && (j.why || j.error) ? ': ' + (j.why || j.error) : ''));
-      if (s === 'conflict') toast('השדה השתנה במאנדיי בינתיים. מוצג הערך שבמאנדיי');
+      if (s === 'saved') { toast(k0 === 'note' ? 'ההערה נשמרה' : k0 === 'dial' ? (v0 ? 'סומן: נועה תחייג' : 'הסימון של נועה הוסר') : FIELD_HE[k0] + ': ' + (k0 === 'next' ? (v0 ? heNext(v0) : 'ללא תאריך') : k0 === 'price' ? (v0 == null ? 'ללא' : '₪' + v0) : (v0 || 'ללא'))); if (fields.note) loadMup(id); }
+      if (s === 'failed') toast('לא נשמר' + (j && (j.why || j.error) ? ': ' + (j.why || j.error) : ''));
+      if (s === 'conflict') toast('השדה השתנה בינתיים. מוצג הערך העדכני');
       if (queued[id]) { var nextF = queued[id]; delete queued[id]; edit(id, nextF); }
     };
     if (DEMO) { var d = {}; for (var k in op.lead) d[k] = op.lead[k]; if (fields.note) d.notes = (l.notes ? l.notes + '\n' : '') + fields.note; d.touch_at = new Date().toISOString(); setTimeout(function () { finish(200, { ok: true, lead: d }); }, 200); return; }

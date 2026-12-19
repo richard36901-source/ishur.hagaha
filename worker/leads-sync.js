@@ -75,7 +75,10 @@ const ITEM_FIELDS = `id name state created_at updated_at group{ id title } board
 const jparse = s => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
 const kvJson = async (env, k) => (env.RATE ? jparse(await env.RATE.get(k).catch(() => null)) : null);
 const ms = v => Date.parse(v || '') || 0;
-const syncOn = env => String((env && env.CRM_MONDAY_SYNC) || 'on') !== 'off';
+/* 19/12 (Richard): "ממחר לא משתמשים במונדי". LEADS_OWN="on" → the leads live here only; monday is never called. */
+export const ownOn = env => String((env && env.LEADS_OWN) || 'off') === 'on';
+const syncOn = env => !ownOn(env) && String((env && env.CRM_MONDAY_SYNC) || 'on') !== 'off';
+export const LEADS_K = { snap: 'mlb:snap', meta: 'mlb:meta', item: 'mlb:i:', journal: 'mlb:j', lock: 'mlb:lock' };
 export const leadId = itemId => 'm' + String(itemId);
 export const itemIdOf = id => (/^m\d+$/.test(String(id || '')) ? String(id).slice(1) : '');
 const numOrNull = v => { const t = String(v ?? '').replace(/[,\s₪]/g, ''); if (t === '') return null; const n = Number(t); return Number.isFinite(n) ? n : null; };
@@ -124,10 +127,11 @@ export function priceLogLine(price, catalog, restore, who) {
   return `שונה למחיר מיוחד של ₪${price} ע״י ${who}`;
 }
 /* the request → clean fields, or the reason it is refused */
-export function validateEdit(raw, labels = {}) {
+/* 19/12: with LEADS_OWN on (no monday) the "נועה תחייג" tick is set on our screen too; with monday it stays monday-only (15/11) */
+export function validateEdit(raw, labels = {}, { own = false } = {}) {
   const f = {}, b = raw && typeof raw === 'object' ? raw : {};
   const statuses = (labels.status && labels.status.length ? labels.status : LEAD_STATUSES), owners = (labels.owner && labels.owner.length ? labels.owner : LEAD_OWNERS);
-  for (const k of Object.keys(b)) if (!EDIT_FIELDS.includes(k)) return { error: 'field-not-editable', field: k };
+  for (const k of Object.keys(b)) if (!EDIT_FIELDS.includes(k) && !(own && k === 'dial')) return { error: 'field-not-editable', field: k };
   if (b.status !== undefined) { const s = String(b.status || '').trim(); if (!statuses.includes(s)) return { error: 'bad-status' }; f.status = s; }
   if (b.owner !== undefined) { const o = String(b.owner || '').trim(); if (o && !owners.includes(o)) return { error: 'bad-owner' }; f.owner = o; }
   if (b.price !== undefined) {
@@ -138,6 +142,7 @@ export function validateEdit(raw, labels = {}) {
   if (b.name !== undefined) { const t = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 60); if (t.length < 2) return { error: 'bad-name' }; f.name = t; }
   if (b.phone !== undefined) { const p = ilMobile(b.phone); if (!p) return { error: 'bad-phone' }; f.phone = p; }
   if (b.note !== undefined) { const t = String(b.note || '').replace(/\s+/g, ' ').trim().slice(0, 600); if (!t) return { error: 'empty-note' }; f.note = t; }
+  if (own && b.dial !== undefined) { if (typeof b.dial !== 'boolean') return { error: 'bad-dial' }; f.dial = b.dial; }
   if (!Object.keys(f).length) return { error: 'nothing-to-update' };
   return { fields: f };
 }
@@ -188,12 +193,12 @@ export function noteAppended(existing, note, stamp = '') {
 /* what the lead looks like once monday accepted `fields` */
 export function applyFields(lead, fields, { stamp = '' } = {}) {
   const out = { ...lead };
-  for (const k of ['status', 'owner', 'price', 'next', 'name']) if (fields[k] !== undefined) out[k] = fields[k];
+  for (const k of ['status', 'owner', 'price', 'next', 'name', 'dial']) if (fields[k] !== undefined) out[k] = fields[k];
   if (fields.phone !== undefined) { out.phone = fields.phone; out.phone_text = fields.phone; }
   if (fields.note !== undefined) out.notes = noteAppended(lead.notes, fields.note, stamp);
   return out;
 }
-const HELD = { status: 'status', owner: 'owner', price: 'price', next: 'next', note: 'notes', name: 'name', phone: 'phone' };
+const HELD = { status: 'status', owner: 'owner', price: 'price', next: 'next', note: 'notes', name: 'name', phone: 'phone', dial: 'dial' };
 
 /* ══ §1 pure: the conflict rule ════════════════════════════════════════════ */
 const same = (a, b) => (a ?? '') === (b ?? '') || (a == null && b === '') || (a === '' && b == null);
@@ -226,15 +231,17 @@ export function mergeLead(stored, incoming, now = Date.now()) {
 
 /* ══ §2 the mirror in KV ═══════════════════════════════════════════════════ */
 async function journal(env) { const j = await kvJson(env, K.journal); return j && Array.isArray(j.e) ? j.e : []; }
-async function writeChange(env, itemId, payload, now = Date.now()) {
+export async function writeChange(env, itemId, payload, now = Date.now()) {
   const rev = now;
-  await env.RATE.put(K.item + itemId, JSON.stringify({ rev, ...payload }), { expirationTtl: ITEM_TTL, metadata: { rev } });
+  /* 19/12 leads-own.js: with monday gone these keys ARE the leads, so they never expire */
+  await env.RATE.put(K.item + itemId, JSON.stringify({ rev, ...payload }), ownOn(env) ? { metadata: { rev } } : { expirationTtl: ITEM_TTL, metadata: { rev } });
+  if (ownOn(env) && payload.lead && /^972\d{8,9}$/.test(String(payload.lead.phone || ''))) await env.RATE.put('mlp:' + payload.lead.phone, String(itemId)).catch(() => {});
   const e = (await journal(env)).filter(x => String(x[0]) !== String(itemId)); e.push([String(itemId), rev]);
   await env.RATE.put(K.journal, JSON.stringify({ e: e.slice(-300) })).catch(() => {});
   return rev;
 }
 /* every per-item key changed after `since`: the journal and the key listing, together */
-async function changedSince(env, since) {
+export async function changedSince(env, since) {
   const revs = new Map();
   for (const [id, rev] of await journal(env)) if (rev > since) revs.set(String(id), rev);
   let cursor;
@@ -249,7 +256,7 @@ async function changedSince(env, since) {
   return out.sort((a, b) => a.rev - b.rev);
 }
 /* the snapshot with every later per-item change folded in → { items: Map, snap } */
-async function loadBoard(env, now = Date.now()) {
+export async function loadBoard(env, now = Date.now()) {
   const snap = (await kvJson(env, K.snap)) || { started: 0, at: 0, items: {}, labels: {} };
   const items = new Map(Object.entries(snap.items || {}));
   const revs = new Map();
@@ -333,6 +340,8 @@ export async function reconcileLeads(env, { gql = mondayGql, now = Date.now(), f
   if (!syncOn(env)) return { ok: false, why: 'sync-off' };
   if (!env.MONDAY_API_TOKEN) return { ok: false, why: 'no-token' };
   if (!env.RATE) return { ok: false, why: 'no-kv' };
+  /* 19/12: after own mode wrote to the copy, a monday read would overwrite those edits: only a forced read may */
+  if (!force) { const sn = await kvJson(env, K.snap); if (sn && sn.own) return { ok: false, why: 'own-data' }; }
   if (!force && await env.RATE.get(K.lock).catch(() => null)) return { ok: false, why: 'running' };
   await env.RATE.put(K.lock, String(now), { expirationTtl: 60 }).catch(() => {});
   try {
@@ -396,6 +405,7 @@ export async function handleMondayWebhook(request, env, url, { gql = mondayGql, 
   if (ev.boardId != null && String(ev.boardId) !== BOARD) return jres({ ok: true, ignored: 'board' });
   const itemId = String(ev.pulseId || ev.itemId || '').replace(/\D/g, '');
   if (!itemId) return jres({ ok: true, ignored: 'no-item' });
+  if (ownOn(env)) return jres({ ok: true, ignored: 'own' });
   if (!syncOn(env)) return jres({ ok: true, ignored: 'sync-off' });
   if (!env.MONDAY_API_TOKEN || !env.RATE) return jres({ ok: false, why: 'no-token' });
   /* the payload is a signal only: what gets stored is what monday answers for this item */
@@ -414,11 +424,12 @@ export async function handleMondayWebhook(request, env, url, { gql = mondayGql, 
 
 /* ══ §2 us → monday: one edit ══════════════════════════════════════════════ */
 const ddmm = t => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit' }).formatToParts(new Date(t)).map(x => [x.type, x.value])); return p.day + '.' + p.month; };
-const FIELD_HE = { status: 'סטטוס', owner: 'טיפול', price: 'מחיר', next: 'הצעד הבא', name: 'שם', phone: 'טלפון' };
+const FIELD_HE = { status: 'סטטוס', owner: 'טיפול', price: 'מחיר', next: 'הצעד הבא', name: 'שם', phone: 'טלפון', dial: 'נועה תחייג' };
 
 export async function editLead(env, id, body, { gql = mondayGql, now = Date.now(), store = null, who = 'admin', email = '' } = {}) {
   const itemId = itemIdOf(id);
   if (!itemId) return { status: 400, body: { ok: false, error: 'bad-id' } };
+  if (ownOn(env)) return editLeadOwn(env, itemId, body, { now, store, who, email });
   if (!syncOn(env)) return { status: 503, body: { ok: false, error: 'sync-off' } };
   if (!env.MONDAY_API_TOKEN) return { status: 503, body: { ok: false, error: 'no-token' } };
   const snapLabels = ((await kvJson(env, K.snap)) || {}).labels || {};
@@ -475,6 +486,43 @@ export async function editLead(env, id, body, { gql = mondayGql, now = Date.now(
   return { status: 200, body: { ok: true, lead: pub(after), rev, saved_at: new Date(now).toISOString() } };
 }
 
+/* 19/12 leads-own.js: the same edit with no monday — our copy is the board. Same checks, same answer, same notes. */
+async function editLeadOwn(env, itemId, body, { now, store, who, email = '' }) {
+  const own = await import('./leads-own.js');
+  const snapLabels = ((await kvJson(env, K.snap)) || {}).labels || {};
+  const v = validateEdit(body.fields, snapLabels, { own: true });
+  if (v.error) return { status: 400, body: { ok: false, error: v.error, field: v.field } };
+  const fields = v.fields;
+  const priceLog = body.price_log && typeof body.price_log === 'object' ? body.price_log : null;
+  const current = await storedLead(env, itemId);
+  if (!current) return { status: 404, body: { ok: false, error: 'gone' } };
+  const conflicts = editConflicts(current, fields, body.base);
+  if (conflicts.length) return { status: 409, body: { ok: false, error: 'conflict', fields: conflicts, lead: pub(current) } };
+  const byWho = who && who !== 'admin' ? who : 'צוות';
+  const logs = [];
+  if (fields.name !== undefined && (current.name || '') !== fields.name) logs.push(nameLogLine(current.name, fields.name, byWho));
+  if (fields.phone !== undefined && (current.phone || '') !== fields.phone) logs.push(phoneLogLine(current.phone || current.phone_text, fields.phone, byWho));
+  if (fields.price !== undefined && priceLog) { const pl = priceLogLine(fields.price, priceLog.catalog, !!priceLog.restore, byWho); if (pl) logs.push(pl); }
+  if (logs.length) fields.note = [fields.note, ...logs].filter(Boolean).join(' · ').slice(0, 600);
+  const stamp = ddmm(now) + (who && who !== 'admin' ? ' ' + who : '');
+  if (fields.note) { try { const uid = await own.addUpdate(env, itemId, `${byWho} · ${fields.note}`, byWho, now); await rememberAuthor(env, uid, { name: byWho, email }).catch(() => {}); } catch { /* the notes column still carries it */ } try { await env.RATE.delete('mlb:updcount'); } catch {} }
+  const applied = applyFields(current, fields, { stamp });
+  const patch = {}; for (const k of Object.keys(fields)) patch[HELD[k]] = applied[HELD[k]];
+  if (fields.phone !== undefined) patch.phone_text = applied.phone_text;
+  const after = own.patchLead(current, patch, now);
+  const rev = await writeChange(env, itemId, { lead: after }, now);
+  if (fields.status !== undefined && (current.status || '') !== fields.status) await logStatus(env, itemId, current.status, fields.status, { now, via: 'screen' });
+  if (store && current.phone) {
+    const eid = 'L' + current.phone;
+    try {
+      if (fields.note) await store.appendNote({ entity_type: 'lead', entity_id: eid, text: fields.note, author: who, origin: 'leads-screen' });
+      const moved = Object.keys(fields).filter(k => k !== 'note').map(k => `${FIELD_HE[k]}: ${current[k] ?? ''} → ${fields[k] ?? ''}`);
+      if (moved.length) await store.appendActivity({ entity_type: 'lead', entity_id: eid, kind: 'status', text: moved.join(' · '), meta: { who, via: 'leads-screen' } });
+    } catch { /* timeline only */ }
+  }
+  return { status: 200, body: { ok: true, lead: pub(after), rev, saved_at: new Date(now).toISOString() } };
+}
+
 /* ══ §2 the routes under /api/crm/leads/ ═══════════════════════════════════ */
 const pub = l => { if (!l) return l; const { hold, ...rest } = l; void hold; return rest; };
 /* what our own store knows about the same phone: the last message either way, the client it became */
@@ -491,6 +539,7 @@ async function withCrm(store, leads) {
 export const FRESH_MS = 15e3;   /* the page's "רענון" button: the board is re-read unless it was read in the last 15 seconds */
 async function freshen(env, o) {
   const meta = (await kvJson(env, K.meta)) || {};
+  if (ownOn(env)) return null;
   if (syncOn(env) && env.MONDAY_API_TOKEN && o.now - (meta.at || 0) > (o.fresh ? FRESH_MS : RECON_STALE_MS)) return reconcileLeads(env, o);
   return null;
 }
@@ -498,13 +547,13 @@ async function freshen(env, o) {
 export async function leadsBoardRoute(env, { b, isPost, body, q, store, who, gql = mondayGql, now = Date.now() }) {
   if (b !== 'board' && b !== 'changes' && !itemIdOf(b)) return null;
   if (!env.RATE) return { status: 503, body: { ok: false, error: 'no-store' } };
-  const monday = !syncOn(env) ? 'sync-off' : !env.MONDAY_API_TOKEN ? 'no-token' : 'ok';
+  const monday = ownOn(env) ? 'ok' : !syncOn(env) ? 'sync-off' : !env.MONDAY_API_TOKEN ? 'no-token' : 'ok';
   if (b === 'board') {
     const rec = await freshen(env, { gql, now, fresh: q && q('fresh') === '1' });
     const { items, snap } = await loadBoard(env, now);
     const labels = snap.labels || {};
     return { status: 200, body: { ok: true, monday: rec && !rec.ok && rec.why !== 'running' ? 'error' : monday, why: rec && !rec.ok ? rec.why : undefined,
-      items: await withCrm(store, [...items.values()]), cursor: now, synced_at: snap.at ? new Date(snap.at).toISOString() : '',
+      items: await withCrm(store, [...items.values()]), cursor: now, synced_at: ownOn(env) ? new Date(now).toISOString() : snap.at ? new Date(snap.at).toISOString() : '',
       statuses: labels.status && labels.status.length ? labels.status : LEAD_STATUSES, owners: labels.owner && labels.owner.length ? labels.owner : LEAD_OWNERS,
       colors: labels.colors || { status: {}, owner: {} } } };
   }
@@ -514,7 +563,7 @@ export async function leadsBoardRoute(env, { b, isPost, body, q, store, who, gql
     const meta = (await kvJson(env, K.meta)) || {};
     if (!since || now - since > (ITEM_TTL - 600) * 1000 || (meta.reload_at || 0) > since) return { status: 200, body: { ok: true, reload: true, cursor: now, monday } };
     const ch = await changedSince(env, since - OVERLAP_MS);
-    return { status: 200, body: { ok: true, monday, cursor: now, synced_at: meta.at ? new Date(meta.at).toISOString() : '',
+    return { status: 200, body: { ok: true, monday, cursor: now, synced_at: ownOn(env) ? new Date(now).toISOString() : meta.at ? new Date(meta.at).toISOString() : '',
       items: await withCrm(ch.some(c => c.lead) ? store : null, ch.filter(c => c.lead).map(c => ({ ...c.lead, rev: c.rev }))), deleted: ch.filter(c => c.deleted).map(c => leadId(c.id)) } };
   }
   if (isPost) return editLead(env, b, body, { gql, now, store, who });
