@@ -384,3 +384,17 @@ test('this file: no business rule of its own to lift, only the allowed routes, n
   assert.doesNotMatch(src, /reach\s*:|outcome\s*:|call\s*:\s*true/);
   for (const p of ['/api/wa-send', '/api/blast', '/api/oneoff', '/api/refund', '/api/invoice', '/api/auth/users', '/api/grant', 'delete']) assert.equal(src.includes("'" + p + "'"), false, p);
 });
+
+test('19/12 single use under a race: two step-2 calls with the same confirm id at the same moment run the action once (Durable Object claim); a claim that cannot be reached runs nothing', async () => {
+  const held = new Set();
+  const lockNs = { idFromName: n => n, get: n => ({ fetch: async () => { await new Promise(r => setTimeout(r, 5)); const ok = !held.has(n); held.add(n); return new Response(JSON.stringify({ ok })); } }) };
+  const slowKv = kv => { const g = kv.get.bind(kv); kv.get = async (...a) => { const v = await g(...a); await new Promise(r => setTimeout(r, 1)); return v; }; return kv; };
+  const env = envAct(); slowKv(env.RATE);
+  const claim = async (e, n) => (await (await lockNs.get(lockNs.idFromName(n)).fetch()).json()).ok;
+  const c = mkC(env, mkDeps({ claimOnce: claim })); const p = (await run(c, 'team_task_create', ARGS.team_task_create)).j;
+  const [a, b] = await Promise.all([run(c, 'team_task_create', { confirm_id: p.confirm_id }), run(c, 'team_task_create', { confirm_id: p.confirm_id })]);
+  assert.equal([a, b].filter(r => !r.isError && r.j.ok).length, 1, 'exactly one runs');
+  assert.equal(writes(c).length, 1, 'one write reached the system');
+  const c2 = mkC(envAct(), mkDeps({ claimOnce: async () => { throw new Error('down'); } })); const p2 = (await run(c2, 'team_task_create', ARGS.team_task_create)).j;
+  const r2 = await run(c2, 'team_task_create', { confirm_id: p2.confirm_id }); assert.equal(r2.isError, true); assert.match(r2.text, /single-use/); assert.deepEqual(writes(c2), []);
+});

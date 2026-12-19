@@ -70,3 +70,16 @@ export async function withEngineLock(env, owner, fn, { alert } = {}) {
   try { return await fn(); }
   finally { await lockCall(env, { op: 'release', owner: me }).catch(() => {}); }
 }
+
+/* 19/12: single use of an MCP confirm id. KV get-then-delete is not atomic, so a
+   retry that lands at the same moment could run the action twice. Each confirm id
+   gets its own lock object (same class, its own name); the first acquire wins and
+   is never released, so the lease outlives the id's 10 minutes.
+   true = this caller is the one; false = already claimed; throws if unreachable. */
+export async function claimOnce(env, name, ttlMs) {
+  const ns = env.ENGINE_LOCK;
+  const stub = ns.get(ns.idFromName('once:' + String(name)));
+  const res = await stub.fetch('https://lock/once', { method: 'POST', body: JSON.stringify({ op: 'acquire', owner: 'once', ttl: ttlMs }) });
+  const j = await res.json();
+  return !!(j && j.ok);
+}

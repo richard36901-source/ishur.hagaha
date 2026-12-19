@@ -249,6 +249,10 @@ export const actions = {
       let rec = null; if (/^cf_[0-9a-f]{48}$/.test(id)) { try { rec = JSON.parse((await c.env.RATE.get(key)) || 'null'); } catch { rec = null; } }
       if (!rec || rec.tool !== t.name || rec.grant !== c.grant || rec.email !== c.email) return fail('this confirm id is not valid here, has expired or was already used. Make a new preview.');
       await c.env.RATE.delete(key);   /* once: gone before anything runs */
+      if (typeof c.deps.claimOnce === 'function') {   /* once, for real: a Durable Object decides, KV alone can let a same-moment retry through */
+        let first = false; try { first = await c.deps.claimOnce(c.env, key, CONFIRM_TTL * 1000 + 60000); } catch { return fail('the action could not be checked as single-use right now. Nothing was done. Try again in a minute with a new preview.'); }
+        if (!first) return fail('this confirm id is not valid here, has expired or was already used. Make a new preview.');
+      }
       if (!(rec.exp > Date.now())) return fail('this confirm id has expired. Make a new preview.');
       const done = async (ok, said, extra = {}) => { await journal(c, { action: 'פעולה: ' + t.name, ok, review: !ok, detail: `${c.email} · ${rec.what} · ${said}`.slice(0, 300) }); return answer({ step: 'done', ok, result: said, ...extra }, !ok); };
       let over = false; try { over = c.deps.overBudget ? !!(await c.deps.overBudget(c.env, 'rl:mcpact:' + c.grant, ACT_LIMIT, 3600)) : false; } catch { over = true; }   /* a counter that cannot be read stops actions, never lets them through */

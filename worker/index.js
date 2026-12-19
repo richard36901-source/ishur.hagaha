@@ -23,7 +23,7 @@
 
 export { EngineLock } from './engine-lock.js';
 import { ownLead, mirrorOrQueue, drainMirrorQueue } from './lead-mirror.js';
-import { withEngineLock } from './engine-lock.js';
+import { withEngineLock, claimOnce } from './engine-lock.js';
 import { arrivedView, arrivedRecentOf, arrivedRecentPut } from './arrivals.js';
 import { sheetHookFetch } from './sheetsdirect.js';
 import { CENTER_CITIES } from './travel-zone.js';
@@ -12747,7 +12747,7 @@ function swrDeps() { return { isAdmin, cors, isRead: (p, b) => quietRead(p, b), 
 /* 16/12 mcp-oauth.js: the same reach as mcpDeps, plus the per-IP counter for the sign-in endpoints; mcp-actions.js: the Shabbat
    rule, lead hours, the guest lists, and an event's guests with their ids (the columns are read in mcp-actions.js). */
 function mcpOauthDeps() {
-  return { ...mcpDeps(), overBudget, shabbatHold: () => shabbatHold(), leadHoursOpen: () => leadSendOpen(Date.now()),
+  return { ...mcpDeps(), overBudget, claimOnce: (e, n, ttl) => (e.ENGINE_LOCK ? claimOnce(e, n, ttl) : Promise.resolve(true)), shabbatHold: () => shabbatHold(), leadHoursOpen: () => leadSendOpen(Date.now()),
     guestPhone: async (env, phone) => onGuestList(await readSnapshot(env, 'guest'), phone, normPhone),
     eventGuests: async (env, t8) => {
       const ev = eventOfSnapshot(await readSnapshot(env, 'guest').catch(() => null), t8);
