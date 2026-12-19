@@ -22,6 +22,7 @@
    ========================================================================== */
 
 export { EngineLock } from './engine-lock.js';
+import { ownLead, mirrorOrQueue, drainMirrorQueue } from './lead-mirror.js';
 import { withEngineLock } from './engine-lock.js';
 import { arrivedView, arrivedRecentOf, arrivedRecentPut } from './arrivals.js';
 import { sheetHookFetch } from './sheetsdirect.js';
@@ -1379,9 +1380,13 @@ async function noteLead(env, f, meta = {}) {
    tell "new on Monday" from "Richard already had this person" (02/11) */
 async function mirrorLeadToMonday(env, phone, rec) {
   if (isTestPhone(env, phone)) return;
+  /* 19/12 lead-mirror.js: ishur's own CRM table first, then monday within 8 seconds, else queued for the 10-minute retry */
+  const src = rec.page === 'whatsapp' ? 'whatsapp' : rec.page === 'instant-form' ? 'meta_leadform' : 'web';
+  try { await ownLead(crmStoreOrNull(env), phone, rec, src); }
+  catch (e) { await logEvent(env, { area: 'לידים', action: 'ליד → המערכת שלנו נכשל', ok: false, review: true, phone, detail: String(e && e.message).slice(0, 200) }).catch(() => {}); }
   try {
-    const r = await mondayUpsertLead(env, phone, rec);
-    if (!r.ok && r.why !== 'no-token') await logEvent(env, { area: 'לידים', action: 'ליד → מאנדיי נכשל', ok: false, review: true, phone, detail: r.why || '' });
+    const r = await mirrorOrQueue(env, phone, rec, mondayUpsertLead);
+    if (!r.ok && r.why !== 'no-token') await logEvent(env, { area: 'לידים', action: r.queued ? 'ליד → מאנדיי נכשל, ממתין לניסיון חוזר' : 'ליד → מאנדיי נכשל', ok: false, review: true, phone, detail: r.why || '' });
     if (r.ok && r.created && r.id) await feedLeadNew(env, r.id, rec.name, rec.occasion).catch(() => {});   /* 06/12 the in-page alert: a lead that is new on the board */
     return r;
   } catch (e) {
@@ -1493,7 +1498,7 @@ async function pullMetaFormLeads(env, { dry = false, since = null } = {}) {
         occasion ? `*אירוע:* ${occasion}` : '',
         extra ? `*פרטים:* ${extra}` : '', '',
         `*מודעה:* ${ad.name} · ${lead.campaign}`,
-        sheetOk ? '' : '⚠️ לא נרשם בגיליון הלידים (מאנדיי כן)', '',
+        sheetOk ? '' : '⚠️ לא נרשם בגיליון הלידים', mon && mon.ok ? '' : '⚠️ מאנדיי לא זמין — הליד שמור במערכת שלנו וינוסה שוב כל 10 דקות', '',
         `☎️ <@${env.SLACK_SHALEV || 'U0C33AKDF24'}> ליד חם, להתקשר`,
       ].filter(Boolean).join('\n'), { oneoff: true });   /* oneoff: a lead arrived */
     }
@@ -12966,6 +12971,8 @@ const WORKER = {
       ctx.waitUntil(opsJob(env, 'drainPartyNudges', () => drainPartyNudges(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'runEventDayBlasts', () => runEventDayBlasts(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainLateInvites', () => drainLateInvites(env)).catch(() => {}));
+      /* 19/12 lead-mirror.js: leads that monday refused or answered too slowly get one more try every ten minutes */
+      ctx.waitUntil(drainMirrorQueue(env, mondayUpsertLead, { onGiveUp: (ph, q) => logEvent(env, { area: 'לידים', action: 'ליד לא הגיע למאנדיי אחרי 48 שעות — נשאר רק במערכת שלנו', ok: false, review: true, phone: ph, detail: q.why || '' }) }).catch(() => {}));
       /* 17/12 pay-recover.js: paid, the handler died half-way, no event row → run once more with the same token, and say so */
       ctx.waitUntil(sweepLostPayments(env, { process: flat => processGrowPayment(env, flat), readSnapshot: e => readSnapshot(e, 'guest'), snapInfo, isTestPhone, alert, log: logEvent, closeLead: recoveredLeadClose }).catch(e => alert(env, 'תשלום Grow', 'סריקת התשלומים שנתקעו נפלה', String((e && e.message) || e), { key: 'paid_sweep_crash' })));
       ctx.waitUntil(drainParked(env, flat => processGrowPayment(env, flat), { log: r => logEvent(env, { area: 'תשלום', action: r.ok ? 'תשלום שחיכה לטלפון הופעל' : 'תשלום שחיכה לטלפון לא הופעל', ok: r.ok, review: !r.ok, phone: r.phone, ref: r.ref, detail: String(r.text || '').slice(0, 200) }) }).catch(() => {}));

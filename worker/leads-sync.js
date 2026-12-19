@@ -328,6 +328,7 @@ export async function readItem(env, gql, itemId) {
 
 /* the healing read: the whole board against the mirror. Cron-safe: no token or
    sync off → a no-op; a failed or partial board read changes nothing. */
+export const shrankTooMuch = (had, got) => had >= 20 && got < had * 0.5;
 export async function reconcileLeads(env, { gql = mondayGql, now = Date.now(), force = false } = {}) {
   if (!syncOn(env)) return { ok: false, why: 'sync-off' };
   if (!env.MONDAY_API_TOKEN) return { ok: false, why: 'no-token' };
@@ -339,6 +340,8 @@ export async function reconcileLeads(env, { gql = mondayGql, now = Date.now(), f
     const board = await readBoard(env, gql);
     const { items: cur, snap, revs } = await loadBoard(env, now);
     const first = !snap.at;
+    /* 19/12: a board that suddenly lost most of its items (monday account frozen / emptied answer) never blanks the screen */
+    if (shrankTooMuch(cur.size, board.items.length)) return { ok: false, why: 'board-shrank', had: cur.size, got: board.items.length };
     const next = {}, changes = [], moved = [];
     for (const it of board.items) {
       const inc = itemToLead(it), id = String(it.id), had = cur.get(id);

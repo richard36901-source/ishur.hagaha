@@ -22,6 +22,8 @@ async function gql(env, query, variables) {
     method: 'POST',
     headers: { Authorization: env.MONDAY_API_TOKEN, 'Content-Type': 'application/json', 'API-Version': '2026-07' },
     body: JSON.stringify({ query, variables: variables || {} }),
+    /* 19/12: monday may stop answering after a failed renewal; nothing of ours waits on it more than 10 s */
+    signal: AbortSignal.timeout(10000),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.errors) throw new Error('monday ' + r.status + ': ' + JSON.stringify(j.errors || j).slice(0, 300));
