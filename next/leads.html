@@ -152,6 +152,7 @@
   .lead .n small,.ev small{font-size:12.5px}
   .lph{display:inline-flex;align-items:center;white-space:nowrap}
   .lph .ph{margin-inline-end:4px}
+  .lph .upm{display:none}
   .lic{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:6px;color:var(--ink3);text-decoration:none}
   .lic:hover{background:var(--pine-s);color:var(--pine)}
   .lic:focus-visible{outline:2px solid var(--pine)}
@@ -177,6 +178,7 @@
     .lead .n:focus-visible{outline:2px solid var(--pine);outline-offset:2px;border-radius:4px}
     .lph .ph{display:none}
     .lic{width:44px;height:44px}
+    .lph .upm{display:inline-flex;width:44px;min-width:44px;height:44px}
     .stc{height:36px;line-height:36px}
     .lead .fu{border-color:var(--line);background:var(--card);height:36px;width:100%}
     .bar{position:static;margin:0 0 .7rem;padding:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -884,7 +886,7 @@
   function phoneCell(l) {
     var d = p972(l.phone);
     if (!d) return '<span class="ph">' + esc(l.phone_text || '') + '</span>';
-    return '<span class="lph"><button type="button" class="ph" data-call="' + esc(l.id) + '" title="חיוג ורישום סיכום השיחה">' + fmtPhone(d) + '</button><a class="lic" data-chat href="inbox.html#p=' + d + '&only=1" title="פתיחת השיחה באינבוקס" aria-label="השיחה באינבוקס">' + IC_CHAT + '</a><a class="lic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC_CALL + '</a>' + repCall(l) + '</span>';
+    return '<span class="lph">' + updBtn(l).replace('class="upb', 'class="upm upb') + '<button type="button" class="ph" data-call="' + esc(l.id) + '" title="חיוג ורישום סיכום השיחה">' + fmtPhone(d) + '</button><a class="lic" data-chat href="inbox.html#p=' + d + '&only=1" title="פתיחת השיחה באינבוקס" aria-label="השיחה באינבוקס">' + IC_CHAT + '</a><a class="lic" href="tel:+' + d + '" title="חיוג" aria-label="חיוג">' + IC_CALL + '</a>' + repCall(l) + '</span>';
   }
   /* the lead's controls, drawn once and used by the row and by the sheet (same classes + data-p, so one set of handlers serves both).
      data-p is the lead's id; data-f is the field the control edits. */
