@@ -261,6 +261,9 @@ export function composePlan(inp) {
         self_heals: status !== 'done' && status !== 'missed' ? !ev.stopped && !ev.hold : status === 'done' && rem > 0, needs_you: !!(ev.stopped || ev.hold) && status !== 'done',
         extra: { dialed, answered: ev.answered_today || 0, coming: oc.coming || 0, not_coming: oc.not_coming || 0, maybe: oc.maybe || 0, left: rem, queued } });
     }
+    /* 20/12: guests of a bought round that has not reached its start day belong to THAT day, not to today */
+    if (ev.addon_wait > 0 && ev.addon_start && cellOf[ev.addon_start] && !ev.stopped && !(ev.date && ev.date < ev.addon_start))
+      push(ev.addon_start, { ...base, id: `call:${ev.tok8}:${ev.addon_start}`, planned_at: ilAt(ev.addon_start, '10:00'), planned_n: ev.addon_wait, done_n: 0, answered: 0, status: 'waiting', reason_he: ev.hold ? 'האירוע מוחזק (hold)' : `סבב שנרכש · מתחיל ב-${ddmm(ev.addon_start)} · ${ev.addon_wait} אורחים` });
     /* what is still queued lands on the next open call day */
     const left = queued - (callLaterToday ? rem : 0);
     if (left > 0 && nextCallDay && cellOf[nextCallDay] && !ev.stopped && !codes.has('event-passed') && !(ev.date && ev.date < nextCallDay)) push(nextCallDay, { ...base, id: `call:${ev.tok8}:${nextCallDay}`, planned_at: ilAt(nextCallDay, '10:00'), planned_n: left, done_n: 0, answered: 0, status: 'waiting', reason_he: ev.hold ? 'האירוע מוחזק (hold)' : `${left} אורחים בתור לשיר` });

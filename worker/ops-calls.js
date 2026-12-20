@@ -32,6 +32,7 @@ import { planKeyOf, planMaxCallTries } from './dashboard.js';
 import { isOff } from './ops-run.js';
 import { dailyCallCap } from './cfg.js';
 import { recordChange } from './changes.js';
+import { addonDialOk, parseAddon } from './send-plan.js';   /* 20/12: the cards count the queue the way the dispatcher dials it */
 
 export const USD_ILS = 3.7;
 export const OUTCOMES = { coming: 'מגיע', not_coming: 'לא מגיע', maybe: 'אולי', callback: 'לחזור אליו', voicemail: 'תא קולי', no_answer: 'לא ענה', answered: 'נענתה בלי תשובה', failed: 'נכשלה', do_not_call: 'ביקש לא להתקשר' };
@@ -158,13 +159,23 @@ export function eligibleRoundIds(raw, token) {
 export const carrierRefused = r => /^telephony_provider_|^error_|concurrency/.test(String((r && r.disconnection) || ''));
 export const realDial = r => !!r && r.agent !== 'בקרה' && !carrierRefused(r);
 
-export function roundCards({ queue = [], raw = null, today, todayRows = [], triedToday = new Set(), gates = {}, perEvent = {}, capacityLeft = 0, addons = new Set() }) {
+export function roundCards({ queue = [], raw = null, today, todayRows = [], triedToday = new Set(), gates = {}, perEvent = {}, capacityLeft = 0, addons = new Set(), addonRecs = {} }) {
   const by = {};
   const card = (tok, ev = {}) => by[tok] = by[tok] || { token: tok, tok8: tok.slice(0, 8), name: ev.name || '', date: ev.date || '', plan: ev.plan || '', max_tries: ev.max_tries ?? null,
-    queued: 0, capped: 0, remaining_today: 0, dialed_today: 0, answered_today: 0, cost_today: 0, outcomes_today: {}, plan_no_calls: false };
+    queued: 0, capped: 0, addon_wait: 0, addon_start: '', remaining_today: 0, dialed_today: 0, answered_today: 0, cost_today: 0, outcomes_today: {}, plan_no_calls: false };
   for (const g of queue) {
     const c = card(g.token, { name: g.event_name || g.client_name, date: g.event_date, plan: g.plan, max_tries: g.max_tries });
     if (g.capped) { c.capped++; continue; }
+    /* 20/12 (אורי יעקב כחלון, add-on start 27/12): the dispatcher does not dial a guest whose call belongs to a calls
+       add-on that has not reached its day (send-plan.js addonDialOk). Counted as queued, the day plan showed
+       "0/47" for today and the brain called it stuck all day. They wait for the add-on's day instead. */
+    const rec = addonRecs[g.token];
+    if (rec != null && !addonDialOk(rec, g, today)) {
+      const spec = parseAddon(rec) || {};
+      if (spec.start > today) { c.addon_wait++; c.addon_start = spec.start; }
+      else if (spec.client_decides && !spec.start) { c.addon_wait++; c.addon_client_decides = true; }
+      continue;   /* start reached but outside the round's audience: never dialled, so not queued */
+    }
     c.queued++;
     if (!triedToday.has(g.guest_id) && !(g.event_date && g.event_date < today)) c.remaining_today++;
   }
@@ -268,7 +279,7 @@ async function gatesNow(env, d, now) {
 export async function buildCallRounds(env, d, now = Date.now(), { ticksLeft = 0 } = {}) {
   const { today, gates, cap } = await gatesNow(env, d, now);
   const raw = await d.snapshotCached(env).catch(() => null);
-  let addons = new Set(); try { addons = new Set(Object.keys(await d.kvPrefix(env, 'callsaddon:'))); } catch {}
+  let addons = new Set(), addonRecs = {}; try { addonRecs = (await d.kvPrefix(env, 'callsaddon:')) || {}; addons = new Set(Object.keys(addonRecs)); } catch {}
   const queue = raw ? (d.buildCallQueue(raw, 3, addons).queue || []) : [];
   const todayRows = await readCallDay(env, d, today, telnyxRate(env));
   const triedToday = new Set();
@@ -278,7 +289,7 @@ export async function buildCallRounds(env, d, now = Date.now(), { ticksLeft = 0 
   await Promise.all(toks.map(async t => { const [hold, stop, round] = await Promise.all([kget(env, 'hold:' + t), kjson(env, 'callstop:' + t), kjson(env, 'callround:' + t)]); perEvent[t] = { hold: !!hold, stopped: stop, round }; }));
   const paceTotal = ticksLeft * (d.PACE_CALLS || 6);
   const capacityLeft = cap.daily ? Math.max(0, Math.min(paceTotal, cap.daily - (cap.dialed_counted || 0))) : paceTotal;
-  const events = roundCards({ queue, raw, today, todayRows, triedToday, gates, perEvent, capacityLeft, addons });
+  const events = roundCards({ queue, raw, today, todayRows, triedToday, gates, perEvent, capacityLeft, addons, addonRecs });
   const global = whyNotDialing({ ...gates, queued: 1, remaining: 1, capacityLeft }).filter(w => !['empty', 'done-today', 'all-capped'].includes(w.code));
   return { ok: true, today, at: new Date(now).toISOString(), source: raw ? 'snapshot' : 'snapshot-unreadable', window: gates.window, capacity_left_today: capacityLeft, ticks_left: ticksLeft, pace_per_tick: d.PACE_CALLS || 6, daily_cap: cap,
     global_why: global, totals: { queued: events.reduce((n, e) => n + e.queued, 0), remaining_today: events.reduce((n, e) => n + e.remaining_today, 0), dialed_today: todayRows.filter(r => r.kind === 'guest' && realDial(r)).length, refused_today: todayRows.filter(r => r.kind === 'guest' && carrierRefused(r)).length, lead_calls_today: todayRows.filter(r => r.kind === 'lead').length },

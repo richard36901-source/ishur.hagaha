@@ -31,7 +31,8 @@ import { withRun, listRuns } from './ops-run.js';
 import { listNotes, overdueNotes } from './teamnotes.js';
 import { recordChange, actorOf } from './changes.js';   /* 03/11 change log */
 import { shouldDial } from './shir.js';
-import { parseAddon, addonUnserved } from './send-plan.js';   /* 02/12 bought call round watchdog */
+import { parseAddon, addonUnserved, addonDialOk } from './send-plan.js';
+import { holdReleasable, holdDetail } from './wa-health.js';   /* 20/12 one release rule */   /* 02/12 bought call round watchdog */
 import { payWatch } from './pay-direct.js';   /* 04/12 paid, no event row */
 import { getSettings as getEvSettings, eventCallWindowOpen } from './event-settings.js';   /* 25/11 per-event call hours */
 
@@ -102,12 +103,14 @@ export const CHECKS = [
     for (const id of ids) {
       const held = await kget(c.env, 'wacap:' + id); if (!held) continue; anyHeld = true;
       const age = c.now - (Date.parse(held) || c.now); const until = Number(await kget(c.env, 'wacapuntil:' + id)) || 0;
-      let can = '';
-      if (c.env.WA_TOKEN_GUESTS) { const r = await getJson(`${GRAPH}/${id}?fields=health_status`, { Authorization: 'Bearer ' + c.env.WA_TOKEN_GUESTS }); can = String((r.j && r.j.health_status && r.j.health_status.can_send_message) || ''); }
-      const stale = age >= 24 * H || (age >= 30 * MIN && until <= c.now && ['AVAILABLE', 'LIMITED'].includes(can));
+      let can = '', v = holdReleasable(null);
+      if (c.env.WA_TOKEN_GUESTS) { const r = await getJson(`${GRAPH}/${id}?fields=health_status`, { Authorization: 'Bearer ' + c.env.WA_TOKEN_GUESTS }); v = holdReleasable(r.j && r.j.health_status); can = v.can; }
+      /* 20/12: the same rule the release uses (wa-health.js). Before, this check called LIMITED stale and the playbook
+         then refused LIMITED, so the finding stayed open all day and nothing was released. */
+      const stale = age >= 24 * H || (age >= 30 * MIN && until <= c.now && v.ok);
       c.log(`מספר ${id}: מוחזק ${Math.round(age / MIN)} דק׳, backoff ${until > c.now ? 'פעיל' : 'נגמר'}, health=${can || '?'}`);
       if (stale) out.push({ id: 'cap_hold_stale:' + id, status: 'warn', severity: 'P2', playbook: 'cap_probe_release', title_he: `מספר ${id} מוחזק בתקרה ${Math.round(age / H * 10) / 10} שעות למרות שמטא פתוחה`,
-        detail: `health_status.can_send_message=${can || 'unknown'}`, evidence: [`wacap:${id}=${held}`, `wacapuntil=${until ? new Date(until).toISOString() : '—'}`], data: { phone_id: id } });
+        detail: 'health_status: ' + holdDetail(v), evidence: [`wacap:${id}=${held}`, `wacapuntil=${until ? new Date(until).toISOString() : '—'}`], data: { phone_id: id } });
     }
     const g = await kget(c.env, 'wacap:guests');
     if (g && !anyHeld && ids.length) out.push({ id: 'cap_hold_stale:guests', status: 'warn', severity: 'P1', playbook: 'cap_probe_release', title_he: 'עצירת תקרה גלובלית לאורחים בלי אף מספר מוחזק',
@@ -369,7 +372,8 @@ export const CHECKS = [
       if (!round && !addon && !planCalls) continue;
       if (round && String(round.at || '') > c.today) continue;   /* the round is for a later day */
       const dialable = [];
-      for (const g of gs) { if (!shouldDial(g, c.today)) continue; if (g.guest_id && await kget(c.env, `shirtry:${g.guest_id}:${c.today}`)) continue; dialable.push(g); }
+      for (const g of gs) { if (!shouldDial(g, c.today)) continue; if (addon && !round && !addonDialOk(addon, g, c.today)) continue;   /* 20/12: the add-on round waits for its start day, as in the dispatcher */
+        if (g.guest_id && await kget(c.env, `shirtry:${g.guest_id}:${c.today}`)) continue; dialable.push(g); }
       if (!dialable.length) continue;   /* everyone queued was already tried today — nothing to dial */
       const last = Date.parse((await kget(c.env, 'calllast:' + tok)) || '') || 0;
       if (last && c.now - last < 60 * MIN) continue;

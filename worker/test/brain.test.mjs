@@ -119,6 +119,20 @@ test('cap_hold_stale: held 2 h, backoff over, Meta AVAILABLE → finding + auto 
   assert.ok(h.env.RATE.m.has('wacap:guests'), 'global hold stays while B is still held');
   assert.ok(runsOf(h, 'brain_fix:cap_probe_release').some(r => r.status === 'ok'));
 });
+/* 20/12: both guest numbers were held 7.7 h after the 131042 balance was paid: Meta said LIMITED (its normal answer for
+   them: calling codes), the check called that stale and the playbook then refused LIMITED. One rule now (wa-health.js). */
+test('cap_hold_stale 20/12: LIMITED with the calling codes only → stale, the playbook releases; LIMITED with 131042 → not stale, no probe, hold kept', async () => {
+  const now = Date.now();
+  const hs = (codes) => ({ health_status: { can_send_message: 'LIMITED', entities: [{ entity_type: 'WABA', can_send_message: 'LIMITED', errors: codes.map(c => ({ error_code: c, error_description: 'x' })) }] } });
+  const h = harness({ kvInit: { 'wacap:A': new Date(now - 2 * H).toISOString(), 'wacapn:A': '1', 'wacap:B': new Date(now - 2 * H).toISOString() } });
+  route(/\/A\?fields=health_status/, () => hs([141010, 138024, 138025]));
+  route(/\/B\?fields=health_status/, () => hs([141010, 131042]));
+  await h.run({ only: 'cap_hold_stale' });
+  const f = finding(h, 'cap_hold_stale:A'); assert.ok(f, 'A is stale'); assert.match(f.detail, /can_send_message=LIMITED/); assert.match(f.detail, /limited-benign/);
+  assert.equal(finding(h, 'cap_hold_stale:B'), null, 'B still carries 131042: the hold is right');
+  assert.deepEqual(h.probes, ['A']);
+  assert.ok(!h.env.RATE.m.has('wacap:A'), 'A released'); assert.ok(h.env.RATE.m.has('wacap:B'), 'B kept');
+});
 test('cap_probe_release: a failed probe keeps the hold', async () => {
   const now = Date.now();
   const h = harness({ kvInit: { 'wacap:A': new Date(now - 25 * H).toISOString() }, d: { waProbe: async () => ({ ok: false, mode: 'template', detail: '131048' }) } });

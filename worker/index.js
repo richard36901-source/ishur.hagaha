@@ -194,6 +194,7 @@ import { handleGuestAnswer, modulesOf, checkAnswer, setModuleAnswer, legacyAnswe
 import { STD_TEMPLATE, STD_IMG_TEMPLATE, STD_PRICE, STD_LABEL, parseStd, stdDateError, stdDue, stdButton, parseStdTmpl, stdMessage, calHelpAsked, calHelpText } from './std.js';   /* 06/12 Save the Date add-on */
 import { actorOf, actorLabel, boardActor } from './actor.js';   /* 25/11 track-board: who did it on the client board (team vs client, PIN vs link) */   /* 25/11 track-board: the client's red stop button */
 import { recordFailure as nowaFailure, markReachable as nowaReachable, noWaFor } from './nowa.js';   /* 07/12 לירז ביטון: one 131026 is not "no WhatsApp" */
+import { holdReleasable, holdDetail, metaLimit, graphPhone, HEALTH_OK_CODES } from './wa-health.js';   /* 20/12: one rule for releasing a held number, one source for Meta's limit */
 import { normAudience, audienceIncludes, parseAddon, dateGuard, ilHM, addonDialOk, addonDayReady, addonOwesDial, addonUnserved, handleCallsAddonDate, deliveredCount, bumpDelivered, firstSentAt, inviteDeliveredFromGuests } from './send-plan.js';   /* 25/11 track-board: audience + day of an added round, the board's state line */
 
 const ROUTES = {
@@ -4423,7 +4424,7 @@ async function handleWaWebhook(request, env, url) {
                 const allHeld = ids.length <= 1 || (await Promise.all(ids.map(id => env.RATE.get('wacap:' + id).catch(() => null)))).every(Boolean);
                 if (allHeld && !await env.RATE.get('wacap:guests')) {
                   await env.RATE.put('wacap:guests', new Date().toISOString(), { expirationTtl: 24 * 3600 });
-                  await alert(env, 'תקרת וואטסאפ', code === '131042' ? 'מטא דוחה הודעות לאורחים: בעיית תשלום בחשבון הוואטסאפ של שיר (131042) — לבדוק אמצעי תשלום ב-WhatsApp Manager' : (ids.length > 1 ? 'כל המספרים של שיר הגיעו' : 'המספר של שיר הגיע') + ' לתקרת 250 שיחות ל-24 שעות (' + code + ')', 'השליחות ממתינות אוטומטית ונמשכות ברגע שמטא משחררת. אף אורח לא נספר כניסיון.', { key: 'wacap:guests', sev: 'P1', action: 'לחכות לפתיחת התקרה (המערכת מודיעה כשנפתחה) או לאמת את העסק במטא' });
+                  await alert(env, 'תקרת וואטסאפ', code === '131042' ? 'מטא דוחה הודעות לאורחים: בעיית תשלום בחשבון הוואטסאפ של שיר (131042) — לבדוק אמצעי תשלום ב-WhatsApp Manager' : (ids.length > 1 ? 'כל המספרים של שיר הגיעו' : 'המספר של שיר הגיע') + ' לתקרת השיחות של מטא ל-24 שעות (' + code + ')', 'השליחות ממתינות אוטומטית ונמשכות ברגע שמטא משחררת. אף אורח לא נספר כניסיון.', { key: 'wacap:guests', sev: 'P1', action: 'לחכות לפתיחת התקרה (המערכת מודיעה כשנפתחה) או לאמת את העסק במטא' });
                 } else if (!allHeld) {
                   await env.RATE.delete(m.gk).catch(() => {}); await reopenEdMark(env, m);   /* resend via another number next tick */
                   /* once per number per hour, not once per failed message (02/11: hundreds) */
@@ -7036,16 +7037,19 @@ function heDate(iso) {
    top of every budget calculation as well. Returns how many holds were lifted. */
 async function liftGuestHolds(env) {
   if (!env.RATE || !env.WA_TOKEN_GUESTS) return 0;
-  let lifted = 0;
+  let lifted = 0; const how = [];
   for (const id of guestPhoneIds(env)) {
     if (!(await env.RATE.get('wacap:' + id).catch(() => null))) continue;
     const until = Number(await env.RATE.get('wacapuntil:' + id).catch(() => 0)) || 0;
     if (until > Date.now()) continue;   /* 02/11: backoff first, health second */
     const r = await fetch(`https://graph.facebook.com/v21.0/${id}?fields=health_status`, { headers: { Authorization: 'Bearer ' + env.WA_TOKEN_GUESTS } }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
-    if (j.health_status && String(j.health_status.can_send_message || '') === 'AVAILABLE') { await env.RATE.delete('wacap:' + id).catch(() => {}); lifted++; }
+    /* 20/12: the reason decides, not the word. These numbers read LIMITED in the normal state (calling codes), so
+       waiting for AVAILABLE held both of them a whole day after the 131042 balance was paid (wa-health.js). */
+    const v = holdReleasable(j.health_status);
+    if (v.ok) { await env.RATE.delete('wacap:' + id).catch(() => {}); lifted++; how.push(v.can); }
   }
-  if (lifted) await logEvent(env, { area: 'שליחה', action: 'החזקת מספר אורחים שוחררה (מטא: AVAILABLE)', ok: true, detail: lifted + ' מספרים' }).catch(() => {});
+  if (lifted) await logEvent(env, { area: 'שליחה', action: `החזקת מספר אורחים שוחררה (מטא: ${[...new Set(how)].join('/')}, בלי קוד חוסם)`, ok: true, detail: lifted + ' מספרים' }).catch(() => {});
   return lifted;
 }
 
@@ -7055,7 +7059,7 @@ async function guestsCapCleared(env) {
   const j = r ? await r.json().catch(() => null) : null;
   const ents = (j && j.health_status && j.health_status.entities) || [];
   if (!ents.length) return false;
-  return !ents.some(e => (e.errors || []).some(x => /business-initiated conversations/i.test(String(x.error_description || ''))));
+  return holdReleasable(j.health_status).ok;   /* 20/12: the same rule as the per-number hold (cap text, 131042, BLOCKED keep it) */
 }
 
 async function sendWave(env, ev, token, guests, wave, dry, budget) {
@@ -11024,7 +11028,7 @@ const TELNYX_CONNECTION_ID = '3038128441548342863'; // FQDN connection "retell-s
    health + tier. Retell has no balance API — its create-phone-call failures
    are caught by retellBillingGuard() at each dial site instead.
    ─────────────────────────────────────────────────────────────────────────── */
-const BILL_WA_OK_CODES = new Set(['141010', '138024', '138025']);
+const BILL_WA_OK_CODES = HEALTH_OK_CODES;   /* one list (wa-health.js) */
 function billNum(v) { const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return Number.isFinite(n) ? n : null; }
 async function checkBilling(env, opts = {}) {
   const dry = !!opts.dry;
@@ -11066,15 +11070,13 @@ async function checkBilling(env, opts = {}) {
   ]) {
     let j = null;
     try {
-      const r = await fetch(`https://graph.facebook.com/v21.0/${n.waba}/phone_numbers?fields=display_phone_number,messaging_limit_tier,quality_rating,health_status`,
-        { headers: { Authorization: 'Bearer ' + n.tok } });
-      if (r.ok) j = await r.json();
+      j = await graphPhone(`${n.waba}/phone_numbers`, n.tok, 'display_phone_number,quality_rating,health_status');
     } catch {}
     const rows = (j && j.data) || null;
     if (!rows || !rows.length) { add('WhatsApp', 'urgent', `${n.name}: אין תשובה ממטא על המספר`); wa.push({ name: n.name, ok: false }); continue; }
     for (const p of rows) {
       const q = String(p.quality_rating || '');
-      const tier = String(p.messaging_limit_tier || '');
+      const tier = metaLimit(p).tier;   /* 20/12: 'unknown' when Meta gives no limit field */
       const codes = [];
       const walk = (o) => { if (!o || typeof o !== 'object') return; if (Array.isArray(o)) return o.forEach(walk);
         for (const [k, v] of Object.entries(o)) { if (k === 'error_code' && v != null) codes.push(String(v)); else walk(v); } };
@@ -12020,7 +12022,6 @@ async function runAdReview(env, opts = {}) {
    Cached 6 hours — the tier only moves when Meta bumps it. The whatsapp.js
    sender reads the same KV entry to fire the 80% alert mid-wave. */
 async function waCapInfo(env) {
-  const TIERS = { TIER_50: 50, TIER_250: 250, TIER_1K: 1000, TIER_10K: 10000, TIER_100K: 100000, TIER_UNLIMITED: 0 };
   let cached = null;
   if (env.RATE) { try { cached = JSON.parse(await env.RATE.get('wa:cap')); } catch {} }
   if (cached) return cached;
@@ -12030,18 +12031,23 @@ async function waCapInfo(env) {
   const capToken = guestsReady ? env.WA_TOKEN_GUESTS : env.WA_TOKEN;
   if (!capToken || !capPhone) return null;
   const ids = guestsReady ? guestPhoneIds(env) : [capPhone];
-  const infos = await Promise.all(ids.map(async id => { const r = await fetch(`https://graph.facebook.com/v21.0/${id}?fields=messaging_limit_tier,quality_rating,display_phone_number`, { headers: { Authorization: 'Bearer ' + capToken } }).catch(() => null); return r && r.ok ? await r.json().catch(() => null) : null; }));
-  infos.forEach((j, i) => { if (j) j.__id = ids[i]; });
-  const good = infos.filter(j => j && j.messaging_limit_tier);
+  /* 20/12: Meta dropped messaging_limit_tier from the answer, so this returned null and every reader fell back to its
+     own default. The limit now comes from whatsapp_business_manager_messaging_limit (wa-health.js metaLimit); a number
+     with no known limit is left out, never counted as 250. */
+  const infos = await Promise.all(ids.map(id => graphPhone(id, capToken, 'quality_rating,display_phone_number')));
+  infos.forEach((j, i) => { if (j) { j.__id = ids[i]; j.__lim = metaLimit(j); } });
+  const good = infos.filter(j => j && (j.__lim.limit != null || j.__lim.unlimited));
   if (!good.length) return null;
+  const lim = j => j.__lim.unlimited ? 0 : j.__lim.limit;   /* 0 = no ceiling (the readers' own convention) */
+  const shared = good.some(j => j.__lim.source !== 'messaging_limit_tier');   /* the new field is ONE limit for the whole portfolio */
   cached = {
-    tier: good[0].messaging_limit_tier,
+    tier: good[0].__lim.tier, source: good[0].__lim.source,
     /* 02/11: Meta shares the limit across the portfolio (budget.js) — the
        per-number sum is kept only for scope=number */
-    limit: guestCapScope(env) === 'number' ? good.reduce((n, j) => n + (TIERS[j.messaging_limit_tier] ?? 250), 0) : Math.max(...good.map(j => TIERS[j.messaging_limit_tier] ?? 250)),
+    limit: good.some(j => j.__lim.unlimited) ? 0 : (guestCapScope(env) === 'number' && !shared ? good.reduce((n, j) => n + lim(j), 0) : Math.max(...good.map(lim))),
     quality: good.map(j => j.quality_rating || '').join('/'),
     /* id: budget.js matches each number's tier by phone id */
-    numbers: good.map(j => ({ id: String(j.__id || j.id || ''), phone: j.display_phone_number || '', tier: j.messaging_limit_tier, quality: j.quality_rating || '' })),
+    numbers: good.map(j => ({ id: String(j.__id || j.id || ''), phone: j.display_phone_number || '', tier: j.__lim.tier, quality: j.quality_rating || '' })),
   };
   if (env.RATE) await env.RATE.put('wa:cap', JSON.stringify(cached), { expirationTtl: 6 * 3600 }).catch(() => {});
   return cached;
@@ -12808,9 +12814,10 @@ async function brainWaProbe(env, pid) {
   }
   const r = await fetch(`https://graph.facebook.com/v21.0/${pid}?fields=health_status`, { headers: { Authorization: 'Bearer ' + tok } }).catch(() => null);
   const j = r ? await r.json().catch(() => ({})) : {};
-  const can = String((j.health_status && j.health_status.can_send_message) || '');
-  return { ok: can === 'AVAILABLE', mode: 'health', detail: 'can_send_message=' + (can || '?') };
+  const v = holdReleasable(j.health_status);
+  return { ok: v.ok, mode: 'health', detail: holdDetail(v) };
 }
+export { liftGuestHolds as _liftGuestHolds, brainWaProbe as _brainWaProbe, waCapInfo as _waCapInfo };
 export { runPacer as _runPacer, sendWave as _sendWave, drainPartyNudges as _drainPartyNudges, runShirDispatch as _runShirDispatch, runShirCallbacks as _runShirCallbacks };
 
 /* 03/11 ops center: every scheduled job → one ledger row (ops-run.js) AND the
@@ -15069,18 +15076,20 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       const keys = await kvKeys(env, 'bic:', 20000);
       const now = Date.now();
       const stamps = keys.map(k => Number(k.split(':')[1])).filter(t => Number.isFinite(t) && now - t < 86400e3).sort((a, b2) => a - b2);
-      let tier = 250, tierName = 'TIER_250'; const graph = {};
+      /* 20/12: Meta's limit as Meta reports it. No limit field in the answer → 'unknown' and limit null: the screen
+         said TIER_250 for a portfolio that WhatsApp Manager shows at 10,000, because of a silent default here. */
+      let tier = null, tierName = 'unknown', limitSource = 'none', unlimited = false; const graph = {};
       try {
-        /* 12/11: every guest number, raw, so a stale/failed tier read is visible instead of a silent 250 */
-        for (const id of guestPhoneIds(env)) { const r0 = await fetch(`https://graph.facebook.com/v21.0/${id}?fields=messaging_limit_tier,quality_rating,display_phone_number`, { headers: { Authorization: 'Bearer ' + env.WA_TOKEN_GUESTS } }); graph[id] = await r0.json().catch(() => ({ status: r0.status })); }
-        const r = await fetch(`https://graph.facebook.com/v21.0/${env.WA_PHONE_ID_GUESTS}?fields=messaging_limit_tier`, { headers: { Authorization: 'Bearer ' + env.WA_TOKEN_GUESTS } });
-        const j = await r.json(); tierName = j.messaging_limit_tier || tierName;
-        tier = ({ TIER_50: 50, TIER_250: 250, TIER_1K: 1000, TIER_10K: 10000, TIER_100K: 100000, TIER_UNLIMITED: 0 })[tierName] ?? 250;
+        /* 12/11: every guest number, raw, so a stale/failed tier read is visible; 20/12: with health_status */
+        for (const id of guestPhoneIds(env)) graph[id] = (await graphPhone(id, env.WA_TOKEN_GUESTS, 'quality_rating,display_phone_number,health_status')) || { error: 'no-answer' };
+        const ml = Object.values(graph).map(metaLimit).find(x => x.limit != null || x.unlimited);
+        if (ml) { tierName = ml.tier; tier = ml.limit; limitSource = ml.source; unlimited = ml.unlimited; }
       } catch {}
-      const used = stamps.length, left = tier ? Math.max(0, tier - used) : null;
+      for (const [id, g] of Object.entries(graph)) if (g && g.health_status) { const v = holdReleasable(g.health_status); g.hold_release = { ok: v.ok, why: v.why, codes: v.codes }; g.held = !!(env.RATE && await env.RATE.get('wacap:' + id).catch(() => null)); }
+      const used = stamps.length, left = tier != null ? Math.max(0, tier - used) : null;
       const capped = !!(env.RATE && await env.RATE.get('wacap:guests'));
       /* when the (used - tier + 1)-th oldest conversation ages out, a slot frees */
-      const freesAt = tier && used >= tier ? new Date(stamps[used - tier] + 86400e3).toISOString() : null;
+      const freesAt = tier != null && used >= tier ? new Date(stamps[used - tier] + 86400e3).toISOString() : null;
       const windowOpensAt = stamps.length ? new Date(stamps[0] + 86400e3).toISOString() : null;
       /* 02/11: what the scheduler actually enforces (budget.js) — per number,
          scope, room — next to what Meta's tier says, on one screen. The
@@ -15091,7 +15100,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       const lateQ = Object.keys(await kvPrefix(env, 'lateinv:').catch(() => ({}))).length;
       const budget = cap ? { ...cap, portfolio_limit: cap.scope === 'number' ? cap.limit : (Number(env.GUEST_PORTFOLIO_BUDGET) > 0 ? guestPortfolioBudget(env) : cap.limit),
         per_number_limit: cap.numbers.length ? Math.max(...cap.numbers.map(n => n.limit)) : 0, left: cap.remaining, late_invites_waiting: lateQ } : { late_invites_waiting: lateQ };
-      return okJson({ ok: true, graph, tier: tierName, limit: tier, used, left, capped, frees_at: freesAt, oldest_expires_at: windowOpensAt, counting_since: '2026-10-20T11:00:00Z', budget }, origin);
+      return okJson({ ok: true, graph, tier: tierName, limit: tier, limit_known: tier != null || unlimited, unlimited, limit_source: limitSource, used, left, capped, frees_at: freesAt, oldest_expires_at: windowOpensAt, counting_since: '2026-10-20T11:00:00Z', budget }, origin);
     }
     if (url.pathname === '/api/wave-rest' && request.method === 'POST') return handleWaveRest(request, env, origin);
     if (url.pathname === '/api/wave-audit' && request.method === 'POST') {
