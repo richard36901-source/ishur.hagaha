@@ -61,6 +61,21 @@ export function holdReleasable(hs) {
   if (blocking.length) return { ok: false, can, codes, blocking, why: 'unknown-code' };
   return { ok: true, can, codes, blocking: [], why: 'limited-benign' };
 }
+/* The release decision. `hits` = how many times Meta refused this number in the last 24 h (wacapn).
+   AVAILABLE releases always. LIMITED-benign is health saying "nothing wrong that I can see", and it is NOT proven
+   that health_status shows a 131042 refusal at all (20/12: it read LIMITED from the morning on). So a release on
+   LIMITED is allowed only while the number was refused at most MAX_BLIND_RELEASES times: every refused release costs
+   the guests of that burst one cap strike (wcapn, dead on the 4th), and this bound keeps it to 3 at the very most.
+   After that only AVAILABLE, a real accepted send (the template probe) or a person releases it.
+   → { ok, v, keep_count }  keep_count: the release proved nothing, so the refusal counter must stay. */
+export const MAX_BLIND_RELEASES = 2;
+export function releaseDecision(hs, hits = 0) {
+  const v = holdReleasable(hs);
+  if (!v.ok) return { ok: false, v, keep_count: true, why: v.why };
+  if (v.can === 'AVAILABLE') return { ok: true, v, keep_count: false, why: v.why };
+  if ((Number(hits) || 0) > MAX_BLIND_RELEASES) return { ok: false, v, keep_count: true, why: 'refused-after-release' };
+  return { ok: true, v, keep_count: true, why: v.why };
+}
 export function holdDetail(v) {
   return `can_send_message=${v.can || '?'} · codes=${v.codes.length ? v.codes.join(',') : '—'} · ${v.why}`;
 }
@@ -78,10 +93,14 @@ export function metaLimit(j) {
 
 /* GET <path>?fields=<the limit field>,<fields>. If Meta refuses the request (a field this Graph version does not
    know), ask again without the limit field, so the other fields are never lost with it. → the JSON, or null. */
-export async function graphPhone(path, token, fields, fetchFn = fetch) {
-  const get = async (f) => {
+export async function graphPhone(path, token, fields, fetchFn = fetch, diag = null) {
+  const get = async (f, tag) => {
     const r = await fetchFn(`https://graph.facebook.com/v21.0/${path}?fields=${f}`, { headers: { Authorization: 'Bearer ' + token } }).catch(() => null);
-    return r && r.ok ? await r.json().catch(() => null) : null;
+    const j = r ? await r.json().catch(() => null) : null;
+    if (r && r.ok) return j;
+    /* Meta's own words, so an "unknown" on the screen can be explained (code + message only, never the token) */
+    if (diag) diag[tag] = r ? { status: r.status, code: (j && j.error && j.error.code) ?? null, message: String((j && j.error && j.error.message) || '').slice(0, 200) } : { status: 0, message: 'unreachable' };
+    return null;
   };
-  return (await get(`${LIMIT_FIELD},${fields}`)) || (await get(fields));
+  return (await get(`${LIMIT_FIELD},${fields}`, 'limit_field_error')) || (await get(fields, 'error'));
 }

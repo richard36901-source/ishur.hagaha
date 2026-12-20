@@ -6,7 +6,7 @@
 // Offline: a fake KV and a fake Meta Graph API. Nothing leaves.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { holdReleasable, metaLimit, graphPhone, LIMIT_FIELD } from '../wa-health.js';
+import { holdReleasable, releaseDecision, MAX_BLIND_RELEASES, metaLimit, graphPhone, LIMIT_FIELD } from '../wa-health.js';
 import worker, { _liftGuestHolds, _brainWaProbe, _waCapInfo } from '../index.js';
 import { roundCards } from '../ops-calls.js';
 import { composePlan } from '../ops-plan.js';
@@ -86,6 +86,28 @@ test('the brain probe (health mode) uses the same rule as the pacer: LIMITED-ben
   assert.equal((await _brainWaProbe(envOf(), 'A')).ok, false, 'no health_status → keep');
 });
 
+/* It is NOT proven that health_status shows a 131042 refusal (20/12: it read LIMITED from the morning on). A release
+   that Meta refuses again costs the guests of that burst a cap strike, dead on the 4th: so LIMITED releases are bounded. */
+test('releaseDecision: LIMITED-benign releases only while the number was refused at most twice in 24 h; AVAILABLE always; the counter is kept after a LIMITED release', () => {
+  assert.equal(MAX_BLIND_RELEASES, 2);
+  for (const hits of [0, 1, 2]) { const d = releaseDecision(NORMAL, hits); assert.equal(d.ok, true, 'hits ' + hits); assert.equal(d.keep_count, true); }
+  for (const hits of [3, 4, 9]) { const d = releaseDecision(NORMAL, hits); assert.equal(d.ok, false, 'hits ' + hits); assert.equal(d.why, 'refused-after-release'); }
+  const a = releaseDecision(AVAILABLE, 9); assert.equal(a.ok, true); assert.equal(a.keep_count, false);
+  assert.equal(releaseDecision(UNPAID, 0).ok, false); assert.equal(releaseDecision(null, 0).ok, false);
+});
+
+test('liftGuestHolds: refused 3 times in 24 h and Meta still says LIMITED-benign → the hold stays (no 4th strike for the guests); AVAILABLE still releases', async () => {
+  graph.A = () => ({ health_status: NORMAL });
+  const env = envOf({ 'wacap:A': HELD(), 'wacapn:A': '3' });
+  assert.equal(await _liftGuestHolds(env), 0); assert.ok(env.RATE.m.has('wacap:A'));
+  const p = await _brainWaProbe(env, 'A'); assert.equal(p.ok, false, 'the brain probe says the same'); assert.match(p.detail, /נדחה 3 פעמים/);
+  graph.A = () => ({ health_status: AVAILABLE });
+  assert.equal(await _liftGuestHolds(env), 1); assert.ok(!env.RATE.m.has('wacap:A'));
+  assert.equal(env.RATE.m.get('wacapn:A'), '3', 'the pacer never clears the refusal counter');
+  graph.A = () => ({ health_status: NORMAL });
+  assert.equal((await _brainWaProbe(envOf({ 'wacapn:A': '1' }), 'A')).keep_count, true);
+});
+
 /* ── 2. the limit ──────────────────────────────────────────────────────── */
 test('metaLimit: the new field wins, TIER_2K is known, nothing → unknown (never 250)', () => {
   assert.deepEqual(metaLimit({ [LIMIT_FIELD]: 'TIER_10K' }), { tier: 'TIER_10K', limit: 10000, unlimited: false, source: LIMIT_FIELD });
@@ -98,8 +120,9 @@ test('metaLimit: the new field wins, TIER_2K is known, nothing → unknown (neve
 
 test('graphPhone: asks for the limit field; if Meta refuses the request it asks again without it, so quality is not lost', async () => {
   graph.A = f => f.includes(LIMIT_FIELD) ? new Response('{"error":{"code":100}}', { status: 400 }) : { quality_rating: 'GREEN' };
-  assert.deepEqual(await graphPhone('A', 't', 'quality_rating'), { quality_rating: 'GREEN' });
-  assert.equal(asked.length, 2);
+  const diag = {};
+  assert.deepEqual(await graphPhone('A', 't', 'quality_rating', fetch, diag), { quality_rating: 'GREEN' });
+  assert.equal(asked.length, 2); assert.deepEqual(diag, { limit_field_error: { status: 400, code: 100, message: '' } }, 'Meta\'s refusal is kept for the screen');
   graph.A = () => ({ [LIMIT_FIELD]: 'TIER_10K', quality_rating: 'GREEN' });
   assert.equal((await graphPhone('A', 't', 'quality_rating'))[LIMIT_FIELD], 'TIER_10K');
 });
@@ -111,6 +134,9 @@ test('/api/cap-status: Meta gives no limit field (the 20/12 answer) → tier "un
   const j = await capStatus(envOf());
   assert.equal(j.tier, 'unknown'); assert.equal(j.limit, null); assert.equal(j.limit_known, false); assert.equal(j.left, null); assert.equal(j.frees_at, null); assert.equal(j.limit_source, 'none');
   assert.ok(!JSON.stringify({ tier: j.tier, limit: j.limit }).includes('250'));
+  graph.A = f => f.includes(LIMIT_FIELD) ? new Response('{"error":{"code":100,"message":"(#100) Tried accessing nonexisting field"}}', { status: 400 }) : { quality_rating: 'GREEN', id: 'A' };
+  const j2 = await capStatus(envOf());
+  assert.equal(j2.tier, 'unknown'); assert.equal(j2.graph.A.limit_field_error.code, 100); assert.match(j2.graph.A.limit_field_error.message, /nonexisting field/); assert.equal(j2.graph.A.quality_rating, 'GREEN');
 });
 
 test('/api/cap-status: the portfolio field says TIER_10K → 10,000, with the raw health and the release verdict per number', async () => {
@@ -118,7 +144,7 @@ test('/api/cap-status: the portfolio field says TIER_10K → 10,000, with the ra
   const env = envOf({ 'wacap:B': HELD() });
   const j = await capStatus(env);
   assert.equal(j.tier, 'TIER_10K'); assert.equal(j.limit, 10000); assert.equal(j.limit_known, true); assert.equal(j.limit_source, LIMIT_FIELD); assert.equal(j.left, 10000);
-  assert.equal(j.graph.A.health_status.can_send_message, 'LIMITED'); assert.deepEqual(j.graph.A.hold_release, { ok: true, why: 'limited-benign', codes: ['141010', '138024', '138025'] }); assert.equal(j.graph.A.held, false);
+  assert.equal(j.graph.A.health_status.can_send_message, 'LIMITED'); assert.deepEqual(j.graph.A.hold_release, { ok: true, why: 'limited-benign', codes: ['141010', '138024', '138025'], refused_24h: 0 }); assert.equal(j.graph.A.held, false);
   assert.equal(j.graph.B.hold_release.ok, false); assert.equal(j.graph.B.held, true);
 });
 
@@ -177,4 +203,12 @@ test('day plan: a mixed event — guests still inside the plan\'s own tries stay
   assert.equal(items(composePlan(planBase({ call_rounds: { events: [cd] } }))).length, 0, 'no day until the client picks one');
   const aud = roundCards({ queue: guests(2, { rsvp: 'מגיע' }), raw: null, today: '2026-12-28', gates: { window: { open: true } }, perEvent: {}, capacityLeft: 60, addons: new Set([TOK]), addonRecs: { [TOK]: ADDON } })[0];
   assert.equal(aud.queued, 0); assert.equal(aud.addon_wait, 0);
+});
+
+test('day plan: leftovers and the add-on start on the same day make ONE row (no duplicate id)', () => {
+  const c = { tok8: '279b82f8', name: 'אירוע בדיקה', date: '2027-01-05', queued: 5, remaining_today: 2, dialed_today: 0, answered_today: 0, outcomes_today: {}, will_dial: true, why: [], addon_wait: 4, addon_start: '2026-12-21' };
+  const rows = items(composePlan(planBase({ call_rounds: { events: [c] } })));
+  const on21 = rows.filter(i => i.id === 'call:279b82f8:2026-12-21');
+  assert.equal(on21.length, 1); assert.equal(on21[0].planned_n, 3 + 4);
+  assert.equal(new Set(rows.map(i => i.id)).size, rows.length, 'every id once');
 });

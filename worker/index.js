@@ -194,7 +194,7 @@ import { handleGuestAnswer, modulesOf, checkAnswer, setModuleAnswer, legacyAnswe
 import { STD_TEMPLATE, STD_IMG_TEMPLATE, STD_PRICE, STD_LABEL, parseStd, stdDateError, stdDue, stdButton, parseStdTmpl, stdMessage, calHelpAsked, calHelpText } from './std.js';   /* 06/12 Save the Date add-on */
 import { actorOf, actorLabel, boardActor } from './actor.js';   /* 25/11 track-board: who did it on the client board (team vs client, PIN vs link) */   /* 25/11 track-board: the client's red stop button */
 import { recordFailure as nowaFailure, markReachable as nowaReachable, noWaFor } from './nowa.js';   /* 07/12 לירז ביטון: one 131026 is not "no WhatsApp" */
-import { holdReleasable, holdDetail, metaLimit, graphPhone, HEALTH_OK_CODES } from './wa-health.js';   /* 20/12: one rule for releasing a held number, one source for Meta's limit */
+import { holdReleasable, releaseDecision, holdDetail, metaLimit, graphPhone, HEALTH_OK_CODES } from './wa-health.js';   /* 20/12: one rule for releasing a held number, one source for Meta's limit */
 import { normAudience, audienceIncludes, parseAddon, dateGuard, ilHM, addonDialOk, addonDayReady, addonOwesDial, addonUnserved, handleCallsAddonDate, deliveredCount, bumpDelivered, firstSentAt, inviteDeliveredFromGuests } from './send-plan.js';   /* 25/11 track-board: audience + day of an added round, the board's state line */
 
 const ROUTES = {
@@ -7046,8 +7046,9 @@ async function liftGuestHolds(env) {
     const j = r ? await r.json().catch(() => ({})) : {};
     /* 20/12: the reason decides, not the word. These numbers read LIMITED in the normal state (calling codes), so
        waiting for AVAILABLE held both of them a whole day after the 131042 balance was paid (wa-health.js). */
-    const v = holdReleasable(j.health_status);
-    if (v.ok) { await env.RATE.delete('wacap:' + id).catch(() => {}); lifted++; how.push(v.can); }
+    const hits = Number(await env.RATE.get('wacapn:' + id).catch(() => 0)) || 0;
+    const dec = releaseDecision(j.health_status, hits);
+    if (dec.ok) { await env.RATE.delete('wacap:' + id).catch(() => {}); lifted++; how.push(dec.v.can); }
   }
   if (lifted) await logEvent(env, { area: 'שליחה', action: `החזקת מספר אורחים שוחררה (מטא: ${[...new Set(how)].join('/')}, בלי קוד חוסם)`, ok: true, detail: lifted + ' מספרים' }).catch(() => {});
   return lifted;
@@ -12814,8 +12815,9 @@ async function brainWaProbe(env, pid) {
   }
   const r = await fetch(`https://graph.facebook.com/v21.0/${pid}?fields=health_status`, { headers: { Authorization: 'Bearer ' + tok } }).catch(() => null);
   const j = r ? await r.json().catch(() => ({})) : {};
-  const v = holdReleasable(j.health_status);
-  return { ok: v.ok, mode: 'health', detail: holdDetail(v) };
+  const hits = env.RATE ? Number(await env.RATE.get('wacapn:' + pid).catch(() => 0)) || 0 : 0;
+  const dec = releaseDecision(j.health_status, hits);
+  return { ok: dec.ok, mode: 'health', keep_count: dec.keep_count, detail: holdDetail(dec.v) + (dec.why === 'refused-after-release' ? ` · נדחה ${hits} פעמים ב-24 שעות אחרי שחרור — נדרשת שליחה אמיתית שעברה או שחרור ידני` : '') };
 }
 export { liftGuestHolds as _liftGuestHolds, brainWaProbe as _brainWaProbe, waCapInfo as _waCapInfo };
 export { runPacer as _runPacer, sendWave as _sendWave, drainPartyNudges as _drainPartyNudges, runShirDispatch as _runShirDispatch, runShirCallbacks as _runShirCallbacks };
@@ -15081,11 +15083,11 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       let tier = null, tierName = 'unknown', limitSource = 'none', unlimited = false; const graph = {};
       try {
         /* 12/11: every guest number, raw, so a stale/failed tier read is visible; 20/12: with health_status */
-        for (const id of guestPhoneIds(env)) graph[id] = (await graphPhone(id, env.WA_TOKEN_GUESTS, 'quality_rating,display_phone_number,health_status')) || { error: 'no-answer' };
+        for (const id of guestPhoneIds(env)) { const diag = {}; graph[id] = { ...((await graphPhone(id, env.WA_TOKEN_GUESTS, 'quality_rating,display_phone_number,health_status', fetch, diag)) || { no_answer: true }), ...diag }; }
         const ml = Object.values(graph).map(metaLimit).find(x => x.limit != null || x.unlimited);
         if (ml) { tierName = ml.tier; tier = ml.limit; limitSource = ml.source; unlimited = ml.unlimited; }
       } catch {}
-      for (const [id, g] of Object.entries(graph)) if (g && g.health_status) { const v = holdReleasable(g.health_status); g.hold_release = { ok: v.ok, why: v.why, codes: v.codes }; g.held = !!(env.RATE && await env.RATE.get('wacap:' + id).catch(() => null)); }
+      for (const [id, g] of Object.entries(graph)) if (g && g.health_status) { const hits = env.RATE ? Number(await env.RATE.get('wacapn:' + id).catch(() => 0)) || 0 : 0; const dec = releaseDecision(g.health_status, hits); g.hold_release = { ok: dec.ok, why: dec.why, codes: dec.v.codes, refused_24h: hits }; g.held = !!(env.RATE && await env.RATE.get('wacap:' + id).catch(() => null)); }
       const used = stamps.length, left = tier != null ? Math.max(0, tier - used) : null;
       const capped = !!(env.RATE && await env.RATE.get('wacap:guests'));
       /* when the (used - tier + 1)-th oldest conversation ages out, a slot frees */

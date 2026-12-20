@@ -428,6 +428,33 @@ test('call_round_not_dialing: 10:30, 73 queued, 0 dials → P1 finding with the 
   assert.equal(p.length, 1, 'kick waits for approval'); assert.equal(h.kicks, undefined, 'nothing dialed by the check');
 });
 
+/* 20/12 (add-on start 27/12): the dispatcher waits for the add-on's day, so the check must not call the round stalled */
+test('call_round_not_dialing: guests whose call belongs to an add-on that starts later are not "stalled"; on the start day they are', async () => {
+  const mk = (start) => {
+    const { h, at } = callHarness({ kvx: { ['callsaddon:' + SHILAT]: J({ at: '2026-11-01T10:00:00.000Z', start, scope: 'unanswered' }), 'auto:off:shir_dispatch': '1' } });
+    return { h, at };
+  };
+  const later = mk('2026-11-11'); await later.h.run({ now: later.at, only: 'call_round_not_dialing' });
+  assert.equal(finding(later.h, 'call_round_not_dialing:395962fa'), null, 'start in a week: quiet');
+  const today = mk('2026-11-04'); await today.h.run({ now: today.at, only: 'call_round_not_dialing' });
+  assert.ok(finding(today.h, 'call_round_not_dialing:395962fa'), 'start today: reported as before');
+});
+test('cap_probe_release: a release on LIMITED keeps the refusal counter (probe.keep_count)', async () => {
+  const now = Date.now();
+  const h = harness({ kvInit: { 'wacap:A': new Date(now - 2 * H).toISOString(), 'wacapn:A': '2' }, d: { waProbe: async () => ({ ok: true, mode: 'health', keep_count: true, detail: 'can_send_message=LIMITED' }) } });
+  route(/health_status/, () => ({ health_status: { can_send_message: 'LIMITED' } }));
+  await h.run({ only: 'cap_hold_stale' });
+  assert.ok(!h.env.RATE.m.has('wacap:A')); assert.equal(h.env.RATE.m.get('wacapn:A'), '2');
+});
+test('cap_hold_stale: a code we do not know keeps the hold, and is reported after 2 h instead of staying silent for 24', async () => {
+  const now = Date.now();
+  const unk = { health_status: { can_send_message: 'LIMITED', entities: [{ can_send_message: 'LIMITED', errors: [{ error_code: 199999 }] }] } };
+  const early = harness({ kvInit: { 'wacap:A': new Date(now - 1 * H).toISOString() } }); route(/health_status/, () => unk);
+  await early.run({ only: 'cap_hold_stale' }); assert.equal(finding(early, 'cap_hold_stale:A'), null);
+  const late = harness({ kvInit: { 'wacap:A': new Date(now - 3 * H).toISOString() }, d: { waProbe: async () => ({ ok: false, mode: 'health', detail: 'unknown-code' }) } });
+  await late.run({ only: 'cap_hold_stale' });
+  const f = finding(late, 'cap_hold_stale:A'); assert.ok(f); assert.match(f.detail, /199999/); assert.ok(late.env.RATE.m.has('wacap:A'), 'still held');
+});
 test('call_round_not_dialing: stays quiet when a dial happened <60 min ago, before 10:20, after 19:00, on Saturday, or when everyone was tried today', async () => {
   const quiet = async (o, at) => { const { h } = callHarness(o); await h.run({ now: at || WED1030, only: 'call_round_not_dialing' }); return finding(h, 'call_round_not_dialing:395962fa'); };
   assert.equal(await quiet({ kvx: { ['calllast:' + SHILAT]: new Date(WED1030 - 20 * MIN).toISOString() } }), null);

@@ -107,7 +107,7 @@ export const CHECKS = [
       if (c.env.WA_TOKEN_GUESTS) { const r = await getJson(`${GRAPH}/${id}?fields=health_status`, { Authorization: 'Bearer ' + c.env.WA_TOKEN_GUESTS }); v = holdReleasable(r.j && r.j.health_status); can = v.can; }
       /* 20/12: the same rule the release uses (wa-health.js). Before, this check called LIMITED stale and the playbook
          then refused LIMITED, so the finding stayed open all day and nothing was released. */
-      const stale = age >= 24 * H || (age >= 30 * MIN && until <= c.now && v.ok);
+      const stale = age >= 24 * H || (age >= 30 * MIN && until <= c.now && v.ok) || (age >= 2 * H && until <= c.now && v.why === 'unknown-code');   /* a code we do not know keeps the hold: say so after 2 h, it may be a new harmless one */
       c.log(`מספר ${id}: מוחזק ${Math.round(age / MIN)} דק׳, backoff ${until > c.now ? 'פעיל' : 'נגמר'}, health=${can || '?'}`);
       if (stale) out.push({ id: 'cap_hold_stale:' + id, status: 'warn', severity: 'P2', playbook: 'cap_probe_release', title_he: `מספר ${id} מוחזק בתקרה ${Math.round(age / H * 10) / 10} שעות למרות שמטא פתוחה`,
         detail: 'health_status: ' + holdDetail(v), evidence: [`wacap:${id}=${held}`, `wacapuntil=${until ? new Date(until).toISOString() : '—'}`], data: { phone_id: id } });
@@ -372,7 +372,7 @@ export const CHECKS = [
       if (!round && !addon && !planCalls) continue;
       if (round && String(round.at || '') > c.today) continue;   /* the round is for a later day */
       const dialable = [];
-      for (const g of gs) { if (!shouldDial(g, c.today)) continue; if (addon && !round && !addonDialOk(addon, g, c.today)) continue;   /* 20/12: the add-on round waits for its start day, as in the dispatcher */
+      for (const g of gs) { if (!shouldDial(g, c.today)) continue; if (addon && !addonDialOk(addon, g, c.today)) continue;   /* 20/12: the add-on round waits for its start day, as in the dispatcher */
         if (g.guest_id && await kget(c.env, `shirtry:${g.guest_id}:${c.today}`)) continue; dialable.push(g); }
       if (!dialable.length) continue;   /* everyone queued was already tried today — nothing to dial */
       const last = Date.parse((await kget(c.env, 'calllast:' + tok)) || '') || 0;
@@ -541,8 +541,9 @@ export const PLAYBOOKS = [
     const probe = await c.d.waProbe(c.env, pid);
     log(`בדיקה (${probe.mode}): ${probe.ok ? 'עברה' : 'נכשלה'} · ${probe.detail || ''}`);
     if (!probe.ok) return { ok: false, did: 'probe failed, hold kept' };
-    for (const k of ['wacap:', 'wacapuntil:', 'wacapn:']) await kdel(c.env, k + pid);
-    log(`נמחקו wacap/wacapuntil/wacapn של ${pid}`);
+    /* 20/12: a release on LIMITED proved nothing, so the refusal counter stays (it bounds how often guests can be re-refused) */
+    for (const k of probe.keep_count ? ['wacap:', 'wacapuntil:'] : ['wacap:', 'wacapuntil:', 'wacapn:']) await kdel(c.env, k + pid);
+    log(probe.keep_count ? `נמחקו wacap/wacapuntil של ${pid} (המונה wacapn נשאר)` : `נמחקו wacap/wacapuntil/wacapn של ${pid}`);
     if (await kget(c.env, 'wacap:guests')) {
       const still = (await Promise.all(ids.map(id => kget(c.env, 'wacap:' + id)))).filter(Boolean).length;
       if (!still) { await kdel(c.env, 'wacap:guests'); log('גם wacap:guests נמחק'); }
