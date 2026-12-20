@@ -251,6 +251,8 @@
       '.tp-lb-bar{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;justify-content:center;max-width:100%}.tp-lb-cap{color:#E8EBE7;font-size:.8rem;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
       '.tp-lb .tp-btn{background:#1A201C;color:#E8EBE7;border-color:#3A443D}' +
       '@media (max-width:640px){.tp-pdf{height:60vh}.tp-lb-cap{flex-basis:100%;max-width:100%;text-align:center}}' +
+      /* 20/12 Richard: on a phone the panel is a page of its own, the whole screen */
+      '@media (max-width:640px){.tp{left:0;right:0;top:0;bottom:0;width:100vw;max-width:none;border-radius:0;border:0;box-shadow:none;z-index:96;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}}' +
       '@media (max-width:640px){.tp-tab{top:auto;bottom:calc(72px + env(safe-area-inset-bottom));writing-mode:horizontal-tb;flex-direction:row;border-radius:0 8px 8px 0;padding:.5rem .6rem}}' +
       /* 06/12 multi-select close */
       '.tp-selrow{display:flex;align-items:stretch;gap:.4rem;margin:0 0 .45rem}.tp-selrow .tp-row{margin:0;flex:1;min-width:0}' +
