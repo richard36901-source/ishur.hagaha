@@ -251,8 +251,6 @@
       '.tp-lb-bar{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;justify-content:center;max-width:100%}.tp-lb-cap{color:#E8EBE7;font-size:.8rem;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
       '.tp-lb .tp-btn{background:#1A201C;color:#E8EBE7;border-color:#3A443D}' +
       '@media (max-width:640px){.tp-pdf{height:60vh}.tp-lb-cap{flex-basis:100%;max-width:100%;text-align:center}}' +
-      /* 20/12 Richard: on a phone the panel is a page of its own, the whole screen */
-      '@media (max-width:640px){.tp{left:0;right:0;top:0;bottom:0;width:100vw;max-width:none;border-radius:0;border:0;box-shadow:none;z-index:96;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}}' +
       '@media (max-width:640px){.tp-tab{top:auto;bottom:calc(72px + env(safe-area-inset-bottom));writing-mode:horizontal-tb;flex-direction:row;border-radius:0 8px 8px 0;padding:.5rem .6rem}}' +
       /* 06/12 multi-select close */
       '.tp-selrow{display:flex;align-items:stretch;gap:.4rem;margin:0 0 .45rem}.tp-selrow .tp-row{margin:0;flex:1;min-width:0}' +
@@ -261,9 +259,14 @@
       '.tp-selbar{position:sticky;top:-.6rem;z-index:2;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;margin:-.6rem -.8rem .6rem;padding:.5rem .8rem;background:var(--tp-bg);border-bottom:1px solid var(--tp-line)}' +
       '.tp-selbar .tp-btn,.tp-selbtn{min-height:44px}.tp-selbar b{flex:1;font-size:.85rem}.tp-selbar .tp-sw{min-height:44px}.tp-selbar .tp-sw input{width:18px;height:18px}' +
       '.tp-undo{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:.6rem;background:#1B2420;color:#fff;padding:.4rem .5rem .4rem .9rem;border-radius:8px;font:600 .85rem Heebo,system-ui,sans-serif;direction:rtl;box-shadow:0 8px 24px rgba(0,0,0,.2)}' +
+      '.tp.tp-page{position:static;inset:auto;width:100%;max-width:760px;margin:0 auto;height:auto;min-height:calc(100dvh - 140px);border-radius:0;box-shadow:none;border:0;z-index:auto}.tp.tp-page .tp-x{display:none!important}' +
       '.tp-undo .tp-btn{min-height:44px;background:transparent;color:#F2C46B;border-color:#3A443D}';
 
     var tab, panel, body, tabsBox, allSw, docks = [];
+    /* 20/12 Richard: "בטלפון שיהיה עמוד בפני עצמו, לא פופאפ". /next/tasks.html shows the panel as the page itself;
+       on a phone the tasks button goes there. The computer keeps the side panel. */
+    var PAGE = /\/tasks(\.html)?$/.test(location.pathname) && !!document.getElementById('tp-page');
+    var phone = function () { return window.innerWidth <= 768; };
     function mount() {
       var st = el('style'); st.textContent = css; document.head.appendChild(st);
       tab = el('button', 'tp-tab'); tab.type = 'button'; tab.setAttribute('aria-label', 'משימות צוות'); tab.hidden = true;
@@ -276,7 +279,7 @@
         var TI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 4.9M3.5 12l1.2 1.2L7 10.9M3.5 18l1.2 1.2L7 16.9"/></svg>';
         var ci = el('button', 'ibar-ico tp-dock'); ci.type = 'button'; ci.innerHTML = TI; ci.title = 'משימות צוות'; ci.setAttribute('aria-label', 'משימות צוות');
         var bi = el('button', 'ibar-more tp-dock'); bi.type = 'button'; bi.innerHTML = TI + '<span>משימות</span>'; bi.setAttribute('aria-label', 'משימות צוות');
-        [ci, bi].forEach(function (b) { b.addEventListener('click', function (e) { e.stopPropagation(); setOpen(panel.hidden); }); docks.push(b); });
+        [ci, bi].forEach(function (b) { b.addEventListener('click', function (e) { e.stopPropagation(); if (PAGE) return; if (phone()) { location.href = '/next/tasks.html'; return; } setOpen(panel.hidden); }); docks.push(b); });
         corner.insertBefore(ci, corner.querySelector('.ibar-ico:not(.ish-eye)')); more.parentNode.insertBefore(bi, more);
         tab.classList.add('tp-off');
       }
@@ -287,7 +290,8 @@
       tabsBox = el('div', 'tp-tabs'); tabsBox.setAttribute('role', 'tablist'); hd.appendChild(tabsBox); hd.appendChild(x);   /* 15/12: the tabs are the head of the card */
       panel.appendChild(hd);
       body = el('div', 'tp-body'); panel.appendChild(body);
-      document.body.appendChild(tab); document.body.appendChild(panel);
+      document.body.appendChild(tab);
+      if (PAGE) { panel.classList.add('tp-page'); x.hidden = true; document.getElementById('tp-page').appendChild(panel); } else document.body.appendChild(panel);
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.open && !document.querySelector('.tp-lb')) setOpen(false); });
       /* 07/12 Richard: a click anywhere outside the panel closes it */
       /* 15/12 Richard (picked "אני / שלו", then pressed inside the panel and it closed): a press that lands inside the panel's box is inside,
@@ -301,6 +305,7 @@
     }
     /* the card sits 8px under the top bar (60px, as the other two popups) and, on the phone, 8px above the bottom bar; 12px where there is no bar */
     function seat() {
+      if (PAGE) return;
       var t = 12, b = 12, top = document.querySelector('.ibar-top'), nav = document.querySelector('nav.ibar');
       var rail = nav && nav.getClientRects().length ? nav.getBoundingClientRect() : null;
       if (top && top.getClientRects().length && window.innerWidth > 768) t = 60;
@@ -310,6 +315,7 @@
       panel.style.setProperty('--tp-t', t + 'px'); panel.style.setProperty('--tp-b', b + 'px');
     }
     function setOpen(on) {
+      if (PAGE) on = true;
       S.open = on; try { sessionStorage.setItem('ishur_tp_open', on ? '1' : '0'); } catch (e) {}
       panel.hidden = !on; tab.hidden = on;
       if (on) { seat(); try { document.dispatchEvent(new CustomEvent('ishur:pop', { detail: 'tasks' })); } catch (e) {} }
@@ -1130,7 +1136,7 @@
       if (S.tab === 'all') S.tab = 'assigned';
       tab.hidden = false; badge();
       var m = location.hash.match(/team=([A-Za-z0-9]+)/);
-      if (m) { setOpen(true); openItem(m[1]); } else if (S.open) setOpen(true);
+      if (m) { setOpen(true); openItem(m[1]); } else if (S.open || PAGE) setOpen(true);
       /* 16/12: a tap on the "משימה חדשה" alert takes an open page to #team=<id> (next/staff-sw.js) */
       try { window.addEventListener('hashchange', function () { var h = location.hash.match(/team=([A-Za-z0-9]+)/); if (h && h[1] !== S.openId) { setOpen(true); openItem(h[1]); } }); } catch (e) {}
       if (!lastAsk) lastAsk = Date.now();   /* a page drawn from the saved copy asks at its first poll, not while it loads */
