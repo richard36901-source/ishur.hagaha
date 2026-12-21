@@ -62,7 +62,7 @@ import { startFollowups, handleFollowupReply, yesGift, introNow, whoIsText, call
 import { promoCheck, promoGo, promoBurn, promoAdmin, normCode } from './promo.js';
 import { logEvent, flushEventLog, readLogTail, OWNER_PHONE, stream } from './evlog.js';
 import { holdIfClosed, drainHeld } from './wa-hold.js';   /* 15/12: a team message that meets a closed window waits behind a template */
-import { handleSmsRsvp, handleSmsFallback, runSmsFallback, smsParts, SMS_PART_CENTS } from './sms-fallback.js';
+import { handleSmsRsvp, handleSmsFallback, runSmsFallback, smsParts, SMS_PART_CENTS, smsCallHold } from './sms-fallback.js';
 import { logSmsOut } from './sms-inbox.js';   /* 22/12 every SMS in the inbox thread */   /* 15/12: one SMS to a guest WhatsApp could not reach */
 import { recordHit, recordPurchase, trafficReport } from './traffic.js';
 import { slackQuietHours, slackSend, flushSlackQueue, slackPost, slackResolve, alert, URGENT_ALERT_RE, SLACK_FOOTERS, slackFormat } from './slack.js';
@@ -1774,7 +1774,8 @@ async function chaseAbandonedLeads(env, dry, budget) {
    remoff = no first reminder · rem2off = no second reminder (13/12) · todaon = the day-after thank-you also on בסיס */
 /* 15/12 Richard (SMS למי שנכשל בוואטסאפ): smsfb = this event's guests whose invitation failed for good get one SMS
    with a personal answer link (sms-fallback.js). Works only while env.SMS_FALLBACK = '1'. */
-const EVENT_FLAGS = ['extrasend', 'hold', 'cancel', 'postponeok', 'clearsends', 'smsfb', 'remoff', 'rem2off', 'todaon'];
+/* 22/12 Richard ("תדליק אסמס לכל האירועים"): with env.SMS_ALL_EVENTS = '1' every event is in; smsoff = this event gets no SMS. */
+const EVENT_FLAGS = ['extrasend', 'hold', 'cancel', 'postponeok', 'clearsends', 'smsfb', 'smsoff', 'remoff', 'rem2off', 'todaon'];
 async function handleEventFlag(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -1845,7 +1846,7 @@ async function handleEventFlag(request, env, origin) {
   else await env.RATE.delete(key);
   /* 09/11: a released hold must wake the pacer, or the waves wait for tomorrow's engine ("nothing-pending") */
   if (flag === 'hold' && !body.on) await env.RATE.put('pacer:pending', ilDate(), { expirationTtl: 86400 }).catch(() => {});
-  await slackPost(env, `⚙️ ${({ hold: 'השהיית שירות', remoff: 'בלי תזכורת למתלבטים', rem2off: 'בלי תזכורת שנייה', todaon: 'הודעת תודה (גם בבסיס)', smsfb: 'SMS למי שנכשל בוואטסאפ' })[flag] || 'תוסף שליחה נוספת'} ${body.on ? 'הופעל' : 'בוטל'} לאירוע ${token.slice(0, 8)}`, { quiet: true, oneoff: true });   /* oneoff: an admin action */
+  await slackPost(env, `⚙️ ${({ hold: 'השהיית שירות', remoff: 'בלי תזכורת למתלבטים', rem2off: 'בלי תזכורת שנייה', todaon: 'הודעת תודה (גם בבסיס)', smsfb: 'SMS למי שנכשל בוואטסאפ', smsoff: 'בלי SMS לאירוע הזה' })[flag] || 'תוסף שליחה נוספת'} ${body.on ? 'הופעל' : 'בוטל'} לאירוע ${token.slice(0, 8)}`, { quiet: true, oneoff: true });   /* oneoff: an admin action */
   return okJson({ ok: true, flag, on: body.on }, origin);
 }
 
@@ -3090,7 +3091,20 @@ async function rebuildEventCosts(env, { dry = false } = {}) {
     if (!ils) continue;
     add(String(r[6] || '').trim().slice(0, 8), ils, 'calls');
   }
-  const out = { ok: true, dry, events: {}, days: Object.keys(days).length, rows: { guests: (mg && mg.rows.length) || 0, clients: (mc && mc.rows.length) || 0, calls: (calls && calls.rows.length) || 0 } };
+  /* 22/12: the SMS of sms-fallback.js are in neither log. Their one record is the guest's mark smsfb:<token>:<phone>
+     ({st:'sent', cents} in USD cents); without this the nightly rebuild would wipe the SMS out of the event's cost. */
+  let smsN = 0;
+  try {
+    for (const [k, v] of Object.entries(await kvPrefix(env, 'smsfb:'))) {
+      if (!/^[0-9a-f-]{36}:\d+$/.test(k)) continue;   /* the event flag smsfb:<token> shares the prefix */
+      let j = null; try { j = JSON.parse(v); } catch {}
+      const cents = j && j.st === 'sent' ? Number(j.cents) || 0 : 0;
+      if (!cents) continue;
+      const t8 = k.slice(0, 8); per[t8] = (per[t8] || 0) + cents / 100 * USD_ILS;
+      detail[t8] = detail[t8] || { wa: 0, wa_n: 0, calls: 0, calls_n: 0 }; detail[t8].sms = (detail[t8].sms || 0) + cents / 100 * USD_ILS; detail[t8].sms_n = (detail[t8].sms_n || 0) + 1; smsN++;
+    }
+  } catch {}
+  const out = { ok: true, dry, events: {}, days: Object.keys(days).length, rows: { guests: (mg && mg.rows.length) || 0, clients: (mc && mc.rows.length) || 0, calls: (calls && calls.rows.length) || 0, sms: smsN } };
   for (const [t8, ils] of Object.entries(per)) {
     if (!/^[0-9a-f]{8}$/.test(t8)) continue;
     out.events[t8] = { ils: Math.round(ils * 100) / 100, ...detail[t8] };
@@ -3649,7 +3663,7 @@ async function runShirDispatch(env, { max = 25, force = false, quiet = false } =
   const introCache = new Map();
   /* 25/11 הגדרות מתקדמות: the client may narrow the hours its guests are called (never widen the legal window) */
   const evWinOpen = callWindowGate(env);
-  let blocked = 0;
+  let blocked = 0, smsHeld = 0;
   /* 25/11 Richard (אביב: "קוממי שושי וקותי" on the board as לא מגיעים, and still in the call round): a guest who gave a
      final answer is never dialled, even when the call flag was left on (a no-answer result landing after a WhatsApp
      answer writes it back). The flag is cleared so the board and the queue agree. The one exception is a call the
@@ -3691,6 +3705,9 @@ async function runShirDispatch(env, { max = 25, force = false, quiet = false } =
        messages, never about calls. See the note on callBlocked. */
     if (await callBlocked(env, g.phone)) { blocked++; continue; }
     if (await wrongNum(env, g.token, g.phone)) { blocked++; continue; }
+    /* 22/12 Richard: the SMS is the step before the call. A guest whose SMS went out less than SMS_CALL_GAP_H hours
+       ago (default 4) is not rung yet; a call the team asked for by name goes through. Not lifted by `force`. */
+    if (await smsCallHold(env, g.token, g.phone) && !(await env.RATE.get('callforce:' + g.guest_id).catch(() => null))) { blocked++; smsHeld++; continue; }
     const dayKey = `shirtry:${g.guest_id}:${day}`;
     if (await env.RATE.get(dayKey)) continue;
     /* 08/11: one new call at a time, ~1.5 s apart — the carrier also refuses bursts per second */
@@ -3739,7 +3756,7 @@ async function runShirDispatch(env, { max = 25, force = false, quiet = false } =
     const n = (parseInt(await env.RATE.get(dk) || '0', 10) || 0) + dialed.length;
     await env.RATE.put(dk, String(n), { expirationTtl: 3 * 86400 });
   }
-  return { ok: true, dialed: dialed.length, guests: dialed, queued: queue.length, blocked, live, limit };
+  return { ok: true, dialed: dialed.length, guests: dialed, queued: queue.length, blocked, live, limit, ...(smsHeld ? { sms_held: smsHeld } : {}) };
 }
 
 async function handleShirDispatch(request, env, origin) {
@@ -4397,6 +4414,9 @@ async function handleWaWebhook(request, env, url) {
               const fk = `wfail:${m.token}:${m.wave}:${m.phone}`;
               const code = String(err.code || '');
               await env.RATE.put(`wferr:${m.token}:${m.wave}:${m.phone}`, code, { expirationTtl: 30 * 86400 }).catch(() => {});
+              /* 22/12: 131050 = this person told WhatsApp to stop our marketing. wdead keeps only the LAST code, so the
+                 phone carries its own mark: sms-fallback.js never texts it. A mark only, the retry logic is as it was. */
+              if (code === '131050') await env.RATE.put('nomkt:' + m.phone, new Date().toISOString(), { expirationTtl: 200 * 86400 }).catch(() => {});
               /* 18/10: 131048 / 130429 = the NUMBER hit Meta's cap (250 business-
                  initiated conversations per 24h on an unverified business), not
                  this guest. Counting it as an attempt killed guests who never got
@@ -8886,6 +8906,8 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
      Off unless env.SMS_FALLBACK = '1' (read first, so an off switch costs nothing) and the event carries the smsfb flag.
      A plain call, not a ledger step: it must never throw into the pacer. */
   if (env.SMS_FALLBACK === '1' && sendWin.open) { try { out.sms = await runSmsFallback(env, { ...smsDeps(), readSnapshot: e => snapshotCached(e, 'send') }); } catch (e) { out.sms = { ok: false, why: String((e && e.message) || e) }; } }
+  /* 22/12: an hour in which SMS went out (or failed) says so once in Slack, with what it cost */
+  if (out.sms && (out.sms.sent || out.sms.failed || out.sms.stopped)) await slackPost(env, '📩 SMS לאורחים שהוואטסאפ לא הגיע אליהם: ' + (out.sms.sent || 0) + ' יצאו · ' + (out.sms.failed || 0) + ' נכשלו · עלות $' + ((out.sms.cents || 0) / 100).toFixed(2) + (out.sms.stopped ? ' · נעצר: ' + (out.sms.stopped === 'balance-low' ? 'יתרת Telnyx מתחת לרצפה, השיחות קודמות' : 'הספק דחה 3 ברצף') : ''), { quiet: true, key: 'sms_hour' }).catch(() => {});
 
   /* 04/11: a sub-event Richard started ("שלח") keeps going by itself, one
      capped slice per tick, until everyone is sent → completed_at + Slack.
@@ -9794,6 +9816,7 @@ async function costLogData(env, body = {}) {
     row.wa_cost_usd_cents += Math.round((Number(st.tmpl) || 0) * 0.53 * 100) / 100;
   }
   for (const [d, v] of Object.entries(shirDays)) day(d).shir_cost_usd_cents += Number(v) || 0;
+  await smsCostSeries(env, day);
   await vexpSeries(env, days, day);   /* 26/11: Retell/Telnyx top-ups on the day they were charged */
   /* 25/10: ₪ truth per day from the message log (wacost:<day>, written by the
      cost rebuild) replaces the flat 0.53 estimate. Kept in the old field as
@@ -10993,6 +11016,13 @@ const USD_ILS = 3.7;
 /* 26/11: the last n months 'YYYY-MM' up to the month of `today` */
 function lastMonths(today, n) { const out = []; let [y, m] = today.slice(0, 7).split('-').map(Number); for (let i = 0; i < n; i++) { out.unshift(`${y}-${String(m).padStart(2, '0')}`); if (--m === 0) { m = 12; y--; } } return out; }
 /* 26/11: put the call top-ups (Retell, Telnyx) into a {date→row} series: a month with top-ups is costed by them */
+/* 22/12 Richard ("אל תשכח לכלול עלויות להודעות האלה.. בכל המקומות הרלוונטים"): the day's SMS (smscost:<day>, USD
+   cents, sms-fallback.js) joins the day's carrier usage, the same field the calls use, so every sum on the money
+   pages holds it; sms_cost_usd_cents says how much of it is SMS. It goes in BEFORE vexpSeries on purpose: SMS is paid
+   from the Telnyx balance, so in a month with a recorded top-up the top-up replaces both (never counted twice). */
+async function smsCostSeries(env, day) {
+  try { for (const [d, v] of Object.entries(await kvPrefix(env, 'smscost:'))) { const c = Number(v) || 0; if (!c) continue; const r = day(d); r.shir_cost_usd_cents += c; r.sms_cost_usd_cents = (r.sms_cost_usd_cents || 0) + c; } } catch {}
+}
 async function vexpSeries(env, days, day) {
   try {
     const months = lastMonths(ilDate(), 6), [vx, share] = await Promise.all([loadVexp(env, months), loadShare(env)]);
@@ -12172,6 +12202,7 @@ async function handleOpsStats(request, env, origin) {
   for (const [d, v] of Object.entries(shirDays)) {
     day(d).shir_cost_usd_cents += Number(v) || 0;
   }
+  await smsCostSeries(env, day);
   await vexpSeries(env, days, day);   /* 26/11 */
 
   /* lead sources */

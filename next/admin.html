@@ -869,7 +869,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
   <div class="tblwrap" style="padding:.6rem .4rem;background:var(--card);border:1px solid var(--line);border-radius:12px">
     <svg id="chart" width="100%" height="180" viewBox="0 0 720 180" preserveAspectRatio="none" aria-label="הכנסות לפי יום"></svg>
   </div>
-  <p style="font-size:.68rem;color:var(--ink3);margin:.4rem 0 .2rem">* הוצאות = הודעות וואטסאפ + שיחות שיר, בהמרה משוערת של ‎$1 = ₪3.7. עלויות מודעות יתווספו בחיבור חשבון המודעות.</p>
+  <p style="font-size:.68rem;color:var(--ink3);margin:.4rem 0 .2rem">* הוצאות = הודעות וואטסאפ + שיחות שיר + SMS לאורחים שהוואטסאפ לא הגיע אליהם, בהמרה משוערת של ‎$1 = ₪3.7. עלויות מודעות יתווספו בחיבור חשבון המודעות.</p>
   <p id="capLine" style="font-size:.78rem;color:var(--ink2);margin:0 0 .4rem" hidden></p>
   <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;font-size:.78rem;color:var(--ink2);margin:0 0 1rem">
     <span>עלויות מודעות לפי חודש:</span>
@@ -899,7 +899,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
   </div>
   <div class="tblwrap">
     <table>
-      <thead><tr><th>תקופה</th><th>הכנסות ₪</th><th>סליקה 2.2%</th><th>שיחות שיר+נועה + וואטסאפ</th><th>פרסום</th><th>קבועות (וורקר, מספרים, תוכנות)</th><th>סה"כ הוצאות</th><th>רווח ₪</th><th>מע"מ לתשלום ₪</th><th>רווח אחרי מע"מ ₪</th></tr></thead>
+      <thead><tr><th>תקופה</th><th>הכנסות ₪</th><th>סליקה 2.2%</th><th>שיחות שיר+נועה + SMS + וואטסאפ</th><th>פרסום</th><th>קבועות (וורקר, מספרים, תוכנות)</th><th>סה"כ הוצאות</th><th>רווח ₪</th><th>מע"מ לתשלום ₪</th><th>רווח אחרי מע"מ ₪</th></tr></thead>
       <tbody id="blRows"></tbody>
     </table>
   </div>
@@ -956,7 +956,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
     <div id="pjHost"></div>
     <div class="tblwrap tall">
       <table>
-        <thead><tr><th>תאריך</th><th>הכנסות ₪</th><th>הודעות</th><th>תבניות</th><th>כשלים</th><th>עלות WA ₪</th><th>עלות שיר ₪</th><th>פרסום ₪</th><th>סליקה ₪</th><th>קבועות ₪</th><th>סה״כ הוצאות ₪</th><th>רווח ₪</th><th>מע״מ ₪</th><th>רווח אחרי מע״מ ₪</th></tr></thead>
+        <thead><tr><th>תאריך</th><th>הכנסות ₪</th><th>הודעות</th><th>תבניות</th><th>כשלים</th><th>עלות WA ₪</th><th>שיחות + SMS ₪</th><th>פרסום ₪</th><th>סליקה ₪</th><th>קבועות ₪</th><th>סה״כ הוצאות ₪</th><th>רווח ₪</th><th>מע״מ ₪</th><th>רווח אחרי מע״מ ₪</th></tr></thead>
         <tbody id="costRows"></tbody>
       </table>
     </div>
@@ -2343,7 +2343,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
   }
   $('csvDays').addEventListener('click', function () {
     downloadCsv('ishur-costs-daily.csv',
-      ['תאריך', 'הכנסות ₪', 'הודעות', 'תבניות', 'כשלים', 'עלות WA ₪', 'עלות שיר ₪', 'פרסום ₪', 'סליקה ₪', 'קבועות ₪', 'סה״כ הוצאות ₪', 'רווח ₪', 'מע״מ ₪', 'רווח אחרי מע״מ ₪'],
+      ['תאריך', 'הכנסות ₪', 'הודעות', 'תבניות', 'כשלים', 'עלות WA ₪', 'שיחות + SMS ₪', 'פרסום ₪', 'סליקה ₪', 'קבועות ₪', 'סה״כ הוצאות ₪', 'רווח ₪', 'מע״מ ₪', 'רווח אחרי מע״מ ₪'],
       costLines().map(function (l) {
         return [l.date, l.rev.toFixed(2), l.out, l.tmpl, l.fail, l.wa.toFixed(2), l.shir.toFixed(2), l.ads.toFixed(2), l.fee.toFixed(2), l.fixed.toFixed(2), l.total.toFixed(2), l.profit.toFixed(2), l.vat.toFixed(2), l.net.toFixed(2)];
       }));
@@ -3374,7 +3374,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
     Object.keys(fixedLines).forEach(function (k) { html += line('&nbsp;&nbsp;' + k + ' <small style="color:var(--ink3)">קבוע</small>', fixedLines[k]); });
     if (!Object.keys(fixedLines).length) html += line('&nbsp;&nbsp;<span style="color:var(--ink3)">אין הוצאות קבועות רשומות</span>', 0);
     html += line('&nbsp;&nbsp;פרסום (מטא, לפי החיוב בפועל)', ads);
-    html += line('&nbsp;&nbsp;שיחות שיר ונועה', calls);
+    html += line('&nbsp;&nbsp;שיחות שיר ונועה + SMS לאורחים', calls);
     html += line('&nbsp;&nbsp;הודעות וואטסאפ', wa);
     html += line('&nbsp;&nbsp;עמלת סליקה 2.2%', grow);
     html += line('<b>סה"כ הוצאות</b>', cost, ';border-bottom:2px solid var(--line)');

@@ -521,6 +521,7 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
     const raw = await d.snapshotCached(env).catch(() => null);
     const events = eventsForMoney(raw, d);
     const aq = kind => d.auditQueryEx(env, { from: r.from.replace(/-/g, ''), to: today.replace(/-/g, ''), kind, limit: 20000, budget: 1500 }).catch(() => ({ items: [], truncated: true }));
+    const smscost = await kvMap(d, env, 'smscost:');   /* 22/12: the SMS to guests WhatsApp could not reach, USD cents per day */
     const [pay, calls, wacost, wastat, shircost, evcost, adspend, fixedcost, costman, invKv, asg, bal] = await Promise.all([aq('pay'), aq('call'),
       kvMap(d, env, 'wacost:'), kvMap(d, env, 'wastat:'), kvMap(d, env, 'shircost:'), kvMap(d, env, 'evcost:'), kvMap(d, env, 'adspend:'), kvMap(d, env, 'fixedcost:'), kvMap(d, env, 'costman:'), kvMap(d, env, 'invoice:'),
       storeAll(env, 'hostess_assignments'), balances ? balances().catch(() => null) : null]);
@@ -530,13 +531,16 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
     const entries = mergeGrowTx(revenueEntries(pay.items, events, { parsePaidDesc: d.parsePaidDesc || (() => null), refundedTok8 }), growtx, { parsePaidDesc: d.parsePaidDesc || (() => null) });
     const series = revenueSeries(entries, r, refunds);
     /* costs per day → per month */
-    const mo = {}; const M = m => (mo[m] = mo[m] || { wa: 0, calls: 0, hostess: 0, wa_estimated: false });
+    const mo = {}; const M = m => (mo[m] = mo[m] || { wa: 0, calls: 0, hostess: 0, sms: 0, wa_estimated: false });
     const days = new Set([...Object.keys(wacost), ...Object.keys(wastat)]);
     for (const day of days) {
       if (wacost[day] != null) M(day.slice(0, 7)).wa += Number(wacost[day]) || 0;
       else { const st = jp(wastat[day]) || {}; const x = M(day.slice(0, 7)); x.wa += (Number(st.tmpl) || 0) * 0.0053 * USD_ILS; x.wa_estimated = true; }
     }
     for (const [day, v] of Object.entries(shircost)) M(day.slice(0, 7)).calls += (Number(v) || 0) / 100 * USD_ILS;
+    /* 22/12: SMS is carrier usage from the Telnyx balance, so it sits in the same line as the calls (costs.calls) and a
+       month with recorded top-ups replaces both below: never counted twice. `sms` says how much of the usage is SMS. */
+    for (const [day, v] of Object.entries(smscost)) { const x = M(String(day).replace(/^smscost:/, '').slice(0, 7)), ils = (Number(v) || 0) / 100 * USD_ILS; x.calls += ils; x.sms += ils; }
     const hostessPay = {}; let owed = 0, paidOut = 0;
     for (const a of asg) {
       const p = Number(a.pay) || 0; if (!p || a.status === 'proposed') continue;
@@ -554,7 +558,7 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
       const man = jp(costman['costman:' + m] ?? costman[m]) || {};
       const c = mo[m] || { wa: 0, calls: 0, hostess: 0 };
       return { ...pnlMonth({ month: m, revenue: revM[m] || 0, wa: c.wa, calls: c.calls, hostess: c.hostess, ads: Number(adspend['adspend:' + m] ?? adspend[m]) || 0,
-        fixed: fxm.total, manual: Object.values(man).reduce((s, v) => s + (Number(v) || 0), 0) }), fixed_items: fx, manual_items: man, wa_estimated: !!c.wa_estimated };
+        fixed: fxm.total, manual: Object.values(man).reduce((s, v) => s + (Number(v) || 0), 0) }), fixed_items: fx, manual_items: man, wa_estimated: !!c.wa_estimated, sms_usage: r2(c.sms || 0) };
     });
     const callsIls = {}; for (const c of calls.items || []) { const t8 = String(c.token || '').slice(0, 8); if (t8) callsIls[t8] = (callsIls[t8] || 0) + (Number(c.cost) || 0); }
     const evcostIls = {}; for (const [k, v] of Object.entries(evcost)) evcostIls[k.replace(/^evcost:/, '')] = (Number(v) || 0) / 100;
@@ -573,7 +577,7 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
       events: eventEconomics(events, { entries, evcostIls, callsIls, hostessPay, refundIls: refundByTok8(refunds) }),
       invoices: invoiceRows(events, invByToken),
       cash: { hostess_owed: r2(owed), hostess_paid: r2(paidOut), meta_ads_owed: meta.meta_ads ? meta.meta_ads.extra.balance_owed : null, telnyx_balance_usd: meta.telnyx ? meta.telnyx.amount : null },
-      estimates: ['revenue split of package payments that include hostesses/design (list price)', 'WhatsApp cost on days without wacost (tmpl × $0.0053)', 'calls ₪ = Retell USD × 3.7', 'per-event msgs = evcost − audited calls'],
+      estimates: ['revenue split of package payments that include hostesses/design (list price)', 'WhatsApp cost on days without wacost (tmpl × $0.0053)', 'calls ₪ = Retell USD × 3.7 + SMS (Telnyx USD × 3.7)', 'per-event msgs = evcost − audited calls'],
       audit_truncated: !!(pay.truncated || calls.truncated), sources: { snapshot: !!raw, pay_rows: (pay.items || []).length, hostess_assignments: asg.length } };
   });
 }

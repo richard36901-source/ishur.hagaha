@@ -18,6 +18,8 @@
                                     only when TELNYX_ILS_PER_MIN / TELNYX_USD_PER_MIN is set), split by kind
      · shircost:<day>               Retell usage per day, USD cents (both agents) → burn rate
      · wacost:<day> / wastat:<day>  WhatsApp fallback when Graph can't be read (one key per day, no split)
+     · smscost:<day>                22/12 the SMS to guests WhatsApp could not reach (sms-fallback.js), USD cents per
+                                    day, paid from the Telnyx balance → its own row in expense_mix + the Telnyx burn
      · vexp:<YYYY-MM>               real vendor charges (Make's receipt scan) → "paid this month", last top-up
      · buildIncomeDays (ops-money)  income per day → income this month
      · Meta Graph, ad account       balance (owed), amount_spent, spend_cap, status; extra reads fail soft
@@ -127,6 +129,13 @@ export function callsSection({ rollup = null, today, asOf, rollupError = '' }) {
     total: { retell_ils: r2(groups.reduce((t, x) => t + x.retell_ils, 0)), telnyx_ils: groups.some((x) => x.telnyx_ils == null) ? null : r2(groups.reduce((t, x) => t + (x.telnyx_ils || 0), 0)), calls: groups.reduce((t, x) => t + x.calls, 0) },
     error: rateKnown ? '' : 'עלות Telnyx לשיחה: אין נתון (TELNYX_ILS_PER_MIN לא מוגדר)', note: 'שיר מול נועה לפי הסוכן שחייג (נועה = לידים). שיחות נכנסות ונציגות בשורה נפרדת.' };
 }
+/* 22/12 the month's SMS: smscost:<day> (USD cents) → {usd, ils, by_day}. Pure. */
+export function smsSection({ smscost = {}, month, asOf }) {
+  const by = Object.entries(smscost || {}).map(([k, v]) => [k.replace(/^smscost:/, ''), (Number(v) || 0) / 100]).filter(([d, v]) => d.slice(0, 7) === month && v > 0).sort();
+  const usd = r2(by.reduce((t, [, v]) => t + v, 0));
+  return { vendor: 'sms', he: 'SMS לאורחים (Telnyx)', period: month, usd, ils: r2(usd * USD_ILS), by_day: by.map(([day, v]) => ({ day, usd: r2(v), ils: r2(v * USD_ILS) })),
+    source: 'smscost (המחיר ש-Telnyx החזירה לכל הודעה, או מספר החלקים × התעריף)', as_of: asOf, estimated: false, note: 'יורד מאותה יתרה של קווי הטלפון ב-Telnyx' };
+}
 function blank(he) { return { he, calls: 0, minutes: 0, retell_ils: 0, telnyx_ils: undefined }; }
 
 /* ── prepaid vendors ── balance, burn, days left, next top-up. A top-up is already paid: usage after it is not owed. */
@@ -225,13 +234,15 @@ export function staffSection({ months = null, month = '', error = '' } = {}) {
 /* ── where the month's money goes: one ₪ number per category. A category nobody could read is null (never 0) and the
    total is then partial. Tools = the fixed rows with the real receipts in their place (vendorexp monthFixedItems), so
    Make / Cloudflare / monday are counted once. Calls = this month's usage, not the top-ups. Ads = spend, not the open debt. ── */
-export function expenseMix({ wa = null, calls = null, ads = null, fixedItems = null, staff = null, month = '' } = {}) {
+export function expenseMix({ wa = null, calls = null, ads = null, fixedItems = null, staff = null, month = '', sms = null } = {}) {
   const role = (k) => (staff && !staff.error ? (staff.roles || []).find((x) => x.key === k) || null : null);
   const callsIls = calls && calls.total ? r2(calls.total.retell_ils + (calls.total.telnyx_ils || 0)) : null;
   const fx = fixedItems || null, rep = role('rep'), host = role('hostess');
   const rows = [
     { key: 'whatsapp', he: 'וואטסאפ', ils: wa ? nn(wa.ils) : null, estimated: !!(wa && wa.estimated) },
     { key: 'calls', he: 'שיחות', ils: callsIls, estimated: !!(calls && calls.total && (calls.estimated || calls.total.telnyx_ils == null)) },
+    /* 22/12: a row only in a month that has SMS spend */
+    ...(sms && sms.ils > 0 ? [{ key: 'sms', he: 'SMS לאורחים (Telnyx)', ils: r2(sms.ils), estimated: false }] : []),
     { key: 'ads', he: 'מודעות מטא', ils: ads ? nn(ads.month_spend) : null, estimated: false },
     { key: 'tools', he: 'כלים קבועים (Make, Cloudflare, monday ועוד)', ils: fx ? r2(fx.reduce((t, x) => t + (Number(x.ils) || 0), 0)) : null, estimated: !!(fx && fx.some((x) => x.approx || x.unknown)) },
     { key: 'staff_rep', he: 'צוות · מוקדניות', ils: rep ? rep.earned : null, estimated: !!(rep && (rep.missing_rate > 0 || rep.estimated)), staff: true },
@@ -400,7 +411,7 @@ export async function buildBills(env, d, { fresh = false, now = Date.now(), deps
   const kv = (p) => (d.kvPrefix ? d.kvPrefix(env, p).catch(() => ({})) : Promise.resolve({}));
   const prevMonths = [0, 1, 2].map((i) => { const [y, m] = month.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 - i, 1)); return t.toISOString().slice(0, 7); });
   const hist = lastMonths(month, 6);   /* the chart's six months; the burn below still reads its own three */
-  const [B, R, wacost, wastat, shircost, vx6, share, ads, billClient, billRetell, income, staffRead, fixedRec] = await Promise.all([
+  const [B, R, wacost, wastat, shircost, vx6, share, ads, billClient, billRetell, income, staffRead, fixedRec, smscost] = await Promise.all([
     bal(env, d, {}).catch((e) => ({ vendors: [], error: String(e && e.message || e) })),
     monthCalls(env, d, calls, today, now).then((x) => ({ r: x })).catch((e) => ({ err: String(e && e.message || e) })),
     kv('wacost:'), kv('wastat:'), kv('shircost:'),
@@ -411,6 +422,7 @@ export async function buildBills(env, d, { fresh = false, now = Date.now(), deps
     (async () => { const raw = d.snapshotCached ? await d.snapshotCached(env).catch(() => null) : null; return inc(env, d, { raw }); })().catch((e) => ({ error: String(e && e.message || e) })),
     (deps.readStaff || readStaff)(env, today, now).then((months) => ({ months })).catch(() => ({ months: null })),
     (deps.readFixed || readFixed)(env, month).catch(() => null),
+    kv('smscost:'),
   ]);
   const vx = Object.fromEntries(prevMonths.map((m) => [m, vx6[m] || []]));
   const V = Object.fromEntries(((B && B.vendors) || []).map((v) => [v.vendor, v]));
@@ -426,6 +438,10 @@ export async function buildBills(env, d, { fresh = false, now = Date.now(), deps
   const telTop = Object.values(vx).flat().filter((r) => r.vendor === 'telnyx');
   if (R.r && R.r.telnyx_rate_per_min != null) { const days = Math.max(1, Number(today.slice(8, 10)) - 1); const t = (R.r.by_day || []).filter((x) => x.day < today).reduce((s, x) => s + (x.telnyx || 0), 0); tBurn = r2(t / USD_ILS / days); tBurnSrc = 'דקות × תעריף, החודש'; }
   else if (telTop.length) { tBurn = r2(telTop.reduce((s, r) => s + rowIls(r, share) / USD_ILS, 0) / 90); tBurnSrc = 'טעינות 3 חודשים / 90'; }
+  /* 22/12: the SMS leave the same Telnyx balance as the calls */
+  const smsSec = smsSection({ smscost, month, asOf });
+  const smsBurn = burnPerDay(Object.fromEntries(Object.entries(strip(smscost, /^smscost:/)).map(([k, v]) => [k, (Number(v) || 0) / 100])), today);
+  if (smsBurn > 0) { tBurn = r2((tBurn || 0) + smsBurn); tBurnSrc = (tBurnSrc ? tBurnSrc + ' + ' : '') + 'SMS 14 יום'; }
   const prepaid = [
     prepaidRow('telnyx', { bal: V.telnyx || null, burnPerDayNative: tBurn, burnSource: tBurnSrc, lastTopup: lastTopup(vx, 'telnyx', share), today, asOf, lowThreshold: V.telnyx ? V.telnyx.low_threshold : null }),
     prepaidRow('retell', { bal: retellBal, burnPerDayNative: burnPerDay(scUsd, today), burnSource: 'shircost 14 יום', lastTopup: lastTopup(vx, 'retell', share), today, asOf, lowThreshold: V.retell ? V.retell.low_threshold : null }),
@@ -439,11 +455,11 @@ export async function buildBills(env, d, { fresh = false, now = Date.now(), deps
   const flags = redFlags({ wa, calls: callSec, ads: adsSec, cf, prepaid, billing: { client: !!billClient, retell: !!billRetell }, today, upcomingRows: up.rows });
   if (income && income.error) flags.push({ level: 'red', vendor: 'income', he: 'הכנסות החודש: אין נתון (' + String(income.error).slice(0, 80) + ')' });
   const staff = staffSection({ months: staffRead.months, month });
-  const mix = expenseMix({ wa, calls: callSec, ads: { month_spend: ads.monthSpend ?? null }, fixedItems: fixedRec ? monthFixedItems(fixedRec, vx[month] || [], share) : null, staff, month });
+  const mix = expenseMix({ wa, calls: callSec, ads: { month_spend: ads.monthSpend ?? null }, fixedItems: fixedRec ? monthFixedItems(fixedRec, vx[month] || [], share) : null, staff, month, sms: smsSec });
   const incomeM = income && !income.error ? { ...incomeMonth(income.income, today), source: 'תשלומי Grow + גיליון (buildIncomeDays)', truncated: !!income.truncated } : { gross: null, error: 'אין נתון' };
   const out = { ok: true, at: asOf, today, month, usd_ils: USD_ILS,
     staff, expense_mix: mix, by_month: byMonth(vx6, share, hist),
-    whatsapp: wa, calls: callSec, prepaid, ads: { ...adsSec, errors: { threshold: ads.thresholdError || '', month_spend: ads.monthSpendError || '', last_payment: ads.lastChargeError || '' } }, cloudflare: cf,
+    whatsapp: wa, calls: callSec, sms: smsSec, prepaid, ads: { ...adsSec, errors: { threshold: ads.thresholdError || '', month_spend: ads.monthSpendError || '', last_payment: ads.lastChargeError || '' } }, cloudflare: cf,
     make: { he: PAY_TERMS.make.he, method_he: PAY_TERMS.make.method_he, rows: makeExtra, ils: r2(makeExtra.reduce((t, r) => t + r.ils, 0)), source: 'vexp (קבלות)', note: 'נגבה ברגע הקנייה, אין חוב פתוח' },
     totals: { paid: { ...paid, source: 'vexp (קבלות מהתיבה, Make) · תשלומים למטא לא נמצאים כאן', meta_ads_last: adsSec.last_payment || null },
       income: incomeM, month: monthSummary({ income: incomeM, mix, staff }),

@@ -22,6 +22,16 @@ SLACK_STRICT = "1"
 CALL_PARALLEL = "9"   # 25/11: Telnyx allows 10 outbound calls at once on this account (its own e-mail, 14:06: "maximum capacity of 10 outbound concurrent calls"); 16 was refused at the carrier. 9 leaves one line for a rehearsal or a ring-back. Raise only after Telnyx raises the limit.
 SHIR_INBOUND_AGENT = "agent_c7d317f758ed084571630ce25e"
 
+# 22/12 Richard ("תדליק אסמס לכל האירועים... רק למי שווצאפ אליו נכשל שלוש פעמים"): sms-fallback.js.
+# THE switch is the secret SMS_FALLBACK ("1" = on; `npx wrangler secret put SMS_FALLBACK`, any other value = off): it is a
+# secret so it can be turned off without a deploy and a deploy never flips it.
+TELNYX_SMS_PROFILE = "4001a27a-7b99-4d07-a688-df5d0b739bc5"   # Telnyx messaging profile "ishur-sms" (Israel only, sender "ishur"); an id, not a secret
+SMS_ALL_EVENTS = "1"        # every event is in without a tick; smsoff:<token> (/api/event-flag flag "smsoff") takes one event out
+SMS_PART_CENTS = "23.1"     # USD cents per SMS part to Israel: Telnyx's own detail record of 15/12 (rate 0.231). The $0.04 first assumed was wrong
+# SMS_BALANCE_FLOOR = "10"  # USD kept in the Telnyx balance for the calls: under it no SMS goes out (default 10)
+# SMS_CALL_GAP_H = "4"      # hours the dialer waits after a guest's SMS before it rings them (default 4)
+# SMS_FALLBACK_CAP = "20"   # SMS per hour, all events together (default 20, at most 50)
+
 # נועה — קו הלקוחות והלידים, בבידוד מלא מקו האורחים של שיר. סוכנת המכירות
 # היוצאת מחייגת מ-NOA_FROM ללידים שנטשו (התור lq:), והסוכנת הנכנסת עונה
 # למי שמחזיר שיחה. NOA_LEADS="off" מכבה את החיוג היוצא בלי דיפלוי-קוד נוסף.

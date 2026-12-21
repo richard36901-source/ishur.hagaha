@@ -137,7 +137,7 @@ export function buildLedgerRows(cost, adByDay = {}, { from = '0000-00-00', to = 
     const wa = r2((Number(r.wa_cost_usd_cents) || 0) / 100 * usdIls);
     if (wa > 0) rows.push({ day, time: '', type: OUT, cat: 'וואטסאפ', desc: `הודעות וואטסאפ · ${Number(r.wa_tmpl) || 0} תבניות מתוך ${Number(r.wa_out) || 0} הודעות`, amount: -wa, vat: 0, src: 'API · Meta WhatsApp', id: 'wa:' + day, note: r.wa_cost_ils == null ? 'הערכה לפי מספר התבניות' : '', open });
     const calls = r2((Number(r.shir_cost_usd_cents) || 0) / 100 * usdIls);
-    if (calls > 0 && !topMonths.has(day.slice(0, 7))) rows.push({ day, time: '', type: OUT, cat: 'שיחות', desc: r.shir_usage_usd_cents != null ? 'שיחות · טעינת יתרה' : 'שיחות · שימוש יומי', amount: -calls, vat: 0, src: 'API · Retell', id: 'calls:' + day, note: '', open: r.shir_usage_usd_cents != null ? undefined : open });
+    if (calls > 0 && !topMonths.has(day.slice(0, 7))) rows.push({ day, time: '', type: OUT, cat: 'שיחות', desc: r.shir_usage_usd_cents != null ? 'שיחות · טעינת יתרה' : (Number(r.sms_cost_usd_cents) > 0 ? 'שיחות + SMS לאורחים · שימוש יומי' : 'שיחות · שימוש יומי'),   /* 22/12: the day's SMS (smscost) sits in the same usage */ amount: -calls, vat: 0, src: 'API · Retell', id: 'calls:' + day, note: '', open: r.shir_usage_usd_cents != null ? undefined : open });
   }
   for (const t of topups || []) if (inR(t.day) && t.day <= today && Number(t.ils) > 0) rows.push({ day: t.day, time: '', type: OUT, cat: 'שיחות', desc: t.label || t.vendor, amount: -r2(t.ils), vat: 0, src: 'קבלה ' + t.ref, id: 'vexp:' + t.ref, note: '' });
   for (const [day, v] of Object.entries(adByDay || {})) {
