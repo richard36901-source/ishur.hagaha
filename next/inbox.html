@@ -64,7 +64,7 @@
   /* ── channel tabs ── */
   .tabs{display:flex;gap:.3rem;padding:.45rem .5rem;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;overflow-x:auto;scrollbar-width:none}
   .tabs::-webkit-scrollbar{display:none}
-  .tab{flex:1 1 0;flex-direction:column;min-width:max-content;padding-block:.32rem;text-align:center;line-height:1.18;white-space:nowrap}
+  .tab{flex:1 1 0;flex-direction:column;min-width:max-content;padding-block:.32rem;padding-inline:.45rem;text-align:center;line-height:1.18;white-space:nowrap}   /* 22/12: four tabs fit the 320px list */
   .tab-t{display:block;font-size:.77rem;font-weight:600}
   .tab-s{display:block;font-size:.6rem;color:var(--ink3);margin-top:.05rem;direction:ltr;unicode-bidi:isolate}
   .tab-s.he{direction:rtl}
@@ -284,7 +284,7 @@
       </button>
       <button class="tab ic-chip" role="tab" id="tabGuests" data-ch="guests" aria-selected="false" aria-controls="convList" tabindex="-1">
         <span class="tab-t">אורחים<span class="tab-n" id="cGuests">·</span></span>
-        <span class="tab-s" title="055-972-6673 · 055-308-9799">שני מספרים · 6673 · 9799</span>
+        <span class="tab-s" title="שני מספרים: 055-972-6673 · 055-308-9799">6673 · 9799</span>
       </button>
       <button class="tab ic-chip" role="tab" id="tabSms" data-ch="sms" aria-selected="false" aria-controls="convList" tabindex="-1" title="אנשים שנשלח אליהם SMS. SMS הוא חד-כיווני: אי אפשר לענות עליו.">
         <span class="tab-t">SMS<span class="tab-n" id="cSms">·</span></span>
