@@ -43,10 +43,14 @@ rm -f "$TMP"
 if [ "$EXP" = 1 ]; then
   # the guard, live: a number outside STAGING_ALLOWLIST must come back staging-blocked
   KEY=$(grep '^ADMIN_KEY=' "$ROOT/worker/.staging.secrets" 2>/dev/null | cut -d= -f2-)
-  if [ -z "$KEY" ]; then
+  # 22/12 cloud sessions have no secrets file. SMOKE_KEY_VIA_PROXY=1 = the environment's network secret adds the
+  # x-admin-key header on the way out, so the probe is sent without a key in the body. The check itself is the same:
+  # anything but "staging-blocked" (a 403 included) fails the smoke.
+  if [ -z "$KEY" ] && [ "${SMOKE_KEY_VIA_PROXY:-}" != 1 ]; then
     bad "no ADMIN_KEY in worker/.staging.secrets — guard probe NOT run"
   else
-    P=$(curl -s -m 25 "$W/api/staging-probe" -H 'Content-Type: application/json' -d "{\"admin_key\":\"$KEY\",\"phone\":\"0501234567\"}")
+    if [ -n "$KEY" ]; then BODY="{\"admin_key\":\"$KEY\",\"phone\":\"0501234567\"}"; else BODY='{"phone":"0501234567"}'; fi
+    P=$(curl -s -m 25 "$W/api/staging-probe" -H 'Content-Type: application/json' -d "$BODY")
     echo "probe: $P"
     case "$P" in *'"error":"staging-blocked"'*) ok "send to a non-allowlisted number was blocked";; *) bad "guard did not block: $P";; esac
   fi

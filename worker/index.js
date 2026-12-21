@@ -14237,7 +14237,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     if (url.pathname === '/api/staging-probe' && request.method === 'POST') {
       if (!isStaging(env)) return deny(404, 'not-staging', origin);
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
-      if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      /* 22/12: the key may also arrive as the x-admin-key header, so a cloud session whose network proxy adds it can run the smoke without ever holding the key */
+      if (!isAdmin(env, b.admin_key || request.headers.get('x-admin-key') || '')) return deny(403, 'bad-admin-key', origin);
       const phone = normPhone(b.phone || '');
       if (!phone) return deny(400, 'bad-phone', origin);
       const r = await sendText(env, phone, String(b.text || 'staging probe'), 'client', { who: 'staging-probe' });
