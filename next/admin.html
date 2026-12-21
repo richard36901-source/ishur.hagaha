@@ -917,7 +917,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
   <div class="fold" id="fold-plans" hidden>
     <div class="tblwrap tall">
       <table>
-        <thead><tr><th>#</th><th>חבילה</th><th>נמכרו</th><th>הכנסות ₪</th><th>ממוצע ₪</th></tr></thead>
+        <thead><tr><th>#</th><th>חבילה</th><th>נמכרו</th><th>הכנסות ₪</th><th>% מההכנסות</th><th>ממוצע ₪</th></tr></thead>
         <tbody id="planRows"></tbody>
       </table>
     </div>
@@ -1904,6 +1904,11 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
     var p = String(plan || '').trim() || 'ללא חבילה'; n = Number(n) || 0;
     return n <= 0 ? p + ' בלבד' : p + (n === 1 ? ' + דיילת אחת' : ' + ' + n + ' דיילות');
   }
+  /* 21/12 Richard: each package's share of the money in this table (by sum, not by count); one decimal, "–" when there is no revenue */
+  function planShare(rev, total) {
+    rev = Number(rev) || 0; total = Number(total) || 0;
+    return total > 0 ? (Math.round(rev / total * 1000) / 10).toFixed(1) + '%' : '–';
+  }
   function renderPlans() {
     var byPlan = {};
     bizEvents.filter(function (e) { return e.paid && !e.cancelled; }).forEach(function (e) {
@@ -1913,10 +1918,11 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
     });
     var list = Object.keys(byPlan).map(function (p) { return { plan: p, n: byPlan[p].n, rev: byPlan[p].rev }; })
       .sort(function (a, b) { return b.n - a.n || b.rev - a.rev; });
+    var totalRev = list.reduce(function (s, r) { return s + r.rev; }, 0);
     $('planEmpty').hidden = list.length > 0;
     $('planRows').innerHTML = list.map(function (r, i) {
       return '<tr><td>' + (i + 1) + '</td><td>' + esc(r.plan) + '</td><td>' + r.n + '</td><td>' +
-        r.rev.toLocaleString('he-IL') + '</td><td>' + Math.round(r.rev / r.n).toLocaleString('he-IL') + '</td></tr>';
+        r.rev.toLocaleString('he-IL') + '</td><td dir="ltr">' + planShare(r.rev, totalRev) + '</td><td>' + Math.round(r.rev / r.n).toLocaleString('he-IL') + '</td></tr>';
     }).join('');
     syncFolds();
   }
