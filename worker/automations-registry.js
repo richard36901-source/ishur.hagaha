@@ -174,7 +174,7 @@ export const AUTOMATIONS = [
     on_failure: { other: 'esc: לא נסגר כשמישהו נכשל — מחר נשלחים רק הנכשלים' },
     source: S(4898, 'const escKey = `esc:'), evidence: [E(4897, "planKeyOf(ev) !== 'basic') {", 'בסיס לא נכנס לתור'), E(4914, 'const gKey = `escg:', 'סימון לאורח')] },
   { id: 'report7', name_he: 'דוח שבוע-לפני ללקוח', layer: 2, from: ['d_engine'], kind: 'send_client',
-    conditions: ['0–7 ימים לאירוע', 'אין report7:<token>', 'אין hold'], templates: ['ishur_doch'], audience: 'הלקוח',
+    conditions: ['המתג cfg:client_status_wa = on (ברירת מחדל: כבוי, 21/12)', '0–7 ימים לאירוע', 'אין report7:<token>', 'אין hold'], templates: ['ishur_doch'], audience: 'הלקוח',
     kv_markers: { per_event: ['report7:<token>', 'alertonce:doch:<token>:<יום>'] },
     on_failure: { other: 'report7: לא נכתב, התראה פעם ביום, ינסה בריצה הבאה' }, budget: 'לא סופר תקציב, אין בדיקת חלון',
     warnings: ['אין בדיקת חלון שליחה — בריצת 08:35 בחורף יכול לצאת לפני 09:00'],

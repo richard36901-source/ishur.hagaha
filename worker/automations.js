@@ -26,6 +26,7 @@ import { isAdmin, okJson, deny, kvPrefix, normPhone } from './lib.js';
 import { sendWindowState, callWindowState, ilDate, isNoContactDay } from './shir.js';
 import { guestPhoneIds, clientPhoneId } from './whatsapp.js';
 import { planKeyOf } from './dashboard.js';
+import { clientStatusOn } from './client-status.js';   /* 21/12 */
 import * as audit from './audit.js';
 
 const cache = { live: null, liveAt: 0, tl: null, tlAt: 0 };
@@ -160,6 +161,7 @@ async function timeline(env, deps, days = 7) {
   const gNum = { channel: 'guests', he: `שיר · ${guestPhoneIds(env).length} מספרים (הכי פחות עמוס, לא בתקרה)`, ids: guestPhoneIds(env) };
   const cNum = { channel: 'client', he: 'נועה 4499', ids: [clientPhoneId(env)].filter(Boolean) };
   const edjobs = await kvPrefix(env, 'edblast:');
+  const statusWaOn = await clientStatusOn(env);   /* 21/12 client-status.js: no status numbers to the client unless cfg client_status_wa is on */
   const items = [], events = [];
   const uniq = (list, pred) => { const s = new Set(); for (const g of list) { const p = normPhone(g[4] || ''); if (p && pred(g)) s.add(p); } return s.size; };
   const firstEngineDay = (from, to) => { for (const d of dayList) if (d >= from && d <= to && engineDay(d)) return d; return null; };
@@ -189,7 +191,7 @@ async function timeline(env, deps, days = 7) {
     }
     if (!isDate(date)) { events.push(e); continue; }
     /* report7 — index.js:4921, 0..7 days before, flag report7: */
-    if (!(await kget(env, 'report7:' + token))) { const d = firstEngineDay(ilDay(date, -7) > today ? ilDay(date, -7) : today, date); if (d) push(d, { node: 'report7', he: 'דוח שבוע-לפני', template: 'ishur_doch', count: 1, number: cNum }); }
+    if (statusWaOn && !(await kget(env, 'report7:' + token))) { const d = firstEngineDay(ilDay(date, -7) > today ? ilDay(date, -7) : today, date); if (d) push(d, { node: 'report7', he: 'דוח שבוע-לפני', template: 'ishur_doch', count: 1, number: cNum }); }
     /* day-before — index.js:5233, daysLeft 0..1, only מגיע */
     if (fileUp && !(await kget(env, 'daybefore:' + token))) { const dbd = dayBeforeSendDay(date) || ilDay(date, -1); const d = firstEngineDay(dbd > today ? dbd : today, date); if (d) push(d, { node: 'day_before', he: 'תזכורת יום-לפני', template: 'ishur_yom_lifnei', count: uniq(guests, g => String(g[15] || '').trim() === 'מגיע'), upper_bound: true, number: gNum }); }
     /* seating — index.js:5063, only on the day */
@@ -197,7 +199,8 @@ async function timeline(env, deps, days = 7) {
     /* thank-you + wrap-up — index.js:4968, 1..14 days after */
     const after = firstEngineDay(ilDay(date, 1) > today ? ilDay(date, 1) : today, ilDay(date, 14));
     if (after && plan !== 'basic' && !(await kget(env, 'toda:' + token))) push(after, { node: 'toda', he: 'תודה לאורחים', template: 'ishur_toda_orach_v2 / ishur_toda_orach', count: uniq(guests, g => String(g[15] || '').trim() === 'מגיע'), upper_bound: true, number: gNum });
-    if (after && !(await kget(env, 'eoe:' + token))) push(after, { node: 'syum', he: 'סיכום ללקוח', template: (await kget(env, 'eoe:tmpl')) === 'v3' ? 'ishur_syum_v3' : 'ishur_syum', count: 1, number: cNum });
+    const syumV3 = (await kget(env, 'eoe:tmpl')) === 'v3';   /* 21/12: the old ishur_syum carries status numbers → planned only with the switch on */
+    if (after && (syumV3 || statusWaOn) && !(await kget(env, 'eoe:' + token))) push(after, { node: 'syum', he: 'סיכום ללקוח', template: syumV3 ? 'ishur_syum_v3' : 'ishur_syum', count: 1, number: cNum });
     events.push(e);
   }
   /* event-day blasts — index.js:4056; NOTE hold does not stop these (no hold check there) */

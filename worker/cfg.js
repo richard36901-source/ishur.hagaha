@@ -54,6 +54,9 @@ export const SETTINGS = {
   /* 29/11 Richard: no friction — the "השיחה מוקלטת" file is played to the customer only when this is on (default off) */
   rep_calls_notice: { he: 'הודעת "השיחה מוקלטת" ללקוח בשיחות נציגות', node: 'rep_calls', type: 'onoff', default: 'off' },
   rep_calls_retention: { he: 'שמירת הקלטות נציגות (חודשים)', node: 'rep_calls', type: 'int', default: 12, validate: intIn(1, 84) },
+  /* 21/12 Richard: no WhatsApp to the client about send / RSVP numbers; who wants numbers opens the board. Default OFF.
+     The engine reads cfg:client_status_wa itself (client-status.js). */
+  client_status_wa: { he: 'עדכוני סטטוס ללקוח בוואטסאפ (דוח שבוע-לפני עם מספרים) · כבוי = הלקוח רואה את הנתונים בלוח', node: 'report7', type: 'onoff', default: 'off', env: 'CLIENT_STATUS_WA' },
   event_hold: { he: 'עצירת אירוע (hold)', node: 'd_engine', type: 'bool', per: 'token' },
 };
 
@@ -118,6 +121,7 @@ export async function withCfg(env, opts = {}) {
   if (vals.sales_followups !== undefined) out.SALES_FOLLOWUPS = vals.sales_followups === 'on' ? 'on' : 'off';
   if (vals.sales_chat !== undefined) out.SALES_CHAT = vals.sales_chat === 'on' ? 'on' : 'off';
   if (vals.app_code_reply !== undefined) out.APP_CODE_REPLY = vals.app_code_reply === 'on' ? 'on' : 'off';
+  if (vals.client_status_wa !== undefined) out.CLIENT_STATUS_WA = vals.client_status_wa === 'on' ? 'on' : 'off';
   return out;
 }
 export const paceSends = (env, dflt = 50) => { const v = env && env.__cfg && env.__cfg.pacer_batch_size; return Number.isInteger(v) ? Math.max(1, Math.min(100, v)) : dflt; };

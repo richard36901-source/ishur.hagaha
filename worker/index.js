@@ -191,6 +191,7 @@ import { readSnapshot as readSnapshotSheet, snapInfo, snapWhy, sheetWrite, drain
 import { handleAdminAction, crmMoneyGate } from './admin-actions.js';   /* 05/12 the owner's own buttons: call round, resend to the refused, invoice number, waiting for payment */
 import { payDirectWrite, payTokenFor } from './pay-direct.js';   /* 04/12: the event row of a paid order without Make (off until cfg:pay_direct is on) */
 import { handleClientStop, handleClientStopLift, clientStopOf, publicStop } from './client-stop.js';
+import { clientStatusOn } from './client-status.js';   /* 21/12 status updates to the client on WhatsApp: off unless cfg client_status_wa is on */
 import { handleNoticePreview, handleNoticeSchedule, handleNoticeCancel, runGuestNotices, NOTICE_TEMPLATES, publicNotice, isPending } from './guest-notice.js';   /* 26/11 track-cancel */
 import { handleGuestAnswer, modulesOf, checkAnswer, setModuleAnswer, legacyAnswersById } from './board-modules.js';   /* 28/11: the board's module sections (manual answers, add a guest with an answer) */
 import { STD_TEMPLATE, STD_IMG_TEMPLATE, STD_PRICE, STD_LABEL, parseStd, stdDateError, stdDue, stdButton, parseStdTmpl, stdMessage, calHelpAsked, calHelpText } from './std.js';   /* 06/12 Save the Date add-on */
@@ -7354,6 +7355,7 @@ async function runDailyEngineBody(env, dry, todayOverride, opts = {}) {
   const windowOpen = !!(dry || opts.force || sendWindowState().open);
   let budget = !windowOpen ? { left: 0 } : (opts.budget != null ? { left: Number(opts.budget) } : null);
   let clientWaiting = false;
+  const statusWaOn = await clientStatusOn(env);   /* 21/12: report7 + the old ishur_syum go out only when this is on */
   const sendClientE = async (...a) => {
     if (!windowOpen) { clientWaiting = true; return { ok: false, error: 'outside-hours', held: true }; }
     return sendClient(...a);
@@ -7908,6 +7910,10 @@ async function runDailyEngineBody(env, dry, todayOverride, opts = {}) {
     const daysLeft = Math.round((Date.parse(date.slice(0, 10)) - Date.parse(today)) / 864e5);
     if (daysLeft < 0 || daysLeft > 7) continue;
     if (env.RATE && await env.RATE.get('report7:' + token)) continue;
+    /* 21/12 Richard: no status numbers to the client on WhatsApp (cfg client_status_wa, default off). Nothing is sent,
+       nothing is marked and nothing is alerted: the numbers are on the board. Switched back on, an event still inside
+       its 7 days gets the report on the next run. */
+    if (!statusWaOn) { if (dry) out.push({ token, type: 'report7', skipped: 'client_status_wa-off' }); continue; }
 
     let confirmed = 0, declined = 0, pending = 0, diners = 0;
     for (const g of gRows) {
@@ -8046,9 +8052,20 @@ async function runDailyEngineBody(env, dry, todayOverride, opts = {}) {
        flow (Richard 14/10), so only the clip link is required there */
     const useV3 = env.RATE && (await env.RATE.get('eoe:tmpl').catch(() => null)) === 'v3';
     const linksMissing = useV3 ? !clip : !(review && clip);
+    /* 21/12: the OLD wrap-up template (ishur_syum) carries the four status numbers → it follows the same switch.
+       v3 (the feedback request, no numbers) is not a status update and goes out as always. */
+    const syumStatusOff = !useV3 && !statusWaOn;
     if (dry) {
       out.push({ token, type: 'end_of_event', daysAfter, confirmed, diners, declined, pending,
-        links_missing: linksMissing, would_send_to: phone });
+        links_missing: linksMissing, would_send_to: phone, ...(syumStatusOff ? { skipped: 'client_status_wa-off' } : {}) });
+      continue;
+    }
+    if (syumStatusOff) {
+      if (env.RATE && !(await env.RATE.get('alertonce:syumstatus:' + token).catch(() => null))) {
+        await env.RATE.put('alertonce:syumstatus:' + token, today, { expirationTtl: 30 * 86400 }).catch(() => {});
+        await alert(env, 'סוף-אירוע', 'הודעת הסיום הישנה (ishur_syum, עם מספרים) לא יוצאת: עדכוני סטטוס ללקוח כבויים. להחזיר את eoe:tmpl ל-v3 (בקשת משוב בלי מספרים)', token.slice(0, 8), { key: 'syum_status_off:' + token.slice(0, 8) }).catch(() => {});
+      }
+      out.push({ token, type: 'end_of_event', skipped: 'client_status_wa-off' });
       continue;
     }
     if (linksMissing) {
