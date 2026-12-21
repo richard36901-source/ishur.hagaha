@@ -360,7 +360,7 @@ export const AUTOMATIONS = [
     conditions: ['כל פעימה: לידים חדשים מטפסים מיידיים'], audience: 'גיליון לידים + מאנדיי + סלאק', kv_markers: { per_guest: ['mlead:<leadgen_id>'] },
     live: { jobs: ['pullMetaFormLeads'] }, source: S(712, 'async function pullMetaFormLeads'), evidence: [E(711, 'mlead:', 'דדופ')] },
   { id: 'custom_tmpl', name_he: 'מעקב נוסח הזמנה אישי במטא', layer: 2, from: ['t_cron10'], kind: 'slack',
-    conditions: ['customtmpl:<token> במצב PENDING'], audience: 'סלאק + לוח הלקוח', kv_markers: { per_event: ['customtmpl:<token>'] },
+    conditions: ['customtmpl:<token> במצב PENDING', 'remindtmpl:<token> במצב PENDING (נוסח תזכורת של האירוע, event-reminder.js)'], audience: 'סלאק + לוח הלקוח', kv_markers: { per_event: ['customtmpl:<token>', 'remindtmpl:<token>'] },
     live: { jobs: ['checkCustomTemplates'] }, source: S(4222, 'async function checkCustomTemplates'), evidence: [E(4229, "if (!rec || rec.status !== 'PENDING' || !rec.name) continue;", 'רק ממתינים')] },
   { id: 'noa_queue', name_he: 'נועה · מענה AI מושהה', layer: 2, from: ['t_cron10'], kind: 'send_client',
     conditions: ['noaq:<phone> שהגיע זמנו (השהיה 1.5–5 דקות, בלילה עד 07:00)'], audience: 'מי שכתב לנועה', kv_markers: { per_guest: ['noaq:<phone>'] },

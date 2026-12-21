@@ -20,6 +20,7 @@
 import { styledTemplate } from './invite-styles.js';
 import { decideGuestName, anonTwin } from './guest-name.js';
 import { btnMapOf, DEFAULT_BUTTONS } from './btn-map.js';
+import { pickEventReminder, isRemindWave } from './event-reminder.js';
 import { buildCallPayload, eventFacts } from './shir.js';
 import { shirFollowupVars, legacyShuttleSettings, Q_ORDER } from './event-settings.js';
 
@@ -30,6 +31,7 @@ export function sendKind(key) {
   const k = String(key || '');
   if (k === 'invite') return { kind: 'wave', wave: 1 };
   if (k === 'reminder') return { kind: 'wave', wave: 2 };
+  if (k === 'reminder2') return { kind: 'wave', wave: 4 };   /* 21/12: the second reminder is the same message, on its own day */
   if (k === 'extra') return { kind: 'wave', wave: 3 };
   if (k === 'calls' || k === 'calls2' || /^calls_r\d$/.test(k)) return { kind: 'call', addon: k === 'calls2' };
   if (k === 'event_day') return { kind: 'day' };
@@ -78,9 +80,13 @@ export async function waveTemplate(env, token, ev, wave, d = {}) {
     const hd = String(custom.header || 'NONE');
     return { template: custom.name, params: [], media: { image: hd === 'IMAGE' ? invite : '', video: hd === 'VIDEO' ? videoUrl : '' }, custom, src: 'custom' };
   }
-  const base = useVid ? vidTmpl : useImg ? imgTmpl : (wave === 2 ? remindTmpl : inviteTmpl);
+  const base = useVid ? vidTmpl : useImg ? imgTmpl : (isRemindWave(wave) ? remindTmpl : inviteTmpl);
   const chosen = await styledTemplate(env, token, useVid ? 'vid' : useImg ? 'img' : 'text', base);
   const yn = await kv('yesno:' + token) ? await kv('tmplyn:' + chosen) : null;
+  /* 21/12 event-reminder.js: the event's own approved copy of the reminder (same variables and buttons, its sign-off in the body) */
+  const er = !yn && isRemindWave(wave) && d.eventReminderFor ? await d.eventReminderFor(env, token) : null;
+  const erName = er ? pickEventReminder(er, { wave, chosen }) : '';
+  if (erName) return { template: erName, params: [name, occasion, hosts, date, time, venue], media: { image: '', video: '' }, custom: null, eventReminder: er, src: 'event-reminder' };
   return { template: yn || chosen, params: [name, occasion, hosts, date, time, venue], media: { image: useImg ? invite : '', video: useVid ? videoUrl : '' }, custom: null, src: yn ? 'yesno' : chosen !== base ? 'style' : 'house' };
 }
 
@@ -99,6 +105,8 @@ export async function wavePreview(env, token, ev, wave, d = {}) {
     const bl = Array.isArray(w.custom.buttons) && w.custom.buttons.length ? w.custom.buttons : DEFAULT_BUTTONS;
     t = { body: String(w.custom.text), footer: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"', buttons: bl.map(b => String(b.text)), header_format: String(w.custom.header || '') === 'NONE' ? '' : String(w.custom.header || '') };
   }
+  /* the event's own reminder: what was sent to Meta is on its record */
+  if ((!t || !t.body) && w.eventReminder && w.eventReminder.body) t = { body: String(w.eventReminder.body), footer: String(w.eventReminder.footer || ''), buttons: (w.eventReminder.buttons || []).map(String), header_format: '' };
   const message = bubbleOf(t, params, w.media);
   /* An event whose own answer buttons were set by the team (btn-map.js, not the client's own wording): the wave still
      sends the invitation above; the message with the event's buttons is its own template, sent to each guest once by

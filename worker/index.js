@@ -133,7 +133,8 @@ import { handleApp, answerHook as appAnswerHook, morningRun as appMorningRun } f
 /* 28/11 per-event old wording (terms.js): one event keeps the words it had before 26/11 */
 import { termsOf, applyTerms, termsQuote, handleEventTerms, termsText } from './terms.js';
 import { handleGuestDraft } from './gldraft.js';
-import { sendKind, wavePreview, callPreview } from './send-preview.js';   /* 29/11: one send row as a guest gets it */
+import { sendKind, wavePreview, callPreview } from './send-preview.js';
+import { handleEventReminder, eventReminderFor, eventReminderRaw, checkEventReminders, pickEventReminder, isRemindWave, isTemplateError, EV_REMIND_RE } from './event-reminder.js';   /* 21/12: an event's own reminder wording */   /* 29/11: one send row as a guest gets it */
 /* 28/11 consent.js: proof that the client accepted the terms — at purchase and on entering the board */
 import { appendRecord as consentAppend, whereOf as consentWhere, cleanClient as consentClean, handleConsent, handleConsentProof, waiting as consentWaiting, refusal as consentRefusal, purchaseTick, linkPurchase, noteList, setupGate, serveTermsVersion } from './consent.js';
 import { venueFor, parseCommit, writeCommit } from './venue-commit.js';
@@ -233,7 +234,7 @@ const TMPL_CATEGORY = {
   ishur_kod: 'auth',
 };
 const CAT_COST = { utility: 0.02, marketing: 0.12, auth: 0.05 };
-function msgCost(tmpl) { return CAT_COST[TMPL_CATEGORY[tmpl] || 'utility'] || 0.02; }
+function msgCost(tmpl) { return CAT_COST[TMPL_CATEGORY[tmpl] || (EV_REMIND_RE.test(String(tmpl || '')) ? 'marketing' : 'utility')] || 0.02; }   /* 21/12: an event's own reminder is a copy of hazmana_ishur_v2 */
 
 /* One batched write to the sheet — many cells, one Make operation. Every range
    must name its tab explicitly. Returns true only when Sheets confirmed cells. */
@@ -6795,6 +6796,12 @@ async function checkCustomTemplates(env) {
   }
   return { checked };
 }
+/* 21/12: the template this event's reminder goes out with today (the same two steps as sendWave: the reminder's base, then the event's style) */
+async function reminderBaseFor(env, token) {
+  const inviteTmpl = (env.RATE && await env.RATE.get('invitetmpl')) || 'hazmana_ishur';
+  const remindTmpl = (String(env.AB_AUTOROTATE || '') === 'on' && env.RATE && await env.RATE.get('ab:control:reminder')) || inviteTmpl;
+  return styledTemplate(env, token, 'text', remindTmpl);
+}
 async function customTemplateFor(env, token) {
   if (!env.RATE) return null;
   try { const rec = JSON.parse((await env.RATE.get('customtmpl:' + token)) || 'null'); return rec && rec.status === 'APPROVED' ? rec : null; } catch { return null; }
@@ -7087,6 +7094,10 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
   /* A/B: a reminder winner becomes the reminder's control (ab:control:reminder),
      only when Richard switched AB_AUTOROTATE on. Otherwise = the invitation. */
   const remindTmpl = (String(env.AB_AUTOROTATE || '') === 'on' && env.RATE && await env.RATE.get('ab:control:reminder')) || inviteTmpl;
+  /* 21/12 event-reminder.js: the event's own approved copy of the reminder (its sign-off in the body). Read once per run;
+     evRemindOff flips when Meta refuses it, and the house reminder carries the rest of the run. */
+  const evRemind = !wave.std && isRemindWave(wave.key) ? await eventReminderFor(env, token) : null;
+  let evRemindOff = false;
   /* the image-header variant, once Meta approves it (the pacer flips this
      key). With it, an event that uploaded artwork sends ONE message: picture
      + invitation + buttons — to cold guests too. */
@@ -7206,8 +7217,9 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
     /* 19/11 Richard: a yes/no event sends the same wording with two buttons only (מגיע/ה · לא מגיע/ה). The twin is
        <template>_yn, used only after Meta approved it (tmplyn:<template>); until then the regular one goes out. */
     const ynTwin = !wave.std && !custom && env.RATE && await env.RATE.get('yesno:' + token).catch(() => null) ? await env.RATE.get('tmplyn:' + chosenTmpl).catch(() => null) : null;
-    const abv = wave.std || custom || styled || ynTwin ? null : await ab.pickVariant(env, abType, phone, token, { current: chosenTmpl });
-    const res = wave.std
+    const evRem = evRemind && !evRemindOff && !custom && !ynTwin ? pickEventReminder(evRemind, { wave: wave.key, chosen: chosenTmpl }) : '';
+    const abv = wave.std || custom || styled || ynTwin || evRem ? null : await ab.pickVariant(env, abType, phone, token, { current: chosenTmpl });
+    let res = wave.std
       /* 06/12 Save the Date: its own template, the calendar button only (the public id, never the token) */
       ? (stdCustom
         /* 07/12: the event's own wording (std.js stdMessage: its template, no body parameters) */
@@ -7217,9 +7229,19 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
           { occasion, wave: 'std', token, name, components: stdButton(stdPub) }))
       : custom
       ? await sendTemplate(env, phone, custom.name, [], custom.header === 'NONE' ? '' : (custom.header === 'VIDEO' ? videoUrl : invite), 'he', 'guests', { occasion, wave: wave.key, token, name })
+      : evRem
+      /* 21/12: the event's own reminder wording: the same six values, never media */
+      ? await sendTemplate(env, phone, evRem, [name, occasion, hosts, date, time, venue], '', 'he', 'guests', { occasion, wave: wave.key, token, name })
       : await sendTemplate(env, phone, ynTwin || (abv ? abv.template : chosenTmpl),
       [name, occasion, hosts, date, time, venue], useVid ? videoUrl : useImg ? invite : '', 'he', 'guests',
       { occasion, wave: wave.key, token, name });
+    /* 21/12: Meta refused the event's own reminder itself (paused, disabled, mismatch): this guest gets the house reminder
+       now, and so does the rest of the run. The wave is never held for a sign-off. */
+    if (evRem && !res.ok && !res.held && !res.permanent && isTemplateError(res.error || res.why)) {
+      evRemindOff = true;
+      await logEvent(env, { area: 'שליחה', action: 'נוסח התזכורת של האירוע נדחה בשליחה, ממשיכים בנוסח הרגיל', ok: false, review: true, token, ref: evRem, detail: `גל ${wave.key} · ${String(res.error || res.why || '').slice(0, 200)}` }).catch(() => {});
+      res = await sendTemplate(env, phone, chosenTmpl, [name, occasion, hosts, date, time, venue], '', 'he', 'guests', { occasion, wave: wave.key, token, name });
+    }
     /* 02/11 audit: the budget (or a missing number) is out — stop HERE and
        leave the cursor on this guest. Before, every remaining guest of the
        list was "failed" one by one without a Meta call, and the tick logged
@@ -13032,7 +13054,8 @@ const WORKER = {
       ctx.waitUntil(drainParked(env, flat => processGrowPayment(env, flat), { log: r => logEvent(env, { area: 'תשלום', action: r.ok ? 'תשלום שחיכה לטלפון הופעל' : 'תשלום שחיכה לטלפון לא הופעל', ok: r.ok, review: !r.ok, phone: r.phone, ref: r.ref, detail: String(r.text || '').slice(0, 200) }) }).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainCallRounds', () => drainCallRounds(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'runQaDigests', () => runQaDigests(env)).catch(() => {}));
-      ctx.waitUntil(opsJob(env, 'checkCustomTemplates', () => checkCustomTemplates(env)).catch(() => {}));
+      /* 21/12: the same job also asks Meta about an event's own reminder wording (remindtmpl:<token>, event-reminder.js) */
+      ctx.waitUntil(opsJob(env, 'checkCustomTemplates', async () => { const out = await checkCustomTemplates(env); const er = await checkEventReminders(env, { kvPrefix, logEvent, notify: t => slackPost(env, t, { oneoff: true }) }).catch(() => ({ checked: 0 })); return { ...out, reminders: er.checked }; }).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainNoaQueue', () => drainNoaQueue(env)).catch(() => {}));
       if (sfEnabled(env)) ctx.waitUntil(opsJob(env, 'salesTick', () => salesTick(env, salesDeps(env))).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainAdminCalls', () => drainAdminCalls(env)).catch(() => {}));
@@ -14446,8 +14469,10 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       const sk = b.send !== undefined ? sendKind(b.send) : null;
       if (b.send !== undefined && !sk) return deny(400, 'bad-send', origin);
       if (sk && sk.kind === 'wave') {
-        const wp = await wavePreview(env, tok, ev, sk.wave, { tmplText, customTemplateFor, heDate, guestNameOn: gnOn });
-        return okJson({ ok: true, send: String(b.send), kind: 'wave', guest: gnOn ? 'דנה' : '', guest_name: gnOn, template: wp.template, messages: wp.message ? [wp.message] : [], ...(wp.alt ? { alt: wp.alt } : {}), why: wp.why || '', notes: [] }, origin);
+        const wp = await wavePreview(env, tok, ev, sk.wave, { tmplText, customTemplateFor, eventReminderFor, heDate, guestNameOn: gnOn });
+        /* 21/12: the event's own reminder wording is still at Meta: the bubble shows what goes out today, and says so */
+        const erRaw = isRemindWave(sk.wave) ? await eventReminderRaw(env, tok) : null;
+        return okJson({ ok: true, send: String(b.send), kind: 'wave', guest: gnOn ? 'דנה' : '', guest_name: gnOn, template: wp.template, messages: wp.message ? [wp.message] : [], ...(wp.alt ? { alt: wp.alt } : {}), why: wp.why || '', notes: erRaw && erRaw.status === 'PENDING' ? ['נוסח התזכורת עם החתימה של האירוע ממתין לאישור מטא · עד האישור יוצא הנוסח הרגיל'] : [] }, origin);
       }
       if (sk && sk.kind === 'call') {
         const [st, xq, spoken, introRaw, o2] = await Promise.all([evSettings(env, tok).catch(() => null), extraQOf(env, tok).catch(() => null), env.RATE.get('callname:' + tok).catch(() => null), introNow(env, tok, ilDate()).catch(() => ''), env.RATE.get('cfg:opening_v2').catch(() => null)]);
@@ -14517,6 +14542,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       return okJson({ ok: !!(r && r.ok), status: r && r.status, result: j }, origin);
     }
     if (url.pathname === '/api/template-spaced' && request.method === 'POST') return handleTemplateSpaced(request, env, origin);
+    /* 21/12 event-reminder.js: an event's own reminder wording (the house reminder + the client's sign-off). Admin only. */
+    if (url.pathname === '/api/event-reminder' && request.method === 'POST') return handleEventReminder(request, env, origin, { okJson, deny, isAdmin, logEvent, notify: t => slackPost(env, t, { oneoff: true }), baseFor: reminderBaseFor });
     /* 19/11: two-button twins (<name>_yn) of the invitation/reminder templates, for yes/no events.
        POST {action?: 'submit'|'activate'|'deactivate', names?: [...]} — default names: the live invitation template. */
     if (url.pathname === '/api/template-yesno' && request.method === 'POST') {
