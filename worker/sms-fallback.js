@@ -27,6 +27,7 @@
        smsg:<key>               the personal link → {t: token, g: guest id, p: phone}, 60 days
        smsans:<token>:<phone>   the guest answered through the link (channel 'sms')
        smsfbtick:<day>:<hour>   the pacer asked this hour
+       log:<phone>:<ts>         22/12: the SMS and the link answer, in the inbox thread (sms-inbox.js)
    Nothing here imports index.js: its helpers arrive as deps (d).
    ========================================================================== */
 import { normPhone, isTestPhone, sendingPaused, okJson, deny } from './lib.js';
@@ -34,6 +35,7 @@ import { isStaging, isAllowedPhone, BLOCKED } from './staging-guard.js';
 import { isQuiet } from './notify.js';
 import { sendWindowState, isNoContactDay, ilDate, callPartyLimit } from './shir.js';
 import { retryDayAllowed } from './eventday.js';
+import { logSmsOut, logSmsAnswer } from './sms-inbox.js';   /* 22/12: every SMS and every link answer in the inbox thread */
 
 export const SMS_ANSWER_LABEL = 'ענה בקישור SMS';   /* column "answer" on the guest row: how reports tell the channel */
 export const SMS_PART_CENTS = 4;
@@ -91,6 +93,9 @@ export async function resolveGuestKey(env, key) {
   try { const j = JSON.parse((await env.RATE.get('smsg:' + key)) || 'null'); return j && TOKEN_RE.test(j.t) && j.g ? { token: j.t, guest_id: String(j.g), phone: String(j.p || '') } : null; } catch { return null; }
 }
 
+/* the name the SMS leaves from (alphanumeric: Israel gets no reply path) */
+export const smsSender = env => String((env && env.TELNYX_SMS_SENDER) || 'ishur');
+
 /* ── the sender ───────────────────────────────────────────────────────────── */
 /* → {ok, id, parts} | {ok:false, error, blocked?}. d.allowTest is for unit tests only: no route and no cron passes it.
    Staging: only an allow-listed phone gets as far as the request, and there the egress guard refuses every write to
@@ -104,7 +109,7 @@ export async function sendSms(env, to, text, d = {}) {
   if (isStaging(env) && !isAllowedPhone(env, p)) return { ok: false, blocked: true, error: 'staging-not-allowlisted' };
   const r = await (d.fetch || fetch)('https://api.telnyx.com/v2/messages', { method: 'POST',
     headers: { Authorization: 'Bearer ' + env.TELNYX_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: String(env.TELNYX_SMS_SENDER || 'ishur'), messaging_profile_id: String(env.TELNYX_SMS_PROFILE), to: '+' + p, text: body }) }).catch(() => null);
+    body: JSON.stringify({ from: smsSender(env), messaging_profile_id: String(env.TELNYX_SMS_PROFILE), to: '+' + p, text: body }) }).catch(() => null);
   const j = r ? await r.json().catch(() => null) : null;
   if (j && j.error === BLOCKED) return { ok: false, blocked: true, error: BLOCKED };
   const id = r && r.ok && j && j.data && j.data.id ? String(j.data.id) : '';
@@ -200,6 +205,8 @@ export async function smsFallbackTick(env, token, d = {}) {
     await env.RATE.put(`smsfb:${token}:${phone}`, JSON.stringify({ at, g: key, st: 'sending' }), { expirationTtl: MARK_TTL });
     const r = await sendSms(env, phone, text, { fetch: d.fetch, allowTest: d.allowTest === true });
     await env.RATE.put(`smsfb:${token}:${phone}`, JSON.stringify({ at, g: key, st: r.ok ? 'sent' : 'failed', id: r.id || '', error: r.error || '' }), { expirationTtl: MARK_TTL }).catch(() => {});
+    /* 22/12 the inbox: the SMS in this guest's thread, from which sender, how many parts (sms-inbox.js) */
+    await logSmsOut(env, { phone, text, from: smsSender(env), id: r.id || '', ok: r.ok, error: r.error || '', parts: r.parts || smsParts(text), cents: r.ok ? SMS_PART_CENTS * (r.parts || 1) : 0, token, kind: 'fallback', now: d.now != null ? now : undefined }).catch(() => {});
     out.list.push({ name, phone, code, ok: r.ok, error: r.error || '' });
     if (r.ok) { out.sent++; streak = 0; if (d.addEvCost) await d.addEvCost(env, token, SMS_PART_CENTS * (r.parts || 1)).catch(() => {}); }
     else { out.failed++; streak++; }
@@ -271,6 +278,7 @@ export async function handleSmsRsvp(request, env, origin, d = {}) {
   const saved = await d.writeAnswer(env, { guest_id: rec.guest_id, token: rec.token, phone: rec.phone, name, answer_label: SMS_ANSWER_LABEL }, outcome, party);
   if (!saved) return deny(502, 'writer-failed', origin);
   if (rec.phone) await env.RATE.put(`smsans:${rec.token}:${rec.phone}`, JSON.stringify({ a: outcome, party: party || 0, at: new Date(now).toISOString() }), { expirationTtl: MARK_TTL }).catch(() => {});
+  if (rec.phone) await logSmsAnswer(env, { phone: rec.phone, outcome, party: party || 0, token: rec.token, now }).catch(() => {});   /* 22/12 the inbox thread */
   if (d.logEvent) await d.logEvent(env, { area: 'SMS', action: 'אורח ענה דרך הקישור האישי ב-SMS', ok: true, token: rec.token, phone: rec.phone,
     detail: `${name} · ${outcome}${party ? ' · ' + party : ''}`, data: { channel: 'sms' } }).catch(() => {});
   return okJson({ ok: true, answer: String(b.answer), party: party || 0 }, origin);

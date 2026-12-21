@@ -151,6 +151,14 @@
   .msg .fail{display:block;color:var(--warn);font-size:.68rem;font-weight:600;margin-top:.2rem}
   .msg .resend{margin-top:.25rem;white-space:normal}
   .msg .who{display:block;font-size:.64rem;color:var(--ink3);margin-top:.1rem}
+  /* 22/12 an SMS in the thread: the same bubble, a plain outline and a label that says SMS and from which sender */
+  .msg.sms{background:var(--card);border:1px solid var(--line);box-shadow:none;border-radius:8px}
+  .msg.sms::before{display:none}
+  .msg .smsl{display:block;font-size:.66rem;font-weight:600;color:var(--ink2);margin-bottom:.2rem}
+  .msg .smsl bdi{font-weight:400;direction:ltr}
+  .msg .smsst{font-size:.62rem;color:var(--ink3)}
+  .ch.smsb{background:rgba(120,120,120,.14);color:var(--ink2)}
+  html[data-theme=dark] .ch.smsb{background:rgba(255,255,255,.1)}
   .msg .vid,.msg .pic{display:block;width:100%;max-width:340px;border-radius:9px;margin:-.1rem 0 .35rem;background:#000}
   .msg .pic{background:none;object-fit:cover;max-height:360px}
   .btns{display:flex;flex-direction:column;gap:.15rem;width:min(74%,340px);align-self:flex-start;margin-top:-.15rem}
@@ -277,6 +285,10 @@
       <button class="tab ic-chip" role="tab" id="tabGuests" data-ch="guests" aria-selected="false" aria-controls="convList" tabindex="-1">
         <span class="tab-t">אורחים<span class="tab-n" id="cGuests">·</span></span>
         <span class="tab-s" title="055-972-6673 · 055-308-9799">שני מספרים · 6673 · 9799</span>
+      </button>
+      <button class="tab ic-chip" role="tab" id="tabSms" data-ch="sms" aria-selected="false" aria-controls="convList" tabindex="-1" title="אנשים שנשלח אליהם SMS. SMS הוא חד-כיווני: אי אפשר לענות עליו.">
+        <span class="tab-t">SMS<span class="tab-n" id="cSms">·</span></span>
+        <span class="tab-s he">קיבלו SMS</span>
       </button>
     </div>
     <div class="ownf" id="numF" hidden role="group" aria-label="סינון לפי מספר האורחים"></div>
@@ -486,11 +498,11 @@
   var channel = 'all';
   try {
     var saved = localStorage.getItem(CH_KEY);
-    if (saved === 'all' || saved === 'client' || saved === 'guests') channel = saved;
+    if (saved === 'all' || saved === 'client' || saved === 'guests' || saved === 'sms') channel = saved;
   } catch (e) {}
 
-  var tabs = [$('tabAll'), $('tabClient'), $('tabGuests')];
-  var countEl = { all: $('cAll'), client: $('cClient'), guests: $('cGuests') };
+  var tabs = [$('tabAll'), $('tabClient'), $('tabGuests'), $('tabSms')];
+  var countEl = { all: $('cAll'), client: $('cClient'), guests: $('cGuests'), sms: $('cSms') };
 
   function paintTabs() {
     tabs.forEach(function (t) {
@@ -501,12 +513,12 @@
     });
   }
   function paintCounts() {
-    ['all', 'client', 'guests'].forEach(function (k) {
+    ['all', 'client', 'guests', 'sms'].forEach(function (k) {
       countEl[k].textContent = counts[k] == null ? '·' : String(counts[k]);
     });
   }
   function setChannel(ch, moveFocus) {
-    if (ch !== 'all' && ch !== 'client' && ch !== 'guests') return;
+    if (ch !== 'all' && ch !== 'client' && ch !== 'guests' && ch !== 'sms') return;
     channel = ch;
     try { localStorage.setItem(CH_KEY, ch); } catch (e) {}
     paintTabs();
@@ -595,7 +607,7 @@
   }
   /* the line under the name: owner, the customer's last message, our last human answer, the last automatic one */
   function talkOf(msgs, own) {
-    var real = msgs.filter(function (m) { return !m.local && m.ok !== false && m.status !== 'failed' && m.type !== 'reaction'; });
+    var real = msgs.filter(function (m) { return !m.local && m.ok !== false && m.status !== 'failed' && m.type !== 'reaction' && m.ch !== 'sms'; });   /* 22/12: an SMS row is not a WhatsApp turn */
     var lastIn = null, lastHuman = null, lastAuto = null, lastOut = null;
     real.forEach(function (m) {
       if (m.dir === 'in') { lastIn = m; return; }
@@ -625,7 +637,7 @@
       host.innerHTML = '<div class="empty">' +
         (convQuery ? 'לא נמצאה שיחה שמתאימה לחיפוש.' : channel === 'all'
           ? 'עוד אין שיחות. ברגע שמישהו יכתוב — זה יופיע כאן.'
-          : 'אין שיחות במספר הזה.') + '</div>';
+          : channel === 'sms' ? 'עוד לא נשלח SMS לאף אחד.' : 'אין שיחות במספר הזה.') + '</div>';
       return;
     }
     LAST_LIST = list;
@@ -649,6 +661,7 @@
         (unknown ? '<span class="cnum">' + esc(fmtPhone(c.phone)) + '</span>' : '') +
         (c.kind ? '<span class="ch">' + esc(c.kind) + '</span>' : '') +
         (c.gnum && (c.ch || []).indexOf('guests') > -1 ? '<span class="ch gn" title="מספר האורחים שהשיחה רצה עליו">' + esc(c.gnum) + '</span>' : '') +
+        (c.sms_ts ? '<span class="ch smsb" title="' + (c.sms_ans ? 'נשלח SMS, והאורח ענה דרך הקישור' : 'נשלח SMS. עוד אין תשובה דרך הקישור') + '">SMS' + (c.sms_ans ? ' · ענה' : '') + '</span>' : '') +
         (c.nonrelevant ? '<span class="nr">לא רלוונטי</span>' : '') +
         (ow ? '<span class="own">' + esc(ow.name) + '</span>' : '') +
         '</span><time>' + esc(listTime(c.last_ts)) + '</time></b>' +
@@ -765,6 +778,7 @@
           chip.textContent = dd.toDateString() === nn.toDateString() ? 'היום' : (nn - dd < 2 * 864e5 && dd.getDate() === nn.getDate() - 1) ? 'אתמול' : longDate(m.ts);
           host.appendChild(chip);
         }
+        if (m.ch === 'sms') { smsRow(host, m); return; }
         if (m.sys) { var sr = document.createElement('div'); sr.className = 'sysrow'; sr.textContent = m.text + ' · ' + hhmm(new Date(m.ts)); host.appendChild(sr); return; }
         var el = document.createElement('div');
         el.className = 'msg ' + (m.dir === 'out' ? 'out' : 'in') + (m.local ? ' local' + (m.local === 'failed' ? ' notsent' : '') : '');
@@ -845,6 +859,25 @@
       });
       host.scrollTop = stick ? host.scrollHeight : keepTop;
       lazyMedia(host);
+  }
+
+  /* 22/12 an SMS in the thread (worker/sms-inbox.js). Out: the text, the sender it left from, parts, and what we really
+     know about it ("the provider accepted it": there is no delivery report for SMS here). In: the answer the guest gave
+     through the personal link. SMS is one-way, so there is no reply to it and the line under it says so. */
+  function smsRow(host, m) {
+    var out = m.dir === 'out', el = document.createElement('div'), x = m.sms || {};
+    el.className = 'msg sms ' + (out ? 'out' : 'in');
+    var bad = out && (m.ok === false || m.status === 'failed');
+    var label = out
+      ? 'SMS' + (x.kind === 'blast' ? ' חירום' : '') + (x.from ? ' · נשלח מ: <bdi>' + esc(x.from) + '</bdi>' : '') + (x.parts > 1 ? ' · ' + Number(x.parts) + ' חלקים' : '')
+      : 'תשובה דרך הקישור שב-SMS';
+    el.innerHTML = '<small class="smsl">' + label + '</small>' +
+      '<span class="txt">' + esc(String(m.text || '')).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, '<br>') + '</span>' +
+      (bad ? '<span class="fail">ⓘ ה-SMS לא יצא' + (m.error ? ': ' + esc(m.error) : '') + '</span>' : '') +
+      '<span class="meta"><time>' + esc(hhmm(new Date(m.ts))) + '</time>' +
+      (out && !bad ? '<span class="smsst" title="ספק ה-SMS קיבל את ההודעה. אין אישור מסירה לטלפון.">התקבל אצל הספק · אין אישור מסירה</span>' : '') + '</span>';
+    host.appendChild(el);
+    if (out) { var sr = document.createElement('div'); sr.className = 'sysrow'; sr.textContent = 'SMS הוא חד-כיווני: אי אפשר לענות עליו, רק לאשר דרך הקישור. מה שנכתב למטה יוצא בוואטסאפ.'; host.appendChild(sr); }
   }
 
   /* media a customer sent, shown in place. Fetched once per id through the worker and kept for this tab. */

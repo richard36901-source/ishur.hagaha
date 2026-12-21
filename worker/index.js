@@ -62,7 +62,8 @@ import { startFollowups, handleFollowupReply, yesGift, introNow, whoIsText, call
 import { promoCheck, promoGo, promoBurn, promoAdmin, normCode } from './promo.js';
 import { logEvent, flushEventLog, readLogTail, OWNER_PHONE, stream } from './evlog.js';
 import { holdIfClosed, drainHeld } from './wa-hold.js';   /* 15/12: a team message that meets a closed window waits behind a template */
-import { handleSmsRsvp, handleSmsFallback, runSmsFallback } from './sms-fallback.js';   /* 15/12: one SMS to a guest WhatsApp could not reach */
+import { handleSmsRsvp, handleSmsFallback, runSmsFallback, smsParts, SMS_PART_CENTS } from './sms-fallback.js';
+import { logSmsOut } from './sms-inbox.js';   /* 22/12 every SMS in the inbox thread */   /* 15/12: one SMS to a guest WhatsApp could not reach */
 import { recordHit, recordPurchase, trafficReport } from './traffic.js';
 import { slackQuietHours, slackSend, flushSlackQueue, slackPost, slackResolve, alert, URGENT_ALERT_RE, SLACK_FOOTERS, slackFormat } from './slack.js';
 import { slackDigest } from './slack-gate.js';   /* 04/11 the 09:00 morning digest (registry: slack_digest) */
@@ -9333,7 +9334,8 @@ async function inboxData(env, body = {}) {
     try {
       const c = typeof v === 'string' ? JSON.parse(v) : v;
       if (!c || !c.phone) continue;
-      if (channel && !(c.ch || []).includes(channel)) continue;
+      /* 22/12 "who got an SMS": its own filter, read from the index (sms_ts), never from the WhatsApp lines */
+      if (channel === 'sms' ? !c.sms_ts : (channel && !(c.ch || []).includes(channel))) continue;
       list.push({
         phone: c.phone,
         msgs: c.msgs || 0,
@@ -9345,6 +9347,7 @@ async function inboxData(env, body = {}) {
         first_ts: c.first_ts || 0,
         last_in_ts: Number(c.last_in_ts) || 0,
         ch: c.ch || [],
+        sms_ts: Number(c.sms_ts) || 0, sms_ans: Number(c.sms_ans) || 0,
       });
     } catch {}
   }
@@ -9401,6 +9404,7 @@ async function inboxData(env, body = {}) {
       all: list.length,
       client: list.filter(c => (c.ch || []).includes('client')).length,
       guests: list.filter(c => (c.ch || []).includes('guests')).length,
+      sms: list.filter(c => c.sms_ts).length,
     },
   };
 }
@@ -9432,11 +9436,11 @@ async function handleInboxReindex(request, env, origin) {
     try {
       const v = JSON.parse(await env.RATE.get(c.last_key));
       if (v) {
-        c.last_dir = v.dir || '';
+        c.last_dir = v.ch === 'sms' && v.dir === 'in' ? 'sms' : (v.dir || '');   /* 22/12 sms-inbox.js: a link answer is not a WhatsApp message waiting for a reply */
         c.last_text = String(v.text || v.type || '').slice(0, 80);
         /* entries written before channels were tagged are client-number
            traffic — the guests number was not sending yet */
-        if (v.ch) c.ch = [v.ch];
+        if (v.ch && v.ch !== 'sms') c.ch = [v.ch];
       }
     } catch {}
     if (!c.ch.length) c.ch = ['client'];
@@ -10363,7 +10367,7 @@ async function runDailyCallReview(env, opts = {}) {
     const logs = await kvPrefix(env, 'log:' + phone + ':');
     const msgs = Object.entries(logs)
       .map(([ts, v]) => { try { return { ts: Number(ts), ...JSON.parse(v) }; } catch { return null; } })
-      .filter(m => m && m.ts >= since)
+      .filter(m => m && m.ts >= since && m.ch !== 'sms')   /* 22/12: an SMS row is not a chat */
       .sort((a, b) => a.ts - b.ts);
     const hasIn = msgs.some(m => m.dir === 'in');
     const hasAiOut = msgs.some(m => m.dir === 'out' && m.type === 'text');
@@ -10441,7 +10445,7 @@ async function gatherTodayText(env, since, until = Date.now() + 3600 * 1000) {
     const logs = await kvPrefix(env, 'log:' + phone + ':');
     const msgs = Object.entries(logs)
       .map(([ts, v]) => { try { return { ts: Number(ts), ...JSON.parse(v) }; } catch { return null; } })
-      .filter(m => m && m.ts >= since && m.ts <= until).sort((a, b) => a.ts - b.ts);
+      .filter(m => m && m.ts >= since && m.ts <= until && m.ch !== 'sms').sort((a, b) => a.ts - b.ts);   /* 22/12: an SMS row is not a chat */
     if (!msgs.some(m => m.dir === 'in')) continue;
     out.push({ phone, ch: (cv.ch || [])[0] || 'client',
       text: msgs.map(m => (m.dir === 'in' ? 'הפונה: ' : 'המערכת: ') + String(m.text || '')).join('\n') });
@@ -14737,6 +14741,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         const j = r ? await r.json().catch(() => null) : null;
         const ok = !!(r && r.ok && j && j.data && j.data.id);
         out.push({ phone: to, ok, id: ok ? j.data.id : '', error: ok ? '' : JSON.stringify((j && j.errors) || r && r.status).slice(0, 160) });
+        await logSmsOut(env, { phone: to.slice(1), text, from, id: ok ? j.data.id : '', ok, error: ok ? '' : String((j && j.errors && j.errors[0] && j.errors[0].detail) || (r ? 'http-' + r.status : 'unreachable')), parts: smsParts(text), cents: ok ? SMS_PART_CENTS * smsParts(text) : 0, token: String(b.token || ''), kind: 'blast', who: 'מערכת (SMS חירום)' }).catch(() => {});   /* 22/12 the inbox thread */
         stream(env, { kind: 'wa_out', area: 'SMS', action: (ok ? '📤 SMS → ' : '⛔ SMS נכשל → ') + to.slice(1), ok, phone: to.slice(1), token: String(b.token || ''), detail: text, data: { channel: 'sms', from, id: ok ? j.data.id : '', error: ok ? '' : String((j && j.errors && j.errors[0] && j.errors[0].detail) || '') } }).catch(() => {});
       }
       return okJson({ ok: true, from, sent: out.filter(x => x.ok && !x.dry).length, dry: !!b.dry, results: out }, origin);

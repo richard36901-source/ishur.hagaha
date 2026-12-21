@@ -145,8 +145,9 @@ export function threadView(t, { now = Date.now(), dir = { phones: {}, events: {}
     text: String(m.text || '').slice(0, 4000), tmpl: m.tmpl || '', status: m.dir === 'out' ? (m.ok === false ? 'failed' : (m.status || (m.id ? 'sent' : ''))) : '', error: m.error || '',
     ch: m.ch || '', who: m.who || '', media: m.media ? { id: m.media.id || '', url: m.media.url || '', kind: m.media.kind || '', name: m.media.name || '', mime: m.media.mime || '' } : null,
     buttons: Array.isArray(m.buttons) ? m.buttons.slice(0, 6).map(b => ({ text: String(b.text || ''), type: b.type || '', url: b.url || '' })) : [] })).sort((a, b) => a.ts - b.ts);
-  const lastIn = msgs.filter(m => m.dir === 'in').reduce((x, m) => Math.max(x, m.ts), 0);
-  const lastCh = [...msgs].reverse().find(m => m.ch);
+  /* 22/12 sms-inbox.js: an SMS row is no WhatsApp message: it opens no 24 h window and names no line */
+  const lastIn = msgs.filter(m => m.dir === 'in' && m.ch !== 'sms').reduce((x, m) => Math.max(x, m.ts), 0);
+  const lastCh = [...msgs].reverse().find(m => m.ch && m.ch !== 'sms');
   const p = normP(t.phone); const who = dir.phones[p] || null; const ev = who && who.token ? dir.events[who.token] : null;
   const role = who && who.role === 'client' ? 'client' : lead ? 'lead' : who && who.role === 'guest' ? 'guest' : 'unknown';
   return { phone: p, name: (who && who.name) || t.wa_name || '', wa_name: t.wa_name || '', role, token8: ev ? ev.tok8 : '', token: role === 'client' && ev ? ev.token : '', event: ev ? ev.name : '',
