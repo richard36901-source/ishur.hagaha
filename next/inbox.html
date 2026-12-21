@@ -1324,7 +1324,7 @@
       if (current !== want) return;
       sel.disabled = false;
       if (!d || !d.ok) { sel.innerHTML = '<option value="">לא הצלחנו לטעון תבניות</option>'; $('tmplMsg').textContent = d && d.error === 'guests-number-not-connected' ? 'מספר האורחים לא מחובר.' : 'נסו שוב בעוד רגע.'; return; }
-      TPL = d.templates || []; TPL_LINE = d.channel;
+      TPL = (d.templates || []).filter(function (t) { return !t.off; }); TPL_LINE = d.channel;   /* off = switched off in the control center (status templates, 22/12) */
       sel.innerHTML = '<option value="">בוחרים תבנית</option>' + TPL.map(function (t) {
         return '<option value="' + esc(t.name) + '"' + (t.supported ? '' : ' disabled') + '>' + esc(t.name) + (t.lang && t.lang !== 'he' ? ' · ' + esc(t.lang) : '') + (t.supported ? '' : ' (לא נתמך מכאן)') + '</option>';
       }).join('');

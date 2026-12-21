@@ -18,13 +18,20 @@
      · syum     — only the OLD wrap-up template ishur_syum, which carries the
                   same four numbers. ishur_syum_v3 (the feedback request, no
                   numbers) is not a status update and is not gated.
-   What it does NOT gate: a message a person on the team sends by hand (the
-   board-link button, the inbox template picker), payment / upload / setup
-   reminders, the upgrade offers, login codes, the feedback request.
+     · the inbox template picker (22/12, Richard: "בטל") — /api/inbox/templates
+                  marks these templates supported:false + off, so next/inbox.html
+                  does not offer them and the MCP send tool refuses them.
+   What it does NOT gate: the board-link button in the admin, a direct call to
+   /api/inbox/send, payment / upload / setup reminders, the upgrade offers
+   (Richard 22/12: stay on), login codes, the feedback request.
    ========================================================================== */
 
 export const CLIENT_STATUS_SETTING = 'client_status_wa';
 export const CLIENT_STATUS_KEY = 'cfg:' + CLIENT_STATUS_SETTING;
+/* the templates that carry the numbers. Exact names: ishur_syum_v3 is not one of them. */
+export const CLIENT_STATUS_TEMPLATES = ['ishur_doch', 'ishur_doch_kod', 'ishur_syum'];
+/* also true for the footer / portfolio twin (<name>_f, <name>_n) */
+export const isClientStatusTemplate = name => CLIENT_STATUS_TEMPLATES.includes(String(name || '').replace(/_(f|n)$/, ''));
 
 /* true only when the stored value is "on". The engine does not always pass through cfg.js withCfg (a manual
    /api/daily-run, a test), so the stored value is read here directly. A failed read = off. */

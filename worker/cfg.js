@@ -56,7 +56,7 @@ export const SETTINGS = {
   rep_calls_retention: { he: 'שמירת הקלטות נציגות (חודשים)', node: 'rep_calls', type: 'int', default: 12, validate: intIn(1, 84) },
   /* 21/12 Richard: no WhatsApp to the client about send / RSVP numbers; who wants numbers opens the board. Default OFF.
      The engine reads cfg:client_status_wa itself (client-status.js). */
-  client_status_wa: { he: 'עדכוני סטטוס ללקוח בוואטסאפ (דוח שבוע-לפני עם מספרים) · כבוי = הלקוח רואה את הנתונים בלוח', node: 'report7', type: 'onoff', default: 'off', env: 'CLIENT_STATUS_WA' },
+  client_status_wa: { he: 'עדכוני סטטוס ללקוח בוואטסאפ (דוח שבוע-לפני עם מספרים, והתבניות האלה בבורר של האינבוקס) · כבוי = הלקוח רואה את הנתונים בלוח', node: 'report7', type: 'onoff', default: 'off', env: 'CLIENT_STATUS_WA' },
   event_hold: { he: 'עצירת אירוע (hold)', node: 'd_engine', type: 'bool', per: 'token' },
 };
 

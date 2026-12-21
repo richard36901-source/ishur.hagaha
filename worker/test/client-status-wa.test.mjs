@@ -232,3 +232,62 @@ test('planner: no report7 row with the switch off; the row is back with it on', 
   assert.ok(!off.includes('"node":"report7"'), 'off: not planned');
   assert.ok(on.includes('"node":"report7"'), 'on: planned');
 });
+
+/* ── 22/12 Richard ("בטל"): the status templates are not offered in the inbox template picker ─────────────── */
+{
+  const { handleInboxCompose } = await import('../inbox-send.js');
+  const { isClientStatusTemplate } = await import('../client-status.js');
+  const { readFileSync } = await import('node:fs');
+  const PH = '972520000099';
+  const mkv = (init = {}) => { const m = new Map(Object.entries(init)); return { m, get: async k => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, String(v)); }, delete: async k => { m.delete(k); } }; };
+  const envP = (init = {}, extra = {}) => ({ ADMIN_KEY: 'k', WA_PHONE_ID: 'N1', WA_TOKEN: 'ct', RATE: mkv({ ['conv:' + PH]: JSON.stringify({ phone: PH, msgs: 1, ch: ['client'], last_in_ts: Date.now() - 3600e3 }), ...init }), ...extra });
+  const T = name => ({ name, status: 'APPROVED', category: 'UTILITY', language: 'he', components: [{ type: 'BODY', text: 'שלום {{1}}' }] });
+  const META = ['ishur_doch', 'ishur_doch_f', 'ishur_doch_kod', 'ishur_syum', 'ishur_syum_n', 'ishur_syum_v3', 'ishur_tashlum', 'ishur_shidrug', 'ishur_tzikoret_kovetz'].map(T);
+  const dP = () => ({
+    okJson: o => new Response(JSON.stringify(o), { status: 200 }), deny: (s, e) => new Response(JSON.stringify({ ok: false, error: e }), { status: s }), cors: () => ({}),
+    adminKeyOk: async (e, k) => k === 'k', getUser: async () => null, readSession: async () => null,
+    fetch: async () => new Response(JSON.stringify({ data: META })),
+  });
+  const list = async e => {
+    const r = await handleInboxCompose(new Request('https://go.ishur.io/api/inbox/templates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: 'k', phone: PH }) }), e, '', '/api/inbox/templates', dP());
+    return (await r.json()).templates;
+  };
+  /* what next/inbox.html does with the answer: rows marked off are dropped, unsupported rows cannot be picked */
+  const offered = ts => ts.filter(t => !t.off && t.supported).map(t => t.name);
+  const STATUS = ['ishur_doch', 'ishur_doch_kod', 'ishur_syum'];
+  const OTHER = ['ishur_shidrug', 'ishur_syum_v3', 'ishur_tashlum', 'ishur_tzikoret_kovetz'];
+
+  test('picker: the exact status names and their twins, never ishur_syum_v3', () => {
+    for (const n of ['ishur_doch', 'ishur_doch_f', 'ishur_doch_n', 'ishur_doch_kod', 'ishur_syum', 'ishur_syum_f']) assert.equal(isClientStatusTemplate(n), true, n);
+    for (const n of ['ishur_syum_v3', 'ishur_shidrug', 'ishur_shidrug_sichot', 'ishur_tashlum', 'ishur_tzikoret_kovetz', 'hazmana_ishur', '']) assert.equal(isClientStatusTemplate(n), false, n);
+  });
+  test('picker: switch at default → the status templates are marked off and cannot be picked; the others are untouched', async () => {
+    const ts = await list(envP());
+    for (const n of STATUS) { const t = ts.find(x => x.name === n); assert.ok(t, n + ' is in the answer'); assert.equal(t.supported, false, n); assert.equal(t.off, 'client_status_wa', n); }
+    for (const n of OTHER) { const t = ts.find(x => x.name === n); assert.equal(t.supported, true, n); assert.equal(t.off, undefined, n); }
+    assert.deepEqual(offered(ts), OTHER);
+    assert.ok(!ts.some(t => /_(f|n)$/.test(t.name)), 'a twin does not come back as its own row');
+  });
+  test('picker: stored "off" beats an env "on"; switch on → the status templates are offered again', async () => {
+    assert.deepEqual(offered(await list(envP({ 'cfg:client_status_wa': JSON.stringify({ value: 'off' }) }, { CLIENT_STATUS_WA: 'on' }))), OTHER);
+    const on = await list(envP({ 'cfg:client_status_wa': JSON.stringify({ value: 'on' }) }));
+    assert.deepEqual(offered(on), [...STATUS, ...OTHER].sort());
+    assert.ok(!on.some(t => t.off));
+  });
+  test('picker: the switch acts on a cached list at once (no wait for the 10-minute cache)', async () => {
+    const e = envP();
+    assert.deepEqual(offered(await list(e)), OTHER);
+    await e.RATE.put('cfg:client_status_wa', JSON.stringify({ value: 'on' }));
+    assert.equal(offered(await list(e)).includes('ishur_doch'), true);
+    await e.RATE.delete('cfg:client_status_wa');
+    assert.deepEqual(offered(await list(e)), OTHER);
+  });
+  test('picker: the inbox pages drop the rows (next/inbox.html filter; the retired inbox.html list)', () => {
+    const next = readFileSync(new URL('../../next/inbox.html', import.meta.url), 'utf8');
+    assert.match(next, /TPL = \(d\.templates \|\| \[\]\)\.filter\(function \(t\) \{ return !t\.off; \}\)/);
+    const old = readFileSync(new URL('../../inbox.html', import.meta.url), 'utf8');
+    const tm = old.slice(old.indexOf('var TMPLS = {'), old.indexOf("var sel = $('tmplSel')"));
+    assert.ok(tm.includes("'ishur_tashlum':") && tm.includes("'hazmana_ishur':") && tm.includes("'ishur_shulchan':"));
+    assert.ok(!/^\s*'ishur_doch':/m.test(tm) && !/^\s*'ishur_syum':/m.test(tm));
+  });
+}

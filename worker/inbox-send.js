@@ -8,7 +8,7 @@
         → {ok, phone, line:{channel, kind, phone_id, label}, window:{open, last_in_ts, closes_at},
            quiet:{quiet, rule, until}, who:{name, via}, limits}
      /api/inbox/templates  {admin_key, phone}
-        → {ok, channel, templates:[{name, lang, category, body, params, header, button_param, supported}]}
+        → {ok, channel, templates:[{name, lang, category, body, params, header, button_param, supported[, off]}]}
      /api/inbox/media      multipart/form-data {phone, file[, admin_key]}  (key also as x-admin-key header)
         → {ok, media:{id, kind, mime, name, size, phone_id}}
      /api/inbox/send       {admin_key, phone, kind:'text'|'media'|'template', text?,
@@ -35,6 +35,7 @@ import {
   clientOnPortfolio, clientPhoneId, clientWaba, clientToken, templateAllowedOn,
 } from './whatsapp.js';
 import { logEvent } from './evlog.js';
+import { clientStatusOn, isClientStatusTemplate, CLIENT_STATUS_SETTING } from './client-status.js';
 import { isStaging, isAllowedPhone } from './staging-guard.js';
 
 export const GRAPH = 'https://graph.facebook.com/v21.0';
@@ -254,7 +255,12 @@ export async function handleInboxCompose(request, env, origin, path, d) {
     if (line.error) return jres(d, origin, { ok: false, error: line.error });
     const t = await loadTemplates(env, line.channel, d);
     if (!t.ok) return jres(d, origin, { ok: false, error: t.error });
-    return jres(d, origin, { ok: true, channel: line.channel, templates: pickTemplates(t.list, line.channel) });
+    /* 22/12 Richard: the status templates (numbers to the client) are not offered while cfg client_status_wa is off.
+       Marked after the cache read, so the switch acts at once. supported:false = the page cannot pick it and the
+       MCP send tool refuses it; off = the page does not show the row at all. */
+    const statusOn = await clientStatusOn(env);
+    const templates = pickTemplates(t.list, line.channel).map(x => (!statusOn && isClientStatusTemplate(x.name)) ? { ...x, supported: false, off: CLIENT_STATUS_SETTING } : x);
+    return jres(d, origin, { ok: true, channel: line.channel, templates });
   }
   if (path === '/api/inbox/send') return handleSend(request, env, origin, d, { b, phone, conv, line, now });
   return d.deny(404, 'unknown-route', origin);

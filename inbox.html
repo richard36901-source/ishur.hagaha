@@ -758,10 +758,9 @@
   /* ── template popup ── */
   var TMPLS = {
     'ishur_tashlum': { label: 'קישור העלאה למשלם', params: ['שם פרטי', 'קישור העלאה'] },
-    'ishur_doch': { label: 'דוח ללקוח', params: ['שם האירוע', 'אישרו', 'סועדים', 'סירבו', 'ממתינים', 'קישור דשבורד'] },
+    /* 22/12 Richard: 'ishur_doch' (דוח ללקוח) and 'ishur_syum' (סיום אירוע) are no longer offered: no status numbers to a client on WhatsApp */
     'hazmana_ishur': { label: 'הזמנה לאורח', params: ['שם האורח', 'סוג האירוע', 'בעלי השמחה', 'תאריך', 'שעה', 'מקום'] },
     'ishur_shulchan': { label: 'מספר שולחן', params: ['שם האורח', 'שם האירוע', 'מספר שולחן'] },
-    'ishur_syum': { label: 'סיום אירוע', params: ['שם האירוע', 'אישרו', 'סועדים', 'סירבו', 'ללא מענה', 'קישור ביקורת', 'קישור המלצה'] },
   };
   var sel = $('tmplSel');
   Object.keys(TMPLS).forEach(function (k) {
