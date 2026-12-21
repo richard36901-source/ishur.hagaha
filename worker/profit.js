@@ -1,0 +1,181 @@
+/* profit.js — the ONE calculation of ishur's profit per month (22/12/2026, Richard).
+   Every surface that shows profit calls profitReport() here: the ops finance screen and the MCP
+   finance tool (/api/ops/finance), the periodic report, the per-event profit and /api/cost-log.
+   Pure: no KV, no network. ops-money.js (buildProfit) gathers the rows and hands them in.
+
+   Richard's rules:
+   · counted from 2026-09-01.
+   · prices include 18% VAT: vat = gross × 18/118; profit is taken from the revenue without VAT.
+   · Grow fee BEFORE VAT: card / Apple Pay / Google Pay 1.4% + ₪1.20, Bit 1.7% + ₪1.20, bank transfer ₪1.00.
+     A fee read off Grow's own report wins over the tariff. A payment that did not go through Grow has no fee.
+   · USD rows use the Bank of Israel rate of their own day; the flat rate is only a labelled fallback.
+   · only ishur costs reduce the profit. Shared tools are listed below it and never deducted:
+     Anthropic (shown from 2026-10 only), Monday, the part of Make that is not ishur, Cloudflare's base fee.
+   · a fixed (recurring / manual) line counts only when that vendor has no real receipt in that month.
+   · a failed charge is never a cost. A line with no real bill behind it is labelled unverified. */
+
+export const PROFIT_FROM = '2026-09-01';
+export const VAT_PCT = 18;
+export const FX_FALLBACK = 3.7;
+export const FEE_RULES = { card: { pct: 1.4, fixed: 1.2 }, bit: { pct: 1.7, fixed: 1.2 }, transfer: { pct: 0, fixed: 1 }, direct: { pct: 0, fixed: 0 } };
+/* ishur = the part of the vendor's bill that is ishur's cost; the rest is a shared tool */
+export const TOOLS = {
+  make: { name: 'Make', ishur: 0.91 },            /* org "Richard Main" only (vendorexp.normRow drops other orgs); ishur ≈ 91% of its credits */
+  anthropic: { name: 'Anthropic', ishur: 0, from: '2026-10' },
+  monday: { name: 'Monday', ishur: 0 },
+  cloudflare: { name: 'Cloudflare', ishur: 1, base_usd: 5 },   /* the $5 Workers base fee is shared; usage above it is ishur */
+  retell: { name: 'Retell', ishur: 1 },
+  telnyx: { name: 'Telnyx', ishur: 1 },
+};
+const ALIASES = [['make', /\bmake\b|celonis|מייק/i], ['cloudflare', /cloudflare|cf_workers|קלאוד\s*פלייר|קלאודפלייר/i], ['monday', /monday|מאנדיי|מנדיי/i],
+  ['anthropic', /anthropic|claude|אנתרופיק|קלוד/i], ['retell', /retell|ריטל/i], ['telnyx', /telnyx|טלניקס/i]];
+export const vendorOf = (name) => { const s = String(name || ''); const a = ALIASES.find((x) => x[1].test(s)); return a ? a[0] : ''; };
+export const COST_LINES = ['wa', 'calls', 'ads', 'hostess', 'fixed', 'manual'];
+
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+export const vatIn = (gross) => r2((Number(gross) || 0) * VAT_PCT / (100 + VAT_PCT));
+
+export function payMethod(e) {
+  const ref = String((e && (e.source === 'grow' ? e.ref : e.grow_ref)) || '');
+  if (!e || (e.source !== 'grow' && !ref)) return 'direct';
+  const m = String(e.method || '');
+  if (/העברה|transfer/i.test(m)) return 'transfer';
+  if (/bit|ביט/i.test(m) || /^1[5-9]\d{7}$/.test(ref)) return 'bit';
+  return 'card';
+}
+/* the clearing fee of one payment, before VAT */
+export function feeExVat(e, { rules = FEE_RULES, actual = {} } = {}) {
+  const method = payMethod(e), ref = String((e.source === 'grow' ? e.ref : e.grow_ref) || '');
+  if (method === 'direct') return { ils: 0, method, actual: true };
+  if (ref && actual && actual[ref] != null) return { ils: r2(actual[ref]), method, actual: true };
+  const r = rules[method] || rules.card;
+  return { ils: r2((Number(e.sum) || 0) * r.pct / 100 + r.fixed), method, actual: false };
+}
+/* fx: { 'YYYY-MM-DD': rate }. A day with no published rate (Friday, Saturday, holiday) takes the last one before it. */
+export function fxTable(fx) {
+  const days = Object.keys(fx || {}).filter((k) => Number(fx[k]) > 0).sort();
+  return (day) => {
+    let lo = 0, hi = days.length - 1, hit = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (days[mid] <= day) { hit = mid; lo = mid + 1; } else hi = mid - 1; }
+    return hit < 0 ? { rate: FX_FALLBACK, fallback: true } : { rate: Number(fx[days[hit]]), day: days[hit] };
+  };
+}
+const monthEnd = (m) => { const [y, mo] = m.split('-').map(Number); return `${m}-${String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, '0')}`; };
+export function monthsFrom(from, to) { const out = []; let m = from.slice(0, 7); while (m <= to.slice(0, 7)) { out.push(m); const [y, mo] = m.split('-').map(Number); m = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; } return out; }
+
+/* One month. entries: revenue entries of ops-money.revenueEntries ({day, sum, ref, source, method, grow_ref}).
+   refunds: [{day, amount_ils}]. costs: [{line, name, day, ils | usd, vendor?, receipt?, recurring?, failed?, verified?, source?}]. */
+export function monthProfit({ month, entries = [], refunds = [], costs = [], fx = null, actual = {}, share = {}, today = '', flags = {} }) {
+  const rate = typeof fx === 'function' ? fx : fxTable(fx);
+  const inM = (d) => String(d || '').slice(0, 7) === month;
+  let revenue = 0, fees = 0, payments = 0, feeEst = 0; const byMethod = {};
+  for (const e of entries) {
+    if (!inM(e.day)) continue;
+    const f = feeExVat(e, { actual });
+    revenue += Number(e.sum) || 0; fees += f.ils; payments++; if (!f.actual) feeEst++;
+    const b = (byMethod[f.method] = byMethod[f.method] || { payments: 0, sum: 0, fee: 0 }); b.payments++; b.sum = r2(b.sum + (Number(e.sum) || 0)); b.fee = r2(b.fee + f.ils);
+  }
+  const refunded = r2(refunds.filter((x) => inM(x.day)).reduce((t, x) => t + (Number(x.amount_ils) || 0), 0));
+  revenue = r2(revenue - refunded);
+  const vat = vatIn(revenue), net = r2(revenue - vat);
+
+  const rows = [], ignored = [], fxUsed = { min: null, max: null, fallback: false };
+  for (const c of costs) {
+    if (!inM(c.day)) continue;
+    if (c.failed) { ignored.push({ name: c.name, why: 'failed-charge' }); continue; }
+    let ils = Number(c.ils) || 0, usd, fxr;
+    if (c.usd != null) { const q = rate(c.day); usd = Number(c.usd) || 0; fxr = q.rate; ils = usd * q.rate; if (q.fallback) fxUsed.fallback = true; fxUsed.min = fxUsed.min == null ? q.rate : Math.min(fxUsed.min, q.rate); fxUsed.max = fxUsed.max == null ? q.rate : Math.max(fxUsed.max, q.rate); }
+    if (!(ils > 0)) continue;
+    rows.push({ ...c, vendor: c.vendor || vendorOf(c.name), ils, usd, fx: fxr });
+  }
+  /* a fixed line stands only when the vendor sent no real receipt this month */
+  const receipted = new Set(rows.filter((x) => x.receipt && x.vendor).map((x) => x.vendor));
+  const kept = [];
+  for (const x of rows) {
+    if (!x.receipt && x.vendor && receipted.has(x.vendor) && (x.line === 'fixed' || x.line === 'manual')) { ignored.push({ name: x.name, ils: r2(x.ils), why: 'receipt-exists' }); continue; }
+    kept.push(x);
+  }
+  /* ishur's part against the shared part */
+  const lines = [], shared = [];
+  const cfBase = { left: 0 }; { const q = rate(monthEnd(month) < today || !today ? monthEnd(month) : today); cfBase.left = TOOLS.cloudflare.base_usd * q.rate; }
+  for (const x of kept) {
+    const t = TOOLS[x.vendor], out = { line: x.line, name: x.name, ils: r2(x.ils), verified: !!x.verified, source: x.source || '', ...(x.usd != null ? { usd: r2(x.usd), fx: x.fx } : {}), ...(x.vendor ? { vendor: x.vendor } : {}) };
+    if (!t || (x.line !== 'fixed' && x.line !== 'manual')) { lines.push(out); continue; }
+    if (t.from && month < t.from) { ignored.push({ name: x.name, ils: r2(x.ils), why: 'before-' + t.from }); continue; }
+    let part = share && share[x.vendor] != null && x.vendor === 'make' ? Number(share[x.vendor]) : t.ishur, mine = x.ils * part;
+    if (x.vendor === 'cloudflare') { const base = Math.min(mine, cfBase.left); cfBase.left -= base; mine -= base; }
+    if (mine > 0.004) lines.push({ ...out, ils: r2(mine) });
+    if (x.ils - mine > 0.004) shared.push({ name: out.name, vendor: x.vendor, ils: r2(x.ils - mine), verified: out.verified });
+  }
+  const c = Object.fromEntries(COST_LINES.map((k) => [k, r2(lines.filter((l) => l.line === k).reduce((t, l) => t + l.ils, 0))]));
+  fees = r2(fees);
+  const total = r2(fees + COST_LINES.reduce((t, k) => t + c[k], 0));
+  const profit = r2(net - total);
+  const gaps = (flags.gaps && flags.gaps[month]) || [], gapIls = r2(gaps.reduce((t, g) => t + Math.abs(Number(g.ils) || 0), 0));
+  const why = [];
+  if (!today || monthEnd(month) >= today) why.push('month-not-ended');
+  if (feeEst) why.push('grow-report-missing');           /* fees by the tariff, not by Grow's own report */
+  if (flags.truncated) why.push('payments-read-cut');
+  if (flags.gaps == null) why.push('morning-not-checked'); else if (gapIls > 1) why.push('morning-gap');
+  return { month, revenue, refunds: refunded, vat, net, payments, by_method: byMethod, fees, fees_estimated: feeEst,
+    costs: { ...c, fees, total }, lines, profit, margin_pct: net > 0 ? Math.round(1000 * profit / net) / 10 : null,
+    shared, shared_total: r2(shared.reduce((t, s) => t + s.ils, 0)),
+    unverified: [...new Set(lines.filter((l) => !l.verified).map((l) => l.line === 'fixed' || l.line === 'manual' ? l.name : l.line))],
+    ignored, fx: fxUsed, open: why.length > 0, open_why: why, gaps, gap_ils: gapIls };
+}
+
+export function profitReport(input) {
+  const today = input.today || '', fx = fxTable(input.fx);
+  const months = monthsFrom(PROFIT_FROM, today || PROFIT_FROM).map((month) => monthProfit({ ...input, month, fx }));
+  const sum = (k) => r2(months.reduce((t, m) => t + (Number(m[k]) || 0), 0));
+  return { from: PROFIT_FROM, to: today, vat_pct: VAT_PCT, fee_rules: FEE_RULES, months,
+    total: { revenue: sum('revenue'), vat: sum('vat'), net: sum('net'), fees: sum('fees'), costs: r2(months.reduce((t, m) => t + m.costs.total, 0)), profit: sum('profit'), shared: sum('shared_total') },
+    open_months: months.filter((m) => m.open).map((m) => m.month), alerts: months.filter((m) => m.gap_ils > 1).map((m) => ({ month: m.month, gap_ils: m.gap_ils, gaps: m.gaps })) };
+}
+
+/* the month in the shape the ops finance screen has always read (pnl rows) */
+export function asPnl(m) {
+  const gross = r2(m.net - m.costs.wa - m.costs.calls - m.costs.hostess - m.costs.fees);
+  return { month: m.month, revenue: m.revenue, vat: m.vat, revenue_ex_vat: m.net,
+    costs: { wa: m.costs.wa, calls: m.costs.calls, hostess: m.costs.hostess, fees: m.costs.fees, event: 0, ads: m.costs.ads, fixed: m.costs.fixed, manual: m.costs.manual, total: m.costs.total },
+    gross, net: m.profit, gross_margin_pct: m.net > 0 ? Math.round(1000 * gross / m.net) / 10 : null, margin_pct: m.margin_pct,
+    shared: m.shared, shared_total: m.shared_total, open: m.open, open_why: m.open_why, unverified: m.unverified, fees_estimated: m.fees_estimated };
+}
+
+/* one event, by the same VAT rule. ev: {revenue (gross, net of refunds), fee, msgs_cost, calls_cost, hostess_pay, extra_cost} */
+export function eventLine(ev) {
+  const revenue = r2(ev.revenue), vat = vatIn(revenue), net = r2(revenue - vat);
+  const costs = r2((Number(ev.fee) || 0) + (Number(ev.msgs_cost) || 0) + (Number(ev.calls_cost) || 0) + (Number(ev.hostess_pay) || 0) + (Number(ev.extra_cost) || 0));
+  const profit = r2(net - costs);
+  return { ...ev, revenue, vat, net, margin: profit, profit, margin_pct: net > 0 ? Math.round(1000 * profit / net) / 10 : null };
+}
+/* events + what no event carries (ads, fixed costs, the WhatsApp/calls spend not tied to an event, income with no event) = the months */
+export function eventView(events, report) {
+  const rows = (events || []).map(eventLine), of = r2(rows.reduce((t, e) => t + e.profit, 0));
+  return { events: rows, events_profit: of, unattributed: r2(report.total.profit - of), total_profit: report.total.profit };
+}
+
+/* Morning documents against payment rows, both ways, per month. docs: ishur income documents
+   [{number, type, day, ils}] (320 invoice-receipt, 330 credit). entries/refunds as above. A document that a credit note
+   cancelled in full needs no payment row. */
+export const isIshurDoc = (d) => /אישורי הגעה|ishur/i.test(String((d && d.description) || ''));
+export function morningGaps({ docs = [], entries = [], refunds = [], from = PROFIT_FROM, to = '9999' } = {}) {
+  const out = {}; const M = (m) => (out[m] = out[m] || []);
+  const months = new Set([...docs.map((d) => d.day.slice(0, 7)), ...entries.map((e) => e.day.slice(0, 7))]);
+  for (const m of [...months].sort()) {
+    if (m < from.slice(0, 7) || m > to.slice(0, 7)) continue;
+    const inv = docs.filter((d) => d.type !== 330 && d.day.slice(0, 7) === m && d.ils > 0).map((d) => ({ ...d }));
+    const credits = docs.filter((d) => d.type === 330 && d.day.slice(0, 7) === m).map((d) => ({ ...d }));
+    const pays = entries.filter((e) => e.day.slice(0, 7) === m).map((e) => ({ ref: e.ref, day: e.day, ils: r2(e.sum) }));
+    const take = (list, ils) => { const i = list.findIndex((x) => !x.used && Math.abs(x.ils - ils) < 0.01); if (i < 0) return null; list[i].used = true; return list[i]; };
+    for (const d of inv) if (take(pays, d.ils)) d.used = true;
+    /* what is left: a credit note first cancels an invoice that has no payment row, else it documents a refund */
+    const refs = refunds.filter((x) => String(x.day).slice(0, 7) === m).map((x) => ({ ils: r2(x.amount_ils) }));
+    for (const c of credits) { if (take(inv, c.ils)) { c.used = true; continue; } if (take(refs, c.ils)) c.used = true; }
+    for (const d of inv) if (!d.used) M(m).push({ kind: 'invoice-without-payment', number: d.number, day: d.day, ils: d.ils });
+    for (const p of pays) if (!p.used) M(m).push({ kind: 'payment-without-invoice', ref: p.ref, day: p.day, ils: p.ils });
+    for (const c of credits) if (!c.used) M(m).push({ kind: 'credit-without-refund', number: c.number, day: c.day, ils: c.ils });
+    if (!out[m]) out[m] = [];
+  }
+  return out;
+}
