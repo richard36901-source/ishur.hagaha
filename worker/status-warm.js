@@ -25,16 +25,21 @@ const UUID = /^[0-9a-f-]{36}$/;
 
 /* every key the route reads for any event, in the order it reads them */
 export function statusWarmPlan(token) {
-  const t = token, t8 = token.slice(0, 8);
+  const t = token, t8 = token.slice(0, 8), t16 = token.replace(/-/g, '').slice(8, 16);   /* referral.js codeOf / codeOfCommission */
   return {
     gets: ['refcred:' + t8, 'ref:' + t8, 'wave:' + t + ':1', 'wave:' + t + ':2', 'wave:' + t + ':3', 'calldate:' + t, 'esc:' + t, 'nocalls:' + t, 'todadate:' + t,
       'extrasend:' + t, 'callsaddon:' + t, 'clientstop:' + t, 'callround:' + t, 'pubof:' + t, 'venuecommit:' + t, 'msgaddon:' + t + ':cancel', 'msgaddon:' + t + ':postpone',
       'cancelmsg:' + t, 'sentdate:' + t, 'vidok:' + t, 'hostess:' + t, 'hostessplan:' + t, 'hostesstravel:' + t, 'giftlinks:' + t, 'subevents:' + t, 'customtmpl:' + t,
       'invoice:' + t, 'extraq:' + t, 'evsettings:' + t, 'btnmap:' + t, 'terms:' + t,
-      /* 29/11 gifts_from_us (manage-pay.js readAddonKv) */ 'paid:' + t, 'gaddbonus:' + t, 'gadd:' + t, 'addon:' + t, 'selfregpaid:' + t, 'design:' + t],
-    lists: [1, 2, 3].map(n => ({ prefix: `wsent:${t}:${n}:`, limit: 1000 })).concat([
+      /* 29/11 gifts_from_us (manage-pay.js readAddonKv) */ 'paid:' + t, 'gaddbonus:' + t, 'gadd:' + t, 'addon:' + t, 'selfregpaid:' + t, 'design:' + t,
+      /* 22/12: reads added to the route since 28/11, each made on every open with no condition before it (index.js, the block after warmStatus) */
+      'wave:' + t + ':4', 'callrday:' + t + ':2', 'callrday:' + t + ':3', 'callrday:' + t + ':4', 'addrdate:' + t, 'callreal:' + t,
+      'rem2:' + t, 'rem2off:' + t, 'remoff:' + t, 'todaon:' + t, 'std:' + t, 'hostonly:' + t],
+    lists: [1, 2, 3, 4].map(n => ({ prefix: `wsent:${t}:${n}:`, limit: 1000 })).concat([
       { prefix: 'wrong:' + t + ':', limit: 1000 }, { prefix: `s5d:${t}:`, limit: 1 }, { prefix: `s5t:${t}:`, limit: 1 }, { prefix: `s3t:${t}:`, limit: 1 },
-      { prefix: 'invoice:' + t, limit: 50 }]),
+      { prefix: 'invoice:' + t, limit: 50 },
+      /* 22/12: the referral card's two listings (referralSummary → refRecordsOf) */
+      { prefix: 'refrec:' + t8 + ':', limit: 500 }, { prefix: 'refrec:' + t16 + ':', limit: 500 }]),
   };
 }
 /* the token record exists and the sheet is read → every read below starts now */

@@ -1,8 +1,8 @@
 // node --test worker/test/board-speed.test.mjs — 28/11 board-speed (docs/BOARD-SPEED-2026-11-28.md):
 // the client board's data route starts its KV reads together instead of one after another.
 // §1 the answer is byte-identical with the switch off (BOARD_FAST=0 = the route as it was);
-// §2 no KV read is added (fewer are made); §3 with a real per-call delay and the platform's six connections at a time
-// the route answers in under half the time; §4 an unknown token costs no more reads than before;
+// §2 no KV read is added (fewer are made); §3 with a modelled per-call delay and the platform's six connections at a time
+// the route answers in under half the time (a model clock, not the real one: 22/12 note above §3); §4 an unknown token costs no more reads than before;
 // §5 the warm copies never outlive a write, never cross keys, and expire.
 import { test, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,12 +11,15 @@ import { meterEnv, warmKv, WARM_MS } from '../kvmeter.js';
 import { statusWarmPlan } from '../status-warm.js';
 
 const TOK = '11111111-2222-3333-4444-555555555555', OTHER = '99999999-2222-3333-4444-555555555555';
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-/* a KV fake that logs every call, and can answer slowly through at most `conc` calls at a time (Workers: 6 connections) */
+/* a KV fake that logs every call, and can answer slowly through at most `conc` calls at a time (Workers: 6 connections).
+   The delay is on a model clock (22/12): a slow call waits until step() lets it through. step() starts waiting calls while a
+   connection is free, then moves the clock to the earliest call still running and answers it. No real time passes. */
 function kv(init = {}, { lat = 0, conc = 6 } = {}) {
-  const m = new Map(Object.entries(init)), log = []; let busy = 0; const q = [];
-  const slot = async () => { if (!lat) return; if (busy >= conc) await new Promise(r => q.push(r)); busy++; await sleep(lat); busy--; const n = q.shift(); if (n) n(); };
-  return { m, log,
+  const m = new Map(Object.entries(init)), log = []; const q = [], busy = []; const clock = { now: 0 };
+  const slot = async () => { if (!lat) return; await new Promise(r => q.push(r)); };
+  const step = () => { while (q.length && busy.length < conc) busy.push({ end: clock.now + lat, r: q.shift() });
+    if (!busy.length) return false; const c = busy.shift(); clock.now = c.end; c.r(); return true; };
+  return { m, log, clock, step,
     get: async k => { log.push('G ' + k); await slot(); return m.has(k) ? m.get(k) : null; },
     getWithMetadata: async k => { log.push('M ' + k); await slot(); return { value: m.has(k) ? m.get(k) : null, metadata: null }; },
     put: async (k, v) => { log.push('P ' + k); await slot(); m.set(k, typeof v === 'string' ? v : 'bin'); },
@@ -94,17 +97,30 @@ test('§2 fewer KV reads, never more: a warmed key is read once, answered guests
   for (const o of plan.lists) assert.ok(na.has('L ' + o.prefix), 'plan lists a listing the route does not make: ' + o.prefix);
 });
 
-test('§3 with 4 ms per KV call and six at a time the answer comes in under half the time', async () => {
-  mock.timers.reset();   /* real clock for the stopwatch */
+/* 22/12: §3 used the real clock (performance.now around two requests). That stopwatch also counted the timer overhead of
+   every 4 ms setTimeout and the CPU work of the route, both of which grow with machine load and sit in both readings, so the
+   ratio moved toward 1 on a busy machine and the test failed in about half of the full-suite runs. The claim is about KV
+   waits only, so the clock is now the model's own: the route runs until it is waiting on KV (one turn of the event loop
+   with no hash still being computed), then the KV fake answers the earliest call and moves its clock. The result is the
+   exact modelled wait, the same on every run. The 0.5 limit is unchanged. */
+async function modelled(e) {
+  const names = ['digest', 'sign', 'importKey', 'verify'], real = names.map(f => crypto.subtle[f]); let hashing = 0;
+  names.forEach((f, i) => { crypto.subtle[f] = (...x) => { hashing++; return real[i].apply(crypto.subtle, x).finally(() => { hashing--; }); }; });
   try {
-    SNAP = snap(195);
-    const a = env(195, false, { lat: 4 }), b = env(195, true, { lat: 4 });
-    let t = performance.now(); const ra = await ask(a); const slow = performance.now() - t;
-    t = performance.now(); const rb = await ask(b); const fast = performance.now() - t;
-    assert.equal(ra.status, 200); assert.equal(rb.status, 200);
-    console.log(`  modelled: ${Math.round(slow)} ms → ${Math.round(fast)} ms (${reads(a.RATE.log).length} → ${reads(b.RATE.log).length} reads)`);
-    assert.ok(fast < slow * 0.5, `${Math.round(fast)} ms is not under half of ${Math.round(slow)} ms`);
-  } finally { mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-28T10:00:00Z') }); }
+    let res, err, done = false, idle = 0; ask(e).then(r => { res = r; done = true; }, x => { err = x; done = true; });
+    while (!done) { await new Promise(r => setImmediate(r)); if (done || hashing) continue;
+      if (e.RATE.step()) idle = 0; else if (++idle > 100000) throw new Error('the route waits on something that is not KV'); }
+    if (err) throw err; return { res, ms: e.RATE.clock.now };
+  } finally { names.forEach((f, i) => { crypto.subtle[f] = real[i]; }); }
+}
+
+test('§3 with 4 ms per KV call and six at a time the answer comes in under half the time', async () => {
+  SNAP = snap(195);
+  const a = env(195, false, { lat: 4 }), b = env(195, true, { lat: 4 });
+  const { res: ra, ms: slow } = await modelled(a); const { res: rb, ms: fast } = await modelled(b);
+  assert.equal(ra.status, 200); assert.equal(rb.status, 200);
+  console.log(`  modelled: ${slow} ms → ${fast} ms (${reads(a.RATE.log).length} → ${reads(b.RATE.log).length} reads)`);
+  assert.ok(fast < slow * 0.5, `${fast} ms is not under half of ${slow} ms`);
 });
 
 test('§4 an unknown token: 404 and not one read more than before (nothing is warmed until the event exists)', async () => {

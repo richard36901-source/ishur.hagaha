@@ -319,7 +319,9 @@ test('biz_verification: status change is recorded with history and refreshes biz
 
 /* ── 15. gift blast watcher (chat watcher #2) ── */
 test('gift_blast: failures/waiting in today\'s blast → fail + pending resume; approval runs ONE real slice through the gift-blast handler', async () => {
-  const audit = [{ ts: Date.now() - 20 * MIN, at: new Date().toISOString(), kind: 'event', action: 'מתנה לאורחים אחרי האירוע (gift-blast)', ok: false, token: TOK, detail: 'נשלחו 30 · נכשלו 2 · ממתינים 14 · דולגו 1' }];
+  /* 22/12: the record's time is now, not 20 minutes ago: the watcher only asks "is it from today", and from 00:00 to 00:20 a record
+     20 minutes old is yesterday's, which failed this test every night. No assertion changed. */
+  const audit = [{ ts: Date.now(), at: new Date().toISOString(), kind: 'event', action: 'מתנה לאורחים אחרי האירוע (gift-blast)', ok: false, token: TOK, detail: 'נשלחו 30 · נכשלו 2 · ממתינים 14 · דולגו 1' }];
   const h = harness({ audit });
   await h.run({ only: 'gift_blast' });
   const f = finding(h, 'gift_blast:c1c5fcf5'); assert.equal(f.status, 'fail');
