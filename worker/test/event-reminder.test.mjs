@@ -151,3 +151,24 @@ test('the engine: read once per run, both reminder waves, falls back to the hous
   assert.match(src, /wavePreview\(env, tok, ev, sk\.wave, \{ tmplText, customTemplateFor, eventReminderFor, heDate, guestNameOn: gnOn \}\)/);
   assert.match(src, /opsJob\(env, 'checkCustomTemplates', async \(\) => \{[^\n]*checkEventReminders\(env, \{ kvPrefix, logEvent/);
 });
+
+test('through the real send door: Meta refusing the copy (132001 / 132015) comes back as a template error, not held and not permanent', async () => {
+  const { sendTemplate, _resetBudgetMemory } = await import('../whatsapp.js');
+  const realFetch = globalThis.fetch; const posts = [];
+  try {
+    for (const [code, message] of [[132001, 'Template name does not exist in the translation'], [132015, 'Template is paused'], [131026, 'Message undeliverable']]) {
+      _resetBudgetMemory(); posts.length = 0;
+      globalThis.fetch = async (url, init = {}) => {
+        const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
+        if (/\/messages$/.test(String(url)) && init.method === 'POST') { posts.push(JSON.parse(init.body)); return json({ error: { code, message } }, 400); }
+        return json({});
+      };
+      const e = { RATE: kv({}), WA_PHONE_ID_GUESTS: 'A', WA_TOKEN_GUESTS: 't', WA_TOKEN: 'tc', WA_PHONE_ID: 'C' };
+      const res = await sendTemplate(e, '0521230000', 'hazmana_ishur_ev_abcdef12_1', ['רות', 'בר מצווה', 'דן ורות ישראלי', '01.03.2027', '19:00', 'אולם הדוגמה, חיפה'], '', 'he', 'guests', { occasion: 'בר מצווה', wave: 2, token: TOKEN, name: 'רות' });
+      assert.equal(res.ok, false); assert.ok(posts.length >= 1); assert.equal(posts[0].template.name, 'hazmana_ishur_ev_abcdef12_1');
+      assert.equal(posts[0].template.components.find(c => c.type === 'body').parameters.length, 6);
+      assert.ok(!res.held && !res.permanent, 'the engine may retry this guest with the house reminder');
+      assert.equal(ER.isTemplateError(res.error || res.why), code !== 131026, String(res.error));
+    }
+  } finally { globalThis.fetch = realFetch; }
+});
