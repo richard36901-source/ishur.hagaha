@@ -29,6 +29,10 @@ TELNYX_SMS_PROFILE = "4001a27a-7b99-4d07-a688-df5d0b739bc5"   # Telnyx messaging
 SMS_ALL_EVENTS = "1"        # every event is in without a tick; smsoff:<token> (/api/event-flag flag "smsoff") takes one event out
 SMS_PART_CENTS = "23.1"
 SMS_ONE_PART = "1"   # 22/12 Richard: every SMS is one part, long names get the shorter wording     # USD cents per SMS part to Israel: Telnyx's own detail record of 15/12 (rate 0.231). The $0.04 first assumed was wrong
+# 22/12 Richard: a cheaper SMS vendor. To move the SMS from Telnyx to TextMe (about 5 agorot a message, own package):
+#   npx wrangler secret put TEXTME_TOKEN   (console: Settings > API Token Management) and TEXTME_USER (the username),
+#   then set SMS_PROVIDER = "textme", SMS_PART_CENTS = "1.6" (5 agorot + VAT in US cents) and TEXTME_SENDER (a verified sender).
+# SMS_PROVIDER = "textme"
 # SMS_BALANCE_FLOOR = "10"  # USD kept in the Telnyx balance for the calls: under it no SMS goes out (default 10)
 # SMS_CALL_GAP_H = "4"      # hours the dialer waits after a guest's SMS before it rings them (default 4)
 # SMS_FALLBACK_CAP = "20"   # SMS per hour, all events together (default 20, at most 50)

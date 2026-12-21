@@ -163,7 +163,23 @@ export async function resolveGuestKey(env, key) {
 }
 
 /* the name the SMS leaves from (alphanumeric: Israel gets no reply path) */
-export const smsSender = env => String((env && env.TELNYX_SMS_SENDER) || 'ishur');
+export const smsSender = env => String((env && (smsProvider(env) === 'textme' ? env.TEXTME_SENDER : env.TELNYX_SMS_SENDER)) || 'ishur');
+/* 22/12 Richard: "תמצא לי ספק אסמס זול יותר". SMS_PROVIDER=textme sends through TextMe (Israel, about 5 agorot a
+   message, its own prepaid package) in place of Telnyx (about 85 agorot, the calls' balance). Anything else = Telnyx. */
+export const smsProvider = env => (env && String(env.SMS_PROVIDER || '').toLowerCase() === 'textme' ? 'textme' : 'telnyx');
+export const smsConfigured = env => !!env && (smsProvider(env) === 'textme' ? !!(env.TEXTME_TOKEN && env.TEXTME_USER) : !!(env.TELNYX_KEY && env.TELNYX_SMS_PROFILE));
+/* TextMe: POST https://my.textme.co.il/api, Bearer token, JSON root "sms". The answer is HTTP 200 either way: only
+   status 0 with a shipment_id is a send. There is no idempotency key, so this request is never retried. */
+async function sendTextme(env, p, body, d) {
+  const r = await (d.fetch || fetch)('https://my.textme.co.il/api', { method: 'POST',
+    headers: { Authorization: 'Bearer ' + env.TEXTME_TOKEN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sms: { user: { username: String(env.TEXTME_USER) }, source: smsSender(env), destinations: { phone: '0' + p.slice(3) }, message: body } }) }).catch(() => null);
+  const j = r ? await r.json().catch(() => null) : null;
+  if (j && j.error === BLOCKED) return { ok: false, blocked: true, error: BLOCKED };
+  const id = r && r.ok && j && Number(j.status) === 0 && j.shipment_id ? String(j.shipment_id) : '';
+  if (!id) return { ok: false, error: (j && j.status != null ? 'textme-' + j.status + (j.message ? ' ' + String(j.message) : '') : (r ? 'http-' + r.status : 'unreachable')).slice(0, 160) };
+  return { ok: true, id, parts: smsParts(body) };
+}
 
 /* ── the sender ───────────────────────────────────────────────────────────── */
 /* → {ok, id, parts} | {ok:false, error, blocked?}. d.allowTest is for unit tests only: no route and no cron passes it.
@@ -174,8 +190,9 @@ export async function sendSms(env, to, text, d = {}) {
   if (!/^9725\d{8}$/.test(p)) return { ok: false, error: 'not-il-mobile' };
   if (!body) return { ok: false, error: 'no-text' };
   if (isTestPhone(env, p) && !d.allowTest) return { ok: false, error: 'test-phone' };
-  if (!env.TELNYX_KEY || !env.TELNYX_SMS_PROFILE) return { ok: false, error: 'not-configured' };
+  if (!smsConfigured(env)) return { ok: false, error: 'not-configured' };
   if (isStaging(env) && !isAllowedPhone(env, p)) return { ok: false, blocked: true, error: 'staging-not-allowlisted' };
+  if (smsProvider(env) === 'textme') return isStaging(env) ? { ok: false, blocked: true, error: BLOCKED } : sendTextme(env, p, body, d);
   const r = await (d.fetch || fetch)('https://api.telnyx.com/v2/messages', { method: 'POST',
     headers: { Authorization: 'Bearer ' + env.TELNYX_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: smsSender(env), messaging_profile_id: String(env.TELNYX_SMS_PROFILE), to: '+' + p, text: body }) }).catch(() => null);
@@ -235,12 +252,13 @@ export async function smsFallbackTick(env, token, d = {}) {
   if (env.SMS_FALLBACK !== '1') gates.push('off');
   if (isStaging(env)) gates.push('staging');
   const evWhy = await smsEventWhy(env, token); if (evWhy) gates.push(evWhy);
-  if (!env.TELNYX_KEY || !env.TELNYX_SMS_PROFILE) gates.push('not-configured');
+  if (!smsConfigured(env)) gates.push('not-configured');
   if (!dry && gates.length) return { ...out, skipped_why: gates[0], gates };
   const g0 = await smsGate(env, d); if (g0) gates.push(g0);
   if (!dry && gates.length) return { ...out, skipped_why: gates[0], gates };
   /* the calls' money: under the floor nothing goes out (an unknown balance does not close the gate, the send does) */
-  const bal = await smsBalance(env), floor = smsFloor(env), rate = smsPartCents(env);
+  /* TextMe has its own package: the Telnyx floor does not apply, an empty package fails the send (status 4) */
+  const bal = smsProvider(env) === 'textme' ? null : await smsBalance(env), floor = smsFloor(env), rate = smsPartCents(env);
   if (bal != null && bal < floor) gates.push('balance-low');
   if (!dry && gates.length) return { ...out, skipped_why: gates[0], gates };
   let spent = 0;

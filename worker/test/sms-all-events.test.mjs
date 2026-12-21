@@ -247,3 +247,17 @@ test('SMS_ONE_PART: every wording is one part, the link stays whole; without the
   assert.equal(smsText(cases[4][0], link, on), 'שם ארוך מאוד מאוד של משפחה ' + link);
   assert.equal(smsParts(smsText(cases[1][0], link)), 2, 'the default is unchanged');
 });
+
+/* ── 22/12 the cheaper vendor: TextMe has its own package, the Telnyx floor does not hold it ── */
+test('SMS_PROVIDER=textme: the run goes through TextMe even when the Telnyx balance is under the floor, priced by SMS_PART_CENTS', async () => {
+  const raw = snap([1, 2].map(n => gRow(n)));
+  const calls = [], f = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return { ok: true, status: 200, json: async () => ({ status: 0, message: 'SMS will be sent', shipment_id: 'S' + calls.length }) }; };
+  const env = allEnv({ ...dead('131026', 1, 2), 'bill:telnyx': JSON.stringify({ available: 1 }) }, { SMS_PROVIDER: 'textme', TEXTME_TOKEN: 'tok-test', TEXTME_USER: 'user-test', SMS_PART_CENTS: '1.6', SMS_ONE_PART: '1' });
+  const r = await smsFallbackTick(env, TOK, deps({ raw, fetch: f }));
+  assert.deepEqual([r.sent, r.failed, calls.length, r.cents], [2, 0, 2, 3.2]);
+  assert.ok(calls.every(c => c.url === 'https://my.textme.co.il/api' && /^05\d{8}$/.test(c.body.sms.destinations.phone)));
+  /* textme chosen but no token: closed, and never a Telnyx send in its place */
+  const env2 = allEnv({ ...dead('131026', 1) }, { SMS_PROVIDER: 'textme' }), calls2 = [];
+  const r2 = await smsFallbackTick(env2, TOK, deps({ raw, fetch: async (u) => { calls2.push(u); return { ok: true, status: 200, json: async () => ({}) }; } }));
+  assert.deepEqual([r2.skipped_why, calls2.length], ['not-configured', 0]);
+});

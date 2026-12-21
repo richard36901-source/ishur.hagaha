@@ -130,11 +130,12 @@ export function callsSection({ rollup = null, today, asOf, rollupError = '' }) {
     error: rateKnown ? '' : 'עלות Telnyx לשיחה: אין נתון (TELNYX_ILS_PER_MIN לא מוגדר)', note: 'שיר מול נועה לפי הסוכן שחייג (נועה = לידים). שיחות נכנסות ונציגות בשורה נפרדת.' };
 }
 /* 22/12 the month's SMS: smscost:<day> (USD cents) → {usd, ils, by_day}. Pure. */
-export function smsSection({ smscost = {}, month, asOf }) {
+export function smsSection({ smscost = {}, month, asOf, provider = 'telnyx' }) {
+  const tm = provider === 'textme';
   const by = Object.entries(smscost || {}).map(([k, v]) => [k.replace(/^smscost:/, ''), (Number(v) || 0) / 100]).filter(([d, v]) => d.slice(0, 7) === month && v > 0).sort();
   const usd = r2(by.reduce((t, [, v]) => t + v, 0));
-  return { vendor: 'sms', he: 'SMS לאורחים (Telnyx)', period: month, usd, ils: r2(usd * USD_ILS), by_day: by.map(([day, v]) => ({ day, usd: r2(v), ils: r2(v * USD_ILS) })),
-    source: 'smscost (המחיר ש-Telnyx החזירה לכל הודעה, או מספר החלקים × התעריף)', as_of: asOf, estimated: false, note: 'יורד מאותה יתרה של קווי הטלפון ב-Telnyx' };
+  return { vendor: 'sms', he: tm ? 'SMS לאורחים (TextMe)' : 'SMS לאורחים (Telnyx)', period: month, usd, ils: r2(usd * USD_ILS), by_day: by.map(([day, v]) => ({ day, usd: r2(v), ils: r2(v * USD_ILS) })),
+    source: tm ? 'smscost (מספר ההודעות × התעריף של החבילה ב-TextMe)' : 'smscost (המחיר ש-Telnyx החזירה לכל הודעה, או מספר החלקים × התעריף)', as_of: asOf, estimated: tm, note: tm ? 'חבילה נפרדת ב-TextMe, לא נוגעת ביתרת Telnyx' : 'יורד מאותה יתרה של קווי הטלפון ב-Telnyx' };
 }
 function blank(he) { return { he, calls: 0, minutes: 0, retell_ils: 0, telnyx_ils: undefined }; }
 
@@ -242,7 +243,7 @@ export function expenseMix({ wa = null, calls = null, ads = null, fixedItems = n
     { key: 'whatsapp', he: 'וואטסאפ', ils: wa ? nn(wa.ils) : null, estimated: !!(wa && wa.estimated) },
     { key: 'calls', he: 'שיחות', ils: callsIls, estimated: !!(calls && calls.total && (calls.estimated || calls.total.telnyx_ils == null)) },
     /* 22/12: a row only in a month that has SMS spend */
-    ...(sms && sms.ils > 0 ? [{ key: 'sms', he: 'SMS לאורחים (Telnyx)', ils: r2(sms.ils), estimated: false }] : []),
+    ...(sms && sms.ils > 0 ? [{ key: 'sms', he: sms.he || 'SMS לאורחים (Telnyx)', ils: r2(sms.ils), estimated: !!sms.estimated }] : []),
     { key: 'ads', he: 'מודעות מטא', ils: ads ? nn(ads.month_spend) : null, estimated: false },
     { key: 'tools', he: 'כלים קבועים (Make, Cloudflare, monday ועוד)', ils: fx ? r2(fx.reduce((t, x) => t + (Number(x.ils) || 0), 0)) : null, estimated: !!(fx && fx.some((x) => x.approx || x.unknown)) },
     { key: 'staff_rep', he: 'צוות · מוקדניות', ils: rep ? rep.earned : null, estimated: !!(rep && (rep.missing_rate > 0 || rep.estimated)), staff: true },
@@ -439,9 +440,10 @@ export async function buildBills(env, d, { fresh = false, now = Date.now(), deps
   if (R.r && R.r.telnyx_rate_per_min != null) { const days = Math.max(1, Number(today.slice(8, 10)) - 1); const t = (R.r.by_day || []).filter((x) => x.day < today).reduce((s, x) => s + (x.telnyx || 0), 0); tBurn = r2(t / USD_ILS / days); tBurnSrc = 'דקות × תעריף, החודש'; }
   else if (telTop.length) { tBurn = r2(telTop.reduce((s, r) => s + rowIls(r, share) / USD_ILS, 0) / 90); tBurnSrc = 'טעינות 3 חודשים / 90'; }
   /* 22/12: the SMS leave the same Telnyx balance as the calls */
-  const smsSec = smsSection({ smscost, month, asOf });
+  const smsTm = String(env.SMS_PROVIDER || '').toLowerCase() === 'textme';
+  const smsSec = smsSection({ smscost, month, asOf, provider: smsTm ? 'textme' : 'telnyx' });
   const smsBurn = burnPerDay(Object.fromEntries(Object.entries(strip(smscost, /^smscost:/)).map(([k, v]) => [k, (Number(v) || 0) / 100])), today);
-  if (smsBurn > 0) { tBurn = r2((tBurn || 0) + smsBurn); tBurnSrc = (tBurnSrc ? tBurnSrc + ' + ' : '') + 'SMS 14 יום'; }
+  if (smsBurn > 0 && !smsTm) { tBurn = r2((tBurn || 0) + smsBurn); tBurnSrc = (tBurnSrc ? tBurnSrc + ' + ' : '') + 'SMS 14 יום'; }
   const prepaid = [
     prepaidRow('telnyx', { bal: V.telnyx || null, burnPerDayNative: tBurn, burnSource: tBurnSrc, lastTopup: lastTopup(vx, 'telnyx', share), today, asOf, lowThreshold: V.telnyx ? V.telnyx.low_threshold : null }),
     prepaidRow('retell', { bal: retellBal, burnPerDayNative: burnPerDay(scUsd, today), burnSource: 'shircost 14 יום', lastTopup: lastTopup(vx, 'retell', share), today, asOf, lowThreshold: V.retell ? V.retell.low_threshold : null }),
