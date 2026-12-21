@@ -90,7 +90,7 @@ import { invoiceColumnRoute } from './invoice-column.js';   /* 07/12 the owner-o
 import { handleStaffFeed, leadNew as feedLeadNew, saleClosed as feedSaleClosed } from './staff-feed.js';   /* 06/12 the in-page alert (assets/staff-island.js): a new lead, a sale, an upgrade */
 import { handleStaffPush, handleStaffPushKind, pushTask as staffPushTask, notifyOwner as staffNotifyOwner } from './staff-push.js';   /* 05/12 alerts to a worker's own devices when a customer answers her conversation */
 import { handleLeadStats } from './lead-stats.js';   /* 05/12 lead analytics: when leads come in and close, calls and time per lead (next/leads-stats.html) */
-import { periodicReport, monthIncome, reportText, monthCut, ilDay as reportDay, reportHtml, reportPdfHtml, reportPdf } from './periodic-report.js';
+import { periodicReport, monthIncome, reportText, monthCut, ilDay as reportDay, reportHtml, reportPdfHtml, reportPdf, reportProfit } from './periodic-report.js';
 import { handleHostessPay, handleReceiptUpload, handleReceiptGet, syncShift, hostessDayMessages } from './hostess-pay.js';
 import { checkinUrl } from './staff.js';
 import { META_PIXEL_ID, META_AD_ACCOUNT, META_CAMPAIGN_ID, META_OTHER_CAMPAIGNS, AD_BAD, adsHealth, adsHealthAlert, ADS_STATUS, adsHealthWatch, metaAds, capiEvent, capiPurchase, handleAdReports, crmEventsOn, capiSkip, keepLeadMatch, leadStageToMeta, capiLeadStage, boardStatusToMeta } from './ads.js';
@@ -160,7 +160,7 @@ import { handleSubeventCreate, handleSubeventSend, handleSubeventRemind, handleS
 import { cleanParam } from './whatsapp.js';   /* 02/11 audit: links that reach guests */
 import { withRun, isOff } from './ops-run.js';   /* 03/11 ops center: runs ledger + kill switches */
 import { recordChange, recordDeploy } from './changes.js';   /* 03/11 change log (שינויים) */
-import { fixedCostAction, buildIncomeDays, editEventCosts, loadFixed, fixedForMonth } from './ops-money.js';
+import { fixedCostAction, buildIncomeDays, editEventCosts, loadFixed, fixedForMonth, buildProfit, profitBlock, morningCheck } from './ops-money.js';
 import { ledgerOnIpn, ledgerTick, ledgerAction, requestSweep, loadTopups } from './ledger.js';   /* 28/11 the "תנועות" tab */
 import { loadVexp, loadShare, applyToSeries, monthFixedItems, isCallVendor, vendorExpenseAction, vendorExpenseIngest, missingCharges } from './vendorexp.js';   /* 26/11 real vendor charges */   /* 03/11 recurring fixed costs */
 import BUILD_INFO from './build-info.json' with { type: 'json' };   /* written by scripts/build-info.mjs at deploy */
@@ -8793,7 +8793,7 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
     await styleStatus(env).catch(() => {});   /* which style templates Meta has approved by now (once an hour) */
     await step('hostess_reminders', () => hostessReminders(env, { post: (t, o) => slackSend(env, t, o), kvPrefix })).catch(() => {});
     /* 16/11: the short report every three days, to Slack and to the address in KV cfg:report_email (asked once an hour; sent once on a report day) */
-    if (!(await isOff(env, 'report3'))) await step('report3', async () => periodicReport(env, { income: reportIncome(env), post: (t, o) => slackSend(env, t, o), mail: m => sendPlainEmail(env, m), to: String((await env.RATE.get('cfg:report_email').catch(() => '')) || '').trim(),
+    if (!(await isOff(env, 'report3'))) await step('report3', async () => periodicReport(env, { income: reportIncome(env), profit: () => buildProfit(env, { ...opsDeps(), parsePaidDesc }), post: (t, o) => slackSend(env, t, o), mail: m => sendPlainEmail(env, m), to: String((await env.RATE.get('cfg:report_email').catch(() => '')) || '').trim(),
       /* 06/12 the same mail carries the report as a PDF (Browser Rendering binding BROWSER). KV cfg:report_pdf = 'off' sends the mail without it. */
       pdf: env.BROWSER && String((await env.RATE.get('cfg:report_pdf').catch(() => '')) || '').trim() !== 'off' ? h => reportPdf(env, h) : undefined })).catch(() => {});
     /* on the event day each assigned hostess gets today's event and her report link (once; outside WhatsApp's 24h window it cannot be delivered, then Slack gets a manual link) */
@@ -8813,6 +8813,19 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
       const m = today.slice(0, 7), [rec, vx, shareNow] = await Promise.all([loadFixed(env, m), loadVexp(env, [m]), loadShare(env)]);
       const miss = missingCharges(fixedForMonth(rec, m).items.filter((x) => !x.unknown), vx[m], today, shareNow);
       if (miss.length && !(await seenOnce(env, 'vexpmiss:' + m + ':' + miss.join(',')))) await alert(env, 'הוצאות', `לא נמצא חיוב החודש: ${miss.join(', ')} — הסכום בדוחות הוא הערכה עד שתגיע קבלה`, m, { key: 'vexp_missing:' + m });
+    }).catch(() => {});
+    /* 22/12 Richard: every day, Morning's documents against the payment rows, both ways. A gap over ₪1 goes to Slack once a day
+       until it is closed (a payment row recorded, or a document issued). Slack only: never WhatsApp. Off switch: morning_check. */
+    if (!(await isOff(env, 'morning_check'))) await step('morning_check', async () => {
+      const rec = await morningCheck(env, { ...opsDeps(), parsePaidDesc });
+      if (!rec.ok) return rec;
+      const list = Object.entries(rec.gaps || {}).flatMap(([mo, g]) => g.map((x) => ({ mo, ...x }))).filter((x) => x.ils > 1);
+      if (list.length && !(await seenOnce(env, 'mornchk:' + today))) {
+        const he = { 'invoice-without-payment': 'חשבונית בלי שורת תשלום', 'payment-without-invoice': 'תשלום בלי חשבונית', 'credit-without-refund': 'זיכוי בלי החזר רשום' };
+        await alert(env, 'כספים', `Morning מול תשלומים: ${list.length} פערים, ₪${Math.round(list.reduce((t, x) => t + x.ils, 0))}`,
+          list.slice(0, 12).map((x) => `${he[x.kind] || x.kind} · ${x.number ? 'מס׳ ' + x.number : 'אסמכתא ' + x.ref} · ₪${x.ils} · ${x.day}`).join('\n'), { key: 'morning_gap' });
+      }
+      return { ok: true, count: rec.count, gap_ils: rec.gap_ils };
     }).catch(() => {});
   }
   /* ads health, once an hour inside Slack hours (the alert itself is
@@ -9792,7 +9805,9 @@ async function handleCostLog(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
   if (!isAdmin(env, body.admin_key)) return deny(403, 'bad-admin-key', origin);
-  return okJson(await costLogData(env, body), origin);
+  /* 22/12: the months of the ONE profit calculation ride along, so this screen can show the same profit as the others */
+  const cl = await costLogData(env, body), pr = await buildProfit(env, { ...opsDeps(), parsePaidDesc }).catch(() => null);
+  return okJson(pr && Array.isArray(pr.months) ? { ...cl, profit: profitBlock(pr) } : cl, origin);
 }
 /* 28/11: the answer itself, apart from the route, so the "תנועות" tab is built from the very numbers the money page shows */
 async function costLogData(env, body = {}) {
@@ -17161,12 +17176,13 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     /* what the three-day report would say right now; nothing is sent */
     if (url.pathname === '/api/report3' && request.method === 'POST') { let rb = {}; try { rb = await request.json(); } catch { return deny(400, 'bad-json', origin); } if (!isAdmin(env, rb.admin_key)) return deny(403, 'bad-admin-key', origin);
       const inc = await reportIncome(env)().catch(() => null); if (!inc) return okJson({ ok: false, error: 'no-income-data' }, origin); const day = reportDay(), m = monthIncome(inc.income, day.slice(0, 7), day);
+      const prAll = await buildProfit(env, { ...opsDeps(), parsePaidDesc }).catch(() => null), pm = reportProfit(prAll, day.slice(0, 7));   /* 22/12 the same months every screen shows */
       /* 06/12 the mail and its PDF as they would leave right now, to look at before a report day: {show:'html'} / {show:'pdf'}. Nothing is sent. */
-      if (rb.show === 'html' || rb.show === 'pdf') { const rt = reportText(m, day.slice(0, 7), day, { truncated: monthCut(inc, day.slice(0, 7)) });
+      if (rb.show === 'html' || rb.show === 'pdf') { const rt = reportText(m, day.slice(0, 7), day, { truncated: monthCut(inc, day.slice(0, 7)), profit: pm });
         if (rb.show === 'html') return new Response(reportHtml(rt), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...cors(origin) } });
         const pf = await reportPdf(env, reportPdfHtml(rt)); if (!pf.ok) return okJson({ ok: false, error: pf.error, detail: pf.detail }, origin);
         return new Response(pf.bytes, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="ishur-report-' + day + '.pdf"', 'Cache-Control': 'no-store', ...cors(origin) } }); }
-      return okJson({ ok: true, month: m, text: reportText(m, day.slice(0, 7), day, { truncated: monthCut(inc, day.slice(0, 7)) }), read_back_to: inc.oldest ? reportDay(Number(inc.oldest) || Date.parse(inc.oldest)) : null, email_set: !!(await env.RATE.get('cfg:report_email').catch(() => '')) }, origin); }
+      return okJson({ ok: true, month: m, profit: pm, profit_months: prAll && Array.isArray(prAll.months) ? prAll.months : null, text: reportText(m, day.slice(0, 7), day, { truncated: monthCut(inc, day.slice(0, 7)), profit: pm }), read_back_to: inc.oldest ? reportDay(Number(inc.oldest) || Date.parse(inc.oldest)) : null, email_set: !!(await env.RATE.get('cfg:report_email').catch(() => '')) }, origin); }
     /* 17/11 invitation wording per style. Admin: {action:'status'|'submit'} for the nine Meta templates.
        Anyone with the event token: read the event's style; set it until the first wave went out (an admin may always set it). */
     if (url.pathname === '/api/invite-styles' && request.method === 'POST') { let sb2 = {}; try { sb2 = await request.json(); } catch { return deny(400, 'bad-json', origin); } if (!isAdmin(env, sb2.admin_key)) return deny(403, 'bad-admin-key', origin);

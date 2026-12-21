@@ -29,10 +29,22 @@ export function monthIncome(income, month, upToDay) {
   }
   out.after_vat = r2(out.revenue - out.vat); return out;
 }
-export function reportText(m, month, day, { truncated = false } = {}) {
+/* 22/12: the month of the ONE profit calculation (worker/profit.js), as the report shows it */
+export function reportProfit(report, month) { return (report && Array.isArray(report.months) && report.months.find((x) => x.month === month)) || null; }
+export function profitLines(pm) {
+  if (!pm) return [];
+  const c = pm.costs, tools = Math.round((c.fixed + c.manual) * 100) / 100;
+  return [`• הוצאות ishur: ${nis(Math.round((c.total - c.fees) * 100) / 100)} (וואטסאפ ${nis(c.wa)} · שיחות ${nis(c.calls)} · דיילות ${nis(c.hostess)} · פרסום ${nis(c.ads)} · כלים ${nis(tools)})`,
+    `• רווח ishur החודש: ${nis(pm.profit)}`,
+    ...(pm.shared_total > 0 ? [`• כלים משותפים, לא יורדים מהרווח: ${nis(pm.shared_total)}`] : []),
+    ...(pm.unverified.length ? [`• בלי חשבון אמיתי מאחורי המספר: ${pm.unverified.join(', ')}`] : []),
+    ...(pm.gap_ils > 1 ? [`• פער מול Morning: ${nis(pm.gap_ils)} (${pm.gaps.length} שורות)`] : [])];
+}
+export function reportText(m, month, day, { truncated = false, profit = null } = {}) {
+  if (profit) m = { ...m, revenue: profit.revenue, payments: profit.payments, refunds: profit.refunds, vat: profit.vat, after_vat: profit.net, fees: profit.fees, fee_estimated: profit.fees_estimated > 0 };
   const title = `📊 *הדוח התקופתי · ${HE_MON[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}* (עד ${day.slice(8, 10)}/${day.slice(5, 7)})`;
   return [title, '', `• הכנסות החודש: ${nis(m.revenue)} · ${m.payments} תשלומים`, ...(m.refunds > 0 ? [`• אחרי זיכויים ללקוחות: ${nis(m.refunds)} (כבר ירדו מההכנסות)`] : []), `• בשלושת הימים האחרונים: ${nis(m.last3)}`, `• אחרי מע״מ: ${nis(m.after_vat)} (מע״מ לתשלום ${nis(m.vat)})`,
-    `• עמלות סליקה: ${nis(m.fees)}${m.fee_estimated ? ' (חלקן הערכה)' : ''}`, truncated ? '• שים לב: ' + (typeof truncated === 'string' ? truncated : 'יומן התשלומים נקרא חלקית, ייתכן שחסר תשלום') : '', '', 'מה לעשות: הוצאות ורווח בדוח המלא', REPORT_URL].filter((l, i, a) => l !== '' || (i > 0 && a[i - 1] !== '')).join('\n');
+    `• עמלות סליקה: ${nis(m.fees)}${m.fee_estimated ? ' (חלקן הערכה)' : ''}`, ...profitLines(profit), truncated ? '• שים לב: ' + (typeof truncated === 'string' ? truncated : 'יומן התשלומים נקרא חלקית, ייתכן שחסר תשלום') : '', '', profit ? 'הפירוט המלא במסך הכספים' : 'מה לעשות: הוצאות ורווח בדוח המלא', REPORT_URL].filter((l, i, a) => l !== '' || (i > 0 && a[i - 1] !== '')).join('\n');
 }
 /* ── the mail (06/12 Richard: "still not tidy enough"): a brand band, the title, the date range, sections with a heading,
    one table row per number with the numbers in their own aligned column, the note in a box, one button to the full report.
@@ -116,14 +128,15 @@ export function monthCut(inc, month) {
 /* ── §2 I/O ─────────────────────────────────────────────────────────────── */
 /* 06/12: `pdf` (html → {ok, bytes}) adds the report to the same mail as a PDF file. A PDF that could not be made, or a mail
    the sender refuses with the file, never holds the report back: the mail goes out without it and Slack gets one line. */
-export async function periodicReport(env, { now = Date.now(), income, post, mail, to, pdf, pdfWaitMs = 20000, force = false } = {}) {
+export async function periodicReport(env, { now = Date.now(), income, profit, post, mail, to, pdf, pdfWaitMs = 20000, force = false } = {}) {
   const day = ilDay(now), hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hour12: false }).format(new Date(now))) % 24;
   if (!force && (!isReportDay(day) || hour < 9 || hour >= 21)) return { sent: false, why: 'not-due' };
   if (!env.RATE || typeof income !== 'function') return { sent: false, why: 'not-configured' };
   const mk = 'rep3:' + day; if (!force && await env.RATE.get(mk).catch(() => '1')) return { sent: false, why: 'already-sent' };
   const inc = await income(); if (!inc || !inc.income) return { sent: false, why: 'no-income-data' };
   await env.RATE.put(mk, new Date(now).toISOString(), { expirationTtl: 10 * 86400 });
-  const month = day.slice(0, 7), text = reportText(monthIncome(inc.income, month, day), month, day, { truncated: monthCut(inc, month) });
+  const pr = typeof profit === 'function' ? await profit().catch(() => null) : null;
+  const month = day.slice(0, 7), text = reportText(monthIncome(inc.income, month, day), month, day, { truncated: monthCut(inc, month), profit: reportProfit(pr, month) });
   const out = { sent: true, slack: false, email: false };
   if (post) { try { await post(text, { key: 'report3', important: true, oneoff: true, urgent: true }); out.slack = true; } catch { out.slack = false; } }
   if (mail && to) {

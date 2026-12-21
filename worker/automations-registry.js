@@ -309,6 +309,10 @@ export const AUTOMATIONS = [
     conditions: ['פעם ביום, הפעימה הראשונה אחרי 09:00', 'ספק קבוע (Make, Monday, Cloudflare, Anthropic) שעברו 5 ימים מיום החיוב שלו ואין לו קבלה ב-vexp:<חודש>', 'הודעה אחת לחודש לכל רשימה (vexpmiss:)'],
     audience: 'סלאק', kv_markers: { global: ['vexp:<YYYY-MM>', 'vexpmiss:<חודש>:<ספקים>', 'cfg:vexp_share', 'cfg:vexp_ingest'] },
     source: S(7929, "await step('vexp_missing'"), evidence: [E(152, 'export function missingCharges', 'מי חסר', 'worker/vendorexp.js')] },
+  { id: 'morning_check', name_he: 'כספים · Morning מול שורות תשלום (סלאק)', layer: 2, from: ['d_pacer'], kind: 'slack', added: '2026-12-22',
+    conditions: ['פעם ביום, הפעימה הראשונה אחרי 09:00', 'מסמכי ishur ב-Morning מ-01/09/2026 מול שורות התשלום, לשני הכיוונים', 'פער מעל ₪1: הודעה אחת ביום עד שהפער נסגר (mornchk:)', 'מתג כיבוי: morning_check'],
+    audience: 'סלאק', kv_markers: { global: ['morningchk', 'mornchk:<יום>', 'profit:v1'] },
+    source: S(8819, "await step('morning_check'"), evidence: [E(162, 'export function morningGaps', 'איך נמצא פער', 'worker/profit.js')] },
 
   /* 04/11 the סקירה "מתוכנן מול בוצע" (Richard: "תמונה מלאה בסקירה"): composed once per tick, served from KV */
   { id: 'plan_precompute', name_he: 'סקירה · מתוכנן מול בוצע (חישוב מראש כל 10 דקות)', layer: 2, from: ['d_pacer'], kind: 'internal', added: '2026-11-04',

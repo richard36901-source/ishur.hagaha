@@ -20,7 +20,9 @@ import { HOSTESS_PRICE, DESIGN_PRICE } from './paylink.js';
 import { makeStore } from './store.js';
 import { computeTemplateStats, compactRecord } from './template-stats.js';
 import { readRefunds, refundByTok8 } from './refunds.js';   /* 16/12 refunds come off income */
-import { loadVexp, loadShare, monthFixedItems, callTopups, rowIls, isCallVendor } from './vendorexp.js';   /* 26/11 the real vendor charges */
+import { loadVexp, loadShare, monthFixedItems, callTopups, rowIls, isCallVendor, rowCounted, chargeLabel } from './vendorexp.js';   /* 26/11 the real vendor charges */
+import { PROFIT_FROM, profitReport, asPnl, eventView, vendorOf, monthsFrom, feeExVat } from './profit.js';   /* 22/12 the one profit calculation */
+import { loadFx, loadMetaWa, loadMetaAds, loadMorningCheck, runMorningCheck } from './profit-sources.js';
 
 export const USD_ILS = 3.7;                      /* same flat rate as index.js / admin.html */
 export const SHALEV_CAMPAIGN = '120250670197650731';
@@ -560,6 +562,9 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
       return { ...pnlMonth({ month: m, revenue: revM[m] || 0, wa: c.wa, calls: c.calls, hostess: c.hostess, ads: Number(adspend['adspend:' + m] ?? adspend[m]) || 0,
         fixed: fxm.total, manual: Object.values(man).reduce((s, v) => s + (Number(v) || 0), 0) }), fixed_items: fx, manual_items: man, wa_estimated: !!c.wa_estimated, sms_usage: r2(c.sms || 0) };
     });
+    /* 22/12: `profit` = the ONE profit calculation (profit.js): months from 2026-09 with VAT, fees, daily USD rate and Meta's own spend, and the events by the same rule.
+       `pnl` and `events` below keep the older arithmetic (no VAT, no fees): ops-money-routes.test pins it, and Richard decides when it goes. The screen and the MCP tool read `profit`. */
+    const pr = await buildProfit(env, d, { fresh }).catch(() => null);
     const callsIls = {}; for (const c of calls.items || []) { const t8 = String(c.token || '').slice(0, 8); if (t8) callsIls[t8] = (callsIls[t8] || 0) + (Number(c.cost) || 0); }
     const evcostIls = {}; for (const [k, v] of Object.entries(evcost)) evcostIls[k.replace(/^evcost:/, '')] = (Number(v) || 0) / 100;
     const invByToken = {}; for (const [k, v] of Object.entries(invKv)) invByToken[k.replace(/^invoice:/, '')] = jp(v);
@@ -575,6 +580,7 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
       fixed_recurring: fixedRec,
       fixedcost: Object.fromEntries(Object.entries(fixedcost).map(([k, v]) => [k.replace(/^fixedcost:/, ''), jp(v) || []])),
       events: eventEconomics(events, { entries, evcostIls, callsIls, hostessPay, refundIls: refundByTok8(refunds) }),
+      ...(pr && Array.isArray(pr.months) ? { profit: profitBlock(pr, eventEconomics(events, { entries, evcostIls, callsIls, hostessPay, refundIls: refundByTok8(refunds), vat: true, feeByTok: pr.fee_by_tok || {} })) } : {}),
       invoices: invoiceRows(events, invByToken),
       cash: { hostess_owed: r2(owed), hostess_paid: r2(paidOut), meta_ads_owed: meta.meta_ads ? meta.meta_ads.extra.balance_owed : null, telnyx_balance_usd: meta.telnyx ? meta.telnyx.amount : null },
       estimates: ['revenue split of package payments that include hostesses/design (list price)', 'WhatsApp cost on days without wacost (tmpl × $0.0053)', 'calls ₪ = Retell USD × 3.7 + SMS (Telnyx USD × 3.7)', 'per-event msgs = evcost − audited calls'],
@@ -718,4 +724,84 @@ export async function buildFeedback(env, d, { fresh = false, group = 'week' } = 
     list.sort((x, y) => String(y.at).localeCompare(String(x.at)));
     return { ok: true, at: new Date().toISOString(), feedback: list, ...feedbackRollup(list, { group }) };
   });
+}
+
+/* ── 22/12/2026: ONE profit calculation ─────────────────────────────────────────────────────────
+   profitInputs gathers every row from 2026-09-01; profit.js does all the arithmetic. buildFinance, the periodic
+   report, the per-event list, /api/cost-log and the MCP finance tool all read buildProfit, so they cannot disagree. */
+const strip = (o, p) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [String(k).replace(p, ''), v]));
+const FLAT = { EUR: 4, GBP: 4.7 }, BAKED_USD = 3.7;   /* wacost / the fixed list were written in ₪ at the old flat 3.7: turned back to USD, then priced by the day's rate */
+const FAILED_RE = /fail|declin|unsuccess|נכשל|נדח/i;
+export async function profitInputs(env, d, { fresh = false } = {}) {
+  const today = d.ilDate(new Date()), months = monthsFrom(PROFIT_FROM, today);
+  const raw = await d.snapshotCached(env).catch(() => null), events = eventsForMoney(raw, d);
+  const pay = await payRowsByDay(env, d, { from: PROFIT_FROM, today, maxFill: 30 });
+  const growtx = env.RATE ? jp(await env.RATE.get('growtx').catch(() => null)) || [] : [];
+  const refunds = (await readRefunds(env)).filter((x) => String(x.day) >= PROFIT_FROM), refundedTok8 = new Set(refunds.map((x) => x.tok8));
+  const ppd = d.parsePaidDesc || (() => null);
+  const entries = mergeGrowTx(revenueEntries(pay.items, events, { parsePaidDesc: ppd, refundedTok8 }), growtx, { parsePaidDesc: ppd }).filter((e) => e.day >= PROFIT_FROM && e.day <= today);
+  const [fee, wacost, wastat, shircost, smscost, adspend, fixedcost, costman, asg, vx, share, fixedRec, fxr, morning] = await Promise.all([loadFeeCfg(env),
+    kvMap(d, env, 'wacost:').then((o) => strip(o, /^wacost:/)), kvMap(d, env, 'wastat:').then((o) => strip(o, /^wastat:/)), kvMap(d, env, 'shircost:').then((o) => strip(o, /^shircost:/)),
+    kvMap(d, env, 'smscost:').then((o) => strip(o, /^smscost:/)), kvMap(d, env, 'adspend:').then((o) => strip(o, /^adspend:/)), kvMap(d, env, 'fixedcost:').then((o) => strip(o, /^fixedcost:/)),
+    kvMap(d, env, 'costman:').then((o) => strip(o, /^costman:/)), storeAll(env, 'hostess_assignments'), loadVexp(env, months), loadShare(env), loadFixed(env, today.slice(0, 7)),
+    loadFx(env, today, { fresh }), loadMorningCheck(env)]);
+  const [wameta, adsact] = await Promise.all([loadMetaWa(env, d, months, today, { fresh }), loadMetaAds(env, d, months, today, { fresh })]);
+  const costs = [], inM = (day, m) => String(day).slice(0, 7) === m;
+  for (const m of months) {
+    /* WhatsApp: Meta's own spend per WABA; only when Meta did not answer, the old per-day estimate, labelled */
+    const wm = wameta[m];
+    if (wm && wm.ok) { for (const [day, usd] of Object.entries(wm.days || {})) if (usd > 0) costs.push({ line: 'wa', name: 'WhatsApp · Meta', day, usd, verified: true, source: 'meta-pricing_analytics' }); }
+    else for (const day of new Set([...Object.keys(wacost), ...Object.keys(wastat)])) { if (!inM(day, m)) continue;
+      const usd = wacost[day] != null ? (Number(wacost[day]) || 0) / BAKED_USD : (Number((jp(wastat[day]) || {}).tmpl) || 0) * 0.0053;
+      costs.push({ line: 'wa', name: 'WhatsApp · הערכה', day, usd, verified: false, source: 'estimate' }); }
+    /* calls + SMS: the carrier's real top-up receipts when the month has any, else the metered usage (no bill behind it) */
+    const rows = (vx[m] || []).filter((r) => rowCounted(r, share)).map((r) => ({ ...r, failed: FAILED_RE.test(String(r.desc || '')) }));
+    const money = (r) => (r.currency === 'USD' ? { usd: r.amount } : { ils: r.amount * (FLAT[r.currency] || 1) });
+    const tops = rows.filter((r) => isCallVendor(r.vendor));
+    if (tops.some((r) => !r.failed)) for (const r of tops) costs.push({ line: 'calls', name: chargeLabel(r), day: r.day, ...money(r), vendor: r.vendor, receipt: true, verified: true, failed: r.failed, source: 'receipt' });
+    else { for (const [day, v] of Object.entries(shircost)) if (inM(day, m)) costs.push({ line: 'calls', name: 'Retell · שימוש', day, usd: (Number(v) || 0) / 100, vendor: 'retell', verified: false, source: 'usage' });
+      for (const [day, v] of Object.entries(smscost)) if (inM(day, m)) costs.push({ line: 'calls', name: 'Telnyx · SMS', day, usd: (Number(v) || 0) / 100, vendor: 'telnyx', verified: false, source: 'usage' }); }
+    /* ads: the ad account's own spend; the hand-kept number only when Meta did not answer */
+    const aa = adsact[m];
+    if (aa && aa.ok) costs.push({ line: 'ads', name: 'Meta ads', day: m + '-01', ils: aa.ils, verified: true, source: 'meta-insights:' + aa.account_id });
+    else if (Number(adspend[m]) > 0) costs.push({ line: 'ads', name: 'Meta ads · רישום ידני', day: m + '-01', ils: Number(adspend[m]), verified: false, source: 'kv-adspend' });
+    /* real receipts of the tools, then the fixed list (profit.js drops a fixed line whose vendor has a receipt this month) */
+    for (const r of rows.filter((x) => !isCallVendor(x.vendor))) costs.push({ line: 'fixed', name: chargeLabel(r), day: r.day, ...money(r), vendor: r.vendor, receipt: true, verified: true, failed: r.failed, source: 'receipt:' + r.ref });
+    for (const x of fixedForMonth(fixedRec, m, jp(fixedcost[m]) || []).items) { if (x.unknown || !(x.ils > 0)) continue;
+      const day = `${m}-${String(Math.min(28, Number(x.day) || 10)).padStart(2, '0')}`, vendor = vendorOf(x.id) || vendorOf(x.name);
+      costs.push({ line: 'fixed', name: x.name, day, ...(x.id === 'cf_workers' ? { usd: x.ils / BAKED_USD } : { ils: x.ils }), vendor, recurring: true, verified: false, source: x.recurring ? 'fixed-list' : 'manual-month' }); }
+    for (const [v, ils] of Object.entries(jp(costman[m]) || {})) if (Number(ils) > 0) costs.push({ line: 'manual', name: v, day: m + '-01', ils: Number(ils), vendor: vendorOf(v), verified: false, source: 'manual' });
+  }
+  for (const a of asg) { const p = Number(a.pay) || 0; if (!p || a.status === 'proposed' || !a.date || String(a.date) < PROFIT_FROM) continue; costs.push({ line: 'hostess', name: 'דיילות', day: String(a.date).slice(0, 10), ils: p, tok8: String(a.event_token || '').slice(0, 8), verified: true, source: 'assignments' }); }
+  /* the fee of each payment, per event: by the token in the payment, else the Grow reference the sheet keeps, else the payer's phone */
+  const byRef = {}, byPhone = {}; for (const e of events) { if (e.ref) byRef[e.ref] = e.tok8; const p9 = String(e.phone || '').slice(-9); if (p9) byPhone[p9] = byPhone[p9] === undefined ? e.tok8 : ''; }
+  const tokOf = (e) => e.tok8 || byRef[e.ref] || byPhone[String(e.phone || '').slice(-9)] || '';
+  return { today, months, events, entries, refunds, costs, fx: fxr.rates || {}, actual: fee.actual || {}, share, tokOf,
+    flags: { truncated: !!pay.truncated, gaps: morning && morning.ok ? morning.gaps : null },
+    sources: { fx: { ok: !!fxr.ok, last: fxr.last || '', stale: !!fxr.stale, error: fxr.error || '' }, payments_read_cut: !!pay.truncated, payments_from: pay.oldest_ts ? new Date(pay.oldest_ts).toISOString().slice(0, 10) : '',
+      whatsapp: Object.fromEntries(months.map((m) => [m, wameta[m] && wameta[m].ok ? { ok: true, usd: wameta[m].usd, wabas: wameta[m].wabas } : { ok: false, error: (wameta[m] && wameta[m].error) || 'not-read' }])),
+      ads: Object.fromEntries(months.map((m) => [m, adsact[m] && adsact[m].ok ? { ok: true, ils: adsact[m].ils, account_id: adsact[m].account_id } : { ok: false, error: (adsact[m] && adsact[m].error) || 'not-read' }])),
+      morning: morning ? { ok: !!morning.ok, at: morning.at, count: morning.count, gap_ils: morning.gap_ils } : null } };
+}
+/* what every surface shows: the months, the same months in the screen's row shape, and the events by the same rule */
+export function profitBlock(pr, eventRows = null) {
+  const { fee_by_tok, cached: _c, ...rest } = pr; const pnl = pr.months.map((m) => ({ ...asPnl(m), fixed_items: m.lines.filter((l) => l.line === 'fixed').map((l) => ({ name: l.name, ils: l.ils, actual: !!l.verified })), wa_estimated: m.unverified.includes('wa'), calls_estimated: m.unverified.includes('calls') }));
+  const v = eventRows ? eventView(eventRows, pr) : null;
+  return { ...rest, pnl, growth: growth(pnl), ...(v ? { events: v.events, events_profit: v.events_profit, unattributed: v.unattributed } : {}) };
+}
+export async function buildProfit(env, d, { fresh = false } = {}) {
+  return cached(env, 'profit:v1', 10 * 60e3, fresh, async () => {
+    const x = await profitInputs(env, d, { fresh });
+    const rep = profitReport({ entries: x.entries, refunds: x.refunds, costs: x.costs, fx: x.fx, actual: x.actual, share: x.share, today: x.today, flags: x.flags });
+    const feeByTok = {};
+    for (const e of x.entries) { const t = x.tokOf(e); if (t) feeByTok[t] = r2((feeByTok[t] || 0) + feeExVat(e, { actual: x.actual }).ils); }
+    return { ok: true, at: new Date().toISOString(), ...rep, fee_by_tok: feeByTok, sources: x.sources };
+  });
+}
+/* the daily two-way check: Morning documents against payment rows. Returns the gaps; the caller alerts (Slack, never WhatsApp). */
+export async function morningCheck(env, d) {
+  const x = await profitInputs(env, d, {});
+  const rec = await runMorningCheck(env, { entries: x.entries, refunds: x.refunds, today: x.today });
+  if (rec.ok && env.RATE) await env.RATE.delete('profit:v1').catch(() => {});   /* the months re-read the fresh gaps */
+  return rec;
 }

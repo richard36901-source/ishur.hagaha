@@ -26,8 +26,15 @@ ${stackedBars(s, keys, { labels: KIND_HE, title: 'הכנסות לפי סוג', x
 <p class="sub">${keys.map((k) => esc(KIND_HE[k]) + ' ' + esc(ils(d.revenue.by_kind[k]))).join(' · ')}${d.revenue.entries.some((e) => e.lines.some((l) => l.estimated)) ? ' · <span class="est">≈ פיצול חבילה+דיילות/עיצוב לפי מחירון</span>' : ''}</p>
 ${tableView([{ he: 'תקופה', k: 'bucket' }, ...keys.map((k) => ({ he: KIND_HE[k], num: true, f: (r) => esc(ils(r[k])) })), { he: 'סה״כ', num: true, f: (r) => esc(ils(r.total)) }, { he: 'תשלומים', k: 'payments', num: true }], s)}</section>`;
 }
+/* 22/12: the months, the growth and the events of the ONE profit calculation (worker/profit.js) replace the older arithmetic */
+export function withProfit(d) {
+  const p = d && d.profit; if (!p || !Array.isArray(p.pnl)) return d;
+  const from = String((d.range && d.range.from) || '').slice(0, 7);
+  return { ...d, pnl: p.pnl.filter((x) => !from || x.month >= from).map((x) => ({ manual_items: {}, ...((d.pnl || []).find((o) => o.month === x.month) || {}), ...x })), growth: p.growth || d.growth, events: p.events || d.events, one_calc: true };
+}
 export function pnlCard(d) {
   const rows = d.pnl;
+  if (d.one_calc) return pnlCardOne(d, rows);
   const chart = lineChart([{ key: 'rev', label: 'הכנסות', points: rows.map((p) => ({ x: p.month, y: p.revenue })) }, { key: 'cost', label: 'הוצאות', points: rows.map((p) => ({ x: p.month, y: p.costs.total })) }, { key: 'net', label: 'רווח נקי', points: rows.map((p) => ({ x: p.month, y: p.net })) }], { xLabel: monthHe, title: 'רווח והפסד לפי חודש' });
   const tr = (p) => `<tr><td>${esc(monthHe(p.month))}</td><td class="num">${esc(ils(p.revenue))}</td><td class="num">${esc(ils(p.costs.wa))}${p.wa_estimated ? '<span class="est"> ≈</span>' : ''}</td><td class="num">${esc(ils(p.costs.calls))}<span class="est"> ≈</span></td><td class="num">${esc(ils(p.costs.hostess))}</td><td class="num">${esc(ils(p.costs.ads))}</td><td class="num">${esc(ils(p.costs.fixed))}</td><td class="num">${esc(ils(p.costs.manual))}</td><td class="num">${signed(p.gross)}</td><td class="num"><b>${signed(p.net)}</b></td><td class="num">${esc(pct(p.margin_pct))}</td></tr>`;
   return `<section class="card"><div class="mny-h"><h2 class="h2">רווח והפסד ₪ · מרווח לפי חודש</h2></div>${chart}
@@ -73,9 +80,21 @@ export function invoicesCard(d) {
 ${inv.map((i) => `<tr><td>${esc(i.name)}</td><td class="num">${esc(i.paid_day ? fmtDate(i.paid_day + 'T12:00:00Z') : '—')}</td><td class="num">${esc(ils(i.sum))}</td><td>${i.status === 'issued' ? '<span class="badge good">הופקה</span>' : '<span class="badge warn">ממתינה</span>'}</td><td class="num">${i.url ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.number || 'קישור')}</a>` : esc(i.number || '—')}</td><td>${i.url ? Button('שליחה חוזרת', { size: 'sm', variant: 'ghost', act: 'inv-resend', attr: { 'data-tok': i.token } }) : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">אין</td></tr>'}</tbody></table></div></section>`;
 }
 export function view(d, st) {
+  d = withProfit(d);
   return tiles(d) + revenueCard(d, st) + pnlCard(d) + `<div class="grid g-2">${growthCard(d)}${costsCard(d, st)}</div>` + eventsCard(d) + invoicesCard(d)
     + `<p class="sub">הערכות: ${d.estimates.map(esc).join(' · ')}${d.audit_truncated ? ' · יומן התשלומים נחתך, ייתכן חסר' : ''}${d.cached ? ' · מהמטמון' : ''}</p>`;
 }
+
+function pnlCardOne(d, rows) {
+  const chart = lineChart([{ key: 'rev', label: 'הכנסות', points: rows.map((p) => ({ x: p.month, y: p.revenue })) }, { key: 'cost', label: 'הוצאות', points: rows.map((p) => ({ x: p.month, y: p.costs.total })) }, { key: 'net', label: 'רווח ishur', points: rows.map((p) => ({ x: p.month, y: p.net })) }], { xLabel: monthHe, title: 'רווח והפסד לפי חודש' });
+  const est = '<span class="est"> ≈</span>';
+  const tr = (p) => `<tr><td>${esc(monthHe(p.month))}${p.open ? ' <span class="est">פתוח</span>' : ''}</td><td class="num">${esc(ils(p.revenue))}</td><td class="num">${esc(ils(p.vat))}</td><td class="num">${esc(ils(p.revenue_ex_vat))}</td><td class="num">${esc(ils(p.costs.fees))}${p.fees_estimated ? est : ''}</td><td class="num">${esc(ils(p.costs.wa))}${p.wa_estimated ? est : ''}</td><td class="num">${esc(ils(p.costs.calls))}${p.calls_estimated ? est : ''}</td><td class="num">${esc(ils(p.costs.hostess))}</td><td class="num">${esc(ils(p.costs.ads))}</td><td class="num">${esc(ils(r2c(p.costs.fixed + p.costs.manual)))}</td><td class="num"><b>${signed(p.net)}</b></td><td class="num">${esc(pct(p.margin_pct))}</td><td class="num">${esc(ils(p.shared_total || 0))}</td></tr>`;
+  const sh = rows.filter((p) => (p.shared || []).length).map((p) => `${esc(monthHe(p.month))}: ${p.shared.map((x) => esc(x.name) + ' ' + esc(ils(x.ils))).join(', ')}`).join(' · ');
+  return `<section class="card"><div class="mny-h"><h2 class="h2">רווח ishur ₪ לפי חודש</h2></div>${chart}
+<div class="mny-scroll"><table class="tbl"><thead><tr><th>חודש</th><th>הכנסות</th><th>מע״מ</th><th>בלי מע״מ</th><th>עמלות Grow</th><th>וואטסאפ</th><th>שיחות</th><th>דיילות</th><th>פרסום</th><th>כלים</th><th>רווח ishur</th><th>מרווח</th><th>כלים משותפים</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>
+<p class="sub">רווח = הכנסות בלי מע״מ − עמלות − וואטסאפ − שיחות − דיילות − פרסום − כלים של ishur. כלים משותפים מוצגים ולא יורדים מהרווח${sh ? ' (' + sh + ')' : ''}. ≈ = אין חשבון אמיתי מאחורי המספר. פתוח = החודש עוד לא נסגר מול Grow ומול Morning. דולר לפי שער בנק ישראל של יום החיוב.</p></section>`;
+}
+const r2c = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 export default {
   skeleton: () => Skeleton.tiles(5) + Skeleton.card(6) + Skeleton.table(8),
