@@ -1922,7 +1922,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
     $('planEmpty').hidden = list.length > 0;
     $('planRows').innerHTML = list.map(function (r, i) {
       return '<tr><td>' + (i + 1) + '</td><td>' + esc(r.plan) + '</td><td>' + r.n + '</td><td>' +
-        r.rev.toLocaleString('he-IL') + '</td><td dir="ltr">' + planShare(r.rev, totalRev) + '</td><td>' + Math.round(r.rev / r.n).toLocaleString('he-IL') + '</td></tr>';
+        r.rev.toLocaleString('he-IL') + '</td><td>' + planShare(r.rev, totalRev) + '</td><td>' + Math.round(r.rev / r.n).toLocaleString('he-IL') + '</td></tr>';
     }).join('');
     syncFolds();
   }
