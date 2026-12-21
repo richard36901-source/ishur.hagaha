@@ -1,0 +1,183 @@
+// 22/12/2026 (Richard): ONE profit calculation. The same fixture goes through the four surfaces that show profit
+// (ops finance screen, periodic report, per-event profit, MCP finance tool) and they must agree line by line.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import worker from '../index.js';
+import { TOOLS } from '../mcp.js';
+import { vatIn, feeExVat, payMethod, fxTable, monthProfit, profitReport, eventLine, eventView, morningGaps, asPnl, FX_FALLBACK } from '../profit.js';
+import { reportProfit, reportText } from '../periodic-report.js';
+import { parseBoiCsv } from '../profit-sources.js';
+
+/* ── the rules, one by one ── */
+test('VAT is inside the price: 18/118 of the gross', () => { assert.equal(vatIn(118), 18); assert.equal(vatIn(490), 74.75); assert.equal(vatIn(0), 0); });
+test('Grow fee before VAT: card 1.4% + 1.20, Bit 1.7% + 1.20, transfer 1.00, outside Grow 0, Grow\'s own report wins', () => {
+  assert.deepEqual(feeExVat({ source: 'grow', ref: '543555328', sum: 1000, method: 'רגיל' }), { ils: 15.2, method: 'card', actual: false });
+  assert.deepEqual(feeExVat({ source: 'grow', ref: '171234567', sum: 1000 }), { ils: 18.2, method: 'bit', actual: false });
+  assert.deepEqual(feeExVat({ source: 'grow', ref: '9', sum: 1000, method: 'העברה בנקאית' }), { ils: 1, method: 'transfer', actual: false });
+  assert.deepEqual(feeExVat({ source: 'sheet', ref: 'sheet:abc', sum: 490 }), { ils: 0, method: 'direct', actual: true });
+  assert.equal(payMethod({ source: 'sheet', grow_ref: '543000111', sum: 1 }), 'card');
+  assert.deepEqual(feeExVat({ source: 'grow', ref: '543555328', sum: 1000 }, { actual: { 543555328: 14.9 } }), { ils: 14.9, method: 'card', actual: true });
+});
+test('USD by the Bank of Israel rate of the day; a day with no rate takes the last one; no table = the labelled fallback', () => {
+  const fx = fxTable({ '2026-12-17': 3.26, '2026-12-18': 3.28 });
+  assert.equal(fx('2026-12-18').rate, 3.28); assert.equal(fx('2026-12-20').rate, 3.28); assert.equal(fx('2026-12-17').rate, 3.26);
+  assert.deepEqual(fx('2026-12-01'), { rate: FX_FALLBACK, fallback: true });
+  assert.deepEqual(parseBoiCsv('A,TIME_PERIOD,OBS_VALUE\nx,2026-12-17,3.26\nx,2026-12-18,3.28'), { '2026-12-17': 3.26, '2026-12-18': 3.28 });
+});
+test('month: only ishur costs reduce the profit; shared tools listed apart; receipt beats the fixed line; failed charge is no cost', () => {
+  const m = monthProfit({ month: '2026-10', today: '2026-12-22', fx: { '2026-10-01': 3.3 }, flags: { gaps: {} },
+    entries: [{ day: '2026-10-05', sum: 1180, source: 'grow', ref: '543000001' }, { day: '2026-11-01', sum: 999, source: 'grow', ref: '543000002' }],
+    refunds: [{ day: '2026-10-09', amount_ils: 118 }],
+    costs: [
+      { line: 'wa', name: 'WhatsApp · Meta', day: '2026-10-03', usd: 10, verified: true },
+      { line: 'calls', name: 'Retell · שימוש', day: '2026-10-03', usd: 2, vendor: 'retell', verified: false },
+      { line: 'ads', name: 'Meta ads', day: '2026-10-01', ils: 200, verified: true },
+      { line: 'fixed', name: 'Make · מנוי', day: '2026-10-05', usd: 100, vendor: 'make', receipt: true, verified: true },
+      { line: 'fixed', name: 'מייק', day: '2026-10-10', ils: 90, recurring: true },                    /* the hand-kept twin of the Make receipt */
+      { line: 'manual', name: 'make', day: '2026-10-01', ils: 35 },                                    /* and the manual one */
+      { line: 'fixed', name: 'Anthropic · מנוי', day: '2026-10-07', usd: 200, vendor: 'anthropic', receipt: true, verified: true },
+      { line: 'fixed', name: 'Monday', day: '2026-10-10', ils: 303.4, recurring: true },
+      { line: 'fixed', name: 'Cloudflare · חשבון חודשי', day: '2026-10-02', usd: 25, vendor: 'cloudflare', receipt: true, verified: true },
+      { line: 'fixed', name: 'Cloudflare Workers Paid', day: '2026-10-10', usd: 5, vendor: 'cloudflare', recurring: true },
+      { line: 'fixed', name: 'Telnyx · טעינת יתרה', day: '2026-10-11', usd: 50, vendor: 'telnyx', receipt: true, verified: true, failed: true },
+      { line: 'fixed', name: 'SIM', day: '2026-10-10', ils: 10, recurring: true },
+      { line: 'ads', name: 'Meta ads', day: '2026-11-01', ils: 9999, verified: true },                 /* another month */
+    ] });
+  assert.equal(m.revenue, 1062); assert.equal(m.refunds, 118); assert.equal(m.vat, 162); assert.equal(m.net, 900);
+  assert.equal(m.fees, 17.72);                                  /* 1180 × 1.4% + 1.20 */
+  assert.equal(m.costs.wa, 33); assert.equal(m.costs.calls, 6.6); assert.equal(m.costs.ads, 200);
+  /* fixed = Make 330 × 0.91 = 300.3 + Cloudflare (82.5 − the $5 base 16.5) = 66 + SIM 10 */
+  assert.equal(m.costs.fixed, 376.3); assert.equal(m.costs.manual, 0);
+  assert.equal(m.costs.total, 633.62); assert.equal(m.profit, 266.38);
+  assert.deepEqual(m.shared.map((s) => [s.vendor, s.ils]), [['make', 29.7], ['anthropic', 660], ['monday', 303.4], ['cloudflare', 16.5]]);
+  assert.deepEqual(m.ignored.map((x) => x.why).sort(), ['failed-charge', 'receipt-exists', 'receipt-exists', 'receipt-exists']);
+  assert.deepEqual(m.unverified, ['calls', 'SIM']);
+  assert.equal(m.open, true); assert.deepEqual(m.open_why, ['grow-report-missing']);
+});
+test('Anthropic is not shown before 2026-10; a month is closed only when ended, with Grow\'s report and no Morning gap', () => {
+  const base = { today: '2026-12-22', fx: { '2026-09-01': 3.4 }, flags: { gaps: { '2026-09': [] } }, actual: { 543000001: 2.6 },
+    entries: [{ day: '2026-09-05', sum: 100, source: 'grow', ref: '543000001' }], costs: [{ line: 'fixed', name: 'Anthropic · מנוי', day: '2026-09-07', usd: 200, vendor: 'anthropic', receipt: true, verified: true }] };
+  const sep = monthProfit({ ...base, month: '2026-09' });
+  assert.equal(sep.shared_total, 0); assert.equal(sep.costs.fixed, 0); assert.equal(sep.ignored[0].why, 'before-2026-10');
+  assert.equal(sep.open, false); assert.equal(sep.fees, 2.6);
+  assert.deepEqual(monthProfit({ ...base, month: '2026-09', flags: { gaps: { '2026-09': [{ kind: 'invoice-without-payment', number: '1261', ils: 490 }] } } }).open_why, ['morning-gap']);
+  assert.deepEqual(monthProfit({ ...base, month: '2026-09', flags: {} }).open_why, ['morning-not-checked']);
+  assert.ok(monthProfit({ ...base, month: '2026-12' }).open_why.includes('month-not-ended'));
+});
+test('Morning against payment rows, both ways: invoice 1261 is a gap until a payment row exists', () => {
+  const docs = [{ number: '1260', type: 320, day: '2026-12-16', ils: 199 }, { number: '1261', type: 320, day: '2026-12-17', ils: 490 },
+    { number: '1250', type: 320, day: '2026-12-03', ils: 1990 }, { number: '1251', type: 330, day: '2026-12-04', ils: 1990 },      /* invoice cancelled in full by a credit note */
+    { number: '1262', type: 330, day: '2026-12-20', ils: 134 }];                                                                   /* credit note for a refund */
+  const entries = [{ day: '2026-12-16', sum: 199, ref: 'a' }, { day: '2026-12-19', sum: 100, ref: 'b' }], refunds = [{ day: '2026-12-20', amount_ils: 134 }];
+  const g = morningGaps({ docs, entries, refunds });
+  assert.deepEqual(g['2026-12'], [{ kind: 'invoice-without-payment', number: '1261', day: '2026-12-17', ils: 490 }, { kind: 'payment-without-invoice', ref: 'b', day: '2026-12-19', ils: 100 }]);
+  const closed = morningGaps({ docs: [...docs, { number: '1263', type: 320, day: '2026-12-19', ils: 100 }], entries: [...entries, { day: '2026-12-17', sum: 490, ref: 'sheet:5b999f48' }], refunds });
+  assert.deepEqual(closed['2026-12'], []);
+});
+test('per event by the same rule, and events + the rest = the months', () => {
+  const rep = profitReport({ today: '2026-10-31', fx: {}, flags: { gaps: {} }, entries: [{ day: '2026-10-05', sum: 1180, source: 'sheet', ref: 'sheet:aaaaaaaa' }], costs: [{ line: 'ads', name: 'Meta ads', day: '2026-10-01', ils: 200, verified: true }] });
+  const e = eventLine({ tok8: 'aaaaaaaa', revenue: 1180, fee: 0, msgs_cost: 30, calls_cost: 10, hostess_pay: 0, extra_cost: 0 });
+  assert.equal(e.vat, 180); assert.equal(e.net, 1000); assert.equal(e.profit, 960);
+  const v = eventView([e], rep);
+  assert.equal(Math.round((v.events_profit + v.unattributed) * 100) / 100, rep.total.profit); assert.equal(rep.total.profit, 800);
+});
+
+/* ── one fixture, four surfaces, through the real Worker ── */
+const TOK = 'c1c5fcf5-0000-4000-8000-0000000000aa', ACCT = '1944903292858482';
+function kv(init = {}) {
+  const m = new Map(Object.entries(init));
+  return { m, get: async (k) => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, String(v)); }, delete: async (k) => { m.delete(k); },
+    list: async ({ prefix = '' } = {}) => ({ keys: [...m.keys()].filter((k) => k.startsWith(prefix)).sort().map((name) => ({ name })), list_complete: true }), getWithMetadata: async () => ({ value: null }) };
+}
+function snapshot() {
+  const ev = Array(50).fill(''); ev[1] = TOK; ev[2] = 'דנה כהן'; ev[3] = '972500000001'; ev[5] = 'חתונה'; ev[6] = '2026-11-20'; ev[7] = 'כן'; ev[8] = '1180'; ev[25] = '2026-10-15 10:00'; ev[34] = 'דנה ואבי'; ev[31] = 'premium'; ev[45] = '543000111';
+  return { events: { values: [ev] }, guests: { values: [] } };
+}
+let realFetch;
+before(() => {
+  realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url), J = (o) => new Response(JSON.stringify(o));
+    if (u === 'https://hook.test/status') return J(snapshot());
+    if (/boi\.gov\.il/.test(u)) return new Response('SERIES,TIME_PERIOD,OBS_VALUE\nx,2026-09-01,3.4\nx,2026-10-01,3.3\nx,2026-11-02,3.25\nx,2026-12-01,3.28');
+    if (/pricing_analytics/.test(decodeURIComponent(u))) { const start = Number((decodeURIComponent(u).match(/start\((\d+)\)/) || [])[1]); return J({ pricing_analytics: { data: [{ data_points: [{ start, end: start + 86400, cost: 2, volume: 40 }] }] } }); }
+    if (/insights\?level=account/.test(u)) return J({ data: [{ spend: '1000', account_id: ACCT, account_currency: 'ILS' }, { spend: '777', account_id: '999', account_currency: 'ILS' }] });
+    if (/oauth\/token/.test(u)) return J({ accessToken: 'mt', access_token: 'mt', expires: 9e12 });
+    if (/documents\/search/.test(u)) return J({ items: [{ number: '900', type: 320, documentDate: '2026-10-15', amount: 1180, description: 'אישורי הגעה בוואטסאפ · חבילת פרמיום' },
+      { number: '1261', type: 320, documentDate: '2026-10-20', amount: 490, description: 'אישורי הגעה בוואטסאפ · חבילת פרמיום' }, { number: '901', type: 320, documentDate: '2026-10-21', amount: 295, description: 'תמיכה חודשית' }] });
+    return J({});
+  };
+});
+after(() => { globalThis.fetch = realFetch; });
+const fixture = () => ({ ADMIN_KEY: 'k', HOOK_STATUS: 'https://hook.test/status', WA_TOKEN_GUESTS: 't', WA_TOKEN: 'ct', META_ADS_TOKEN: 'mt', MORNING_ID: 'id', MORNING_SECRET: 'sec', RATE: kv({
+  'adspend:2026-10': '150', 'fixedcost:2026-10': JSON.stringify([{ name: 'מייק', ils: 90 }]), 'costman:2026-10': JSON.stringify({ make: 35 }), 'evcost:c1c5fcf5': '3000',
+  'vexp:2026-10': JSON.stringify([{ ref: 'mk1', day: '2026-10-05', vendor: 'make', amount: 10, currency: 'USD', desc: 'Make subscription', source: 'mail' }, { ref: 'an1', day: '2026-10-07', vendor: 'anthropic', amount: 20, currency: 'USD', desc: 'Claude Max', source: 'mail' }]),
+  'vexp:2026-09': JSON.stringify([{ ref: 'an0', day: '2026-09-07', vendor: 'anthropic', amount: 20, currency: 'USD', desc: 'Claude Max', source: 'mail' }]) }) });
+const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
+const get = (e, path) => worker.fetch(new Request('https://go.ishur.io' + path, { headers: { 'X-Admin-Key': 'k' } }), e, ctx);
+const post = (e, path, body = {}) => worker.fetch(new Request('https://go.ishur.io' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: 'k', ...body }) }), e, ctx);
+const core = (m) => ({ month: m.month, revenue: m.revenue, vat: m.vat, net: m.net, fees: m.fees, costs: m.costs, profit: m.profit, shared_total: m.shared_total, lines: m.lines.map((l) => [l.line, l.name, l.ils]) });
+
+test('ONE fixture → finance screen, periodic report, per-event profit and the MCP finance tool: equal revenue, VAT, fees, every cost line and profit', async () => {
+  const e = fixture();
+  /* 1 · the ops finance screen */
+  const fin = await (await get(e, '/api/ops/finance?range=90d')).json();
+  assert.equal(fin.ok, true, JSON.stringify(fin).slice(0, 300)); assert.ok(fin.profit && fin.profit.months.length >= 2, 'the screen carries the one calculation');
+  const screen = fin.profit.months.map(core);
+  /* 2 · the periodic report (what it would say now; nothing is sent) */
+  const rep = await (await post(e, '/api/report3')).json();
+  assert.equal(rep.ok, true, JSON.stringify(rep).slice(0, 300));
+  const report = rep.profit_months.map(core);
+  /* 3 · per-event profit + the read-only months route */
+  const prof = await (await get(e, '/api/ops/profit')).json();
+  const perEvent = prof.months.map(core);
+  /* 4 · the MCP finance tool, its real code against the real Worker */
+  const tool = TOOLS.find((t) => t.name === 'finance');
+  const mcp = await tool.run({ env: e, ctx, email: 'owner@example.test', deps: { homeReadOk: () => true, fetchMain: (rq, en, c) => worker.fetch(rq, en, c) } }, {});
+  assert.equal(mcp.pnl, undefined, 'the older month table never leaves through the tool');
+  const viaMcp = mcp.profit.months.map(core);
+  assert.deepEqual(report, screen); assert.deepEqual(perEvent, screen); assert.deepEqual(viaMcp, screen);
+  /* and the numbers themselves, October of the fixture */
+  const oct = fin.profit.months.find((m) => m.month === '2026-10');
+  assert.equal(oct.revenue, 1180); assert.equal(oct.vat, 180); assert.equal(oct.net, 1000);
+  assert.equal(oct.fees, 17.72);                                                     /* the sheet keeps a Grow reference → card tariff, before VAT */
+  assert.equal(oct.costs.wa, 13.2);                                                   /* Meta's own spend, $2 on each of the two WABAs × the day's 3.30; not templates × 0.0053 × 3.7 */
+  assert.equal(oct.costs.ads, 1000);                                                  /* the account's own spend: not the hand-kept 150, not the other account's 777 */
+  const make = oct.lines.filter((l) => l.vendor === 'make'); assert.deepEqual(make.map((l) => [l.name, l.ils]), [['Make · מנוי', 30.03]]);   /* $10 × 3.30 × 91%; "מייק 90" and manual 35 gone */
+  assert.equal(oct.costs.manual, 0);
+  assert.deepEqual(oct.shared.filter((s) => s.vendor !== 'cloudflare' && s.vendor !== 'monday').map((s) => [s.vendor, s.ils]), [['make', 2.97], ['anthropic', 66]]);
+  assert.equal(fin.profit.months.find((m) => m.month === '2026-09').shared.some((s) => s.vendor === 'anthropic'), false);
+  assert.equal(oct.profit, Math.round((oct.net - oct.costs.total) * 100) / 100);
+  /* the report text and the screen rows are that same month */
+  const dec = fin.profit.months[fin.profit.months.length - 1];
+  assert.deepEqual(core(reportProfit({ months: rep.profit_months }, dec.month)), core(dec)); assert.equal(rep.profit.profit, dec.profit);
+  assert.ok(reportText({ last3: 0 }, dec.month, dec.month + '-22', { profit: dec }).includes('רווח ishur החודש'));
+  assert.equal(fin.profit.pnl.find((p) => p.month === '2026-10').net, oct.profit); assert.deepEqual(asPnl(oct).costs.total, oct.costs.total);
+  /* per event: the same VAT and fee, and events + the rest = the months */
+  const ev = fin.profit.events[0];
+  assert.equal(ev.tok8, 'c1c5fcf5'); assert.equal(ev.vat, 180); assert.equal(ev.fee, 17.72); assert.equal(ev.profit, 952.28);
+  assert.equal(Math.round((fin.profit.events_profit + fin.profit.unattributed) * 100) / 100, fin.profit.total.profit);
+  assert.deepEqual(mcp.events.map((x) => x.profit), fin.profit.events.map((x) => x.profit));
+  /* the older arithmetic is still in the payload beside it, untouched (ops-money-routes.test pins it) */
+  assert.equal(fin.pnl.find((p) => p.month === '2026-10').vat, 0);
+});
+
+test('daily Morning check through the Worker: 1261 is reported, the month goes open, AutoScale documents are not ishur\'s', async () => {
+  const e = fixture();
+  assert.equal((await get(e, '/api/ops/morning-check')).status, 405);
+  const before1 = await (await get(e, '/api/ops/profit')).json();
+  assert.ok(before1.months.find((m) => m.month === '2026-10').open_why.includes('morning-not-checked'));
+  const chk = await (await post(e, '/api/ops/morning-check')).json();
+  assert.equal(chk.ok, true, JSON.stringify(chk)); assert.equal(chk.documents, 2);
+  assert.deepEqual(chk.gaps['2026-10'], [{ kind: 'invoice-without-payment', number: '1261', day: '2026-10-20', ils: 490 }]);
+  const oct = (await (await get(e, '/api/ops/profit')).json()).months.find((m) => m.month === '2026-10');
+  assert.ok(oct.open_why.includes('morning-gap')); assert.equal(oct.gap_ils, 490);
+});
+
+test('the daily alert of the check goes to Slack (alert), never through a WhatsApp send', () => {
+  const src = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  const i = src.indexOf("await step('morning_check'"), block = src.slice(i, src.indexOf('}).catch(() => {});', i));
+  assert.ok(i > 0 && /await alert\(env, 'כספים'/.test(block));
+  assert.equal(/sendText|sendClient|sendTemplate|sendReplyButtons|waSend/.test(block), false);
+});
