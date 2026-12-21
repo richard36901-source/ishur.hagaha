@@ -243,8 +243,12 @@ window.ISHUR_CONFIG = (function () {
       names: ['שם החוגג', null] },
     { value: 'bat',        label: 'בת מצווה',           rec: 'pro',
       names: ['שם החוגגת', null] },
-    { value: 'brit',       label: 'ברית / בריתה',       rec: 'basic',
-      names: ['שם ההורה', 'שם ההורה השני'], familyHint: true },
+    /* 21/12 (Shalev): ברית and בריתה are two types. One family name, no second parent: the hosts read "משפחת <שם>".
+       `family` = that shape; `aliases` = labels older events still carry in the sheet. */
+    { value: 'brit',       label: 'ברית',               rec: 'basic',
+      names: ['שם משפחה', null], family: true, aliases: ['ברית / בריתה'] },
+    { value: 'brita',      label: 'בריתה',              rec: 'basic',
+      names: ['שם משפחה', null], family: true },
     { value: 'bday',       label: 'יום הולדת',          rec: 'basic',
       names: ['שם החוגג/ת', null] },
     { value: 'chalaka',    label: 'חלאקה',              rec: 'basic',

@@ -39,7 +39,7 @@
 import { makeStore, newId, nowIso, ENTITY_TYPES } from './store.js';
 import { mondayGql, digitsIl } from './monday.js';
 import { buildBizStats } from './dashboard.js';
-import { PLAN_HE, OCCASION_HE } from './paylink.js';
+import { PLAN_HE, OCCASION_HE, OCCASION_LEGACY } from './paylink.js';
 import { ilDayOf, addDays, closedFromPay } from './ops.js';
 import { recordChange } from './changes.js';
 import { readRefunds } from './refunds.js';   /* 16/12 */
@@ -73,7 +73,7 @@ const clean = (v, n = 80) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0
 const isoOrEmpty = v => { const t = Date.parse(v || ''); return isNaN(t) ? '' : new Date(t).toISOString(); };
 const dayOrEmpty = v => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
 const recordsOf = v => { const n = parseInt(String(v || '').replace(/[^\d]/g, ''), 10); return n > 0 && n < 5000 ? n : null; };
-const occOf = v => { const s = clean(v, 30); const k = Object.entries(OCCASION_HE).find(([key, he]) => key === s || he === s); return k ? k[0] : s; };
+const occOf = v => { const s = clean(v, 30); const k = Object.entries(OCCASION_HE).find(([key, he]) => key === s || he === s); return k ? k[0] : OCCASION_LEGACY[s] || s; };
 export function ilClock(ts) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', weekday: 'short', hour: '2-digit', hour12: false }).formatToParts(new Date(ts)).map(x => [x.type, x.value]));
   return { h: Number(p.hour) % 24, dow: p.weekday };
@@ -635,7 +635,8 @@ export function validClientEdit(b, today, { override = false } = {}) {
   }
   if (b.occasion !== undefined && b.occasion !== '') {
     const o = String(b.occasion).trim();
-    if (!OCCASION_HE[o] && !OCC_BY_HE[o]) return { error: 'bad-occasion', allowed: Object.keys(OCCASION_HE) };
+    /* 21/12: 'ברית' and 'בריתה' are two types now (the card offered both and got bad-occasion); an older event's joint label is accepted as it is */
+    if (!OCCASION_HE[o] && !OCC_BY_HE[o] && !OCCASION_LEGACY[o]) return { error: 'bad-occasion', allowed: Object.keys(OCCASION_HE) };
     f.occasion = OCCASION_HE[o] || o;
   }
   const date = b.event_date ?? b.date;

@@ -22,7 +22,9 @@ export const DESIGN_PRICE = 79;
 export const RATES = { msg: 0.30, call: 2, base: 20 };
 /* plans that already include an AI call round (config.js ADDONS.calls.plans) */
 const CALLS_INCLUDED = ['pro', 'premium'];
-export const OCCASION_HE = { wedding: 'חתונה', hina: 'חינה', bar: 'בר מצווה', bat: 'בת מצווה', brit: 'ברית / בריתה', bday: 'יום הולדת', chalaka: 'חלאקה', chala: 'הפרשת חלה', biz: 'אירוע עסקי', other: 'אחר' };
+export const OCCASION_HE = { wedding: 'חתונה', hina: 'חינה', bar: 'בר מצווה', bat: 'בת מצווה', brit: 'ברית', brita: 'בריתה', bday: 'יום הולדת', chalaka: 'חלאקה', chala: 'הפרשת חלה', biz: 'אירוע עסקי', other: 'אחר' };
+/* 21/12: ברית and בריתה became two types; events set up before that carry the joint label in the sheet. It stays readable. */
+export const OCCASION_LEGACY = { 'ברית / בריתה': 'brit' };
 
 /* config.js BUNDLES mirror (and the hostess-check route reads these). Keep in sync.
    Richard 03/11 20:20 (final): with hostesses the deal IS a bundle = הכל כלול

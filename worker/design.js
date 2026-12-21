@@ -5,7 +5,7 @@
 
 export const DESIGN_BOARD = '18434975667';
 export const DESIGN_STYLES = ['קלאסי', 'מודרני', 'מינימליסטי', 'צבעוני', 'זהב/שמנפניה', 'אחר'];
-const TYPES = ['חתונה', 'חינה', 'בר מצווה', 'בת מצווה', 'ברית / בריתה', 'יום הולדת', 'אירוע חברה', 'אחר'];
+const TYPES = ['חתונה', 'חינה', 'בר מצווה', 'בת מצווה', 'ברית', 'בריתה', 'ברית / בריתה', 'יום הולדת', 'אירוע חברה', 'אחר'];
 
 const clip = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const clipLong = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, n);

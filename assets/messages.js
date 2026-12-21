@@ -52,6 +52,14 @@ window.ISHUR_MESSAGES = (function () {
     postponed:{tag:'📅 דחייה',html:`<div class="msg-style-tag">הודעת דחייה</div><p class="msg-text">שלום,<br><br>אירוע הברית <b>נדחה</b> לתאריך חדש.<br>📅 <b>1 בנובמבר 2025</b><br><br>מצטערים על אי הנוחות 🙏<br>משפחת ישראלי</p>`,note:'⚠️ זמין בחבילת "הכל כלול" בלבד'},
     canceled:{tag:'⚠️ ביטול',html:`<div class="msg-style-tag">הודעת ביטול</div><p class="msg-text">שלום,<br><br>מצטערים להודיע על ביטול אירוע הברית שתוכנן ל-15 בספטמבר.<br><br>תודה על ההבנה 🙏<br>משפחת ישראלי</p>`,note:'⚠️ זמין בחבילת "הכל כלול" בלבד'}
   },
+  brita:{
+    happy:{tag:'😊 שמחה',html:`<div class="msg-style-tag">סגנון שמחה</div><p class="msg-text">שלום [שם]! 🎊<br><br>אנחנו שמחים לבשר על הולדת בתנו נועה ולהזמינכם לבריתה!<br>📅 15 בספטמבר 2025 | 📍 אולם הגן הקסום<br><br>נשמח לראותכם! 👶</p>`,note:''},
+    serious:{tag:'🎩 רשמי',html:`<div class="msg-style-tag">סגנון רשמי</div><p class="msg-text">👶 הבריתה של נועה<br><br>אנו מתכבדים להזמינכם לשמוח עמנו באירוע הבריתה<br>15/09/2025 | אולם הגן הקסום, רמת גן<br><br>בברכה, משפחת ישראלי</p>`,note:''},
+    respectful:{tag:'🙏 מכובד',html:`<div class="msg-style-tag">סגנון מכובד</div><p class="msg-text">שלום רב, 🙏<br><br>הננו מתכבדים להזמינכם לאירוע הבריתהה של בתנו נועה.<br>📅 15 בספטמבר 2025 | 📍 אולם הגן הקסום<br><br>בהוקרה, משפחת ישראלי</p>`,note:''},
+    playful:{tag:'🎉 שובב',html:`<div class="msg-style-tag">סגנון שובב</div><p class="msg-text">נועה הגיעה לעולם ואנחנו חוגגים! 👶🎉<br><br>15.9.2025 | הגן הקסום, רמת גן<br><br>בואו לשמוח איתנו!<br>משפחת ישראלי</p>`,note:''},
+    postponed:{tag:'📅 דחייה',html:`<div class="msg-style-tag">הודעת דחייה</div><p class="msg-text">שלום,<br><br>אירוע הבריתה <b>נדחה</b> לתאריך חדש.<br>📅 <b>1 בנובמבר 2025</b><br><br>מצטערים על אי הנוחות 🙏<br>משפחת ישראלי</p>`,note:'⚠️ זמין בחבילת "הכל כלול" בלבד'},
+    canceled:{tag:'⚠️ ביטול',html:`<div class="msg-style-tag">הודעת ביטול</div><p class="msg-text">שלום,<br><br>מצטערים להודיע על ביטול אירוע הבריתה שתוכנן ל-15 בספטמבר.<br><br>תודה על ההבנה 🙏<br>משפחת ישראלי</p>`,note:'⚠️ זמין בחבילת "הכל כלול" בלבד'}
+  },
   bday:{
     happy:{tag:'😊 שמחה',html:`<div class="msg-style-tag">סגנון שמחה</div><p class="msg-text">שלום [שם]! 🎊<br><br>רינה חוגגת יום הולדת 40 ואתם מוזמנים!<br>📅 15 בספטמבר 2025 | 📍 אולם הגן הקסום<br><br>נשמח לחגוג יחד! 🎂</p>`,note:''},
     serious:{tag:'🎩 רשמי',html:`<div class="msg-style-tag">סגנון רשמי</div><p class="msg-text">🎂 יום הולדת 40 לרינה!<br><br>אנו מזמינים אתכם לחגוג את האירוע המיוחד<br>15/09/2025 | אולם הגן הקסום, רמת גן<br><br>בברכה, משפחת כהן</p>`,note:''},

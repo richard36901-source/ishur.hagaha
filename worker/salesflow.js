@@ -83,7 +83,7 @@ export function sfFollowupsEnabled(env) {
 }
 
 /* ── messages (Richard's wording, plural address) ─────────────────────────── */
-const OCC_SAY = { wedding: 'חתונה', hina: 'חינה', bar: 'בר מצווה', bat: 'בת מצווה', brit: 'ברית', bday: 'יום הולדת', chalaka: 'חלאקה', chala: 'הפרשת חלה', biz: 'אירוע העסקי' };
+const OCC_SAY = { wedding: 'חתונה', hina: 'חינה', bar: 'בר מצווה', bat: 'בת מצווה', brit: 'ברית', brita: 'בריתה', bday: 'יום הולדת', chalaka: 'חלאקה', chala: 'הפרשת חלה', biz: 'אירוע העסקי' };
 export const MSG = {
   q1: (occ, askGuests) => `היי 🙂 נשמח לעזור עם ה${OCC_SAY[occ] || 'אירוע'}! כמה שאלות קצרות, ונתאים לכם הצעה אחת מדויקת:\n` +
     '1. חוץ מהזמנות ותזכורות בוואטסאפ, תרצו שנציגה שלנו גם תתקשר למי שלא ענה?\n' +
@@ -211,7 +211,7 @@ export function polarity(text) {
   return no ? false : yes ? true : null;
 }
 
-const OCC_RE = [['wedding', /חתונ/], ['hina', /חינה/], ['bat', /בת[\s-]*מצו/], ['bar', /בר[\s-]*מצו/], ['brit', /ברית|בריתה/], ['bday', /יום\s*הולדת|יומולדת/], ['chalaka', /חלאקה/], ['chala', /הפרשת\s*חלה/], ['biz', /אירוע\s*עסקי|כנס|חברה/]];
+const OCC_RE = [['wedding', /חתונ/], ['hina', /חינה/], ['bat', /בת[\s-]*מצו/], ['bar', /בר[\s-]*מצו/], ['brita', /בריתה/], ['brit', /ברית/], ['bday', /יום\s*הולדת|יומולדת/], ['chalaka', /חלאקה/], ['chala', /הפרשת\s*חלה/], ['biz', /אירוע\s*עסקי|כנס|חברה/]];
 export function parseOccasion(text) {
   const t = String(text || '');
   for (const [k, re] of OCC_RE) if (re.test(t)) return k;
@@ -563,8 +563,8 @@ export const MSG_CHAT = {
 export const CHAT_ORDER = ['guests', 'when', 'calls', 'hostess', 'design'];
 export const CHAT_BIG = 300;
 export const CHAT_DELAY_MIN_S = 30, CHAT_DELAY_MAX_S = 90;
-const OCC_CHAT = { wedding: 'חתונה', hina: 'חינה', bar: 'בר מצווה', bat: 'בת מצווה', brit: 'ברית', bday: 'יום הולדת', chalaka: 'חלאקה', chala: 'הפרשת חלה', biz: 'אירוע עסקי' };
-const MAZAL = new Set(['wedding', 'hina', 'bar', 'bat', 'brit', 'bday', 'chalaka']);
+const OCC_CHAT = { wedding: 'חתונה', hina: 'חינה', bar: 'בר מצווה', bat: 'בת מצווה', brit: 'ברית', brita: 'בריתה', bday: 'יום הולדת', chalaka: 'חלאקה', chala: 'הפרשת חלה', biz: 'אירוע עסקי' };
+const MAZAL = new Set(['wedding', 'hina', 'bar', 'bat', 'brit', 'brita', 'bday', 'chalaka']);
 const SALT = { guests: 1, when: 2, calls: 3, hostess: 4, design: 5, video: 6, nudge: 7, ack: 8 };
 const digitSum = p => String(p || '').replace(/\D/g, '').split('').reduce((a, d) => a + +d, 0);
 /* the variant for this phone and step: fixed, never random */

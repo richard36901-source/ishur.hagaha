@@ -65,6 +65,27 @@ test('validClientEdit: IL phone, occasion from the list, date ≥ today unless o
   assert.equal(validClientEdit({ event_date: '04/12/2026' }, T).error, 'bad-date');
   assert.equal(validClientEdit({ name1: '', name2: 'x' }, T).error, 'bad-name');
 });
+/* 21/12 (Shalev): ברית and בריתה are two types. The client card offers both and used to get bad-occasion for both. */
+test('validClientEdit: ברית and בריתה are each accepted, by key and by label; an older event\'s joint label still is', () => {
+  const T = '2026-12-21';
+  assert.equal(validClientEdit({ occasion: 'ברית' }, T).fields.occasion, 'ברית');
+  assert.equal(validClientEdit({ occasion: 'בריתה' }, T).fields.occasion, 'בריתה');
+  assert.equal(validClientEdit({ occasion: 'brit' }, T).fields.occasion, 'ברית');
+  assert.equal(validClientEdit({ occasion: 'brita' }, T).fields.occasion, 'בריתה');
+  assert.equal(validClientEdit({ occasion: 'ברית / בריתה' }, T).fields.occasion, 'ברית / בריתה', 'the old value is kept as it is');
+  assert.equal(validClientEdit({ occasion: 'חתונה' }, T).fields.occasion, 'חתונה');
+  assert.equal(validClientEdit({ occasion: 'ברית מילה' }, T).error, 'bad-occasion');
+});
+test('POST /api/crm/clients/:token accepts occasion "ברית" and "בריתה" and writes the F cell', async () => {
+  for (const occ of ['ברית', 'בריתה']) {
+    const e = env();
+    const r = await edit(e, { occasion: occ });
+    const j = await r.json();
+    assert.equal(r.status, 200, JSON.stringify(j)); assert.equal(j.ok, true);
+    assert.deepEqual(j.changed, ['occasion']);
+    assert.deepEqual(sheetWrites().at(-1), [{ range: 'אירועים!F3', values: [[occ]] }]);
+  }
+});
 test('clientCellDiff: only fields that differ from the row become cells (phone compared as digits)', () => {
   const row = Array(50).fill(''); row[3] = '0501234567'; row[5] = 'חתונה'; row[6] = '2026-11-20'; row[34] = 'אורי ויצחק';
   const d = clientCellDiff(row, { names: 'אורי ויצחק', phone: '0501234567', occasion: 'חתונה', event_date: '2026-12-01' }, 3);

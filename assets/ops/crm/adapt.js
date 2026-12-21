@@ -28,7 +28,7 @@ export const SOURCE_HE = { meta_form: 'טופס מטא', web: 'אתר', whatsapp
 export const OWNER_HE = { richard: 'ריצארד', shalev: 'שלו', noa: 'נועה', shir: 'שיר', system: 'מערכת' };
 /* owners offered in the lead drawer: whatever the server's leads carry (filled by the leads view-model) */
 export const OWNERS = ['ריצארד', 'שלו'];
-export const OCC_HE = { wedding: 'חתונה', hina: 'חינה', bar: 'בר מצווה', bat: 'בת מצווה', brit: 'ברית / בריתה', bday: 'יום הולדת', chalaka: 'חלאקה', chala: 'הפרשת חלה' };
+export const OCC_HE = { wedding: 'חתונה', hina: 'חינה', bar: 'בר מצווה', bat: 'בת מצווה', brit: 'ברית', brita: 'בריתה', bday: 'יום הולדת', chalaka: 'חלאקה', chala: 'הפרשת חלה' };
 export const PLAN_HE = { basic: 'בסיס', pro: 'פרמיום', premium: 'הכל כלול' };
 /* server client status (clientStatus): upcoming · live · done · cancelled · held → view status (held → hold) */
 export const CLIENT_ST = { upcoming: ['info', 'לפני האירוע'], live: ['good', 'היום'], hold: ['serious', 'מוחזק'], done: ['', 'הסתיים'], cancelled: ['crit', 'בוטל'] };
