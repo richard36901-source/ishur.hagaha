@@ -157,6 +157,8 @@
   .msg .smsl{display:block;font-size:.66rem;font-weight:600;color:var(--ink2);margin-bottom:.2rem}
   .msg .smsl bdi{font-weight:400;direction:ltr}
   .msg .smsst{font-size:.62rem;color:var(--ink3)}
+  /* 22/12 one timeline for every channel: each message says, next to its time, the channel and the line it went through */
+  .msg .chm{font-size:.62rem;color:var(--ink3);direction:rtl;unicode-bidi:isolate}
   .ch.smsb{background:rgba(120,120,120,.14);color:var(--ink2)}
   html[data-theme=dark] .ch.smsb{background:rgba(255,255,255,.1)}
   .msg .vid,.msg .pic{display:block;width:100%;max-width:340px;border-radius:9px;margin:-.1rem 0 .35rem;background:#000}
@@ -316,7 +318,7 @@
     </div>
     <div class="thread" id="thread"><div class="empty">בוחרים שיחה מהרשימה ורואים כאן את כל ההיסטוריה</div></div>
     <div class="cbar" id="cbar" hidden aria-live="polite">
-      <span>נשלח מ: <b id="cbLine">·</b></span>
+      <span>ההודעה הבאה: <b>וואטסאפ</b> · נשלח מ: <b id="cbLine">·</b></span>
       <span class="pill" id="cbWin"></span>
       <span class="pill quiet" id="cbQuiet" hidden></span>
     </div>
@@ -838,7 +840,7 @@
           (m.local === 'confirm' ? '<span class="pend">⏸ עוד לא נשלח: מחכה לאישור שלכם (שעות שקט)</span>' : '') +
           (m.local === 'failed' ? '<span class="fail" role="alert">' + (m.unknown ? '⚠ לא ברור אם נשלח. ' : '✕ לא נשלח. ') + esc(m.reason || 'סיבה לא ידועה.') + '</span>' + (m.canRetry ? '<button type="button" class="lact retry ic-btn ic-btn-secondary ic-btn-sm">↻ שליחה חוזרת</button>' : '') + '<button type="button" class="lact drop ic-btn ic-btn-ghost ic-btn-sm">הסרה</button>' : '') +
           (function () { var s = senderOf(m); return s && s.label ? '<small class="who" data-kind="' + s.kind + '"' + (s.tip ? ' title="' + esc(s.tip) + '"' : '') + '>' + esc(s.label) + '</small>' : ''; })() +
-          '<span class="meta"><time>' + esc(hhmm(new Date(m.ts))) + '</time>' + tick + '</span>' + (rx ? '<span class="rx" title="תגובה">' + esc(rx) + '</span>' : '');
+          '<span class="meta"><time>' + esc(hhmm(new Date(m.ts))) + '</time>' + tick + '<span class="chm">' + chMark(m) + '</span></span>' + (rx ? '<span class="rx" title="תגובה">' + esc(rx) + '</span>' : '');
         if (rx) el.classList.add('has-rx');
         el.querySelectorAll('.resend').forEach(function (b) { b.addEventListener('click', function () { resend(m, b); }); });
         if (m.local === 'failed') {
@@ -864,6 +866,8 @@
   /* 22/12 an SMS in the thread (worker/sms-inbox.js). Out: the text, the sender it left from, parts, and what we really
      know about it ("the provider accepted it": there is no delivery report for SMS here). In: the answer the guest gave
      through the personal link. SMS is one-way, so there is no reply to it and the line under it says so. */
+  /* the channel mark of a WhatsApp message: the line it went through, from the row itself. A row with no line says only "וואטסאפ". */
+  function chMark(m) { var c = m && m.ch; return 'וואטסאפ' + (c === 'client' ? ' · נועה 4499' : c === 'guests' ? ' · מספר האורחים' : ''); }
   function smsRow(host, m) {
     var out = m.dir === 'out', el = document.createElement('div'), x = m.sms || {};
     el.className = 'msg sms ' + (out ? 'out' : 'in');

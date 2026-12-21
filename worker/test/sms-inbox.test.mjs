@@ -177,4 +177,7 @@ test('the page: an SMS tab and badge, the SMS bubble with its sender, an honest 
   const row = page.slice(page.indexOf('function smsRow'), page.indexOf('/* media a customer sent'));
   assert.ok(!/resend|<button|<input|<textarea/.test(row), 'no resend and no reply control on an SMS');
   assert.ok(!/sms-fallback|sms-blast|sms-send/.test(page), 'the page calls no SMS sender');
+  /* one timeline for every channel: a WhatsApp bubble carries its channel and line, and the reply box names the channel it writes in */
+  assert.ok(page.includes("'<span class=\"chm\">' + chMark(m) + '</span></span>'") && page.includes("c === 'client' ? ' · נועה 4499' : c === 'guests' ? ' · מספר האורחים' : ''"));
+  assert.ok(page.includes('ההודעה הבאה: <b>וואטסאפ</b> · נשלח מ: <b id="cbLine">'));
 });
