@@ -21,3 +21,13 @@ Network: allow npm registry, api.cloudflare.com, *.workers.dev, go-staging.ishur
    - `cd worker && npm ci && node --test test/*.test.mjs` → expect "fail 0".
    - `sh scripts/deploy-staging.sh worker` → expect "staging deployed".
    - Production only through `sh scripts/promote.sh "<note>"` (smoke runs inside).
+
+## As built 21/12/2026 (this replaces the "Default" plan above)
+- Environment name: **ishur** (claude.ai/code → folder picker → Environments). Repo: richard36901-source/ishur.hagaha.
+- Network access: Limited + package managers + `api.cloudflare.com`, `*.workers.dev`, `ishur.io`, `*.ishur.io`.
+- Cloudflare token: a **network secret** on host `api.cloudflare.com` (header Authorization, prefix Bearer). The session never sees it. Token name in Cloudflare: `claude-cloud-ishur` (Edit Cloudflare Workers template, zone ishur.io).
+- Environment variables (not secret): `CLOUDFLARE_ACCOUNT_ID`, and `CLOUDFLARE_API_TOKEN` = a placeholder word, only so wrangler runs without a login.
+- Checked 21/12 in a cloud session: `wrangler whoami` shows the account; `sh scripts/deploy-staging.sh worker` → "staging deployed (worker)".
+- A session starts on a `claude/...` branch: run `git checkout staging` first (deploy-staging.sh refuses any other branch).
+- Do NOT run `npm ci` in worker/: `worker/node_modules` is a tracked symlink and npm ci replaces it (git shows it deleted). Use what is there, or `git checkout -- worker/node_modules` afterwards.
+- Not checked yet: `git push origin staging` and a full promote from the cloud. Not set yet: the admin key (planned as a network secret on go.ishur.io, header x-admin-key).
