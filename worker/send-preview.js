@@ -17,6 +17,7 @@
    §1 pure · §2 the wave's template (KV reads) · §3 the call
    Used by POST /api/preview-messages {token, send:'<key>'} (index.js). Read-only.
    ========================================================================== */
+import { usable as signoffUsable } from './invite-signoff.js';
 import { styledTemplate } from './invite-styles.js';
 import { decideGuestName, anonTwin } from './guest-name.js';
 import { btnMapOf, DEFAULT_BUTTONS } from './btn-map.js';
@@ -75,7 +76,8 @@ export async function waveTemplate(env, token, ev, wave, d = {}) {
   const videoUrl = hasVideo ? 'https://go.ishur.io/vid/' + token : '';
   const useVid = !!(videoUrl && wave === 1), useImg = !useVid && !!(imgTmpl && invite && wave === 1);
   const name = d.guestName || 'דנה';
-  const custom = wave === 1 && d.customTemplateFor ? await d.customTemplateFor(env, token) : null;
+  /* 21/12 invite-signoff.js: a sign-off wording written by the setup step counts only while the event still has the values in its text */
+  const custom = wave === 1 && d.customTemplateFor ? signoffUsable(await d.customTemplateFor(env, token), { occasion, hosts, date, time, venue }) : null;
   if (custom) {
     const hd = String(custom.header || 'NONE');
     return { template: custom.name, params: [], media: { image: hd === 'IMAGE' ? invite : '', video: hd === 'VIDEO' ? videoUrl : '' }, custom, src: 'custom' };

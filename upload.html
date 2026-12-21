@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
 <link rel="stylesheet" href="assets/fonts.css?v=f83c38c2">
 
-<script src="config.js?v=6126f0a7"></script>
+<script src="config.js?v=1f6e6657"></script>
 <script src="assets/icons.js?v=46073626"></script>
 <script src="assets/i18n.js?v=c4d61b73" defer></script>
 <script src="assets/ux.js?v=77c9bcfe"></script>
@@ -20,7 +20,7 @@
 <script src="assets/consent-text.js?v=48476dfa"></script>
 <script src="assets/consent-gate.js?v=3d85bcae" data-mode="setup"></script>
 <script src="assets/lead.js?v=234725bf"></script>
-<script src="assets/messages.js?v=20877f06"></script>
+<script src="assets/messages.js?v=eae2abde"></script>
 <script>IshurLead.init({ variant: 'v1' });</script>
 <script>
   /* 20/11 client app: this page opened inside the ishur app (from the board in app mode, or with &app=1) hides
@@ -1228,6 +1228,18 @@
         .then(function (r) { return r.json(); }).then(function (j) { var p = j && j.ok && j.settings && j.settings.parents; if (!p) return; [['f-pbride', p.bride], ['f-pgroom', p.groom], ['f-phosts', p.hosts]].forEach(function (x) { if (x[1] && !$(x[0]).value) $(x[0]).value = x[1]; }); })['catch'](function () {});
     }
 
+    /* 21/12 (Shalev): ברית / בריתה = one family name, no second parent. The parents' names are asked apart, for the
+       sign-off at the end of the invitation ("נשמח לראותכם," + the names). */
+    var fam = isFamily();
+    $('f-name1').placeholder = fam ? 'לוי' : 'נועה';
+    $('parentsLbl').textContent = fam ? 'שמות ההורים לחתימה בהזמנה · לא חובה' : 'שמות ההורים · לא חובה';
+    $('f-phosts').placeholder = fam ? 'למשל דן ורות לוי' : 'משפחת בעלי השמחה, למשל משפחת לוי';
+    $('f-phosts').maxLength = fam ? 60 : 110;
+    var ph = document.querySelector('#parentsRow .fhint');
+    if (ph) ph.textContent = fam
+      ? 'יופיע בסוף ההזמנה, אחרי הכתובת: "נשמח לראותכם," ומתחת השמות. וואטסאפ מאשרת את הנוסח לפני השליחה; עד האישור ההזמנה יוצאת בלי החתימה.'
+      : 'לא מופיע בהודעות. אם אורח שואל של מי האירוע, נזכיר גם את ההורים.';
+
     var on = rolesOn();
     $('role1Wrap').hidden = !on;
     $('role2Wrap').hidden = !on;
@@ -1243,13 +1255,13 @@
     /* a brit is usually written as one family name, so say so rather than
        leaving someone guessing which parent goes first */
     var hint = $('nameHint');
-    if (o && o.familyHint) {
+    if (o && (o.familyHint || o.family)) {
       if (!hint) {
         hint = document.createElement('p');
         hint.className = 'hint-s'; hint.id = 'nameHint';
         $('name1Row').appendChild(hint);
       }
-      hint.textContent = 'אפשר גם שם משפחה אחד, למשל משפחת לוי.';
+      hint.textContent = o.family ? 'בהזמנה ייכתב: משפחת ואז השם, למשל משפחת לוי.' : 'אפשר גם שם משפחה אחד, למשל משפחת לוי.';
     } else if (hint) hint.remove();
 
     /* occasions a template cannot guess get a line for what the event is */
@@ -1314,6 +1326,17 @@
       $('previewFoot').innerHTML = footHtml();
       return;
     }
+    /* 21/12: a ברית / בריתה with the parents' names: the invitation as it goes out once WhatsApp approved the wording */
+    var par = isFamily() && !$('f-phosts').hidden ? ($('f-phosts').value || '').replace(/\s+/g, ' ').trim() : '';
+    if (par.length >= 2) {
+      var d8 = $('f-edate').value, dTxt = d8 ? d8.split('-').reverse().join('.') : 'תאריך האירוע';
+      var place = [[$('f-venue').value.trim(), $('f-addr').value.trim()].filter(Boolean).join(' '), $('f-city').value.trim()].filter(Boolean).join(', ') || 'מקום האירוע';
+      $('preview').innerHTML = '<p class="msg-text">' + esc('שלום! הוזמנתם ל' + CFG.occasionLabel(S.occasion) + ' של ' + (familyTitle() || 'משפחת …') + '.') + '<br><br>' +
+        '📅 ' + esc(dTxt) + '<br>🕐 קבלת פנים ' + esc($('f-time').value || 'שעה') + '<br>📍 ' + esc(place) + '<br><br>' +
+        'נשמח לראותכם,<br>' + esc(par) + '<br><br>אנא אשרו הגעה באחת התשובות למטה:</p>';
+      $('previewFoot').innerHTML = footHtml();
+      return;
+    }
     var m = MSG.sample(S.occasion, S.style);
     $('preview').innerHTML = m ? m.html : '';
     $('previewFoot').innerHTML = footHtml();
@@ -1330,17 +1353,23 @@
   }
 
   /* "first last" when the surname was filled, the first name alone otherwise */
+  /* 21/12: ברית / בריתה. The hosts are "משפחת <שם>", whether or not the word was typed. */
+  function isFamily() { var o = CFG.occasion(S.occasion); return !!(o && o.family); }
+  function familyTitle() {
+    var n = ($('f-name1').value || '').replace(/\s+/g, ' ').trim().replace(/^משפח[תה]\s+/, '').trim();
+    return n ? 'משפחת ' + n : '';
+  }
   function fullName(i) {
     var f = ($('f-name' + i).value || '').trim(), l = ($('f-last' + i) && !$('f-last' + i).hidden ? $('f-last' + i).value || '' : '').trim();
     return f && l ? f + ' ' + l : f;
   }
   function footHtml() {
-    var names = [fullName(1), fullName(2)].filter(Boolean).join(' ו');
+    var names = isFamily() ? familyTitle() : [fullName(1), fullName(2)].filter(Boolean).join(' ו');
     var F = CFG.MESSAGE_FOOTER;
     return '<span class="fine-l">' + F.sentBy.replace('{names}', esc(names) || '…') + '</span>' +
            '<span class="fine-l">' + F.optOut + '</span>';
   }
-  ['f-name1', 'f-name2', 'f-last1', 'f-last2', 'f-extra', 'f-title', 'f-venue', 'f-city'].forEach(function (id) {
+  ['f-name1', 'f-name2', 'f-last1', 'f-last2', 'f-extra', 'f-title', 'f-venue', 'f-city', 'f-phosts', 'f-addr'].forEach(function (id) {
     var el = $(id);
     if (el) el.addEventListener('input', renderPreview);
   });
@@ -1359,7 +1388,12 @@
 
   /* the occasion was captured with the lead and arrives on the link, so it is
      shown as settled. The picker only appears if the link somehow lacks it. */
-  if (occasionHint && CFG.occasion(occasionHint)) {
+  if (occasionHint && CFG.occasion(occasionHint) && CFG.occasion(occasionHint).family) {
+    /* 21/12: the site's card says "ברית/ה" for both, so the lead's link cannot tell which: the client picks here */
+    occ.value = occasionHint;
+    S.occasion = occasionHint;
+    $('occRow').hidden = false;
+  } else if (occasionHint && CFG.occasion(occasionHint)) {
     occ.value = occasionHint;
     S.occasion = occasionHint;
     $('occFixed').hidden = false;
@@ -1478,11 +1512,12 @@
         show('setupView');
         var set = function (id, val) { var el = $(id); if (el && val != null && val !== '') { el.value = val; if (el._idate && el._idate.syncLabel) el._idate.syncLabel(); } };
         var fire = function (id, ev) { var el = $(id); if (el) el.dispatchEvent(new Event(ev, { bubbles: true })); };
-        var o = CFG.OCCASIONS.filter(function (x) { return x.label === v.occasion_label || x.value === v.occasion_label; })[0];
-        if (o) { occ.value = o.value; S.occasion = o.value; $('occRow').hidden = true; $('occFixed').hidden = false; $('occFixedTxt').textContent = o.label; syncOccasion(); }
+        /* 21/12: an event set up before ברית and בריתה became two types carries the joint label; it is shown as it was saved */
+        var o = CFG.OCCASIONS.filter(function (x) { return x.label === v.occasion_label || x.value === v.occasion_label || (x.aliases || []).indexOf(v.occasion_label) >= 0; })[0];
+        if (o) { occ.value = o.value; S.occasion = o.value; $('occRow').hidden = true; $('occFixed').hidden = false; $('occFixedTxt').textContent = o.label === v.occasion_label || o.value === v.occasion_label ? o.label : v.occasion_label; syncOccasion(); }
         else if (v.occasion_label) { $('occFixed').hidden = false; $('occFixedTxt').textContent = v.occasion_label; }
         var two = !!CFG.occasionNames(S.occasion)[1], parts = two ? String(v.title || '').split(/ ו(?=\S)/) : [v.title];
-        set('f-name1', parts[0] || v.title); if (two && parts.length > 1) set('f-name2', parts.slice(1).join(' ו'));
+        set('f-name1', isFamily() ? String(v.title || '').replace(/^משפח[תה]\s+/, '') : (parts[0] || v.title)); if (two && parts.length > 1) set('f-name2', parts.slice(1).join(' ו'));
         set('f-title', v.title);
         set('f-venue', v.venue); set('f-addr', v.addr); set('f-city', v.city); set('f-extra', v.description);
         set('f-edate', v.date); fire('f-edate', 'input'); fire('f-edate', 'change');
@@ -1955,7 +1990,7 @@
       occasion: S.occasion,
       occasion_label: CFG.occasionLabel(S.occasion),
       name1: $('f-name1').value.trim(),
-      name2: ($('f-name2').value || '').trim(),
+      name2: CFG.occasionNames(S.occasion)[1] ? ($('f-name2').value || '').trim() : '',   /* a hidden second name is never sent */
       host_roles: hostRoles(),
       /* 25/11: kept by the Worker (evsettings) so the form can be filled again; the title above already carries them */
       last1: ($('f-last1').hidden ? '' : $('f-last1').value || '').trim(),
@@ -1967,7 +2002,9 @@
       event_title: (function () {
         var t = ($('f-title') && $('f-title').value || '').trim();
         if (t) return t;
+        if (isFamily()) return familyTitle();
         var a = fullName(1), b = fullName(2);
+        if (!CFG.occasionNames(S.occasion)[1]) b = '';   /* a hidden second name never reaches the title */
         return b ? a + ' ו' + b : a;
       })(),
       event_date: $('f-edate').value,

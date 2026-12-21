@@ -134,6 +134,7 @@ import { handleApp, answerHook as appAnswerHook, morningRun as appMorningRun } f
 import { termsOf, applyTerms, termsQuote, handleEventTerms, termsText } from './terms.js';
 import { handleGuestDraft } from './gldraft.js';
 import { sendKind, wavePreview, callPreview } from './send-preview.js';
+import { setupSignoff, usable as signoffUsable, valuesFromRow as signoffValues } from './invite-signoff.js';   /* 21/12 Shalev: the parents' sign-off on a ברית / בריתה invitation */
 import { handleEventReminder, eventReminderFor, eventReminderRaw, checkEventReminders, pickEventReminder, isRemindWave, isTemplateError, EV_REMIND_RE } from './event-reminder.js';   /* 21/12: an event's own reminder wording */   /* 29/11: one send row as a guest gets it */
 /* 28/11 consent.js: proof that the client accepted the terms — at purchase and on entering the board */
 import { appendRecord as consentAppend, whereOf as consentWhere, cleanClient as consentClean, handleConsent, handleConsentProof, waiting as consentWaiting, refusal as consentRefusal, purchaseTick, linkPurchase, noteList, setupGate, serveTermsVersion } from './consent.js';
@@ -2796,6 +2797,13 @@ async function handleEventForm(form, rec, token, env, origin, target, url, reque
   }).catch(() => null);
   if (!r || r.status !== 200) return deny(502, 'writer-failed', origin);
   if (out.host_roles) await writeHostRoles(env, token, out.host_roles);
+  /* 21/12 Shalev (invite-signoff.js): a ברית / בריתה with the parents' names gets its own invitation wording, the house
+     text + "נשמח לראותכם," + the names, through the custom-wording door. Until Meta approves it the house invitation goes
+     out. Never fails the save. */
+  try {
+    const sres = await setupSignoff(env, token, out, form.get('parents_hosts'), String(form.get('custom_text') || '') === 'yes', await signoffDeps(env, token, out));
+    if (sres && sres.act === 'none' && /^error:/.test(sres.why || '')) await logEvent(env, { area: 'מטא', action: 'חתימת ההורים בהזמנה: תקלה בהגשה', ok: false, review: true, token, detail: sres.why }).catch(() => {});
+  } catch {}
   try { await cgate.commit({ ...out, has_image: out.image_url ? 'yes' : '', has_video: out.video_url ? 'yes' : '', image_url: '', video_url: '' }); } catch {}   /* 28/11 consent.js */
   await slackSend(env, `⚙️ *הגדרות האירוע נשמרו* · אירוע ${token.slice(0, 8)}${out.title ? ' · ' + String(out.title).slice(0, 40) : ''}${out.event_date ? ' · ' + out.event_date : ''}${out.image_url ? ' · עם הזמנה' : ''}${hostessNote}`, { urgent: true, oneoff: true }).catch(() => {});   /* oneoff: settings saved once by the client */
   return okJson({ ok: true, image: !!out.image_url, video: !!out.video_url }, origin);
@@ -6318,7 +6326,7 @@ async function lateInvite(env, ev, tok, name, phone) {
   /* 17/11: the wording the client chose, when its template is approved; else the general one as before */
   const tmpl = await styledTemplate(env, tok, (vidT && vidOk) ? 'vid' : (imgT && invite) ? 'img' : 'text', (vidT && vidOk) ? vidT : (imgT && invite) ? imgT : inviteTmpl);
   const media = (vidT && vidOk) ? 'https://go.ishur.io/vid/' + tok : (imgT && invite) ? invite : '';
-  const custom = await customTemplateFor(env, tok);
+  const custom = signoffUsable(await customTemplateFor(env, tok), { occasion, hosts, date, time, venue });
   const gname = String(name || '').trim() || 'אורח יקר';
   const res = custom
     ? await sendTemplate(env, p, custom.name, [], custom.header === 'NONE' ? '' : media, 'he', 'guests', { occasion, wave: 1, token: tok, name: gname })
@@ -6652,7 +6660,7 @@ async function metaHeaderHandle(env, imgUrl, appId, tok) {
   const j2 = await s2.json().catch(() => ({}));
   return j2.h ? { handle: j2.h, video: /^video/.test(type) } : null;
 }
-async function customTemplateSubmit(env, token, text, ev, buttons) {
+async function customTemplateSubmit(env, token, text, ev, buttons, extra) {
   const tok = env.WA_TOKEN_GUESTS, waba = '1378764257421712', appId = '1084149031015902';
   if (!tok) return { ok: false, why: 'wa-not-configured' };
   let prev = null; try { prev = JSON.parse((await env.RATE.get('customtmpl:' + token)) || 'null'); } catch {}
@@ -6675,7 +6683,7 @@ async function customTemplateSubmit(env, token, text, ev, buttons) {
   const tpl = { name, language: 'he', category: 'UTILITY', allow_category_change: false, components };
   const r = await fetch(`https://graph.facebook.com/v21.0/${waba}/message_templates`, { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify(tpl) }).catch(() => null);
   const j = r ? await r.json().catch(() => ({})) : {};
-  const rec = { n, name, text, status: j.id ? (String(j.status || 'PENDING').toUpperCase()) : 'FAILED', id: j.id || '', header, reason: j.id ? '' : String((j.error && j.error.error_user_msg) || (j.error && j.error.message) || 'submit-failed').slice(0, 200), at: new Date().toISOString(), checked: '', ...(Array.isArray(buttons) ? { buttons } : {}) };
+  const rec = { n, name, text, status: j.id ? (String(j.status || 'PENDING').toUpperCase()) : 'FAILED', id: j.id || '', header, reason: j.id ? '' : String((j.error && j.error.error_user_msg) || (j.error && j.error.message) || 'submit-failed').slice(0, 200), at: new Date().toISOString(), checked: '', ...(Array.isArray(buttons) ? { buttons } : {}), ...(extra && typeof extra === 'object' ? extra : {}) };   /* extra: invite-signoff.js marks the records it wrote */
   await env.RATE.put('customtmpl:' + token, JSON.stringify(rec), { expirationTtl: 400 * 86400 });
   await logEvent(env, { area: 'מטא', action: rec.status === 'FAILED' ? 'תבנית בהתאמה אישית נדחתה בהגשה' : 'תבנית בהתאמה אישית הוגשה לאישור', ok: rec.status !== 'FAILED', review: rec.status === 'FAILED', token, ref: name, detail: rec.reason || text.slice(0, 120) });
   await slackPost(env, `📝 *נוסח הזמנה בהתאמה אישית* · אירוע ${token.slice(0, 8)} · ${rec.status === 'FAILED' ? '⛔ לא התקבל: ' + rec.reason : 'הוגש למטא (' + name + ')'}\n${text.slice(0, 300)}`, { oneoff: true }).catch(() => {});   /* oneoff: a template was submitted */
@@ -6801,6 +6809,29 @@ async function reminderBaseFor(env, token) {
   const inviteTmpl = (env.RATE && await env.RATE.get('invitetmpl')) || 'hazmana_ishur';
   const remindTmpl = (String(env.AB_AUTOROTATE || '') === 'on' && env.RATE && await env.RATE.get('ab:control:reminder')) || inviteTmpl;
   return styledTemplate(env, token, 'text', remindTmpl);
+}
+/* 21/12 invite-signoff.js: what the setup step needs. baseFor = the invitation this event sends today (the same choice
+   as wave 1: video, else artwork, else text; then the event's style), bodyOf = that template's BODY as Meta holds it. */
+async function signoffDeps(env, token, out) {
+  const snap = await readSnapshot(env, 'write').catch(() => null);
+  const ev = ((snap && snap.events && snap.events.values) || []).find(r => String((r || [])[1] || '').trim() === token) || null;
+  return {
+    ev, heDate, logEvent, isStaging: isStaging(env), submit: customTemplateSubmit,
+    baseFor: async () => {
+      const [inviteT, imgT, vidT, vidOk] = await Promise.all(['invitetmpl', 'invitetmpl_img', 'invitetmpl_vid', 'vidok:' + token].map(k => env.RATE.get(k).catch(() => null)));
+      const hasVid = !!(vidT && (out.video_url || vidOk));
+      let hasImg = !hasVid && !!(imgT && (out.image_url || (ev && String(ev[44] || '').trim())));
+      if (!hasVid && !hasImg && imgT) { try { hasImg = ((await env.RATE.list({ prefix: 'img:' + token, limit: 1 })).keys || []).length > 0; } catch {} }
+      return styledTemplate(env, token, hasVid ? 'vid' : hasImg ? 'img' : 'text', hasVid ? vidT : hasImg ? imgT : (inviteT || 'hazmana_ishur'));
+    },
+    bodyOf: async name => {
+      try { const t = JSON.parse((await env.RATE.get('tmpltext3:' + name)) || 'null'); if (t && t.body) return String(t.body); } catch {}
+      const r = await fetch(`https://graph.facebook.com/v21.0/1378764257421712/message_templates?name=${encodeURIComponent(name)}&fields=name,components`, { headers: { Authorization: 'Bearer ' + env.WA_TOKEN_GUESTS } }).catch(() => null);
+      const j = r ? await r.json().catch(() => ({})) : {};
+      const x = (j.data || []).find(y => y.name === name);
+      return x ? String((((x.components || []).find(c => c.type === 'BODY')) || {}).text || '') : '';
+    },
+  };
 }
 async function customTemplateFor(env, token) {
   if (!env.RATE) return null;
@@ -7205,7 +7236,8 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
     const useVid = !!(videoUrl && wave.key === 1);
     const useImg = !useVid && !!(imgTmpl && invite && wave.key === 1);
     /* Richard 21/10: the client's own approved wording replaces the house invitation */
-    const custom = wave.key === 1 ? await customTemplateFor(env, token) : null;
+    /* 21/12: a sign-off wording written by the setup step is used only while the event still has the values written into it (invite-signoff.js) */
+    const custom = wave.key === 1 ? signoffUsable(await customTemplateFor(env, token), { occasion, hosts, date, time, venue }) : null;
     /* A/B (ab.js): swaps the name only when the engine would have sent the
        test's control anyway; off unless AB_ENABLED=on. The challenger has the
        same six variables and the same buttons. */
@@ -14472,7 +14504,12 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         const wp = await wavePreview(env, tok, ev, sk.wave, { tmplText, customTemplateFor, eventReminderFor, heDate, guestNameOn: gnOn });
         /* 21/12: the event's own reminder wording is still at Meta: the bubble shows what goes out today, and says so */
         const erRaw = isRemindWave(sk.wave) ? await eventReminderRaw(env, tok) : null;
-        return okJson({ ok: true, send: String(b.send), kind: 'wave', guest: gnOn ? 'דנה' : '', guest_name: gnOn, template: wp.template, messages: wp.message ? [wp.message] : [], ...(wp.alt ? { alt: wp.alt } : {}), why: wp.why || '', notes: erRaw && erRaw.status === 'PENDING' ? ['נוסח התזכורת עם החתימה של האירוע ממתין לאישור מטא · עד האישור יוצא הנוסח הרגיל'] : [] }, origin);
+        /* 21/12: the invitation with the parents' sign-off (invite-signoff.js) is still at Meta, or the event's details changed since it was written */
+        let soNote = '';
+        if (sk.wave === 1) { let ct = null; try { ct = JSON.parse((await env.RATE.get('customtmpl:' + tok)) || 'null'); } catch {}
+          if (ct && ct.auto && ct.status === 'PENDING') soNote = 'ההזמנה עם חתימת ההורים ממתינה לאישור מטא · עד האישור יוצא הנוסח הרגיל';
+          else if (ct && ct.auto && ct.status === 'APPROVED' && !signoffUsable(ct, signoffValues(ev, { heDate }))) soNote = 'פרטי האירוע השתנו אחרי שנוסח החתימה אושר · יוצא הנוסח הרגיל עד ששומרים שוב את הגדרות האירוע'; }
+        return okJson({ ok: true, send: String(b.send), kind: 'wave', guest: gnOn ? 'דנה' : '', guest_name: gnOn, template: wp.template, messages: wp.message ? [wp.message] : [], ...(wp.alt ? { alt: wp.alt } : {}), why: wp.why || '', notes: [...(erRaw && erRaw.status === 'PENDING' ? ['נוסח התזכורת עם החתימה של האירוע ממתין לאישור מטא · עד האישור יוצא הנוסח הרגיל'] : []), ...(soNote ? [soNote] : [])] }, origin);
       }
       if (sk && sk.kind === 'call') {
         const [st, xq, spoken, introRaw, o2] = await Promise.all([evSettings(env, tok).catch(() => null), extraQOf(env, tok).catch(() => null), env.RATE.get('callname:' + tok).catch(() => null), introNow(env, tok, ilDate()).catch(() => ''), env.RATE.get('cfg:opening_v2').catch(() => null)]);
@@ -15408,7 +15445,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       const hasVideo = !!(vidTmpl && env.RATE && await env.RATE.get('vidok:' + token).catch(() => null));
       const videoUrl = hasVideo ? 'https://go.ishur.io/vid/' + token : '';
       const useImg = !hasVideo && !!(imgTmpl && invite);
-      const custom = await customTemplateFor(env, token);
+      const custom = signoffUsable(await customTemplateFor(env, token), { occasion, hosts, date, time, venue });
       const tmpl = custom ? custom.name : await styledTemplate(env, token, hasVideo ? 'vid' : useImg ? 'img' : 'text', hasVideo ? vidTmpl : useImg ? imgTmpl : inviteTmpl);
       const wa = custom
         ? await sendTemplate(env, phone, custom.name, [], custom.header === 'NONE' ? '' : (custom.header === 'VIDEO' ? videoUrl : invite), 'he', 'guests', { occasion, token, name, preview: true })
