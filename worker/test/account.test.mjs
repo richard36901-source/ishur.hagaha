@@ -15,7 +15,9 @@ const TOK = '11111111-2222-3333-4444-555555555555', TOK2 = 'aaaaaaaa-2222-3333-4
 const PHONE = '972521234567', OTHER = '972529999999';
 /* events: [_, token, name, phone(D), venue(E), occasion(F), date(G), paid(H), ...]; cancelled = [27]; event_name = [34] */
 const row = (tok, name, phone, date, paid = 'כן') => { const r = Array(47).fill(''); r[1] = tok; r[2] = name; r[3] = phone; r[4] = 'אולם'; r[5] = 'חתונה'; r[6] = date; r[7] = paid; r[34] = name + ' והחברים'; return r; };
-const SNAP = { events: { values: [row(TOK, 'דנה', '0521234567', '2026-12-20'), row(TOK2, 'דנה', '0521234567', '2026-10-01'), row(TOK3, 'יוסי', '0529999999', '2026-09-01')] }, guests: { values: [] },
+/* 21/12: the upcoming event's date is always a year ahead of today; a fixed date turned "past" on 21/12/2026 and failed the run */
+const FUTURE = new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10);
+const SNAP = { events: { values: [row(TOK, 'דנה', '0521234567', FUTURE), row(TOK2, 'דנה', '0521234567', '2026-10-01'), row(TOK3, 'יוסי', '0529999999', '2026-09-01')] }, guests: { values: [] },
   leads: { values: [['', 'דנה', '0521234567', 'dana@example.com']] } };
 let realFetch; let calls = [];
 let metaMode = 'ok';   // 'ok' | 'noa-131042' | 'all-fail'
