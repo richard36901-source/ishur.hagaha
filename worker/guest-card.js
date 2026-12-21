@@ -37,7 +37,7 @@ export function guestOf(g) {
   return { id: c(2), name: c(3), phone: norm(c(4)), rsvp: c(15), party: Number(c(13)) || 0, invited: Number(c(5)) || 1, table: c(30), tries: Number(c(29)) || 0, call_flag: c(21) === 'נדרשת שיחה', call_answer: c(22) };
 }
 export function waLine(key, v) {
-  return { ts: Number(String(key).split(':')[2]) || 0, dir: v.dir === 'in' ? 'in' : 'out', type: String(v.type || ''), text: String(v.text || '').slice(0, 1200), who: String(v.who || ''), ok: v.ok !== false, status: String(v.status || '') };
+  return { ts: Number(String(key).split(':')[2]) || 0, dir: v.dir === 'in' ? 'in' : 'out', type: String(v.type || ''), text: ((v.ch === 'sms' ? (v.dir === 'in' ? 'תשובה דרך הקישור שב-SMS: ' : 'SMS: ') : '') + String(v.text || '')).slice(0, 1200), who: String(v.who || ''), ok: v.ok !== false, status: String(v.status || '') };
 }
 /* the text the users page and the journal show */
 export function doneHe(action, { name = 'האורח', type = '', day = '', when = '' } = {}) {

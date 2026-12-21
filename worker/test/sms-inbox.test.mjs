@@ -92,6 +92,25 @@ test('the SMS and the link answer never look like a WhatsApp message that came i
   const v = threadView(t, { now: Date.now() });
   assert.deepEqual([v.window.open, v.window.last_in_at, v.channel], [false, null, 'guests']);
   assert.equal(v.messages.length, 3);
+  assert.deepEqual(v.messages.slice(1).map(m => m.text.split(':')[0]), ['SMS (נשלח מ', 'תשובה דרך הקישור שב-SMS'], 'the ops copy says SMS in the words of each row');
+});
+
+test('the other readers of the log: the guest card says SMS, and a rebuild of the index keeps the SMS marks and never hands the guest to 4499', async () => {
+  const { waLine } = await import('../guest-card.js');
+  assert.equal(waLine('log:x:5', { dir: 'out', type: 'sms', ch: 'sms', text: 'א' }).text, 'SMS: א');
+  assert.equal(waLine('log:x:6', { dir: 'in', type: 'sms_answer', ch: 'sms', text: 'מגיע' }).text, 'תשובה דרך הקישור שב-SMS: מגיע');
+  assert.equal(waLine('log:x:7', { dir: 'out', type: 'text', ch: 'guests', text: 'ב' }).text, 'ב');
+  SNAP = snap([gRow(1)]);
+  const e = env0(), f = telnyx();
+  await smsFallbackTick(e, TOK, { now: TUE_NOON, shabbatHold, allowTest: true, raw: SNAP, fetch: f });
+  await logSmsOut(e, { phone: P(6), text: 'ב', from: 'ishur', id: 'm9', ok: true, parts: 1, token: TOK, now: TUE_NOON });   /* a person with an SMS and nothing else */
+  e.RATE.m.delete('conv:' + P(6));
+  const r = await (await post(e, '/api/inbox-reindex', { admin_key: 'k' })).json();
+  assert.equal(r.ok, true);
+  const c1 = JSON.parse(e.RATE.m.get('conv:' + P(1))), c6 = JSON.parse(e.RATE.m.get('conv:' + P(6)));
+  assert.deepEqual([c1.sms_ts, c1.ch, c1.last_dir, c1.msgs], [TUE_NOON, ['guests'], 'out', 2]);
+  assert.deepEqual([c6.sms_ts, c6.ch], [TUE_NOON, ['guests']]);
+  assert.ok(!('last_sms' in c1) && !('last_key' in c1));
 });
 
 test('"who got an SMS": the list carries the mark, the sms filter lists exactly them, and the counts say how many', async () => {
@@ -153,7 +172,7 @@ test('the page: an SMS tab and badge, the SMS bubble with its sender, an honest 
   assert.ok(page.includes("if (m.ch === 'sms') { smsRow(host, m); return; }"));
   assert.ok(page.includes('נשלח מ: <bdi>') && page.includes('תשובה דרך הקישור שב-SMS'));
   assert.ok(page.includes('התקבל אצל הספק · אין אישור מסירה'), 'never a delivered / read tick for an SMS');
-  assert.ok(page.includes('SMS הוא חד-כיווני: אי אפשר לענות עליו'));
+  assert.ok(page.includes('SMS הוא חד-כיווני: תשובה ב-SMS לא מגיעה למערכת'));
   assert.ok(page.includes("m.type !== 'reaction' && m.ch !== 'sms'"), 'the header line counts WhatsApp turns only');
   const row = page.slice(page.indexOf('function smsRow'), page.indexOf('/* media a customer sent'));
   assert.ok(!/resend|<button|<input|<textarea/.test(row), 'no resend and no reply control on an SMS');

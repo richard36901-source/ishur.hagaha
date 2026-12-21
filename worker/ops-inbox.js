@@ -142,7 +142,7 @@ export function inboxView(convs, { leads = new Set(), humans = new Set(), aioff 
 /* one thread (inbox log rows) → bubbles + the 24 h window */
 export function threadView(t, { now = Date.now(), dir = { phones: {}, events: {} }, lead = false } = {}) {
   const msgs = (t.messages || []).map(m => ({ id: m.id || '', ts: Number(m.ts) || 0, at: new Date(Number(m.ts) || 0).toISOString(), dir: m.dir === 'out' ? 'out' : 'in', type: m.type || 'text',
-    text: String(m.text || '').slice(0, 4000), tmpl: m.tmpl || '', status: m.dir === 'out' ? (m.ok === false ? 'failed' : (m.status || (m.id ? 'sent' : ''))) : '', error: m.error || '',
+    text: (m.ch === 'sms' ? (m.dir === 'out' ? 'SMS' + (m.sms && m.sms.from ? ' (נשלח מ: ' + m.sms.from + ')' : '') + ': ' : 'תשובה דרך הקישור שב-SMS: ') : '') + String(m.text || '').slice(0, 4000), tmpl: m.tmpl || '',   /* 22/12: an SMS row says so in its own words */ status: m.dir === 'out' ? (m.ok === false ? 'failed' : (m.status || (m.id ? 'sent' : ''))) : '', error: m.error || '',
     ch: m.ch || '', who: m.who || '', media: m.media ? { id: m.media.id || '', url: m.media.url || '', kind: m.media.kind || '', name: m.media.name || '', mime: m.media.mime || '' } : null,
     buttons: Array.isArray(m.buttons) ? m.buttons.slice(0, 6).map(b => ({ text: String(b.text || ''), type: b.type || '', url: b.url || '' })) : [] })).sort((a, b) => a.ts - b.ts);
   /* 22/12 sms-inbox.js: an SMS row is no WhatsApp message: it opens no 24 h window and names no line */

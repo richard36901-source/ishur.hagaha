@@ -286,7 +286,7 @@
         <span class="tab-t">אורחים<span class="tab-n" id="cGuests">·</span></span>
         <span class="tab-s" title="שני מספרים: 055-972-6673 · 055-308-9799">6673 · 9799</span>
       </button>
-      <button class="tab ic-chip" role="tab" id="tabSms" data-ch="sms" aria-selected="false" aria-controls="convList" tabindex="-1" title="אנשים שנשלח אליהם SMS. SMS הוא חד-כיווני: אי אפשר לענות עליו.">
+      <button class="tab ic-chip" role="tab" id="tabSms" data-ch="sms" aria-selected="false" aria-controls="convList" tabindex="-1" title="אנשים שנשלח אליהם SMS. SMS הוא חד-כיווני: תשובה ב-SMS לא מגיעה למערכת.">
         <span class="tab-t">SMS<span class="tab-n" id="cSms">·</span></span>
         <span class="tab-s he">קיבלו SMS</span>
       </button>
@@ -877,7 +877,7 @@
       '<span class="meta"><time>' + esc(hhmm(new Date(m.ts))) + '</time>' +
       (out && !bad ? '<span class="smsst" title="ספק ה-SMS קיבל את ההודעה. אין אישור מסירה לטלפון.">התקבל אצל הספק · אין אישור מסירה</span>' : '') + '</span>';
     host.appendChild(el);
-    if (out) { var sr = document.createElement('div'); sr.className = 'sysrow'; sr.textContent = 'SMS הוא חד-כיווני: אי אפשר לענות עליו, רק לאשר דרך הקישור. מה שנכתב למטה יוצא בוואטסאפ.'; host.appendChild(sr); }
+    if (out) { var sr = document.createElement('div'); sr.className = 'sysrow'; sr.textContent = 'SMS הוא חד-כיווני: תשובה ב-SMS לא מגיעה למערכת, רק אישור דרך הקישור. מה שנכתב למטה יוצא בוואטסאפ.'; host.appendChild(sr); }
   }
 
   /* media a customer sent, shown in place. Fetched once per id through the worker and kept for this tab. */

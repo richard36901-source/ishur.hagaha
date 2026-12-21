@@ -90,7 +90,7 @@ export function eventsOf(raw, today) {
 
 /* the Hebrew words of one WhatsApp log entry, short */
 function waLine(key, v) {
-  return { ts: Number(String(key).split(':')[2]) || 0, dir: v.dir === 'in' ? 'in' : 'out', type: String(v.type || ''), text: String(v.text || '').slice(0, 400), who: String(v.who || ''), ok: v.ok !== false };
+  return { ts: Number(String(key).split(':')[2]) || 0, dir: v.dir === 'in' ? 'in' : 'out', type: String(v.type || ''), text: ((v.ch === 'sms' ? (v.dir === 'in' ? 'תשובה דרך הקישור שב-SMS: ' : 'SMS: ') : '') + String(v.text || '')).slice(0, 400), who: String(v.who || ''), ok: v.ok !== false };
 }
 
 export async function handleAnswersLog(request, env, origin, d) {

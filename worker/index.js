@@ -9441,8 +9441,15 @@ async function handleInboxReindex(request, env, origin) {
         /* entries written before channels were tagged are client-number
            traffic — the guests number was not sending yet */
         if (v.ch && v.ch !== 'sms') c.ch = [v.ch];
+        if (v.ch === 'sms') c.last_sms = v.dir === 'in' ? 'in' : 'out';
       }
     } catch {}
+    /* 22/12 sms-inbox.js: the SMS marks live only in the index, and an SMS row names no WhatsApp line: both are taken from the
+       index as it was. A thread that ends on an SMS and has no line on record is a guest's (SMS goes to guests only), never 4499. */
+    let old = null; try { old = JSON.parse(await env.RATE.get('conv:' + c.phone)); } catch {}
+    if (old && old.sms_ts) c.sms_ts = Number(old.sms_ts); if (old && old.sms_ans) c.sms_ans = Number(old.sms_ans);
+    if (c.last_sms) { if (c.last_sms === 'out') c.sms_ts = Math.max(c.sms_ts || 0, c.last_ts); else c.sms_ans = Math.max(c.sms_ans || 0, c.last_ts); if (!c.ch.length) c.ch = old && Array.isArray(old.ch) && old.ch.length ? old.ch : ['guests']; }
+    delete c.last_sms;
     if (!c.ch.length) c.ch = ['client'];
     delete c.last_key;
     await env.RATE.put('conv:' + c.phone, JSON.stringify(c), convPutOpts(c));
@@ -12699,8 +12706,8 @@ async function buildCalendarMonth(env, month) {
     const d = new Date(ts + 3 * 3600e3).toISOString().slice(0, 10);
     const who = nameByPhone[phone] || {};
     const tok = v.tok ? Object.keys(evByTok).find(t => t.startsWith(v.tok)) : who.tok;
-    day(d).push({ at: v.at || new Date(ts).toISOString(), phone, name: who.name || '', kind: who.kind || (v.ch === 'guests' ? 'אורח' : 'לקוח/ליד'), ch: v.ch || 'client',
-      token: tok || '', event: tok && evByTok[tok] ? evByTok[tok].event : '', what: v.tmpl || (v.type === 'text' ? 'טקסט' : v.type || ''),
+    day(d).push({ at: v.at || new Date(ts).toISOString(), phone, name: who.name || '', kind: who.kind || (v.ch === 'guests' || v.ch === 'sms' ? 'אורח' : 'לקוח/ליד'), ch: v.ch || 'client',
+      token: tok || '', event: tok && evByTok[tok] ? evByTok[tok].event : '', what: v.tmpl || (v.type === 'text' ? 'טקסט' : v.type === 'sms' ? 'SMS' : v.type || ''),
       status: v.ok === false ? 'failed' : (v.status || 'sent'), error: v.error || '', text: String(v.text || '').slice(0, 120), done: true });
   });
   /* 12/11: the per-day index (slog:) fills whatever the capped log: scan missed — same row, never twice */
@@ -15309,7 +15316,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         const page = await env.RATE.list({ prefix: 'log:' + g.phone + ':', limit: 200 }).catch(() => null);
         const keys = ((page && page.keys) || []).map(k => k.name).filter(n => (Number(n.split(':')[2]) || 0) >= since);
         let last = null;
-        for (const k of keys) { try { const v = JSON.parse(await env.RATE.get(k) || 'null'); if (v && v.dir === 'out') { if (!last || (Number(k.split(':')[2]) || 0) > last.ts) last = { ts: Number(k.split(':')[2]) || 0, status: v.status || 'sent', error: v.error || '', text: String(v.text || v.type || '').slice(0, 40) }; } } catch {} }
+        for (const k of keys) { try { const v = JSON.parse(await env.RATE.get(k) || 'null'); if (v && v.dir === 'out' && v.ch !== 'sms') { if (!last || (Number(k.split(':')[2]) || 0) > last.ts) last = { ts: Number(k.split(':')[2]) || 0, status: v.status || 'sent', error: v.error || '', text: String(v.text || v.type || '').slice(0, 40) }; } } catch {} }
         out.push({ ...g, msg: last });
       }
       const tally = {}; out.forEach(o => { const k = o.msg ? o.msg.status : 'no-message'; tally[k] = (tally[k] || 0) + 1; });
