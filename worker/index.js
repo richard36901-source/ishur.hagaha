@@ -123,7 +123,7 @@ import { guard as ipGuard, listBlocked as ipListBlocked, unblockIp, blockIp, bod
 import { handleEsign } from './esign.js';
 import { mcpRoute } from './mcp.js';
 import { mcpOauthRoute } from './mcp-oauth.js';
-import { eventOfSnapshot, onGuestList } from './mcp-actions.js';   /* 16/12 the MCP sign-in (OAuth 2.1, mcp-oauth.js): it adds the token resolver and answers /mcp; off with the same switch */   /* 15/12 MCP server, phase A read only (mcp.js); off unless MCP_ON = "1" */
+import { metaWording, eventOfSnapshot, onGuestList } from './mcp-actions.js';   /* 16/12 the MCP sign-in (OAuth 2.1, mcp-oauth.js): it adds the token resolver and answers /mcp; off with the same switch */   /* 15/12 MCP server, phase A read only (mcp.js); off unless MCP_ON = "1" */
 import { TEMPLATE_ISHUR, TEMPLATE_INFLUENCER } from './esign-template-ishur.js';
 import { TERMS as TERMS_NOW } from './terms-version.js';
 import { unlinkAll as identUnlinkAll } from './identity.js';
@@ -12825,7 +12825,7 @@ function swrDeps() { return { isAdmin, cors, isRead: (p, b) => quietRead(p, b), 
 /* 16/12 mcp-oauth.js: the same reach as mcpDeps, plus the per-IP counter for the sign-in endpoints; mcp-actions.js: the Shabbat
    rule, lead hours, the guest lists, and an event's guests with their ids (the columns are read in mcp-actions.js). */
 function mcpOauthDeps() {
-  return { ...mcpDeps(), overBudget, claimOnce: (e, n, ttl) => (e.ENGINE_LOCK ? claimOnce(e, n, ttl) : Promise.resolve(true)), shabbatHold: () => shabbatHold(), leadHoursOpen: () => leadSendOpen(Date.now()),
+  return { ...mcpDeps(), overBudget, metaWording: (c, t8) => metaWording(c, t8), claimOnce: (e, n, ttl) => (e.ENGINE_LOCK ? claimOnce(e, n, ttl) : Promise.resolve(true)), shabbatHold: () => shabbatHold(), leadHoursOpen: () => leadSendOpen(Date.now()),
     guestPhone: async (env, phone) => onGuestList(await readSnapshot(env, 'guest'), phone, normPhone),
     eventGuests: async (env, t8) => {
       const ev = eventOfSnapshot(await readSnapshot(env, 'guest').catch(() => null), t8);

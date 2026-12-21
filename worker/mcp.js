@@ -83,10 +83,13 @@ export const TOOLS = [
     run: async (c, a) => { const q = String(a.q || '').trim().slice(0, 60), n = int(a.limit, 50, 1, 200);
       const all = ((await c.deps.listEvents(c.env)) || []).filter(e => !q || String(e.name || '').includes(q));
       return { total: all.length, events: all.slice(0, n).map(e => ({ event_id: String(e.t8 || '').slice(0, 8), name: e.name, date: e.date })) }; } },
-  { name: 'event_board', title: 'One event', description: 'One event: client, date, venue, plan, the three message rounds, hold state and the answer counts (coming, not coming, maybe, no answer, scheduled).',
-    input: schema({ event_id: P.event_id }, ['event_id']),
-    run: async (c, a) => { const id = eventId(a); const j = await inner(c, '/api/board-event', { tok8: id });
-      return { event_id: id, ...pick(j, ['name', 'client', 'client_phone', 'occasion', 'date', 'time', 'venue', 'city', 'address', 'paid', 'cancelled', 'plan', 'waves', 'hold', 'holdtill', 'stats']), custom_template: j.custom ? pick(j.custom, ['name', 'status']) : null }; } },
+  { name: 'event_board', title: 'One event', description: 'One event: client, date, venue, plan, the three message rounds, hold state and the answer counts (coming, not coming, maybe, no answer, scheduled). With ask_meta: true it also asks Meta now for its decision on this event\'s own invitation wording and reminder sign-off (meta_wording: status, reason, the text).',
+    input: schema({ event_id: P.event_id, ask_meta: { type: 'boolean', description: 'true = also ask Meta now about this event\'s own wordings.' } }, ['event_id']),
+    run: async (c, a) => { const id = eventId(a); if (a.ask_meta != null && typeof a.ask_meta !== 'boolean') throw new Error('ask_meta must be true or false');
+      const j = await inner(c, '/api/board-event', { tok8: id });
+      const out = { event_id: id, ...pick(j, ['name', 'client', 'client_phone', 'occasion', 'date', 'time', 'venue', 'city', 'address', 'paid', 'cancelled', 'plan', 'waves', 'hold', 'holdtill', 'stats']), custom_template: j.custom ? pick(j.custom, ['name', 'status']) : null };
+      if (a.ask_meta === true) { if (typeof c.deps.metaWording !== 'function') throw new Error('not-available'); out.meta_wording = await c.deps.metaWording(c, id); }   /* 21/12 mcp-actions.js metaWording: the two routes' own "check" */
+      return out; } },
   { name: 'list_guests', title: 'Guests of one event', description: 'The guest list of one event, paged: name, phone (last 4 digits only), answer (coming, not_coming, maybe, no_answer), people and table. no_answer also holds guests whose first message has not gone out yet.',
     input: schema({ event_id: P.event_id, answer: { type: 'string', enum: ['coming', 'not_coming', 'maybe', 'no_answer'] }, limit: P.limit, offset: P.offset }, ['event_id']),
     run: async (c, a) => { const id = eventId(a), n = int(a.limit, 50, 1, 100), off = int(a.offset, 0, 0, 100000);

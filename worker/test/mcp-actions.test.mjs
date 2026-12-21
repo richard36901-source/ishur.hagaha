@@ -60,9 +60,9 @@ const xKeys = env => [...env.RATE.m.keys()].filter(k => k.startsWith('mcpo:x:'))
 const ARGS = { send_message: { phone: '0500005202', text: 'שלום, זו הודעת בדיקה.' }, guest_answer_set: { event_id: T8, guest: 'אורח בדיקה אחת', answer: 'not_coming', reason: 'ביקש בטלפון' },
   event_settings_change: { event_id: T8, gift_on_no: false }, lead_update: { phone: '0500005202', note: 'ביקשה שנחזור ביום ראשון', status: 'בטיפול' }, team_task_create: { type: 'request', title: 'משימת בדיקה', text: 'פרטים לבדיקה' } };
 
-test('the list: five action tools, each two-step, none deletes, pays or sends to many; shown only with the scope and the switch', async () => {
+test('the list: seven action tools, each two-step, none deletes, pays or sends to many; shown only with the scope and the switch', async () => {
   at(NOON);
-  assert.deepEqual(ACTIONS.map(t => t.name), ['send_message', 'guest_answer_set', 'event_settings_change', 'lead_update', 'team_task_create']);
+  assert.deepEqual(ACTIONS.map(t => t.name), ['send_message', 'guest_answer_set', 'event_settings_change', 'lead_update', 'team_task_create', 'invite_wording_submit', 'reminder_signoff_submit']);
   for (const t of actionList()) {
     assert.deepEqual(Object.keys(t).sort(), ['annotations', 'description', 'inputSchema', 'name', 'title']);
     assert.equal(t.annotations.readOnlyHint, false); assert.equal(t.inputSchema.additionalProperties, false); assert.ok('confirm_id' in t.inputSchema.properties);

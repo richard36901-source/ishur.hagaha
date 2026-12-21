@@ -17,6 +17,8 @@
         of an event, and the guest lists (a number that is on one never gets a message from Noa's line).
      5. At most 30 executed actions an hour per connection. Every execution (and every refusal at call 2) is one
         journal line: area MCP, who, what, the result. A preview is not an action and is not journaled.
+     6. 21/12: invite_wording_submit and reminder_signoff_submit hand a wording to Meta for review (the routes of "נוסח אישי" and
+        of the reminder sign-off). Neither sends anything to a guest. The preview shows the exact text Meta gets.
    NOT here on purpose: deleting, money (refunds, invoices, payments), bulk guest sends, users and roles, a message to
    a guest. */
 import { maskPhone, scrub, MCP_SCOPE, mcpOn } from './mcp.js';
@@ -53,12 +55,19 @@ const newId = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); r
 export function noLift(body) { const walk = v => { if (!v || typeof v !== 'object') return; for (const [k, x] of Object.entries(v)) { if (LIFTS.includes(k)) throw new Error('a request may not lift a rule: ' + k); walk(x); } }; walk(body); return body; }
 
 /* the only requests this file may make. A read here is a preview's look at the present state; a write is the action itself. */
-const READS = { '/api/inbox/state': ['phone'], '/api/inbox/templates': ['phone'], '/api/board-event': ['tok8'], '/api/event-settings': ['token'], '/api/crm/leads/board': [] };
-const WRITES = { '/api/inbox/send': ['phone', 'kind', 'text', 'template'], '/api/answers-log': ['token', 'guest_id', 'action', 'rsvp', 'party', 'who', 'reason'], '/api/event-settings': ['token', 'settings'], '/api/team': ['action', 'type', 'title', 'text', 'assignee', 'event', 'urgency'] };
+const READS = { '/api/inbox/state': ['phone'], '/api/inbox/templates': ['phone'], '/api/board-event': ['tok8'], '/api/event-settings': ['token'], '/api/crm/leads/board': [],
+  '/api/custom-template': ['token', 'action'], '/api/event-reminder': ['token', 'action', 'signoff', 'dry'] };
+const WRITES = { '/api/inbox/send': ['phone', 'kind', 'text', 'template'], '/api/answers-log': ['token', 'guest_id', 'action', 'rsvp', 'party', 'who', 'reason'], '/api/event-settings': ['token', 'settings'], '/api/team': ['action', 'type', 'title', 'text', 'assignee', 'event', 'urgency'],
+  '/api/custom-template': ['token', 'action', 'text'], '/api/event-reminder': ['token', 'action', 'signoff'] };
+/* 21/12 the two wording routes (a submission to Meta): a write is action "set" and nothing else (never "drop"); a read is the stored record,
+   Meta's answer ("check"), or the reminder's dry run, which the handler answers without submitting. A "set" without dry is never a read. */
+const WORDING = ['/api/custom-template', '/api/event-reminder'];
+const wordingOk = (path, b, write) => (write ? b.action === 'set' && b.dry === undefined : b.action === undefined || b.action === 'check' || (path === '/api/event-reminder' && b.action === 'set' && b.dry === true));
 const LEAD_LOG = /^\/api\/crm\/leads\/m\d{1,20}\/call-log$/, LEAD_LOG_KEYS = ['note', 'status', 'base'];   /* never reach / call / outcome / facts: those send a message or count a call */
 async function inner(c, path, body, write) {
   const keys = write && LEAD_LOG.test(path) ? LEAD_LOG_KEYS : (write ? WRITES : READS)[path];
   if (!keys || Object.keys(body).some(k => !keys.includes(k))) throw new Error('not-allowed: ' + path);
+  if (WORDING.includes(path) && !wordingOk(path, body, write)) throw new Error('not-allowed: ' + path);
   noLift(body);
   if (!c.env.ADMIN_KEY) throw new Error('not-configured');
   const rq = new Request('https://go.ishur.io' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-key': c.env.ADMIN_KEY, 'x-ishur-user': c.email, 'User-Agent': 'ishur-mcp' }, body: JSON.stringify({ ...body, admin_key: c.env.ADMIN_KEY }) });
@@ -103,6 +112,25 @@ async function sendGuards(c, phone, kind, tplName, nParams, byPhone) {
   return out;
 }
 const fill = (body, params) => String(body || '').replace(/\{\{(\d+)\}\}/g, (m, n) => (params[Number(n) - 1] !== undefined ? params[Number(n) - 1] : m));
+
+/* ── the two wording tools: what the handler itself answers ── */
+/* the reminder's dry run: the handler builds the Meta payload and submits nothing. → { ok, why } or the body Meta would get */
+async function dryReminder(c, token, signoff) {
+  const { j } = await inner(c, '/api/event-reminder', { token, action: 'set', signoff, dry: true }, false);
+  const comps = (j.payload && Array.isArray(j.payload.components) && j.payload.components) || [], part = t => comps.find(x => x && x.type === t) || {};
+  const body = String(part('BODY').text || '');
+  if (j.ok !== true || j.dry !== true || !body) return { ok: false, why: String(j.why || j.error || 'no-preview').slice(0, 60) };
+  return { ok: true, body, base: String(j.base || ''), name: String(j.payload.name || ''), category: String(j.payload.category || ''), footer: String(part('FOOTER').text || ''), buttons: (part('BUTTONS').buttons || []).map(b => String((b && b.text) || '')) };
+}
+/* READ ONLY for the caller (mcp.js event_board, ask_meta): Meta's decision on both wordings of one event, asked now through the routes' own "check".
+   The route saves a status that moved, exactly as the cron that asks Meta does. */
+export async function metaWording(c, t8) {
+  const ev = await eventOf(c, eventId(t8)), txt = (v, n) => String(v == null ? '' : v).slice(0, n);
+  const inv = (await inner(c, '/api/custom-template', { token: ev.token, action: 'check' }, false)).j, rem = (await inner(c, '/api/event-reminder', { token: ev.token, action: 'check' }, false)).j;
+  const i = inv.custom || null, r = rem.rec || null;
+  return { invitation_wording: i ? { template: txt(i.name, 60), status: txt(i.status, 20), reason: txt(i.reason, 200), submitted_at: txt(i.at, 30), checked_at: txt(i.checked, 30), text: txt(i.text, 1024) } : null,
+    reminder_signoff: r ? { template: txt(r.name, 60), status: txt(r.status, 20), reason: txt(r.reason, 200), submitted_at: txt(r.at, 30), checked_at: txt(r.checked, 30), signoff: txt(r.signoff, 120), house_template: txt(r.base, 60), in_use: !!rem.in_use } : null };
+}
 
 export const ACTIONS = [
   { name: 'send_message', title: 'Send a WhatsApp message to a client or a lead', openWorld: true,
@@ -212,6 +240,40 @@ export const ACTIONS = [
         preview: { action: 'open a team task', type: a.type, title, assignee, urgency: urgency || 'none', event: event ? { event_id: event.t8, name: event.name } : null, note: 'The assignee is notified.' }, exact_text: text || '(no details)' };
     },
     result: j => (j.ok !== false && j.item ? { ok: true, said: 'opened', item_id: String(j.item.id || '').slice(0, 40) } : { ok: false, said: String(j.error || 'not opened').slice(0, 120) }) },
+
+  { name: 'invite_wording_submit', title: 'Submit an event\'s own invitation wording to Meta',
+    description: 'Submits a custom invitation wording for ONE event to Meta for review, through the same route as the client board\'s "נוסח אישי". The wording is fixed text of 20 to 1024 characters, without {{ }} variables. The system adds the event\'s artwork (when there is one), the footer and the answer buttons. It replaces the wording this event submitted before. The system refuses it after the first round of this event went out, and after 6 submissions for one event in a day. Nothing is sent to a guest: Meta reviews the wording, and event_board with ask_meta shows the decision.' + TWO_STEP,
+    input: schema({ event_id: P_EVENT, text: { type: 'string', description: 'The invitation wording, word for word (20 to 1024 characters, no {{ }}).' } }),
+    async plan(c, a) {
+      const id = eventId(a.event_id); need(typeof a.text === 'string', 'text must be text of 20 to 1024 characters');
+      const text = str(a.text.replace(/\r/g, ''), 'text', 20, 1024); need(!/\{\{|\}\}/.test(text), 'text may not hold {{ }} variables: the wording is fixed text');
+      const ev = await eventOf(c, id), cur = (await read(c, '/api/custom-template', { token: ev.token })).custom || null;
+      return { blocked: '', exec: { path: '/api/custom-template', body: { token: ev.token, action: 'set', text } }, what: `נוסח הזמנה אישי למטא · אירוע ${id} · ${text.length} תווים`,
+        preview: { action: 'submit an invitation wording to Meta', event: { event_id: id, name: String(ev.name || '').slice(0, 80) }, characters: text.length, wording_now: cur ? { template: String(cur.name || ''), status: String(cur.status || '') } : null,
+          note: 'Meta gets exact_text as the message body. The system adds the artwork of the event (when there is one), the footer and the answer buttons. Nothing is sent to a guest. Refused by the system when the first round already went out, or after 6 submissions in a day.' }, exact_text: text };
+    },
+    result: j => { const r = j.custom || {}; return j.ok ? { ok: true, said: 'submitted to Meta for review', template: String(r.name || '').slice(0, 60), status: String(r.status || '').slice(0, 20) }
+      : { ok: false, said: String(j.error === 'already-sent' ? 'refused: the first round of this event already went out' : j.error === 'slow-down' ? 'refused: more than 6 submissions for this event in a day' : r.reason || j.why || j.error || 'not submitted').slice(0, 160) }; } },
+
+  { name: 'reminder_signoff_submit', title: 'Submit an event\'s reminder sign-off to Meta',
+    description: 'Submits a sign-off for the reminders of ONE event to Meta for review: the house reminder with 1 or 2 closing lines of the hosts (2 to 120 characters, no {{ }} variables), through the same route as the back office. The preview shows the whole message body Meta will get. Until Meta approves it, and if Meta refuses it, the house reminder goes out as always. Nothing is sent to a guest: event_board with ask_meta shows the decision.' + TWO_STEP,
+    input: schema({ event_id: P_EVENT, signoff: { type: 'string', description: 'The closing lines, word for word: 1 or 2 lines, 2 to 120 characters, no {{ }}.' } }),
+    async plan(c, a) {
+      const id = eventId(a.event_id); need(typeof a.signoff === 'string', 'signoff must be text of 2 to 120 characters');
+      const signoff = str(a.signoff.replace(/\r/g, ''), 'signoff', 2, 120); need(!/\{\{|\}\}/.test(signoff), 'signoff may not hold {{ }} variables');
+      need(signoff.split('\n').filter(l => l.trim()).length <= 2, 'signoff must be 1 or 2 lines');
+      const ev = await eventOf(c, id), d = await dryReminder(c, ev.token, signoff);
+      need(d.ok, 'the system does not take this sign-off: ' + d.why);
+      const cur = (await read(c, '/api/event-reminder', { token: ev.token })).rec || null;
+      return { blocked: '', meta: { body: d.body }, exec: { path: '/api/event-reminder', body: { token: ev.token, action: 'set', signoff } }, what: `חתימת תזכורת למטא · אירוע ${id} · על בסיס ${d.base}`,
+        preview: { action: 'submit a reminder sign-off to Meta', event: { event_id: id, name: String(ev.name || '').slice(0, 80) }, house_template: d.base, new_template: d.name, category: d.category, footer: d.footer, buttons: d.buttons,
+          signoff_now: cur ? { template: String(cur.name || ''), status: String(cur.status || ''), same_signoff: cur.signoff === signoff } : null,
+          note: 'exact_text is the whole message body Meta gets: the house reminder, then the sign-off. Nothing is sent to a guest. Until Meta approves it the house reminder goes out as always.' }, exact_text: d.body };
+    },
+    /* the house reminder may change between the preview and the confirm: what Meta would get now must be what was shown */
+    async recheck(c, rec) { const d = await dryReminder(c, rec.exec.body.token, rec.exec.body.signoff); return !d.ok ? 'the system does not take this sign-off now: ' + d.why : d.body !== (rec.meta && rec.meta.body) ? 'the house reminder changed since the preview. Make a new preview.' : ''; },
+    result: j => { const r = j.rec || {}; return j.ok ? { ok: true, said: j.same ? 'this sign-off is already at Meta' : 'submitted to Meta for review', template: String(r.name || '').slice(0, 60), status: String(r.status || '').slice(0, 20) }
+      : { ok: false, said: String(r.reason || j.why || j.error || 'not submitted').slice(0, 160) }; } },
 ];
 
 export const actionList = () => ACTIONS.map(t => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.input,
