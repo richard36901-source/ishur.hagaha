@@ -113,7 +113,7 @@ const tidy = (v, n) => String(v || '').replace(/[‎‏\r\n<>{}]/g, ' ').replace
 /* One short Hebrew line: whose event, when, "לאישור הגעה:" and the link. `event` = {hosts, occasion, date}; hosts are
    the names the guests know (column AI), never the paying client. The fullest wording that fits ONE part wins; when
    none does (long names), the warm wording in two parts. */
-export function smsText(event, link) {
+export function smsText(event, link, opt) {
   const hosts = tidy(event && event.hosts, 40), occ = tidy(event && event.occasion, 20), d = shortDate(event && event.date);
   const ask = 'לאישור הגעה: ' + String(link || '');
   const what = occ ? 'ל' + occ : 'לאירוע';
@@ -122,8 +122,20 @@ export function smsText(event, link) {
       `${occ ? 'ה' + occ : 'האירוע'} של ${hosts}${d ? ' ' + d : ''}. ${ask}`,
       `${hosts}${d ? ' ' + d : ''} ${ask}`]
     : [`הוזמנתם ${what}${d ? ' ב-' + d : ''}. ${ask}`, `${occ ? 'ה' + occ : 'האירוע'}${d ? ' ' + d : ''} ${ask}`];
-  return forms.find(t => smsParts(t) === 1) || forms.find(t => smsParts(t) === 2) || forms[forms.length - 1];
+  const one = forms.find(t => smsParts(t) === 1);
+  if (one || !(opt && opt.onePart)) return one || forms.find(t => smsParts(t) === 2) || forms[forms.length - 1];
+  /* 22/12 Richard: "שיצא רק חלק אחד תמיד" (SMS_ONE_PART=1). Long names: a shorter ask, then no ask, then no date,
+     then the names cut to what one part holds. The link is never cut. */
+  const L = String(link || ''), dd = d ? ' ' + d : '';
+  const short = [`${hosts}${dd} לאישור: ${L}`, `${hosts}${dd} ${L}`, `${hosts} ${L}`].find(t => smsParts(t) === 1);
+  if (short) return short;
+  const room = 70 - L.length - 1;
+  if (room <= 0) return L;
+  let cut = hosts.slice(0, room);   /* never half a word */
+  if (hosts[room] && hosts[room] !== ' ' && cut.lastIndexOf(' ') > 0) cut = cut.slice(0, cut.lastIndexOf(' '));
+  return `${cut.trim()} ${L}`;
 }
+export const smsOnePart = env => ({ onePart: !!env && env.SMS_ONE_PART === '1' });
 
 /* ── the personal link ────────────────────────────────────────────────────── */
 /* https://ishur.io/rsvp.html?g=<8 random characters>. The key says nothing about the phone or the event (it is a
@@ -265,7 +277,7 @@ export async function smsFallbackTick(env, token, d = {}) {
     if (why) { skip(why); continue; }
     /* a dry run counts everybody who qualifies (eligible, est_cents) and lists the first `cap` of them */
     if (dry) {
-      const text = smsText(event, smsLink('XXXXXXXX')), cents = Math.round(rate * smsParts(text) * 100) / 100;
+      const text = smsText(event, smsLink('XXXXXXXX'), smsOnePart(env)), cents = Math.round(rate * smsParts(text) * 100) / 100;
       out.eligible = (out.eligible || 0) + 1; out.est_cents = Math.round(((out.est_cents || 0) + cents) * 100) / 100;
       if (out.list.length >= cap) { out.truncated = true; continue; }
       out.list.push({ name, phone, code, reason: smsReason(code), would: true, text, parts: smsParts(text), cents }); continue;
@@ -274,7 +286,7 @@ export async function smsFallbackTick(env, token, d = {}) {
     if (bal != null && bal - spent / 100 < floor) { out.stopped = 'balance-low'; break; }
     const key = await mintGuestKey(env, { token, guest_id: gid, phone });
     if (!key) { skip('no-key'); continue; }
-    const text = smsText(event, smsLink(key)), at = new Date(now).toISOString();
+    const text = smsText(event, smsLink(key), smsOnePart(env)), at = new Date(now).toISOString();
     /* the mark goes in BEFORE the request: whatever happens next, this guest is never texted twice */
     await env.RATE.put(`smsfb:${token}:${phone}`, JSON.stringify({ at, g: key, st: 'sending', text }), { expirationTtl: MARK_TTL });
     const r = await sendSms(env, phone, text, { fetch: d.fetch, allowTest: d.allowTest === true });

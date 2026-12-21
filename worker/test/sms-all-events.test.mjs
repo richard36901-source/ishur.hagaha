@@ -225,3 +225,25 @@ test('the dry run of every future event: per event who qualifies and the price, 
   assert.deepEqual([j.dry, j.eligible, j.events.length], [true, 1, 2]);
   assert.deepEqual([f.calls.length, env.RATE.m.size], [0, before]);
 });
+
+/* ── 22/12 Richard: "שיצא רק חלק אחד תמיד" ── */
+test('SMS_ONE_PART: every wording is one part, the link stays whole; without the switch the wording is as it was', async () => {
+  const { smsText, smsParts, smsLink, smsOnePart } = await import('../sms-fallback.js');
+  const link = smsLink('Ab3dE5gH'), on = smsOnePart({ SMS_ONE_PART: '1' });
+  assert.deepEqual([smsOnePart({}).onePart, smsOnePart(null).onePart, on.onePart], [false, false, true]);
+  const cases = [
+    [{ hosts: 'דנה ויוסי', occasion: 'חתונה', date: '2027-01-20' }, 'דנה ויוסי 20.1 לאישור הגעה: ' + link],
+    [{ hosts: 'אלכסנדרה ובנימין', occasion: 'בר מצווה', date: '2027-10-12' }, 'אלכסנדרה ובנימין 12.10 לאישור: ' + link],
+    [{ hosts: 'אבי ורות לוי', occasion: 'חתונה', date: '2027-01-06' }, 'אבי ורות לוי 6.1 לאישור הגעה: ' + link],
+    [{ hosts: 'משפחת דוגמה לדוגמה ארוכה', occasion: 'חתונה', date: '2027-12-20' }, 'משפחת דוגמה לדוגמה ארוכה 20.12 ' + link],
+    [{ hosts: 'שם ארוך מאוד מאוד של משפחה לדוגמה בלבד', occasion: 'חתונה', date: '2027-12-20' }, null],
+    [{ hosts: '', occasion: 'חתונה', date: '2027-01-20' }, 'החתונה 20.1 לאישור הגעה: ' + link],
+  ];
+  for (const [ev, want] of cases) {
+    const t = smsText(ev, link, on);
+    assert.equal(smsParts(t), 1, t.length + ' ' + t); assert.ok(t.endsWith(link), t);
+    if (want) assert.equal(t, want);
+  }
+  assert.equal(smsText(cases[4][0], link, on), 'שם ארוך מאוד מאוד של משפחה ' + link);
+  assert.equal(smsParts(smsText(cases[1][0], link)), 2, 'the default is unchanged');
+});
