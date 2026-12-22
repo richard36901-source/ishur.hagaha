@@ -543,8 +543,8 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
     const events = eventsForMoney(raw, d);
     const aq = kind => d.auditQueryEx(env, { from: r.from.replace(/-/g, ''), to: today.replace(/-/g, ''), kind, limit: 20000, budget: 1500 }).catch(() => ({ items: [], truncated: true }));
     const smscost = await kvMap(d, env, 'smscost:');   /* 22/12: the SMS to guests WhatsApp could not reach, USD cents per day */
-    const [pay, calls, wacost, wastat, shircost, evcost, adspend, fixedcost, costman, invKv, asg, bal] = await Promise.all([aq('pay'), aq('call'),
-      kvMap(d, env, 'wacost:'), kvMap(d, env, 'wastat:'), kvMap(d, env, 'shircost:'), kvMap(d, env, 'evcost:'), kvMap(d, env, 'adspend:'), kvMap(d, env, 'fixedcost:'), kvMap(d, env, 'costman:'), kvMap(d, env, 'invoice:'),
+    const [pay, calls, shircost, evcost, adspend, fixedcost, costman, invKv, asg, bal] = await Promise.all([aq('pay'), aq('call'),
+      kvMap(d, env, 'shircost:'), kvMap(d, env, 'evcost:'), kvMap(d, env, 'adspend:'), kvMap(d, env, 'fixedcost:'), kvMap(d, env, 'costman:'), kvMap(d, env, 'invoice:'),
       storeAll(env, 'hostess_assignments'), balances ? balances().catch(() => null) : null]);
     const fixedRec = await loadFixed(env, today.slice(0, 7));
     const fx = await fxOf(env, d, today);   /* 22/12: the Bank of Israel rate of each cost's own day (fx.js); the flat rate only as its labelled fallback */
@@ -552,14 +552,8 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
     const refunds = await readRefunds(env), refundedTok8 = new Set(refunds.map((x) => x.tok8));
     const entries = mergeGrowTx(revenueEntries(pay.items, events, { parsePaidDesc: d.parsePaidDesc || (() => null), refundedTok8 }), growtx, { parsePaidDesc: d.parsePaidDesc || (() => null) });
     const series = revenueSeries(entries, r, refunds);
-    /* costs per day → per month */
-    const mo = {}; const M = m => (mo[m] = mo[m] || { wa: 0, calls: 0, hostess: 0, sms: 0, wa_estimated: false });
-    const days = new Set([...Object.keys(wacost), ...Object.keys(wastat)]);
-    for (const day of days) {
-      const dk = String(day).replace(/^wa(cost|stat):/, '');
-      if (wacost[day] != null) M(day.slice(0, 7)).wa += fx.unbake(wacost[day], dk);   /* written in ₪ at the old flat rate */
-      else { const st = jp(wastat[day]) || {}; const x = M(day.slice(0, 7)); x.wa += fx.ils((Number(st.tmpl) || 0) * 0.0053, dk); x.wa_estimated = true; }
-    }
+    /* the carrier usage per month, for the "calls this month" tile and the SMS part. The month's money itself is profit.js (22/12). */
+    const mo = {}; const M = m => (mo[m] = mo[m] || { calls: 0, sms: 0 });
     for (const [day, v] of Object.entries(shircost)) M(day.slice(0, 7)).calls += fx.ils((Number(v) || 0) / 100, String(day).replace(/^shircost:/, ''));
     /* 22/12: SMS is carrier usage from the Telnyx balance, so it sits in the same line as the calls (costs.calls) and a
        month with recorded top-ups replaces both below: never counted twice. `sms` says how much of the usage is SMS. */
@@ -568,23 +562,15 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
     for (const a of asg) {
       const p = Number(a.pay) || 0; if (!p || a.status === 'proposed') continue;
       const t8 = String(a.event_token || '').slice(0, 8); hostessPay[t8] = (hostessPay[t8] || 0) + p;
-      if (a.date) M(String(a.date).slice(0, 7)).hostess += p;
       if (a.status === 'paid') paidOut += p; else owed += p;
     }
-    const revM = {}; for (const e of entries) for (const l of e.lines) revM[e.day.slice(0, 7)] = (revM[e.day.slice(0, 7)] || 0) + l.ils;
-    for (const x of refunds) revM[x.day.slice(0, 7)] = (revM[x.day.slice(0, 7)] || 0) - Number(x.amount_ils);   /* 16/12: the month's P&L is net of refunds */
     const finMonths = monthsBetween(r.from, today), [vx, share] = await Promise.all([loadVexp(env, finMonths), loadShare(env)]);
     for (const m of finMonths) { const t = callTopups(vx[m], share); if (t) M(m).calls = (vx[m] || []).filter((r) => isCallVendor(r.vendor)).reduce((a, r) => a + rowIls(r, share, fx), 0); }   /* 26/11: top-ups replace the per-call usage */
-    const months = finMonths.map(m => {
-      const fxm0 = fixedForMonth(fixedRec, m, jp(fixedcost['fixedcost:' + m] ?? fixedcost[m]) || [], fx);
-      const fxi = monthFixedItems(fxm0.items, vx[m], share, fx), fxm = { items: fxi, total: Math.round(fxi.reduce((t, x) => t + (Number(x.ils) || 0), 0) * 100) / 100 };
-      const man = jp(costman['costman:' + m] ?? costman[m]) || {};
-      const c = mo[m] || { wa: 0, calls: 0, hostess: 0 };
-      return { ...pnlMonth({ month: m, revenue: revM[m] || 0, wa: c.wa, calls: c.calls, hostess: c.hostess, ads: Number(adspend['adspend:' + m] ?? adspend[m]) || 0,
-        fixed: fxm.total, manual: Object.values(man).reduce((s, v) => s + (Number(v) || 0), 0) }), fixed_items: fxi, manual_items: man, wa_estimated: !!c.wa_estimated, sms_usage: r2(c.sms || 0) };
-    });
+    /* what the screen edits per month (manual vendor amounts) and the SMS part of the carrier usage */
+    const months = finMonths.map(m => { const c = mo[m] || { calls: 0, sms: 0 }; return { month: m, manual_items: jp(costman['costman:' + m] ?? costman[m]) || {}, sms_usage: r2(c.sms || 0) }; });
     /* 22/12: `profit` = the ONE profit calculation (profit.js): months from 2026-09 with VAT, fees, daily USD rate and Meta's own spend, and the events by the same rule.
-       `pnl` and `events` below keep the older arithmetic (no VAT, no fees): ops-money-routes.test pins it, and Richard decides when it goes. The screen and the MCP tool read `profit`. */
+       `pnl`, `growth` and `events` are the same rows again under their older names (Richard 22/12: the older arithmetic is gone). When the calculation
+       could not be built they are empty and `profit_error` says why: never a second formula. */
     let prErr = ''; const pr = await buildProfit(env, d, { fresh }).catch((e) => { prErr = String((e && e.message) || e).slice(0, 200); return null; });
     /* per event. A call row: the USD cents it was written with (22/12), else its ₪ `cost` that was written at the old flat rate, both priced by the call's day.
        evcost:<tok8> is one running ₪ sum written at the old flat rate with no day in it: it is priced by the rate of the event's day (today for a future event). */
@@ -594,21 +580,24 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
     const invByToken = {}; for (const [k, v] of Object.entries(invKv)) invByToken[k.replace(/^invoice:/, '')] = jp(v);
     const meta = bal && bal.vendors ? Object.fromEntries(bal.vendors.map(v => [v.vendor, v])) : {};
     const fxi0 = fxInfo(fx, today);
+    const prof = pr && Array.isArray(pr.months) ? profitBlock(pr, eventEconomics(events, { entries, evcostIls, callsIls, hostessPay, refundIls: refundByTok8(refunds), vat: true, feeByTok: pr.fee_by_tok || {} })) : null;
+    const perMonth = Object.fromEntries(months.map((x) => [x.month, x])), fromM = r.from.slice(0, 7);
+    const pnl = prof ? prof.pnl.filter((x) => x.month >= fromM).map((x) => ({ ...x, manual_items: (perMonth[x.month] || {}).manual_items || {}, sms_usage: (perMonth[x.month] || {}).sms_usage || 0 })) : [];
     return { ok: true, at: new Date().toISOString(), range: r, usd_ils: fxi0.usd_ils, fx: fxi0,
       revenue: { series, kinds: REV_KINDS, total: r2(series.reduce((s, x) => s + x.total, 0)), payments: series.reduce((s, x) => s + x.payments, 0),
         by_kind: Object.fromEntries(REV_KINDS.map(k => [k, r2(series.reduce((s, x) => s + x[k], 0))])), refunds: r2(series.reduce((s, x) => s + (x.refunds || 0), 0)), entries: entries.filter(e => e.day >= r.from).slice(-300).reverse() },
-      pnl: months, growth: growth(months),
+      pnl, growth: growth(pnl),
       vendors: { meta_wa: meta.meta_wa ? { spend_mtd_usd: meta.meta_wa.amount, wabas: meta.meta_wa.extra.wabas || [] } : null,
         telnyx: meta.telnyx ? { balance_usd: meta.telnyx.amount } : null, meta_ads: meta.meta_ads ? { owed_ils: meta.meta_ads.extra.balance_owed, spent_ils: meta.meta_ads.extra.amount_spent } : null,
         calls_mtd_ils: r2((mo[today.slice(0, 7)] || {}).calls || 0), manual_vendors: MANUAL_VENDORS },
       adspend: Object.fromEntries(Object.entries(adspend).map(([k, v]) => [k.replace(/^adspend:/, ''), Number(v) || 0])),
       fixed_recurring: fixedRec,
       fixedcost: Object.fromEntries(Object.entries(fixedcost).map(([k, v]) => [k.replace(/^fixedcost:/, ''), jp(v) || []])),
-      events: eventEconomics(events, { entries, evcostIls, callsIls, hostessPay, refundIls: refundByTok8(refunds) }),
-      ...(pr && Array.isArray(pr.months) ? { profit: profitBlock(pr, eventEconomics(events, { entries, evcostIls, callsIls, hostessPay, refundIls: refundByTok8(refunds), vat: true, feeByTok: pr.fee_by_tok || {} })) } : { profit_error: prErr || 'profit-not-built' }),   /* never a silent fall back to the older numbers */
+      events: prof ? prof.events : [],
+      ...(prof ? { profit: prof } : { profit_error: prErr || 'profit-not-built' }),   /* never a silent fall back to the older numbers */
       invoices: invoiceRows(events, invByToken),
       cash: { hostess_owed: r2(owed), hostess_paid: r2(paidOut), meta_ads_owed: meta.meta_ads ? meta.meta_ads.extra.balance_owed : null, telnyx_balance_usd: meta.telnyx ? meta.telnyx.amount : null },
-      estimates: ['revenue split of package payments that include hostesses/design (list price)', 'WhatsApp cost on days without wacost (tmpl × $0.0053)', 'calls ₪ = Retell USD + SMS (Telnyx USD), each × the Bank of Israel rate of its day' + (fx.fallback ? ' — NOT READ: flat fallback ' + FX_FALLBACK : ''), 'per-event msgs = evcost − audited calls (evcost priced by the rate of the event day)'],
+      estimates: ['revenue split of package payments that include hostesses/design (list price)', 'WhatsApp = Meta\'s own spend of the month; an estimate (tmpl × $0.0053) only for a month Meta did not answer', 'calls ₪ = Retell USD + SMS (Telnyx USD), each × the Bank of Israel rate of its day' + (fx.fallback ? ' — NOT READ: flat fallback ' + FX_FALLBACK : ''), 'per-event msgs = evcost − audited calls (evcost priced by the rate of the event day)'],
       audit_truncated: !!(pay.truncated || calls.truncated), sources: { snapshot: !!raw, pay_rows: (pay.items || []).length, hostess_assignments: asg.length } };
   });
 }

@@ -161,8 +161,9 @@ test('ONE fixture → finance screen, periodic report, per-event profit and the 
   assert.equal(ev.tok8, 'c1c5fcf5'); assert.equal(ev.vat, 180); assert.equal(ev.fee, 17.72); assert.equal(ev.profit, 955.93);   /* 22/12 (approved by Richard): the stored event cost ₪30 was written at 3.7 = $8.108, priced by the event day's 3.25 = ₪26.35; was 952.28 */
   assert.equal(Math.round((fin.profit.events_profit + fin.profit.unattributed) * 100) / 100, fin.profit.total.profit);
   assert.deepEqual(mcp.events.map((x) => x.profit), fin.profit.events.map((x) => x.profit));
-  /* the older arithmetic is still in the payload beside it, untouched (ops-money-routes.test pins it) */
-  assert.equal(fin.pnl.find((p) => p.month === '2026-10').vat, 0);
+  /* 22/12 (Richard: "עדכן בדיקות"): the older arithmetic is gone from the payload. The older field names carry the same rows. */
+  assert.equal(fin.pnl.find((p) => p.month === '2026-10').vat, oct.vat); assert.equal(fin.pnl.find((p) => p.month === '2026-10').net, oct.profit);
+  assert.deepEqual(fin.events, fin.profit.events); assert.deepEqual(fin.growth, fin.profit.growth);
 });
 
 test('daily Morning check through the Worker: 1261 is reported, the month goes open, AutoScale documents are not ishur\'s', async () => {
