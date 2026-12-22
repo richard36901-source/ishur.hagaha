@@ -187,7 +187,7 @@
     if (it._pend) return { c: 'wait', t: '↪ הועבר לכאן · מתעדכן…' };
     if (it._note) return { c: 'mute', t: it._note };
     /* 22/12 Richard: a day on which the messages went out is green; what is left (a few retries / new guests) is said next to it */
-    if (it.status === 'done') return { c: 'ok', t: '✓ יצא' + (it.carry_n ? ' · ' + num(it.carry_n) + (/מוחזקים/.test(r) ? ' מוחזקים' : ' ממשיכים ביום השליחה הבא') : ''), f: it.failed_n ? it.failed_n + ' נכשלו' : '' };
+    if (it.status === 'done') return { c: 'ok', t: '✓ יצא' + (/\(השלמות\)/.test(r) ? ' · השלמות' : '') + (it.carry_n ? ' · ' + num(it.carry_n) + (/מוחזקים/.test(r) ? ' מוחזקים' : ' ממשיכים ביום השליחה הבא') : ''), f: it.failed_n ? it.failed_n + ' נכשלו' : '' };
     if (/hold|מוחזק/.test(r)) return { c: 'wait', t: '⏸ מוחזק' };
     if (/131042|חיוב מטא/.test(r)) return { c: 'bad', t: '✗ חיוב מטא חסום' };
     if (/מכסה|cap/.test(r)) return { c: it.status === 'in_progress' ? 'run' : 'plan', t: it.status === 'in_progress' ? (day.past ? 'יצא חלקית · השאר ממשיך כשיתפנה מקום' : '⏳ ממשיך כשיתפנה מקום (מכסה)') : '↪ ממתין למכסה' };
