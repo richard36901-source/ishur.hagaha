@@ -212,17 +212,23 @@ const asHist = prev => (prev && prev.name ? [{ name: prev.name, id: prev.id || '
 
 /* baseName = the house template this event would send for this kind today.
    d: { by?, dry?, fetchFn?, logEvent?, today? (Israel day, for the daily counter) } → { ok, rec?, why?, payload?, same?, reused? } */
+/* staging only, and only without a token: the house shape of the kind (never read from Meta, never sent to it) */
+const stagingBase = (kind, name) => ({ name, category: 'MARKETING', language: 'he', components: [{ type: 'BODY', text: '' }, { type: 'FOOTER', text: HOUSE_FOOTER },
+  { type: 'BUTTONS', buttons: kind === 'thanks' ? [{ type: 'URL', text: 'רוצים כזה לאירוע שלנו', url: 'https://ishur.io/' }] : ['מגיע/ה', 'לא מגיע/ה', 'עדיין לא ידוע'].map(text => ({ type: 'QUICK_REPLY', text })) }] });
 export async function submitWording(env, token, kind, textIn, baseName, d = {}) {
   if (!isKind(kind)) return { ok: false, why: 'bad-kind' };
-  if (!env.RATE || !env.WA_TOKEN_GUESTS) return { ok: false, why: 'wa-not-configured' };
+  /* the text first: what is wrong with it is said in plain words, whatever the state of the connection to Meta */
   const c = cleanWording(textIn, kind);
   if (c.error) return { ok: false, why: c.error };
+  /* staging has no token of the WhatsApp account: the flow is tried there against the house shape, and nothing leaves */
+  const assumed = stagingOn(env) && !env.WA_TOKEN_GUESTS;
+  if (!env.RATE || (!env.WA_TOKEN_GUESTS && !assumed)) return { ok: false, why: 'wa-not-configured' };
   if (!baseName) return { ok: false, why: 'base-not-found' };
   const prev = await wordingRaw(env, token, kind);
   const body = bodyFor(kind, c.text);
   /* the same words on the same base are already at Meta: never a second copy */
   if (!d.dry && prev && prev.body === body && prev.base === baseName && (prev.status === 'PENDING' || prev.status === 'APPROVED')) return { ok: true, rec: prev, same: true };
-  const j0 = await graph(env, `${WABA}/message_templates?name=${encodeURIComponent(baseName)}&fields=name,status,category,language,components`, { fetchFn: d.fetchFn });
+  const j0 = assumed ? { data: [stagingBase(kind, baseName)] } : await graph(env, `${WABA}/message_templates?name=${encodeURIComponent(baseName)}&fields=name,status,category,language,components`, { fetchFn: d.fetchFn });
   const base = (j0.data || []).find(x => x.name === baseName);
   if (!base) return { ok: false, why: 'base-not-found' };
   const n = (prev && prev.n ? prev.n : 0) + 1, name = nameFor(token, kind, n);

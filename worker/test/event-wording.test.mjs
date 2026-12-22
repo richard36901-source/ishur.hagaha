@@ -205,6 +205,19 @@ test('staging never writes a template into the real WhatsApp account', async () 
   assert.equal(c.dry, true); assert.equal(m.writes().length, 0);
 });
 
+test('no token: production says so; staging tries the flow against the house shape and reaches nobody; a bad text is named first', async () => {
+  const m = meta();
+  const prod = { RATE: kv({ invitetmpl: 'hazmana_ishur_v2' }) };
+  assert.equal((await W.submitWording(prod, TOKEN, 'reminder', TEXT, 'hazmana_ishur_v2', { fetchFn: m.fetchFn })).why, 'wa-not-configured');
+  assert.equal((await W.submitWording(prod, TOKEN, 'reminder', 'שלום {{1}} נשמח לדעת אם תגיעו', 'hazmana_ishur_v2', { fetchFn: m.fetchFn })).why, 'no-placeholders');
+  const stg = { RATE: kv({}), STAGING: '1' };
+  const dry = await W.submitWording(stg, TOKEN, 'reminder', TEXT, 'hazmana_ishur', { dry: true, fetchFn: m.fetchFn });
+  assert.equal(dry.payload.components[0].text, TEXT); assert.equal(dry.footer, W.HOUSE_FOOTER); assert.deepEqual(dry.buttons, ['מגיע/ה', 'לא מגיע/ה', 'עדיין לא ידוע']);
+  const set = await W.submitWording(stg, TOKEN, 'thanks', 'תודה רבה שחגגתם איתנו, היה ערב נפלא!', 'ishur_toda_orach_v2', { fetchFn: m.fetchFn });
+  assert.equal(set.staging, true); assert.equal(set.rec.status, 'PENDING'); assert.ok(set.rec.body.endsWith(W.PROMO_LINE));
+  assert.equal(m.calls.length, 0, 'not one call to Meta, read or write');
+});
+
 test('Meta answers: approved is for the engine; approved in another category is not', async () => {
   const e = env(), m = meta({ status: { status: 'APPROVED', category: 'UTILITY' } }), notes = [];
   await W.submitWording(e, TOKEN, 'reminder', TEXT, 'hazmana_ishur_v2', { fetchFn: m.fetchFn, today: '2026-12-22' });

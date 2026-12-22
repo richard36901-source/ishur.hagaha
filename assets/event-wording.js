@@ -131,7 +131,7 @@
         '<button type="button" class="ew-btn block" id="ewX">ביטול</button></div>';
       document.body.appendChild(bg);
       var ta = bg.querySelector('#ewTa'), pv = bg.querySelector('#ewPv'), msg = bg.querySelector('#ewMsg'), go = bg.querySelector('#ewGo'), cnt = bg.querySelector('#ewCnt');
-      var frame = k.rec && k.rec.footer ? k.rec : k.house || { footer: HOUSE_FOOTER, buttons: INVITE_BTNS };
+      var frame = k.rec && k.rec.footer ? k.rec : k.house || { footer: HOUSE_FOOTER, buttons: k.promo ? [] : INVITE_BTNS };
       var confirmed = null;   /* the server's exact message, once shown */
       ta.value = cur;
       function local() {
