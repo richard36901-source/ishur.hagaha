@@ -213,7 +213,7 @@ export function slackImportant(text, opts = {}) {
   if (/^(finding:)?stuck:/.test(k)) return true;
   /* 22/12 Richard: a gap between Morning's documents and the payment rows is an alert, so it reaches Slack itself.
      On its first morning (22/12) it was classed "info" and only reached the notifications centre and the next digest. */
-  if (k === 'morning_gap') return true;
+  if (/^morning_gap(:|$)/.test(k)) return true;
   const head = String(text || '').split('\n')[0];
   if (/131042|הפייסר|בהחזקה|131047|תקרה|קיבולת|תבנית|קוד אימות/.test(head)) return false;
   return IMPORTANT_RE.test(head);

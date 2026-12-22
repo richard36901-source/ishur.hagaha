@@ -835,6 +835,8 @@ export async function buildProfit(env, d, { fresh = false } = {}) {
     return { ok: true, at: new Date().toISOString(), ...rep, income_days: incomeDays, fee_by_tok: feeByTok, extra_by_tok: x.extraByTok || {}, sources: x.sources };
   });
 }
+/* the Slack key of the open gap: the documents (or payment refs) that make it, so the same gap is one condition and another document is a new one */
+export const morningGapKey = (list) => ((list || []).length ? 'morning_gap:' + [...new Set(list.map((x) => String(x.number || x.ref || x.kind)))].sort().join(',').slice(0, 90) : '');
 /* the daily two-way check: Morning documents against payment rows. Returns the gaps; the caller alerts (Slack, never WhatsApp). */
 export async function morningCheck(env, d) {
   let x = env.RATE ? jp(await env.RATE.get('profit:rows').catch(() => null)) : null;

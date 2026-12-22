@@ -224,5 +224,27 @@ test('one gather stays far below the Worker read allowance, and the daily check 
 test('the Morning gap alert is important: it is posted to Slack, not only kept for the next digest', async () => {
   const { slackImportant } = await import('../slack.js');
   assert.equal(slackImportant('⚠️ *כספים*\n\nMorning מול תשלומים: 2 פערים, ₪570', { key: 'morning_gap' }), true);
+  assert.equal(slackImportant('⚠️ *כספים*\n\nMorning מול תשלומים: 2 פערים, ₪570', { key: 'morning_gap:1212,1261' }), true);
   assert.equal(slackImportant('⚠️ *כספים*\n\nMorning מול תשלומים: 2 פערים, ₪570', {}), false, 'only by its key: other money lines keep their class');
+});
+
+test('the Morning gap in strict Slack: posted when it opens, silent while it stays the same, posted again for another document, closed when gone', async () => {
+  const { alert, slackResolve } = await import('../slack.js'); const { morningGapKey } = await import('../ops-money.js');
+  const posts = []; const real = globalThis.fetch;
+  globalThis.fetch = async (u, init = {}) => { if (String(u) === 'https://hooks.test/slack') { posts.push(JSON.parse(init.body).text || ''); return new Response('ok'); } return new Response('{}'); };
+  try {
+    const e = { SLACK_ALERT_HOOK: 'https://hooks.test/slack', SLACK_STRICT: '1', RATE: kv() };
+    const gaps = [{ kind: 'invoice-without-payment', number: '1261', ils: 490 }, { kind: 'invoice-without-payment', number: '1212', ils: 80 }];
+    const k1 = morningGapKey(gaps); assert.equal(k1, 'morning_gap:1212,1261'); assert.equal(morningGapKey([]), '');
+    await alert(e, 'כספים', 'Morning מול תשלומים: 2 פערים, ₪570', 'חשבונית בלי שורת תשלום · מס׳ 1261 · ₪490', { key: k1 });
+    assert.equal(posts.filter((t) => /Morning מול תשלומים/.test(t)).length, 1, 'day 1: the line reaches Slack');
+    await alert(e, 'כספים', 'Morning מול תשלומים: 2 פערים, ₪570', 'חשבונית בלי שורת תשלום · מס׳ 1261 · ₪490', { key: k1 });
+    assert.equal(posts.filter((t) => /Morning מול תשלומים/.test(t)).length, 1, 'day 2, the same two documents: no second line');
+    for (const k of [...e.RATE.m.keys()]) if (k.startsWith('slackmute:')) e.RATE.m.delete(k);   /* a day later: the 24-hour title mute has run out */
+    const k2 = morningGapKey([...gaps, { kind: 'payment-without-invoice', ref: '530009', ils: 199 }]); assert.notEqual(k2, k1);
+    await alert(e, 'כספים', 'Morning מול תשלומים: 3 פערים, ₪769', 'תשלום בלי חשבונית · אסמכתא 530009 · ₪199', { key: k2 });
+    assert.equal(posts.filter((t) => /Morning מול תשלומים/.test(t)).length, 2, 'another document joins: a new line');
+    const r = await slackResolve(e, k1); assert.ok(r && r.state, 'the first gap was an open condition and is closed now');
+    assert.equal((await slackResolve(e, k1)).why, 'not-open');
+  } finally { globalThis.fetch = real; }
 });

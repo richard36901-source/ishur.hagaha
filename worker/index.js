@@ -161,7 +161,7 @@ import { handleSubeventCreate, handleSubeventSend, handleSubeventRemind, handleS
 import { cleanParam } from './whatsapp.js';   /* 02/11 audit: links that reach guests */
 import { withRun, isOff } from './ops-run.js';   /* 03/11 ops center: runs ledger + kill switches */
 import { recordChange, recordDeploy } from './changes.js';   /* 03/11 change log (שינויים) */
-import { fixedCostAction, buildIncomeDays, editEventCosts, loadFixed, fixedForMonth, buildProfit, profitBlock, morningCheck } from './ops-money.js';
+import { fixedCostAction, buildIncomeDays, editEventCosts, loadFixed, fixedForMonth, buildProfit, profitBlock, morningCheck, morningGapKey } from './ops-money.js';
 import { ledgerOnIpn, ledgerTick, ledgerAction, requestSweep, loadTopups } from './ledger.js';   /* 28/11 the "תנועות" tab */
 import { fxFor, fxInfo, NO_FX, BAKED_USD } from './fx.js';   /* 22/12 one way from USD to ₪: the Bank of Israel rate of the charge's day */
 import { loadVexp, loadShare, applyToSeries, monthFixedItems, isCallVendor, vendorExpenseAction, vendorExpenseIngest, missingCharges } from './vendorexp.js';   /* 26/11 real vendor charges */   /* 03/11 recurring fixed costs */
@@ -8881,16 +8881,20 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
       const miss = missingCharges(fixedForMonth(rec, m).items.filter((x) => !x.unknown), vx[m], today, shareNow);
       if (miss.length && !(await seenOnce(env, 'vexpmiss:' + m + ':' + miss.join(',')))) await alert(env, 'הוצאות', `לא נמצא חיוב החודש: ${miss.join(', ')} — הסכום בדוחות הוא הערכה עד שתגיע קבלה`, m, { key: 'vexp_missing:' + m });
     }).catch(() => {});
-    /* 22/12 Richard: every day, Morning's documents against the payment rows, both ways. A gap over ₪1 goes to Slack once a day
-       until it is closed (a payment row recorded, or a document issued). Slack only: never WhatsApp. Off switch: morning_check. */
+    /* 22/12 Richard: every day, Morning's documents against the payment rows, both ways. A gap over ₪1 goes to Slack. Slack only:
+       never WhatsApp. Off switch: morning_check. The Slack key names the documents of the gap, so Slack posts once when a gap opens,
+       again only when another document joins it, lists it in the morning digest while it is open, and closes it when the gap is gone. */
     if (!(await isOff(env, 'morning_check'))) await step('morning_check', async () => {
       const rec = await morningCheck(env, { ...opsDeps(), parsePaidDesc });
       if (!rec.ok) return rec;
       const list = Object.entries(rec.gaps || {}).flatMap(([mo, g]) => g.map((x) => ({ mo, ...x }))).filter((x) => x.ils > 1);
+      const gapKey = morningGapKey(list), prevKey = env.RATE ? await env.RATE.get('mornchk:key').catch(() => null) : null;
+      if (prevKey && prevKey !== gapKey) await slackResolve(env, prevKey).catch(() => {});   /* that gap closed, or it is a different one now */
+      if (env.RATE && prevKey !== gapKey) await (gapKey ? env.RATE.put('mornchk:key', gapKey) : env.RATE.delete('mornchk:key')).catch(() => {});
       if (list.length && !(await seenOnce(env, 'mornchk:' + today))) {
         const he = { 'invoice-without-payment': 'חשבונית בלי שורת תשלום', 'payment-without-invoice': 'תשלום בלי חשבונית', 'credit-without-refund': 'זיכוי בלי החזר רשום' };
         await alert(env, 'כספים', `Morning מול תשלומים: ${list.length} פערים, ₪${Math.round(list.reduce((t, x) => t + x.ils, 0))}`,
-          list.slice(0, 12).map((x) => `${he[x.kind] || x.kind} · ${x.number ? 'מס׳ ' + x.number : 'אסמכתא ' + x.ref} · ₪${x.ils} · ${x.day}`).join('\n'), { key: 'morning_gap' });
+          list.slice(0, 12).map((x) => `${he[x.kind] || x.kind} · ${x.number ? 'מס׳ ' + x.number : 'אסמכתא ' + x.ref} · ₪${x.ils} · ${x.day}`).join('\n'), { key: gapKey });
       }
       return { ok: true, count: rec.count, gap_ils: rec.gap_ils };
     }).catch(() => {});
