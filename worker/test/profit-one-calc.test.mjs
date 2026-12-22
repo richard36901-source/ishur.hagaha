@@ -220,3 +220,9 @@ test('one gather stays far below the Worker read allowance, and the daily check 
   const chk = await (await post(e, '/api/ops/morning-check')).json(); assert.equal(chk.ok, true);
   assert.ok(reads + lists < 20, 'the check reuses the rows of the build: ' + (reads + lists) + ' KV operations');
 });
+
+test('the Morning gap alert is important: it is posted to Slack, not only kept for the next digest', async () => {
+  const { slackImportant } = await import('../slack.js');
+  assert.equal(slackImportant('⚠️ *כספים*\n\nMorning מול תשלומים: 2 פערים, ₪570', { key: 'morning_gap' }), true);
+  assert.equal(slackImportant('⚠️ *כספים*\n\nMorning מול תשלומים: 2 פערים, ₪570', {}), false, 'only by its key: other money lines keep their class');
+});
