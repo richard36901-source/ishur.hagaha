@@ -53,7 +53,7 @@ const geo = (p) => p.evaluate(() => {
 
 const SECS = ['נתונים', 'מכירות', 'לקוחות', 'שליחות ושיחות', 'דיילות'];
 const CASES = [{ f: 'admin.html', act: 'נתונים', pills: ['סקירה', 'כספים · רווח והפסד', 'קמפיינים', 'דוח מודעות מלא', 'דוח תקופתי'], pill: 'סקירה' },
-  { f: 'leads.html', act: 'מכירות', pills: ['לידים', 'תסריטי שיחה', 'קישורים', 'הפניות ושגרירים', 'מוקד'], pill: 'לידים' }];
+  { f: 'leads.html', act: 'מכירות', pills: ['לידים', 'קישורים', 'הפניות ושגרירים', 'מוקד'], pill: 'לידים' }];
 
 for (const c of CASES) for (const scheme of ['light', 'dark']) {
   const tag = c.f.replace('.html', '');
@@ -144,10 +144,17 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     return { cal: v('nav.ibar a[href="calendar.html"]'), admin: v('nav.ibar a[href="admin.html?view=week"]'), leads: v('nav.ibar a[href="leads.html"]'), pillTeam: v('.ibar-sub a[href="team.html"]'), pillLeads: v('.ibar-sub a[href="leads.html"]'), tm: v('.ibar-tmenu a[href="admin.html?view=ctl"]') === null ? null : document.querySelector('.ibar-tmenu a[href="admin.html?view=ctl"]') && getComputedStyle(document.querySelector('.ibar-tmenu a[href="admin.html?view=ctl"]')).display }; });
   ok(`roles ${w}: sidebar/tab link to a page not allowed is hidden`, vis.cal === false, JSON.stringify(vis));
   ok(`roles ${w}: a pill to a page not allowed is hidden, allowed ones stay`, vis.pillTeam === false && vis.pillLeads === true && vis.leads === true, JSON.stringify(vis));
+  /* 22/12 Richard: "תסריטי שיחה" left the sales row for the ניהול chooser; a limited user has no link to it */
+  ok(`roles ${w}: a limited user has no "תסריטי שיחה" link in the bar`, await p.evaluate(() => [...document.querySelectorAll('nav.ibar a, .ibar-sub a, .ibar-menu a')].filter((a) => a.getClientRects().length && /תסריטי שיחה/.test(a.textContent)).length) === 0);
   if (w === 1440) await p.screenshot({ path: path.join(OUT, 'leads-1440-limited-user.png') });
   ok(`roles ${w}: no script errors`, errs.length === 0, errs.join(' | ').slice(0, 300));
   await ctx.close();
 }
+
+/* 22/12 Richard: for an admin "תסריטי שיחה" is in the ניהול chooser row */
+{ const { ctx, p } = await open('admin.html?view=ctl', 1440, 900, 'light');
+  const pills = await p.$$eval('.ibar-sub a', (as) => as.filter((a) => a.getClientRects().length).map((a) => a.textContent.trim()));
+  ok('admin: the ניהול chooser lists "תסריטי שיחה"', pills.includes('תסריטי שיחה') && (await p.$eval('.ibar-sub', (e) => e.getAttribute('aria-label'))) === 'ניהול', pills.join('|')); await ctx.close(); }
 
 /* embed=1: no bar at all */
 { const { ctx, p } = await open('admin.html?embed=1', 1440, 900, 'light');

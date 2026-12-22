@@ -22,7 +22,7 @@
 <script src="/assets/menu.js?v=27e3339c"></script>
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
 <script src="/next/assets/avatars.js?v=0e458a24" defer></script>   <!-- 07/12 user pictures (window.IshurFaces) -->
-<script src="/next/assets/adminbar.js?v=7d875301" defer></script>
+<script src="/next/assets/adminbar.js?v=574ac3f5" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=65326e61"></script>
@@ -58,8 +58,8 @@
   .chip.due[aria-pressed=true]{background:var(--warn);border-color:var(--warn);color:#fff}
   .chip.due[aria-pressed=true] b{color:#fff}
   .row2{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
-  .seg{display:inline-flex;flex-wrap:wrap;gap:.35rem}
   input[type=search]{font:inherit;font-size:.85rem;padding:.38rem .8rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-width:13rem;flex:1;max-width:22rem}
+  #q{max-width:none}   /* 22/12 Richard: the leads search takes all the free room of its row */
   input[type=search]:focus,select:focus,input[type=date]:focus,.add input:focus{outline:2px solid var(--pine);outline-offset:1px;border-color:var(--pine)}
   /* the list: one row per lead, hairline between rows only */
   .list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
@@ -205,9 +205,7 @@
     .bar{position:sticky;top:0;z-index:5;margin:0 -12px 8px;padding:6px 12px;gap:6px;background:var(--paper)}
     body.has-sub .bar{top:calc(54px + env(safe-area-inset-top))}
     .row2{order:-1;flex-wrap:nowrap;gap:8px}
-    .seg{display:none}
     .osel{display:none}
-    .rfb{width:44px;height:44px;flex:none}
     html:not(.bare) .top h1{display:none}   /* the bar above already says לידים */
     html:not(.bare) .top{min-height:0;margin:0 0 4px;gap:.5rem}
     .sync{font-size:.7rem;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -230,9 +228,6 @@
   .sync{display:inline-flex;align-items:center;gap:.35rem;font-size:.76rem;color:var(--ink3);margin-inline-start:auto;white-space:nowrap}
   .sync i{width:7px;height:7px;border-radius:50%;background:var(--good)}
   .sync.bad{color:var(--warn)}.sync.bad i{background:var(--warn)}
-  .rfb{align-self:center}
-  .rfb.spin svg{animation:rfb 1s linear infinite}
-  @keyframes rfb{to{transform:rotate(-360deg)}}
   .shown{font-size:.76rem;color:var(--ink3);white-space:nowrap}
   .osel{font:inherit;font-size:.8rem;padding:.3rem .6rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:32px}
   .tx{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2);font-size:13px}
@@ -273,7 +268,7 @@
   .lsh .pr{height:44px;font-size:16px;border:1px solid var(--line);background:var(--paper);padding:0 10px;text-align:start}
   .ls-f a{display:inline-flex;align-items:center;min-height:44px;color:var(--pine);overflow-wrap:anywhere}
   .lsh .ls-reach{display:flex;width:100%;min-height:44px;margin-top:14px;font-size:14px}
-  @media (max-width:768px){.rfb{width:44px;height:44px;flex:none}.sync{font-size:.72rem;min-width:0}}
+  @media (max-width:768px){.sync{font-size:.72rem;min-width:0}}
   .ux-toast{pointer-events:none}   /* the toast sits where a sheet's last buttons are: it must never swallow a tap */
   /* the lead's sheet: slides up on a phone (drag the handle down, the X, or back closes it), a dialog on wider screens */
   .ls-bg{position:fixed;inset:0;z-index:200;display:flex;align-items:flex-end;justify-content:center;background:rgba(15,20,17,.48);opacity:0;transition:opacity .2s}
@@ -333,7 +328,6 @@
   .lu-side .lu-kv button{min-height:44px}
   /* 05/12 Richard: tidier and easier. "שורה קצרה" gives the wide screen a short row (who, status, phone, when to call, the last update,
      owner, price, last action, "ניסינו להשיג"); the event and the amount are under the name. "כל העמודות" brings the monday columns back. */
-  .vtog{display:none}
   .stsel{display:none}
   #luChat{flex:1 1 auto;min-height:560px;display:flex}
   #luChat[hidden]{display:none}
@@ -422,19 +416,16 @@
   .lu-ow .stc.none{background:var(--card);color:var(--ink3);box-shadow:inset 0 0 0 1px var(--line)}
   .lead .c-fi .ent{display:none}
   @media (min-width:1241px){
-    .vtog{display:inline-flex;flex:none}
     .bar .row2{order:-1;flex-wrap:nowrap}
-    .bar .row2 #q{flex:1 1 260px;max-width:380px;min-width:200px}
-    .bar .row2 .seg{flex-wrap:nowrap}
+    .bar .row2 #q{flex:1 1 260px;max-width:none;min-width:200px}   /* 22/12 Richard: the search takes all the free room, as on the clients page */
     .bar .row2 .shown{margin-inline-start:auto}
     .bar .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px}
     .bar .chips .chip{flex:none}
     /* 05/12 Richard: fewer things in the bar: the smart filters as chips, every other status and the source in one menu each */
-    html:not(.lv-all) .bar .chips .chip.rest,html:not(.lv-all) .bar .row2 .seg{display:none}
+    html:not(.lv-all) .bar .chips .chip.rest{display:none}
     html:not(.lv-all) .bar .row2 .stsel,html:not(.lv-all) .bar .row2 .msrc{display:inline-flex;flex:none;font:inherit;font-size:.8rem;padding:.3rem .6rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-height:36px;max-width:190px}
     html:not(.lv-all) .bar{flex-direction:row;flex-wrap:wrap;align-items:center}
     html:not(.lv-all) .bar .row2{flex:1 1 520px}
-    html.lv-all .chip.sm{display:none}
     /* the short row fits the screen: no sideways scroll */
     html:not(.lv-all) .list{--cols:minmax(170px,1.2fr) 124px 150px 120px 124px minmax(150px,2fr) 100px;overflow-x:hidden}
     /* 06/12 Richard: the short row has no price; beside the updates bubble, the date and hour of the last update */
@@ -594,13 +585,11 @@
   /* 07/12 Richard: the leads toolbar in one size: every control 40px tall, 8px radius, 14px text; chips 36px */
   @media (min-width:769px){
     .bar .row2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .bar .row2>select,.bar .row2>input,.bar .row2>button,.bar .row2>.seg>*,.bar .row2 .mc-plus{height:36px!important;min-height:36px!important;box-sizing:border-box;border-radius:8px!important;font-size:13.5px!important;margin:0!important;border-width:1px!important}
+    .bar .row2>select,.bar .row2>input,.bar .row2>button,.bar .row2 .mc-plus{height:36px!important;min-height:36px!important;box-sizing:border-box;border-radius:8px!important;font-size:13.5px!important;margin:0!important;border-width:1px!important}
     .bar .row2>button.ic-btn-icon,.bar .row2 .mc-plus,.bar .row2>button[aria-label*="סטטוס"]:not(.im-btn){width:36px;min-width:36px;padding:0!important;display:inline-flex;align-items:center;justify-content:center}
     .bar .row2>select,.bar .row2>[id$=SelBtn]{padding:0 12px!important;min-width:130px;flex:none;white-space:nowrap}
     .bar .row2>input[type=search]{flex:1 1 240px;max-width:420px;padding:0 12px}
-    .bar .row2>.vtog{padding:0 14px!important}
     .bar .row2>.shown{font-size:13px;white-space:nowrap}
-    .bar .row2>.vtog{margin-inline-start:auto!important}
     /* 07/12 Richard: one line: filters and search first, then the quick chips; wraps only when the screen is too narrow */
     html:not(.lv-all) .bar,.bar{flex-direction:row!important;align-items:center!important;flex-wrap:wrap!important;gap:8px}
     html:not(.lv-all) .bar .row2,.bar .row2{flex:1 1 auto!important;width:auto;flex-wrap:nowrap!important;order:-1;min-width:0}
@@ -611,23 +600,8 @@
     .bar .chips{gap:8px}
     .bar .chips>*{height:36px;min-height:36px;box-sizing:border-box;border-radius:8px;font-size:13px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;border-width:1px}
   }
-  /* 07/12 Richard: "כל העמודות" and refresh move into a ⋯ menu so the bar stays one line */
-  @media (min-width:769px){
-    .bar .row2{position:relative}
-    .bar .lb-more{width:36px;min-width:36px;padding:0!important;display:inline-flex;align-items:center;justify-content:center;font-size:18px;line-height:1}
-    .bar .lb-menu{position:absolute;top:calc(100% + 6px);inset-inline-end:0;z-index:30;display:none;flex-direction:column;gap:.3rem;padding:.45rem .6rem;background:var(--paper);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.25)}   /* 16/12 the popup family of ic-admin.css .ic-pop: same card, 44px rows */
-    .bar .lb-menu.on{display:flex}
-    .bar .lb-menu>button{height:44px!important;min-height:44px!important;width:auto!important;justify-content:flex-start!important;padding:0 10px!important;gap:10px;white-space:nowrap;border:1px solid var(--line)!important;border-radius:8px!important;background:var(--card)!important;font-size:14px!important;font-weight:600!important;margin:0!important}
-    .bar .lb-menu>button:hover{border-color:var(--ink3)!important}
-  }
-  @media (max-width:768px){.bar .lb-more{display:none}}
-  /* 07/12 Richard (2): the quick-filter dropdown; "+" and "⋯" pushed to the end of the row */
+  .bar .row2{position:relative}
   .bar .row2>.mc-plus{order:0}
-  @media (min-width:769px){
-    .bar .row2>.lb-more{margin-inline-start:auto!important}
-    .bar .row2>.mc-plus:not([hidden]){margin-inline-start:auto!important}
-    .bar .row2>.mc-plus:not([hidden])+.lb-more{margin-inline-start:0!important}
-  }
   #fSelBtn.due{border-color:var(--warn);color:var(--warn)}
   /* 07/12 Richard: a pressed button in the lead card keeps its surface; only the icon/text (and the border) turn green */
   html #luIn .ic-btn-secondary:active,html #luIn .ic-btn-secondary[aria-pressed=true],html #luIn .lu-ib[aria-pressed=true],html .lu-acts .lu-ib[data-tool][aria-pressed=true],html .lu-acts .lu-ib[aria-pressed=true]{background:var(--card)!important;border-color:var(--pine)!important;color:var(--pine)!important}
@@ -667,9 +641,20 @@
   @media (max-width:768px){
     .bar .row2{flex-wrap:wrap!important}
     .bar .row2>input[type=search]{order:-1;flex:1 1 100%!important;width:100%}
-    .bar .row2>#fSelBtn,.bar .row2>#srcSelBtn{flex:1 1 0;height:44px;min-height:44px;max-width:none;font-size:14px;padding:0 10px;border-radius:8px}
+    .bar .row2>.lf-btn{flex:1 1 0;height:44px;min-height:44px;font-size:14px;justify-content:center}
+    .bar .row2 .lf-pop{inset-inline:0;width:auto;max-width:none}
     .bar .row2>.mc-plus{margin-inline-start:0}
   }
+  /* 22/12 Richard: one "סינון" button; its popup holds the four filters (the same selects, drawn by menu.js) and "ניקוי הכל" */
+  .lf-btn{flex:none;gap:6px;white-space:nowrap}
+  .lf-btn.on{border-color:var(--pine)!important;color:var(--pine)!important}
+  .lf-pop{position:absolute;top:calc(100% + 6px);inset-inline-start:0;z-index:30;width:280px;max-width:calc(100vw - 24px);box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.18)}
+  .lf-pop[hidden]{display:none}
+  .lf-g{display:flex;flex-direction:column;gap:4px}
+  .lf-g>span{font-size:12.5px;font-weight:600;color:var(--ink3)}
+  #fltPop .im-btn{display:flex!important;flex:none!important;width:100%;max-width:none!important;min-width:0!important;height:44px!important;min-height:44px!important;box-sizing:border-box;padding:0 12px!important;font-size:14px!important;border-radius:8px!important;margin:0!important}
+  #fltPop .lf-clear{align-self:flex-start;height:44px!important;min-height:44px!important;padding:0 10px!important}
+  #fltPop .lf-clear:disabled{opacity:.5}
 </style>
 </head>
 <body>
@@ -688,15 +673,17 @@
   </details>
   <div class="bar">
     <div class="row2">
-      <select class="fsel" id="fSel" aria-label="סינון מהיר"></select>
-      <span class="seg" id="srcSeg"></span>
-      <select class="msrc" id="srcSel" aria-label="סינון לפי מקור"></select>
-      <select class="osel" id="owSel" aria-label="סינון לפי טיפול"></select>
-      <select class="stsel" id="stSel" aria-label="סינון לפי סטטוס"></select>
+      <!-- 22/12 Richard: one "סינון" button instead of four dropdowns. The four selects are the same ones as before (same ids, same handlers), inside the popup -->
+      <button type="button" class="lf-btn ic-btn ic-btn-secondary ic-btn-sm" id="fltBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="fltPop"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span id="fltT">סינון</span></button>
+      <div class="lf-pop" id="fltPop" role="dialog" aria-label="סינון" hidden>
+        <div class="lf-g"><span>מהיר</span><select class="fsel" id="fSel" aria-label="סינון מהיר"></select></div>
+        <div class="lf-g"><span>מקור</span><select class="msrc" id="srcSel" aria-label="סינון לפי מקור"></select></div>
+        <div class="lf-g"><span>טיפול</span><select class="osel" id="owSel" aria-label="סינון לפי טיפול"></select></div>
+        <div class="lf-g"><span>סטטוס</span><select class="stsel" id="stSel" aria-label="סינון לפי סטטוס"></select></div>
+        <button type="button" class="lf-clear ic-btn ic-btn-ghost ic-btn-sm" id="fltClear">ניקוי הכל</button>
+      </div>
       <input type="search" id="q" placeholder="חיפוש: שם, טלפון, אירוע, מקור" autocomplete="off" aria-label="חיפוש">
       <span class="shown" id="shown"></span>
-      <button type="button" class="vtog ic-btn ic-btn-secondary ic-btn-sm" id="viewTog" aria-pressed="false" title="מעבר בין שורה קצרה לכל העמודות של מאנדיי">כל העמודות</button>
-      <button type="button" class="rfb ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" id="refresh" title="קריאה מחדש של הלוח ממאנדיי עכשיו" aria-label="רענון ממאנדיי"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></button>
     </div>
   </div>
   <div class="list" id="list">
@@ -771,9 +758,7 @@
   function load(fresh) {
     if (DEMO) { $('demoTag').hidden = false; if (!loadedOnce) leads = DEMO_LEADS.map(function (l) { var o = {}; for (var k in l) o[k] = l[k]; return o; }); loadedOnce = true; cursor = Date.now(); lastSync = Date.now(); show(); return; }
     if (!adminKey) { gate(''); return; }
-    $('refresh').classList.add('spin');
     getJ('crm/leads/board' + (fresh ? '?fresh=1' : '')).then(function (d) {
-      $('refresh').classList.remove('spin');
       if (!d) return;
       if (!d.ok) { toast('הרשימה לא נטענה' + (d.error ? ': ' + d.error : '')); return; }
       leads = d.items || []; cursor = d.cursor || 0; held = {};
@@ -783,7 +768,7 @@
       if (!loadedOnce && window.IshurPlaybook) IshurPlaybook.mount('sales', adminKey);
       loadedOnce = true; show(); if (fresh) toast(mondayOk ? 'הרשימה עודכנה' : 'אין חיבור, מוצג העותק האחרון');
       loadLegacy(); loadUpdN(fresh); loadReasons();
-    }, function () { $('refresh').classList.remove('spin'); toast('אין חיבור'); });
+    }, function () { toast('אין חיבור'); });
   }
   function show() { $('gate').hidden = true; $('main').hidden = false; paint(); hashLead(); }
   /* 06/12 the in-page alert (assets/staff-island.js) opens one lead's card: leads.html#lead=m<id>. A lead that is not in the list yet: one fresh read, then again. */
@@ -835,8 +820,8 @@
     $('fSel').innerHTML = quick.map(function (t) { return '<option value="' + esc(t[0]) + '"' + (st === t[0] ? ' selected' : '') + (t[0] === 'due' && t[2] ? ' data-pill="background:var(--warn,#C0392B);color:#fff"' : '') + '>' + esc(t[1]) + ' ' + t[2] + '</option>'; }).join('');
     var fb = $('fSelBtn'); if (fb) fb.classList.toggle('due', st === 'due' && due > 0);
     if (window.IshurMenu) IshurMenu.refresh();
+    paintFlt();
     if ($('tiles')) $('tiles').innerHTML = tiles.map(function (t) { return '<button class="chip ic-chip' + (MAIN.indexOf(t[0]) < 0 ? ' rest' : '') + (t[0] === 'today' ? ' sm' : '') + (t[0] === 'due' ? ' due' : '') + (t[2] ? '' : ' zero') + '" data-st="' + esc(t[0]) + '" aria-pressed="' + (st === t[0]) + '">' + esc(t[1]) + ' <b>' + t[2] + '</b></button>'; }).join('');
-    $('srcSeg').innerHTML = SOURCES.map(function (s) { return '<button class="ic-chip" data-src="' + esc(s) + '" aria-pressed="' + (src === s) + '">' + esc(s) + '</button>'; }).join('');
     $('srcSel').innerHTML = SOURCES.map(function (s) { return '<option value="' + esc(s) + '"' + (src === s ? ' selected' : '') + '>' + (s === 'הכל' ? 'כל המקורות' : esc(s)) + '</option>'; }).join('');   /* phones: the same filter as one small select beside the search */
     $('owSel').innerHTML = '<option value=""' + (ow === '' ? ' selected' : '') + '>טיפול: כולם</option>' + OWNERS.map(function (o) { return '<option value="' + esc(o) + '"' + (ow === o ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '<option value="-"' + (ow === '-' ? ' selected' : '') + '>בלי מטפל</option>';
   }
@@ -854,12 +839,8 @@
   var COLS = [['name', 'שם'], ['status', 'סטטוס'], ['phone', 'טלפון'], ['guests', 'כמות'], ['visits', 'כניסות'], ['event', 'אירוע'], ['package', 'חבילה'], ['stage', 'שלב'], ['owner', 'טיפול'], ['source', 'מקור'], ['notes', 'הערות'], ['email', 'מייל'],
     ['touch_at', 'פעולה אחרונה'], ['created_at', 'נוצר'], ['first_at', 'נכנס לראשונה'], ['next', 'מתי לחייג'], ['price', 'מחיר'], ['touch_text', 'עדכונים'], ['dial', 'נועה תחייג'], ['ad', 'מודעה'], ['', 'ניסינו להשיג'], ['', '']];
   var ARR = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-  /* "שורה קצרה": a short row on a wide screen; the choice is kept on this device */
-  (function () {
-    var all = false; try { all = localStorage.getItem('ishur_leads_view') === 'all'; } catch (e) {}
-    var b = $('viewTog'), set = function () { document.documentElement.classList.toggle('lv-all', all); if (b) { b.setAttribute('aria-pressed', String(all)); b.textContent = all ? 'שורה קצרה' : 'כל העמודות'; } };
-    set(); if (b) b.addEventListener('click', function () { all = !all; try { localStorage.setItem('ishur_leads_view', all ? 'all' : 'short'); } catch (e) {} set(); });
-  })();
+  /* 22/12 Richard: the "כל העמודות" view is gone. A device that saved that choice drops it and shows the normal row */
+  try { localStorage.removeItem('ishur_leads_view'); } catch (e) {}
   function paintHead() {
     $('hd').innerHTML = COLS.map(function (c) {
       if (!c[0]) return '<span>' + esc(c[1]) + '</span>';
@@ -907,7 +888,7 @@
   var LAZY = !!(window.IshurMenu && IshurMenu.lazy);   /* an older cached menu.js does not ask for the options: then every row carries them */
   /* 07/12 Richard: the manager entry at the bottom of the status and owner dropdowns (menu.js data-im-foot), for who may edit labels */
   var CAN_LABELS = false, FOOT = !!(window.IshurMenu && IshurMenu.foot);
-  if (window.IshurActs && !DEMO) IshurActs.can('status_labels').then(function (y) { CAN_LABELS = !!y; });
+  if (window.IshurActs && !DEMO) IshurActs.can('status_labels').then(function (y) { CAN_LABELS = !!y; if (CAN_LABELS && FOOT && leads && leads.length) paint(); });   /* 22/12 a signed-in user's answer comes after the first rows: draw them again so the status menu gets its "ניהול סטטוסים" row (the only door to it now) */
   /* 07/12 "הפוך ללקוח": managers only (the server refuses everyone else too) */
   var MGR = false; if (window.IshurActs && IshurActs.manager && !DEMO) IshurActs.manager().then(function (y) { MGR = !!y; if (lupP && $('luA') && by(lupP)) $('luA').innerHTML = lupActs(by(lupP)); });
   function stFoot() { return CAN_LABELS && FOOT ? ' data-im-foot="ניהול סטטוסים"' : ''; }
@@ -1775,7 +1756,7 @@
     $('meta').textContent = leads.length + ' לידים';
     var list = visible();
     $('shown').textContent = list.length === leads.length ? '' : list.length + ' מוצגים';
-    if (!list.length) { $('rows').innerHTML = !leads.length && !mondayOk ? '<p class="empty bad" role="alert">הלוח במאנדיי לא נקרא כרגע, ואין עותק שמור להציג. הלידים עצמם במאנדיי. אפשר לנסות "רענון".</p>' : '<p class="empty">אין לידים' + (q || st !== 'all' || src !== 'הכל' || ow ? ' לפי הסינון' : '') + '</p>'; return; }
+    if (!list.length) { $('rows').innerHTML = !leads.length && !mondayOk ? '<p class="empty bad" role="alert">הלוח במאנדיי לא נקרא כרגע, ואין עותק שמור להציג. הלידים עצמם במאנדיי. אפשר לטעון את הדף מחדש.</p>' : '<p class="empty">אין לידים' + (q || st !== 'all' || src !== 'הכל' || ow ? ' לפי הסינון' : '') + '</p>'; return; }
     /* the board's groups, in the order they first appear; empty groups stay out */
     var order = []; leads.forEach(function (l) { var g = l.group || 'לידים'; if (order.indexOf(g) < 0) order.push(g); });   /* the same order whatever the sort is */
     /* a redraw (a change from monday lands every few seconds) keeps the keyboard focus on the same control of the same lead */
@@ -1897,7 +1878,7 @@
     var tog = e.target.closest('[data-tog]');
     if (tog && !e.defaultPrevented) {
       /* 05/12 Richard: in the short row a click on the name opens the lead's card (the updates window) */
-      if (tog.classList.contains('n') && window.innerWidth > 1240 && !document.documentElement.classList.contains('lv-all')) { openLup(tog.dataset.tog, ''); return; }
+      if (tog.classList.contains('n') && window.innerWidth > 1240) { openLup(tog.dataset.tog, ''); return; }
       var id = tog.dataset.tog; open[id] = !open[id]; var box = $('more-' + id);
       if (open[id]) { box.innerHTML = detailHtml(by(id), 'more'); loadMup(id); }
       box.classList.toggle('on', !!open[id]); var btn = box.previousElementSibling.querySelector('.acts [data-tog]'); if (btn) btn.classList.toggle('on', !!open[id]);
@@ -1941,22 +1922,30 @@
   $('hd').addEventListener('click', function (e) { var b = e.target.closest('[data-sort]'); if (!b) return; var k = b.dataset.sort; sort = sort.k === k ? { k: k, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { k: k, dir: 'asc' }; paint(); });
   $('fSel').addEventListener('change', function () { st = $('fSel').value || 'all'; paint(); });
   if ($('tiles')) $('tiles').addEventListener('click', function (e) { var b = e.target.closest('.chip'); if (!b) return; st = b.dataset.st; paint(); });
-  $('srcSeg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; src = b.dataset.src; paint(); });
   $('srcSel').addEventListener('change', function () { src = $('srcSel').value; paint(); });
   $('owSel').addEventListener('change', function () { ow = $('owSel').value; paint(); });
   /* 05/12 Richard: a click anywhere in a short row opens the lead's card, unless it is on a button, a link or a field */
   $('rows').addEventListener('click', function (e) {
-    if (e.defaultPrevented || window.innerWidth <= 1240 || document.documentElement.classList.contains('lv-all')) return;
+    if (e.defaultPrevented || window.innerWidth <= 1240) return;
     var r = e.target.closest('.lead'); if (!r || e.target.closest('button,a,input,select,textarea,label,.stc,.im-btn,.im-pop,[data-tog],[data-call],[data-upd],[contenteditable]')) return;   /* 07/12: the status pill changes the status in the row, it never opens the card */
     openLup(r.getAttribute('data-p'), '');
   });
   $('stSel').addEventListener('change', function () { st = $('stSel').value || 'all'; paint(); });
   $('q').addEventListener('input', function () { q = $('q').value; paint(); });
+  /* 22/12 Richard: the "סינון" button. It says how many filters are on (the quick filter and the status are one choice), and "ניקוי הכל" puts them all back */
+  function fltN() { return (st !== 'all' ? 1 : 0) + (src !== 'הכל' ? 1 : 0) + (ow ? 1 : 0); }
+  function paintFlt() { var n = fltN(), b = $('fltBtn'); $('fltT').textContent = n ? 'סינון · ' + n : 'סינון'; b.classList.toggle('on', n > 0); b.setAttribute('aria-label', n ? 'סינון, ' + n + ' פעילים' : 'סינון'); $('fltClear').disabled = !n; }
+  function fltOpen(on) { var p = $('fltPop'), b = $('fltBtn'); p.hidden = !on; b.setAttribute('aria-expanded', String(on)); if (on) { var f = p.querySelector('.im-btn') || p.querySelector('select'); if (f) f.focus(); } }
+  $('fltBtn').addEventListener('click', function () { fltOpen($('fltPop').hidden); });
+  $('fltClear').addEventListener('click', function () { st = 'all'; src = 'הכל'; ow = ''; paint(); $('fltBtn').focus(); });
+  document.addEventListener('click', function (e) { var p = $('fltPop'); if (p.hidden || p.contains(e.target) || $('fltBtn').contains(e.target) || (e.target.closest && e.target.closest('.im-pop,.im-bg'))) return; fltOpen(false); });
+  document.addEventListener('keydown', function (e) { if (e.key !== 'Escape' || $('fltPop').hidden || document.querySelector('.im-pop')) return; fltOpen(false); $('fltBtn').focus(); });
   /* 07/12 Richard: "+" new lead by hand, and "ניהול סטטוסים" (assets/manual-create.js, worker/leads-labels.js) */
   if (window.IshurManual && !DEMO) {
-    IshurManual.plus($('q'), 'manual_lead', 'ליד חדש', function () { IshurManual.lead(function () { toast('הליד נשמר במאנדיי'); load(true); }); });
+    var plusB = IshurManual.plus($('q'), 'manual_lead', 'ליד חדש', function () { IshurManual.lead(function () { toast('הליד נשמר במאנדיי'); load(true); }); });
+    if (plusB && plusB.parentNode) plusB.parentNode.appendChild(plusB);   /* "+" at the far end of the row, after the shown-count */
     var stg = IshurManual.plus($('stSel'), 'status_labels', 'ניהול סטטוסים', function () { openStatusManager(); });
-    /* 07/12 Richard: rarely used — it lives at the foot of the status dropdown and in ⋯, not on the bar */
+    /* 07/12 Richard: rarely used, so not on the bar. 22/12: it opens from the foot of the status menu of a lead */
     if (stg) { stg.hidden = true; stg.style.display = 'none'; }
   }
   /* the form's status pill redraws at once; the dropdowns' footer rows open the managers */
@@ -2028,7 +2017,6 @@
       });
     });
   }
-  $('refresh').addEventListener('click', function () { load(true); });
 
   /* ── what changed in monday, every ten seconds while the page is in view ── */
   function busyRows() {
@@ -2059,32 +2047,6 @@
   /* 06/12 Richard: after sleep / a long time away the changes are asked for at once (poll itself skips rows he is editing) */
   if (window.IshurLive) IshurLive.every(function () { poll(); }, { ms: 30000, layers: false });   /* for the checks: ask for the changes now instead of waiting ten seconds */
   load();
-})();
-</script>
-<script>
-/* 07/12 Richard: ⋯ menu in the leads bar for "כל העמודות" and refresh (desktop only) */
-(function () {
-  function mount() {
-    var row = document.querySelector('.bar .row2'), vt = document.getElementById('viewTog'), rf = document.getElementById('refresh');
-    if (!row || !vt || !rf || row.querySelector('.lb-more') || !matchMedia('(min-width:769px)').matches) return;
-    var b = document.createElement('button'); b.type = 'button'; b.className = 'ic-btn ic-btn-secondary ic-btn-sm lb-more'; b.textContent = '⋯';
-    b.setAttribute('aria-label', 'עוד'); b.setAttribute('data-tip', 'עוד'); b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false');
-    var m = document.createElement('div'); m.className = 'lb-menu'; m.setAttribute('role', 'menu');
-    if (!rf.textContent.trim()) rf.insertAdjacentHTML('beforeend', '<span>רענון ממאנדיי</span>');
-    m.appendChild(vt); m.appendChild(rf);
-    var sm = document.createElement('button'); sm.type = 'button'; sm.className = 'ic-btn ic-btn-secondary ic-btn-sm'; sm.textContent = 'ניהול סטטוסים';
-    sm.addEventListener('click', function () { var g = document.querySelector('[data-tip="ניהול סטטוסים"],[aria-label="ניהול סטטוסים"],[title="ניהול סטטוסים"]'); if (g) g.click(); });
-    if (document.querySelector('[aria-label="ניהול סטטוסים"],[title="ניהול סטטוסים"],[data-tip="ניהול סטטוסים"]')) m.appendChild(sm);
-    row.appendChild(b); row.appendChild(m);
-    /* 07/12 Richard: "+" and "⋯" together at the far end of the row */
-    var pl = row.querySelector('.mc-plus:not([aria-label="ניהול סטטוסים"])'); if (pl) row.insertBefore(pl, b);
-    var close = function () { m.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); };
-    b.addEventListener('click', function (e) { e.stopPropagation(); var on = !m.classList.contains('on'); m.classList.toggle('on', on); b.setAttribute('aria-expanded', String(on)); if (on) vt.focus(); });
-    m.addEventListener('click', function () { setTimeout(close, 0); });
-    document.addEventListener('click', function (e) { if (!m.contains(e.target) && e.target !== b) close(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && m.classList.contains('on')) { close(); b.focus(); } });
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 })();
 </script>
 </body>
