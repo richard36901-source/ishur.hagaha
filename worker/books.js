@@ -121,7 +121,9 @@ export function buildRows(x, rep, extra = {}) {
   const evByTok = Object.fromEntries((x.events || []).map((e) => [e.tok8, e]));
   const tokOf = x.tokOf || ((e) => e.tok8 || '');
   const evLabel = (t) => (t ? [t, evByTok[t] && evByTok[t].name, evByTok[t] && evByTok[t].date].filter(Boolean).join(' · ') : '');
-  const push = (r) => { rows.push({ time: '', party: '', desc: '', doc: '', morning: '', grow: '', cur: 'ILS', amt: 0, fx: '', full: 0, counted: 0, shared: 0, vat: '', card: '', card_ils: '', fx_diff: '', basis: '', verified: '', source: '', event: '', note: '', ...r }); return rows[rows.length - 1]; };
+  /* a row with no document gets its id from its day and label: two such rows on one day (the same typed cost twice) are two rows the profit counts, so the second id gets "#2". A document id is never changed: twice there is a real duplicate and stops the write */
+  const seen = new Map();
+  const push = (r) => { if (r.id && !r.doc) { const k = seen.get(r.id) || 0; seen.set(r.id, k + 1); if (k) r = { ...r, id: `${r.id}#${k + 1}` }; } rows.push({ time: '', party: '', desc: '', doc: '', morning: '', grow: '', cur: 'ILS', amt: 0, fx: '', full: 0, counted: 0, shared: 0, vat: '', card: '', card_ils: '', fx_diff: '', basis: '', verified: '', source: '', event: '', note: '', ...r }); return rows[rows.length - 1]; };
 
   /* ── money in: one row per payment, one per refund ── */
   const nums = morningNumbers(x.entries || [], { tokOf, evByTok, addonInv: extra.addonInv || {}, docs: extra.morningDocs || null });
@@ -549,6 +551,14 @@ export async function verifyBooks(env, d, { fetcher = fetch } = {}) {
   const got = await proxy(env, `spreadsheets/${bookId(env)}/values/${SUM_TAB}!A1:${colLetter(SUM_HEADER.length - 1)}${b.tabs.summary.length}`, { q: [['valueRenderOption', 'UNFORMATTED_VALUE']] }, fetcher);
   if (!got || !Array.isArray(got.values)) return { ok: false, error: env.BRAIN_HOOK ? 'sheet-not-readable' : 'no-sheet-hook' };
   const diffs = compareSheet(got.values, b.where, b.profit);
+  /* the bottom line under the rows of the first tab: the same evaluated cells against the same profit */
+  const r0 = FIRST_ROW + b.rows.length + 1, tot = (b.profit && b.profit.total) || {};
+  const low = await proxy(env, `spreadsheets/${bookId(env)}/values/${ROWS_TAB}!${colLetter(COL.counted)}${r0}:${colLetter(COL.counted)}${r0 + 4}`, { q: [['valueRenderOption', 'UNFORMATTED_VALUE']] }, fetcher);
+  const lowVals = (low && Array.isArray(low.values)) ? low.values : [];
+  [['revenue', tot.revenue], ['vat', tot.vat], ['costs', tot.costs], ['profit', tot.profit], ['shared', tot.shared]].forEach(([k, want], i) => {
+    const v = (lowVals[i] || [])[0];
+    if (typeof v !== 'number' || Math.round(v * 100) !== Math.round((Number(want) || 0) * 100)) diffs.push({ what: `bottom line of the rows tab · ${k}`, sheet: v === undefined ? '' : v, profit: Number(want) || 0 });
+  });
   return { ok: !diffs.length, diffs, rows: b.rows.length, note: diffs.length ? 'a difference right after a money change can be the tab waiting for its next write: write, then verify again' : undefined };
 }
 /* the automatic write: twice a day (force), and after a money change once the tab is 30 minutes old */

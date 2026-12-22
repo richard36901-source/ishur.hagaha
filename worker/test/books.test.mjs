@@ -81,6 +81,17 @@ test('(b) no document number and no id twice; a receipt that is partly shared is
   assert.deepEqual(B.checkRows([...rows, { ...rows[0] }]).dup_ids, [rows[0].id]);
 });
 
+test('(b) two rows with no document on one day and one label (the same typed cost twice) are two rows with two ids; a document twice still stops', () => {
+  const { x } = fixture();
+  x.costs.push(...eventCostRows([{ tok8: 'aaaa1111', id: 'x2', label: 'שליח', ils: 50, day: '2026-11-15' }, { tok8: 'aaaa1111', id: 'x3', label: 'שליח', ils: 50, day: '2026-11-15' }], {}));
+  const rep = profitReport({ entries: x.entries, refunds: x.refunds, costs: x.costs, fx: x.fx, actual: x.actual, share: x.share, today: x.today, flags: x.flags });
+  const { rows } = B.buildRows(x, rep, {}), ev = rows.filter((r) => r.cat === 'עלויות אירוע');
+  assert.equal(ev.length, 3); assert.equal(new Set(ev.map((r) => r.id)).size, 3);
+  assert.deepEqual(B.checkRows(rows).dup_ids, []); assert.deepEqual(B.compareToProfit(B.totals(rows), rep), []);
+  const twice = [...rows, { ...rows.find((r) => r.id === 'vexp:R-1') }];
+  assert.deepEqual([B.checkRows(twice).dup_docs, B.checkRows(twice).dup_ids], [['R-1'], ['vexp:R-1']]);
+});
+
 test('(c) a row with no document number is marked, and the ₪ of such rows is added up', () => {
   const { x, rep } = fixture(), { rows } = B.buildRows(x, rep, {}), c = B.checkRows(rows);
   assert.deepEqual(c.no_doc_unmarked, []);
@@ -312,4 +323,5 @@ test('through the Worker: the automatic write is off until switched on; a money 
   /* the sheet answers with wrong numbers → verify names them; nothing is "passed" on an empty read */
   sheet.values = []; const v = await (await call(e, { action: 'verify' })).json();
   assert.equal(v.ok, false); assert.ok(v.diffs.length > 0);
+  assert.ok(v.diffs.some((d) => /^bottom line of the rows tab · profit$/.test(d.what)), 'the bottom line under the rows is read back too');
 });
