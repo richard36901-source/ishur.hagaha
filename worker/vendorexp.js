@@ -29,7 +29,10 @@ export const VENDORS = [
 ];
 /* 26/11: Make by ishur's share of the org's credits (≈180k of ≈197k, measured 25/11); the rest whole */
 export const DEFAULT_SHARE = { make: 0.91, retell: 1, telnyx: 1, cloudflare: 1, monday: 1, anthropic: 1 };
-const RATES = { USD: 3.7, ILS: 1, EUR: 4, GBP: 4.7 };   /* USD = the flat rate the money page uses everywhere */
+import { NO_FX, FLAT_OTHER, fxInfo } from './fx.js';   /* 22/12 a USD charge is priced by the Bank of Israel rate of its own day */
+const RATES = { USD: 1, ILS: 1, ...FLAT_OTHER };   /* the currencies a row may carry. USD is never priced from here (fx.js does it); EUR / GBP have no table and stay flat */
+/* ₪ per one unit of the row's currency on the row's day */
+export const rowRate = (r, fx = NO_FX) => { const c = String((r && r.currency) || 'USD').toUpperCase(); return c === 'ILS' ? 1 : c === 'USD' || !FLAT_OTHER[c] ? (fx || NO_FX).rate(r && r.day) : FLAT_OTHER[c]; };
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const jp = (s) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
 
@@ -51,7 +54,7 @@ export function normRow(x) {
 /* 28/11 (Richard: Anthropic "החל מאוקטובר בלבד"): share.from = {vendor: 'YYYY-MM'} — a charge before that month is not ishur's */
 export const countedFrom = (share, vendor) => { const m = share && share.from && share.from[vendor]; return /^\d{4}-\d{2}$/.test(String(m || '')) ? m : ''; };
 export const rowCounted = (r, share = DEFAULT_SHARE) => { const m = countedFrom(share, r.vendor); return !m || String(r.day || '').slice(0, 7) >= m; };
-export const rowIls = (r, share = DEFAULT_SHARE) => (rowCounted(r, share) ? r2(r.amount * (RATES[r.currency] || RATES.USD) * (share[r.vendor] ?? 1)) : 0);
+export const rowIls = (r, share = DEFAULT_SHARE, fx = NO_FX) => (rowCounted(r, share) ? r2(r.amount * rowRate(r, fx) * (share[r.vendor] ?? 1)) : 0);
 
 /* merge rows into the months they belong to; returns {month: rows[]} of only the months that changed */
 export function mergeRows(byMonth, rows) {
@@ -74,7 +77,7 @@ export function chargeLabel(r) {
   return `${v} · ${what}`;
 }
 /* the month's non-call costs as the money page lists them: [{name, ils, day, actual?, approx?}] */
-export function monthFixedItems(recurring, rows, share = DEFAULT_SHARE) {
+export function monthFixedItems(recurring, rows, share = DEFAULT_SHARE, fx = NO_FX) {
   const real = (rows || []).filter((r) => !isCallVendor(r.vendor));
   const charged = new Set(real.map((r) => r.vendor));
   const out = [];
@@ -85,17 +88,18 @@ export function monthFixedItems(recurring, rows, share = DEFAULT_SHARE) {
     out.push({ ...x });
   }
   for (const r of real) {
-    const ils = rowIls(r, share); if (!(ils > 0)) continue;
-    out.push({ name: chargeLabel(r), ils, day: Number(r.day.slice(8, 10)), actual: true, ref: r.ref });
+    const ils = rowIls(r, share, fx); if (!(ils > 0)) continue;
+    out.push({ name: chargeLabel(r), ils, day: Number(r.day.slice(8, 10)), actual: true, ref: r.ref, ...(String(r.currency).toUpperCase() === 'USD' ? { usd: r2(r.amount * (share[r.vendor] ?? 1)), fx: rowRate(r, fx) } : {}) });
   }
   return out;
 }
-/* the month's call top-ups per day in USD cents (the unit the series uses), or null when the month has none */
-export function callTopups(rows, share = DEFAULT_SHARE) {
+/* the month's call top-ups per day in USD cents (the unit the series uses), or null when the month has none.
+   A reader prices the cents by the same day's rate, so a ₪ row is turned to cents by that rate too. */
+export function callTopups(rows, share = DEFAULT_SHARE, fx = NO_FX) {
   const calls = (rows || []).filter((r) => isCallVendor(r.vendor));
   if (!calls.length) return null;
   const by = {};
-  for (const r of calls) by[r.day] = r2((by[r.day] || 0) + rowIls(r, share) / RATES.USD * 100);
+  for (const r of calls) by[r.day] = r2((by[r.day] || 0) + rowIls(r, share, fx) / (fx || NO_FX).rate(r.day) * 100);
   return by;
 }
 
@@ -116,15 +120,15 @@ export async function saveRows(env, rows) {
 }
 
 /* the money page's months: recurring rows with the real charges in their place */
-export function applyToFixedMap(fixedMap, vexp, share) {
+export function applyToFixedMap(fixedMap, vexp, share, fx = NO_FX) {
   const out = { ...fixedMap };
-  for (const m of new Set([...Object.keys(fixedMap || {}), ...Object.keys(vexp || {})])) out[m] = monthFixedItems(fixedMap[m] || [], vexp[m] || [], share);
+  for (const m of new Set([...Object.keys(fixedMap || {}), ...Object.keys(vexp || {})])) out[m] = monthFixedItems(fixedMap[m] || [], vexp[m] || [], share, fx);
   return out;
 }
 /* series rows {date, shir_cost_usd_cents}: a month with top-ups is costed by them (usage kept as shir_usage_usd_cents) */
-export function applyToSeries(series, vexp, share) {
+export function applyToSeries(series, vexp, share, fx = NO_FX) {
   const top = {};
-  for (const [m, rows] of Object.entries(vexp || {})) { const t = callTopups(rows, share); if (t) top[m] = t; }
+  for (const [m, rows] of Object.entries(vexp || {})) { const t = callTopups(rows, share, fx); if (t) top[m] = t; }
   const byDate = new Map(series.map((s) => [s.date, s]));
   for (const s of series) if (top[s.date.slice(0, 7)]) { s.shir_usage_usd_cents = s.shir_cost_usd_cents; s.shir_cost_usd_cents = top[s.date.slice(0, 7)][s.date] || 0; }
   const added = [];
@@ -133,7 +137,7 @@ export function applyToSeries(series, vexp, share) {
 }
 
 /* POST /api/vendor-expense {admin_key, action:'list'|'add'|'remove'|'share', rows?, ref?, month?, share?} */
-export async function vendorExpenseAction(env, b) {
+export async function vendorExpenseAction(env, b, fx = NO_FX) {
   if (b.action === 'add') return saveRows(env, Array.isArray(b.rows) ? b.rows.slice(0, 500) : []);
   if (b.action === 'share' && b.share && typeof b.share === 'object') {
     const cur = await loadShare(env);
@@ -155,7 +159,7 @@ export async function vendorExpenseAction(env, b) {
   const m = /^\d{4}-\d{2}$/.test(String(b.month || '')) ? b.month : new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 7);
   const share = await loadShare(env);
   const rows = (await loadVexp(env, [m]))[m];
-  return { ok: true, month: m, share, rows: rows.map((r) => ({ ...r, ils: rowIls(r, share) })), total_ils: r2(rows.reduce((t, r) => t + rowIls(r, share), 0)) };
+  return { ok: true, month: m, share, fx: fxInfo(fx, m + '-28'), rows: rows.map((r) => ({ ...r, ils: rowIls(r, share, fx), ...(String(r.currency).toUpperCase() === 'USD' ? { fx: rowRate(r, fx) } : {}) })), total_ils: r2(rows.reduce((t, r) => t + rowIls(r, share, fx), 0)) };
 }
 
 /* Make's receipt scan → POST /api/vendor-expense/ingest with x-ingest-key. Rows it can't cost are answered, not stored. */

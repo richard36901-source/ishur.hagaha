@@ -22,7 +22,7 @@
     }).join('');
     return '<div class="fxc"><div class="fxc-h"><h3>הוצאות קבועות חודשיות</h3><b>₪' + n2(d && d.month_total) + '</b><span>לחודש</span>' +
       '<button type="button" class="fxc-i ic-help" data-fx-info aria-expanded="' + (!!st.info) + '" aria-label="הסבר">i</button></div>' +
-      (st.info ? '<p class="fxc-info">כל שורה נספרת בכל חודש, מהחודש שבו התחילה ועד שמסירים אותה ב-✕ (ההסרה חלה מהחודש הבא). מחיר בדולר מומר לשקלים לפי ₪3.7 לדולר. היום בחודש קובע באיזה יום ההוצאה מופיעה ביומן.</p>' : '') +
+      (st.info ? '<p class="fxc-info">כל שורה נספרת בכל חודש, מהחודש שבו התחילה ועד שמסירים אותה ב-✕ (ההסרה חלה מהחודש הבא). מחיר בדולר מומר לשקלים לפי השער היציג של בנק ישראל ביום החיוב של כל חודש. היום בחודש קובע באיזה יום ההוצאה מופיעה ביומן.</p>' : '') +
       '<div class="fxc-tw"><table><thead><tr><th>שם</th><th>₪ לחודש</th><th>$</th><th>יום חיוב</th><th>מ-</th><th>שינוי סכום</th><th></th></tr></thead><tbody>' + (rows || '<tr><td colspan="7" class="fxc-e">עוד אין הוצאות קבועות.</td></tr>') + '</tbody></table></div>' +
       '<div class="fxc-add"><input data-fx-name placeholder="שם ההוצאה (למשל Make)" aria-label="שם ההוצאה"><input data-fx-amt inputmode="decimal" placeholder="סכום לחודש" aria-label="סכום לחודש">' +
       '<select data-fx-cur aria-label="מטבע"><option value="ils">₪</option><option value="usd">$</option></select><input data-fx-day inputmode="numeric" placeholder="יום חיוב (10)" aria-label="יום חיוב בחודש">' +

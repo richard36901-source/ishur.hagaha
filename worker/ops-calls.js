@@ -20,10 +20,10 @@
      GET  /api/ops/shir                    Shir admin (read-only): prompt version + history, begin_message,
             model, voice settings. Edits stay on POST /api/voice-prompt (versioned, rollback).
 
-   Money: audit `cost` is ₪ (Retell combined_cost USD cents × 3.7, index.js call_analyzed).
-   Retell does not bill the Telnyx leg of an imported number, and nothing records it per call,
-   so the Telnyx column is an ESTIMATE from billed minutes × env.TELNYX_ILS_PER_MIN (or
-   TELNYX_USD_PER_MIN × 3.7) and null when neither is set.
+   Money (22/12): a call's cost is its USD (data.cost_usd_cents; an older row's ₪ `cost` turned back by the old flat rate)
+   × the Bank of Israel rate of the call's day (fx.js). Retell does not bill the Telnyx leg of an imported number, and
+   nothing records it per call, so the Telnyx column is an ESTIMATE from billed minutes × env.TELNYX_ILS_PER_MIN (or
+   TELNYX_USD_PER_MIN × the same day's rate) and null when neither is set.
    ========================================================================== */
 import { isClientStopped } from './client-stop.js';   /* 25/11 track-board */
 import { rowFromAudit, dayList, paginate } from './calls-log.js';
@@ -34,7 +34,8 @@ import { dailyCallCap } from './cfg.js';
 import { recordChange } from './changes.js';
 import { addonDialOk, parseAddon } from './send-plan.js';   /* 20/12: the cards count the queue the way the dispatcher dials it */
 
-export const USD_ILS = 3.7;
+import { NO_FX, FX_FALLBACK, fxOf, fxInfo } from './fx.js';
+export const USD_ILS = FX_FALLBACK;   /* 22/12: only the labelled fallback of fx.js; nothing multiplies by it here */
 export const OUTCOMES = { coming: 'מגיע', not_coming: 'לא מגיע', maybe: 'אולי', callback: 'לחזור אליו', voicemail: 'תא קולי', no_answer: 'לא ענה', answered: 'נענתה בלי תשובה', failed: 'נכשלה', do_not_call: 'ביקש לא להתקשר' };
 export const MANUAL_OUTCOMES = ['מגיע', 'לא מגיע', 'מתלבט', 'לא ענה', 'לחייג שוב', 'לא להתקשר'];
 const ilDayOf = ts => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(ts));
@@ -59,9 +60,9 @@ export function mapOutcome({ outcome = '', answer = '', disconnection = '', dura
 }
 
 /* Telnyx ₪ per billed minute (null = unknown) */
-export function telnyxRate(env = {}) {
+export function telnyxRate(env = {}, fx = NO_FX, day = '') {
   const ils = Number(env.TELNYX_ILS_PER_MIN); if (Number.isFinite(ils) && ils > 0) return ils;
-  const usd = Number(env.TELNYX_USD_PER_MIN); if (Number.isFinite(usd) && usd > 0) return usd * USD_ILS;
+  const usd = Number(env.TELNYX_USD_PER_MIN); if (Number.isFinite(usd) && usd > 0) return usd * (fx || NO_FX).rate(day);
   return null;
 }
 /* ₪ split for one call; Telnyx bills per started minute, nothing for a call that never connected */
@@ -75,8 +76,8 @@ export function costSplit(row, rate = null) {
 }
 
 /* audit record → timeline row (list view: transcript stays on the detail endpoint) */
-export function timelineRow(rec, rate = null) {
-  const r = rowFromAudit(rec);
+export function timelineRow(rec, rate = null, fx = NO_FX) {
+  const r = rowFromAudit(rec, fx);
   const key = mapOutcome(r);
   const c = costSplit(r, rate);
   return { id: r.id, ts: r.ts, at: new Date(r.ts).toISOString(), day: r.day, agent: r.agent, kind: r.kind, name: r.name, phone: r.phone,
@@ -212,15 +213,16 @@ export function turns(c) {
 /* ══ §2 handlers ═══════════════════════════════════════════════════════════ */
 async function kget(env, k) { try { return env.RATE ? await env.RATE.get(k) : null; } catch { return null; } }
 async function kjson(env, k) { try { return JSON.parse((await kget(env, k)) || 'null'); } catch { return null; } }
-async function readCallDay(env, d, day, rate) {
+async function readCallDay(env, d, day, rate, fx = NO_FX) {
   const k = day.replace(/-/g, '');
   const recs = await d.auditQuery(env, { from: k, to: k, kind: 'call', limit: 20000 }).catch(() => []);
-  return (recs || []).map(x => timelineRow(x, rate)).filter(r => r.day === day);
+  const dayRate = typeof rate === 'function' ? rate(day) : rate;   /* the Telnyx estimate of a day uses that day's rate */
+  return (recs || []).map(x => timelineRow(x, dayRate, fx)).filter(r => r.day === day);
 }
 
 export async function listCalls(env, d, q = {}, now = Date.now()) {
   const today = d.ilDate(new Date(now));
-  const rate = telnyxRate(env);
+  const fx = await fxOf(env, d, today), rateOf = (day) => telnyxRate(env, fx, day), rate = rateOf(today);
   let to = isoOk(q.day) ? q.day : isoOk(q.to) ? q.to : today, from = isoOk(q.day) ? q.day : isoOk(q.from) ? q.from : (q.week ? addDays(to, -6) : to);
   if (to > today) to = today;
   if (from > to) from = to;
@@ -228,7 +230,7 @@ export async function listCalls(env, d, q = {}, now = Date.now()) {
   const days = dayList(from, to);
   const filter = { event: String(q.event || ''), outcome: String(q.outcome || ''), number: String(q.number || ''), agent: String(q.agent || '') };
   const cache = {};
-  const all = async day => (cache[day] = cache[day] || readCallDay(env, d, day, rate));
+  const all = async day => (cache[day] = cache[day] || readCallDay(env, d, day, rateOf, fx));
   /* attempts are counted over the whole range, so read it once (≤ 31 audit-day reads, kind-filtered) */
   const ranged = days.length <= 7 ? (await Promise.all(days.map(all))).flat() : null;
   if (ranged) assignAttempts(ranged);
@@ -237,7 +239,7 @@ export async function listCalls(env, d, q = {}, now = Date.now()) {
   const counts = {}; for (const r of pool) counts[r.outcome] = (counts[r.outcome] || 0) + 1;
   const events = {}; for (const r of (ranged || page.rows)) if (r.tok8) events[r.tok8] = r.event || events[r.tok8] || '';
   return { ok: true, from, to, today, filter, items: page.rows, cursor: page.cursor, partial: !!page.partial, outcomes: OUTCOMES, counts,
-    events: Object.entries(events).map(([tok8, name]) => ({ tok8, name })), costs: callCostRollup(pool, { rate }), attempt_basis: ranged ? 'range' : 'none', window: d.callWindowState(new Date(now)) };
+    events: Object.entries(events).map(([tok8, name]) => ({ tok8, name })), costs: callCostRollup(pool, { rate }), fx: fxInfo(fx, today), attempt_basis: ranged ? 'range' : 'none', window: d.callWindowState(new Date(now)) };
 }
 
 export async function getCallDetail(env, d, { id, day } = {}) {
@@ -250,7 +252,7 @@ export async function getCallDetail(env, d, { id, day } = {}) {
     const k = dd.replace(/-/g, '');
     const recs = await d.auditQuery(env, { from: k, to: k, kind: 'call', limit: 20000 }).catch(() => []);
     const hit = (recs || []).find(x => String((x.data || {}).call_id || '') === id);
-    if (hit) { row = { rec: hit, row: timelineRow(hit, telnyxRate(env)) }; break; }
+    if (hit) { const fx = await fxOf(env, d, dd); row = { rec: hit, row: timelineRow(hit, telnyxRate(env, fx, dd), fx) }; break; }
   }
   if (!c && !row && !meta) return { status: 404, body: { ok: false, error: 'not-found' } };
   const ca = (c && c.call_analysis) || {}, cad = ca.custom_analysis_data || {};
@@ -281,7 +283,8 @@ export async function buildCallRounds(env, d, now = Date.now(), { ticksLeft = 0 
   const raw = await d.snapshotCached(env).catch(() => null);
   let addons = new Set(), addonRecs = {}; try { addonRecs = (await d.kvPrefix(env, 'callsaddon:')) || {}; addons = new Set(Object.keys(addonRecs)); } catch {}
   const queue = raw ? (d.buildCallQueue(raw, 3, addons).queue || []) : [];
-  const todayRows = await readCallDay(env, d, today, telnyxRate(env));
+  const fxT = await fxOf(env, d, today);
+  const todayRows = await readCallDay(env, d, today, telnyxRate(env, fxT, today), fxT);
   const triedToday = new Set();
   try { const l = await env.RATE.list({ prefix: 'shirtry:', limit: 1000 }); for (const k of (l && l.keys) || []) { const m = /^shirtry:(.+):(\d{4}-\d{2}-\d{2})$/.exec(k.name); if (m && m[2] === today) triedToday.add(m[1]); } } catch {}
   const toks = [...new Set(queue.map(g => g.token))];
@@ -380,7 +383,7 @@ export async function buildCallCosts(env, d, { from, to } = {}, now = Date.now()
   let t = isoOk(to) && to <= today ? to : today, f = isoOk(from) ? from : addDays(t, -6);
   if (f > t) f = t;
   if (addDays(f, 62) < t) f = addDays(t, -62);
-  const rate = telnyxRate(env);
-  const rows = (await Promise.all(dayList(f, t).map(day => readCallDay(env, d, day, rate)))).flat();
-  return { ok: true, from: f, to: t, ...callCostRollup(rows, { rate }) };
+  const fx = await fxOf(env, d, today), rateOf = (day) => telnyxRate(env, fx, day), rate = rateOf(today);
+  const rows = (await Promise.all(dayList(f, t).map(day => readCallDay(env, d, day, rateOf, fx)))).flat();
+  return { ok: true, from: f, to: t, fx: fxInfo(fx, today), ...callCostRollup(rows, { rate }) };
 }

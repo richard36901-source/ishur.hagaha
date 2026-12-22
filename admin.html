@@ -18,11 +18,12 @@
 <link rel="stylesheet" href="assets/picker.css">
 <script src="assets/datepicker.js"></script>
 <script src="assets/paylink-gen.js?v=a4883974"></script>
-<script src="assets/pnl-journal.js?v=b707c3e2"></script>
+<script src="assets/pnl-journal.js?v=5e9fdec4"></script>
+<script src="assets/profit-statement.js?v=32afea93"></script>
 <script src="assets/playbook.js?v=9da34a03"></script>
 <script src="assets/sendboard.js?v=8a888d60"></script>
 <script src="assets/callboard.js?v=7d6539bf"></script>
-<script src="assets/callslog.js?v=8cc7364e"></script>
+<script src="assets/callslog.js?v=74cc1bf1"></script>
 <script src="assets/week.js?v=9e16b7a9"></script>
 <style>
   :root{
@@ -818,7 +819,7 @@
     <div class="kpi money"><b id="p-rev">–</b><span>הכנסות ₪</span></div>
     <div class="kpi"><b id="p-pay">–</b><span>תשלומים</span></div>
     <div class="kpi"><b id="p-cost">–</b><span>הוצאות ₪*</span></div>
-    <div class="kpi money"><b id="p-profit">–</b><span>רווח גולמי ₪</span></div>
+    <div class="kpi money"><b id="p-profit">–</b><span>רווח ₪ (אחרי מע"מ)</span></div>
     <div class="kpi money"><b id="p-avg">–</b><span>רווח ממוצע ללקוח ₪</span></div>
   </div>
   <!-- the premortem's headline metric: cost per paying customer this month,
@@ -838,10 +839,10 @@
   <div class="tblwrap" style="padding:.6rem .4rem;background:var(--card);border:1px solid var(--line);border-radius:12px">
     <svg id="chart" width="100%" height="180" viewBox="0 0 720 180" preserveAspectRatio="none" aria-label="הכנסות לפי יום"></svg>
   </div>
-  <p style="font-size:.68rem;color:var(--ink3);margin:.4rem 0 .2rem">* הוצאות = הודעות וואטסאפ + שיחות שיר, בהמרה משוערת של ‎$1 = ₪3.7. עלויות מודעות יתווספו בחיבור חשבון המודעות.</p>
+  <p style="font-size:.68rem;color:var(--ink3);margin:.4rem 0 .2rem">* הוצאות = הודעות וואטסאפ + שיחות שיר, דולר: <span class="fx-note">לפי השער היציג של בנק ישראל ביום החיוב</span>.</p>
   <p id="capLine" style="font-size:.78rem;color:var(--ink2);margin:0 0 .4rem" hidden></p>
   <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;font-size:.78rem;color:var(--ink2);margin:0 0 1rem">
-    <span>עלויות מודעות לפי חודש:</span>
+    <span>עלויות מודעות לפי חודש:</span><!-- 22/12: shown only when Meta's own spend was not read (paintAdFallback) -->
     <input type="month" id="ad-month" style="font:inherit;font-size:.72rem;padding:.15rem .3rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)">
     <input type="number" id="ad-ils" min="0" placeholder="₪" style="font:inherit;font-size:.72rem;width:6rem;padding:.15rem .3rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)">
     <button class="rng" id="ad-save">שמירה</button>
@@ -851,7 +852,7 @@
   <h2>ממוצעים ומרג'ין</h2>
   <div class="tblwrap">
     <table>
-      <thead><tr><th>תקופה</th><th>הכנסות ₪</th><th>עלויות ₪</th><th>רווח ₪</th><th>מרג'ין</th><th>תשלומים</th><th>רווח ממוצע ללקוח ₪</th></tr></thead>
+      <thead><tr><th>תקופה</th><th>הכנסות כולל מע"מ ₪</th><th>הוצאות ₪</th><th>רווח ₪ (אחרי מע"מ)</th><th>מרג'ין</th><th>תשלומים</th><th>רווח ממוצע ללקוח ₪</th></tr></thead>
       <tbody id="avgRows"></tbody>
     </table>
   </div>
@@ -868,7 +869,7 @@
   </div>
   <div class="tblwrap">
     <table>
-      <thead><tr><th>תקופה</th><th>הכנסות ₪</th><th>סליקה 2.2%</th><th>שיחות שיר+נועה + וואטסאפ</th><th>פרסום</th><th>קבועות (וורקר, מספרים, תוכנות)</th><th>סה"כ הוצאות</th><th>רווח ₪</th><th>מע"מ לתשלום ₪</th><th>רווח אחרי מע"מ ₪</th></tr></thead>
+      <thead><tr><th>תקופה</th><th>הכנסות כולל מע"מ ₪</th><th>עמלות סליקה</th><th>שיחות שיר+נועה + SMS + וואטסאפ</th><th>פרסום</th><th>קבועות, ידניות ודיילות</th><th>סה"כ הוצאות</th><th>מע"מ בהכנסות ₪</th><th>רווח ₪</th><th>כלים משותפים (לא נוכה)</th></tr></thead>
       <tbody id="blRows"></tbody>
     </table>
   </div>
@@ -929,7 +930,7 @@
         <tbody id="costRows"></tbody>
       </table>
     </div>
-    <p style="font-size:.68rem;color:var(--ink3);margin:.3rem 0 1rem">עלות פר-אירוע נספרת מ-30.8.26 (שליחות ושיחות מוקדמות יותר לא שויכו לאירוע). פרסום = הוצאת מטא לאותו יום, מחשבון המודעות. המרה: ‎$1 = ₪3.7</p>
+    <p style="font-size:.68rem;color:var(--ink3);margin:.3rem 0 1rem">עלות פר-אירוע נספרת מ-30.8.26 (שליחות ושיחות מוקדמות יותר לא שויכו לאירוע). פרסום = הוצאת מטא לאותו יום, מחשבון המודעות. דולר: <span class="fx-note">לפי השער היציג של בנק ישראל ביום החיוב</span></p>
   </div>
 
   <h2 class="fold-h">
@@ -1500,7 +1501,7 @@
       var filePill = e.file_uploaded ? '<span class="pill p-ok">הועלה</span>' : '<span class="pill p-no">ממתין</span>';
       if (e.cancelled) filePill = '<span class="pill p-warn">בוטל</span>';
       var t8 = (e.token || '').slice(0, 8);
-      var costIls = (costMap[t8] || 0) / 100 * USD_ILS;
+      var costIls = (costMap[t8] || 0) / 100;
       var profit = e.sum - costIls;
       var invPill;
       if (e.invoice) invPill = '<span class="pill p-ok">✓</span>';
@@ -1880,8 +1881,10 @@
         costEvents = d.events || [];
         incByDay = d.income || {}; fixedByMonth = d.fixed || {};
         costMap = {};
-        /* 25/10: the worker now sends ₪ per event (cost_ils). costMap keeps it as agorot × USD_ILS so the old formula still yields ₪ */
-      costEvents.forEach(function (e) { costMap[e.token8] = e.cost_ils != null ? e.cost_ils * 100 / USD_ILS : e.cost_usd_cents; });
+        /* 22/12: costMap is ₪ in agorot, straight from the worker's cost_ils (priced there by the Bank of Israel rate) */
+      fxSet(d.fx); profitData = d.profit || null;
+      costEvents.forEach(function (e) { costMap[e.token8] = e.cost_ils != null ? e.cost_ils * 100 : (Number(e.cost_usd_cents) || 0); });
+      try { if (opsData) renderOps(); else renderBottomLine(); } catch (e) {}
         renderCostTable();
         syncFolds();
         renderEventsTable();
@@ -1905,7 +1908,7 @@
     lines.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
     var r2 = function (x) { return Math.round((Number(x) || 0) * 100) / 100; };
     return lines.map(function (r) {
-      var wa = r.wa_cost_usd_cents / 100 * USD_ILS, shir = r.shir_cost_usd_cents / 100 * USD_ILS, ads = adByDay[r.date] || 0;
+      var wa = usdIls(r, r.wa_cost_usd_cents), shir = usdIls(r, r.shir_cost_usd_cents), ads = adByDay[r.date] || 0;
       var inc = incByDay[r.date] || { revenue: 0, vat: 0, fees: 0, payments: 0, deals: [] };
       var fxItems = (fixedByMonth[r.date.slice(0, 7)] || []).filter(function (x) { return (x.day || 10) === Number(r.date.slice(8, 10)); });
       var fixed = fxItems.reduce(function (t, x) { return t + (Number(x.ils) || 0); }, 0);
@@ -1950,7 +1953,7 @@
     downloadCsv('ishur-events-profit.csv',
       ['אירוע', 'לקוח', 'תאריך', 'חבילה', 'הכנסה ₪', 'עלות ₪', 'רווח ₪', 'חשבונית'],
       costEvents.map(function (e) {
-        var c = e.cost_usd_cents / 100 * USD_ILS;
+        var c = e.cost_ils != null ? Number(e.cost_ils) || 0 : (Number(e.cost_usd_cents) || 0) / 100;
         return [e.name || e.client, e.client, e.date, e.plan, e.sum_ils, c.toFixed(2), (e.sum_ils - c).toFixed(2), e.invoice || 'חסרה'];
       }));
   });
@@ -2372,7 +2375,16 @@
   });
 
   /* ── money board ── */
-  var USD_ILS = 3.7;
+  /* 22/12 Richard: no flat dollar rate on this page. Every day row the worker sends carries usd_ils = the Bank of Israel
+     representative rate of that day (worker/fx.js). FX_NOW = the rate of today from the answer's fx object. Until an answer
+     arrives, and when the worker says the table could not be read, the worker's labelled fallback is used and the page says so. */
+  var FX_NOW = 3.7, FX_FB = true;
+  function fxSet(fx) { if (!fx || !(Number(fx.usd_ils) > 0)) return; FX_NOW = Number(fx.usd_ils); FX_FB = !!fx.fallback;
+    var t = FX_FB ? 'שער חלופי ₪' + FX_NOW + ' לדולר: שער בנק ישראל לא נקרא' : 'לפי השער היציג של בנק ישראל ביום החיוב (היום ₪' + FX_NOW + ' לדולר)';
+    [].forEach.call(document.querySelectorAll('.fx-note'), function (el) { el.textContent = t; el.style.color = FX_FB ? '#A8402F' : ''; }); }
+  function rateOf(row) { return row && Number(row.usd_ils) > 0 ? Number(row.usd_ils) : FX_NOW; }
+  function usdIls(row, cents) { return (Number(cents) || 0) / 100 * rateOf(row); }
+  var profitData = null;   /* the ONE profit calculation (worker/profit.js), as it rides on /api/cost-log */
   function ilToday() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date()); }
   var opsData = null;
   var rangeDays = 30;
@@ -2716,27 +2728,30 @@
   }
 
 
+  /* the range's numbers from the one calculation (assets/profit-statement.js range), or null while it is not loaded */
+  function profitRange(from, to) {
+    if (!window.IshurStatement || !profitData || !opsData) return null;
+    var by = {}; (opsData.series || []).forEach(function (s) { by[s.date] = s.revenue_ils; });
+    return window.IshurStatement.range(profitData, from, to, ilToday(), by);
+  }
   function renderOps() {
     if (!opsData) return;
     var b = rangeBounds();
     var rows = opsData.series.filter(function (s) { return s.date >= b.from && s.date <= b.to; });
-    var rev = 0, pay = 0, costUsdC = 0;
-    rows.forEach(function (s) {
-      rev += s.revenue_ils; pay += s.payments;
-      costUsdC += (s.wa_cost_ils != null ? s.wa_cost_ils * 100 / USD_ILS : s.wa_cost_usd_cents) + s.shir_cost_usd_cents;
-    });
-    var adIls = adSpendIls(b.from, b.to);
-    var fxIls = fixedSpendIls(b.from, b.to);
-    var costIls = costUsdC / 100 * USD_ILS + adIls + fxIls + rev * 0.022;
-    var profit = rev - costIls;
+    var rev = 0, pay = 0;
+    rows.forEach(function (s) { rev += s.revenue_ils; pay += s.payments; });
+    /* 22/12 Richard: costs and profit of the range come from the ONE profit calculation (profitRange), like "שורה תחתונה":
+       real clearing fees, shared tools not deducted, profit after VAT. Until it is loaded no other calculation is shown. */
+    var R = profitRange(b.from, b.to);
     renderAvgs();
     renderBottomLine();
-    $('p-rev').textContent = rev.toLocaleString('he-IL');
+    var f0 = function (n) { return Math.round(n).toLocaleString('he-IL'); };
+    $('p-rev').textContent = R ? f0(R.revenue) : rev.toLocaleString('he-IL');
     $('p-pay').textContent = pay;
-    $('p-cost').textContent = costIls.toFixed(costIls < 100 ? 1 : 0);
-    $('p-profit').textContent = Math.round(profit).toLocaleString('he-IL');
-    $('p-avg').textContent = pay ? Math.round(profit / pay).toLocaleString('he-IL') : '–';
-    $('rngLbl').textContent = heDate(b.from) + ' – ' + heDate(b.to);
+    $('p-cost').textContent = R ? f0(R.total) : '–';
+    $('p-profit').textContent = R ? f0(R.profit) : '–';
+    $('p-avg').textContent = R && pay ? f0(R.profit / pay) : '–';
+    $('rngLbl').textContent = heDate(b.from) + ' – ' + heDate(b.to) + (R && R.partial ? ' · חלק מחודש: מחושב יחסית מתוך החודש' : '') + (R && R.before ? ' · נספר מ-1.9.2026' : '');
     renderCac();
     renderRoas();
     renderGrowth();
@@ -2816,116 +2831,49 @@
     var to = ilToday();
     $('avgRows').innerHTML = periods.map(function (p) {
       var from = new Date(Date.parse(ilToday()) - (p.d - 1) * 864e5).toISOString().slice(0, 10);
-      var rev = 0, pay = 0, costUsdC = 0;
-      opsData.series.forEach(function (s) {
-        if (s.date < from || s.date > to) return;
-        rev += s.revenue_ils; pay += s.payments;
-        costUsdC += s.wa_cost_usd_cents + s.shir_cost_usd_cents;
-      });
-      var cost = costUsdC / 100 * USD_ILS + adSpendIls(from, to) + fixedSpendIls(from, to);
-      var profit = rev - cost;
-      var margin = rev ? Math.round(100 * profit / rev) : 0;
-      return '<tr><td>' + p.label + '</td><td>' + rev.toLocaleString('he-IL') + '</td><td>' +
-        cost.toFixed(cost < 100 ? 1 : 0) + '</td><td style="font-weight:600;color:' + (profit >= 0 ? '#0F4C35' : '#A8402F') + '">' +
-        Math.round(profit).toLocaleString('he-IL') + '</td><td>' + (rev ? margin + '%' : '—') + '</td><td>' + pay +
-        '</td><td>' + (pay ? Math.round(profit / pay).toLocaleString('he-IL') : '—') + '</td></tr>';
+      var pay = 0;
+      opsData.series.forEach(function (s) { if (s.date >= from && s.date <= to) pay += s.payments; });
+      var R = profitRange(from, to);   /* 22/12: the same one calculation as the bottom line */
+      if (!R) return '<tr><td>' + p.label + '</td><td>–</td><td>–</td><td>–</td><td>–</td><td>' + pay + '</td><td>–</td></tr>';
+      var f0 = function (n) { return Math.round(n).toLocaleString('he-IL'); };
+      return '<tr><td>' + p.label + '</td><td>' + f0(R.revenue) + '</td><td>' + f0(R.total) + '</td><td style="font-weight:600;color:' + (R.profit >= 0 ? '#0F4C35' : '#A8402F') + '">' +
+        f0(R.profit) + '</td><td>' + (R.margin_pct != null ? R.margin_pct + '%' : '—') + '</td><td>' + pay +
+        '</td><td>' + (pay ? f0(R.profit / pay) : '—') + '</td></tr>';
     }).join('');
   }
 
   /* ── the bottom line: every cost, all-time and month by month (Richard 11/09) ── */
   /* the statement: every expense line, revenue, profit, VAT, tax reserve, net */
-  function plPeriods() {
-    var dates = opsData.series.map(function (s) { return s.date; }).filter(Boolean).sort();
-    var today = ilToday();
-    var first = dates[0] || today.slice(0, 7) + '-01';
-    var list = [{ label: 'כל הזמן', from: first, to: today, key: 'all' }];
-    var m = today.slice(0, 7);
-    while (m >= first.slice(0, 7)) {
-      var y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7));
-      var last = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
-      list.push({ label: mo + '/' + y, from: m + '-01', to: last < today ? last : today, key: m });
-      mo -= 1; if (mo === 0) { mo = 12; y -= 1; }
-      m = y + '-' + String(mo).padStart(2, '0');
-    }
-    return list;
-  }
+  /* 22/12 Richard: this block shows exactly what the ONE profit calculation returns (worker/profit.js, the `profit` object of
+     /api/cost-log = /api/ops/profit). Nothing is calculated here; assets/profit-statement.js only adds up the months of the period. */
   function renderStatement() {
-    if (!opsData || !$('plBody')) return;
-    var periods = plPeriods(), sel = $('plPeriod');
-    var want = sel.value || (function () { try { return localStorage.getItem('ishur_pl_period'); } catch (e) { return ''; } })() || periods[1] && periods[1].key || 'all';
+    if (!$('plBody')) return;
+    var S = window.IshurStatement, sel = $('plPeriod');
+    if (!S || !profitData) { $('plBody').innerHTML = (typeof costLoaded === 'undefined' || costLoaded) ? (S ? S.html(null) : '') : '<p style="color:var(--ink3);margin:0">טוען…</p>'; paintAdFallback(null); return; }
+    var periods = S.periods(profitData);
+    var want = sel.value || (function () { try { return localStorage.getItem('ishur_pl_period'); } catch (e) { return ''; } })() || (periods[1] && periods[1].key) || 'all';
+    if (!periods.some(function (x) { return x.key === want; })) want = (periods[1] && periods[1].key) || 'all';
     sel.innerHTML = periods.map(function (p) { return '<option value="' + p.key + '"' + (p.key === want ? ' selected' : '') + '>' + p.label + '</option>'; }).join('');
-    var p = periods.filter(function (x) { return x.key === want; })[0] || periods[0];
-    var taxPct = Number($('plTax').value); if (!$('plTax').value) { try { taxPct = Number(localStorage.getItem('ishur_tax_pct')) || 25; } catch (e) { taxPct = 25; } $('plTax').value = taxPct; }
-    var rev = 0, waC = 0, callC = 0, pay = 0;
-    opsData.series.forEach(function (s) { if (s.date < p.from || s.date > p.to) return; rev += s.revenue_ils; pay += s.payments; waC += s.wa_cost_usd_cents; callC += s.shir_cost_usd_cents; });
-    var wa = waC / 100 * USD_ILS, calls = callC / 100 * USD_ILS, ads = adSpendIls(p.from, p.to), grow = rev * 0.022;
-    /* fixed lines: for one month the month's list in full; for all time each month's list summed */
-    var fixedLines = {};
-    if (p.key === 'all') {
-      var m = p.from.slice(0, 7);
-      while (m <= p.to.slice(0, 7)) { fixedItemsFor(m).forEach(function (x) { fixedLines[x.name] = (fixedLines[x.name] || 0) + (Number(x.ils) || 0); }); var y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7)) + 1; if (mo > 12) { mo = 1; y++; } m = y + '-' + String(mo).padStart(2, '0'); }
-    } else fixedItemsFor(p.key).forEach(function (x) { fixedLines[x.name] = (fixedLines[x.name] || 0) + (Number(x.ils) || 0); });
-    var fx = Object.keys(fixedLines).reduce(function (a, k) { return a + fixedLines[k]; }, 0);
-    var cost = fx + ads + wa + calls + grow, profit = rev - cost;
-    var vat = (rev - grow - ads - fx) * 21 / 121;
-    var afterVat = profit - vat;
-    var tax = Math.max(0, afterVat) * taxPct / 100;
-    var net = afterVat - tax;
-    var f = function (n) { return Math.round(n).toLocaleString('he-IL'); };
-    var line = function (l, v, cls) { return '<div style="display:flex;justify-content:space-between;padding:.28rem 0;border-bottom:1px solid var(--line)' + (cls || '') + '"><span>' + l + '</span><b style="font-variant-numeric:tabular-nums">' + f(v) + ' ₪</b></div>'; };
-    var html = '<div style="color:var(--ink3);font-size:.74rem;margin:.2rem 0">הוצאות</div>';
-    Object.keys(fixedLines).forEach(function (k) { html += line('&nbsp;&nbsp;' + k + ' <small style="color:var(--ink3)">קבוע</small>', fixedLines[k]); });
-    if (!Object.keys(fixedLines).length) html += line('&nbsp;&nbsp;<span style="color:var(--ink3)">אין הוצאות קבועות רשומות</span>', 0);
-    html += line('&nbsp;&nbsp;פרסום (מטא, לפי החיוב בפועל)', ads);
-    html += line('&nbsp;&nbsp;שיחות שיר ונועה', calls);
-    html += line('&nbsp;&nbsp;הודעות וואטסאפ', wa);
-    html += line('&nbsp;&nbsp;עמלת סליקה 2.2%', grow);
-    html += line('<b>סה"כ הוצאות</b>', cost, ';border-bottom:2px solid var(--line)');
-    html += '<div style="color:var(--ink3);font-size:.74rem;margin:.5rem 0 .2rem">הכנסות</div>';
-    html += line('הכנסות (' + pay + ' תשלומים)', rev);
-    html += line('<b>רווח</b>', profit, ';color:' + (profit >= 0 ? '#0F4C35' : '#A8402F'));
-    html += line('מע"מ לתשלום (להפריש)' + (vat < 0 ? ' <small style="color:var(--ink3)">שלילי = מגיע לך החזר מע"מ</small>' : ''), vat);
-    html += line('<b>רווח אחרי מע"מ</b>', afterVat, ';color:' + (afterVat >= 0 ? '#0F4C35' : '#A8402F'));
-    html += line('הפרשה למס הכנסה ' + taxPct + '%', tax);
-    html += line('<b>נשאר בכיס</b>', net, ';border-bottom:none;font-size:1rem;color:' + (net >= 0 ? '#0F4C35' : '#A8402F'));
-    html += '<p style="font-size:.68rem;color:var(--ink3);margin:.5rem 0 0">להפריש בצד: מע"מ ' + f(vat) + ' ₪ + מס הכנסה ' + f(tax) + ' ₪ = <b>' + f(vat + tax) + ' ₪</b>. הוצאות קבועות שהוזנו לחודש אחד נמשכות לחודשים הבאים עד שמשנים.</p>';
-    $('plBody').innerHTML = html;
+    var taxPct = Number($('plTax').value); /* 16/11 Richard: no income-tax provision for now — 0 unless he types one */
+    if ($('plTax').value === '') { try { taxPct = Number(localStorage.getItem('ishur_tax_pct2')) || 0; } catch (e) { taxPct = 0; } $('plTax').value = taxPct; }
+    var st = S.build(profitData, want);
+    $('plBody').innerHTML = S.html(st, { taxPct: taxPct, labels: { wa: 'הודעות וואטסאפ', calls: 'שיחות שיר ונועה + SMS לאורחים' } });
+    paintAdFallback(st);
+  }
+  /* the hand-typed monthly ad cost is superseded by Meta's own spend: its row shows only when the worker says Meta's spend was not read */
+  function paintAdFallback(st) {
+    var row = $('ad-month') && $('ad-month').parentNode; if (!row) return;
+    var failed = profitData && profitData.sources && profitData.sources.ads ? Object.keys(profitData.sources.ads).filter(function (m) { return profitData.sources.ads[m] && profitData.sources.ads[m].ok === false; }) : [];
+    row.hidden = !failed.length; row.style.display = failed.length ? 'flex' : 'none';
+    var lab = row.querySelector('span'); if (lab && failed.length) lab.textContent = 'הוצאת הפרסום לא נקראה ממטא ב-' + failed.map(function (m) { return Number(m.slice(5, 7)) + '/' + m.slice(0, 4); }).join(', ') + '. סכום ידני לחודש:';
   }
   $('plPeriod').addEventListener('change', function () { try { localStorage.setItem('ishur_pl_period', $('plPeriod').value); } catch (e) {} renderStatement(); });
   $('plTax').addEventListener('change', function () { try { localStorage.setItem('ishur_tax_pct', $('plTax').value); } catch (e) {} renderStatement(); });
 
   function renderBottomLine() {
-    if (!opsData || !$('blRows')) return;
+    if (!$('blRows')) return;
     renderStatement();
-    var dates = opsData.series.map(function (s) { return s.date; }).filter(Boolean).sort();
-    var today = ilToday();
-    var first = dates[0] || today.slice(0, 7) + '-01';
-    var periods = [{ label: 'כל הזמן', from: first, to: today }];
-    var m = today.slice(0, 7);
-    while (m >= first.slice(0, 7)) {
-      var y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7));
-      var last = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
-      periods.push({ label: mo + '/' + y, from: m + '-01', to: last < today ? last : today });
-      mo -= 1; if (mo === 0) { mo = 12; y -= 1; }
-      m = y + '-' + String(mo).padStart(2, '0');
-    }
-    var f = function (n) { return Math.round(n).toLocaleString('he-IL'); };
-    $('blRows').innerHTML = periods.map(function (p) {
-      var rev = 0, usdC = 0;
-      opsData.series.forEach(function (s) {
-        if (s.date < p.from || s.date > p.to) return;
-        rev += s.revenue_ils; usdC += s.wa_cost_usd_cents + s.shir_cost_usd_cents;
-      });
-      var wa = usdC / 100 * USD_ILS, ads = adSpendIls(p.from, p.to), grow = rev * 0.022;
-      var fx = 0;
-      if (p.label === 'כל הזמן') { var mm = p.from.slice(0, 7); while (mm <= p.to.slice(0, 7)) { fx += fixedItemsFor(mm).reduce(function (a, x) { return a + (Number(x.ils) || 0); }, 0); var yy = Number(mm.slice(0, 4)), mo2 = Number(mm.slice(5, 7)) + 1; if (mo2 > 12) { mo2 = 1; yy++; } mm = yy + '-' + String(mo2).padStart(2, '0'); } }
-      else fx = fixedItemsFor(p.from.slice(0, 7)).reduce(function (a, x) { return a + (Number(x.ils) || 0); }, 0);
-      var cost = wa + ads + fx + grow, profit = rev - cost;
-      var vatDue = (rev - grow - ads - fx) * 21 / 121;
-      var afterVat = profit - vatDue;
-      var col = function (v) { return 'style="font-weight:600;color:' + (v >= 0 ? '#0F4C35' : '#A8402F') + '"'; };
-      return '<tr' + (p.label === 'כל הזמן' ? ' style="font-weight:600"' : '') + '><td>' + p.label + '</td><td>' + f(rev) + '</td><td>' + f(grow) + '</td><td>' + f(wa) + '</td><td>' + f(ads) + '</td><td>' + f(fx) + '</td><td>' + f(cost) + '</td><td ' + col(profit) + '>' + f(profit) + '</td><td>' + f(vatDue) + '</td><td ' + col(afterVat) + '>' + f(afterVat) + '</td></tr>';
-    }).join('');
+    $('blRows').innerHTML = window.IshurStatement && profitData ? window.IshurStatement.rowsHtml(profitData) : '';
   }
 
   /* ── fixed monthly overheads editor ── */
@@ -2995,7 +2943,7 @@
   /* ── transcript sheet ── */
   function openSheet(call, when) {
     $('sheetMeta').textContent = when + (call.to ? ' · ' + call.to : '') +
-      ' · ' + fmtDur(call.duration_s) + ' · ₪' + (centsUsd(call) / 100 * USD_ILS).toFixed(2) +
+      ' · ' + fmtDur(call.duration_s) + ' · ₪' + (centsUsd(call) / 100 * FX_NOW).toFixed(2) +
       (call.sentiment ? ' · ' + call.sentiment : '');
 
     /* the four facts that save listening to the whole thing */
@@ -3773,7 +3721,7 @@
         shirCalls = d.calls || [];
         $('s-count').textContent = shirCalls.length;
         /* Retell bills in USD; Richard reads shekels */
-        $('s-cost').textContent = ((Number(d.cost_today_usd_cents) || 0) / 100 * USD_ILS).toFixed(2);
+        fxSet(d.fx); $('s-cost').textContent = (d.cost_today_ils != null ? Number(d.cost_today_ils) || 0 : (Number(d.cost_today_usd_cents) || 0) / 100 * FX_NOW).toFixed(2);
         renderShir();
         liveOk();
       }).catch(function () { liveBad(); });

@@ -130,7 +130,7 @@ export function costs(c, range) {
   return `<div class="grid g-tiles">${StatTile({ label: 'סה״כ ' + (range === 'week' ? 'בשבוע' : 'היום'), value: ils(t.total) })}${StatTile({ label: 'Retell', value: ils(t.retell) })}${StatTile({ label: 'Telnyx', value: t.telnyx == null ? '—' : ils(t.telnyx), sub: c.telnyx_basis === 'estimate' ? 'הערכה: ' + ils(c.telnyx_rate_per_min) + ' לדקה' : 'אין תעריף (TELNYX_ILS_PER_MIN)' })}${StatTile({ label: 'שיחות · דקות', value: fmtN(t.calls) + ' · ' + fmtN(t.minutes) })}</div>
 <section class="card"><h2 class="h2">לפי יום</h2>${tbl(c.by_day || [], 'יום', (r) => esc(fmtDate(r.day + 'T12:00:00Z')))}</section>
 <section class="card"><h2 class="h2">לפי אירוע</h2>${tbl(c.by_event || [], 'אירוע', (r) => `${esc(r.event || r.key)} <span class="sub mono" dir="ltr">${esc(r.key)}</span>`)}</section>
-<p class="sub">Retell = מה ש-Retell חייב (combined_cost × 3.7). Telnyx לא נרשם לכל שיחה: מוצג רק כהערכה לפי דקות מחויבות, כשמוגדר תעריף.</p>`;
+<p class="sub">Retell = מה ש-Retell חייב, בדולר, לפי השער היציג של בנק ישראל ביום השיחה. Telnyx לא נרשם לכל שיחה: מוצג רק כהערכה לפי דקות מחויבות, כשמוגדר תעריף.</p>`;
 }
 
 /* ── the screen ── */

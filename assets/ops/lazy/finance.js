@@ -40,7 +40,7 @@ export function pnlCard(d) {
   const tr = (p) => `<tr><td>${esc(monthHe(p.month))}</td><td class="num">${esc(ils(p.revenue))}</td><td class="num">${esc(ils(p.costs.wa))}${p.wa_estimated ? '<span class="est"> ≈</span>' : ''}</td><td class="num">${esc(ils(p.costs.calls))}<span class="est"> ≈</span></td><td class="num">${esc(ils(p.costs.hostess))}</td><td class="num">${esc(ils(p.costs.ads))}</td><td class="num">${esc(ils(p.costs.fixed))}</td><td class="num">${esc(ils(p.costs.manual))}</td><td class="num">${signed(p.gross)}</td><td class="num"><b>${signed(p.net)}</b></td><td class="num">${esc(pct(p.margin_pct))}</td></tr>`;
   return `<section class="card"><div class="mny-h"><h2 class="h2">רווח והפסד ₪ · מרווח לפי חודש</h2></div>${chart}
 <div class="mny-scroll"><table class="tbl"><thead><tr><th>חודש</th><th>הכנסות</th><th>וואטסאפ</th><th>שיחות</th><th>דיילות</th><th>פרסום</th><th>קבועות</th><th>ספקים</th><th>גולמי</th><th>נקי</th><th>מרווח</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>
-<p class="sub">גולמי = הכנסות − וואטסאפ − שיחות − דיילות. נקי = גולמי − פרסום − הוצאות קבועות − ספקים ידניים. ≈ = הערכה (₪ = $×${esc(d.usd_ils)}).</p></section>`;
+<p class="sub">גולמי = הכנסות − וואטסאפ − שיחות − דיילות. נקי = גולמי − פרסום − הוצאות קבועות − ספקים ידניים. ≈ = הערכה. דולר לשקל: ${esc((d.fx && d.fx.fallback ? 'שער חלופי ' + d.usd_ils + ' ₪ לדולר: שער בנק ישראל לא נקרא' : 'שער יציג של בנק ישראל ליום החיוב (היום ' + d.usd_ils + ')'))}.</p></section>`;
 }
 export function growthCard(d) {
   const g = d.growth;

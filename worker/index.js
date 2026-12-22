@@ -162,6 +162,7 @@ import { withRun, isOff } from './ops-run.js';   /* 03/11 ops center: runs ledge
 import { recordChange, recordDeploy } from './changes.js';   /* 03/11 change log (שינויים) */
 import { fixedCostAction, buildIncomeDays, editEventCosts, loadFixed, fixedForMonth, buildProfit, profitBlock, morningCheck } from './ops-money.js';
 import { ledgerOnIpn, ledgerTick, ledgerAction, requestSweep, loadTopups } from './ledger.js';   /* 28/11 the "תנועות" tab */
+import { fxFor, fxInfo, NO_FX, BAKED_USD } from './fx.js';   /* 22/12 one way from USD to ₪: the Bank of Israel rate of the charge's day */
 import { loadVexp, loadShare, applyToSeries, monthFixedItems, isCallVendor, vendorExpenseAction, vendorExpenseIngest, missingCharges } from './vendorexp.js';   /* 26/11 real vendor charges */   /* 03/11 recurring fixed costs */
 import BUILD_INFO from './build-info.json' with { type: 'json' };   /* written by scripts/build-info.mjs at deploy */
 import { handleOps, brainFns, buildCapacity, buildSendLive, planFns } from './ops.js';
@@ -3445,7 +3446,7 @@ async function processRetellEvent(env, body) {
     const who0 = (gName0 ? gName0 + ' · ' : '') + String(c0.to_number || '').replace('+', '').replace(/^972/, '0');
     const outcome0 = action.result ? (action.result.answer || action.result.rsvp || '') : '';
     const no0 = /dial_no_answer|dial_busy|voicemail/.test(String(c0.disconnection_reason || ''));
-    stream(env, { kind: 'call', area: meta0.kind === 'lead' ? 'נועה' : 'שיר', action: '📞 ' + (meta0.kind === 'lead' ? 'נועה' : 'שיר') + ' → ' + who0 + (evName0 ? ' · ' + evName0 : '') + (dur0 != null ? ' · ' + dur0 + ' שנ׳' : '') + ' · ' + (outcome0 && outcome0 !== '__keep__' ? String(outcome0).replace(/(^|- )מתלבט(?= -|$)/, '$1אולי') : no0 ? 'לא ענה' : 'ללא תוצאה'), ok: true, phone: String(c0.to_number || '').replace('+', ''), token: String(meta0.token || ''), detail: String(c0.transcript || ca0.call_summary || '').slice(0, 2000), data: { call_id: action.call_id, guest_name: gName0, guest_id: String(meta0.guest_id || ''), event_name: evName0, outcome: action.result ? action.result.rsvp : '', answer: action.result ? action.result.answer : '', party: Number(safeCallParty(action.party_size != null ? action.party_size : (ca0.custom_analysis_data || {}).party_size, invitedFromCall(body)).party) || 0, sentiment: ca0.user_sentiment || '', summary: String(ca0.call_summary || '').slice(0, 400), duration_s: dur0, recording: kept && kept.has_recording ? '/rec/' + action.call_id : '', recording_name: kept ? kept.name : '', agent: meta0.kind === 'lead' ? 'נועה' : 'שיר', disconnection: c0.disconnection_reason || '', ...(String(c0.direction || '').includes('inbound') ? { from: String(c0.from_number || '').replace('+', ''), direction: 'inbound' } : {}) /* 29/11 client-file.js: an inbound call's row carries our own number as its phone; the caller is kept here */ }, cost: action.cost_cents ? Math.round(action.cost_cents * 3.7) / 100 : 0 }).catch(() => {});
+    stream(env, { kind: 'call', area: meta0.kind === 'lead' ? 'נועה' : 'שיר', action: '📞 ' + (meta0.kind === 'lead' ? 'נועה' : 'שיר') + ' → ' + who0 + (evName0 ? ' · ' + evName0 : '') + (dur0 != null ? ' · ' + dur0 + ' שנ׳' : '') + ' · ' + (outcome0 && outcome0 !== '__keep__' ? String(outcome0).replace(/(^|- )מתלבט(?= -|$)/, '$1אולי') : no0 ? 'לא ענה' : 'ללא תוצאה'), ok: true, phone: String(c0.to_number || '').replace('+', ''), token: String(meta0.token || ''), detail: String(c0.transcript || ca0.call_summary || '').slice(0, 2000), data: { call_id: action.call_id, guest_name: gName0, guest_id: String(meta0.guest_id || ''), event_name: evName0, outcome: action.result ? action.result.rsvp : '', answer: action.result ? action.result.answer : '', party: Number(safeCallParty(action.party_size != null ? action.party_size : (ca0.custom_analysis_data || {}).party_size, invitedFromCall(body)).party) || 0, sentiment: ca0.user_sentiment || '', summary: String(ca0.call_summary || '').slice(0, 400), duration_s: dur0, recording: kept && kept.has_recording ? '/rec/' + action.call_id : '', recording_name: kept ? kept.name : '', agent: meta0.kind === 'lead' ? 'נועה' : 'שיר', disconnection: c0.disconnection_reason || '', ...(action.cost_cents ? { cost_usd_cents: Math.round(Number(action.cost_cents) * 1000) / 1000 } : {}), ...(String(c0.direction || '').includes('inbound') ? { from: String(c0.from_number || '').replace('+', ''), direction: 'inbound' } : {}) /* 29/11 client-file.js: an inbound call's row carries our own number as its phone; the caller is kept here */ }, cost: action.cost_cents ? Math.round(action.cost_cents * BAKED_USD) / 100 : 0 }).catch(() => {});   /* 22/12: `cost` stays the ₪ at the old flat rate, so every stored row has one meaning; data.cost_usd_cents is the truth and every screen prices it by the rate of the call's day (calls-log rowFromAudit) */
     if ((meta0.kind === 'guest' || !meta0.kind) && !String(c0.direction || '').includes('inbound')) {
       const disc = String(c0.disconnection_reason || '');
       const notconn = /^telephony_provider_|^error_|concurrency/.test(disc), vm = disc === 'voicemail_reached', noans = /dial_no_answer|dial_busy|dial_failed/.test(disc);
@@ -9763,7 +9764,7 @@ async function handleAdspend(request, env, origin) {
   if (!isAdmin(env, body.admin_key)) return deny(403, 'bad-admin-key', origin);
   if (!env.RATE) return deny(503, 'kv-not-bound', origin);
   /* 03/11: recurring fixed costs (ops-money.js fixedCostAction); {month, items} below stays for the old board */
-  if (body.action) { const out = await fixedCostAction(env, body, ilDate().slice(0, 7)); if (out.ok && body.action !== 'list') await requestSweep(env); if (out.ok && body.action !== 'list') await recordChange(env, { kind: 'edit', who: 'richard', summary_he: `עלות קבועה: ${({ add: 'נוספה', update: 'עודכנה', remove: 'הוסרה', telnyx: 'מספרי Telnyx עודכנו' })[body.action] || body.action}${body.item && body.item.name ? ' · ' + String(body.item.name).slice(0, 40) : body.id ? ' · ' + String(body.id).slice(0, 40) : ''}`, details: { route: '/api/fixedcost', action: body.action, id: body.id || (body.item && body.item.id) || null }, revert: { possible: false, how: 'none' } }).catch(() => {}); return okJson(out, origin); }
+  if (body.action) { const out = await fixedCostAction(env, body, ilDate().slice(0, 7), fetch, await fxFor(env, ilDate())); if (out.ok && body.action !== 'list') await requestSweep(env); if (out.ok && body.action !== 'list') await recordChange(env, { kind: 'edit', who: 'richard', summary_he: `עלות קבועה: ${({ add: 'נוספה', update: 'עודכנה', remove: 'הוסרה', telnyx: 'מספרי Telnyx עודכנו' })[body.action] || body.action}${body.item && body.item.name ? ' · ' + String(body.item.name).slice(0, 40) : body.id ? ' · ' + String(body.id).slice(0, 40) : ''}`, details: { route: '/api/fixedcost', action: body.action, id: body.id || (body.item && body.item.id) || null }, revert: { possible: false, how: 'none' } }).catch(() => {}); return okJson(out, origin); }
   const m = String(body.month || '').slice(0, 7);
   if (/^\d{4}-\d{2}$/.test(m) && body.ils != null) {
     await env.RATE.put('adspend:' + m, String(Math.max(0, Number(body.ils) || 0)));
@@ -9811,6 +9812,7 @@ async function handleCostLog(request, env, origin) {
 }
 /* 28/11: the answer itself, apart from the route, so the "תנועות" tab is built from the very numbers the money page shows */
 async function costLogData(env, body = {}) {
+  const fx = await fxFor(env, ilDate());   /* 22/12 */
 
   const [raw, waDays, shirDays, evCosts] = await Promise.all([
     readSnapshot(env, 'ops'),
@@ -9853,7 +9855,8 @@ async function costLogData(env, body = {}) {
       plan: String(ev[31] || '').trim(),
       sum_ils: Number(String(ev[8] || '').replace(/[^\d.]/g, '')) || 0,
       cost_usd_cents: Number(evCosts[t8]) || 0,
-      cost_ils: Math.round(Number(evCosts[t8]) || 0) / 100,   /* evcost is ₪ agorot since 25/10 */
+      /* evcost is ₪ agorot since 25/10, written at the old flat rate and with no day in it: priced by the rate of the event's day (today for a future event) */
+      cost_ils: Math.round(fx.unbake((Number(evCosts[t8]) || 0) / 100, (() => { const dd = String(ev[6] || '').trim().slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(dd) && dd < ilDate() ? dd : ilDate(); })()) * 100) / 100,
       invoice: String(ev[9] || '').trim(),
       cancelled: String(ev[27] || '').trim() === 'כן',
     });
@@ -9863,8 +9866,9 @@ async function costLogData(env, body = {}) {
      and the fixed subscriptions on the day they are charged, so the board can show profit per day and the journal */
   let inc = { income: {}, fixed: {}, vat_rate: 0.18, fee_cfg: null, truncated: true };
   try { inc = await buildIncomeDays(env, { ...opsDeps(), parsePaidDesc }, { raw, fresh: body.fresh === true }); } catch (e) { await logEvent(env, { area: 'כספים', action: 'חישוב הכנסות יומי נכשל', ok: false, review: true, detail: String(e && e.message).slice(0, 200) }).catch(() => {}); }
+  const fxi = priceDayRows(Object.values(days), fx, ilDate());
   return {
-    ok: true,
+    ok: true, fx: fxi,
     days: Object.values(days).sort((a, b) => a.date < b.date ? -1 : 1),
     events,
     income: inc.income, fixed: inc.fixed, vat_rate: inc.vat_rate, fee_cfg: inc.fee_cfg, income_truncated: inc.truncated,
@@ -9880,7 +9884,7 @@ function ledgerDeps(env) {
     const r = await metaAds(env, `/${META_AD_ACCOUNT}/insights?level=campaign&time_increment=1&time_range=${range}&fields=campaign_id,spend,date_start&limit=1000`, 'GET').catch(() => null);
     const adByDay = {}; for (const x of (r && r.data && r.data.data) || []) adByDay[x.date_start] = (adByDay[x.date_start] || 0) + (Number(x.spend) || 0);
     return { cost, adByDay, ads_ok: !!(r && r.ok && r.data && Array.isArray(r.data.data) && !(r.data.paging && r.data.paging.next)),   /* a second page would mean days are missing: not a whole read */
-       topups: await loadTopups(env, lastMonths(today, 6)) };
+       topups: await loadTopups(env, lastMonths(today, 6), await fxFor(env, today)) };
   } };
 }
 
@@ -11027,7 +11031,20 @@ async function handleResend(request, env, origin) {
    instead of waiting to be pushed. Idempotent per call id, so running it
    twice costs nothing and fixes gaps.
    ─────────────────────────────────────────────────────────────────────────── */
+/* 22/12: USD_ILS is no longer a rate any screen shows. It is the flat rate the STORED ₪ were written with (evcost:<t8>, wacost:<day>,
+   the audit `cost` of a call): addEvCost and rebuildEventCosts keep writing with it so a stored value has one meaning, and every reader
+   turns it back to USD by this same number and prices it by the Bank of Israel rate of the day (fx.js unbake). */
 const USD_ILS = 3.7;
+/* the day rows of the money answers: the day's rate on each row, WhatsApp ₪ from the stored value, ₪ per line. Returns the fx summary. */
+function priceDayRows(rows, fx, today) {
+  for (const r of rows) {
+    const rate = fx.rate(r.date); r.usd_ils = rate;
+    if (r.wa_cost_ils != null) r.wa_cost_ils = Math.round(fx.unbake(r.wa_cost_ils, r.date) * 100) / 100;   /* stored in ₪ at the old flat rate */
+    r.wa_ils = Math.round((Number(r.wa_cost_usd_cents) || 0) * rate) / 100; r.calls_ils = Math.round((Number(r.shir_cost_usd_cents) || 0) * rate) / 100;
+    if (r.sms_cost_usd_cents != null) r.sms_ils = Math.round((Number(r.sms_cost_usd_cents) || 0) * rate) / 100;
+  }
+  return fxInfo(fx, today);
+}
 /* 26/11: the last n months 'YYYY-MM' up to the month of `today` */
 function lastMonths(today, n) { const out = []; let [y, m] = today.slice(0, 7).split('-').map(Number); for (let i = 0; i < n; i++) { out.unshift(`${y}-${String(m).padStart(2, '0')}`); if (--m === 0) { m = 12; y--; } } return out; }
 /* 26/11: put the call top-ups (Retell, Telnyx) into a {date→row} series: a month with top-ups is costed by them */
@@ -11040,9 +11057,10 @@ async function smsCostSeries(env, day) {
 }
 async function vexpSeries(env, days, day) {
   try {
+    const fx = await fxFor(env, ilDate());   /* 22/12: a ₪ top-up becomes cents by the rate of its own day (kept per isolate, no second read) */
     const months = lastMonths(ilDate(), 6), [vx, share] = await Promise.all([loadVexp(env, months), loadShare(env)]);
     for (const rows of Object.values(vx)) for (const r of rows) if (isCallVendor(r.vendor)) day(r.day);
-    applyToSeries(Object.values(days), vx, share);
+    applyToSeries(Object.values(days), vx, share, fx);
   } catch {}
 }
 
@@ -11071,8 +11089,9 @@ async function syncCallCosts(env, limit = 100) {
     await env.RATE.put('costdone:' + id, '1', { expirationTtl: 400 * 86400 });
     added++; cents += amount;
   }
+  const fx = await fxFor(env, ilDate());
   return { ok: true, added, skipped, cents: Math.round(cents * 100) / 100,
-           ils: Math.round(cents / 100 * USD_ILS * 100) / 100 };
+           ils: Math.round(fx.ils(cents / 100, ilDate()) * 100) / 100, fx: fxInfo(fx, ilDate()) };
 }
 
 async function handleCostSync(request, env, origin) {
@@ -12217,6 +12236,7 @@ async function handleOpsStats(request, env, origin) {
   for (const [d, v] of Object.entries(shirDays)) {
     day(d).shir_cost_usd_cents += Number(v) || 0;
   }
+  const fx = await fxFor(env, ilDate());   /* 22/12 */
   await smsCostSeries(env, day);
   await vexpSeries(env, days, day);   /* 26/11 */
 
@@ -12257,7 +12277,7 @@ async function handleOpsStats(request, env, origin) {
   /* 26/11: the months the periodic reports read — the recurring list with each vendor's real charges in its place */
   try {
     const months = lastMonths(ilDate(), 6), [vx, share, rec] = await Promise.all([loadVexp(env, months), loadShare(env), loadFixed(env, ilDate().slice(0, 7))]);
-    for (const m of months) fixedcost[m] = monthFixedItems([...fixedForMonth(rec, m).items.filter((x) => !x.unknown && x.ils > 0), ...(fixedcost[m] || [])], vx[m], share).filter((x) => x.ils > 0);
+    for (const m of months) fixedcost[m] = monthFixedItems([...fixedForMonth(rec, m, [], fx).items.filter((x) => !x.unknown && x.ils > 0), ...(fixedcost[m] || [])], vx[m], share, fx).filter((x) => x.ils > 0);
   } catch {}
 
   /* ── CAC, the premortem's headline rule ──────────────────────────────────
@@ -12293,6 +12313,7 @@ async function handleOpsStats(request, env, origin) {
 
   return okJson({
     ok: true,
+    fx: priceDayRows(Object.values(days), fx, ilDate()),
     series: Object.values(days).sort((a, b) => a.date < b.date ? -1 : 1),
     utm: Object.entries(utm).sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, n, closedBy[k] || 0]),
     leads_total: leadRows.filter(r => String((r || [])[2] || '').trim()).length,
@@ -12380,7 +12401,7 @@ async function handleShirCalls(request, env, origin) {
       now: Number(conc.current_concurrency) || 0,
       limit: Number(conc.concurrency_limit) || 0,
     },
-    cost_today_usd_cents: costToday,
+    cost_today_usd_cents: costToday, ...(await (async () => { const fx = await fxFor(env, ilDate()); return { cost_today_ils: Math.round(fx.ils(costToday / 100, ilDate()) * 100) / 100, fx: fxInfo(fx, ilDate()) }; })()),
     calls: slim,
     generated_at: new Date().toISOString(),
   }, origin);
@@ -12844,7 +12865,8 @@ function sendBoardDeps() {
     guestCapacity: async (e) => { await waCapInfo(e).catch(() => null); return guestCapacity(e); } };
 }
 function opsDeps() {
-  return { isAdmin, adminKeyOk: (env, k) => adminKeyOk(env, k), okJson, deny, cors, ilDate, sendWindowState, callWindowState, isNoContactDay,
+  return { fx: (e, today) => fxFor(e, today),   /* 22/12 fx.js: the Bank of Israel table, read once per request family */
+    isAdmin, adminKeyOk: (env, k) => adminKeyOk(env, k), okJson, deny, cors, ilDate, sendWindowState, callWindowState, isNoContactDay,
     sendingPaused, snapshotCached: (e) => snapshotCached(e, 'ops'), fetchSnapshot: e => readSnapshot(e, 'probe'), makeStatus, waCapInfo, guestCapacity, guestPhoneIds, clientPhoneId,
     clientWaba, clientToken, kvPrefix, normPhone, isTestEventRow, planKeyOf, buildCallQueue, retellListCalls, metaAds,
     auditQuery: (e, q) => audit.query(e, q), auditQueryEx: (e, q) => audit.queryEx(e, q), auditRecord: (e, r) => audit.record(e, r),
@@ -15299,11 +15321,12 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         fetchSnapshot: e => readSnapshot(e, 'ops'),
         buildCallQueue, kvPrefix, readTabAll,
         decorate: r => ({ ...r, ...callView(r) }),   /* 28/11: the result pill, party size and ₪ per call */
+        fx: (e, today) => fxFor(e, today),
       });
     }
     /* 28/11 Richard: total call minutes today / week / month / all time over ALL calls, and a client link to one recording */
     if (url.pathname === '/api/calls-totals' && request.method === 'POST') {
-      return handleCallsTotals(request, env, origin, { isAdmin, okJson, deny, ilDate, kvPrefix, auditQueryEx: (e, q) => audit.queryEx(e, q) });
+      return handleCallsTotals(request, env, origin, { isAdmin, okJson, deny, ilDate, kvPrefix, auditQueryEx: (e, q) => audit.queryEx(e, q), fx: (e, today) => fxFor(e, today) });
     }
     /* 28/11 client-file.js: the client's file (admin / client_comms; every access is written to the audit) and its signed attachment link */
     if (url.pathname === '/api/client-file') return handleClientFile(request, env, origin, clientFileDeps());
@@ -16190,7 +16213,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     if (url.pathname === '/api/vendor-expense' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
-      const vr = await vendorExpenseAction(env, b); if (['add', 'remove', 'share'].includes(b.action)) await requestSweep(env);
+      const vr = await vendorExpenseAction(env, b, await fxFor(env, ilDate())); if (['add', 'remove', 'share'].includes(b.action)) await requestSweep(env);
       return okJson(vr, origin);
     }
     if (url.pathname === '/api/vendor-expense/ingest' && request.method === 'POST') {

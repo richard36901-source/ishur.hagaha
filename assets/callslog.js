@@ -381,7 +381,7 @@
           esc(p.calls.toLocaleString('he-IL')) + ' שיחות · ' + ils(p.cost_ils) + (p.complete ? '' : ' · עוד סופר…');
         return '<div class="x-t" data-period="' + n[0] + '"><h3>' + n[1] + '<small>' + esc(range) + '</small></h3><b>' + esc(min) + '<i>דק׳</i></b><p>' + sub + '</p></div>';
       }).join('');
-      $('xTs').textContent = P ? 'דקות ושיחות: כל השיחות ביומן (לא רק מה שנטען או סונן כאן), מאז ' + dm(d.since) + '. "השבוע" = 7 הימים האחרונים. עלות: השימוש ב-Retell לפי יום, בשער ' + d.usd_ils + ' ₪ לדולר.' : '';
+      $('xTs').textContent = P ? 'דקות ושיחות: כל השיחות ביומן (לא רק מה שנטען או סונן כאן), מאז ' + dm(d.since) + '. "השבוע" = 7 הימים האחרונים. עלות: השימוש ב-Retell לפי יום, ' + (d.fx && d.fx.fallback ? 'בשער חלופי ' + d.usd_ils + ' ₪ לדולר (שער בנק ישראל לא נקרא).' : 'בשער היציג של בנק ישראל לכל יום (היום ' + d.usd_ils + ' ₪ לדולר).') : '';
     }
     function loadTotals(tryN) {
       Promise.resolve(opt.api('calls-totals', {})).catch(function () { return null; }).then(function (d) {

@@ -22,6 +22,7 @@
    never reads the whole log; a short page with a cursor means "more below".
    ========================================================================== */
 import { textHit, phoneHit } from './inbox-search.js';
+import { NO_FX, BAKED_USD } from './fx.js';   /* 22/12 a call's USD cost is priced by the Bank of Israel rate of the call's day */
 
 export const AUDIT_START = '2026-10-22';
 export const MAX_DAYS = 4;
@@ -40,7 +41,18 @@ export function dayList(from, to) {
 }
 
 /* ── one audit 'call' record → one row ─────────────────────────────────── */
-export function rowFromAudit(r) {
+/* The USD a call cost. New rows carry data.cost_usd_cents (22/12). An older Retell row carries only `cost` in ₪, written at the
+   old flat rate: that same rate turns it back to USD. A rep's row carries what Telnyx reported (data.cost_usd) when it was USD. */
+export function callUsd(r) {
+  const d = (r && r.data) || {}, c = d.cost_usd_cents;
+  if (c != null && c !== '' && Number.isFinite(Number(c))) return Number(c) / 100;
+  const ils = Number(r && r.cost) || 0;
+  if (d.kind === 'rep') return d.cost_usd != null && Math.abs(ils - Number(d.cost_usd) * BAKED_USD) < 0.011 ? Number(d.cost_usd) : null;   /* null = it was reported in ₪ */
+  return ils / BAKED_USD;
+}
+/* fx: the fx.js view. Without one (or when the table could not be read) the stored ₪ stands: that is the labelled fallback. */
+export function rowFromAudit(r, fx = NO_FX) {
+  if (!fx || typeof fx.rate !== 'function') fx = NO_FX;
   const d = r.data || {};
   const ts = Number(r.ts) || Date.parse(r.at) || 0;
   const phone = String(r.phone || '');
@@ -54,13 +66,14 @@ export function rowFromAudit(r) {
   const outcome = d.outcome === '__keep__' ? '' : String(d.outcome || '');
   const dur = Number(d.duration_s) || 0;
   const disc = String(d.disconnection || '');
+  const usd = callUsd(r);
   return {
     id: String(d.call_id || r.id || ''), ts, day: ilDay(ts), src: 'audit',
     agent, kind, name: String(d.guest_name || ''), phone: inbound ? '' : phone,
     event: String(d.event_name || (r.event && r.event.event) || ''), event_date: String((r.event && r.event.date) || ''),
     token: String(r.token || ''), guest_id: String(d.guest_id || ''),
     outcome, answer: String(d.answer || ''), party: Math.max(0, Math.round(Number(d.party) || 0)), duration_s: dur, disconnection: disc,
-    cost: Number(r.cost) || 0, recording: String(d.recording || ''), recording_name: String(d.recording_name || ''),
+    cost: usd == null || fx.fallback ? Number(r.cost) || 0 : Math.round(fx.ils(usd, ilDay(ts)) * 100) / 100, cost_usd: usd, recording: String(d.recording || ''), recording_name: String(d.recording_name || ''),
     summary: String(d.summary || ''), sentiment: String(d.sentiment || ''), transcript: String(r.detail || ''),
     ...(rep ? classifyRep({ dur, disc }) : classifyCall({ outcome, answer: String(d.answer || ''), dur, disc, sentiment: String(d.sentiment || '') })),
     ...(rep ? { rep_email: String(d.rep_email || ''), customer_kind: String(d.customer_kind || '') } : {}),
@@ -201,6 +214,7 @@ export async function handleCallsLog(request, env, origin, deps) {
   let b = {}; try { b = await request.json(); } catch { return deps.deny(400, 'bad-json', origin); }
   if (!deps.isAdmin(env, b.admin_key)) return deps.deny(403, 'bad-admin-key', origin);
   const today = deps.ilDate();
+  const fx = deps.fx ? await deps.fx(env, today).catch(() => NO_FX) : NO_FX;
   const isoOk = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
   const to = isoOk(b.to) && b.to <= today ? b.to : today;
   const from = isoOk(b.from) ? b.from : new Date(Date.parse(to + 'T12:00:00Z') - 6 * 864e5).toISOString().slice(0, 10);
@@ -213,7 +227,7 @@ export async function handleCallsLog(request, env, origin, deps) {
     if (day >= AUDIT_START) {
       const k = day.replace(/-/g, '');
       const recs = await deps.auditQuery(env, { from: k, to: k, kind: 'call', limit: 20000 });
-      return recs.map(rowFromAudit);
+      return recs.map((x) => rowFromAudit(x, fx));
     }
     if (!b.sheet || !deps.readTabAll) return [];
     if (!sheetRows) { const t = await deps.readTabAll(env, 'calls').catch(() => null); sheetRows = ((t && t.rows) || []).map(rowFromSheet).filter(Boolean); }

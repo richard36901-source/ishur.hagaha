@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
 import { mcpRoute, mcpOn, isMcpPath, TOOLS, toolList, scrub, maskPhone, ownerUser, ownerFromGoogle, registrationGate, challenge, MCP_SCOPE } from '../mcp.js';
 import worker, { homeReadOk } from '../index.js';
+/* 22/12: the money routes price USD by the Bank of Israel table. A fixed table here, so no test in this file reads the bank live. */
+{ const f0 = globalThis.fetch; globalThis.fetch = async (u, i) => (/boi\.gov\.il/.test(String(u && u.url || u)) ? new Response('SERIES,TIME_PERIOD,OBS_VALUE\nx,2026-09-01,3.3') : f0(u, i)); }
 
 const OWNER = 'owner@example.test', STAFF = 'staff@example.test', GONE = 'gone@example.test', CLIENT_ID = 'test-client.apps.googleusercontent.com';
 const KEY = 'test-admin-key-0123456789', TOKEN = 'aaaaaaaa-1111-4222-8333-bbbbbbbbbbbb', T8 = 'aaaaaaaa';

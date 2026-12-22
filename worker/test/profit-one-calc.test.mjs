@@ -158,7 +158,7 @@ test('ONE fixture → finance screen, periodic report, per-event profit and the 
   assert.equal(fin.profit.pnl.find((p) => p.month === '2026-10').net, oct.profit); assert.deepEqual(asPnl(oct).costs.total, oct.costs.total);
   /* per event: the same VAT and fee, and events + the rest = the months */
   const ev = fin.profit.events[0];
-  assert.equal(ev.tok8, 'c1c5fcf5'); assert.equal(ev.vat, 180); assert.equal(ev.fee, 17.72); assert.equal(ev.profit, 952.28);
+  assert.equal(ev.tok8, 'c1c5fcf5'); assert.equal(ev.vat, 180); assert.equal(ev.fee, 17.72); assert.equal(ev.profit, 955.93);   /* 22/12 (approved by Richard): the stored event cost ₪30 was written at 3.7 = $8.108, priced by the event day's 3.25 = ₪26.35; was 952.28 */
   assert.equal(Math.round((fin.profit.events_profit + fin.profit.unattributed) * 100) / 100, fin.profit.total.profit);
   assert.deepEqual(mcp.events.map((x) => x.profit), fin.profit.events.map((x) => x.profit));
   /* the older arithmetic is still in the payload beside it, untouched (ops-money-routes.test pins it) */

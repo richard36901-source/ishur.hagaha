@@ -263,16 +263,19 @@
     doc.addEventListener('focusout', function () { tipEl.hidden = true; });
   }
 
-  /* the day lines from the two server answers (cost-log + Meta's daily spend) — the same sums the money screen shows */
+  /* the day lines from the two server answers (cost-log + Meta's daily spend) — the same sums the money screen shows.
+     22/12: every day row carries usd_ils, the Bank of Israel rate of that day (worker fx.js); its USD cents are priced by it.
+     usdIls is only for a row without one: the server's labelled fallback (cost.fx.usd_ils). */
   function buildLines(cost, adByDay, usdIls, today) {
-    cost = cost || {}; adByDay = adByDay || {}; usdIls = usdIls || 3.7;
+    cost = cost || {}; adByDay = adByDay || {}; usdIls = usdIls || (cost.fx && cost.fx.usd_ils) || 3.7;
+    var rateOf = function (r) { return Number(r.usd_ils) > 0 ? Number(r.usd_ils) : usdIls; };
     var inc = cost.income || {}, fx = cost.fixed || {}, exd = {}, seen = {}, rows = (cost.days || []).map(function (r) { seen[r.date] = true; return r; });
     var blank = function (d) { if (!seen[d] && d <= today) { seen[d] = true; rows.push({ date: d, wa_cost_usd_cents: 0, shir_cost_usd_cents: 0 }); } };
     (cost.extras || []).forEach(function (x) { if (x.day) (exd[x.day] = exd[x.day] || []).push(x); });
     Object.keys(adByDay).forEach(blank); Object.keys(inc).forEach(blank); Object.keys(exd).forEach(blank);
     Object.keys(fx).forEach(function (m) { (fx[m] || []).forEach(function (x) { blank(m + '-' + String(x.day || 10).padStart(2, '0')); }); });
     return rows.map(function (r) {
-      var wa = (r.wa_cost_usd_cents || 0) / 100 * usdIls, shir = (r.shir_cost_usd_cents || 0) / 100 * usdIls, ads = adByDay[r.date] || 0;
+      var wa = (r.wa_cost_usd_cents || 0) / 100 * rateOf(r), shir = (r.shir_cost_usd_cents || 0) / 100 * rateOf(r), ads = adByDay[r.date] || 0;
       var i = inc[r.date] || { revenue: 0, vat: 0, fees: 0, payments: 0, deals: [] };
       var items = (fx[r.date.slice(0, 7)] || []).filter(function (x) { return (x.day || 10) === Number(r.date.slice(8, 10)); });
       var evItems = exd[r.date] || [], evc = evItems.reduce(function (t, x) { return t + (Number(x.ils) || 0); }, 0);

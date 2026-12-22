@@ -76,7 +76,10 @@ export const HOURS = { lead: [10 * 60, 20 * 60], client: [9 * 60, 21 * 60] };
 export const DEFAULT_RETENTION_MONTHS = 12;
 /* the provider cuts a leg at 90 minutes (MAX_CALL_S there), so the file stays inside what one Worker request can copy into R2 */
 export const MAX_REC_BYTES = 90 * 1024 * 1024;
-const USD_ILS = 3.7;                      /* the same estimate the Shir rows use (index.js) */
+import { BAKED_USD } from './fx.js';
+/* 22/12: the ₪ written on the row is still the USD at the old flat rate (so every stored row has one meaning); the row also keeps the
+   USD itself (data.cost_usd), and every screen prices that USD by the Bank of Israel rate of the call's day (calls-log rowFromAudit). */
+const USD_ILS = BAKED_USD;
 const OUR_LINES = ['972555074446', '972555077733'];
 
 const ERR_HE = {

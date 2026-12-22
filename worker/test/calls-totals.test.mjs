@@ -178,9 +178,12 @@ test('/api/calls-log rows carry result / cost_ils / duration through deps.decora
 });
 
 /* ── the wiring in index.js, through the real fetch handler ── */
-test('index.js: /api/calls-totals and /api/call-link answer through worker.fetch (403 without the key, 200 with it)', async () => {
+test('index.js: /api/calls-totals and /api/call-link answer through worker.fetch (403 without the key, 200 with it)', async (t) => {
   _resetMem();
   const { default: worker } = await import('../index.js');
+  /* 22/12 (approved by Richard): the ₪ is the USD × the Bank of Israel rate of the day. The table is fixed here, so the test never reads the bank live. */
+  const realFetch = globalThis.fetch; t.after(() => { globalThis.fetch = realFetch; });
+  globalThis.fetch = async (u, i) => (/boi\.gov\.il/.test(String(u)) ? new Response('SERIES,TIME_PERIOD,OBS_VALUE\nx,2026-09-01,3.3') : realFetch(u, i));
   const m = new Map();
   const RATE = { m, get: async k => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, String(v)); }, delete: async k => { m.delete(k); },
     list: async ({ prefix = '' } = {}) => ({ keys: [...m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })), list_complete: true }), getWithMetadata: async () => ({ value: null }) };
@@ -195,7 +198,7 @@ test('index.js: /api/calls-totals and /api/call-link answer through worker.fetch
   const j = await r.json();
   assert.equal(j.ok, true); assert.equal(j.today, today);
   assert.deepEqual(Object.keys(j.periods), ['today', 'week', 'month', 'all']);
-  assert.equal(j.periods.today.calls, 0); assert.equal(j.periods.today.cost_ils, 7.4, 'the real kvPrefix feeds shircost:<day> (USD cents) into ₪');
+  assert.equal(j.periods.today.calls, 0); assert.equal(j.periods.today.cost_ils, 6.6, 'the real kvPrefix feeds shircost:<day> (USD cents) into ₪: $2 × the day rate 3.30');
   assert.ok(!m.has('swr:bust'), 'reading the totals is not "an admin change"');
   assert.equal((await post('/api/call-link', { admin_key: 'k', id: 'call_abcdef123456' })).status, 404, 'no recording kept → no link');
   m.set('recmeta:call_abcdef123456', JSON.stringify({ bytes: 9000, token: '' }));

@@ -47,6 +47,7 @@
    ========================================================================== */
 import { vatOf, classifyPay, feeOf, loadFeeCfg, methodKey, USD_ILS } from './ops-money.js';
 import { loadVexp, loadShare, isCallVendor, rowIls, chargeLabel } from './vendorexp.js';
+import { NO_FX } from './fx.js';
 import { sheetHookFetch } from './sheetsdirect.js';
 import { bookId } from './evlog.js';
 
@@ -110,6 +111,8 @@ export function dealRows(day, d, weakN = 0) {
      cost     = the /api/cost-log answer {days, income, fixed, extras, events}
      adByDay  = {day: ₪}  Meta's daily spend
      topups   = [{ref, day, vendor, ils, label}] the call vendors' receipts; null = not known (the calls stay per day)
+   22/12: each day row of the cost log carries usd_ils, the Bank of Israel rate of that day; its USD cents are priced by it.
+   usdIls is used only for a row that has none (the labelled fallback of fx.js).
    A metered row of `today` is marked open: the day has not closed yet. */
 export function buildLedgerRows(cost, adByDay = {}, { from = '0000-00-00', to = '9999-99-99', today = to, usdIls = USD_ILS, topups = null, includeDemo = false } = {}) {
   cost = cost || {};
@@ -131,12 +134,13 @@ export function buildLedgerRows(cost, adByDay = {}, { from = '0000-00-00', to = 
     }
   }
   const topMonths = new Set((topups || []).map((t) => String(t.day).slice(0, 7)));
+  const rateOf = (r) => (Number(r.usd_ils) > 0 ? Number(r.usd_ils) : usdIls);
   for (const r of cost.days || []) {
     const day = r.date; if (!inR(day)) continue;
     const open = day >= today || undefined;
-    const wa = r2((Number(r.wa_cost_usd_cents) || 0) / 100 * usdIls);
+    const wa = r2((Number(r.wa_cost_usd_cents) || 0) / 100 * rateOf(r));
     if (wa > 0) rows.push({ day, time: '', type: OUT, cat: 'וואטסאפ', desc: `הודעות וואטסאפ · ${Number(r.wa_tmpl) || 0} תבניות מתוך ${Number(r.wa_out) || 0} הודעות`, amount: -wa, vat: 0, src: 'API · Meta WhatsApp', id: 'wa:' + day, note: r.wa_cost_ils == null ? 'הערכה לפי מספר התבניות' : '', open });
-    const calls = r2((Number(r.shir_cost_usd_cents) || 0) / 100 * usdIls);
+    const calls = r2((Number(r.shir_cost_usd_cents) || 0) / 100 * rateOf(r));
     if (calls > 0 && !topMonths.has(day.slice(0, 7))) rows.push({ day, time: '', type: OUT, cat: 'שיחות', desc: r.shir_usage_usd_cents != null ? 'שיחות · טעינת יתרה' : (Number(r.sms_cost_usd_cents) > 0 ? 'שיחות + SMS לאורחים · שימוש יומי' : 'שיחות · שימוש יומי'),   /* 22/12: the day's SMS (smscost) sits in the same usage */ amount: -calls, vat: 0, src: 'API · Retell', id: 'calls:' + day, note: '', open: r.shir_usage_usd_cents != null ? undefined : open });
   }
   for (const t of topups || []) if (inR(t.day) && t.day <= today && Number(t.ils) > 0) rows.push({ day: t.day, time: '', type: OUT, cat: 'שיחות', desc: t.label || t.vendor, amount: -r2(t.ils), vat: 0, src: 'קבלה ' + t.ref, id: 'vexp:' + t.ref, note: '' });
@@ -287,10 +291,10 @@ export async function requestSweep(env) {
   try { if (await ledgerOn(env)) await env.RATE.put('ledger:sweep', '1', { expirationTtl: 3 * 86400 }); } catch {}
 }
 /* the call vendors' receipts as ledger rows need them (the cost log only carries their per-day sum) */
-export async function loadTopups(env, months) {
+export async function loadTopups(env, months, fx = NO_FX) {
   const [vx, share] = await Promise.all([loadVexp(env, months), loadShare(env)]);
   const out = [];
-  for (const rows of Object.values(vx)) for (const r of rows) if (isCallVendor(r.vendor)) out.push({ ref: r.ref, day: r.day, vendor: r.vendor, ils: rowIls(r, share), label: chargeLabel(r) });
+  for (const rows of Object.values(vx)) for (const r of rows) if (isCallVendor(r.vendor)) out.push({ ref: r.ref, day: r.day, vendor: r.vendor, ils: rowIls(r, share, fx), label: chargeLabel(r) });
   return out;
 }
 

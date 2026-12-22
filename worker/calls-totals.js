@@ -35,7 +35,8 @@
    call recorded one, and cost_ils (null when the call has no stored cost: the page shows "—").
    ========================================================================== */
 import { AUDIT_START, rowFromAudit, dayList } from './calls-log.js';
-import { mapOutcome, OUTCOMES, USD_ILS } from './ops-calls.js';
+import { mapOutcome, OUTCOMES } from './ops-calls.js';
+import { NO_FX, fxInfo } from './fx.js';   /* 22/12 the Bank of Israel rate of each day */
 
 export const MAX_BUILD = 6;
 export const ANSWER_TTL_S = 600;
@@ -63,7 +64,7 @@ export function callView(row) {
   /* 28/11 a human rep's call (rep-calls.js) has no RSVP answer: the pill says what happened, in the row's own words
      ('שיחה', 'לא ענה', 'תפוס', 'הספק דחה את השיחה'…), never "נענתה בלי תשובה" */
   if (r.kind === 'rep') { key = r.state === 'failed' ? 'failed' : r.state === 'done' ? 'answered' : 'no_answer'; he = r.state === 'done' ? 'שיחה' : String(r.answer || OUTCOMES[key]); }
-  /* the audit cost is already ₪ (USD cents × 3.7 at write time). The old sheet tab holds another unit: no ₪ shown for it. */
+  /* the row's cost is ₪ by the Bank of Israel rate of the call's day (calls-log rowFromAudit). The old sheet tab holds another unit: no ₪ shown for it. */
   const cost = Number(r.cost) || 0;
   return { result: key, result_he: he, party, cost_ils: r.src !== 'sheet' && cost > 0 ? r2(cost) : null, duration: mmss(r.duration_s) };
 }
@@ -76,7 +77,7 @@ export const isCallRecord = r => !!r && r.kind !== 'note' && String(r.area || ''
 /* audit records of ONE day → the day's aggregate */
 /* (the end-of-call webhook writes one row per call id — seenOnce 'shirdone:end:' in index.js — the id guard is a second belt) */
 export function aggregateDay(records, day) {
-  const a = { calls: 0, answered: 0, sec: 0, cost: 0 }, seen = new Set();
+  const a = { calls: 0, answered: 0, sec: 0, cost: 0 }, seen = new Set();   /* cost: the rows' STORED ₪ (written at the old flat rate, today's rows too); sumPeriods prices it by the day's rate */
   for (const rec of records || []) {
     if (!isCallRecord(rec)) continue;
     const row = rowFromAudit(rec);
@@ -94,20 +95,22 @@ export function periodsOf(today, start = AUDIT_START) {
   return { today: [today, today], week: [clamp(addDays(today, -6)), today], month: [clamp(today.slice(0, 7) + '-01'), today], all: [start, today] };
 }
 
-/* aggs: {day → aggregate | undefined (not built yet)}; usdCents: {day → Retell usage, USD cents} */
-export function sumPeriods(aggs, usdCents, today, start = AUDIT_START) {
+/* aggs: {day → aggregate | undefined (not built yet)}; usdCents: {day → Retell usage, USD cents}; fx: the fx.js view.
+   Each day's USD is priced by that day's rate. A day aggregate keeps the rows' stored ₪ (written at the old flat rate): turned back to USD by that rate, then priced by the day. */
+export function sumPeriods(aggs, usdCents, today, start = AUDIT_START, fx = NO_FX) {
+  if (!fx || typeof fx.rate !== 'function') fx = NO_FX;
   const out = {};
   for (const [name, [from, to]] of Object.entries(periodsOf(today, start))) {
     const p = { from, to, calls: 0, answered: 0, seconds: 0, minutes: 0, cost_ils: 0, cost_rows_ils: 0, complete: true };
-    let cents = 0;
+    let ils = 0;
     for (const d of dayList(from, to)) {
       const a = aggs[d];
       if (!a) { p.complete = false; continue; }
-      p.calls += a.calls; p.answered += a.answered; p.seconds += a.sec; p.cost_rows_ils += a.cost;
-      cents += Number(usdCents && usdCents[d]) || 0;
+      p.calls += a.calls; p.answered += a.answered; p.seconds += a.sec; p.cost_rows_ils += fx.unbake(a.cost, d);
+      ils += fx.ils((Number(usdCents && usdCents[d]) || 0) / 100, d);
     }
     p.minutes = Math.round(p.seconds / 6) / 10;
-    p.cost_ils = r2(cents / 100 * USD_ILS); p.cost_rows_ils = r2(p.cost_rows_ils);
+    p.cost_ils = r2(ils); p.cost_rows_ils = r2(p.cost_rows_ils);
     out[name] = p;
   }
   return out;
@@ -143,9 +146,10 @@ export async function buildTotals(env, deps, { maxBuild = MAX_BUILD, start = AUD
   if (dirty && kv) { try { await kv.put(DAYS_KEY, JSON.stringify(sealed), { expirationTtl: AGG_TTL }); } catch {} }
   let usdCents = {};
   try { const all = await deps.kvPrefix(env, 'shircost:'); for (const [d, v] of Object.entries(all || {})) if (d >= start && d <= today) usdCents[d] = Number(v) || 0; } catch { usdCents = {}; }
-  const periods = sumPeriods(aggs, usdCents, today, start);
-  return { ok: true, today, since: start, usd_ils: USD_ILS, periods, partial: pending > 0 || cut > 0, pending: pending + cut, at: new Date().toISOString(),
-    sources: { minutes: 'audit kind call, one IL day per read', cost: 'shircost:<day> (Retell usage, USD cents) × ' + USD_ILS + ' / 100' } };
+  const fx = deps.fx ? await deps.fx(env, today).catch(() => NO_FX) : NO_FX, fxi = fxInfo(fx, today);
+  const periods = sumPeriods(aggs, usdCents, today, start, fx);
+  return { ok: true, today, since: start, usd_ils: fxi.usd_ils, fx: fxi, periods, partial: pending > 0 || cut > 0, pending: pending + cut, at: new Date().toISOString(),
+    sources: { minutes: 'audit kind call, one IL day per read', cost: 'shircost:<day> (Retell usage, USD cents) / 100 × ' + (fx.fallback ? 'the flat fallback ' + fxi.usd_ils + ' (Bank of Israel table not read)' : 'the Bank of Israel rate of that day') } };
 }
 
 /* ── routes ─────────────────────────────────────────────────────────────── */

@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=7220498a">
 <script src="/config.js?v=1f6e6657"></script>
 <script src="/next/assets/adminbar.js?v=7d875301" defer></script>
-<script src="/assets/pnl-journal.js?v=b707c3e2"></script>
+<script src="/assets/pnl-journal.js?v=5e9fdec4"></script>
 <style>
   :root{--pine:#0F2E22;--gold:#A8853C;--bg:#FAF8F1;--card:#fff;--line:#E3E1D8;--ink:#1B2620;--ink2:#4A554C;--ink3:#7A8279;--ok:#0F4C35;--warn:#A8402F;--rail:#F1EEE4}
   html[data-theme=dark]{--bg:#131714;--card:#1A201C;--line:#2A322C;--ink:#ECEFEA;--ink2:#C3CCC5;--ink3:#93A097;--pine:#7BC9A4;--ok:#4CAF82;--warn:#F08A8A;--rail:#232A25}
@@ -106,7 +106,7 @@
     });
   }
   function draw() {
-    var p = period(), lines = J.buildLines(cost, adByDay, 3.7, today()), t = J.totals(lines, p.from, p.to);
+    var p = period(), lines = J.buildLines(cost, adByDay, null, today())   /* 22/12: each day row carries the Bank of Israel rate of its day (usd_ils); null = the server's own fallback */, t = J.totals(lines, p.from, p.to);
     var inP = lines.filter(function (l) { return l.date >= p.from && l.date <= p.to; });
     var deals = []; inP.forEach(function (l) { (l.deals || []).forEach(function (x) { deals.push({ d: l.date, x: x }); }); });
     deals.sort(function (a, b) { return a.d < b.d ? 1 : -1; });

@@ -35,7 +35,8 @@ import { buildCallCosts } from './ops-calls.js';
 import { buildIncomeDays, SHALEV_CAMPAIGN, VAT_RATE, normFixed, fixedForMonth, FIXED_DEFAULTS } from './ops-money.js';
 import { loadVexp, loadShare, rowIls, chargeLabel, isCallVendor, monthFixedItems } from './vendorexp.js';
 
-export const USD_ILS = 3.7;                      /* the one flat rate the money pages use */
+import { NO_FX, FX_FALLBACK, fxOf, fxInfo } from './fx.js';   /* 22/12 a USD amount is priced by the Bank of Israel rate of its day */
+export const USD_ILS = FX_FALLBACK;              /* only the labelled fallback of fx.js: nothing here multiplies by it */
 export const CACHE_KEY = 'bills:cache';
 export const CACHE_MS = 45 * 60e3;
 const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
@@ -77,7 +78,7 @@ export function daysLeft(balance, perDay) {
 }
 
 /* ── WhatsApp ── Graph pricing_analytics per WABA when it was read; else the per-day KV (no split) */
-export function waSection({ metaWa = null, wacost = {}, wastat = {}, today, asOf }) {
+export function waSection({ metaWa = null, wacost = {}, wastat = {}, today, asOf, fx = NO_FX }) {
   const month = monthOf(today), due = nextMonthFirst(today);
   const base = { vendor: 'meta_wa', he: PAY_TERMS.meta_wa.he, method_he: PAY_TERMS.meta_wa.method_he, period: month, due, due_estimated: true };
   const per = (metaWa && metaWa.extra && metaWa.extra.wabas) || [];
@@ -85,7 +86,7 @@ export function waSection({ metaWa = null, wacost = {}, wastat = {}, today, asOf
   const graphOk = per.some((w) => !w.error);
   if (graphOk) {
     const acct = (name, he) => { const w = pick(name); if (!w || w.error) return { key: name, he, usd: null, ils: null, error: (w && w.error) || 'אין טוקן לחשבון הזה' };
-      return { key: name, he, waba: w.waba, usd: r2(w.spend_mtd), ils: r2(w.spend_mtd * USD_ILS), volume: w.volume ?? null }; };
+      return { key: name, he, waba: w.waba, usd: r2(w.spend_mtd), ils: r2(fx.ils(w.spend_mtd, today)), volume: w.volume ?? null }; };
     const accounts = [acct('guests', 'שיר · אורחים'), acct('client', 'נועה · 4499 לקוחות ולידים')];
     const known = accounts.filter((a) => a.ils != null);
     const partial = known.length < accounts.length;
@@ -99,9 +100,9 @@ export function waSection({ metaWa = null, wacost = {}, wastat = {}, today, asOf
   for (const d of all) {
     if (monthOf(d) !== month) continue;
     const c = (wacost || {})[d] ?? (wacost || {})['wacost:' + d];
-    if (c != null) { ils += Number(c) || 0; days++; continue; }
+    if (c != null) { ils += fx.unbake(c, d); days++; continue; }   /* written in ₪ at the old flat rate */
     const st = jp((wastat || {})[d] ?? (wastat || {})['wastat:' + d]) || {};
-    ils += (Number(st.tmpl) || 0) * 0.0053 * USD_ILS; est = true; days++;
+    ils += fx.ils((Number(st.tmpl) || 0) * 0.0053, d); est = true; days++;
   }
   const why = (metaWa && (metaWa.error || (per.find((w) => w.error) || {}).error)) || 'Graph לא נקרא';
   if (!days) return { ...base, source: 'אין מקור', as_of: asOf, estimated: false, native: null, ils: null, accounts: splitUnknown(), error: 'אין נתון: ' + why };
@@ -130,17 +131,17 @@ export function callsSection({ rollup = null, today, asOf, rollupError = '' }) {
     error: rateKnown ? '' : 'עלות Telnyx לשיחה: אין נתון (TELNYX_ILS_PER_MIN לא מוגדר)', note: 'שיר מול נועה לפי הסוכן שחייג (נועה = לידים). שיחות נכנסות ונציגות בשורה נפרדת.' };
 }
 /* 22/12 the month's SMS: smscost:<day> (USD cents) → {usd, ils, by_day}. Pure. */
-export function smsSection({ smscost = {}, month, asOf, provider = 'telnyx' }) {
+export function smsSection({ smscost = {}, month, asOf, provider = 'telnyx', fx = NO_FX }) {
   const tm = provider === 'textme';
   const by = Object.entries(smscost || {}).map(([k, v]) => [k.replace(/^smscost:/, ''), (Number(v) || 0) / 100]).filter(([d, v]) => d.slice(0, 7) === month && v > 0).sort();
   const usd = r2(by.reduce((t, [, v]) => t + v, 0));
-  return { vendor: 'sms', he: tm ? 'SMS לאורחים (TextMe)' : 'SMS לאורחים (Telnyx)', period: month, usd, ils: r2(usd * USD_ILS), by_day: by.map(([day, v]) => ({ day, usd: r2(v), ils: r2(v * USD_ILS) })),
+  return { vendor: 'sms', he: tm ? 'SMS לאורחים (TextMe)' : 'SMS לאורחים (Telnyx)', period: month, usd, ils: fx.fallback ? r2(usd * fx.rate(month + '-01')) : r2(by.reduce((t, [day, v]) => t + fx.ils(v, day), 0)), by_day: by.map(([day, v]) => ({ day, usd: r2(v), ils: r2(fx.ils(v, day)), fx: fx.rate(day) })),
     source: tm ? 'smscost (מספר ההודעות × התעריף של החבילה ב-TextMe)' : 'smscost (המחיר ש-Telnyx החזירה לכל הודעה, או מספר החלקים × התעריף)', as_of: asOf, estimated: tm, note: tm ? 'חבילה נפרדת ב-TextMe, לא נוגעת ביתרת Telnyx' : 'יורד מאותה יתרה של קווי הטלפון ב-Telnyx' };
 }
 function blank(he) { return { he, calls: 0, minutes: 0, retell_ils: 0, telnyx_ils: undefined }; }
 
 /* ── prepaid vendors ── balance, burn, days left, next top-up. A top-up is already paid: usage after it is not owed. */
-export function prepaidRow(vendor, { bal = null, burnPerDayNative = null, burnSource = '', lastTopup = null, today, asOf, lowThreshold = null }) {
+export function prepaidRow(vendor, { bal = null, burnPerDayNative = null, burnSource = '', lastTopup = null, today, asOf, lowThreshold = null, fx = NO_FX }) {
   const t = PAY_TERMS[vendor];
   const base = { vendor, he: t.he, method: 'prepaid', method_he: t.method_he, last_payment: lastTopup, as_of: asOf, has_api: vendor === 'telnyx' };
   if (!bal || bal.amount == null) {
@@ -154,7 +155,7 @@ export function prepaidRow(vendor, { bal = null, burnPerDayNative = null, burnSo
   if (manual && bal.used_since != null) { balance = r2(balance - bal.used_since); estimated = true; note = 'יתרה שהוזנה ידנית ב-' + String(bal.checked_at || '').slice(0, 10) + ' פחות השימוש מאז'; }
   const left = daysLeft(balance, burnPerDayNative);
   const runOut = left == null ? null : addDays(today, left);
-  return { ...base, balance, currency: bal.currency || 'USD', balance_ils: r2(balance * (String(bal.currency || 'USD').toUpperCase() === 'ILS' ? 1 : USD_ILS)), source: manual ? 'הוזן ידנית (bal:manual)' : 'API של הספק', checked_at: bal.checked_at || null,
+  return { ...base, balance, currency: bal.currency || 'USD', balance_ils: r2(balance * (String(bal.currency || 'USD').toUpperCase() === 'ILS' ? 1 : fx.rate(today))), source: manual ? 'הוזן ידנית (bal:manual)' : 'API של הספק', checked_at: bal.checked_at || null,
     estimated, note, burn_per_day: burnPerDayNative, burn_source: burnSource, days_left: left, due: runOut, due_estimated: true, low_threshold: lowThreshold, error: bal.error || '' };
 }
 
@@ -174,23 +175,23 @@ export function adsSection({ account = null, accountError = '', failedCharge = n
 export const ADS_STATUS_HE = { 1: 'פעיל', 2: 'מושבת', 3: 'חוב לא שולם', 7: 'בבדיקת סיכון', 8: 'ממתין להסדר תשלום', 9: 'בתקופת חסד', 100: 'ממתין לסגירה', 101: 'סגור', 201: 'כל פעיל', 202: 'כל סגור' };
 
 /* ── Cloudflare usage over the plan (the $5 plan itself is a fixed subscription, not shown) ── */
-export function cloudflareRow({ cf = null, today, asOf }) {
+export function cloudflareRow({ cf = null, today, asOf, fx = NO_FX }) {
   const base = { vendor: 'cloudflare', he: PAY_TERMS.cloudflare.he, method_he: PAY_TERMS.cloudflare.method_he, period: monthOf(today), due: nextMonthFirst(today), due_estimated: true, as_of: asOf };
   if (!cf || cf.amount == null || cf.error || cf.currency !== 'requests_mtd') return { ...base, usd: null, ils: null, source: 'Cloudflare GraphQL', estimated: false, error: 'אין נתון: ' + ((cf && (cf.error || (cf.extra && cf.extra.why))) || (cf && cf.amount != null ? 'יש רק ערך ידני, לא שימוש שנקרא' : 'לא נקרא')) };
   const req = Number(cf.amount) || 0, over = Math.max(0, req - CF_INCLUDED), usd = r2(over / 1e6 * CF_USD_PER_M);
-  return { ...base, requests_mtd: req, included: CF_INCLUDED, usd, ils: r2(usd * USD_ILS), source: 'Cloudflare GraphQL (בקשות לוורקר החודש) × מחירון', estimated: true, checked_at: cf.checked_at,
+  return { ...base, requests_mtd: req, included: CF_INCLUDED, usd, ils: r2(fx.ils(usd, today)), source: 'Cloudflare GraphQL (בקשות לוורקר החודש) × מחירון', estimated: true, checked_at: cf.checked_at,
     error: '', note: 'רק בקשות לוורקר; KV ואחסון לא נספרים כאן' };
 }
 
 /* ── what was paid this month: the real charges ledger (vexp), usage vendors and subscriptions both, labelled ── */
-export function paidThisMonth(rows, share) {
-  const out = (rows || []).map((r) => ({ day: r.day, vendor: r.vendor, label: chargeLabel(r), amount: r.amount, currency: r.currency, ils: rowIls(r, share), usage: isCallVendor(r.vendor) || /extra|קרדיט|usage|prepaid/i.test(String(r.desc || '')), ref: r.ref }))
+export function paidThisMonth(rows, share, fx = NO_FX) {
+  const out = (rows || []).map((r) => ({ day: r.day, vendor: r.vendor, label: chargeLabel(r), amount: r.amount, currency: r.currency, ils: rowIls(r, share, fx), ...(String(r.currency).toUpperCase() === 'USD' ? { fx: fx.rate(r.day) } : {}), usage: isCallVendor(r.vendor) || /extra|קרדיט|usage|prepaid/i.test(String(r.desc || '')), ref: r.ref }))
     .filter((r) => r.ils > 0).sort((a, b) => a.day.localeCompare(b.day));
   return { rows: out, ils: r2(out.reduce((t, r) => t + r.ils, 0)), usage_ils: r2(out.filter((r) => r.usage).reduce((t, r) => t + r.ils, 0)) };
 }
-export function lastTopup(rowsByMonth, vendor, share) {
+export function lastTopup(rowsByMonth, vendor, share, fx = NO_FX) {
   const all = Object.values(rowsByMonth || {}).flat().filter((r) => r.vendor === vendor).sort((a, b) => b.day.localeCompare(a.day));
-  return all[0] ? { day: all[0].day, amount: all[0].amount, currency: all[0].currency, ils: rowIls(all[0], share), source: 'vexp (קבלות)' } : null;
+  return all[0] ? { day: all[0].day, amount: all[0].amount, currency: all[0].currency, ils: rowIls(all[0], share, fx), source: 'vexp (קבלות)' } : null;
 }
 export function incomeMonth(income, today) {
   const m = monthOf(today); let gross = 0, n = 0;
@@ -256,10 +257,10 @@ const mixTotals = (m) => { const known = m.rows.filter((x) => x.ils != null); re
 /* ── the last months of REAL vendor receipts (vexp), per category. Meta (ads, WhatsApp) is not billed by receipt to the
    inbox and staff pay is not a receipt, so neither is here: the page says so. ── */
 export const lastMonths = (month, n) => Array.from({ length: n }, (_, i) => { const [y, m] = month.split('-').map(Number); return new Date(Date.UTC(y, m - 1 - (n - 1 - i), 1)).toISOString().slice(0, 7); });
-export function byMonth(vexp, share, months) {
+export function byMonth(vexp, share, months, fx = NO_FX) {
   const rows = (months || []).map((m) => {
     const v = { calls: 0, make: 0, tools: 0 };
-    for (const r of (vexp || {})[m] || []) { const k = isCallVendor(r.vendor) ? 'calls' : r.vendor === 'make' ? 'make' : 'tools'; v[k] = r2(v[k] + rowIls(r, share)); }
+    for (const r of (vexp || {})[m] || []) { const k = isCallVendor(r.vendor) ? 'calls' : r.vendor === 'make' ? 'make' : 'tools'; v[k] = r2(v[k] + rowIls(r, share, fx)); }
     return { month: m, label: m.slice(5) + '/' + m.slice(2, 4), v, ils: r2(v.calls + v.make + v.tools) };
   });
   return { months: rows, series: [{ k: 'calls', he: 'שיחות (טעינות Retell ו-Telnyx)' }, { k: 'make', he: 'Make' }, { k: 'tools', he: 'כלים אחרים' }], has_data: rows.some((x) => x.ils > 0), source: 'קבלות הספקים שהגיעו לתיבה', excludes_he: 'בלי מטא (מודעות ווואטסאפ) ובלי שכר הצוות' };
@@ -391,10 +392,10 @@ export async function readStaff(env, today, now) {
   return months;
 }
 /* the fixed rows of the month. Read-only: unlike loadFixed (ops-money) nothing is seeded into KV from here. */
-export async function readFixed(env, month) {
+export async function readFixed(env, month, fx = null) {
   const raw = env.RATE ? jp(await env.RATE.get('fixedcosts').catch(() => null)) : null;
   const legacy = env.RATE ? jp(await env.RATE.get('fixedcost:' + month).catch(() => null)) : null;
-  return fixedForMonth((Array.isArray(raw) ? raw : FIXED_DEFAULTS(month)).map((x) => normFixed(x)), month, Array.isArray(legacy) ? legacy : []).items;
+  return fixedForMonth((Array.isArray(raw) ? raw : FIXED_DEFAULTS(month)).map((x) => normFixed(x)), month, Array.isArray(legacy) ? legacy : [], fx).items;
 }
 /* may this request see staff pay? The shared admin key is the owner (crew.js whoIs); a signed-in person is asked there. */
 export async function staffAllowed(env, request, key) {
@@ -412,6 +413,7 @@ export async function buildBills(env, d, { fresh = false, now = Date.now(), deps
   const kv = (p) => (d.kvPrefix ? d.kvPrefix(env, p).catch(() => ({})) : Promise.resolve({}));
   const prevMonths = [0, 1, 2].map((i) => { const [y, m] = month.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 - i, 1)); return t.toISOString().slice(0, 7); });
   const hist = lastMonths(month, 6);   /* the chart's six months; the burn below still reads its own three */
+  const fx = await fxOf(env, d, today);   /* 22/12: the Bank of Israel rate of each charge's day; the flat rate only as the labelled fallback */
   const [B, R, wacost, wastat, shircost, vx6, share, ads, billClient, billRetell, income, staffRead, fixedRec, smscost] = await Promise.all([
     bal(env, d, {}).catch((e) => ({ vendors: [], error: String(e && e.message || e) })),
     monthCalls(env, d, calls, today, now).then((x) => ({ r: x })).catch((e) => ({ err: String(e && e.message || e) })),
@@ -422,13 +424,13 @@ export async function buildBills(env, d, { fresh = false, now = Date.now(), deps
     env.RATE ? env.RATE.get('billretell').catch(() => null) : null,
     (async () => { const raw = d.snapshotCached ? await d.snapshotCached(env).catch(() => null) : null; return inc(env, d, { raw }); })().catch((e) => ({ error: String(e && e.message || e) })),
     (deps.readStaff || readStaff)(env, today, now).then((months) => ({ months })).catch(() => ({ months: null })),
-    (deps.readFixed || readFixed)(env, month).catch(() => null),
+    (deps.readFixed || readFixed)(env, month, fx).catch(() => null),
     kv('smscost:'),
   ]);
   const vx = Object.fromEntries(prevMonths.map((m) => [m, vx6[m] || []]));
   const V = Object.fromEntries(((B && B.vendors) || []).map((v) => [v.vendor, v]));
   const strip = (o, p) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k.replace(p, ''), v]));
-  const wa = waSection({ metaWa: V.meta_wa || null, wacost: strip(wacost, /^wacost:/), wastat: strip(wastat, /^wastat:/), today, asOf });
+  const wa = waSection({ metaWa: V.meta_wa || null, wacost: strip(wacost, /^wacost:/), wastat: strip(wastat, /^wastat:/), today, asOf, fx });
   const callSec = callsSection({ rollup: R.r || null, rollupError: R.err, today, asOf });
   /* Retell burn: shircost (USD cents/day) → USD/day. A manual balance loses the usage since it was typed. */
   const sc = strip(shircost, /^shircost:/); const scUsd = Object.fromEntries(Object.entries(sc).map(([k, v]) => [k, (Number(v) || 0) / 100]));
@@ -437,30 +439,32 @@ export async function buildBills(env, d, { fresh = false, now = Date.now(), deps
   /* Telnyx burn: calls rollup has Telnyx only with a rate; else top-ups over 90 days / 90 */
   let tBurn = null, tBurnSrc = '';
   const telTop = Object.values(vx).flat().filter((r) => r.vendor === 'telnyx');
-  if (R.r && R.r.telnyx_rate_per_min != null) { const days = Math.max(1, Number(today.slice(8, 10)) - 1); const t = (R.r.by_day || []).filter((x) => x.day < today).reduce((s, x) => s + (x.telnyx || 0), 0); tBurn = r2(t / USD_ILS / days); tBurnSrc = 'דקות × תעריף, החודש'; }
-  else if (telTop.length) { tBurn = r2(telTop.reduce((s, r) => s + rowIls(r, share) / USD_ILS, 0) / 90); tBurnSrc = 'טעינות 3 חודשים / 90'; }
+  if (R.r && R.r.telnyx_rate_per_min != null) { const days = Math.max(1, Number(today.slice(8, 10)) - 1); const t = (R.r.by_day || []).filter((x) => x.day < today).reduce((s, x) => s + (x.telnyx || 0), 0); tBurn = r2(t / fx.rate(today) / days); tBurnSrc = 'דקות × תעריף, החודש'; }
+  else if (telTop.length) { tBurn = r2(telTop.reduce((s, r) => s + rowIls(r, share, fx) / fx.rate(r.day), 0) / 90); tBurnSrc = 'טעינות 3 חודשים / 90'; }
   /* 22/12: the SMS leave the same Telnyx balance as the calls */
   const smsTm = String(env.SMS_PROVIDER || '').toLowerCase() === 'textme';
-  const smsSec = smsSection({ smscost, month, asOf, provider: smsTm ? 'textme' : 'telnyx' });
+  const smsSec = smsSection({ smscost, month, asOf, provider: smsTm ? 'textme' : 'telnyx', fx });
   const smsBurn = burnPerDay(Object.fromEntries(Object.entries(strip(smscost, /^smscost:/)).map(([k, v]) => [k, (Number(v) || 0) / 100])), today);
   if (smsBurn > 0 && !smsTm) { tBurn = r2((tBurn || 0) + smsBurn); tBurnSrc = (tBurnSrc ? tBurnSrc + ' + ' : '') + 'SMS 14 יום'; }
   const prepaid = [
-    prepaidRow('telnyx', { bal: V.telnyx || null, burnPerDayNative: tBurn, burnSource: tBurnSrc, lastTopup: lastTopup(vx, 'telnyx', share), today, asOf, lowThreshold: V.telnyx ? V.telnyx.low_threshold : null }),
-    prepaidRow('retell', { bal: retellBal, burnPerDayNative: burnPerDay(scUsd, today), burnSource: 'shircost 14 יום', lastTopup: lastTopup(vx, 'retell', share), today, asOf, lowThreshold: V.retell ? V.retell.low_threshold : null }),
-    prepaidRow('anthropic', { bal: V.anthropic || null, burnPerDayNative: null, burnSource: 'לא נמדד', lastTopup: lastTopup(vx, 'anthropic', share), today, asOf, lowThreshold: V.anthropic ? V.anthropic.low_threshold : null }),
+    prepaidRow('telnyx', { bal: V.telnyx || null, burnPerDayNative: tBurn, burnSource: tBurnSrc, lastTopup: lastTopup(vx, 'telnyx', share, fx), today, asOf, lowThreshold: V.telnyx ? V.telnyx.low_threshold : null, fx }),
+    prepaidRow('retell', { bal: retellBal, burnPerDayNative: burnPerDay(scUsd, today), burnSource: 'shircost 14 יום', lastTopup: lastTopup(vx, 'retell', share, fx), today, asOf, lowThreshold: V.retell ? V.retell.low_threshold : null, fx }),
+    prepaidRow('anthropic', { bal: V.anthropic || null, burnPerDayNative: null, burnSource: 'לא נמדד', lastTopup: lastTopup(vx, 'anthropic', share, fx), today, asOf, lowThreshold: V.anthropic ? V.anthropic.low_threshold : null, fx }),
   ];
   const adsSec = adsSection({ ...ads, today, asOf });
-  const cf = cloudflareRow({ cf: V.cloudflare || null, today, asOf });
-  const paid = paidThisMonth(vx[month] || [], share);
+  const cf = cloudflareRow({ cf: V.cloudflare || null, today, asOf, fx });
+  const paid = paidThisMonth(vx[month] || [], share, fx);
   const makeExtra = paid.rows.filter((r) => r.vendor === 'make' && r.usage);
   const up = upcoming({ wa, ads: adsSec, cf, prepaid, today });
   const flags = redFlags({ wa, calls: callSec, ads: adsSec, cf, prepaid, billing: { client: !!billClient, retell: !!billRetell }, today, upcomingRows: up.rows });
+  if (fx.fallback && !fx.none) flags.push({ level: 'red', vendor: 'fx', he: 'שער הדולר של בנק ישראל לא נקרא: הסכומים בשקלים מחושבים בשער חלופי ' + FX_FALLBACK + (fx.error ? ' (' + String(fx.error).slice(0, 80) + ')' : '') });
   if (income && income.error) flags.push({ level: 'red', vendor: 'income', he: 'הכנסות החודש: אין נתון (' + String(income.error).slice(0, 80) + ')' });
   const staff = staffSection({ months: staffRead.months, month });
-  const mix = expenseMix({ wa, calls: callSec, ads: { month_spend: ads.monthSpend ?? null }, fixedItems: fixedRec ? monthFixedItems(fixedRec, vx[month] || [], share) : null, staff, month, sms: smsSec });
+  const mix = expenseMix({ wa, calls: callSec, ads: { month_spend: ads.monthSpend ?? null }, fixedItems: fixedRec ? monthFixedItems(fixedRec, vx[month] || [], share, fx) : null, staff, month, sms: smsSec });
   const incomeM = income && !income.error ? { ...incomeMonth(income.income, today), source: 'תשלומי Grow + גיליון (buildIncomeDays)', truncated: !!income.truncated } : { gross: null, error: 'אין נתון' };
-  const out = { ok: true, at: asOf, today, month, usd_ils: USD_ILS,
-    staff, expense_mix: mix, by_month: byMonth(vx6, share, hist),
+  const fxi = fxInfo(fx, today);
+  const out = { ok: true, at: asOf, today, month, usd_ils: fxi.usd_ils, fx: fxi,
+    staff, expense_mix: mix, by_month: byMonth(vx6, share, hist, fx),
     whatsapp: wa, calls: callSec, sms: smsSec, prepaid, ads: { ...adsSec, errors: { threshold: ads.thresholdError || '', month_spend: ads.monthSpendError || '', last_payment: ads.lastChargeError || '' } }, cloudflare: cf,
     make: { he: PAY_TERMS.make.he, method_he: PAY_TERMS.make.method_he, rows: makeExtra, ils: r2(makeExtra.reduce((t, r) => t + r.ils, 0)), source: 'vexp (קבלות)', note: 'נגבה ברגע הקנייה, אין חוב פתוח' },
     totals: { paid: { ...paid, source: 'vexp (קבלות מהתיבה, Make) · תשלומים למטא לא נמצאים כאן', meta_ads_last: adsSec.last_payment || null },
