@@ -497,6 +497,8 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
       if (page === 'leads.html') { var f = document.getElementById('pbfold'); if (f && (h === 'script' || h === 'paylink')) f.open = true; }
     };
     window.addEventListener('hashchange', syncSub);
+    /* 22/12 a signed-in admin is known a moment after the bar is built (the tasks panel sets html.ibar-adm): a part that belongs to ניהול is then moved there */
+    try { var wasAdm = document.documentElement.classList.contains('ibar-adm'); new MutationObserver(function () { var a = document.documentElement.classList.contains('ibar-adm'); if (a !== wasAdm) { wasAdm = a; syncSub(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); } catch (e) {}
     /* the notch and the home bar: without viewport-fit=cover the safe-area insets are always 0 */
     try { var vp = document.querySelector('meta[name=viewport]'); if (vp && !/viewport-fit/.test(vp.content)) vp.content += ', viewport-fit=cover'; } catch (e) {}
     /* in the page before the first sync, so the current pill is found and marked */

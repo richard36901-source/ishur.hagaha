@@ -64,6 +64,8 @@
   function gate() { $('app').hidden = true; $('gate').hidden = false; $('gateT').innerHTML = sid ? 'הקישור לא מזוהה. בקשו מאיתנו קישור חדש.' : 'נדרשת כניסה. <a class="link" href="/next/login.html?back=' + (/^\/next\//.test(location.pathname) ? '%2Fnext%2Fcrew.html' : '%2Fcrew.html') + '">לכניסה</a>'; }   /* 22/12 the back-office copy (/next/crew.html) comes back to itself, so the installed app stays inside its own area */
   function frame(j) {
     S.me = j.me; S.today = j.today;
+    /* 22/12 /next/crew.html is the back-office door (owner, manager). Anyone else gets the staff's own address, with its own home-screen app, as before */
+    if (/^\/next\//.test(location.pathname) && j.me.role !== 'owner' && j.me.role !== 'manager') { location.replace('/crew.html' + location.search + location.hash); return; }
     $('meName').textContent = j.me.name || ''; $('meRole').textContent = j.me.role_he || '';
     /* 05/12 Richard: for him and Shalev this is a back-office page like the others: the same rail and top row (no rail for a rep or a hostess) */
     if (!sid && (j.me.role === 'owner' || j.me.role === 'manager') && !document.getElementById('cwBar')) { document.documentElement.classList.add('cw-adm'); var sb = document.createElement('script'); sb.id = 'cwBar'; sb.src = '/next/assets/adminbar.js'; document.head.appendChild(sb); }

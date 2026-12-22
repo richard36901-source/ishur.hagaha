@@ -32,8 +32,10 @@ function answer(p) {
   if (name === 'crm/leads/changes') return { ok: true, monday: 'ok', cursor: Date.now(), synced_at: now, items: [], deleted: [] };
   if (name === 'leads-monday') return { ok: true, updates: [], labels: STATUSES.map((s, i) => ({ id: i, name: s, color: COLORS.status[s] })), rev: 'r1', palette: COLORS.status };
   if (name === 'leads') return { ok: true, leads: [] };
+  if (name === 'team' && teamAns) return teamAns;
   return { ok: true };
 }
+let teamAns = null;   /* what /api/team says about the signed-in person (the tasks panel reads it and marks an admin) */
 let browser; try { browser = await chromium.launch(); } catch (e) { browser = await chromium.launch({ channel: 'chrome' }); }
 async function open(viewport, scheme, ls = {}, meDelay = 0, at = '/next/leads.html') {
   const cx = await browser.newContext({ viewport, locale: 'he-IL', colorScheme: scheme });
@@ -194,6 +196,15 @@ for (const scheme of ['light', 'dark']) {
     ok(s.any === 0 && s.rail.join() === 'מכירות', 'limited user at ' + at.slice(6) + ': no "תסריטי שיחה" link anywhere in the bar, the rail stays on מכירות', JSON.stringify([s.any, s.rail, s.pills]));
     await o.cx.close();
   }
+}
+
+/* a signed-in admin (Google session): the admin mark is kept from the last visit, or arrives a moment after the bar is built */
+for (const kept of [true, false]) {
+  teamAns = { ok: true, me: { email: 'admin@example.test', name: 'מנהלת בדיקה', roles: ['admin'] }, team: [], items: [], counts: {}, pages: [], page_of: {} };
+  const o = await open({ width: 1440, height: 900 }, 'light', Object.assign({ ishur_calls_key: 'us.test-admin' }, kept ? { ishur_adm: '1' } : {}), 0, '/next/leads.html#script');
+  await o.page.waitForTimeout(1500); const s = await bar(o.page);
+  ok(s.rail.join() === 'ניהול' && s.row === 'ניהול' && s.pillOn === 'תסריטי שיחה' && s.edit, 'signed-in admin at leads.html#script, the admin mark ' + (kept ? 'kept from before' : 'arrives after the bar') + ': ניהול in the rail and in the row', JSON.stringify([s.rail, s.row, s.pillOn, s.edit]));
+  ok(!o.errs.length, 'signed-in admin: no script or console errors', o.errs.join(' | ')); await o.cx.close(); teamAns = null;
 }
 
 /* ── 22/12 the staff page inside the installed app "ishur · ניהול": the back office opens /next/crew.html (inside the app's scope) ── */
