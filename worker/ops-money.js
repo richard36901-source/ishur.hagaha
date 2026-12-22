@@ -21,7 +21,7 @@ import { makeStore } from './store.js';
 import { computeTemplateStats, compactRecord } from './template-stats.js';
 import { readRefunds, refundByTok8 } from './refunds.js';   /* 16/12 refunds come off income */
 import { loadVexp, loadShare, monthFixedItems, callTopups, rowIls, isCallVendor, rowCounted, chargeLabel } from './vendorexp.js';   /* 26/11 the real vendor charges */
-import { PROFIT_FROM, profitReport, asPnl, eventView, vendorOf, monthsFrom, feeExVat } from './profit.js';   /* 22/12 the one profit calculation */
+import { PROFIT_FROM, profitReport, asPnl, eventView, vendorOf, monthsFrom, feeExVat, eventCostRows } from './profit.js';   /* 22/12 the one profit calculation */
 import { loadFx, loadMetaWa, loadMetaAds, loadMorningCheck, runMorningCheck } from './profit-sources.js';
 import { fxOf, fxInfo, NO_FX, BAKED_USD, FLAT_OTHER, FX_FALLBACK } from './fx.js';
 import { callUsd } from './calls-log.js';   /* 22/12 every USD amount is priced by the Bank of Israel rate of its day */
@@ -580,7 +580,7 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
     const invByToken = {}; for (const [k, v] of Object.entries(invKv)) invByToken[k.replace(/^invoice:/, '')] = jp(v);
     const meta = bal && bal.vendors ? Object.fromEntries(bal.vendors.map(v => [v.vendor, v])) : {};
     const fxi0 = fxInfo(fx, today);
-    const prof = pr && Array.isArray(pr.months) ? profitBlock(pr, eventEconomics(events, { entries, evcostIls, callsIls, hostessPay, refundIls: refundByTok8(refunds), vat: true, feeByTok: pr.fee_by_tok || {} })) : null;
+    const prof = pr && Array.isArray(pr.months) ? profitBlock(pr, eventEconomics(events, { entries, evcostIls, callsIls, hostessPay, refundIls: refundByTok8(refunds), vat: true, feeByTok: pr.fee_by_tok || {}, extraIls: pr.extra_by_tok || {} })) : null;
     const perMonth = Object.fromEntries(months.map((x) => [x.month, x])), fromM = r.from.slice(0, 7);
     const pnl = prof ? prof.pnl.filter((x) => x.month >= fromM).map((x) => ({ ...x, manual_items: (perMonth[x.month] || {}).manual_items || {}, sms_usage: (perMonth[x.month] || {}).sms_usage || 0 })) : [];
     return { ok: true, at: new Date().toISOString(), range: r, usd_ils: fxi0.usd_ils, fx: fxi0,
@@ -796,11 +796,18 @@ export async function profitInputs(env, d, { fresh = false } = {}) {
       costs.push({ line: 'fixed', name: x.name, day, ...(x.usd != null ? { usd: x.usd } : x.id === 'cf_workers' ? { usd: x.ils / BAKED_USD } : { ils: x.ils }), vendor, recurring: true, verified: false, source: x.recurring ? 'fixed-list' : 'manual-month' }); }
     for (const [v, ils] of Object.entries(jp(costman[m]) || {})) if (Number(ils) > 0) costs.push({ line: 'manual', name: v, day: m + '-01', ils: Number(ils), vendor: vendorOf(v), verified: false, source: 'manual' });
   }
-  for (const a of asg) { const p = Number(a.pay) || 0; if (!p || a.status === 'proposed' || !a.date || String(a.date) < PROFIT_FROM) continue; costs.push({ line: 'hostess', name: 'דיילות', day: String(a.date).slice(0, 10), ils: p, tok8: String(a.event_token || '').slice(0, 8), verified: true, source: 'assignments' }); }
+  const asgByTok = {};
+  for (const a of asg) { const p = Number(a.pay) || 0; if (!p || a.status === 'proposed' || !a.date || String(a.date) < PROFIT_FROM) continue; const t8 = String(a.event_token || '').slice(0, 8); asgByTok[t8] = r2((asgByTok[t8] || 0) + p); costs.push({ line: 'hostess', name: 'דיילות', day: String(a.date).slice(0, 10), ils: p, tok8: t8, verified: true, source: 'assignments' }); }
+  /* 22/12 (Richard): the costs typed on an event (evextra:<tok8>) are a cost of the month of their day. A typed hostess row is not
+     counted a second time over the assignment pay of the same event (profit.eventCostRows). */
+  const evx = await kvMap(d, env, 'evextra:').then((o) => strip(o, /^evextra:/)).catch(() => ({})), typed = [];
+  for (const [t8, v] of Object.entries(evx)) for (const x of jp(v) || []) typed.push({ tok8: t8, ...x });
+  const extraByTok = {};
+  for (const c of eventCostRows(typed.filter((x) => String(x.day || '') >= PROFIT_FROM && String(x.day || '') <= today.slice(0, 7) + '-31'), asgByTok)) { costs.push(c); if (!c.covered && c.tok8) extraByTok[c.tok8] = r2((extraByTok[c.tok8] || 0) + c.ils); }
   /* the fee of each payment, per event: by the token in the payment, else the Grow reference the sheet keeps, else the payer's phone */
   const byRef = {}, byPhone = {}; for (const e of events) { if (e.ref) byRef[e.ref] = e.tok8; const p9 = String(e.phone || '').slice(-9); if (p9) byPhone[p9] = byPhone[p9] === undefined ? e.tok8 : ''; }
   const tokOf = (e) => e.tok8 || byRef[e.ref] || byPhone[String(e.phone || '').slice(-9)] || '';
-  return { today, months, events, entries, refunds, costs, fx: fxr.rates || {}, actual: fee.actual || {}, share, tokOf,
+  return { today, months, events, entries, refunds, costs, extraByTok, fx: fxr.rates || {}, actual: fee.actual || {}, share, tokOf,
     flags: { truncated: !!pay.truncated, gaps: morning && morning.ok ? morning.gaps : null },
     sources: { fx: { ok: !!fxr.ok, last: fxr.last || '', stale: !!fxr.stale, error: fxr.error || '' }, payments_read_cut: !!pay.truncated, payments_from: pay.oldest_ts ? new Date(pay.oldest_ts).toISOString().slice(0, 10) : '',
       whatsapp: Object.fromEntries(months.map((m) => [m, wameta[m] && wameta[m].ok ? { ok: true, usd: wameta[m].usd, wabas: wameta[m].wabas } : { ok: false, error: (wameta[m] && wameta[m].error) || 'not-read' }])),
@@ -809,7 +816,7 @@ export async function profitInputs(env, d, { fresh = false } = {}) {
 }
 /* what every surface shows: the months, the same months in the screen's row shape, and the events by the same rule */
 export function profitBlock(pr, eventRows = null) {
-  const { fee_by_tok, cached: _c, ...rest } = pr; const pnl = pr.months.map((m) => ({ ...asPnl(m), fixed_items: m.lines.filter((l) => l.line === 'fixed').map((l) => ({ name: l.name, ils: l.ils, actual: !!l.verified })), wa_estimated: m.unverified.includes('wa'), calls_estimated: m.unverified.includes('calls') }));
+  const { fee_by_tok, extra_by_tok, cached: _c, ...rest } = pr; const pnl = pr.months.map((m) => ({ ...asPnl(m), fixed_items: m.lines.filter((l) => l.line === 'fixed').map((l) => ({ name: l.name, ils: l.ils, actual: !!l.verified })), wa_estimated: m.unverified.includes('wa'), calls_estimated: m.unverified.includes('calls') }));
   const v = eventRows ? eventView(eventRows, pr) : null;
   return { ...rest, pnl, growth: growth(pnl), ...(v ? { events: v.events, events_profit: v.events_profit, unattributed: v.unattributed } : {}) };
 }
@@ -825,7 +832,7 @@ export async function buildProfit(env, d, { fresh = false } = {}) {
     const incomeDays = {}, D = (day) => (incomeDays[day] = incomeDays[day] || { revenue: 0, refunds: 0, fees: 0, payments: 0 });
     for (const e of x.entries) { const o = D(e.day); o.revenue = r2(o.revenue + (Number(e.sum) || 0)); o.fees = r2(o.fees + feeExVat(e, { actual: x.actual }).ils); o.payments++; }
     for (const r of x.refunds) { if (!r.day) continue; const o = D(r.day); o.refunds = r2(o.refunds + (Number(r.amount_ils) || 0)); }
-    return { ok: true, at: new Date().toISOString(), ...rep, income_days: incomeDays, fee_by_tok: feeByTok, sources: x.sources };
+    return { ok: true, at: new Date().toISOString(), ...rep, income_days: incomeDays, fee_by_tok: feeByTok, extra_by_tok: x.extraByTok || {}, sources: x.sources };
   });
 }
 /* the daily two-way check: Morning documents against payment rows. Returns the gaps; the caller alerts (Slack, never WhatsApp). */

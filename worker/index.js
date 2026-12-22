@@ -17249,7 +17249,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         const out = editEventCosts(cur, b.action === 'remove' ? { remove: b.id } : b, ilDate());
         if (!out.ok) return deny(400, out.error || 'bad-input', origin);
         if (out.list.length) await env.RATE.put('evextra:' + t8, JSON.stringify(out.list)); else await env.RATE.delete('evextra:' + t8); await requestSweep(env);
-        await env.RATE.delete('incdays').catch(() => {});
+        await env.RATE.delete('incdays').catch(() => {}); await env.RATE.delete('profit:v1').catch(() => {});   /* 22/12 the one profit calculation counts this row: no 10-minute wait */
       }
       const all = await kvPrefix(env, 'evextra:'), items = [];
       for (const [k, v] of Object.entries(all)) { try { for (const x of JSON.parse(v) || []) items.push({ tok8: k, ...x }); } catch {} }

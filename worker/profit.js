@@ -30,7 +30,25 @@ export const TOOLS = {
 const ALIASES = [['make', /\bmake\b|celonis|מייק/i], ['cloudflare', /cloudflare|cf_workers|קלאוד\s*פלייר|קלאודפלייר/i], ['monday', /monday|מאנדיי|מנדיי/i],
   ['anthropic', /anthropic|claude|אנתרופיק|קלוד/i], ['retell', /retell|ריטל/i], ['telnyx', /telnyx|טלניקס/i]];
 export const vendorOf = (name) => { const s = String(name || ''); const a = ALIASES.find((x) => x[1].test(s)); return a ? a[0] : ''; };
-export const COST_LINES = ['wa', 'calls', 'ads', 'hostess', 'fixed', 'manual'];
+export const COST_LINES = ['wa', 'calls', 'ads', 'hostess', 'event', 'fixed', 'manual'];
+/* 22/12 (Richard): a cost typed on an event (evextra:<tok8>, /api/event-cost) lowers the profit of the month of its day.
+   ₪ as typed, no exchange rate. Hostess pay is already counted from the assignments, so a typed row that names a hostess
+   (דייל…) on an event that has assignment pay is the same money: it counts only for the part ABOVE that event's assignment
+   pay (rows taken oldest first). The covered part is listed in `ignored` with why 'hostess-in-assignments'.
+   extras: [{tok8, id, label, ils, day}]. assigned: {tok8: ₪ of the counted assignments}. */
+export const isHostessLabel = (s) => /דייל|hostess/i.test(String(s || ''));
+export function eventCostRows(extras = [], assigned = {}) {
+  const left = {}, out = [];
+  const rows = (extras || []).filter((x) => x && Number(x.ils) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(x.day || ''))).slice().sort((a, b) => String(a.day).localeCompare(String(b.day)) || String(a.id || '').localeCompare(String(b.id || '')));
+  for (const x of rows) {
+    const t = String(x.tok8 || ''), ils = r2(x.ils), base = { line: 'event', name: String(x.label || 'עלות אירוע'), day: String(x.day), tok8: t, verified: false, source: 'event-cost' };
+    let cover = 0;
+    if (isHostessLabel(x.label) && t) { if (left[t] == null) left[t] = Number(assigned[t]) || 0; cover = r2(Math.min(ils, left[t])); left[t] = r2(left[t] - cover); }
+    if (ils - cover > 0.004) out.push({ ...base, ils: r2(ils - cover) });
+    if (cover > 0.004) out.push({ ...base, ils: cover, covered: true });
+  }
+  return out;
+}
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 export const vatIn = (gross) => r2((Number(gross) || 0) * VAT_PCT / (100 + VAT_PCT));
@@ -83,6 +101,7 @@ export function monthProfit({ month, entries = [], refunds = [], costs = [], fx 
   for (const c of costs) {
     if (!inM(c.day)) continue;
     if (c.failed) { ignored.push({ name: c.name, why: 'failed-charge' }); continue; }
+    if (c.covered) { ignored.push({ name: c.name, ils: r2(c.ils), why: 'hostess-in-assignments' }); continue; }
     let ils = Number(c.ils) || 0, usd, fxr;
     if (c.usd != null) { const q = rate(c.day); usd = Number(c.usd) || 0; fxr = q.rate; ils = usd * q.rate; if (q.fallback) fxUsed.fallback = true; fxUsed.min = fxUsed.min == null ? q.rate : Math.min(fxUsed.min, q.rate); fxUsed.max = fxUsed.max == null ? q.rate : Math.max(fxUsed.max, q.rate); }
     if (!(ils > 0)) continue;
@@ -99,7 +118,7 @@ export function monthProfit({ month, entries = [], refunds = [], costs = [], fx 
   const lines = [], shared = [];
   const cfBase = { left: 0 }; { const q = rate(monthEnd(month) < today || !today ? monthEnd(month) : today); cfBase.left = TOOLS.cloudflare.base_usd * q.rate; }
   for (const x of kept) {
-    const t = TOOLS[x.vendor], out = { line: x.line, name: x.name, ils: r2(x.ils), verified: !!x.verified, source: x.source || '', ...(x.day ? { day: x.day } : {}),   /* day: the charge day, so the journal can place the line (22/12) */ ...(x.usd != null ? { usd: r2(x.usd), fx: x.fx } : {}), ...(x.vendor ? { vendor: x.vendor } : {}) };
+    const t = TOOLS[x.vendor], out = { line: x.line, name: x.name, ils: r2(x.ils), verified: !!x.verified, source: x.source || '', ...(x.day ? { day: x.day } : {}),   /* day: the charge day, so the journal can place the line (22/12) */ ...(x.usd != null ? { usd: r2(x.usd), fx: x.fx } : {}), ...(x.vendor ? { vendor: x.vendor } : {}), ...(x.line === 'event' && x.tok8 ? { tok8: x.tok8 } : {}) };
     if (!t || (x.line !== 'fixed' && x.line !== 'manual')) { lines.push(out); continue; }
     if (t.from && month < t.from) { ignored.push({ name: x.name, ils: r2(x.ils), why: 'before-' + t.from }); continue; }
     let part = share && share[x.vendor] != null && x.vendor === 'make' ? Number(share[x.vendor]) : t.ishur, mine = x.ils * part;
@@ -121,7 +140,7 @@ export function monthProfit({ month, entries = [], refunds = [], costs = [], fx 
   return { month, revenue, refunds: refunded, vat, net, payments, by_method: byMethod, fees, fees_estimated: feeEst,
     costs: { ...c, fees, total }, lines, profit, margin_pct: net > 0 ? Math.round(1000 * profit / net) / 10 : null,
     shared, shared_total: r2(shared.reduce((t, s) => t + s.ils, 0)),
-    unverified: [...new Set(lines.filter((l) => !l.verified).map((l) => l.line === 'fixed' || l.line === 'manual' ? l.name : l.line))],
+    unverified: [...new Set(lines.filter((l) => !l.verified).map((l) => l.line === 'fixed' || l.line === 'manual' ? l.name : l.line))].filter((u) => u !== 'event'),   /* a typed event cost is a hand entry by design, not a missing source */
     ignored, fx: fxUsed, open: why.length > 0, open_why: why, gaps, gap_ils: gapIls };
 }
 
@@ -136,9 +155,9 @@ export function profitReport(input) {
 
 /* the month in the shape the ops finance screen has always read (pnl rows) */
 export function asPnl(m) {
-  const gross = r2(m.net - m.costs.wa - m.costs.calls - m.costs.hostess - m.costs.fees);
+  const gross = r2(m.net - m.costs.wa - m.costs.calls - m.costs.hostess - (m.costs.event || 0) - m.costs.fees);
   return { month: m.month, revenue: m.revenue, vat: m.vat, revenue_ex_vat: m.net,
-    costs: { wa: m.costs.wa, calls: m.costs.calls, hostess: m.costs.hostess, fees: m.costs.fees, event: 0, ads: m.costs.ads, fixed: m.costs.fixed, manual: m.costs.manual, total: m.costs.total },
+    costs: { wa: m.costs.wa, calls: m.costs.calls, hostess: m.costs.hostess, fees: m.costs.fees, event: m.costs.event || 0, ads: m.costs.ads, fixed: m.costs.fixed, manual: m.costs.manual, total: m.costs.total },
     gross, net: m.profit, gross_margin_pct: m.net > 0 ? Math.round(1000 * gross / m.net) / 10 : null, margin_pct: m.margin_pct,
     shared: m.shared, shared_total: m.shared_total, open: m.open, open_why: m.open_why, unverified: m.unverified, fees_estimated: m.fees_estimated };
 }

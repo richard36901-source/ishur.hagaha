@@ -296,6 +296,7 @@
         var l = L(inM(x.day) ? x.day : mo + '-01'), v = Number(x.ils) || 0;
         if (x.line === 'wa') l.wa = r2(l.wa + v); else if (x.line === 'calls') l.shir = r2(l.shir + v);
         else if (x.line === 'hostess') { l.evc = r2(l.evc + v); l.evItems.push({ label: 'דיילות', ils: v }); }
+        else if (x.line === 'event') { l.evc = r2(l.evc + v); l.evItems.push({ label: x.name || 'עלות אירוע', ils: v, tok8: x.tok8 }); }   /* 22/12 a cost typed on an event: counted by the one calculation */
         else { l.fixed = r2(l.fixed + v); l.fixedItems.push({ name: x.name, ils: v, usd: x.usd, verified: !!x.verified }); }
       });
       var ads = Number(m.costs && m.costs.ads) || 0;

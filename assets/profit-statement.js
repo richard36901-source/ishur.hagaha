@@ -11,7 +11,7 @@
 (function (root) {
   'use strict';
   var r2 = function (n) { return Math.round((Number(n) || 0) * 100) / 100; };
-  var LINE_HE = { wa: 'הודעות וואטסאפ', calls: 'שיחות שיר ונועה + SMS לאורחים', ads: 'פרסום (מטא, לפי החיוב בפועל)', hostess: 'דיילות' };
+  var LINE_HE = { wa: 'הודעות וואטסאפ', calls: 'שיחות שיר ונועה + SMS לאורחים', ads: 'פרסום (מטא, לפי החיוב בפועל)', hostess: 'דיילות', event: 'עלויות שהוזנו לאירועים' };
   var WHY_HE = { 'month-not-ended': 'החודש עוד לא נגמר', 'grow-report-missing': 'עמלות לפי התעריף (דוח Grow לא נטען)', 'payments-read-cut': 'יומן התשלומים לא נקרא עד הסוף',
     'fx-fallback': 'שער בנק ישראל לא נקרא, חושב בשער חלופי', 'morning-not-checked': 'לא נבדק מול חשבוניות Morning', 'morning-gap': 'פער מול חשבוניות Morning' };
   var IGN_HE = { 'receipt-exists': 'יש קבלה אמיתית של הספק בחודש הזה', 'failed-charge': 'חיוב שנכשל' };
@@ -30,7 +30,7 @@
     var ms = key && key !== 'all' ? all.filter(function (m) { return m.month === key; }) : all;
     if (!ms.length) return null;
     var st = { key: key || 'all', months: ms.map(function (m) { return m.month; }), revenue: 0, refunds: 0, vat: 0, net: 0, payments: 0, fees: 0, fees_estimated: 0, total: 0, profit: 0,
-      costs: { wa: 0, calls: 0, ads: 0, hostess: 0, fixed: 0, manual: 0 }, lines: [], shared: [], shared_total: 0, ignored: [], open: [], alerts: [], unverified: [], fx: { min: null, max: null, fallback: false }, ads_failed: [] };
+      costs: { wa: 0, calls: 0, ads: 0, hostess: 0, event: 0, fixed: 0, manual: 0 }, lines: [], shared: [], shared_total: 0, ignored: [], open: [], alerts: [], unverified: [], fx: { min: null, max: null, fallback: false }, ads_failed: [] };
     var lineBy = {}, sharedBy = {}, unv = {};
     ms.forEach(function (m) {
       st.revenue += m.revenue; st.refunds += m.refunds || 0; st.vat += m.vat; st.net += m.net; st.payments += m.payments || 0; st.fees += m.fees; st.fees_estimated += m.fees_estimated || 0;
@@ -49,7 +49,7 @@
       if (m.fx) { if (m.fx.fallback) st.fx.fallback = true; if (m.fx.min != null) st.fx.min = st.fx.min == null ? m.fx.min : Math.min(st.fx.min, m.fx.min); if (m.fx.max != null) st.fx.max = st.fx.max == null ? m.fx.max : Math.max(st.fx.max, m.fx.max); }
       var a = profit.sources && profit.sources.ads && profit.sources.ads[m.month]; if (a && a.ok === false) st.ads_failed.push(m.month);
     });
-    var order = { ads: 1, calls: 2, wa: 3, hostess: 4, fixed: 5, manual: 6 };
+    var order = { ads: 1, calls: 2, wa: 3, hostess: 4, event: 4.5, fixed: 5, manual: 6 };
     st.lines = Object.keys(lineBy).map(function (k) { var x = lineBy[k]; x.ils = r2(x.ils); if (x.usd != null) x.usd = r2(x.usd); return x; }).sort(function (a, b) { return (order[a.line] - order[b.line]) || (b.ils - a.ils); });
     st.shared = Object.keys(sharedBy).map(function (k) { var y = sharedBy[k]; y.ils = r2(y.ils); return y; }).sort(function (a, b) { return b.ils - a.ils; });
     st.unverified = Object.keys(unv);
@@ -74,7 +74,7 @@
     h += line('<b>הכנסות בלי מע"מ</b>', st.net, ';border-bottom:2px solid var(--line)');
     h += head('הוצאות של ishur');
     st.lines.forEach(function (x) {
-      var tag = (x.line === 'fixed' || x.line === 'manual' ? small(x.verified ? 'קבלה' : 'קבוע, בלי קבלה') : (x.verified ? '' : small('הערכה'))) + (x.usd != null ? small('$' + x.usd.toLocaleString('he-IL')) : '');
+      var tag = (x.line === 'fixed' || x.line === 'manual' ? small(x.verified ? 'קבלה' : 'קבוע, בלי קבלה') : (x.line === 'event' ? small('הוזן ביד') : x.verified ? '' : small('הערכה'))) + (x.usd != null ? small('$' + x.usd.toLocaleString('he-IL')) : '');
       h += line('&nbsp;&nbsp;' + esc((opts.labels && opts.labels[x.line]) || x.name) + tag, x.ils);   /* the page may name the usage lines itself */
     });
     h += line('&nbsp;&nbsp;עמלות סליקה (Grow, לפי אמצעי התשלום, לפני מע"מ)' + (st.fees_estimated ? small('לפי התעריף ב-' + st.fees_estimated + ' תשלומים') : ''), st.fees);
@@ -94,6 +94,8 @@
     notes.push('להפריש בצד: מע"מ ' + f(st.vat) + ' ₪' + (taxPct > 0 ? ' + מס הכנסה ' + f(tax) + ' ₪ = <b>' + f(st.vat + tax) + ' ₪</b>' : '') + '.');
     var dup = st.ignored.filter(function (g) { return g.why === 'receipt-exists'; });
     if (dup.length) notes.push('לא נספרו (' + IGN_HE['receipt-exists'] + '): ' + dup.map(function (g) { return esc(g.name) + (g.ils ? ' ₪' + f(g.ils) : '') + (st.months.length > 1 ? ' ' + label(g.month) : ''); }).join(' · ') + '.');
+    var hdup = st.ignored.filter(function (g) { return g.why === 'hostess-in-assignments'; });   /* 22/12 a typed hostess cost that the assignments already count */
+    if (hdup.length) notes.push('לא נספרו פעמיים (שכר דיילת שכבר נספר מהשיבוצים של אותו אירוע): ' + hdup.map(function (g) { return esc(g.name) + (g.ils ? ' ₪' + f(g.ils) : '') + (st.months.length > 1 ? ' ' + label(g.month) : ''); }).join(' · ') + '.');
     var failed = st.ignored.filter(function (g) { return g.why === 'failed-charge'; });
     if (failed.length) notes.push('חיובים שנכשלו ולא נספרו: ' + failed.map(function (g) { return esc(g.name); }).join(' · ') + '.');
     if (st.open.length) notes.push('<b>חודשים פתוחים:</b> ' + st.open.map(function (o) { return label(o.month) + ' (' + o.why.map(function (w) { return WHY_HE[w] || esc(w); }).join(', ') + ')'; }).join(' · ') + '.');
@@ -135,7 +137,7 @@
     return periods(profit).map(function (p) {
       var st = build(profit, p.key); if (!st) return '';
       return '<tr' + (p.key === 'all' ? ' style="font-weight:600"' : '') + '><td>' + esc(p.key === 'all' ? 'כל הזמן' : p.label) + (st.open.length && p.key !== 'all' ? ' <small style="color:var(--ink3)">פתוח</small>' : '') + '</td><td>' + f(st.revenue) + '</td><td>' + f(st.fees) + '</td><td>' + f(st.costs.wa + st.costs.calls) + '</td><td>' + f(st.costs.ads) +
-        '</td><td>' + f(st.costs.fixed + st.costs.manual + st.costs.hostess) + '</td><td>' + f(st.total) + '</td><td>' + f(st.vat) + '</td><td ' + col(st.profit) + '>' + f(st.profit) + '</td><td>' + f(st.shared_total) + '</td></tr>';
+        '</td><td>' + f(st.costs.fixed + st.costs.manual + st.costs.hostess + (st.costs.event || 0)) + '</td><td>' + f(st.total) + '</td><td>' + f(st.vat) + '</td><td ' + col(st.profit) + '>' + f(st.profit) + '</td><td>' + f(st.shared_total) + '</td></tr>';
     }).join('');
   }
 
