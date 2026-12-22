@@ -163,6 +163,7 @@ import { withRun, isOff } from './ops-run.js';   /* 03/11 ops center: runs ledge
 import { recordChange, recordDeploy } from './changes.js';   /* 03/11 change log (שינויים) */
 import { fixedCostAction, buildIncomeDays, editEventCosts, recentEventCosts, loadFixed, fixedForMonth, buildProfit, profitBlock, morningCheck, morningGapKey } from './ops-money.js';
 import { ledgerOnIpn, ledgerTick, ledgerAction, requestSweep, loadTopups } from './ledger.js';   /* 28/11 the "תנועות" tab */
+import { booksAction, booksTick, booksDirty } from './books.js';   /* 22/12 the "כספים" + "סיכום" tabs: one row per document, from the one profit calculation */
 import { fxFor, fxInfo, NO_FX, BAKED_USD } from './fx.js';   /* 22/12 one way from USD to ₪: the Bank of Israel rate of the charge's day */
 import { loadVexp, loadShare, applyToSeries, monthFixedItems, isCallVendor, vendorExpenseAction, vendorExpenseIngest, missingCharges } from './vendorexp.js';   /* 26/11 real vendor charges */   /* 03/11 recurring fixed costs */
 import BUILD_INFO from './build-info.json' with { type: 'json' };   /* written by scripts/build-info.mjs at deploy */
@@ -891,6 +892,7 @@ async function handleGrowIpn(request, env, url) {
   stream(env, { kind: 'pay', area: 'תשלום', action: '💳 Grow IPN · ' + String(flat.sum || flat.amount || flat.transactionSum || '') + ' ₪ · ' + String(flat.fullName || flat.payerName || flat.name || ''), ok: true, phone: String(flat.phone || flat.payerPhone || ''), req: request, detail: JSON.stringify(flat).slice(0, 1500), data: { ipn: flat } }).catch(() => {});
   /* 28/11 the "תנועות" tab: one KV write when cfg:ledger_tab is on; never throws, never touches the sheet from here */
   await ledgerOnIpn(env, flat, { parsePaidDesc }).catch(() => {});
+  await booksDirty(env);   /* 22/12 books.js: a payment came in → the money tab is rewritten on a coming tick (one KV key, never throws) */
 
   /* Richard clears OTHER businesses through the same Grow account, and the
      Grow webhook fires on every transaction. Only payments made on one of
@@ -9834,7 +9836,7 @@ async function handleAdspend(request, env, origin) {
   if (!isAdmin(env, body.admin_key)) return deny(403, 'bad-admin-key', origin);
   if (!env.RATE) return deny(503, 'kv-not-bound', origin);
   /* 03/11: recurring fixed costs (ops-money.js fixedCostAction); {month, items} below stays for the old board */
-  if (body.action) { const out = await fixedCostAction(env, body, ilDate().slice(0, 7), fetch, await fxFor(env, ilDate())); if (out.ok && body.action !== 'list') await requestSweep(env); if (out.ok && body.action !== 'list') await recordChange(env, { kind: 'edit', who: 'richard', summary_he: `עלות קבועה: ${({ add: 'נוספה', update: 'עודכנה', remove: 'הוסרה', telnyx: 'מספרי Telnyx עודכנו' })[body.action] || body.action}${body.item && body.item.name ? ' · ' + String(body.item.name).slice(0, 40) : body.id ? ' · ' + String(body.id).slice(0, 40) : ''}`, details: { route: '/api/fixedcost', action: body.action, id: body.id || (body.item && body.item.id) || null }, revert: { possible: false, how: 'none' } }).catch(() => {}); return okJson(out, origin); }
+  if (body.action) { const out = await fixedCostAction(env, body, ilDate().slice(0, 7), fetch, await fxFor(env, ilDate())); if (out.ok && body.action !== 'list') { await requestSweep(env); await booksDirty(env); }; if (out.ok && body.action !== 'list') await recordChange(env, { kind: 'edit', who: 'richard', summary_he: `עלות קבועה: ${({ add: 'נוספה', update: 'עודכנה', remove: 'הוסרה', telnyx: 'מספרי Telnyx עודכנו' })[body.action] || body.action}${body.item && body.item.name ? ' · ' + String(body.item.name).slice(0, 40) : body.id ? ' · ' + String(body.id).slice(0, 40) : ''}`, details: { route: '/api/fixedcost', action: body.action, id: body.id || (body.item && body.item.id) || null }, revert: { possible: false, how: 'none' } }).catch(() => {}); return okJson(out, origin); }
   const m = String(body.month || '').slice(0, 7);
   if (/^\d{4}-\d{2}$/.test(m) && body.ils != null) {
     await env.RATE.put('adspend:' + m, String(Math.max(0, Number(body.ils) || 0)));
@@ -9947,6 +9949,7 @@ async function costLogData(env, body = {}) {
   };
 }
 /* 28/11 what the ledger tick reads: the cost log, Meta's spend per day (the query /api/campaign-stats sends) and the call top-ups */
+function booksDeps() { return { ...opsDeps(), parsePaidDesc, alert }; }
 function ledgerDeps(env) {
   return { alert, sweepData: async ({ from, today, fresh }) => {
     const cost = await costLogData(env, { fresh: !!fresh });
@@ -13146,6 +13149,7 @@ const WORKER = {
        slot now carries the heartbeat: if the engine has not run in 30 hours,
        say so, because a silent engine is the failure nobody notices. */
     if (String(event.cron || '').startsWith('0 4 ')) {
+      ctx.waitUntil(booksTick(env, booksDeps(), { force: true }).catch(() => {}));   /* 22/12 books.js: the money tab, rewritten every morning (off unless cfg:books_tab is on) */
       ctx.waitUntil(refreshFridayReady(env).catch(() => {}));   /* 04/12 the Friday reminder of Sunday events: is its wording approved? */
       ctx.waitUntil(repCallsDaily(env, repCallDeps()).catch(() => {}));
       ctx.waitUntil(audit.job(env, 'clientFileArchive', () => clientFileArchive(env, clientFileDeps())).catch(() => {}));   /* 28/11 client-file.js: finished days → R2 (7 years), two per morning until it has caught up */   /* 28/11 rep-calls: stuck calls closed, recordings past the retention setting removed */
@@ -13215,6 +13219,7 @@ const WORKER = {
       return;
     }
     if (String(event.cron || '').startsWith('5-55/10')) {
+      ctx.waitUntil(booksTick(env, booksDeps()).catch(() => {}));   /* 22/12 books.js: after a money change, once the tab is 30 minutes old */
       if (String(env.LEADS_OWN || 'off') === 'on') ctx.waitUntil(opsJob(env, 'leadsOwnFold', () => import('./leads-own.js').then(m => m.fold(env))).catch(() => {}));   /* 19/12: the leads snapshot rebuilt from our own keys (not in the send cron) */
       ctx.waitUntil(opsJob(env, 'buildCalendarMonth', () => buildCalendarMonth(env, ilDate().slice(0, 7))).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'auditMeta', async () => audit.refreshMeta(env, await readSnapshot(env, 'background'))).catch(() => {}));
@@ -16273,16 +16278,22 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       return handleFixedCost(request, env, origin);
     }
     /* 26/11 the real vendor charges: admin list/add/remove/share, and Make's receipt scan (x-ingest-key) */
+    /* 22/12 books.js: the money tab. Admin only. preview writes nothing; write rewrites the two tabs. */
+    if (url.pathname === '/api/books' && request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
+      if (!isAdmin(env, b.admin_key || request.headers.get('X-Admin-Key'))) return deny(403, 'bad-admin-key', origin);
+      return okJson(await booksAction(env, b, booksDeps()), origin);
+    }
     if (url.pathname === '/api/vendor-expense' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
-      const vr = await vendorExpenseAction(env, b, await fxFor(env, ilDate())); if (['add', 'remove', 'share'].includes(b.action)) await requestSweep(env);
+      const vr = await vendorExpenseAction(env, b, await fxFor(env, ilDate())); if (['add', 'remove', 'share'].includes(b.action)) { await requestSweep(env); await booksDirty(env); };
       return okJson(vr, origin);
     }
     if (url.pathname === '/api/vendor-expense/ingest' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       const r = await vendorExpenseIngest(env, request, b);
-      if (r.status === 200 && !b.dry) await requestSweep(env);   /* 28/11: a receipt came in → its row on the next tick */
+      if (r.status === 200 && !b.dry) { await requestSweep(env); await booksDirty(env); };   /* 28/11: a receipt came in → its row on the next tick */
       return new Response(JSON.stringify(r.body), { status: r.status, headers: { 'Content-Type': 'application/json' } });
     }
     /* 28/11 the "תנועות" tab: status / preview / backfill / flush / sweep (ledger.js) */
@@ -17252,7 +17263,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         let cur = []; try { cur = JSON.parse(await env.RATE.get('evextra:' + t8) || '[]') || []; } catch {}
         const out = editEventCosts(cur, b.action === 'remove' ? { remove: b.id } : b, ilDate());
         if (!out.ok) return deny(400, out.error || 'bad-input', origin);
-        if (out.list.length) await env.RATE.put('evextra:' + t8, JSON.stringify(out.list)); else await env.RATE.delete('evextra:' + t8); await requestSweep(env);
+        if (out.list.length) await env.RATE.put('evextra:' + t8, JSON.stringify(out.list)); else await env.RATE.delete('evextra:' + t8); { await requestSweep(env); await booksDirty(env); };
         await env.RATE.delete('incdays').catch(() => {}); await env.RATE.delete('profit:v1').catch(() => {}); await env.RATE.delete('opsfin:90d').catch(() => {});   /* 22/12 the one profit calculation counts this row: no 10-minute wait, and the finance screen and the overview table (event-lines) show it at once */
         /* KV list() lags its own writes: the events changed in the last minutes are noted, and read by key (here and in ops-money.profitInputs) */
         let rec = {}; try { rec = JSON.parse(await env.RATE.get('evxrecent') || '{}') || {}; } catch {}

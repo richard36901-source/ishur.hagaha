@@ -124,7 +124,7 @@ export function monthProfit({ month, entries = [], refunds = [], costs = [], fx 
     let part = share && share[x.vendor] != null && x.vendor === 'make' ? Number(share[x.vendor]) : t.ishur, mine = x.ils * part;
     if (x.vendor === 'cloudflare') { const base = Math.min(mine, cfBase.left); cfBase.left -= base; mine -= base; }
     if (mine > 0.004) lines.push({ ...out, ils: r2(mine) });
-    if (x.ils - mine > 0.004) shared.push({ name: out.name, vendor: x.vendor, ils: r2(x.ils - mine), verified: out.verified, ...(x.day ? { day: x.day } : {}) });
+    if (x.ils - mine > 0.004) shared.push({ name: out.name, vendor: x.vendor, ils: r2(x.ils - mine), verified: out.verified, ...(x.day ? { day: x.day } : {}), ...(out.source ? { source: out.source } : {}), ...(out.usd != null ? { usd: out.usd, fx: out.fx } : {}) });   /* 22/12 books.js: the shared part keeps its receipt, so one document is one row */
   }
   const c = Object.fromEntries(COST_LINES.map((k) => [k, r2(lines.filter((l) => l.line === k).reduce((t, l) => t + l.ils, 0))]));
   fees = r2(fees);

@@ -118,6 +118,7 @@ export async function morningDocs(env, { from = PROFIT_FROM, to, fetchFn = fetch
 export async function runMorningCheck(env, { entries, refunds, today, fetchFn = fetch } = {}) {
   const m = await morningDocs(env, { to: today, fetchFn });
   if (!m.ok) return { ok: false, error: m.error, at: new Date().toISOString() };
+  await kvPut(env, 'morningdocs', { at: new Date().toISOString(), docs: m.docs }, 40 * 86400);   /* 22/12 books.js: the document numbers, for the invoice column of the money tab */
   const gaps = morningGaps({ docs: m.docs, entries, refunds, to: today });
   const list = Object.entries(gaps).flatMap(([month, g]) => g.map((x) => ({ month, ...x })));
   const rec = { ok: true, at: new Date().toISOString(), day: today, documents: m.docs.length, payments: entries.length, gaps, count: list.length, gap_ils: r2(list.reduce((t, x) => t + x.ils, 0)) };

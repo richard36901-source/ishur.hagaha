@@ -803,7 +803,7 @@ export async function profitInputs(env, d, { fresh = false } = {}) {
     const rows = (vx[m] || []).filter((r) => rowCounted(r, share)).map((r) => ({ ...r, failed: FAILED_RE.test(String(r.desc || '')) }));
     const money = (r) => (r.currency === 'USD' ? { usd: r.amount } : { ils: r.amount * (FLAT[r.currency] || 1) });
     const tops = rows.filter((r) => isCallVendor(r.vendor));
-    if (tops.some((r) => !r.failed)) for (const r of tops) costs.push({ line: 'calls', name: chargeLabel(r), day: r.day, ...money(r), vendor: r.vendor, receipt: true, verified: true, failed: r.failed, source: 'receipt' });
+    if (tops.some((r) => !r.failed)) for (const r of tops) costs.push({ line: 'calls', name: chargeLabel(r), day: r.day, ...money(r), vendor: r.vendor, receipt: true, verified: true, failed: r.failed, source: 'receipt:' + r.ref });   /* 22/12: the receipt number travels with the row (books.js), as on the tools below */
     else { for (const [day, v] of Object.entries(shircost)) if (inM(day, m)) costs.push({ line: 'calls', name: 'Retell · שימוש', day, usd: (Number(v) || 0) / 100, vendor: 'retell', verified: false, source: 'usage' });
       for (const [day, v] of Object.entries(smscost)) if (inM(day, m)) costs.push({ line: 'calls', name: 'Telnyx · SMS', day, usd: (Number(v) || 0) / 100, vendor: 'telnyx', verified: false, source: 'usage' }); }
     /* ads: the ad account's own spend; the hand-kept number only when Meta did not answer */
