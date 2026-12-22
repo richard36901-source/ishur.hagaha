@@ -50,7 +50,6 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
       { href: 'bills.html', label: 'חשבונות לתשלום' } ] },   /* 30/11 usage not paid yet + due dates (worker/bills.js) */
     { href: 'leads.html', label: 'מכירות', icon: ic.sales, sub: [
       { href: 'leads.html', label: 'לידים' },
-      { href: 'leads.html#script', label: 'תסריטי שיחה' },
       { href: 'leads.html#paylink', label: 'קישורים' },
       { href: 'clients.html#referrals', label: 'הפניות ושגרירים' },
       { href: 'team.html', label: 'מוקד' } ] },   /* 16/11: agents, shifts and who owns which WhatsApp conversation (dialling still off) */   /* 16/11 Richard: referrals belong to sales (the screen itself stays a tab of the clients page) */
@@ -91,6 +90,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     { href: 'users.html', label: 'משתמשים והרשאות', short: 'משתמשים', icon: ic.rules },
     { href: 'app-admin.html', label: 'אפליקציה', icon: ic.ops },   /* 07/12 app accounts, devices, errors, usage, IP blocks (worker/app-admin.js) */
     { href: 'agreements.html', label: 'הסכמים', icon: ic.rules },   /* 07/12 our own e-sign: documents, evidence, PDF (worker/esign.js) */
+    { href: 'leads.html#script', label: 'תסריטי שיחה', icon: ic.rules },   /* 22/12 Richard: out of the sales row (every lead card has the script); here only to edit it */
   ];
   /* 05/12 evening, Richard: five links in the rail were too many. ONE "ניהול" entry at the rail's bottom; the five pages are its chooser row on top, like every other section */
   var ADMIN = { href: 'admin.html?view=ctl', label: 'ניהול', icon: ic.ops, sub: MGMT.map(function (m) { return { href: m.href, label: m.label }; }) };
