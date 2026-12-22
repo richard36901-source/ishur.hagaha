@@ -28,13 +28,14 @@ ${tableView([{ he: 'תקופה', k: 'bucket' }, ...keys.map((k) => ({ he: KIND_H
 }
 /* 22/12: the months, the growth and the events of the ONE profit calculation (worker/profit.js) replace the older arithmetic */
 export function withProfit(d) {
-  const p = d && d.profit; if (!p || !Array.isArray(p.pnl)) return d;
+  const p = d && d.profit; if (!p || !Array.isArray(p.pnl)) return { ...d, pnl: [], growth: [], events: [], profit_missing: true };   /* the older numbers are never drawn in its place */
   const from = String((d.range && d.range.from) || '').slice(0, 7);
   return { ...d, pnl: p.pnl.filter((x) => !from || x.month >= from).map((x) => ({ manual_items: {}, ...((d.pnl || []).find((o) => o.month === x.month) || {}), ...x })), growth: p.growth || d.growth, events: p.events || d.events, one_calc: true };
 }
 export function pnlCard(d) {
   const rows = d.pnl;
   if (d.one_calc) return pnlCardOne(d, rows);
+  if (d.profit_missing) return `<section class="card"><div class="mny-h"><h2 class="h2">רווח ishur ₪ לפי חודש</h2></div><p class="sub">הרווח לא חושב כרגע${d.profit_error ? ' (' + esc(d.profit_error) + ')' : ''}. המספרים לא מוצגים עד שהחישוב חוזר.</p></section>`;
   const chart = lineChart([{ key: 'rev', label: 'הכנסות', points: rows.map((p) => ({ x: p.month, y: p.revenue })) }, { key: 'cost', label: 'הוצאות', points: rows.map((p) => ({ x: p.month, y: p.costs.total })) }, { key: 'net', label: 'רווח נקי', points: rows.map((p) => ({ x: p.month, y: p.net })) }], { xLabel: monthHe, title: 'רווח והפסד לפי חודש' });
   const tr = (p) => `<tr><td>${esc(monthHe(p.month))}</td><td class="num">${esc(ils(p.revenue))}</td><td class="num">${esc(ils(p.costs.wa))}${p.wa_estimated ? '<span class="est"> ≈</span>' : ''}</td><td class="num">${esc(ils(p.costs.calls))}<span class="est"> ≈</span></td><td class="num">${esc(ils(p.costs.hostess))}</td><td class="num">${esc(ils(p.costs.ads))}</td><td class="num">${esc(ils(p.costs.fixed))}</td><td class="num">${esc(ils(p.costs.manual))}</td><td class="num">${signed(p.gross)}</td><td class="num"><b>${signed(p.net)}</b></td><td class="num">${esc(pct(p.margin_pct))}</td></tr>`;
   return `<section class="card"><div class="mny-h"><h2 class="h2">רווח והפסד ₪ · מרווח לפי חודש</h2></div>${chart}

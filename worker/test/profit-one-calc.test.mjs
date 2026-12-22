@@ -142,7 +142,7 @@ test('ONE fixture → finance screen, periodic report, per-event profit and the 
   const oct = fin.profit.months.find((m) => m.month === '2026-10');
   assert.equal(oct.revenue, 1180); assert.equal(oct.vat, 180); assert.equal(oct.net, 1000);
   assert.equal(oct.fees, 17.72);                                                     /* the sheet keeps a Grow reference → card tariff, before VAT */
-  assert.equal(oct.costs.wa, 13.2);                                                   /* Meta's own spend, $2 on each of the two WABAs × the day's 3.30; not templates × 0.0053 × 3.7 */
+  assert.equal(oct.costs.wa, 19.8);                                                   /* Meta's own spend, $2 on each of the three WABAs × the day's 3.30; not templates × 0.0053 × 3.7 */
   assert.equal(oct.costs.ads, 1000);                                                  /* the account's own spend: not the hand-kept 150, not the other account's 777 */
   const make = oct.lines.filter((l) => l.vendor === 'make'); assert.deepEqual(make.map((l) => [l.name, l.ils]), [['Make · מנוי', 30.03]]);   /* $10 × 3.30 × 91%; "מייק 90" and manual 35 gone */
   assert.equal(oct.costs.manual, 0);
@@ -180,4 +180,30 @@ test('the daily alert of the check goes to Slack (alert), never through a WhatsA
   const i = src.indexOf("await step('morning_check'"), block = src.slice(i, src.indexOf('}).catch(() => {});', i));
   assert.ok(i > 0 && /await alert\(env, 'כספים'/.test(block));
   assert.equal(/sendText|sendClient|sendTemplate|sendReplyButtons|waSend/.test(block), false);
+});
+
+test('the ops finance screen draws the one calculation, and says so instead of drawing the older numbers when it is missing', async () => {
+  let mod; try { mod = await import('../../assets/ops/lazy/finance.js'); } catch (e) { assert.fail('finance.js does not load outside a browser: ' + e.message); }
+  const e = fixture(), fin = await (await get(e, '/api/ops/finance?range=90d')).json();
+  const d = mod.withProfit(fin), oct = fin.profit.months.find((m) => m.month === '2026-10');
+  assert.equal(d.one_calc, true); assert.equal(d.pnl.find((p) => p.month === '2026-10').net, oct.profit);
+  const html = mod.pnlCard(d);
+  assert.ok(html.includes('רווח ishur') && html.includes('מע״מ') && html.includes('עמלות Grow') && html.includes('כלים משותפים'));
+  assert.ok(html.includes('פתוח'), 'an open month is marked');
+  const full = mod.view(fin, { range: '90d', month: '', vendor: 'cloudflare', fixed: null });
+  assert.ok(full.includes('רווח ishur ₪ לפי חודש'));
+  const { profit: _p, ...old } = fin, miss = mod.withProfit({ ...old, profit_error: 'x' });
+  assert.equal(miss.profit_missing, true); assert.deepEqual(miss.pnl, []);
+  assert.ok(mod.pnlCard(miss).includes('הרווח לא חושב כרגע')); assert.ok(mod.view({ ...old, profit_error: 'x' }, { range: '90d', month: '', vendor: 'cloudflare', fixed: null }).includes('הרווח לא חושב כרגע'));
+});
+test('a USD row priced by the flat rate, and a month Meta answers "no spend" for although templates went out, are both flagged', async () => {
+  const m = monthProfit({ month: '2026-09', today: '2026-12-22', fx: {}, flags: { gaps: { '2026-09': [] } }, entries: [], costs: [{ line: 'wa', name: 'WhatsApp · Meta', day: '2026-09-03', usd: 1, verified: true }] });
+  assert.ok(m.open_why.includes('fx-fallback')); assert.equal(m.costs.wa, FX_FALLBACK);
+  const { loadMetaWa } = await import('../profit-sources.js');
+  const zero = async () => new Response(JSON.stringify({ pricing_analytics: { data: [{ data_points: [] }] } }));
+  const d = { clientWaba: () => '1060242146337688', clientToken: () => 'ct' }, envK = { WA_TOKEN_GUESTS: 't', RATE: kv() };
+  const r = await loadMetaWa(envK, d, ['2026-09'], '2026-12-22', { fetchFn: zero, sentDays: ['2026-09-10'] });
+  assert.equal(r['2026-09'].ok, false); assert.match(r['2026-09'].error, /no-spend/); assert.equal(await envK.RATE.get('wameta:2026-09'), null);
+  const quiet = await loadMetaWa(envK, d, ['2026-09'], '2026-12-22', { fetchFn: zero, sentDays: [] });
+  assert.equal(quiet['2026-09'].ok, true); assert.equal(quiet['2026-09'].usd, 0);
 });

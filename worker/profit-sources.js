@@ -11,7 +11,7 @@ import { token as morningToken } from './invoice.js';
 const jp = (s) => { try { return JSON.parse(s); } catch { return null; } };
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const GRAPH = 'https://graph.facebook.com/v21.0';
-const GUEST_WABA = '1378764257421712';
+const GUEST_WABA = '1378764257421712', PORTFOLIO_WABA = '2815615772154486';
 const HOURS = 3600e3;
 export const AD_ACCOUNT = 'act_1944903292858482';   /* ishur's ad account; nothing else is ever summed */
 const nextMonth = (m) => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; };
@@ -48,22 +48,27 @@ async function wabaMonth(w, month, now, fetchFn) {
   const pa = j && j.pricing_analytics && j.pricing_analytics.data;
   if (!pa) return { name: w.name, waba: w.waba, error: (j && j.error && j.error.message) || 'http ' + (r ? r.status : 'unreachable') };
   const days = {};
-  for (const blk of pa) for (const p of blk.data_points || []) { const day = new Date(Number(p.start) * 1000).toISOString().slice(0, 10); days[day] = (days[day] || 0) + (Number(p.cost) || 0); }
+  for (const blk of pa) for (const p of (blk && blk.data_points) || []) { const t = Number(p && p.start) * 1000; const day = Number.isFinite(t) && t > 0 ? new Date(t).toISOString().slice(0, 10) : month + '-01'; days[day] = (days[day] || 0) + (Number(p.cost) || 0); }
   return { name: w.name, waba: w.waba, usd: r2(Object.values(days).reduce((a, b) => a + b, 0)), days };
 }
-export async function loadMetaWa(env, d, months, today, { fetchFn = fetch, fresh = false, now = Date.now() } = {}) {
-  const wabas = [{ name: 'guests', waba: GUEST_WABA, tok: env.WA_TOKEN_GUESTS }, { name: 'client', waba: d.clientWaba ? d.clientWaba(env) : '', tok: d.clientToken ? d.clientToken(env) : '' }].filter((w) => w.tok && w.waba);
+/* sentDays: days on which the system itself sent templates (wastat). Meta answering "no spend" for a month that has them is not believed. */
+export async function loadMetaWa(env, d, months, today, { fetchFn = fetch, fresh = false, now = Date.now(), sentDays = [] } = {}) {
+  const seenW = new Set();
+  const wabas = [{ name: 'guests', waba: GUEST_WABA, tok: env.WA_TOKEN_GUESTS }, { name: 'portfolio', waba: PORTFOLIO_WABA, tok: env.WA_TOKEN_GUESTS }, { name: 'client', waba: d.clientWaba ? d.clientWaba(env) : '', tok: d.clientToken ? d.clientToken(env) : '' }].filter((w) => w.tok && w.waba && !seenW.has(w.waba) && seenW.add(w.waba));
   const out = {};
   for (const m of months) {
     const c = await kvGet(env, 'wameta:' + m), cur = m === today.slice(0, 7);
     if (!fresh && c && c.ok && (c.closed || now - c.at < 6 * HOURS)) { out[m] = c; continue; }
     if (!wabas.length) { out[m] = { ok: false, error: 'no-whatsapp-token' }; continue; }
     const per = await Promise.all(wabas.map((w) => wabaMonth(w, m, now, fetchFn)));
-    const bad = per.filter((p) => p.error);
+    /* the guests WABA is the one that must answer; another WABA the token cannot read is named, not fatal */
+    const bad = per.filter((p) => p.error && p.name === 'guests');
+    const total0 = per.reduce((t, p) => t + (p.usd || 0), 0);
+    if (!bad.length && !(total0 > 0) && sentDays.some((x) => String(x).slice(0, 7) === m)) bad.push({ name: 'guests', error: 'meta-returned-no-spend-for-a-month-with-sends' });
     if (bad.length) { out[m] = c && c.ok ? { ...c, stale: true } : { ok: false, error: bad.map((p) => `${p.name}: ${p.error}`).join(' | ').slice(0, 300), wabas: per.map((p) => ({ name: p.name, waba: p.waba, usd: p.usd, error: p.error })) }; continue; }
-    const days = {}; for (const p of per) for (const [day, v] of Object.entries(p.days)) days[day] = r2((days[day] || 0) + v);
+    const days = {}; for (const p of per) for (const [day, v] of Object.entries(p.days || {})) days[day] = r2((days[day] || 0) + v);
     /* closed only once Meta had three days after the month's end to settle it */
-    const rec = { ok: true, at: now, closed: !cur && now > Date.parse(nextMonth(m) + '-04T00:00:00Z'), days, usd: r2(Object.values(days).reduce((a, b) => a + b, 0)), wabas: per.map((p) => ({ name: p.name, waba: p.waba, usd: p.usd })) };
+    const rec = { ok: true, at: now, closed: !cur && now > Date.parse(nextMonth(m) + '-04T00:00:00Z'), days, usd: r2(Object.values(days).reduce((a, b) => a + b, 0)), wabas: per.map((p) => ({ name: p.name, waba: p.waba, usd: p.usd, ...(p.error ? { error: String(p.error).slice(0, 160) } : {}) })) };
     await kvPut(env, 'wameta:' + m, rec); out[m] = rec;
   }
   return out;

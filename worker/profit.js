@@ -116,6 +116,7 @@ export function monthProfit({ month, entries = [], refunds = [], costs = [], fx 
   if (!today || monthEnd(month) >= today) why.push('month-not-ended');
   if (feeEst) why.push('grow-report-missing');           /* fees by the tariff, not by Grow's own report */
   if (flags.truncated) why.push('payments-read-cut');
+  if (fxUsed.fallback) why.push('fx-fallback');           /* a USD row priced by the flat rate: the Bank of Israel table was not read */
   if (flags.gaps == null) why.push('morning-not-checked'); else if (gapIls > 1) why.push('morning-gap');
   return { month, revenue, refunds: refunded, vat, net, payments, by_method: byMethod, fees, fees_estimated: feeEst,
     costs: { ...c, fees, total }, lines, profit, margin_pct: net > 0 ? Math.round(1000 * profit / net) / 10 : null,

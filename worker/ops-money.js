@@ -564,7 +564,7 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
     });
     /* 22/12: `profit` = the ONE profit calculation (profit.js): months from 2026-09 with VAT, fees, daily USD rate and Meta's own spend, and the events by the same rule.
        `pnl` and `events` below keep the older arithmetic (no VAT, no fees): ops-money-routes.test pins it, and Richard decides when it goes. The screen and the MCP tool read `profit`. */
-    const pr = await buildProfit(env, d, { fresh }).catch(() => null);
+    let prErr = ''; const pr = await buildProfit(env, d, { fresh }).catch((e) => { prErr = String((e && e.message) || e).slice(0, 200); return null; });
     const callsIls = {}; for (const c of calls.items || []) { const t8 = String(c.token || '').slice(0, 8); if (t8) callsIls[t8] = (callsIls[t8] || 0) + (Number(c.cost) || 0); }
     const evcostIls = {}; for (const [k, v] of Object.entries(evcost)) evcostIls[k.replace(/^evcost:/, '')] = (Number(v) || 0) / 100;
     const invByToken = {}; for (const [k, v] of Object.entries(invKv)) invByToken[k.replace(/^invoice:/, '')] = jp(v);
@@ -580,7 +580,7 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
       fixed_recurring: fixedRec,
       fixedcost: Object.fromEntries(Object.entries(fixedcost).map(([k, v]) => [k.replace(/^fixedcost:/, ''), jp(v) || []])),
       events: eventEconomics(events, { entries, evcostIls, callsIls, hostessPay, refundIls: refundByTok8(refunds) }),
-      ...(pr && Array.isArray(pr.months) ? { profit: profitBlock(pr, eventEconomics(events, { entries, evcostIls, callsIls, hostessPay, refundIls: refundByTok8(refunds), vat: true, feeByTok: pr.fee_by_tok || {} })) } : {}),
+      ...(pr && Array.isArray(pr.months) ? { profit: profitBlock(pr, eventEconomics(events, { entries, evcostIls, callsIls, hostessPay, refundIls: refundByTok8(refunds), vat: true, feeByTok: pr.fee_by_tok || {} })) } : { profit_error: prErr || 'profit-not-built' }),   /* never a silent fall back to the older numbers */
       invoices: invoiceRows(events, invByToken),
       cash: { hostess_owed: r2(owed), hostess_paid: r2(paidOut), meta_ads_owed: meta.meta_ads ? meta.meta_ads.extra.balance_owed : null, telnyx_balance_usd: meta.telnyx ? meta.telnyx.amount : null },
       estimates: ['revenue split of package payments that include hostesses/design (list price)', 'WhatsApp cost on days without wacost (tmpl × $0.0053)', 'calls ₪ = Retell USD × 3.7 + SMS (Telnyx USD × 3.7)', 'per-event msgs = evcost − audited calls'],
@@ -745,7 +745,8 @@ export async function profitInputs(env, d, { fresh = false } = {}) {
     kvMap(d, env, 'smscost:').then((o) => strip(o, /^smscost:/)), kvMap(d, env, 'adspend:').then((o) => strip(o, /^adspend:/)), kvMap(d, env, 'fixedcost:').then((o) => strip(o, /^fixedcost:/)),
     kvMap(d, env, 'costman:').then((o) => strip(o, /^costman:/)), storeAll(env, 'hostess_assignments'), loadVexp(env, months), loadShare(env), loadFixed(env, today.slice(0, 7)),
     loadFx(env, today, { fresh }), loadMorningCheck(env)]);
-  const [wameta, adsact] = await Promise.all([loadMetaWa(env, d, months, today, { fresh }), loadMetaAds(env, d, months, today, { fresh })]);
+  const sentDays = Object.entries(wastat).filter(([, v]) => Number((jp(v) || {}).tmpl) > 0).map(([day]) => day);
+  const [wameta, adsact] = await Promise.all([loadMetaWa(env, d, months, today, { fresh, sentDays }), loadMetaAds(env, d, months, today, { fresh })]);
   const costs = [], inM = (day, m) => String(day).slice(0, 7) === m;
   for (const m of months) {
     /* WhatsApp: Meta's own spend per WABA; only when Meta did not answer, the old per-day estimate, labelled */
