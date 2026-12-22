@@ -118,8 +118,8 @@ export const TOOLS = [
   { name: 'finance', title: 'Finance', description: 'Income, costs and ishur profit. `profit.months` holds every month from 2026-09 by the one calculation all screens use: revenue, VAT, net, Grow fees, each cost line, profit, shared tools (not deducted), open months. `events` is the profit per event by the same rule.', input: schema(),
     run: async c => { const { ok, ...j } = await inner(c, '/api/ops/finance?range=90d', {}, 'GET');
       /* 22/12: the older month table (no VAT, no fees) never leaves through this tool once the one calculation is there */
-      if (!j.profit || !Array.isArray(j.profit.months)) throw new Error('profit-not-built ' + String(j.profit_error || ''));
-      { const { pnl: _p, growth: _g, events: ev, ...profit } = j.profit; delete j.pnl; delete j.growth; j.profit = profit; if (ev) j.events = ev; }
+      if (!j.profit || !Array.isArray(j.profit.months)) { if (j.pnl || j.growth) { delete j.pnl; delete j.growth; j.profit_error = String(j.profit_error || 'profit-not-built'); } }   /* no silent fall back to the older months */
+      else { const { pnl: _p, growth: _g, events: ev, ...profit } = j.profit; delete j.pnl; delete j.growth; j.profit = profit; if (ev) j.events = ev; }
       return j; } },
 ];
 
