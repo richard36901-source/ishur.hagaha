@@ -257,7 +257,8 @@ export function aggregateSendBoard(input) {
     const tok = resolveTok(o.token || (sts[0] && sts[0].token), phone);
     const ev = evByTok[tok]; if (!ev) continue;
     const ts = Number(o.ts) || Date.parse(o.at) || 0;
-    const type = typeOf({ template: d.template, wave: sts.length ? sts[0].wave : '', at: ts }, ev);
+    /* 22/12: the wave of the delivery row; a send with none (rejected at once, or its wamid record is gone) uses the wave written on the send row itself */
+    const type = typeOf({ template: d.template, wave: sts.length && sts[0].wave != null && sts[0].wave !== '' ? sts[0].wave : (d.wave == null ? '' : d.wave), at: ts }, ev);
     if (!type) continue;
     if (d.wamid) seenOut.add(d.wamid);
     const k = `${tok}|${type}|${phone}`;

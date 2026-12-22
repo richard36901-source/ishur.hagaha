@@ -155,6 +155,16 @@ test('send board: wave 4 has its own row (audience, sent, failed) and wave 1 kee
   assert.equal(types.w4.templates.hazmana_ishur_v2, 4);
 });
 
+test('send board: a send that Meta refused at once has no delivery row — the wave written on the send row itself types it', () => {
+  const ev = { token: TOK, name: 'משפחת ישראלי', date: '2026-12-24', plan: 'premium', waves: { 1: '2026-12-21', 2: '', 3: '' }, held: false, eventday: null };
+  const guests = { [TOK]: [{ name: 'אורח 1', phone: ph(1), id: 'G1', rsvp: '', table: '' }] };
+  const refused = { ...outRow(D22, 1, '', 'hazmana_ishur_v2', { wave: '4', error: '131026 undeliverable' }), ok: false };
+  const r = aggregateSendBoard({ today: TODAY, now: NOW, events: [ev], guests, waOut: [outRow(D21, 1, 'W1-1', 'hazmana_ishur_v2'), refused], waStatus: [stRow(D21, 1, 'W1-1', 'delivered', 1)], gates: { paused: false, cap_all: false, window: { open: true } }, coverageFrom: '2026-12-19' });
+  const types = Object.fromEntries(r.events[0].types.map(t => [t.key, t]));
+  assert.equal(types.w1.sent, 1); assert.equal(types.w1.delivered, 1); assert.equal(types.w1.failed.total + types.w1.pending.total, 0, 'the refusal is not put on wave 1');
+  assert.equal(types.w4.audience, 1); assert.equal(types.w4.sent, 0); assert.equal(types.w4.failed.total + types.w4.pending.total, 1);
+});
+
 test('the week plan from the live numbers: wave 1 on 21/12 is done at 481 of 484, today\'s 427 are the second reminder with its own audience', () => {
   const p = composePlan(base({
     sends: [{ day: '2026-12-21', tok8: T8, type: 'w1', sent: 481, failed: 32 }, { day: TODAY, tok8: T8, type: 'w4', sent: 427, failed: 39 }],
