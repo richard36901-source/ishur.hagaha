@@ -61,7 +61,7 @@
 
   /* ── frame ── */
   function skeleton() { $('view').innerHTML = '<div class="sk" style="height:2rem;width:45%"></div><div class="sk" style="height:6rem"></div><div class="sk" style="height:3.4rem"></div><div class="sk" style="height:3.4rem"></div><div class="sk" style="height:3.4rem"></div>'; }
-  function gate() { $('app').hidden = true; $('gate').hidden = false; $('gateT').innerHTML = sid ? 'הקישור לא מזוהה. בקשו מאיתנו קישור חדש.' : 'נדרשת כניסה. <a class="link" href="/next/login.html?back=%2Fcrew.html">לכניסה</a>'; }
+  function gate() { $('app').hidden = true; $('gate').hidden = false; $('gateT').innerHTML = sid ? 'הקישור לא מזוהה. בקשו מאיתנו קישור חדש.' : 'נדרשת כניסה. <a class="link" href="/next/login.html?back=' + (/^\/next\//.test(location.pathname) ? '%2Fnext%2Fcrew.html' : '%2Fcrew.html') + '">לכניסה</a>'; }   /* 22/12 the back-office copy (/next/crew.html) comes back to itself, so the installed app stays inside its own area */
   function frame(j) {
     S.me = j.me; S.today = j.today;
     $('meName').textContent = j.me.name || ''; $('meRole').textContent = j.me.role_he || '';

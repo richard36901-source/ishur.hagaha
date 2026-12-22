@@ -35,7 +35,7 @@ function answer(p) {
   return { ok: true };
 }
 let browser; try { browser = await chromium.launch(); } catch (e) { browser = await chromium.launch({ channel: 'chrome' }); }
-async function open(viewport, scheme, ls = {}, meDelay = 0) {
+async function open(viewport, scheme, ls = {}, meDelay = 0, at = '/next/leads.html') {
   const cx = await browser.newContext({ viewport, locale: 'he-IL', colorScheme: scheme });
   await cx.addInitScript(([sc, ls]) => { try { localStorage.setItem('ishur_calls_key', 'test-key'); localStorage.setItem('ishur_theme', sc); for (const k in ls) localStorage.setItem(k, ls[k]); } catch (e) {} }, [scheme, ls]);
   const page = await cx.newPage(); const errs = [];
@@ -54,8 +54,8 @@ async function open(viewport, scheme, ls = {}, meDelay = 0) {
     if (u.pathname === '/api/admin/home') return route.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify({ results: ((b && b.calls) || []).map(c => ({ s: 200, t: JSON.stringify(answer(c.p)) })) }) });
     return route.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify(answer(u.pathname + u.search)) });
   });
-  await page.goto(base + '/next/leads.html');
-  await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(700);
+  await page.goto(base + at);
+  if (/leads\.html/.test(at)) await page.waitForSelector('#rows .lead[data-p]', { state: 'attached' }); await page.waitForTimeout(700);
   return { cx, page, errs };
 }
 const shot = async (page, name) => {
@@ -162,6 +162,67 @@ for (const scheme of ['light', 'dark']) {
   await shot(page, 'leads-toolbar-390-' + scheme);
   ok(!errs.length, '390 ' + scheme + ': no script or console errors', errs.join(' | '));
   await cx.close();
+}
+
+/* ── 22/12 "תסריטי שיחה" left the sales row and sits in ניהול (next/assets/adminbar.js) ── */
+const bar = (page) => page.evaluate(() => { const vis = e => !!(e && e.getClientRects().length); const t = a => (a.querySelector('.lf') || a).textContent.trim();
+  return { rail: [...document.querySelectorAll('nav.ibar a.on')].filter(vis).map(t), row: (document.querySelector('.ibar-sub') || { getAttribute: () => '' }).getAttribute('aria-label'),
+    pills: [...document.querySelectorAll('.ibar-sub a')].filter(vis).map(a => a.textContent.trim()), pillOn: [...document.querySelectorAll('.ibar-sub a.on')].map(a => a.textContent.trim()).join(),
+    any: [...document.querySelectorAll('nav.ibar a, .ibar-sub a, .ibar-menu a, .ibar-tmenu a')].filter(vis).filter(a => /תסריטי שיחה/.test(a.textContent)).length,
+    fold: !!(document.getElementById('pbfold') || {}).open, edit: vis(document.getElementById('pb-edit-btn')), list: vis(document.getElementById('rows')) }; });
+for (const scheme of ['light', 'dark']) {
+  console.log('\nnav: "תסריטי שיחה" in ניהול, ' + scheme);
+  let o = await open({ width: 1440, height: 900 }, scheme); let s = await bar(o.page);
+  ok(s.rail.join() === 'מכירות' && s.row === 'מכירות' && !s.pills.includes('תסריטי שיחה') && s.pills.join('|') === 'לידים|קישורים|הפניות ושגרירים|מוקד', 'leads page: the sales row has no "תסריטי שיחה", only מכירות is lit in the rail', JSON.stringify(s));
+  await o.page.goto(base + '/next/leads.html#lead=m1'); await o.page.waitForTimeout(500); s = await bar(o.page);
+  ok(s.rail.join() === 'מכירות', 'a link to one lead (#lead=…) keeps the rail on מכירות', s.rail.join());
+  await o.cx.close();
+  o = await open({ width: 1440, height: 900 }, scheme, {}, 0, '/next/admin.html?view=ctl'); s = await bar(o.page);
+  ok(s.rail.join() === 'ניהול' && s.pills.includes('תסריטי שיחה'), 'admin: the ניהול row lists "תסריטי שיחה"', JSON.stringify([s.rail, s.pills]));
+  await o.page.locator('.ibar-sub a', { hasText: 'תסריטי שיחה' }).click(); await o.page.waitForSelector('#pb-edit-btn', { timeout: 8000 }).catch(() => {}); await o.page.waitForTimeout(700); s = await bar(o.page);
+  ok(/leads\.html#script$/.test(o.page.url()) && s.rail.join() === 'ניהול' && s.row === 'ניהול' && s.pillOn === 'תסריטי שיחה', 'opened from ניהול: the rail shows ניהול, its row is on top, "תסריטי שיחה" is the lit pill', JSON.stringify([o.page.url().slice(base.length), s.rail, s.row, s.pillOn]));
+  ok(s.fold && s.edit && !s.list, 'the page shows the scripts with the "עריכה" button, and not the leads list', JSON.stringify([s.fold, s.edit, s.list]));
+  await shot(o.page, 'nav-script-in-management-' + scheme);
+  await o.page.evaluate(() => { location.hash = ''; }); await o.page.waitForTimeout(400); s = await bar(o.page);
+  ok(s.rail.join() === 'מכירות' && s.row === 'מכירות', 'back to the list (no #part): the rail and the row go back to מכירות without a reload', JSON.stringify([s.rail, s.row]));
+  ok(!o.errs.length, 'nav ' + scheme + ': no script or console errors', o.errs.join(' | ')); await o.cx.close();
+}
+{
+  console.log('\nnav: a limited signed-in user');
+  for (const at of ['/next/leads.html', '/next/leads.html#script']) {
+    const o = await open({ width: 1440, height: 900 }, 'light', { ishur_calls_key: 'us.test-session' }, 0, at); const s = await bar(o.page);
+    ok(s.any === 0 && s.rail.join() === 'מכירות', 'limited user at ' + at.slice(6) + ': no "תסריטי שיחה" link anywhere in the bar, the rail stays on מכירות', JSON.stringify([s.any, s.rail, s.pills]));
+    await o.cx.close();
+  }
+}
+
+/* ── 22/12 the staff page inside the installed app "ishur · ניהול": the back office opens /next/crew.html (inside the app's scope) ── */
+{
+  console.log('\nstaff page inside the installed app');
+  const man = JSON.parse(fs.readFileSync(path.join(root, 'next/manifest.webmanifest'), 'utf8'));
+  ok(man.scope === '/next/' && man.start_url === '/next/admin.html?pwa=1' && man.name === 'ishur · ניהול', 'the app keeps its name, start address and scope', JSON.stringify([man.name, man.start_url, man.scope]));
+  const strip = (f) => fs.readFileSync(path.join(root, f), 'utf8').split('\n').filter(l => !/^<!-- 22\/12 TWIN of/.test(l) && !/^<link rel="manifest" href="\/next\/manifest\.webmanifest">$/.test(l)).join('\n');
+  ok(strip('next/crew.html') === strip('crew.html') && fs.readFileSync(path.join(root, 'next/crew.html'), 'utf8') !== fs.readFileSync(path.join(root, 'crew.html'), 'utf8'), 'next/crew.html is /crew.html line for line, plus its comment and the manifest line');
+  const inScope = (u) => new URL(u).pathname.startsWith(man.scope);
+  const o = await open({ width: 1440, height: 900 }, 'light', {}, 0, '/next/team.html');
+  const links = await o.page.$$eval('a[href*="crew.html"]', as => as.map(a => a.href));
+  ok(links.length >= 2 && links.every(inScope), 'back office (team page + the bar): every link to the staff page is inside the app scope', links.map(l => l.slice(base.length)).join(' '));
+  await o.cx.close();
+  const c = await open({ width: 1440, height: 900 }, 'light', {}, 0, '/next/calendar.html');
+  const l2 = await c.page.$$eval('a[href*="crew.html"]', as => as.map(a => a.href));
+  ok(l2.length >= 1 && l2.every(inScope), 'calendar page: the same', l2.map(l => l.slice(base.length)).join(' ')); await c.cx.close();
+  /* the page itself under /next/: its files load, it names the back-office app, and a signed-out person is sent back to this same address */
+  const cx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'he-IL' }); const page = await cx.newPage(); const errs = [];
+  page.on('pageerror', e => errs.push(e.message)); page.on('response', r => { if (r.url().startsWith(base) && r.status() >= 400) errs.push('HTTP ' + r.status() + ' ' + r.url().slice(base.length)); });
+  await cx.route('**/*', route => { const u = new URL(route.request().url()); if (u.origin === base) return route.continue(); if (!u.pathname.startsWith('/api/')) return route.abort(); return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: '{"ok":false}' }); });
+  await page.goto(base + '/next/crew.html'); await page.waitForSelector('#gate:not([hidden])'); await page.waitForTimeout(400);
+  const st = await page.evaluate(() => ({ man: [...document.querySelectorAll('link[rel=manifest]')].map(l => l.getAttribute('href')).join(), back: (document.querySelector('#gateT a') || {}).href || '', path: location.pathname }));
+  ok(inScope(base + st.path) && st.man === '/next/manifest.webmanifest', '/next/crew.html: inside the scope, one manifest, the back-office one (the staff app manifest is not added)', JSON.stringify(st));
+  ok(/back=%2Fnext%2Fcrew\.html$/.test(st.back), '/next/crew.html signed out: the sign-in link comes back to /next/crew.html', st.back.slice(base.length));
+  await page.goto(base + '/crew.html'); await page.waitForSelector('#gate:not([hidden])'); await page.waitForTimeout(400);
+  const st2 = await page.evaluate(() => ({ man: [...document.querySelectorAll('link[rel=manifest]')].map(l => l.getAttribute('href')).join(), back: (document.querySelector('#gateT a') || {}).href || '' }));
+  ok(st2.man === '/crew.webmanifest' && /back=%2Fcrew\.html$/.test(st2.back), '/crew.html (the staff\'s own address) is as before: its own app manifest, its own way back', JSON.stringify(st2));
+  ok(!errs.length, 'staff page: no script errors, no missing file', errs.join(' | ')); await cx.close();
 }
 
 await browser.close(); server.close();
