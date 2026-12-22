@@ -109,7 +109,10 @@ export async function morningDocs(env, { from = PROFIT_FROM, to, fetchFn = fetch
     docs.push(...j.items); if (j.items.length < 100) break;
   }
   /* 320 = invoice-receipt, 330 = credit note; the same Morning account also bills AutoScale, so ishur documents only */
-  return { ok: true, total: docs.length, docs: docs.filter((x) => (x.type === 320 || x.type === 330) && isIshurDoc(x)).map((x) => ({ number: String(x.number), type: x.type, day: String(x.documentDate).slice(0, 10), ils: r2(x.amount) })) };
+  /* a credit note often says only "זיכוי מלא לחשבונית 1218": it is ishur's when it names an ishur invoice by its number */
+  const mine = new Set(docs.filter((x) => x.type === 320 && isIshurDoc(x)).map((x) => String(x.number)));
+  const names = (x) => (String(x.description || '').match(/\d{3,}/g) || []).some((n) => mine.has(n));
+  return { ok: true, total: docs.length, docs: docs.filter((x) => (x.type === 320 && isIshurDoc(x)) || (x.type === 330 && (isIshurDoc(x) || names(x)))).map((x) => ({ number: String(x.number), type: x.type, day: String(x.documentDate).slice(0, 10), ils: r2(x.amount) })) };
 }
 /* run the check and keep the answer; buildProfit reads it back to mark a month open */
 export async function runMorningCheck(env, { entries, refunds, today, fetchFn = fetch } = {}) {

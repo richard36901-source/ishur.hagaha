@@ -105,7 +105,9 @@ before(() => {
     if (/insights\?level=account/.test(u)) return J({ data: [{ spend: '1000', account_id: ACCT, account_currency: 'ILS' }, { spend: '777', account_id: '999', account_currency: 'ILS' }] });
     if (/oauth\/token/.test(u)) return J({ accessToken: 'mt', access_token: 'mt', expires: 9e12 });
     if (/documents\/search/.test(u)) return J({ items: [{ number: '900', type: 320, documentDate: '2026-10-15', amount: 1180, description: 'אישורי הגעה בוואטסאפ · חבילת פרמיום' },
-      { number: '1261', type: 320, documentDate: '2026-10-20', amount: 490, description: 'אישורי הגעה בוואטסאפ · חבילת פרמיום' }, { number: '901', type: 320, documentDate: '2026-10-21', amount: 295, description: 'תמיכה חודשית' }] });
+      { number: '1261', type: 320, documentDate: '2026-10-20', amount: 490, description: 'אישורי הגעה בוואטסאפ · חבילת פרמיום' }, { number: '901', type: 320, documentDate: '2026-10-21', amount: 295, description: 'תמיכה חודשית' },
+      { number: '950', type: 320, documentDate: '2026-10-22', amount: 600, description: 'אישורי הגעה בוואטסאפ · חבילת בסיס' }, { number: '951', type: 330, documentDate: '2026-10-23', amount: 600, description: 'זיכוי מלא לחשבונית 950' },
+      { number: '952', type: 330, documentDate: '2026-10-24', amount: 1730, description: 'זיכוי שירות חודשי' }] });
     return J({});
   };
 });
@@ -169,7 +171,7 @@ test('daily Morning check through the Worker: 1261 is reported, the month goes o
   const before1 = await (await get(e, '/api/ops/profit')).json();
   assert.ok(before1.months.find((m) => m.month === '2026-10').open_why.includes('morning-not-checked'));
   const chk = await (await post(e, '/api/ops/morning-check')).json();
-  assert.equal(chk.ok, true, JSON.stringify(chk)); assert.equal(chk.documents, 2);
+  assert.equal(chk.ok, true, JSON.stringify(chk)); assert.equal(chk.documents, 4);   /* two invoices, the invoice a credit note cancelled, and that credit note; AutoScale's invoice and credit are not ishur's */
   assert.deepEqual(chk.gaps['2026-10'], [{ kind: 'invoice-without-payment', number: '1261', day: '2026-10-20', ils: 490 }]);
   const oct = (await (await get(e, '/api/ops/profit')).json()).months.find((m) => m.month === '2026-10');
   assert.ok(oct.open_why.includes('morning-gap')); assert.equal(oct.gap_ils, 490);
