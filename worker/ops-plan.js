@@ -155,53 +155,86 @@ export function composePlan(inp) {
   const subs = subList(inp);
   const subToday = {};
   for (const sb of subs) { const t8 = String(sb.token).slice(0, 8), k = `${today}|${t8}|subevent`; if (M[k]) { subToday[t8] = M[k]; delete M[k]; } names[t8] = names[t8] || sb.name || ''; }
+  /* 22/12: is the board whole? Not when it says so itself (marks.failed: marker reads that did not come back), and not
+     when the journal shows more sends on ONE day than the board counts for the whole wave. A board that is not whole
+     proves nothing about "never sent": no missed row is made from it alone. */
+  const dayMax0 = {};
+  for (const e of Object.values(M)) dayMax0[`${e.tok8}|${e.type}`] = Math.max(dayMax0[`${e.tok8}|${e.type}`] || 0, e.done_n || 0);
+  const sentLess = (t, k) => (t.sent || 0) < 0.9 * (dayMax0[k] || 0);
+  const boardOk0 = !(inp.board && inp.board.marks && inp.board.marks.failed > 0) && !boardTypes.some(({ t, tok8, type }) => sentLess(t, `${tok8}|${type}`));
   for (const { ev, t, tok8, type } of boardTypes) {
     const p = t.pending || {}, pendLeft = Math.max(0, (p.total || 0) - (p.scheduled || 0));
     const failedN = typeof t.failed === 'object' ? (t.failed && t.failed.total) || 0 : t.failed || 0;
     const due = t.due || '';
     /* the audience is the "of" for every entry of this event+type; pending still open → the day entries are not finished */
-    for (const k of Object.keys(M)) { const e = M[k]; if (e.tok8 !== tok8 || e.type !== type) continue; e.of = t.audience ?? e.of; e.total_sent = t.sent || 0; e.left = pendLeft; e.name = e.name || ev.name; if (pendLeft > 0 && e.day <= today) { e.pending = pendLeft; e.reopened = Math.min(pendLeft, p.reopened || 0); e.hold_now = !!(p.hold > 0 || ev.held); e.reason_he = dominantPending(p); } if (e.day < today && e.failed_n === 0 && failedN && !e.done_n) e.failed_n = failedN; }
+    for (const k of Object.keys(M)) { const e = M[k]; if (e.tok8 !== tok8 || e.type !== type) continue; e.of = t.audience ?? e.of; e.total_sent = t.sent || 0; e.left = pendLeft; e.due = due; e.name = e.name || ev.name; if (pendLeft > 0 && e.day <= today) { e.pending = pendLeft; e.reopened = Math.min(pendLeft, p.reopened || 0); e.hold_now = !!(p.hold > 0 || ev.held); e.reason_he = dominantPending(p); } if (e.day < today && e.failed_n === 0 && failedN && !e.done_n) e.failed_n = failedN; }
     const seenDays = Object.values(M).filter(e => e.tok8 === tok8 && e.type === type && e.done_n > 0);
     /* sent before the audit window (KV markers): one done entry on the last send day */
     if (!seenDays.length && t.sent > 0) { const day = t.last_at ? ilDayOf(Date.parse(t.last_at)) : due; if (cellOf[day]) { const e = slot(day, tok8, type); e.done_n = t.sent; e.of = t.audience ?? null; e.name = e.name || ev.name; e.failed_n = failedN; e.pending = pendLeft; e.reason_he = pendLeft ? dominantPending(p) : 'ספירה מסימוני השליחה (מחוץ לחלון הלוג)'; } }
     /* due and never sent → a missed entry on the due day (past), or waiting beyond the planner's horizon */
     if (due && cellOf[due] && !M[`${due}|${tok8}|${type}`]) {
-      if (due < today && pendLeft > 0 && !t.sent) { const e = slot(due, tok8, type); e.planned_n = t.audience || pendLeft; e.of = t.audience ?? null; e.name = ev.name; e.pending = pendLeft; e.reason_he = dominantPending(p); e.held = !!(p.hold > 0 || ev.held); }
+      if (due < today && pendLeft > 0 && !t.sent && boardOk0) { const e = slot(due, tok8, type); e.planned_n = t.audience || pendLeft; e.of = t.audience ?? null; e.name = ev.name; e.pending = pendLeft; e.reason_he = dominantPending(p); e.held = !!(p.hold > 0 || ev.held); }
       else if (due > lastCap && (p.scheduled || 0) > 0) { const e = slot(due, tok8, type); e.planned_n = p.scheduled; e.of = t.audience ?? null; e.name = ev.name; e.reason_he = 'מתוכנן (מחוץ לאופק המתכנן)'; }
       /* 22/12: the capacity planner does not carry wave 4 (the second reminder, KV rem2:) — its day comes from the board */
       else if (type === 'w4' && due >= today && (due === today ? pendLeft : p.scheduled || 0) > 0 && !t.sent) { const e = slot(due, tok8, type); e.planned_n = due === today ? pendLeft : p.scheduled; e.of = t.audience ?? null; e.name = ev.name; e.held = !!(p.hold > 0 || ev.held); if (due === today) e.pending = pendLeft; }
     }
   }
-  const rowsOf = {};
-  for (const e of Object.values(M)) (rowsOf[`${e.tok8}|${e.type}`] = rowsOf[`${e.tok8}|${e.type}`] || []).push(e);
+  /* 22/12 (second round, from the live plan): the board the plan gets can be incomplete (per-guest marker reads that
+     failed read as "not sent": sent 187 / open 282 for a wave the journal shows went out to 481). So:
+       · the journal wins: a board type that saw fewer sent guests than the journal shows for ONE day is not trusted,
+         and nothing is concluded from its "open" count; `of` is never below what went out (max of audience, sent, a day);
+       · waves 1-3 on a day the capacity planner covers: what is still to go is the planner's number (it leaves out
+         guests already reached and finished waves) — the board's leftover is only the note;
+       · a past day is partial only on the LAST send day of the wave (never-sent ≥ FAR_MIN and ≥ FAR_SHARE), or on an
+         earlier day when both its own shortfall and what went out afterwards are that large (a day cut by the cap);
+       · a few sends on a day after the wave's own day are top-ups: "N נשלחו (השלמות)". */
+  const G = {};
+  for (const e of Object.values(M)) { const g = G[`${e.tok8}|${e.type}`] = G[`${e.tok8}|${e.type}`] || { rows: [], dayMax: 0 }; g.rows.push(e); g.dayMax = Math.max(g.dayMax, e.done_n || 0); }
   for (const e of Object.values(M)) {
     const d = e.day, c = cellOf[d]; if (!c) continue;
-    let status, reason = e.reason_he, at = ilAt(d, '09:00'), carry = 0;
+    const g = G[`${e.tok8}|${e.type}`];
+    const trusted = !(inp.board && inp.board.marks && inp.board.marks.failed > 0) && e.total_sent != null && e.total_sent >= 0.9 * g.dayMax;
+    const of = e.of == null ? e.of : Math.max(e.of, e.total_sent || 0, g.dayMax);
+    const planKnows = !!capBy[today] && /^w[123]$/.test(e.type);
+    const pend = trusted && !e.dropped ? e.pending || 0 : 0, neverSent = Math.max(0, pend - (e.reopened || 0));
+    const failTxt = e.failed_n ? `${e.failed_n} נכשלו` : '';
+    let status, reason = e.reason_he, at = ilAt(d, '09:00'), carry = 0, planned;
     /* today: the rolled n is what STILL goes out → the day's plan = sent so far + the rest */
-    const remaining = c.today ? (e.planned_n || (e.pending && !e.dropped ? e.pending : 0)) : 0;
-    const planned = c.today ? e.done_n + remaining : (e.planned_n || (e.done_n && e.of) || e.done_n);
+    let remaining = 0;
+    if (c.today) {
+      remaining = e.planned_n || 0;
+      if (!remaining && e.pending && !e.dropped) {
+        if (planKnows) remaining = g.rows.some(x => x.day > today && x.planned_n > 0) ? pend : 0;
+        else if (e.type === 'w4' && e.done_n > 0 && !farShort(neverSent, of)) remaining = 0;
+        else remaining = e.done_n > 0 ? pend : e.pending;
+        if (!planKnows && !remaining && e.done_n > 0 && !farShort(neverSent, of)) carry = pend;
+      }
+      if (of != null && e.done_n > 0) remaining = Math.min(remaining, Math.max(0, of - e.done_n));
+      planned = e.done_n + remaining;
+    } else planned = e.planned_n || (e.done_n && of) || e.done_n;
     if (c.past) {
       if (e.done_n > 0) {
-        /* the rule above (FAR_MIN / FAR_SHARE): done, or partial when the day ended far short */
-        const sib = rowsOf[`${e.tok8}|${e.type}`] || [];
-        const next = sib.filter(x => x.day > d && x.day <= today && (x.done_n > 0 || x.planned_n > 0)).map(x => x.day).sort()[0] || '';
-        const failTxt = e.failed_n ? `${e.failed_n} נכשלו` : '';
-        if (e.dropped) { status = 'done'; if (failTxt) reason = failTxt; }
-        else if (next) {
-          const sum = f => sib.reduce((a, x) => a + (f(x) ? x.done_n : 0), 0);
-          const short = e.of ? Math.max(0, e.of - Math.min(e.of, Math.max(sum(x => x.day <= d), (e.total_sent || 0) - sum(x => x.day > d)))) : 0;
-          if (farShort(short, e.of)) { status = 'in_progress'; reason = [`נשלחו ${e.done_n} מתוך ${e.of}`, `ההמשך ב-${ddmm(next)}`, failTxt].filter(Boolean).join(' · '); }
-          else { status = 'done'; reason = failTxt; }
-        } else {
-          carry = e.pending || 0;
-          if (farShort(carry - (e.reopened || 0), e.of)) { status = 'in_progress'; reason = `נשלחו ${e.done_n}${e.of ? ' מתוך ' + e.of : ''} · ממשיך${reason ? ' (' + reason + ')' : ''}`; }
-          else { status = 'done'; if (carry) reason = [`${e.done_n} נשלחו`, e.hold_now ? `${carry} מוחזקים (hold)` : `${carry} ממשיכים ביום השליחה הבא`, failTxt].filter(Boolean).join(' · '); else if (failTxt) reason = failTxt; }
+        const cum = g.rows.reduce((a, x) => a + (x.day <= d ? x.done_n : 0), 0), after = g.rows.reduce((a, x) => a + (x.day > d ? x.done_n : 0), 0);
+        const last = !g.rows.some(x => x.day > d && x.done_n > 0);
+        const ahead = g.rows.filter(x => x.day >= today && x.planned_n > 0).sort((x, y) => x.day < y.day ? -1 : 1);
+        const open = ahead.reduce((a, x) => a + x.planned_n, 0);
+        const topup = !!e.due && e.due < d && !farShort(e.done_n, of);
+        let partial = false;
+        if (e.dropped) partial = false;
+        else if (!last) { partial = of != null && farShort(of - Math.min(of, cum), of) && farShort(after, of); if (partial) reason = [`נשלחו ${e.done_n} מתוך ${of}`, `ההמשך ב-${ddmm(g.rows.filter(x => x.day > d && x.done_n > 0).map(x => x.day).sort()[0])}`, failTxt].filter(Boolean).join(' · '); }
+        else if (open > 0) { partial = farShort(open, of); if (partial) reason = `נשלחו ${e.done_n}${of ? ' מתוך ' + of : ''} · ${ahead.some(x => x.held) ? 'ממשיך (' + PEND_REASON.hold + ')' : 'ההמשך ב-' + ddmm(ahead[0].day)}`; else carry = open; }
+        else if (!planKnows && farShort(neverSent, of)) { partial = true; reason = `נשלחו ${e.done_n}${of ? ' מתוך ' + of : ''} · ממשיך${reason ? ' (' + reason + ')' : ''}`; }
+        else if (!planKnows && last) carry = pend;   /* waves 1-3: only the planner says that something still goes */
+        if (partial) { status = 'in_progress'; planned = Math.max(of || 0, e.done_n); }
+        else {
+          status = 'done'; planned = e.done_n + carry;
+          reason = [carry || topup ? `${e.done_n} נשלחו${topup ? ' (השלמות)' : ''}` : '', carry ? (e.hold_now ? `${carry} מוחזקים (hold)` : `${carry} ממשיכים ביום השליחה הבא`) : '', failTxt].filter(Boolean).join(' · ');
         }
       }
       else { status = 'missed'; reason = e.dropped ? 'יום-לפני לא יצא ב-D-1 — לא עובר ליום האירוע' : e.held ? PEND_REASON.hold : reason || 'לא יצא'; }
     } else if (c.today) {
       if (e.dropped) { status = 'missed'; reason = 'יום-לפני לא יצא ב-D-1 — לא עובר ליום האירוע'; }
-      else if (e.done_n > 0 && remaining === 0) { status = 'done'; if (e.failed_n) reason = `${e.failed_n} נכשלו`; }
+      else if (e.done_n > 0 && remaining === 0) { status = 'done'; reason = [carry ? `${e.done_n} נשלחו · ${carry} ממשיכים` : '', failTxt].filter(Boolean).join(' · ') || (carry || e.pending ? '' : reason); }
       else if (e.done_n > 0) { status = 'in_progress'; at = sendLaterToday ? todayStart() : at; reason = [e.from_day ? `נדחה מ-${ddmm(e.from_day)} (מכסה)` : '', e.failed_n ? `${e.failed_n} נכשלו` : '', !sendLaterToday ? WHY_SEND[sendsWhy] || '' : ''].filter(Boolean).join(' · '); }
       else if (e.held) { status = 'waiting'; reason = 'מוחזק (hold) — לא יוצא עד שמשחררים'; }
       else if (sendLaterToday) { status = 'waiting'; at = todayStart(); reason = [sendsWhy === 'cap' || sendsWhy === 'wacap:guests' ? 'מכסה — ימשיך כשיתפנה מקום' : '', e.from_day ? `נדחה מ-${ddmm(e.from_day)} (מכסה)` : '', reason].filter(Boolean).join(' · '); }
@@ -211,7 +244,7 @@ export function composePlan(inp) {
       if (e.held) reason = 'מוחזק (hold)';
       else reason = [e.from_day ? `נדחה מ-${ddmm(e.from_day)} (מכסה)` : '', c.capacity && c.capacity.overflow > 0 ? `היום עמוס: ${c.capacity.planned} מתוכננות מול תקרה ${c.capacity.capacity}` : '', reason].filter(Boolean).join(' · ');
     }
-    push(d, { id: `send:${e.tok8}|${e.type}:${d}`, kind: 'send', type: e.type, event: { tok8: e.tok8, name: nameOf(e.tok8, e.name) }, label_he: sendLabel(e.type, e.tok8, e.name), planned_at: at, planned_n: planned || 0, done_n: e.done_n, failed_n: e.failed_n, of: e.of, total_sent: e.total_sent ?? null, left: e.left ?? null, carry_n: carry, status, reason_he: reason, deep_link: sendLink(e.tok8) });
+    push(d, { id: `send:${e.tok8}|${e.type}:${d}`, kind: 'send', type: e.type, event: { tok8: e.tok8, name: nameOf(e.tok8, e.name) }, label_he: sendLabel(e.type, e.tok8, e.name), planned_at: at, planned_n: planned || 0, done_n: e.done_n, failed_n: e.failed_n, remaining_n: remaining, of, total_sent: trusted ? e.total_sent ?? null : null, left: trusted ? e.left ?? null : null, carry_n: carry, status, reason_he: reason, deep_link: sendLink(e.tok8) });
   }
 
   /* ── sub-events (שבת חתן): one row today per started / scheduled sub-event, from its KV record + today's audit ── */

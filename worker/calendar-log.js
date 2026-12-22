@@ -114,8 +114,11 @@ export async function readLogValues(env, names, { now = Date.now(), liveDays = L
    Display only. A listing can be a few seconds behind a marker that was just set; the next build shows it. */
 export async function plannedMarks(env, keys) {
   const out = new Array(keys.length).fill(null);
-  const stats = { lists: 0, reads: 0 };
-  if (!env || !env.RATE || !keys.length) return { marks: out, stats };
+  /* 22/12: a read that failed is NOT "no marker". stats.failed counts every failed read; `failed` holds the indexes
+     whose marker the listing showed (it exists, only its value is unknown). */
+  const stats = { lists: 0, reads: 0, failed: 0 };
+  const failed = new Set(), FAIL = {};
+  if (!env || !env.RATE || !keys.length) return { marks: out, stats, failed };
   const groups = {};
   keys.forEach((k, i) => { const cut = String(k).lastIndexOf(':'); const pre = String(k).slice(0, cut + 1); (groups[pre] = groups[pre] || []).push(i); });
   await Promise.all(Object.keys(groups).map(async pre => {
@@ -131,9 +134,10 @@ export async function plannedMarks(env, keys) {
     const idx = okList ? groups[pre].filter(i => have.has(keys[i])) : groups[pre];
     for (let s = 0; s < idx.length; s += BATCH) {
       const part = idx.slice(s, s + BATCH); stats.reads += part.length;
-      const vals = await Promise.all(part.map(i => env.RATE.get(keys[i]).catch(() => null)));
-      part.forEach((i, j) => { out[i] = vals[j] || null; });
+      const vals = await Promise.all(part.map(i => env.RATE.get(keys[i]).catch(() => FAIL)));
+      /* the listing showed this key: a read that failed or came back empty is a marker whose value is unknown, not "no marker" */
+      part.forEach((i, j) => { const v = vals[j]; if (v === FAIL || (okList && v == null)) { stats.failed++; if (okList) failed.add(i); out[i] = null; } else out[i] = v || null; });
     }
   }));
-  return { marks: out, stats };
+  return { marks: out, stats, failed };
 }
