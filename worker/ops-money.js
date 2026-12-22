@@ -832,7 +832,11 @@ export async function buildProfit(env, d, { fresh = false } = {}) {
     for (const e of x.entries) { const t = x.tokOf(e); if (t) feeByTok[t] = r2((feeByTok[t] || 0) + feeExVat(e, { actual: x.actual }).ils); }
     /* the payment rows of this build, for the daily Morning check: it must not gather everything a second time in the same tick */
     if (env.RATE) await env.RATE.put('profit:rows', JSON.stringify({ at: Date.now(), today: x.today, entries: x.entries.map((e) => ({ day: e.day, sum: e.sum, ref: e.ref })), refunds: x.refunds.map((r) => ({ day: r.day, amount_ils: r.amount_ils })) }), { expirationTtl: 3600 }).catch(() => {});
-    return { ok: true, at: new Date().toISOString(), ...rep, fee_by_tok: feeByTok, sources: x.sources };
+    /* 22/12: the same payments, refunds and fees per DAY, for the journal on the money page. Each month's days add up to the month above. */
+    const incomeDays = {}, D = (day) => (incomeDays[day] = incomeDays[day] || { revenue: 0, refunds: 0, fees: 0, payments: 0 });
+    for (const e of x.entries) { const o = D(e.day); o.revenue = r2(o.revenue + (Number(e.sum) || 0)); o.fees = r2(o.fees + feeExVat(e, { actual: x.actual }).ils); o.payments++; }
+    for (const r of x.refunds) { if (!r.day) continue; const o = D(r.day); o.refunds = r2(o.refunds + (Number(r.amount_ils) || 0)); }
+    return { ok: true, at: new Date().toISOString(), ...rep, income_days: incomeDays, fee_by_tok: feeByTok, sources: x.sources };
   });
 }
 /* the daily two-way check: Morning documents against payment rows. Returns the gaps; the caller alerts (Slack, never WhatsApp). */

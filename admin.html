@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="assets/picker.css">
 <script src="assets/datepicker.js"></script>
 <script src="assets/paylink-gen.js?v=a4883974"></script>
-<script src="assets/pnl-journal.js?v=5e9fdec4"></script>
+<script src="assets/pnl-journal.js?v=b0838d9f"></script>
 <script src="assets/profit-statement.js?v=32afea93"></script>
 <script src="assets/playbook.js?v=9da34a03"></script>
 <script src="assets/sendboard.js?v=8a888d60"></script>
@@ -873,7 +873,7 @@
       <tbody id="blRows"></tbody>
     </table>
   </div>
-  <p style="font-size:.68rem;color:var(--ink3);margin:.2rem 0 1rem">מע"מ לתשלום = מע"מ עסקאות (הכנסות × 21/121) פחות מע"מ תשומות על פרסום, קבועות וסליקה. רווח אחרי מע"מ = רווח − מע"מ לתשלום. שיחות ווואטסאפ בדולר, בלי מע"מ. הוצאות שאינן נמדדות אוטומטית (Cloudflare, Retell, Make, מספרים) מוסיפים ב"הוצאות קבועות חודשיות" ונכנסות לכאן.</p>
+  <p style="font-size:.68rem;color:var(--ink3);margin:.2rem 0 1rem">העמודות כאן באות מהחישוב האחיד של הרווח. מע"מ בהכנסות = הכנסות × 18/118. רווח = הכנסות בלי מע"מ פחות ההוצאות של ishur. קבלה אמיתית של ספק (Make, Cloudflare, Retell, Telnyx) נקראת לבד ומחליפה את השורה הקבועה שלו באותו חודש. כלים משותפים מוצגים בנפרד ולא יורדים מהרווח.</p>
 
   <h2 class="fold-h">
     <button type="button" class="fold-btn" id="fb-plans" aria-expanded="false" aria-controls="fold-plans">
@@ -898,7 +898,7 @@
   <div style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.7rem .9rem;margin-bottom:1rem">
     <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;font-size:.78rem;margin-bottom:.5rem">
       <input type="month" id="fx-month" style="font:inherit;font-size:.72rem;padding:.15rem .3rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)">
-      <span style="color:var(--ink3)">מספרים, Make, תוכנות. נכנס אוטומטית ל-P&L</span>
+      <span style="color:var(--ink3)">מה שאין לו קבלה: מספרי טלפון, SIM, תוכנות קטנות. Make ו-Cloudflare לא מוסיפים כאן: הקבלות שלהם נקראות לבד, ושורה קבועה של ספק שיש לו קבלה באותו חודש לא נספרת.</span>
     </div>
     <div id="fxList" style="display:flex;flex-direction:column;gap:.35rem;font-size:.8rem"></div>
     <div style="display:flex;gap:.5rem;margin-top:.5rem">
@@ -1898,7 +1898,13 @@
      from the same /api/cost-log answer. profit = income − every cost of the day; net = profit − VAT on sales. */
   var incByDay = {}, fixedByMonth = {}, pj = null;
   function ilTodayStr() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date()); }
+  /* 22/12 Richard: the journal, the day table and the CSV read the day lines of the ONE profit calculation
+     (assets/pnl-journal.js profitLines); the older lines stay only for days before it starts or until it is loaded. */
   function costLines() {
+    var old = costLinesOld(), J = window.IshurJournal;
+    return J && J.mergeLines && profitData ? J.mergeLines(old, profitData, { adByDay: adByDay, income: incByDay, days: costDays, today: ilTodayStr() }) : old;
+  }
+  function costLinesOld() {
     var seen = {}, today = ilTodayStr();
     var lines = costDays.map(function (r) { seen[r.date] = true; return r; });
     var blank = function (d) { if (!seen[d] && d <= today) { seen[d] = true; lines.push({ date: d, wa_out: 0, wa_tmpl: 0, wa_fail: 0, wa_cost_usd_cents: 0, shir_cost_usd_cents: 0 }); } };

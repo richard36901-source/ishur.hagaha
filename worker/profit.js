@@ -99,13 +99,13 @@ export function monthProfit({ month, entries = [], refunds = [], costs = [], fx 
   const lines = [], shared = [];
   const cfBase = { left: 0 }; { const q = rate(monthEnd(month) < today || !today ? monthEnd(month) : today); cfBase.left = TOOLS.cloudflare.base_usd * q.rate; }
   for (const x of kept) {
-    const t = TOOLS[x.vendor], out = { line: x.line, name: x.name, ils: r2(x.ils), verified: !!x.verified, source: x.source || '', ...(x.usd != null ? { usd: r2(x.usd), fx: x.fx } : {}), ...(x.vendor ? { vendor: x.vendor } : {}) };
+    const t = TOOLS[x.vendor], out = { line: x.line, name: x.name, ils: r2(x.ils), verified: !!x.verified, source: x.source || '', ...(x.day ? { day: x.day } : {}),   /* day: the charge day, so the journal can place the line (22/12) */ ...(x.usd != null ? { usd: r2(x.usd), fx: x.fx } : {}), ...(x.vendor ? { vendor: x.vendor } : {}) };
     if (!t || (x.line !== 'fixed' && x.line !== 'manual')) { lines.push(out); continue; }
     if (t.from && month < t.from) { ignored.push({ name: x.name, ils: r2(x.ils), why: 'before-' + t.from }); continue; }
     let part = share && share[x.vendor] != null && x.vendor === 'make' ? Number(share[x.vendor]) : t.ishur, mine = x.ils * part;
     if (x.vendor === 'cloudflare') { const base = Math.min(mine, cfBase.left); cfBase.left -= base; mine -= base; }
     if (mine > 0.004) lines.push({ ...out, ils: r2(mine) });
-    if (x.ils - mine > 0.004) shared.push({ name: out.name, vendor: x.vendor, ils: r2(x.ils - mine), verified: out.verified });
+    if (x.ils - mine > 0.004) shared.push({ name: out.name, vendor: x.vendor, ils: r2(x.ils - mine), verified: out.verified, ...(x.day ? { day: x.day } : {}) });
   }
   const c = Object.fromEntries(COST_LINES.map((k) => [k, r2(lines.filter((l) => l.line === k).reduce((t, l) => t + l.ils, 0))]));
   fees = r2(fees);

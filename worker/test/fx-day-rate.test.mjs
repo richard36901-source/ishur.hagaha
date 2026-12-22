@@ -10,7 +10,7 @@ import { runInNewContext } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { fxView, fxFor, fxOf, fxInfo, NO_FX, BAKED_USD, FX_FALLBACK } from '../fx.js';
-import { fxTable, profitReport } from '../profit.js';
+import { fxTable, profitReport, feeExVat } from '../profit.js';
 import { rowIls, callTopups, monthFixedItems } from '../vendorexp.js';
 import { rowFromAudit, callUsd } from '../calls-log.js';
 import { aggregateDay, sumPeriods } from '../calls-totals.js';
@@ -239,4 +239,57 @@ test('the pages: no flat dollar rate and no flat 2.2% left in the bottom line; t
   const lines = j.IshurJournal.buildLines({ days: [{ date: '2026-12-21', wa_cost_usd_cents: 100, shir_cost_usd_cents: 200, usd_ils: 3.327 }, { date: '2026-12-17', wa_cost_usd_cents: 100, shir_cost_usd_cents: 0, usd_ils: 3.35 }], income: {}, fixed: {}, extras: [], fx: { usd_ils: 3.327 } }, {}, null, '2026-12-22');
   const by = Object.fromEntries(lines.map((l) => [l.date, l]));
   assert.equal(r2(by['2026-12-21'].wa), 3.33); assert.equal(r2(by['2026-12-21'].shir), 6.65); assert.equal(r2(by['2026-12-17'].wa), 3.35);
+});
+
+test('the journal (calendar, list, graph, CSV): its day lines are the one calculation; every month card equals the profit month exactly', () => {
+  const j = {}; runInNewContext(readFileSync(join(ROOT, 'assets/pnl-journal.js'), 'utf8'), { window: j, self: j, globalThis: j });
+  const J = j.IshurJournal;
+  /* per-day income the way ops-money buildProfit sends it: the same entries, the same fee function */
+  const ENT = [{ day: '2026-12-02', sum: 1180, source: 'grow', ref: '900001', method: 'אשראי' }, { day: '2026-12-03', sum: 590, source: 'grow', ref: '150000001', method: 'bit' }, { day: '2026-12-04', sum: 2360, source: 'grow', ref: '900002', method: 'העברה בנקאית' },
+    { day: '2026-12-05', sum: 1000, source: 'manual' }, { day: '2026-12-05', sum: 333.33, source: 'grow', ref: '900009', method: 'אשראי' }, { day: '2026-11-10', sum: 1180, source: 'grow', ref: '900003', method: 'אשראי' }];
+  const REF = [{ day: '2026-12-15', amount_ils: 134 }];
+  const R = profitReport({ today: '2026-12-22', fx: RATES, share: { make: 0.91 }, flags: { gaps: {} }, entries: ENT, refunds: REF, costs: [
+    { line: 'fixed', name: 'Anthropic · מנוי', day: '2026-12-21', usd: 200, vendor: 'anthropic', receipt: true, verified: true },
+    { line: 'fixed', name: 'Monday', day: '2026-12-10', usd: 82, vendor: 'monday', recurring: true, verified: false },
+    { line: 'fixed', name: 'Make · מנוי', day: '2026-12-17', usd: 10, vendor: 'make', receipt: true, verified: true },
+    { line: 'fixed', name: 'מייק קבוע', day: '2026-12-10', ils: 90, vendor: 'make', recurring: true, verified: false },
+    { line: 'fixed', name: 'SIM', day: '2026-12-28', ils: 19.8, verified: false },
+    { line: 'ads', name: 'Meta ads', day: '2026-12-01', ils: 1000.01, verified: true },
+    { line: 'wa', name: 'WhatsApp · Meta', day: '2026-12-21', usd: 10, verified: true }, { line: 'wa', name: 'WhatsApp · Meta', day: '2026-12-17', usd: 3.33, verified: true },
+    { line: 'calls', name: 'Retell · שימוש', day: '2026-12-17', usd: 20, vendor: 'retell', verified: false },
+    { line: 'hostess', name: 'דיילות', day: '2026-12-12', ils: 400, verified: true },
+    { line: 'ads', name: 'Meta ads', day: '2026-11-01', ils: 400, verified: true }] });
+  const inc = {}; for (const e of ENT) { const o = (inc[e.day] = inc[e.day] || { revenue: 0, refunds: 0, fees: 0, payments: 0 }); o.revenue = r2(o.revenue + e.sum); o.fees = r2(o.fees + feeExVat(e, {}).ils); o.payments++; }
+  for (const x of REF) { const o = (inc[x.day] = inc[x.day] || { revenue: 0, refunds: 0, fees: 0, payments: 0 }); o.refunds = r2(o.refunds + x.amount_ils); }
+  R.income_days = inc;
+  const adByDay = { '2026-12-01': 300, '2026-12-02': 333, '2026-12-20': 377.77 };
+  const lines = J.profitLines(R, { adByDay, income: { '2026-12-02': { deals: [{ name: 'דנה כהן', sum: 1180, fee: 99 }] } }, today: '2026-12-22' });
+  for (const m of R.months) { const t = J.monthTotals(lines, m.month);
+    assert.equal(t.total, m.costs.total, m.month + ' total'); assert.equal(t.net, m.profit, m.month + ' profit after VAT'); assert.equal(t.rev, m.revenue); assert.equal(t.vat, m.vat); assert.equal(t.fee, m.fees);
+    assert.equal(t.wa, m.costs.wa); assert.equal(t.shir, m.costs.calls); assert.equal(t.ads, m.costs.ads); assert.equal(t.fixed, r2(m.costs.fixed + m.costs.manual)); assert.equal(t.evc, m.costs.hostess); assert.equal(t.shared, m.shared_total); assert.equal(t.pay, m.payments); }
+  const day = (d) => lines.find((l) => l.date === d), dec = R.months.find((m) => m.month === '2026-12');
+  /* each cost on its own day; the shared tools beside the day, not in its total */
+  assert.equal(day('2026-12-21').wa, 33.27); assert.equal(day('2026-12-21').fixed, 0); assert.equal(day('2026-12-21').shared, 665.4); assert.equal(day('2026-12-21').total, 33.27);
+  assert.equal(day('2026-12-10').fixed, 0, 'Monday is shared and "מייק קבוע" gave way to the receipt'); assert.equal(day('2026-12-10').shared, r2(82 * fx.rate('2026-12-10')));
+  assert.equal(day('2026-12-28').fixed, 19.8, 'a fixed row keeps its day of the month, also a day that has not come yet');
+  assert.equal(day('2026-12-12').evc, 400); assert.equal(day('2026-12-15').rev, -134, 'a refund lowers its own day');
+  /* the fee of a day is its payments by their real method; who paid is shown without the older fee number */
+  assert.equal(day('2026-12-02').fee, r2(1180 * 0.014 + 1.2)); assert.equal(day('2026-12-04').fee, 1); assert.equal(day('2026-12-02').deals[0].name, 'דנה כהן'); assert.equal(day('2026-12-02').deals[0].fee, undefined);
+  /* Meta's month spend goes over Meta's own days; without them it stays on the 1st */
+  assert.equal(r2(day('2026-12-01').ads + day('2026-12-02').ads + day('2026-12-20').ads), dec.costs.ads); assert.equal(day('2026-12-01').ads, r2(1000.01 * 300 / 1010.77));
+  assert.equal(J.profitLines(R, {}).find((l) => l.date === '2026-12-01').ads, 1000.01);
+  /* a range of the list / graph / tiles adds up the same lines */
+  const t = J.totals(lines, '2026-12-01', '2026-12-31'); assert.equal(t.total, dec.costs.total); assert.equal(t.net, dec.profit);
+  /* the month card says it: profit, total, the shared row */
+  const card = J.render(lines, { month: '2026-12', today: '2026-12-22' });
+  assert.ok(card.includes('כלים משותפים (לא נוכה)') && card.includes(dec.costs.total.toLocaleString('he-IL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })) && !card.includes('מע״מ עסקאות לתשלום'));
+  /* an older answer (no per-day income) keeps the older lines; days before the calculation starts stay as they were */
+  assert.equal(J.profitLines({ months: R.months }, {}), null);
+  const merged = J.mergeLines([{ date: '2026-08-30', rev: 5, total: 1 }, { date: '2026-12-02', rev: 999, total: 999 }], R, {});
+  assert.equal(merged[0].date, '2026-08-30'); assert.equal(merged.filter((l) => l.date === '2026-12-02').length, 1); assert.equal(merged.find((l) => l.date === '2026-12-02').rev, 1180);
+  assert.equal(J.buildLines({ days: [], income: {}, fixed: {}, extras: [], profit: R }, adByDay, null, '2026-12-22').find((l) => l.date === '2026-12-21').total, 33.27, 'report.html reads the same lines');
+  /* the worker sends the per-day income and the charge day of each line */
+  assert.ok(readFileSync(join(HERE, '../ops-money.js'), 'utf8').includes('income_days: incomeDays') && dec.lines.every((l) => l.day) && dec.shared.every((x) => x.day));
+  for (const f of ['next/admin.html', 'admin.html']) { const p = readFileSync(join(ROOT, f), 'utf8');
+    assert.ok(p.includes('J.mergeLines(old, profitData,') && !p.includes('21/121') && p.includes('18/118'), f + ': journal from the one calculation; VAT text is 18/118'); }
 });

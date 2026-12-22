@@ -18,10 +18,11 @@
   function toneOf(l) { if (!l || !(l.rev > 0 || l.total > 0)) return 'none'; return l.net > 0 ? 'profit' : l.net < 0 ? 'loss' : 'none'; }
   function addMonth(m, d) { var y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1 + d; y += Math.floor(mo / 12); mo = ((mo % 12) + 12) % 12; return y + '-' + String(mo + 1).padStart(2, '0'); }
   function monthTotals(lines, month) {
-    var t = { rev: 0, vat: 0, fee: 0, wa: 0, shir: 0, ads: 0, fixed: 0, evc: 0, total: 0, profit: 0, net: 0, pay: 0, green: 0, red: 0, feeEst: false };
+    var t = { rev: 0, vat: 0, fee: 0, wa: 0, shir: 0, ads: 0, fixed: 0, evc: 0, total: 0, profit: 0, net: 0, pay: 0, shared: 0, green: 0, red: 0, feeEst: false, one: false };
     lines.forEach(function (l) {
       if (String(l.date).slice(0, 7) !== month) return;
-      ['rev', 'vat', 'fee', 'wa', 'shir', 'ads', 'fixed', 'evc', 'total', 'profit', 'net', 'pay'].forEach(function (k) { t[k] = r2(t[k] + (Number(l[k]) || 0)); });
+      if (l.one) t.one = true;
+      ['rev', 'vat', 'fee', 'wa', 'shir', 'ads', 'fixed', 'evc', 'total', 'profit', 'net', 'pay', 'shared'].forEach(function (k) { t[k] = r2(t[k] + (Number(l[k]) || 0)); });
       if (l.feeEst) t.feeEst = true;
       var tn = toneOf(l); if (tn === 'profit') t.green++; else if (tn === 'loss') t.red++;
     });
@@ -53,12 +54,13 @@
     return '<div class="pj-side"><h3>' + MONTHS[mo] + ' ' + y + '</h3>' +
       '<div class="pj-big pj-' + (t.net > 0 ? 'profit' : t.net < 0 ? 'loss' : 'none') + '"><b>' + signed(t.net) + '</b><span>רווח אחרי מע״מ</span></div>' +
       row('הכנסות (כולל מע״מ)', '₪' + n2(t.rev)) + row(t.pay + ' עסקאות', '') +
-      row('מע״מ עסקאות לתשלום', '−₪' + n2(t.vat)) +
+      row('מע״מ בתוך ההכנסות (18%)', '−₪' + n2(t.vat)) +
       row('הכנסות בלי מע״מ', '₪' + n2(t.rev - t.vat), 'pj-sum') +
-      row('פרסום במטא', '−₪' + n2(t.ads)) + row('וואטסאפ', '−₪' + n2(t.wa)) + row('שיחות (שיר)', '−₪' + n2(t.shir)) +
-      row('עמלות סליקה Grow' + (t.feeEst ? ' ≈' : ''), '−₪' + n2(t.fee)) + row('הוצאות קבועות', '−₪' + n2(t.fixed)) + (t.evc ? row('עלויות אירועים (דיילות ועוד)', '−₪' + n2(t.evc)) : '') +
+      row('פרסום במטא', '−₪' + n2(t.ads)) + row('וואטסאפ', '−₪' + n2(t.wa)) + row('שיחות (שיר) + SMS', '−₪' + n2(t.shir)) +
+      row('עמלות סליקה Grow' + (t.feeEst ? ' ≈' : ''), '−₪' + n2(t.fee)) + row(t.one ? 'הוצאות קבועות של ishur' : 'הוצאות קבועות', '−₪' + n2(t.fixed)) + (t.evc ? row('עלויות אירועים (דיילות ועוד)', '−₪' + n2(t.evc)) : '') +
       row('סך ההוצאות', '−₪' + n2(t.total), 'pj-sum') +
       row('רווח לפני מע״מ', signed(t.profit)) +
+      (t.shared ? row('כלים משותפים (לא נוכה)', '₪' + n2(t.shared)) : '') +
       row('ימים', t.green + ' ברווח · ' + t.red + ' בהפסד') + '</div>';
   }
   /* ── 16/11 (Richard: "שני אלה אומרים לי את אותם נתונים, למה לא לאחד"): ONE money block. Tiles for the chosen period,
@@ -144,6 +146,7 @@
     if (dl.shir > 0) h += row('שיחות (שיר)', '−₪' + n2(dl.shir));
     (dl.fixedItems || []).forEach(function (x) { h += row('קבועה · ' + esc(x.name), '−₪' + n2(x.ils)); });
     (dl.evItems || []).forEach(function (x) { h += row(esc(x.label || 'עלות אירוע') + (x.name ? ' · ' + esc(x.name) : ''), '−₪' + n2(x.ils)); });
+    if ((dl.sharedItems || []).length) h += '<div class="pj-sec">כלים משותפים · לא יורדים מהרווח</div>' + dl.sharedItems.map(function (x) { return row(esc(x.name), '₪' + n2(x.ils)); }).join('');
     return h + row('רווח לפני מע״מ', signed(dl.profit), 'pj-sum') + row('רווח אחרי מע״מ', signed(dl.net), 'pj-sum');
   }
   var CSS = '.pj{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;margin:0 0 14px;align-items:start}' +
@@ -266,7 +269,56 @@
   /* the day lines from the two server answers (cost-log + Meta's daily spend) — the same sums the money screen shows.
      22/12: every day row carries usd_ils, the Bank of Israel rate of that day (worker fx.js); its USD cents are priced by it.
      usdIls is only for a row without one: the server's labelled fallback (cost.fx.usd_ils). */
+  /* 22/12 (Richard): the day lines of the ONE profit calculation (worker/profit.js, the `profit` object of /api/cost-log).
+     Nothing is recalculated: each cost line of a month sits on its own charge day (a receipt on its date, a fixed row on its
+     day of the month, WhatsApp and calls on the day they were used, a hostess on the event day), the clearing fee on the day
+     of its payment. Two month sums have no day in the answer and are spread: Meta's ad spend by Meta's own daily spend
+     (adByDay; without it, on the 1st), and the VAT by each day's income. The cent left by rounding goes to the last such
+     day, so the days of a month add up to that month exactly. Shared tools are shown beside the day, never deducted.
+     Returns null when the answer carries no per-day income (an older answer): the caller keeps the older lines. */
+  function profitLines(profit, o) {
+    o = o || {}; var ms = (profit && profit.months) || [], inc = profit && profit.income_days;
+    if (!ms.length || !inc) return null;
+    var pct = Number(profit.vat_pct) || 18, by = {}, show = o.income || {}, ad = o.adByDay || {}, cnt = {};
+    (o.days || []).forEach(function (r) { cnt[r.date] = r; });
+    var L = function (d) { return by[d] || (by[d] = { date: d, one: true, rev: 0, vat: 0, fee: 0, feeEst: false, pay: 0, deals: [], refunds: [], wa: 0, shir: 0, ads: 0, fixed: 0, fixedItems: [], evc: 0, evItems: [], shared: 0, sharedItems: [], total: 0, profit: 0, net: 0 }); };
+    var spread = function (month, total, weights) {   /* weights: {day: w}; 2-decimal parts that add up to total */
+      var ks = Object.keys(weights).filter(function (d) { return d.slice(0, 7) === month && weights[d] > 0; }).sort(), sum = ks.reduce(function (t, d) { return t + weights[d]; }, 0), out = {}, used = 0;
+      if (!ks.length || !(sum > 0)) return null;
+      ks.forEach(function (d, i) { var v = i === ks.length - 1 ? r2(total - used) : r2(total * weights[d] / sum); out[d] = v; used = r2(used + v); });
+      return out;
+    };
+    ms.forEach(function (m) {
+      var mo = m.month, inM = function (d) { return String(d || '').slice(0, 7) === mo; }, revW = {};
+      Object.keys(inc).forEach(function (d) { if (!inM(d)) return; var x = inc[d], l = L(d); l.rev = r2((Number(x.revenue) || 0) - (Number(x.refunds) || 0)); l.fee = r2(x.fees); l.pay = Number(x.payments) || 0; if (l.rev > 0) revW[d] = l.rev; });
+      (m.lines || []).forEach(function (x) {
+        if (x.line === 'ads') return;
+        var l = L(inM(x.day) ? x.day : mo + '-01'), v = Number(x.ils) || 0;
+        if (x.line === 'wa') l.wa = r2(l.wa + v); else if (x.line === 'calls') l.shir = r2(l.shir + v);
+        else if (x.line === 'hostess') { l.evc = r2(l.evc + v); l.evItems.push({ label: 'דיילות', ils: v }); }
+        else { l.fixed = r2(l.fixed + v); l.fixedItems.push({ name: x.name, ils: v, usd: x.usd, verified: !!x.verified }); }
+      });
+      var ads = Number(m.costs && m.costs.ads) || 0;
+      if (ads > 0) { var parts = spread(mo, ads, ad); if (parts) Object.keys(parts).forEach(function (d) { L(d).ads = parts[d]; }); else (m.lines || []).forEach(function (x) { if (x.line === 'ads') { var l = L(inM(x.day) ? x.day : mo + '-01'); l.ads = r2(l.ads + (Number(x.ils) || 0)); } }); }
+      (m.shared || []).forEach(function (x) { var l = L(inM(x.day) ? x.day : mo + '-01'); l.shared = r2(l.shared + (Number(x.ils) || 0)); l.sharedItems.push({ name: x.name, ils: x.ils }); });
+      var vat = spread(mo, Number(m.vat) || 0, revW); if (vat) Object.keys(vat).forEach(function (d) { L(d).vat = vat[d]; });
+    });
+    return Object.keys(by).sort().map(function (d) {
+      var l = by[d], s = show[d] || {}, c = cnt[d] || {};
+      l.total = r2(l.wa + l.shir + l.ads + l.fee + l.fixed + l.evc); l.profit = r2(l.rev - l.total); l.net = r2(l.profit - l.vat);
+      l.deals = (s.deals || []).map(function (x) { var y = {}; Object.keys(x).forEach(function (k) { if (k !== 'fee') y[k] = x[k]; }); return y; });   /* who paid: for reading. The fee of the day is the calculation's own. */
+      l.refunds = s.refund_deals || []; l.out = c.wa_out || 0; l.tmpl = c.wa_tmpl || 0; l.fail = c.wa_fail || '';
+      return l;
+    });
+  }
+  /* the lines a page shows: the one calculation from the day it starts, the older lines only for days before it */
+  function mergeLines(older, profit, o) {
+    var pl = profitLines(profit, o); if (!pl) return older;
+    var from = String((profit && profit.from) || '');
+    return older.filter(function (l) { return l.date < from; }).concat(pl);
+  }
   function buildLines(cost, adByDay, usdIls, today) {
+    if (cost && cost.profit && cost.profit.income_days) return mergeLines(buildLines(Object.assign({}, cost, { profit: null }), adByDay, usdIls, today), cost.profit, { adByDay: adByDay, income: cost.income, days: cost.days, today: today });
     cost = cost || {}; adByDay = adByDay || {}; usdIls = usdIls || (cost.fx && cost.fx.usd_ils) || 3.7;
     var rateOf = function (r) { return Number(r.usd_ils) > 0 ? Number(r.usd_ils) : usdIls; };
     var inc = cost.income || {}, fx = cost.fixed || {}, exd = {}, seen = {}, rows = (cost.days || []).map(function (r) { seen[r.date] = true; return r; });
@@ -283,7 +335,7 @@
       return { date: r.date, wa: wa, shir: shir, ads: ads, rev: i.revenue, vat: i.vat, fee: i.fees, feeEst: !!i.fee_estimated, pay: i.payments, deals: i.deals || [], refunds: i.refund_deals || [], fixed: fixed, fixedItems: items, evc: evc, evItems: evItems, total: total, profit: profit, net: r2(profit - i.vat) };
     });
   }
-  var api = { mount: mount, render: render, dayHtml: dayHtml, buildLines: buildLines, chartBars: chartBars, ensureCss: ensureCss, signed: signed, n0: n0, panelHtml: panelHtml, totals: totals, rangeOf: rangeOf, chartHtml: chartHtml, listHtml: listHtml, monthTotals: monthTotals, toneOf: toneOf, addMonth: addMonth };
+  var api = { mount: mount, render: render, dayHtml: dayHtml, buildLines: buildLines, profitLines: profitLines, mergeLines: mergeLines, monthTotals: monthTotals, chartBars: chartBars, ensureCss: ensureCss, signed: signed, n0: n0, panelHtml: panelHtml, totals: totals, rangeOf: rangeOf, chartHtml: chartHtml, listHtml: listHtml, monthTotals: monthTotals, toneOf: toneOf, addMonth: addMonth };
   root.IshurJournal = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
