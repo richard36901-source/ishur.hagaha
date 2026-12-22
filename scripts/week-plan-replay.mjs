@@ -12,7 +12,11 @@
    Pass (exit 0) when, with the code of THIS checkout:
      · no send row has planned_n < done_n, and no send row has done_n > of;
      · every past-day row with sends is "done", unless it is short by ≥ 10 guests and ≥ 5% of the audience;
-     · every row of today has planned_n == done_n + remaining_n. */
+     · every row of today has planned_n == done_n + remaining_n;
+     · the other way: a row that is "done" on the last send day of its wave is not far short (≥ 10 and ≥ 5% of the
+       audience never sent, by the journal). The types the capacity planner carries are the one exception — there the
+       planner decides (finished wave, add-on audience) — and every such row is PRINTED, never passed silently.
+   Run it twice: with the board the plan was built from, and with whole boards (one event per call). */
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -82,6 +86,19 @@ for (const i of now) {
   }
   if (i.day === today && i.planned_n !== i.done_n + (i.remaining_n || 0)) bad.push(`${k}: today planned_n ${i.planned_n} != done_n ${i.done_n} + remaining ${i.remaining_n}`);
 }
+const PLANNER = new Set(['w1', 'w2', 'w3', 'daybefore', 'table', 'eventday', 'thanks']);
+const grp = i => now.filter(x => x.type === i.type && tok(x) === tok(i) && x.day <= today);
+const byPlanner = [];
+for (const i of now) {
+  if (i.day > today || !(i.done_n > 0) || i.status !== 'done' || i.of == null || /השלמות/.test(i.reason_he || '')) continue;   /* a top-up: its wave went out before this week */
+  const g = grp(i); if (g.some(x => x.day > i.day && x.done_n > 0)) continue;   /* not the last send day */
+  const short = i.of - g.reduce((a, x) => a + x.done_n, 0);
+  if (short < Math.max(10, Math.ceil(i.of * 0.05))) continue;
+  const ahead = now.filter(x => x.type === i.type && tok(x) === tok(i) && x.day > today && x.planned_n > 0).length;
+  if (PLANNER.has(i.type) && !ahead) byPlanner.push(`${key(i)}: done ${i.done_n}, audience ${i.of}, ${short} without a message — the planner has nothing more for it`);
+  else bad.push(`${key(i)}: "done" but ${short} of ${i.of} never sent`);
+}
+if (byPlanner.length) { console.log('\ndone on the planner\'s word (the board counts more guests than got a message):'); for (const b of byPlanner) console.log('  ' + b); }
 const past = now.filter(i => i.day < today && i.done_n > 0);
 console.log(`\nasserted: ${now.length} send rows (${past.length} past-day rows with sends: ${past.filter(i => i.status === 'done').length} done, ${past.filter(i => i.status !== 'done').length} partial; ${now.filter(i => i.day === today).length} rows today)`);
 if (bad.length) { console.log('FAIL'); for (const b of bad) console.log('  ' + b); process.exit(1); }

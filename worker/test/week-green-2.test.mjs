@@ -93,6 +93,23 @@ test('the second reminder today with a whole board (428 / 425 / 3 open): DONE, "
   invariants(mid);
 });
 
+test('the second reminder is running and the board is behind or holed: in progress, never "done N of N"', () => {
+  for (const [sent, aud, bsent, open, rest] of [[200, 428, 150, 278, 228], [50, 406, 20, 386, 356]]) {
+    const p = composePlan(base({ sends: [{ day: TODAY, tok8: A, type: 'w4', sent, failed: 0 }], capacity: capToday(),
+      board: boardOf([A, 'משפחת ישראלי', type('w4', TODAY, aud, bsent, { total: open, queue: open })]) }));
+    const it = find(p, `send:${A}|w4:${TODAY}`);
+    assert.equal(it.status, 'in_progress'); assert.equal(it.remaining_n, rest); assert.equal(it.planned_n, aud);
+    invariants(p);
+  }
+});
+
+test('a past second reminder whose board has holes (audience 247, sent 14) and a journal of 315 → done; with 600 in the audience → partial', () => {
+  const mk = aud => find(composePlan(base({ sends: [{ day: '2026-12-21', tok8: A, type: 'w4', sent: 315, failed: 23 }], capacity: capToday(),
+    board: boardOf([A, 'משפחת ישראלי', type('w4', '2026-12-21', aud, 14, { total: aud - 14, queue: aud - 14 })]) })), `send:${A}|w4:2026-12-21`);
+  const a = mk(247); assert.equal(a.status, 'done'); assert.equal(a.of, 315); assert.equal(a.planned_n, 315); assert.equal(a.total_sent, null);
+  const b = mk(600); assert.equal(b.status, 'in_progress'); assert.equal(b.planned_n, 600);
+});
+
 test('today, wave 1 still running: the planner has 300 more → in progress, planned = 200 sent + 300', () => {
   const p = composePlan(base({ sends: [{ day: TODAY, tok8: A, type: 'w1', sent: 200, failed: 0 }], capacity: capToday([{ tok8: A, type: 'w1', n: 300, event: 'משפחת ישראלי' }]),
     board: boardOf([A, 'משפחת ישראלי', type('w1', TODAY, 500, 200, { total: 300, queue: 300 })]) }));
@@ -152,11 +169,12 @@ test('a board that is not whole proves nothing about "never sent": no missed row
   const b = boardOf([A, 'משפחת ישראלי', type('w3', '2026-12-21', 113, 0, { total: 113, queue: 113 })]);
   const whole = composePlan(base({ board: b }));
   assert.equal(find(whole, `send:${A}|w3:2026-12-21`).status, 'missed', 'a whole board: due yesterday and nothing went → missed');
-  const marked = composePlan(base({ board: { ...b, marks: { wanted: 900, failed: 40 } } }));
-  assert.equal(find(marked, `send:${A}|w3:2026-12-21`), undefined, 'the board says its marker reads failed');
   const contradicted = composePlan(base({ sends: [{ day: '2026-12-21', tok8: B, type: 'w1', sent: 481, failed: 0 }],
     board: boardOf([A, 'משפחת ישראלי', type('w3', '2026-12-21', 113, 0, { total: 113, queue: 113 })], [B, 'משפחת כהן', type('w1', '2026-12-21', 469, 187, { total: 282, queue: 282 })]) }));
-  assert.equal(find(contradicted, `send:${A}|w3:2026-12-21`), undefined, 'the journal shows more sends than the board counts');
+  assert.equal(find(contradicted, `send:${A}|w3:2026-12-21`).status, 'missed', 'another event\'s holes do not hide this alarm');
+  const own = composePlan(base({ sends: [{ day: '2026-12-20', tok8: A, type: 'w1', sent: 100, failed: 0 }],
+    board: boardOf([A, 'משפחת ישראלי', type('w1', '2026-12-04', 113, 0, { total: 113, queue: 113 }), type('w3', '2026-12-21', 113, 0, { total: 113, queue: 113 })]) }));
+  assert.equal(find(own, `send:${A}|w3:2026-12-21`), undefined, 'this event\'s board counts fewer sends than its own journal shows');
 });
 
 test('plannedMarks: a marker the listing shows whose read fails (or comes back empty) is reported, not turned into "no marker"', async () => {

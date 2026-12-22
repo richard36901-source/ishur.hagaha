@@ -155,13 +155,12 @@ export function composePlan(inp) {
   const subs = subList(inp);
   const subToday = {};
   for (const sb of subs) { const t8 = String(sb.token).slice(0, 8), k = `${today}|${t8}|subevent`; if (M[k]) { subToday[t8] = M[k]; delete M[k]; } names[t8] = names[t8] || sb.name || ''; }
-  /* 22/12: is the board whole? Not when it says so itself (marks.failed: marker reads that did not come back), and not
-     when the journal shows more sends on ONE day than the board counts for the whole wave. A board that is not whole
-     proves nothing about "never sent": no missed row is made from it alone. */
-  const dayMax0 = {};
-  for (const e of Object.values(M)) dayMax0[`${e.tok8}|${e.type}`] = Math.max(dayMax0[`${e.tok8}|${e.type}`] || 0, e.done_n || 0);
-  const sentLess = (t, k) => (t.sent || 0) < 0.9 * (dayMax0[k] || 0);
-  const boardOk0 = !(inp.board && inp.board.marks && inp.board.marks.failed > 0) && !boardTypes.some(({ t, tok8, type }) => sentLess(t, `${tok8}|${type}`));
+  /* 22/12: is an event's board whole? Not when the journal shows more sends on ONE past day than the board counts for
+     the whole wave (per-guest markers that did not come back). Such a board proves nothing about "never sent": no
+     missed row is made from it alone. Past days only — today's journal is always ahead of a board built minutes ago. */
+  const pastMax0 = {};
+  for (const e of Object.values(M)) if (e.day < today) pastMax0[`${e.tok8}|${e.type}`] = Math.max(pastMax0[`${e.tok8}|${e.type}`] || 0, e.done_n || 0);
+  const holedEv = new Set(boardTypes.filter(({ t, tok8, type }) => (t.sent || 0) < 0.9 * (pastMax0[`${tok8}|${type}`] || 0)).map(x => x.tok8));
   for (const { ev, t, tok8, type } of boardTypes) {
     const p = t.pending || {}, pendLeft = Math.max(0, (p.total || 0) - (p.scheduled || 0));
     const failedN = typeof t.failed === 'object' ? (t.failed && t.failed.total) || 0 : t.failed || 0;
@@ -173,43 +172,46 @@ export function composePlan(inp) {
     if (!seenDays.length && t.sent > 0) { const day = t.last_at ? ilDayOf(Date.parse(t.last_at)) : due; if (cellOf[day]) { const e = slot(day, tok8, type); e.done_n = t.sent; e.of = t.audience ?? null; e.name = e.name || ev.name; e.failed_n = failedN; e.pending = pendLeft; e.reason_he = pendLeft ? dominantPending(p) : 'ספירה מסימוני השליחה (מחוץ לחלון הלוג)'; } }
     /* due and never sent → a missed entry on the due day (past), or waiting beyond the planner's horizon */
     if (due && cellOf[due] && !M[`${due}|${tok8}|${type}`]) {
-      if (due < today && pendLeft > 0 && !t.sent && boardOk0) { const e = slot(due, tok8, type); e.planned_n = t.audience || pendLeft; e.of = t.audience ?? null; e.name = ev.name; e.pending = pendLeft; e.reason_he = dominantPending(p); e.held = !!(p.hold > 0 || ev.held); }
+      if (due < today && pendLeft > 0 && !t.sent && !holedEv.has(tok8)) { const e = slot(due, tok8, type); e.planned_n = t.audience || pendLeft; e.of = t.audience ?? null; e.name = ev.name; e.pending = pendLeft; e.reason_he = dominantPending(p); e.held = !!(p.hold > 0 || ev.held); }
       else if (due > lastCap && (p.scheduled || 0) > 0) { const e = slot(due, tok8, type); e.planned_n = p.scheduled; e.of = t.audience ?? null; e.name = ev.name; e.reason_he = 'מתוכנן (מחוץ לאופק המתכנן)'; }
       /* 22/12: the capacity planner does not carry wave 4 (the second reminder, KV rem2:) — its day comes from the board */
       else if (type === 'w4' && due >= today && (due === today ? pendLeft : p.scheduled || 0) > 0 && !t.sent) { const e = slot(due, tok8, type); e.planned_n = due === today ? pendLeft : p.scheduled; e.of = t.audience ?? null; e.name = ev.name; e.held = !!(p.hold > 0 || ev.held); if (due === today) e.pending = pendLeft; }
     }
   }
-  /* 22/12 (second round, from the live plan): the board the plan gets can be incomplete (per-guest marker reads that
-     failed read as "not sent": sent 187 / open 282 for a wave the journal shows went out to 481). So:
-       · the journal wins: a board type that saw fewer sent guests than the journal shows for ONE day is not trusted,
-         and nothing is concluded from its "open" count; `of` is never below what went out (max of audience, sent, a day);
-       · waves 1-3 on a day the capacity planner covers: what is still to go is the planner's number (it leaves out
-         guests already reached and finished waves) — the board's leftover is only the note;
+  /* 22/12 (second round, from the live plan): the board the plan gets can be incomplete (per-guest markers that did
+     not come back read as "not sent": sent 187 / open 282 for a wave the journal shows went out to 481). So:
+       · the journal wins: a board type that counts fewer sent guests than the journal shows for ONE past day is not
+         trusted; "never sent" is then the audience minus what the journal shows, and its wave total is not shown.
+         `of` is never below what went out (max of audience, board sent, one day of the journal);
+       · the types the capacity planner carries (waves 1-3, day-before, table, event day, thanks): what still goes is
+         the planner's number (it leaves out reached guests, finished waves and the add-on's own audience);
+       · the other types (the second reminder): what still goes = the guests never sent, never more than `of` − sent;
        · a past day is partial only on the LAST send day of the wave (never-sent ≥ FAR_MIN and ≥ FAR_SHARE), or on an
          earlier day when both its own shortfall and what went out afterwards are that large (a day cut by the cap);
        · a few sends on a day after the wave's own day are top-ups: "N נשלחו (השלמות)". */
+  const PLANNER_TYPES = new Set(['w1', 'w2', 'w3', 'daybefore', 'table', 'eventday', 'thanks']);
   const G = {};
-  for (const e of Object.values(M)) { const g = G[`${e.tok8}|${e.type}`] = G[`${e.tok8}|${e.type}`] || { rows: [], dayMax: 0 }; g.rows.push(e); g.dayMax = Math.max(g.dayMax, e.done_n || 0); }
+  for (const e of Object.values(M)) { const g = G[`${e.tok8}|${e.type}`] = G[`${e.tok8}|${e.type}`] || { rows: [], dayMax: 0, pastMax: 0, sum: 0 }; g.rows.push(e); g.dayMax = Math.max(g.dayMax, e.done_n || 0); g.sum += e.done_n || 0; if (e.day < today) g.pastMax = Math.max(g.pastMax, e.done_n || 0); }
   for (const e of Object.values(M)) {
     const d = e.day, c = cellOf[d]; if (!c) continue;
     const g = G[`${e.tok8}|${e.type}`];
-    const trusted = !(inp.board && inp.board.marks && inp.board.marks.failed > 0) && e.total_sent != null && e.total_sent >= 0.9 * g.dayMax;
+    const trusted = e.total_sent != null && e.total_sent >= 0.9 * g.pastMax;
     const of = e.of == null ? e.of : Math.max(e.of, e.total_sent || 0, g.dayMax);
-    const planKnows = !!capBy[today] && /^w[123]$/.test(e.type);
-    const pend = trusted && !e.dropped ? e.pending || 0 : 0, neverSent = Math.max(0, pend - (e.reopened || 0));
+    const planKnows = !!capBy[today] && PLANNER_TYPES.has(e.type);
+    /* open now (still without a message), and the part of it that was never sent to (a failed-and-reopened guest was) */
+    const est = e.of == null ? 0 : Math.max(0, e.of - Math.max(g.sum, e.total_sent || 0));
+    const pend = e.dropped ? 0 : trusted ? e.pending || 0 : est, neverSent = trusted ? Math.max(0, pend - (e.reopened || 0)) : est;
     const failTxt = e.failed_n ? `${e.failed_n} נכשלו` : '';
     let status, reason = e.reason_he, at = ilAt(d, '09:00'), carry = 0, planned;
     /* today: the rolled n is what STILL goes out → the day's plan = sent so far + the rest */
     let remaining = 0;
     if (c.today) {
       remaining = e.planned_n || 0;
-      if (!remaining && e.pending && !e.dropped) {
-        if (planKnows) remaining = g.rows.some(x => x.day > today && x.planned_n > 0) ? pend : 0;
-        else if (e.type === 'w4' && e.done_n > 0 && !farShort(neverSent, of)) remaining = 0;
-        else remaining = e.done_n > 0 ? pend : e.pending;
-        if (!planKnows && !remaining && e.done_n > 0 && !farShort(neverSent, of)) carry = pend;
-      }
-      if (of != null && e.done_n > 0) remaining = Math.min(remaining, Math.max(0, of - e.done_n));
+      if (!remaining && !planKnows && !e.dropped) remaining = e.done_n > 0 ? pend : e.pending || 0;
+      /* the board is behind today's journal (built minutes ago, or with holes): never more than the audience − sent today */
+      if (of != null && e.done_n > 0 && (e.total_sent || 0) < 0.9 * e.done_n) remaining = Math.min(remaining, Math.max(0, of - e.done_n));
+      /* a handful left (retries, guests added since) is not a wave in progress: done, and the row says how many */
+      if (!planKnows && e.done_n > 0 && remaining > 0 && !farShort(remaining, of)) { carry = remaining; remaining = 0; }
       planned = e.done_n + remaining;
     } else planned = e.planned_n || (e.done_n && of) || e.done_n;
     if (c.past) {
@@ -628,7 +630,7 @@ export async function gatherPlan(env, d, fns, { now = Date.now(), from, to, buil
     paused: !!paused, send_window: sendWin, call_window: callWin, sends_why: sendsWhy, next_tick_at: cronNext('*/10 * * * *', new Date(now)), crons, assignments: asg || [], isNoContactDay: d.isNoContactDay,
     telnyx: telnyx || null,
     snapshot_ok: !!raw, audit_truncated: truncated, past_days_missing: pastMiss,
-    sources: { snapshot: !!raw, capacity: !!(cap && cap.ok), send_board: !!board, send_board_age_s: boardHit ? Math.round((now - boardHit.at) / 1000) : null, call_rounds: !!rounds, realtime: !!rt, hostesses: !!asg, errors, ms } };
+    sources: { snapshot: !!raw, capacity: !!(cap && cap.ok), send_board: !!board, send_board_age_s: boardHit ? Math.round((now - boardHit.at) / 1000) : null, send_board_marks_failed: board && board.marks ? board.marks.failed || 0 : null, call_rounds: !!rounds, realtime: !!rt, hostesses: !!asg, errors, ms } };
 }
 
 export function composeFrom(g, period) {
