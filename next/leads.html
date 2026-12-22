@@ -14,6 +14,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
 <link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=7220498a">
+<link rel="stylesheet" href="/assets/card-frame.css?v=2a68b148">
 <script src="/config.js?v=1f6e6657"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=77c9bcfe"></script>
@@ -328,7 +329,7 @@
   button.ph:hover{color:var(--pine);text-decoration-color:var(--pine)}
   .lsh button.ph{min-height:44px;min-width:44px;text-align:start}
   .lsh .ls-upd{display:flex;width:100%;min-height:44px;margin:8px 0 2px;font-size:14px}
-  .lu-bg{position:fixed;inset:0;z-index:260;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(15,20,17,.5);opacity:0;transition:opacity .18s}
+  .lu-bg{position:fixed;inset:0;z-index:260;display:flex;align-items:center;justify-content:center;background:rgba(15,20,17,.5);opacity:0;transition:opacity .18s}
   .lu-bg.in{opacity:1}
   .lu-side .lu-kv button{min-height:44px}
   /* 05/12 Richard: tidier and easier. "שורה קצרה" gives the wide screen a short row (who, status, phone, when to call, the last update,
@@ -461,7 +462,8 @@
   .lu-grid select{font:inherit;width:100%;min-height:44px;padding:.45rem .6rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
   .lu-sent{margin-top:.5rem;font-size:.82rem}.lu-sent summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--ink2,inherit)}.lu-sent p{margin:.2rem 0 0;padding:.6rem;border:1px solid var(--line);border-radius:8px;background:var(--zebra);white-space:normal;word-break:break-word}
   .repcall-bar{z-index:270!important}   /* the live-call bar stays above the updates window */
-  .lu{display:flex;flex-direction:column;width:92vw;max-width:1600px;height:90vh;height:90dvh;background:var(--card);color:var(--ink);border-radius:8px;box-shadow:0 24px 64px rgba(0,0,0,.3);overflow:hidden}
+  /* the outer size, margin, radius and header height of the card: assets/card-frame.css (shared with the client card) */
+  .lu{display:flex;flex-direction:column;background:var(--card);color:var(--ink);box-shadow:0 24px 64px rgba(0,0,0,.3);overflow:hidden}
   .lu-h{flex:none;display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
   .lu-h .t{min-width:0;flex:1}
   .lu-h b{display:block;font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -536,8 +538,7 @@
   .lu-ores .u{font-size:12.5px;direction:ltr;text-align:left;word-break:break-all;color:var(--ink2);background:var(--paper);border-radius:8px;padding:7px 9px;margin:6px 0}
   .lu-ores textarea{display:block;width:100%;box-sizing:border-box;min-height:120px;font:inherit;font-size:14px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
   @media (max-width:820px){
-    .lu-bg{padding:0;align-items:stretch}
-    .lu{width:100%;max-width:none;height:100vh;height:100dvh;border-radius:0}
+    .lu-bg{align-items:stretch}
     .lu-b{display:block;overflow-y:auto}
     .lu-main,.lu-side{overflow:visible}
     .lu-side{border:0;border-top:1px solid var(--line2)}.lu-split{display:none}

@@ -1,0 +1,14 @@
+/* assets/card-frame.css: the ONE frame of the back-office cards.
+   Used by the lead card (next/leads.html  #lup > #luIn.lu) and by the client card (next/clients.html  #pop.pop-bg > .pop.mg).
+   The outer size, the margin around the card, the corner radius, the header height and the width under which a card
+   fills the screen are written here and nowhere else: change a number here and both cards move together.
+   Neither page may set these properties again for these selectors (scripts/client-card-check.mjs checks it). */
+:root{--cf-w:92vw;--cf-max:1600px;--cf-h:90vh;--cf-full:100vh;--cf-pad:24px;--cf-r:8px;--cf-head:65px}
+@supports (height:1dvh){:root{--cf-h:90dvh;--cf-full:100dvh}}
+.lu-bg,.pop-bg{padding:var(--cf-pad)}
+.lu,.pop.mg{width:var(--cf-w);max-width:var(--cf-max);height:var(--cf-h);max-height:none;border-radius:var(--cf-r)}
+.lu-hrow,.pop.mg>.mg-h{min-height:var(--cf-head)}
+@media (max-width:820px){
+  .lu-bg,.pop-bg{padding:0}
+  .lu,.pop.mg{width:100%;max-width:none;height:var(--cf-full);border-radius:0}
+}

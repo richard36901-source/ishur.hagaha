@@ -14,6 +14,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
 <link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=7220498a">
+<link rel="stylesheet" href="/assets/card-frame.css?v=2a68b148">   <!-- 22/12 the one frame of the lead card and the client card -->
 <script src="/config.js?v=1f6e6657"></script>
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=77c9bcfe"></script>
@@ -27,6 +28,7 @@
 <script src="/assets/sendboard.js?v=8a888d60"></script>
 <script src="/assets/manual-create.js?v=91a739d9"></script>   <!-- 07/12 "+" new client by hand (Richard/Shalev switch) -->
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
+<script src="/assets/client-card.js?v=68da5309"></script>   <!-- 22/12 the client card: hostesses of the event (the staff module's data), the status strip, rows that need a hostess -->
 <script src="/assets/callslog.js?v=74cc1bf1"></script>   <!-- 28/11 the client's own calls inside ניהול לקוח: the same rows, player, download and link as the calls log (lean mode) -->
 <script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <style>
@@ -59,27 +61,123 @@
   #list > .card{padding:.6rem .9rem;margin-bottom:.45rem}
   #list > .card .tags{margin:.3rem 0 0}
   #list > .card .tag{font-size:.74rem;padding:.12rem .45rem}
-  /* 28/11 Richard: "ניהול לקוח" as a sheet: header, a category side bar (segmented strip on phones), aligned rows */
-  .pop-bg{position:fixed;inset:0;background:rgba(15,20,17,.48);display:flex;align-items:center;justify-content:center;z-index:200;padding:24px}
-  .pop.mg{position:relative;width:min(940px,100%);height:min(760px,calc(100vh - 48px));max-height:none;margin:0;padding:0;border-radius:8px;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.28)}
-  .mg-h{display:flex;align-items:flex-start;gap:12px;padding:16px 20px 14px;border-bottom:1px solid var(--line)}
+  /* 22/12 Richard: the client card. A fixed header with the quick actions, a status strip that is always on screen, four tabs.
+     Its outer size, margin, corner radius and header height are NOT here: assets/card-frame.css holds them for this card and the lead card. */
+  .pop-bg{position:fixed;inset:0;background:rgba(15,20,17,.48);display:flex;align-items:center;justify-content:center;z-index:200}
+  .pop.mg{position:relative;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr);overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.28)}
+  .mg-h{display:flex;align-items:center;gap:12px;padding:6px 16px;border-bottom:1px solid var(--line)}
+  .mg-sub a.num[data-dial]{min-height:24px}   /* the 44px dial target is the חיוג button beside it */
   .mg-hm{flex:1;min-width:0}
-  .mg-h h2{margin:0;font-size:1.2rem;line-height:1.35;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}
+  .mg-h h2{margin:0;font-size:1.1rem;line-height:1.3;font-weight:700;letter-spacing:-.01em;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;overflow-wrap:anywhere}
   .mg-ev{font-weight:500;color:var(--ink3);font-size:.95rem}
-  .mg-sub{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:6px;font-size:13.5px;color:var(--ink2)}
+  .mg-sub{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;margin-top:2px;font-size:13px;color:var(--ink2)}
   .mg-sub>span{display:inline-flex;align-items:center;gap:5px}
   .mg-sub svg{color:var(--ink3)}
-  .mg-x{position:static;flex:none;margin:-6px -8px 0 -8px}
+  .mg-qa{display:flex;align-items:center;gap:6px;flex:none}
+  .mg-qa .mg-btn{height:44px;min-height:44px;padding:0 12px;white-space:nowrap}
+  .mg-x{position:static;flex:none;margin:0 -6px 0 0}
   .mg-x:hover{background:var(--rail);color:var(--ink)}
-  .mg-b{display:grid;grid-template-columns:208px minmax(0,1fr);min-height:0}
-  .mg-nav{display:flex;flex-direction:column;gap:2px;padding:12px 10px;background:var(--rail);border-inline-end:1px solid var(--line);overflow:auto}
-  .mg-nav button{gap:10px;padding:0 12px;color:var(--ink2);white-space:nowrap}
-  .mg-nav button svg{color:var(--ink3);flex:none}
-  .mg-nav button:hover{background:color-mix(in srgb,var(--card) 60%,transparent);color:var(--ink)}
-  .mg-nav button[aria-selected=true]{background:var(--card);color:var(--pine);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
-  .mg-nav button[aria-selected=true] svg{color:var(--pine)}
-  .mg-nav button:focus-visible,.mg-in:focus-visible{outline:2px solid var(--pine);outline-offset:1px}
-  .mg-main{overflow:auto;overscroll-behavior:contain;padding:20px 24px 32px}
+  /* the status strip */
+  .mg-strip{display:flex;align-items:stretch;gap:0;border-bottom:1px solid var(--line);background:var(--card);overflow-x:auto;scrollbar-width:none}
+  .mg-strip::-webkit-scrollbar{display:none}
+  .mg-sc{all:unset;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;min-height:56px;padding:8px 16px;border-inline-end:1px solid var(--line);flex:0 1 auto}
+  .mg-sc[hidden]{display:none}
+  .mg-sc>.l{font-size:12px;font-weight:600;color:var(--ink3);white-space:nowrap}
+  .mg-sc>.v{font-size:14.5px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mg-sc[data-sc=next]{flex:1 1 220px}
+  .mg-sc.warn>.v{color:var(--warnink)}
+  .mg-sc.att{flex:1 1 220px;margin-inline-start:auto;border-inline-end:0;border-inline-start:4px solid var(--gold);background:var(--warnbg);cursor:pointer}
+  .mg-sc.att>.l,.mg-sc.att>.v{color:var(--warnink)}
+  .mg-sc.att.crit{border-inline-start-color:var(--critink);background:var(--critbg)}
+  .mg-sc.att.crit>.l,.mg-sc.att.crit>.v{color:var(--critink)}
+  .mg-sc.att:focus-visible{outline:2px solid var(--pine);outline-offset:-2px}
+  /* the four tabs */
+  .mg-nav{display:flex;gap:4px;padding:0 12px;background:var(--rail);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+  .mg-nav::-webkit-scrollbar{display:none}
+  .mg-nav button{all:unset;box-sizing:border-box;flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;font-size:14.5px;color:var(--ink2);white-space:nowrap;cursor:pointer;border-bottom:2px solid transparent}
+  .mg-nav button:hover{color:var(--ink)}
+  .mg-nav button[aria-selected=true]{color:var(--pine);font-weight:600;border-bottom-color:var(--pine)}
+  .mg-nav button:focus-visible,.mg-in:focus-visible{outline:2px solid var(--pine);outline-offset:-2px}
+  /* a tab's panel: two columns on a wide card, one under 1000px */
+  .mg-p{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 20px;align-items:start;max-width:1280px;margin:0 auto}
+  .mg-col{min-width:0}
+  .mg-col.full{grid-column:1/-1}
+  .mg-col:empty{display:none}
+  @media (max-width:1000px){ .mg-p{grid-template-columns:minmax(0,1fr)} }
+  /* what is used less, behind "עוד" */
+  .mg-more{border-top:1px solid var(--line)}
+  .mg-more>summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;font-size:14px;color:var(--ink2);cursor:pointer;list-style:none;border-radius:0 0 8px 8px}
+  .mg-more>summary::-webkit-details-marker{display:none}
+  .mg-more>summary::before{content:"";flex:none;width:7px;height:7px;border-inline-end:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-top:-3px;transition:transform .15s}
+  .mg-more[open]>summary::before{transform:rotate(225deg);margin-top:3px}
+  .mg-more>summary:hover{color:var(--ink)}
+  .mg-more>summary:focus-visible{outline:2px solid var(--pine);outline-offset:-2px}
+  .mg-more[open]>summary{border-bottom:1px solid var(--line);border-radius:0}
+  .mg-more>.mg-acts{padding-top:14px}
+  .mg-more>.mg-row:first-of-type{border-top:0}
+  .mg-gt+.mg-more{border-top:0}
+  /* a fold that stands as its own box. (Not named .top: the page's older cards own that class, a flex row.) */
+  .mg-more.fold{border:1px solid var(--line);border-radius:8px;background:var(--card);margin:0 0 18px}
+  .mg-more.fold>summary{border-radius:8px}
+  .mg-more.fold>.mg-g{border:0;border-radius:0;margin:0;border-top:1px solid var(--line)}
+  .mg-more.fold>.mg-g:first-of-type{border-top:0}
+  .mg-more.fold>#popHist{padding:12px 16px}
+  /* the danger zone: closed until asked for, apart in red */
+  .mg-dzone{margin-top:28px!important;border-color:color-mix(in srgb,var(--critink) 45%,var(--line))!important;background:var(--critbg)!important}
+  .mg-dzone>summary{color:var(--critink);font-weight:600}
+  .mg-dzone>summary:hover{color:var(--critink)}
+  .mg-dzone>.mg-g{background:var(--card)}
+  /* the card's own blocks: hostesses, the short sends list */
+  .cc-pad{padding:0 16px 12px!important;margin:0}
+  .cc-in{padding:12px 16px}
+  .cc-line{margin:0;padding:4px 16px 14px;font-size:14.5px;color:var(--ink2)}
+  .cc-link{all:unset;display:inline-flex;align-items:center;min-height:44px;color:var(--pine);font-weight:600;font-size:14px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+  .cc-link:focus-visible{outline:2px solid var(--pine);outline-offset:2px;border-radius:4px}
+  .cc-line .cc-link{min-height:32px}
+  .cc-foot{margin:0;padding:0 16px 4px;border-top:1px solid var(--line)}
+  .cc-hh{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 16px 10px}
+  .cc-hh>*{flex:none} .cc-hh>.cr-b{max-width:100%}   /* a narrow card wraps the row; it never cuts the label (the phone list caps a chip at 104px) */
+  .cc-count{font-size:1.25rem;font-weight:700;color:var(--ink)}
+  .cc-hr{display:flex;align-items:center;gap:10px;min-height:52px;padding:4px 16px;border-top:1px solid var(--line)}
+  .cc-hn{flex:1;min-width:0;font-size:15px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cc-rm{flex:none;min-height:44px}
+  .cc-ha{padding:12px 16px 16px;border-top:1px solid var(--line)}
+  .cc-ha .mg-btn{min-height:44px}
+  .cc-sr{display:grid;grid-template-columns:minmax(0,1fr) 84px 84px;align-items:center;gap:10px;min-height:44px;padding:4px 16px;border-top:1px solid var(--line);font-size:14.5px}
+  #ccSends>.cc-sr:first-child{border-top:0}
+  .cc-sr>.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cc-sr>.d{color:var(--ink2)}
+  .cc-sr>.cr-b{justify-self:start}
+  .cc-flash{animation:ccFlash 1.6s ease-out 1}
+  @keyframes ccFlash{0%,40%{background:var(--warnbg)}100%{background:transparent}}
+  @media (prefers-reduced-motion:reduce){ .cc-flash{animation:none;outline:2px solid var(--gold);outline-offset:-2px} .mg-more>summary::before{transition:none} }
+  .mg-wording:empty{display:none}
+  .std-tx[hidden]{display:none}   /* .std-tx{display:flex} beat the hidden attribute: the box showed before "הצגה ועריכה" was pressed */
+  .mg-wording{padding:0 16px 16px}
+  /* the list of free hostesses, opened in place from a row label or from the card */
+  .cc-pick{position:fixed;z-index:420;width:300px;max-width:calc(100vw - 24px);max-height:min(420px,calc(100vh - 24px));display:flex;flex-direction:column;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.22);overflow:hidden}
+  .cc-pick-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);font-size:14px}
+  .cc-pick-b{overflow:auto;overscroll-behavior:contain;padding:6px}
+  .cc-pick-b>.cc-pad{padding:10px 8px!important;font-size:14.5px}
+  .cc-pick-n{margin:0 0 6px;padding:8px 10px;border-radius:6px;background:var(--critbg);color:var(--critink);font-size:13.5px;line-height:1.4}
+  .cc-opt{all:unset;box-sizing:border-box;display:flex;align-items:center;width:100%;min-height:44px;padding:0 10px;border-radius:6px;font-size:15px;cursor:pointer}
+  .cc-opt:hover{background:var(--hover)}
+  .cc-opt:focus-visible{outline:2px solid var(--pine);outline-offset:-2px}
+  .cc-opt[disabled]{opacity:.5;cursor:default}
+  .cc-pick-l{display:flex;align-items:center;min-height:44px;padding:0 8px;color:var(--pine);font-weight:600;font-size:14px}
+  /* list rows that still need a hostess: a 4px bar on the row's start edge and a label by the name. The row itself keeps its colour. */
+  .cr.nh{position:relative}
+  .cr.nh::before{content:"";position:absolute;inset-block:0;inset-inline-start:0;width:4px;background:var(--gold)}
+  .cr.nh.urg::before{background:var(--critink)}
+  .cc-miss{all:unset;box-sizing:border-box;position:relative;display:inline-flex;align-items:center;max-width:100%;min-height:26px;margin-top:3px;padding:0 8px;border-radius:6px;background:var(--warnbg);color:var(--warnink);font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer}
+  .cc-miss::after{content:"";position:absolute;inset:-9px -4px}   /* 26px to the eye, 44px to the finger */
+  .cc-miss.urg{background:var(--critbg);color:var(--critink)}
+  .cc-miss:hover{text-decoration:underline}
+  .cc-miss:focus-visible{outline:2px solid var(--pine);outline-offset:2px}
+  .cc-need{display:flex;align-items:center;gap:8px;margin:0 0 .6rem}
+  .cc-need .ic-chip{min-height:32px;gap:.4rem;border-color:color-mix(in srgb,var(--gold) 55%,var(--line));background:var(--warnbg);color:var(--warnink);font-weight:600}
+  .cc-need .ic-chip[aria-pressed=true]{background:var(--warnink);border-color:var(--warnink);color:var(--card)}
+  .mg-main{overflow:auto;overscroll-behavior:contain;padding:20px 24px 32px;background:var(--paper)}
   .mg-p[hidden],.mg-btn[hidden]{display:none}
   .mg-g,.mg-main #popSum{background:var(--card);border:1px solid var(--line);border-radius:8px;margin:0 0 18px;padding:0}
   .mg-gt,.mg-main #popSum>h3{margin:0;padding:12px 16px 8px;font-size:12.5px;font-weight:600;color:var(--ink3);letter-spacing:.02em}
@@ -113,14 +211,14 @@
   .mg-main #popSb .sb-c,.mg-main #popSb .sb-tabs button,.mg-main #popSb .sb-i{border-radius:6px}
   .mg-main .sends input[type=date]{height:36px;border-radius:6px;background:var(--card);color:var(--ink)}
   @media (max-width:600px){
-    .pop-bg{padding:0;align-items:stretch}
-    .pop.mg{width:100%;height:100%;border-radius:0;border:0}
-    .mg-h{padding:12px 16px 10px}
-    .mg-b{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
-    .mg-nav{flex-direction:row;overflow-x:auto;padding:8px 12px;gap:4px;border-inline-end:0;border-bottom:1px solid var(--line);scrollbar-width:none}
-    .mg-nav::-webkit-scrollbar{display:none}
-    .mg-nav button{flex:none;width:auto;padding:0 12px}
-    .mg-nav button svg{display:none}
+    .pop.mg{border:0}
+    .mg-h{flex-wrap:wrap;padding:10px 12px;gap:8px}
+    .mg-hm{flex:1 1 100%;order:1;padding-inline-end:44px}
+    .mg-qa{order:2;flex:1 1 100%;overflow-x:auto;scrollbar-width:none}
+    .mg-x{position:absolute;inset-block-start:6px;inset-inline-end:10px;margin:0}
+    .mg-sc,.mg-sc[data-sc=next],.mg-sc.att{padding:6px 12px;min-height:50px;flex:0 0 auto}
+    .mg-nav{padding:0 6px}
+    .mg-nav button{padding:0 10px}
     .mg-main{padding:14px 12px 28px}
     /* 06/12 (Richard): on a phone the sign-in / contact rows are compact: label on top, value and button on one line */
     .mg-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l l" "v a";gap:2px 8px;min-height:0;padding:6px 12px}
@@ -174,7 +272,7 @@
   :root{--wash:#E7F0EB;--warnbg:#FBF1E2;--warnink:#8A5A12;--critbg:#FBEAE6;--critink:#A8402F;--infobg:#EAF0F4;--infoink:#36586E;--hover:#F6F5F0;--track:#E9E8E1;--zebra:#FCFCFA}
   html[data-theme=dark]{--wash:#1C2E25;--warnbg:#2C2617;--warnink:#E0A860;--critbg:#3A2320;--critink:#F08A8A;--infobg:#1D262D;--infoink:#A9C4D6;--hover:#20271F;--track:#2A322C;--zebra:#1C221E}
   .cr-list{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-  .cr-hd,.cr{display:grid;grid-template-columns:114px minmax(110px,1.5fr) 156px minmax(100px,1fr) 84px minmax(96px,.9fr) 88px 72px 80px;gap:12px;align-items:center;padding:0 14px}
+  .cr-hd,.cr{display:grid;grid-template-columns:114px minmax(110px,1.5fr) 156px minmax(100px,1fr) 84px minmax(96px,.9fr) 88px 112px 80px;gap:12px;align-items:center;padding:0 14px}
   .cr-hd{height:40px;background:var(--rail);border-bottom:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--ink2);white-space:nowrap}
   .cr{min-height:58px;padding-block:8px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer;transition:background .12s}
   .cr:nth-child(odd){background:var(--zebra)}
@@ -341,7 +439,7 @@
     #tabClients>.bar #count{margin-inline-start:auto;white-space:nowrap;font-size:13px}
   }
   /* 07/12 Richard: the "חשבונית" column, the owner only (worker/invoice-column.js answers nobody else); desktop only */
-  .cr-list.has-inv .cr-hd,.cr-list.has-inv .cr:not(.sub){grid-template-columns:114px minmax(110px,1.5fr) 156px minmax(100px,1fr) 84px minmax(96px,.9fr) 88px 72px 72px 52px;gap:10px}
+  .cr-list.has-inv .cr-hd,.cr-list.has-inv .cr:not(.sub){grid-template-columns:114px minmax(110px,1.5fr) 156px minmax(100px,1fr) 84px minmax(96px,.9fr) 88px 112px 72px 52px;gap:10px}
   .cr-hd .h-inv{text-align:center}
   .c-inv{display:flex;align-items:center}
   .c-inv a.inv-ok{display:inline-grid;place-items:center;min-width:44px;min-height:44px;border-radius:8px;color:var(--good);font-weight:700;font-size:18px;text-decoration:none}
@@ -357,6 +455,19 @@
   .cf-menu>button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:6px;font-size:14px;cursor:pointer;color:var(--ink)}
   .cf-menu>button:hover,.cf-menu>button:focus-visible{background:var(--paper)}
   .cf-menu>button::before{content:'';width:16px;height:16px;flex:none;border:1.5px solid var(--line);border-radius:4px}
+  .cf-menu>.cf-gt{padding:8px 12px 2px;font-size:12px;font-weight:600;color:var(--ink3)}
+  .cf-menu>.cf-gt:not(:first-child){margin-top:4px;border-top:1px solid var(--line);padding-top:10px}
+  .cf-menu>button.cf-r::before{border-radius:50%}
+  .cf-menu>button.cf-r[aria-checked=true]::before{border-color:var(--pine,#0F4C35);background:radial-gradient(circle,var(--pine,#0F4C35) 0 4px,transparent 4.5px)}
+  .cf-menu>button.cf-clear{margin-top:4px;border-top:1px solid var(--line);border-radius:0 0 6px 6px;color:var(--pine);font-weight:600}
+  .cf-menu>button.cf-clear::before{display:none}
+  .cf-menu>button.cf-clear[disabled]{color:var(--ink3);cursor:default;font-weight:400}
+  /* 22/12 sortable column heads: the leads table's .hs (next/leads.html) */
+  .hs{gap:4px;padding-inline:0;justify-content:flex-start;white-space:nowrap;font-size:12.5px;font-weight:600;color:var(--ink2);min-width:0}
+  .hs svg{opacity:0;transition:transform .15s,opacity .15s;flex:none}
+  .hs:hover svg{opacity:.5}.hs.on svg{opacity:1}.hs.on.asc svg{transform:rotate(180deg)}
+  .hs.on{color:var(--pine)}
+  .cr-hd .h-pd{display:flex;gap:10px;min-width:0}
   .cf-menu>button[aria-pressed=true]::before{background:var(--pine,#0F4C35) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center/12px no-repeat;border-color:var(--pine,#0F4C35)}
   /* 07/12 Richard (2): count beside the title; the two dropdowns look like the leads dropdowns; "+" at the end, search fills the rest; the paid column lines up */
   .ttl{display:flex;align-items:baseline;gap:.7rem;flex-wrap:wrap;margin:0 0 .6rem}
@@ -411,12 +522,15 @@
   <div id="tabClients">
   <div class="bar">
     <div class="flt">
-    <select id="fActive" aria-label="סינון: פעילים"><option value="all">הכל</option><option value="active">פעילים</option><option value="inactive">לא פעילים</option></select>
+    <!-- 22/12 Richard: ONE filter control. The button "סינון" opens one menu with both groups; #fActive holds the client-state choice. -->
+    <input type="hidden" id="fActive" value="all">
     <button type="button" class="btn ic-chip" id="fPast" aria-pressed="false">הצגת אירועים שעברו ובוטלו</button>
     <button type="button" class="btn ic-chip" id="fSort" aria-pressed="false">האירוע הקרוב קודם</button>
     </div>
     <input type="search" id="q" placeholder="חיפוש: שם, טלפון, אירוע">
   </div>
+  <!-- 22/12 events that still need a hostess: the chip filters the list to them. Hidden when there is none. -->
+  <div class="cc-need" id="ccNeed" hidden><button type="button" class="ic-chip" id="fHost" aria-pressed="false">דורש שיבוץ <b class="num" id="fHostN">0</b></button></div>
   <div id="list"></div>
   <p class="empty" id="empty" hidden>אין אירועים.</p>
   </div>
@@ -549,7 +663,7 @@
       events = (d.events || []).slice().sort(function (a, b) { return when(b) - when(a); });
       render();
       fbP.then(function (f) { if (!f) return; fb = {}; ((f && f.feedback) || []).forEach(function (x) { (fb[x.token] = fb[x.token] || []).push(x); }); render(); }).catch(function () {});
-      return api('client-flags', { tokens: events.map(function (e) { return e.token; }) }).then(function (r) { return r.json(); }).then(function (f) { flags = (f && f.flags) || {}; render(); });
+      return api('client-flags', { tokens: events.map(function (e) { return e.token; }) }).then(function (r) { return r.json(); }).then(function (f) { flags = (f && f.flags) || {}; render(); hostLoad(); });
     }).catch(function () { $('main').hidden = false; $('list').innerHTML = '<p class="empty">לא הצלחנו לטעון</p>'; });
   }
 
@@ -845,10 +959,11 @@
     var fl = flags[e.token] || { active: true }, t = e.token, st = rowState(e, fl);
     var g = Number(e.guests) || 0, c = Number(e.confirmed) || 0, dc = Number(e.declined) || 0, pc = g ? Math.min(100, Math.round(100 * (c + dc) / g)) : 0;
     var ad = [fl.video ? ['video', 'וידאו'] : null, fl.addon ? ['addp', '+' + fl.addon + ' מוזמנים'] : null, fl.extrasend ? ['repeat', 'שליחה נוספת'] : null, fl.calls ? ['call', 'סבב שיחות'] : null].filter(Boolean);
-    return '<div class="cr' + (fl.active ? '' : ' off') + '" data-t="' + esc(t) + '" tabindex="0" aria-haspopup="dialog" aria-label="' + esc((e.client || e.name || '') + ' · פתיחה') + '">' +
+    var nh = needHost(e);   /* 22/12 still needs a hostess: a 4px bar on the row's start edge and a label button by the name */
+    return '<div class="cr' + (fl.active ? '' : ' off') + (nh ? ' nh' + (nh.urgent ? ' urg' : '') : '') + '" data-t="' + esc(t) + '" tabindex="0" aria-haspopup="dialog" aria-label="' + esc((e.client || e.name || '') + ' · פתיחה') + '">' +
       '<div class="c-go"><a class="cr-go ic-btn ic-btn-ghost ic-btn-icon ic-btn-sm" data-go="dash" href="/dashboard.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener" title="הדשבורד של הלקוח" aria-label="הדשבורד של הלקוח">' + IC('board', 18) + '</a><button type="button" class="cr-go ic-btn ic-btn-ghost ic-btn-icon ic-btn-sm" data-go="manage" title="ניהול לקוח" aria-label="ניהול לקוח">' + IC('manage', 18) + '</button>' +
         '</div>' +   /* 07/12 Richard: two buttons only; "תיק לקוח" moved into ניהול לקוח (header link #mgFile) */
-      '<div class="c-n"><b dir="auto">' + esc(e.client || e.name || '—') + '</b><span class="cr-s fx" dir="auto">' + esc(e.name || e.occasion || '') + '</span><span class="cr-s ms" dir="auto">' + esc([e.occasion || e.name || '', e.date ? dmy(e.date) : '', g ? c + '/' + g : 'אין רשימה'].filter(Boolean).join(' · ')) + '</span></div>' +
+      '<div class="c-n"><b dir="auto">' + esc(e.client || e.name || '—') + '</b>' + (nh ? '<button type="button" class="cc-miss' + (nh.urgent ? ' urg' : '') + '" data-host-miss aria-haspopup="dialog" aria-expanded="false" title="שיוך דיילת לאירוע, בלי לפתוח את הכרטיס">' + esc(nh.label) + '</button>' : '') + '<span class="cr-s fx" dir="auto">' + esc(e.name || e.occasion || '') + '</span><span class="cr-s ms" dir="auto">' + esc([e.occasion || e.name || '', e.date ? dmy(e.date) : '', g ? c + '/' + g : 'אין רשימה'].filter(Boolean).join(' · ')) + '</span></div>' +
       '<div class="c-ph">' + phoneCell(e.phone, e) + '</div>' +
       '<div class="c-st"><span class="cr-b ' + st[0] + '">' + esc(st[1]) + '</span>' + (st[2] ? '<span class="cr-s" title="' + esc(st[2]) + '">' + esc(st[2]) + '</span>' : '') + '</div>' +
       '<div class="c-dt"><span class="num">' + esc(e.date ? dmy(e.date) : '—') + '</span><span class="cr-s">' + esc(relDay(e.date)) + '</span></div>' +
@@ -893,7 +1008,16 @@
         else { b.disabled = false; b.textContent = 'להפיק'; toast({ exists: 'כבר יש חשבונית', 'no-sum': 'אין סכום ששולם', 'not-configured': 'מורנינג לא מחובר', busy: 'כבר בהפקה' }[j && (j.why || j.error)] || 'החשבונית לא הופקה'); }
       }).catch(function () { b.disabled = false; b.textContent = 'להפיק'; toast('אין חיבור'); });
   }
-  function rowsHead() { return '<div class="cr-hd" aria-hidden="true"><span></span><span>לקוח</span><span>טלפון</span><span>מצב</span><span>תאריך</span><span>אישורים</span><span class="h-pk">חבילה</span><span>שולם</span><span class="h-ad">תוספות</span>' + (invOwner ? '<span class="h-inv">חשבונית</span>' : '') + '</div>'; }
+  /* 22/12 Richard: the table sorts like the leads table (next/leads.html): a press on a column head sorts, a second press reverses,
+     the same arrow. A third press returns to the default order (the order the deals closed, rows that need a hostess first).
+     The choice is remembered on this device. The comparing itself is IshurClientCard.sortRows (assets/client-card.js). */
+  var ARR = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  var SORT_KEYS = { name: 'לקוח', state: 'מצב', date: 'תאריך האירוע', rsvp: 'אישורים', pack: 'חבילה', paid: 'סכום ששולם', closed: 'תאריך הסגירה' };
+  var sort = null;
+  try { var ss0 = JSON.parse(localStorage.getItem('ishur_clients_sort') || 'null'); if (ss0 && SORT_KEYS[ss0.k] && /^(asc|desc)$/.test(ss0.dir)) sort = { k: ss0.k, dir: ss0.dir }; } catch (e) {}
+  function setSort(v) { sort = v; try { if (v) localStorage.setItem('ishur_clients_sort', JSON.stringify(v)); else localStorage.removeItem('ishur_clients_sort'); } catch (e) {} render(); }
+  function HS(k, label) { var on = sort && sort.k === k; return '<button type="button" class="hs ic-btn ic-btn-ghost ic-btn-sm' + (on ? ' on ' + sort.dir : '') + '" data-sort="' + k + '" aria-label="מיון לפי ' + esc(SORT_KEYS[k]) + '"' + (on ? ' aria-sort="' + (sort.dir === 'asc' ? 'ascending' : 'descending') + '"' : '') + '>' + esc(label) + ARR + '</button>'; }
+  function rowsHead() { return '<div class="cr-hd"><span></span>' + HS('name', 'לקוח') + '<span>טלפון</span>' + HS('state', 'מצב') + HS('date', 'תאריך') + HS('rsvp', 'אישורים') + '<span class="h-pk">' + HS('pack', 'חבילה') + '</span><span class="h-pd">' + HS('paid', 'שולם') + HS('closed', 'סגירה') + '</span><span class="h-ad">תוספות</span>' + (invOwner ? '<span class="h-inv">חשבונית</span>' : '') + '</div>'; }
   /* 03/11: a linked sub-event (שבת חתן) gets its own row under its parent */
   function subRows(e) {
     return subevents.filter(function (x) { return x.parent === e.token; }).map(function (x) {
@@ -921,15 +1045,18 @@
       if (q && !((e.client || '') + ' ' + (e.name || '') + ' ' + (e.phone || '') + ' ' + (e.occasion || '')).includes(q)) return false;
       return true;
     });
-    /* 18/11 Richard: the list is in the order the deals closed (newest on top); the button re-sorts by the nearest event date. Events with no date go last. */
-    var near = $('fSort').getAttribute('aria-pressed') === 'true';
+    /* 18/11 Richard: the list is in the order the deals closed (newest on top). 22/12: a column head re-sorts it (see rowsHead);
+       "האירוע הקרוב קודם" in the filter menu is the same thing as the date column, nearest first. Events with no date go last. */
     $('fSort').textContent = 'האירוע הקרוב קודם';   // 07/12 Richard: the label says the order shown now, not the next one
-    if (near) rows = rows.map(function (e, i) { return { e: e, i: i }; }).sort(function (a, b) {
-      var da = String(a.e.date || '').slice(0, 10), db = String(b.e.date || '').slice(0, 10);
-      if (!da !== !db) return da ? -1 : 1;
-      if (da !== db) return da < db ? -1 : 1;
-      return a.i - b.i;
-    }).map(function (x) { return x.e; });
+    $('fSort').setAttribute('aria-pressed', sort && sort.k === 'date' && sort.dir === 'asc' ? 'true' : 'false');
+    if (sort && window.IshurClientCard) rows = IshurClientCard.sortRows(rows, sort.k, sort.dir, function (e) { return rowState(e, flags[e.token] || { active: true })[1]; });
+    /* 22/12 events that still need a hostess: counted over the list as filtered, shown first, and the chip keeps only them */
+    var needN = rows.filter(needHost).length;
+    if (!needN) hostOnly = false;
+    $('ccNeed').hidden = !needN; $('fHostN').textContent = String(needN); $('fHost').setAttribute('aria-pressed', hostOnly ? 'true' : 'false');
+    if (window.cfMark) cfMark();
+    if (hostOnly) rows = rows.filter(needHost);
+    if (needN && !sort && window.IshurClientCard) rows = IshurClientCard.sortFirst(rows, needHost);   /* once a column is chosen, that order wins */
     $('count').textContent = rows.length + ' אירועים' + (hidden ? ' · ' + hidden + ' שעברו/בוטלו מוסתרים' : '');
     $('fPast').textContent = 'הצגת אירועים שעברו ובוטלו';   /* 07/12: a checkbox row in the סינון menu */
     $('empty').hidden = !!rows.length;
@@ -1009,6 +1136,7 @@
         }).join('') + '</table>' + orderNote(sends) +
           '<div class="meta" style="margin-top:.3rem">שינוי תאריך נשמר מיד (גלים, סבב שיחות, תודה, תזכורת הכתובת). תזכורת הכתובת יוצאת יום לפני האירוע או ביום האירוע עצמו, לא בשבת. תאריך האירוע עצמו משתנה בהגדרות.</div>';
         box.innerHTML = '<h3>מצב האירוע</h3>' + html;
+        sumCache[t] = d; ccStrip(t);   /* 22/12 the strip and the short sends list of the card read the same answer */
         docsCache[t] = docsCache[t] || {}; if (d && d.ok === false) { docsCache[t].invFail = true; docsCache[t].inv = null; } else { docsCache[t].invFail = false; docsCache[t].inv = d.invoices || (d.invoice ? [d.invoice] : []); } paintInvoices(t);
         box.querySelectorAll('[data-move]').forEach(function (inp) {
           inp.addEventListener('change', async function () {
@@ -1021,7 +1149,7 @@
             api('board-move', { tok8: tok8, type: type, date: date }).then(function (r) { return r.json(); }).then(function (j) { if (j.ok) MOVED[t + '|' + type] = { date: String(j.date || date).slice(0, 10), at: Date.now() }; toast(j.ok ? 'התאריך עודכן' : 'לא עודכן: ' + (j.why_he || MOVE_ERR[j.error] || j.error || j.why || '')); loadSummary(t); });
           });
         });
-      }).catch(function () { box.innerHTML = '<h3>מצב האירוע</h3><div class="meta">לא נטען</div>'; docsCache[t] = docsCache[t] || {}; docsCache[t].inv = null; docsCache[t].invFail = true; paintInvoices(t); });
+      }).catch(function () { sumCache[t] = null; ccStrip(t); box.innerHTML = '<h3>מצב האירוע</h3><div class="meta">לא נטען</div>'; docsCache[t] = docsCache[t] || {}; docsCache[t].inv = null; docsCache[t].invFail = true; paintInvoices(t); });
   }
   document.addEventListener('click', async function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-phone="save"]'); if (!b) return;
@@ -1069,8 +1197,48 @@
   });
   /* 28/11 Richard: the popup as a sheet with categories (side bar on desktop, a segmented strip on phones).
      Every field and button of the old popup is here with the same id / data-* hook, so every handler below is unchanged. */
-  var popCat = 'details';
-  var MG_CATS = [['details', 'פרטים', 'user'], ['state', 'מצב ושליחות', 'pulse'], ['invite', 'הזמנה', 'image'], ['links', 'קישורים', 'link'], ['addons', 'תוספות', 'plus'], ['docs', 'מסמכים ותיעוד', 'doc'], ['actions', 'פעולות', 'manage']];
+  /* 22/12 Richard: four tabs instead of the seven-item side list. */
+  var popCat = 'overview';
+  var MG_CATS = [['overview', 'סקירה'], ['sends', 'שליחות והודעות'], ['pay', 'תשלומים ותוספות'], ['client', 'לקוח ומסמכים']];
+  var mgOpen = {};       /* which "עוד" folds are open in the card (kept across a redraw, reset when another client opens) */
+  var sumCache = {}, wordCache = {};   /* per token: the last board read (the strip, the short sends list) · a wording waiting at Meta */
+  var hostOnly = false;  /* the "דורש שיבוץ" chip */
+  function needHost(e) { var CC = window.IshurClientCard; return CC ? CC.needs(e, flags[e.token] || { active: true }) : null; }
+  function hostOpts() { return { api: api, toast: toast, confirm: askConfirm, done: function () { render(); }, staffUrl: '/crew.html' }; }
+  /* the staff module's hostess data, after the list is up (and on the quiet refresh). A person who may not read it (not a team lead)
+     simply sees no hostess parts; a failed read keeps what was shown. An open card or an open menu is not redrawn, only its strip. */
+  function hostLoad() {
+    var CC = window.IshurClientCard; if (!CC || CC.state() === 'denied') return Promise.resolve(false);
+    return CC.load(api).then(function (ok) {
+      if (!ok) return false;
+      var pe = document.querySelector('#pop .pop'); if (pe) { ccStrip(pe.dataset.t); return true; }
+      if ((typeof menuT !== 'undefined' && menuT) || document.getElementById('ccPick') || (window.IshurLive && (IshurLive.typing() || IshurLive.openLayer()))) return true;
+      var y = window.scrollY; render(); window.scrollTo(0, y); return true;
+    });
+  }
+  /* the status strip and the "סקירה" blocks of the open card. Nothing here is estimated: the counts are the board read's own rows,
+     the hostesses are the staff module's, and a cell with no data yet says so. */
+  function ccStrip(t) {
+    var bg = document.getElementById('pop'), pe = bg && bg.querySelector('.pop'); if (!pe || pe.dataset.t !== t) return;
+    var e = events.filter(function (x) { return x.token === t; })[0] || {}, fl = flags[t] || { active: true }, CC = window.IshurClientCard, d = sumCache[t];
+    var q = function (id) { return bg.querySelector('#' + id); }, w = wordCache[t] || {};
+    if (d && CC) {
+      var gs = d.guests || [], c = {}; gs.forEach(function (g) { var k = g.status === 'pending' && g.scheduled ? 'scheduled' : g.status; c[k] = (c[k] || 0) + 1; });
+      q('scYes').textContent = gs.length ? (c.confirmed || 0) + ' מתוך ' + gs.length : 'אין רשימה';
+      q('scWait').textContent = gs.length ? String(c.pending || 0) + (c.scheduled ? ' · מתוזמן לשליחה ' + c.scheduled : '') : '—';
+      var nx = CC.nextSend(d.sends);
+      q('scNext').textContent = nx ? nx.label + ' · ' + CC.dmy(nx.date) + (nx.state === 'running' ? ' · בתהליך' : '') : 'אין שליחה מתוזמנת';
+      var sends = (d.sends || []).filter(function (x) { return x && x.label; });
+      var row = function (x) { var dt = String(x.date || '').slice(0, 10); return '<div class="cc-sr" data-send="' + esc(x.key || '') + '"><span class="n" dir="auto">' + esc(x.label) + '</span><span class="d num">' + esc(dt ? CC.dmy(dt) : '—') + '</span><span class="cr-b ' + (x.status === 'sent' ? 'good' : x.status === 'running' ? 'info' : '') + '">' + esc(CC.SEND_HE[x.status] || x.status || '') + '</span></div>'; };
+      q('ccSends').innerHTML = sends.length ? sends.slice(0, 5).map(row).join('') + (sends.length > 5 ? '<details class="mg-more" data-more="ov-sends"' + (mgOpen['ov-sends'] ? ' open' : '') + '><summary>עוד ' + (sends.length - 5) + '</summary>' + sends.slice(5).map(row).join('') + '</details>' : '') : '<p class="mg-note cc-pad">אין שליחות לאירוע.</p>';
+    } else if (d === null) { q('scNext').textContent = 'לא נטען'; q('scWait').textContent = '—'; q('ccSends').innerHTML = '<p class="mg-note cc-pad">לא נטען.</p>'; }
+    var hi = CC ? CC.info(e) : null;
+    q('scHostC').hidden = !hi; if (hi) { q('scHost').textContent = CC.stripHost(hi); q('scHostC').classList.toggle('warn', !!hi.missing && !(hi.days < 0)); }
+    q('ccHostG').hidden = !hi; if (hi) q('ccHost').innerHTML = CC.hostBlock(e);
+    var payEl = q('aaPay'), att = CC ? CC.attention(e, fl, { host: CC.needs(e, fl), invitePending: !!w.invite, stdPending: !!w.std, payWait: !!(payEl && !payEl.hidden && /ממתין לתשלום/.test(payEl.textContent)) }) : [];
+    var ab = q('scAtt'); ab.hidden = !att.length;
+    if (att.length) { ab.className = 'mg-sc att ' + att[0].tone; ab.dataset.tab = att[0].tab; ab.dataset.key = att[0].key; q('scAttV').textContent = att[0].text + (att.length > 1 ? ' · ועוד ' + (att.length - 1) : ''); ab.title = att.map(function (a) { return a.text; }).join(' · '); }
+  }
   var MG_KIND = { p: 'ic-btn-primary', d: 'ic-btn-danger' };
   function mgB(attr, ic, label, cls) { return '<button type="button" class="mg-btn' + (cls ? ' ' + cls : '') + ' ic-btn ' + (MG_KIND[cls] || 'ic-btn-secondary') + '" ' + attr + '>' + IC(ic) + '<span>' + label + '</span></button>'; }
   function mgShow(bg, cat, focus) {
@@ -1083,7 +1251,7 @@
      handler below (and the Worker route it calls); when a handler changes, its line changes with it. */
   function mgTipText(el, fl) {
     var d = el.dataset, ASK = ' שואל לפני הביצוע.', NOW = ' מתבצע מיד, בלי שאלה.';
-    if (d.mgcat) return { details: 'פרטים: קוד הכניסה, הטלפון והמייל של הלקוח, ועריכת פרטי האירוע.', state: 'מצב ושליחות: מי אישר, מועדי השליחות והתקדמות כל שליחה.', invite: 'הזמנה: תמונת ההזמנה, הנוסח, ושליחת דוגמה ללקוח.', links: 'קישורים: פתיחת הלוח וההעלאה, שליחת קישורים ללקוח והעתקה.', addons: 'תוספות: רשומות, שליחה נוספת וסבב שיחות בלי חיוב, והפעלה או עצירה של סבב השיחות.', docs: 'מסמכים ותיעוד: החשבוניות, אישורי התקנון של הלקוח עם הנתונים שמוכיחים אותם, והקלטות השיחות מול המספר שלו.', actions: 'פעולות: סימון שולם, איפוס רשימה, הקפאה וביטול.' }[d.mgcat];
+    if (d.mgcat) return { overview: 'סקירה: הדיילות של האירוע, רשימת השליחות, הקישורים ללקוח וההנחיות המיוחדות.', sends: 'שליחות והודעות: מועדי השליחות וההתקדמות, תמונת ההזמנה, הנוסח, דוגמה ללקוח וסבב השיחות.', pay: 'תשלומים ותוספות: החבילה ומה שולם, החשבוניות, קישורי תשלום, רשומות ושליחה נוספת.', client: 'לקוח ומסמכים: טלפון, מייל וקוד כניסה, פרטי האירוע, אישורי התקנון, הקלטות השיחות, ובתחתית האזור המסוכן.' }[d.mgcat];
     if (el.hasAttribute('data-close')) return 'סוגר את חלון ניהול הלקוח. גם Esc סוגר.';
     if (d.pin === 'toggle') return 'מציג את קוד הכניסה של הלקוח לאזור האישי. לחיצה נוספת מסתירה אותו.';
     if (d.pin === 'copy') return 'מעתיק את קוד הכניסה שמוצג. לא נשלח כלום.';
@@ -1367,11 +1535,17 @@
     var e = events.filter(function (x) { return x.token === t; })[0] || {};
     var fl = flags[t] || { active: true };
     var old = document.getElementById('pop'), keep = 0;
-    if (old) { var oldP = old.querySelector('.pop'), oldM = old.querySelector('.mg-main'); if (oldP && oldP.dataset.t === t && oldM) keep = oldM.scrollTop; else popCat = 'details'; old.remove(); } else popCat = 'details';
+    if (old) { var oldP = old.querySelector('.pop'), oldM = old.querySelector('.mg-main'); if (oldP && oldP.dataset.t === t && oldM) keep = oldM.scrollTop; else { popCat = 'overview'; mgOpen = {}; } old.remove(); } else { popCat = 'overview'; mgOpen = {}; }
     var st = rowState(e, fl), plan = esc(e.plan || '') + (e.tier ? ' עד ' + esc(e.tier) : '') + (e.sum ? ' · ₪' + esc(e.sum) : '');   /* escaped here */
-    var P = function (cat, inner) { return '<section class="mg-p" data-mgp="' + cat + '" role="tabpanel" id="mgp-' + cat + '" aria-labelledby="mgt-' + cat + '"' + (popCat === cat ? '' : ' hidden') + '>' + inner + '</section>'; };
+    /* 22/12 Richard: the card in its place: a fixed header, a status strip that is always on screen, four tabs.
+       Every field and button of the old sheet is here with the same id / data-* hook (the handlers below did not change);
+       where each one lives now is the MOVED list of scripts/client-card-check.mjs. P = a tab's panel (two columns on a wide card, then an optional full-width part),
+       G = one group, M = what is used less, folded behind "עוד" (its open state survives a redraw). */
+    var P = function (cat, a, b, full) { return '<section class="mg-p" data-mgp="' + cat + '" role="tabpanel" id="mgp-' + cat + '" aria-labelledby="mgt-' + cat + '"' + (popCat === cat ? '' : ' hidden') + '><div class="mg-col">' + a + '</div><div class="mg-col">' + (b || '') + '</div>' + (full ? '<div class="mg-col full">' + full + '</div>' : '') + '</section>'; };
     var G = function (title, inner, note, cls, id) { return '<div class="mg-g' + (cls ? ' ' + cls : '') + '"' + (id ? ' id="' + id + '"' : '') + '>' + (title ? '<h3 class="mg-gt">' + title + '</h3>' : '') + inner + (note ? '<p class="mg-note">' + note + '</p>' : '') + '</div>'; };
     var A = function (inner) { return '<div class="mg-acts">' + inner + '</div>'; };
+    var M = function (key, label, inner, cls) { return '<details class="mg-more' + (cls ? ' ' + cls : '') + '" data-more="' + key + '"' + (mgOpen[key] ? ' open' : '') + '><summary>' + label + '</summary>' + inner + '</details>'; };
+    var d9 = d972(e.phone), gN = Number(e.guests) || 0, cN = Number(e.confirmed) || 0;
     var ref = (function () { var r = recOf(t); if (!r) return ''; return '<div class="refNote">הופנה ע"י <b>' + refName(r) + '</b> · ' + (r.path === 'discount' ? 'הנחה ₪' + r.discount_given : 'זיכוי ₪' + r.credit) + ' · ' +
         (r.status === 'verified' ? '<span class="pill ok">מאומת</span>' : '<span class="pill wait">ממתין לחשבונית</span> <button type="button" class="mg-btn g ic-btn ic-btn-secondary" data-ract="verify" data-id="' + esc(r.id) + '">' + IC('star') + '<span>אשר הפניה</span></button>') + '</div>'; })();
     var stopBtns = fl.client_stop ? ((fl.client_stop.notice && fl.client_stop.notice.status === 'scheduled' && !fl.client_stop.notice.final ? mgB('data-act="notice-cancel"', 'bell', 'ביטול ההודעה לאורחים') : '') +
@@ -1380,17 +1554,96 @@
     var html = '<div class="pop-bg" id="pop"><div class="card pop mg" data-t="' + esc(t) + '" role="dialog" aria-modal="true" aria-labelledby="mgTitle">' +
       '<header class="mg-h"><div class="mg-hm"><h2 id="mgTitle"><span dir="auto">' + esc(e.client || e.name || '—') + '</span> <span class="mg-ev" dir="auto">· ' + esc(e.name || e.occasion || '') + '</span></h2>' +
         '<div class="mg-sub"><span class="cr-b ' + st[0] + '">' + esc(st[1]) + '</span>' + (e.date ? '<span>' + IC('cal', 15) + '<span class="num">' + esc(dmy(e.date)) + '</span></span>' : '') + (plan ? '<span>' + plan + '</span>' : '') + (e.refunded_ils ? '<span class="cr-b warn" data-refunded>זיכוי ₪' + esc(e.refunded_ils) + '</span>' : '') + (creditOf(e) ? '<span class="cr-b good" data-credit>יתרת זיכוי ₪' + esc(creditOf(e)) + '</span>' : '') + (e.phone ? '<span>' + IC('call', 15) + (d972(e.phone) ? dialNum(e.phone) : '<span dir="ltr" class="num">' + esc(phoneShow(e.phone)) + '</span>') + '</span>' : '') + '</div></div>' +
-        '<a class="mg-file ic-btn ic-btn-secondary" id="mgFile" href="client-file.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener" title="כל ההודעות, השיחות, התשלומים והפעולות של הלקוח, עם מסמך תיעוד">' + IC('file', 17) + '<span>תיק לקוח · ציר זמן מלא</span></a>' +
+        /* the quick actions: the conversation (our inbox, Noa's line), the dial, the client's board, the client file */
+        '<div class="mg-qa">' + (d9 ? '<a class="mg-btn ic-btn ic-btn-secondary" id="mgWa" href="inbox.html#p=' + d9 + '" target="_blank" rel="noopener" title="פותח בלשונית חדשה את השיחה עם הלקוח בתיבת ההודעות (וואטסאפ, המספר של נועה). לא נשלח כלום." aria-label="וואטסאפ: השיחה עם הלקוח">' + IC('chat', 18) + '<span>וואטסאפ</span></a>' +
+          '<a class="mg-btn ic-btn ic-btn-secondary" id="mgCall" data-dial href="tel:+' + d9 + '" title="חיוג ללקוח. מי שמורשה לחיוג מוקלט נשאל לפני החיוג." aria-label="חיוג ' + phoneShow(e.phone) + '">' + IC('call', 18) + '<span>חיוג</span></a>' : '') +
+          '<a class="mg-btn ic-btn ic-btn-secondary" id="mgBoard" href="/dashboard.html?t=' + t + '" target="_blank" rel="noopener" aria-label="הלוח של הלקוח">' + IC('board', 18) + '<span>הלוח של הלקוח</span></a>' +
+        '<a class="mg-file ic-btn ic-btn-secondary" id="mgFile" href="client-file.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener" title="כל ההודעות, השיחות, התשלומים והפעולות של הלקוח, עם מסמך תיעוד">' + IC('file', 17) + '<span>תיק לקוח</span></a>' +
+        '</div>' +
         '<button type="button" class="mg-x ic-dlg-x" data-close aria-label="סגירה">' + IC('x', 20) + '</button></header>' +
-      '<div class="mg-b"><nav class="mg-nav" role="tablist" aria-label="קטגוריות" aria-orientation="vertical">' + MG_CATS.map(function (c) { var on = popCat === c[0]; return '<button type="button" class="ic-menu-i" role="tab" id="mgt-' + c[0] + '" data-mgcat="' + c[0] + '" aria-controls="mgp-' + c[0] + '" aria-selected="' + on + '"' + (on ? '' : ' tabindex="-1"') + '>' + IC(c[2]) + '<span>' + c[1] + '</span></button>'; }).join('') + '</nav>' +
+      /* the status strip: always on screen. Filled by ccStrip(t) from the board read (loadSummary), the flags and the staff module */
+      '<div class="mg-strip" id="mgStrip" role="group" aria-label="מצב האירוע">' +
+        '<div class="mg-sc" data-sc="next"><span class="l">השליחה הבאה</span><span class="v" id="scNext">טוען…</span></div>' +
+        '<div class="mg-sc" data-sc="yes"><span class="l">מגיעים</span><span class="v num" id="scYes">' + (gN ? cN + ' מתוך ' + gN : 'אין רשימה') + '</span></div>' +
+        '<div class="mg-sc" data-sc="wait"><span class="l">מתלבטים</span><span class="v num" id="scWait">…</span></div>' +
+        '<div class="mg-sc" data-sc="host" id="scHostC" hidden><span class="l">דיילות</span><span class="v" id="scHost"></span></div>' +
+        '<button type="button" class="mg-sc att" data-sc="att" id="scAtt" hidden><span class="l">דורש טיפול</span><span class="v" id="scAttV"></span></button>' +
+      '</div>' +
+      '<nav class="mg-nav" role="tablist" aria-label="לשוניות הכרטיס">' + MG_CATS.map(function (c) { var on = popCat === c[0]; return '<button type="button" role="tab" id="mgt-' + c[0] + '" data-mgcat="' + c[0] + '" aria-controls="mgp-' + c[0] + '" aria-selected="' + on + '"' + (on ? '' : ' tabindex="-1"') + '><span>' + c[1] + '</span></button>'; }).join('') + '</nav>' +
       '<div class="mg-main">' +
-      P('details',
-        /* 09/12 Richard: special instructions for this client. Claude reads the open ones, does them and writes back how (worker/special.js). */
+      /* ── 1 · סקירה ── */
+      P('overview',
+        /* the hostesses of the event (assets/client-card.js, the staff module's own data) */
+        '<div class="mg-g" id="ccHostG" hidden><h3 class="mg-gt">דיילות</h3><div id="ccHost"></div></div>' +
+        /* a refund or a credit balance, when the client has one: seen as soon as the card opens (as before the tabs) */
         (moneyRows(e) ? G('תשלום וזיכוי', '<div class="mg-docl" id="popMoney">' + moneyRows(e) + '</div>') : '') +
-        G('הנחיות מיוחדות', '<div id="spList"><p class="mg-note">טוען…</p></div>' +
-          '<div class="mg-row"><label class="l" for="spText">הנחיה חדשה</label><span class="v"><textarea id="spText" class="mg-in" rows="3" maxlength="2000" style="width:100%;min-height:72px;resize:vertical" placeholder="מה צריך לעשות ללקוח הזה, ומתי"></textarea></span><span class="a"></span></div>' +
-          A(mgB('data-sp="add"', 'plus', 'שמירת הנחיה', 'p')),
-          'שמירה לא מפעילה כלום. רק "הפעל" שולח את ההנחיה לביצוע, פעם אחת. קלוד מבצע וכותב כאן בדיוק מה נעשה. שליחה ללקוח או לאורחים עדיין מחכה ל"שלח" של ריצארד.') +
+        '<div class="mg-g" id="ccSendsG"><h3 class="mg-gt">שליחות</h3><div id="ccSends"><p class="mg-note cc-pad">טוען…</p></div>' +
+          '<p class="cc-foot"><button type="button" class="cc-link" data-cc="tab" data-tab="sends">לכל המועדים, שינוי תאריך והתקדמות</button></p></div>',
+        G('קישורים', A(mgB('data-cc="copy-board"', 'copy', 'העתק קישור ללוח') + mgB('data-act="copy-upload"', 'copy', 'העתק קישור להעלאה')) +
+          M('ov-send', 'שליחת קישורים ללקוח', A(mgB('data-act="link-dashboard"', 'send', 'שלח קישור ללוח') + mgB('data-act="link-upload"', 'send', 'שלח קישור להעלאה')) +
+            '<p class="mg-note">כל כפתור שולח מיד הודעת וואטסאפ אחת ללקוח מהמספר של נועה (וגם מייל, כשיש מייל שמור).</p>') +
+          /* 05/12 Richard asked for a "request feedback" send. No route sends this text today (client-link sends only the board / upload link), so it stays a copy. */
+          M('ov-links', 'עוד', A('<a class="mg-btn ic-btn ic-btn-secondary" href="/upload.html?t=' + t + '" target="_blank">' + IC('upload') + '<span>העלאה והגדרות</span></a>' + mgB('data-act="fblinks"', 'copy', 'העתק הודעת בקשת משוב')) +
+            '<p class="mg-note">הודעת המשוב מועתקת עם הקישור לטופס המשוב של האירוע. מדביקים אותה ללקוח בוואטסאפ.</p>')) +
+        /* 09/12 Richard: special instructions for this client. Claude reads the open ones, does them and writes back how (worker/special.js). */
+        G('הנחיות מיוחדות',
+          M('sp-add', '+ הוספת הנחיה', '<div class="mg-row"><label class="l" for="spText">הנחיה חדשה</label><span class="v"><textarea id="spText" class="mg-in" rows="3" maxlength="2000" style="width:100%;min-height:72px;resize:vertical" placeholder="מה צריך לעשות ללקוח הזה, ומתי"></textarea></span><span class="a"></span></div>' +
+            A(mgB('data-sp="add"', 'plus', 'שמירת הנחיה', 'p')) + '<p class="mg-note">' + 'שמירה לא מפעילה כלום. רק "הפעל" שולח את ההנחיה לביצוע, פעם אחת. קלוד מבצע וכותב כאן בדיוק מה נעשה. שליחה ללקוח או לאורחים עדיין מחכה ל"שלח" של ריצארד.' + '</p>') +
+          M('sp-hist', '<span id="spMoreL">עוד · הנחיות קודמות</span>', '<div id="spList" class="cc-in"><p class="mg-note">טוען…</p></div>')) +
+        fbBlock(t)) +   /* the client's feedback, when there is one: seen as soon as the card opens (as before the tabs) */
+      /* ── 2 · שליחות והודעות ── */
+      P('sends',
+        '<div class="mg-g" id="popSum"><h3>מצב האירוע</h3><div class="meta">טוען…</div></div>' +
+        G('התקדמות השליחות', '<div id="popSb"><div class="meta">טוען…</div></div>'),
+        G('תמונת ההזמנה', '<div class="mg-row"><span class="l">תמונה</span><span class="v mg-note">מחליפה מיד, גם אם ההזמנות כבר יצאו (שליחות הבאות עם התמונה החדשה)</span><span class="a"><label class="mg-btn ic-btn ic-btn-secondary">' + IC('image') + '<span>החלפת תמונה</span><input type="file" accept="image/*" data-img hidden></label></span></div>' +
+          /* 06/12 Save the Date: its own image, apart from the invitation (only events that bought it accept the upload) */
+          '<div class="mg-row"><span class="l">Save the Date</span><span class="v mg-note"><img data-stdth alt="" hidden style="width:44px;height:44px;object-fit:cover;border-radius:8px;cursor:zoom-in;vertical-align:middle"> <span data-stdnote>תמונה נפרדת להודעת ה-Save the Date</span></span><span class="a"><label class="mg-btn ic-btn ic-btn-secondary">' + IC('image') + '<span>תמונת Save the Date</span><input type="file" accept="image/jpeg,image/png" data-stdimg hidden></label></span></div>' +
+          /* 07/12 Richard: the Save the Date text exactly as it goes out, edit it (a new template to Meta), and Meta's state live */
+          '<div class="mg-row"><span class="l">נוסח Save the Date</span><span class="v"><span class="cr-b" data-stdst>טוען…</span> <span class="mg-note" data-stdtpl></span></span><span class="a"><button type="button" class="mg-btn ic-btn ic-btn-secondary" data-stdtx aria-expanded="false">' + IC('edit') + '<span>הצגה ועריכה</span></button></span></div>' +
+          '<div class="std-tx" data-stdbox hidden><p class="mg-note">כך ההודעה יוצאת לאורחים (עם התמונה וכפתור "הוספה ליומן"):</p><div class="std-pv" data-stdpv dir="auto">טוען…</div>' +
+            '<label class="std-l" for="stdTa">נוסח חדש</label><textarea id="stdTa" class="mg-in std-ta" rows="7" maxlength="900" dir="auto"></textarea>' +
+            '<p class="mg-note">בסוף ההודעה תמיד נוסף: <span dir="rtl">נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"</span>. נוסח חדש נשלח לאישור של Meta; עד שהוא מאושר, ה-Save the Date של האירוע לא יוצא. כאן לא נשלחת שום הודעה.</p>' +
+            '<div class="mg-acts"><button type="button" class="mg-btn p ic-btn ic-btn-primary" data-stdsave>שליחת הנוסח לאישור Meta</button><button type="button" class="mg-btn ic-btn ic-btn-secondary" data-stdtx>סגירה</button></div><p class="mg-note" data-stderr role="status"></p></div>') +
+        /* WORDING-EDITOR-MOUNT: the per-message wording editor mounts into #mgWording (it is empty and takes no room until then).
+           The invitation wording select (#popStyle) above it keeps working as it does today. Keep the id and data-wording-mount. */
+        G('נוסח ההזמנה', '<div class="mg-row"><label class="l" for="popStyle">נוסח</label><span class="v"><select id="popStyle" class="mg-in" aria-label="נוסח ההזמנה" disabled><option>טוען…</option></select><span class="mg-note" id="popStyleNote"></span></span><span class="a"></span></div>' + '<div class="mg-wording" id="mgWording" data-wording-mount data-t="' + esc(t) + '"></div>') +
+        G('דוגמה ללקוח', A(mgB('data-act="preview"', 'send', 'שלח דוגמת הזמנה ללקוח', 'p') + mgB('data-act="shir-demo"', 'call', 'שיחת דוגמה של שיר ללקוח')), 'כל כפתור שואל לפני שהוא מבצע.') +
+        G('סבב שיחות', A(mgB('data-ops="round-start"', 'play', 'הפעלת סבב שיחות') + mgB('data-ops="round-stop"', 'stop', 'עצירת סבב שיחות')), 'כל כפתור שואל לפני שהוא מבצע.') +
+        /* 05/12 Richard: the routine operations he used to ask a developer for (worker/admin-actions.js, POST /api/admin/action).
+           Every button asks first; nothing is sent or dialled from here, the schedulers do it in their own hours. */
+        M('sd-more', 'עוד · סבב שיחות נוסף בתאריך, שליחה חוזרת',
+        G('סבב שיחות נוסף בתאריך', '<p class="mg-note mg-pad" id="aaRound" hidden></p>' +
+          '<div class="mg-row"><label class="l" for="aaAt">תאריך</label><span class="v"><input id="aaAt" class="mg-in" type="date"></span><span class="a"></span></div>' +
+          '<div class="mg-row"><label class="l" for="aaScope">למי</label><span class="v"><select id="aaScope" class="mg-in"><option value="noanswer">מי שלא ענה בכלל</option><option value="open">כל מי שאין לו תשובה סופית (לא ענו + אולי)</option></select></span><span class="a"></span></div>' +
+          A(mgB('data-aa="call-round"', 'call', 'קביעת סבב שיחות', 'p') + mgB('data-aa="call-round-cancel" id="aaRoundX" hidden', 'x', 'ביטול הסבב שנקבע', 'd')),
+          'האורחים נכנסים לתור של שיר ביום שנבחר (א׳ עד ה׳) והיא מחייגת רק בשעות השיחות. מי שכבר ענה מגיע או לא מגיע לא מקבל שיחה.', '', 'aaCalls') +
+        G('שליחה חוזרת', A(mgB('data-aa="retry-failed"', 'repeat', 'שליחה חוזרת למי שלא קיבל')),
+          'מי שההודעה אליו נדחתה חוזר לתור, וההודעה יוצאת בחלון השליחה הקרוב. מספרים שנפסלו סופית לא נשלחים שוב.', '', 'aaRetry'), 'fold')) +
+      /* ── 3 · תשלומים ותוספות ── */
+      P('pay',
+        /* 29/11 Richard: what the event already got beyond its package (free from the team or paid), and payment links */
+        G('תוספות ושדרוגים', '<div class="mg-docl" id="popAdd"><p class="mg-note">טוען…</p></div>', '', '', 'popAddG') +
+        G('חשבון', A(mgB('data-ops="mark_paid"', 'cash', 'סימון שולם')) +
+          '<div id="aaMoney" hidden><p class="mg-note mg-pad" id="aaPay"></p>' +
+          '<div class="mg-row"><label class="l" for="aaInv">מספר חשבונית</label><span class="v"><input id="aaInv" class="mg-in num" dir="ltr" maxlength="20" autocomplete="off"></span><span class="a"></span></div>' +
+          A(mgB('data-aa="invoice-number"', 'doc', 'שמירת מספר חשבונית') + mgB('data-aa="pay-wait"', 'cash', 'ממתין לתשלום')) + '</div>',
+          '', '', 'popOps') +
+        (invOwner ? G('חשבוניות', '<div class="mg-docl" id="popInv"><p class="mg-note">טוען…</p></div>' + A(mgB('data-ops="invoice_resend"', 'doc', 'שליחת חשבונית מחדש'))) : ''),  /* 07/12 v3: managers only */
+        G('תוספות ללקוח', A(mgB('data-act="guests"', 'addp', 'הוספת רשומות', 'g') + mgB('data-act="extrasend"', 'repeat', 'שליחה נוספת', 'g')) +
+          M('pay-free', 'עוד · תוספות בחינם', A(mgB('data-act="calls"', 'call', 'סבב שיחות', 'g')) + '<p class="mg-note">התוספות כאן ניתנות בלי חיוב ובלי חשבונית. כל כפתור שואל לפני שהוא מבצע.</p>')) +
+        G('קישור תשלום מהיר', '<div id="plGate"></div>' +
+          '<div class="mg-row"><label class="l" for="plTitle">כותרת</label><span class="v"><input id="plTitle" class="mg-in" maxlength="60" autocomplete="off" placeholder="למשל: הדפסת שלטים לשולחנות"></span><span class="a"></span></div>' +
+          '<div class="mg-row"><label class="l" for="plSum">סכום ₪</label><span class="v"><input id="plSum" class="mg-in num" dir="ltr" inputmode="decimal" autocomplete="off" placeholder="0"></span><span class="a"></span></div>' +
+          '<div class="mg-row"><span class="l">שיוך</span><span class="v"><label class="ic-check"><input type="checkbox" id="plBind" checked> <span>קוד האירוע בכותרת התשלום</span></label><span class="mg-note">התשלום תמיד נרשם על האירוע הזה (גם אם משלם מספר אחר). בלי הסימון, הלקוח לא רואה את קוד האירוע בעמוד התשלום.</span></span><span class="a"></span></div>' +
+          '<p class="mg-note mg-pad pl-err" id="plErr" role="alert" hidden></p>' +
+          A(mgB('data-pl="make"', 'link', 'צור קישור') + mgB('data-pl="send"', 'send', 'שלח ללקוח', 'p')) + '<div id="plOut"></div>',
+          'כותרת חופשית לא מפעילה שום תוספת: התשלום נרשם על האירוע ומופקת חשבונית, וזהו. כדי שתשלום יפעיל תוספת (שליחה, סבב שיחות, שדרוג) שולחים אותה מ"קישורים מהירים".') +
+        G('קישורים מהירים', '<div class="mg-docl" id="popFix"><p class="mg-note">טוען…</p></div>',
+          'אותם פריטים שהלקוח רואה בלוח תחת שדרוגים, באותו מחיר. מחיר מיוחד (הנחה) נכתב בשדה שליד הפריט, והתשלום עדיין מפעיל את התוספת.') +
+        M('pay-hist', 'עוד · קישורי תשלום שנוצרו', G('קישורים שנוצרו', '<div class="mg-docl" id="popHist"><p class="mg-note">טוען…</p></div>'), 'fold')) +
+      /* ── 4 · לקוח ומסמכים ── */
+      /* 28/11 Richard: "שבניהול לקוח יהיה קישור לחשבונית שלו, וגם לתקנון המאושר על ידו, וגם את הנתונים המשפטיים… וכמובן הקלטות שיחה מול המספר הזה" */
+      P('client',
         G('כניסה וקשר',
           /* 18/11 Richard: the client's sign-in code, hidden until asked for */
           '<div class="mg-row" id="popPin"><span class="l">קוד כניסה</span><span class="v"><b id="popPinV" class="mg-code" dir="ltr">••••</b></span><span class="a"><button type="button" class="mg-btn ic-btn ic-btn-secondary" data-pin="toggle">הצג</button><button type="button" class="mg-btn ic-btn ic-btn-secondary" data-pin="copy" hidden>' + IC('copy') + '<span>העתק</span></button></span></div>' +
@@ -1409,85 +1662,69 @@
             '<label>תאריך האירוע<input name="event_date" type="date"></label>' +
             '<div class="acts"><button class="btn p ic-btn ic-btn-primary" type="submit">שמירה</button><button class="btn ic-btn ic-btn-secondary ic-btn-sm" type="button" data-ops="edit">סגירה</button></div>' +
             '<div class="meta">נשמר רק מה שמילאת או שינית. שדה ריק נשאר כמו שהוא.</div>' +
-          '</form>') + ref + fbBlock(t)) +
-      P('state', '<div class="mg-g" id="popSum"><h3>מצב האירוע</h3><div class="meta">טוען…</div></div>' +
-        G('התקדמות השליחות', '<div id="popSb"><div class="meta">טוען…</div></div>')) +
-      P('invite',
-        G('תמונת ההזמנה', '<div class="mg-row"><span class="l">תמונה</span><span class="v mg-note">מחליפה מיד, גם אם ההזמנות כבר יצאו (שליחות הבאות עם התמונה החדשה)</span><span class="a"><label class="mg-btn ic-btn ic-btn-secondary">' + IC('image') + '<span>החלפת תמונה</span><input type="file" accept="image/*" data-img hidden></label></span></div>' +
-          /* 06/12 Save the Date: its own image, apart from the invitation (only events that bought it accept the upload) */
-          '<div class="mg-row"><span class="l">Save the Date</span><span class="v mg-note"><img data-stdth alt="" hidden style="width:44px;height:44px;object-fit:cover;border-radius:8px;cursor:zoom-in;vertical-align:middle"> <span data-stdnote>תמונה נפרדת להודעת ה-Save the Date</span></span><span class="a"><label class="mg-btn ic-btn ic-btn-secondary">' + IC('image') + '<span>תמונת Save the Date</span><input type="file" accept="image/jpeg,image/png" data-stdimg hidden></label></span></div>' +
-          /* 07/12 Richard: the Save the Date text exactly as it goes out, edit it (a new template to Meta), and Meta's state live */
-          '<div class="mg-row"><span class="l">נוסח Save the Date</span><span class="v"><span class="cr-b" data-stdst>טוען…</span> <span class="mg-note" data-stdtpl></span></span><span class="a"><button type="button" class="mg-btn ic-btn ic-btn-secondary" data-stdtx aria-expanded="false">' + IC('edit') + '<span>הצגה ועריכה</span></button></span></div>' +
-          '<div class="std-tx" data-stdbox hidden><p class="mg-note">כך ההודעה יוצאת לאורחים (עם התמונה וכפתור "הוספה ליומן"):</p><div class="std-pv" data-stdpv dir="auto">טוען…</div>' +
-            '<label class="std-l" for="stdTa">נוסח חדש</label><textarea id="stdTa" class="mg-in std-ta" rows="7" maxlength="900" dir="auto"></textarea>' +
-            '<p class="mg-note">בסוף ההודעה תמיד נוסף: <span dir="rtl">נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"</span>. נוסח חדש נשלח לאישור של Meta; עד שהוא מאושר, ה-Save the Date של האירוע לא יוצא. כאן לא נשלחת שום הודעה.</p>' +
-            '<div class="mg-acts"><button type="button" class="mg-btn p ic-btn ic-btn-primary" data-stdsave>שליחת הנוסח לאישור Meta</button><button type="button" class="mg-btn ic-btn ic-btn-secondary" data-stdtx>סגירה</button></div><p class="mg-note" data-stderr role="status"></p></div>') +
-        G('נוסח ההזמנה', '<div class="mg-row"><label class="l" for="popStyle">נוסח</label><span class="v"><select id="popStyle" class="mg-in" aria-label="נוסח ההזמנה" disabled><option>טוען…</option></select><span class="mg-note" id="popStyleNote"></span></span><span class="a"></span></div>') +
-        G('דוגמה ללקוח', A(mgB('data-act="preview"', 'send', 'שלח דוגמת הזמנה ללקוח', 'g')))) +
-      P('links',
-        G('פתיחה', A('<a class="mg-btn p ic-btn ic-btn-primary" href="/dashboard.html?t=' + t + '" target="_blank">' + IC('board') + '<span>הדשבורד שלו</span></a>' +
-          '<a class="mg-btn ic-btn ic-btn-secondary" href="/upload.html?t=' + t + '" target="_blank">' + IC('upload') + '<span>העלאה והגדרות</span></a>')) +
-        G('שליחה ללקוח', A(mgB('data-act="link-dashboard"', 'send', 'שלח קישור ללוח') + mgB('data-act="link-upload"', 'send', 'שלח קישור להעלאה') + mgB('data-act="shir-demo"', 'call', 'שיחת דוגמה של שיר ללקוח'))) +
-        G('העתקה', A(mgB('data-act="copy-upload"', 'copy', 'העתק קישור להעלאה'))) +
-        /* 05/12 Richard asked for a "request feedback" send. No route sends this text today (client-link sends only the board / upload link), so it stays a copy. */
-        G('משוב', A(mgB('data-act="fblinks"', 'copy', 'העתק הודעת בקשת משוב')), 'ההודעה מועתקת עם הקישור לטופס המשוב של האירוע. מדביקים אותה ללקוח בוואטסאפ.')) +
-      P('addons',
-        /* 29/11 Richard: what the event already got beyond its package (free from the team or paid), and payment links */
-        G('תוספות ושדרוגים', '<div class="mg-docl" id="popAdd"><p class="mg-note">טוען…</p></div>', '', '', 'popAddG') +
-        G('תוספות בחינם', A(mgB('data-act="guests"', 'addp', 'הוספת רשומות', 'g') + mgB('data-act="extrasend"', 'repeat', 'שליחה נוספת', 'g') + mgB('data-act="calls"', 'call', 'סבב שיחות', 'g'))) +
-        G('סבב שיחות', A(mgB('data-ops="round-start"', 'play', 'הפעלת סבב שיחות') + mgB('data-ops="round-stop"', 'stop', 'עצירת סבב שיחות')), 'כל כפתור שואל לפני שהוא מבצע.') +
-        G('קישור תשלום מהיר', '<div id="plGate"></div>' +
-          '<div class="mg-row"><label class="l" for="plTitle">כותרת</label><span class="v"><input id="plTitle" class="mg-in" maxlength="60" autocomplete="off" placeholder="למשל: הדפסת שלטים לשולחנות"></span><span class="a"></span></div>' +
-          '<div class="mg-row"><label class="l" for="plSum">סכום ₪</label><span class="v"><input id="plSum" class="mg-in num" dir="ltr" inputmode="decimal" autocomplete="off" placeholder="0"></span><span class="a"></span></div>' +
-          '<div class="mg-row"><span class="l">שיוך</span><span class="v"><label class="ic-check"><input type="checkbox" id="plBind" checked> <span>קוד האירוע בכותרת התשלום</span></label><span class="mg-note">התשלום תמיד נרשם על האירוע הזה (גם אם משלם מספר אחר). בלי הסימון, הלקוח לא רואה את קוד האירוע בעמוד התשלום.</span></span><span class="a"></span></div>' +
-          '<p class="mg-note mg-pad pl-err" id="plErr" role="alert" hidden></p>' +
-          A(mgB('data-pl="make"', 'link', 'צור קישור') + mgB('data-pl="send"', 'send', 'שלח ללקוח', 'p')) + '<div id="plOut"></div>',
-          'כותרת חופשית לא מפעילה שום תוספת: התשלום נרשם על האירוע ומופקת חשבונית, וזהו. כדי שתשלום יפעיל תוספת (שליחה, סבב שיחות, שדרוג) שולחים אותה מ"קישורים מהירים".') +
-        G('קישורים מהירים', '<div class="mg-docl" id="popFix"><p class="mg-note">טוען…</p></div>',
-          'אותם פריטים שהלקוח רואה בלוח תחת שדרוגים, באותו מחיר. מחיר מיוחד (הנחה) נכתב בשדה שליד הפריט, והתשלום עדיין מפעיל את התוספת.') +
-        G('קישורים שנוצרו', '<div class="mg-docl" id="popHist"><p class="mg-note">טוען…</p></div>')) +
-      /* 28/11 Richard: "שבניהול לקוח יהיה קישור לחשבונית שלו, וגם לתקנון המאושר על ידו, וגם את הנתונים המשפטיים… וכמובן הקלטות שיחה מול המספר הזה" */
-      P('docs',
+          '</form>') + ref,
         G('', A('<a class="mg-btn p ic-btn ic-btn-primary" id="popFile" href="client-file.html?t=' + encodeURIComponent(t) + '" target="_blank" rel="noopener">' + IC('file') + '<span>תיק לקוח · ציר זמן מלא</span></a>'), '', 'mg-top') +
-        (invOwner ? G('חשבוניות', '<div class="mg-docl" id="popInv"><p class="mg-note">טוען…</p></div>' + A(mgB('data-ops="invoice_resend"', 'doc', 'שליחת חשבונית מחדש'))) : '') +  /* 07/12 v3: managers only */
-        G('אישור תקנון', '<div class="mg-docl" id="popCons"><p class="mg-note">טוען…</p></div>', '', '', 'popConsG') +
+        G('אישור תקנון', '<div class="mg-docl" id="popCons"><p class="mg-note">טוען…</p></div>', '', '', 'popConsG'),
         G('הקלטות שיחה מול הלקוח', '<p class="mg-note mg-pad">' + (d972(e.phone) ? 'שיחות של שיר, נועה והנציגות מול ' + esc(phoneShow(e.phone)) + ' בלבד, החדשה למעלה. שיחות לאורחי האירוע נמצאות ביומן השיחות.' : 'אין ללקוח מספר טלפון תקין, אין מה לחפש.') + '</p><div id="popCalls"></div>' +
-          A('<a class="mg-btn ic-btn ic-btn-secondary" id="popCallsAll" href="admin.html?view=calls&ev=' + esc(String(t).slice(0, 8)) + '" target="_blank" rel="noopener">' + IC('call') + '<span>כל השיחות של האירוע</span></a>'))) +
-      P('actions',
-        /* 12/11 אדמין אחד: what used to need the ops screen. Every button asks first. */
-        /* 05/12 Richard: the routine operations he used to ask a developer for (worker/admin-actions.js, POST /api/admin/action).
-           Every button asks first; nothing is sent or dialled from here, the schedulers do it in their own hours. */
-        G('סבב שיחות נוסף בתאריך', '<p class="mg-note mg-pad" id="aaRound" hidden></p>' +
-          '<div class="mg-row"><label class="l" for="aaAt">תאריך</label><span class="v"><input id="aaAt" class="mg-in" type="date"></span><span class="a"></span></div>' +
-          '<div class="mg-row"><label class="l" for="aaScope">למי</label><span class="v"><select id="aaScope" class="mg-in"><option value="noanswer">מי שלא ענה בכלל</option><option value="open">כל מי שאין לו תשובה סופית (לא ענו + אולי)</option></select></span><span class="a"></span></div>' +
-          A(mgB('data-aa="call-round"', 'call', 'קביעת סבב שיחות', 'p') + mgB('data-aa="call-round-cancel" id="aaRoundX" hidden', 'x', 'ביטול הסבב שנקבע', 'd')),
-          'האורחים נכנסים לתור של שיר ביום שנבחר (א׳ עד ה׳) והיא מחייגת רק בשעות השיחות. מי שכבר ענה מגיע או לא מגיע לא מקבל שיחה.', '', 'aaCalls') +
-        G('שליחה חוזרת', A(mgB('data-aa="retry-failed"', 'repeat', 'שליחה חוזרת למי שלא קיבל')),
-          'מי שההודעה אליו נדחתה חוזר לתור, וההודעה יוצאת בחלון השליחה הקרוב. מספרים שנפסלו סופית לא נשלחים שוב.', '', 'aaRetry') +
-        G('חשבון', A(mgB('data-ops="mark_paid"', 'cash', 'סימון שולם')) +
-          '<div id="aaMoney" hidden><p class="mg-note mg-pad" id="aaPay"></p>' +
-          '<div class="mg-row"><label class="l" for="aaInv">מספר חשבונית</label><span class="v"><input id="aaInv" class="mg-in num" dir="ltr" maxlength="20" autocomplete="off"></span><span class="a"></span></div>' +
-          A(mgB('data-aa="invoice-number"', 'doc', 'שמירת מספר חשבונית') + mgB('data-aa="pay-wait"', 'cash', 'ממתין לתשלום')) + '</div>',
-          'החשבוניות ושליחת חשבונית מחדש: בקטגוריה "מסמכים ותיעוד".', '', 'popOps') +
-        G('רשימה ושליחות', A(mgB('data-act="reset"', 'reset', 'איפוס רשימה להעלאה מחדש') + mgB('data-act="active"', 'power', fl.active ? 'סמן לא פעיל' : 'סמן פעיל') + stopBtns + mgB('data-act="clear-sends"', 'ban', 'ביטול מועדי שליחה', 'd'))) +
-        G('ביטול', A(mgB('data-act="hold"', fl.hold ? 'play' : 'ban', fl.hold ? 'חידוש הלקוח' : 'ביטול לקוח', fl.hold ? '' : 'd') + mgB('data-ops="cancel"', 'x', 'ביטול האירוע', 'd')), 'פעולות שעוצרות את השליחות ללקוח. כל אחת מבקשת אישור.', 'dz')) +
-      '</div></div></div></div>';
+          A('<a class="mg-btn ic-btn ic-btn-secondary" id="popCallsAll" href="admin.html?view=calls&ev=' + esc(String(t).slice(0, 8)) + '" target="_blank" rel="noopener">' + IC('call') + '<span>כל השיחות של האירוע</span></a>')) +
+        /* the danger zone: closed until asked for. Every button in it asks first. */
+        '<details class="mg-more fold mg-dzone" data-more="dz" id="mgDz"' + (mgOpen.dz ? ' open' : '') + '><summary>אזור מסוכן · הקפאה, איפוס וביטול</summary>' +
+          G('רשימה ושליחות', A(stopBtns + mgB('data-act="clear-sends"', 'ban', 'ביטול מועדי שליחה', 'd') + mgB('data-act="reset"', 'reset', 'איפוס רשימה להעלאה מחדש', 'd') + mgB('data-act="active"', 'power', fl.active ? 'סמן לא פעיל' : 'סמן פעיל'))) +
+          G('ביטול', A(mgB('data-act="hold"', fl.hold ? 'play' : 'ban', fl.hold ? 'חידוש הלקוח' : 'ביטול לקוח', fl.hold ? '' : 'd') + mgB('data-ops="cancel"', 'x', 'ביטול האירוע', 'd')), 'פעולות שעוצרות את השליחות ללקוח. כל אחת מבקשת אישור.', 'dz') +
+        '</details>') +
+      '</div></div></div>';
     $('list').insertAdjacentHTML('beforeend', html);
     var bg = document.getElementById('pop');
     var nav = bg.querySelector('.mg-nav');
-    nav.addEventListener('click', function (ev) { var b = ev.target.closest('[data-mgcat]'); if (b) { mgShow(bg, b.dataset.mgcat); if (b.dataset.mgcat === 'docs') loadDocs(t); if (b.dataset.mgcat === 'addons') loadPay(t); } });
+    var tabLoad = function (c) { if (c === 'client') loadDocs(t); if (c === 'pay') { paintInvoices(t); return loadPay(t); } return Promise.resolve(); };
+    var goTab = function (c) { mgShow(bg, c); return tabLoad(c); };
+    nav.addEventListener('click', function (ev) { var b = ev.target.closest('[data-mgcat]'); if (b) goTab(b.dataset.mgcat); });
     nav.addEventListener('keydown', function (ev) {
       var k = ev.key, i = MG_CATS.findIndex(function (c) { return c[0] === popCat; }), rtl = true;
       var step = k === 'ArrowDown' || k === (rtl ? 'ArrowLeft' : 'ArrowRight') ? 1 : k === 'ArrowUp' || k === (rtl ? 'ArrowRight' : 'ArrowLeft') ? -1 : 0;
       if (k === 'Home') step = -i; if (k === 'End') step = MG_CATS.length - 1 - i;
-      if (!step) return; ev.preventDefault(); mgShow(bg, MG_CATS[(i + step + MG_CATS.length) % MG_CATS.length][0], true);
+      if (!step) return; ev.preventDefault(); var nx = MG_CATS[(i + step + MG_CATS.length) % MG_CATS.length][0]; mgShow(bg, nx, true); tabLoad(nx);
     });
     if (keep) bg.querySelector('.mg-main').scrollTop = keep;
     bg.addEventListener('click', function (ev) { if (ev.target === bg || ev.target.closest('[data-close]')) bg.remove(); });
+    /* what is folded behind "עוד" stays as the person left it when the card is redrawn after an action */
+    bg.addEventListener('toggle', function (ev) { var dd = ev.target; if (dd && dd.dataset && dd.dataset.more) mgOpen[dd.dataset.more] = dd.open; }, true);
+    /* the card's own controls (data-cc): none of them sends anything */
+    bg.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-cc],[data-sc="att"],[data-sp="edit"]'); if (!b || !bg.contains(b)) return;
+      if (b.dataset.sp === 'edit') { var ad = bg.querySelector('[data-more="sp-add"]'); if (ad) ad.open = true; return; }   /* the text to edit is in the folded form: open it first */
+      if (b.dataset.sc === 'att') { if (b.dataset.tab) { goTab(b.dataset.tab); if (b.dataset.tab === 'client') { var dz = bg.querySelector('#mgDz'); if (dz && /^(hold|client-stop)$/.test(b.dataset.key || '')) { dz.open = true; dz.scrollIntoView({ block: 'nearest' }); } } } return; }
+      var k = b.dataset.cc, CC = window.IshurClientCard;
+      if (k === 'tab') goTab(b.dataset.tab);
+      else if (k === 'copy-board') { var url = 'https://go.ishur.io/dashboard.html?t=' + t; (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast('קישור הלוח הועתק'); }, function () { askCopy(url); }); }
+      else if (k === 'host-add') goTab('pay').then(function () { var x = bg.querySelector('[data-fix="hostess"]'); if (!x) { toast('הוספת דיילת: בלשונית הזו, תחת "קישורים מהירים"'); return; } x.scrollIntoView({ block: 'center' }); x.classList.add('cc-flash'); var fb = x.querySelector('button'); if (fb) fb.focus({ preventScroll: true }); });
+      else if (k === 'host-pick' && CC) CC.pick(b, e, hostOpts());
+      else if (k === 'host-rm' && CC) CC.remove(e, b.dataset.phone, hostOpts());
+    });
+    /* a wording that waits at Meta is an open item of the strip: read from what the two wording blocks below already show */
+    (function () {
+      var sel = bg.querySelector('#popStyle'), stE = bg.querySelector('[data-stdst]'), w = wordCache[t] = wordCache[t] || {};
+      var chk = function () {
+        var o = sel && sel.options[sel.selectedIndex], inv = !!(sel && sel.dataset.own === '1' && o && /ממתין לאישור/.test(o.text)), std = !!(stE && /(^| )warn( |$)/.test(stE.className));
+        if (inv !== !!w.invite || std !== !!w.std) { w.invite = inv; w.std = std; ccStrip(t); }
+      };
+      if (!window.MutationObserver) return;
+      var mo = new MutationObserver(chk); if (sel) mo.observe(sel, { childList: true }); if (stE) mo.observe(stE, { attributes: true, attributeFilter: ['class'] });
+      var payE = bg.querySelector('#aaPay'); if (payE) new MutationObserver(function () { ccStrip(t); }).observe(payE, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });   /* "ממתין לתשלום" is an open item too */
+    })();
+    /* how many instructions are behind "עוד"; one that is not done yet opens the fold by itself */
+    (function () {
+      var box = bg.querySelector('#spList'), lab = bg.querySelector('#spMoreL'); if (!box || !lab || !window.MutationObserver) return;
+      new MutationObserver(function () {
+        var it = box._items || [], op = it.filter(function (x) { return x.status !== 'done'; }).length;
+        lab.textContent = it.length ? 'עוד · הנחיות קודמות: ' + it.length + (op ? ' · ' + op + ' עוד לא בוצעו' : '') : 'עוד · אין הנחיות קודמות';
+        if (op && mgOpen['sp-hist'] === undefined) { var dd = lab.closest('details'); if (dd) dd.open = true; }
+      }).observe(box, { childList: true });
+    })();
+    ccStrip(t);
     loadSummary(t);
     loadSpecial(t, e);
-    if (popCat === 'docs') loadDocs(t);
-    if (popCat === 'addons') loadPay(t);
+    tabLoad(popCat);
     payWire(bg, t);
     /* 17/11 Richard: the wording can be changed here at any time, also after the invitation went out (it then applies to what is sent from now on) */
     (function () {
@@ -1793,6 +2030,8 @@
       return;
     }
     if (ev.target.closest('#pop')) return;
+    var sb = ev.target.closest('.cr-hd [data-sort]'); if (sb) { var sk = sb.dataset.sort; setSort(!sort || sort.k !== sk ? { k: sk, dir: 'asc' } : sort.dir === 'asc' ? { k: sk, dir: 'desc' } : null); var nb = $('list').querySelector('.cr-hd [data-sort="' + sk + '"]'); if (nb) nb.focus({ preventScroll: true }); return; }
+    var hm = ev.target.closest('[data-host-miss]'); if (hm) { var he = events.filter(function (z) { return z.token === hm.closest('.cr').dataset.t; })[0]; if (he && window.IshurClientCard) IshurClientCard.pick(hm, he, hostOpts()); return; }
     var go = ev.target.closest('[data-go=manage]'); if (go) { openManage(go.closest('.cr').dataset.t); return; }
     var more = ev.target.closest('[data-go=more]'); if (more) { var mr = more.closest('.cr'); if (menuT === mr.dataset.t) closeMenu(); else openMenu(mr, ev.clientX || null); return; }
     if (ev.target.closest('a,button,input,select,label,[data-act],[data-ops]')) return;
@@ -1822,7 +2061,8 @@
   window.addEventListener('scroll', function () { if (window.innerWidth > 600) closeMenu(); }, { passive: true });
   $('fActive').addEventListener('change', render);
   $('fPast').addEventListener('click', function () { var on = $('fPast').getAttribute('aria-pressed') === 'true'; $('fPast').setAttribute('aria-pressed', on ? 'false' : 'true'); render(); });
-  $('fSort').addEventListener('click', function () { var on = $('fSort').getAttribute('aria-pressed') === 'true'; $('fSort').setAttribute('aria-pressed', on ? 'false' : 'true'); render(); });
+  $('fHost').addEventListener('click', function () { hostOnly = !hostOnly; render(); });
+  $('fSort').addEventListener('click', function () { setSort(sort && sort.k === 'date' && sort.dir === 'asc' ? null : { k: 'date', dir: 'asc' }); });
   $('q').addEventListener('input', render);
   /* 07/12 Richard: "+" next to the search opens a new client by hand (assets/manual-create.js) */
   if (window.IshurManual) { var cpl = IshurManual.plus($('q'), 'manual_client', 'לקוח חדש (ידני)', function () { IshurManual.client(function () { load(); }); }); if (cpl) cpl.parentNode.appendChild(cpl); }   /* 07/12: "+" at the far end of the bar */
@@ -1846,6 +2086,7 @@
       return api('client-flags', { tokens: events.map(function (e) { return e.token; }), live: 1 }).then(function (r) { return r.json(); }).then(function (f) {
         if (!f || !f.flags || (window.IshurLive && (IshurLive.typing() || IshurLive.openLayer()))) return;
         flags = f.flags; y = window.scrollY; render(); window.scrollTo(0, y);
+        hostLoad();
       });
     })['catch'](function () {});
   }
@@ -1857,20 +2098,46 @@
 /* 07/12 Richard: the list's top on the page, for its own scroll height (as next/leads.html fit()) */
 (function () { function fit() { var L = document.getElementById('list'); if (!L || !L.offsetParent) return; L.style.setProperty('--lt', Math.round(L.getBoundingClientRect().top + window.scrollY) + 'px'); }
   window.addEventListener('resize', fit); new MutationObserver(function () { requestAnimationFrame(fit); }).observe(document.body, { childList: true, subtree: false }); setInterval(fit, 1500); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fit); else fit(); })();
-/* 07/12 Richard: fPast + fSort inside one "סינון" dropdown; the buttons keep their own click handlers */
+/* 22/12 Richard: ONE filter control. The button "סינון" opens one menu: the client state (הכל / פעילים / לא פעילים), past and cancelled
+   events, the nearest-event order, and "ניקוי הכל". The button shows how many choices are on ("סינון · 2"). #fPast and #fSort keep
+   their own click handlers; #fActive (hidden) keeps the state value and still fires `change`. */
 (function () {
   function mount() {
-    var a = document.getElementById('fPast'), b = document.getElementById('fSort'); if (!a || !b || document.querySelector('.cf-wrap')) return;
+    var a = document.getElementById('fPast'), b = document.getElementById('fSort'), f = document.getElementById('fActive'); if (!a || !b || !f || document.querySelector('.cf-wrap')) return;
     var w = document.createElement('span'); w.className = 'cf-wrap';
-    var t = document.createElement('button'); t.type = 'button'; t.className = 'im-btn cf-btn'; t.setAttribute('aria-haspopup', 'true'); t.setAttribute('aria-expanded', 'false');
-    t.innerHTML = '<span class="dot" aria-hidden="true"></span><span class="im-l">סינון</span><svg class="im-ch" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-    var m = document.createElement('div'); m.className = 'cf-menu'; m.setAttribute('role', 'group'); m.setAttribute('aria-label', 'סינון');
-    a.parentNode.insertBefore(w, a); w.appendChild(t); w.appendChild(m); m.appendChild(a); m.appendChild(b);
+    var t = document.createElement('button'); t.type = 'button'; t.className = 'im-btn cf-btn'; t.id = 'cfBtn'; t.setAttribute('aria-haspopup', 'true'); t.setAttribute('aria-expanded', 'false');
+    t.innerHTML = '<span class="dot" aria-hidden="true"></span><span class="im-l" id="cfLabel">סינון</span><svg class="im-ch" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    var m = document.createElement('div'); m.className = 'cf-menu'; m.id = 'cfMenu'; m.setAttribute('role', 'group'); m.setAttribute('aria-label', 'סינון');
+    a.parentNode.insertBefore(w, a); w.appendChild(t); w.appendChild(m);
+    var head = function (tx) { var h = document.createElement('div'); h.className = 'cf-gt'; h.textContent = tx; m.appendChild(h); };
+    head('לקוחות');
+    [['all', 'הכל'], ['active', 'פעילים'], ['inactive', 'לא פעילים']].forEach(function (o) {
+      var r = document.createElement('button'); r.type = 'button'; r.className = 'cf-r'; r.dataset.fa = o[0]; r.setAttribute('role', 'radio'); r.textContent = o[1];
+      r.addEventListener('click', function () { f.value = o[0]; f.dispatchEvent(new Event('change')); mark(); });
+      m.appendChild(r);
+    });
+    head('אירועים');
+    m.appendChild(a); m.appendChild(b);
     [a, b].forEach(function (x) { x.classList.remove('btn', 'ic-chip'); });
-    var mark = function () { t.classList.toggle('has', a.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-pressed') === 'true'); };
+    var c = document.createElement('button'); c.type = 'button'; c.className = 'cf-clear'; c.id = 'cfClear'; c.textContent = 'ניקוי הכל';
+    c.addEventListener('click', function () {
+      if (f.value !== 'all') { f.value = 'all'; f.dispatchEvent(new Event('change')); }
+      if (a.getAttribute('aria-pressed') === 'true') a.click();
+      if (b.getAttribute('aria-pressed') === 'true') b.click();
+      mark();
+    });
+    m.appendChild(c);
+    function mark() {
+      var n = (f.value !== 'all' ? 1 : 0) + (a.getAttribute('aria-pressed') === 'true' ? 1 : 0) + (b.getAttribute('aria-pressed') === 'true' ? 1 : 0);
+      t.classList.toggle('has', n > 0); document.getElementById('cfLabel').textContent = n ? 'סינון · ' + n : 'סינון';
+      t.setAttribute('aria-label', n ? 'סינון, ' + n + ' בחירות פעילות' : 'סינון');
+      [].forEach.call(m.querySelectorAll('[data-fa]'), function (r) { r.setAttribute('aria-checked', r.dataset.fa === f.value ? 'true' : 'false'); });
+      c.disabled = !n;
+    }
+    window.cfMark = mark;
     new MutationObserver(mark).observe(m, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] }); mark();
     var close = function () { m.classList.remove('on'); t.setAttribute('aria-expanded', 'false'); };
-    t.addEventListener('click', function (e) { e.stopPropagation(); var on = !m.classList.contains('on'); m.classList.toggle('on', on); t.setAttribute('aria-expanded', String(on)); if (on) a.focus(); });
+    t.addEventListener('click', function (e) { e.stopPropagation(); var on = !m.classList.contains('on'); m.classList.toggle('on', on); t.setAttribute('aria-expanded', String(on)); if (on) { var first = m.querySelector('[aria-checked=true]') || a; first.focus(); } });
     document.addEventListener('click', function (e) { if (!w.contains(e.target)) close(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && m.classList.contains('on')) { close(); t.focus(); } });
   }
