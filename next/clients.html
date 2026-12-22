@@ -25,6 +25,7 @@
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=65326e61"></script>
 <script src="/assets/sendboard.js?v=8a888d60"></script>
+<script src="/assets/event-wording.js?v=6693cb5b"></script>   <!-- 22/12 the event's own wording for every message -->
 <script src="/assets/manual-create.js?v=91a739d9"></script>   <!-- 07/12 "+" new client by hand (Richard/Shalev switch) -->
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
 <script src="/assets/callslog.js?v=74cc1bf1"></script>   <!-- 28/11 the client's own calls inside ניהול לקוח: the same rows, player, download and link as the calls log (lean mode) -->
@@ -1423,6 +1424,8 @@
             '<p class="mg-note">בסוף ההודעה תמיד נוסף: <span dir="rtl">נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"</span>. נוסח חדש נשלח לאישור של Meta; עד שהוא מאושר, ה-Save the Date של האירוע לא יוצא. כאן לא נשלחת שום הודעה.</p>' +
             '<div class="mg-acts"><button type="button" class="mg-btn p ic-btn ic-btn-primary" data-stdsave>שליחת הנוסח לאישור Meta</button><button type="button" class="mg-btn ic-btn ic-btn-secondary" data-stdtx>סגירה</button></div><p class="mg-note" data-stderr role="status"></p></div>') +
         G('נוסח ההזמנה', '<div class="mg-row"><label class="l" for="popStyle">נוסח</label><span class="v"><select id="popStyle" class="mg-in" aria-label="נוסח ההזמנה" disabled><option>טוען…</option></select><span class="mg-note" id="popStyleNote"></span></span><span class="a"></span></div>') +
+        /* 22/12 Richard: the event's own wording for every message (the invitation, the reminders, the extra send, the thank-you) */
+        G('נוסח אישי להודעות', '<div data-ewhost style="padding:0 16px 8px"><div class="meta">טוען…</div></div>', 'כל נוסח עובר אישור של Meta. עד שהוא מאושר, ואם נדחה, יוצא הנוסח הרגיל. כאן לא נשלחת שום הודעה לאורחים.') +
         G('דוגמה ללקוח', A(mgB('data-act="preview"', 'send', 'שלח דוגמת הזמנה ללקוח', 'g')))) +
       P('links',
         G('פתיחה', A('<a class="mg-btn p ic-btn ic-btn-primary" href="/dashboard.html?t=' + t + '" target="_blank">' + IC('board') + '<span>הדשבורד שלו</span></a>' +
@@ -1647,6 +1650,7 @@
         }).catch(function () { sv.disabled = false; sv.textContent = 'שליחת הנוסח לאישור Meta'; er.textContent = 'לא נשמר'; });
       });
     })();
+    { var ewh = bg.querySelector('[data-ewhost]'); if (ewh && window.IshurWording) IshurWording.mount(ewh, { token: t, adminKey: adminKey, staff: true, endpoint: CFG.endpoint('event-wording'), inviteEndpoint: CFG.endpoint('custom-template'), toast: toast }); }
     var fi = bg.querySelector('[data-img]');
     if (fi) fi.addEventListener('change', async function () {
       var f = fi.files && fi.files[0]; if (!f) return;

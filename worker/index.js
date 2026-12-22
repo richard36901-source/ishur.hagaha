@@ -136,6 +136,7 @@ import { termsOf, applyTerms, termsQuote, handleEventTerms, termsText } from './
 import { handleGuestDraft } from './gldraft.js';
 import { sendKind, wavePreview, callPreview } from './send-preview.js';
 import { setupSignoff, usable as signoffUsable, valuesFromRow as signoffValues } from './invite-signoff.js';   /* 21/12 Shalev: the parents' sign-off on a ברית / בריתה invitation */
+import { handleEventWording, wordingFor, checkWordings, waveOwn, kindOfWave, pick as pickWording, isTemplateError as isOwnTemplateError } from './event-wording.js';   /* 22/12: the event's own wording for the reminders, the extra send and the thank-you */
 import { handleEventReminder, eventReminderFor, eventReminderRaw, checkEventReminders, pickEventReminder, isRemindWave, isTemplateError, EV_REMIND_RE } from './event-reminder.js';   /* 21/12: an event's own reminder wording */   /* 29/11: one send row as a guest gets it */
 /* 28/11 consent.js: proof that the client accepted the terms — at purchase and on entering the board */
 import { appendRecord as consentAppend, whereOf as consentWhere, cleanClient as consentClean, handleConsent, handleConsentProof, waiting as consentWaiting, refusal as consentRefusal, purchaseTick, linkPurchase, noteList, setupGate, serveTermsVersion } from './consent.js';
@@ -6718,7 +6719,7 @@ async function customTemplateSubmit(env, token, text, ev, buttons, extra) {
    event; /api/audit-export re-verifies the chain so an export can be shown
    as untampered. Kept 400 days. */
 const AUDIT_WHAT = {
-  '/api/send-date': 'שינוי מועד שליחה', '/api/custom-template': 'נוסח הזמנה בהתאמה אישית', '/api/seatplan': 'סידור הושבה',
+  '/api/send-date': 'שינוי מועד שליחה', '/api/custom-template': 'נוסח הזמנה בהתאמה אישית', '/api/event-wording': 'נוסח אישי להודעה', '/api/seatplan': 'סידור הושבה',
   '/api/media': 'תמונת/וידאו הזמנה', '/api/guest-edit': 'עריכת פרטי אורח', '/api/interest': 'התעניינות במתנות באשראי',
   '/api/checkin': 'סימון הגעה ביום האירוע', '/api/guest-rsvp': 'אורח ענה דרך הקישור', '/api/guest-add': 'הוספת אורח',
   '/api/addon-pay': 'רכישת תוספת/שדרוג', '/api/guests-upload': 'העלאת רשימת מוזמנים', '/api/settings': 'שמירת הגדרות האירוע',
@@ -6741,7 +6742,7 @@ const consentDeps = () => ({ okJson, deny, cors, isAdmin, checkStamp, overBudget
 /* The board's changes a client can make. Until the client accepted the terms on the board's sheet they are refused,
    like the board's data (/api/status), so the sheet can not be skipped. Pages guests or the setup wizard also use
    (rsvp, check-in, the upload, payments, the design brief) are not here. */
-const BOARD_CHANGES = new Set(['/api/guest-add', '/api/guest-edit', '/api/send-date', '/api/event-change', '/api/venue-commit', '/api/giftlinks', '/api/navlink', '/api/preview-messages', '/api/client-stop', '/api/calls-addon-date']);
+const BOARD_CHANGES = new Set(['/api/guest-add', '/api/guest-edit', '/api/send-date', '/api/event-change', '/api/venue-commit', '/api/giftlinks', '/api/navlink', '/api/preview-messages', '/api/client-stop', '/api/calls-addon-date', '/api/event-wording']);
 /* → a 428 answer when this board call comes from a client who has not accepted yet; null for the team, an admin key,
    the review demo event, and an app build from before the sheet existed (it has no way to show it; ?cg=1 marks a build that has). */
 async function consentBlock(env, request, url, token, body, origin) {
@@ -6826,6 +6827,49 @@ async function checkCustomTemplates(env) {
     await slackPost(env, `${st === 'APPROVED' ? '✅' : '⛔'} *נוסח הזמנה בהתאמה אישית ${st === 'APPROVED' ? 'אושר' : 'נדחה'}* · אירוע ${token.slice(0, 8)}${rec.reason ? ' · ' + rec.reason : ''}${st === 'APPROVED' ? '' : '\nהלקוח רואה את זה בלוח ויכול לערוך ולהגיש שוב בעצמו; עד אז יוצא הנוסח הרגיל.'}`, { oneoff: true }).catch(() => {});   /* oneoff: Meta decided once per template */
   }
   return { checked };
+}
+/* a template's text as Meta holds it (6 hours in KV). Hoisted 22/12 so event-wording.js shows the house wording too. */
+async function tmplTextOf(env, name) {
+  const ck = 'tmpltext3:' + name;   /* 29/11: + the button types (a link or an answer) */
+  let t = null; try { t = JSON.parse((await env.RATE.get(ck)) || 'null'); } catch {}
+  if (t) return t;
+  try {
+    const r = await fetch(`https://graph.facebook.com/v21.0/1378764257421712/message_templates?name=${encodeURIComponent(name)}&fields=name,status,category,components`, { headers: { Authorization: 'Bearer ' + env.WA_TOKEN_GUESTS } });
+    const j = await r.json(); const x = (j.data || []).find(y => y.name === name); if (!x) return null;
+    const comps = x.components || [], head = comps.find(c2 => c2.type === 'HEADER') || {};
+    t = { name, status: x.status || '', category: x.category || '', header: head.format === 'TEXT' ? head.text || '' : head.format ? '[' + head.format + ']' : '', header_format: String(head.format || ''), body: (comps.find(c2 => c2.type === 'BODY') || {}).text || '', footer: (comps.find(c2 => c2.type === 'FOOTER') || {}).text || '', buttons: ((comps.find(c2 => c2.type === 'BUTTONS') || {}).buttons || []).map(z => z.text), btypes: ((comps.find(c2 => c2.type === 'BUTTONS') || {}).buttons || []).map(z => String(z.type || '')) };
+    await env.RATE.put(ck, JSON.stringify(t), { expirationTtl: 6 * 3600 }).catch(() => {});
+    return t;
+  } catch { return null; }
+}
+
+/* 22/12 event-wording.js: what the route needs to know about one event. For each kind: the house template the engine
+   would send today (the same steps as sendWave / the thank-you stage), its sends with their days, and its text. */
+async function wordingInfo(env, token) {
+  const raw = await readSnapshot(env, 'write').catch(() => null);
+  const ev = raw ? eventRowOf(raw, token) : null;
+  if (!ev || !env.RATE) return { ok: false };
+  const kvg = k => env.RATE.get(k).catch(() => null);
+  const d = i => String(ev[i] || '').trim().slice(0, 10);
+  const [w1, w2, w3, w4, rem2, rem2off, remoff, extraPaid, toda, todaon, yn, ctRaw] = await Promise.all(['wave:' + token + ':1', 'wave:' + token + ':2', 'wave:' + token + ':3', 'wave:' + token + ':4', 'rem2:' + token, 'rem2off:' + token, 'remoff:' + token, 'extrasend:' + token, 'toda:' + token, 'todaon:' + token, 'yesno:' + token, 'customtmpl:' + token].map(kvg));
+  const twin = async t => (yn ? (await kvg('tmplyn:' + t)) || t : t);
+  const remPlain = await reminderBaseFor(env, token);
+  const remBase = await twin(remPlain);
+  const extraBase = await twin(await styledTemplate(env, token, 'text', (await kvg('invitetmpl')) || 'hazmana_ishur'));
+  const giftT = giftActive(await giftLinksOf(env, token)) && await giftSwitchOn(env, token, 'gift_on_thanks') ? await giftTemplateFor(env, 'thanks') : '';
+  const thanksBase = giftT || (await templateApproved(env, 'ishur_toda_orach_v2') ? 'ishur_toda_orach_v2' : 'ishur_toda_orach');
+  const six = ['דנה', String(ev[5] || '').trim() || 'אירוע', eventHosts(ev) || 'בעלי השמחה', heDate(d(6)), String(ev[36] || '').trim() || 'בשעות הערב', [String(ev[38] || '').trim(), String(ev[37] || '').trim()].filter(Boolean).join(', ') || 'פרטים בהמשך'];
+  const house = async (name, params) => { const t = await tmplTextOf(env, name).catch(() => null); return t && t.body ? { text: String(t.body).replace(/\{\{(\d+)\}\}/g, (m, i) => String(params[Number(i) - 1] ?? '')), footer: String(t.footer || ''), buttons: (t.buttons || []).map(String) } : null; };
+  const evDate = d(6), after = /^\d{4}-\d{2}-\d{2}$/.test(evDate) ? new Date(Date.parse(evDate + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10) : '';
+  const legacy = !yn && !!pickEventReminder(await eventReminderFor(env, token), { wave: 2, chosen: remPlain });
+  let ct = null; try { ct = JSON.parse(ctRaw || 'null'); } catch {}
+  return { ok: true, today: ilDate(), hm: ilHM(), kinds: {
+    reminder: { base: remBase, legacy, house: await house(remBase, six),
+      sends: [...(remoff && !w2 ? [] : [{ date: d(40), sent: !!w2 }]), ...(rem2off ? [] : [{ date: String(rem2 || '').slice(0, 10), sent: !!w4 }])] },
+    extra: { base: extraBase, on: !!(extraPaid || w3), house: await house(extraBase, six), sends: [{ date: d(41), sent: !!w3 }] },
+    thanks: { base: thanksBase, on: planKeyOf(ev) !== 'basic' || !!todaon, house: await house(thanksBase, ['דנה', guestEventName(ev, { article: true })]), sends: [{ date: after, sent: !!toda }] },
+  }, extra: { event: { name: String(ev[34] || ev[2] || '').trim(), date: evDate },
+    invite: { sent: !!w1, date: d(39), status: ct ? String(ct.status || '') : '', text: ct ? String(ct.text || '') : '', reason: ct ? String(ct.reason || '') : '', auto: !!(ct && ct.auto) } } };
 }
 /* 21/12: the template this event's reminder goes out with today (the same two steps as sendWave: the reminder's base, then the event's style) */
 async function reminderBaseFor(env, token) {
@@ -7152,6 +7196,9 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
      evRemindOff flips when Meta refuses it, and the house reminder carries the rest of the run. */
   const evRemind = !wave.std && isRemindWave(wave.key) ? await eventReminderFor(env, token) : null;
   let evRemindOff = false;
+  /* 22/12 event-wording.js: the event's own approved wording of this wave (a fixed text). ownWordOff flips when Meta refuses it. */
+  const ownWord = !wave.std && kindOfWave(wave.key) ? await wordingFor(env, token, kindOfWave(wave.key)) : null;
+  let ownWordOff = false;
   /* the image-header variant, once Meta approves it (the pacer flips this
      key). With it, an event that uploaded artwork sends ONE message: picture
      + invitation + buttons — to cold guests too. */
@@ -7273,7 +7320,9 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
        <template>_yn, used only after Meta approved it (tmplyn:<template>); until then the regular one goes out. */
     const ynTwin = !wave.std && !custom && env.RATE && await env.RATE.get('yesno:' + token).catch(() => null) ? await env.RATE.get('tmplyn:' + chosenTmpl).catch(() => null) : null;
     const evRem = evRemind && !evRemindOff && !custom && !ynTwin ? pickEventReminder(evRemind, { wave: wave.key, chosen: chosenTmpl }) : '';
-    const abv = wave.std || custom || styled || ynTwin || evRem ? null : await ab.pickVariant(env, abType, phone, token, { current: chosenTmpl });
+    /* 22/12: the event's own wording wins over the older sign-off copy; both only while the engine would send their base */
+    const ownW = waveOwn({ own: wave.std || custom || ownWordOff ? null : ownWord, legacyName: evRem, wave: wave.key, chosen: ynTwin || chosenTmpl });
+    const abv = wave.std || custom || styled || ynTwin || evRem || ownW.fixed ? null : await ab.pickVariant(env, abType, phone, token, { current: chosenTmpl });
     let res = wave.std
       /* 06/12 Save the Date: its own template, the calendar button only (the public id, never the token) */
       ? (stdCustom
@@ -7284,6 +7333,9 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
           { occasion, wave: 'std', token, name, components: stdButton(stdPub) }))
       : custom
       ? await sendTemplate(env, phone, custom.name, [], custom.header === 'NONE' ? '' : (custom.header === 'VIDEO' ? videoUrl : invite), 'he', 'guests', { occasion, wave: wave.key, token, name })
+      : ownW.fixed
+      /* 22/12: the event's own wording: a fixed text, no body values, never media */
+      ? await sendTemplate(env, phone, ownW.name, [], '', 'he', 'guests', { occasion, wave: wave.key, token, name })
       : evRem
       /* 21/12: the event's own reminder wording: the same six values, never media */
       ? await sendTemplate(env, phone, evRem, [name, occasion, hosts, date, time, venue], '', 'he', 'guests', { occasion, wave: wave.key, token, name })
@@ -7292,6 +7344,12 @@ async function sendWave(env, ev, token, guests, wave, dry, budget) {
       { occasion, wave: wave.key, token, name });
     /* 21/12: Meta refused the event's own reminder itself (paused, disabled, mismatch): this guest gets the house reminder
        now, and so does the rest of the run. The wave is never held for a sign-off. */
+    /* 22/12: Meta refused the event's own wording itself: this guest gets what would have gone without it, now, and so does the rest of the run */
+    if (ownW.fixed && !res.ok && !res.held && !res.permanent && isOwnTemplateError(res.error || res.why)) {
+      ownWordOff = true;
+      await logEvent(env, { area: 'שליחה', action: 'הנוסח האישי של האירוע נדחה בשליחה, ממשיכים בנוסח הרגיל', ok: false, review: true, token, ref: ownW.name, detail: `גל ${wave.key} · ${String(res.error || res.why || '').slice(0, 200)}` }).catch(() => {});
+      res = await sendTemplate(env, phone, evRem || ynTwin || chosenTmpl, [name, occasion, hosts, date, time, venue], '', 'he', 'guests', { occasion, wave: wave.key, token, name });
+    }
     if (evRem && !res.ok && !res.held && !res.permanent && isTemplateError(res.error || res.why)) {
       evRemindOff = true;
       await logEvent(env, { area: 'שליחה', action: 'נוסח התזכורת של האירוע נדחה בשליחה, ממשיכים בנוסח הרגיל', ok: false, review: true, token, ref: evRem, detail: `גל ${wave.key} · ${String(res.error || res.why || '').slice(0, 200)}` }).catch(() => {});
@@ -8035,6 +8093,8 @@ async function runDailyEngineBody(env, dry, todayOverride, opts = {}) {
            (ishur_toda_matana, once approved); one message, no A/B swap */
         const todaGiftTmpl = giftActive(await giftLinksOf(env, token)) && await giftSwitchOn(env, token, 'gift_on_thanks') ? await giftTemplateFor(env, 'thanks') : '';   /* 28/11: the client can keep the gift button off the thank-you */
         const todaGift = !!todaGiftTmpl;
+        /* 22/12 event-wording.js: the event's own approved thank-you (its text + our promo line + the same buttons), only while the engine would send its base */
+        let ownToda = pickWording(await wordingFor(env, token, 'thanks'), { kind: 'thanks', chosen: todaGift ? todaGiftTmpl : todaTmpl });
         for (const g of gRows) {
           if (String(g[28] || '').trim() !== token || String(g[15] || '').trim() !== 'מגיע') continue;
           if (budget && budget.left <= 0) { tcut = true; break; }
@@ -8045,8 +8105,14 @@ async function runDailyEngineBody(env, dry, todayOverride, opts = {}) {
           if (await phoneBlocked(env, gp)) continue;
           if (await wrongNum(env, token, gp)) continue;
           const gname = String(g[3] || '').trim() || 'אורח יקר';
-          const abv = todaGift ? { template: todaGiftTmpl } : await ab.pickVariant(env, 'thanks', gp, token, { current: todaTmpl });
-          const wa = await sendTemplate(env, gp, abv.template, [gname, guestEvName], '', 'he', 'guests', { occasion, token, name: gname, who: 'שיר (מערכת)', ...(todaGift ? { components: [giftButtonComponent(token)] } : {}) });
+          const abv = todaGift ? { template: todaGiftTmpl } : ownToda ? { template: todaTmpl } : await ab.pickVariant(env, 'thanks', gp, token, { current: todaTmpl });
+          const todaCtx = { occasion, token, name: gname, who: 'שיר (מערכת)', ...(todaGift ? { components: [giftButtonComponent(token)] } : {}) };
+          let wa = ownToda ? await sendTemplate(env, gp, ownToda, [], '', 'he', 'guests', todaCtx) : await sendTemplate(env, gp, abv.template, [gname, guestEvName], '', 'he', 'guests', todaCtx);
+          if (ownToda && !wa.ok && !wa.held && !wa.permanent && isOwnTemplateError(wa.error || wa.why)) {   /* Meta refused the own wording itself: the house thank-you, now and for the rest of the run */
+            await logEvent(env, { area: 'שליחה', action: 'הנוסח האישי של הודעת התודה נדחה בשליחה, ממשיכים בנוסח הרגיל', ok: false, review: true, token, ref: ownToda, detail: String(wa.error || wa.why || '').slice(0, 200) }).catch(() => {});
+            ownToda = '';
+            wa = await sendTemplate(env, gp, abv.template, [gname, guestEvName], '', 'he', 'guests', todaCtx);
+          }
           if (wa.held) { tcut = true; break; }
           if (wa.permanent) { tfail++; tcut = true; break; }   /* empty event data: same for every guest */
           if (wa.ok && todaGift && env.RATE) await env.RATE.put(giftKey(token, normPhone(gp)), JSON.stringify({ at: new Date().toISOString(), via: 'thanks' }), { expirationTtl: 120 * 86400 }).catch(() => {});
@@ -13006,6 +13072,7 @@ export const CHANGE_ROUTES = {
   '/api/block-phone': { kind: 'control', when: b => typeof b.blocked === 'boolean', summary: b => `מספר ${String(b.phone || '').replace(/\D/g, '').replace(/(\d{3})\d+(\d{3})$/, '$1****$2')} ${b.blocked ? 'נחסם לשליחה' : 'הוחזר לשליחה'}`,
     details: b => ({ route: 'block-phone', phone: String(b.phone || '').replace(/\D/g, '').replace(/(\d{3})\d+(\d{3})$/, '$1****$2'), blocked: b.blocked }) },
   '/api/ipn-replay': { kind: 'control', when: (b, j) => !b.payload && (!j || j.ok !== false), summary: b => `תשלום שחנה הורץ מחדש · ${String(b.id || '').slice(0, 40)}`, details: (b, j) => ({ route: 'ipn-replay', id: String(b.id || '').slice(0, 40), status: j ? j.status ?? null : null }) },
+  '/api/event-wording': { kind: 'template', when: b => b.action === 'set' || b.action === 'drop', summary: b => `נוסח אישי (${b.kind}) ${b.action === 'drop' ? 'בוטל' : 'הוגש למטא'} לאירוע ${tok8(b.token)}`, details: (b, j) => ({ token: tok8(b.token), kind: String(b.kind || ''), status: (j.rec && j.rec.status) || null, chars: String(b.text || '').length }) },
   '/api/custom-template': { kind: 'template', when: b => b.action === 'set', summary: b => `נוסח הזמנה אישי הוגש למטא לאירוע ${tok8(b.token)}`, details: (b, j) => ({ token: tok8(b.token), status: (j.custom && j.custom.status) || null, chars: String(b.text || '').length }) },
 };
 async function changeWrap(request, env, inner) {
@@ -13183,7 +13250,7 @@ const WORKER = {
       ctx.waitUntil(opsJob(env, 'drainCallRounds', () => drainCallRounds(env)).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'runQaDigests', () => runQaDigests(env)).catch(() => {}));
       /* 21/12: the same job also asks Meta about an event's own reminder wording (remindtmpl:<token>, event-reminder.js) */
-      ctx.waitUntil(opsJob(env, 'checkCustomTemplates', async () => { const out = await checkCustomTemplates(env); const er = await checkEventReminders(env, { kvPrefix, logEvent, notify: t => slackPost(env, t, { oneoff: true }) }).catch(() => ({ checked: 0 })); return { ...out, reminders: er.checked }; }).catch(() => {}));
+      ctx.waitUntil(opsJob(env, 'checkCustomTemplates', async () => { const out = await checkCustomTemplates(env); const er = await checkEventReminders(env, { kvPrefix, logEvent, notify: t => slackPost(env, t, { oneoff: true }) }).catch(() => ({ checked: 0 })); const ow = await checkWordings(env, { kvPrefix, logEvent, notify: t => slackPost(env, t, { oneoff: true }) }).catch(() => ({ checked: 0 })); return { ...out, reminders: er.checked, wordings: ow.checked }; }).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainNoaQueue', () => drainNoaQueue(env)).catch(() => {}));
       if (sfEnabled(env)) ctx.waitUntil(opsJob(env, 'salesTick', () => salesTick(env, salesDeps(env))).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainAdminCalls', () => drainAdminCalls(env)).catch(() => {}));
@@ -14551,19 +14618,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       const raw = await readSnapshot(env, 'dashboard').catch(() => null);
       const ev = ((raw && raw.events && raw.events.values) || []).find(r => String((r || [])[1] || '').trim() === tok);
       if (!ev) return deny(404, 'event-not-found', origin);
-      const tmplText = async name => {
-        const ck = 'tmpltext3:' + name;   /* 29/11: + the button types (a link or an answer) */
-        let t = null; try { t = JSON.parse((await env.RATE.get(ck)) || 'null'); } catch {}
-        if (t) return t;
-        try {
-          const r = await fetch(`https://graph.facebook.com/v21.0/1378764257421712/message_templates?name=${encodeURIComponent(name)}&fields=name,status,category,components`, { headers: { Authorization: 'Bearer ' + env.WA_TOKEN_GUESTS } });
-          const j = await r.json(); const x = (j.data || []).find(y => y.name === name); if (!x) return null;
-          const comps = x.components || [], head = comps.find(c2 => c2.type === 'HEADER') || {};
-          t = { name, status: x.status || '', category: x.category || '', header: head.format === 'TEXT' ? head.text || '' : head.format ? '[' + head.format + ']' : '', header_format: String(head.format || ''), body: (comps.find(c2 => c2.type === 'BODY') || {}).text || '', footer: (comps.find(c2 => c2.type === 'FOOTER') || {}).text || '', buttons: ((comps.find(c2 => c2.type === 'BUTTONS') || {}).buttons || []).map(z => z.text), btypes: ((comps.find(c2 => c2.type === 'BUTTONS') || {}).buttons || []).map(z => String(z.type || '')) };
-          await env.RATE.put(ck, JSON.stringify(t), { expirationTtl: 6 * 3600 }).catch(() => {});
-          return t;
-        } catch { return null; }
-      };
+      const tmplText = name => tmplTextOf(env, name);
       const fill = (body, params) => String(body || '').replace(/\{\{(\d+)\}\}/g, (m, i) => String(params[Number(i) - 1] ?? ''));
       const c = k => String(ev[k] ?? '').trim();
       const seated = ((raw.guests && raw.guests.values) || []).some(g => String(g[28] || '').trim() === tok && String(g[30] || '').trim());
@@ -14677,6 +14732,10 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     }
     if (url.pathname === '/api/template-spaced' && request.method === 'POST') return handleTemplateSpaced(request, env, origin);
     /* 21/12 event-reminder.js: an event's own reminder wording (the house reminder + the client's sign-off). Admin only. */
+    /* 22/12 event-wording.js: the event's own wording for the reminders, the extra send and the thank-you. The client (token) or the team. */
+    if (url.pathname === '/api/event-wording' && request.method === 'POST') return handleEventWording(request, env, origin, { okJson, deny, isAdmin, tokenRecord, overBudget, logEvent, kvPrefix, today: ilDate,
+      notify: t => slackPost(env, t, { oneoff: true }), actor: async (rq, body) => actorLabel(await actorOf(env, rq, body, actorDeps())), info: wordingInfo,
+      eventDate: async t => { const raw = await snapshotCached(env, 'guest').catch(() => null); const r = raw ? eventRowOf(raw, t) : null; return r ? String(r[6] || '').trim().slice(0, 10) : ''; } });
     if (url.pathname === '/api/event-reminder' && request.method === 'POST') return handleEventReminder(request, env, origin, { okJson, deny, isAdmin, logEvent, notify: t => slackPost(env, t, { oneoff: true }), baseFor: reminderBaseFor });
     /* 19/11: two-button twins (<name>_yn) of the invitation/reminder templates, for yes/no events.
        POST {action?: 'submit'|'activate'|'deactivate', names?: [...]} — default names: the live invitation template. */
