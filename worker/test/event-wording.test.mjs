@@ -261,6 +261,17 @@ test('the board preview shows the own wording exactly as it was submitted, and t
   assert.equal(w2.template, 'hazmana_ishur_ev_abcdef12_1'); assert.equal(w2.params.length, 6);
 });
 
+test('the 25-hour rule of the invitation: from 08:00 on the day before the send, the client is told it may not be approved in time', () => {
+  const co = d => ({ open: true, until: d, why: '' });
+  assert.equal(W.soonFor(co('2026-12-27'), { today: '2026-12-26', hm: '07:59' }), false);
+  assert.equal(W.soonFor(co('2026-12-27'), { today: '2026-12-26', hm: '08:00' }), true);
+  assert.equal(W.soonFor(co('2026-12-27'), { today: '2026-12-27', hm: '05:00' }), true);
+  assert.equal(W.soonFor(co('2026-12-27'), { today: '2026-12-22', hm: '23:00' }), false);
+  assert.equal(W.soonFor(co('2027-01-01'), { today: '2026-12-31', hm: '09:00' }), true, 'over the year end');
+  assert.equal(W.soonFor(co(''), { today: '2026-12-26', hm: '12:00' }), false, 'no day yet');
+  assert.equal(W.soonFor({ open: false, until: '2026-12-27', why: 'locked' }, { today: '2026-12-27', hm: '12:00' }), false);
+});
+
 /* the route, with the event's facts handed in */
 function route(e, o = {}) {
   const info = async () => ({ ok: true, today: o.today || '2026-12-22', hm: o.hm || '12:00', kinds: {
@@ -291,7 +302,30 @@ test('the route: the client reads the list, previews the exact message, and on s
     assert.equal((await call({ token: TOKEN, action: 'check', kind: 'reminder' })).status, 403);
     const drop = (await call({ token: TOKEN, action: 'drop', kind: 'reminder' })).j;
     assert.equal(drop.rec, null);
+    /* a dropped wording keeps its count and its place in the history: the next one is a new name, never the old one again */
+    const kept = await W.wordingRaw(e, TOKEN, 'reminder');
+    assert.equal(kept.status, 'REPLACED'); assert.equal(kept.n, 1);
+    const next = (await call({ token: TOKEN, action: 'set', kind: 'reminder', text: TEXT + '\nנוסח שני' })).j;
+    assert.equal((await W.wordingRaw(e, TOKEN, 'reminder')).name, 'ishur_c_abcdef12_202'); assert.equal(next.rec.left, W.MAX_SUBMITS - 2);
     assert.equal((await call({ token: TOKEN, action: 'set', kind: 'calls', text: TEXT })).status, 400);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('the route: a close send needs the client\'s "I understand", and it is kept like the invitation\'s', async () => {
+  const realFetch = globalThis.fetch, m = meta(); globalThis.fetch = m.fetchFn;
+  try {
+    const e = env({}, { STAGING: '1' }), call = route(e, { today: '2026-12-26', hm: '10:00' });
+    const list = (await call({ token: TOKEN })).j;
+    assert.equal(list.kinds[0].soon, true); assert.equal(list.kinds[0].soon_he, W.SOON_HE); assert.equal(list.kinds[2].soon, false);
+    assert.equal((await call({ token: TOKEN, action: 'preview', kind: 'reminder', text: TEXT })).j.ok, true, 'a preview is never stopped');
+    const first = (await call({ token: TOKEN, action: 'set', kind: 'reminder', text: TEXT })).j;
+    assert.equal(first.ok, false); assert.equal(first.why, 'ack-soon'); assert.equal(first.why_he, W.SOON_HE); assert.equal(e.RATE.m.has(W.KEY(TOKEN, 'reminder')), false);
+    const second = (await call({ token: TOKEN, action: 'set', kind: 'reminder', text: TEXT, ack_soon: true })).j;
+    assert.equal(second.ok, true);
+    const acks = [...e.RATE.m.keys()].filter(k => k.startsWith('ctack:' + TOKEN + ':'));
+    assert.equal(acks.length, 1); const ack = JSON.parse(e.RATE.m.get(acks[0]));
+    assert.equal(ack.send, 'reminder'); assert.equal(ack.date, '2026-12-27'); assert.equal(ack.shown, W.SOON_HE);
+    assert.equal((await call({ token: TOKEN, admin_key: 'ADMIN', action: 'set', kind: 'thanks', text: 'תודה רבה שחגגתם איתנו, היה ערב נפלא!' })).j.ok, true, 'far send, the team: nothing asked');
   } finally { globalThis.fetch = realFetch; }
 });
 

@@ -46,8 +46,8 @@ globalThis.fetch = async (url, init = {}) => {
 function world(o = {}) {
   const m = new Map();
   const env = { STAGING: '1', WA_TOKEN_GUESTS: 'x', RATE: { get: async k => (m.has(k) ? m.get(k) : null), put: async (k, v) => { m.set(k, String(v)); }, delete: async k => { m.delete(k); } } };
-  const remDay = o.locked ? day(0) : day(5);
-  const info = async () => ({ ok: true, today: day(0), hm: o.locked ? '12:00' : new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()),
+  const remDay = o.locked ? day(0) : o.soon ? day(1) : day(5);
+  const info = async () => ({ ok: true, today: day(0), hm: o.locked ? '12:00' : o.soon ? '10:00' : new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()),
     kinds: { reminder: { base: HOUSE.name, legacy: false, house: { text: 'שלום דנה! הוזמנתם לבר מצווה של דן ישראלי.', footer: FOOTER, buttons: ['מגיע/ה', 'לא מגיע/ה', 'עדיין לא ידוע'] }, sends: [{ date: remDay, sent: false }] },
       extra: { base: HOUSE.name, on: false, house: null, sends: [{ date: '', sent: false }] },
       thanks: { base: THANKS.name, house: { text: 'תודה דנה', footer: FOOTER, buttons: ['רוצים כזה לאירוע שלנו'] }, sends: [{ date: day(41), sent: false }] } },
@@ -78,7 +78,7 @@ async function open(url, vp, scheme, wd, o = {}) {
     const one = async (name, body) => {
       calls.push({ name, body });
       if (name === 'event-wording') { if (o.down) return null; return (await wd.handle(body)).j; }
-      if (name === 'status') return body && body.view === 'biz' ? { events: EVENTS, subevents: [], funnel: {} } : { ...buildDashboard(TOK, raw, 0, {}), ok: true, media: { image_url: '', video_url: '', editable: false, first_send: day(2) } };
+      if (name === 'status') return body && body.view === 'biz' ? { events: EVENTS, subevents: [], funnel: {} } : { ...buildDashboard(TOK, raw, 0, o.sent ? { 1: true } : {}), ok: true, media: { image_url: '', video_url: '', editable: false, first_send: day(2) } };
       if (name === 'client-flags') return { flags: { [TOK]: { active: true } } };
       if (name === 'custom-template') return body && body.action === 'set' ? { ok: true, custom: { status: 'PENDING', text: body.text, at: new Date().toISOString() } } : { ok: true, custom: null };
       if (name === 'referrals') return { ok: true, refs: [], records: [], claims: [], ledgers: {} };
@@ -162,6 +162,27 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   await o.page.waitForSelector('#ewHost [data-ew]', { timeout: 10000 }).catch(() => {});
   rows = await rowsOf(o.page);
   ok(rows[0].dis && /נעול/.test(rows[0].s) && !rows[1].dis, 'from 06:00 on the send day the reminder is locked for the client; the thank-you is still open', rows[0].s);
+  await o.cx.close();
+
+  /* the invitation already went out (when reminders are really edited): the block is still there and usable */
+  wd = world(); calls = [];
+  o = await open('/dashboard.html?t=' + TOK, { width: vw, height: vh }, scheme, wd, { sent: true });
+  await o.page.waitForSelector('#ewHost [data-ew]', { timeout: 10000 }).catch(() => {});
+  ok(/ההזמנות כבר יצאו|ההזמנה הראשונה/.test(await o.page.$eval('#ctNote', e => e.textContent)), 'the board knows the invitation went out');
+  ok(await o.page.$eval('#ewHost [data-ew-edit="reminder"]', b => !b.disabled && b.getBoundingClientRect().height >= 44 && b.offsetParent !== null), 'after the invitation went out the reminder wording is still shown and open');
+  await o.page.click('#ewHost [data-ew-edit="reminder"]'); ok(!!(await o.page.waitForSelector('.ew-dlg', { timeout: 5000 }).catch(() => null)), 'and its editor opens');
+  await o.cx.close();
+
+  /* the send is tomorrow: the invitation's 25-hour notice, and the client presses again knowing it */
+  wd = world({ soon: true }); calls = [];
+  o = await open('/dashboard.html?t=' + TOK, { width: vw, height: vh }, scheme, wd);
+  await o.page.waitForSelector('#ewHost [data-ew]', { timeout: 10000 }).catch(() => {});
+  await o.page.click('#ewHost [data-ew-edit="reminder"]'); await o.page.waitForSelector('.ew-dlg'); await o.page.fill('#ewTa', TEXT);
+  await o.page.click('#ewGo'); await o.page.waitForFunction(() => document.querySelector('#ewGo').textContent === 'הגשה לאישור וואטסאפ');
+  await o.page.click('#ewGo'); await o.page.waitForTimeout(300);
+  ok((await o.page.$eval('#ewGo', b => b.textContent)) === 'הבנתי, להגיש' && /יכול לקחת עד 24 שעות/.test(await o.page.$eval('#ewMsg', e => e.textContent)) && !wd.m.has(W.KEY(TOK, 'reminder')), 'a send within 25 hours: the client is told first, nothing is submitted yet');
+  await o.page.click('#ewGo'); await o.page.waitForSelector('.ew-dlg', { state: 'detached' });
+  ok(wd.m.has(W.KEY(TOK, 'reminder')) && [...wd.m.keys()].filter(k => k.startsWith('ctack:' + TOK)).length === 1, 'after "הבנתי" it is submitted and the acknowledgement is kept');
   await o.cx.close();
 
   /* the route does not answer: quiet, with WhatsApp */

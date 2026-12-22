@@ -133,12 +133,13 @@
       var ta = bg.querySelector('#ewTa'), pv = bg.querySelector('#ewPv'), msg = bg.querySelector('#ewMsg'), go = bg.querySelector('#ewGo'), cnt = bg.querySelector('#ewCnt');
       var frame = k.rec && k.rec.footer ? k.rec : k.house || { footer: HOUSE_FOOTER, buttons: k.promo ? [] : INVITE_BTNS };
       var confirmed = null;   /* the server's exact message, once shown */
+      var soonOk = false;
       ta.value = cur;
       function local() {
         var t = ta.value.replace(/\s+$/, '');
         cnt.textContent = t.length + ' / ' + (k.max || 900);
         pv.innerHTML = t ? bubble({ text: t + (k.promo ? '\n\n' + k.promo : ''), footer: frame.footer, buttons: frame.buttons }) : '<div class="ew-s">ההודעה תופיע כאן בזמן הכתיבה.</div>';
-        if (confirmed) { confirmed = null; go.textContent = 'המשך לתצוגה סופית'; msg.textContent = ''; }
+        if (confirmed) { confirmed = null; soonOk = false; go.textContent = 'המשך לתצוגה סופית'; msg.textContent = ''; }
       }
       ta.addEventListener('input', local); local();
       function close() { bg.remove(); document.removeEventListener('keydown', onKey); }
@@ -169,8 +170,10 @@
           }).catch(function () { fail(null); });
           return;
         }
+        /* the invitation's 25-hour rule: a send that is close is said first, and the client presses again knowing it */
+        if (k.soon && !staff && !soonOk) { soonOk = true; go.disabled = false; go.textContent = 'הבנתי, להגיש'; msg.textContent = k.soon_he || ''; return; }
         go.textContent = 'מגישים…';
-        post(o.endpoint, { action: 'set', kind: kind, text: text }).then(function (j) {
+        post(o.endpoint, Object.assign({ action: 'set', kind: kind, text: text }, k.soon && !staff ? { ack_soon: true } : {})).then(function (j) {
           if (!j || !j.ok) { go.textContent = 'הגשה לאישור וואטסאפ'; return fail(j); }
           close(); toast(j.same ? 'הנוסח הזה כבר הוגש' : 'הוגש לאישור וואטסאפ'); load();
         }).catch(function () { go.textContent = 'הגשה לאישור וואטסאפ'; fail(null); });

@@ -333,6 +333,16 @@ export async function cleanupWordings(env, d = {}) {
    deps: { okJson, deny, isAdmin, tokenRecord, overBudget, logEvent, notify, actor(request, body) → name,
            info(env, token) → { ok, today, hm, kinds: { <kind>: { base, sends, house:{body,footer,buttons}, legacy } }, extra } ,
            kvPrefix, eventDate } */
+/* the invitation's 25-hour rule (dashboard.html CT_HOURS, 22/10): Meta may take up to 24 hours, the sends start at 09:00.
+   A wording submitted later than 08:00 on the day before its send may not be approved in time: the client is told and
+   says "I understand" before it is submitted, and that is kept (ctack:, as for the invitation). */
+export const SOON_HE = 'השליחה הזו יוצאת בקרוב. וואטסאפ בדרך כלל מאשרים נוסח תוך שעה, אבל זה יכול לקחת עד 24 שעות. אם הנוסח לא יאושר עד מועד השליחה, ההודעה תצא בנוסח הרגיל.';
+export function soonFor(co, { today, hm }) {
+  if (!co || !co.open || !co.until) return false;
+  if (co.until <= today) return true;
+  const next = new Date(Date.parse(today + 'T12:00:00Z') + 86400e3).toISOString().slice(0, 10);
+  return co.until === next && String(hm || '') >= '08:00';
+}
 export async function handleEventWording(request, env, origin, deps) {
   const { okJson, deny } = deps;
   let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -350,7 +360,7 @@ export async function handleEventWording(request, env, origin, deps) {
     const k = info.kinds[kind], rec = await wordingRaw(env, token, kind);
     const own = !!pick(rec, { kind, chosen: k.base });
     return { kind, label: KINDS[kind].label, max: KINDS[kind].max, min: KINDS[kind].min, promo: KINDS[kind].promo ? PROMO_LINE : '', rec: publicRec(rec && rec.status !== 'REPLACED' ? rec : null),
-      left: Math.max(0, MAX_SUBMITS - ((rec && rec.n) || 0)), house: k.house || null, cutoff: cutoff(k.sends, info), on: k.on !== false,
+      left: Math.max(0, MAX_SUBMITS - ((rec && rec.n) || 0)), house: k.house || null, cutoff: cutoff(k.sends, info), soon: soonFor(cutoff(k.sends, info), info), soon_he: SOON_HE, on: k.on !== false,
       current: own ? 'own' : k.legacy ? 'signoff' : 'house', ...(admin ? { base: k.base, template: rec ? rec.name : '', meta_status: rec ? rec.status : '', meta_reason: rec ? rec.reason || '' : '', category: rec ? rec.category || '' : '' } : {}) };
   };
   if (!b.action) return okJson({ ok: true, kinds: await Promise.all(Object.keys(KINDS).map(view)), ...(info.extra || {}) }, origin);
@@ -377,10 +387,18 @@ export async function handleEventWording(request, env, origin, deps) {
   /* the lock: the team may still fix a wording on the send's own morning; nobody can once the send went out */
   const co = cutoff(k.sends, info);
   if (!co.open && (co.why === 'already-sent' || !admin)) return okJson({ ok: false, why: co.why, why_he: WHY_HE[co.why] || '', cutoff: co }, origin);
+  /* a send that is close: the client says "I understand" first (never asked of the team, never on a preview) */
+  const soon = !dry && !admin && soonFor(co, info);
+  if (soon && b.ack_soon !== true) return okJson({ ok: false, why: 'ack-soon', why_he: SOON_HE, cutoff: co }, origin);
   if (await deps.overBudget(env, `rl:evword${dry ? 'p' : ''}:${token}:${kind}`, dry ? 60 : RATE_PER_DAY, 86400)) return deny(429, 'slow-down', origin);
   const out = await submitWording(env, token, kind, b.text, k.base, { dry, by: admin ? await deps.actor(request, b).catch(() => 'צוות') : 'לקוח', logEvent: deps.logEvent, today: info.today });
   if (!out.ok) return okJson({ ok: false, why: out.why || '', why_he: WHY_HE[out.why] || '', cutoff: co }, origin);
   if (dry) return okJson({ ok: true, preview: { text: out.body, footer: out.footer, buttons: out.buttons }, ...(admin ? { payload: out.payload, base: out.base } : {}), cutoff: co }, origin);
+  if (soon && !out.same && env.RATE) {
+    const ack = { at: new Date().toISOString(), send: kind, date: co.until, template_id: String(out.rec.id || out.rec.name || ''), shown: SOON_HE, ip: request.headers ? request.headers.get('cf-connecting-ip') || '' : '', ua: request.headers ? String(request.headers.get('user-agent') || '').slice(0, 200) : '', country: request.headers ? request.headers.get('cf-ipcountry') || '' : '' };
+    await env.RATE.put('ctack:' + token + ':' + Date.now(), JSON.stringify(ack), { expirationTtl: 400 * 86400 }).catch(() => {});
+    if (deps.logEvent) await deps.logEvent(env, { area: 'לוח', action: 'הלקוח הגיש נוסח אישי קרוב למועד השליחה, אחרי שראה שייתכן שלא יאושר בזמן', ok: true, token, ref: kind, detail: `${co.until} · ${ack.ip}` }).catch(() => {});
+  }
   if (!out.same && deps.notify) await deps.notify(`📝 *נוסח אישי · ${KINDS[kind].label}* · אירוע ${token.slice(0, 8)} · הוגש למטא (${out.rec.name})${out.staging ? ' · סביבת בדיקות, לא נשלח למטא' : ''}\n${String(out.rec.text).slice(0, 300)}`).catch(() => {});
   return okJson({ ok: true, same: !!out.same, reused: !!out.reused, ...(await view(kind)) }, origin);
 }
