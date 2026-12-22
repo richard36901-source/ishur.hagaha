@@ -73,6 +73,14 @@ export function dayBeforeAllowed(today, eventDate, opts) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(eventDate || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(String(today || ''))) return false;
   return today === dayBeforeSendDay(eventDate, opts);
 }
+/* 22/12 (Richard, a client's request through the team): the day-before message of one event starts at a later hour.
+   KV dbfrom:<token> = "HH:MM" Israel time; until then the engine leaves the event's day-before for a later tick.
+   Anything that is not a valid HH:MM means no limit. */
+export function dayBeforeNotYet(from, hm) {
+  const f = String(from || '').trim(), h = String(hm || '').trim();
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(f) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(h)) return false;
+  return h < f;
+}
 export function dayBeforeDropped(today, eventDate) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(eventDate || '')) && String(today || '') >= eventDate;
 }
