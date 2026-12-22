@@ -1957,7 +1957,7 @@
   if (window.IshurManual && !DEMO) {
     IshurManual.plus($('q'), 'manual_lead', 'ליד חדש', function () { IshurManual.lead(function () { toast('הליד נשמר במאנדיי'); load(true); }); });
     var stg = IshurManual.plus($('stSel'), 'status_labels', 'ניהול סטטוסים', function () { openStatusManager(); });
-    /* 07/12 Richard: rarely used — it lives at the foot of the status dropdown and in ⋯, not on the bar */
+    /* 07/12 Richard: rarely used, so not on the bar. 22/12: only at the foot of the status menu of a lead, no longer in ⋯ */
     if (stg) { stg.hidden = true; stg.style.display = 'none'; }
   }
   /* the form's status pill redraws at once; the dropdowns' footer rows open the managers */
@@ -2073,9 +2073,7 @@
     var m = document.createElement('div'); m.className = 'lb-menu'; m.setAttribute('role', 'menu');
     if (!rf.textContent.trim()) rf.insertAdjacentHTML('beforeend', '<span>רענון ממאנדיי</span>');
     m.appendChild(vt); m.appendChild(rf);
-    var sm = document.createElement('button'); sm.type = 'button'; sm.className = 'ic-btn ic-btn-secondary ic-btn-sm'; sm.textContent = 'ניהול סטטוסים';
-    sm.addEventListener('click', function () { var g = document.querySelector('[data-tip="ניהול סטטוסים"],[aria-label="ניהול סטטוסים"],[title="ניהול סטטוסים"]'); if (g) g.click(); });
-    if (document.querySelector('[aria-label="ניהול סטטוסים"],[title="ניהול סטטוסים"],[data-tip="ניהול סטטוסים"]')) m.appendChild(sm);
+    /* 22/12 Richard: "ניהול סטטוסים" left this menu; it opens from the foot of the status menu of every lead (data-im-foot) */
     row.appendChild(b); row.appendChild(m);
     /* 07/12 Richard: "+" and "⋯" together at the far end of the row */
     var pl = row.querySelector('.mc-plus:not([aria-label="ניהול סטטוסים"])'); if (pl) row.insertBefore(pl, b);
