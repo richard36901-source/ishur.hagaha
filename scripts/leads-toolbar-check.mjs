@@ -1,7 +1,9 @@
 // node scripts/leads-toolbar-check.mjs [shots-dir]
 // 22/12 the leads toolbar (next/leads.html .bar .row2) in a real browser; every /api/ call is answered here, nothing leaves the machine.
-// Checks: the search field takes all the free width of its row (1000 and 1440), the four filters still filter,
-// "ניהול סטטוסים" opens from the status control of a lead and is no longer in the "⋯" menu, the phone layout, no script errors.
+// Checks: ONE "סינון" button holds the four filters (each still filters), it shows how many are on, "ניקוי הכל" clears them,
+// keyboard access, the search field takes all the free width of its row (1000 and 1440), "רענון ממאנדיי" / "כל העמודות" / "⋯"
+// are gone (a saved "all columns" choice falls back), "ניהול סטטוסים" opens from the status control of a lead, the phone layout,
+// "תסריטי שיחה" under ניהול, the staff page inside the installed app, no script errors.
 // Pass condition: the last line reads "N passed, 0 failed". Fake names only; the screenshots carry a TEST label.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -70,15 +72,13 @@ const rowsN = (page) => page.$$eval('#rows .lead[data-p]', r => r.length);
 const names = (page) => page.$$eval('#rows .lead[data-p]', r => r.map(x => x.getAttribute('data-p')).sort().join(','));
 /* the page dresses a select as its own menu (#<id>Btn): the choice is made the way a person makes it */
 async function pick(page, id, text) {
+  if (await page.$eval('#fltPop', p => p.hidden)) { await page.click('#fltBtn'); await page.waitForSelector('#fltPop:not([hidden])'); }
   await page.click('#' + id + 'Btn'); await page.waitForSelector('.im-pop.in');
   await page.locator('.im-pop.in .im-o').filter({ hasText: text }).first().click({ timeout: 5000 }); await page.waitForTimeout(250);
 }
 const vis = (page, sel) => page.evaluate((sel) => { const e = document.querySelector(sel); return !!(e && e.getClientRects().length); }, sel);
-/* the source filter is a dropdown on a wide screen and on a phone, and chips in between: the same list either way */
-async function src(page, word) {
-  if (await vis(page, '#srcSelBtn')) return pick(page, 'srcSel', word || 'כל המקורות');
-  await page.locator('#srcSeg [data-src]').filter({ hasText: word || 'הכל' }).first().click(); await page.waitForTimeout(250);
-}
+const src = (page, word) => pick(page, 'srcSel', word || 'כל המקורות');
+const btnT = (page) => page.$eval('#fltBtn', b => b.textContent.trim());
 /* the row's geometry: every visible child in the flow, the gaps between them, and the room the search field has */
 const geo = (page) => page.evaluate(() => {
   const row = document.querySelector('.bar .row2'), cs = getComputedStyle(row), R = row.getBoundingClientRect();
@@ -100,28 +100,40 @@ for (const [vw, scheme] of [[1000, 'light'], [1440, 'light'], [1440, 'dark'], [1
   ok(g.hole <= 1 && g.oneLine, vw + ': one line, no empty hole between the controls', 'hole=' + g.hole);
   ok(g.sw <= g.vw, vw + ': the page does not scroll sideways', g.sw + '/' + g.vw);
   await shot(page, 'leads-toolbar-' + vw + '-' + scheme);
+  ok(vw < 1200 ? g.q >= 450 : g.q >= 900, vw + ': the search field is wide', g.q + 'px');
+  const ctl = await page.evaluate(() => { const v = (sel) => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length).length; return { flt: v('.bar .row2 > #fltBtn'), sel: v('.bar .row2 select, .bar .row2 > .im-btn, .bar .row2 .im-btn'), chips: v('.bar .row2 .ic-chip'), refresh: document.querySelectorAll('#refresh').length, vt: document.querySelectorAll('#viewTog').length, more: document.querySelectorAll('.lb-more, .lb-menu').length, monday: [...document.querySelectorAll('.bar [title], .bar [aria-label]')].filter(e => /מאנדיי/.test((e.title || '') + (e.getAttribute('aria-label') || ''))).length, t: document.getElementById('fltBtn').textContent.trim(), pop: document.getElementById('fltPop').hidden }; });
+  ok(ctl.flt === 1 && ctl.sel === 0 && ctl.chips === 0 && ctl.t === 'סינון' && ctl.pop, vw + ': the row has ONE filter button "סינון", no dropdown and no chip beside it, the popup is closed', JSON.stringify(ctl));
+  ok(ctl.refresh === 0 && ctl.vt === 0 && ctl.more === 0 && ctl.monday === 0, vw + ': no "רענון ממאנדיי", no "כל העמודות", no "⋯"', JSON.stringify(ctl));
   if (scheme === 'light') {
-    /* the four filters */
+    /* the four filters, through the one button */
     ok(await rowsN(page) === 4 && /^4 לידים/.test(await page.$eval('#meta', e => e.textContent)), vw + ': all 4 leads listed at the start, the total stays in the title', await page.$eval('#meta', e => e.textContent));
-    await pick(page, 'fSel', 'נכנסו היום'); ok(await names(page) === 'm2', vw + ': the quick filter "נכנסו היום" filters', await names(page));
-    await pick(page, 'fSel', 'הכל'); ok(await rowsN(page) === 4, vw + ': quick filter back to "הכל"');
+    await page.click('#fltBtn'); await page.waitForSelector('#fltPop:not([hidden])');
+    const pop = await page.evaluate(() => { const p = document.getElementById('fltPop'), r = p.getBoundingClientRect(); return { groups: [...p.querySelectorAll('.lf-g > span')].map(x => x.textContent).join('|'), btns: [...p.querySelectorAll('.im-btn')].filter(b => b.getClientRects().length).map(b => b.id + ':' + Math.round(b.getBoundingClientRect().height)).join(' '), clear: p.querySelector('#fltClear').textContent + (p.querySelector('#fltClear').disabled ? ' (off)' : ''), inView: r.left >= 0 && r.right <= innerWidth, radius: Math.max(...[p, ...p.querySelectorAll('*')].map(e => parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0)), exp: document.getElementById('fltBtn').getAttribute('aria-expanded'), focus: document.activeElement.id }; });
+    ok(pop.groups === 'מהיר|מקור|טיפול|סטטוס' && pop.btns === 'fSelBtn:44 srcSelBtn:44 owSelBtn:44 stSelBtn:44' && pop.clear === 'ניקוי הכל (off)' && pop.inView && pop.radius <= 8 && pop.exp === 'true', vw + ': the popup has the four groups, 44px controls, "ניקוי הכל", radius ≤ 8px, inside the screen', JSON.stringify(pop));
+    await shot(page, 'leads-filter-open-' + vw + '-' + scheme);
+    await pick(page, 'fSel', 'נכנסו היום'); ok(await names(page) === 'm2' && await btnT(page) === 'סינון · 1', vw + ': the quick filter "נכנסו היום" filters; the button says "סינון · 1"', await names(page) + ' / ' + await btnT(page));
+    await pick(page, 'fSel', 'הכל'); ok(await rowsN(page) === 4 && await btnT(page) === 'סינון', vw + ': quick filter back to "הכל", the count is gone');
     await src(page, 'גוגל'); ok(await names(page) === 'm2,m3', vw + ': the source filter filters', await names(page));
-    await src(page, ''); ok(await rowsN(page) === 4, vw + ': source back to all');
-    await pick(page, 'owSel', 'עובד ב'); ok(await names(page) === 'm2' && (await page.$eval('#shown', e => e.textContent)) === '1 מוצגים', vw + ': the owner filter filters, the shown count follows', await names(page));
+    await pick(page, 'owSel', 'עובד ב'); ok(await names(page) === 'm2' && (await page.$eval('#shown', e => e.textContent)) === '1 מוצגים' && await btnT(page) === 'סינון · 2', vw + ': source + owner together; the shown count follows; the button says "סינון · 2"', await names(page) + ' / ' + await btnT(page));
+    await shot(page, 'leads-filter-two-active-' + vw + '-' + scheme);
+    await page.click('#fltClear'); await page.waitForTimeout(250);
+    ok(await rowsN(page) === 4 && await btnT(page) === 'סינון' && await page.$eval('#fltBtn', b => !b.classList.contains('on')) && await page.evaluate(() => ['srcSel', 'owSel', 'stSel', 'fSel'].map(i => document.getElementById(i).value).join('|')) === 'הכל|||all', vw + ': "ניקוי הכל" puts every filter back', await page.evaluate(() => ['srcSel', 'owSel', 'stSel', 'fSel'].map(i => document.getElementById(i).value).join('|')));
+    await pick(page, 'owSel', 'בלי מטפל'); ok(await names(page) === 'm4', vw + ': the owner filter "בלי מטפל" filters', await names(page));
     await pick(page, 'owSel', 'טיפול: כולם'); ok(await rowsN(page) === 4, vw + ': owner back to all');
-    if (await vis(page, '#stSelBtn')) {   /* up to 1240px the bar has no status dropdown (as before this change): the quick filter carries the statuses there */
-      await pick(page, 'stSel', 'לא ענה'); ok(await names(page) === 'm3', vw + ': the status filter filters', await names(page));
-      await pick(page, 'stSel', 'סטטוס: הכל'); ok(await rowsN(page) === 4, vw + ': status back to all');
-    } else { await pick(page, 'fSel', 'לא ענה'); ok(await names(page) === 'm3', vw + ': no status dropdown at this width; the quick filter filters by status', await names(page)); await pick(page, 'fSel', 'הכל'); }
-    await page.fill('#q', 'גימל'); await page.waitForTimeout(200); ok(await names(page) === 'm3', vw + ': the search filters', await names(page)); await page.fill('#q', ''); await page.waitForTimeout(200);
-    const g2 = await geo(page); ok(Math.abs(g2.q - g2.free) <= 1, vw + ': the search still fills the row after the filters were used', JSON.stringify([g2.q, g2.free]));
+    await pick(page, 'stSel', 'לא ענה'); ok(await names(page) === 'm3' && await btnT(page) === 'סינון · 1', vw + ': the status filter filters', await names(page));
+    await pick(page, 'stSel', 'סטטוס: הכל'); ok(await rowsN(page) === 4, vw + ': status back to all');
+    /* keyboard: Escape closes the popup and gives the focus back; Enter opens it and the focus goes to the first filter; the arrows choose */
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    ok(await page.$eval('#fltPop', p => p.hidden) && await page.evaluate(() => document.activeElement.id) === 'fltBtn', vw + ': Escape closes the popup, the focus is back on the button', await page.evaluate(() => document.activeElement.id));
+    await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+    ok(await page.$eval('#fltPop', p => !p.hidden) && await page.evaluate(() => document.activeElement.id) === 'fSelBtn', vw + ': Enter opens it, the focus is on the first filter', await page.evaluate(() => document.activeElement.id));
+    await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await page.waitForSelector('.im-pop.in'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+    ok(await page.$eval('#owSel', e => e.value) === 'עובדת א' && await names(page) === 'm1,m3', vw + ': keyboard only: Tab to "טיפול", Enter, arrow, Enter picks an owner and filters', await page.$eval('#owSel', e => e.value) + ' ' + await names(page));
+    await page.click('#q'); await page.waitForTimeout(150); ok(await page.$eval('#fltPop', p => p.hidden), vw + ': a click outside closes the popup, the filter stays on');
+    await page.fill('#q', 'גימל'); await page.waitForTimeout(200); ok(await names(page) === 'm3', vw + ': the search works together with a filter', await names(page)); await page.fill('#q', ''); await page.waitForTimeout(200);
+    const g2 = await geo(page); ok(Math.abs(g2.q - g2.free) <= 1 && g2.hole <= 1 && g2.oneLine, vw + ': with a filter on ("סינון · 1" + the shown count) the search still fills the row, one line', JSON.stringify(g2));
+    await page.click('#fltBtn'); await page.click('#fltClear'); await page.keyboard.press('Escape'); await page.waitForTimeout(200);
   }
-  /* "ניהול סטטוסים": from the status control of a lead, and not in the "⋯" menu */
-  await page.click('.bar .lb-more'); await page.waitForSelector('.bar .lb-menu.on');
-  const menu = await page.$$eval('.bar .lb-menu > *', b => b.filter(x => x.getClientRects().length).map(x => x.textContent.trim()));
-  ok(!menu.some(t => /ניהול סטטוסים/.test(t)), vw + ': the "⋯" menu has no "ניהול סטטוסים"', menu.join(' | '));
-  if (vw === 1440) await shot(page, 'leads-toolbar-more-menu-' + scheme);
-  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   await page.locator('#rows .lead[data-p="m1"] .stc').first().click(); await page.waitForSelector('.im-pop.in');
   const foot = await page.locator('.im-pop.in .im-f').innerText().catch(() => '');
   ok(/ניהול סטטוסים/.test(foot), vw + ': the status menu of a lead ends with "ניהול סטטוסים"', foot);
@@ -149,18 +161,39 @@ for (const [vw, scheme] of [[1000, 'light'], [1440, 'light'], [1440, 'dark'], [1
   await cx.close();
 }
 
+/* ── a device that saved the old "כל העמודות" view: it falls back to the normal row ── */
+{
+  console.log('\nleads: a saved "all columns" choice');
+  const a = await open({ width: 1440, height: 900 }, 'light', { ishur_leads_view: 'all' });
+  const b = await open({ width: 1440, height: 900 }, 'light');
+  const look = (page) => page.evaluate(() => ({ cls: document.documentElement.classList.contains('lv-all'), saved: localStorage.getItem('ishur_leads_view'), head: [...document.querySelectorAll('#hd > *')].filter(e => e.getClientRects().length).map(e => e.textContent.trim()).join('|'), rows: document.querySelectorAll('#rows .lead[data-p]').length, sw: document.documentElement.scrollWidth, listScroll: document.getElementById('list') ? document.getElementById('list').scrollWidth - document.getElementById('list').clientWidth : 0 }));
+  const la = await look(a.page), lb = await look(b.page);
+  ok(!la.cls && la.saved === null && la.rows === 4 && la.head === lb.head && la.head.split('|').length < 10 && la.listScroll <= 1, 'saved "all": the rows load in the normal view (same columns as a fresh device), the saved choice is dropped', JSON.stringify(la));
+  await a.page.locator('#rows .lead[data-p="m1"] .n').first().click(); await a.page.waitForSelector('#lup.in', { timeout: 5000 }).catch(() => {});
+  ok(await a.page.$eval('#lup', e => e.classList.contains('in')).catch(() => false), 'saved "all": a click on a row opens the lead card, as in the normal view');
+  ok(!a.errs.length && !b.errs.length, 'saved "all": no script or console errors', a.errs.concat(b.errs).join(' | ')); await a.cx.close(); await b.cx.close();
+}
+
 /* ── phone 390 ── */
 for (const scheme of ['light', 'dark']) {
   console.log('\nleads toolbar 390 ' + scheme);
   const { page, cx, errs } = await open({ width: 390, height: 844 }, scheme);
-  const p = await page.evaluate(() => { const row = document.querySelector('.bar .row2').getBoundingClientRect(), q = document.getElementById('q').getBoundingClientRect(); const v = (id) => { const e = document.getElementById(id); return e && e.getClientRects().length ? Math.round(e.getBoundingClientRect().height) : 0; }; return { q: Math.round(q.width), row: Math.round(row.width), qh: Math.round(q.height), f: v('fSelBtn'), s: v('srcSelBtn'), sw: document.documentElement.scrollWidth }; });
-  ok(Math.abs(p.q - p.row) <= 1, '390: the search has its own full line', JSON.stringify(p));
-  ok(p.f >= 44 && p.s >= 44, '390: the filter buttons are 44px tall', p.f + ',' + p.s);
+  const p = await page.evaluate(() => { const row = document.querySelector('.bar .row2').getBoundingClientRect(), q = document.getElementById('q').getBoundingClientRect(), f = document.getElementById('fltBtn').getBoundingClientRect(); return { q: Math.round(q.width), row: Math.round(row.width), qh: Math.round(q.height), f: Math.round(f.height), fw: Math.round(f.width), below: f.top >= q.bottom - 1, n: [...document.querySelectorAll('.bar .row2 > *')].filter(e => e.getClientRects().length && getComputedStyle(e).position !== 'absolute').map(e => e.id || e.className.split(' ')[0]).join(' '), refresh: document.querySelectorAll('#refresh').length, sw: document.documentElement.scrollWidth }; });
+  ok(Math.abs(p.q - p.row) <= 1 && p.below, '390: the search has its own full line, the filter button is under it', JSON.stringify(p));
+  ok(p.f >= 44 && p.qh >= 44 && p.refresh === 0, '390: the "סינון" button and the search are 44px tall; no refresh button', p.f + ',' + p.qh);
   ok(p.sw <= 390, '390: no sideways scroll', p.sw);
+  await page.click('#fltBtn'); await page.waitForSelector('#fltPop:not([hidden])');
+  const pp = await page.evaluate(() => { const r = document.getElementById('fltPop').getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), hs: [...document.querySelectorAll('#fltPop .im-btn, #fltClear')].map(b => Math.round(b.getBoundingClientRect().height)).join() }; });
+  ok(pp.l >= 0 && pp.r <= 390 && pp.hs === '44,44,44,44,44', '390: the popup is inside the screen, every control 44px', JSON.stringify(pp));
+  await shot(page, 'leads-filter-open-390-' + scheme);
   await pick(page, 'fSel', 'נכנסו היום'); ok(await names(page) === 'm2', '390: the quick filter filters', await names(page));
   await pick(page, 'fSel', 'הכל');
   await src(page, 'גוגל'); ok(await names(page) === 'm2,m3', '390: the source filter filters', await names(page));
-  await src(page, '');
+  await pick(page, 'owSel', 'עובד ב'); ok(await names(page) === 'm2' && await btnT(page) === 'סינון · 2', '390: the owner filter filters too (it was not on the phone before); "סינון · 2"', await names(page) + ' / ' + await btnT(page));
+  await page.click('#fltClear'); await page.waitForTimeout(250);
+  await pick(page, 'stSel', 'סגר'); ok(await names(page) === 'm4', '390: the status filter filters', await names(page));
+  await page.click('#fltClear'); await page.waitForTimeout(250); ok(await rowsN(page) === 4 && await btnT(page) === 'סינון', '390: "ניקוי הכל" brings all the leads back');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150); ok(await page.$eval('#fltPop', p => p.hidden), '390: Escape closes the popup');
   await shot(page, 'leads-toolbar-390-' + scheme);
   ok(!errs.length, '390 ' + scheme + ': no script or console errors', errs.join(' | '));
   await cx.close();
