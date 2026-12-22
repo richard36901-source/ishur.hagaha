@@ -1920,6 +1920,21 @@
     var t = e.target; if (t.closest && t.closest('input,textarea,select,[contenteditable],.im-pop,#luMore,.sm-h,[role=radiogroup]')) return;
     e.preventDefault(); navLead(e.key === 'ArrowRight' ? -1 : 1);
   });
+  /* 22/12 Richard: a two-finger sideways swipe on the trackpad over the open card = the arrows. One step per gesture:
+     the movement adds up to 90px, then nothing more until the wheel has been quiet for 300ms. A part of the card that
+     scrolls sideways by itself keeps its own scroll. Fingers to the right = the next lead (the left arrow key), as a page turns in Hebrew. */
+  (function () {
+    var acc = 0, locked = false, quiet = 0;
+    lupEl.addEventListener('wheel', function (e) {
+      if (!lupP || lupEl.hidden || e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY) || document.querySelector('.ux-dlg,.ic-dlg,#luMore')) return;
+      for (var n = e.target; n && n !== lupEl; n = n.parentElement) { if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return; }
+      e.preventDefault();   /* also keeps the browser from going back a page */
+      clearTimeout(quiet); quiet = setTimeout(function () { acc = 0; locked = false; }, 300);
+      if (locked) return;
+      acc += e.deltaX;
+      if (Math.abs(acc) >= 90) { locked = true; navLead(acc < 0 ? 1 : -1); acc = 0; }
+    }, { passive: false });
+  })();
   $('rows').addEventListener('focusout', function (e) { if (e.target.matches && e.target.matches('input.pr')) commit(e.target); });
   sheetEl.addEventListener('focusout', function (e) { if (e.target.matches && e.target.matches('input.pr')) commit(e.target); });
   lupEl.addEventListener('focusout', function (e) { if (e.target.matches && e.target.matches('input.pr')) commit(e.target); });
