@@ -2325,7 +2325,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
     });
   }
   function renderCostTable() {
-    if (!costDays.length && !Object.keys(adByDay).length && !Object.keys(incByDay).length) return;
+    if (!costDays.length && !Object.keys(adByDay).length && !Object.keys(incByDay).length && !(profitData && profitData.income_days)) return;   /* 22/12: the one calculation alone is enough to draw the journal */
     keepScroll($('costRows'), function () {
       $('costRows').innerHTML = costLines().slice(-60).reverse().map(function (l) {
         var col = function (v) { return v > 0 ? 'var(--ok)' : v < 0 ? 'var(--warn)' : 'inherit'; };
