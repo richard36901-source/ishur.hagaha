@@ -908,7 +908,7 @@
   var LAZY = !!(window.IshurMenu && IshurMenu.lazy);   /* an older cached menu.js does not ask for the options: then every row carries them */
   /* 07/12 Richard: the manager entry at the bottom of the status and owner dropdowns (menu.js data-im-foot), for who may edit labels */
   var CAN_LABELS = false, FOOT = !!(window.IshurMenu && IshurMenu.foot);
-  if (window.IshurActs && !DEMO) IshurActs.can('status_labels').then(function (y) { CAN_LABELS = !!y; });
+  if (window.IshurActs && !DEMO) IshurActs.can('status_labels').then(function (y) { CAN_LABELS = !!y; if (CAN_LABELS && FOOT && leads && leads.length) paint(); });   /* 22/12 a signed-in user's answer comes after the first rows: draw them again so the status menu gets its "ניהול סטטוסים" row (the only door to it now) */
   /* 07/12 "הפוך ללקוח": managers only (the server refuses everyone else too) */
   var MGR = false; if (window.IshurActs && IshurActs.manager && !DEMO) IshurActs.manager().then(function (y) { MGR = !!y; if (lupP && $('luA') && by(lupP)) $('luA').innerHTML = lupActs(by(lupP)); });
   function stFoot() { return CAN_LABELS && FOOT ? ' data-im-foot="ניהול סטטוסים"' : ''; }

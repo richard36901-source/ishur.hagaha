@@ -35,12 +35,14 @@ function answer(p) {
   return { ok: true };
 }
 let browser; try { browser = await chromium.launch(); } catch (e) { browser = await chromium.launch({ channel: 'chrome' }); }
-async function open(viewport, scheme, ls = {}) {
+async function open(viewport, scheme, ls = {}, meDelay = 0) {
   const cx = await browser.newContext({ viewport, locale: 'he-IL', colorScheme: scheme });
   await cx.addInitScript(([sc, ls]) => { try { localStorage.setItem('ishur_calls_key', 'test-key'); localStorage.setItem('ishur_theme', sc); for (const k in ls) localStorage.setItem(k, ls[k]); } catch (e) {} }, [scheme, ls]);
   const page = await cx.newPage(); const errs = [];
   page.on('pageerror', e => errs.push(e.message));
-  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::ERR_/.test(m.text())) errs.push('console: ' + m.text()); });   /* aborted outside requests (fonts) are this check's own doing */
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::ERR_/.test(m.text())) errs.push('console: ' + m.text()); });   /* a failed load is counted below, by its address: only requests this check itself blocks (outside the machine) are let go */
+  page.on('response', r => { if (r.url().startsWith(base) && r.status() >= 400) errs.push('HTTP ' + r.status() + ' ' + r.url().slice(base.length)); });
+  page.on('requestfailed', r => { if (r.url().startsWith(base)) errs.push('failed ' + r.url().slice(base.length)); });
   await cx.route('**/*', async route => {
     const rq = route.request(), u = new URL(rq.url());
     if (u.origin === base) return route.continue();
@@ -48,6 +50,7 @@ async function open(viewport, scheme, ls = {}) {
     const H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Key' };
     if (rq.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: H, body: '{}' });
     let b = null; try { b = JSON.parse(rq.postData() || 'null'); } catch (e) {}
+    if (u.pathname === '/api/auth/me') { if (meDelay) await new Promise(r => setTimeout(r, meDelay)); return route.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify({ ok: true, user: { email: 'tester@example.test', name: 'בודקת', role: 'staff', roles: ['sales'], acts: ['status_labels'], pages: 'all' } }) }); }
     if (u.pathname === '/api/admin/home') return route.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify({ results: ((b && b.calls) || []).map(c => ({ s: 200, t: JSON.stringify(answer(c.p)) })) }) });
     return route.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify(answer(u.pathname + u.search)) });
   });
@@ -126,6 +129,21 @@ for (const [vw, scheme] of [[1000, 'light'], [1440, 'light'], [1440, 'dark'], [1
   ok(/ניהול סטטוסים/.test(dlg), vw + ': that entry opens the "ניהול סטטוסים" dialog', dlg);
   if (vw === 1440) await shot(page, 'leads-status-manager-' + scheme);
   ok(!errs.length, vw + ' ' + scheme + ': no script or console errors', errs.join(' | '));
+  await cx.close();
+}
+
+/* ── a Google user (us. session) whose "status_labels" permission arrives late, after the rows were painted ── */
+{
+  console.log('\nleads: a signed-in user, the permission answer comes 1.5s after the first paint');
+  const { page, cx, errs } = await open({ width: 1440, height: 900 }, 'light', { ishur_calls_key: 'us.test-session' }, 1500);
+  await page.waitForTimeout(2200);
+  await page.locator('#rows .lead[data-p="m1"] .stc').first().click(); await page.waitForSelector('.im-pop.in');
+  const foot = await page.locator('.im-pop.in .im-f').innerText({ timeout: 2000 }).catch(() => '');
+  ok(/ניהול סטטוסים/.test(foot), 'signed-in user: the status menu of a lead ends with "ניהול סטטוסים" although the permission came after the rows', foot || 'no footer row');
+  if (foot) { await page.locator('.im-pop.in .im-f').click(); await page.waitForTimeout(500);
+    const dlg = await page.evaluate(() => [...document.querySelectorAll('dialog[open], .mc-dlg, [role=dialog]')].filter(e => e.getClientRects().length).map(e => e.textContent.trim().slice(0, 40)).join(' || '));
+    ok(/ניהול סטטוסים/.test(dlg), 'signed-in user: the entry opens the dialog', dlg); }
+  ok(!errs.length, 'signed-in user: no script or console errors', errs.join(' | '));
   await cx.close();
 }
 
