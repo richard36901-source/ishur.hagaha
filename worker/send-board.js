@@ -38,6 +38,9 @@ export const TYPES = [
   { key: 'w1', he: 'הזמנה · גל 1', marker: (t, p) => `wsent:${t}:1:${p}`, wave: '1' },
   { key: 'w2', he: 'הזמנה · גל 2 (תזכורת)', marker: (t, p) => `wsent:${t}:2:${p}`, wave: '2' },
   { key: 'w3', he: 'הזמנה · גל 3', marker: (t, p) => `wsent:${t}:3:${p}`, wave: '3' },
+  /* 22/12: wave 4 = the second reminder to the undecided (index.js WAVES key 4, its day in KV rem2:<token>).
+     It had no type here, so its sends were counted as wave 1 (same invitation template, no later wave date). */
+  { key: 'w4', he: 'הזמנה · גל 4 (תזכורת שנייה)', marker: (t, p) => `wsent:${t}:4:${p}`, wave: '4' },
   { key: 'daybefore', he: 'יום-לפני', marker: (t, p) => `s5d:${t}:${p}`, wave: 'daybefore' },
   { key: 'table', he: 'שולחן', marker: (t, p) => `s5t:${t}:${p}`, wave: 'seating' },
   { key: 'eventday', he: 'יום-האירוע', marker: (t, p) => `s5e:${t}:${p}`, wave: 'eventday' },
@@ -52,7 +55,7 @@ const TYPE_BY_KEY = Object.fromEntries(TYPES.map(t => [t.key, t]));
    it needs a wamid:<id> record with gk; waves write it at index.js:4495, the
    lifecycle sends through noteGuestSend since the 01/11 hotfix). The thank-you
    (index.js:5009) records no wamid, so its failures are final. */
-const REOPENABLE = new Set(['w1', 'w2', 'w3', 'daybefore', 'table', 'eventday']);
+const REOPENABLE = new Set(['w1', 'w2', 'w3', 'w4', 'daybefore', 'table', 'eventday']);
 
 /* ── §1b Meta error codes → plain Hebrew. Documented in the review doc. ──── */
 export const FAIL_GROUPS = {
@@ -106,7 +109,7 @@ export function phoneLabel(id, extra = {}) {
 function ilDay(ts) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(ts)); }
 export function typeOf({ template, wave, at }, ev) {
   const w = String(wave == null ? '' : wave);
-  if (w === '1' || w === '2' || w === '3') return 'w' + w;
+  if (w === '1' || w === '2' || w === '3' || w === '4') return 'w' + w;
   if (w === 'daybefore') return 'daybefore';
   if (w === 'seating') return 'table';
   const t = String(template || '');
@@ -134,6 +137,9 @@ export function typeOf({ template, wave, at }, ev) {
   /* the three waves share one template (index.js:4484), so the date decides */
   const d = at ? ilDay(at) : '';
   const wv = (ev && ev.waves) || {};
+  /* 22/12: no wave number on the row → the date decides. The second reminder (wave 4) has no fixed place in the
+     order, so it wins only when no later-dated wave 2 / 3 has started */
+  if (wv[4] && d >= wv[4] && !(wv[3] && wv[3] > wv[4] && d >= wv[3]) && !(wv[2] && wv[2] > wv[4] && d >= wv[2])) return 'w4';
   if (wv[3] && d >= wv[3]) return 'w3';
   if (wv[2] && d >= wv[2]) return 'w2';
   return 'w1';
@@ -145,7 +151,7 @@ function inAudience(type, g, ev) {
   const r = g.rsvp || '';
   switch (type) {
     case 'w1': case 'w3': return r !== 'לא מגיע';
-    case 'w2': return !r || r === 'מתלבט';
+    case 'w2': case 'w4': return !r || r === 'מתלבט';
     case 'daybefore': return r === 'מגיע';
     case 'table': return r === 'מגיע' && !!g.table;
     /* 03/11 R2: a guest with a table gets ONE event-day message — the table one */
@@ -162,6 +168,7 @@ function dueDate(type, ev) {
     case 'w1': return ev.waves[1] || null;
     case 'w2': return ev.waves[2] || null;
     case 'w3': return ev.waves[3] || null;
+    case 'w4': return ev.waves[4] || null;   /* set by the caller from KV rem2:<token> (not a sheet column) */
     case 'daybefore': return dayBeforeSendDay(ev.date) || add(ev.date, -1);   /* 04/12: Friday for a Sunday event */
     case 'table': return ev.date || null;
     case 'eventday': return ev.eventday ? (ev.eventday.at || ev.date) : null;
@@ -250,7 +257,8 @@ export function aggregateSendBoard(input) {
     const tok = resolveTok(o.token || (sts[0] && sts[0].token), phone);
     const ev = evByTok[tok]; if (!ev) continue;
     const ts = Number(o.ts) || Date.parse(o.at) || 0;
-    const type = typeOf({ template: d.template, wave: sts.length ? sts[0].wave : '', at: ts }, ev);
+    /* 22/12: the wave of the delivery row; a send with none (rejected at once, or its wamid record is gone) uses the wave written on the send row itself */
+    const type = typeOf({ template: d.template, wave: sts.length && sts[0].wave != null && sts[0].wave !== '' ? sts[0].wave : (d.wave == null ? '' : d.wave), at: ts }, ev);
     if (!type) continue;
     if (d.wamid) seenOut.add(d.wamid);
     const k = `${tok}|${type}|${phone}`;
@@ -442,6 +450,8 @@ export async function sendBoardData(env, deps, b = {}) {
     try { const j = JSON.parse(edJobs[ev.token] || 'null'); if (j) { ev.eventday = { at: String(j.at || ''), no_table: !!j.no_table }; ev.eventday_template = String(j.template || ''); } } catch {}
     try { const ct = JSON.parse((await env.RATE.get('customtmpl:' + ev.token)) || 'null'); if (ct && ct.name) ev.custom_template = ct.name; } catch {}
     try { ev.gift_on = giftActive(JSON.parse((await env.RATE.get('giftlinks:' + ev.token)) || 'null')); } catch { ev.gift_on = false; }
+    /* 22/12: the second reminder's day (wave 4) lives in KV, not on the sheet; rem2off = this event has none */
+    try { const r2 = String((await env.RATE.get('rem2:' + ev.token)) || '').slice(0, 10); if (/^\d{4}-\d{2}-\d{2}$/.test(r2) && !(await env.RATE.get('rem2off:' + ev.token))) ev.waves[4] = r2; } catch {}
   }));
   const ids = deps.guestPhoneIds(env);
   const capIds = await Promise.all(ids.map(id => env.RATE.get('wacap:' + id).catch(() => null)));

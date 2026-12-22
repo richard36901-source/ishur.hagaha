@@ -168,8 +168,12 @@ test('the page: four tabs, the hooks the handlers and the wording editor rely on
   assert.match(cl, /var MG_CATS = \[\['overview', 'סקירה'\], \['sends', 'שליחות והודעות'\], \['pay', 'תשלומים ותוספות'\], \['client', 'לקוח ומסמכים'\]\];/);
   assert.match(cl, /var popCat = 'overview';/);
   assert.match(cl, /<div class="card pop mg" data-t="' \+ esc\(t\) \+ '" role="dialog" aria-modal="true" aria-labelledby="mgTitle">/, 'the handlers find the event by .card[data-t]');
-  assert.match(cl, /<div class="mg-wording" id="mgWording" data-wording-mount data-t="/, 'the marked mount of the per-message wording editor');
-  assert.match(cl, /WORDING-EDITOR-MOUNT/);
+  /* the wording editor of every message (assets/event-wording.js, the other branch): its host is in the "שליחות והודעות" tab and is mounted once */
+  const sendsTab = cl.slice(cl.indexOf("      P('sends',"), cl.indexOf("      P('pay',"));
+  assert.match(sendsTab, /G\('נוסח אישי להודעות', '<div data-ewhost /, 'the host of the wording editor is in the sends tab');
+  assert.equal(cl.split('data-ewhost').length - 1, 2, 'one host, one mount');
+  assert.match(cl, /var ewh = bg\.querySelector\('\[data-ewhost\]'\); if \(ewh && window\.IshurWording\) IshurWording\.mount\(ewh, \{ token: t, adminKey: adminKey, staff: true,/);
+  assert.match(cl, /<script src="\/assets\/event-wording\.js\?v=[0-9a-f]{8}"><\/script>/);
   assert.match(cl, /<script src="\/assets\/client-card\.js\?v=[0-9a-f]{8}"><\/script>/);
   assert.doesNotMatch(cl, /journal-hostess|journalHostess|host-assign/, 'the page reads and writes hostesses only through assets/client-card.js');
   assert.match(cl, /<details class="mg-more fold mg-dzone" data-more="dz" id="mgDz"/, 'the danger zone is a closed fold');

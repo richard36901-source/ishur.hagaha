@@ -32,14 +32,14 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
 <link rel="stylesheet" href="/assets/picker.css">
 <script src="/assets/datepicker.js"></script>
 <script src="/assets/paylink-gen.js?v=a4883974"></script>
-<script src="/assets/pnl-journal.js?v=b0838d9f"></script>
-<script src="/assets/profit-statement.js?v=32afea93"></script>
+<script src="/assets/pnl-journal.js?v=2994c3ae"></script>
+<script src="/assets/profit-statement.js?v=030ddfa0"></script>
 <script src="/assets/fixed-costs.js?v=fca376c0"></script>
 <script src="/assets/playbook.js?v=9da34a03"></script>
 <script src="/assets/sendboard.js?v=8a888d60"></script>
 <script src="/assets/callboard.js?v=7d6539bf"></script>
 <script src="/assets/callslog.js?v=74cc1bf1"></script>
-<script src="/assets/week.js?v=9e16b7a9"></script>
+<script src="/assets/week.js?v=387c67ab"></script>
 <script src="/assets/menu.js?v=27e3339c"></script>
 <style>
   :root{
@@ -1554,6 +1554,18 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
   /* ── events table: revenue, per-event cost & profit, invoice state ── */
   var bizEvents = [];
   var costMap = {};   // token8 → USD cents
+  /* 22/12 (Richard): the profit of each event is the server's line (worker/profit.js eventLine through GET /api/ops/event-lines),
+     the same lines the finance screen shows. tok8 → line. Until they arrive the table shows a dash. */
+  var lineMap = {}, linesLoaded = false;
+  function loadLines() {
+    fetch(CFG.endpoint('status').replace(/\/api\/status$/, '') + '/api/ops/event-lines', { headers: { 'x-admin-key': adminKey } })
+      .then(function (r) { return r.status === 200 ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.ok) return;
+        var m = {}; (d.events || []).concat(d.cancelled || []).forEach(function (x) { if (x && x.tok8) m[x.tok8] = x; });
+        lineMap = m; linesLoaded = true; renderEventsTable();
+      }).catch(function () {});
+  }
   var costDays = [];
   var costEvents = [];
 
@@ -1577,7 +1589,9 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
      so worker/test/overview-profit.test.mjs loads it as it is. ══ */
   /*PROFIT*/
   var IshurProfit = (function () {
-    /* The one place the bands live. profit % = (₪ paid − cost of messages and calls) ÷ ₪ paid.
+    /* The one place the bands live. 22/12 (Richard): the profit and its % of every event are the server's line for that event
+       (worker/profit.js eventLine, the same line the finance screen shows): after VAT, the clearing fee, messages, calls, hostess pay
+       and typed costs, as a % of the income without VAT. Nothing of that is calculated in this page.
        Why these lines: a package costs ₪50–1,179 and its direct cost is ₪0.02–0.12 a message plus the calls,
        so a healthy event keeps well over 85%; under 70% the calls already eat a visible part of the price;
        under 40% most of the price is gone; below 0 the event cost more than it paid. */
@@ -1596,15 +1610,20 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
       for (var i = 0; i < BANDS.length; i++) if (pct >= BANDS[i].min) return BANDS[i];
       return BANDS[BANDS.length - 1];
     }
-    /* one table row. pct stays null when there is nothing to divide by, when the event was cancelled, or while the
-       costs have not arrived yet (costKnown false) — a row with no cost must not read as 100% */
-    function rowOf(e, costIls, o) {
+    /* one table row. `line` is the server's line of the event (GET /api/ops/event-lines). Profit, VAT, fee and % are read from it.
+       pct stays null while the lines have not arrived (costKnown false), when the event has no line, when nothing is left to divide
+       by, or when the event was cancelled with a refund. A row with no line never falls back to "paid minus cost".
+       cost = messages + calls, as it always was (the "no cost recorded" notes rely on it); hostess pay and typed costs are `other`. */
+    function rowOf(e, line, o) {
       o = o || {};
-      var sum = Number(e.sum) || 0, cost = Number(costIls) || 0, profit = sum - cost;
-      var pct = o.costKnown === false || (e.cancelled && o.refunded) || sum <= 0 ? null : r1(100 * profit / sum);
+      var L = o.costKnown === false || !line || typeof line !== 'object' ? null : line;
+      var sum = L ? Number(L.revenue) || 0 : Number(e.sum) || 0;
+      var cost = L ? r2((Number(L.msgs_cost) || 0) + (Number(L.calls_cost) || 0)) : 0, other = L ? r2((Number(L.hostess_pay) || 0) + (Number(L.extra_cost) || 0)) : 0;
+      var net = L ? Number(L.net) || 0 : null, profit = L ? Number(L.profit) : null;
+      var pct = !L || (e.cancelled && o.refunded) || !(net > 0) || L.margin_pct == null ? null : Number(L.margin_pct);
       var b = bandOf(pct), tierN = parseInt(String(e.tier || '').replace(/[^\d]/g, ''), 10);
       return { e: e, name: String(e.name || e.client || ''), date: String(e.date || ''), plan: String(e.plan || '') + (e.tier ? ' ' + e.tier : ''),
-        sum: sum, cost: cost, profit: profit, pct: pct, band: b ? b.k : '', guests: Number(e.guests) || 0, tierN: isFinite(tierN) ? tierN : 0,
+        sum: sum, cost: cost, other: other, vat: L ? Number(L.vat) || 0 : null, fee: L ? Number(L.fee) || 0 : null, net: net, profit: profit, pct: pct, band: b ? b.k : '', guests: Number(e.guests) || 0, tierN: isFinite(tierN) ? tierN : 0,
         confirmed: Number(e.confirmed) || 0, seats: Number(e.seats) || 0, pending: Number(e.pending) || 0, need_call: Number(e.need_call) || 0,
         invoice: e.invoice ? 1 : 0, file: e.file_uploaded ? 1 : 0, hold: o.hold ? 1 : 0, done: !!o.done, cancelled: !!e.cancelled, sched: Number(e.scheduled) || 0, paidAt: String(e.paid_at || '') };
     }
@@ -1632,20 +1651,20 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
        still ahead has most of its messages and calls ahead of it too, and would win "most profitable" for the wrong reason. */
     function summary(rows) {
       var c = rows.filter(function (r) { return r.pct != null; });
-      var out = { n: c.length, skipped: rows.length - c.length, avg: null, median: null, total: null, rev: 0, cost: 0, profit: 0, bands: {}, best: null, worst: null, fromDone: false, noCost: 0, med: {} };
+      var out = { n: c.length, skipped: rows.length - c.length, avg: null, median: null, total: null, rev: 0, net: 0, cost: 0, profit: 0, bands: {}, best: null, worst: null, fromDone: false, noCost: 0, med: {} };
       BANDS.forEach(function (b) { out.bands[b.k] = 0; });
       if (!c.length) return out;
-      c.forEach(function (r) { out.rev += r.sum; out.cost += r.cost; out.profit += r.profit; out.bands[r.band]++; });
-      out.rev = r2(out.rev); out.cost = r2(out.cost); out.profit = r2(out.profit);
+      c.forEach(function (r) { out.rev += r.sum; out.net += r.net; out.cost += r.cost; out.profit += r.profit; out.bands[r.band]++; });
+      out.rev = r2(out.rev); out.net = r2(out.net); out.cost = r2(out.cost); out.profit = r2(out.profit);
       out.avg = r1(c.reduce(function (t, r) { return t + r.pct; }, 0) / c.length);
       out.median = r1(median(c.map(function (r) { return r.pct; })));
-      out.total = out.rev > 0 ? r1(100 * out.profit / out.rev) : null;
+      out.total = out.net > 0 ? r1(100 * out.profit / out.net) : null;   /* the rows' own profit over the rows' own income without VAT */
       var withG = c.filter(function (r) { return r.guests > 0; });
       out.med = { share: median(c.map(function (r) { return 100 * r.cost / r.sum; })),
         cpg: median(withG.map(function (r) { return r.cost / r.guests; })), rpg: median(withG.map(function (r) { return r.sum / r.guests; })) };
       var done = c.filter(function (r) { return r.done; }), pool = done.length >= 2 ? done : c;
       out.fromDone = pool === done;
-      /* a row with no recorded cost reads 100%: that is a missing number, not a profitable event, so it cannot be "most profitable" */
+      /* a row with no recorded cost reads too high: that is a missing number, not a profitable event, so it cannot be "most profitable" */
       out.noCost = c.filter(function (r) { return r.cost <= 0; }).length;
       if (pool.length >= 2) {
         var costed = pool.filter(function (r) { return r.cost > 0; });
@@ -1798,7 +1817,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
     /* 05/12: every row with its profit %, the strip above them, and the order the owner asked for (none = today's order) */
     /* 16/12 Richard: a refunded event counts what is left of its payment (refunded_ils from worker/refunds.js); cancelled with a refund has no % */
     var list = shown.map(function (e) { var back = Number(e.refunded_ils) || 0, ev = back ? Object.assign({}, e, { sum: Math.max(0, Math.round(((Number(e.sum) || 0) - back) * 100) / 100), paid_gross: e.sum }) : e;
-      return IshurProfit.rowOf(ev, (costMap[(e.token || '').slice(0, 8)] || 0) / 100, { costKnown: costLoaded, done: isDone(e), hold: !!(e.token && holdMap[e.token]), refunded: back > 0 }); });
+      return IshurProfit.rowOf(ev, lineMap[(e.token || '').slice(0, 8)], { costKnown: linesLoaded, done: isDone(e), hold: !!(e.token && holdMap[e.token]), refunded: back > 0 }); });
     list = IshurProfit.filterRows(list, pfFilter, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' }));
     if (shown.length && !list.length) rows.innerHTML = '<tr><td colspan="15" style="text-align:center;color:var(--ink3);padding:1.2rem">אין אירועים בסינון הזה</td></tr>';
     /* 06/12 Richard: free-text search over the rows */
@@ -1812,8 +1831,8 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
       var filePill = e.file_uploaded ? '<span class="pill p-ok">הועלה</span>' : '<span class="pill p-no">ממתין</span>';
       if (e.cancelled) filePill = '<span class="pill p-warn">בוטל</span>';
       var t8 = (e.token || '').slice(0, 8);
-      var costIls = (costMap[t8] || 0) / 100;
-      var profit = e.sum - costIls;
+      /* 22/12: the ₪ of the row are the server's line of the event; while it has not arrived the cells show a dash, never "paid minus cost" */
+      var hasLine = pr.profit != null, profitTip = hasLine ? 'אחרי מע״מ ₪' + pr.vat.toFixed(2) + ' · עמלת סליקה ₪' + pr.fee.toFixed(2) + (pr.other ? ' · דיילות ועלויות שהוקלדו ₪' + pr.other.toFixed(2) : '') : '';
       var invPill;
       if (e.invoice) invPill = '<span class="pill p-ok">✓</span>';
       else if (e.cancelled) invPill = '<span class="pill p-warn">—</span>';
@@ -1822,9 +1841,9 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
         '<td>' + esc(e.name || e.client || '—') + (e.occasion ? ' · ' + esc(e.occasion) : '') + (isDone(e) ? ' <span class="pill p-done">הסתיים</span>' : '') + (e.cancelled ? ' <span class="pill p-warn">בוטל</span>' : '') + (e.token && holdMap[e.token] ? ' <span class="pill p-warn">מוקפא</span>' : '') + '</td>' +
         '<td>' + heDate(e.date) + '</td>' +
         '<td>' + esc(e.plan || '—') + (e.tier ? ' · ' + esc(e.tier) : '') + '</td>' +
-        '<td>' + e.sum.toLocaleString('he-IL') + '</td>' +
-        '<td>' + (costIls ? costIls.toFixed(2) : '0') + '</td>' +
-        '<td style="font-weight:600;color:' + (profit >= 0 ? '#0F4C35' : '#A8402F') + '">' + (Math.round(profit * 100) / 100).toLocaleString('he-IL') + '</td>' +
+        '<td>' + pr.sum.toLocaleString('he-IL') + '</td>' +
+        '<td>' + (hasLine ? (pr.cost ? pr.cost.toFixed(2) : '0') : '—') + '</td>' +
+        '<td title="' + profitTip + '" style="font-weight:600;color:' + (!hasLine ? 'inherit' : pr.profit >= 0 ? '#0F4C35' : '#A8402F') + '">' + (hasLine ? pr.profit.toLocaleString('he-IL') : '—') + '</td>' +
         '<td class="pf-pct">' + (band ? '<b dir="ltr">' + pr.pct + '%</b> <small>' + band.label + '</small>' : '—') + '</td>' +
         '<td>' + invPill + '</td>' +
         '<td>' + filePill + '</td>' +
@@ -1852,7 +1871,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
   /* the legend (always), and once the costs are in: averages, totals, a count per band and the two "why" cards */
   function paintProfitStrip(list) {
     var box = $('pfStrip'), lg = $('pfLegend'); if (!box || !lg) return;
-    var s = costLoaded ? IshurProfit.summary(list) : null;
+    var s = linesLoaded ? IshurProfit.summary(list) : null;
     lg.innerHTML = '<span><b>צבע המספר לפי אחוז הרווח:</b></span>' + IshurProfit.BANDS.map(function (b) {
       return '<span><i class="pf-' + b.k + '"></i>' + b.label + ' · ' + b.range + (s && s.n ? ' · <b>' + s.bands[b.k] + '</b>' : '') + '</span>';
     }).join('');
@@ -1865,13 +1884,13 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
     };
     box.innerHTML = '<div class="pf-stats">' + st(pc(s.avg), 'רווח ממוצע לאירוע') + st(pc(s.median), 'חציון') + st(pc(s.total), 'רווח מכלל ההכנסות') +
       (incLoaded ? st(n0(IshurProfit.incomeTotal(incByDay).rev) + (incTruncated ? '*' : ''), 'כל ההכנסות (כולל מע״מ)') : '') +
-      st(n0(s.rev), 'הכנסות מחבילות האירועים שבטבלה') + st(n0(s.cost), 'עלות') + st(n0(s.profit), 'רווח') + '</div>' +
+      st(n0(s.rev), 'הכנסות מחבילות האירועים שבטבלה') + st(n0(s.cost), 'הודעות ושיחות') + st(n0(s.profit), 'רווח אחרי מע״מ ועמלות') + '</div>' +
       (s.best || s.worst ? '<div class="pf-cards">' + (s.best ? card('הכי רווחי', s.best, 'best') : '') + (s.worst ? card('הכי פחות רווחי', s.worst, 'worst') : '') + '</div>' : '') +
       '<p class="pf-note">' + s.n + ' אירועים בחישוב' + (s.skipped ? ', ' + s.skipped + ' בלי אחוז (בלי תשלום, או בוטלו עם זיכוי)' : '') + '. ' +
-      (s.noCost ? 'ב-' + s.noCost + ' מהם לא נרשמה עלות, ולכן הם מופיעים כ-100%. ' : '') +
+      (s.noCost ? 'ב-' + s.noCost + ' מהם לא נרשמה עלות הודעות ושיחות, ולכן האחוז שלהם גבוה מהאמיתי. ' : '') +
       (s.best || s.worst ? (s.fromDone ? 'שני הכרטיסים הם מבין האירועים שכבר התקיימו. ' : 'עוד אין שני אירועים שהתקיימו, אז הכרטיסים משווים בין כל האירועים. ') : '') +
-      (incLoaded ? '"כל ההכנסות" הוא כל התשלום שנכנס, כמו בסיכום המצטבר; "הכנסות מחבילות האירועים" הוא הסכום שרשום לכל אירוע בטבלה, בלי תוספות, שדרוגים ותשלומים שלא שויכו לאירוע, ולפי הסינון. ' : '') +
-      'העלות כאן היא הודעות ושיחות יחד, כמספר אחד לאירוע; דיילות ועלויות שהוזנו ידנית לא נכללות בה.</p>';
+      (incLoaded ? '"כל ההכנסות" הוא כל התשלום שנכנס, כמו בסיכום המצטבר; "הכנסות מחבילות האירועים" הוא מה ששולם על כל אירוע בטבלה (כולל מע״מ), עם תוספות ששויכו לאירוע ואחרי החזרים, בלי תשלומים שלא שויכו לאירוע, ולפי הסינון. ' : '') +
+      'הרווח והאחוז הם אותו חישוב של מסך הכספים: אחרי מע״מ (18%), עמלת סליקה, הודעות, שיחות, דיילות ועלויות שהוקלדו לאירוע. האחוז הוא מההכנסה בלי מע״מ. עמודת העלות היא הודעות ושיחות בלבד.</p>';
   }
   /* a tap on a column name: ascending, again descending, a third time back to the usual order */
   (function () {
@@ -2270,6 +2289,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
 
   /* ── cost log + CSV ── */
   function loadCost() {
+    loadLines();
     fetch(CFG.endpoint('costlog'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ admin_key: adminKey })
@@ -2325,7 +2345,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
     });
   }
   function renderCostTable() {
-    if (!costDays.length && !Object.keys(adByDay).length && !Object.keys(incByDay).length) return;
+    if (!costDays.length && !Object.keys(adByDay).length && !Object.keys(incByDay).length && !(profitData && profitData.income_days)) return;   /* 22/12: the one calculation alone is enough to draw the journal */
     keepScroll($('costRows'), function () {
       $('costRows').innerHTML = costLines().slice(-60).reverse().map(function (l) {
         var col = function (v) { return v > 0 ? 'var(--ok)' : v < 0 ? 'var(--warn)' : 'inherit'; };

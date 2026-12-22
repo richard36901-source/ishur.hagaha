@@ -22,6 +22,7 @@ import { styledTemplate } from './invite-styles.js';
 import { decideGuestName, anonTwin } from './guest-name.js';
 import { btnMapOf, DEFAULT_BUTTONS } from './btn-map.js';
 import { pickEventReminder, isRemindWave } from './event-reminder.js';
+import { pick as pickWording, kindOfWave, wordingFor as ownWordingFor } from './event-wording.js';
 import { buildCallPayload, eventFacts } from './shir.js';
 import { shirFollowupVars, legacyShuttleSettings, Q_ORDER } from './event-settings.js';
 
@@ -85,6 +86,10 @@ export async function waveTemplate(env, token, ev, wave, d = {}) {
   const base = useVid ? vidTmpl : useImg ? imgTmpl : (isRemindWave(wave) ? remindTmpl : inviteTmpl);
   const chosen = await styledTemplate(env, token, useVid ? 'vid' : useImg ? 'img' : 'text', base);
   const yn = await kv('yesno:' + token) ? await kv('tmplyn:' + chosen) : null;
+  /* 22/12 event-wording.js: the event's own approved wording of this wave (a fixed text, no body values); it wins over the sign-off copy */
+  const ownRec = kindOfWave(wave) ? await (d.wordingFor || ownWordingFor)(env, token, kindOfWave(wave)).catch(() => null) : null;
+  const ownName = pickWording(ownRec, { kind: kindOfWave(wave), chosen: yn || chosen });
+  if (ownName) return { template: ownName, params: [], media: { image: '', video: '' }, custom: null, ownWording: ownRec, src: 'own-wording' };
   /* 21/12 event-reminder.js: the event's own approved copy of the reminder (same variables and buttons, its sign-off in the body) */
   const er = !yn && isRemindWave(wave) && d.eventReminderFor ? await d.eventReminderFor(env, token) : null;
   const erName = er ? pickEventReminder(er, { wave, chosen }) : '';
@@ -107,6 +112,7 @@ export async function wavePreview(env, token, ev, wave, d = {}) {
     const bl = Array.isArray(w.custom.buttons) && w.custom.buttons.length ? w.custom.buttons : DEFAULT_BUTTONS;
     t = { body: String(w.custom.text), footer: 'נשלח ע"י ishur.io · הגיע בטעות? השיבו "טעות"', buttons: bl.map(b => String(b.text)), header_format: String(w.custom.header || '') === 'NONE' ? '' : String(w.custom.header || '') };
   }
+  if ((!t || !t.body) && w.ownWording && w.ownWording.body) t = { body: String(w.ownWording.body), footer: String(w.ownWording.footer || ''), buttons: (w.ownWording.buttons || []).map(String), header_format: '' };
   /* the event's own reminder: what was sent to Meta is on its record */
   if ((!t || !t.body) && w.eventReminder && w.eventReminder.body) t = { body: String(w.eventReminder.body), footer: String(w.eventReminder.footer || ''), buttons: (w.eventReminder.buttons || []).map(String), header_format: '' };
   const message = bubbleOf(t, params, w.media);

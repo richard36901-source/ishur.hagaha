@@ -88,6 +88,7 @@ function world(opts) {
     }
     if (name === 'admin/invoices') return { ok: true, manager: true, owner: true, map: {} };
     if (name === 'admin/std-text') return { ok: false };
+    if (name === 'event-wording') return b && b.action ? { ok: false, error: 'not-in-this-check' } : { ok: true, kinds: [{ kind: 'reminder', label: 'תזכורת', on: true, min: 20, max: 900, current: 'house', base: 'hazmana_ishur_v2', cutoff: { open: true, until: '2026-12-24', why: '' } }, { kind: 'thanks', label: 'תודה', on: true, min: 20, max: 900, current: 'house', cutoff: { open: true, until: '', why: '' } }], invite: { status: '', text: '', sent: false, date: '2026-12-16' } };
     if (name === 'staff-push' || name === 'staff-feed') return { ok: true, items: [] };
     if (name === 'feedback-list') return { feedback: [] };
     if (name === 'referrals') return { ok: true, refs: [], records: [], claims: [], ledgers: {}, pending_line: '' };
@@ -171,7 +172,7 @@ const MOVED = [
   ['copy board link', '[data-cc="copy-board"]', 'overview'], ['copy upload link', '[data-act="copy-upload"]', 'overview'], ['send board link', '[data-act="link-dashboard"]', 'overview'], ['send upload link', '[data-act="link-upload"]', 'overview'],
   ['open upload page', 'a[href^="/upload.html?t="]', 'overview'], ['copy feedback request', '[data-act="fblinks"]', 'overview'],
   ['event state summary', '#popSum', 'sends'], ['send board', '#popSb', 'sends'], ['invitation image upload', '[data-img]', 'sends'], ['invitation wording select', '#popStyle', 'sends'],
-  ['wording editor mount', '#mgWording[data-wording-mount]', 'sends*'], ['sample to the client', '[data-act="preview"]', 'sends'], ['Shir sample call', '[data-act="shir-demo"]', 'sends'],
+  ['wording editor (assets/event-wording.js)', '[data-ewhost]', 'sends'], ['sample to the client', '[data-act="preview"]', 'sends'], ['Shir sample call', '[data-act="shir-demo"]', 'sends'],
   ['calls round start', '[data-ops="round-start"]', 'sends'], ['calls round stop', '[data-ops="round-stop"]', 'sends'],
   ['extra calls round by date', '[data-aa="call-round"]', 'sends'], ['calls round date', '#aaAt', 'sends'], ['retry failed sends', '[data-aa="retry-failed"]', 'sends'],
   ['paid and credit', '#popMoney', 'overview'], ['what the event got', '#popAdd', 'pay'], ['mark paid', '[data-ops="mark_paid"]', 'pay'], ['invoice resend', '[data-ops="invoice_resend"]', 'pay*'],
@@ -419,7 +420,13 @@ for (const scheme of ['light', 'dark']) {
       ok(!dz.open && !dz.shown && /^אזור מסוכן/.test(dz.sum) && dz.last && dz.border !== dz.line, 'the danger zone is last, closed, and apart in red', JSON.stringify(dz));
     }
     if (k === 'sends') ok(await page.$eval('#pop [data-stdbox]', e => e.hidden && e.getClientRects().length === 0), 'שליחות והודעות: the Save the Date wording box is closed until "הצגה ועריכה" is pressed');
-    if (k === 'sends') ok(await page.$eval('#pop #mgWording', e => e.hasAttribute('data-wording-mount') && e.dataset.t.length === 40 && !e.children.length && e.getClientRects().length === 0) && await seen(page, '#pop #popStyle') && await page.$eval('#pop #popStyle', e => !e.disabled && e.options.length >= 1 && !/טוען/.test(e.options[0].text)), 'שליחות והודעות: the wording select works as before; the marked mount #mgWording is empty and takes no room');
+    if (k === 'sends') {
+      await page.waitForSelector('#pop [data-ewhost] [data-ew]');
+      const ew = await page.evaluate(() => { const h = document.querySelector('#pop [data-ewhost]'); return { panel: h.closest('[data-mgp]').dataset.mgp, fold: !!h.closest('details'), title: h.closest('.mg-g').querySelector('.mg-gt').textContent.trim(), kinds: [...h.querySelectorAll('[data-ew]')].map(r => r.dataset.ew).join(','), btn: [...h.querySelectorAll('[data-ew-edit]')].map(b => Math.round(b.getBoundingClientRect().height)), seen: h.checkVisibility() && h.getClientRects().length > 0 }; });
+      ok(ew.panel === 'sends' && !ew.fold && ew.seen && ew.title === 'נוסח אישי להודעות' && ew.kinds === 'invite,reminder,thanks' && ew.btn.length === 3 && ew.btn.every(h => h >= 44), 'שליחות והודעות: the wording editor of every message is mounted here, in the open (its three rows, 44px buttons)', JSON.stringify(ew));
+      ok(await seen(page, '#pop #popStyle') && await page.$eval('#pop #popStyle', e => !e.disabled && e.options.length >= 1 && !/טוען/.test(e.options[0].text)), 'שליחות והודעות: the invitation wording select works as before');
+      ok(w.calls.some(x => x.name === 'event-wording' && x.b && x.b.live === 1 && !x.b.action), 'the editor only reads when the card opens: no set, no drop, no check');
+    }
     await shot(page, 'card-' + nm + '-' + scheme, 'client card, tab ' + nm);
   }
   await page.click('#pop #mgDz > summary'); await page.waitForTimeout(150);

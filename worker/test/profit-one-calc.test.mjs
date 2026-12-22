@@ -7,6 +7,7 @@ import worker from '../index.js';
 import { TOOLS } from '../mcp.js';
 import { vatIn, feeExVat, payMethod, fxTable, monthProfit, profitReport, eventLine, eventView, morningGaps, asPnl, FX_FALLBACK } from '../profit.js';
 import { reportProfit, reportText } from '../periodic-report.js';
+import { eventEconomics, addonByTok } from '../ops-money.js';
 import { parseBoiCsv } from '../profit-sources.js';
 
 /* ── the rules, one by one ── */
@@ -92,9 +93,9 @@ function kv(init = {}) {
 }
 function snapshot() {
   const ev = Array(50).fill(''); ev[1] = TOK; ev[2] = 'דנה כהן'; ev[3] = '972500000001'; ev[5] = 'חתונה'; ev[6] = '2026-11-20'; ev[7] = 'כן'; ev[8] = '1180'; ev[25] = '2026-10-15 10:00'; ev[34] = 'דנה ואבי'; ev[31] = 'premium'; ev[45] = '543000111';
-  return { events: { values: [ev] }, guests: { values: [] } };
+  return { events: { values: [ev, ...moreEvents] }, guests: { values: [] } };
 }
-let realFetch;
+let realFetch, moreEvents = [];   /* extra sheet rows for one test (fake names only) */
 before(() => {
   realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
@@ -161,8 +162,9 @@ test('ONE fixture → finance screen, periodic report, per-event profit and the 
   assert.equal(ev.tok8, 'c1c5fcf5'); assert.equal(ev.vat, 180); assert.equal(ev.fee, 17.72); assert.equal(ev.profit, 955.93);   /* 22/12 (approved by Richard): the stored event cost ₪30 was written at 3.7 = $8.108, priced by the event day's 3.25 = ₪26.35; was 952.28 */
   assert.equal(Math.round((fin.profit.events_profit + fin.profit.unattributed) * 100) / 100, fin.profit.total.profit);
   assert.deepEqual(mcp.events.map((x) => x.profit), fin.profit.events.map((x) => x.profit));
-  /* the older arithmetic is still in the payload beside it, untouched (ops-money-routes.test pins it) */
-  assert.equal(fin.pnl.find((p) => p.month === '2026-10').vat, 0);
+  /* 22/12 (Richard: "עדכן בדיקות"): the older arithmetic is gone from the payload. The older field names carry the same rows. */
+  assert.equal(fin.pnl.find((p) => p.month === '2026-10').vat, oct.vat); assert.equal(fin.pnl.find((p) => p.month === '2026-10').net, oct.profit);
+  assert.deepEqual(fin.events, fin.profit.events); assert.deepEqual(fin.growth, fin.profit.growth);
 });
 
 test('daily Morning check through the Worker: 1261 is reported, the month goes open, AutoScale documents are not ishur\'s', async () => {
@@ -218,4 +220,82 @@ test('one gather stays far below the Worker read allowance, and the daily check 
   reads = 0; lists = 0;
   const chk = await (await post(e, '/api/ops/morning-check')).json(); assert.equal(chk.ok, true);
   assert.ok(reads + lists < 20, 'the check reuses the rows of the build: ' + (reads + lists) + ' KV operations');
+});
+
+test('the Morning gap alert is important: it is posted to Slack, not only kept for the next digest', async () => {
+  const { slackImportant } = await import('../slack.js');
+  assert.equal(slackImportant('⚠️ *כספים*\n\nMorning מול תשלומים: 2 פערים, ₪570', { key: 'morning_gap' }), true);
+  assert.equal(slackImportant('⚠️ *כספים*\n\nMorning מול תשלומים: 2 פערים, ₪570', { key: 'morning_gap:1212,1261' }), true);
+  assert.equal(slackImportant('⚠️ *כספים*\n\nMorning מול תשלומים: 2 פערים, ₪570', {}), false, 'only by its key: other money lines keep their class');
+});
+
+test('the Morning gap in strict Slack: posted when it opens, silent while it stays the same, posted again for another document, closed when gone', async () => {
+  const { alert, slackResolve } = await import('../slack.js'); const { morningGapKey } = await import('../ops-money.js');
+  const posts = []; const real = globalThis.fetch;
+  globalThis.fetch = async (u, init = {}) => { if (String(u) === 'https://hooks.test/slack') { posts.push(JSON.parse(init.body).text || ''); return new Response('ok'); } return new Response('{}'); };
+  try {
+    const e = { SLACK_ALERT_HOOK: 'https://hooks.test/slack', SLACK_STRICT: '1', RATE: kv() };
+    const gaps = [{ kind: 'invoice-without-payment', number: '1261', ils: 490 }, { kind: 'invoice-without-payment', number: '1212', ils: 80 }];
+    const k1 = morningGapKey(gaps); assert.equal(k1, 'morning_gap:1212,1261'); assert.equal(morningGapKey([]), '');
+    await alert(e, 'כספים', 'Morning מול תשלומים: 2 פערים, ₪570', 'חשבונית בלי שורת תשלום · מס׳ 1261 · ₪490', { key: k1 });
+    assert.equal(posts.filter((t) => /Morning מול תשלומים/.test(t)).length, 1, 'day 1: the line reaches Slack');
+    await alert(e, 'כספים', 'Morning מול תשלומים: 2 פערים, ₪570', 'חשבונית בלי שורת תשלום · מס׳ 1261 · ₪490', { key: k1 });
+    assert.equal(posts.filter((t) => /Morning מול תשלומים/.test(t)).length, 1, 'day 2, the same two documents: no second line');
+    for (const k of [...e.RATE.m.keys()]) if (k.startsWith('slackmute:')) e.RATE.m.delete(k);   /* a day later: the 24-hour title mute has run out */
+    const k2 = morningGapKey([...gaps, { kind: 'payment-without-invoice', ref: '530009', ils: 199 }]); assert.notEqual(k2, k1);
+    await alert(e, 'כספים', 'Morning מול תשלומים: 3 פערים, ₪769', 'תשלום בלי חשבונית · אסמכתא 530009 · ₪199', { key: k2 });
+    assert.equal(posts.filter((t) => /Morning מול תשלומים/.test(t)).length, 2, 'another document joins: a new line');
+    const r = await slackResolve(e, k1); assert.ok(r && r.state, 'the first gap was an open condition and is closed now');
+    assert.equal((await slackResolve(e, k1)).why, 'not-open');
+  } finally { globalThis.fetch = real; }
+});
+
+/* 22/12 (Richard: "כן, להעביר"): the overview table of the admin page shows, per event, the line of the one calculation */
+test('the overview table: /api/ops/event-lines carries the finance screen\'s line of every paid event; a cancelled one sits beside the list, outside every total', async () => {
+  const c = Array(50).fill(''); c[1] = 'dddd0000-0000-4000-8000-0000000000bb'; c[2] = 'רוני לוי'; c[3] = '972500000002'; c[5] = 'חתונה'; c[6] = '2026-11-25'; c[7] = 'כן'; c[8] = '590'; c[25] = '2026-10-18 10:00'; c[27] = 'כן'; c[31] = 'premium'; c[34] = 'רוני ונועם';
+  const before1 = (await (await get(fixture(), '/api/ops/finance?range=90d')).json()).profit;
+  moreEvents = [c];
+  try {
+    const e = fixture(), fin = (await (await get(e, '/api/ops/finance?range=90d')).json()).profit;
+    assert.deepEqual(fin.events.map((x) => x.tok8), ['c1c5fcf5'], 'the list of the finance screen stays without the cancelled event');
+    assert.deepEqual(fin.events, before1.events, 'and its line did not move');
+    assert.equal(fin.events_profit, before1.events_profit); assert.equal(Math.round((fin.events_profit + fin.unattributed) * 100) / 100, fin.total.profit, 'events + the rest = the months');
+    assert.equal(fin.cancelled_events.length, 1);
+    const cl = fin.cancelled_events[0];
+    assert.equal(cl.tok8, 'dddd0000'); assert.equal(cl.cancelled, true); assert.equal(cl.revenue, 590); assert.equal(cl.vat, 90, '590 × 18/118'); assert.equal(cl.net, 500);
+    assert.equal(cl.profit, Math.round((cl.net - cl.fee - cl.msgs_cost - cl.calls_cost - cl.hostess_pay - cl.extra_cost) * 100) / 100);
+    assert.equal(cl.margin_pct, Math.round(1000 * cl.profit / cl.net) / 10);
+    const res = await get(e, '/api/ops/event-lines'), lines = await res.json(), slim = ({ token, ...x }) => x;
+    assert.equal(res.status, 200); assert.equal(lines.ok, true); assert.equal(lines.vat_pct, 18);
+    assert.deepEqual(lines.events, fin.events.map(slim), 'the same lines the finance screen shows'); assert.deepEqual(lines.cancelled, fin.cancelled_events.map(slim));
+    assert.ok(![...lines.events, ...lines.cancelled].some((x) => 'token' in x), 'no full event token in this answer');
+    assert.equal((await worker.fetch(new Request('https://go.ishur.io/api/ops/event-lines'), e, ctx)).status, 403, 'no key, no lines');
+    /* the page: every row repeats its line, and no line means a dash, never "paid minus cost" */
+    const html = readFileSync(new URL('../../next/admin.html', import.meta.url), 'utf8'), old = readFileSync(new URL('../../admin.html', import.meta.url), 'utf8');
+    const block = html.split('/*PROFIT*/')[1].split('/*END-PROFIT*/')[0], P = new Function(block + '; return IshurProfit;')();
+    for (const l of [...lines.events, ...lines.cancelled]) {
+      const r = P.rowOf({ token: l.tok8, sum: l.revenue, cancelled: !!l.cancelled, name: l.name }, l, { costKnown: true });
+      assert.equal(r.profit, l.profit, l.tok8); assert.equal(r.pct, l.margin_pct, l.tok8); assert.equal(r.vat, l.vat); assert.equal(r.fee, l.fee); assert.equal(r.cost, Math.round((l.msgs_cost + l.calls_cost) * 100) / 100);
+    }
+    assert.notEqual(P.rowOf({ sum: 590, cancelled: true }, lines.cancelled[0], {}).pct, null, 'Richard 05/12: cancelled with no known refund still has a %');
+    assert.equal(P.rowOf({ sum: 590, cancelled: true }, lines.cancelled[0], { refunded: true }).pct, null);
+    for (const none of [undefined, null, 100, 0]) { const r = P.rowOf({ sum: 400 }, none, { costKnown: true }); assert.equal(r.profit, null, 'no line: no profit'); assert.equal(r.pct, null); assert.equal(r.band, ''); }
+    assert.equal(P.rowOf({ sum: 400 }, lines.events[0], { costKnown: false }).pct, null, 'lines not loaded yet');
+    assert.ok(!/sum\s*-\s*cost|118|0\.18/.test(block), 'the page block holds no profit or VAT formula');
+    for (const [name, page] of [['next/admin.html', html], ['admin.html', old]]) {
+      assert.ok(!/e\.sum\s*-\s*costIls/.test(page), name + ': the old "paid minus cost" cell is gone');
+      assert.ok(page.includes("'/api/ops/event-lines'"), name + ' reads the lines from the server');
+    }
+  } finally { moreEvents = []; }
+});
+
+test('an add-on older than the finance screen\'s date range stays in its event\'s line; a typed event cost clears the screen\'s cache', () => {
+  const events = [{ tok8: 'aaaa1111', token: 'aaaa1111-x', name: 'רוני ונועם', date: '2026-09-05', plan: 'premium', paid: true, cancelled: false, sum: 449 }];
+  const all = [{ source: 'grow', tok8: 'aaaa1111', day: '2026-09-02', lines: [{ kind: 'package', ils: 449 }, { kind: 'addon', ils: 118 }] }], inRange = [];   /* 02/09 is outside a 90-day range on 22/12 */
+  assert.deepEqual(addonByTok(all), { aaaa1111: 118 });
+  const cut = eventEconomics(events, { entries: inRange, vat: true })[0], full = eventEconomics(events, { entries: inRange, vat: true, addonIls: addonByTok(all) })[0];
+  assert.equal(cut.revenue, 449, 'the range-cut rows alone lose the add-on'); assert.equal(full.revenue, 567); assert.equal(full.vat, 86.49); assert.equal(full.margin, 480.51);
+  const src = readFileSync(new URL('../ops-money.js', import.meta.url), 'utf8'), idx = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  assert.match(src, /addonIls: pr\.addon_by_tok/, 'the finance screen takes the add-ons from the one calculation'); assert.match(src, /addon_by_tok: addonByTok\(x\.entries\)/);
+  assert.match(idx, /evextra:[\s\S]{0,700}delete\('profit:v1'\)[\s\S]{0,80}delete\('opsfin:90d'\)/, 'a typed event cost shows at once');
 });

@@ -40,8 +40,14 @@ test('finance: sheet revenue, P&L months, per-event row, invoice pending, cached
   assert.equal(r.ok, true, JSON.stringify(r).slice(0, 300));
   assert.equal(r.revenue.total, 449);
   const oct = r.pnl.find(p => p.month === '2026-10');
-  assert.equal(oct.revenue, 449); assert.equal(oct.costs.ads, 1000); assert.equal(oct.costs.fixed, 50); assert.equal(oct.net, -601);
-  assert.equal(r.events[0].tok8, 'c1c5fcf5'); assert.equal(r.events[0].msgs_cost, 30); assert.equal(r.events[0].margin, 419);
+  /* 22/12 (Richard: "עדכן בדיקות"): these rows are the one profit calculation (profit.js), no longer the older arithmetic.
+     VAT 449 × 18/118 = 68.49 comes off first; Make ₪50 is a shared tool, ishur's part is 91% = 45.5; a sheet payment has no Grow fee.
+     Month: 449 − 68.49 − 1000 − 45.5 = −664.99 (was −601 with no VAT and the whole ₪50). Event: 449 − 68.49 − 30 = 350.51 (was 419). */
+  assert.equal(oct.revenue, 449); assert.equal(oct.vat, 68.49); assert.equal(oct.costs.ads, 1000); assert.equal(oct.costs.fixed, 45.5); assert.equal(oct.net, -664.99);
+  assert.equal(r.events[0].tok8, 'c1c5fcf5'); assert.equal(r.events[0].msgs_cost, 30); assert.equal(r.events[0].margin, 350.51);
+  assert.equal(r.profit_error, undefined);
+  assert.deepEqual(r.pnl.map(p => [p.month, p.net]), r.profit.months.map(m => [m.month, m.profit]), 'the older field names carry the one calculation, month by month');
+  assert.deepEqual(r.events, r.profit.events); assert.deepEqual(r.growth, r.profit.growth);
   assert.equal(r.invoices[0].status, 'pending');
   assert.equal((await (await get(e, '/api/ops/finance?range=90d')).json()).cached, true);
   const m = await (await post(e, '/api/ops/finance', { set_manual: { month: '2026-10', vendor: 'monday', ils: 120 } })).json();

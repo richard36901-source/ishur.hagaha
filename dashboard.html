@@ -24,6 +24,7 @@
 <script src="assets/icons.js?v=46073626"></script>
 <script src="assets/dialog.js?v=c79cf1fa"></script>
 <script src="assets/custom-buttons.js?v=17345588"></script>
+<script src="assets/event-wording.js?v=70bdf8b2"></script>   <!-- 22/12 the event's own wording for the reminders, the extra send and the thank-you -->
 <script src="assets/ux.js?v=77c9bcfe"></script>
 <script src="assets/tracking.js?v=b8a32330"></script>
 <script src="assets/app-track.js?v=ff6dc481" defer></script>
@@ -976,6 +977,11 @@
       <button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" id="ctBtn">נוסח בהתאמה אישית</button>
       <!-- 18/11 Richard: opens a popup that shows the messages as the guests will see them, with this event's details -->
       <button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" id="pvBtn" style="margin-top:.4rem"><svg class="ic" aria-hidden="true"><use href="#ic-phone"/></svg>איך זה נראה למוזמנים</button>
+      <!-- 22/12 Richard: the wording of the other messages too (reminders, extra send, thank-you), each with its Meta state and until when it can be changed -->
+      <div id="ewWrap" hidden style="margin-top:.9rem;border-top:1px solid var(--line,#e4e2dc);padding-top:.7rem">
+        <div style="font-size:.86rem;font-weight:600;margin-bottom:.1rem">נוסח התזכורות והודעת התודה</div>
+        <div id="ewHost"></div>
+      </div>
     </div>
   </section>
 
@@ -1292,7 +1298,7 @@
   })();
 
   (function () {
-    var need = { 'account-board-pin': '/api/account/board-pin', 'account-board-pin-send': '/api/account/board-pin-send', 'preview-messages': '/api/preview-messages', inviteStyle: '/api/invite-style', 'custom-template': '/api/custom-template' };
+    var need = { 'account-board-pin': '/api/account/board-pin', 'account-board-pin-send': '/api/account/board-pin-send', 'preview-messages': '/api/preview-messages', inviteStyle: '/api/invite-style', 'custom-template': '/api/custom-template', 'event-wording': '/api/event-wording' };
     var orig = CFG.endpoint;
     CFG.endpoint = function (k) {
       /* an old config.js answers an unknown name with a guessed path (/api/<name>), which exists nowhere: for the
@@ -1930,6 +1936,8 @@
   }
   function render() {
     renderCustomText(); if (!STY) loadStyles(); else paintStyles(); setTimeout(renderToc, 50);
+    /* 22/12: the other messages' wording (assets/event-wording.js); mounted once, never in the demo */
+    if (!demo && token && window.IshurWording && !render._ew && $('ewHost')) { render._ew = IshurWording.mount($('ewHost'), { token: token, endpoint: CFG.endpoint('event-wording'), toast: function (t) { IshurUX.toast(t); }, waLink: CFG.waLink }); $('ewWrap').hidden = false; }
     renderSubLinks();
     renderMedia();
     if (window.IshurDesign) { var dmk = qs.get('designmock'); IshurDesign.mount($('designCard'), { token: token || (dmk ? '00000000-0000-4000-8000-000000000000' : ''), endpoint: CFG.endpoint('design-flow'), media: CFG.endpoint('media'), mock: dmk ? IshurDesign.mockApi(dmk) : null }); }
