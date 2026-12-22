@@ -437,6 +437,15 @@ export function calendarMonth({ month, today, entries = [], feeCfg = null, feeAc
   tot.revenue_ex_vat = r2(tot.revenue - tot.vat);
   return { month, days, totals: tot, fee_configured: !!feeCfg };
 }
+/* KV list() lags its own writes, so a row typed a moment ago can be missing from the prefix read. /api/event-cost notes the
+   events it changed (evxrecent = {tok8: ms}); for 10 minutes those events are read by key, which sees the write. map: {tok8: raw}. */
+export async function recentEventCosts(env, map) {
+  if (!env || !env.RATE) return map;
+  let rec = null; try { rec = JSON.parse(await env.RATE.get('evxrecent') || 'null'); } catch {}
+  for (const [t8, at] of Object.entries(rec || {})) { if (!(Date.now() - Number(at) < 10 * 60e3) || !/^[0-9a-f]{8}$/.test(t8)) continue;
+    const v = await env.RATE.get('evextra:' + t8).catch(() => undefined); if (v === undefined) continue; if (v) map[t8] = v; else delete map[t8]; }
+  return map;
+}
 /* per-event costs Richard types in (hostess wages, a courier, anything): evextra:<tok8> = [{id,label,ils,day}] */
 export function editEventCosts(list, b, today) {
   const cur = Array.isArray(list) ? list.slice() : [];
@@ -801,6 +810,7 @@ export async function profitInputs(env, d, { fresh = false } = {}) {
   /* 22/12 (Richard): the costs typed on an event (evextra:<tok8>) are a cost of the month of their day. A typed hostess row is not
      counted a second time over the assignment pay of the same event (profit.eventCostRows). */
   const evx = await kvMap(d, env, 'evextra:').then((o) => strip(o, /^evextra:/)).catch(() => ({})), typed = [];
+  await recentEventCosts(env, evx);
   for (const [t8, v] of Object.entries(evx)) for (const x of jp(v) || []) typed.push({ tok8: t8, ...x });
   const extraByTok = {};
   for (const c of eventCostRows(typed.filter((x) => String(x.day || '') >= PROFIT_FROM && String(x.day || '') <= today.slice(0, 7) + '-31'), asgByTok)) { costs.push(c); if (!c.covered && c.tok8) extraByTok[c.tok8] = r2((extraByTok[c.tok8] || 0) + c.ils); }

@@ -128,3 +128,20 @@ test('through the Worker: a row typed with /api/event-cost is in /api/ops/profit
   const p2 = await get('/api/ops/profit');
   assert.equal(oct(p2).costs.event, 0); assert.equal(oct(p2).profit, oct(p0).profit);
 });
+
+test('KV list() lags its own writes: a row typed a moment ago is still counted, and a removed one is not', async () => {
+  /* a KV whose list() does not see the evextra: writes of this test (what Cloudflare does for about a minute) */
+  const store = kv(), frozen = { on: false, names: [] };
+  const list = store.list; store.list = async (o = {}) => (frozen.on && String(o.prefix || '') === 'evextra:' ? { keys: frozen.names.map((name) => ({ name })), list_complete: true } : list(o));
+  const e = { ADMIN_KEY: 'k', HOOK_STATUS: 'https://hook.test/status', RATE: store }, ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
+  const get = (path) => worker.fetch(new Request('https://go.ishur.io' + path, { headers: { 'X-Admin-Key': 'k' } }), e, ctx).then((r) => r.json());
+  const post = (path, body) => worker.fetch(new Request('https://go.ishur.io' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: 'k', ...body }) }), e, ctx).then((r) => r.json());
+  const oct = (p) => p.months.find((m) => m.month === '2026-10');
+  frozen.on = true;                                                    /* list() shows no evextra: key */
+  const add = await post('/api/event-cost', { action: 'add', tok8: 'c1c5fcf5', label: 'שליח', ils: 250, day: '2026-10-16' });
+  assert.equal(add.items.length, 1, 'the answer of the save shows the new row');
+  assert.equal(oct(await get('/api/ops/profit')).costs.event, 250, 'the profit counts it although list() does not show it yet');
+  frozen.names = ['evextra:c1c5fcf5'];                                 /* now list() still shows a key that was removed */
+  await post('/api/event-cost', { action: 'remove', tok8: 'c1c5fcf5', id: add.items[0].id });
+  assert.equal(oct(await get('/api/ops/profit')).costs.event, 0);
+});

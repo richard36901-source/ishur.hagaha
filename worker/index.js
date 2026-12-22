@@ -161,7 +161,7 @@ import { handleSubeventCreate, handleSubeventSend, handleSubeventRemind, handleS
 import { cleanParam } from './whatsapp.js';   /* 02/11 audit: links that reach guests */
 import { withRun, isOff } from './ops-run.js';   /* 03/11 ops center: runs ledger + kill switches */
 import { recordChange, recordDeploy } from './changes.js';   /* 03/11 change log (שינויים) */
-import { fixedCostAction, buildIncomeDays, editEventCosts, loadFixed, fixedForMonth, buildProfit, profitBlock, morningCheck, morningGapKey } from './ops-money.js';
+import { fixedCostAction, buildIncomeDays, editEventCosts, recentEventCosts, loadFixed, fixedForMonth, buildProfit, profitBlock, morningCheck, morningGapKey } from './ops-money.js';
 import { ledgerOnIpn, ledgerTick, ledgerAction, requestSweep, loadTopups } from './ledger.js';   /* 28/11 the "תנועות" tab */
 import { fxFor, fxInfo, NO_FX, BAKED_USD } from './fx.js';   /* 22/12 one way from USD to ₪: the Bank of Israel rate of the charge's day */
 import { loadVexp, loadShare, applyToSeries, monthFixedItems, isCallVendor, vendorExpenseAction, vendorExpenseIngest, missingCharges } from './vendorexp.js';   /* 26/11 real vendor charges */   /* 03/11 recurring fixed costs */
@@ -17254,8 +17254,13 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         if (!out.ok) return deny(400, out.error || 'bad-input', origin);
         if (out.list.length) await env.RATE.put('evextra:' + t8, JSON.stringify(out.list)); else await env.RATE.delete('evextra:' + t8); await requestSweep(env);
         await env.RATE.delete('incdays').catch(() => {}); await env.RATE.delete('profit:v1').catch(() => {});   /* 22/12 the one profit calculation counts this row: no 10-minute wait */
+        /* KV list() lags its own writes: the events changed in the last minutes are noted, and read by key (here and in ops-money.profitInputs) */
+        let rec = {}; try { rec = JSON.parse(await env.RATE.get('evxrecent') || '{}') || {}; } catch {}
+        for (const k of Object.keys(rec)) if (!(Date.now() - rec[k] < 10 * 60e3)) delete rec[k];
+        rec[t8] = Date.now(); await env.RATE.put('evxrecent', JSON.stringify(rec), { expirationTtl: 900 }).catch(() => {});
       }
       const all = await kvPrefix(env, 'evextra:'), items = [];
+      await recentEventCosts(env, all);
       for (const [k, v] of Object.entries(all)) { try { for (const x of JSON.parse(v) || []) items.push({ tok8: k, ...x }); } catch {} }
       return okJson({ ok: true, items: items.sort((x, y) => String(y.day).localeCompare(String(x.day))) }, origin);
     }
