@@ -21,18 +21,18 @@ test('the menu: every section is a known page id, every tab is a link the role m
   for (const m of MENU) for (const t of m.tabs) assert.ok(bar.includes(`{ href: '${t.href}', label: '${t.label}' }`), 'the bar writes the same tab: ' + t.href);
 });
 test('hide is stored only for real tabs, kept when a change does not mention it, and never applies to the owner', () => {
-  let r = planUserChange(OWNER, { email: 's@x.co', pages: ['sales'], hide: ['leads.html#script', 'nope.html', 'leads.html#script', 7] }, null);
-  assert.deepEqual(r.user.hide, ['leads.html#script']);
-  r = planUserChange(OWNER, { email: 's@x.co', name: 'ש' }, r.user); assert.deepEqual(r.user.hide, ['leads.html#script']);
-  assert.deepEqual(publicUser(r.user).hide, ['leads.html#script']);
+  let r = planUserChange(OWNER, { email: 's@x.co', pages: ['sales'], hide: ['leads.html#paylink', 'nope.html', 'leads.html#paylink', 7] }, null);
+  assert.deepEqual(r.user.hide, ['leads.html#paylink']);
+  r = planUserChange(OWNER, { email: 's@x.co', name: 'ש' }, r.user); assert.deepEqual(r.user.hide, ['leads.html#paylink']);
+  assert.deepEqual(publicUser(r.user).hide, ['leads.html#paylink']);
   assert.deepEqual(hiddenTabs({ role: 'owner', hide: ['leads.html'] }), []); assert.deepEqual(hiddenTabs({ role: 'staff' }), []);
   assert.equal(planUserChange({ email: 's@x.co', role: 'staff', active: true }, { email: 's@x.co', hide: [] }, r.user).error, 'owner-only');
 });
 test('taps: a section switches its page; a tab is hidden and shown again; closing a section clears its hidden tabs', () => {
   let v = tap({ pages: [], hide: [] }, { sec: 'sales' }); assert.deepEqual(v, { pages: ['sales'], hide: [] });
-  v = tap(v, { tab: 'leads.html#script', of: 'sales' }); assert.deepEqual(v.hide, ['leads.html#script']);
-  v = tap(v, { tab: 'team.html', of: 'sales' }); assert.deepEqual(v.hide, ['leads.html#script', 'team.html']);
-  v = tap(v, { tab: 'leads.html#script', of: 'sales' }); assert.deepEqual(v.hide, ['team.html']);
+  v = tap(v, { tab: 'leads.html#paylink', of: 'sales' }); assert.deepEqual(v.hide, ['leads.html#paylink']);
+  v = tap(v, { tab: 'team.html', of: 'sales' }); assert.deepEqual(v.hide, ['leads.html#paylink', 'team.html']);
+  v = tap(v, { tab: 'leads.html#paylink', of: 'sales' }); assert.deepEqual(v.hide, ['team.html']);
   assert.deepEqual(tap(v, { tab: 'inbox.html', of: 'sends' }), v, 'a tab of a closed section does nothing');
   v = tap(v, { sec: 'sales' }); assert.deepEqual(v, { pages: [], hide: [] });
 });

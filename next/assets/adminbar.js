@@ -62,8 +62,8 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
       { href: 'inbox.html', label: 'אינבוקס' },
       { href: 'admin.html?view=calls', label: 'יומן שיחות' } ] },   /* 28/11 Richard: 'מוקד חי' removed from the menu (the page file stays) */
     /* 05/12 evening, Richard: staff and shifts left ניהול and became a section of its own, with the hostess screen inside it. On the phone it stays behind "עוד" (the bar has no room) */
-    { href: '/crew.html', label: 'צוות', icon: ic.host, np: true, sub: [
-      { href: '/crew.html', label: 'צוות ומשמרות' },
+    { href: 'crew.html', label: 'צוות', icon: ic.host, np: true, sub: [   /* 22/12 the back-office copy /next/crew.html: inside the installed app's area (scope /next/), so no address strip; /crew.html stays for the staff's own links */
+      { href: 'crew.html', label: 'צוות ומשמרות' },
       { href: 'calendar.html', label: 'דיילות' } ] },
     /* 16/11 Richard: ONE journal with layers (sends, costs and profit, hostesses) and filters, instead of a calendar per subject */
     /* 16/11 evening, Richard: this screen is only hostesses now (events with and without a hostess, assignment, availability); sends live under שליחות ושיחות */
@@ -78,7 +78,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     { href: 'users.html', label: 'משתמשים והרשאות' },
     { href: 'app-admin.html', label: 'אפליקציה' },
     { href: 'agreements.html', label: 'הסכמים' },
-    { href: '/crew.html', label: 'צוות ומשמרות' },   /* 04/12 the staff page: my week, availability, hours; planning and the team for the leads (worker/crew.js) */
+    { href: 'crew.html', label: 'צוות ומשמרות' },   /* 04/12 the staff page: my week, availability, hours; planning and the team for the leads (worker/crew.js) */
     { href: 'login.html', label: 'החשבון שלי · התנתקות' },
   ];
   /* 05/12 Richard: the management pages sit in the rail, pinned to its bottom, only for him and Shalev (role admin);
@@ -111,8 +111,11 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
   function fullKey(href) { return keyOf(href) + '#' + hashOf(href); }
   function hereFull() { return HERE + '#' + (location.hash || '').slice(1); }
   /* a part of a page can belong to another section (referrals live on the clients page, under sales): the section that lists this exact part wins */
-  function owner() { var k = hereFull(), o = null; INTERNAL.forEach(function (i) { (i.sub || []).forEach(function (x) { if (fullKey(x.href) === k) o = i; }); }); return o; }
-  function isOn(item) { var o = owner(); if (o && INTERNAL.indexOf(item) >= 0) return o === item; if (keyOf(item.href) === HERE) return true; return (item.sub || []).some(function (x) { return keyOf(x.href) === HERE; }); }
+  /* 22/12 a part listed only in ניהול (leads.html#script) belongs to ניהול, for who has that entry (html.ibar-adm); for everyone else the page keeps its own section */
+  function owner() { var k = hereFull(), o = null; INTERNAL.forEach(function (i) { (i.sub || []).forEach(function (x) { if (fullKey(x.href) === k) o = i; }); });
+    if (!o && hashOf(k) && document.documentElement.classList.contains('ibar-adm') && ADMIN.sub.some(function (x) { return fullKey(x.href) === k; })) o = ADMIN;
+    return o; }
+  function isOn(item) { var o = owner(); if (o && (INTERNAL.indexOf(item) >= 0 || item === ADMIN)) return o === item; if (keyOf(item.href) === HERE) return true; return (item.sub || []).some(function (x) { return keyOf(x.href) === HERE && !(item === ADMIN && hashOf(x.href)); }); }   /* 22/12 ניהול lists one PART of the leads page: the page itself (and its other parts) stays with מכירות */
   var bars = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
   var sun = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>';
   var moon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
@@ -486,7 +489,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
       document.body.dataset.sub = h || 'main';
       var k = hereFull();
       var now = secNow();
-      if (now !== sec) { sec = now; buildRow(); var tops = inner.querySelectorAll(':scope > a:not(.ibar-brand)'); INTERNAL.forEach(function (i, ix) { if (!tops[ix]) return; var on = i === sec; tops[ix].classList.toggle('on', on); if (on) tops[ix].setAttribute('aria-current', 'page'); else tops[ix].removeAttribute('aria-current'); }); }
+      if (now !== sec) { sec = now; buildRow(); var tops = inner.querySelectorAll(':scope > a:not(.ibar-brand)'); INTERNAL.forEach(function (i, ix) { if (!tops[ix]) return; var on = i === sec; tops[ix].classList.toggle('on', on); if (on) tops[ix].setAttribute('aria-current', 'page'); else tops[ix].removeAttribute('aria-current'); }); var ma = mg.querySelector('a'); if (ma) { ma.classList.toggle('on', sec === ADMIN); if (sec === ADMIN) ma.setAttribute('aria-current', 'page'); else ma.removeAttribute('aria-current'); } }
       var subs = [].slice.call(document.querySelectorAll('.ibar-sub a')), exact = subs.some(function (a) { return a.dataset.k === k; });   /* a page with its own inner tabs (the staff page): its entry stays lit on every inner tab */
       subs.forEach(function (a) { var on = exact ? a.dataset.k === k : a.dataset.k === HERE + '#'; a.className = on ? 'on' : ''; if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
       paintDots();
