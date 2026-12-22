@@ -317,7 +317,7 @@ export const AUTOMATIONS = [
   /* 04/11 the סקירה "מתוכנן מול בוצע" (Richard: "תמונה מלאה בסקירה"): composed once per tick, served from KV */
   { id: 'plan_precompute', name_he: 'סקירה · מתוכנן מול בוצע (חישוב מראש כל 10 דקות)', layer: 2, from: ['d_pacer'], kind: 'internal', added: '2026-11-04',
     conditions: ['כל פעימה, אחרון בפעימה (לא מעכב שליחות וחיוגים)', 'לוח השליחה (סימוני אורחים) נבנה מחדש רק כשהמטמון שלו מעל 30 דקות', 'ימים שעברו נשמרים פעם אחת (plan:day:<יום>)'],
-    audience: '—', kv_markers: { global: ['plan:today', 'plan:week', 'plan:month', 'plan:day:<יום>', 'plan:subs'] },
+    audience: '—', kv_markers: { global: ['plan:today', 'plan:week', 'plan:month', 'plan:day:v2:<יום>', 'plan:subs'] },
     source: S(6638, "await step('plan_precompute'"), evidence: [E(548, 'export async function precomputePlans', 'איסוף אחד לשלוש התקופות, נכתב ל-KV', 'worker/ops-plan.js')] },
   { id: 'telnyx_balance', name_he: 'יתרת Telnyx · בדיקה כל 10 דקות (פופאפ בדשבורד + סלאק)', layer: 2, from: ['d_pacer'], kind: 'internal', added: '2026-12-02',
     conditions: ['כל פעימה, וגם לפני כל פעימת חיוג', 'מתחת ל-$3: התראה אדומה בסלאק (פעם בשעתיים) ופופאפ בדשבורד', 'יתרה 0 ומטה: שיר לא מחייגת עד שנטענת יתרה'],
