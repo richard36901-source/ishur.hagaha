@@ -17253,7 +17253,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         const out = editEventCosts(cur, b.action === 'remove' ? { remove: b.id } : b, ilDate());
         if (!out.ok) return deny(400, out.error || 'bad-input', origin);
         if (out.list.length) await env.RATE.put('evextra:' + t8, JSON.stringify(out.list)); else await env.RATE.delete('evextra:' + t8); await requestSweep(env);
-        await env.RATE.delete('incdays').catch(() => {}); await env.RATE.delete('profit:v1').catch(() => {});   /* 22/12 the one profit calculation counts this row: no 10-minute wait */
+        await env.RATE.delete('incdays').catch(() => {}); await env.RATE.delete('profit:v1').catch(() => {}); await env.RATE.delete('opsfin:90d').catch(() => {});   /* 22/12 the one profit calculation counts this row: no 10-minute wait, and the finance screen and the overview table (event-lines) show it at once */
         /* KV list() lags its own writes: the events changed in the last minutes are noted, and read by key (here and in ops-money.profitInputs) */
         let rec = {}; try { rec = JSON.parse(await env.RATE.get('evxrecent') || '{}') || {}; } catch {}
         for (const k of Object.keys(rec)) if (!(Date.now() - rec[k] < 10 * 60e3)) delete rec[k];

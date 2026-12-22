@@ -7,6 +7,7 @@ import worker from '../index.js';
 import { TOOLS } from '../mcp.js';
 import { vatIn, feeExVat, payMethod, fxTable, monthProfit, profitReport, eventLine, eventView, morningGaps, asPnl, FX_FALLBACK } from '../profit.js';
 import { reportProfit, reportText } from '../periodic-report.js';
+import { eventEconomics, addonByTok } from '../ops-money.js';
 import { parseBoiCsv } from '../profit-sources.js';
 
 /* ── the rules, one by one ── */
@@ -286,4 +287,15 @@ test('the overview table: /api/ops/event-lines carries the finance screen\'s lin
       assert.ok(page.includes("'/api/ops/event-lines'"), name + ' reads the lines from the server');
     }
   } finally { moreEvents = []; }
+});
+
+test('an add-on older than the finance screen\'s date range stays in its event\'s line; a typed event cost clears the screen\'s cache', () => {
+  const events = [{ tok8: 'aaaa1111', token: 'aaaa1111-x', name: 'רוני ונועם', date: '2026-09-05', plan: 'premium', paid: true, cancelled: false, sum: 449 }];
+  const all = [{ source: 'grow', tok8: 'aaaa1111', day: '2026-09-02', lines: [{ kind: 'package', ils: 449 }, { kind: 'addon', ils: 118 }] }], inRange = [];   /* 02/09 is outside a 90-day range on 22/12 */
+  assert.deepEqual(addonByTok(all), { aaaa1111: 118 });
+  const cut = eventEconomics(events, { entries: inRange, vat: true })[0], full = eventEconomics(events, { entries: inRange, vat: true, addonIls: addonByTok(all) })[0];
+  assert.equal(cut.revenue, 449, 'the range-cut rows alone lose the add-on'); assert.equal(full.revenue, 567); assert.equal(full.vat, 86.49); assert.equal(full.margin, 480.51);
+  const src = readFileSync(new URL('../ops-money.js', import.meta.url), 'utf8'), idx = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  assert.match(src, /addonIls: pr\.addon_by_tok/, 'the finance screen takes the add-ons from the one calculation'); assert.match(src, /addon_by_tok: addonByTok\(x\.entries\)/);
+  assert.match(idx, /evextra:[\s\S]{0,700}delete\('profit:v1'\)[\s\S]{0,80}delete\('opsfin:90d'\)/, 'a typed event cost shows at once');
 });

@@ -181,9 +181,16 @@ export function monthsBetween(from, to) { const out = []; let m = from.slice(0, 
 
 /* per event: revenue (sheet sum + matching add-on pay lines), messages, calls, hostess pay, margin.
    msgs = evcost (₪, all spend on the event) − calls from the audit: an estimate when evcost lags. */
-export function eventEconomics(events, { entries = [], evcostIls = {}, callsIls = {}, hostessPay = {}, extraIls = {}, feeByTok = {}, vat = false, refundIls = {}, withCancelled = false } = {}) {
+/* what an event paid on top of its package (add-ons, hostess, design), from the Grow rows that name the event */
+export function addonByTok(entries) {
   const extra = {};
-  for (const e of entries) if (e.source === 'grow' && e.tok8) for (const l of e.lines) if (l.kind !== 'package') extra[e.tok8] = r2((extra[e.tok8] || 0) + l.ils);
+  for (const e of entries || []) if (e.source === 'grow' && e.tok8) for (const l of e.lines || []) if (l.kind !== 'package') extra[e.tok8] = r2((extra[e.tok8] || 0) + l.ils);
+  return extra;
+}
+/* addonIls (22/12): the add-ons from ALL the payment rows of the one calculation (buildProfit, from 2026-09). Without it they come
+   from `entries`, which the finance screen cuts to its date range: an add-on older than the range would leave its event's line. */
+export function eventEconomics(events, { entries = [], evcostIls = {}, callsIls = {}, hostessPay = {}, extraIls = {}, feeByTok = {}, vat = false, refundIls = {}, withCancelled = false, addonIls = null } = {}) {
+  const extra = addonIls || addonByTok(entries);
   /* withCancelled (22/12): the overview table also needs the paid events that were cancelled (Richard 05/12: a cancelled event with
      no refund still counts). They come marked `cancelled`; the default list, and every total built from it, stays without them. */
   return events.filter(e => e.paid && (withCancelled || !e.cancelled)).map(e => {
@@ -593,7 +600,7 @@ export async function buildFinance(env, d, { range = '90d', fresh = false, balan
     const fxi0 = fxInfo(fx, today);
     /* every paid event by the one rule. The cancelled ones go beside the list (`cancelled_events`), outside events_profit, so
        events + unattributed still equals the total; the overview table of the admin page reads both (GET /api/ops/event-lines). */
-    const evRows = pr && Array.isArray(pr.months) ? eventEconomics(events, { entries, evcostIls, callsIls, hostessPay, refundIls: refundByTok8(refunds), vat: true, feeByTok: pr.fee_by_tok || {}, extraIls: pr.extra_by_tok || {}, withCancelled: true }) : [];
+    const evRows = pr && Array.isArray(pr.months) ? eventEconomics(events, { entries, evcostIls, callsIls, hostessPay, refundIls: refundByTok8(refunds), vat: true, feeByTok: pr.fee_by_tok || {}, extraIls: pr.extra_by_tok || {}, addonIls: pr.addon_by_tok || null, withCancelled: true }) : [];
     const prof = pr && Array.isArray(pr.months) ? { ...profitBlock(pr, evRows.filter((x) => !x.cancelled)), cancelled_events: evRows.filter((x) => x.cancelled).map(eventLine) } : null;
     const perMonth = Object.fromEntries(months.map((x) => [x.month, x])), fromM = r.from.slice(0, 7);
     const pnl = prof ? prof.pnl.filter((x) => x.month >= fromM).map((x) => ({ ...x, manual_items: (perMonth[x.month] || {}).manual_items || {}, sms_usage: (perMonth[x.month] || {}).sms_usage || 0 })) : [];
@@ -838,7 +845,7 @@ export async function buildEventLines(env, d, { fresh = false } = {}) {
 }
 /* what every surface shows: the months, the same months in the screen's row shape, and the events by the same rule */
 export function profitBlock(pr, eventRows = null) {
-  const { fee_by_tok, extra_by_tok, cached: _c, ...rest } = pr; const pnl = pr.months.map((m) => ({ ...asPnl(m), fixed_items: m.lines.filter((l) => l.line === 'fixed').map((l) => ({ name: l.name, ils: l.ils, actual: !!l.verified })), wa_estimated: m.unverified.includes('wa'), calls_estimated: m.unverified.includes('calls') }));
+  const { fee_by_tok, extra_by_tok, addon_by_tok, cached: _c, ...rest } = pr; const pnl = pr.months.map((m) => ({ ...asPnl(m), fixed_items: m.lines.filter((l) => l.line === 'fixed').map((l) => ({ name: l.name, ils: l.ils, actual: !!l.verified })), wa_estimated: m.unverified.includes('wa'), calls_estimated: m.unverified.includes('calls') }));
   const v = eventRows ? eventView(eventRows, pr) : null;
   return { ...rest, pnl, growth: growth(pnl), ...(v ? { events: v.events, events_profit: v.events_profit, unattributed: v.unattributed } : {}) };
 }
@@ -854,7 +861,7 @@ export async function buildProfit(env, d, { fresh = false } = {}) {
     const incomeDays = {}, D = (day) => (incomeDays[day] = incomeDays[day] || { revenue: 0, refunds: 0, fees: 0, payments: 0 });
     for (const e of x.entries) { const o = D(e.day); o.revenue = r2(o.revenue + (Number(e.sum) || 0)); o.fees = r2(o.fees + feeExVat(e, { actual: x.actual }).ils); o.payments++; }
     for (const r of x.refunds) { if (!r.day) continue; const o = D(r.day); o.refunds = r2(o.refunds + (Number(r.amount_ils) || 0)); }
-    return { ok: true, at: new Date().toISOString(), ...rep, income_days: incomeDays, fee_by_tok: feeByTok, extra_by_tok: x.extraByTok || {}, sources: x.sources };
+    return { ok: true, at: new Date().toISOString(), ...rep, income_days: incomeDays, fee_by_tok: feeByTok, extra_by_tok: x.extraByTok || {}, addon_by_tok: addonByTok(x.entries), sources: x.sources };
   });
 }
 /* the Slack key of the open gap: the documents (or payment refs) that make it, so the same gap is one condition and another document is a new one */
