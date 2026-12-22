@@ -75,7 +75,7 @@ export function ilDayStartMs(iso) {
 
 /* send-reason vocabulary (frontend legend) */
 export const REASONS = ['wave', 'daybefore', 'eventday', 'table', 'thanks', 'gift', 'subevent', 'client', 'reply', 'manual'];
-const TYPE_TO_REASON = { w1: 'wave', w2: 'wave', w3: 'wave', daybefore: 'daybefore', table: 'table', eventday: 'eventday', thanks: 'thanks', gift: 'gift' };
+const TYPE_TO_REASON = { w1: 'wave', w2: 'wave', w3: 'wave', w4: 'wave', daybefore: 'daybefore', table: 'table', eventday: 'eventday', thanks: 'thanks', gift: 'gift' };
 export function reasonOf(row, { clientIds = [], subTemplates = new Set() } = {}) {
   const d = row.data || {};
   if (d.channel === 'sms') return 'manual';
@@ -197,7 +197,7 @@ export function ticksLeftToday(windowFn, nowMs) {
    items: [{ day, token, name, type, count, held, upper_bound }]
    model: { verified, capacity_per_day, today_remaining, numbers, scope }
    Deterministic: events in (first due day, token) order claim free room greedily. */
-export const PLAN_TYPES = { w1: 'גל 1', w2: 'גל 2', w3: 'גל 3', daybefore: 'יום-לפני', table: 'שולחן', eventday: 'יום-האירוע', thanks: 'תודה', subevent: 'אירוע-בן' };
+export const PLAN_TYPES = { w1: 'גל 1', w2: 'גל 2', w3: 'גל 3', w4: 'גל 4 · תזכורת שנייה', daybefore: 'יום-לפני', table: 'שולחן', eventday: 'יום-האירוע', thanks: 'תודה', subevent: 'אירוע-בן' };
 export function engineDay(iso, isNoContactDay = () => false) { return !isShabbat(iso) && !isNoContactDay(iso); }
 export function firstEngineDay(from, to, isNoContactDay) { for (let d = from; d <= to; d = addDays(d, 1)) if (engineDay(d, isNoContactDay)) return d; return null; }
 
@@ -576,12 +576,17 @@ export function sendsByDay(outRows, statusRows, { events = [], subTemplates = ne
   const evBy = Object.fromEntries(events.map(e => [e.token.slice(0, 8), e]));
   const out = {}, wm = {};
   const slot = (day, tok8, type) => { const k = `${day}|${tok8}|${type}`; return out[k] = out[k] || { day, tok8, type, sent: 0, failed: 0, delivered: 0, template: '' }; };
+  /* 22/12: a wa_out row carried no wave number, so every invitation-template send was typed by its date alone and
+     the second reminder (wave 4) was counted as wave 1. The delivery rows do carry the wave (from wamid:<id>) —
+     it is joined here by wamid; rows written from 22/12 on carry it themselves. */
+  const stWave = {};
+  for (const r of statusRows || []) { const d = (r && r.data) || {}; if (d.wamid && d.wave != null && d.wave !== '' && stWave[d.wamid] == null) stWave[d.wamid] = d.wave; }
   for (const r of outRows || []) {
     if (r.kind !== 'wa_out') continue;
     const d = r.data || {}; if (d.channel === 'sms') continue;
     const tok8 = String(r.token || '').slice(0, 8); if (!tok8) continue;
     const t = String(d.template || '');
-    const type = subTemplates.has(t) ? 'subevent' : typeOf({ template: t, wave: d.wave, at: r.at || r.ts }, evBy[tok8]);
+    const type = subTemplates.has(t) ? 'subevent' : typeOf({ template: t, wave: d.wave != null && d.wave !== '' ? d.wave : stWave[d.wamid], at: r.at || r.ts }, evBy[tok8]);
     if (!type) continue;
     const s = slot(ilDayOf(r.ts), tok8, type); if (t) s.template = t;
     if (r.ok) { s.sent++; if (d.wamid) wm[d.wamid] = { s, rank: 0 }; } else s.failed++;

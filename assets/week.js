@@ -80,9 +80,9 @@
     '.wk-tabs button{font:inherit;font-size:.74rem;padding:.2rem .6rem;border-radius:8px;border:1px solid var(--line,#E3E1D8);background:transparent;color:inherit;cursor:pointer}.wk-tabs button[aria-pressed=true]{background:var(--ink,#1B2420);color:var(--card,#fff)}';
 
   /* priority inside a day: the event that happens today first, then the waves, then calls, then Noa */
-  var PRI = { table: 0, eventday: 0, daybefore: 1, subevent: 2, w1: 3, w2: 4, w3: 5, thanks: 6, gift: 6, subevent_reminder: 7, call: 8, lead_sends: 9 };
-  var SHORT = { w1: 'הזמנה · גל 1', w2: 'תזכורת · גל 2', w3: 'שליחה נוספת · גל 3', daybefore: 'הודעת יום-לפני', table: 'הודעת השולחן', eventday: 'הודעת יום האירוע', thanks: 'הודעת תודה', gift: 'הודעת מתנה', subevent: 'אירוע-בן', subevent_reminder: 'תזכורת אירוע-בן', call: 'שיחות שיר', lead_sends: 'הודעות ללידים' };
-  var EXPECT = { w1: 'hazmana_ishur', w2: 'hazmana_ishur', w3: 'hazmana_ishur', table: 'ishur_shulchan', daybefore: 'ishur_yom_lifnei', thanks: 'ishur_toda_orach' };
+  var PRI = { table: 0, eventday: 0, daybefore: 1, subevent: 2, w1: 3, w2: 4, w3: 5, w4: 4, thanks: 6, gift: 6, subevent_reminder: 7, call: 8, lead_sends: 9 };
+  var SHORT = { w1: 'הזמנה · גל 1', w2: 'תזכורת · גל 2', w3: 'שליחה נוספת · גל 3', w4: 'תזכורת שנייה · גל 4', daybefore: 'הודעת יום-לפני', table: 'הודעת השולחן', eventday: 'הודעת יום האירוע', thanks: 'הודעת תודה', gift: 'הודעת מתנה', subevent: 'אירוע-בן', subevent_reminder: 'תזכורת אירוע-בן', call: 'שיחות שיר', lead_sends: 'הודעות ללידים' };
+  var EXPECT = { w1: 'hazmana_ishur', w2: 'hazmana_ishur', w3: 'hazmana_ishur', w4: 'hazmana_ishur', table: 'ishur_shulchan', daybefore: 'ishur_yom_lifnei', thanks: 'ishur_toda_orach' };
   var BUCKET_HE = { read: 'נקרא', delivered: 'נמסר', no_status: 'נשלח', failed: 'נכשל', pending: 'ממתין', answered: 'ענו', skipped: 'דילוג', dropped: 'דולג', unknown: 'לא ידוע' };
 
   var opt = {}, root = null, plan = null, boards = {}, texts = {}, medias = {}, flow = null;
@@ -186,7 +186,8 @@
     }
     if (it._pend) return { c: 'wait', t: '↪ הועבר לכאן · מתעדכן…' };
     if (it._note) return { c: 'mute', t: it._note };
-    if (it.status === 'done') return { c: 'ok', t: '✓ יצא', f: it.failed_n ? it.failed_n + ' נכשלו' : '' };
+    /* 22/12 Richard: a day on which the messages went out is green; what is left (a few retries / new guests) is said next to it */
+    if (it.status === 'done') return { c: 'ok', t: '✓ יצא' + (it.carry_n ? ' · ' + num(it.carry_n) + (/מוחזקים/.test(r) ? ' מוחזקים' : ' ממשיכים ביום השליחה הבא') : ''), f: it.failed_n ? it.failed_n + ' נכשלו' : '' };
     if (/hold|מוחזק/.test(r)) return { c: 'wait', t: '⏸ מוחזק' };
     if (/131042|חיוב מטא/.test(r)) return { c: 'bad', t: '✗ חיוב מטא חסום' };
     if (/מכסה|cap/.test(r)) return { c: it.status === 'in_progress' ? 'run' : 'plan', t: it.status === 'in_progress' ? (day.past ? 'יצא חלקית · השאר ממשיך כשיתפנה מקום' : '⏳ ממשיך כשיתפנה מקום (מכסה)') : '↪ ממתין למכסה' };
