@@ -1460,6 +1460,18 @@
   /* ── events table: revenue, per-event cost & profit, invoice state ── */
   var bizEvents = [];
   var costMap = {};   // token8 → USD cents
+  /* 22/12 (Richard): the profit of each event is the server's line (worker/profit.js eventLine through GET /api/ops/event-lines),
+     the same lines the finance screen shows. tok8 → line. Until they arrive the cell shows a dash. */
+  var lineMap = {}, linesLoaded = false;
+  function loadLines() {
+    fetch(CFG.endpoint('status').replace(/\/api\/status$/, '') + '/api/ops/event-lines', { headers: { 'x-admin-key': adminKey } })
+      .then(function (r) { return r.status === 200 ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.ok) return;
+        var m = {}; (d.events || []).concat(d.cancelled || []).forEach(function (x) { if (x && x.tok8) m[x.tok8] = x; });
+        lineMap = m; linesLoaded = true; renderEventsTable();
+      }).catch(function () {});
+  }
   var costDays = [];
   var costEvents = [];
 
@@ -1502,7 +1514,7 @@
       if (e.cancelled) filePill = '<span class="pill p-warn">בוטל</span>';
       var t8 = (e.token || '').slice(0, 8);
       var costIls = (costMap[t8] || 0) / 100;
-      var profit = e.sum - costIls;
+      var ln = linesLoaded ? lineMap[t8] : null, profit = ln ? Number(ln.profit) : null;   /* the server's line; never "paid minus cost" */
       var invPill;
       if (e.invoice) invPill = '<span class="pill p-ok">✓</span>';
       else if (e.cancelled) invPill = '<span class="pill p-warn">—</span>';
@@ -1514,7 +1526,7 @@
         '<td>' + esc(e.plan || '—') + (e.tier ? ' · ' + esc(e.tier) : '') + '</td>' +
         '<td>' + e.sum.toLocaleString('he-IL') + '</td>' +
         '<td>' + (costIls ? costIls.toFixed(2) : '0') + '</td>' +
-        '<td style="font-weight:600;color:' + (profit >= 0 ? '#0F4C35' : '#A8402F') + '">' + (Math.round(profit * 100) / 100).toLocaleString('he-IL') + '</td>' +
+        '<td title="' + (ln ? 'אחרי מע״מ ₪' + (Number(ln.vat) || 0).toFixed(2) + ' · עמלת סליקה ₪' + (Number(ln.fee) || 0).toFixed(2) : '') + '" style="font-weight:600;color:' + (profit == null ? 'inherit' : profit >= 0 ? '#0F4C35' : '#A8402F') + '">' + (profit == null ? '—' : profit.toLocaleString('he-IL')) + '</td>' +
         '<td>' + invPill + '</td>' +
         '<td>' + filePill + '</td>' +
         '<td>' + e.guests + '</td>' +
@@ -1871,6 +1883,7 @@
 
   /* ── cost log + CSV ── */
   function loadCost() {
+    loadLines();
     fetch(CFG.endpoint('costlog'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ admin_key: adminKey })

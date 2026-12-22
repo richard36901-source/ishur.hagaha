@@ -52,7 +52,7 @@ import CODE from './registry-code.json' with { type: 'json' };
 import { runBrain, buildBrain, decide, runLogAppend } from './brain.js';
 import { SETTINGS, validateEdit, confirmWord, writeSetting, loadCfg, effective, editableFor, NOA_CHASE_ON_CONFIRM } from './cfg.js';
 import { buildMessages, buildInbox, buildThread, buildControl } from './ops-inbox.js';
-import { buildFinance, setManualCost, invoiceResend, buildAds, buildTemplates, templateVariant, buildFeedback, buildProfit, profitBlock, morningCheck } from './ops-money.js';
+import { buildFinance, setManualCost, invoiceResend, buildAds, buildTemplates, templateVariant, buildFeedback, buildProfit, profitBlock, morningCheck, buildEventLines } from './ops-money.js';
 import { listCalls, getCallDetail, buildCallRounds, callRound, manualCalls, manualCallsPost, shirAdmin, buildCallCosts, callCostRollup } from './ops-calls.js';
 import { buildRaffle, drawRaffle, verifyEntry } from './raffle.js';
 import { recordChange, listChanges, getChange, markReverted, revertWord, registryFirstSeen, isNew, cfRollback, actorOf, KINDS, ACTORS } from './changes.js';
@@ -1097,6 +1097,7 @@ export async function handleOps(request, env, origin, url, d) {
       }
       /* 22/12: the months of the ONE profit calculation, from 2026-09 (read-only) */
       case 'profit': return json(profitBlock(await buildProfit(env, d, { fresh: String(q('fresh') || '') === '1' })));
+      case 'event-lines': return json(await buildEventLines(env, d, { fresh: String(q('fresh') || '') === '1' }));   /* 22/12: the overview table's profit per event = the finance screen's lines */
       /* 22/12: Morning documents against payment rows, both ways. Reads Morning, keeps the answer, sends nothing (the 09:00 run does the alert) */
       case 'morning-check': {
         if (request.method !== 'POST') return json({ ok: false, error: 'POST-only' }, 405);

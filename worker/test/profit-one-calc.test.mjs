@@ -92,9 +92,9 @@ function kv(init = {}) {
 }
 function snapshot() {
   const ev = Array(50).fill(''); ev[1] = TOK; ev[2] = 'דנה כהן'; ev[3] = '972500000001'; ev[5] = 'חתונה'; ev[6] = '2026-11-20'; ev[7] = 'כן'; ev[8] = '1180'; ev[25] = '2026-10-15 10:00'; ev[34] = 'דנה ואבי'; ev[31] = 'premium'; ev[45] = '543000111';
-  return { events: { values: [ev] }, guests: { values: [] } };
+  return { events: { values: [ev, ...moreEvents] }, guests: { values: [] } };
 }
-let realFetch;
+let realFetch, moreEvents = [];   /* extra sheet rows for one test (fake names only) */
 before(() => {
   realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
@@ -247,4 +247,43 @@ test('the Morning gap in strict Slack: posted when it opens, silent while it sta
     const r = await slackResolve(e, k1); assert.ok(r && r.state, 'the first gap was an open condition and is closed now');
     assert.equal((await slackResolve(e, k1)).why, 'not-open');
   } finally { globalThis.fetch = real; }
+});
+
+/* 22/12 (Richard: "כן, להעביר"): the overview table of the admin page shows, per event, the line of the one calculation */
+test('the overview table: /api/ops/event-lines carries the finance screen\'s line of every paid event; a cancelled one sits beside the list, outside every total', async () => {
+  const c = Array(50).fill(''); c[1] = 'dddd0000-0000-4000-8000-0000000000bb'; c[2] = 'רוני לוי'; c[3] = '972500000002'; c[5] = 'חתונה'; c[6] = '2026-11-25'; c[7] = 'כן'; c[8] = '590'; c[25] = '2026-10-18 10:00'; c[27] = 'כן'; c[31] = 'premium'; c[34] = 'רוני ונועם';
+  const before1 = (await (await get(fixture(), '/api/ops/finance?range=90d')).json()).profit;
+  moreEvents = [c];
+  try {
+    const e = fixture(), fin = (await (await get(e, '/api/ops/finance?range=90d')).json()).profit;
+    assert.deepEqual(fin.events.map((x) => x.tok8), ['c1c5fcf5'], 'the list of the finance screen stays without the cancelled event');
+    assert.deepEqual(fin.events, before1.events, 'and its line did not move');
+    assert.equal(fin.events_profit, before1.events_profit); assert.equal(Math.round((fin.events_profit + fin.unattributed) * 100) / 100, fin.total.profit, 'events + the rest = the months');
+    assert.equal(fin.cancelled_events.length, 1);
+    const cl = fin.cancelled_events[0];
+    assert.equal(cl.tok8, 'dddd0000'); assert.equal(cl.cancelled, true); assert.equal(cl.revenue, 590); assert.equal(cl.vat, 90, '590 × 18/118'); assert.equal(cl.net, 500);
+    assert.equal(cl.profit, Math.round((cl.net - cl.fee - cl.msgs_cost - cl.calls_cost - cl.hostess_pay - cl.extra_cost) * 100) / 100);
+    assert.equal(cl.margin_pct, Math.round(1000 * cl.profit / cl.net) / 10);
+    const res = await get(e, '/api/ops/event-lines'), lines = await res.json(), slim = ({ token, ...x }) => x;
+    assert.equal(res.status, 200); assert.equal(lines.ok, true); assert.equal(lines.vat_pct, 18);
+    assert.deepEqual(lines.events, fin.events.map(slim), 'the same lines the finance screen shows'); assert.deepEqual(lines.cancelled, fin.cancelled_events.map(slim));
+    assert.ok(![...lines.events, ...lines.cancelled].some((x) => 'token' in x), 'no full event token in this answer');
+    assert.equal((await worker.fetch(new Request('https://go.ishur.io/api/ops/event-lines'), e, ctx)).status, 403, 'no key, no lines');
+    /* the page: every row repeats its line, and no line means a dash, never "paid minus cost" */
+    const html = readFileSync(new URL('../../next/admin.html', import.meta.url), 'utf8'), old = readFileSync(new URL('../../admin.html', import.meta.url), 'utf8');
+    const block = html.split('/*PROFIT*/')[1].split('/*END-PROFIT*/')[0], P = new Function(block + '; return IshurProfit;')();
+    for (const l of [...lines.events, ...lines.cancelled]) {
+      const r = P.rowOf({ token: l.tok8, sum: l.revenue, cancelled: !!l.cancelled, name: l.name }, l, { costKnown: true });
+      assert.equal(r.profit, l.profit, l.tok8); assert.equal(r.pct, l.margin_pct, l.tok8); assert.equal(r.vat, l.vat); assert.equal(r.fee, l.fee); assert.equal(r.cost, Math.round((l.msgs_cost + l.calls_cost) * 100) / 100);
+    }
+    assert.notEqual(P.rowOf({ sum: 590, cancelled: true }, lines.cancelled[0], {}).pct, null, 'Richard 05/12: cancelled with no known refund still has a %');
+    assert.equal(P.rowOf({ sum: 590, cancelled: true }, lines.cancelled[0], { refunded: true }).pct, null);
+    for (const none of [undefined, null, 100, 0]) { const r = P.rowOf({ sum: 400 }, none, { costKnown: true }); assert.equal(r.profit, null, 'no line: no profit'); assert.equal(r.pct, null); assert.equal(r.band, ''); }
+    assert.equal(P.rowOf({ sum: 400 }, lines.events[0], { costKnown: false }).pct, null, 'lines not loaded yet');
+    assert.ok(!/sum\s*-\s*cost|118|0\.18/.test(block), 'the page block holds no profit or VAT formula');
+    for (const [name, page] of [['next/admin.html', html], ['admin.html', old]]) {
+      assert.ok(!/e\.sum\s*-\s*costIls/.test(page), name + ': the old "paid minus cost" cell is gone');
+      assert.ok(page.includes("'/api/ops/event-lines'"), name + ' reads the lines from the server');
+    }
+  } finally { moreEvents = []; }
 });
