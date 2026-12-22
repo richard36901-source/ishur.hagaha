@@ -209,3 +209,13 @@ test('a USD row priced by the flat rate, and a month Meta answers "no spend" for
   const quiet = await loadMetaWa(envK, d, ['2026-09'], '2026-12-22', { fetchFn: zero, sentDays: [] });
   assert.equal(quiet['2026-09'].ok, true); assert.equal(quiet['2026-09'].usd, 0);
 });
+
+test('one gather stays far below the Worker read allowance, and the daily check does not gather a second time', async () => {
+  const e = fixture(); let reads = 0, lists = 0; const g = e.RATE.get, l = e.RATE.list;
+  e.RATE.get = async (k) => { reads++; return g(k); }; e.RATE.list = async (o) => { lists++; return l(o); };
+  await (await get(e, '/api/ops/profit?fresh=1')).json();
+  const cold = reads + lists; assert.ok(cold < 400, 'cold gather: ' + cold + ' KV operations');
+  reads = 0; lists = 0;
+  const chk = await (await post(e, '/api/ops/morning-check')).json(); assert.equal(chk.ok, true);
+  assert.ok(reads + lists < 20, 'the check reuses the rows of the build: ' + (reads + lists) + ' KV operations');
+});

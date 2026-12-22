@@ -740,13 +740,22 @@ export async function profitInputs(env, d, { fresh = false } = {}) {
   const refunds = (await readRefunds(env)).filter((x) => String(x.day) >= PROFIT_FROM), refundedTok8 = new Set(refunds.map((x) => x.tok8));
   const ppd = d.parsePaidDesc || (() => null);
   const entries = mergeGrowTx(revenueEntries(pay.items, events, { parsePaidDesc: ppd, refundedTok8 }), growtx, { parsePaidDesc: ppd }).filter((e) => e.day >= PROFIT_FROM && e.day <= today);
-  const [fee, wacost, wastat, shircost, smscost, adspend, fixedcost, costman, asg, vx, share, fixedRec, fxr, morning] = await Promise.all([loadFeeCfg(env),
-    kvMap(d, env, 'wacost:').then((o) => strip(o, /^wacost:/)), kvMap(d, env, 'wastat:').then((o) => strip(o, /^wastat:/)), kvMap(d, env, 'shircost:').then((o) => strip(o, /^shircost:/)),
-    kvMap(d, env, 'smscost:').then((o) => strip(o, /^smscost:/)), kvMap(d, env, 'adspend:').then((o) => strip(o, /^adspend:/)), kvMap(d, env, 'fixedcost:').then((o) => strip(o, /^fixedcost:/)),
-    kvMap(d, env, 'costman:').then((o) => strip(o, /^costman:/)), storeAll(env, 'hostess_assignments'), loadVexp(env, months), loadShare(env), loadFixed(env, today.slice(0, 7)),
+  const [fee, fixedcost, costman, asg, vx, share, fixedRec, fxr, morning] = await Promise.all([loadFeeCfg(env),
+    kvMap(d, env, 'fixedcost:').then((o) => strip(o, /^fixedcost:/)), kvMap(d, env, 'costman:').then((o) => strip(o, /^costman:/)), storeAll(env, 'hostess_assignments'), loadVexp(env, months), loadShare(env), loadFixed(env, today.slice(0, 7)),
     loadFx(env, today, { fresh }), loadMorningCheck(env)]);
-  const sentDays = Object.entries(wastat).filter(([, v]) => Number((jp(v) || {}).tmpl) > 0).map(([day]) => day);
-  const [wameta, adsact] = await Promise.all([loadMetaWa(env, d, months, today, { fresh, sentDays }), loadMetaAds(env, d, months, today, { fresh })]);
+  /* the per-day KV maps (hundreds of reads) are read only for what the real source did not give: one request has a read allowance,
+     and the 09:00 tick shares it with the pacer */
+  const lazy = (p) => kvMap(d, env, p + ':').then((o) => strip(o, new RegExp('^' + p + ':')));
+  let [wameta, adsact] = await Promise.all([loadMetaWa(env, d, months, today, { fresh }), loadMetaAds(env, d, months, today, { fresh })]);
+  let wacost = {}, wastat = {}, shircost = {}, smscost = {}, adspend = {};
+  const hasTop = (m) => (vx[m] || []).some((r) => isCallVendor(r.vendor) && rowCounted(r, share) && !FAILED_RE.test(String(r.desc || '')));
+  if (months.some((m) => !(wameta[m] && wameta[m].ok && wameta[m].usd > 0))) {
+    [wacost, wastat] = await Promise.all([lazy('wacost'), lazy('wastat')]);
+    const sentDays = Object.entries(wastat).filter(([, v]) => Number((jp(v) || {}).tmpl) > 0).map(([day]) => day);
+    for (const m of months) if (wameta[m] && wameta[m].ok && !(wameta[m].usd > 0) && sentDays.some((x) => String(x).slice(0, 7) === m)) wameta[m] = { ok: false, error: 'meta-returned-no-spend-for-a-month-with-sends' };
+  }
+  if (months.some((m) => !hasTop(m))) [shircost, smscost] = await Promise.all([lazy('shircost'), lazy('smscost')]);
+  if (months.some((m) => !(adsact[m] && adsact[m].ok))) adspend = await lazy('adspend');
   const costs = [], inM = (day, m) => String(day).slice(0, 7) === m;
   for (const m of months) {
     /* WhatsApp: Meta's own spend per WABA; only when Meta did not answer, the old per-day estimate, labelled */
@@ -796,12 +805,16 @@ export async function buildProfit(env, d, { fresh = false } = {}) {
     const rep = profitReport({ entries: x.entries, refunds: x.refunds, costs: x.costs, fx: x.fx, actual: x.actual, share: x.share, today: x.today, flags: x.flags });
     const feeByTok = {};
     for (const e of x.entries) { const t = x.tokOf(e); if (t) feeByTok[t] = r2((feeByTok[t] || 0) + feeExVat(e, { actual: x.actual }).ils); }
+    /* the payment rows of this build, for the daily Morning check: it must not gather everything a second time in the same tick */
+    if (env.RATE) await env.RATE.put('profit:rows', JSON.stringify({ at: Date.now(), today: x.today, entries: x.entries.map((e) => ({ day: e.day, sum: e.sum, ref: e.ref })), refunds: x.refunds.map((r) => ({ day: r.day, amount_ils: r.amount_ils })) }), { expirationTtl: 3600 }).catch(() => {});
     return { ok: true, at: new Date().toISOString(), ...rep, fee_by_tok: feeByTok, sources: x.sources };
   });
 }
 /* the daily two-way check: Morning documents against payment rows. Returns the gaps; the caller alerts (Slack, never WhatsApp). */
 export async function morningCheck(env, d) {
-  const x = await profitInputs(env, d, {});
+  let x = env.RATE ? jp(await env.RATE.get('profit:rows').catch(() => null)) : null;
+  if (!x || !(Date.now() - x.at < 30 * 60e3) || x.today !== d.ilDate(new Date())) { await buildProfit(env, d, { fresh: false }); x = env.RATE ? jp(await env.RATE.get('profit:rows').catch(() => null)) : null; }
+  if (!x) x = await profitInputs(env, d, {});
   const rec = await runMorningCheck(env, { entries: x.entries, refunds: x.refunds, today: x.today });
   if (rec.ok && env.RATE) await env.RATE.delete('profit:v1').catch(() => {});   /* the months re-read the fresh gaps */
   return rec;
