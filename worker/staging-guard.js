@@ -47,7 +47,7 @@ const SEND_RETELL = /^api\.retellai\.com$/;
    are stored on staging, so a push from here cannot reach a real client. */
 const OPEN = [/^hooks\.slack\.com$/, /^hook\.[a-z0-9-]+\.make\.com$/, /^api\.anthropic\.com$/, /^us\.i\.posthog\.com$/, /^api(\.sandbox)?\.push\.apple\.com$/,
   /^fcm\.googleapis\.com$/, /^oauth2\.googleapis\.com$/];   /* Android push (FCM) and its token exchange: same reasoning as APNs */
-const READ_ONLY = [/^api\.monday\.com$/, /^api\.telnyx\.com$/, /^api\.linear\.app$/, /^api\.cloudflare\.com$/, /\.googleapis\.com$/, /^api\.github\.com$/];
+const READ_ONLY = [/^api\.monday\.com$/, /^api\.telnyx\.com$/, /^api\.linear\.app$/, /^api\.cloudflare\.com$/, /\.googleapis\.com$/, /^api\.github\.com$/, /^edge\.boi\.gov\.il$/];   /* 22/12 the Bank of Israel's public rate table: read only, no account */
 const WRITE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /* pure: { ok:true } | { ok:false, why, to } — body is the raw string (or null) */
