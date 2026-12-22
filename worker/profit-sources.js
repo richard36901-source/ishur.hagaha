@@ -31,9 +31,12 @@ export async function loadFx(env, today, { fetchFn = fetch, fresh = false } = {}
   const last = c && c.rates ? Object.keys(c.rates).sort().pop() : '';
   if (!fresh && c && c.rates && Date.now() - c.at < 12 * HOURS && last) return { ok: true, rates: c.rates, last, at: c.at };
   const url = `https://edge.boi.gov.il/FusionEdgeServer/sdmx/v2/data/dataflow/BOI.STATISTICS/EXR/1.0/RER_USD_ILS?startperiod=${PROFIT_FROM.slice(0, 8)}01&endperiod=${today}&format=csv`;
-  const res = await fetchFn(url, { headers: { Accept: 'text/csv' } }).catch(() => null);
-  const rates = res && res.ok ? parseBoiCsv(await res.text().catch(() => '')) : {};
-  if (!Object.keys(rates).length) return c && c.rates ? { ok: true, stale: true, rates: c.rates, last, at: c.at } : { ok: false, error: 'boi-unreachable', rates: {} };
+  let why = '';
+  const res = await fetchFn(url, { headers: { Accept: 'text/csv, */*', 'User-Agent': 'Mozilla/5.0 (compatible; ishur-finance/1.0)', 'Accept-Language': 'en' } }).catch((e) => { why = 'fetch ' + String((e && e.message) || e).slice(0, 80); return null; });
+  const body = res ? await res.text().catch(() => '') : '';
+  const rates = res && res.ok ? parseBoiCsv(body) : {};
+  if (!Object.keys(rates).length) { why = why || `http ${res ? res.status : '?'} ${body.slice(0, 80).replace(/\s+/g, ' ')}`;
+    return c && c.rates ? { ok: true, stale: true, rates: c.rates, last, at: c.at, error: why } : { ok: false, error: 'boi-unreachable: ' + why, rates: {} }; }
   const merged = { ...((c && c.rates) || {}), ...rates };
   await kvPut(env, 'fxusd', { at: Date.now(), rates: merged });
   return { ok: true, rates: merged, last: Object.keys(merged).sort().pop(), at: Date.now() };
