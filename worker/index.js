@@ -43,7 +43,7 @@ import { meterEnv, beginInvocation, endInvocation, dailyRollup } from './kvmeter
 import { createInvoice, createCreditInvoice, token as morningToken, invoiceTerms, HOSTESS_TERMS } from './invoice.js';
 import { handleRefund, readRefunds, refundByTok8, refundsOf, refundView } from './refunds.js';   /* 16/12 refunds */
 import { safeCallParty, invitedFromCall } from './shir.js';   /* 23/11 headcount guard */
-import { callWindowState, msUntilCallWindow, sendWindowState, isNoContactDay, buildCallPayload, introFor, retellToCallResult, verifyRetellSignature, ilDate, shouldDial, inboundLookup, inboundVariables, inboundMetadata, inboundCallVerdict, leadFromRow, noaInboundVariables, openingLine } from './shir.js';
+import { callWindowState, msUntilCallWindow, sendWindowState, hardWindowState, isNoContactDay, buildCallPayload, introFor, retellToCallResult, verifyRetellSignature, ilDate, shouldDial, inboundLookup, inboundVariables, inboundMetadata, inboundCallVerdict, leadFromRow, noaInboundVariables, openingLine } from './shir.js';
 import { mondayMarkWon, mondayUpsertLead, mondayGql, mondayFindLead, mondayLeadNotes } from './monday.js';
 import { mergeLeads, sortLeads, countByStatus, applyLeadUpdate, eventsFromSnapshot, groupsOf, LEAD_STATUSES, LEAD_OWNERS, LEAD_GROUPS } from './leads.js';
 import { clientWaba, clientToken, clientOnPortfolio, clientPhoneId, isGuestPhone, guestPhoneIds, failoverGuestSend } from './whatsapp.js';
@@ -11032,7 +11032,7 @@ export async function sendConfirmedReminder(env, token, gid) {
   return { ok: !!wa.ok, error: wa.error };
 }
 
-async function resendInvitation(env, guestPhone) {
+async function resendInvitation(env, guestPhone, opts = {}) {
   const phone = normPhone(guestPhone);
   if (!phone) return { ok: false, why: 'no-phone' };
   if (await sendingPaused(env)) return { ok: false, why: 'paused' };
@@ -11056,7 +11056,9 @@ async function resendInvitation(env, guestPhone) {
   const evDay = String(ev[6] || '').trim().slice(0, 10);
   if (/^\d{4}-\d{2}-\d{2}$/.test(evDay) && evDay < ilDate()) return { ok: false, why: 'event-passed' };
   if (await wrongNum(env, guest.token, phone)) return { ok: false, why: 'wrong-number' };
-  if (!sendWindowState().open) return { ok: false, why: 'outside-hours' };
+  /* 23/12: opts.lateTok8 = the one event the owner ordered a late send for (admin only): the hard window, and only that event's guests */
+  const lateOk = !!opts.lateTok8 && String(guest.token || '').slice(0, 8) === opts.lateTok8 && !isNoContactDay(ilDate());
+  if (!(lateOk ? hardWindowState() : sendWindowState()).open) return { ok: false, why: 'outside-hours' };
 
   const gname = String(guest.name || '').trim() || 'אורח יקר';
   const occasion = String(ev[5] || '').trim() || 'אירוע';
@@ -11100,7 +11102,7 @@ async function handleResend(request, env, origin) {
   const viaAdmin = isAdmin(env, body.admin_key);
   const viaShir = env.RETELL_KEY && String(body.shir_key || '') === env.RETELL_KEY;
   if (!viaAdmin && !viaShir) return deny(403, 'bad-key', origin);
-  const res = await resendInvitation(env, body.phone);
+  const res = await resendInvitation(env, body.phone, { lateTok8: viaAdmin && /^[0-9a-f]{8}$/.test(String(body.late_tok8 || '')) ? String(body.late_tok8) : '' });
   return okJson(res, origin);
 }
 

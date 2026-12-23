@@ -79,6 +79,13 @@ export function sendWindowState(now = new Date()) {
     ? { open: true } : { open: false, why: 'hours' };
 }
 
+/* 23/12 Richard ("תוציא לסוויסה עכשיו… רק לסוויסה"): the hard guest window (09:00–20:30, Fri 13:00, never Shabbat), without the
+   narrower hours of cfg:send_window. Only for a one-event send the owner ordered by name; nothing automatic reads it. */
+export function hardWindowState(now = new Date()) {
+  const keep = WINDOW_OVERRIDE; WINDOW_OVERRIDE = null;
+  try { return sendWindowState(now); } finally { WINDOW_OVERRIDE = keep; }
+}
+
 /* Jewish holidays and their eves, when nobody wants a call about an RSVP.
    Hard-coded rather than computed: a wrong Hebrew-calendar conversion that
    nobody notices is worse than a list somebody has to extend once a year.
