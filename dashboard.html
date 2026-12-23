@@ -34,7 +34,7 @@
 <script src="assets/lead.js?v=234725bf"></script>
 <script src="assets/design-card.js?v=b974f4d2"></script>
 <script src="assets/theme3.js?v=02608264"></script>
-<script src="assets/pwa.js?v=1e98eb34"></script>
+<script src="assets/pwa.js?v=650b99d5"></script>
 <script src="assets/board-guide.js?v=bbdc1b70"></script>
 <script>IshurLead.init({ variant: 'v1' });</script>
 <script>
@@ -81,6 +81,17 @@
 <link rel="stylesheet" href="assets/skeleton.css?v=b4a08e1b"><!-- 28/11 board-speed: the board keeps its shape while its data is on the way -->
 <link rel="stylesheet" href="assets/motion.css?v=b1f9319f" media="print" onload="this.media='all'"><!-- not needed for the first paint: loaded without holding it -->
 <style>
+  /* 23/12 Richard: "הזמן חבר" is not a section of the board any more ("הרבה לא משתמשים בזה, זה תופס מקום"). It opens from the
+     account menu, in a window, and so does the home-screen card after its ✕. The app keeps its own account tab. */
+  html:not(.in-app) #main > #refCard{display:none!important}
+  #cardPop{position:fixed;inset:0;margin:auto;height:fit-content;max-height:calc(100dvh - 2rem);overflow:auto;width:min(480px,calc(100vw - 2rem));padding:0;border:1px solid var(--bdr);border-radius:8px;background:var(--card,#fff);color:inherit}
+  #cardPop::backdrop{background:rgba(0,0,0,.45)}
+  #cardPop > section.card{margin:0;border:none;box-shadow:none}
+  #cardPop .cp-x{position:sticky;top:0;display:flex;justify-content:flex-end;padding:.35rem .35rem 0;z-index:1}
+  #cardPop .cp-x button{min-width:44px;min-height:44px}
+  #cardPop .sec-tog,#cardPop .sec-sum{display:none}
+  #cardPop .card-h.sec-h{cursor:default;pointer-events:none}
+  #tierChip:empty{display:none}
   html.in-app .top .brand,html.in-app .theme-tog,html.in-app #pwaCard,html.in-app #addonsCard,
   html.in-app [data-addon],html.in-app [data-scope],html.in-app #upGo,html.in-app .toc,html.in-app #tierPopBg{display:none!important}
   /* 20/11 the app's tabs: a card shows only in the views named in its data-v; a card with no data-v shows in home */
@@ -977,11 +988,6 @@
       <button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" id="ctBtn">נוסח בהתאמה אישית</button>
       <!-- 18/11 Richard: opens a popup that shows the messages as the guests will see them, with this event's details -->
       <button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" id="pvBtn" style="margin-top:.4rem"><svg class="ic" aria-hidden="true"><use href="#ic-phone"/></svg>איך זה נראה למוזמנים</button>
-      <!-- 22/12 Richard: the wording of the other messages too (reminders, extra send, thank-you), each with its Meta state and until when it can be changed -->
-      <div id="ewWrap" hidden style="margin-top:.9rem;border-top:1px solid var(--line,#e4e2dc);padding-top:.7rem">
-        <div style="font-size:.86rem;font-weight:600;margin-bottom:.1rem">נוסח התזכורות והודעת התודה</div>
-        <div id="ewHost"></div>
-      </div>
     </div>
   </section>
 
@@ -1059,6 +1065,12 @@
   <section class="card" id="sendsCard">
     <div class="card-h">לוח השליחות</div>
     <div id="sends"></div>
+    <!-- 22/12 Richard: the wording of the other messages (reminders, extra send, thank-you), each with its Meta state and until when it
+         can be changed. 23/12 Richard: here, on the send board beside the rows it changes, not under the invitation. -->
+    <div id="ewWrap" hidden style="margin:0;border-top:1px solid var(--line,#e4e2dc);padding:.8rem 1rem .4rem">
+      <div style="font-size:.86rem;font-weight:600;margin-bottom:.1rem">נוסח התזכורות והודעת התודה</div>
+      <div id="ewHost"></div>
+    </div>
     <p class="note" id="changeNote" style="margin:0;padding:.7rem 1rem">
     שינויים אפשר לעשות עד <b>06:00</b> ביום השליחה
     <!-- 15/12 Richard: the rules of a send day in one place, behind an "i" -->
@@ -4387,6 +4399,31 @@
         if (then) then(evs && evs.length ? myEvents : null);
       })['catch'](function () { if (then) then(null); });
   }
+  /* 23/12 a card of the board shown in a window: the card itself is moved in (its own code keeps working) and moved back on close */
+  var IN_APP_MENU = document.documentElement.classList.contains('in-app');
+  function cardPop(id) {
+    var sec = $(id); if (!sec || !window.HTMLDialogElement) return false;
+    var dlg = $('cardPop');
+    if (!dlg) {
+      dlg = document.createElement('dialog'); dlg.id = 'cardPop';
+      dlg.innerHTML = '<div class="cp-x"><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm ic-btn-icon" data-cp-x aria-label="סגירה">✕</button></div>';
+      document.body.appendChild(dlg);
+      dlg.addEventListener('click', function (e) { if (e.target === dlg || e.target.closest('[data-cp-x]') || e.target.closest('[data-pwa-x]')) dlg.close(); });
+      dlg.addEventListener('close', function () {
+        var c = dlg.querySelector('section.card'), ph = document.getElementById('cardPopPh');
+        if (c && ph) { ph.parentNode.insertBefore(c, ph); ph.parentNode.removeChild(ph); if (c.id === 'pwaCard' && window.IshurPwa && IshurPwa.show) IshurPwa.show(false); }
+      });
+    }
+    if (dlg.open) dlg.close();
+    if (id === 'pwaCard' && window.IshurPwa && IshurPwa.show) IshurPwa.show(true);
+    if (sec.hidden) return false;
+    var ph = document.createElement('span'); ph.id = 'cardPopPh'; ph.hidden = true; sec.parentNode.insertBefore(ph, sec);
+    if (!PLAIN[id]) { try { setSection(sec, true); } catch (e0) {} }
+    dlg.appendChild(sec); sec.querySelector('[data-pwa-x]') && (dlg.querySelector('.cp-x').hidden = true) || (dlg.querySelector('.cp-x').hidden = false);
+    dlg.setAttribute('aria-label', (sec.querySelector('.card-h span') || sec).textContent.trim().slice(0, 40));
+    dlg.showModal(); return true;
+  }
+  window.__ishurCardPop = cardPop;
   (function () {
     var btn = $('acctBtn'), menu = $('acctMenu'); if (!btn || !menu) return;
     function close(focus) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); if (focus) btn.focus(); }
@@ -4401,6 +4438,9 @@
       h += '<hr><button type="button" class="ic-menu-i am-i" role="menuitem" data-go="settings">' + IshurIcons.svg('sliders') + '<span>הגדרות</span></button>' +
         /* 29/11: the guided tour is also reachable from the account button (assets/board-guide.js listens for data-guide-open) */
         (window.IshurGuide ? '<button type="button" class="ic-menu-i am-i" role="menuitem" id="amTour" data-guide-open="tour">' + IshurIcons.svg('play') + '<span>סיור מודרך</span></button>' : '') +
+        /* 23/12: the two cards that left the board */
+        (!IN_APP_MENU && data && data.referral_code ? '<button type="button" class="ic-menu-i am-i" role="menuitem" id="amRef" data-pop="refCard">' + IshurIcons.svg('star') + '<span>הזמן חבר</span></button>' : '') +
+        (!IN_APP_MENU && window.IshurPwa && IshurPwa.canShow && IshurPwa.canShow() ? '<button type="button" class="ic-menu-i am-i" role="menuitem" id="amInstall" data-pop="pwaCard">' + IshurIcons.svg('install') + '<span>הוספה למסך הבית</span></button>' : '') +
         '<a class="ic-menu-i am-i" role="menuitem" id="amHelp" target="_blank" rel="noopener" href="' + esc(($('wa') && $('wa').getAttribute('href')) || '#') + '">' + IshurIcons.svg('help') + '<span>עזרה</span></a>';
       menu.innerHTML = h;
     }
@@ -4414,6 +4454,7 @@
       var b = e.target.closest('[data-ev]');
       if (b) { close(false); var ev = myEvents[+b.dataset.ev]; if (ev && !isOpenEvent(ev)) openEvent(ev); return; }
       if (e.target.closest('[data-go="settings"]')) { close(false); openSettings(); return; }
+      var pp = e.target.closest('[data-pop]'); if (pp) { close(false); cardPop(pp.dataset.pop); return; }
       if (e.target.closest('[data-guide-open]')) { close(false); return; }
       if (e.target.closest('a')) close(false);
     });

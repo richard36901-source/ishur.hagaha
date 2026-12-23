@@ -47,12 +47,13 @@
     '.pw-dot{width:7px;height:7px;border-radius:4px;border:none;padding:0;background:var(--bdr,#ccc);cursor:pointer;transition:width .2s}.pw-dot.on{width:18px;background:var(--green2,#0F4C35)}' +
     '.pw-app{display:flex;flex-direction:column;align-items:center;gap:.55rem;text-align:center}.pw-app img{height:46px;width:auto;display:block}' +
     '.pw-soon{font-size:.74rem;color:var(--ink3,#7F8C86);border:1px solid var(--bdr,#E1E4DE);border-radius:6px;padding:.15rem .55rem}';
-  var lastMode = '';
+  var lastMode = '', forced = false;
   function ic(n) { return window.IshurIcons ? IshurIcons.svg(n) : ''; }
   function paint(mode) {
     var c = card(); if (!c) return;
     if (mode !== undefined) lastMode = mode || '';
-    if (standalone || ls(KEY_X)) { c.hidden = true; return; }
+    /* 23/12: after its ✕ the card is gone from the board for good; the account menu can still open it in a window (forced) */
+    if (standalone || (ls(KEY_X) && !forced)) { c.hidden = true; return; }
     if (!document.getElementById('pw-css')) { var st = document.createElement('style'); st.id = 'pw-css'; st.textContent = CSS; document.head.appendChild(st); }
     var b = c.querySelector('[data-pwa-body]'), slides = [], titles = [];
     if (lastMode === 'ios') {
@@ -90,5 +91,6 @@
   });
   function boot() { if (isIOS) paint('ios'); else paint(''); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-  window.IshurPwa = { savedToken: function () { return ls(KEY_T) || ''; }, standalone: function () { return standalone; } };
+  window.IshurPwa = { savedToken: function () { return ls(KEY_T) || ''; }, standalone: function () { return standalone; },
+    canShow: function () { return !standalone && !!card(); }, show: function (on) { forced = !!on; paint(); } };
 })();

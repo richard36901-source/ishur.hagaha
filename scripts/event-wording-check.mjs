@@ -92,6 +92,9 @@ async function open(url, vp, scheme, wd, o = {}) {
     return out == null ? route.fulfill({ status: 500, contentType: 'text/plain', body: 'down' }) : json(out);
   });
   await page.goto(base + url);
+  /* 23/12 Richard: on the client board the wording block moved from under the invitation into "לוח השליחות", a section that
+     starts folded. Navigation only: open that section, then every assertion below is the same as before. */
+  if (url.startsWith('/dashboard.html')) { await page.waitForFunction(() => !!(window.IshurBoard && document.querySelector('#main > #sendsCard')), null, { timeout: 10000 }).catch(() => {}); await page.waitForTimeout(600); await page.evaluate(() => { try { window.IshurBoard && IshurBoard.open('sends'); } catch (e) {} }); }
   return { cx, page, errs };
 }
 const shot = async (page, name) => { if (!shots) return; await page.evaluate(() => { const d = document.createElement('div'); d.id = 'testTag'; d.textContent = 'TEST · נתוני בדיקה, שמות בדויים'; d.style.cssText = 'position:fixed;top:0;left:0;z-index:99999;background:#b00020;color:#fff;font:700 13px sans-serif;padding:4px 10px'; document.body.appendChild(d); }); await page.screenshot({ path: path.join(shots, 'TEST-' + name + '.png') }); await page.evaluate(() => { const d = document.getElementById('testTag'); if (d) d.remove(); }); };
