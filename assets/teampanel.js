@@ -574,18 +574,37 @@
       if (!to) return null;
       var lab = to === 'done' ? 'סימון כבוצע: ' + r.title : 'סגירה: ' + r.title;
       var b = el('button', 'tp-done1'); b.type = 'button'; b.innerHTML = IC_OK; b.title = to === 'done' ? 'בוצע (עובר לבדיקה של מי שפתח/ה)' : 'סגירה'; b.setAttribute('aria-label', lab);
+      /* 23/12 Richard: ticks on several tasks one after the other all count. Each tick joins a queue and is
+         sent in turn (one write at a time: the server keeps one index document); no tick is dropped. */
+      if (S.tapping && S.tapping[r.id]) { b.disabled = true; b.classList.add('tp-wait'); }
       b.addEventListener('click', function () {
-        if (S.busy) return; S.busy = true; b.disabled = true;
-        var from = r.status;
-        api({ action: 'status', id: r.id, to: to, text: '', files: [] }).then(function (j) {
-          S.busy = false;
-          if (!j || !j.ok) { b.disabled = false; undoToast(j && j.error === 'opener-only' ? 'רק מי שפתח/ה סוגר/ת.' : 'לא עודכן, נסו שוב'); return; }
-          take(j); render();
-          undoToast(to === 'done' ? 'סומן כבוצע' : 'נסגרה', to === 'closed' ? [{ id: r.id, to: from, undo: true }] : null);
-          refresh();
-        });
+        if (!S.tapping) S.tapping = {};
+        if (S.tapping[r.id]) return;
+        S.tapping[r.id] = 1; b.disabled = true; b.classList.add('tp-wait');
+        tapQ.push({ id: r.id, to: to, from: r.status }); tapDrain();
       });
       return b;
+    }
+    var tapQ = [], tapRun = false, tapT = { done: 0, closed: 0, fail: 0, err: '', back: [] };
+    function tapDrain() {
+      if (tapRun) return;
+      var x = tapQ.shift();
+      if (!x) {
+        var t = tapT, n = t.done + t.closed; tapT = { done: 0, closed: 0, fail: 0, err: '', back: [] };
+        if (!n && !t.fail) return;
+        var text = n > 1 ? n + ' משימות סומנו' : t.closed ? 'נסגרה' : t.done ? 'סומן כבוצע' : '';
+        if (t.fail) text = (text ? text + ' · ' : '') + (t.err === 'opener-only' ? 'רק מי שפתח/ה סוגר/ת.' : t.fail > 1 ? t.fail + ' לא עודכנו, נסו שוב' : 'לא עודכן, נסו שוב');
+        render(); undoToast(text, t.back.length ? t.back : null); refresh();
+        return;
+      }
+      tapRun = true;
+      api({ action: 'status', id: x.id, to: x.to, text: '', files: [] }).then(function (j) {
+        tapRun = false; if (S.tapping) delete S.tapping[x.id];
+        if (!j || !j.ok) { tapT.fail++; tapT.err = (j && j.error) || tapT.err; }
+        else { take(j); if (x.to === 'closed') { tapT.closed++; tapT.back.push({ id: x.id, to: x.from, undo: true }); } else tapT.done++; }
+        if (tapQ.length) render();
+        tapDrain();
+      });
     }
     function toggle(id) { if (!S.sel) S.sel = {}; if (S.sel[id]) delete S.sel[id]; else S.sel[id] = 1; render(); }
     var undoEl = null, undoT = null;
