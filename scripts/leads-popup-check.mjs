@@ -243,8 +243,9 @@ for (const scheme of ['light', 'dark']) {
   const sv = calls.slice(c0).filter(c => /call-log$/.test(c.name));
   ok(sv.length === 1 && sv[0].b.facts.pkg === 'פרמיום' && sv[0].b.facts.calls === 'בלי שיחות', 'the recommended package and with/without calls are saved with the update', JSON.stringify(sv.map(c => c.b.facts)));
   await page.click('#lup [data-luclose]'); await page.waitForTimeout(300);
-  await page.click('#viewTog'); await page.waitForTimeout(150);
-  ok((await vis('#hd > *')).length >= 21, '"כל העמודות" brings the monday columns back');
+  /* 22/12 Richard: "כל העמודות" was removed. The button is gone, and a device that saved that view gets the normal row */
+  await page.evaluate(() => localStorage.setItem('ishur_leads_view', 'all')); await page.reload(); await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(400);
+  ok(await page.$$eval('#viewTog', e => e.length) === 0 && (await vis('#hd > *')).length < 21 && await page.$$eval('#rows .lead[data-p]', r => r.length) === LEADS.length && await page.evaluate(() => !document.documentElement.classList.contains('lv-all')), 'no "כל העמודות" button; with a saved "all" view the rows load in the normal view');
   ok(!errs.length, 'no page errors', errs.join(' | '));
   await cx.close();
 }

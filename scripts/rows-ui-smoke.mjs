@@ -847,8 +847,8 @@ if (want('board')) {
   if (shots) await page.screenshot({ path: path.join(shots, 'leads-board-1440.png') });
   /* the sync stamp and the manual refresh */
   ok(/^עודכן ממאנדיי לפני/.test(await page.$eval('#syncT', e => e.textContent)) && await page.$eval('#sync', e => !e.classList.contains('bad')), 'the stamp says when the board was last read', await page.$eval('#syncT', e => e.textContent));
-  c0 = calls.length; await page.click('#refresh'); await page.waitForTimeout(400);
-  ok(calls.slice(c0).some(c => c.name === 'crm/leads/board' && c.search === 'fresh=1' && c.method === 'GET'), 'the refresh button reads the board again (GET crm/leads/board?fresh=1)');
+  /* 22/12 Richard: "רענון ממאנדיי" and "כל העמודות" were removed; the rows are there without them, and the saved "all" view (set above) fell back */
+  ok(await page.$$eval('#refresh, #viewTog', e => e.length) === 0 && await page.$$eval('#rows .lead', r => r.length) > 0 && await page.evaluate(() => !document.documentElement.classList.contains('lv-all') && localStorage.getItem('ishur_leads_view') === null), 'no refresh button and no "כל העמודות"; the rows are loaded; a saved "all" view falls back to the normal row');
   /* monday → the page: a change made in monday lands without a reload */
   await page.evaluate(() => { window.__mark = 1; });
   remote.push({ ...toItem(LEADS[1]), status: 'סגר', owner: 'נועה', rev: Date.now() });
@@ -873,7 +873,7 @@ if (want('board')) {
   await page.click('#hd [data-sort="name"]'); await page.waitForTimeout(100);
   const desc = await page.$$eval('#rows .grp[data-g="פעילים"] + .gbody .lead .n .t', ts => ts.map(t => t.childNodes[0].textContent));
   ok(JSON.stringify(asc) === JSON.stringify(['יוסי כהן', 'מיכל אברהם', 'ללא שם']) && JSON.stringify(desc) === JSON.stringify(['מיכל אברהם', 'יוסי כהן', 'ללא שם']) && await page.$eval('#hd [data-sort="name"]', b => b.getAttribute('aria-sort')) === 'descending', 'a click on a column header sorts by it, a second click reverses; a lead without a value stays last', asc.join(',') + ' / ' + desc.join(','));
-  await pick(page, '#owSelBtn', 'שלו');
+  await page.click('#fltBtn'); await pick(page, '#owSelBtn', 'שלו');   /* 22/12 the four filters sit behind the one "סינון" button */
   ok(await page.$$eval('#rows .lead', r => r.length) === 1 && (await page.$eval('#shown', e => e.textContent)) === '1 מוצגים', 'the טיפול filter (our menu) filters the list');
   await pick(page, '#owSelBtn', 'טיפול: כולם');
   /* "ניסינו להשיג" in the row, and what the lead asked for */
@@ -945,7 +945,7 @@ if (want('board')) {
     const { page, cx, errs } = await open('/next/leads.html', { width: 390, height: 844 }, 'dark');
     await page.waitForSelector('#rows .lead[data-p]'); await page.waitForTimeout(500);
     ok((await page.$eval(R4 + ' .n small.ms', e => e.textContent)) === 'לחזור: מחר 13:00–17:00', 'phone row: what the lead asked for, in the quiet line');
-    ok(/^עודכן ממאנדיי/.test(await page.$eval('#syncT', e => e.textContent)) && await shown(page, '#refresh') === 1 && await page.$eval('#refresh', b => b.getBoundingClientRect().height >= 44), 'phone: the stamp and a 44px refresh button');
+    ok(/^עודכן ממאנדיי/.test(await page.$eval('#syncT', e => e.textContent)) && await shown(page, '#refresh') === 0 && await page.$eval('#fltBtn', b => b.getBoundingClientRect().height >= 44), 'phone: the stamp, no refresh button (removed 22/12), a 44px "סינון" button');
     await page.click(R4 + ' .n'); await page.waitForSelector('#lsheet.in'); await page.waitForTimeout(400);
     ok((await page.$eval('#lsheet .cbline', e => e.textContent)) === 'ביקש/ה שנחזור: מחר 13:00–17:00', 'phone sheet: "ביקש/ה שנחזור: …" on top');
     remote.push({ ...toItem(LEADS[3]), status: 'שיחה חוזרת', next: day(1), rev: Date.now() });

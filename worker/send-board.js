@@ -167,7 +167,7 @@ function dueDate(type, ev) {
   switch (type) {
     case 'w1': return ev.waves[1] || null;
     case 'w2': return ev.waves[2] || null;
-    case 'w3': return ev.waves[3] || null;
+    case 'w3': return ev.extra_paid === false ? null : ev.waves[3] || null;   /* 22/12: a wave 3 whose add-on was not bought never goes (index.js holds it) — it is not "due" */
     case 'w4': return ev.waves[4] || null;   /* set by the caller from KV rem2:<token> (not a sheet column) */
     case 'daybefore': return dayBeforeSendDay(ev.date) || add(ev.date, -1);   /* 04/12: Friday for a Sunday event */
     case 'table': return ev.date || null;
@@ -451,6 +451,7 @@ export async function sendBoardData(env, deps, b = {}) {
     try { const ct = JSON.parse((await env.RATE.get('customtmpl:' + ev.token)) || 'null'); if (ct && ct.name) ev.custom_template = ct.name; } catch {}
     try { ev.gift_on = giftActive(JSON.parse((await env.RATE.get('giftlinks:' + ev.token)) || 'null')); } catch { ev.gift_on = false; }
     /* 22/12: the second reminder's day (wave 4) lives in KV, not on the sheet; rem2off = this event has none */
+    try { ev.extra_paid = !!(await env.RATE.get('extrasend:' + ev.token)); } catch {}
     try { const r2 = String((await env.RATE.get('rem2:' + ev.token)) || '').slice(0, 10); if (/^\d{4}-\d{2}-\d{2}$/.test(r2) && !(await env.RATE.get('rem2off:' + ev.token))) ev.waves[4] = r2; } catch {}
   }));
   const ids = deps.guestPhoneIds(env);
@@ -489,15 +490,17 @@ export async function sendBoardData(env, deps, b = {}) {
       }
     }
   }
-  const { marks } = await plannedMarks(env, want);
+  const { marks, stats: markStats, failed: markFailed } = await plannedMarks(env, want);
   const at = i => (i < 0 ? null : marks[i]);
-  for (const [k, m, wst, err, dead] of slots) markers[k] = { m: at(m), wst: at(wst), err: at(err), dead: at(dead) };
+  /* 22/12: the listing showed the "sent" marker but its read failed → the guest WAS sent to (value unknown), never "in the queue" */
+  for (const [k, m, wst, err, dead] of slots) markers[k] = { m: at(m) || (markFailed && markFailed.has(m) ? '?' : null), wst: at(wst), err: at(err), dead: at(dead) };
 
   const coverageFrom = rows.length ? deps.ilDate(new Date(rows[rows.length - 1].ts)) : today;
   const data = aggregateSendBoard({ today, now: Date.now(), events, guests, waOut, waStatus, waIn, markers, gates, detail, coverageFrom });
   data.window_days = days;
   data.oldest_row_at = rows.length ? rows[rows.length - 1].at : null;
   data.gates = gates;
+  data.marks = { wanted: want.length, failed: (markStats && markStats.failed) || 0 };   /* failed > 0: the plan does not conclude "not sent" from this board */
   data.codes = BOARD_CODES.map(c => ({ code: c, he: failHe(c) }));
   /* 03/11: linked sub-events (שבת חתן) — their ONE message type, from their own markers */
   try { data.subevents = await subeventBoard(env, raw, { kvPrefix: deps.kvPrefix, normPhone: deps.normPhone || (x => String(x || '').replace(/\D/g, '').replace(/^0/, '972')), token }); } catch { data.subevents = []; }

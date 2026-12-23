@@ -50,7 +50,7 @@ import { clientWaba, clientToken, clientOnPortfolio, clientPhoneId, isGuestPhone
 import { sendCtaUrl, sendReplyButtons, sendList, guestCapacity, guestCapScope, pinGuestPhone, guestPortfolioBudget } from './whatsapp.js';
 import { fitBatch, dynamicPace } from './budget.js';
 import * as tguard from './templateguard.js';
-import { eventDayMessageFor, eventDayOwner, edMarkKey, ED_MARK_TTL, dayBeforeAllowed, dayBeforeDropped, dayBeforeSendDay, dayBeforeEarly, setFridayDayBefore, addrOnEventDay, addrDayCheck, ADDR_DAY_HE, navTarget, COMBO_NAMES, dayBeforeMessageFor, eventDayNeeded, eventStarted, retryDayAllowed, pastEventDayCutoff, eventDayOver, eventDayRetryAllowed, EVENT_DAY_CUTOFF_MIN } from './eventday.js';
+import { eventDayMessageFor, eventDayOwner, edMarkKey, ED_MARK_TTL, dayBeforeAllowed, dayBeforeNotYet, dayBeforeDropped, dayBeforeSendDay, dayBeforeEarly, setFridayDayBefore, addrOnEventDay, addrDayCheck, ADDR_DAY_HE, navTarget, COMBO_NAMES, dayBeforeMessageFor, eventDayNeeded, eventStarted, retryDayAllowed, pastEventDayCutoff, eventDayOver, eventDayRetryAllowed, EVENT_DAY_CUTOFF_MIN } from './eventday.js';
 import { giftActive, giftThanksWait, GIFT_THANKS_PROMO, giftView, giftKey, declineGiftText, eventDayGiftSlot, eventHasSeating, giftVariantName, giftButtonComponent, giftSlug, planGiftBlast, giftPageHtml, cleanLink, giftRoute, giftCountable, giftHitKey, giftStats, GIFT_HIT_TTL, GIFT_METHODS } from './gifts.js';
 import { waveNoteDeps } from './whatsapp.js';
 import { sendText, sendImage, sendTemplate, sendOtpTemplate, inviteText, parseInboundReply, extractInbound, findGuestByPhone, partyFromText, guestIntent, isQuestion, touchConversation, convPutOpts, guestsReady } from './whatsapp.js';
@@ -6696,6 +6696,9 @@ async function customTemplateSubmit(env, token, text, ev, buttons, extra) {
   /* 01/11: submitted from the upload screen seconds after setup — the sheet
      row may not carry the artwork yet, but KV already does */
   if (!invite && env.RATE) { try { if (await env.RATE.get('img:' + token, 'stream')) invite = 'https://go.ishur.io/img/' + token; } catch {} }
+  /* 23/12 (event 130eba17): a client who uploaded a VIDEO and wrote an own wording got the wording with no media, because
+     only the picture was looked at here. The video beats the picture, as in the house invitation (videoUrl in sendWave). */
+  if (env.RATE && await env.RATE.get('vidok:' + token).catch(() => null)) invite = 'https://go.ishur.io/vid/' + token;
   const components = [];
   let header = 'NONE';
   if (invite) {
@@ -8438,7 +8441,10 @@ async function runDailyEngineBody(env, dry, todayOverride, opts = {}) {
       await logEvent(env, { area: 'שליחה', action: 'יום-לפני דולג — האירוע היום', ok: true, token, detail: `לא נשלח באיחור · ${missed.size} אורחים מאושרים לא קיבלו אותו — יקבלו רק את הודעת יום האירוע` }).catch(() => {});
       out.push({ token, type: 'day_before_dropped', missed: missed.size });
     }
-    if (fileUp && !addrDay && dayBeforeAllowed(today, date) &&
+    /* 22/12: dbfrom:<token> = "HH:MM" → this event's day-before waits for that hour (the pacer's later ticks send it) */
+    const dbFrom = env.RATE && !dry ? await env.RATE.get('dbfrom:' + token).catch(() => null) : null;
+    const dbWait = dbFrom ? dayBeforeNotYet(dbFrom, new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date())) : false;
+    if (fileUp && !addrDay && !dbWait && dayBeforeAllowed(today, date) &&
         !(env.RATE && await env.RATE.get('daybefore:' + token))) {
       let sent = 0, failed = 0, would = 0, cut = false; const seen = new Set();
       /* 04/12: a Sunday event on Friday. Only the "ביום ראשון" wording may go; a guest it does not cover is left for the event-day message */

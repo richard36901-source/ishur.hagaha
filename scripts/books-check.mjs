@@ -15,6 +15,7 @@
    The sums here are made by this script from the rows (not taken from the server's own totals).
    The admin key is read from the file and never printed. Exit code 0 = pass, 1 = fail. */
 import { readFileSync } from 'node:fs';
+import { request as httpsRequest } from 'node:https';
 import { homedir } from 'node:os';
 
 const args = process.argv.slice(2), base = String(args[0] || '').replace(/\/+$/, '');
@@ -27,8 +28,12 @@ if (!KEY) { console.error('no key in the key file'); process.exit(2); }
 const cents = (n) => Math.round((Number(n) || 0) * 100), ils = (c) => (c / 100).toFixed(2);
 const CATS = { 'וואטסאפ': 'wa', 'שיחות': 'calls', 'פרסום': 'ads', 'דיילות': 'hostess', 'עלויות אירוע': 'event', 'קבועות וכלים': 'fixed', 'ידני': 'manual', 'עמלות סליקה': 'fees' }, KEYS = Object.values(CATS);
 const IN = 'הכנסה', REFUND = 'החזר', OUT = 'הוצאה', YES = 'כן';
-const post = (body) => fetch(base + '/api/books', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Key': KEY }, body: JSON.stringify(body) }).then((r) => r.json());
-const profitNow = () => fetch(base + '/api/ops/profit?fresh=1', { headers: { 'X-Admin-Key': KEY } }).then((r) => r.json());
+/* node's fetch adds sec-fetch-* headers, and production refuses the shared key from anything that looks like a browser: plain https */
+const call = (path, method, body) => new Promise((res, rej) => { const u = new URL(base + path); const data = body ? JSON.stringify(body) : null;
+  const rq = httpsRequest({ hostname: u.hostname, path: u.pathname + u.search, method, headers: Object.assign({ 'X-Admin-Key': KEY }, data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}) }, (r) => { let t = ''; r.setEncoding('utf8'); r.on('data', (c) => { t += c; }); r.on('end', () => { try { res(JSON.parse(t)); } catch (e) { rej(new Error('bad json ' + r.statusCode)); } }); });
+  rq.on('error', rej); if (data) rq.write(data); rq.end(); });
+const post = (body) => call('/api/books', 'POST', body);
+const profitNow = () => call('/api/ops/profit?fresh=1', 'GET');
 
 /* what one period of the rows adds up to, in agorot */
 function sums(rows, from, to) {
