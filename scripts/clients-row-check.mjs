@@ -190,7 +190,8 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   ok(hd && hd.href === 'tel:+972521234567' && hd.n === 1 && hd.t === T(1) && hd.rep === 0, 'window: the number in the header dials the same way', JSON.stringify(hd));
 
   /* 3 · the feedback request: a copy, with this event's link; no send button, nothing sent */
-  await page.click('#pop [data-mgcat="links"]'); await page.waitForTimeout(150);
+  await page.click('#pop [data-mgcat="overview"]'); await page.waitForTimeout(150);   /* 22/12 four tabs: the feedback copy is in "סקירה" → קישורים, behind "עוד" */
+  if (!(await page.$eval('#pop details[data-more="ov-links"]', d => d.open))) { await page.click('#pop details[data-more="ov-links"] > summary'); await page.waitForTimeout(150); }
   const fbBtn = await page.evaluate(() => { const b = document.querySelector('#pop [data-act="fblinks"]'), g = b.closest('.mg-g'), q = b.getBoundingClientRect(); return { n: document.querySelectorAll('#pop [data-act="fblinks"]').length, label: b.textContent.trim(), group: g.querySelector('.mg-gt').textContent.trim(), others: [...g.querySelectorAll('button,a')].length, send: [...document.querySelectorAll('#pop button, #pop a')].filter(x => /בקש משוב/.test(x.textContent)).length, shown: b.getClientRects().length > 0, h: Math.round(q.height), tip: b.dataset.tip || b.title }; });
   ok(fbBtn.n === 1 && fbBtn.shown && fbBtn.label === 'העתק הודעת בקשת משוב' && fbBtn.group === 'משוב' && fbBtn.others === 1, 'window: group "משוב" with one button, "העתק הודעת בקשת משוב"', JSON.stringify(fbBtn).slice(0, 120));
   ok(fbBtn.send === 0 && /לא נשלח כלום/.test(fbBtn.tip), 'no "בקש משוב מהלקוח" send button (no route sends this text); the tooltip says nothing is sent');

@@ -197,7 +197,7 @@ for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const scheme of ['light',
   o = await open('/next/clients.html', { width: vw, height: vh }, scheme, wd);
   await o.page.waitForSelector('#list .cr[data-t]'); await o.page.waitForTimeout(400);
   if (desk) await o.page.click('#list .cr[data-t="' + TOK + '"] [data-go=manage]'); else { await o.page.click('#list .cr[data-t="' + TOK + '"] .c-n'); await o.page.waitForSelector('[data-cr=manage], #pop .pop'); if (!(await o.page.$('#pop .pop'))) await o.page.click('[data-cr=manage]'); }
-  await o.page.waitForSelector('#pop .pop'); await o.page.click('#pop [data-mgcat="invite"]');
+  await o.page.waitForSelector('#pop .pop'); await o.page.click('#pop [data-mgcat="sends"]');   /* 22/12 four tabs: the wording block is in "שליחות והודעות" */
   await o.page.waitForSelector('#pop [data-ewhost] [data-ew]', { timeout: 10000 }).catch(() => {});
   rows = await rowsOf(o.page);
   ok(rows.map(r => r.k).join(',') === 'invite,reminder,thanks', 'the team sees the invitation too', JSON.stringify(rows.map(r => r.k)));

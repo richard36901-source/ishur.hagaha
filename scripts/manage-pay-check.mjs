@@ -81,7 +81,8 @@ async function open(viewport, scheme) {
 async function openAddons(page, tok, desk) {
   if (desk) await page.click('#list .cr[data-t="' + tok + '"] [data-go=manage]');
   else await page.click('#list .cr[data-t="' + tok + '"] .c-n');   /* 05/12 Richard: a tap on the row opens the window on every width, no chooser on the way */
-  await page.waitForSelector('#pop .pop'); await page.click('#pop [data-mgcat="addons"]');
+  await page.waitForSelector('#pop .pop'); await page.click('#pop [data-mgcat="pay"]');   /* 22/12 four tabs: "תשלומים ותוספות"; the links that were made are behind its "עוד" fold */
+  if (!(await page.$eval('#pop details[data-more="pay-hist"]', d => d.open))) await page.click('#pop details[data-more="pay-hist"] > summary');
   await page.waitForSelector('#popAdd .mg-doc, #popAdd [data-empty]'); await page.waitForTimeout(200);
 }
 const sent = (from) => calls.slice(from).filter(c => c.name === 'admin/paylink-send');

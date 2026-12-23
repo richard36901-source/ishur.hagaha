@@ -160,6 +160,18 @@ async function pick(page, triggerSel, text) {
   catch (e) { throw new Error('menu option "' + text + '" from ' + triggerSel + ': ' + await page.evaluate(() => { const p = document.querySelector('.im-pop'); return p ? [...p.querySelectorAll('.im-o')].map(o => o.textContent.trim()).join('|') : 'the menu is not open'; })); }
   await page.waitForTimeout(300);
 }
+/* 22/12 Richard: the client card has four tabs (overview · sends · pay · client) instead of seven categories, some controls sit behind an
+   "עוד" fold, and the client-state choice is inside the one "סינון" menu. These helpers only get the check to the same control. */
+const mgFold = async (page, k) => { const d = '#pop details[data-more="' + k + '"]'; if (!(await page.$eval(d, e => e.open))) { await page.click(d + ' > summary'); await page.waitForTimeout(150); } };
+const mgFoldsOpen = (page, cat) => page.evaluate((cat) => document.querySelectorAll('#pop [data-mgp="' + cat + '"] details').forEach(d => { d.open = true; }), cat);
+async function pickState(page, text) {
+  const was = await page.isVisible('#cfMenu');
+  if (!was) { await page.click('#cfBtn'); await page.waitForSelector('#cfMenu.on'); }
+  try { await page.locator('#cfMenu [data-fa]').filter({ hasText: new RegExp('^\\s*' + text + '\\s*$') }).click({ timeout: 5000 }); }
+  catch (e) { throw new Error('"סינון" option "' + text + '": ' + await page.evaluate(() => [...document.querySelectorAll('#cfMenu [data-fa]')].map(o => o.textContent.trim()).join('|'))); }
+  if (!was) await page.click('#cfBtn');
+  await page.waitForTimeout(300);
+}
 /* the popup's controls: what each one is wired to (the old page's handlers key on these attributes) */
 const inventory = (page) => page.evaluate(() => {
   const p = document.querySelector('#pop .pop'); if (!p) return null;
@@ -219,9 +231,9 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
     await page.evaluate(() => window.scrollTo(0, 0));
   }
   ok(await shown(page, 'select, input[type=date]') === 0, 'no native select or date input on screen');
-  await pick(page, '#fActiveBtn', 'לא פעילים');
+  await pickState(page, 'לא פעילים');
   ok(await page.$$eval('#list .cr[data-t]', rs => rs.length) === 0 && await shown(page, '#empty') === 1, 'the active filter, from our menu, filters the list');
-  await pick(page, '#fActiveBtn', 'הכל');
+  await pickState(page, 'הכל');
   ok(!(await page.content()).includes('<b>x</b>'), 'client name is escaped');
   const chat = await r1.$eval('a[data-chat]', a => a.getAttribute('href'));
   ok(chat === 'inbox.html#p=972521234567', 'chat bubble → inbox with the phone', chat);
@@ -293,12 +305,13 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
   ok((await page.$eval('#popSum', b => b.textContent)).includes('מגיעים'), 'event state loaded into #popSum');
   ok((await page.$eval('#popMail', i => i.value)) === 'dana@example.com', 'email loaded into #popMail');
   const cats = await page.$$eval('#pop [data-mgcat]', bs => bs.map(b => b.textContent.trim()));
-  ok(cats.length >= 5, 'category navigation: ' + cats.join(' · '));
+  ok(cats.join('|') === 'סקירה|שליחות והודעות|תשלומים ותוספות|לקוח ומסמכים', 'category navigation: ' + cats.join(' · '));
   const emoji = await page.$eval('#pop .pop', p => /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(p.innerText));
   ok(!emoji, 'no emoji icons in the popup');
-  for (const cat of ['details', 'state', 'invite', 'links', 'addons', 'docs', 'actions']) {
+  for (const cat of ['overview', 'sends', 'pay', 'client']) {
     const b = await page.$('#pop [data-mgcat="' + cat + '"]'); if (!b) { ok(false, 'category ' + cat + ' exists'); continue; }
-    await b.click(); await page.waitForTimeout(cat === 'state' ? 400 : cat === 'docs' ? 1200 : 150);
+    await b.click(); await page.waitForTimeout(cat === 'sends' ? 400 : cat === 'client' || cat === 'pay' ? 1200 : 150);
+    await mgFoldsOpen(page, cat); await page.waitForTimeout(150);   /* what the old categories showed at once is partly behind "עוד" now: open it, so the checks below see the same controls */
     ok(await page.$eval('#pop [data-mgp="' + cat + '"]', p => !p.hidden) && await page.$$eval('#pop [data-mgp]:not([hidden])', ps => ps.length) === 1, cat + ': only its panel shows');
     ok(await noHScroll(page), cat + ': no horizontal page scroll');
     const ov = await page.evaluate(() => { const m = document.querySelector('#pop .mg-main'), r = m.getBoundingClientRect(); const bad = [...m.querySelectorAll('*')].filter(el => { if (!el.offsetParent) return false; const q = el.getBoundingClientRect(); return q.width && (q.left < r.left - 1 || q.right > r.right + 1); }).map(el => el.tagName + '.' + el.className); return { sw: m.scrollWidth <= m.clientWidth + 1, bad: bad.slice(0, 3) }; });
@@ -319,10 +332,11 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
   {
     /* 28/11 "מסמכים ותיעוד": the client's invoices, and the calls with the client's own number (the terms proof has its own run below) */
     const d0 = pg0;
-    await page.click('#pop [data-mgcat="docs"]'); await page.waitForSelector('#popCalls .x-row[data-i]'); await page.waitForTimeout(500);
+    await page.click('#pop [data-mgcat="pay"]'); await page.waitForTimeout(1000);   /* the invoices are in "תשלומים ותוספות" */
     const inv = await page.$$eval('#popInv .mg-doc', ds => ds.map(d => ({ t: d.innerText.replace(/\s+/g, ' '), href: d.querySelector('a').getAttribute('href'), target: d.querySelector('a').target })));
     ok(inv.length === 2 && inv[0].href === 'https://www.greeninvoice.co.il/d/10231' && inv[1].href === 'https://www.greeninvoice.co.il/d/10240' && inv.every(i => i.target === '_blank') && /רכישה · 10231/.test(inv[0].t) && /₪379/.test(inv[0].t) && /תוספת · 10240/.test(inv[1].t), 'docs: a link to each invoice of the event (purchase + add-on), with number, date and sum; a link that is not https is left out', inv.map(i => i.t).join(' | '));
-    ok(await shown(page, '#pop [data-mgp="docs"] [data-ops="invoice_resend"]') === 1 && await page.$$eval('#pop [data-ops="invoice_resend"]', b => b.length) === 1, 'docs: "שליחת חשבונית מחדש" sits beside the invoices (once in the sheet)');
+    ok(await shown(page, '#pop [data-mgp="pay"] [data-ops="invoice_resend"]') === 1 && await page.$$eval('#pop [data-ops="invoice_resend"]', b => b.length) === 1, 'docs: "שליחת חשבונית מחדש" sits beside the invoices (once in the sheet)');
+    await page.click('#pop [data-mgcat="client"]'); await page.waitForSelector('#popCalls .x-row[data-i]'); await page.waitForTimeout(500);   /* the terms proof, the calls and the client file are in "לקוח ומסמכים" */
     ok(await page.$eval('#popConsG', g => g.hidden), 'docs: while the terms-proof route is not deployed (404) the block is not shown');
     const cl = calls.slice(d0).filter(c => c.name === 'calls-log');
     ok(cl.length === 2 && cl.every(c => c.b.q === '521234567' && c.b.queue === false) && cl[1].b.cursor === 'c1' && !calls.slice(d0).some(c => c.name === 'calls-totals'), 'docs: the calls are read once per client (redraws of the sheet do not read again) by the client\'s number only, no queue, no totals, walking every page of the range', JSON.stringify(cl.map(c => [c.b.q, c.b.cursor, c.b.from])));
@@ -331,7 +345,7 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
     await page.click('#popCalls .x-row[data-i]'); await page.waitForSelector('#popCalls .x-exp'); await page.waitForTimeout(300);
     const ex = await page.$eval('#popCalls .x-exp', x => x.innerText.replace(/\s+/g, ' '));
     ok(/הורדת הקלטה/.test(ex) && /העתק קישור/.test(ex) && /שלום דנה/.test(ex), 'docs: a call opens in place with the log\'s player row: download, copy link, transcript', ex.slice(0, 140));
-    const pf = await page.$eval('#popFile', a => ({ href: a.getAttribute('href'), target: a.target, tip: a.dataset.tip, first: a.closest('.mg-g') === document.querySelector('#pop [data-mgp="docs"] .mg-g'), primary: a.classList.contains('p'), t: a.textContent.trim() }));
+    const pf = await page.$eval('#popFile', a => ({ href: a.getAttribute('href'), target: a.target, tip: a.dataset.tip, first: a.closest('.mg-g') === document.querySelector('#pop [data-mgp="client"] .mg-g'), primary: a.classList.contains('p'), t: a.textContent.trim() }));
     ok(pf.href === 'client-file.html?t=' + EVENTS[0].token && pf.target === '_blank' && pf.first && pf.primary && pf.t === 'תיק לקוח · ציר זמן מלא' && pf.tip.startsWith('כל ההודעות, השיחות, התשלומים והפעולות של הלקוח בלוח, עם מי ביצע כל פעולה, ואפשרות להוריד מסמך תיעוד'), 'docs: "תיק לקוח · ציר זמן מלא" on top of the category, the primary button, new tab, with the tooltip', JSON.stringify(pf).slice(0, 200));
     ok(await page.$eval('#popCallsAll', a => a.getAttribute('href')) === 'admin.html?view=calls&ev=' + EVENTS[0].token.slice(0, 8) && await page.$eval('#popCallsAll', a => a.target === '_blank'), 'docs: "כל השיחות של האירוע" opens the calls log on this event (first 8 of the token)');
     ok(await noHScroll(page) && await page.$eval('#pop .mg-main', m => m.scrollWidth <= m.clientWidth + 1), 'docs: nothing wider than the sheet');
@@ -348,20 +362,20 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
     ok(/מהמספר של נועה/.test(T['link-dashboard'] || '') && /מייל/.test(T['link-dashboard']) && /בלי שאלה/.test(T['link-dashboard']), 'tooltip "שלח קישור ללוח": one WhatsApp from Noa\'s number, also by mail, sent at once');
     ok(/לא נשלח כלום/.test(T['copy-upload'] || '') && /לא נשלח כלום/.test(T.fblinks || ''), 'tooltips of the copy buttons: nothing is sent');
     if (desk) {
-      await page.click('#pop [data-mgcat="actions"]'); await page.waitForTimeout(100);
+      await page.click('#pop [data-mgcat="pay"]'); await page.waitForTimeout(100);   /* "סימון שולם" is in "תשלומים ותוספות" */
       await page.hover('#pop [data-ops="mark_paid"]'); await page.waitForSelector('.mg-tip.in');
       const tp = await page.evaluate(() => { const t = document.querySelector('.mg-tip'), b = document.querySelector('#pop [data-ops="mark_paid"]'), r = t.getBoundingClientRect(); return { same: t.textContent === b.dataset.tip, native: b.hasAttribute('title'), inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, rad: parseFloat(getComputedStyle(t).borderTopLeftRadius) }; });
       ok(tp.same && !tp.native && tp.inside && tp.rad <= 8, 'hover shows our tooltip (not the browser\'s) with the button\'s text', JSON.stringify(tp));
       if (shots) await page.screenshot({ path: path.join(shots, 'popup-tooltip-' + tag + '.png') });
       await page.mouse.move(5, 5); await page.waitForTimeout(250);
       ok(await page.$('.mg-tip.in') === null && await page.$eval('#pop [data-ops="mark_paid"]', b => b.title === b.dataset.tip), 'it goes away with the mouse; the title attribute is back');
-      await page.focus('#pop [data-mgcat="actions"]'); await page.keyboard.press('Tab'); await page.waitForTimeout(150);
+      await page.focus('#pop [data-mgcat="pay"]'); await page.keyboard.press('Tab'); await page.waitForTimeout(150);
       ok(await page.evaluate(() => { const t = document.querySelector('.mg-tip.in'); return !!t && t.textContent === document.activeElement.dataset.tip; }), 'keyboard focus shows the tooltip of the focused button');
       await page.keyboard.press('Escape'); await page.waitForSelector('#pop .pop', { state: 'detached' }).catch(() => {});
       await openManageOf(EVENTS[0].token); await page.waitForTimeout(500);
     } else {
       /* a long press on a touch screen writes the line under the button's group and does not press the button */
-      await page.click('#pop [data-mgcat="actions"]'); await page.waitForTimeout(100);
+      await page.click('#pop [data-mgcat="client"]'); await page.waitForTimeout(100); await mgFold(page, 'dz');   /* "סמן לא פעיל" is in "לקוח ומסמכים", inside the closed danger zone */
       const c0 = calls.length;
       await page.evaluate(() => { const b = document.querySelector('#pop [data-act="active"]'), r = b.getBoundingClientRect(), o = { bubbles: true, pointerType: 'touch', clientX: r.left + 20, clientY: r.top + 20, pointerId: 7 }; b.dispatchEvent(new PointerEvent('pointerdown', o)); setTimeout(() => { b.dispatchEvent(new PointerEvent('pointerup', o)); b.click(); }, 700); });
       await page.waitForSelector('#mgHelp'); await page.waitForTimeout(400);
@@ -373,13 +387,13 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
   }
   // the old handlers still fire: a click on "שלח קישור ללוח" posts client-link for this token
   page.once('dialog', d => d.accept());
-  await page.click('#pop [data-mgcat="links"]');
+  await page.click('#pop [data-mgcat="overview"]'); await mgFold(page, 'ov-send');   /* "שלח קישור ללוח" is in "סקירה" → קישורים, behind "שליחת קישורים ללקוח" */
   const before = calls.length;
   await page.click('#pop [data-act="link-dashboard"]'); await page.waitForTimeout(400);
   const hit = calls.slice(before).find(c => c.name === 'client-link');
   ok(hit && hit.b.token === EVENTS[0].token && hit.b.kind === 'dashboard', 'שלח קישור ללוח → client-link (same handler)');
-  ok(await page.$eval('#pop [data-mgp="links"]', p => !p.hidden), 'the redraw after an action keeps the chosen category');
-  await page.click('#pop [data-mgcat="details"]');
+  ok(await page.$eval('#pop [data-mgp="overview"]', p => !p.hidden), 'the redraw after an action keeps the chosen category');
+  await page.click('#pop [data-mgcat="client"]');   /* the entry code is in "לקוח ומסמכים" */
   await page.click('#pop [data-pin="toggle"]'); await page.waitForTimeout(300);
   ok((await page.$eval('#popPinV', v => v.textContent)).includes('4821'), 'הצג shows the entry code (same handler)');
   await page.click('#pop .mg-x'); await page.waitForTimeout(100);
@@ -387,7 +401,7 @@ if (want('clients')) for (const [vw, vh] of [[1440, 900], [390, 844]]) for (cons
   // a client who stopped: the conditional buttons of the old popup (ביטול ההודעה לאורחים / שחרור עצירת לקוח) are there
   await openManageOf(EVENTS[4].token); await page.waitForTimeout(300);
   ok(await page.$('#pop [data-act="notice-cancel"]') && await page.$('#pop [data-act="client-stop-lift"]') && !(await page.$('#pop [data-act="freeze"]')), 'client stop: notice-cancel + client-stop-lift instead of freeze');
-  ok(await page.$eval('#pop [data-mgp="details"]', p => !p.hidden), 'a new client opens on פרטים');
+  ok(await page.$eval('#pop [data-mgp="overview"]', p => !p.hidden) && await page.$$eval('#pop [data-mgp]:not([hidden])', ps => ps.length) === 1, 'a new client opens on סקירה');
   await page.keyboard.press('Escape'); await page.waitForTimeout(100);
   ok(!(await page.$('#pop')), 'Escape closes the popup');
   ok(!errs.length, 'no page errors', errs.join(' | '));
@@ -685,7 +699,7 @@ if (want('more')) {
       await page.waitForSelector('#list .cr[data-t]'); await page.waitForTimeout(500);
       if (vw > 1023) await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] [data-go=manage]');
       else await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] .c-n');   /* 05/12: a tap on the row opens the window on every width */
-      await page.waitForSelector('#pop .pop'); await page.click('#pop [data-mgcat="addons"]'); await page.click('#pop [data-act="extrasend"]');
+      await page.waitForSelector('#pop .pop'); await page.click('#pop [data-mgcat="pay"]'); await page.click('#pop [data-act="extrasend"]');
       await page.waitForSelector('.im-btn.im-date:not(#pop .im-btn)'); await page.waitForTimeout(300);
       ok(await shown(page, 'input[type=date]') === 0, vw + ': the add-round dialog has no native date input');
       await page.click('.im-btn.im-date:not(#pop .im-btn)'); await page.waitForSelector('.im-pop.im-cal.in'); await page.waitForTimeout(250);
@@ -760,7 +774,7 @@ if (want('docs')) for (const [vw, vh, scheme] of [[1440, 900, 'light'], [390, 84
   if (vw > 1023) await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] [data-go=manage]');
   else await page.click('#list .cr[data-t="' + EVENTS[0].token + '"] .c-n');   /* 05/12: a tap on the row opens the window on every width */
   await page.waitForSelector('#pop .pop'); const c0 = calls.length;
-  await page.click('#pop [data-mgcat="docs"]'); await page.waitForSelector('#popCons [data-cons="status"]'); await page.waitForTimeout(400);
+  await page.click('#pop [data-mgcat="client"]'); await page.waitForSelector('#popCons [data-cons="status"]'); await page.waitForTimeout(400);
   const cp = calls.slice(c0).filter(c => c.name === 'consent-proof');
   ok(cp.length === 1 && cp[0].b.token === EVENTS[0].token && cp[0].b.admin_key === 'test-key' && !cp[0].b.format, 'the block asks the admin proof route once, for this event, as data (not the downloadable file)');
   const st = await page.$eval('#popCons [data-cons="status"]', e => ({ t: e.textContent, good: e.classList.contains('good') }));
@@ -770,7 +784,7 @@ if (want('docs')) for (const [vw, vh, scheme] of [[1440, 900, 'light'], [390, 84
   ok(recs[1][0] === 'setup' && /בסיום הגדרת האירוע/.test(recs[1][1]) && /198\.51\.100\.24/.test(recs[1][1]) && /Windows · Chrome/.test(recs[1][1]) && recs[2][0] === 'board_entry', 'the setup consent and the board entry are listed too', recs[1][1]);
   const links = await page.$$eval('#popCons a[data-doc]', as => as.map(a => [a.dataset.doc, a.getAttribute('href'), a.target, a.dataset.tip || '']));
   ok(links.length === 2 && links[0][0] === 'proof' && links[0][1] === 'consent.html?t=' + EVENTS[0].token && links[1][0] === 'terms' && links[1][1] === 'https://go.ishur.io/terms/v/' + 'ab12'.repeat(16) && links.every(l => l[2] === '_blank' && l[3].length > 20), '"הורדת אסמכתא" → the proof page of this event; "התקנון שאישר" → the kept version; both with a tooltip', JSON.stringify(links.map(l => l.slice(0, 2))));
-  const small = await page.evaluate((min) => [...document.querySelectorAll('#pop [data-mgp="docs"] .mg-btn')].filter(b => b.getClientRects().length && b.getBoundingClientRect().height < min).length, vw < 600 ? 44 : 36);
+  const small = await page.evaluate((min) => [...document.querySelectorAll('#pop [data-mgp="client"] .mg-btn')].filter(b => b.getClientRects().length && b.getBoundingClientRect().height < min).length, vw < 600 ? 44 : 36);
   ok(!small && await noHScroll(page) && await page.$eval('#pop .mg-main', m => m.scrollWidth <= m.clientWidth + 1), 'targets and width hold on this screen');
   const [prad, pwho] = await maxRadius(page, '#pop'); ok(prad <= 8, 'radius ≤ 8px', prad + 'px ' + pwho);
   if (shots) await page.screenshot({ path: path.join(shots, 'popup-docs-consent-' + vw + '-' + scheme + '.png') });
@@ -798,7 +812,8 @@ if (want('docs')) {
   const o = await open('/next/clients.html', { width: 1440, height: 900 }, 'light');
   await o.page.waitForSelector('#list .cr[data-t]'); await o.page.waitForTimeout(500);
   await o.page.click('#list .cr[data-t="' + EVENTS[0].token + '"] [data-go=manage]'); await o.page.waitForSelector('#pop .pop');
-  await o.page.click('#pop [data-mgcat="docs"]'); await o.page.waitForTimeout(900);
+  await o.page.click('#pop [data-mgcat="client"]'); await o.page.waitForTimeout(900);   /* the calls log starts reading here ("לקוח ומסמכים") */
+  await o.page.click('#pop [data-mgcat="pay"]'); await o.page.waitForTimeout(900);      /* the invoices are in "תשלומים ותוספות" */
   ok(await o.page.$('#popInv [data-doc-fail]') !== null && !/טוען/.test(await o.page.$eval('#popInv', b => b.textContent)), 'invoices: when the event read is refused the block says it was not loaded');
   /* closing the sheet: the calls log stops reading */
   const w0 = calls.filter(c => c.name === 'calls-log').length;
