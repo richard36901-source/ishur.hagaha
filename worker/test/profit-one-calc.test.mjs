@@ -311,6 +311,8 @@ test('an add-on payment that does not name its event still reaches it, by the sa
     { source: 'grow', ref: 'r4', phone: '972500000009', tok8: '', sum: 50, lines: [{ kind: 'addon', ils: 50 }] },          /* nobody's: stays out */
     { source: 'grow', ref: 'r5', phone: '972500000001', tok8: '', sum: 149, lines: [{ kind: 'package', ils: 149 }] },      /* a package line is the sheet's sum, never added twice */
     { source: 'manual', ref: 'r6', phone: '972500000001', tok8: '', sum: 30, lines: [{ kind: 'addon', ils: 30 }] },
+    /* a package payment that carries hostesses, found by the phone: it is the sheet's sum, the hostess part is inside it */
+    { source: 'grow', ref: 'r7', phone: '972500000001', tok8: '', sum: 1990, lines: [{ kind: 'package', ils: 200 }, { kind: 'hostess', ils: 1790, estimated: true }] },
   ];
   const byPhone = { '500000001': 'aaaa1111' }, tokOf = e => e.tok8 || byPhone[String(e.phone || '').slice(-9)] || '';
   assert.deepEqual(addonByTok(entries), {}, 'without the matcher: as before, only rows that name the event');

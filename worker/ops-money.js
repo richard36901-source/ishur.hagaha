@@ -187,7 +187,14 @@ export function monthsBetween(from, to) { const out = []; let m = from.slice(0, 
    event counted, so the fee and the cost of a paid add-on reached the event and its income did not. */
 export function addonByTok(entries, tokOf) {
   const extra = {};
-  for (const e of entries || []) { const t = e.source === 'grow' ? (e.tok8 || (tokOf ? tokOf(e) : '')) : ''; if (t) for (const l of e.lines || []) if (l.kind !== 'package') extra[t] = r2((extra[t] || 0) + l.ils); }
+  for (const e of entries || []) {
+    if (e.source !== 'grow') continue;
+    let t = e.tok8 || '';
+    /* a row matched only by the payer's reference or phone counts when it is an add-on payment and nothing else: a package
+       payment found that way is the event's own sum on the sheet (with the hostess / design split inside it), never added again */
+    if (!t && tokOf && !(e.lines || []).some(l => l.kind === 'package')) t = tokOf(e) || '';
+    if (t) for (const l of e.lines || []) if (l.kind !== 'package') extra[t] = r2((extra[t] || 0) + l.ils);
+  }
   return extra;
 }
 /* addonIls (22/12): the add-ons from ALL the payment rows of the one calculation (buildProfit, from 2026-09). Without it they come
