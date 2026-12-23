@@ -3482,7 +3482,7 @@
     if (!bn) {
       bn = document.createElement('div'); bn.id = 'designNeed'; bn.className = 'card'; bn.setAttribute('role', 'status');
       bn.style.cssText = 'padding:.8rem 1rem;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap';
-      var anchor = $('statusCard') || card; anchor.parentNode.insertBefore(bn, anchor);
+      var main = $('main') || card.parentNode; main.insertBefore(bn, main.firstElementChild);   /* the first thing on the board: above the invitation picture too */
     }
     bn.innerHTML = '<span style="flex:1 1 12rem;min-width:0"><b>' + (need === 'brief' ? 'עיצוב ההזמנה שלכם מחכה לכם' : 'העיצוב מוכן לבדיקה שלכם') + '</b><br><span style="font-size:.85rem;color:var(--ink3)">' +
       (need === 'brief' ? 'כתבו לנו מה תרצו בהזמנה: שמות, סגנון, צבעים ונוסח. אנחנו מתחילים ברגע שזה מגיע.' : 'אפשר לאשר או לבקש תיקונים.') + '</span></span>' +

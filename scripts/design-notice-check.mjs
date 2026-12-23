@@ -28,12 +28,13 @@ try {
     await page.waitForTimeout(700);
     const st = await page.evaluate(() => { const c = document.getElementById('designCard'), n = document.getElementById('designNeed'), sc = document.getElementById('statusCard');
       return { vis: !c.hidden, closed: c.classList.contains('sec-closed'), sum: (c.querySelector('.card-h .sec-sum') || {}).textContent || '', notice: n ? n.innerText.replace(/\s+/g, ' ') : '',
-        above: !!(n && sc && (n.compareDocumentPosition(sc) & Node.DOCUMENT_POSITION_FOLLOWING)), btn: n ? (() => { const a = n.querySelector('a'); const r = a.getBoundingClientRect(); return [a.getAttribute('href'), Math.round(r.height)]; })() : null,
+        above: !!(n && sc && (n.compareDocumentPosition(sc) & Node.DOCUMENT_POSITION_FOLLOWING)), first: !!(n && n.parentNode.id === 'main' && [...n.parentNode.children].filter(x => x.offsetParent !== null)[0] === n), btn: n ? (() => { const a = n.querySelector('a'); const r = a.getBoundingClientRect(); return [a.getAttribute('href'), Math.round(r.height)]; })() : null,
         wide: document.documentElement.scrollWidth <= innerWidth + 1, box: !!c.querySelector('textarea') && c.querySelector('textarea').offsetParent !== null }; });
     ok(st.vis && !errs.length, k + ': the design section is on the board, no page errors', errs.slice(0, 2).join(' | '));
     ok(st.sum === want.sum, k + ': the section line says where the design stands', st.sum);
     if (want.notice) {
       ok(want.notice.test(st.notice) && st.above, k + ': the notice is on top of the board, above the status', st.notice.slice(0, 80));
+      ok(st.first, k + ': the notice is the first thing shown on the board');
       ok(st.btn && st.btn[0] === '#designCard' && st.btn[1] >= 44, k + ': its button leads to the design section, 44px high', JSON.stringify(st.btn));
       ok(!st.closed, k + ': the section is open without a tap');
       if (k === 'brief') ok(st.box, 'brief: the box for the wishes is visible');
