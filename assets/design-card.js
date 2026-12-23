@@ -77,13 +77,24 @@
   }
 
   var WHY = { text: 'כתבו כמה מילים על מה שתרצו', 'too-many-refs': 'עד ' + MAX_REFS + ' תמונות', locked: 'כבר התחלנו לעצב, הערות אפשר לשלוח על הגרסה', comment: 'כתבו מה לשנות', 'no-rounds-left': 'סבבי התיקונים נוצלו', 'no-hook': 'התשלום לא זמין כרגע, כתבו לנו בוואטסאפ', 'bad-file': 'JPG, PNG או WebP בלבד', 'file-too-large': 'תמונה עד 4MB' };
+  /* 23/12 Richard: the client must SEE that the design waits for them. One line for the closed section, and whether
+     the next step is theirs (no wishes written yet, or a version waits for their answer). */
+  function stateOf(s) {
+    if (!s || !s.paid) return { paid: false, summary: '', needs: '' };
+    var vs = s.versions || [], hasBrief = !!(s.brief && s.brief.text);
+    if (!vs.length) return hasBrief ? { paid: true, summary: 'הבקשה התקבלה, עובדים על העיצוב', needs: '' } : { paid: true, summary: 'מחכה לבקשה שלכם', needs: 'brief' };
+    if (s.status === 'awaiting_client') return { paid: true, summary: 'גרסה מחכה לאישור שלכם', needs: 'answer' };
+    if (s.status === 'changes_requested') return { paid: true, summary: 'התיקונים התקבלו, עובדים על זה', needs: '' };
+    if (s.status === 'approved' || s.status === 'done') return { paid: true, summary: 'העיצוב אושר', needs: '' };
+    return { paid: true, summary: '', needs: '' };
+  }
   function mount(card, opt) {
     if (!card || !opt || !opt.token) { if (card) card.hidden = true; return; }
     if (card.__dzTok === opt.token) return;   /* render() runs often; mount once per event */
     card.__dzTok = opt.token;
     var body = card.querySelector('[data-dz-body]') || card, s = null, ui = {};
     if (!document.getElementById('dzCss')) { var st = document.createElement('style'); st.id = 'dzCss'; st.textContent = CSS; document.head.appendChild(st); }
-    function paint() { card.hidden = !(s && s.paid); body.innerHTML = render(s, ui); }
+    function paint() { card.hidden = !(s && s.paid); body.innerHTML = render(s, ui); if (opt.onState) { try { opt.onState(stateOf(s)); } catch (e) {} } }
     function api(payload) {
       if (opt.mock) return Promise.resolve(opt.mock(payload, s));
       return fetch(opt.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ token: opt.token }, payload)) })
@@ -171,6 +182,6 @@
       cur = s; return s;
     };
   }
-  var api = { render: render, mount: mount, mockApi: mockApi, mockState: mockState, MAX_REFS: MAX_REFS };
+  var api = { stateOf: stateOf, render: render, mount: mount, mockApi: mockApi, mockState: mockState, MAX_REFS: MAX_REFS };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.IshurDesign = api;
 })(typeof window !== 'undefined' ? window : globalThis);

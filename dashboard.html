@@ -32,7 +32,7 @@
 <script src="assets/consent-gate.js?v=3d85bcae"></script>   <!-- 28/11 terms consent on entering the board: window.IshurConsent.ready / 'ishur:consent-ok' -->
 <script>try { IshurUX.boardEarly(1); } catch (e) {}</script><!-- 28/11 board-speed: the data call leaves now. Kept BELOW consent-gate.js: the call goes through its fetch wrapper (terms sheet, team session) (not inside the app: see the second call below) -->
 <script src="assets/lead.js?v=234725bf"></script>
-<script src="assets/design-card.js?v=9e3430fe"></script>
+<script src="assets/design-card.js?v=b974f4d2"></script>
 <script src="assets/theme3.js?v=02608264"></script>
 <script src="assets/pwa.js?v=1e98eb34"></script>
 <script src="assets/board-guide.js?v=bbdc1b70"></script>
@@ -1940,7 +1940,7 @@
     if (!demo && token && window.IshurWording && !render._ew && $('ewHost')) { render._ew = IshurWording.mount($('ewHost'), { token: token, endpoint: CFG.endpoint('event-wording'), toast: function (t) { IshurUX.toast(t); }, waLink: CFG.waLink }); $('ewWrap').hidden = false; }
     renderSubLinks();
     renderMedia();
-    if (window.IshurDesign) { var dmk = qs.get('designmock'); IshurDesign.mount($('designCard'), { token: token || (dmk ? '00000000-0000-4000-8000-000000000000' : ''), endpoint: CFG.endpoint('design-flow'), media: CFG.endpoint('media'), mock: dmk ? IshurDesign.mockApi(dmk) : null }); }
+    if (window.IshurDesign) { var dmk = qs.get('designmock'); IshurDesign.mount($('designCard'), { token: token || (dmk ? '00000000-0000-4000-8000-000000000000' : ''), endpoint: CFG.endpoint('design-flow'), media: CFG.endpoint('media'), mock: dmk ? IshurDesign.mockApi(dmk) : null, onState: designState }); }
     normalize(data);
     var ev = data.event || {};
     var t = data.totals || {};
@@ -3408,6 +3408,7 @@
       if (id === 'sendsCard') { var nx = (data.sends || []).filter(function (x) { return x.status === 'scheduled' && x.date; }).map(function (x) { return x.date; }).sort()[0]; return nx ? 'הבא: ' + nx.slice(8, 10) + '/' + nx.slice(5, 7) : ''; }
       if (id === 'giftsCard') { return gOn(data.gifts) ? 'פעיל' : 'כבוי'; }
       if (id === 'gaddCard') { return ($('gaddCount') && /\d/.test($('gaddCount').textContent)) ? $('gaddCount').textContent.replace(/\s+/g, '') : ''; }
+      if (id === 'designCard') return window.__dzSum || '';
       if (window.IshurMods && IshurMods.summary) return IshurMods.summary(id) || '';
     } catch (e) {}
     return '';
@@ -3468,6 +3469,25 @@
     }
     if (BP && BP.setSecOpen) BP.setSecOpen(secTok(), sec.id, open);
     try { document.dispatchEvent(new CustomEvent('ishur:section', { detail: { id: sec.id, key: sec.getAttribute('data-section'), open: open } })); } catch (e) {}
+  }
+  /* 23/12 Richard: a paid design that waits for the client is said on top of the board and its section is opened
+     (once per visit; the client may close it). The closed section carries one line of where the design stands. */
+  var dzOpened = false;
+  function designState(st) {
+    var card = $('designCard'); if (!card) return;
+    window.__dzSum = (st && st.summary) || '';
+    var sm = card.querySelector('.card-h .sec-sum'); if (sm) sm.textContent = window.__dzSum;
+    var need = st && st.paid && st.needs, bn = $('designNeed');
+    if (!need) { if (bn) bn.remove(); return; }
+    if (!bn) {
+      bn = document.createElement('div'); bn.id = 'designNeed'; bn.className = 'card'; bn.setAttribute('role', 'status');
+      bn.style.cssText = 'padding:.8rem 1rem;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap';
+      var anchor = $('statusCard') || card; anchor.parentNode.insertBefore(bn, anchor);
+    }
+    bn.innerHTML = '<span style="flex:1 1 12rem;min-width:0"><b>' + (need === 'brief' ? 'עיצוב ההזמנה שלכם מחכה לכם' : 'העיצוב מוכן לבדיקה שלכם') + '</b><br><span style="font-size:.85rem;color:var(--ink3)">' +
+      (need === 'brief' ? 'כתבו לנו מה תרצו בהזמנה: שמות, סגנון, צבעים ונוסח. אנחנו מתחילים ברגע שזה מגיע.' : 'אפשר לאשר או לבקש תיקונים.') + '</span></span>' +
+      '<a class="ic-btn ic-btn-primary ic-btn-sm" href="#designCard" data-jump style="min-height:44px;display:inline-flex;align-items:center">' + (need === 'brief' ? 'לכתיבת הבקשה' : 'לצפייה בעיצוב') + '</a>';
+    if (!dzOpened) { dzOpened = true; if (card.parentNode && card.parentNode.id === 'main' && card.classList.contains('sec-closed')) setSection(card, true); }
   }
   function openSection(el) {
     var sec = el && el.closest ? el.closest('section.card') : null;
