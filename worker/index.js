@@ -13086,8 +13086,26 @@ export const CHANGE_ROUTES = {
     details: b => ({ route: 'block-phone', phone: String(b.phone || '').replace(/\D/g, '').replace(/(\d{3})\d+(\d{3})$/, '$1****$2'), blocked: b.blocked }) },
   '/api/ipn-replay': { kind: 'control', when: (b, j) => !b.payload && (!j || j.ok !== false), summary: b => `תשלום שחנה הורץ מחדש · ${String(b.id || '').slice(0, 40)}`, details: (b, j) => ({ route: 'ipn-replay', id: String(b.id || '').slice(0, 40), status: j ? j.status ?? null : null }) },
   '/api/event-wording': { kind: 'template', when: b => b.action === 'set' || b.action === 'drop', summary: b => `נוסח אישי (${b.kind}) ${b.action === 'drop' ? 'בוטל' : 'הוגש למטא'} לאירוע ${tok8(b.token)}`, details: (b, j) => ({ token: tok8(b.token), kind: String(b.kind || ''), status: (j.rec && j.rec.status) || null, chars: String(b.text || '').length }) },
+  /* 23/12: every date moved on the send board, the waves' priority order, and a send date moved from a board */
+  '/api/board-move': { kind: 'edit', when: b => !!b.type && !!b.date, summary: (b, j) => `${BOARD_ROW_HE[b.type] || 'שליחה'} של אירוע ${tok8(b.tok8)} → ${j && j.on_event_day ? 'ביום האירוע' : j && j.type === 'addr' ? 'יום לפני' : 'מועד חדש'} (${String(b.date).slice(0, 10)})`,
+    details: (b, j) => ({ token: tok8(b.tok8), row: String(b.type), date: String(b.date).slice(0, 10), on_event_day: !!(j && j.on_event_day) }) },
+  '/api/board-order': { kind: 'edit', when: b => Array.isArray(b.order), summary: (b, j) => `סדר העדיפות של האירועים בשליחה שונה (${((j && j.order) || []).length} אירועים)`, details: (b, j) => ({ order: ((j && j.order) || []).slice(0, 60) }) },
+  '/api/send-date': { kind: 'edit', when: b => !!b.send && 'date' in b, summary: b => `${BOARD_ROW_HE[b.send] || 'שליחה'} של אירוע ${tok8(b.token)} → ${String(b.date || '').slice(0, 10) || 'חזרה לברירת המחדל'}`,
+    details: b => ({ token: tok8(b.token), row: String(b.send), date: String(b.date || '').slice(0, 10) }) },
   '/api/custom-template': { kind: 'template', when: b => b.action === 'set', summary: b => `נוסח הזמנה אישי הוגש למטא לאירוע ${tok8(b.token)}`, details: (b, j) => ({ token: tok8(b.token), status: (j.custom && j.custom.status) || null, chars: String(b.text || '').length }) },
 };
+/* 23/12 Richard: "שנדע מי שינה ומאיפה". Who = the signed-in person (x-ishur-user, set only by the sign-in gate);
+   where = the page the request came from (Referer: its host + path, never its query, which can carry a token). */
+const BOARD_ROW_HE = { addr: 'תזכורת עם הכתובת', thanks: 'הודעת התודה', calls: 'סבב השיחות', calls_r2: 'סבב שיחות 2', calls_r3: 'סבב שיחות 3', calls_r4: 'סבב שיחות 4', std: 'שמרו את התאריך', reminder2: 'תזכורת שנייה', w1: 'ההזמנה', w2: 'התזכורת', w3: 'השליחה הנוספת', invite: 'ההזמנה', reminder: 'התזכורת', extra: 'השליחה הנוספת' };
+export function changeOrigin(request, b) {
+  const h = request && request.headers ? request.headers : new Headers();
+  const email = String(h.get('x-ishur-user') || '').trim().toLowerCase().slice(0, 120);
+  let page = '';
+  try { const u = new URL(String(h.get('referer') || '')); page = (/(^|\.)ishur\.io$/.test(u.hostname) ? (u.hostname === 'ishur.io' || u.hostname === 'go.ishur.io' ? '' : u.hostname) : u.hostname) + u.pathname; } catch {}
+  page = page.replace(/[^\w.\-/]/g, '').slice(0, 80);
+  const by = email || (b && b.admin_key ? 'מפתח ניהול (בלי כניסה אישית)' : 'לקוח');
+  return { by, page, he: ` · ע"י ${email ? email.split('@')[0] : by}${page ? ' · מהעמוד ' + page : ''}` };
+}
 async function changeWrap(request, env, inner) {
   const url = new URL(request.url); const spec = request.method === 'POST' && CHANGE_ROUTES[url.pathname];
   if (!spec) return inner(request);
@@ -13098,7 +13116,8 @@ async function changeWrap(request, env, inner) {
       const j = await res.clone().json().catch(() => null);
       if (j && j.ok !== false && !j.dry && spec.when(b, j)) {
         const who = b.who || (b.admin_key ? 'richard' : 'client');
-        await recordChange(env, { kind: spec.kind, who, summary_he: spec.summary(b, j), details: { ...spec.details(b, j), route: url.pathname }, revert: spec.revert ? spec.revert(b, j) : null });
+        const og = changeOrigin(request, b);
+        await recordChange(env, { kind: spec.kind, who, summary_he: String(spec.summary(b, j)).slice(0, 400 - og.he.length) + og.he, details: { ...spec.details(b, j), route: url.pathname, by: og.by, page: og.page }, revert: spec.revert ? spec.revert(b, j) : null });
       }
     }
   } catch {}

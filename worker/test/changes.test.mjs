@@ -2,7 +2,7 @@
 // through the real Worker fetch(). Meta/Retell/Telnyx/Cloudflare are stubbed; nothing leaves the machine.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { CHANGE_ROUTES } from '../index.js';
+import worker, { CHANGE_ROUTES, changeOrigin } from '../index.js';
 import * as C from '../changes.js';
 import { AUTOMATIONS } from '../automations-registry.js';
 import { parseLog } from '../scripts/build-info.mjs';
@@ -177,4 +177,41 @@ test('manual routes: /api/pause records a pause change (revertible); dry preview
   assert.equal(CHANGE_ROUTES['/api/gift-blast'].when({ dry: false }, {}), true);
   assert.equal((await get(e, '/api/ops/changes?actor=nobody')).status, 400);
   assert.equal((await get(e, '/api/ops/revert')).status, 405);
+});
+
+
+/* 23/12 Richard: "שנדע מי שינה אותה ומאיפה הוא שינה אותה" (the address reminder of an event was moved on the send board and nobody could say by whom) */
+test('who and where: the signed-in person and the page ride on every recorded change', async () => {
+  const rq = (h) => new Request('https://go.ishur.io/api/board-move', { method: 'POST', headers: h });
+  const a = changeOrigin(rq({ 'x-ishur-user': 'Dana.Test@example.com', referer: 'https://go.ishur.io/next/admin.html?view=board&t=aaaaaaaa-0000-4000-8000-000000000001' }), { admin_key: 'k' });
+  assert.equal(a.by, 'dana.test@example.com'); assert.equal(a.page, '/next/admin.html', 'the path only: the query (it can carry a token) is dropped');
+  assert.equal(a.he, ' · ע"י dana.test · מהעמוד /next/admin.html');
+  const k = changeOrigin(rq({}), { admin_key: 'k' });
+  assert.equal(k.by, 'מפתח ניהול (בלי כניסה אישית)'); assert.equal(k.page, ''); assert.doesNotMatch(k.he, /מהעמוד/);
+  assert.equal(changeOrigin(rq({ referer: 'https://ishur.io/dashboard.html?t=x' }), {}).by, 'לקוח');
+  assert.equal(changeOrigin(rq({ referer: 'https://staging.ishur.io/next/clients.html' }), {}).page, 'staging.ishur.io/next/clients.html');
+  assert.equal(changeOrigin(rq({ referer: 'not a url' }), {}).page, '');
+  /* through the worker: the entry carries both, in the line a person reads and in the details */
+  const e = env();
+  await worker.fetch(new Request('https://go.ishur.io/api/pause', { method: 'POST', headers: { 'Content-Type': 'application/json', referer: 'https://go.ishur.io/next/today.html?x=1' }, body: JSON.stringify({ admin_key: 'k', paused: true }) }), e, ctx);
+  const c = (await changes(e, '?kind=pause')).items[0];
+  assert.match(c.summary_he, /עצירה כללית הופעלה.* · ע"י .* · מהעמוד \/next\/today\.html$/);
+  assert.equal(c.details.page, '/next/today.html'); assert.ok(c.details.by);
+});
+
+test('the send board is in the change log: a moved date, the address reminder day, the priority order, a board send date', () => {
+  const m = CHANGE_ROUTES['/api/board-move'];
+  assert.equal(m.when({ tok8: 'aaaaaaaa' }, {}), false, 'a call with no row or date is not a change');
+  assert.equal(m.when({ tok8: 'aaaaaaaa', type: 'addr', date: '2027-01-10' }, {}), true);
+  assert.equal(m.summary({ tok8: 'aaaaaaaa-0000', type: 'addr', date: '2027-01-10' }, { ok: true, type: 'addr', on_event_day: true }), 'תזכורת עם הכתובת של אירוע aaaaaaaa → ביום האירוע (2027-01-10)');
+  assert.equal(m.summary({ tok8: 'aaaaaaaa', type: 'addr', date: '2027-01-09' }, { ok: true, type: 'addr', on_event_day: false }), 'תזכורת עם הכתובת של אירוע aaaaaaaa → יום לפני (2027-01-09)');
+  assert.equal(m.summary({ tok8: 'aaaaaaaa', type: 'thanks', date: '2027-01-12' }, { ok: true, type: 'thanks' }), 'הודעת התודה של אירוע aaaaaaaa → מועד חדש (2027-01-12)');
+  assert.deepEqual(m.details({ tok8: 'aaaaaaaa', type: 'addr', date: '2027-01-10' }, { on_event_day: true }), { token: 'aaaaaaaa', row: 'addr', date: '2027-01-10', on_event_day: true });
+  const o = CHANGE_ROUTES['/api/board-order'];
+  assert.equal(o.when({}, {}), false); assert.equal(o.when({ order: ['aaaaaaaa'] }, {}), true);
+  assert.match(o.summary({ order: ['aaaaaaaa'] }, { order: ['aaaaaaaa', 'bbbbbbbb'] }), /סדר העדיפות.*\(2 אירועים\)/);
+  const d = CHANGE_ROUTES['/api/send-date'];
+  assert.equal(d.when({ token: 't', query: true }, {}), false, 'a read is not a change');
+  assert.equal(d.summary({ token: 'aaaaaaaa-0000', send: 'reminder', date: '2027-01-05' }), 'התזכורת של אירוע aaaaaaaa → 2027-01-05');
+  assert.equal(d.summary({ token: 'aaaaaaaa-0000', send: 'invite', date: '' }), 'ההזמנה של אירוע aaaaaaaa → חזרה לברירת המחדל');
 });
