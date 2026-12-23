@@ -44,6 +44,9 @@ try {
       await page.click('#designNeed a'); await page.waitForTimeout(600);
       ok(await page.$eval('#designCard', c => !c.classList.contains('sec-closed')), k + ': the notice button opens it again');
     } else ok(!st.notice, k + ': no notice when nothing waits for the client', st.notice);
+    /* 23/12 Richard: the design is never offered on the board; the other add-ons still are */
+    const ad = await page.evaluate(() => ({ design: document.querySelectorAll('#addons [data-addon="design"], #addons [data-change="design"]').length, others: document.querySelectorAll('#addons [data-addon], #addons [data-change]').length, text: /עיצוב הזמנה/.test((document.getElementById('addons') || {}).innerText || '') }));
+    ok(ad.design === 0 && !ad.text && ad.others > 0, k + ': the add-ons list does not offer the design, and still lists the others', JSON.stringify(ad));
     ok(st.wide, k + ': no sideways scroll at 390px');
     if (SHOTS && want.notice) { await page.waitForTimeout(900); const n = await page.$('#designNeed'); await n.scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await n.screenshot({ path: `${SHOTS}/board-design-notice-${k}-TEST.png` }); }
     await page.close();

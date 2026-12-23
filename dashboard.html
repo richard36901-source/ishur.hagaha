@@ -3864,7 +3864,9 @@
     var gifts = (data.gifts_from_us || []).filter(function (g) { return g && g.label; });
     var giftsHtml = gifts.length ? '<div class="gifts-us" id="giftsFromUs"><p class="gifts-us-h"><span aria-hidden="true">🎁</span> <span>קיבלתם מאיתנו במתנה</span></p><ul>' +
       gifts.map(function (g) { var d = /^\d{4}-\d{2}-\d{2}$/.test(g.at || '') ? g.at.slice(8, 10) + '.' + g.at.slice(5, 7) + '.' + g.at.slice(2, 4) : ''; return '<li data-gift="' + esc(g.kind || '') + '"><span>' + esc(g.label) + '</span>' + (d ? '<span class="d">' + d + '</span>' : '') + '</li>'; }).join('') + '</ul></div>' : '';
-    $('addons').innerHTML = giftsHtml + Object.keys(CFG.ADDONS).map(function (k) {
+    /* 23/12 Richard ("מאוד מאוד חשוב"): the invitation design is NOT offered on the board. Only a client who closed it
+       with us beforehand sees it, as the design section itself (#designCard, shown when it is paid). */
+    $('addons').innerHTML = giftsHtml + Object.keys(CFG.ADDONS).filter(function (k) { return k !== 'design'; }).map(function (k) {
       var a = CFG.ADDONS[k];
       var state = CFG.addonState(k, plan, dte);
       var price = k === 'design' ? (CFG.DESIGN_PRICE || 79) : guests ? (k === 'hostess' && CFG.hostessPrice ? CFG.hostessPrice(guests) : CFG.addonPrice(k, guests)) : null;
