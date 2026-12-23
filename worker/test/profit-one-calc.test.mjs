@@ -296,6 +296,28 @@ test('an add-on older than the finance screen\'s date range stays in its event\'
   const cut = eventEconomics(events, { entries: inRange, vat: true })[0], full = eventEconomics(events, { entries: inRange, vat: true, addonIls: addonByTok(all) })[0];
   assert.equal(cut.revenue, 449, 'the range-cut rows alone lose the add-on'); assert.equal(full.revenue, 567); assert.equal(full.vat, 86.49); assert.equal(full.margin, 480.51);
   const src = readFileSync(new URL('../ops-money.js', import.meta.url), 'utf8'), idx = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
-  assert.match(src, /addonIls: pr\.addon_by_tok/, 'the finance screen takes the add-ons from the one calculation'); assert.match(src, /addon_by_tok: addonByTok\(x\.entries\)/);
+  assert.match(src, /addonIls: pr\.addon_by_tok/, 'the finance screen takes the add-ons from the one calculation'); assert.match(src, /addon_by_tok: addonByTok\(x\.entries, x\.tokOf\)/);
   assert.match(idx, /evextra:[\s\S]{0,700}delete\('profit:v1'\)[\s\S]{0,80}delete\('opsfin:90d'\)/, 'a typed event cost shows at once');
+});
+
+
+/* 23/12 Richard: "שילם 149, העלות 29, הרווח 87 — איך זה הגיוני". The client paid 149 + 130 + 74 in three payments; the two add-on
+   rows did not name the event, so their income was left out while their fee and message cost were counted. */
+test('an add-on payment that does not name its event still reaches it, by the same matcher the fee uses', () => {
+  const entries = [
+    { source: 'grow', ref: 'r1', phone: '972500000001', tok8: 'aaaa1111', sum: 149, lines: [{ kind: 'package', ils: 149 }] },
+    { source: 'grow', ref: 'r2', phone: '972500000001', tok8: '', sum: 130, lines: [{ kind: 'addon', ils: 130 }] },
+    { source: 'grow', ref: 'r3', phone: '972500000001', tok8: '', sum: 74, lines: [{ kind: 'addon', ils: 74 }] },
+    { source: 'grow', ref: 'r4', phone: '972500000009', tok8: '', sum: 50, lines: [{ kind: 'addon', ils: 50 }] },          /* nobody's: stays out */
+    { source: 'grow', ref: 'r5', phone: '972500000001', tok8: '', sum: 149, lines: [{ kind: 'package', ils: 149 }] },      /* a package line is the sheet's sum, never added twice */
+    { source: 'manual', ref: 'r6', phone: '972500000001', tok8: '', sum: 30, lines: [{ kind: 'addon', ils: 30 }] },
+  ];
+  const byPhone = { '500000001': 'aaaa1111' }, tokOf = e => e.tok8 || byPhone[String(e.phone || '').slice(-9)] || '';
+  assert.deepEqual(addonByTok(entries), {}, 'without the matcher: as before, only rows that name the event');
+  assert.deepEqual(addonByTok(entries, tokOf), { aaaa1111: 204 });
+  const ev = eventEconomics([{ tok8: 'aaaa1111', token: 'aaaa1111-x', name: 'בדיקה', date: '2027-01-01', plan: 'pro', paid: true, sum: 149 }],
+    { vat: true, addonIls: addonByTok(entries, tokOf), feeByTok: { aaaa1111: 9.6 }, evcostIls: { aaaa1111: 29.15 }, callsIls: { aaaa1111: 0.07 } })[0];
+  assert.equal(ev.revenue, 353); assert.equal(ev.vat, 53.85); assert.equal(ev.margin, 260.4);
+  const src = readFileSync(new URL('../ops-money.js', import.meta.url), 'utf8');
+  assert.match(src, /addon_by_tok: addonByTok\(x\.entries, x\.tokOf\)/, 'the one calculation matches add-ons the way it matches fees');
 });

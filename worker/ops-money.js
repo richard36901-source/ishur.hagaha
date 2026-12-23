@@ -182,9 +182,12 @@ export function monthsBetween(from, to) { const out = []; let m = from.slice(0, 
 /* per event: revenue (sheet sum + matching add-on pay lines), messages, calls, hostess pay, margin.
    msgs = evcost (₪, all spend on the event) − calls from the audit: an estimate when evcost lags. */
 /* what an event paid on top of its package (add-ons, hostess, design), from the Grow rows that name the event */
-export function addonByTok(entries) {
+/* tokOf (23/12, Richard: an event that paid ₪353 in three payments showed ₪149): the same payment → event matcher the fee
+   uses (the row's own event id, else its payment reference, else the payer's phone). Without it only a row that names its
+   event counted, so the fee and the cost of a paid add-on reached the event and its income did not. */
+export function addonByTok(entries, tokOf) {
   const extra = {};
-  for (const e of entries || []) if (e.source === 'grow' && e.tok8) for (const l of e.lines || []) if (l.kind !== 'package') extra[e.tok8] = r2((extra[e.tok8] || 0) + l.ils);
+  for (const e of entries || []) { const t = e.source === 'grow' ? (e.tok8 || (tokOf ? tokOf(e) : '')) : ''; if (t) for (const l of e.lines || []) if (l.kind !== 'package') extra[t] = r2((extra[t] || 0) + l.ils); }
   return extra;
 }
 /* addonIls (22/12): the add-ons from ALL the payment rows of the one calculation (buildProfit, from 2026-09). Without it they come
@@ -861,7 +864,7 @@ export async function buildProfit(env, d, { fresh = false } = {}) {
     const incomeDays = {}, D = (day) => (incomeDays[day] = incomeDays[day] || { revenue: 0, refunds: 0, fees: 0, payments: 0 });
     for (const e of x.entries) { const o = D(e.day); o.revenue = r2(o.revenue + (Number(e.sum) || 0)); o.fees = r2(o.fees + feeExVat(e, { actual: x.actual }).ils); o.payments++; }
     for (const r of x.refunds) { if (!r.day) continue; const o = D(r.day); o.refunds = r2(o.refunds + (Number(r.amount_ils) || 0)); }
-    return { ok: true, at: new Date().toISOString(), ...rep, income_days: incomeDays, fee_by_tok: feeByTok, extra_by_tok: x.extraByTok || {}, addon_by_tok: addonByTok(x.entries), sources: x.sources };
+    return { ok: true, at: new Date().toISOString(), ...rep, income_days: incomeDays, fee_by_tok: feeByTok, extra_by_tok: x.extraByTok || {}, addon_by_tok: addonByTok(x.entries, x.tokOf), sources: x.sources };
   });
 }
 /* the Slack key of the open gap: the documents (or payment refs) that make it, so the same gap is one condition and another document is a new one */
