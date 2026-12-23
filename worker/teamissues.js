@@ -147,7 +147,10 @@ export async function loadItem(env, id, now = Date.now()) {
   return adopt(env, String(id), now);
 }
 /* the notes from the last 30 days that have not become items yet */
+/* 23/12 (Richard): WhatsApp notes are NOT pulled into the task list any more ("רק מה שנפתח בתוך המערכת").
+   cfg:team_wa_notes "1" brings them back. A note that already became a real item (id tn…) stays an item. */
 async function noteItems(env, rows, now) {
+  if (!env || !env.RATE || (await env.RATE.get('cfg:team_wa_notes').catch(() => null)) !== '1') return [];
   const have = new Set(rows.map(r => r.id));
   const notes = await listNotes(env, { days: 30, now }).catch(() => []);
   return noteRuns(notes).filter(runIsTask).map(noteAsItem).filter(it => !have.has(it.id));

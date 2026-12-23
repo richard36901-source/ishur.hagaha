@@ -26,7 +26,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
 <script src="/assets/ux.js?v=77c9bcfe"></script>
 <script src="/assets/askdlg.js?v=05c8fc51"></script>
 <script src="/assets/live-refresh.js"></script>   <!-- 06/12 quiet background refresh -->
-<script src="/next/assets/adminbar.js?v=574ac3f5" defer></script>
+<script src="/next/assets/adminbar.js?v=05e86d0a" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/next/assets/lite.js?v=65326e61"></script>
 <link rel="stylesheet" href="/assets/picker.css">
@@ -1482,8 +1482,22 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
   function fbClick(iso, yes) {
     return iso ? '<span class="pill p-ok" title="' + fbWhen(iso) + '">' + yes + '</span>' : '<span style="color:var(--ink3)">—</span>';
   }
+  /* 23/12: the cell says how we know — the client's own "done", a press on our button, or the team's hand mark.
+     With none of them, one button marks it by hand (a review written straight in Google, a video sent on WhatsApp). */
+  function fbCell(f, kind) {
+    var claim = kind === 'google' ? f.google_at : f.video_at, press = kind === 'google' ? f.clicked_review : f.clicked_clip, mark = kind === 'google' ? f.google_mark : f.video_mark;
+    var ic = kind === 'google' ? 'G' : '🎥', key = ' data-fbmark="' + kind + '" data-t="' + esc(f.token || '') + '" data-w="' + (f.who === 2 ? '2' : '') + '"';
+    var out = '';
+    if (claim) out += fbClick(claim, ic + ' הלקוח סימן');
+    else if (press) out += fbClick(press, ic + ' לחץ');
+    if (mark) out += (out ? ' ' : '') + '<button type="button" class="pill p-ok" style="cursor:pointer;border:0;font:inherit"' + key + ' data-on="0" title="סומן ידנית ' + fbWhen(mark) + ' · לחיצה מסירה">' + ic + ' סומן ✓</button>';
+    else if (!claim) out += (out ? ' ' : '') + '<button type="button" class="btn-ghost" style="font-size:.72rem;padding:.25rem .5rem;min-height:32px;border-radius:8px"' + key + ' data-on="1" title="' + (kind === 'google' ? 'יש ביקורת בגוגל' : 'התקבל סרטון') + '">סימון</button>';
+    return out;
+  }
+  var FB_LAST = [];
   function renderFeedback(list) {
     var rows = $('fbRows'); if (!rows) return;
+    FB_LAST = list;
     keepScroll(rows, function () {
       rows.innerHTML = '';
       $('fbEmpty').hidden = list.length > 0;
@@ -1501,14 +1515,28 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
           '<td>' + fbScore(f.nps) + '</td>' +
           '<td>' + fbScore(f.exp) + '</td>' +
           '<td>' + route + '</td>' +
-          '<td>' + fbClick(f.clicked_clip, '🎥 לחץ') + '</td>' +
-          '<td>' + fbClick(f.clicked_review, 'G לחץ') + '</td>' +
+          '<td>' + fbCell(f, 'video') + '</td>' +
+          '<td>' + fbCell(f, 'google') + '</td>' +
           '<td>' + note + '</td>';
         if (f.nps != null && f.nps <= 3) tr.className = 'row-hold';
         rows.appendChild(tr);
       });
     });
     syncFolds();
+    if (!rows.dataset.markBound) {
+      rows.dataset.markBound = '1';
+      rows.addEventListener('click', function (ev) {
+        var bt = ev.target.closest('[data-fbmark]'); if (!bt || bt.disabled) return;
+        bt.disabled = true;
+        fetch(CFG.endpoint('feedback-list'), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ admin_key: adminKey, mark: { token: bt.dataset.t, who: bt.dataset.w, kind: bt.dataset.fbmark, on: bt.dataset.on === '1' } }) })
+          .then(function (r) { return r.json(); }).then(function (j) {
+            if (!j || !j.ok) { bt.disabled = false; bt.textContent = 'לא נשמר'; return; }
+            var row = (FB_LAST || []).filter(function (x) { return x.token === j.token && (x.who === 2 ? 2 : 1) === j.who; })[0];
+            if (row) { row[j.kind + '_mark'] = j.at; renderFeedback(FB_LAST); }
+          }).catch(function () { bt.disabled = false; bt.textContent = 'לא נשמר'; });
+      });
+    }
   }
 
   /* the sheet read: headline KPIs, the events table, the plan breakdown */

@@ -186,6 +186,7 @@ test('route: admin/dev see everything with "all" and may comment, but the "all" 
 });
 test('route: Shalev\'s WhatsApp notes show as items from her to Richard; acting on one makes it real and closes the note', async () => {
   const env = { RATE: kv(users()) }; const d = mkD();
+  await env.RATE.put('cfg:team_wa_notes', '1');   /* 23/12: the pull is behind a switch now; this test covers the switch ON, every assertion as before */
   const now = Date.now();
   const key = await saveNote(env, { id: 'wamid.ABC==', ts: now - 3600e3, text: 'להוריד את זיו מהרשימה\nתודה', type: 'text' });
   const r = await call(env, R, { op: 'list' }, d);
@@ -271,4 +272,19 @@ test('status-many: one call closes the batch, refuses what the person may not cl
   assert.equal(un.done.length, 3);
   for (const id of [a, b, c]) assert.equal((await call(env, S, { op: 'get', id }, d)).item.status, 'open');
   assert.equal((await call(env, S, { action: 'status-many', moves: [] }, d)).error, 'empty');
+});
+
+/* 23/12 (Richard): "תפסיק למשוך מהוואטסאפ של נועה לתוך המשימות... רק מה שנפתח בתוך המערכת שיישאר שם" */
+test('route: by default a WhatsApp note is NOT in the task list; an item opened in the system is', async () => {
+  const env = { RATE: kv(users()) }; const d = mkD();
+  const key = await saveNote(env, { id: 'wamid.OFF==', ts: Date.now() - 3600e3, text: 'להוריד את זיו מהרשימה\nתודה', type: 'text' });
+  const made = await call(env, R, { action: 'create', type: 'issue', title: 'משימה מהמערכת', text: 'x', assignee: TEAMNOTE_FROM }, d);
+  assert.ok(made.ok && made.item, 'an item opened in the system is saved');
+  const r = await call(env, R, { op: 'list' }, d);
+  assert.ok(!r.items.some(i => i.id === noteIssueId(key)), 'the note is not listed');
+  assert.ok(!r.items.some(i => i.source === 'whatsapp'), 'no whatsapp row at all');
+  assert.ok(r.items.some(i => i.id === made.item.id), 'the system item is listed');
+  assert.ok(!(await call(env, S, { op: 'list' }, d)).items.some(i => i.source === 'whatsapp'), 'Shalev\'s list has no whatsapp row either');
+  await env.RATE.put('cfg:team_wa_notes', '1');
+  assert.ok((await call(env, R, { op: 'list' }, d)).items.some(i => i.id === noteIssueId(key)), 'the switch brings it back');
 });

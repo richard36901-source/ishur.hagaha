@@ -217,7 +217,14 @@
   /* raffle config: one GET, never blocks the scores */
   var rafP = fetch(CFG.endpoint('raffle-config')).then(function (r) { return r.json(); }).catch(function () { return null; });
   function show(id) { ['s1', 's-text', 's-google', 's-raffle', 's-choice', 's-step', 's-thanks', 's-done', 's-tix'].forEach(function (x) { $(x).hidden = x !== id; }); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} }
-  function beacon(o) { o.token = token; o.who = who; try { navigator.sendBeacon(CFG.endpoint('feedback'), new Blob([JSON.stringify(o)], { type: 'application/json' })); } catch (e) { post(o); } }
+  /* 23/12: sendBeacon with a JSON body never reached the server (it sends credentials and the answer does not allow them,
+     so the browser dropped it: no press on "ביקורת בגוגל" / "וידאו" and no "עזב" was ever recorded). fetch + keepalive
+     goes the same way as the scores, and still leaves when the tab is closed. */
+  function beacon(o) {
+    o.token = token; o.who = who;
+    try { fetch(CFG.endpoint('feedback'), { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) }).catch(function () {}); }
+    catch (e) { try { navigator.sendBeacon(CFG.endpoint('feedback'), new Blob([JSON.stringify(o)], { type: 'text/plain' })); } catch (e2) {} }
+  }
   $('go').addEventListener('click', function () {
     $('go').disabled = true; $('err').textContent = '';
     post({ nps: ans.nps, exp: ans.exp, who: who }).then(function (j) {

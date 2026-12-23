@@ -17079,6 +17079,19 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     if (url.pathname === '/api/feedback-list' && request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
       if (!isAdmin(env, b.admin_key)) return deny(403, 'bad-admin-key', origin);
+      /* 23/12 Richard: a review written straight in Google (or a video sent on WhatsApp) is marked by the team by hand.
+         mark {token, who?, kind:'google'|'video', on} → fb.<kind>_mark = time ('' takes it off). Only an existing feedback record. */
+      if (b.mark && typeof b.mark === 'object') {
+        const mt = String(b.mark.token || '').trim().toLowerCase(), kind = String(b.mark.kind || '');
+        if (!/^[0-9a-f-]{20,40}$/.test(mt) || (kind !== 'google' && kind !== 'video')) return deny(400, 'bad-mark', origin);
+        const fk = 'fb:' + mt + (String(b.mark.who || '') === '2' ? ':2' : '');
+        let fr = null; try { fr = JSON.parse(await env.RATE.get(fk)); } catch {}
+        if (!fr) return deny(404, 'no-feedback', origin);
+        if (b.mark.on === false) delete fr[kind + '_mark']; else fr[kind + '_mark'] = new Date().toISOString();
+        await env.RATE.put(fk, JSON.stringify(fr));
+        await logEvent(env, { area: 'סוף-אירוע', action: `משוב: ${kind === 'google' ? 'ביקורת בגוגל' : 'המלצת וידאו'} ${b.mark.on === false ? 'הסימון הוסר' : 'סומן ידנית'}`, ok: true, token: mt }).catch(() => {});
+        return okJson({ ok: true, token: mt, who: fk.endsWith(':2') ? 2 : 1, kind, at: fr[kind + '_mark'] || '' }, origin);
+      }
       const raw = await readSnapshot(env, 'ops').catch(() => null);
       const evs = {}; for (const r of ((raw && raw.events && raw.events.values) || [])) { const t = String(r[1] || '').trim(); if (t) evs[t] = { name: String(r[34] || r[2] || '').trim(), client: String(r[2] || '').trim(), occasion: String(r[5] || '').trim(), date: String(r[6] || '').trim().slice(0, 10), plan: String(r[31] || '').trim() }; }
       const out = [];
@@ -17089,7 +17102,9 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
           let v = null; try { v = JSON.parse(await env.RATE.get(k.name)); } catch {}
           if (!v) continue;
           const [, token, who] = k.name.split(':');
-          out.push({ token, who: who === '2' ? 2 : 1, ...(evs[token] || {}), nps: v.nps || null, exp: v.exp || null, route: v.route || '', note: v.note || '', at: v.at || v.note_at || '', clicked_clip: v.clicked_clip || '', clicked_review: v.clicked_review || '', left: v.left || '' });
+          out.push({ token, who: who === '2' ? 2 : 1, ...(evs[token] || {}), nps: v.nps || null, exp: v.exp || null, route: v.route || '', note: v.note || '', at: v.at || v.note_at || '', clicked_clip: v.clicked_clip || '', clicked_review: v.clicked_review || '', left: v.left || '',
+            /* 23/12: what the client said in the personal area ("סיימתי" / "שלחתי") and the team's hand mark */
+            google_at: v.google_at || '', video_at: v.video_at || '', google_mark: v.google_mark || '', video_mark: v.video_mark || '' });
         }
         cursor = pg.list_complete ? null : pg.cursor;
       } while (cursor);
