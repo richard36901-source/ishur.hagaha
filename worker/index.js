@@ -13104,7 +13104,9 @@ export function changeOrigin(request, b) {
   try { const u = new URL(String(h.get('referer') || '')); page = (/(^|\.)ishur\.io$/.test(u.hostname) ? (u.hostname === 'ishur.io' || u.hostname === 'go.ishur.io' ? '' : u.hostname) : u.hostname) + u.pathname; } catch {}
   page = page.replace(/[^\w.\-/]/g, '').slice(0, 80);
   const by = email || (b && b.admin_key ? 'מפתח ניהול (בלי כניסה אישית)' : 'לקוח');
-  return { by, page, he: ` · ע"י ${email ? email.split('@')[0] : by}${page ? ' · מהעמוד ' + page : ''}` };
+  /* the address and the device are kept as supporting evidence only: an address changes with the network, so it never decides who it was */
+  const ip = String(h.get('cf-connecting-ip') || '').slice(0, 45), country = String(h.get('cf-ipcountry') || '').slice(0, 2), ua = String(h.get('user-agent') || '').slice(0, 160);
+  return { by, page, ip, country, ua, he: ` · ע"י ${email ? email.split('@')[0] : by}${page ? ' · מהעמוד ' + page : ''}` };
 }
 async function changeWrap(request, env, inner) {
   const url = new URL(request.url); const spec = request.method === 'POST' && CHANGE_ROUTES[url.pathname];
@@ -13117,7 +13119,7 @@ async function changeWrap(request, env, inner) {
       if (j && j.ok !== false && !j.dry && spec.when(b, j)) {
         const who = b.who || (b.admin_key ? 'richard' : 'client');
         const og = changeOrigin(request, b);
-        await recordChange(env, { kind: spec.kind, who, summary_he: String(spec.summary(b, j)).slice(0, 400 - og.he.length) + og.he, details: { ...spec.details(b, j), route: url.pathname, by: og.by, page: og.page }, revert: spec.revert ? spec.revert(b, j) : null });
+        await recordChange(env, { kind: spec.kind, who, summary_he: String(spec.summary(b, j)).slice(0, 400 - og.he.length) + og.he, details: { ...spec.details(b, j), route: url.pathname, by: og.by, page: og.page, ip: og.ip, country: og.country, ua: og.ua }, revert: spec.revert ? spec.revert(b, j) : null });
       }
     }
   } catch {}

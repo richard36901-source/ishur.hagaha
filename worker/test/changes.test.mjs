@@ -197,6 +197,10 @@ test('who and where: the signed-in person and the page ride on every recorded ch
   const c = (await changes(e, '?kind=pause')).items[0];
   assert.match(c.summary_he, /עצירה כללית הופעלה.* · ע"י .* · מהעמוד \/next\/today\.html$/);
   assert.equal(c.details.page, '/next/today.html'); assert.ok(c.details.by);
+  /* the address, the country and the device are kept beside it */
+  const o = changeOrigin(rq({ 'cf-connecting-ip': '203.0.113.7', 'cf-ipcountry': 'IL', 'user-agent': 'TestBrowser/1.0' }), { admin_key: 'k' });
+  assert.deepEqual([o.ip, o.country, o.ua], ['203.0.113.7', 'IL', 'TestBrowser/1.0']);
+  assert.ok('ip' in c.details && 'country' in c.details && 'ua' in c.details);
 });
 
 test('the send board is in the change log: a moved date, the address reminder day, the priority order, a board send date', () => {
