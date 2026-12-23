@@ -1013,8 +1013,10 @@
   var ARR = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   var SORT_KEYS = { name: 'לקוח', state: 'מצב', date: 'תאריך האירוע', rsvp: 'אישורים', pack: 'חבילה', paid: 'סכום ששולם', closed: 'תאריך הסגירה' };
   var sort = null;
-  try { var ss0 = JSON.parse(localStorage.getItem('ishur_clients_sort') || 'null'); if (ss0 && SORT_KEYS[ss0.k] && /^(asc|desc)$/.test(ss0.dir)) sort = { k: ss0.k, dir: ss0.dir }; } catch (e) {}
-  function setSort(v) { sort = v; try { if (v) localStorage.setItem('ishur_clients_sort', JSON.stringify(v)); else localStorage.removeItem('ishur_clients_sort'); } catch (e) {} render(); }
+  /* 23/12 Richard: "ברירת המחדל תמיד תחזור לזה שמי שסגר אחרון יהיה הכי למעלה". A column sort lasts while the page is
+     open; every new visit starts from the order the deals closed, newest on top. Nothing is remembered. */
+  try { localStorage.removeItem('ishur_clients_sort'); } catch (e) {}
+  function setSort(v) { sort = v; render(); }
   function HS(k, label) { var on = sort && sort.k === k; return '<button type="button" class="hs ic-btn ic-btn-ghost ic-btn-sm' + (on ? ' on ' + sort.dir : '') + '" data-sort="' + k + '" aria-label="מיון לפי ' + esc(SORT_KEYS[k]) + '"' + (on ? ' aria-sort="' + (sort.dir === 'asc' ? 'ascending' : 'descending') + '"' : '') + '>' + esc(label) + ARR + '</button>'; }
   function rowsHead() { return '<div class="cr-hd"><span></span>' + HS('name', 'לקוח') + '<span>טלפון</span>' + HS('state', 'מצב') + HS('date', 'תאריך') + HS('rsvp', 'אישורים') + '<span class="h-pk">' + HS('pack', 'חבילה') + '</span><span class="h-pd">' + HS('paid', 'שולם') + HS('closed', 'סגירה') + '</span><span class="h-ad">תוספות</span>' + (invOwner ? '<span class="h-inv">חשבונית</span>' : '') + '</div>'; }
   /* 03/11: a linked sub-event (שבת חתן) gets its own row under its parent */
@@ -1055,7 +1057,7 @@
     $('ccNeed').hidden = !needN; $('fHostN').textContent = String(needN); $('fHost').setAttribute('aria-pressed', hostOnly ? 'true' : 'false');
     if (window.cfMark) cfMark();
     if (hostOnly) rows = rows.filter(needHost);
-    if (needN && !sort && window.IshurClientCard) rows = IshurClientCard.sortFirst(rows, needHost);   /* once a column is chosen, that order wins */
+    /* 23/12 Richard: the default order is the closing order and nothing else; rows that need a hostess keep their bar, their label and the "דורש שיבוץ" chip, but are not moved up */
     $('count').textContent = rows.length + ' אירועים' + (hidden ? ' · ' + hidden + ' שעברו/בוטלו מוסתרים' : '');
     $('fPast').textContent = 'הצגת אירועים שעברו ובוטלו';   /* 07/12: a checkbox row in the סינון menu */
     $('empty').hidden = !!rows.length;

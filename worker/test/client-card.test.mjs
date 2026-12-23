@@ -179,6 +179,9 @@ test('the page: four tabs, the hooks the handlers and the wording editor rely on
   assert.match(cl, /<details class="mg-more fold mg-dzone" data-more="dz" id="mgDz"/, 'the danger zone is a closed fold');
   const dz = cl.slice(cl.indexOf('id="mgDz"'), cl.indexOf("'</details>') +", cl.indexOf('id="mgDz"')));
   for (const k of ['data-act="clear-sends"', 'data-act="reset"', 'data-act="active"', 'data-act="hold"', 'data-ops="cancel"', 'stopBtns']) assert.ok(dz.includes(k), k + ' is in the danger zone');
-  assert.match(cl, /if \(needN && !sort && window\.IshurClientCard\) rows = IshurClientCard\.sortFirst\(rows, needHost\);/, 'rows that need a hostess float up only in the default order');
+  /* 23/12 Richard: the default order is the closing order (newest on top), always; no row is moved up and no sort is remembered */
+  assert.doesNotMatch(cl, /IshurClientCard\.sortFirst\(/, 'rows that need a hostess are not moved up');
+  assert.doesNotMatch(cl, /localStorage\.(getItem|setItem)\('ishur_clients_sort'/, 'a chosen sort is not remembered between visits');
+  assert.match(cl, /events = \(d\.events \|\| \[\]\)\.slice\(\)\.sort\(function \(a, b\) \{ return when\(b\) - when\(a\); \}\);/, 'the list arrives newest closing first');
   assert.match(cl, /<input type="hidden" id="fActive" value="all">/); assert.doesNotMatch(cl, /<select id="fActive"/, 'one filter control');
 });

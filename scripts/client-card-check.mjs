@@ -230,7 +230,8 @@ for (const scheme of ['light', 'dark']) {
 
   /* ── the list ── */
   const L0 = await page.evaluate(() => [...document.querySelectorAll('#list .cr[data-t]')].map(r => { const b = r.querySelector('[data-host-miss]'), bar = getComputedStyle(r, '::before'); return { t: r.dataset.t.slice(0, 2), nh: r.classList.contains('nh'), urg: r.classList.contains('urg'), label: b ? b.textContent.trim() : '', barW: r.classList.contains('nh') ? bar.width : '', barC: r.classList.contains('nh') ? bar.backgroundColor : '', bg: getComputedStyle(r).backgroundColor }; }));
-  ok(L0.map(r => r.t).join(',').startsWith('05,02,01,06'), 'rows that need a hostess are first, the nearest event first', L0.map(r => r.t).join(','));
+  /* 23/12 Richard: the default order is the closing order, newest on top; rows that need a hostess are marked, not moved */
+  ok(L0.map(r => r.t).join(',') === '01,02,03,04,05,06,07', 'default order: the client who closed last is first (rows that need a hostess are not moved up)', L0.map(r => r.t).join(','));
   const by = (i) => L0.find(r => r.t === String(i).padStart(2, '0'));
   ok(by(1).nh && !by(1).urg && by(1).label === 'חסרה דיילת' && by(1).barW === '4px', 'more than 7 days: 4px bar + label "חסרה דיילת"', JSON.stringify(by(1)));
   ok(by(2).urg && by(2).label === 'חסרה דיילת · עוד 5 ימים', '7 days or less: label "חסרה דיילת · עוד 5 ימים"', by(2).label);
@@ -268,11 +269,16 @@ for (const scheme of ['light', 'dark']) {
   ok(await order() === '06,05,04,03,02,01,07' && (await head('date')).aria === '' && (await head('closed')).aria === 'ascending', 'closing date (the date under שולם): oldest first, no closing date last', await order());
   await sortBy('closed');
   ok(await order() === '01,02,03,04,05,06,07', 'closing date again: newest first', await order());
-  await page.reload(); await page.waitForSelector('#list .cr[data-t]'); await page.waitForFunction(() => !!document.querySelector('#list .cr.nh')); await page.waitForTimeout(300);
-  ok(await order() === '01,02,03,04,05,06,07' && (await head('closed')).aria === 'descending', 'the choice is remembered after a reload', await order());
   ok(await page.$$eval('#list .cr.nh', x => x.length) === 4, 'a chosen sort wins: the rows that need a hostess keep their bar but are not moved to the top');
   await sortBy('closed');
-  ok(await order() === o0 && (await head('closed')).aria === '' && o0.startsWith('05,02,01,06'), 'third press: back to the default order, rows that need a hostess first', await order());
+  ok(await order() === o0 && (await head('closed')).aria === '', 'third press: back to the default order', await order());
+  /* 23/12 Richard: the default is ALWAYS the closing order, newest on top; a chosen sort is not kept for the next visit */
+  ok(o0 === '01,02,03,04,05,06,07', 'default order: the client who closed last is first; no closing date last', o0);
+  await sortBy('name'); await sortBy('name');
+  ok(await order() !== o0 || (await head('name')).aria === 'descending', 'a column sort is in force before the reload');
+  await page.reload(); await page.waitForSelector('#list .cr[data-t]'); await page.waitForFunction(() => !!document.querySelector('#list .cr.nh')); await page.waitForTimeout(300);
+  ok(await order() === o0 && (await head('name')).aria === '' && (await head('closed')).aria === '', 'after a reload the list is back in the default order, no column chosen', await order());
+  ok(await page.$$eval('#list .cr.nh', x => x.length) === 4, 'the rows that need a hostess still carry their bar in the default order');
   await sortBy('paid'); const pa = await order(); await sortBy('paid'); const pd = await order(); await sortBy('paid');
   ok(pa === '01,02,03,04,05,06,07' && pd === '06,05,04,03,02,01,07', 'paid sum: low to high, then high to low; nothing paid last', pa + ' / ' + pd);
   await sortBy('name'); const na = await order(); await sortBy('name'); await sortBy('name');
