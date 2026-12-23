@@ -6696,6 +6696,9 @@ async function customTemplateSubmit(env, token, text, ev, buttons, extra) {
   /* 01/11: submitted from the upload screen seconds after setup — the sheet
      row may not carry the artwork yet, but KV already does */
   if (!invite && env.RATE) { try { if (await env.RATE.get('img:' + token, 'stream')) invite = 'https://go.ishur.io/img/' + token; } catch {} }
+  /* 23/12 (event 130eba17): a client who uploaded a VIDEO and wrote an own wording got the wording with no media, because
+     only the picture was looked at here. The video beats the picture, as in the house invitation (videoUrl in sendWave). */
+  if (env.RATE && await env.RATE.get('vidok:' + token).catch(() => null)) invite = 'https://go.ishur.io/vid/' + token;
   const components = [];
   let header = 'NONE';
   if (invite) {
