@@ -2354,6 +2354,9 @@ async function applyAddon(env, { phone, name, sum, ref, addon, flat = {} }) {
     const key = addon.kind === 'calls' ? 'callsaddon:' + token : 'msgaddon:' + token + ':' + addon.kind;
     if (env.RATE) await env.RATE.put(key, JSON.stringify({ ref, at: new Date().toISOString(), sum }), { expirationTtl: 200 * 86400 });
     await logEvent(env, { area: 'תשלום', action: `תוספת נרכשה: ${addon.desc}`, ok: true, phone, token, ref, detail: `₪${sum}` });
+    /* 24/12 Richard (Swisa, paid on the event day): a call round bought for an event that is today or tomorrow cannot wait for
+       the engine's next morning — it opens at once (the usual manual round: callround:<token>, drained now; Shir's own hours hold). */
+    if (addon.kind === 'calls') { try { await paidRoundNow(env, token); } catch (e) { await logEvent(env, { area: 'שיחות', action: 'סבב שיחות שנרכש לא נפתח מיד', ok: false, review: true, token, detail: String((e && e.message) || e).slice(0, 160) }).catch(() => {}); } }
     await slackSend(env, `💳 *תוספת ${addon.kind === 'calls' ? 'סבב שיחות' : addon.kind === 'postpone' ? 'הודעת דחייה' : 'הודעת ביטול'}* · ${name || phone} · אירוע ${token.slice(0, 8)} · ₪${sum}${addon.kind !== 'calls' ? ' — לשלוח את ההודעה מלוח השליטה' : ' — הסבב ייצא בחלון הבא'}`, { urgent: true, oneoff: true });   /* oneoff: a payment */
     return { ok: true, token };
   }
@@ -6908,6 +6911,25 @@ async function signoffDeps(env, token, out) {
 async function customTemplateFor(env, token) {
   if (!env.RATE) return null;
   try { const rec = JSON.parse((await env.RATE.get('customtmpl:' + token)) || 'null'); return rec && rec.status === 'APPROVED' ? rec : null; } catch { return null; }
+}
+
+/* 24/12: which guests a just-paid round rings when the event is today or tomorrow: everybody of the event with no final answer. */
+export function paidRoundPlan(evRows, gRows, token, today, tomorrow) {
+  const ev = (evRows || []).find(r => String((r || [])[1] || '').trim() === token);
+  const evDay = ev ? String(ev[6] || '').trim().slice(0, 10) : '';
+  if (!ev || (evDay !== today && evDay !== tomorrow)) return { now: false, ids: [] };
+  const ids = (gRows || []).filter(g => String((g || [])[28] || '').trim() === token && !['מגיע', 'לא מגיע'].includes(String(g[15] || '').trim())).map(g => String(g[2] || '').trim()).filter(Boolean);
+  return { now: ids.length > 0, ids: ids.slice(0, 900) };
+}
+async function paidRoundNow(env, token) {
+  if (!env.RATE) return { ok: false };
+  const raw = await readSnapshot(env, 'dial');
+  if (!raw) throw new Error('no-snapshot');
+  const today = ilDate(), tomorrow = ilDate(new Date(Date.now() + 86400000));
+  const plan = paidRoundPlan((raw.events && raw.events.values) || [], (raw.guests && raw.guests.values) || [], token, today, tomorrow);
+  if (!plan.now) return { ok: true, now: false };
+  await env.RATE.put('callround:' + token, JSON.stringify({ at: today, guest_ids: plan.ids, note: 'נרכש קרוב לאירוע: יוצא מיד', set_at: new Date().toISOString() }), { expirationTtl: 60 * 86400 });
+  return drainCallRounds(env, { only: token });
 }
 
 /* ══ extra call round on a chosen day (Richard 21/10) ═══════════════════════
