@@ -12598,12 +12598,11 @@ async function handleWaSend(request, env, origin) {
         await env.RATE.put('human:' + normPhone(to), JSON.stringify({ at: new Date().toISOString(), via: 'inbox' }), { expirationTtl: 7 * 86400 }).catch(() => {});
       }
       /* 15/12 Richard: to a team member with a closed window the text is kept and the "message waiting" template goes out (wa-hold.js) */
-      if (String(body.channel || '') !== 'guests') res = await holdIfClosed(env, to, body.text || '', { ownerPhone: OWNER_PHONE, sendTemplate, shabbat: shabbatHold() });
       /* 24/12 Richard (קארינה): a team text to a guest goes from the guests number, where the guest's 24h window is open.
-         Without this the text left from the clients number and Meta refused it (131047). */
-      if (!res) res = String(body.channel || '') === 'guests'
-        ? await sendText(env, to, body.text || '', 'guests', { who: 'הצוות' })
-        : await sendText(env, to, body.text || '');
+         Without this the text left from the clients number and Meta refused it (131047). It never falls back to that number. */
+      if (String(body.channel || '') === 'guests') res = (await sendText(env, to, body.text || '', 'guests', { who: 'הצוות' })) || { ok: false, error: 'guest-send-empty' };
+      if (String(body.channel || '') !== 'guests') res = await holdIfClosed(env, to, body.text || '', { ownerPhone: OWNER_PHONE, sendTemplate, shabbat: shabbatHold() });
+      if (!res) res = await sendText(env, to, body.text || '');
   }
   return okJson(res, origin);
 }
