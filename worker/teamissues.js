@@ -425,6 +425,22 @@ export async function openInvoiceTask(env, { token, name, total, method, by }, n
   if (deps) await announceTask(env, it, deps, now);   /* 16/12: the same push / WhatsApp as a task opened by hand */
   return { id: it.id, existed: false, item: it };
 }
+/* 24/12 the call centre (cc-inbound.js): a task the system opens for one person (a voicemail, a missed call). `key` makes it
+   idempotent (systask:<key>); an assignee who is not on the team falls back to the invoice-task person. */
+export async function openSystemTask(env, { title, text, assignee, source = 'system', key = '' }, now = Date.now(), deps = null) {
+  if (!env || !env.RATE) return null;
+  const k = key ? 'systask:' + String(key).slice(0, 120) : '';
+  const had = k ? await env.RATE.get(k).catch(() => null) : null;
+  if (had) return { id: had, existed: true };
+  const at = new Date(now).toISOString(), to = normEmail(assignee) || INVOICE_TASK_TO;
+  const it = { id: newId(now), type: 'request', title: clean(title, 120), text: clean(text, 2000), event: { t8: '', name: '', date: '' }, opener: to, assignee: to, status: 'open',
+    created_at: at, updated_at: at, comments: [], history: [{ at, by: 'system', from: '', to: 'open' }], source: clean(source, 30) };
+  if (k) await env.RATE.put(k, it.id, { expirationTtl: 60 * 86400 });
+  await saveItem(env, it);
+  await taskAssigned(env, it, { now }).catch(() => {});
+  if (deps) await announceTask(env, it, deps, now).catch(() => {});
+  return { id: it.id, existed: false, item: it };
+}
 export async function closeInvoiceTask(env, token, now = Date.now()) {
   if (!env || !env.RATE) return false;
   const id = await env.RATE.get('invtask:' + token).catch(() => null);

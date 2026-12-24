@@ -62,6 +62,7 @@ async function tx(env, path, body, method = 'POST') {
   out.money = !out.ok && (out.status === 402 || /insufficient|balance|funds|credit|payment/i.test(out.detail));
   return out;
 }
+export { tx as telnyxTx };   /* 24/12: the inbound module (cc-inbound.js) sends its own commands through the same transport */
 const act = (env, leg, name, body) => tx(env, `/calls/${encodeURIComponent(leg)}/actions/${name}`, body);
 const dialBody = (env, o, leg) => ({ connection_id: env.TELNYX_CC_APP_ID, to: o.to, from: o.from, time_limit_secs: MAX_CALL_S, client_state: stateOf(o.id, leg),
   ...(env.REP_CALLS_WEBHOOK_URL ? { webhook_url: env.REP_CALLS_WEBHOOK_URL } : {}) });

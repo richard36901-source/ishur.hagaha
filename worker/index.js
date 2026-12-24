@@ -77,7 +77,11 @@ import { clientFlags } from './speed.js';   /* 26/11 track-speed: + the overview
 import { handleCallers } from './callers.js';
 import { crewRoute, crewDocRoute, crewCalRoute, accessOf as crewAccess } from './crew.js';   /* 04/12 the staff module: roles, availability, shifts, hours, earnings (crew.html) */
 import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from './rep-calls.js';
-import { handleCc, ccAutoOff } from './cc.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
+import { handleCc, ccAutoOff } from './cc.js';
+import { tryInbound, liveCalls, listenIn, ccSweep, inboundOn, configured as ccConfigured } from './cc-inbound.js';
+import { telnyx as telnyxProvider } from './rep-provider-telnyx.js';
+import { findByPhone as ccLeadByPhone, addUpdate as ccLeadUpdate } from './leads-own.js';
+import { openSystemTask } from './teamissues.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
 import { rolesOf as staffRolesOf } from './roles.js';
 import { handleAvatar } from './avatar.js';   /* 07/12 staff pictures */
 import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment, openInvoiceTask, closeInvoiceTask, archiveClosed, drainTaskNotices } from './teamissues.js';
@@ -12517,7 +12521,21 @@ async function handleShirCalls(request, env, origin) {
    modes: text | image | template | invite (build the invitation body for us)
    ─────────────────────────────────────────────────────────────────────────── */
 /* 28/11 rep-calls.js: what the reps' recorded dial needs from here (the Shabbat rule, the event record, Slack, the journal) */
-const ccDeps = () => ({ okJson, deny, isAdmin, slackPost: (e, t, o) => slackPost(e, t, o), logEvent: (e, r) => logEvent(e, r) });
+const ccDeps = () => ({ okJson, deny, isAdmin, slackPost: (e, t, o) => slackPost(e, t, o), logEvent: (e, r) => logEvent(e, r),
+  rolesOf: (e, w) => staffRolesOf(e, w), live: e => liveCalls(e), listen: (e, id, phone) => listenIn(e, id, phone), inboundOn: e => inboundOn(e), configured: e => ccConfigured(e) });
+/* 24/12 the call centre's incoming calls (cc-inbound.js): who is calling, the task and the lead note of a voicemail or a missed call */
+const ccInDeps = () => ({ shabbatHold: now => shabbatHold(now), slackPost: (e, t, o) => slackPost(e, t, o), alert: (e, w, t, x, o) => alert(e, w, t, x, o),
+  dropRecording: (e, ref) => telnyxProvider.dropRecording(e, ref),
+  heTime: ms => new Intl.DateTimeFormat('he-IL', { timeZone: 'Asia/Jerusalem', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms)),
+  whoIs: async (e, phone) => {
+    const raw = await snapshotCached(e, 'dial').catch(() => null), today = ilDate();
+    const ev = raw ? eventsForPhone(raw, phone).filter(x => !x.event_date || String(x.event_date).slice(0, 10) >= today).sort((a, b) => String(a.event_date || '9').localeCompare(String(b.event_date || '9')))[0] : null;
+    if (ev) return { kind: 'client', name: ev.event_name, token: ev.token, event: ev.event_name };
+    const l = await ccLeadByPhone(e, phone).catch(() => null);
+    return l ? { kind: 'lead', name: String(l.name || '') } : { kind: 'unknown', name: '' };
+  },
+  openTask: (e, t, now) => openSystemTask(e, t, now, taskDeps(e)),
+  leadNote: async (e, phone, text, now) => { const l = await ccLeadByPhone(e, phone).catch(() => null); const id = l && (l.item_id || String(l.id || '').replace(/^m/, '')); if (id) await ccLeadUpdate(e, id, text, 'מוקד', now); } });
 const repCallDeps = () => ({ shabbatHold: now => shabbatHold(now), tokenRecord: (e, t) => tokenRecord(e, t), slackPost: (e, t, o) => slackPost(e, t, o), logEvent: (e, r) => logEvent(e, r), getUser: (e, m) => getUser(e, m) });
 /* Friday 14:00 → Sunday 06:00, Israel time: no message we start goes out */
 /* 29/11 oneoff.js: how a scheduled one-off item is sent / checked */
@@ -13095,7 +13113,7 @@ export const CHANGE_ROUTES = {
     details: (b, j) => ({ route: 'paylink-send', token: tok8(b.token), via: j.via, link_id: j.link && j.link.id, sum: j.link && j.link.sum, override: !!(j.link && j.link.override) }) },
   '/api/pause': { kind: 'pause', when: b => typeof b.paused === 'boolean', summary: b => (b.paused ? 'עצירה כללית הופעלה: כל השליחות הושהו' : 'עצירה כללית בוטלה: השליחות חזרו'),
     details: b => ({ paused: b.paused }), revert: b => ({ possible: true, how: 'toggle', payload: { pause: !b.paused } }) },
-  '/api/cc': { kind: 'toggle', when: (b, j) => b.action === 'avail' && !!(j && j.changed), summary: (b, j) => `מוקד: ${(j && j.me && j.me.name) || ''} ${b.on === true ? 'זמינה' : 'לא זמינה'} לשיחות`, details: b => ({ available: b.on === true }) },
+  '/api/cc': { kind: 'toggle', when: (b, j) => (b.action === 'avail' || b.action === 'inbound') && !!(j && j.changed), summary: (b, j) => (b.action === 'inbound' ? `מוקד: שיחות נכנסות ${b.on === true ? 'הופעלו' : 'כובו'}` : `מוקד: ${(j && j.me && j.me.name) || ''} ${b.on === true ? 'זמינה' : 'לא זמינה'} לשיחות`), details: b => ({ action: b.action, on: b.on === true }) },
   '/api/brain-toggle': { kind: 'toggle', when: b => typeof b.active === 'boolean', summary: b => `נועה AI (מענה אוטומטי ב-4499) ${b.active ? 'הודלקה' : 'כובתה'}`, details: b => ({ noa_ai: b.active }) },
   '/api/subevent': { kind: 'subevent', when: (b, j) => !j.existed, summary: (b, j) => `אירוע-בן נוצר: ${String(b.name || '').slice(0, 40)} (${b.kind}) לאירוע ${tok8(b.parent_token)}`,
     details: (b, j) => ({ parent: tok8(b.parent_token), sub: tok8(j.token), kind: b.kind, template: b.template, name: String(b.name || '').slice(0, 80) }) },
@@ -13295,7 +13313,8 @@ const WORKER = {
       ctx.waitUntil(drainTriedReach(env, opsDeps(), { store: crmStoreOrNull(env) }).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainOneoffs', () => drainOneoffs(env, oneoffDeps())).catch(() => {}));
       ctx.waitUntil(drainTaskNotices(env, taskDeps(env)).catch(() => {}));
-      ctx.waitUntil(ccAutoOff(env, ccDeps()).catch(() => {}));   /* 24/12 the call centre: an agent still available after the answer hours is turned off */   /* 16/12 new-task notices that waited for 09:00 / the end of Shabbat */
+      ctx.waitUntil(ccAutoOff(env, ccDeps()).catch(() => {}));
+      ctx.waitUntil(ccSweep(env, ccInDeps()).catch(() => {}));   /* 24/12 the call centre: an agent still available after the answer hours is turned off */   /* 16/12 new-task notices that waited for 09:00 / the end of Shabbat */
       /* 15/12 team tasks: Sunday 06:00–08:59 Israel, once: closed tasks move to the archive (teamissues.js archiveClosed) */
       ctx.waitUntil((async () => {
         const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', weekday: 'short', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
@@ -13507,7 +13526,20 @@ const WORKER = {
     if (url.pathname === '/api/future-log' && request.method === 'POST') return handleFutureLog(request, env, origin, futureDeps());
     if (url.pathname === '/api/guest-card' && request.method === 'POST') return handleGuestCard(request, env, origin, { ...futureDeps(), readSnapshot: e => readSnapshot(e, 'ops'), logEvent, logRow: (e, t, r) => logRow(e, t, r) });
     /* 28/11 Telnyx Call Control webhooks for the reps' recorded calls: signed (Ed25519), read as raw text, so before the body-parsing block */
-    if (url.pathname === '/api/telnyx-voice' && request.method === 'POST') return handleTelnyxVoice(request, env, origin, repCallDeps());
+    if (url.pathname === '/api/telnyx-voice' && request.method === 'POST') {
+      /* 24/12: one address for both kinds of call. An incoming call to the centre's number goes to cc-inbound.js; everything else is a rep's recorded call. */
+      const raw = await request.text();
+      const inb = await tryInbound(env, raw, request.headers, ccInDeps());
+      if (inb) return new Response(JSON.stringify(inb.body), { status: inb.status, headers: { 'Content-Type': 'application/json', ...cors(origin) } });
+      return handleTelnyxVoice(new Request(request.url, { method: 'POST', headers: request.headers, body: raw }), env, origin, repCallDeps());
+    }
+    /* 24/12 the centre's spoken prompts (R2 ccaudio/<name>.mp3): Telnyx fetches them, so they are public; they hold no data */
+    if (url.pathname.startsWith('/cc-audio/') && request.method === 'GET') {
+      const nm = url.pathname.slice('/cc-audio/'.length);
+      if (!/^[a-z_]{3,30}\.mp3$/.test(nm) || !env.AUDIT_R2) return new Response('not found', { status: 404 });
+      const o = await env.AUDIT_R2.get('ccaudio/' + nm).catch(() => null);
+      return o ? new Response(o.body, { headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=300' } }) : new Response('not found', { status: 404 });
+    }
     /* 29/11 the same door for any other telephony provider: /api/rep-voice/<provider id> (rep-calls.js PROVIDERS) */
     if (url.pathname.startsWith('/api/rep-voice/') && request.method === 'POST') return handleRepVoice(request, env, origin, repCallDeps(), url.pathname.slice('/api/rep-voice/'.length).replace(/[^a-z0-9_-]/g, '').slice(0, 30));
     /* 26/11 team item files: before the block below, which clones and JSON-parses every /api POST body (a 25MB video) */

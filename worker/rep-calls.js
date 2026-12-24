@@ -193,6 +193,8 @@ async function finalize(env, c, d = {}) {
       recording: c.rec && c.rec.saved ? '/rec/' + c.id : '', recording_name: (c.rec && c.rec.name) || '', provider: c.provider, cost_usd: c.cost_usd == null ? null : c.cost_usd, cost_ils: c.cost_ils == null ? null : c.cost_ils, notice: c.notice || 'off', started_at: new Date(c.created).toISOString() },
     cost: c.cost_ils || 0 }).catch(() => {});
   if (dur && c.rep.phone) await addTalk(env, c.rep.phone, dur, c.ended_at).catch(() => {});   /* 24/12: the agent's talk clock (cc.js) */
+  /* 24/12: an incoming call from this customer rings the agent who last actually talked with them first (cc-inbound.js) */
+  if (reason === 'answered' && c.rep.phone) await env.RATE.put('cclast:' + c.to, JSON.stringify({ phone: c.rep.phone, name: c.rep.name, at: c.ended_at }), { expirationTtl: 400 * 86400 }).catch(() => {});
   await env.RATE.delete('repopen:' + c.id).catch(() => {});
   const busy = await env.RATE.get('repbusy:' + c.rep.email).catch(() => null);
   if (busy === c.id) await env.RATE.delete('repbusy:' + c.rep.email).catch(() => {});

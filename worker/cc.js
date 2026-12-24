@@ -23,6 +23,9 @@
    POST /api/cc {admin_key, action}
      me     → {ok, me: null | {name, phone (masked), on, since, today, month, margin_min}}
      avail  {on: bool} → the same shape, after the change
+     live   (manager) → {inbound, configured, calls: [...]}      the calls that are up now
+     listen {id} (manager) → rings HER phone and joins it to the call, silent
+     inbound {on: bool} (manager, or the bare admin key) → the switch of the incoming calls (KV ccset:inbound)
    §1 pure (unit-tested in test/cc.test.mjs) · §2 I/O
    ========================================================================== */
 import { clock, closeShift, ilMonth, MAX_SHIFT_MS, normEmail, logShift } from './callers.js';
@@ -139,6 +142,24 @@ export async function handleCc(request, env, origin, d) {
     }
     const fresh = on ? { open: { in: r.in } } : { open: null, shifts: r.closed ? [{ in: r.closed.in, out: r.closed.out }] : [] };
     return d.okJson({ ok: true, changed, me: await stateOf(env, agent, d, now, fresh) }, origin);
+  }
+  /* the rest is for a manager: the live calls, listening in, and the switch of the incoming calls. A bare admin key (no person) may switch, never listen. */
+  const roles = who && d.rolesOf ? await d.rolesOf(env, who).catch(() => []) : [];
+  const lead = roles.includes('admin') || roles.includes('dev') || roles.includes('owner');
+  if (who && !lead) return d.okJson({ ok: false, error: 'admin-only', he: 'רק מנהל יכול לעשות את זה.' }, origin);
+  if (action === 'live') return d.okJson({ ok: true, inbound: d.inboundOn ? await d.inboundOn(env) : false, configured: d.configured ? d.configured(env) : false, calls: d.live ? await d.live(env) : [] }, origin);
+  if (action === 'listen') {
+    if (!agent) return d.okJson({ ok: false, error: 'no-phone', he: 'אין לך מספר נייד רשום במוקד. להוסיף אותו בעמוד המוקד.' }, origin);
+    const r = d.listen ? await d.listen(env, String(b.id || ''), agent.phone) : { ok: false, error: 'not-wired' };
+    if (d.logEvent) await d.logEvent(env, { area: 'מוקד', action: `${agent.name} ביקש/ה להאזין לשיחה חיה`, ok: !!r.ok, review: true, detail: String(b.id || '') }).catch(() => {});
+    return d.okJson(r, origin);
+  }
+  if (action === 'inbound') {
+    const on = b.on === true;
+    if (on && d.configured && !d.configured(env)) return d.okJson({ ok: false, error: 'not-configured', he: 'המוקד לא הוגדר עד הסוף (מספר, אפליקציית שיחות, הודעות קוליות).' }, origin);
+    await env.RATE.put('ccset:inbound', on ? 'on' : 'off');
+    if (d.slackPost) await d.slackPost(env, `🎛️ *שיחות נכנסות למוקד* ${on ? 'הופעלו' : 'כובו'}${who ? ' · ' + who : ''}`, { oneoff: true, important: true }).catch(() => {});
+    return d.okJson({ ok: true, changed: true, inbound: on }, origin);
   }
   return d.deny(400, 'unknown-action', origin);
 }
