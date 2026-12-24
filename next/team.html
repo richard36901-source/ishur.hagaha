@@ -53,6 +53,9 @@
   <p class="info" id="info" hidden>כל מוקדנית מזוהה לפי הטלפון שלה ולפי חשבון הגוגל שאיתו היא נכנסת. היא מדווחת כניסה ויציאה ממשמרת והשעון סופר. שיחת וואטסאפ משויכת למוקדנית מתוך האינבוקס. חיוג מוקלט: מצלצל קודם לנייד שרשום כאן ואז ללקוח, והשיחה נשמרת ביומן השיחות. מנהל מפעיל ומכבה כאן למטה.</p>
   <p class="m" style="margin:-.4rem 0 .9rem"><a href="/next/crew.html" style="color:var(--pine);font-weight:600">המשמרות, הזמינות והשעות שלי</a></p>
   <section class="hs" id="meBox" hidden><div class="hc me"><div><h3 id="meName"></h3><div id="meState" class="m"></div></div><button class="hbtn p ic-btn ic-btn-primary ic-btn-sm" id="meBtn"></button></div></section>
+  <section class="hs" id="ccInBox" hidden><h2>שיחות נכנסות למוקד</h2>
+    <div class="hc"><div><h3 id="ccInState"></h3><div class="m" id="ccInWhy"></div></div><button class="hbtn ic-btn ic-btn-secondary ic-btn-sm" id="ccInBtn" hidden></button></div>
+    <div id="ccLive"></div></section>
   <section class="hs" id="rcBox" hidden><h2>חיוג מוקלט</h2>
     <div class="hc"><div><h3 id="rcState"></h3><div class="m" id="rcWhy"></div><div class="m" id="rcKeep"></div></div><button class="hbtn ic-btn ic-btn-secondary ic-btn-sm" id="rcBtn" hidden></button></div>
     <div class="hc"><div><h3>אישור הקלטה</h3><div class="m" id="rcAckMe"></div><div class="m" id="rcAcks"></div></div><button class="hbtn p ic-btn ic-btn-primary ic-btn-sm" id="rcAckBtn" hidden>אישור</button></div>
@@ -90,6 +93,35 @@
     $('rcNotice').textContent = j.notice === 'on' ? 'מופעלת: מושמעת ללקוח מיד עם החיבור.' : j.notice === 'on-no-file' ? 'מופעלת, אבל אין קובץ הודעה מוגדר. השיחות יוצאות בלי הודעה.' : 'כבויה: הלקוח מחובר מיד, בלי הודעה. השיחה מוקלטת בכל מקרה.';
     $('rcNoticeBtn').textContent = j.notice === 'off' ? 'הפעלה' : 'כיבוי'; $('rcNoticeBtn').dataset.on = j.notice === 'off' ? '1' : '0';
   }
+  /* 24/12 incoming calls (worker/cc-inbound.js), for a manager: the switch, the calls that are up now, and listening in */
+  function ccApi(body) { body.admin_key = key; return fetch(CFG.endpoint('callers').replace(/\/api\/callers$/, '/api/cc'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }).catch(function () { return { ok: false }; }); }
+  var CC_STATE = { 'new': 'נכנסת', greeting: 'שומע/ת פתיח', ringing: 'מצלצל למוקדנית', confirm: 'המוקדנית ענתה', bridged: 'בשיחה', voicemail: 'משאיר/ה הודעה' };
+  function ccInPaint(j) {
+    if (!j || !j.ok) { $('ccInBox').hidden = true; return; }
+    $('ccInBox').hidden = false;
+    $('ccInState').textContent = j.inbound ? 'פעיל' : 'כבוי';
+    $('ccInWhy').textContent = j.configured ? (j.inbound ? 'שיחה למספר המוקד מופנית למוקדנית זמינה, מוקלטת ונשמרת.' : 'כבוי: מי שמתקשר למספר המוקד מקבל צליל תפוס.') : 'עוד לא הוגדר מספר למוקד. אי אפשר להפעיל.';
+    $('ccInBtn').hidden = !j.configured; $('ccInBtn').textContent = j.inbound ? 'כיבוי' : 'הפעלה'; $('ccInBtn').dataset.on = j.inbound ? '0' : '1';
+    var calls = j.calls || [];
+    $('ccLive').innerHTML = calls.length ? calls.map(function (c) {
+      var mins = Math.max(0, Math.floor((Date.now() - (c.bridged_at || c.since)) / 60000));
+      return '<div class="hc"><div><h3>' + esc(c.name || c.from) + (c.agent ? ' · ' + esc(c.agent) : '') + '</h3><div class="m">' + esc(CC_STATE[c.state] || c.state) + ' · ' + mins + ' דק׳</div></div>'
+        + (c.state === 'bridged' ? '<button class="hbtn ic-btn ic-btn-secondary ic-btn-sm" data-listen="' + esc(c.id) + '">האזנה</button>' : '') + '</div>';
+    }).join('') : (j.inbound ? '<p class="empty">אין שיחה פעילה כרגע.</p>' : '');
+  }
+  function ccInLoad() { if (document.hidden) return; ccApi({ action: 'live' }).then(ccInPaint); }
+  document.addEventListener('DOMContentLoaded', function () {
+    ccInLoad(); setInterval(ccInLoad, 10000);
+    $('ccInBtn').addEventListener('click', function () {
+      var on = this.dataset.on === '1';
+      (window.askConfirm ? askConfirm(on ? 'להפעיל שיחות נכנסות למוקד?' : 'לכבות שיחות נכנסות? מי שמתקשר יקבל צליל תפוס.', { ok: on ? 'הפעלה' : 'כיבוי' }) : Promise.resolve(confirm(on ? 'להפעיל שיחות נכנסות למוקד?' : 'לכבות שיחות נכנסות?')))
+        .then(function (yes) { if (yes) ccApi({ action: 'inbound', on: on }).then(function (r) { if (r && !r.ok && window.IshurUX && IshurUX.toast) IshurUX.toast(r.he || 'השינוי לא נשמר.'); ccInLoad(); }); });
+    });
+    $('ccLive').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-listen]'); if (!b) return; b.disabled = true;
+      ccApi({ action: 'listen', id: b.getAttribute('data-listen') }).then(function (r) { b.disabled = false; if (window.IshurUX && IshurUX.toast) IshurUX.toast((r && r.he) || 'ההאזנה לא התחברה.'); });
+    });
+  });
   function rcLoad() { if (window.IshurRepCall) IshurRepCall.api({ action: 'status', acks: true }).then(rcPaint); }
   document.addEventListener('DOMContentLoaded', function () {
     rcLoad();
