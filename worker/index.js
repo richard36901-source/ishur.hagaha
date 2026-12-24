@@ -76,7 +76,8 @@ import { swrHook, swrBust, OVERVIEW } from './swr.js';
 import { clientFlags } from './speed.js';   /* 26/11 track-speed: + the overview reads, swrBust on an admin change */
 import { handleCallers } from './callers.js';
 import { crewRoute, crewDocRoute, crewCalRoute, accessOf as crewAccess } from './crew.js';   /* 04/12 the staff module: roles, availability, shifts, hours, earnings (crew.html) */
-import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from './rep-calls.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
+import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from './rep-calls.js';
+import { handleCc, ccAutoOff } from './cc.js';   /* 28/11 recorded outbound calls of the human reps (Telnyx Call Control) */
 import { rolesOf as staffRolesOf } from './roles.js';
 import { handleAvatar } from './avatar.js';   /* 07/12 staff pictures */
 import { handleTeam, loadItem as teamLoadItem, canComment as teamCanComment, openInvoiceTask, closeInvoiceTask, archiveClosed, drainTaskNotices } from './teamissues.js';
@@ -12516,6 +12517,7 @@ async function handleShirCalls(request, env, origin) {
    modes: text | image | template | invite (build the invitation body for us)
    ─────────────────────────────────────────────────────────────────────────── */
 /* 28/11 rep-calls.js: what the reps' recorded dial needs from here (the Shabbat rule, the event record, Slack, the journal) */
+const ccDeps = () => ({ okJson, deny, isAdmin, slackPost: (e, t, o) => slackPost(e, t, o), logEvent: (e, r) => logEvent(e, r) });
 const repCallDeps = () => ({ shabbatHold: now => shabbatHold(now), tokenRecord: (e, t) => tokenRecord(e, t), slackPost: (e, t, o) => slackPost(e, t, o), logEvent: (e, r) => logEvent(e, r), getUser: (e, m) => getUser(e, m) });
 /* Friday 14:00 → Sunday 06:00, Israel time: no message we start goes out */
 /* 29/11 oneoff.js: how a scheduled one-off item is sent / checked */
@@ -13093,6 +13095,7 @@ export const CHANGE_ROUTES = {
     details: (b, j) => ({ route: 'paylink-send', token: tok8(b.token), via: j.via, link_id: j.link && j.link.id, sum: j.link && j.link.sum, override: !!(j.link && j.link.override) }) },
   '/api/pause': { kind: 'pause', when: b => typeof b.paused === 'boolean', summary: b => (b.paused ? 'עצירה כללית הופעלה: כל השליחות הושהו' : 'עצירה כללית בוטלה: השליחות חזרו'),
     details: b => ({ paused: b.paused }), revert: b => ({ possible: true, how: 'toggle', payload: { pause: !b.paused } }) },
+  '/api/cc': { kind: 'toggle', when: (b, j) => b.action === 'avail' && !!(j && j.changed), summary: (b, j) => `מוקד: ${(j && j.me && j.me.name) || ''} ${b.on === true ? 'זמינה' : 'לא זמינה'} לשיחות`, details: b => ({ available: b.on === true }) },
   '/api/brain-toggle': { kind: 'toggle', when: b => typeof b.active === 'boolean', summary: b => `נועה AI (מענה אוטומטי ב-4499) ${b.active ? 'הודלקה' : 'כובתה'}`, details: b => ({ noa_ai: b.active }) },
   '/api/subevent': { kind: 'subevent', when: (b, j) => !j.existed, summary: (b, j) => `אירוע-בן נוצר: ${String(b.name || '').slice(0, 40)} (${b.kind}) לאירוע ${tok8(b.parent_token)}`,
     details: (b, j) => ({ parent: tok8(b.parent_token), sub: tok8(j.token), kind: b.kind, template: b.template, name: String(b.name || '').slice(0, 80) }) },
@@ -13291,7 +13294,8 @@ const WORKER = {
       ctx.waitUntil(drainLeadSheetRetry(env).catch(() => {}));   /* 19/12 site-form leads whose sheet write Make refused */
       ctx.waitUntil(drainTriedReach(env, opsDeps(), { store: crmStoreOrNull(env) }).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'drainOneoffs', () => drainOneoffs(env, oneoffDeps())).catch(() => {}));
-      ctx.waitUntil(drainTaskNotices(env, taskDeps(env)).catch(() => {}));   /* 16/12 new-task notices that waited for 09:00 / the end of Shabbat */
+      ctx.waitUntil(drainTaskNotices(env, taskDeps(env)).catch(() => {}));
+      ctx.waitUntil(ccAutoOff(env, ccDeps()).catch(() => {}));   /* 24/12 the call centre: an agent still available after the answer hours is turned off */   /* 16/12 new-task notices that waited for 09:00 / the end of Shabbat */
       /* 15/12 team tasks: Sunday 06:00–08:59 Israel, once: closed tasks move to the archive (teamissues.js archiveClosed) */
       ctx.waitUntil((async () => {
         const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', weekday: 'short', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
@@ -17404,6 +17408,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     if (url.pathname === '/api/callers' && request.method === 'POST') return handleCallers(request, env, origin, { okJson, deny, isAdmin, normPhone, kvPrefix, rolesOf: staffRolesOf, access: crewAccess });
     /* 28/11 recorded outbound calls of the human reps: the switch cfg:rep_calls is OFF by default (rep-calls.js) */
     if (url.pathname === '/api/rep-call' && request.method === 'POST') return handleRepCall(request, env, origin, repCallDeps());
+    /* 24/12 the call centre: an agent's availability switch and her clock (cc.js) */
+    if (url.pathname === '/api/cc' && request.method === 'POST') return handleCc(request, env, origin, ccDeps());
     if (url.pathname === '/api/team' && request.method === 'POST') return handleTeam(request, env, origin, { okJson, deny, isAdmin, slackSend, logEvent, listEvents: teamEvents, listLeads: teamLeads, ...taskDeps(env) });
     if (url.pathname === '/api/hostess-pay' && request.method === 'POST') return handleHostessPay(request, env, origin, { okJson, deny, isAdmin, kvPrefix, access: crewAccess });
     if (url.pathname === '/api/hostess-receipt' && request.method === 'POST') return handleReceiptUpload(request, env, origin, { okJson, deny, adminKeyOk: payKeyOk });

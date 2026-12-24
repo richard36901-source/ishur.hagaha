@@ -64,6 +64,7 @@ import { stream } from './evlog.js';
 import { keepCall } from './audit.js';
 import { loadCfg, writeSetting } from './cfg.js';
 import { telnyx } from './rep-provider-telnyx.js';
+import { addTalk } from './cc.js';
 
 /* the carriers. One more = one more file with the same interface (see rep-provider-telnyx.js) and one line here. */
 export const PROVIDERS = { telnyx };
@@ -191,6 +192,7 @@ async function finalize(env, c, d = {}) {
       ref_type: c.ref.type || '', ref_id: c.ref.id || '', ref_token: c.ref.token || '', duration_s: dur, answer: END_HE[reason] || reason, outcome: '', disconnection: reason === 'answered' ? '' : 'rep:' + reason,
       recording: c.rec && c.rec.saved ? '/rec/' + c.id : '', recording_name: (c.rec && c.rec.name) || '', provider: c.provider, cost_usd: c.cost_usd == null ? null : c.cost_usd, cost_ils: c.cost_ils == null ? null : c.cost_ils, notice: c.notice || 'off', started_at: new Date(c.created).toISOString() },
     cost: c.cost_ils || 0 }).catch(() => {});
+  if (dur && c.rep.phone) await addTalk(env, c.rep.phone, dur, c.ended_at).catch(() => {});   /* 24/12: the agent's talk clock (cc.js) */
   await env.RATE.delete('repopen:' + c.id).catch(() => {});
   const busy = await env.RATE.get('repbusy:' + c.rep.email).catch(() => null);
   if (busy === c.id) await env.RATE.delete('repbusy:' + c.rep.email).catch(() => {});
