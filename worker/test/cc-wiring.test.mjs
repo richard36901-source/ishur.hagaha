@@ -89,6 +89,11 @@ test('/api/cc manager actions: an owner may; a staff agent may not; no key = 403
   assert.equal((await call(env, OWNER, { action: 'live' }, 'wrong')).status, 403);
   assert.equal((await call(env, '', { action: 'listen', id: 'x' })).error, 'no-phone');
   const off = await call(env, OWNER, { action: 'inbound', on: false }); assert.equal(off.inbound, false); assert.equal(await env.RATE.get('ccset:inbound'), 'off'); assert.equal(posts.length, 1);
+  assert.equal((await call(env, STAFF, { action: 'margin', minutes: 5 })).error, 'admin-only');
+  assert.equal((await call(env, OWNER, { action: 'margin', minutes: 'x' })).error, 'bad-minutes');
+  assert.equal((await call(env, OWNER, { action: 'margin', minutes: 2 })).margin_min, 2); assert.equal(await env.RATE.get('ccset:pay_margin_min'), '2');
+  assert.equal((await call(env, OWNER, { action: 'live' })).margin_min, 2);
+  assert.equal((await call(env, OWNER, { action: 'margin', minutes: '' })).margin_min, null); assert.equal(await env.RATE.get('ccset:pay_margin_min'), null);
   const bare = { ...mkEnv({ 'ccset:inbound': 'off' }), CC_NUMBER: '' };
   assert.equal((await call(bare, OWNER, { action: 'inbound', on: true })).error, 'not-configured'); assert.equal(await bare.RATE.get('ccset:inbound'), 'off');
 });

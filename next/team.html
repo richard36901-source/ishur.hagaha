@@ -55,6 +55,7 @@
   <section class="hs" id="meBox" hidden><div class="hc me"><div><h3 id="meName"></h3><div id="meState" class="m"></div></div><button class="hbtn p ic-btn ic-btn-primary ic-btn-sm" id="meBtn"></button></div></section>
   <section class="hs" id="ccInBox" hidden><h2>שיחות נכנסות למוקד</h2>
     <div class="hc"><div><h3 id="ccInState"></h3><div class="m" id="ccInWhy"></div></div><button class="hbtn ic-btn ic-btn-secondary ic-btn-sm" id="ccInBtn" hidden></button></div>
+    <div class="hc"><div><h3>תשלום למוקדנית</h3><div class="m" id="ccPayT"></div></div><span style="display:flex;gap:8px;align-items:center"><input id="ccPay" inputmode="decimal" dir="ltr" aria-label="דקות מרווח לכל שיחה" style="width:72px;min-height:44px;text-align:center;border:1px solid var(--line,#e5e7eb);border-radius:8px;font:inherit;background:var(--card,#fff);color:inherit"><button class="hbtn ic-btn ic-btn-secondary ic-btn-sm" id="ccPayBtn">שמירה</button></span></div>
     <div id="ccLive"></div></section>
   <section class="hs" id="rcBox" hidden><h2>חיוג מוקלט</h2>
     <div class="hc"><div><h3 id="rcState"></h3><div class="m" id="rcWhy"></div><div class="m" id="rcKeep"></div></div><button class="hbtn ic-btn ic-btn-secondary ic-btn-sm" id="rcBtn" hidden></button></div>
@@ -102,6 +103,8 @@
     $('ccInState').textContent = j.inbound ? 'פעיל' : 'כבוי';
     $('ccInWhy').textContent = j.configured ? (j.inbound ? 'שיחה למספר המוקד מופנית למוקדנית זמינה, מוקלטת ונשמרת.' : 'כבוי: מי שמתקשר למספר המוקד מקבל צליל תפוס.') : 'עוד לא הוגדר מספר למוקד. אי אפשר להפעיל.';
     $('ccInBtn').hidden = !j.configured; $('ccInBtn').textContent = j.inbound ? 'כיבוי' : 'הפעלה'; $('ccInBtn').dataset.on = j.inbound ? '0' : '1';
+    if (document.activeElement !== $('ccPay')) $('ccPay').value = j.margin_min == null ? '' : j.margin_min;
+    $('ccPayT').textContent = j.margin_min == null ? 'זמן שיחה + מרווח לפני ואחרי כל שיחה. עוד לא נקבע מרווח, ולכן לא מוצג סכום לתשלום.' : 'זמן שיחה + ' + j.margin_min + ' דק׳ לפני ו-' + j.margin_min + ' דק׳ אחרי כל שיחה.';
     var calls = j.calls || [];
     $('ccLive').innerHTML = calls.length ? calls.map(function (c) {
       var mins = Math.max(0, Math.floor((Date.now() - (c.bridged_at || c.since)) / 60000));
@@ -117,6 +120,7 @@
       (window.askConfirm ? askConfirm(on ? 'להפעיל שיחות נכנסות למוקד?' : 'לכבות שיחות נכנסות? מי שמתקשר יקבל צליל תפוס.', { ok: on ? 'הפעלה' : 'כיבוי' }) : Promise.resolve(confirm(on ? 'להפעיל שיחות נכנסות למוקד?' : 'לכבות שיחות נכנסות?')))
         .then(function (yes) { if (yes) ccApi({ action: 'inbound', on: on }).then(function (r) { if (r && !r.ok && window.IshurUX && IshurUX.toast) IshurUX.toast(r.he || 'השינוי לא נשמר.'); ccInLoad(); }); });
     });
+    $('ccPayBtn').addEventListener('click', function () { ccApi({ action: 'margin', minutes: $('ccPay').value }).then(function (r) { if (window.IshurUX && IshurUX.toast) IshurUX.toast(r && r.ok ? 'נשמר.' : (r && r.he) || 'לא נשמר.'); ccInLoad(); }); });
     $('ccLive').addEventListener('click', function (e) {
       var b = e.target.closest('[data-listen]'); if (!b) return; b.disabled = true;
       ccApi({ action: 'listen', id: b.getAttribute('data-listen') }).then(function (r) { b.disabled = false; if (window.IshurUX && IshurUX.toast) IshurUX.toast((r && r.he) || 'ההאזנה לא התחברה.'); });

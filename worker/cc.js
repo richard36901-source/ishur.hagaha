@@ -147,7 +147,14 @@ export async function handleCc(request, env, origin, d) {
   const roles = who && d.rolesOf ? await d.rolesOf(env, who).catch(() => []) : [];
   const lead = roles.includes('admin') || roles.includes('dev') || roles.includes('owner');
   if (who && !lead) return d.okJson({ ok: false, error: 'admin-only', he: 'רק מנהל יכול לעשות את זה.' }, origin);
-  if (action === 'live') return d.okJson({ ok: true, inbound: d.inboundOn ? await d.inboundOn(env) : false, configured: d.configured ? d.configured(env) : false, calls: d.live ? await d.live(env) : [] }, origin);
+  /* 24/12 the paid margin around each call (minutes before + after): Richard's number. Empty = no "to pay" figure is shown. */
+  if (action === 'margin') {
+    const raw = String(b.minutes == null ? '' : b.minutes).trim(), n = Number(raw);
+    if (raw !== '' && !(Number.isFinite(n) && n >= 0 && n <= 30)) return d.okJson({ ok: false, error: 'bad-minutes', he: 'מספר דקות בין 0 ל-30.' }, origin);
+    if (raw === '') await env.RATE.delete('ccset:pay_margin_min'); else await env.RATE.put('ccset:pay_margin_min', String(n));
+    return d.okJson({ ok: true, changed: true, margin_min: raw === '' ? null : n }, origin);
+  }
+  if (action === 'live') return d.okJson({ ok: true, inbound: d.inboundOn ? await d.inboundOn(env) : false, configured: d.configured ? d.configured(env) : false, calls: d.live ? await d.live(env) : [], margin_min: await env.RATE.get('ccset:pay_margin_min').then(v => (v == null || v === '' ? null : Number(v))).catch(() => null) }, origin);
   if (action === 'listen') {
     if (!agent) return d.okJson({ ok: false, error: 'no-phone', he: 'אין לך מספר נייד רשום במוקד. להוסיף אותו בעמוד המוקד.' }, origin);
     const r = d.listen ? await d.listen(env, String(b.id || ''), agent.phone) : { ok: false, error: 'not-wired' };

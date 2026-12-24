@@ -14,7 +14,7 @@ await cx.route('**/*', async route => { const rq = route.request(), u = new URL(
   const H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Key' }; if (rq.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: H, body: '{}' });
   let b = null; try { b = JSON.parse(rq.postData() || 'null'); } catch (e) {}
   let out = { ok: true };
-  if (u.pathname === '/api/cc') { posts.push(b); if (b.action === 'inbound') { st.inbound = b.on; out = { ok: true, changed: true, inbound: b.on }; } else if (b.action === 'listen') out = { ok: true, he: 'הטלפון שלך מצלצל.' }; else out = { ok: true, ...st }; }
+  if (u.pathname === '/api/cc') { posts.push(b); if (b.action === 'inbound') { st.inbound = b.on; out = { ok: true, changed: true, inbound: b.on }; } else if (b.action === 'margin') { st.margin_min = b.minutes === '' ? null : Number(b.minutes); out = { ok: true, changed: true, margin_min: st.margin_min }; } else if (b.action === 'listen') out = { ok: true, he: 'הטלפון שלך מצלצל.' }; else out = { ok: true, ...st }; }
   if (u.pathname === '/api/callers') out = { ok: true, month: '2026-12', me: null, callers: [], shifts: [], owners: {} };
   if (u.pathname === '/api/auth/me') out = { ok: true, user: { email: 't@example.test', name: 'בודק', role: 'owner', roles: ['admin'], pages: 'all' } };
   return route.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify(out) }); });
@@ -29,6 +29,9 @@ await page.click('#ccInBtn'); await page.waitForTimeout(600);
 const okBtn = await page.$('.ux-dlg button.ok, dialog[open] button.ok'); if (okBtn) { await okBtn.click(); await page.waitForTimeout(500); }
 s = await rd();
 ok(posts.some(p => p.action === 'inbound' && p.on === true) && s.state === 'פעיל' && s.btn === 'כיבוי', 'הפעלה posts inbound on and the card reads פעיל', JSON.stringify([s.state, s.btn, posts.map(p => p.action)]));
+await page.fill('#ccPay', '2'); await page.click('#ccPayBtn'); await page.waitForTimeout(600);
+const pay = await page.evaluate(() => document.getElementById('ccPayT').textContent);
+ok(posts.some(p => p.action === 'margin' && p.minutes === '2') && /2 דק׳ לפני/.test(pay), 'the pay margin is saved and shown', pay);
 ok(!errs.length, 'no script errors', errs.join(' | '));
 if (process.argv[2]) await page.screenshot({ path: path.join(process.argv[2], 'team-inbound-TEST.png') });
 await browser.close(); server.close(); console.log(`\n${n - fail} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
