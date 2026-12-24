@@ -382,8 +382,10 @@
     var h = '<h1>הצוות</h1>', owner = can('pay.rates');
     if (owner && j.people.length) { var noRate = j.people.filter(function (p) { return !(j.pay && j.pay[p.pid] && j.pay[p.pid].rate); }).length, noDoc = j.people.filter(function (p) { return !(j.docs && j.docs[p.pid]); }).length;
       h += '<div class="tiles c3">' + tile('בצוות', j.people.length) + tile('בלי תעריף', noRate, '', '', noRate ? 'warn' : '') + tile('בלי הסכם', noDoc) + '</div>'; }
+    /* 24/12 Richard: the team list was two screens of tall cards. A search and a role filter above it; on a wide screen each person is one row (crew.css). */
+    if (j.people.length > 3) h += '<div class="teamq"><input id="teamQ" type="search" placeholder="חיפוש לפי שם או טלפון" aria-label="חיפוש בצוות"><select id="teamRole" aria-label="תפקיד"><option value="">כל התפקידים</option><option value="rep">מוקדניות</option><option value="host">דיילות</option></select><span class="m" id="teamN"></span></div>';
     h += j.people.length ? j.people.map(function (p) {
-      var pay = j.pay && j.pay[p.pid], x = '<div class="card" data-person="' + p.pid + '"><div class="row"><div><h3>' + esc(p.name) + '</h3><div class="m">' + (p.role === 'rep' ? 'מוקדנית' : 'דיילת') + ' · <span dir="ltr">' + esc(fmtPhone(p.phone)) + '</span>' + (owner ? '<span class="st-off norate"' + (pay && pay.rate ? ' hidden' : '') + '> · אין תעריף</span>' : '') + '</div></div><a class="ic-btn ic-btn-secondary ic-btn-sm" href="#avail:' + p.pid + '">זמינות</a></div>';
+      var pay = j.pay && j.pay[p.pid], x = '<div class="card" data-person="' + p.pid + '" data-role="' + (p.role === 'rep' ? 'rep' : 'host') + '" data-q="' + esc((p.name + ' ' + fmtPhone(p.phone) + ' ' + String(p.phone || '')).toLowerCase()) + '"><div class="row"><div><h3>' + esc(p.name) + '</h3><div class="m">' + (p.role === 'rep' ? 'מוקדנית' : 'דיילת') + ' · <span dir="ltr">' + esc(fmtPhone(p.phone)) + '</span>' + (owner ? '<span class="st-off norate"' + (pay && pay.rate ? ' hidden' : '') + '> · אין תעריף</span>' : '') + '</div></div><a class="ic-btn ic-btn-secondary ic-btn-sm" href="#avail:' + p.pid + '">זמינות</a></div>';
       if (can('pay.rates')) x += '<details class="rated"><summary><span class="m">שכר: ' + (pay && pay.rate ? '<b class="num">' + ils(pay.rate) + '</b>' + (pay.mode === 'hour' ? ' לשעה' : p.role === 'rep' ? ' למשמרת' : ' לאירוע') : '<span class="st-off">עוד לא נקבע</span>') + '</span><span class="ic-btn ic-btn-secondary ic-btn-sm">' + (pay && pay.rate ? 'שינוי' : 'קביעת תעריף') + '</span></summary><div class="form rate"><label>שכר לפי<select class="pm"><option value="hour"' + (pay && pay.mode === 'hour' ? ' selected' : '') + '>שעה</option><option value="event"' + (!pay || pay.mode !== 'hour' ? ' selected' : '') + '>' + (p.role === 'rep' ? 'משמרת' : 'אירוע') + '</option></select></label><label>תעריף (₪)<input type="number" class="pr" inputmode="decimal" min="0" step="1" value="' + (pay && pay.rate ? pay.rate : '') + '" placeholder="עוד לא נקבע"></label><button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="rate-save" data-pid="' + p.pid + '">שמירה</button></div></details>';
       if (can('pay.rates')) { var dc = j.docs && j.docs[p.pid];
         x += '<div class="row doc"><div class="m">הסכם: ' + (dc ? esc(dc.name || 'קובץ') + ' · ' + dm(String(dc.at).slice(0, 10)) : 'עוד לא הועלה') + '</div><div class="acts" style="margin-top:0">' +
@@ -395,6 +397,17 @@
     }).join('') : '<p class="empty">עוד אין אנשי צוות. מוסיפים מוקדנית במסך המוקד ודיילת במסך הדיילות, והן מופיעות כאן.</p>';
     return h + '<div class="acts"><a class="ic-btn ic-btn-secondary ic-btn-sm" href="/next/team.html">הוספת מוקדנית</a><a class="ic-btn ic-btn-secondary ic-btn-sm" href="/next/calendar.html">הוספת דיילת</a></div>';
   }
+
+  function teamFilter() {
+    var q = document.getElementById('teamQ'), r = document.getElementById('teamRole'); if (!q) return;
+    var t = q.value.trim().toLowerCase().replace(/-/g, ''), role = r ? r.value : '', n = 0;
+    [].forEach.call(document.querySelectorAll('div.card[data-person]'), function (c) {
+      var hit = (!t || c.getAttribute('data-q').replace(/-/g, '').indexOf(t) >= 0) && (!role || c.getAttribute('data-role') === role);
+      c.hidden = !hit; if (hit) n++; });
+    var out = document.getElementById('teamN'); if (out) out.textContent = (t || role) ? n + ' מתאימים' : '';
+  }
+  document.addEventListener('input', function (e) { if (e.target && (e.target.id === 'teamQ' || e.target.id === 'teamRole')) teamFilter(); });
+  document.addEventListener('change', function (e) { if (e.target && e.target.id === 'teamRole') teamFilter(); });
 
   /* ── הגדרות (בעלים) ── */
   function settingsView(j) {

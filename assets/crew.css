@@ -164,3 +164,14 @@ details.card[open]>summary{margin-bottom:.6rem}
 /* 05/12 owner and manager: the back-office rail carries the brand and the way back, so the page's own header steps aside and its tabs sit under the rail's top row */
 .cw-adm .cw-top{display:none}
 .cw-adm .cw-tabs{position:sticky;top:calc(54px + env(safe-area-inset-top));bottom:auto;z-index:5;border-top:0;border-bottom:1px solid var(--line)}
+
+/* 24/12 the team list: search + role filter; one row per person on a wide screen */
+.teamq{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.2rem 0 .7rem}
+.teamq input,.teamq select{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit;font:inherit;padding:0 .7rem}
+.teamq input{flex:1 1 220px;min-width:0}
+div.card[data-person][hidden]{display:none}
+@media (min-width:900px){
+  div.card[data-person]{display:grid;grid-template-columns:minmax(230px,1.1fr) minmax(200px,1fr) minmax(260px,1.4fr);gap:.35rem 1.2rem;align-items:center;padding:.5rem .95rem;margin-bottom:.35rem}
+  div.card[data-person]>.rated,div.card[data-person]>.row.doc,div.card[data-person]>.m{margin-top:0}
+  div.card[data-person]>details.rated[open]{grid-column:1/-1;grid-row:2}
+}
