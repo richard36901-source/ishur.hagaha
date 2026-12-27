@@ -615,11 +615,11 @@ export async function gatherPlan(env, d, fns, { now = Date.now(), from, to, buil
      Counted from the engine's own markers (waveRest), once an hour: two key listings per event are not free. */
   const waveRest = await timed('wave_rest', async () => {
     if (!d.waveRestCount || !raw || to < today) return {};
-    const hit = await kjson(env, 'plan:waverest'); if (hit && hit.day === today && now - hit.at < 3600e3) return hit.by || {};
+    const hit = await kjson(env, 'plan:waverest2'); if (hit && hit.day === today && now - hit.at < 3600e3) return hit.by || {};
     const by = {}, rows = (raw.guests && raw.guests.values) || [];
     for (const e of events) { const w1 = (e.waves || {})[1]; if (!w1 || !e.date || e.date < today || addDays(w1, 3) >= today) continue;
       const n = await d.waveRestCount(env, e.token, rows.filter(g => String((g || [])[28] || '').trim() === e.token)).catch(() => 0); if (n > 0) by[String(e.token).slice(0, 8)] = n; }
-    await env.RATE.put('plan:waverest', JSON.stringify({ at: now, day: today, by }), { expirationTtl: 2 * 86400 }).catch(() => {});
+    await env.RATE.put('plan:waverest2', JSON.stringify({ at: now, day: today, by }), { expirationTtl: 2 * 86400 }).catch(() => {});
     return by;
   });
   if (boardFresh) ms.send_board = 0;

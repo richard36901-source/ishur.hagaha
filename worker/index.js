@@ -6443,7 +6443,17 @@ async function kvNames(env, prefix) {
 }
 async function waveRest(env, token, guests) {
   const [sent, dead] = await Promise.all([kvNames(env, `wsent:${token}:1:`), kvNames(env, `wdead:${token}:1:`)]);
-  return waveRestOf(guests, new Set(sent), new Set(dead));
+  /* 27/12: the listing above lags its own writes and does not know the sheet. It gave 17 "not invited" for an event
+     where nobody was missing. So every candidate is checked the way the wave audit checks: the sheet's own "sent"
+     cell, then the three markers read by key (never by listing). Only who passes all of them is left behind. */
+  const sentCell = new Set((guests || []).filter(g => String((g || [])[8] || '').trim() !== '').map(g => normPhone(String(g[4] || '').trim())));
+  const cand = waveRestOf(guests, new Set(sent), new Set(dead)).filter(r => !sentCell.has(r.phone)), out = [];
+  for (let i = 0; i < cand.length; i += 40) {
+    const chunk = cand.slice(i, i + 40);
+    const hit = await Promise.all(chunk.map(async r => { const v = await Promise.all([env.RATE.get(`wsent:${token}:1:${r.phone}`), env.RATE.get(`wdead:${token}:1:${r.phone}`), env.RATE.get('optout:' + r.phone)]).catch(() => [1]); return v.some(Boolean); }));
+    chunk.forEach((r, j) => { if (!hit[j]) out.push(r); });
+  }
+  return out;
 }
 /* the click in the admin is the explicit "שלח": the rest goes into the late-invite
    queue, which keeps every gate of a wave (hours, Shabbat, pause, hold, budget) */
