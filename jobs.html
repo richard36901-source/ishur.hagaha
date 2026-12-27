@@ -38,7 +38,7 @@ h1{font-size:clamp(1.75rem,7vw,2.25rem);line-height:1.12;letter-spacing:-.015em;
 input[type=text],input[type=tel]{width:100%;height:58px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:1.25rem;padding:0 16px;transition:border-color .15s ease-out}
 input:focus{outline:0;border-color:var(--pine);box-shadow:0 0 0 3px color-mix(in srgb,var(--pine) 18%,transparent)}
 .need{font-size:.92rem;color:var(--warn);margin:.55rem 0 0;min-height:1.4em}
-.chips{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chips{display:grid;grid-template-columns:1fr;gap:8px}
 .cal{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .cal b{font-size:.78rem;font-weight:500;color:var(--ink3);text-align:center;padding-bottom:2px}
 .cal button{position:relative;height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-weight:500;font-variant-numeric:tabular-nums;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .1s ease-out,background-color .15s ease-out,border-color .15s ease-out,color .15s ease-out}
@@ -49,14 +49,17 @@ input:focus{outline:0;border-color:var(--pine);box-shadow:0 0 0 3px color-mix(in
 textarea{width:100%;margin-top:14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:1rem;padding:10px 14px;resize:none}
 textarea:focus{outline:0;border-color:var(--pine)}
 [data-step=off] h1{font-size:1.6rem}[data-step=off] .sub{margin-bottom:.7rem}[data-step=off] .sub b{color:var(--ink)}[data-step=off] .go{margin-top:14px}
-.chips label{position:relative;display:flex;align-items:center;justify-content:center;min-height:54px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer;text-align:center;font-weight:500;user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .1s ease-out,background-color .15s ease-out,border-color .15s ease-out,color .15s ease-out}
+.chips label{position:relative;display:flex;align-items:center;justify-content:space-between;min-height:50px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer;text-align:start;font-weight:500;user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .1s ease-out,background-color .15s ease-out,border-color .15s ease-out,color .15s ease-out}
 .chips label:active{transform:scale(.97)}
 .chips input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
-.chips label:has(input:checked){background:var(--pine);border-color:var(--pine);color:var(--paper)}
+.chips label::after{content:'';width:22px;height:22px;border:1.5px solid var(--line);border-radius:50%;flex:none;transition:background-color .15s ease-out,border-color .15s ease-out}
+.chips label:has(input:checked){border-color:var(--pine);background:color-mix(in srgb,var(--pine) 8%,var(--card))}
+.chips label:has(input:checked)::after{content:'✓';display:grid;place-items:center;background:var(--pine);border-color:var(--pine);color:var(--paper);font-size:.8rem;font-weight:700}
 .chips label:has(input:focus-visible){box-shadow:0 0 0 3px color-mix(in srgb,var(--pine) 30%,transparent)}
 .go{margin-top:auto;width:100%;height:56px;border:0;border-radius:8px;background:var(--pine);color:var(--paper);font:inherit;font-weight:600;font-size:1.1rem;cursor:pointer;transition:transform .1s ease-out,opacity .15s ease-out}
 .go:active{transform:scale(.97)}.go[disabled]{opacity:.6}
-[data-step=name] .go,[data-step=phone] .go{margin-top:14px}   /* under the field, so the keyboard never covers it */
+[data-step=name] .go,[data-step=phone] .go,[data-step=areas] .go{margin-top:14px}
+[data-step=areas] .sub{margin-bottom:1rem}   /* under the field, so the keyboard never covers it */
 .hp{position:absolute;inset-inline-start:-9999px;width:1px;height:1px;overflow:hidden}
 .done{text-align:center;justify-content:center}
 .tick{width:64px;height:64px;margin:0 auto 1.2rem;border-radius:50%;background:var(--pine);color:var(--paper);display:grid;place-items:center;font-size:2rem;transform:scale(.6);opacity:0;transition:transform .5s var(--ease) .12s,opacity .3s ease-out .12s}
@@ -76,7 +79,7 @@ textarea:focus{outline:0;border-color:var(--pine)}
     <section class="step on" data-step="name">
       <h1>דרושות דיילות לאירועים</h1>
       <p class="sub">מקבלים את האורחים בכניסה לאולם, בערבים. ארבע שאלות קצרות. איך קוראים לך?</p>
-      <input id="name" type="text" autocomplete="name" maxlength="60" placeholder="שם מלא" aria-label="שם מלא" enterkeyhint="next">
+      <input id="name" name="name" type="text" autocomplete="name" maxlength="60" placeholder="שם מלא" aria-label="שם מלא" enterkeyhint="next">
       <p class="need" id="eName" role="alert"></p>
       <button class="go" type="submit">המשך</button>
       <p class="fine">הפנייה בלשון נקבה, והיא מיועדת לנשים ולגברים כאחד.</p>
@@ -84,7 +87,7 @@ textarea:focus{outline:0;border-color:var(--pine)}
     <section class="step" data-step="phone">
       <h1>מה מספר הנייד שלך?</h1>
       <p class="sub">לשם נחזור אליך.</p>
-      <input id="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" maxlength="16" placeholder="050-0000000" aria-label="טלפון נייד" enterkeyhint="next">
+      <input id="phone" name="tel" type="tel" inputmode="tel" autocomplete="tel-national" dir="ltr" maxlength="16" placeholder="050-0000000" aria-label="טלפון נייד" enterkeyhint="next">
       <p class="need" id="ePhone" role="alert"></p>
       <button class="go" type="submit">המשך</button>
     </section>
@@ -114,7 +117,7 @@ textarea:focus{outline:0;border-color:var(--pine)}
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var AREAS = ['מרכז', 'שרון', 'שפלה', 'ירושלים והסביבה', 'חיפה והקריות', 'צפון', 'דרום'];
+  var AREAS = ['צפון', 'חיפה והקריות', 'שרון', 'מרכז', 'שפלה', 'ירושלים והסביבה', 'דרום'];   /* 27/12 Richard: "it is scattered" — one list, north to south */
   function chips(el, list, name) { el.innerHTML = list.map(function (x) { return '<label><input type="checkbox" name="' + name + '" value="' + x + '">' + x + '</label>'; }).join(''); }
   chips($('areas'), AREAS, 'areas');
   /* the next 30 days, Sunday to Thursday, one cube a day; the first row starts under the right weekday */
@@ -151,6 +154,7 @@ textarea:focus{outline:0;border-color:var(--pine)}
     e.preventDefault(); if (busy || at >= Q) return;
     var k = steps[at].getAttribute('data-step');
     if (!valid(k)) { need(k, true); var el = steps[at].querySelector('input'); if (el && (k === 'name' || k === 'phone')) el.focus(); return; }
+    if (k !== 'off') keep();
     if (at < Q - 1) { show(at + 1); return; }
     busy = true; var btn = $('send'); btn.disabled = true; btn.textContent = 'שולחים…';
     var body = { name: $('name').value.trim(), phone: $('phone').value.trim(), areas: vals('areas'), off: [].map.call(document.querySelectorAll('#cal button[aria-pressed=true]'), function (x) { return x.getAttribute('data-d'); }), note: $('note').value, website: $('website').value, src: src };
@@ -166,6 +170,13 @@ textarea:focus{outline:0;border-color:var(--pine)}
     };
     send();
   });
+  /* 27/12 Richard: fill the name and phone in advance when they are saved. Two sources: what this device typed here
+     before (kept on the device only), and the browser's own saved details (the autocomplete names on the fields). */
+  var KEEP = 'ishur_jobs_me';
+  try { var me = JSON.parse(localStorage.getItem(KEEP) || 'null'); if (me) { if (me.name && !$('name').value) $('name').value = String(me.name).slice(0, 60); if (me.phone && !$('phone').value) $('phone').value = String(me.phone).slice(0, 16);
+    (me.areas || []).forEach(function (a) { [].forEach.call(document.querySelectorAll('input[name=areas]'), function (i) { if (i.value === a) i.checked = true; }); }); } } catch (e) {}
+  function keep() { try { localStorage.setItem(KEEP, JSON.stringify({ name: $('name').value.trim(), phone: $('phone').value.trim(), areas: vals('areas') })); } catch (e) {} }
+  $('name').addEventListener('change', keep); $('phone').addEventListener('change', keep);
   show(0);
 })();
 </script>

@@ -15,7 +15,7 @@ async function ctx(w, h) { const cx = await browser.newContext({ viewport: { wid
     let b = null; try { b = JSON.parse(rq.postData() || 'null'); } catch (e) {} let out = { ok: true };
     if (u.pathname === '/api/hostess-apply') { posts.push(['apply', b]); out = { ok: true }; }
     if (u.pathname === '/api/hostess-cands') { posts.push(['cands', b]); if (b.action === 'set' && b.status) row.status = b.status; if (b.action === 'rate') { row.ratings = [{ id: 'r1', at: '2026-12-27T12:00:00Z', tok8: b.tok8, event: b.event, date: b.date, stars: b.stars, note: b.note }]; row.stars = b.stars; }
-      out = b.action === 'list' ? { ok: true, rows: [row], counts: { new: row.status === 'new' ? 1 : 0, active: row.status === 'active' ? 1 : 0, irrelevant: 0, fired: 0 }, statuses: { new: 'השאירה פרטים', active: 'פעילה', irrelevant: 'לא רלוונטית', fired: 'פוטרה' }, areas: ['מרכז', 'שרון', 'שפלה', 'ירושלים והסביבה', 'חיפה והקריות', 'צפון', 'דרום'], days: ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'מוצ״ש'] } : { ok: true, changed: true, row }; }
+      out = b.action === 'list' ? { ok: true, rows: [row], counts: { new: row.status === 'new' ? 1 : 0, active: row.status === 'active' ? 1 : 0, irrelevant: 0, fired: 0 }, statuses: { new: 'השאירה פרטים', active: 'פעילה', irrelevant: 'לא רלוונטית', fired: 'פוטרה' }, areas: ['צפון', 'חיפה והקריות', 'שרון', 'מרכז', 'שפלה', 'ירושלים והסביבה', 'דרום'], days: ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'מוצ״ש'] } : { ok: true, changed: true, row }; }
     if (u.pathname === '/api/staff') { posts.push(['staff', b]); row.staff = true; out = { ok: true }; }
     if (u.pathname === '/api/auth/me') out = { ok: true, user: { email: 't@example.test', name: 'בודק', role: 'owner', roles: ['admin'], pages: 'all' } };
     return route.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify(out) }); });
@@ -35,7 +35,8 @@ await page.fill('#phone', '03-555'); await next(); ok(await onStep() === 'phone'
 await page.click('#back'); await page.waitForTimeout(550); ok(await onStep() === 'name' && await page.inputValue('#name') === 'דנה בדיקה', 'form: back returns to the name, which is kept');
 await next(); await page.fill('#phone', '050-111-2233'); await next();
 ok(await onStep() === 'areas', 'form: a good phone moves to the areas question'); await next(); ok(await onStep() === 'areas' && /אזור/.test(await page.textContent('#eAreas')), 'form: no area chosen stays on the question');
-await page.click('#areas label:nth-child(1)'); if (shots) await page.screenshot({ path: path.join(shots, 'jobs-3-areas-390-TEST.png') });
+ok(await page.evaluate(() => { const r = [...document.querySelectorAll('#areas label')].map(l => l.getBoundingClientRect()); return r.length === 7 && r.every(x => Math.abs(x.left - r[0].left) < 1 && Math.abs(x.width - r[0].width) < 1) && r.every((x, i) => !i || x.top > r[i - 1].top) && document.documentElement.scrollHeight <= innerHeight + 1; }) && (await page.textContent('#areas label:nth-child(1)')) === 'צפון' && (await page.textContent('#areas label:nth-child(7)')) === 'דרום', 'form: the areas are one aligned list, north to south, on one screen');
+await page.click('#areas label:nth-child(4)'); if (shots) await page.screenshot({ path: path.join(shots, 'jobs-3-areas-390-TEST.png') });
 ok(await page.evaluate(() => [...document.querySelectorAll('.step.on input:not(#website):not([type=checkbox]),.step.on .go,.step.on .chips label,#back')].every(e => e.getBoundingClientRect().height >= 44)), 'form: every control is at least 44px high');
 await next(); ok(await onStep() === 'off' && /4 מתוך 4/.test(await page.textContent('#n')), 'form: the last question is 4 of 4 (the dates she cannot)');
 const cal = await page.evaluate(() => { const bs = [...document.querySelectorAll('#cal button')]; return { n: bs.length, weekend: bs.filter(b => [5, 6].includes(new Date(b.dataset.d + 'T12:00:00').getDay())).length, small: bs.filter(b => b.getBoundingClientRect().height < 44).length, heads: document.querySelectorAll('#cal b').length, fits: document.documentElement.scrollHeight <= innerHeight + 1 && document.documentElement.scrollWidth <= innerWidth,
@@ -53,6 +54,12 @@ const sent = posts.find(p => p[0] === 'apply')[1];
 ok(posts.filter(p => p[0] === 'apply').length === 1 && sent.name === 'דנה בדיקה' && sent.phone === '050-111-2233' && sent.areas[0] === 'מרכז' && sent.off.length === 1 && sent.off[0] === marked && sent.note === 'אפשר רק אחרי 18:00?' && sent.website === '', 'form: the details are sent once and the thanks screen shows', JSON.stringify(sent).slice(0, 160));
 ok(!/שגיאה|נכשל|error/i.test(await page.evaluate(() => document.body.innerText)), 'form: no error wording in the text a person sees');   /* innerText: textContent also returns the page's own script source */
 await page.waitForTimeout(700); if (shots) await page.screenshot({ path: path.join(shots, 'jobs-done-390-TEST.png') });
+/* a second visit on the same device: the name and phone are already filled */
+await page.goto(base + '/jobs'); await page.waitForTimeout(500);
+ok(await page.inputValue('#name') === 'דנה בדיקה' && await page.inputValue('#phone') === '050-111-2233' && await onStep() === 'name' && await page.evaluate(() => [...document.querySelectorAll('input[name=areas]:checked')].map(i => i.value).join() === 'מרכז'), 'form: on a return visit the name, phone and area are filled in advance, and she still confirms each');
+ok(await page.evaluate(() => document.querySelector('#name').autocomplete === 'name' && document.querySelector('#phone').autocomplete === 'tel-national' && document.querySelector('#name').name === 'name'), 'form: the fields carry the names a browser needs to offer its saved details');
+const fresh = await ctx(390, 844); await fresh.goto(base + '/jobs'); await fresh.waitForTimeout(400);
+ok(await fresh.inputValue('#name') === '' && await fresh.inputValue('#phone') === '', 'form: a new device starts empty');
 /* the workers area */
 page = await ctx(1280, 900); await page.goto(base + '/next/recruits.html'); await page.waitForSelector('.r');
 ok(/דנה בדיקה/.test(await page.textContent('.r')) && /עבדה ב־2 אירועים · 1 בדרך/.test(await page.textContent('.r')) && /השאירה פרטים · 1/.test(await page.textContent('#tabs')), 'area: the applicant shows with events worked and the status count');
