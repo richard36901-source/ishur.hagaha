@@ -18,7 +18,7 @@ import { normPhone, isIlMobile, kvPrefix } from './lib.js';
 
 export const STATUSES = ['new', 'active', 'irrelevant', 'fired'];
 export const STATUS_HE = { new: 'השאירה פרטים', active: 'פעילה', irrelevant: 'לא רלוונטית', fired: 'פוטרה' };
-export const AREAS = ['צפון', 'חיפה והקריות', 'שרון', 'מרכז', 'שפלה', 'ירושלים והסביבה', 'דרום'];   /* north to south */
+export const AREAS = ['צפון', 'חיפה והקריות', 'שרון', 'מרכז', 'שפלה', 'ירושלים והסביבה', 'דרום', 'אילת'];   /* north to south */
 export const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'מוצ״ש'];
 const ilDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(ms));
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -27,9 +27,9 @@ const pj = s => { try { return JSON.parse(s); } catch { return null; } };
 export const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); const l = d.startsWith('972') ? '0' + d.slice(3) : d; return l.length >= 7 ? l.slice(0, 3) + '•••••' + l.slice(-2) : l; };
 
 /* the form → a clean record, or {error}. Pure. */
-/* 27/12 the dates she marked "cannot": real dates, Sunday to Thursday, at most 45 days ahead of `today` */
+/* 27/12 the dates she marked "cannot": real dates, Sunday to Thursday, at most 70 days ahead (the form shows up to the end of next month) of `today` */
 export function cleanOff(list, today) {
-  const max = new Date(Date.parse(today + 'T00:00:00Z') + 45 * 86400e3).toISOString().slice(0, 10);
+  const max = new Date(Date.parse(today + 'T00:00:00Z') + 70 * 86400e3).toISOString().slice(0, 10);
   return [...new Set((Array.isArray(list) ? list : []).map(String).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x) && x >= today && x <= max && ![5, 6].includes(new Date(x + 'T00:00:00Z').getUTCDay())))].sort().slice(0, 40);
 }
 export function parseApply(b = {}) {

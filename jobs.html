@@ -30,7 +30,7 @@ main{max-width:480px;min-height:100dvh;margin:0 auto;overflow-x:clip;padding:max
 .bar i{display:block;height:100%;width:0;background:var(--pine);border-radius:4px;transition:width .45s var(--ease)}
 .n{font-size:.85rem;color:var(--ink3);font-variant-numeric:tabular-nums;min-width:2.6em;text-align:end}
 .stage{flex:1;position:relative;margin-top:8vh}
-.step{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;transform:translateX(-28px);pointer-events:none;visibility:hidden;transition:opacity .28s var(--ease),transform .42s var(--ease),visibility 0s .42s}
+.step{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;opacity:0;transform:translateX(-28px);pointer-events:none;visibility:hidden;transition:opacity .28s var(--ease),transform .42s var(--ease),visibility 0s .42s}
 .step.on{opacity:1;transform:none;pointer-events:auto;visibility:visible;transition:opacity .28s var(--ease),transform .42s var(--ease),visibility 0s}
 .step.past{transform:translateX(28px)}
 h1{font-size:clamp(1.75rem,7vw,2.25rem);line-height:1.12;letter-spacing:-.015em;font-weight:700;margin:0 0 .5rem}
@@ -38,7 +38,8 @@ h1{font-size:clamp(1.75rem,7vw,2.25rem);line-height:1.12;letter-spacing:-.015em;
 input[type=text],input[type=tel]{width:100%;height:58px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:1.25rem;padding:0 16px;transition:border-color .15s ease-out}
 input:focus{outline:0;border-color:var(--pine);box-shadow:0 0 0 3px color-mix(in srgb,var(--pine) 18%,transparent)}
 .need{font-size:.92rem;color:var(--warn);margin:.55rem 0 0;min-height:1.4em}
-.chips{display:grid;grid-template-columns:1fr;gap:8px}
+.chips{display:grid;grid-template-columns:1fr;gap:6px}
+.chips span{display:block;line-height:1.25}.chips small{display:block;font-size:.78rem;font-weight:400;color:var(--ink3);margin-top:1px}
 .cal{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .cal b{font-size:.78rem;font-weight:500;color:var(--ink3);text-align:center;padding-bottom:2px}
 .cal button{position:relative;height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-weight:500;font-variant-numeric:tabular-nums;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .1s ease-out,background-color .15s ease-out,border-color .15s ease-out,color .15s ease-out}
@@ -49,7 +50,7 @@ input:focus{outline:0;border-color:var(--pine);box-shadow:0 0 0 3px color-mix(in
 textarea{width:100%;margin-top:14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:1rem;padding:10px 14px;resize:none}
 textarea:focus{outline:0;border-color:var(--pine)}
 [data-step=off] h1{font-size:1.6rem}[data-step=off] .sub{margin-bottom:.7rem}[data-step=off] .sub b{color:var(--ink)}[data-step=off] .go{margin-top:14px}
-.chips label{position:relative;display:flex;align-items:center;justify-content:space-between;min-height:50px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer;text-align:start;font-weight:500;user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .1s ease-out,background-color .15s ease-out,border-color .15s ease-out,color .15s ease-out}
+.chips label{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:54px;padding:6px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer;text-align:start;font-weight:500;user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .1s ease-out,background-color .15s ease-out,border-color .15s ease-out,color .15s ease-out}
 .chips label:active{transform:scale(.97)}
 .chips input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
 .chips label::after{content:'';width:22px;height:22px;border:1.5px solid var(--line);border-radius:50%;flex:none;transition:background-color .15s ease-out,border-color .15s ease-out}
@@ -59,7 +60,8 @@ textarea:focus{outline:0;border-color:var(--pine)}
 .go{margin-top:auto;width:100%;height:56px;border:0;border-radius:8px;background:var(--pine);color:var(--paper);font:inherit;font-weight:600;font-size:1.1rem;cursor:pointer;transition:transform .1s ease-out,opacity .15s ease-out}
 .go:active{transform:scale(.97)}.go[disabled]{opacity:.6}
 [data-step=name] .go,[data-step=phone] .go,[data-step=areas] .go{margin-top:14px}
-[data-step=areas] .sub{margin-bottom:1rem}   /* under the field, so the keyboard never covers it */
+[data-step=areas] .sub{margin-bottom:.7rem}[data-step=areas] h1{font-size:1.6rem}
+.stage.long{margin-top:3vh}   /* under the field, so the keyboard never covers it */
 .hp{position:absolute;inset-inline-start:-9999px;width:1px;height:1px;overflow:hidden}
 .done{text-align:center;justify-content:center}
 .tick{width:64px;height:64px;margin:0 auto 1.2rem;border-radius:50%;background:var(--pine);color:var(--paper);display:grid;place-items:center;font-size:2rem;transform:scale(.6);opacity:0;transition:transform .5s var(--ease) .12s,opacity .3s ease-out .12s}
@@ -117,15 +119,21 @@ textarea:focus{outline:0;border-color:var(--pine)}
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var AREAS = ['צפון', 'חיפה והקריות', 'שרון', 'מרכז', 'שפלה', 'ירושלים והסביבה', 'דרום'];   /* 27/12 Richard: "it is scattered" — one list, north to south */
-  function chips(el, list, name) { el.innerHTML = list.map(function (x) { return '<label><input type="checkbox" name="' + name + '" value="' + x + '">' + x + '</label>'; }).join(''); }
+  var AREAS = ['צפון', 'חיפה והקריות', 'שרון', 'מרכז', 'שפלה', 'ירושלים והסביבה', 'דרום', 'אילת'];
+  /* 27/12 Richard: say for each area from where to where, in small print */
+  var WHERE = { 'צפון': 'מעכו ונהריה ועד קריית שמונה, כולל טבריה, עפולה והגולן', 'חיפה והקריות': 'חיפה, הקריות, טירת כרמל ויוקנעם', 'שרון': 'מחדרה ועד הרצליה, כולל נתניה, כפר סבא ורעננה',
+    'מרכז': 'תל אביב וגוש דן, פתח תקווה, ראשון לציון וחולון', 'שפלה': 'רחובות, נס ציונה, רמלה, לוד, מודיעין וגדרה', 'ירושלים והסביבה': 'ירושלים, בית שמש, מבשרת ציון ומעלה אדומים',
+    'דרום': 'מאשדוד ואשקלון ועד באר שבע, דימונה וערד', 'אילת': 'אילת והערבה' };   /* 27/12 Richard: "it is scattered" — one list, north to south */
+  function chips(el, list, name) { el.innerHTML = list.map(function (x) { return '<label><input type="checkbox" name="' + name + '" value="' + x + '"><span>' + x + (WHERE[x] ? '<small>' + WHERE[x] + '</small>' : '') + '</span></label>'; }).join(''); }
   chips($('areas'), AREAS, 'areas');
   /* the next 30 days, Sunday to Thursday, one cube a day; the first row starts under the right weekday */
   (function () {
     /* 27/12 Richard: the months must be said. Each month has its own name line, and the line under the title names both. */
     var HE = ['א', 'ב', 'ג', 'ד', 'ה'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
     var h = HE.map(function (x) { return '<b>' + x + '</b>'; }).join(''), d = new Date(), lastM = -1, months = []; d.setHours(12, 0, 0, 0);
-    for (var i = 1; i <= 30; i++) { var x = new Date(d.getTime() + i * 86400000), wd = x.getDay(); if (wd > 4) continue;
+    /* 27/12 Richard: "until the end of January, not the 26th" — the list runs to the end of the month that day 30 falls in */
+    var endD = new Date(d.getTime() + 30 * 86400000), end = new Date(endD.getFullYear(), endD.getMonth() + 1, 0, 12).getTime();
+    for (var i = 1; d.getTime() + i * 86400000 <= end; i++) { var x = new Date(d.getTime() + i * 86400000), wd = x.getDay(); if (wd > 4) continue;
       var iso = x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2), m = x.getMonth();
       if (m !== lastM) { months.push(MON[m]); h += '<em>' + MON[m] + ' ' + x.getFullYear() + '</em>'; for (var j = 0; j < wd; j++) h += '<i></i>'; lastM = m; }
       h += '<button type="button" data-d="' + iso + '" aria-pressed="false" aria-label="' + x.getDate() + ' ב' + MON[m] + '">' + x.getDate() + '</button>'; }
@@ -140,7 +148,7 @@ textarea:focus{outline:0;border-color:var(--pine)}
   function valid(k) { return k === 'name' ? $('name').value.trim().length >= 2 : k === 'phone' ? phoneOk($('phone').value) : k === 'areas' ? vals('areas').length > 0 : true; }
   function show(i) {
     steps.forEach(function (s, j) { s.classList.toggle('on', j === i); s.classList.toggle('past', j < i); s.setAttribute('aria-hidden', j === i ? 'false' : 'true'); });
-    at = i; var done = i >= Q;
+    at = i; var done = i >= Q; $('f').classList.toggle('long', i === 2 || i === 3);
     $('top').style.visibility = done ? 'hidden' : 'visible'; $('back').hidden = i === 0 || done;
     $('prog').style.width = Math.round((Math.min(i, Q) + (done ? 0 : 1)) / Q * 100) + '%'; $('n').textContent = (Math.min(i, Q - 1) + 1) + ' מתוך ' + Q;
     var inp = steps[i].querySelector('#name,#phone');
