@@ -164,3 +164,14 @@ test('empty input → an honest empty plan (no items, zero totals, no next), det
   assert.deepEqual(a.days[0].items.map(i => i.id), b.days[0].items.map(i => i.id));
   assert.ok(a.days[0].items.every(i => ['done', 'in_progress', 'waiting', 'missed'].includes(i.status) && i.status_he && i.label_he && i.deep_link && /Z$/.test(i.planned_at)));
 });
+
+test('27/12 the guests a closed first wave left behind show as a red row on today; they are not part of today\'s plan status', () => {
+  const p = composePlan(base({ period: 'week', wave_rest: { aaaaaaaa: 17, bbbbbbbb: 0 } }));
+  const day = p.days.find(x => x.today), rows = day.items.filter(i => i.rest);
+  assert.equal(rows.length, 1); const r = rows[0];
+  assert.deepEqual([r.kind, r.type, r.status, r.planned_n, r.done_n, r.event.tok8, r.needs_you], ['send', 'w1', 'missed', 17, 0, 'aaaaaaaa', true]);
+  assert.match(r.reason_he, /17 לא קיבלו הזמנה/);
+  const without = composePlan(base({ period: 'week' }));
+  assert.deepEqual(p.status, without.status, 'the status line and its counts are the same with and without the row');
+  assert.equal(without.days.find(x => x.today).items.filter(i => i.rest).length, 0);
+});

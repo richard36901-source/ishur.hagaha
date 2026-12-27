@@ -12992,7 +12992,7 @@ function sendBoardDeps() {
     guestCapacity: async (e) => { await waCapInfo(e).catch(() => null); return guestCapacity(e); } };
 }
 function opsDeps() {
-  return { fx: (e, today) => fxFor(e, today),   /* 22/12 fx.js: the Bank of Israel table, read once per request family */
+  return { waveRestCount: async (e, token, guests) => (await waveRest(e, token, guests)).length, fx: (e, today) => fxFor(e, today),   /* 22/12 fx.js: the Bank of Israel table, read once per request family */
     isAdmin, adminKeyOk: (env, k) => adminKeyOk(env, k), okJson, deny, cors, ilDate, sendWindowState, callWindowState, isNoContactDay,
     sendingPaused, snapshotCached: (e) => snapshotCached(e, 'ops'), fetchSnapshot: e => readSnapshot(e, 'probe'), makeStatus, waCapInfo, guestCapacity, guestPhoneIds, clientPhoneId,
     clientWaba, clientToken, kvPrefix, normPhone, isTestEventRow, planKeyOf, buildCallQueue, retellListCalls, metaAds,

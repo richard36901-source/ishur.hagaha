@@ -279,6 +279,11 @@ export function composePlan(inp) {
       status, reason_he: reason, needs_you: needs, self_heals: self, block, deep_link: sb.parent ? `#/clients/${String(sb.parent).slice(0, 8)}` : '#/messages?tab=sends', extra: { invited, sent_total: sentAll, pending, replied: Number(sb.replied) || 0, started_at: sb.started_at || '', completed_at: sb.completed_at || '' } });
   }
 
+  /* ── 27/12 the guests a closed first wave left behind: a red row on TODAY, because today is when somebody can act ── */
+  if (cellOf[today]) for (const [t8, n] of Object.entries(inp.wave_rest || {})) { if (!(n > 0)) continue;
+    push(today, { id: `rest:${t8}:${today}`, kind: 'send', type: 'w1', event: { tok8: t8, name: nameOf(t8) }, label_he: sendLabel('w1', t8), planned_at: ilAt(today, '09:00'), planned_n: n, done_n: 0, failed_n: 0, remaining_n: n,
+      status: 'missed', reason_he: `${n} לא קיבלו הזמנה · הגל נסגר · יוצא רק ב"שלח לשאר"`, needs_you: true, rest: true, deep_link: sendLink(t8) }); }
+
   /* ── replies to guests today (free-text answers inside the 24h window), per event — straight from realtime's by_event ── */
   const rtNums = (inp.rt && inp.rt.wa && inp.rt.wa.numbers) || [];
   if (cellOf[today]) {
@@ -429,7 +434,7 @@ export const TELNYX_PAY_URL = 'https://portal.telnyx.com/';
 export function todayStatus(items, ctx) {
   const { rt = null, call_rounds: rounds = null, now = Date.now(), today, paused = false, sendLaterToday = true, callLaterToday = true, nextCallDay = null, snapshot_ok = true } = ctx;
   /* a lead-sends row with nothing sent is not a plan (leads are answered when they write) — it is not counted */
-  const work = items.filter(i => WORK_KINDS.has(i.kind) && !(i.kind === 'lead_sends' && !i.planned_n && !i.done_n && !i.needs_you));
+  const work = items.filter(i => WORK_KINDS.has(i.kind) && !i.rest && !(i.kind === 'lead_sends' && !i.planned_n && !i.done_n && !i.needs_you));   /* 27/12 a left-behind row is shown on the board; it is not today's plan and raises no alert */
   const n = { total: work.length, done: 0, in_progress: 0, waiting: 0, missed: 0, needs_you: 0, self: 0, rolls: 0 };
   for (const i of work) { n[i.status]++; if (i.needs_you) n.needs_you++; else if (i.status === 'waiting' || i.status === 'in_progress') n.self++; else if (i.status === 'missed' && i.self_heals) n.rolls++; }
   /* realtime's numbers, verbatim */
@@ -605,6 +610,18 @@ export async function gatherPlan(env, d, fns, { now = Date.now(), from, to, buil
     timed('hostesses', async () => { const { makeStore } = await import('./store.js'); const r = await makeStore(env).list('hostess_assignments', { limit: 500 }); return (r && r.items) || []; }),
     ...PLAN_CRONS.map(c => timed('runs:' + c.id, () => listRuns(env, { automation_id: c.id, from: new Date(ilDayStartMs(from)).toISOString(), to: new Date(ilDayStartMs(to) + 864e5).toISOString(), limit: 200 }))),
   ]);
+  /* 27/12 (Richard: "who failed should show here too"): the engine closes a wave three days after its date. The guests
+     the first wave left behind then get nothing until somebody presses "שלח לשאר", and no screen of the week said so.
+     Counted from the engine's own markers (waveRest), once an hour: two key listings per event are not free. */
+  const waveRest = await timed('wave_rest', async () => {
+    if (!d.waveRestCount || !raw || to < today) return {};
+    const hit = await kjson(env, 'plan:waverest'); if (hit && hit.day === today && now - hit.at < 3600e3) return hit.by || {};
+    const by = {}, rows = (raw.guests && raw.guests.values) || [];
+    for (const e of events) { const w1 = (e.waves || {})[1]; if (!w1 || !e.date || e.date < today || addDays(w1, 3) >= today) continue;
+      const n = await d.waveRestCount(env, e.token, rows.filter(g => String((g || [])[28] || '').trim() === e.token)).catch(() => 0); if (n > 0) by[String(e.token).slice(0, 8)] = n; }
+    await env.RATE.put('plan:waverest', JSON.stringify({ at: now, day: today, by }), { expirationTtl: 2 * 86400 }).catch(() => {});
+    return by;
+  });
   if (boardFresh) ms.send_board = 0;
   /* 22/12: the second reminder's day (wave 4, KV rem2:) reaches the audit typing through the board, which read it */
   for (const be of (board && board.events) || []) { const t4 = (be.types || []).find(x => x.key === 'w4'); const e = t4 && t4.due ? events.find(x => String(x.token || '').slice(0, 8) === be.short) : null; if (e) e.waves = { ...(e.waves || {}), 4: t4.due }; }
@@ -628,7 +645,7 @@ export async function gatherPlan(env, d, fns, { now = Date.now(), from, to, buil
   const crons = PLAN_CRONS.map((c, i) => ({ ...c, name_he: CRON_HE[c.id] || NAME_HE[c.id] || c.id, runs: (runsRes[i] && runsRes[i].items) || [] }));
   return { today, now, events, sends, calls_done: callsDone, lead_sends: { by_day: leadByDay, billing_131042: !!bill }, capacity: cap && cap.ok ? cap : null, board, subs: subs || [], subrecs, call_rounds: rounds, rt,
     paused: !!paused, send_window: sendWin, call_window: callWin, sends_why: sendsWhy, next_tick_at: cronNext('*/10 * * * *', new Date(now)), crons, assignments: asg || [], isNoContactDay: d.isNoContactDay,
-    telnyx: telnyx || null,
+    telnyx: telnyx || null, wave_rest: waveRest || {},
     snapshot_ok: !!raw, audit_truncated: truncated, past_days_missing: pastMiss,
     sources: { snapshot: !!raw, capacity: !!(cap && cap.ok), send_board: !!board, send_board_age_s: boardHit ? Math.round((now - boardHit.at) / 1000) : null, send_board_marks_failed: board && board.marks ? board.marks.failed || 0 : null, call_rounds: !!rounds, realtime: !!rt, hostesses: !!asg, errors, ms } };
 }

@@ -499,6 +499,7 @@ export function dayGapItems(plan, { today = '', now = Date.now() } = {}) {
   const days = (plan && plan.days) || [];
   const d0 = days.find(d => d && d.day === (today || (plan && plan.today))) || days[0] || { items: [] };
   return (d0.items || []).filter(it => ['send', 'subevent_reminder', 'call', 'lead_sends', 'cron'].includes(it.kind)
+    && !it.rest
     && (it.status === 'missed' || it.status === 'in_progress' || (it.status === 'waiting' && Date.parse(it.planned_at) <= now))
     && (it.kind === 'cron' || (Number(it.planned_n) || 0) > (Number(it.done_n) || 0)));
 }
