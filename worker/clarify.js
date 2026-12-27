@@ -72,6 +72,15 @@ export async function handleClarify(request, env, origin, d) {
     await d.logEvent(env, { area: 'שליחה', action: 'סבב הבהרה בוטל', ok: true, token }).catch(() => {});
     return d.okJson({ ok: true, changed: true, clarify: rec }, origin);
   }
+  /* 27/12 Richard ("ביום שלישי שיצאו ההודעות"): the first day it may leave. Paid + approved earlier = it waits for that day. */
+  if (action === 'when') {
+    if (!rec || !(rec.state === 'waiting')) return d.okJson({ ok: false, error: rec ? 'already-going' : 'none', clarify: rec }, origin);
+    const start = String(b.start || '');
+    if (start && (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start > rec.cutoff)) return d.okJson({ ok: false, error: 'bad-start' }, origin);
+    rec = { ...rec, start, wait: '' }; await writeRec(env, rec);
+    await d.logEvent(env, { area: 'שליחה', action: `סבב הבהרה: יוצא ${start ? 'מ-' + start : 'מיד כשמוכן'}`, ok: true, token }).catch(() => {});
+    return d.okJson({ ok: true, changed: true, clarify: await pub(rec) }, origin);
+  }
   if (action !== 'create') return d.deny(400, 'bad-action', origin);
   if (rec && (rec.state === 'sending' || rec.state === 'done')) return d.okJson({ ok: false, error: 'already-going', clarify: rec }, origin);
   const text = cleanText(b.text);
@@ -113,6 +122,7 @@ export async function runClarify(env, d) {
       await d.slackSend(env, `⚠️ *סבב הבהרה לא הושלם לפני האירוע* · ${t8}\n\nיצאו ${rec.sent_n || 0} מתוך ${rec.total || '?'}. שום דבר לא יישלח באיחור.`, { key: 'clarify:expired:' + t8, sev: 'P1' }).catch(() => {});
       out.push({ token: t8, expired: true }); continue;
     }
+    if (rec.start && now.day < rec.start && rec.status === 'APPROVED') { out.push({ token: t8, waiting: 'day' }); continue; }
     if (rec.status !== 'APPROVED') {
       const m = rec.id ? await metaStatus(env, d, rec) : null;
       if (m && m.status !== rec.status) {
@@ -122,6 +132,7 @@ export async function runClarify(env, d) {
       }
       if (rec.status !== 'APPROVED') { out.push({ token: t8, waiting: 'template' }); continue; }
     }
+    if (rec.start && now.day < rec.start) { out.push({ token: t8, waiting: 'day' }); continue; }
     const pr = jp(await env.RATE.get('plrec:' + rec.plid).catch(() => null) || 'null');
     if (!paidOf(pr)) { await say('payment'); continue; }
     if (await env.RATE.get('hold:' + token).catch(() => null)) { await say('hold'); continue; }

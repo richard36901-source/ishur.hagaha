@@ -63,3 +63,12 @@ test('a blocked number is skipped; a guest who answered "לא מגיע" before t
   assert.equal(r.st.sent.length, 0); assert.equal(r.st.slack.length, 1, 'one alert, not one per tick');
   const c = mk({ status: 'APPROVED' }); await c.api({ action: 'create', text: TEXT, plid: PL }); assert.equal((await c.api({ action: 'cancel' })).ok, true); c.pay(); await runClarify(c.env, c.d); assert.equal(c.st.sent.length, 0);
 });
+
+test('27/12 a first day: paid + approved before it sends nothing; on that day it goes; the day cannot be after the cutoff or changed once sending', async () => {
+  const x = mk({ status: 'APPROVED', day: '2026-12-28' }); await x.api({ action: 'create', text: TEXT, plid: PL }); x.pay();
+  assert.equal((await x.api({ action: 'when', start: '2026-12-31' })).error, 'bad-start');
+  assert.equal((await x.api({ action: 'when', start: '2026-12-29' })).clarify.start, '2026-12-29');
+  assert.equal((await runClarify(x.env, x.d)).events[0].waiting, 'day'); assert.equal(x.st.sent.length, 0);
+  x.st.day = '2026-12-29'; await runClarify(x.env, x.d); assert.equal(x.st.sent.length, 3);
+  assert.equal((await x.api({ action: 'when', start: '2026-12-30' })).error, 'already-going');
+});
