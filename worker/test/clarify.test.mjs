@@ -70,5 +70,9 @@ test('27/12 a first day: paid + approved before it sends nothing; on that day it
   assert.equal((await x.api({ action: 'when', start: '2026-12-29' })).clarify.start, '2026-12-29');
   assert.equal((await runClarify(x.env, x.d)).events[0].waiting, 'day'); assert.equal(x.st.sent.length, 0);
   x.st.day = '2026-12-29'; await runClarify(x.env, x.d); assert.equal(x.st.sent.length, 3);
-  assert.equal((await x.api({ action: 'when', start: '2026-12-30' })).error, 'already-going');
+  assert.equal((await x.api({ action: 'when', start: '2026-12-30' })).error, 'already-going', 'a finished round');
+  /* a round that started can still be held back to a day: the guests who did not get it wait, nobody gets it twice */
+  const y = mk({ status: 'APPROVED', day: '2026-12-27' }); await y.api({ action: 'create', text: TEXT, plid: PL }); y.pay(); y.st.cap = 1; await runClarify(y.env, y.d); assert.equal(y.st.sent.length, 1);
+  y.st.cap = 50; assert.equal((await y.api({ action: 'when', start: '2026-12-29' })).ok, true); await runClarify(y.env, y.d); assert.equal(y.st.sent.length, 1, 'held');
+  y.st.day = '2026-12-29'; await runClarify(y.env, y.d); assert.deepEqual(y.st.sent.map(s => s.to).sort(), ['972501110001', '972501110002', '972501110004']);
 });

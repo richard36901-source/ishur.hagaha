@@ -74,7 +74,8 @@ export async function handleClarify(request, env, origin, d) {
   }
   /* 27/12 Richard ("ביום שלישי שיצאו ההודעות"): the first day it may leave. Paid + approved earlier = it waits for that day. */
   if (action === 'when') {
-    if (!rec || !(rec.state === 'waiting')) return d.okJson({ ok: false, error: rec ? 'already-going' : 'none', clarify: rec }, origin);
+    /* also while it is going out: the day then holds back the guests who did not get it yet (event 279b82f8, 27/12) */
+    if (!rec || !(rec.state === 'waiting' || rec.state === 'sending')) return d.okJson({ ok: false, error: rec ? 'already-going' : 'none', clarify: rec }, origin);
     const start = String(b.start || '');
     if (start && (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start > rec.cutoff)) return d.okJson({ ok: false, error: 'bad-start' }, origin);
     rec = { ...rec, start, wait: '' }; await writeRec(env, rec);
