@@ -183,6 +183,7 @@ import { precomputePlans, TELNYX_PAY_URL } from './ops-plan.js';   /* 04/11 the 
 import { handleRaffle } from './raffle.js';
 import { handleMondayWebhook, reconcileLeads, editLead, autoCloseByPhone, autoCloseBackfill, boardLeads, storedLead } from './leads-sync.js';
 import { onBoardStatus } from './lead-status-log.js';   /* 16/11 leads screen ⇄ monday */
+import { handleClarify, runClarify } from './clarify.js';   /* 27/12 a paid clarification round to the guests */
 import { handleOneoff, drainOneoffs } from './oneoff.js';   /* 29/11 one-off guest sends run by the Worker itself */
 import { triedReach, leadForId, drainTriedReach, handleMondayReach, handleReachReply, remindCallbacks } from './tried-reach.js';   /* 25/11 "ניסינו להשיג" button (screen + monday) */
 import { makeStore as makeCrmStore, onLeadStatus } from './store.js';
@@ -8847,6 +8848,13 @@ function guestNoticeDeps(env) {
         eventName: guestEventName(ev, { article: true }), origDate: String(ev[6] || '').trim().slice(0, 10), sentPhones: new Set([...s1, ...s2, ...s3]) };
     } };
 }
+/* 27/12 clarify.js deps: the same gates as the guest notice; the template is submitted and read with the guests token */
+function clarifyDeps(env) {
+  const g = guestNoticeDeps(env);
+  return { ...g, isAdmin: (e, k) => isAdmin(e, k), who: async (rq, body) => actorLabel(await actorOf(env, rq, body, actorDeps())),
+    meta: async (e, path, body) => { const r = await fetch('https://graph.facebook.com/v21.0/' + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + e.WA_TOKEN_GUESTS, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); return r.json().catch(() => ({})); },
+    eventFacts: async (e, token) => { const raw = await snapshotCached(e, 'send').catch(() => null); const ev = raw ? eventRowOf(raw, token) : null; return ev ? { gRows: (raw.guests && raw.guests.values) || [], date: String(ev[6] || '').trim().slice(0, 10) } : null; } };
+}
 async function runPacer(env, run = null, { part = 'all' } = {}) {
   if (!env.RATE) return { ok: false, why: 'no-kv' };
   /* 03/11 ops center kill switch: nothing below runs, not even the Slack flush */
@@ -8965,6 +8973,7 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
   const sendWin = sendWindowState();
   /* 26/11 track-cancel: a client's scheduled cancel / postpone notice to the guests (guest-notice.js) — before the
      waves, inside the window, the cap and this tick's pace; it ignores hold: on purpose (the stop holds everything else) */
+  out.clarify = await step('clarify', () => runClarify(env, { ...clarifyDeps(env), pace: Math.min(25, paceSends(env, PACE_SENDS)) })).catch(e => ({ ok: false, why: String(e && e.message) }));   /* 27/12: it checks the window itself; outside it only the Meta status is read */
   if (sendWin.open && !(await isOff(env, 'guest_notice'))) out.notices = await step('guest_notice', () => runGuestNotices(env, { ...guestNoticeDeps(env), pace: Math.min(25, paceSends(env, PACE_SENDS)) })   /* 25 like the sub-event slice: the main pass must not run long */).catch(e => ({ ok: false, error: String((e && e.message) || e) }));
   /* 22/10 Richard: guests whose invitation failed (130472/131049/131026, not
      yet 3 strikes) are retried automatically once per send day; before this
@@ -13124,6 +13133,7 @@ export const CHANGE_ROUTES = {
     details: (b, j) => ({ route: 'paylink-send', token: tok8(b.token), via: j.via, link_id: j.link && j.link.id, sum: j.link && j.link.sum, override: !!(j.link && j.link.override) }) },
   '/api/pause': { kind: 'pause', when: b => typeof b.paused === 'boolean', summary: b => (b.paused ? 'עצירה כללית הופעלה: כל השליחות הושהו' : 'עצירה כללית בוטלה: השליחות חזרו'),
     details: b => ({ paused: b.paused }), revert: b => ({ possible: true, how: 'toggle', payload: { pause: !b.paused } }) },
+  '/api/clarify': { kind: 'send', when: (b, j) => b.action !== 'get' && b.action !== 'count' && !!(j && j.changed), summary: b => `סבב הבהרה לאורחים: ${b.action === 'cancel' ? 'בוטל' : 'הנוסח הוגש למטא'}` },
   '/api/hostess-cands': { kind: 'edit', when: (b, j) => b.action !== 'list' && !!(j && j.changed), summary: (b, j) => `גיוס דיילות: ${(j && j.row && j.row.name) || ''} · ${b.action === 'rate' ? 'דירוג ' + b.stars : b.action === 'unrate' ? 'דירוג נמחק' : b.status ? HCAND_HE[b.status] || b.status : 'עדכון פרטים'}`, details: b => ({ action: b.action, status: b.status, stars: b.stars }) },
   '/api/cc': { kind: 'toggle', when: (b, j) => (b.action === 'avail' || b.action === 'inbound' || b.action === 'margin') && !!(j && j.changed), summary: (b, j) => (b.action === 'margin' ? `מוקד: מרווח תשלום לשיחה ${j.margin_min == null ? 'בוטל' : j.margin_min + ' דק׳'}` : b.action === 'inbound' ? `מוקד: שיחות נכנסות ${b.on === true ? 'הופעלו' : 'כובו'}` : `מוקד: ${(j && j.me && j.me.name) || ''} ${b.on === true ? 'זמינה' : 'לא זמינה'} לשיחות`), details: b => ({ action: b.action, on: b.on === true, minutes: b.minutes == null ? undefined : String(b.minutes) }) },
   '/api/brain-toggle': { kind: 'toggle', when: b => typeof b.active === 'boolean', summary: b => `נועה AI (מענה אוטומטי ב-4499) ${b.active ? 'הודלקה' : 'כובתה'}`, details: b => ({ noa_ai: b.active }) },
@@ -15014,6 +15024,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     if (url.pathname === '/api/client-notice' && request.method === 'POST') {
       return handleNoticeSchedule(request, env, origin, { ...guestNoticeDeps(env), who: async (rq, body) => actorLabel(await actorOf(env, rq, body, actorDeps())) });
     }
+    if (url.pathname === '/api/clarify' && request.method === 'POST') return handleClarify(request, env, origin, clarifyDeps(env));   /* 27/12 */
     if (url.pathname === '/api/client-notice-cancel' && request.method === 'POST') return handleNoticeCancel(request, env, origin, guestNoticeDeps(env));
     if (url.pathname === '/api/calls-addon-date' && request.method === 'POST') {
       return handleCallsAddonDate(request, env, origin, { okJson, deny, tokenRecord, overBudget, logEvent, clientStopOf, ilDate,

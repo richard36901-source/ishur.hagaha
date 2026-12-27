@@ -37,7 +37,7 @@ export function parseApply(b = {}) {
   if (name.length < 2) return { error: 'name' };
   if (!isIlMobile(phone)) return { error: 'phone' };
   return { phone, name, city: clean(b.city, 40), areas: pick(b.areas, AREAS), days: pick(b.days, DAYS),
-    exp: clean(b.exp, 300), car: b.car === true || b.car === 'yes', note: clean(b.note, 500) };
+    exp: clean(b.exp, 300), car: b.car === true || b.car === 'yes', car_asked: b.car === true || b.car === false || b.car === 'yes' || b.car === 'no', note: clean(b.note, 500) };
 }
 export const avgStars = r => { const xs = (r || []).map(x => Number(x.stars)).filter(n => n >= 1 && n <= 5); return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length * 10) / 10 : null; };
 
@@ -75,7 +75,7 @@ async function shiftsOf(env, phones) {
   return out;
 }
 const view = (r, sh, today, staff) => { const mine = sh[r.phone] || [];
-  return { phone: r.phone, name: r.name, city: r.city || '', areas: r.areas || [], days: r.days || [], off: (r.off || []).filter(x => x >= today), exp: r.exp || '', car: !!r.car, note: r.note || '',
+  return { phone: r.phone, name: r.name, city: r.city || '', areas: r.areas || [], days: r.days || [], off: (r.off || []).filter(x => x >= today), exp: r.exp || '', car: r.car === true ? true : r.car_asked ? false : null,   /* null = the form did not ask yet (before 27/12) */ note: r.note || '',
     status: STATUSES.includes(r.status) ? r.status : 'new', team_note: r.team_note || '', at: r.at || '', updated_at: r.updated_at || '', src: r.src || '', flag: r.flag || '',
     staff: !!staff, form: !!r.form, events: mine.filter(x => x.date < today).length, coming: mine.filter(x => x.date >= today).length, shifts: mine.slice(0, 40),
     ratings: r.ratings || [], stars: avgStars(r.ratings) }; };
