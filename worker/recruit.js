@@ -4,7 +4,7 @@
    A public "leave your details" form (ishur.io/jobs) for hostesses, and the workers area that reads it.
    Nothing here sends a message to anybody. A new applicant is one Slack line to the team.
 
-   KV: hcand:<phone>            = {phone, name, city, areas[], days[], exp, car, note, status, team_note, flag?,
+   KV: hcand:<phone>            = {phone, name, city, areas[], days[], off[] (dates she cannot), exp, car, note, status, team_note, flag?,
                                    at, updated_at, src, ratings: [{id, at, by, event, date, stars, note}]}
        hcandip:<ip>:<UTC hour>  = count
    Status: new (השאירה פרטים) · active (פעילה) · irrelevant (לא רלוונטית) · fired (פוטרה)
@@ -20,12 +20,18 @@ export const STATUSES = ['new', 'active', 'irrelevant', 'fired'];
 export const STATUS_HE = { new: 'השאירה פרטים', active: 'פעילה', irrelevant: 'לא רלוונטית', fired: 'פוטרה' };
 export const AREAS = ['מרכז', 'שרון', 'שפלה', 'ירושלים והסביבה', 'חיפה והקריות', 'צפון', 'דרום'];
 export const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'מוצ״ש'];
+const ilDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(ms));
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const pick = (list, allowed) => [...new Set((Array.isArray(list) ? list : []).map(x => String(x)).filter(x => allowed.includes(x)))];
 const pj = s => { try { return JSON.parse(s); } catch { return null; } };
 export const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); const l = d.startsWith('972') ? '0' + d.slice(3) : d; return l.length >= 7 ? l.slice(0, 3) + '•••••' + l.slice(-2) : l; };
 
 /* the form → a clean record, or {error}. Pure. */
+/* 27/12 the dates she marked "cannot": real dates, Sunday to Thursday, at most 45 days ahead of `today` */
+export function cleanOff(list, today) {
+  const max = new Date(Date.parse(today + 'T00:00:00Z') + 45 * 86400e3).toISOString().slice(0, 10);
+  return [...new Set((Array.isArray(list) ? list : []).map(String).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x) && x >= today && x <= max && ![5, 6].includes(new Date(x + 'T00:00:00Z').getUTCDay())))].sort().slice(0, 40);
+}
 export function parseApply(b = {}) {
   const name = clean(b.name, 60), phone = normPhone(b.phone);
   if (name.length < 2) return { error: 'name' };
@@ -46,6 +52,7 @@ export async function handleApply(request, env, origin, d) {
   const seen = Number(await env.RATE.get(hk).catch(() => 0)) || 0;
   if (seen >= 60) return d.okJson({ ok: true }, origin);
   await env.RATE.put(hk, String(seen + 1), { expirationTtl: 7200 }).catch(() => {});
+  if (b.off != null) p.off = cleanOff(b.off, ilDay(now));
   const flag = clean(b.website, 50) ? 'hp' : seen >= 6 ? 'flood' : '';
   const old = pj(await env.RATE.get('hcand:' + p.phone).catch(() => null) || 'null');
   if (old && flag) return d.okJson({ ok: true }, origin);   /* a doubtful submission never overwrites a record */
@@ -58,7 +65,6 @@ export async function handleApply(request, env, origin, d) {
   return d.okJson({ ok: true }, origin);
 }
 
-const ilDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(ms));
 /* her shifts, read through the index key (KV list() lags its own writes): {phone: [{tok8, date, name}]} newest first */
 async function shiftsOf(env, phones) {
   const want = new Set(phones), out = {};
@@ -69,7 +75,7 @@ async function shiftsOf(env, phones) {
   return out;
 }
 const view = (r, sh, today, staff) => { const mine = sh[r.phone] || [];
-  return { phone: r.phone, name: r.name, city: r.city || '', areas: r.areas || [], days: r.days || [], exp: r.exp || '', car: !!r.car, note: r.note || '',
+  return { phone: r.phone, name: r.name, city: r.city || '', areas: r.areas || [], days: r.days || [], off: (r.off || []).filter(x => x >= today), exp: r.exp || '', car: !!r.car, note: r.note || '',
     status: STATUSES.includes(r.status) ? r.status : 'new', team_note: r.team_note || '', at: r.at || '', updated_at: r.updated_at || '', src: r.src || '', flag: r.flag || '',
     staff: !!staff, form: !!r.form, events: mine.filter(x => x.date < today).length, coming: mine.filter(x => x.date >= today).length, shifts: mine.slice(0, 40),
     ratings: r.ratings || [], stars: avgStars(r.ratings) }; };

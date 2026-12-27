@@ -7,7 +7,7 @@ const server = http.createServer((q, r) => { let u = decodeURIComponent(q.url.sp
 await new Promise(res => server.listen(0, '127.0.0.1', res)); const base = 'http://127.0.0.1:' + server.address().port;
 let fail = 0, n = 0; const ok = (c, name, x = '') => { n++; if (!c) fail++; console.log((c ? '  ✓ ' : '  ✗ ') + name + (x ? '  [' + String(x).slice(0, 220) + ']' : '')); };
 const shots = process.argv[2]; const browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
-const row = { phone: '972501112233', name: 'דנה בדיקה', city: 'חולון', areas: ['מרכז'], days: ['ה'], exp: 'מלצרות', car: true, note: '', status: 'new', team_note: '', at: '2026-12-27T10:00:00Z', src: 'fb', flag: '', staff: false, form: true, events: 2, coming: 1, shifts: [{ tok8: 'bbbbbbbb', date: '2026-12-20', name: 'חתונת בדיקה ב' }], ratings: [], stars: null };
+const row = { phone: '972501112233', name: 'דנה בדיקה', city: 'חולון', areas: ['מרכז'], days: ['ה'], exp: 'מלצרות', car: true, note: '', status: 'new', team_note: '', at: '2026-12-27T10:00:00Z', src: 'fb', flag: '', staff: false, form: true, off: ['2027-01-05'], events: 2, coming: 1, shifts: [{ tok8: 'bbbbbbbb', date: '2026-12-20', name: 'חתונת בדיקה ב' }], ratings: [], stars: null };
 const posts = [], errs = [];
 async function ctx(w, h) { const cx = await browser.newContext({ viewport: { width: w, height: h }, locale: 'he-IL' }); await cx.addInitScript(() => { try { localStorage.setItem('ishur_calls_key', 'test-key'); } catch (e) {} });
   await cx.route('**/*', async route => { const rq = route.request(), u = new URL(rq.url()); if (u.origin === base) return route.continue(); if (!u.pathname.startsWith('/api/')) return route.abort();
@@ -37,11 +37,18 @@ await next(); await page.fill('#phone', '050-111-2233'); await next();
 ok(await onStep() === 'areas', 'form: a good phone moves to the areas question'); await next(); ok(await onStep() === 'areas' && /אזור/.test(await page.textContent('#eAreas')), 'form: no area chosen stays on the question');
 await page.click('#areas label:nth-child(1)'); if (shots) await page.screenshot({ path: path.join(shots, 'jobs-3-areas-390-TEST.png') });
 ok(await page.evaluate(() => [...document.querySelectorAll('.step.on input:not(#website):not([type=checkbox]),.step.on .go,.step.on .chips label,#back')].every(e => e.getBoundingClientRect().height >= 44)), 'form: every control is at least 44px high');
-await next(); ok(await onStep() === 'days' && /4 מתוך 4/.test(await page.textContent('#n')), 'form: the last question is 4 of 4'); await page.click('#days label:nth-child(5)');
-if (shots) await page.screenshot({ path: path.join(shots, 'jobs-4-days-390-TEST.png') });
+await next(); ok(await onStep() === 'off' && /4 מתוך 4/.test(await page.textContent('#n')), 'form: the last question is 4 of 4 (the dates she cannot)');
+const cal = await page.evaluate(() => { const bs = [...document.querySelectorAll('#cal button')]; return { n: bs.length, weekend: bs.filter(b => [5, 6].includes(new Date(b.dataset.d + 'T12:00:00').getDay())).length, small: bs.filter(b => b.getBoundingClientRect().height < 44).length, heads: document.querySelectorAll('#cal b').length, fits: document.documentElement.scrollHeight <= innerHeight + 1 && document.documentElement.scrollWidth <= innerWidth,
+  aligned: bs.every(b => { const col = Math.round((document.querySelector('#cal').getBoundingClientRect().right - b.getBoundingClientRect().right) / (b.getBoundingClientRect().width + 6)); return col === new Date(b.dataset.d + 'T12:00:00').getDay(); }) }; });
+ok(cal.n >= 20 && cal.n <= 23 && cal.weekend === 0 && cal.heads === 5, 'form: the calendar shows the next 30 days without Friday and Saturday', JSON.stringify(cal));
+ok(cal.aligned, 'form: every date sits under its own weekday'); ok(cal.small === 0 && cal.fits, 'form: every cube is at least 44px and the screen does not scroll');
+await page.click('#cal button:nth-of-type(2)'); await page.click('#cal button:nth-of-type(5)'); await page.click('#cal button:nth-of-type(5)');
+ok(await page.evaluate(() => document.querySelectorAll('#cal button[aria-pressed=true]').length === 1 && getComputedStyle(document.querySelector('#cal button[aria-pressed=true]')).backgroundColor !== getComputedStyle(document.querySelector('#cal button[aria-pressed=false]')).backgroundColor), 'form: a tap marks a date red, a second tap clears it');
+const marked = await page.evaluate(() => document.querySelector('#cal button[aria-pressed=true]').dataset.d); await page.fill('#note', 'אפשר רק אחרי 18:00?');
+if (shots) await page.screenshot({ path: path.join(shots, 'jobs-4-dates-390-TEST.png') });
 await page.click('#send'); await page.waitForFunction(() => document.querySelector('.step.on').getAttribute('data-step') === 'done');
 const sent = posts.find(p => p[0] === 'apply')[1];
-ok(posts.filter(p => p[0] === 'apply').length === 1 && sent.name === 'דנה בדיקה' && sent.phone === '050-111-2233' && sent.areas[0] === 'מרכז' && sent.days[0] === 'ה' && sent.website === '', 'form: the details are sent once and the thanks screen shows', JSON.stringify(sent).slice(0, 160));
+ok(posts.filter(p => p[0] === 'apply').length === 1 && sent.name === 'דנה בדיקה' && sent.phone === '050-111-2233' && sent.areas[0] === 'מרכז' && sent.off.length === 1 && sent.off[0] === marked && sent.note === 'אפשר רק אחרי 18:00?' && sent.website === '', 'form: the details are sent once and the thanks screen shows', JSON.stringify(sent).slice(0, 160));
 ok(!/שגיאה|נכשל|error/i.test(await page.evaluate(() => document.body.innerText)), 'form: no error wording in the text a person sees');   /* innerText: textContent also returns the page's own script source */
 await page.waitForTimeout(700); if (shots) await page.screenshot({ path: path.join(shots, 'jobs-done-390-TEST.png') });
 /* the workers area */

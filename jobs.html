@@ -39,7 +39,17 @@ input[type=text],input[type=tel]{width:100%;height:58px;border:1px solid var(--l
 input:focus{outline:0;border-color:var(--pine);box-shadow:0 0 0 3px color-mix(in srgb,var(--pine) 18%,transparent)}
 .need{font-size:.92rem;color:var(--warn);margin:.55rem 0 0;min-height:1.4em}
 .chips{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.chips.days{grid-template-columns:repeat(4,1fr)}
+.cal{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.cal b{font-size:.78rem;font-weight:500;color:var(--ink3);text-align:center;padding-bottom:2px}
+.cal button{position:relative;height:46px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-weight:500;font-variant-numeric:tabular-nums;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .1s ease-out,background-color .15s ease-out,border-color .15s ease-out,color .15s ease-out}
+.cal button:active{transform:scale(.94)}
+.cal button small{position:absolute;top:2px;inset-inline-start:5px;font-size:.6rem;font-weight:400;color:var(--ink3)}
+.cal button[aria-pressed=true]{background:var(--warn);border-color:var(--warn);color:#fff;text-decoration:line-through}
+.cal button[aria-pressed=true] small{color:#fff}
+.cal i{display:block}
+textarea{width:100%;margin-top:14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:1rem;padding:10px 14px;resize:none}
+textarea:focus{outline:0;border-color:var(--pine)}
+[data-step=off] h1{font-size:1.6rem}[data-step=off] .sub{margin-bottom:1rem}[data-step=off] .go{margin-top:14px}
 .chips label{position:relative;display:flex;align-items:center;justify-content:center;min-height:54px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer;text-align:center;font-weight:500;user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .1s ease-out,background-color .15s ease-out,border-color .15s ease-out,color .15s ease-out}
 .chips label:active{transform:scale(.97)}
 .chips input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
@@ -86,11 +96,11 @@ input:focus{outline:0;border-color:var(--pine);box-shadow:0 0 0 3px color-mix(in
       <p class="need" id="eAreas" role="alert"></p>
       <button class="go" type="submit">המשך</button>
     </section>
-    <section class="step" data-step="days">
-      <h1>באילו ערבים את בדרך כלל פנויה?</h1>
-      <p class="sub">אפשר לבחור כמה.</p>
-      <div class="chips days" id="days"></div>
-      <p class="need" id="eDays" role="alert"></p>
+    <section class="step" data-step="off">
+      <h1>מתי את לא יכולה?</h1>
+      <p class="sub">לוחצים על תאריך שלא מתאים, והוא נצבע באדום. שישי ושבת לא מופיעים.</p>
+      <div class="cal" id="cal" role="group" aria-label="תאריכים בחודש הקרוב"></div>
+      <textarea id="note" maxlength="500" rows="2" placeholder="הערה, שאלה או משהו שתרצי לספר (לא חובה)" aria-label="הערה או שאלה"></textarea>
       <div class="hp" aria-hidden="true"><label for="website">אתר</label><input id="website" type="text" tabindex="-1" autocomplete="off"></div>
       <button class="go" id="send" type="submit">שליחה</button>
       <p class="fine">הפרטים נשמרים אצלנו ומשמשים רק כדי לחזור אליך בנוגע לעבודה.</p>
@@ -105,26 +115,37 @@ input:focus{outline:0;border-color:var(--pine);box-shadow:0 0 0 3px color-mix(in
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var AREAS = ['מרכז', 'שרון', 'שפלה', 'ירושלים והסביבה', 'חיפה והקריות', 'צפון', 'דרום'], DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'מוצ״ש'];
+  var AREAS = ['מרכז', 'שרון', 'שפלה', 'ירושלים והסביבה', 'חיפה והקריות', 'צפון', 'דרום'];
   function chips(el, list, name) { el.innerHTML = list.map(function (x) { return '<label><input type="checkbox" name="' + name + '" value="' + x + '">' + x + '</label>'; }).join(''); }
-  chips($('areas'), AREAS, 'areas'); chips($('days'), DAYS, 'days');
+  chips($('areas'), AREAS, 'areas');
+  /* the next 30 days, Sunday to Thursday, one cube a day; the first row starts under the right weekday */
+  (function () {
+    var HE = ['א', 'ב', 'ג', 'ד', 'ה'], MON = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
+    var h = HE.map(function (x) { return '<b>' + x + '</b>'; }).join(''), d = new Date(), first = true, lastM = -1; d.setHours(12, 0, 0, 0);
+    for (var i = 1; i <= 30; i++) { var x = new Date(d.getTime() + i * 86400000), wd = x.getDay(); if (wd > 4) continue;
+      if (first) { for (var j = 0; j < wd; j++) h += '<i></i>'; first = false; }
+      var iso = x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2), m = x.getMonth();
+      h += '<button type="button" data-d="' + iso + '" aria-pressed="false" aria-label="' + x.getDate() + ' ' + MON[m] + '">' + (m !== lastM ? '<small>' + MON[m] + '</small>' : '') + x.getDate() + '</button>'; lastM = m; }
+    $('cal').innerHTML = h;
+    $('cal').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); });
+  })();
   function vals(name) { return [].map.call(document.querySelectorAll('input[name=' + name + ']:checked'), function (i) { return i.value; }); }
   function phoneOk(v) { var d = v.replace(/\D/g, ''); if (d.indexOf('972') === 0) d = '0' + d.slice(3); return /^05\d{8}$/.test(d); }
   var src = ''; try { src = (new URLSearchParams(location.search).get('s') || '').slice(0, 40); } catch (e) {}
   var steps = [].slice.call(document.querySelectorAll('.step')), at = 0, Q = 4, busy = false;
-  var NEED = { name: ['eName', 'נשמח לדעת איך קוראים לך.'], phone: ['ePhone', 'צריך מספר נייד ישראלי מלא, כדי שנוכל לחזור אליך.'], areas: ['eAreas', 'בוחרים לפחות אזור אחד.'], days: ['eDays', 'בוחרים לפחות ערב אחד.'] };
-  function valid(k) { return k === 'name' ? $('name').value.trim().length >= 2 : k === 'phone' ? phoneOk($('phone').value) : vals(k).length > 0; }
+  var NEED = { name: ['eName', 'נשמח לדעת איך קוראים לך.'], phone: ['ePhone', 'צריך מספר נייד ישראלי מלא, כדי שנוכל לחזור אליך.'], areas: ['eAreas', 'בוחרים לפחות אזור אחד.'] };
+  function valid(k) { return k === 'name' ? $('name').value.trim().length >= 2 : k === 'phone' ? phoneOk($('phone').value) : k === 'areas' ? vals('areas').length > 0 : true; }
   function show(i) {
     steps.forEach(function (s, j) { s.classList.toggle('on', j === i); s.classList.toggle('past', j < i); s.setAttribute('aria-hidden', j === i ? 'false' : 'true'); });
     at = i; var done = i >= Q;
     $('top').style.visibility = done ? 'hidden' : 'visible'; $('back').hidden = i === 0 || done;
     $('prog').style.width = Math.round((Math.min(i, Q) + (done ? 0 : 1)) / Q * 100) + '%'; $('n').textContent = (Math.min(i, Q - 1) + 1) + ' מתוך ' + Q;
-    var inp = steps[i].querySelector('input[type=text]:not(#website),input[type=tel]');
+    var inp = steps[i].querySelector('#name,#phone');
     if (inp && i > 0) setTimeout(function () { try { inp.focus({ preventScroll: true }); } catch (e) { inp.focus(); } }, 60);   /* the first screen opens without the keyboard */
   }
   function need(k, on) { $(NEED[k][0]).textContent = on ? NEED[k][1] : ''; }
   ['name', 'phone'].forEach(function (k) { $(k).addEventListener('input', function () { need(k, false); }); });
-  ['areas', 'days'].forEach(function (k) { $(k).addEventListener('change', function () { need(k, false); }); });
+  $('areas').addEventListener('change', function () { need('areas', false); });
   $('back').addEventListener('click', function () { if (at > 0 && !busy) show(at - 1); });
   $('f').addEventListener('submit', function (e) {
     e.preventDefault(); if (busy || at >= Q) return;
@@ -132,7 +153,7 @@ input:focus{outline:0;border-color:var(--pine);box-shadow:0 0 0 3px color-mix(in
     if (!valid(k)) { need(k, true); var el = steps[at].querySelector('input'); if (el && (k === 'name' || k === 'phone')) el.focus(); return; }
     if (at < Q - 1) { show(at + 1); return; }
     busy = true; var btn = $('send'); btn.disabled = true; btn.textContent = 'שולחים…';
-    var body = { name: $('name').value.trim(), phone: $('phone').value.trim(), areas: vals('areas'), days: vals('days'), website: $('website').value, src: src };
+    var body = { name: $('name').value.trim(), phone: $('phone').value.trim(), areas: vals('areas'), off: [].map.call(document.querySelectorAll('#cal button[aria-pressed=true]'), function (x) { return x.getAttribute('data-d'); }), note: $('note').value, website: $('website').value, src: src };
     var base = ''; try { base = String(window.ISHUR_CONFIG.endpoint('callers') || ''); } catch (e2) {}
     var url = /\/api\/callers$/.test(base) ? base.replace(/\/api\/callers$/, '/api/hostess-apply') : 'https://go.ishur.io/api/hostess-apply';
     var tries = 0, again = function () { busy = false; btn.disabled = false; btn.textContent = 'שליחה שוב'; };

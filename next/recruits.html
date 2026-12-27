@@ -88,6 +88,7 @@
     if (!r.staff && r.status === 'active') h += '<div class="row"><span class="m">היא עוד לא ברשימת הדיילות, ולכן אי אפשר לשבץ אותה לאירוע.</span><button class="ic-btn ic-btn-secondary ic-btn-sm" data-enroll>הוספה לדיילות ושליחת קישור הדיווח אליה</button></div>';
     h += '<div><div class="m">אזורים</div><div class="row">' + D.areas.map(function (a) { return '<label class="tab" style="display:inline-flex;align-items:center;gap:.35rem"><input type="checkbox" data-f="areas" value="' + esc(a) + '"' + ((r.areas || []).indexOf(a) >= 0 ? ' checked' : '') + '>' + esc(a) + '</label>'; }).join('') + '</div></div>';
     h += '<div><div class="m">ערבים פנויים</div><div class="row">' + D.days.map(function (a) { return '<label class="tab" style="display:inline-flex;align-items:center;gap:.35rem"><input type="checkbox" data-f="days" value="' + esc(a) + '"' + ((r.days || []).indexOf(a) >= 0 ? ' checked' : '') + '>' + esc(a) + '</label>'; }).join('') + '</div></div>';
+    if ((r.off || []).length) h += '<div><div class="m">סימנה שהיא לא יכולה ב־</div>' + r.off.map(function (x) { return '<span class="st fired" style="margin-inline-end:.3rem">' + dm(x) + '</span>'; }).join('') + '</div>';
     if (r.exp) h += '<div><div class="m">ניסיון</div>' + esc(r.exp) + '</div>';
     if (r.note) h += '<div><div class="m">מה שהיא כתבה</div>' + esc(r.note) + '</div>';
     h += '<div><div class="m">הערה של הצוות</div><textarea data-f="team_note" maxlength="500">' + esc(r.team_note) + '</textarea></div>';

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { CHANGE_ROUTES } from '../index.js';
-import { parseApply, handleApply, handleCands, avgStars, STATUSES } from '../recruit.js';
+import { parseApply, handleApply, handleCands, avgStars, cleanOff, STATUSES } from '../recruit.js';
 import { rolesOf } from '../roles.js';
 import { okJson, deny, isAdmin } from '../lib.js';
 
@@ -98,4 +98,11 @@ test('through the Worker: the public form needs no key; the workers area refuses
   assert.ok(env.RATE.m.has('hcand:' + P1));
   const c = await worker.fetch(new Request('https://go.ishur.io/api/hostess-cands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list' }) }), env, ctx);
   assert.equal(c.status, 403);
+});
+
+test('27/12 the dates she cannot work: real Sunday-to-Thursday dates in the coming weeks are kept, and reach the workers area', async () => {
+  assert.deepEqual(cleanOff(['2026-12-29', '2026-12-29', '2027-01-01', '2027-01-02', '2026-12-20', '2027-06-01', 'x', '2027-01-05'], '2026-12-27'), ['2026-12-29', '2027-01-05']);
+  const env = mkEnv(); await apply(env, { ...FORM, off: ['2027-01-05', '2026-12-30', '2027-01-02'], note: 'אפשר רק אחרי 18:00?' });
+  const r = JSON.parse(env.RATE.m.get('hcand:' + P1)); assert.deepEqual(r.off, ['2026-12-30', '2027-01-05']); assert.equal(r.note, 'אפשר רק אחרי 18:00?');
+  const l = await cands(env, OWNER, { action: 'list' }); assert.deepEqual(l.rows[0].off, ['2026-12-30', '2027-01-05']); assert.equal(l.rows[0].note, 'אפשר רק אחרי 18:00?');
 });
