@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>דרושות דיילות לאירועים · ishur.io</title>
+<meta name="description" content="עבודה בערבים באירועים: קבלת אורחים בכניסה לאולם. ארבע שאלות קצרות וחוזרים אליך.">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="128x128" href="/assets/favicon.png">
+<meta property="og:title" content="דרושות דיילות לאירועים">
+<meta property="og:description" content="עבודה בערבים באירועים: קבלת אורחים בכניסה לאולם. ארבע שאלות קצרות וחוזרים אליך.">
+<meta property="og:url" content="https://ishur.io/jobs">
+<meta property="og:image" content="https://ishur.io/assets/logo.png">
+<meta property="og:locale" content="he_IL">
+<link rel="stylesheet" href="/assets/fonts.css">
+<script src="/config.js"></script>
+<style>
+/* 27/12 Richard: a short form, one question at a time. Each step is one screen: a large question, one control,
+   one button. Steps move along one path (in from the left, out to the right, and back the same way). */
+:root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--warn:#A8402F;--ease:cubic-bezier(.22,1,.36,1)}
+@media (prefers-color-scheme:dark){:root{--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;--paper:#131714;--card:#1A201C;--line:#2A322C;--pine:#7BC9A4;--warn:#E58C7C}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{height:100%}html{overflow-x:clip}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Heebo',system-ui,sans-serif;font-size:17px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+main{max-width:480px;min-height:100dvh;margin:0 auto;overflow-x:clip;padding:max(18px,env(safe-area-inset-top)) 22px max(22px,env(safe-area-inset-bottom));display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:12px;min-height:44px}
+.back{width:44px;height:44px;margin-inline-start:-12px;border:0;background:none;color:var(--ink2);font:inherit;font-size:1.5rem;line-height:1;cursor:pointer;border-radius:8px}
+.back:active{transform:scale(.92);transition:transform .1s ease-out}
+.bar{flex:1;height:4px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--pine);border-radius:4px;transition:width .45s var(--ease)}
+.n{font-size:.85rem;color:var(--ink3);font-variant-numeric:tabular-nums;min-width:2.6em;text-align:end}
+.stage{flex:1;position:relative;margin-top:8vh}
+.step{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;transform:translateX(-28px);pointer-events:none;visibility:hidden;transition:opacity .28s var(--ease),transform .42s var(--ease),visibility 0s .42s}
+.step.on{opacity:1;transform:none;pointer-events:auto;visibility:visible;transition:opacity .28s var(--ease),transform .42s var(--ease),visibility 0s}
+.step.past{transform:translateX(28px)}
+h1{font-size:clamp(1.75rem,7vw,2.25rem);line-height:1.12;letter-spacing:-.015em;font-weight:700;margin:0 0 .5rem}
+.sub{color:var(--ink2);margin:0 0 1.6rem}
+input[type=text],input[type=tel]{width:100%;height:58px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:1.25rem;padding:0 16px;transition:border-color .15s ease-out}
+input:focus{outline:0;border-color:var(--pine);box-shadow:0 0 0 3px color-mix(in srgb,var(--pine) 18%,transparent)}
+.need{font-size:.92rem;color:var(--warn);margin:.55rem 0 0;min-height:1.4em}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chips.days{grid-template-columns:repeat(4,1fr)}
+.chips label{position:relative;display:flex;align-items:center;justify-content:center;min-height:54px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer;text-align:center;font-weight:500;user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .1s ease-out,background-color .15s ease-out,border-color .15s ease-out,color .15s ease-out}
+.chips label:active{transform:scale(.97)}
+.chips input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.chips label:has(input:checked){background:var(--pine);border-color:var(--pine);color:var(--paper)}
+.chips label:has(input:focus-visible){box-shadow:0 0 0 3px color-mix(in srgb,var(--pine) 30%,transparent)}
+.go{margin-top:auto;width:100%;height:56px;border:0;border-radius:8px;background:var(--pine);color:var(--paper);font:inherit;font-weight:600;font-size:1.1rem;cursor:pointer;transition:transform .1s ease-out,opacity .15s ease-out}
+.go:active{transform:scale(.97)}.go[disabled]{opacity:.6}
+[data-step=name] .go,[data-step=phone] .go{margin-top:14px}   /* under the field, so the keyboard never covers it */
+.hp{position:absolute;inset-inline-start:-9999px;width:1px;height:1px;overflow:hidden}
+.done{text-align:center;justify-content:center}
+.tick{width:64px;height:64px;margin:0 auto 1.2rem;border-radius:50%;background:var(--pine);color:var(--paper);display:grid;place-items:center;font-size:2rem;transform:scale(.6);opacity:0;transition:transform .5s var(--ease) .12s,opacity .3s ease-out .12s}
+.step.on .tick{transform:none;opacity:1}
+.fine{font-size:.8rem;color:var(--ink3);text-align:center;margin:.9rem 0 0}
+@media (prefers-reduced-motion:reduce){.step,.step.on,.step.past{transform:none;transition:opacity .2s ease}.bar i,.tick{transition:none}.chips label:active,.go:active,.back:active{transform:none}}
+</style>
+</head>
+<body>
+<main>
+  <div class="top" id="top">
+    <button class="back" id="back" type="button" aria-label="חזרה לשאלה הקודמת" hidden>›</button>
+    <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+    <span class="n" id="n" aria-live="polite">1 מתוך 4</span>
+  </div>
+  <form class="stage" id="f" novalidate>
+    <section class="step on" data-step="name">
+      <h1>דרושות דיילות לאירועים</h1>
+      <p class="sub">מקבלים את האורחים בכניסה לאולם, בערבים. ארבע שאלות קצרות. איך קוראים לך?</p>
+      <input id="name" type="text" autocomplete="name" maxlength="60" placeholder="שם מלא" aria-label="שם מלא" enterkeyhint="next">
+      <p class="need" id="eName" role="alert"></p>
+      <button class="go" type="submit">המשך</button>
+    </section>
+    <section class="step" data-step="phone">
+      <h1>מה מספר הנייד שלך?</h1>
+      <p class="sub">לשם נחזור אליך.</p>
+      <input id="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" maxlength="16" placeholder="050-0000000" aria-label="טלפון נייד" enterkeyhint="next">
+      <p class="need" id="ePhone" role="alert"></p>
+      <button class="go" type="submit">המשך</button>
+    </section>
+    <section class="step" data-step="areas">
+      <h1>באילו אזורים אפשר לעבוד?</h1>
+      <p class="sub">אפשר לבחור כמה.</p>
+      <div class="chips" id="areas"></div>
+      <p class="need" id="eAreas" role="alert"></p>
+      <button class="go" type="submit">המשך</button>
+    </section>
+    <section class="step" data-step="days">
+      <h1>באילו ערבים את בדרך כלל פנויה?</h1>
+      <p class="sub">אפשר לבחור כמה.</p>
+      <div class="chips days" id="days"></div>
+      <p class="need" id="eDays" role="alert"></p>
+      <div class="hp" aria-hidden="true"><label for="website">אתר</label><input id="website" type="text" tabindex="-1" autocomplete="off"></div>
+      <button class="go" id="send" type="submit">שליחה</button>
+      <p class="fine">הפרטים נשמרים אצלנו ומשמשים רק כדי לחזור אליך בנוגע לעבודה.</p>
+    </section>
+    <section class="step done" data-step="done" aria-live="polite">
+      <div class="tick" aria-hidden="true">✓</div>
+      <h1>תודה, הפרטים אצלנו</h1>
+      <p class="sub">נחזור אליך בוואטסאפ או בטלפון.</p>
+    </section>
+  </form>
+</main>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var AREAS = ['מרכז', 'שרון', 'שפלה', 'ירושלים והסביבה', 'חיפה והקריות', 'צפון', 'דרום'], DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'מוצ״ש'];
+  function chips(el, list, name) { el.innerHTML = list.map(function (x) { return '<label><input type="checkbox" name="' + name + '" value="' + x + '">' + x + '</label>'; }).join(''); }
+  chips($('areas'), AREAS, 'areas'); chips($('days'), DAYS, 'days');
+  function vals(name) { return [].map.call(document.querySelectorAll('input[name=' + name + ']:checked'), function (i) { return i.value; }); }
+  function phoneOk(v) { var d = v.replace(/\D/g, ''); if (d.indexOf('972') === 0) d = '0' + d.slice(3); return /^05\d{8}$/.test(d); }
+  var src = ''; try { src = (new URLSearchParams(location.search).get('s') || '').slice(0, 40); } catch (e) {}
+  var steps = [].slice.call(document.querySelectorAll('.step')), at = 0, Q = 4, busy = false;
+  var NEED = { name: ['eName', 'נשמח לדעת איך קוראים לך.'], phone: ['ePhone', 'צריך מספר נייד ישראלי מלא, כדי שנוכל לחזור אליך.'], areas: ['eAreas', 'בוחרים לפחות אזור אחד.'], days: ['eDays', 'בוחרים לפחות ערב אחד.'] };
+  function valid(k) { return k === 'name' ? $('name').value.trim().length >= 2 : k === 'phone' ? phoneOk($('phone').value) : vals(k).length > 0; }
+  function show(i) {
+    steps.forEach(function (s, j) { s.classList.toggle('on', j === i); s.classList.toggle('past', j < i); s.setAttribute('aria-hidden', j === i ? 'false' : 'true'); });
+    at = i; var done = i >= Q;
+    $('top').style.visibility = done ? 'hidden' : 'visible'; $('back').hidden = i === 0 || done;
+    $('prog').style.width = Math.round((Math.min(i, Q) + (done ? 0 : 1)) / Q * 100) + '%'; $('n').textContent = (Math.min(i, Q - 1) + 1) + ' מתוך ' + Q;
+    var inp = steps[i].querySelector('input[type=text]:not(#website),input[type=tel]');
+    if (inp && i > 0) setTimeout(function () { try { inp.focus({ preventScroll: true }); } catch (e) { inp.focus(); } }, 60);   /* the first screen opens without the keyboard */
+  }
+  function need(k, on) { $(NEED[k][0]).textContent = on ? NEED[k][1] : ''; }
+  ['name', 'phone'].forEach(function (k) { $(k).addEventListener('input', function () { need(k, false); }); });
+  ['areas', 'days'].forEach(function (k) { $(k).addEventListener('change', function () { need(k, false); }); });
+  $('back').addEventListener('click', function () { if (at > 0 && !busy) show(at - 1); });
+  $('f').addEventListener('submit', function (e) {
+    e.preventDefault(); if (busy || at >= Q) return;
+    var k = steps[at].getAttribute('data-step');
+    if (!valid(k)) { need(k, true); var el = steps[at].querySelector('input'); if (el && (k === 'name' || k === 'phone')) el.focus(); return; }
+    if (at < Q - 1) { show(at + 1); return; }
+    busy = true; var btn = $('send'); btn.disabled = true; btn.textContent = 'שולחים…';
+    var body = { name: $('name').value.trim(), phone: $('phone').value.trim(), areas: vals('areas'), days: vals('days'), website: $('website').value, src: src };
+    var base = ''; try { base = String(window.ISHUR_CONFIG.endpoint('callers') || ''); } catch (e2) {}
+    var url = /\/api\/callers$/.test(base) ? base.replace(/\/api\/callers$/, '/api/hostess-apply') : 'https://go.ishur.io/api/hostess-apply';
+    var tries = 0, again = function () { busy = false; btn.disabled = false; btn.textContent = 'שליחה שוב'; };
+    var send = function () {
+      tries++;
+      fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j && j.ok === false && j.field) { busy = false; btn.disabled = false; btn.textContent = 'שליחה'; var f = j.field === 'name' ? 'name' : 'phone'; show(f === 'name' ? 0 : 1); need(f, true); return; }
+        if (j && j.ok) { busy = false; show(Q); } else throw new Error('x');
+      }).catch(function () { if (tries < 2) setTimeout(send, 1500); else again(); });
+    };
+    send();
+  });
+  show(0);
+})();
+</script>
+</body>
+</html>

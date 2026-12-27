@@ -78,6 +78,7 @@ import { handleCallers } from './callers.js';
 import { crewRoute, crewDocRoute, crewCalRoute, accessOf as crewAccess } from './crew.js';   /* 04/12 the staff module: roles, availability, shifts, hours, earnings (crew.html) */
 import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from './rep-calls.js';
 import { handleCc, ccAutoOff } from './cc.js';
+import { handleApply as hostessApply, handleCands as hostessCands, STATUS_HE as HCAND_HE } from './recruit.js';
 import { tryInbound, liveCalls, listenIn, ccSweep, inboundOn, configured as ccConfigured } from './cc-inbound.js';
 import { telnyx as telnyxProvider } from './rep-provider-telnyx.js';
 import { findByPhone as ccLeadByPhone, addUpdate as ccLeadUpdate } from './leads-own.js';
@@ -13113,6 +13114,7 @@ export const CHANGE_ROUTES = {
     details: (b, j) => ({ route: 'paylink-send', token: tok8(b.token), via: j.via, link_id: j.link && j.link.id, sum: j.link && j.link.sum, override: !!(j.link && j.link.override) }) },
   '/api/pause': { kind: 'pause', when: b => typeof b.paused === 'boolean', summary: b => (b.paused ? 'עצירה כללית הופעלה: כל השליחות הושהו' : 'עצירה כללית בוטלה: השליחות חזרו'),
     details: b => ({ paused: b.paused }), revert: b => ({ possible: true, how: 'toggle', payload: { pause: !b.paused } }) },
+  '/api/hostess-cands': { kind: 'edit', when: (b, j) => b.action !== 'list' && !!(j && j.changed), summary: (b, j) => `גיוס דיילות: ${(j && j.row && j.row.name) || ''} · ${b.action === 'rate' ? 'דירוג ' + b.stars : b.action === 'unrate' ? 'דירוג נמחק' : b.status ? HCAND_HE[b.status] || b.status : 'עדכון פרטים'}`, details: b => ({ action: b.action, status: b.status, stars: b.stars }) },
   '/api/cc': { kind: 'toggle', when: (b, j) => (b.action === 'avail' || b.action === 'inbound' || b.action === 'margin') && !!(j && j.changed), summary: (b, j) => (b.action === 'margin' ? `מוקד: מרווח תשלום לשיחה ${j.margin_min == null ? 'בוטל' : j.margin_min + ' דק׳'}` : b.action === 'inbound' ? `מוקד: שיחות נכנסות ${b.on === true ? 'הופעלו' : 'כובו'}` : `מוקד: ${(j && j.me && j.me.name) || ''} ${b.on === true ? 'זמינה' : 'לא זמינה'} לשיחות`), details: b => ({ action: b.action, on: b.on === true, minutes: b.minutes == null ? undefined : String(b.minutes) }) },
   '/api/brain-toggle': { kind: 'toggle', when: b => typeof b.active === 'boolean', summary: b => `נועה AI (מענה אוטומטי ב-4499) ${b.active ? 'הודלקה' : 'כובתה'}`, details: b => ({ noa_ai: b.active }) },
   '/api/subevent': { kind: 'subevent', when: (b, j) => !j.existed, summary: (b, j) => `אירוע-בן נוצר: ${String(b.name || '').slice(0, 40)} (${b.kind}) לאירוע ${tok8(b.parent_token)}`,
@@ -17442,6 +17444,9 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     if (url.pathname === '/api/rep-call' && request.method === 'POST') return handleRepCall(request, env, origin, repCallDeps());
     /* 24/12 the call centre: an agent's availability switch and her clock (cc.js) */
     if (url.pathname === '/api/cc' && request.method === 'POST') return handleCc(request, env, origin, ccDeps());
+    /* 27/12 hostess recruiting (recruit.js): the public form of ishur.io/jobs, and the workers area for managers */
+    if (url.pathname === '/api/hostess-apply' && request.method === 'POST') return hostessApply(request, env, origin, { okJson, deny, slackPost: (e, t, o) => slackPost(e, t, o) });
+    if (url.pathname === '/api/hostess-cands' && request.method === 'POST') return hostessCands(request, env, origin, { okJson, deny, isAdmin, rolesOf: (e, w) => staffRolesOf(e, w) });
     if (url.pathname === '/api/team' && request.method === 'POST') return handleTeam(request, env, origin, { okJson, deny, isAdmin, slackSend, logEvent, listEvents: teamEvents, listLeads: teamLeads, ...taskDeps(env) });
     if (url.pathname === '/api/hostess-pay' && request.method === 'POST') return handleHostessPay(request, env, origin, { okJson, deny, isAdmin, kvPrefix, access: crewAccess });
     if (url.pathname === '/api/hostess-receipt' && request.method === 'POST') return handleReceiptUpload(request, env, origin, { okJson, deny, adminKeyOk: payKeyOk });

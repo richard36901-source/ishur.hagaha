@@ -1,0 +1,121 @@
+/* ============================================================================
+   ishur.io · recruit.js · גיוס דיילות (Richard 27/12/2026)
+   ----------------------------------------------------------------------------
+   A public "leave your details" form (ishur.io/jobs) for hostesses, and the workers area that reads it.
+   Nothing here sends a message to anybody. A new applicant is one Slack line to the team.
+
+   KV: hcand:<phone>            = {phone, name, city, areas[], days[], exp, car, note, status, team_note, flag?,
+                                   at, updated_at, src, ratings: [{id, at, by, event, date, stars, note}]}
+       hcandip:<ip>:<UTC hour>  = count
+   Status: new (השאירה פרטים) · active (פעילה) · irrelevant (לא רלוונטית) · fired (פוטרה)
+   A well-formed applicant is ALWAYS stored: people on one mobile carrier share an address, and a browser can
+   fill the hidden field by itself. Such a record gets flag 'hp' / 'flood' and no Slack line; it never overwrites
+   an existing record. Only past 60 an hour from one address is a submission dropped.
+   The existing hostesses (staff:<phone>, added in the hostess screen) are listed here too, as active.
+   Events = her shifts (hostshift:<tok8>:<phone>, written by the assignment route): past = worked, the rest = coming.
+   ========================================================================== */
+import { normPhone, isIlMobile, kvPrefix } from './lib.js';
+
+export const STATUSES = ['new', 'active', 'irrelevant', 'fired'];
+export const STATUS_HE = { new: 'השאירה פרטים', active: 'פעילה', irrelevant: 'לא רלוונטית', fired: 'פוטרה' };
+export const AREAS = ['מרכז', 'שרון', 'שפלה', 'ירושלים והסביבה', 'חיפה והקריות', 'צפון', 'דרום'];
+export const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'מוצ״ש'];
+const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+const pick = (list, allowed) => [...new Set((Array.isArray(list) ? list : []).map(x => String(x)).filter(x => allowed.includes(x)))];
+const pj = s => { try { return JSON.parse(s); } catch { return null; } };
+export const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); const l = d.startsWith('972') ? '0' + d.slice(3) : d; return l.length >= 7 ? l.slice(0, 3) + '•••••' + l.slice(-2) : l; };
+
+/* the form → a clean record, or {error}. Pure. */
+export function parseApply(b = {}) {
+  const name = clean(b.name, 60), phone = normPhone(b.phone);
+  if (name.length < 2) return { error: 'name' };
+  if (!isIlMobile(phone)) return { error: 'phone' };
+  return { phone, name, city: clean(b.city, 40), areas: pick(b.areas, AREAS), days: pick(b.days, DAYS),
+    exp: clean(b.exp, 300), car: b.car === true || b.car === 'yes', note: clean(b.note, 500) };
+}
+export const avgStars = r => { const xs = (r || []).map(x => Number(x.stars)).filter(n => n >= 1 && n <= 5); return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length * 10) / 10 : null; };
+
+/* PUBLIC: POST /api/hostess-apply. Always answers ok to a well-formed body, so the page never shows an error wording. */
+export async function handleApply(request, env, origin, d) {
+  let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
+  if (!env.RATE) return d.okJson({ ok: true }, origin);
+  const now = d.now ? d.now() : Date.now();
+  const p = parseApply(b);
+  if (p.error) return d.okJson({ ok: false, field: p.error }, origin);
+  const ip = request.headers.get('cf-connecting-ip') || 'x', hk = `hcandip:${ip}:${new Date(now).toISOString().slice(0, 13)}`;
+  const seen = Number(await env.RATE.get(hk).catch(() => 0)) || 0;
+  if (seen >= 60) return d.okJson({ ok: true }, origin);
+  await env.RATE.put(hk, String(seen + 1), { expirationTtl: 7200 }).catch(() => {});
+  const flag = clean(b.website, 50) ? 'hp' : seen >= 6 ? 'flood' : '';
+  const old = pj(await env.RATE.get('hcand:' + p.phone).catch(() => null) || 'null');
+  if (old && flag) return d.okJson({ ok: true }, origin);   /* a doubtful submission never overwrites a record */
+  const at = new Date(now).toISOString();
+  const rec = { ...(old || {}), ...p, status: (old && old.status) || 'new', team_note: (old && old.team_note) || '', ratings: (old && old.ratings) || [],
+    at: (old && old.at) || at, updated_at: at, src: clean(b.src, 40) || (old && old.src) || '', form: true };
+  if (flag) rec.flag = flag; else delete rec.flag;
+  await env.RATE.put('hcand:' + p.phone, JSON.stringify(rec));
+  if (!old && !flag && d.slackPost) await d.slackPost(env, `🙋‍♀️ *דיילת חדשה השאירה פרטים:* ${rec.name}${rec.city ? ' · ' + rec.city : ''}${rec.areas.length ? ' · ' + rec.areas.join(', ') : ''} · <https://ishur.io/next/recruits.html|לרשימה>`, { oneoff: true }).catch(() => {});
+  return d.okJson({ ok: true }, origin);
+}
+
+const ilDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(ms));
+/* her shifts, read through the index key (KV list() lags its own writes): {phone: [{tok8, date, name}]} newest first */
+async function shiftsOf(env, phones) {
+  const want = new Set(phones), out = {};
+  const ids = (pj(await env.RATE.get('hostshiftidx').catch(() => null) || 'null') || []).filter(id => /^[0-9a-f]{8}:9725\d{8}$/.test(String(id)) && want.has(String(id).slice(9)));
+  await Promise.all(ids.map(async id => { const s = pj(await env.RATE.get('hostshift:' + id).catch(() => null) || 'null'); if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(String(s.date || ''))) return;
+    const ph = id.slice(9); (out[ph] = out[ph] || []).push({ tok8: id.slice(0, 8), date: s.date, name: String(s.name || '').slice(0, 80) }); }));
+  for (const k of Object.keys(out)) out[k].sort((a, c) => c.date.localeCompare(a.date));
+  return out;
+}
+const view = (r, sh, today, staff) => { const mine = sh[r.phone] || [];
+  return { phone: r.phone, name: r.name, city: r.city || '', areas: r.areas || [], days: r.days || [], exp: r.exp || '', car: !!r.car, note: r.note || '',
+    status: STATUSES.includes(r.status) ? r.status : 'new', team_note: r.team_note || '', at: r.at || '', updated_at: r.updated_at || '', src: r.src || '', flag: r.flag || '',
+    staff: !!staff, form: !!r.form, events: mine.filter(x => x.date < today).length, coming: mine.filter(x => x.date >= today).length, shifts: mine.slice(0, 40),
+    ratings: r.ratings || [], stars: avgStars(r.ratings) }; };
+/* a hostess who was added in the hostess screen and never filled the form */
+const fromStaff = (phone, st) => ({ phone, name: String(st.name || '').slice(0, 60), status: 'active', at: st.at || '', ratings: [] });
+
+/* MANAGER: POST /api/hostess-cands {action: list | set | rate | unrate} */
+export async function handleCands(request, env, origin, d) {
+  let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
+  if (!d.isAdmin(env, b.admin_key || request.headers.get('x-admin-key') || '')) return d.deny(403, 'bad-admin-key', origin);
+  if (!env.RATE) return d.deny(503, 'kv-not-bound', origin);
+  const who = String(request.headers.get('x-ishur-user') || '').trim().toLowerCase();
+  if (who && d.rolesOf) { const roles = await d.rolesOf(env, who).catch(() => []); if (!roles.some(r => r === 'admin' || r === 'dev' || r === 'owner')) return d.okJson({ ok: false, error: 'admin-only', he: 'האזור הזה פתוח למנהלים בלבד.' }, origin); }
+  const now = d.now ? d.now() : Date.now(), action = String(b.action || 'list');
+  const today = ilDay(now);
+  const staffOf = async ph => { const st = pj(await env.RATE.get('staff:' + ph).catch(() => null) || 'null'); return st && st.role === 'hostess' ? st : null; };
+  if (action === 'list') {
+    const [all, staffAll] = await Promise.all([kvPrefix(env, 'hcand:'), kvPrefix(env, 'staff:').catch(() => ({}))]);
+    const staff = {}; for (const [ph, v] of Object.entries(staffAll)) { const st = pj(v); if (st && st.role === 'hostess' && isIlMobile(ph)) staff[ph] = st; }   /* kvPrefix returns the keys without the prefix */
+    const recs = Object.values(all).map(v => pj(v)).filter(r => r && isIlMobile(r.phone)).map(r => ({ ...r, form: r.form !== false }));
+    const have = new Set(recs.map(r => r.phone));
+    for (const [ph, st] of Object.entries(staff)) if (!have.has(ph)) recs.push(fromStaff(ph, st));
+    const sh = await shiftsOf(env, recs.map(r => r.phone));
+    const rows = recs.map(r => view(r, sh, today, staff[r.phone])).sort((a, c) => String(c.at).localeCompare(String(a.at)));
+    const counts = {}; for (const s of STATUSES) counts[s] = rows.filter(r => r.status === s).length;
+    return d.okJson({ ok: true, rows, counts, statuses: STATUS_HE, areas: AREAS, days: DAYS }, origin);
+  }
+  const phone = normPhone(b.phone); if (!isIlMobile(phone)) return d.okJson({ ok: false, error: 'not-found' }, origin);
+  const st = await staffOf(phone), stored = pj(await env.RATE.get('hcand:' + phone).catch(() => null) || 'null');
+  const rec = stored ? { ...stored, form: stored.form !== false } : st ? { ...fromStaff(phone, st), form: false } : null;
+  if (!rec) return d.okJson({ ok: false, error: 'not-found' }, origin);
+  if (action === 'set') {
+    if (b.status != null) { if (!STATUSES.includes(b.status)) return d.okJson({ ok: false, error: 'bad-status' }, origin); rec.status = b.status; }
+    if (b.team_note != null) rec.team_note = clean(b.team_note, 500);
+    if (b.areas != null) rec.areas = pick(b.areas, AREAS);
+    if (b.days != null) rec.days = pick(b.days, DAYS);
+    if (b.name != null && clean(b.name, 60).length >= 2) rec.name = clean(b.name, 60);
+    if (b.city != null) rec.city = clean(b.city, 40);
+    if (b.flag === '') delete rec.flag;
+  } else if (action === 'rate') {
+    const stars = Math.floor(Number(b.stars)); if (!(stars >= 1 && stars <= 5)) return d.okJson({ ok: false, error: 'bad-stars' }, origin);
+    rec.ratings = [{ id: 'r' + now.toString(36), at: new Date(now).toISOString(), by: who, tok8: /^[0-9a-f]{8}$/.test(String(b.tok8 || '')) ? b.tok8 : '', event: clean(b.event, 80), date: /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || '')) ? b.date : '', stars, note: clean(b.note, 300) }, ...(rec.ratings || [])].slice(0, 200);
+  } else if (action === 'unrate') {
+    rec.ratings = (rec.ratings || []).filter(x => x.id !== String(b.id || ''));
+  } else return d.deny(400, 'unknown-action', origin);
+  rec.updated_at = new Date(now).toISOString();
+  await env.RATE.put('hcand:' + phone, JSON.stringify(rec));
+  return d.okJson({ ok: true, changed: true, row: view(rec, await shiftsOf(env, [phone]), today, st) }, origin);
+}

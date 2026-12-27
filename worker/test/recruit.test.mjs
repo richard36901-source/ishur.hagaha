@@ -1,0 +1,101 @@
+// node --test worker/test/recruit.test.mjs — 27/12 hostess recruiting (recruit.js): the public form, the flood guard,
+// the workers area (status, areas, rating per event, events worked), who may open it, and the route through the Worker.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { CHANGE_ROUTES } from '../index.js';
+import { parseApply, handleApply, handleCands, avgStars, STATUSES } from '../recruit.js';
+import { rolesOf } from '../roles.js';
+import { okJson, deny, isAdmin } from '../lib.js';
+
+const OWNER = 'owner@example.com', STAFF = 'staff@example.com', P1 = '972501112233';
+function kv(init = {}) { const m = new Map(Object.entries(init));
+  return { m, get: async (k, t) => { if (!m.has(k)) return null; const v = m.get(k); return t === 'json' ? JSON.parse(v) : v; }, put: async (k, v) => { m.set(k, v); }, delete: async k => { m.delete(k); },
+    list: async ({ prefix = '' } = {}) => ({ keys: [...m.keys()].filter(k => k.startsWith(prefix)).sort().map(name => ({ name })), list_complete: true }),
+    getWithMetadata: async k => ({ value: m.has(k) ? m.get(k) : null, metadata: null }) }; }
+const mkEnv = (extra = {}) => ({ ADMIN_KEY: 'k', RATE: kv({ ['user:' + OWNER]: JSON.stringify({ email: OWNER, role: 'owner', active: true }), ['user:' + STAFF]: JSON.stringify({ email: STAFF, role: 'staff', pages: ['sales'], active: true }), ...extra }) });
+const posts = [];
+const dA = { okJson, deny, slackPost: async (_e, t) => { posts.push(t); }, now: () => Date.parse('2026-12-27T11:00:00Z') };
+const dC = { okJson, deny, isAdmin, rolesOf, now: () => Date.parse('2026-12-27T12:00:00Z') };
+const apply = async (env, body, ip = '1.1.1.1') => (await handleApply(new Request('https://x/api/hostess-apply', { method: 'POST', headers: { 'cf-connecting-ip': ip }, body: JSON.stringify(body) }), env, '', dA)).json();
+const cands = async (env, who, body, key = 'k') => { const r = await handleCands(new Request('https://x/api/hostess-cands', { method: 'POST', headers: who ? { 'x-ishur-user': who } : {}, body: JSON.stringify({ admin_key: key, ...body }) }), env, '', dC); return { status: r.status, ...(await r.json()) }; };
+const FORM = { name: 'דנה בדיקה', phone: '050-111-2233', city: 'חולון', areas: ['מרכז', 'שפלה', 'ירח'], days: ['ה', 'מוצ״ש', 'x'], car: true, exp: 'מלצרות', note: 'זמינה מינואר' };
+
+test('pure: the form is cleaned; a bad name or phone is named; unknown areas and days are dropped', () => {
+  const p = parseApply(FORM);
+  assert.deepEqual([p.phone, p.name, p.city, p.areas, p.days, p.car], [P1, 'דנה בדיקה', 'חולון', ['מרכז', 'שפלה'], ['ה', 'מוצ״ש'], true]); assert.equal('age' in p, false);
+  assert.equal(parseApply({ name: 'ד', phone: '0501112233' }).error, 'name');
+  assert.equal(parseApply({ name: 'דנה', phone: '03-5551234' }).error, 'phone');
+  assert.equal(parseApply({ name: '<b>דנה</b> בדיקה', phone: '0501112233' }).name, 'b דנה /b בדיקה');
+  assert.equal(avgStars([{ stars: 5 }, { stars: 4 }]), 4.5); assert.equal(avgStars([]), null);
+});
+test('the form: a new applicant is stored as "new" with one Slack line; a second send updates her and keeps status and ratings', async () => {
+  const env = mkEnv(); posts.length = 0;
+  assert.deepEqual(await apply(env, FORM), { ok: true });
+  let r = JSON.parse(env.RATE.m.get('hcand:' + P1));
+  assert.equal(r.status, 'new'); assert.equal(r.name, 'דנה בדיקה'); assert.equal(posts.length, 1); assert.match(posts[0], /דנה בדיקה/); assert.ok(!posts[0].includes('0501112233') && !posts[0].includes(P1), 'no phone in Slack');
+  await cands(env, OWNER, { action: 'set', phone: P1, status: 'active' });
+  await cands(env, OWNER, { action: 'rate', phone: P1, stars: 5, event: 'חתונת בדיקה' });
+  await apply(env, { ...FORM, city: 'בת ים' });
+  r = JSON.parse(env.RATE.m.get('hcand:' + P1));
+  assert.equal(r.city, 'בת ים'); assert.equal(r.status, 'active'); assert.equal(r.ratings.length, 1); assert.equal(posts.length, 1, 'no second Slack line');
+});
+test('the form: a bad phone stores nothing; a real applicant is never lost to the hidden field or to a shared address', async () => {
+  const env = mkEnv(); posts.length = 0;
+  assert.deepEqual(await apply(env, { name: 'דנה בדיקה', phone: '123' }), { ok: false, field: 'phone' });
+  assert.equal([...env.RATE.m.keys()].filter(k => k.startsWith('hcand:')).length, 0);
+  assert.deepEqual(await apply(env, { ...FORM, website: 'http://x' }), { ok: true });
+  assert.equal(JSON.parse(env.RATE.m.get('hcand:' + P1)).flag, 'hp'); assert.equal(posts.length, 0, 'a doubtful record makes no Slack line');
+  for (let i = 0; i < 9; i++) assert.equal((await apply(env, { ...FORM, phone: '05011122' + String(40 + i) }, '9.9.9.9')).ok, true);
+  const got = [...env.RATE.m.entries()].filter(([k]) => k.startsWith('hcand:9725011122') && k !== 'hcand:' + P1).map(([, v]) => JSON.parse(v));
+  assert.equal(got.length, 9, 'all nine from one address are kept'); assert.equal(got.filter(r => r.flag === 'flood').length, 3); assert.equal(posts.length, 6);
+  /* a doubtful submission never overwrites a record, and a clean one clears the mark */
+  await apply(env, { ...FORM, name: 'זבל בדיקה', website: 'x' }, '2.2.2.2'); assert.equal(JSON.parse(env.RATE.m.get('hcand:' + P1)).name, 'דנה בדיקה');
+  await apply(env, FORM, '3.3.3.3'); assert.equal('flag' in JSON.parse(env.RATE.m.get('hcand:' + P1)), false);
+  /* only a real flood is dropped */
+  env.RATE.m.set('hcandip:7.7.7.7:2026-12-27T11', '60'); await apply(env, { ...FORM, phone: '0509998877' }, '7.7.7.7'); assert.equal(env.RATE.m.has('hcand:972509998877'), false);
+});
+test('the workers area: worked events come from real shifts (past only); existing hostesses are listed; status, areas, rating', async () => {
+  const P2 = '972502223344';
+  const env = mkEnv({ hostshiftidx: JSON.stringify(['aaaaaaaa:' + P1, 'bbbbbbbb:' + P1, 'cccccccc:' + P1, 'aaaaaaaa:' + P2]),
+    ['hostshift:aaaaaaaa:' + P1]: JSON.stringify({ date: '2026-12-10', name: 'חתונת בדיקה א' }), ['hostshift:bbbbbbbb:' + P1]: JSON.stringify({ date: '2026-12-20', name: 'חתונת בדיקה ב' }),
+    ['hostshift:cccccccc:' + P1]: JSON.stringify({ date: '2027-01-05', name: 'חתונת בדיקה ג' }), ['hostshift:aaaaaaaa:' + P2]: JSON.stringify({ date: '2026-12-10', name: 'חתונת בדיקה א' }),
+    ['staff:' + P2]: JSON.stringify({ name: 'מיכל בדיקה', role: 'hostess', g: 'f', sid: 'abc', at: '2026-11-01T00:00:00Z' }), 'staff:972503334455': JSON.stringify({ name: 'לא דיילת', role: 'owner' }) });
+  await apply(env, FORM);
+  let l = await cands(env, OWNER, { action: 'list' });
+  assert.equal(l.rows.length, 2); const a = l.rows.find(r => r.phone === P1), m = l.rows.find(r => r.phone === P2);
+  assert.deepEqual([a.events, a.coming, a.staff, a.form, a.status], [2, 1, false, true, 'new']); assert.equal(a.shifts[0].date, '2027-01-05');
+  assert.deepEqual([m.name, m.events, m.staff, m.form, m.status], ['מיכל בדיקה', 1, true, false, 'active']);
+  assert.deepEqual(l.counts, { new: 1, active: 1, irrelevant: 0, fired: 0 }); assert.deepEqual(Object.keys(l.statuses), STATUSES);
+  assert.equal((await cands(env, OWNER, { action: 'set', phone: P1, status: 'boss' })).error, 'bad-status');
+  assert.equal((await cands(env, OWNER, { action: 'set', phone: P1, status: 'fired', areas: ['צפון', 'x'], team_note: 'איחרה פעמיים' })).row.status, 'fired');
+  assert.equal((await cands(env, OWNER, { action: 'rate', phone: P1, stars: 9 })).error, 'bad-stars');
+  const r = await cands(env, OWNER, { action: 'rate', phone: P1, stars: 4, tok8: 'bbbbbbbb', event: 'חתונת בדיקה ב', date: '2026-12-20', note: 'הגיעה בזמן' });
+  assert.equal(r.row.stars, 4); assert.equal(r.row.ratings[0].by, OWNER); assert.equal(r.row.ratings[0].tok8, 'bbbbbbbb'); assert.deepEqual(r.row.areas, ['צפון']);
+  assert.equal((await cands(env, OWNER, { action: 'unrate', phone: P1, id: r.row.ratings[0].id })).row.ratings.length, 0);
+  /* an existing hostess who never filled the form can be rated and changed too; she stays "not from the form" */
+  const rm = await cands(env, OWNER, { action: 'rate', phone: P2, stars: 5, event: 'חתונת בדיקה א', date: '2026-12-10' });
+  assert.deepEqual([rm.row.stars, rm.row.staff, rm.row.form, rm.row.status], [5, true, false, 'active']);
+  l = await cands(env, OWNER, { action: 'list' }); assert.equal(l.rows.find(x => x.phone === P2).form, false); assert.equal(l.rows.length, 2);
+  assert.equal((await cands(env, OWNER, { action: 'set', phone: '972500000000', status: 'active' })).error, 'not-found');
+});
+test('the change log entry: a real change is described in words; a list is not', () => {
+  const e = CHANGE_ROUTES['/api/hostess-cands'];
+  assert.equal(e.when({ action: 'list' }, { ok: true }), false); assert.equal(e.when({ action: 'set' }, { ok: false }), false); assert.equal(e.when({ action: 'set' }, { changed: true }), true);
+  assert.match(e.summary({ action: 'set', status: 'fired' }, { row: { name: 'דנה בדיקה' } }), /דנה בדיקה · פוטרה/);
+  assert.match(e.summary({ action: 'rate', stars: 4 }, { row: { name: 'דנה בדיקה' } }), /דירוג 4/);
+});
+test('who may open the workers area: a manager yes; a staff member no; no key = 403', async () => {
+  const env = mkEnv(); await apply(env, FORM);
+  assert.equal((await cands(env, STAFF, { action: 'list' })).error, 'admin-only');
+  assert.equal((await cands(env, STAFF, { action: 'set', phone: P1, status: 'fired' })).error, 'admin-only');
+  assert.equal(JSON.parse(env.RATE.m.get('hcand:' + P1)).status, 'new');
+  assert.equal((await cands(env, OWNER, { action: 'list' }, 'wrong')).status, 403);
+});
+test('through the Worker: the public form needs no key; the workers area refuses without one', async () => {
+  const env = mkEnv(); const ctx = { waitUntil: p => { if (p && p.catch) p.catch(() => {}); }, passThroughOnException: () => {} };
+  const a = await worker.fetch(new Request('https://go.ishur.io/api/hostess-apply', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://ishur.io' }, body: JSON.stringify(FORM) }), env, ctx);
+  assert.equal(a.status, 200); assert.deepEqual(await a.json(), { ok: true }); assert.equal(a.headers.get('access-control-allow-origin'), 'https://ishur.io');
+  assert.ok(env.RATE.m.has('hcand:' + P1));
+  const c = await worker.fetch(new Request('https://go.ishur.io/api/hostess-cands', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list' }) }), env, ctx);
+  assert.equal(c.status, 403);
+});

@@ -1,0 +1,61 @@
+// node scripts/recruit-ui-check.mjs [shots dir] — 27/12 the public hostess form (jobs.html) and the workers area (next/recruits.html), mocked API, fake names.
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { fileURLToPath } from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { chromium } = await import(path.join(os.homedir(), '.ship-studio/playwright-env/node_modules/playwright/index.mjs'));
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2' };
+const server = http.createServer((q, r) => { let u = decodeURIComponent(q.url.split('?')[0]); if (u === '/jobs') u = '/jobs.html'; const p = path.join(root, u); if (!p.startsWith(root) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(r); });
+await new Promise(res => server.listen(0, '127.0.0.1', res)); const base = 'http://127.0.0.1:' + server.address().port;
+let fail = 0, n = 0; const ok = (c, name, x = '') => { n++; if (!c) fail++; console.log((c ? '  ✓ ' : '  ✗ ') + name + (x ? '  [' + String(x).slice(0, 220) + ']' : '')); };
+const shots = process.argv[2]; const browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
+const row = { phone: '972501112233', name: 'דנה בדיקה', city: 'חולון', areas: ['מרכז'], days: ['ה'], exp: 'מלצרות', car: true, note: '', status: 'new', team_note: '', at: '2026-12-27T10:00:00Z', src: 'fb', flag: '', staff: false, form: true, events: 2, coming: 1, shifts: [{ tok8: 'bbbbbbbb', date: '2026-12-20', name: 'חתונת בדיקה ב' }], ratings: [], stars: null };
+const posts = [], errs = [];
+async function ctx(w, h) { const cx = await browser.newContext({ viewport: { width: w, height: h }, locale: 'he-IL' }); await cx.addInitScript(() => { try { localStorage.setItem('ishur_calls_key', 'test-key'); } catch (e) {} });
+  await cx.route('**/*', async route => { const rq = route.request(), u = new URL(rq.url()); if (u.origin === base) return route.continue(); if (!u.pathname.startsWith('/api/')) return route.abort();
+    const H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Key' }; if (rq.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: H, body: '{}' });
+    let b = null; try { b = JSON.parse(rq.postData() || 'null'); } catch (e) {} let out = { ok: true };
+    if (u.pathname === '/api/hostess-apply') { posts.push(['apply', b]); out = { ok: true }; }
+    if (u.pathname === '/api/hostess-cands') { posts.push(['cands', b]); if (b.action === 'set' && b.status) row.status = b.status; if (b.action === 'rate') { row.ratings = [{ id: 'r1', at: '2026-12-27T12:00:00Z', tok8: b.tok8, event: b.event, date: b.date, stars: b.stars, note: b.note }]; row.stars = b.stars; }
+      out = b.action === 'list' ? { ok: true, rows: [row], counts: { new: row.status === 'new' ? 1 : 0, active: row.status === 'active' ? 1 : 0, irrelevant: 0, fired: 0 }, statuses: { new: 'השאירה פרטים', active: 'פעילה', irrelevant: 'לא רלוונטית', fired: 'פוטרה' }, areas: ['מרכז', 'שרון', 'שפלה', 'ירושלים והסביבה', 'חיפה והקריות', 'צפון', 'דרום'], days: ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'מוצ״ש'] } : { ok: true, changed: true, row }; }
+    if (u.pathname === '/api/staff') { posts.push(['staff', b]); row.staff = true; out = { ok: true }; }
+    if (u.pathname === '/api/auth/me') out = { ok: true, user: { email: 't@example.test', name: 'בודק', role: 'owner', roles: ['admin'], pages: 'all' } };
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify(out) }); });
+  const page = await cx.newPage(); page.on('pageerror', e => errs.push(e.message)); return page; }
+/* the public form, phone width: one question on each screen */
+let page = await ctx(390, 844); await page.goto(base + '/jobs'); await page.waitForSelector('#areas label', { state: 'attached' }); await page.waitForTimeout(500);
+const onStep = () => page.evaluate(() => document.querySelector('.step.on').getAttribute('data-step'));
+const seen = () => page.evaluate(() => [...document.querySelectorAll('.step')].filter(s => getComputedStyle(s).visibility === 'visible').length);
+const next = async () => { await page.click('.step.on .go'); await page.waitForTimeout(550); };
+ok(await onStep() === 'name' && await seen() === 1 && /1 מתוך 4/.test(await page.textContent('#n')), 'form: opens on one question (name), 1 of 4');
+ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight + 1), 'form: one screen at 390x844, no scroll in any direction');
+await next(); ok(await onStep() === 'name' && /קוראים/.test(await page.textContent('#eName')) && !posts.length, 'form: an empty name stays on the question and says what is needed');
+if (shots) await page.screenshot({ path: path.join(shots, 'jobs-1-name-390-TEST.png') });
+await page.fill('#name', 'דנה בדיקה'); await page.press('#name', 'Enter'); await page.waitForTimeout(550);
+ok(await onStep() === 'phone' && await seen() === 1 && await page.isVisible('#back'), 'form: Enter moves to the phone question; back appears');
+await page.fill('#phone', '03-555'); await next(); ok(await onStep() === 'phone' && /נייד/.test(await page.textContent('#ePhone')), 'form: a bad phone stays on the question');
+await page.click('#back'); await page.waitForTimeout(550); ok(await onStep() === 'name' && await page.inputValue('#name') === 'דנה בדיקה', 'form: back returns to the name, which is kept');
+await next(); await page.fill('#phone', '050-111-2233'); await next();
+ok(await onStep() === 'areas', 'form: a good phone moves to the areas question'); await next(); ok(await onStep() === 'areas' && /אזור/.test(await page.textContent('#eAreas')), 'form: no area chosen stays on the question');
+await page.click('#areas label:nth-child(1)'); if (shots) await page.screenshot({ path: path.join(shots, 'jobs-3-areas-390-TEST.png') });
+ok(await page.evaluate(() => [...document.querySelectorAll('.step.on input:not(#website):not([type=checkbox]),.step.on .go,.step.on .chips label,#back')].every(e => e.getBoundingClientRect().height >= 44)), 'form: every control is at least 44px high');
+await next(); ok(await onStep() === 'days' && /4 מתוך 4/.test(await page.textContent('#n')), 'form: the last question is 4 of 4'); await page.click('#days label:nth-child(5)');
+if (shots) await page.screenshot({ path: path.join(shots, 'jobs-4-days-390-TEST.png') });
+await page.click('#send'); await page.waitForFunction(() => document.querySelector('.step.on').getAttribute('data-step') === 'done');
+const sent = posts.find(p => p[0] === 'apply')[1];
+ok(posts.filter(p => p[0] === 'apply').length === 1 && sent.name === 'דנה בדיקה' && sent.phone === '050-111-2233' && sent.areas[0] === 'מרכז' && sent.days[0] === 'ה' && sent.website === '', 'form: the details are sent once and the thanks screen shows', JSON.stringify(sent).slice(0, 160));
+ok(!/שגיאה|נכשל|error/i.test(await page.evaluate(() => document.body.innerText)), 'form: no error wording in the text a person sees');   /* innerText: textContent also returns the page's own script source */
+await page.waitForTimeout(700); if (shots) await page.screenshot({ path: path.join(shots, 'jobs-done-390-TEST.png') });
+/* the workers area */
+page = await ctx(1280, 900); await page.goto(base + '/next/recruits.html'); await page.waitForSelector('.r');
+ok(/דנה בדיקה/.test(await page.textContent('.r')) && /עבדה ב־2 אירועים · 1 בדרך/.test(await page.textContent('.r')) && /השאירה פרטים · 1/.test(await page.textContent('#tabs')), 'area: the applicant shows with events worked and the status count');
+await page.click('.r summary'); if (shots) await page.screenshot({ path: path.join(shots, 'recruits-1280-TEST.png') });
+await page.selectOption('[data-r=shift]', '0'); await page.selectOption('[data-r=stars]', '4'); await page.fill('[data-r=note]', 'הגיעה בזמן'); await page.click('[data-rate]'); await page.waitForSelector('.rt');
+ok(posts.some(p => p[0] === 'cands' && p[1].action === 'rate' && p[1].stars === 4 && p[1].tok8 === 'bbbbbbbb' && p[1].event === 'חתונת בדיקה ב' && p[1].date === '2026-12-20') && /חתונת בדיקה ב/.test(await page.textContent('.rt')), 'area: a rating on an event she worked is saved and listed');
+await page.selectOption('[data-f=status]', 'active'); await page.waitForTimeout(400);
+ok(posts.some(p => p[0] === 'cands' && p[1].action === 'set' && p[1].status === 'active') && /פעילה · 1/.test(await page.textContent('#tabs')), 'area: the status change is saved and she moves to פעילה', await page.textContent('#tabs'));
+await page.click('[data-tab=active]'); await page.waitForSelector('.r'); if (!(await page.isVisible('[data-enroll]'))) await page.click('.r summary');
+ok(await page.isVisible('[data-enroll]'), 'area: an active applicant who is not on the hostess list gets the add button');
+await page.click('[data-enroll]'); await page.waitForTimeout(500);
+ok(posts.some(p => p[0] === 'staff' && p[1].act === 'add' && p[1].phone === '972501112233' && p[1].name === 'דנה בדיקה') && !(await page.isVisible('[data-enroll]')), 'area: the button adds her through the existing staff route, then goes away');
+ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'area: no sideways scroll');
+ok(!errs.length, 'no script errors', errs.join(' | '));
+await browser.close(); server.close(); console.log(`\n${n - fail} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

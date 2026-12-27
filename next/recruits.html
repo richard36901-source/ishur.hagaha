@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1, viewport-fit=cover">
+<!-- 12/11 אדמין אחד · the duplicate (ishur.io/next/). Built from the live page; the live page is untouched. -->
+<meta name="robots" content="noindex">
+<title>ishur.io · גיוס דיילות</title>
+<link rel="icon" type="image/png" sizes="128x128" href="/assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/next/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ishur ניהול">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=7220498a">
+<script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+<script src="/config.js?v=1f6e6657"></script>
+<script src="/next/assets/batch.js?v=2cb00e78"></script>
+<script src="/assets/ux.js?v=77c9bcfe"></script>
+<script src="/assets/askdlg.js?v=05c8fc51"></script>
+<script src="/next/assets/adminbar.js?v=f717d060" defer></script>
+<script src="/assets/guard.js?v=3d3ebda2"></script>
+<script src="/next/assets/lite.js?v=65326e61"></script>
+<style>
+  :root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--warn:#A8402F;--good:#2E7D5B;--rail:#F0EFE9}
+  html[data-theme=dark]{--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;--paper:#131714;--card:#1A201C;--line:#2A322C;--pine:#7BC9A4;--warn:#E58C7C;--good:#6FC39B;--rail:#232A25}
+  [hidden]{display:none!important}*{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:'Heebo',sans-serif;font-size:15px;line-height:1.5}
+  .wrap{max-width:1100px;margin:0 auto;padding:1.2rem 16px 3rem}
+  h1{font-family:'Frank Ruhl Libre',serif;font-size:1.6rem;color:var(--pine);margin:0 0 .3rem}
+  .m{font-size:.82rem;color:var(--ink3)}.empty{color:var(--ink3);font-size:.9rem;padding:1rem 0}
+  .gate{max-width:22rem;margin:4rem auto;text-align:center}
+  .link{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:.6rem .8rem;margin:.8rem 0}
+  .link code{font-size:.95rem;direction:ltr}
+  .bar{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.8rem 0}
+  .tab{min-height:44px;padding:0 .9rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit;font:inherit;cursor:pointer}
+  .tab[aria-pressed=true]{border-color:var(--pine);color:var(--pine);font-weight:600}
+  .bar input,.r select,.r input,.r textarea{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit;font:inherit;padding:0 .7rem}
+  .bar input{flex:1 1 200px;min-width:0}
+  .r{border:1px solid var(--line);border-radius:8px;background:var(--card);margin-bottom:.4rem}
+  .r>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(120px,.9fr) 2fr auto auto;gap:.3rem 1rem;align-items:center;padding:.55rem .9rem;min-height:52px}
+  .r>summary::-webkit-details-marker{display:none}
+  .r h3{font-size:1rem;margin:0}
+  .st{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:.1rem .5rem;font-size:.78rem;white-space:nowrap}
+  .st.active{color:var(--good);border-color:var(--good)}.st.fired,.st.irrelevant{color:var(--ink3)}.st.new{color:var(--pine);border-color:var(--pine)}
+  .body{border-top:1px solid var(--line);padding:.8rem .9rem;display:grid;gap:.7rem}
+  .row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+  .r textarea{width:100%;min-height:60px;padding:.5rem .7rem}
+  .rate{border-top:1px dashed var(--line);padding-top:.6rem}
+  .rt{font-size:.88rem;padding:.25rem 0;display:flex;gap:.5rem;align-items:baseline;flex-wrap:wrap}
+  .stars{color:var(--pine);letter-spacing:1px;white-space:nowrap}
+  @media (max-width:760px){.r>summary{grid-template-columns:1fr auto}.r>summary .hidem{display:none}}
+</style>
+</head>
+<body>
+<div class="gate" id="gate" hidden><p class="empty">נדרשת כניסה. <a href="/next/login.html">לכניסה</a></p></div>
+<main class="wrap" id="main" hidden>
+  <h1>גיוס דיילות</h1>
+  <p class="m">מי שמילאה את הטופס מופיעה כאן, יחד עם הדיילות שכבר עובדות איתנו. הסטטוס, האזורים והדירוג נשמרים ברגע שמשנים.</p>
+  <div class="link"><span>הקישור לפוסט:</span><code id="url">https://ishur.io/jobs</code><button class="ic-btn ic-btn-secondary ic-btn-sm" id="copy">העתקה</button></div>
+  <div class="bar" id="tabs"></div>
+  <div class="bar"><input id="q" type="search" placeholder="חיפוש לפי שם, טלפון, עיר או אזור" aria-label="חיפוש"></div>
+  <div id="list"><p class="empty">טוען…</p></div>
+</main>
+<script>
+(function () {
+  var CFG = window.ISHUR_CONFIG, $ = function (id) { return document.getElementById(id); };
+  var key = ''; try { key = localStorage.getItem('ishur_calls_key') || ''; } catch (e) {}
+  var D = null, tab = 'new', open = {};
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fmtPhone(p) { var d = String(p || '').replace(/\D/g, ''); if (d.indexOf('972') === 0) { var l = '0' + d.slice(3); return l.length === 10 ? l.slice(0, 3) + '-' + l.slice(3, 6) + '-' + l.slice(6) : l; } return d; }
+  function dm(iso) { return iso ? new Date(iso).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Jerusalem' }) : ''; }
+  function stars(n) { n = Math.round(n || 0); return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n); }
+  var URL_ = CFG.endpoint('callers').replace(/\/api\/callers$/, '/api/hostess-cands');
+  function api(body) { body.admin_key = key; return fetch(URL_, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { if (r.status === 403) { $('gate').hidden = false; $('main').hidden = true; return null; } return r.json(); }).catch(function () { return null; }); }
+  function toast(t) { if (window.IshurUX && IshurUX.toast) IshurUX.toast(t); }
+  function rowHtml(r) {
+    var S = D.statuses, h = '<details class="r" data-phone="' + r.phone + '"' + (open[r.phone] ? ' open' : '') + '><summary><h3>' + esc(r.name) + '</h3>'
+      + '<span dir="ltr" class="hidem">' + esc(fmtPhone(r.phone)) + '</span>'
+      + '<span class="m hidem">' + esc([r.city, (r.areas || []).join(', ')].filter(Boolean).join(' · ')) + '</span>'
+      + '<span class="m hidem">עבדה ב־' + r.events + ' אירועים' + (r.coming ? ' · ' + r.coming + ' בדרך' : '') + (r.stars != null ? ' · <span class="stars">' + r.stars + ' ★</span>' : '') + '</span>'
+      + '<span class="st ' + r.status + '">' + esc(S[r.status]) + '</span></summary><div class="body">';
+    h += '<div class="row"><a class="ic-btn ic-btn-secondary ic-btn-sm" href="tel:+' + r.phone + '" dir="ltr">' + esc(fmtPhone(r.phone)) + '</a><a class="ic-btn ic-btn-secondary ic-btn-sm" target="_blank" rel="noopener" href="https://wa.me/' + r.phone + '">וואטסאפ</a>'
+      + '<label class="m">סטטוס <select data-f="status">' + Object.keys(S).map(function (k) { return '<option value="' + k + '"' + (k === r.status ? ' selected' : '') + '>' + esc(S[k]) + '</option>'; }).join('') + '</select></label></div>';
+    h += '<div class="m">' + (r.form ? 'מילאה את הטופס ' + dm(r.at) + (r.car ? ' · ניידת' : ' · בלי רכב') : 'נוספה ממסך הדיילות, לא מילאה את הטופס') + ' · עבדה ב־' + r.events + ' אירועים' + (r.coming ? ' · משובצת לעוד ' + r.coming : '') + (r.src ? ' · מקור: ' + esc(r.src) : '') + '</div>';
+    if (r.flag) h += '<div class="m" style="color:var(--warn)">לבדוק לפני שחוזרים אליה: ' + (r.flag === 'flood' ? 'הגיעו הרבה טפסים מאותה כתובת באותה שעה.' : 'הטופס מולא בצורה שנראית אוטומטית.') + ' <button class="ic-btn ic-btn-ghost ic-btn-sm" data-unflag>בדקתי, תקין</button></div>';
+    if (!r.staff && r.status === 'active') h += '<div class="row"><span class="m">היא עוד לא ברשימת הדיילות, ולכן אי אפשר לשבץ אותה לאירוע.</span><button class="ic-btn ic-btn-secondary ic-btn-sm" data-enroll>הוספה לדיילות ושליחת קישור הדיווח אליה</button></div>';
+    h += '<div><div class="m">אזורים</div><div class="row">' + D.areas.map(function (a) { return '<label class="tab" style="display:inline-flex;align-items:center;gap:.35rem"><input type="checkbox" data-f="areas" value="' + esc(a) + '"' + ((r.areas || []).indexOf(a) >= 0 ? ' checked' : '') + '>' + esc(a) + '</label>'; }).join('') + '</div></div>';
+    h += '<div><div class="m">ערבים פנויים</div><div class="row">' + D.days.map(function (a) { return '<label class="tab" style="display:inline-flex;align-items:center;gap:.35rem"><input type="checkbox" data-f="days" value="' + esc(a) + '"' + ((r.days || []).indexOf(a) >= 0 ? ' checked' : '') + '>' + esc(a) + '</label>'; }).join('') + '</div></div>';
+    if (r.exp) h += '<div><div class="m">ניסיון</div>' + esc(r.exp) + '</div>';
+    if (r.note) h += '<div><div class="m">מה שהיא כתבה</div>' + esc(r.note) + '</div>';
+    h += '<div><div class="m">הערה של הצוות</div><textarea data-f="team_note" maxlength="500">' + esc(r.team_note) + '</textarea></div>';
+    h += '<div class="rate"><div class="m">דירוג לפי אירוע</div>' + ((r.ratings || []).map(function (x) { return '<div class="rt"><span class="stars">' + stars(x.stars) + '</span><b>' + esc(x.event || 'אירוע') + '</b><span class="m">' + esc(x.date ? dm(x.date) : dm(x.at)) + '</span><span>' + esc(x.note) + '</span><button class="ic-btn ic-btn-ghost ic-btn-sm" data-unrate="' + x.id + '">מחיקה</button></div>'; }).join('') || '<div class="m">עוד אין דירוגים.</div>')
+      + '<div class="row" style="margin-top:.5rem">' + ((r.shifts || []).length ? '<select data-r="shift" aria-label="אירוע שעבדה בו"><option value="">בחירת אירוע…</option>' + r.shifts.map(function (x, i) { return '<option value="' + i + '">' + esc(x.name || 'אירוע') + ' · ' + dm(x.date) + '</option>'; }).join('') + '</select>' : '') + '<input data-r="event" placeholder="שם האירוע" maxlength="80"><input data-r="date" type="date" aria-label="תאריך האירוע"><select data-r="stars" aria-label="דירוג"><option value="5">5 ★</option><option value="4">4 ★</option><option value="3">3 ★</option><option value="2">2 ★</option><option value="1">1 ★</option></select><input data-r="note" placeholder="איך היא תפקדה" maxlength="300" style="flex:1 1 180px"><button class="ic-btn ic-btn-primary ic-btn-sm" data-rate>הוספת דירוג</button></div></div>';
+    return h + '</div></details>';
+  }
+  function paint() {
+    if (!D) return;
+    var S = D.statuses;
+    $('tabs').innerHTML = Object.keys(S).map(function (k) { return '<button class="tab" data-tab="' + k + '" aria-pressed="' + (tab === k) + '">' + esc(S[k]) + ' · ' + (D.counts[k] || 0) + '</button>'; }).join('') + '<button class="tab" data-tab="" aria-pressed="' + (tab === '') + '">הכול · ' + D.rows.length + '</button>';
+    var t = $('q').value.trim().toLowerCase().replace(/-/g, '');
+    var rows = D.rows.filter(function (r) { return (!tab || r.status === tab) && (!t || (r.name + ' ' + r.phone + ' 0' + r.phone.slice(3) + ' ' + r.city + ' ' + (r.areas || []).join(' ')).toLowerCase().indexOf(t) >= 0); });
+    $('list').innerHTML = rows.length ? rows.map(rowHtml).join('') : '<p class="empty">' + (D.rows.length ? 'אין כאן אף אחת כרגע.' : 'עוד אף אחת לא מילאה את הטופס. מפרסמים את הקישור שלמעלה, ומי שממלאת מופיעה כאן.') + '</p>';
+  }
+  function load() { return api({ action: 'list' }).then(function (j) { if (j && j.ok === false && j.error === 'admin-only') { $('list').innerHTML = '<p class="empty">' + esc(j.he) + '</p>'; return; } if (j && j.ok) { D = j; paint(); } }); }
+  function put(row) { for (var i = 0; i < D.rows.length; i++) if (D.rows[i].phone === row.phone) D.rows[i] = row; D.counts = {}; D.rows.forEach(function (r) { D.counts[r.status] = (D.counts[r.status] || 0) + 1; }); }
+  function save(phone, body, quiet) { body.phone = phone; return api(body).then(function (j) { if (j && j.ok && j.row) { put(j.row); if (!quiet) { paint(); } toast('נשמר.'); } else toast('השינוי לא נשמר. לנסות שוב.'); return j; }); }
+  function vals(box, f) { return [].map.call(box.querySelectorAll('[data-f=' + f + ']:checked'), function (i) { return i.value; }); }
+  document.addEventListener('DOMContentLoaded', function () {
+    if (location.hostname.indexOf('staging') === 0) $('url').textContent = 'https://staging.ishur.io/jobs';
+    $('main').hidden = false; load();
+    $('copy').addEventListener('click', function () { var u = $('url').textContent; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast('הקישור הועתק.'); }, function () { toast(u); }); });
+    $('tabs').addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (!b) return; tab = b.getAttribute('data-tab'); paint(); });
+    $('q').addEventListener('input', paint);
+    $('list').addEventListener('toggle', function (e) { var d = e.target; if (d && d.dataset && d.dataset.phone) open[d.dataset.phone] = d.open; }, true);
+    $('list').addEventListener('change', function (e) {
+      var el = e.target, box = el.closest('.r'); if (!box || !(el.dataset.f || el.dataset.r === 'shift')) return; var ph = box.dataset.phone, f = el.dataset.f;
+      if (el.dataset.r === 'shift') { var row = D.rows.filter(function (x) { return x.phone === ph; })[0], sh = row && row.shifts[Number(el.value)]; if (sh) { box.querySelector('[data-r=event]').value = sh.name; box.querySelector('[data-r=date]').value = sh.date; box.dataset.tok8 = sh.tok8; } else box.dataset.tok8 = ''; return; }
+      if (f === 'status') save(ph, { action: 'set', status: el.value });
+      else if (f === 'areas' || f === 'days') { var b = { action: 'set' }; b[f] = vals(box, f); save(ph, b, true); }
+      else if (f === 'team_note') save(ph, { action: 'set', team_note: el.value }, true);
+    });
+    $('list').addEventListener('click', function (e) {
+      var box = e.target.closest('.r'); if (!box) return; var ph = box.dataset.phone;
+      var u = e.target.closest('[data-unrate]'); if (u) { save(ph, { action: 'unrate', id: u.getAttribute('data-unrate') }); return; }
+      if (e.target.closest('[data-rate]')) { var g = function (k) { return box.querySelector('[data-r=' + k + ']').value; }; save(ph, { action: 'rate', tok8: box.dataset.tok8 || '', event: g('event'), date: g('date'), stars: Number(g('stars')), note: g('note') }); return; }
+      if (e.target.closest('[data-unflag]')) { save(ph, { action: 'set', flag: '' }); return; }
+      if (e.target.closest('[data-enroll]')) { var r0 = D.rows.filter(function (x) { return x.phone === ph; })[0]; if (!r0) return;
+        fetch(URL_.replace(/\/api\/hostess-cands$/, '/api/staff'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: key, act: 'add', phone: ph, name: r0.name }) }).then(function (x) { return x.json(); }).then(function (j) { if (j && j.ok !== false) { toast('נוספה לרשימת הדיילות.'); load(); } else toast('ההוספה לא נשמרה. לנסות שוב.'); }).catch(function () { toast('ההוספה לא נשמרה. לנסות שוב.'); }); }
+    });
+  });
+})();
+</script>
+</body>
+</html>

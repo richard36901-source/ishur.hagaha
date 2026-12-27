@@ -64,7 +64,8 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     /* 05/12 evening, Richard: staff and shifts left ניהול and became a section of its own, with the hostess screen inside it. On the phone it stays behind "עוד" (the bar has no room) */
     { href: 'crew.html', label: 'צוות', icon: ic.host, np: true, sub: [   /* 22/12 the back-office copy /next/crew.html: inside the installed app's area (scope /next/), so no address strip; /crew.html stays for the staff's own links */
       { href: 'crew.html', label: 'צוות ומשמרות' },
-      { href: 'calendar.html', label: 'דיילות' } ] },
+      { href: 'calendar.html', label: 'דיילות' },
+      { href: 'recruits.html', label: 'גיוס דיילות' } ] },   /* 27/12 the form of ishur.io/jobs and the workers area (worker/recruit.js) */
     /* 16/11 Richard: ONE journal with layers (sends, costs and profit, hostesses) and filters, instead of a calendar per subject */
     /* 16/11 evening, Richard: this screen is only hostesses now (events with and without a hostess, assignment, availability); sends live under שליחות ושיחות */
   ];
