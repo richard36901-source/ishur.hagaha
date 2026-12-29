@@ -102,9 +102,12 @@
   html.in-app:not([data-view=home]) #main > section.card:not([data-v]),
   html.in-app:not([data-view=home]) #overNote{display:none!important}
   /* the guests card: in home only its buttons (seating, table codes, budget); in guests the list, print and replace */
+  /* 29/12 the hall link dialog */
+  .hl-p{margin:0 0 .8rem;font-size:.92rem;line-height:1.55;color:var(--ink2)}.hl-row{display:flex;gap:.5rem;margin-bottom:.6rem}.hl-row .ic-input{flex:1;min-width:0;font-size:.82rem}
+  .hl-acts{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.7rem}.hl-n{margin:.7rem 0 0;font-size:.84rem;color:var(--ink3)}
   html.in-app[data-view=home] #guestsCard > :not(.card-h),
   html.in-app[data-view=home] #guestsCard .card-h > span:first-child,
-  html.in-app[data-view=home] #checklistLink,html.in-app[data-view=home] #replaceLink,html.in-app[data-view=home] #exportCsv,html.in-app[data-view=home] #exportVenue,
+  html.in-app[data-view=home] #checklistLink,html.in-app[data-view=home] #replaceLink,html.in-app[data-view=home] #exportCsv,html.in-app[data-view=home] #exportVenue,html.in-app[data-view=home] #hallLink,
   html.in-app[data-view=guests] #seatingLink,html.in-app[data-view=guests] #qrLink,html.in-app[data-view=guests] #budgetLink,html.in-app[data-view=guests] #lineupLink{display:none!important}
   html.in-app[data-view=home] #guestsCard .gl-acts{width:100%;justify-content:center;flex-wrap:wrap;overflow:visible;row-gap:.5rem}
   /* 22/11 Richard ("aligning it properly"): in the app the four buttons sit in an even 2 x 2 grid, same width each */
@@ -1015,7 +1018,7 @@
 
   <!-- guests -->
   <section class="card" id="guestsCard">
-    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap"><span>המוזמנים</span><span class="gl-acts"><a class="ic-btn ic-btn-ghost ic-btn-sm" id="seatingLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-chair"/></svg>סידור הושבה</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="budgetLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-wallet"/></svg>תקציב</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="lineupLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-calendar"/></svg>לוז אירוע</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="qrLink" href="#" target="_blank" rel="noopener" title="ברקוד לכניסה: האורח סורק, מקליד שם או טלפון ורואה את השולחן שלו"><svg class="ic" aria-hidden="true"><use href="#ic-qr"/></svg>ברקוד שולחנות</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="checklistLink" href="#" title="רשימת מוזמנים לפי שולחן, עם ריבוע סימון למי שהגיע — להדפסה או PDF"><svg class="ic" aria-hidden="true"><use href="#ic-printer"/></svg>רשימה להדפסה</a><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" id="exportCsv" title="כל המוזמנים, הסטטוס והתשובות לשאלות, לקובץ שנפתח באקסל"><svg class="ic" aria-hidden="true"><use href="#ic-download"/></svg>ייצוא לאקסל</button><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" id="exportVenue" title="רק מי שאישר הגעה, עם כמות המגיעים ומספר השולחן, מסודר לפי שולחנות. הקובץ שמעבירים לאולם או למערכת ההושבה שלו"><svg class="ic" aria-hidden="true"><use href="#ic-download"/></svg>קובץ לאולם</button><input type="file" id="listFile" accept=".csv,.xlsx,.xls" hidden><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" id="replaceLink"><svg class="ic" aria-hidden="true"><use href="#ic-refresh"/></svg>החלפת הרשימה</button> <span id="listMsg" style="font-size:.78rem;color:var(--ink3)"></span></span></div>
+    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap"><span>המוזמנים</span><span class="gl-acts"><a class="ic-btn ic-btn-ghost ic-btn-sm" id="seatingLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-chair"/></svg>סידור הושבה</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="budgetLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-wallet"/></svg>תקציב</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="lineupLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-calendar"/></svg>לוז אירוע</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="qrLink" href="#" target="_blank" rel="noopener" title="ברקוד לכניסה: האורח סורק, מקליד שם או טלפון ורואה את השולחן שלו"><svg class="ic" aria-hidden="true"><use href="#ic-qr"/></svg>ברקוד שולחנות</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="checklistLink" href="#" title="רשימת מוזמנים לפי שולחן, עם ריבוע סימון למי שהגיע — להדפסה או PDF"><svg class="ic" aria-hidden="true"><use href="#ic-printer"/></svg>רשימה להדפסה</a><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" id="exportCsv" title="כל המוזמנים, הסטטוס והתשובות לשאלות, לקובץ שנפתח באקסל"><svg class="ic" aria-hidden="true"><use href="#ic-download"/></svg>ייצוא לאקסל</button><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" id="exportVenue" title="רק מי שאישר הגעה, עם כמות המגיעים ומספר השולחן, מסודר לפי שולחנות. הקובץ שמעבירים לאולם או למערכת ההושבה שלו"><svg class="ic" aria-hidden="true"><use href="#ic-download"/></svg>קובץ לאולם</button><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" id="hallLink" title="עמוד לצפייה בלבד למנהל האולם: מי מגיע, לפי שולחנות ולפי א-ב, ומי כבר הגיע. בלי טלפונים, ואפשר לכבות בכל רגע"><svg class="ic" aria-hidden="true"><use href="#ic-link"/></svg>קישור לאולם</button><input type="file" id="listFile" accept=".csv,.xlsx,.xls" hidden><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" id="replaceLink"><svg class="ic" aria-hidden="true"><use href="#ic-refresh"/></svg>החלפת הרשימה</button> <span id="listMsg" style="font-size:.78rem;color:var(--ink3)"></span></span></div>
     <div class="filters" id="filters"></div>
     <div class="gsearch-w"><input class="gsearch" id="gsearch" type="search" placeholder="חיפוש לפי שם, טלפון או שולחן"></div>
     <p class="list-sum" id="listSum"></p>
@@ -2372,6 +2375,40 @@
     a.download = 'קובץ לאולם.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
   window.__venueRows = venueRows;
+  /* 29/12 Richard ("שנוכל להתממשק עם אולמות"): a read-only page for the hall's manager (hall.html, worker/venue.js).
+     The address holds a long random id, not this board's link. Off by default; the hosts switch it on, off, or replace it. */
+  (function () {
+    var b = $('hallLink'); if (!b) return;
+    function hallDialog() {
+      var d = IshurDialog.open({ id: 'hallDlg', title: 'קישור לאולם', html: '<p class="hl-p">רגע…</p>' });
+      var st = null;
+      function call(body) { body.token = token; return postJson('hall-link', body).then(function (r) { return r && r.body && r.body.ok ? r.body : null; }, function () { return null; }); }
+      function url() { return location.origin + '/hall.html?h=' + st.id; }
+      function paint(note) {
+        if (!st) { d.body.innerHTML = '<p class="hl-p">הקישור לא נטען כרגע. נסו שוב בעוד רגע.</p>'; return; }
+        var intro = '<p class="hl-p">עמוד לצפייה בלבד למנהל האולם: כמה אישרו, מי יושב בכל שולחן, רשימה לפי א-ב וחיפוש, ומי כבר הגיע. הוא לא יכול לשנות דבר ולא רואה שום דבר אחר מהלוח שלכם.</p>';
+        d.body.innerHTML = intro + (st.on
+          ? '<div class="hl-row"><input class="ic-input" id="hlUrl" readonly dir="ltr" aria-label="הקישור לאולם" value="' + url() + '"><button type="button" class="ic-btn ic-btn-primary" id="hlCopy">העתקה</button></div>' +
+            '<div class="ic-row"><span class="ic-row-l" id="hlPhL">להציג לאולם גם טלפונים של האורחים<small>כבוי: האולם רואה שמות ושולחנות בלבד</small></span><label class="ic-switch"><input type="checkbox" id="hlPh" aria-labelledby="hlPhL"' + (st.phones ? ' checked' : '') + '><i></i></label></div>' +
+            '<div class="hl-acts"><button type="button" class="ic-btn ic-btn-secondary" id="hlOff">כיבוי הקישור</button><button type="button" class="ic-btn ic-btn-ghost" id="hlNew">קישור חדש</button></div>' +
+            '<p class="hl-n" id="hlNote" role="status">' + (note || 'מי שמחזיק בקישור רואה את הרשימה. אחרי כיבוי העמוד מפסיק להיפתח.') + '</p>'
+          : '<button type="button" class="ic-btn ic-btn-primary ic-btn-block" id="hlOn">' + (st.exists ? 'הפעלת הקישור' : 'יצירת קישור לאולם') + '</button><p class="hl-n" id="hlNote" role="status">' + (note || (st.exists ? 'הקישור כבוי. העמוד לא נפתח למי שמחזיק בו.' : 'עוד לא נוצר קישור.')) + '</p>');
+      }
+      function act(body, note) { call(body).then(function (j) { if (j) { st = j; paint(note); } else { var n = d.body.querySelector('#hlNote'); if (n) n.textContent = 'לא נשמר כרגע. נסו שוב בעוד רגע.'; } }); }
+      d.body.addEventListener('click', function (e) {
+        if (e.target.closest('#hlOn')) return act({ action: st && st.exists ? 'on' : 'create' }, 'הקישור פעיל. העתיקו ושלחו למנהל האולם.');
+        if (e.target.closest('#hlOff')) return act({ action: 'off' }, 'הקישור כובה. העמוד לא נפתח יותר.');
+        if (e.target.closest('#hlNew')) return act({ action: 'new' }, 'נוצר קישור חדש. הקישור הקודם הפסיק לעבוד.');
+        if (e.target.closest('#hlCopy')) {
+          var v = url(), n = d.body.querySelector('#hlNote'), inp = d.body.querySelector('#hlUrl');
+          (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { n.textContent = 'הועתק ✓'; }, function () { inp.focus(); inp.select(); n.textContent = 'סמנו את הקישור והעתיקו.'; });
+        }
+      });
+      d.body.addEventListener('change', function (e) { if (e.target.id === 'hlPh') act({ action: 'phones', phones: e.target.checked }, e.target.checked ? 'האולם רואה עכשיו גם טלפונים.' : 'הטלפונים מוסתרים מהאולם.'); });
+      call({}).then(function (j) { st = j; paint(); });
+    }
+    b.addEventListener('click', hallDialog);
+  })();
   (function () { var b = $('exportVenue'); if (b) b.addEventListener('click', function () { if (data && (data.guests || []).length) exportVenue(); }); })();
 
   /* 28/11 board-speed: a long list is drawn a screenful at a time. The first ROWS_STEP rows go in at once (1,200 guests

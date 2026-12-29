@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1, viewport-fit=cover">
+<!-- 29/12/2026 מוקד אנושי: the manager's day-to-day page of the human call centre (assets/humancc.js, worker/cc-board.js) -->
+<meta name="robots" content="noindex">
+<title>ishur.io · מוקד אנושי</title>
+<link rel="icon" type="image/png" sizes="128x128" href="/assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
+<link rel="manifest" href="/next/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ishur ניהול">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="/assets/fonts.css?v=f83c38c2">
+<link rel="stylesheet" href="/assets/controls.css?v=96b93148"><link rel="stylesheet" href="/next/assets/ic-admin.css?v=7220498a">
+<link rel="stylesheet" href="/assets/humancc.css?v=7dad29b5">
+<script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+<script src="/config.js?v=1f6e6657"></script>
+<script src="/next/assets/batch.js?v=2cb00e78"></script>
+<script src="/assets/ux.js?v=77c9bcfe"></script>
+<script src="/assets/askdlg.js?v=05c8fc51"></script>
+<script src="/next/assets/adminbar.js?v=0685e9e0" defer></script>
+<script src="/assets/guard.js?v=3d3ebda2"></script>
+<script src="/next/assets/lite.js?v=65326e61"></script>
+<script src="/assets/rec-player.js?v=a459fe6a"></script>
+</head>
+<body>
+<div class="gate" id="gate" hidden><p class="empty">נדרשת כניסה. <a href="/next/login.html">לכניסה</a></p></div>
+<div class="gate" id="noRole" hidden><p class="empty">העמוד הזה פתוח למנהלים בלבד.</p></div>
+<main class="wrap" id="main" hidden>
+  <header class="top">
+    <h1>מוקד אנושי</h1>
+    <p class="lead">מי זמינה, מי בשיחה ומה קרה היום. הנתונים מתעדכנים לבד.</p>
+  </header>
+
+  <section class="tiles" id="tiles" aria-label="היום במוקד">
+    <div class="tile"><b id="tConn" class="sk">0</b><span>מחוברות עכשיו</span></div>
+    <div class="tile"><b id="tCall" class="sk">0</b><span>בשיחה עכשיו</span></div>
+    <div class="tile"><b id="tCalls" class="sk">0</b><span>שיחות היום</span></div>
+    <div class="tile"><b id="tTalk" class="sk">0:00</b><span>זמן שיחה היום</span></div>
+    <div class="tile"><b id="tMiss" class="sk">0</b><span>שיחות שלא נענו היום</span></div>
+  </section>
+
+  <section class="sec" aria-labelledby="hNow">
+    <h2 id="hNow">עכשיו</h2>
+    <div id="waiting"></div>
+    <div class="rows" id="agents"><div class="row skrow"></div><div class="row skrow"></div></div>
+    <p class="m" id="joinHint" hidden></p>
+  </section>
+
+  <section class="sec" aria-labelledby="hRoute">
+    <h2 id="hRoute">למי מפנים שיחה נכנסת</h2>
+    <p class="rule">לקוח שכבר דיבר עם נציגה מגיע קודם אליה. כל שיחה אחרת מצלצלת לפי הסדר כאן, רק אצל מי שמסומנת וזמינה.</p>
+    <div class="rows" id="routing"></div>
+  </section>
+
+  <section class="sec" aria-labelledby="hSum">
+    <div class="sech"><h2 id="hSum">סיכום לפי נציגה</h2>
+      <div class="ic-seg" role="radiogroup" aria-label="תקופה" id="range">
+        <label><input type="radio" name="range" value="today" checked><span>היום</span></label>
+        <label><input type="radio" name="range" value="week"><span>7 ימים</span></label>
+        <label><input type="radio" name="range" value="month"><span>30 יום</span></label>
+      </div></div>
+    <div id="history"></div>
+  </section>
+
+  <section class="sec" aria-labelledby="hCalls">
+    <h2 id="hCalls">השיחות של הנציגות</h2>
+    <p class="m">שיחות נכנסות ויוצאות מהשבוע האחרון. לחיצה על שיחה פותחת את ההקלטה והתמלול.</p>
+    <div class="rows" id="calls"></div>
+    <div class="more"><button class="ic-btn ic-btn-secondary" id="callsMore" hidden>שיחות קודמות</button></div>
+  </section>
+
+  <section class="sec" aria-labelledby="hNum">
+    <h2 id="hNum">מספרים מחוברים</h2>
+    <div class="cards" id="numbers"></div>
+  </section>
+
+  <section class="sec" aria-labelledby="hSet">
+    <h2 id="hSet">הגדרות</h2>
+    <div class="rows">
+      <div class="row set"><div class="grow"><b>לחישה לנציגה</b><span class="m">מאפשר למנהל לדבר עם הנציגה בזמן שיחה. הלקוח לא שומע.</span></div>
+        <label class="ic-switch"><input type="checkbox" id="swWhisper" aria-label="לחישה לנציגה"><i></i></label></div>
+      <div class="row set"><div class="grow"><b>תמלול שיחות</b><span class="m" id="trNote">מוסיף כפתור "להכין תמלול" בכל שיחה מוקלטת. יש עלות קטנה לכל שיחה שמתמללים.</span></div>
+        <label class="ic-switch"><input type="checkbox" id="swTranscribe" aria-label="תמלול שיחות"><i></i></label></div>
+    </div>
+    <p class="m links"><a href="/next/team.html">הפעלת המוקד, הוספת נציגה וחיוג מוקלט</a> · <a href="/next/admin.html?view=calls">יומן כל השיחות</a></p>
+  </section>
+</main>
+<script src="/assets/humancc.js?v=18d86d76"></script>
+</body>
+</html>

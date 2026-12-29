@@ -166,15 +166,32 @@ export function dupGuestIds(rows) {
    content, the name by its header (שם / שם מלא, or שם פרטי + שם משפחה joined) or as the fullest text column, the count
    by its header or as a column of small numbers. The rows come back as name | phone | count, so everything after this
    point is unchanged. A file that already has the phone in column B is returned as it is. */
-const HDR_NAME = /^(שם( מלא| המוזמן| האורח| אורח)?|name|full ?name|guest( name)?)$/i, HDR_FIRST = /(שם פרטי|פרטי|first)/i, HDR_LAST = /(שם משפחה|משפחה|last|surname)/i;
+export const HDR_NAME = /^(שם( מלא| המוזמן| האורח| אורח)?|name|full ?name|guest( name)?)$/i, HDR_FIRST = /(שם פרטי|פרטי|first)/i, HDR_LAST = /(שם משפחה|משפחה|last|surname)/i;
 const HDR_PARTY = /(כמות|מוזמנים|אורחים|מגיעים|מספר אנשים|סועדים|מס'? ?מוזמנים|qty|guests|count|seats|party)/i, HDR_NOT_PARTY = /(שולחן|table|טלפון|phone|נייד|סטטוס|status)/i;
+/* 29/12/26 (Richard: halls): a list that already says where each guest sits. The table column is found by its HEADER
+   only (שולחן / מספר שולחן / table); with it every row comes back with a 4th value, name | phone | count | table.
+   A file with no such header comes back exactly as before. */
+export const HDR_TABLE = /^(מס(פר|׳|')?\.? ?)?(ה)?שולחן$|^שולחן (מס(פר|׳|')?\.?|מספר)$|^table( ?(no\.?|number|name|#))?$|^tbl$/i;
+/* "שולחן 5", "5.0", " 5 " → "5" · a name stays a name, cut to the 12 letters the seating map keeps */
+export function tableName(v) {
+  let t = String(v ?? '').replace(/[\u200e\u200f]/g, '').trim().replace(/\s+/g, ' ').replace(/^שולחן\s*(מס(פר|׳|')?\.?)?\s*/, '').replace(/^table\s*(no\.?|number|#)?\s*/i, '');
+  if (/^\d+\.0+$/.test(t)) t = t.replace(/\.0+$/, '');
+  return t.replace(/[<>"]/g, '').slice(0, 12);
+}
 export function arrangeGuestColumns(rows) {
   if (!Array.isArray(rows) || rows.length < 1) return { rows, layout: 'as-is' };
   const body = rows.slice(0, 400), width = Math.min(30, Math.max(0, ...body.map(r => (r || []).length)));
   const cell = (r, c) => String((r || [])[c] ?? '').trim();
   const phoneScore = c => { let n = 0, ok = 0; for (const r of body) { const v = cell(r, c); if (!v) continue; n++; if (isWaPhone(normPhone(v))) ok++; } return { n, ok, share: n ? ok / n : 0 }; };
   const sc = []; for (let c = 0; c < width; c++) sc.push(phoneScore(c));
-  if (sc[1] && sc[1].ok >= 1 && sc[1].share >= 0.5) return { rows, layout: 'as-is' };
+  if (sc[1] && sc[1].ok >= 1 && sc[1].share >= 0.5) {
+    /* our own three columns, and a headed table column beside them: the rows keep their place and gain the table */
+    const h0 = (rows[0] || []).map(x => String(x ?? '').trim()), headed = !!h0[1] && !isWaPhone(normPhone(h0[1]));
+    let tc = -1; if (headed) for (let c = 2; c < width; c++) if (HDR_TABLE.test(h0[c])) { tc = c; break; }
+    if (tc < 0) return { rows, layout: 'as-is' };
+    let pcol = 2; if (tc === 2) { pcol = -1; for (let c = 3; c < width; c++) if (h0[c] && HDR_PARTY.test(h0[c]) && !HDR_NOT_PARTY.test(h0[c])) { pcol = c; break; } }
+    return { rows: rows.map(r => [(r || [])[0], (r || [])[1], pcol >= 0 ? (r || [])[pcol] : '', (r || [])[tc]]), layout: 'as-is', cols: { name: 0, phone: 1, party: pcol, table: tc, header_row: 0 } };
+  }
   let pc = -1; for (let c = 0; c < width; c++) if (sc[c].ok >= 1 && sc[c].share >= 0.5 && (pc < 0 || sc[c].ok > sc[pc].ok)) pc = c;
   if (pc < 0) return { rows, layout: 'as-is' };
   /* the header row: the first of the top 6 rows whose phone cell holds words, not a number */
@@ -187,6 +204,7 @@ export function arrangeGuestColumns(rows) {
   if (nameC < 0 && (first < 0 || last < 0)) { let best = -1, bs = 0; for (let c = 0; c < width; c++) { if (c === pc) continue; const t = textScore(c); if (t > bs) { bs = t; best = c; } } nameC = best; first = last = -1; }
   let partyC = -1; for (let c = 0; c < width; c++) if (c !== pc && head[c] && HDR_PARTY.test(head[c]) && !HDR_NOT_PARTY.test(head[c])) { partyC = c; break; }
   if (partyC < 0 && !head.length) for (let c = 0; c < width; c++) { if (c === pc || c === nameC) continue; let n = 0, ok = 0; for (const r of body) { const v = cell(r, c); if (!v) continue; n++; if (/^\d{1,2}$/.test(v) && Number(v) >= 1 && Number(v) <= 30) ok++; } if (n >= 2 && ok / n >= 0.8) { partyC = c; break; } }
+  let tableC = -1; for (let c = 0; c < width; c++) if (c !== pc && c !== nameC && c !== partyC && head[c] && HDR_TABLE.test(head[c])) { tableC = c; break; }
   const headKey = head.join('|');
   const out = [];
   for (let i = h + 1; i < rows.length; i++) {
@@ -195,13 +213,14 @@ export function arrangeGuestColumns(rows) {
     const name = nameC >= 0 ? cell(r, nameC) : [cell(r, first), cell(r, last)].filter(Boolean).join(' ');
     const phone = cell(r, pc), party = partyC >= 0 ? cell(r, partyC).replace(/\.0+$/, '') : '';
     if (!name && !phone) continue;
-    out.push([name, phone, party]);
+    out.push(tableC >= 0 ? [name, phone, party, cell(r, tableC)] : [name, phone, party]);
   }
-  return { rows: out, layout: 'found', cols: { name: nameC >= 0 ? nameC : [first, last], phone: pc, party: partyC, header_row: h } };
+  return { rows: out, layout: 'found', cols: { name: nameC >= 0 ? nameC : [first, last], phone: pc, party: partyC, header_row: h, ...(tableC >= 0 ? { table: tableC } : {}) } };
 }
 
 export function guestsFromRows(rows0) {
-  const rows = arrangeGuestColumns(rows0).rows;
+  const arranged = arrangeGuestColumns(rows0), rows = arranged.rows;
+  const hasTable = !!(arranged.cols && arranged.cols.table != null);   /* 29/12: only a headed table column counts; a 4th column of anything else is ignored as before */
   const guests = [], skipped = [], warnings = [], seen = new Set();
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i] || [];
@@ -218,10 +237,12 @@ export function guestsFromRows(rows0) {
     if (!name) warnings.push({ row: i + 1, phone: rawPhone, why: 'חסר שם — נקלט בתור "אורח ' + (guests.length + 1) + '"' });
     const party = String(r[2] ?? '').trim();
     if (!/^\d{1,3}$/.test(party)) warnings.push({ row: i + 1, name: name || 'אורח', why: 'חסרה כמות מוזמנים — נרשם 1' });
+    const table = hasTable ? tableName(r[3]) : '';
     guests.push({
       name: name || 'אורח ' + (guests.length + 1),
       phone,
       party: /^\d{1,3}$/.test(party) ? party : '1',
+      ...(table ? { table } : {}),
     });
   }
   return { guests, skipped, warnings };

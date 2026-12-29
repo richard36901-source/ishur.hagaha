@@ -50,7 +50,7 @@ import { clientWaba, clientToken, clientOnPortfolio, clientPhoneId, isGuestPhone
 import { sendCtaUrl, sendReplyButtons, sendList, guestCapacity, guestCapScope, pinGuestPhone, guestPortfolioBudget } from './whatsapp.js';
 import { fitBatch, dynamicPace } from './budget.js';
 import * as tguard from './templateguard.js';
-import { undeliveredByEvent } from './undelivered.js';   /* 29/12 the failed-guest scan, read in parallel */
+import { undeliveredByEvent, noteReopen } from './undelivered.js';   /* 29/12 the failed-guest scan, read in parallel */
 import { noteFailedFrom } from './failover.js';   /* 29/12 next attempt from the other guest number */
 import { eventDayMessageFor, eventDayOwner, edMarkKey, ED_MARK_TTL, dayBeforeAllowed, dayBeforeNotYet, dayBeforeDropped, dayBeforeSendDay, dayBeforeEarly, setFridayDayBefore, addrOnEventDay, addrDayCheck, ADDR_DAY_HE, navTarget, COMBO_NAMES, dayBeforeMessageFor, eventDayNeeded, eventStarted, retryDayAllowed, autoretryDue, pastEventDayCutoff, eventDayOver, eventDayRetryAllowed, EVENT_DAY_CUTOFF_MIN } from './eventday.js';
 import { giftActive, giftThanksWait, GIFT_THANKS_PROMO, giftView, giftKey, declineGiftText, eventDayGiftSlot, eventHasSeating, giftVariantName, giftButtonComponent, giftSlug, planGiftBlast, giftPageHtml, cleanLink, giftRoute, giftCountable, giftHitKey, giftStats, GIFT_HIT_TTL, GIFT_METHODS } from './gifts.js';
@@ -77,9 +77,10 @@ import { hostessCalReconcile } from './hostess-cal.js';   /* 07/12 events with h
 import { swrHook, swrBust, OVERVIEW } from './swr.js';
 import { clientFlags } from './speed.js';   /* 26/11 track-speed: + the overview reads, swrBust on an admin change */
 import { handleCallers } from './callers.js';
-import { crewRoute, crewDocRoute, crewCalRoute, accessOf as crewAccess } from './crew.js';   /* 04/12 the staff module: roles, availability, shifts, hours, earnings (crew.html) */
+import { crewRoute, crewDocRoute, crewCalRoute, accessOf as crewAccess, saveRepWeek as crewRepWeek, repWeekGrid as crewRepGrid } from './crew.js';   /* 04/12 the staff module: roles, availability, shifts, hours, earnings (crew.html) */
 import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from './rep-calls.js';
 import { handleCc, ccAutoOff } from './cc.js';
+import { boardAction as ccBoardAction } from './cc-board.js';
 import { handleApply as hostessApply, handleCands as hostessCands, handleWeek as hostessWeek, STATUS_HE as HCAND_HE } from './recruit.js';
 import { tryInbound, liveCalls, listenIn, ccSweep, inboundOn, configured as ccConfigured } from './cc-inbound.js';
 import { telnyx as telnyxProvider } from './rep-provider-telnyx.js';
@@ -101,6 +102,7 @@ import { handleLeadStats } from './lead-stats.js';   /* 05/12 lead analytics: wh
 import { periodicReport, monthIncome, reportText, monthCut, ilDay as reportDay, reportHtml, reportPdfHtml, reportPdf, reportProfit } from './periodic-report.js';
 import { handleHostessPay, handleReceiptUpload, handleReceiptGet, syncShift, hostessDayMessages } from './hostess-pay.js';
 import { checkinUrl } from './staff.js';
+import { handleHallImport, handleHallLink, handleHallView, handleDoor, saveFileTables, fileTablesWaiting } from './venue.js';   /* 29/12 halls: a file in, a link out, the door screen */
 import { META_PIXEL_ID, META_AD_ACCOUNT, META_CAMPAIGN_ID, META_OTHER_CAMPAIGNS, AD_BAD, adsHealth, adsHealthAlert, ADS_STATUS, adsHealthWatch, metaAds, capiEvent, capiPurchase, handleAdReports, crmEventsOn, capiSkip, keepLeadMatch, leadStageToMeta, capiLeadStage, boardStatusToMeta } from './ads.js';
 import { validateDesignBrief, createDesignItem, designItemName, isDesignPayment, designTokenOf } from './design.js';
 import { validateClientBrief, newFlow, addVersion, approveDesign, requestChanges, buyRound, grantPaidRound, markDone, roundsTotal, canRequestChanges, designRoundRef, DESIGN_ROUND_PRICE, DESIGN_ROUND_DESC, DESIGN_REF_MAX, DFILE_ID_RE } from './design.js';   /* 03/11 dashboard design flow */
@@ -186,6 +188,7 @@ import { precomputePlans, TELNYX_PAY_URL } from './ops-plan.js';   /* 04/11 the 
 import { handleRaffle } from './raffle.js';
 import { handleMondayWebhook, reconcileLeads, editLead, autoCloseByPhone, autoCloseBackfill, boardLeads, storedLead } from './leads-sync.js';
 import { onBoardStatus } from './lead-status-log.js';   /* 16/11 leads screen ⇄ monday */
+import { handleBoardSend, runBoardSends } from './board-send.js';   /* 29/12 the send board's "+": an added send for a chosen day */
 import { handleClarify, runClarify } from './clarify.js';   /* 27/12 a paid clarification round to the guests */
 import { handleOneoff, drainOneoffs } from './oneoff.js';   /* 29/11 one-off guest sends run by the Worker itself */
 import { triedReach, leadForId, drainTriedReach, handleMondayReach, handleReachReply, remindCallbacks } from './tried-reach.js';   /* 25/11 "ניסינו להשיג" button (screen + monday) */
@@ -2704,6 +2707,7 @@ async function handleGuestFile(form, file, rec, token, env, origin, target, st) 
 
     await env.RATE.put('uploaded:' + token, now, { expirationTtl: TOKEN_TTL });
     await env.RATE.delete('pend:' + token).catch(() => {});
+    await fileTables(env, token, guests, values, origin);   /* 29/12: a table column in the list */
     try { await noteList(env, token, guests, { file: file.name, merged: merge }); } catch {}   /* 28/11 consent.js: rows + hash of the list, for the consent record */
     if (merge) {
       await env.RATE.delete('addon:' + token).catch(() => {});
@@ -3024,6 +3028,7 @@ async function waGuestFile(env, from, doc) {
   }
   await env.RATE.put('uploaded:' + token, now, { expirationTtl: TOKEN_TTL });
   await env.RATE.delete('pend:' + token).catch(() => {});
+  await fileTables(env, token, guests, values, '');   /* 29/12: a table column in the list */
   await sendText(env, from, `הרשימה נקלטה! ${guests.length} מוזמנים נשמרו לאירוע 🎉${skipped.length ? ` (${skipped.length} שורות דולגו בגלל פרטים חסרים)` : ''}\nעוקבים אחרי הכל בלוח הבקרה: https://ishur.io/dashboard.html?t=${token}${await pinFor(env, normPhone(from)).then(p => p ? `\nלכניסה גם דרך האזור האישי באתר: מספר הטלפון שלכם וקוד ${p}` : '').catch(() => '')}`);
   await slackPost(env, `📎 רשימת מוזמנים נקלטה בוואטסאפ · ${rec.name || ''} ${phone} · ${guests.length} מוזמנים`, { quiet: true });
 }
@@ -6772,7 +6777,7 @@ async function customTemplateSubmit(env, token, text, ev, buttons, extra) {
    event; /api/audit-export re-verifies the chain so an export can be shown
    as untampered. Kept 400 days. */
 const AUDIT_WHAT = {
-  '/api/send-date': 'שינוי מועד שליחה', '/api/custom-template': 'נוסח הזמנה בהתאמה אישית', '/api/event-wording': 'נוסח אישי להודעה', '/api/seatplan': 'סידור הושבה',
+  '/api/hall-link': 'קישור לאולם', '/api/send-date': 'שינוי מועד שליחה', '/api/custom-template': 'נוסח הזמנה בהתאמה אישית', '/api/event-wording': 'נוסח אישי להודעה', '/api/seatplan': 'סידור הושבה',
   '/api/media': 'תמונת/וידאו הזמנה', '/api/guest-edit': 'עריכת פרטי אורח', '/api/interest': 'התעניינות במתנות באשראי',
   '/api/checkin': 'סימון הגעה ביום האירוע', '/api/guest-rsvp': 'אורח ענה דרך הקישור', '/api/guest-add': 'הוספת אורח',
   '/api/addon-pay': 'רכישת תוספת/שדרוג', '/api/guests-upload': 'העלאת רשימת מוזמנים', '/api/settings': 'שמירת הגדרות האירוע',
@@ -8883,6 +8888,16 @@ function clarifyDeps(env) {
     meta: async (e, path, body) => { const r = await fetch('https://graph.facebook.com/v21.0/' + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + e.WA_TOKEN_GUESTS, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); return r.json().catch(() => ({})); },
     eventFacts: async (e, token) => { const raw = await snapshotCached(e, 'send').catch(() => null); const ev = raw ? eventRowOf(raw, token) : null; return ev ? { gRows: (raw.guests && raw.guests.values) || [], date: String(ev[6] || '').trim().slice(0, 10) } : null; } };
 }
+/* 29/12 board-send.js deps: the same gates as the clarification round; the senders are the existing per-guest ones */
+function boardSendDeps(env) {
+  const c = clarifyDeps(env);
+  return { ...c, access: crewAccess, waba: clientWabaFor('guests'), now: () => ({ day: ilDate(), hm: ilHM(), ms: Date.now() }),
+    snapshot: e => snapshotCached(e, 'send'), paused: e => sendingPaused(e), blastsOff: e => isOff(e, 'manual_blasts'), isTestEventRow,
+    undelivered: (e, raw, token) => undeliveredByEvent(e, raw, token ? { only: token } : {}),
+    templateStatus: (e, name) => templateStatus(e, name),
+    resendInvitation: (e, phone, ctx) => resendInvitation(e, phone, { token: ctx.token, wave: ctx.wave }),
+    sendConfirmed: (e, token, gid, ctx) => sendConfirmedReminder(e, token, gid, { wave: ctx.wave }) };
+}
 async function runPacer(env, run = null, { part = 'all' } = {}) {
   if (!env.RATE) return { ok: false, why: 'no-kv' };
   /* 03/11 ops center kill switch: nothing below runs, not even the Slack flush */
@@ -9002,6 +9017,8 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
   /* 26/11 track-cancel: a client's scheduled cancel / postpone notice to the guests (guest-notice.js) — before the
      waves, inside the window, the cap and this tick's pace; it ignores hold: on purpose (the stop holds everything else) */
   out.clarify = await step('clarify', () => runClarify(env, { ...clarifyDeps(env), pace: Math.min(25, paceSends(env, PACE_SENDS)) })).catch(e => ({ ok: false, why: String(e && e.message) }));   /* 27/12: it checks the window itself; outside it only the Meta status is read */
+  /* 29/12 the send board's "+": added sends, on their day. It checks the window, the event and the capacity itself; outside the window only Meta's answer is read */
+  out.board_sends = await step('board_add', () => runBoardSends(env, { ...boardSendDeps(env), pace: Math.min(25, paceSends(env, PACE_SENDS)) })).catch(e => ({ ok: false, why: String(e && e.message) }));
   if (sendWin.open && !(await isOff(env, 'guest_notice'))) out.notices = await step('guest_notice', () => runGuestNotices(env, { ...guestNoticeDeps(env), pace: Math.min(25, paceSends(env, PACE_SENDS)) })   /* 25 like the sub-event slice: the main pass must not run long */).catch(e => ({ ok: false, error: String((e && e.message) || e) }));
   /* 22/10 Richard: guests whose invitation failed (130472/131049/131026, not
      yet 3 strikes) are retried automatically once per send day; before this
@@ -9035,6 +9052,7 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
            for the wave's whole life — the daily retry reopens the guest but keeps
            the wfail:<…> strike count (it used to delete it: 3 a day, up to 9) */
         for (const g of list) { n++; drop.push(`wferr:${token}:${g.wave}:${g.phone}`, `gday:${g.phone}:${today}`); }
+        await noteReopen(env, today, token, list).catch(() => {});   /* 29/12: the send board shows this resend on the day it leaves */
         for (const w of new Set(list.map(g => g.wave))) drop.push(`wave:${token}:${w}`);
       }
       for (let i = 0; i < drop.length; i += 40) await Promise.all(drop.slice(i, i + 40).map(k => env.RATE.delete(k).catch(() => {})));
@@ -9864,6 +9882,37 @@ async function handleOtpSend(request, env, origin) {
    engine sends each confirmed guest their table number (stage 4).
    ─────────────────────────────────────────────────────────────────────────── */
 const SEAT_SAVES_PER_HOUR = 1500;   /* 10/12: the seating page saves by itself after every change; 30 and 60 an hour ran out in minutes */
+/* 06/12 security review, one place since 29/12 (the board's check-in and the door screen): is this id a guest of THIS event,
+   by the sheet the board reads. The event's id list is kept a minute (a door full of taps is one read); an id that is not on it
+   reads the sheet again (a guest added a moment ago), at most 30 times an hour. If the sheet cannot be read on the event day the
+   last list (kept 12 h) still answers, and with no list at all only an id built for this event (G-<its first 8>-…) is taken. */
+async function guestOfEvent(env, tok, gid) {
+  let kept = null; try { kept = JSON.parse(await env.RATE.get('ciids:' + tok) || 'null'); } catch { kept = null; }
+  let ids = kept && Array.isArray(kept.ids) ? kept.ids : null;
+  const fresh = !!ids && Date.now() - (Number(kept.at) || 0) < 60000;
+  if (!fresh || !ids.includes(gid)) {
+    const raw = ids && ids.includes(gid) ? await readSnapshot(env, 'dashboard').catch(() => null)   /* a known guest, the list is only old */
+      : ids && fresh && await overBudget(env, 'rl:checkinmiss:' + tok, 30, 3600) ? null : await readSnapshot(env, 'dashboard').catch(() => null);
+    if (raw && raw.guests && Array.isArray(raw.guests.values)) {
+      ids = raw.guests.values.filter(r => String((r || [])[28] || '').trim() === tok).map(r => String(r[2] || '').trim()).filter(Boolean);
+      await env.RATE.put('ciids:' + tok, JSON.stringify({ at: Date.now(), ids }), { expirationTtl: 12 * 3600 }).catch(() => {});
+    } else if (ids && !fresh) await env.RATE.put('ciids:' + tok, JSON.stringify({ at: Date.now(), ids }), { expirationTtl: 12 * 3600 }).catch(() => {});   /* the sheet is out of reach: asked again in a minute, not on every tap */
+  }
+  return ids ? ids.includes(gid) : new RegExp('^G-' + tok.slice(0, 8) + '-L?\\d{1,6}$').test(gid);
+}
+/* 29/12: the uploaded list had a table column → the tables go in through the seating write, after the rows (venue.js saveFileTables) */
+async function fileTables(env, token, guests, values, origin) {
+  const pairs = guests.map((g, i) => (g.table ? { id: values[i][2], table: g.table } : null)).filter(Boolean);
+  if (!pairs.length) return;
+  const seat = async (tok, part) => {
+    const sr = await handleSeating(new Request('https://go.ishur.io/api/seating', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: tok, assignments: part }) }), env, origin);
+    let j = null; try { j = sr && sr.ok ? await sr.json() : null; } catch {}
+    return j && j.ok ? Number(j.updated) || 0 : 0;
+  };
+  const r = await saveFileTables(env, token, pairs, { seat }).catch(() => null);
+  await logEvent(env, { area: 'העלאה', action: 'הרשימה כללה עמודת שולחן', ok: true, token, detail: `${pairs.length} אורחים עם שולחן · ${r ? r.saved : 0} נשמרו${r && r.waiting ? ' · ' + r.waiting + ' ימתינו לפתיחת סידור ההושבה' : ''}` }).catch(() => {});
+}
+function venueDeps() { return { okJson, deny, overBudget, tokenRecord, parseGuestFile, kvPrefixPar, ilDate, logEvent, guestKnown: guestOfEvent, readSnapshot: e => readSnapshot(e, 'dashboard') }; }
 async function handleSeating(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -11059,7 +11108,7 @@ export async function sendTableFollowup(env, token, gid) {
   if (wa.ok && env.RATE) await env.RATE.put(mk, new Date().toISOString(), { expirationTtl: 30 * 86400 }).catch(() => {});
   return wa.ok ? { ok: true } : { ok: false, error: wa.error || 'send-failed', stop: !!(wa.held || wa.permanent) };
 }
-export async function sendConfirmedReminder(env, token, gid) {
+export async function sendConfirmedReminder(env, token, gid, opts = {}) {
   if (await sendingPaused(env)) return { ok: false, error: 'paused', stop: true };
   if (!sendWindowState().open) return { ok: false, error: 'outside-hours', stop: true };
   const raw = await readSnapshot(env, 'send');
@@ -11085,7 +11134,7 @@ export async function sendConfirmedReminder(env, token, gid) {
   const party = Number(String(r[13] || '').trim()) || Number(String(r[5] || '').trim()) || 0;
   const said = party > 1 ? `מגיעים, ${party} אורחים` : 'מגיעים';
   const wa = await sendTemplate(env, phone, 'ishur_hazmana_shuv', [gname, occasion, hosts, date, time, venue, said], '', 'he', 'guests',
-    { occasion, wave: 'confirmed-reminder', token });
+    { occasion, wave: opts.wave || 'confirmed-reminder', token });
   if (wa.ok) await addEvCost(env, token, msgCost('ishur_hazmana_shuv'));
   return { ok: !!wa.ok, error: wa.error };
 }
@@ -11103,6 +11152,9 @@ async function resendInvitation(env, guestPhone, opts = {}) {
      another list they are on that has not gone out yet */
   const guest = await guestForReply(env, raw, phone);
   if (!guest) return { ok: false, why: 'not-a-guest' };
+  /* 29/12: a send added from the board is for ONE event: never the invitation of another list this phone is on */
+  if (opts.token && String(guest.token || '').trim() !== opts.token) return { ok: false, why: 'other-event' };
+  const waveTag = opts.wave || 'resend';
 
   const evRows = (raw.events && raw.events.values) || [];
   const ev = evRows.find(r => String((r || [])[1] || '').trim() === String(guest.token || '').trim());
@@ -11136,7 +11188,7 @@ async function resendInvitation(env, guestPhone, opts = {}) {
       : 'לא מגיעים';
     const wa = await sendTemplate(env, phone, 'ishur_hazmana_shuv',
       [gname, occasion, hosts, date, time, venue, said], '', 'he', 'guests',
-      { occasion, wave: 'resend', token: guest.token });
+      { occasion, wave: waveTag, token: guest.token });
     if (wa.ok) await addEvCost(env, guest.token, msgCost('ishur_hazmana_shuv'));
     return { ok: wa.ok, mode: 'no-buttons', rsvp, why: wa.error };
   }
@@ -11148,7 +11200,7 @@ async function resendInvitation(env, guestPhone, opts = {}) {
   const invTmpl = await styledTemplate(env, guest.token, 'text', baseInv).catch(() => baseInv);
   const wa = await sendTemplate(env, phone, invTmpl,
     [gname, occasion, hosts, date, time, venue], '', 'he', 'guests',
-    { occasion, wave: 'resend', token: guest.token });
+    { occasion, wave: waveTag, token: guest.token });
   if (wa.ok) await addEvCost(env, guest.token, msgCost(invTmpl));
   return { ok: wa.ok, mode: 'with-buttons', rsvp: rsvp || 'לא ענה', why: wa.error };
 }
@@ -12553,7 +12605,7 @@ async function handleShirCalls(request, env, origin) {
    ─────────────────────────────────────────────────────────────────────────── */
 /* 28/11 rep-calls.js: what the reps' recorded dial needs from here (the Shabbat rule, the event record, Slack, the journal) */
 const ccDeps = () => ({ okJson, deny, isAdmin, slackPost: (e, t, o) => slackPost(e, t, o), logEvent: (e, r) => logEvent(e, r),
-  rolesOf: (e, w) => staffRolesOf(e, w), live: e => liveCalls(e), listen: (e, id, phone) => listenIn(e, id, phone), inboundOn: e => inboundOn(e), configured: e => ccConfigured(e) });
+  rolesOf: (e, w) => staffRolesOf(e, w), live: e => liveCalls(e), listen: (e, id, phone) => listenIn(e, id, phone), inboundOn: e => inboundOn(e), configured: e => ccConfigured(e), board: (e, a, b, x) => ccBoardAction(e, a, b, x) });   /* 29/12 the page מוקד אנושי (cc-board.js) */
 /* 24/12 the call centre's incoming calls (cc-inbound.js): who is calling, the task and the lead note of a voicemail or a missed call */
 const ccInDeps = () => ({ shabbatHold: now => shabbatHold(now), slackPost: (e, t, o) => slackPost(e, t, o), alert: (e, w, t, x, o) => alert(e, w, t, x, o),
   dropRecording: (e, ref) => telnyxProvider.dropRecording(e, ref),
@@ -13127,6 +13179,7 @@ async function brainWaProbe(env, pid) {
   return { ok: dec.ok, mode: 'health', keep_count: dec.keep_count, detail: holdDetail(dec.v) + (dec.why === 'refused-after-release' ? ` · נדחה ${hits} פעמים ב-24 שעות אחרי שחרור — נדרשת שליחה אמיתית שעברה או שחרור ידני` : '') };
 }
 export { liftGuestHolds as _liftGuestHolds, brainWaProbe as _brainWaProbe, waCapInfo as _waCapInfo };
+export { boardSendDeps as _boardSendDeps };
 export { runPacer as _runPacer, sendWave as _sendWave, drainPartyNudges as _drainPartyNudges, runShirDispatch as _runShirDispatch, runShirCallbacks as _runShirCallbacks };
 
 /* 03/11 ops center: every scheduled job → one ledger row (ops-run.js) AND the
@@ -13142,11 +13195,15 @@ export const CHANGE_ROUTES = {
   /* 29/11 manage-pay: a payment link sent to a client from "ניהול לקוח" (refusals and repeats of the same click are not changes) */
   '/api/admin/paylink-send': { kind: 'blast', when: (b, j) => !!(j && j.ok && !j.duplicate), summary: (b, j) => `קישור תשלום נשלח ללקוח · אירוע ${tok8(b.token)} · ${String((j.link && j.link.title) || '').slice(0, 40)} · ₪${(j.link && j.link.sum) ?? '?'}`,
     details: (b, j) => ({ route: 'paylink-send', token: tok8(b.token), via: j.via, link_id: j.link && j.link.id, sum: j.link && j.link.sum, override: !!(j.link && j.link.override) }) },
+  /* 29/12 the hall's link of an event (venue.js): made, switched off or on, phones shown or hidden, a new address */
+  '/api/hall-link': { kind: 'toggle', when: (b, j) => !!(j && j.changed), summary: b => `קישור לאולם · אירוע ${tok8(b.token)} · ${({ create: 'נוצר', on: 'הופעל', off: 'כובה', phones: b.phones ? 'טלפונים מוצגים' : 'טלפונים מוסתרים', new: 'כתובת חדשה' })[b.action] || b.action}`, details: b => ({ route: 'hall-link', token: tok8(b.token), action: b.action }) },
   '/api/pause': { kind: 'pause', when: b => typeof b.paused === 'boolean', summary: b => (b.paused ? 'עצירה כללית הופעלה: כל השליחות הושהו' : 'עצירה כללית בוטלה: השליחות חזרו'),
     details: b => ({ paused: b.paused }), revert: b => ({ possible: true, how: 'toggle', payload: { pause: !b.paused } }) },
   '/api/clarify': { kind: 'send', when: (b, j) => b.action !== 'get' && b.action !== 'count' && !!(j && j.changed), summary: b => `סבב הבהרה לאורחים: ${b.action === 'cancel' ? 'בוטל' : b.action === 'when' ? 'יום היציאה ' + (b.start || 'מיד') : 'הנוסח הוגש למטא'}` },
+  /* 29/12 payroll: an agent's month marked paid, or the mark taken off (the other /api/crew actions are planning, not money) */
+  '/api/crew': { kind: 'edit', when: b => b.action === 'pay-mark' /* body only: changeWrap asks once with an empty answer; a refusal is ok:false and is dropped there */, summary: (b, j) => `שכר: ${(j && j.name) || ''} · ${String(b.month || '')} · ${j && j.paid_on ? 'סומן כשולם ₪' + ((j.person && j.person.paid && j.person.paid.amount) ?? '?') + ' (' + ((j.person && j.person.paid && j.person.paid.method_he) || '') + ')' : 'הסימון "שולם" הוסר'}`, details: b => ({ action: b.action, pid: b.pid, month: b.month, on: b.on !== false }) },
   '/api/hostess-cands': { kind: 'edit', when: (b, j) => b.action !== 'list' && !!(j && j.changed), summary: (b, j) => `גיוס דיילות: ${(j && j.row && j.row.name) || ''} · ${b.action === 'rate' ? 'דירוג ' + b.stars : b.action === 'unrate' ? 'דירוג נמחק' : b.status ? HCAND_HE[b.status] || b.status : 'עדכון פרטים'}`, details: b => ({ action: b.action, status: b.status, stars: b.stars }) },
-  '/api/cc': { kind: 'toggle', when: (b, j) => (b.action === 'avail' || b.action === 'inbound' || b.action === 'margin') && !!(j && j.changed), summary: (b, j) => (b.action === 'margin' ? `מוקד: מרווח תשלום לשיחה ${j.margin_min == null ? 'בוטל' : j.margin_min + ' דק׳'}` : b.action === 'inbound' ? `מוקד: שיחות נכנסות ${b.on === true ? 'הופעלו' : 'כובו'}` : `מוקד: ${(j && j.me && j.me.name) || ''} ${b.on === true ? 'זמינה' : 'לא זמינה'} לשיחות`), details: b => ({ action: b.action, on: b.on === true, minutes: b.minutes == null ? undefined : String(b.minutes) }) },
+  '/api/cc': { kind: 'toggle', when: (b, j) => (['avail', 'inbound', 'margin', 'routing', 'set', 'transcribe'].includes(b.action) && !!(j && j.changed)) || (b.action === 'supervise' && !!(j && j.ok)), summary: (b, j) => (b.action === 'supervise' ? `מוקד: מנהל הצטרף לשיחה חיה (${b.mode === 'whisper' ? 'לחישה' : 'האזנה'})` : b.action === 'routing' ? 'מוקד: סדר הפניית השיחות הנכנסות עודכן' : b.action === 'set' ? `מוקד: ${b.name === 'whisper' ? 'לחישה לנציגה בשיחה חיה' : 'תמלול שיחות'} ${b.on === true ? 'הופעל' : 'כובה'}` : b.action === 'transcribe' ? 'מוקד: שיחה תומללה' : b.action === 'margin' ? `מוקד: מרווח תשלום לשיחה ${j.margin_min == null ? 'בוטל' : j.margin_min + ' דק׳'}` : b.action === 'inbound' ? `מוקד: שיחות נכנסות ${b.on === true ? 'הופעלו' : 'כובו'}` : `מוקד: ${(j && j.me && j.me.name) || ''} ${b.on === true ? 'זמינה' : 'לא זמינה'} לשיחות`), details: b => ({ action: b.action, on: b.on === true, minutes: b.minutes == null ? undefined : String(b.minutes), name: b.name ? String(b.name).slice(0, 20) : undefined, id: b.action === 'transcribe' || b.action === 'supervise' ? String(b.id || '').slice(0, 40) : undefined, mode: b.action === 'supervise' ? (b.mode === 'whisper' ? 'whisper' : 'monitor') : undefined }) },
   '/api/brain-toggle': { kind: 'toggle', when: b => typeof b.active === 'boolean', summary: b => `נועה AI (מענה אוטומטי ב-4499) ${b.active ? 'הודלקה' : 'כובתה'}`, details: b => ({ noa_ai: b.active }) },
   '/api/subevent': { kind: 'subevent', when: (b, j) => !j.existed, summary: (b, j) => `אירוע-בן נוצר: ${String(b.name || '').slice(0, 40)} (${b.kind}) לאירוע ${tok8(b.parent_token)}`,
     details: (b, j) => ({ parent: tok8(b.parent_token), sub: tok8(j.token), kind: b.kind, template: b.template, name: String(b.name || '').slice(0, 80) }) },
@@ -13170,6 +13227,9 @@ export const CHANGE_ROUTES = {
   /* 23/12: every date moved on the send board, the waves' priority order, and a send date moved from a board */
   '/api/board-move': { kind: 'edit', when: b => !!b.type && !!b.date, summary: (b, j) => `${BOARD_ROW_HE[b.type] || 'שליחה'} של אירוע ${tok8(b.tok8)} → ${j && j.on_event_day ? 'ביום האירוע' : j && j.type === 'addr' ? 'יום לפני' : 'מועד חדש'} (${String(b.date).slice(0, 10)})`,
     details: (b, j) => ({ token: tok8(b.tok8), row: String(b.type), date: String(b.date).slice(0, 10), on_event_day: !!(j && j.on_event_day) }) },
+  /* 29/12 the send board's "+": an added send saved or cancelled (the lists and the preview are not changes) */
+  '/api/board-send': { kind: 'send', when: (b, j) => (b.action === 'create' || b.action === 'cancel') && !!(j && j.changed), summary: (b, j) => `שליחה ${b.action === 'cancel' ? 'בוטלה בלוח השליחות' : 'נוספה בלוח השליחות'}: ${String((j && j.job && (j.summary || [j.job.name, j.job.kind_short, j.job.who_he, j.job.day].join(' · '))) || '').slice(0, 200)}`,
+    details: (b, j) => ({ id: j && j.job && j.job.id, token: j && j.job && j.job.tok8, action: b.action, kind: j && j.job && j.job.kind, rule: j && j.job && j.job.rule, day: j && j.job && j.job.day, n: j && j.job && (j.job.total || j.job.est), template: (j && j.job && j.job.tmpl) || null }) },
   '/api/board-order': { kind: 'edit', when: b => Array.isArray(b.order), summary: (b, j) => `סדר העדיפות של האירועים בשליחה שונה (${((j && j.order) || []).length} אירועים)`, details: (b, j) => ({ order: ((j && j.order) || []).slice(0, 60) }) },
   '/api/send-date': { kind: 'edit', when: b => !!b.send && 'date' in b, summary: b => `${BOARD_ROW_HE[b.send] || 'שליחה'} של אירוע ${tok8(b.token)} → ${String(b.date || '').slice(0, 10) || 'חזרה לברירת המחדל'}`,
     details: b => ({ token: tok8(b.token), row: String(b.send), date: String(b.date || '').slice(0, 10) }) },
@@ -15037,6 +15097,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       return handleNoticeSchedule(request, env, origin, { ...guestNoticeDeps(env), who: async (rq, body) => actorLabel(await actorOf(env, rq, body, actorDeps())) });
     }
     if (url.pathname === '/api/clarify' && request.method === 'POST') return handleClarify(request, env, origin, clarifyDeps(env));   /* 27/12 */
+    if (url.pathname === '/api/board-send' && request.method === 'POST') return handleBoardSend(request, env, origin, boardSendDeps(env));   /* 29/12 the send board's "+" */
     if (url.pathname === '/api/client-notice-cancel' && request.method === 'POST') return handleNoticeCancel(request, env, origin, guestNoticeDeps(env));
     if (url.pathname === '/api/calls-addon-date' && request.method === 'POST') {
       return handleCallsAddonDate(request, env, origin, { okJson, deny, tokenRecord, overBudget, logEvent, clientStopOf, ilDate,
@@ -16385,7 +16446,10 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         return okJson({ ok: true, tables, groups, items, splits }, origin);
       }
       let plan = null; try { plan = JSON.parse(await env.RATE.get('seatplan:' + tok)); } catch {}
-      return okJson({ ok: true, tables: (plan && plan.tables) || [], groups: (plan && plan.groups) || {}, items: cleanItems(plan && plan.items), splits: cleanSplits(plan && plan.splits) }, origin);
+      /* 29/12: tables from the client's guest file that the sheet did not take yet (venue.js); the seating screen applies them, saves, and says so */
+      if (b.file_tables_done === true) { await env.RATE.delete('filetables:' + tok).catch(() => {}); return okJson({ ok: true }, origin); }
+      const ft = await fileTablesWaiting(env, tok);
+      return okJson({ ok: true, tables: (plan && plan.tables) || [], groups: (plan && plan.groups) || {}, items: cleanItems(plan && plan.items), splits: cleanSplits(plan && plan.splits), ...(ft.length ? { file_tables: ft } : {}) }, origin);
     }
     /* 22/11 round 7 Part B: the language the event's guest messages go out in (guest-lang.js), set on the board */
     if (url.pathname === '/api/guest-lang' && request.method === 'POST') {
@@ -16613,6 +16677,11 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       await env.RATE.put('refpend:' + phone, code, { expirationTtl: 30 * 86400 });
       return okJson({ ok: true }, origin);
     }
+    /* 29/12 halls (venue.js): the hall's file read as a preview · the hall's read-only link · the door screen of our hostess */
+    if (url.pathname === '/api/hall-import' && request.method === 'POST') return handleHallImport(request, env, origin, venueDeps());
+    if (url.pathname === '/api/hall-link' && request.method === 'POST') return handleHallLink(request, env, origin, venueDeps());
+    if (url.pathname === '/api/hall-view' && request.method === 'POST') return handleHallView(request, env, origin, venueDeps());
+    if (url.pathname === '/api/door' && request.method === 'POST') return handleDoor(request, env, origin, venueDeps());
     if (url.pathname === '/api/staff-checkin' && request.method === 'POST') return handleCheckin(request, env, origin, { okJson, deny, overBudget, ilDate, ilTime, logEvent });
     if (url.pathname === '/api/staff-photo' && request.method === 'GET') return handleStaffPhoto(env, url);
     if (url.pathname === '/api/staff' && request.method === 'POST') return handleStaff(request, env, origin, { okJson, deny, isAdmin, normPhone, sendCtaUrl, logEvent });
@@ -16871,24 +16940,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       }
       if (await overBudget(env, 'rl:checkin:' + tok, 2000, 3600)) return deny(429, 'slow-down', origin);
       const gid = String(b.guest_id || '').trim(); if (!gid || gid.length > 60) return deny(400, 'bad-guest', origin);
-      /* 06/12 security review: any string became a KV key. The id must be a guest of THIS event, by the sheet the board reads.
-         The event's id list is kept a minute (a door full of taps is one read); an id that is not on it reads the sheet again
-         (a guest added a moment ago), at most 30 times an hour. If the sheet cannot be read on the event day the last list
-         (kept 12 h) still answers, and with no list at all only an id built for this event (G-<its first 8>-…) is taken. */
-      {
-        let kept = null; try { kept = JSON.parse(await env.RATE.get('ciids:' + tok) || 'null'); } catch { kept = null; }
-        let ids = kept && Array.isArray(kept.ids) ? kept.ids : null;
-        const fresh = !!ids && Date.now() - (Number(kept.at) || 0) < 60000;
-        if (!fresh || !ids.includes(gid)) {
-          const raw = ids && ids.includes(gid) ? await readSnapshot(env, 'dashboard').catch(() => null)   /* a known guest, the list is only old */
-            : ids && fresh && await overBudget(env, 'rl:checkinmiss:' + tok, 30, 3600) ? null : await readSnapshot(env, 'dashboard').catch(() => null);
-          if (raw && raw.guests && Array.isArray(raw.guests.values)) {
-            ids = raw.guests.values.filter(r => String((r || [])[28] || '').trim() === tok).map(r => String(r[2] || '').trim()).filter(Boolean);
-            await env.RATE.put('ciids:' + tok, JSON.stringify({ at: Date.now(), ids }), { expirationTtl: 12 * 3600 }).catch(() => {});
-          } else if (ids && !fresh) await env.RATE.put('ciids:' + tok, JSON.stringify({ at: Date.now(), ids }), { expirationTtl: 12 * 3600 }).catch(() => {});   /* the sheet is out of reach: asked again in a minute, not on every tap */
-        }
-        if (ids ? !ids.includes(gid) : !new RegExp('^G-' + tok.slice(0, 8) + '-L?\\d{1,6}$').test(gid)) return deny(404, 'unknown-guest', origin);
-      }
+      if (!(await guestOfEvent(env, tok, gid))) return deny(404, 'unknown-guest', origin);   /* 06/12 security review: the id must be a guest of THIS event */
       const n = Math.max(0, Math.min(99, parseInt(b.arrived, 10) || 0));
       const key = `arrived:${tok}:${gid}`;
       if (n > 0) await env.RATE.put(key, String(n), { expirationTtl: 120 * 86400 }); else await env.RATE.delete(key).catch(() => {});
@@ -17480,7 +17532,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     if (url.pathname === '/api/cc' && request.method === 'POST') return handleCc(request, env, origin, ccDeps());
     /* 27/12 hostess recruiting (recruit.js): the public form of ishur.io/jobs, and the workers area for managers */
     if (url.pathname === '/api/hostess-apply' && request.method === 'POST') return hostessApply(request, env, origin, { okJson, deny, slackPost: (e, t, o) => slackPost(e, t, o) });
-    if (url.pathname === '/api/hostess-week' && request.method === 'POST') return hostessWeek(request, env, origin, { okJson, deny, dirty: hostessCalDirty });   /* 29/12 the weekly availability link */
+    if (url.pathname === '/api/hostess-week' && request.method === 'POST') return hostessWeek(request, env, origin, { okJson, deny, dirty: hostessCalDirty, repWeek: crewRepWeek, repGrid: crewRepGrid });   /* 29/12 the weekly availability link */
     if (url.pathname === '/api/hostess-cands' && request.method === 'POST') return hostessCands(request, env, origin, { okJson, deny, isAdmin, rolesOf: (e, w) => staffRolesOf(e, w) });
     if (url.pathname === '/api/team' && request.method === 'POST') return handleTeam(request, env, origin, { okJson, deny, isAdmin, slackSend, logEvent, listEvents: teamEvents, listLeads: teamLeads, ...taskDeps(env) });
     if (url.pathname === '/api/hostess-pay' && request.method === 'POST') return handleHostessPay(request, env, origin, { okJson, deny, isAdmin, kvPrefix, access: crewAccess });

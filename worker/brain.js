@@ -510,7 +510,9 @@ export function stuckCandidates(plan, { sendOpen = false, callOpen = false, paus
   const items = ((plan && plan.days && plan.days[0]) || { items: [] }).items || [];
   return items.filter(it => ['send', 'subevent_reminder', 'call'].includes(it.kind) && (it.status === 'in_progress' || it.status === 'waiting')
     && (Number(it.planned_n) || 0) > (Number(it.done_n) || 0) && (it.status === 'in_progress' || Date.parse(it.planned_at) <= now)
-    && (it.kind === 'call' ? callOpen : sendOpen) && !it.needs_you && it.block !== 'cap' && !/hold|מוחזק/.test(String(it.reason_he || '')));
+    && (it.kind === 'call' ? callOpen : sendOpen) && !it.needs_you && it.block !== 'cap' && !/hold|מוחזק/.test(String(it.reason_he || ''))
+    /* 29/12: a send added from the board that has not started waits on purpose (Meta's approval, its turn); a resend row made only from the engine's markers is an estimate */
+    && !(it.manual && it.manual.state !== 'sending') && !it.resend_soft);
 }
 /* remembers each candidate's done count and since when it has not moved (reset every day / when it moves) */
 export function progressStep(prev, cand, { now = Date.now(), today } = {}) {

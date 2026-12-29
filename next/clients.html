@@ -21,7 +21,7 @@
 <script src="/assets/askdlg.js?v=05c8fc51"></script>
 <script src="/assets/menu.js?v=27e3339c"></script>
 <script src="/assets/addround.js?v=a05aa272"></script>
-<script src="/next/assets/adminbar.js?v=379cce8c" defer></script>
+<script src="/next/assets/adminbar.js?v=0685e9e0" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/assets/repcall.js?v=632696fa"></script>   <!-- 28/11 recorded dial for the reps: window.IshurRepCall.button(target) / .dial(target), see the file head -->
 <script src="/next/assets/lite.js?v=65326e61"></script>
@@ -487,6 +487,16 @@
     #tabClients>.bar .cf-btn,#tabClients>.bar #fActiveBtn{min-width:0}
     .mg-file{min-height:44px}
     .mg-file span{display:none}
+  }
+  /* 29/12 Richard: on a phone the search, the filter and the plus sat on three rows. Same as the leads screen: search on top, the filter and the plus on one row under it */
+  @media (max-width:768px){
+    #tabClients>.bar{flex-direction:row!important;flex-wrap:wrap!important;align-items:center!important}
+    #tabClients>.bar #q{order:-1;flex:1 1 100%!important;width:100%}
+    #tabClients>.bar .flt{flex:1 1 0;min-width:0;margin-inline:0;padding-inline:0;overflow:visible}
+    #tabClients>.bar .flt .cf-wrap{flex:1 1 auto;display:flex}
+    #tabClients>.bar .cf-btn{width:100%;justify-content:center}
+    #tabClients>.bar .cf-btn .im-l{flex:none}
+    #tabClients>.bar .mc-plus{flex:none;width:44px;min-width:44px}
   }
   /* 07/12 Richard: scrolling like the leads page: the toolbar stays on top; on a wide screen the list scrolls inside with its header row fixed */
   @media (min-width:769px){#tabClients>.bar{position:sticky;top:0;z-index:5;margin-inline:-1rem;padding:.55rem 1rem;background:color-mix(in srgb,var(--paper) 82%,transparent);-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%)}}

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>כניסה לאירוע · ishur.io</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
+<meta name="theme-color" content="#0F2E22">
+<link rel="stylesheet" href="assets/fonts.css?v=f83c38c2">
+<script src="config.js?v=1f6e6657"></script>
+<style>
+  /* 29/12/26 Richard ("ביום האירוע לדיילות שלנו יהיה יותר נוח ועם יותר פונקציות"): the door screen of our hostess.
+     Opens by her own link (staff.html), only for an event she is assigned to today (worker/venue.js handleDoor).
+     One big search box, the table in big digits, one tap "הגיעו", a count stepper, undo. A tap is kept on the phone
+     first and sent when there is a connection, so nothing is lost in a hall with bad reception; counts are absolute,
+     so sending one twice changes nothing. Two phones see each other's marks within a few seconds. */
+  :root{--pine:#0F2E22;--green:#0F4C35;--gold:#A8853C;--gold2:#C7AE7A;--ink:#1B2420;--ink2:#4A554E;--ink3:#6F7B74;--bg:#F8F4EA;--card:#fff;--bdr:#E3E1D8;--okbg:#E4F0E8;--oktx:#0F4C35;--warn:#A8402F;--waitbg:#FBF1DC}
+  @media (prefers-color-scheme:dark){:root{--green:#3E8F6A;--gold:#C7AE7A;--ink:#ECEFEA;--ink2:#C9CFC7;--ink3:#97A098;--bg:#0C1210;--card:#151C18;--bdr:#2A332E;--okbg:#17301F;--oktx:#8FD3AE;--warn:#E08A78;--waitbg:#2E2716}}
+  *{margin:0;padding:0;box-sizing:border-box}[hidden]{display:none!important}
+  html{-webkit-text-size-adjust:100%}
+  body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.4;min-height:100dvh;overscroll-behavior-y:contain}
+  button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+  button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+  .top{position:sticky;top:0;z-index:5;background:var(--pine);color:#F8F4EA;padding:.6rem 14px .7rem;padding-top:calc(.6rem + env(safe-area-inset-top))}
+  .wrap{max-width:760px;margin:0 auto}
+  .t1{display:flex;align-items:center;gap:.6rem;margin-bottom:.5rem}
+  .t1 h1{font-family:'Frank Ruhl Libre',serif;font-size:1.05rem;font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cnt{font-family:'Rubik',inherit;font-weight:600;font-size:1.05rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .cnt small{font-family:'Heebo',inherit;font-weight:400;font-size:.76rem;color:var(--gold2);margin-inline-start:.3rem}
+  .net{display:block;font-size:.8rem;border-radius:8px;padding:.35rem .6rem;margin-bottom:.5rem;background:#5A3A12;color:#FFE7B8}
+  #q{width:100%;height:60px;font:inherit;font-size:1.25rem;padding:0 1rem;border:2px solid transparent;border-radius:8px;background:#fff;color:#1B2420}
+  @media (prefers-color-scheme:dark){#q{background:#1D2621;color:#ECEFEA;border-color:#2A332E}}
+  main{padding:.7rem 14px 6.5rem}
+  .tabs{display:flex;gap:.3rem;margin-bottom:.7rem;overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+  .tabs button{flex:1 0 auto;min-height:46px;padding:0 .35rem;border:1.5px solid var(--bdr);border-radius:8px;background:var(--card);font-weight:600;font-size:.86rem;color:var(--ink2)}
+  .tabs button[aria-pressed="true"]{background:var(--pine);border-color:var(--pine);color:#F8F4EA}
+  .tabs b{font-family:'Rubik',inherit;font-weight:600;margin:0 .35rem;font-variant-numeric:tabular-nums}
+  .hint{color:var(--ink3);font-size:.9rem;padding:.4rem .2rem .8rem}
+  .g{display:grid;grid-template-columns:64px 1fr auto;gap:.7rem;align-items:center;background:var(--card);border:1.5px solid var(--bdr);border-radius:8px;padding:.6rem .7rem;margin-bottom:.5rem}
+  .g.in{background:var(--okbg);border-color:transparent}
+  .g.part{background:var(--waitbg);border-color:transparent}
+  .tn{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:56px;border-radius:8px;background:var(--bg);border:1px solid var(--bdr);font-family:'Rubik',inherit;font-weight:600;font-size:1.45rem;line-height:1;padding:.2rem;overflow:hidden;text-align:center;word-break:break-word}
+  .tn.txt{font-size:.82rem;line-height:1.15}.tn.no{font-size:.72rem;font-weight:400;color:var(--ink3);font-family:'Heebo',inherit}
+  .tn small{font-family:'Heebo',inherit;font-size:.62rem;font-weight:400;color:var(--ink3);margin-bottom:.15rem}
+  .nm{min-width:0}.nm b{display:block;font-size:1.08rem;font-weight:600;overflow-wrap:anywhere}
+  .nm span{font-size:.84rem;color:var(--ink2)}.nm .tag{color:var(--warn);font-weight:600}.nm .pend{color:var(--ink3)}
+  .go{min-width:92px;min-height:56px;border:0;border-radius:8px;background:var(--green);color:#fff;font-weight:700;font-size:1.05rem;padding:0 .8rem}
+  .go:active{transform:scale(.97)}
+  .stp{display:flex;align-items:center;gap:.15rem}
+  .stp button{width:52px;height:56px;border:1.5px solid var(--bdr);border-radius:8px;background:var(--card);font-size:1.5rem;font-weight:600;line-height:1}
+  .stp output{min-width:3.1rem;text-align:center;font-family:'Rubik',inherit;font-weight:600;font-size:1.1rem;color:var(--oktx);font-variant-numeric:tabular-nums}
+  .stp output small{display:block;font-family:'Heebo',inherit;font-weight:400;font-size:.68rem;color:var(--ink2)}
+  .tb{display:flex;justify-content:space-between;align-items:center;gap:.6rem;min-height:56px;width:100%;text-align:start;background:var(--card);border:1.5px solid var(--bdr);border-radius:8px;padding:.5rem .8rem;margin-bottom:.45rem;font-size:1rem}
+  .tb b{font-family:'Rubik',inherit;font-weight:600}.tb span{color:var(--ink2);font-size:.9rem;font-variant-numeric:tabular-nums}
+  .tb.done{background:var(--okbg);border-color:transparent}
+  .card{background:var(--card);border:1.5px solid var(--bdr);border-radius:8px;padding:1rem;margin-bottom:.7rem}
+  .card h2{font-size:1.05rem;margin-bottom:.6rem}
+  .card label{display:block;font-size:.86rem;font-weight:600;color:var(--ink2);margin:.6rem 0 .3rem}
+  .card input{width:100%;height:54px;font:inherit;font-size:1.1rem;padding:0 .8rem;border:1.5px solid var(--bdr);border-radius:8px;background:var(--bg);color:var(--ink)}
+  .rw{display:flex;gap:.6rem;margin-top:.8rem}.rw button{flex:1}
+  .big{min-height:56px;border-radius:8px;border:1.5px solid var(--bdr);background:var(--card);font-weight:600;font-size:1.02rem;padding:0 1rem}
+  .big.p{background:var(--green);border-color:transparent;color:#fff}
+  .big.w{width:100%;margin-top:.4rem}
+  .x{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.55rem 0;border-top:1px solid var(--bdr)}.x:first-of-type{border-top:0}
+  .x small{display:block;color:var(--ink2);font-size:.82rem}
+  .x button{min-height:44px;min-width:64px;border:1.5px solid var(--bdr);border-radius:8px;background:var(--card);font-size:.88rem;color:var(--warn)}
+  .undo{position:fixed;inset-inline:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:9;max-width:732px;margin:0 auto;display:flex;align-items:center;gap:.7rem;background:#14201A;color:#F8F4EA;border-radius:8px;padding:.5rem .5rem .5rem .9rem;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  .undo span{flex:1;min-width:0;font-size:.95rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .undo button{min-height:48px;min-width:84px;border:0;border-radius:8px;background:var(--gold2);color:#14201A;font-weight:700}
+  .foot{text-align:center;margin-top:1rem}.foot a{color:var(--green);font-weight:600;font-size:.92rem;display:inline-block;padding:.8rem}
+  @media (prefers-color-scheme:dark){.foot a{color:var(--oktx)}}
+  @media (min-width:700px){.g{grid-template-columns:76px 1fr auto}.tn{font-size:1.7rem}}
+</style>
+</head>
+<body>
+<div class="top"><div class="wrap">
+  <div class="t1"><h1 id="evN">כניסה לאירוע</h1><span class="cnt" id="cnt" hidden><span id="cA" dir="ltr">0</span> / <span id="cE" dir="ltr">0</span><small>הגיעו</small></span></div>
+  <span class="net" id="net" role="status" hidden></span>
+  <input type="search" id="q" placeholder="שם, או 4 ספרות אחרונות של הטלפון" aria-label="חיפוש אורח לפי שם או 4 ספרות אחרונות של הטלפון" autocomplete="off" autocapitalize="off" enterkeyhint="search" hidden>
+</div></div>
+<main><div class="wrap">
+  <div class="card" id="msg" hidden></div>
+  <div id="app" hidden>
+    <div class="tabs" id="tabs" role="group" aria-label="תצוגה">
+      <button type="button" data-v="wait" aria-pressed="true">מחכים להם<b id="nWait" dir="ltr"></b></button>
+      <button type="button" data-v="in" aria-pressed="false">הגיעו<b id="nIn" dir="ltr"></b></button>
+      <button type="button" data-v="tables" aria-pressed="false">שולחנות</button>
+      <button type="button" data-v="extra" aria-pressed="false">לא ברשימה<b id="nX" dir="ltr"></b></button>
+    </div>
+    <div id="out"></div>
+    <div class="card" id="addC" hidden>
+      <h2>אורח שלא ברשימה</h2>
+      <p class="hint" style="padding:0">נרשם ברשימה נפרדת שבעלי האירוע רואים. לא נשלחת אליו שום הודעה.</p>
+      <label for="aName">שם</label><input id="aName" maxlength="60" autocomplete="off" enterkeyhint="next">
+      <label>כמה אנשים</label>
+      <div class="stp"><button type="button" id="aMinus" aria-label="פחות">−</button><output id="aN" aria-live="polite">1</output><button type="button" id="aPlus" aria-label="עוד">+</button></div>
+      <label for="aTable">שולחן (אם ידוע)</label><input id="aTable" maxlength="12" autocomplete="off" enterkeyhint="done">
+      <div class="rw"><button type="button" class="big" id="aCancel">ביטול</button><button type="button" class="big p" id="aSave">רישום</button></div>
+    </div>
+    <button type="button" class="big w" id="addB">+ אורח שלא ברשימה</button>
+    <p class="foot"><a id="staffA" href="staff.html">דיווח הגעה, חופה ועזיבה שלי</a></p>
+  </div>
+</div></main>
+<div class="undo" id="undo" hidden><span id="undoT"></span><button type="button" id="undoB">ביטול</button></div>
+<script>
+(function () {
+  var CFG = window.ISHUR_CONFIG, $ = function (i) { return document.getElementById(i); };
+  var sid = ((location.search.match(/[?&]s=([0-9a-f]{24})(&|$)/i) || [])[1] || '').toLowerCase();
+  var URL_ = CFG.endpoint('door'), KEY = 'ishur_door:' + sid;
+  var evId = '', guests = [], caps = {}, arrived = {}, extras = [], view = 'wait', loaded = false, online = true, busy = false;
+  /* what waits to be sent: marks { guest id: count } (the last tap wins), adds [entry], dels [entry id] */
+  var Q = { marks: {}, adds: [], dels: [] }, undoT = 0, undoFn = null, addN = 1;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  function keep() { try { localStorage.setItem(KEY, JSON.stringify({ day: today(), ev: evId, name: $('evN').textContent, guests: guests, caps: caps, arrived: arrived, extras: extras, q: Q })); } catch (e) {} }
+  function restore() {
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!s) return false;
+      if (s.day !== today()) { localStorage.removeItem(KEY); return false; }   /* another day: the list of a past event does not stay on her phone */
+      evId = s.ev || ''; guests = s.guests || []; caps = s.caps || {}; arrived = s.arrived || {}; extras = s.extras || []; Q = s.q || Q; Q.marks = Q.marks || {}; Q.adds = Q.adds || []; Q.dels = Q.dels || [];
+      if (s.name) $('evN').textContent = s.name;
+      return guests.length > 0;
+    } catch (e) { return false; }
+  }
+  function pendingN() { return Object.keys(Q.marks).length + Q.adds.length + Q.dels.length; }
+  function arr(g) { return Object.prototype.hasOwnProperty.call(Q.marks, g.id) ? Q.marks[g.id] : (Number(arrived[g.id]) || 0); }
+  function xList() { var del = {}; Q.dels.forEach(function (i) { del[i] = 1; }); var seen = {}; return extras.concat(Q.adds.map(function (a) { return { id: a.id, name: a.name, n: a.n, table: a.table, wait: true }; })).filter(function (x) { if (del[x.id] || seen[x.id]) return false; seen[x.id] = 1; return true; }); }
+  function note(t) { var m = $('msg'); m.textContent = t; m.hidden = !t; }
+  function paintNet() {
+    var n = pendingN(), el = $('net');
+    if (!online) { el.textContent = 'אין חיבור כרגע. ממשיכים לסמן כרגיל' + (n ? ', ' + (n === 1 ? 'סימון אחד יישלח' : n + ' סימונים יישלחו') + ' כשהחיבור יחזור.' : '.'); el.hidden = false; }
+    else if (n > 3) { el.textContent = n + ' סימונים בדרך…'; el.hidden = false; }
+    else el.hidden = true;
+  }
+  function tcell(t) { return t ? '<span class="tn' + (/^\d{1,3}$/.test(t) ? '' : ' txt') + '"><small>שולחן</small>' + esc(t) + '</span>' : '<span class="tn no">בלי שולחן</span>'; }
+  function row(g) {
+    var a = arr(g), wait = Object.prototype.hasOwnProperty.call(Q.marks, g.id);
+    var sub = (g.n === 1 ? 'אדם אחד' : g.n + ' אנשים') + (g.st === 'no' ? ' · <span class="tag">ענו שלא מגיעים</span>' : g.st === 'wait' ? ' · <span class="tag">לא אישרו</span>' : '') + (g.p4 ? ' · <span dir="ltr">' + esc(g.p4) + '</span>' : '') + (wait ? ' · <span class="pend">ממתין לשליחה</span>' : '');
+    var act = a ? '<span class="stp"><button type="button" data-step="-1" aria-label="פחות">−</button><output>' + a + '<small>מתוך ' + g.n + '</small></output><button type="button" data-step="1" aria-label="עוד">+</button></span>'
+      : '<button type="button" class="go" data-go>הגיעו</button>';
+    return '<div class="g' + (a ? (a >= g.n ? ' in' : ' part') : '') + '" data-id="' + esc(g.id) + '">' + tcell(g.table) + '<span class="nm"><b>' + esc(g.name) + '</b><span>' + sub + '</span></span>' + act + '</div>';
+  }
+  function match(g, q) {
+    if (g.name.toLowerCase().indexOf(q) >= 0) return true;
+    var d = q.replace(/\D/g, ''); if (d.length >= 3 && d.length === q.replace(/[\s-]/g, '').length && g.p4) return g.p4.indexOf(d.slice(-4)) >= 0 && (d.length <= 4 ? g.p4.slice(-d.length) === d || g.p4.indexOf(d) >= 0 : true);
+    return false;
+  }
+  function paint() {
+    if (!loaded) return;
+    var exp = 0, tot = 0, nWait = 0, nIn = 0;
+    guests.forEach(function (g) { var a = arr(g); if (g.st === 'yes') exp += g.n; tot += a; if (a) nIn++; else if (g.st !== 'no') nWait++; });
+    var xl = xList(), xN = xl.reduce(function (s, x) { return s + x.n; }, 0);
+    $('cA').textContent = tot + xN; $('cE').textContent = exp; $('cnt').hidden = false;
+    $('nWait').textContent = nWait; $('nIn').textContent = nIn; $('nX').textContent = xl.length || '';
+    var q = $('q').value.trim().toLowerCase(), html = '';
+    $('tabs').hidden = !!q;
+    if (q) {
+      if (q.length < 2) html = '<p class="hint">עוד אות אחת…</p>';
+      else {
+        var hits = guests.filter(function (g) { return match(g, q); }).sort(function (a, b) { return (a.name.toLowerCase().indexOf(q) === 0 ? 0 : 1) - (b.name.toLowerCase().indexOf(q) === 0 ? 0 : 1) || a.name.localeCompare(b.name, 'he'); });
+        html = hits.length ? hits.slice(0, 40).map(row).join('') + (hits.length > 40 ? '<p class="hint">ועוד ' + (hits.length - 40) + '. הקלידו עוד אות.</p>' : '') : '<p class="hint">לא מצאנו אורח כזה ברשימה. אפשר לרשום אותו למטה כאורח שלא ברשימה.</p>';
+      }
+    } else if (view === 'tables') {
+      var by = {}; guests.forEach(function (g) { if (g.st === 'no' && !arr(g)) return; var k = g.table || ''; by[k] = by[k] || { e: 0, a: 0 }; by[k].e += g.st === 'yes' ? g.n : arr(g); by[k].a += arr(g); });
+      Object.keys(caps).forEach(function (k) { by[k] = by[k] || { e: 0, a: 0 }; });
+      var names = Object.keys(by).sort(function (a, b) { if (!a || !b) return a ? -1 : b ? 1 : 0; var x = parseInt(a, 10), y = parseInt(b, 10); return (isNaN(x) ? 1e9 : x) - (isNaN(y) ? 1e9 : y) || a.localeCompare(b, 'he'); });
+      html = names.map(function (k) { var t = by[k]; return '<button type="button" class="tb' + (t.e && t.a >= t.e ? ' done' : '') + '" data-t="' + esc(k) + '"><b>' + (k ? (/^\d+$/.test(k) ? 'שולחן ' + esc(k) : esc(k)) : 'בלי שולחן') + '</b><span>הגיעו ' + t.a + ' מתוך ' + t.e + '</span></button>'; }).join('') || '<p class="hint">עוד אין שולחנות.</p>';
+    } else if (view === 'extra') {
+      html = xl.length ? '<div class="card">' + xl.map(function (x) { return '<div class="x"><span><b>' + esc(x.name) + '</b><small>' + (x.n === 1 ? 'אדם אחד' : x.n + ' אנשים') + (x.table ? ' · שולחן ' + esc(x.table) : '') + (x.by ? ' · רשמה ' + esc(x.by) : '') + (x.wait ? ' · ממתין לשליחה' : '') + '</small></span><button type="button" data-xdel="' + esc(x.id) + '">הסרה</button></div>'; }).join('') + '</div>' : '<p class="hint">עוד לא נרשם אף אחד שלא ברשימה.</p>';
+    } else {
+      var list = guests.filter(function (g) { var a = arr(g); return view === 'in' ? a > 0 : (!a && g.st !== 'no'); }).sort(function (a, b) { return a.name.localeCompare(b.name, 'he'); });
+      html = list.length ? list.slice(0, 150).map(row).join('') + (list.length > 150 ? '<p class="hint">מוצגים 150 הראשונים. חיפוש בשם מוצא כל אורח.</p>' : '') : '<p class="hint">' + (view === 'in' ? 'עוד לא סומן אף אחד.' : 'כולם הגיעו.') + '</p>';
+    }
+    $('out').innerHTML = html; paintNet();
+  }
+  function showUndo(text, fn) { clearTimeout(undoT); undoFn = fn; $('undoT').textContent = text; $('undo').hidden = false; undoT = setTimeout(function () { $('undo').hidden = true; undoFn = null; }, 7000); }
+  function mark(g, n, quiet) {
+    var before = arr(g); n = Math.max(0, Math.min(99, n)); if (n === before) return;
+    Q.marks[g.id] = n; keep(); paint(); flushSoon();
+    if (!quiet) showUndo(n ? g.name + ' · ' + (g.table ? 'שולחן ' + g.table + ' · ' : '') + 'הגיעו ' + n : g.name + ' · הסימון הוסר', function () { mark(g, before, true); });
+  }
+  $('out').addEventListener('click', function (e) {
+    var b, r = e.target.closest('.g'), g = r && guests.filter(function (x) { return x.id === r.dataset.id; })[0];
+    if (g && e.target.closest('[data-go]')) { mark(g, g.n); return; }
+    if (g && (b = e.target.closest('[data-step]'))) { mark(g, arr(g) + Number(b.dataset.step)); return; }
+    if ((b = e.target.closest('[data-t]'))) { $('q').value = ''; view = 'wait'; var t = b.dataset.t; $('out').innerHTML = '<p class="hint">' + (t ? 'שולחן ' + esc(t) : 'בלי שולחן') + '</p>' + guests.filter(function (x) { return (x.table || '') === t && (x.st !== 'no' || arr(x)); }).sort(function (a, c) { return a.name.localeCompare(c.name, 'he'); }).map(row).join(''); tabsPaint('tables'); return; }
+    if ((b = e.target.closest('[data-xdel]'))) {
+      var id = b.dataset.xdel, wasQ = Q.adds.filter(function (a) { return a.id === id; })[0], was = wasQ || extras.filter(function (x) { return x.id === id; })[0];
+      if (wasQ) Q.adds = Q.adds.filter(function (a) { return a.id !== id; }); else Q.dels.push(id);
+      keep(); paint(); flushSoon();
+      if (was) showUndo(was.name + ' הוסר מהרשימה', function () { Q.dels = Q.dels.filter(function (i) { return i !== id; }); extras = extras.filter(function (x) { return x.id !== id; }); Q.adds.push({ id: id, name: was.name, n: was.n, table: was.table || '', at: Date.now() }); keep(); paint(); flushSoon(); });
+    }
+  });
+  function tabsPaint(v) { Array.prototype.forEach.call($('tabs').querySelectorAll('button'), function (x) { x.setAttribute('aria-pressed', String(x.dataset.v === v)); }); }
+  $('tabs').addEventListener('click', function (e) { var b = e.target.closest('[data-v]'); if (!b) return; view = b.dataset.v; tabsPaint(view); paint(); });
+  $('q').addEventListener('input', paint);
+  $('undoB').addEventListener('click', function () { var f = undoFn; clearTimeout(undoT); $('undo').hidden = true; undoFn = null; if (f) f(); });
+  /* not on the list */
+  function addOpen(on) { $('addC').hidden = !on; $('addB').hidden = on; if (on) { var q = $('q').value.trim(); $('aName').value = /^[\d\s-]*$/.test(q) ? '' : q.slice(0, 60); addN = 1; $('aN').textContent = '1'; $('aTable').value = ''; $('addC').scrollIntoView({ block: 'center' }); $('aName').focus(); } }
+  $('addB').addEventListener('click', function () { addOpen(true); });
+  $('aCancel').addEventListener('click', function () { addOpen(false); });
+  $('aMinus').addEventListener('click', function () { addN = Math.max(1, addN - 1); $('aN').textContent = addN; });
+  $('aPlus').addEventListener('click', function () { addN = Math.min(30, addN + 1); $('aN').textContent = addN; });
+  $('aSave').addEventListener('click', function () {
+    var name = $('aName').value.replace(/\s+/g, ' ').trim(); if (name.length < 2) { $('aName').focus(); return; }
+    var id = 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    Q.adds.push({ id: id.slice(0, 20), name: name, n: addN, table: $('aTable').value.trim().slice(0, 12), at: Date.now() });
+    keep(); addOpen(false); $('q').value = ''; view = 'extra'; tabsPaint('extra'); paint(); flushSoon();
+    showUndo(name + ' נרשם ברשימה הנפרדת', function () { Q.adds = Q.adds.filter(function (a) { return a.id !== id.slice(0, 20); }); if (extras.some(function (x) { return x.id === id.slice(0, 20); })) Q.dels.push(id.slice(0, 20)); keep(); paint(); flushSoon(); });
+  });
+  /* the server */
+  function call(body) {
+    body.s = sid; if (evId) body.ev = evId;
+    return fetch(URL_, { method: 'POST', headers: { 'Content-Type': 'application/json' }, referrerPolicy: 'no-referrer', body: JSON.stringify(body) }).then(function (r) { return r.json().then(function (j) { return { status: r.status, j: j }; }, function () { return { status: r.status, j: null }; }); });
+  }
+  function take(j) {
+    /* the server's marks, except a guest whose own tap still waits here (her tap is newer than what the server knows) */
+    if (j.arrived) arrived = j.arrived;
+    if (Array.isArray(j.extras)) extras = j.extras;
+  }
+  var flushT = 0;
+  function flushSoon() { clearTimeout(flushT); flushT = setTimeout(sync, 250); }
+  function sync() {
+    if (busy || !loaded) return; var n = pendingN();
+    var sent = { marks: Object.keys(Q.marks).slice(0, 60).map(function (id) { return { id: id, n: Q.marks[id] }; }), adds: Q.adds.slice(0, 20), dels: Q.dels.slice(0, 20) };
+    busy = true;
+    call(n ? { action: 'sync', marks: sent.marks, adds: sent.adds, dels: sent.dels } : { action: 'poll' }).then(function (r) {
+      busy = false; var j = r.j;
+      if (r.status === 403) { online = true; paintNet(); return; }
+      if (!j || !j.ok || j.none || j.choose) { online = r.status < 500 && r.status !== 429 ? online : false; paintNet(); return; }
+      online = true;
+      if (j.done) {
+        /* only what the server took leaves the queue, and only if it was not tapped again meanwhile */
+        sent.marks.forEach(function (m) { if ((j.done.marks.indexOf(m.id) >= 0 || j.done.refused.indexOf(m.id) >= 0) && Q.marks[m.id] === m.n) delete Q.marks[m.id]; });
+        Q.adds = Q.adds.filter(function (a) { return j.done.adds.indexOf(a.id) < 0; });
+        Q.dels = Q.dels.filter(function (i) { return j.done.dels.indexOf(i) < 0; });
+      }
+      take(j); keep(); paint();
+      if (pendingN()) flushSoon();
+    }, function () { busy = false; online = false; paintNet(); });
+  }
+  function start(j) {
+    evId = j.ev || evId; guests = j.guests || guests; caps = j.caps || {}; take(j);
+    $('evN').textContent = j.event ? 'כניסה · ' + j.event : 'כניסה לאירוע';
+    loaded = true; note(''); $('app').hidden = false; $('q').hidden = false; keep(); paint();
+  }
+  function load() {
+    call({ action: 'load' }).then(function (r) {
+      var j = r.j;
+      if (r.status === 403) { note('הקישור לא מזוהה. בקשו מאיתנו קישור חדש.'); return; }
+      if (j && j.ok && j.none) { try { localStorage.removeItem(KEY); } catch (e) {} $('app').hidden = true; $('q').hidden = true; loaded = false; note('היי ' + (j.name || '') + ', רשימת הכניסה נפתחת ביום האירוע שאת משובצת אליו.'); return; }
+      if (j && j.ok && j.choose) {
+        var m = $('msg'); m.hidden = false; m.innerHTML = '<h2>לאיזה אירוע הגעת?</h2>' + j.choose.map(function (c) { return '<button type="button" class="big w" data-ev="' + esc(c.ev) + '">' + esc(c.name || 'אירוע') + '</button>'; }).join('');
+        return;
+      }
+      if (j && j.ok && j.guests) { online = true; start(j); return; }
+      if (!loaded) { note('הרשימה בדרך. מנסים שוב בעוד רגע…'); setTimeout(load, 4000); }
+    }, function () { online = false; if (loaded) paintNet(); else { note('אין חיבור כרגע. הרשימה תיטען כשהחיבור יחזור.'); setTimeout(load, 4000); } });
+  }
+  $('msg').addEventListener('click', function (e) { var b = e.target.closest('[data-ev]'); if (!b) return; evId = b.dataset.ev; note('טוענים את הרשימה…'); load(); });
+  if (!sid) { note('הקישור לא מזוהה. בקשו מאיתנו קישור חדש.'); return; }
+  $('staffA').href = 'staff.html?s=' + sid;
+  if (restore()) { loaded = true; $('app').hidden = false; $('q').hidden = false; paint(); }
+  load();
+  setInterval(function () { if (!document.hidden) sync(); }, 4000);
+  window.addEventListener('online', function () { if (loaded) sync(); else load(); });
+  window.addEventListener('offline', function () { online = false; paintNet(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && loaded) sync(); });
+})();
+</script>
+</body>
+</html>

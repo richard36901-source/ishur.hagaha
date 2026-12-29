@@ -32,6 +32,8 @@ export function ackText(name, p, hm, evName) {
 export const SID_RE = /^[0-9a-f]{24}$/;
 const hexN = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 export const checkinUrl = sid => `https://ishur.io/staff.html?s=${sid}`;
+/* the signed path of one report's photo, for a screen that already checked who asks (crew.js, the attendance tab) */
+export const staffPhotoPath = async (env, day, ts, phone) => `/api/staff-photo?d=${day}&ts=${ts}&p=${phone}&sig=${await sign(env, `${day}:${ts}:${phone}`)}`;
 async function sign(env, text) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(env.ADMIN_KEY || '')), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);

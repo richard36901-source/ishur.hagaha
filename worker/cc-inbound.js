@@ -48,7 +48,7 @@
 import { keepCall } from './audit.js';
 import { stream } from './evlog.js';
 import { telnyxTx, verifySig } from './rep-provider-telnyx.js';
-import { inHours, addTalk, maskPhone } from './cc.js';
+import { inHours, addTalk, addStat, addCentreMiss, maskPhone } from './cc.js';
 
 const pj = v => { try { return JSON.parse(v); } catch { return null; } };
 const b64 = s => btoa(unescape(encodeURIComponent(s)));
@@ -64,11 +64,16 @@ export const idOk = id => /^in_[a-z0-9]{6,12}_[0-9a-f]{12}$/.test(String(id || '
 export const stateOf = (id, leg, n, pb) => b64(JSON.stringify({ cc: id, leg, ...(n == null ? {} : { n }), ...(pb ? { pb } : {}) }));
 export function readState(cs) { const j = pj(unb64(cs)); return j && idOk(j.cc) && (j.leg === 'c' || j.leg === 'a' || j.leg === 's') ? j : null; }
 /* the agents to ring, in order: the one who last talked with the caller first */
-export function orderAgents(available, last) {
-  const a = (available || []).slice().sort((x, y) => (x.since || 0) - (y.since || 0));
+export function orderAgents(available, last, routing) {
+  /* 29/12 routing (KV ccset:routing = {order: [phones], off: [phones]}, the page "מוקד אנושי"): an agent switched off there is
+     never rung; the others keep the manager's order. No key = the order of before (longest available first). */
+  const off = new Set((routing && routing.off) || []), ord = (routing && routing.order) || [];
+  const pos = p => { const i = ord.indexOf(p); return i < 0 ? 1e6 : i; };
+  const a = (available || []).filter(x => !off.has(x.phone)).sort((x, y) => (pos(x.phone) - pos(y.phone)) || ((x.since || 0) - (y.since || 0)));
   const i = last ? a.findIndex(x => x.phone === last) : -1;
   return i > 0 ? [a[i], ...a.slice(0, i), ...a.slice(i + 1)] : a;
 }
+export const readRouting = async env => { const r = pj(await env.RATE.get('ccset:routing').catch(() => null)); return r && typeof r === 'object' ? { order: Array.isArray(r.order) ? r.order.map(String) : [], off: Array.isArray(r.off) ? r.off.map(String) : [] } : null; };
 /* what the caller hears first, and whether agents are rung */
 export function plan({ shabbat, open, agents }) {
   if (shabbat) return { greet: 'closed_vm', ring: false, vmPrompt: '' };
@@ -157,6 +162,9 @@ async function finalize(env, c, d, now) {
       provider: 'telnyx', cost_usd: c.cost_usd == null ? null : c.cost_usd, started_at: new Date(c.created).toISOString(), rang: (c.agents || []).slice(0, c.ai + 1).map(a => a.name) },
     cost: 0 }).catch(() => {});
   if (talked && dur) await addTalk(env, c.agent.phone, dur, c.ended_at).catch(() => {});
+  /* 29/12 the board's counters: every agent who was rung and did not take it, and a call nobody took */
+  if (!c.rejected) { for (const a of (c.agents || []).slice(0, c.ai)) if (!(talked && a.phone === c.agent.phone)) await addStat(env, a.phone, { miss: 1 }, c.ended_at).catch(() => {});
+    if (!talked) await addCentreMiss(env, c.ended_at).catch(() => {}); }
   if (reason === 'voicemail' || reason === 'missed') {
     const last = pj(await env.RATE.get('cclast:' + c.from).catch(() => null)), lastRec = last ? pj(await env.RATE.get('caller:' + last.phone).catch(() => null)) : null;
     const local = digits(c.from).replace(/^972/, '0'), he = reason === 'voicemail' ? 'השאיר/ה הודעה קולית במוקד' : 'התקשר/ה למוקד ולא נענה';
@@ -203,7 +211,7 @@ export async function handleInbound(env, ev, d = {}) {
 
   if (t === 'call.answered' && isCaller) {
     if (c.steps.greet) return { dup: true };
-    const agents = orderAgents(await availableAgents(env), (pj(await env.RATE.get('cclast:' + c.from).catch(() => null)) || {}).phone);
+    const agents = orderAgents(await availableAgents(env), (pj(await env.RATE.get('cclast:' + c.from).catch(() => null)) || {}).phone, await readRouting(env));
     const pl = plan({ shabbat: d.shabbatHold ? !!d.shabbatHold(now) : false, open: inHours(now), agents: agents.length });
     c.steps.greet = now; c.agents = pl.ring ? agents : []; c.ai = 0; c.vm_prompt = pl.vmPrompt; c.state = 'greeting'; c.ringing = pl.ring; await putCall(env, c);
     const g = await play(env, d, c, c.caller_leg, pl.greet, 'g');
@@ -297,14 +305,18 @@ export async function liveCalls(env) {
   for (const k of (page && page.keys) || []) { const c = await getCall(env, k.name.slice('cclive:'.length)); if (c && !c.ended_at) out.push({ id: c.id, from: maskPhone(c.from), name: c.who.name || '', kind: c.who.kind, state: c.state, agent: (c.agent && c.agent.name) || '', since: c.created, bridged_at: c.bridged_at || 0 }); }
   return out.sort((a, b) => a.since - b.since);
 }
-/* rings `toPhone` and joins it to the call as a silent listener: nobody on the call hears her */
+/* rings `toPhone` and joins it to the call. d.mode 'monitor' (default): a silent listener, nobody on the call hears her.
+   d.mode 'whisper' (29/12): the AGENT hears her, the customer does not. Telnyx Dial: supervise_call_control_id + supervisor_role
+   (https://developers.telnyx.com/api-reference/call-commands/dial). Telnyx's own default is 'barge' (both sides hear), so the
+   role is always sent and is only ever one of these two. The supervised leg is the agent's, never the customer's. */
 export async function listenIn(env, id, toPhone, d = {}) {
+  const role = d.mode === 'whisper' ? 'whisper' : 'monitor';
   const c = await getCall(env, id);
   if (!c || c.ended_at || !c.bridged_at || !c.agent || !c.agent.leg) return { ok: false, error: 'not-live', he: 'השיחה לא פעילה כרגע.' };
   if (!/^9725\d{8}$/.test(String(toPhone || ''))) return { ok: false, error: 'no-phone', he: 'אין לך מספר נייד רשום במוקד.' };
   const r = await tx(env, d, '/calls', { connection_id: env.TELNYX_CC_APP_ID, to: e164(toPhone), from: e164(env.CC_NUMBER), timeout_secs: 25, time_limit_secs: MAX_CALL_S,
-    supervise_call_control_id: c.agent.leg, supervisor_role: 'monitor', client_state: stateOf(c.id, 's'), command_id: `${c.id}-s${Math.floor((d.now ? d.now() : Date.now()) / 15000)}` });
-  return r.ok ? { ok: true, he: 'הטלפון שלך מצלצל. לענות כדי להאזין. אף אחד בשיחה לא שומע אותך.' } : { ok: false, error: 'carrier-refused', he: 'הספק לא חיבר את ההאזנה.', detail: `${r.status} ${r.detail || ''}`.trim() };
+    supervise_call_control_id: c.agent.leg, supervisor_role: role, client_state: stateOf(c.id, 's'), command_id: `${c.id}-s${role === 'whisper' ? 'w' : ''}${Math.floor((d.now ? d.now() : Date.now()) / 15000)}` });
+  return r.ok ? { ok: true, mode: role, he: role === 'whisper' ? 'הטלפון שלך מצלצל. לענות כדי לדבר עם הנציגה. הלקוח לא שומע אותך.' : 'הטלפון שלך מצלצל. לענות כדי להאזין. אף אחד בשיחה לא שומע אותך.' } : { ok: false, error: 'carrier-refused', he: 'הספק לא חיבר את ההאזנה.', detail: `${r.status} ${r.detail || ''}`.trim() };
 }
 /* every 10 minutes: a call that ended and whose recording never arrived (15 minutes), or that never ended (3 hours), is written to the log */
 export async function ccSweep(env, d = {}, now = Date.now()) {
