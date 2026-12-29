@@ -246,6 +246,7 @@ h1,h2,h3,h4{font-family:'Rubik',sans-serif;font-weight:500;line-height:1.25}
 #events{background:var(--bg2)}
 .event-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;max-width:700px;margin:0 auto}
 @media(min-width:560px){.event-grid{grid-template-columns:repeat(6,1fr)}}
+@media(min-width:1100px){.event-grid{grid-template-columns:repeat(9,1fr);max-width:1180px}}   /* 29/12 Richard: on a wide screen the nine event types sit on one row, not 6 + 3 */
 .ev-card{display:flex;flex-direction:column;align-items:center;gap:.5rem;padding:1.2rem .8rem;background:var(--card);border:2px solid var(--bdr);border-radius:12px;cursor:pointer;transition:all .2s;text-align:center}
 .ev-card:hover,.ev-card.on{border-color:var(--green);background:var(--green4)}
 .ev-card.on{box-shadow:0 0 0 3px rgba(15,76,53,.15)}
@@ -1385,6 +1386,8 @@ footer{background:var(--pine-deep);border-top:1px solid rgba(168,133,60,.14)}
 #features .feat-acc-hdr{color:var(--navy-t)}
 #features .feat-acc-hdr:hover{border-color:var(--navy);color:var(--navy-t);box-shadow:0 6px 20px rgba(22,35,58,.08)}
 #features .feat-acc-hdr.open{background:#EEF1F7;border-color:var(--navy);border-bottom-color:rgba(22,35,58,.25)}
+:root[data-theme="dark"] #features .feat-acc-hdr.open{background:var(--green4);border-color:var(--bdr2);border-bottom-color:var(--bdr)}   /* 29/12 Richard: in dark mode the open header was a white bar with pale text */
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #features .feat-acc-hdr.open{background:var(--green4);border-color:var(--bdr2);border-bottom-color:var(--bdr)}}
 #features .feat-acc-hdr .acc-arrow{color:var(--navy-t)}
 #features .feat-acc-body{border-color:var(--navy)}
 #features .feat-ico2{background:linear-gradient(140deg,var(--navy) 0%,var(--navy-deep) 100%);border-color:rgba(199,174,122,.3)}
