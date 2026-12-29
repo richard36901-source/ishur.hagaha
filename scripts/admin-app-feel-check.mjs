@@ -244,6 +244,33 @@ for (const scheme of ['light', 'dark']) {
   const c3 = await context(390, 844, 'light', { standalone: true }); const p3 = await c3.newPage(); await p3.goto(BASE + '/next/admin.html', { waitUntil: 'commit' }); let rm = false; for (let i = 0; i < 15; i++) { if (await p3.evaluate(() => document.documentElement.classList.contains('af-boot')).catch(() => false)) rm = true; await p3.waitForTimeout(20); }
   ok('reduced motion: no opening screen', !rm); await c3.close(); }
 
+/* ── nothing jumps when the bar arrives (every frame of the load is sampled); the staff page keeps the bar's place only where the bar was before ── */
+{ const ctx = await context(390, 844, 'light');
+  await ctx.addInitScript(() => { window.__f = []; window.__cls = 0;
+    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value; }).observe({ type: 'layout-shift', buffered: true }); } catch (e) {}
+    const tick = () => { const b = document.body; if (b) { const c = getComputedStyle(b); window.__f.push({ pad: c.paddingTop + ' / ' + c.paddingBottom, bar: !!document.querySelector('nav.ibar'), ph: document.documentElement.classList.contains('af-ph'), css: !!document.getElementById('afCss') }); } requestAnimationFrame(tick); };
+    requestAnimationFrame(tick); });
+  const read = (p) => p.evaluate(() => { const f = window.__f; return { n: f.length, before: f.filter((x) => !x.bar).length, pads: [...new Set(f.map((x) => x.pad))], phBefore: f.filter((x) => !x.bar && x.ph).length, cssBefore: f.filter((x) => !x.bar && x.css).length, bar: !!document.querySelector('nav.ibar'), cls: Math.round(window.__cls * 10000) / 10000,
+    tc: (document.querySelector('meta[name="theme-color"]') || {}).content || '', note: localStorage.getItem('ishur_af_sub') || '' }; });
+  for (const pg of PAGES.slice(0, 4)) {
+    const one = await page(ctx, pg.url, 900); const v1 = await read(one.p); await one.p.close();
+    const two = await page(ctx, pg.url, 900); const v2 = await read(two.p);
+    if (pg.id === 'crew') {
+      ok('no jump · crew, first visit on this phone: the file does nothing before the bar is there (a hostess never gets a bar place)', v1.bar && v1.cssBefore === 0 && v1.phBefore === 0 && /crew\.html/.test(v1.note), J({ frames: v1.n, before: v1.before, note: v1.note }));
+      ok('no jump · crew, next visits: the phone\'s status bar takes the bar\'s colour (first theme-color in the head)', /^#0a2119$/i.test(v2.tc), v2.tc);
+    } else ok('no jump · ' + pg.id + ', first visit: the page\'s top and bottom space is the same in every frame, before and after the bar', v1.bar && v1.pads.length === 1, J({ frames: v1.n, before: v1.before, pads: v1.pads, cls: v1.cls }));
+    ok('no jump · ' + pg.id + ', next visits: the page\'s top and bottom space is the same in every frame, before and after the bar', v2.bar && v2.pads.length === 1 && v2.n > 5, J({ frames: v2.n, before: v2.before, pads: v2.pads, cls: v2.cls }));
+    if (pg.id === 'week') {
+      await two.p.tap('.ibar-in > .ibar-more:not(.tp-dock)'); await two.p.waitForTimeout(450);
+      const g = await two.p.evaluate(() => { const r = document.querySelector('.ibar-grab').getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + 40); return { h: Math.round(r.height), hit: !!(el && el.closest('.ibar-grab')) }; });
+      ok('sheet: the handle takes the finger over 44px of height', g.hit, J(g));
+      const shut = await two.p.evaluate(() => { document.querySelector('.ibar-shade').dispatchEvent(new MouseEvent('click', { bubbles: false })); return !document.querySelector('.ibar-menu').classList.contains('on'); });
+      ok('sheet: the backdrop closes it by its own listener (a press that never reaches the document, as on the iPhone)', shut);
+    }
+    await two.p.close();
+  }
+  await ctx.close(); }
+
 /* ── the manifest of the installed app ── */
 { const m = JSON.parse(fs.readFileSync(path.join(ROOT, 'next/manifest.webmanifest'), 'utf8'));
   ok('manifest: name, short name, standalone, colours, scope and start inside /next/', !!m.name && !!m.short_name && m.display === 'standalone' && /^#/.test(m.theme_color) && /^#/.test(m.background_color) && m.scope === '/next/' && m.start_url.startsWith('/next/'), J([m.name, m.short_name, m.display]));

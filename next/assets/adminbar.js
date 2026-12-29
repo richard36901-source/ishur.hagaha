@@ -305,6 +305,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
       '.ibar-menu.drag,.ibar-shade.drag{transition:none}' +
       '.ibar-grab{display:flex;position:sticky;top:0;z-index:1;align-items:center;justify-content:center;height:30px;margin:0 -.3rem;background:#0F2E22;border-radius:8px 8px 0 0;touch-action:none;cursor:grab}' +
       '.ibar-grab::before{content:"";width:36px;height:4px;border-radius:2px;background:rgba(248,244,234,.36)}' +
+      '.ibar-grab::after{content:"";position:absolute;left:0;right:0;top:0;height:44px}' +   /* the finger's target is 44px, the handle looks 30px */
       '.ibar-menu .af-n{display:block;margin-inline-start:auto;min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:99px;background:#D8402F;color:#fff;font:700 11.5px/20px system-ui,sans-serif;font-style:normal;text-align:center}.ibar-menu .af-n:empty{display:none}' +
     '}' +
     '@media (max-width:768px) and (prefers-reduced-transparency:reduce){.ibar{background:#0A2119;-webkit-backdrop-filter:none;backdrop-filter:none}}' +
@@ -568,6 +569,9 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     };
     seat(); if (mq) { if (mq.addEventListener) mq.addEventListener('change', seat); else if (mq.addListener) mq.addListener(seat); }
     document.addEventListener('click', function () { closeSheet(false); });
+    /* the dark area above the sheet closes it by its own listener too: Safari on the iPhone does not pass a press on a plain
+       element up to the document */
+    shade.addEventListener('click', function () { closeSheet(false); });
     var isPhone = function () { return !!(mq && mq.matches); };
     /* the tasks button of the bar (assets/teampanel.js puts it before "עוד") is the first row of the sheet on the phone; its count is copied to the row and to a dot on "עוד" */
     var syncTasks = function () {

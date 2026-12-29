@@ -14,6 +14,13 @@
   try {
     var d = document, root = d.documentElement;
     if (/[?&]embed=1/.test(location.search)) return;   /* a frame inside center.html: the shell has the bar */
+    /* the staff page (crew.html and its twin) gets the bar only for an owner or a manager, and only after its first answer from the
+       server. Its script tag says data-bar="known": there this file does its work only on a phone where the bar was drawn on this
+       page before (the same note the bar keeps, ishur_af_sub). A hostess gets nothing from this file. */
+    var known = false; try { known = !!d.currentScript && d.currentScript.getAttribute('data-bar') === 'known'; } catch (e) {}
+    var m = /[?&]view=([a-z]+)/.exec(location.search), key = (location.pathname.split('/').pop() || 'admin.html') + '?' + (m ? m[1] : '');
+    var map = {}; try { map = JSON.parse(localStorage.getItem('ishur_af_sub') || '{}') || {}; } catch (e) { map = {}; }
+    if (known && map[key] !== 0 && map[key] !== 1) return;
     var mm = function (q) { try { return !!(window.matchMedia && matchMedia(q).matches); } catch (e) { return false; } };
     /* 1. the same rule as the bar's own (next/assets/adminbar.js tApply): a saved choice wins, otherwise the device decides */
     var t = ''; try { t = localStorage.getItem('ishur_theme') || ''; } catch (e) {}
@@ -36,17 +43,21 @@
 
     /* 2. which pages carry the row of parts on top: the bar writes it down the first time it draws each page (ishur_af_sub);
           until then "yes", which is true for nearly every page */
-    var m = /[?&]view=([a-z]+)/.exec(location.search), key = (location.pathname.split('/').pop() || 'admin.html') + '?' + (m ? m[1] : '');
-    var sub = 1; try { var map = JSON.parse(localStorage.getItem('ishur_af_sub') || '{}'); if (map && map[key] === 0) sub = 0; } catch (e) {}
+    var sub = map[key] === 0 ? 0 : 1;
     root.classList.add('af-ph'); if (sub) root.classList.add('af-sub');
-    /* a page whose bar never arrives (a script that failed to load) must not keep an empty bar */
-    window.addEventListener('load', function () { setTimeout(function () { if (!d.querySelector('nav.ibar')) root.classList.remove('af-ph', 'af-sub'); }, 1500); });
+    /* a page whose bar never arrives (a script that failed to load, or the staff page opened by someone who is not a manager any
+       more) must not keep an empty bar; the staff page also forgets its note, so the next visit keeps no place */
+    window.addEventListener('load', function () { setTimeout(function () {
+      if (d.querySelector('nav.ibar')) return;
+      root.classList.remove('af-ph', 'af-sub'); var tc = d.querySelector('meta[name="theme-color"][data-af]'); if (tc) tc.remove();
+      if (known) { try { var mp = JSON.parse(localStorage.getItem('ishur_af_sub') || '{}') || {}; delete mp[key]; localStorage.setItem('ishur_af_sub', JSON.stringify(mp)); } catch (e) {} }
+    }, known ? 4000 : 1500); });
 
     /* 3. the status bar of the phone: the bar's colour. Only on the phone, so the title bar of the app on a computer stays as it is. */
     var mq = window.matchMedia ? matchMedia('(max-width:768px)') : null;
     var paintMeta = function () {
       var el = d.querySelector('meta[name="theme-color"][data-af]');
-      if (mq && mq.matches) { if (!el) { el = d.createElement('meta'); el.name = 'theme-color'; el.setAttribute('data-af', ''); (d.head || root).appendChild(el); } el.content = PINE; }
+      if (mq && mq.matches) { if (!el) { el = d.createElement('meta'); el.name = 'theme-color'; el.setAttribute('data-af', ''); var hd = d.head || root; hd.insertBefore(el, hd.firstChild); } el.content = PINE; }   /* first in the head: the browser takes the first one that fits, and a page may carry its own */
       else if (el) el.remove();
     };
     paintMeta(); if (mq) { if (mq.addEventListener) mq.addEventListener('change', paintMeta); else if (mq.addListener) mq.addListener(paintMeta); }
