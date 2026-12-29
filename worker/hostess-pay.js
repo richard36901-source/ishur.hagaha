@@ -75,7 +75,9 @@ async function readLog(env, days) {
   for (const day of days) { const page = await env.RATE.list({ prefix: 'stafflog:' + day + ':', limit: 1000 }).catch(() => null); for (const k of (page && page.keys) || []) { const p = k.name.split(':'), m = k.metadata || {}; log.push({ day: p[1], ts: Number(p[2]), phone: p[3], kind: m.k || 'note', time: m.t || '' }); } }
   return log;
 }
-export async function payData(env, { month, kvPrefix, fresh = {} }) {
+/* the stored shifts with their amounts (hours x rate, or the per-event rate). One read for the pay screen and for the profit
+   calculation (ops-money.js profitInputs), so an event's hostess cost is the sum the pay screen shows for it. month '' = every month. */
+export async function readShifts(env, { month = '', kvPrefix, fresh = {} }) {
   const [ids, staffKv] = await Promise.all([env.RATE.get('hostshiftidx').then(v => pj(v || 'null') || []).catch(() => []), kvPrefix(env, 'staff:')]);
   const stored = {}; await Promise.all(ids.filter(id => ID_RE.test(id)).map(async id => { const x = pj(await env.RATE.get('hostshift:' + id).catch(() => null) || 'null'); if (x) stored[id] = x; }));
   const payKv = {}; await Promise.all(Object.keys(staffKv).map(async ph => { const v = await env.RATE.get('hostpay:' + ph).catch(() => null); if (v) payKv[ph] = v; }));
@@ -84,6 +86,10 @@ export async function payData(env, { month, kvPrefix, fresh = {} }) {
   const names = {}; for (const [ph, v] of Object.entries(staffKv)) names[ph] = (pj(v) || {}).name || '';
   const days = [...new Set(Object.values(stored).map(s => s.date).filter(d => d && (!month || d.startsWith(month))))].slice(0, 62);
   const shifts = buildShifts({ stored, pay, names, log: await readLog(env, days), month });
+  return { shifts, pay, names };
+}
+export async function payData(env, { month, kvPrefix, fresh = {} }) {
+  const { shifts, pay, names } = await readShifts(env, { month, kvPrefix, fresh });
   const receipts = {};
   for (const ph of Object.keys(names)) { const ref = ph + ':' + month; const meta = fresh.receipt && fresh.receipt[ref] !== undefined ? fresh.receipt[ref] : ((await env.RATE.getWithMetadata('hostrcpt:' + ref, { type: 'stream' }).catch(() => null)) || {}).metadata; if (meta) receipts[ph] = { name: meta.name || '', at: meta.at || '', url: `/api/hostess-receipt?ref=${encodeURIComponent(ref)}&sig=${await sign(env, ref)}` }; }
   return { ok: true, month, shifts, totals: monthTotals(shifts), pay: Object.fromEntries(Object.keys(names).map(ph => [ph, pay[ph] || normPay(null)])), receipts };

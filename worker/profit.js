@@ -51,6 +51,26 @@ export function eventCostRows(extras = [], assigned = {}) {
 }
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+/* 29/12 the hostess pay of each event, from the two places it is kept. asg: the assignment rows with a typed `pay`
+   (hostess_assignments). shifts: the pay-clock shifts of the pay screen (hostess-pay.js readShifts: {tok8, date, amount, paid}).
+   An event with assignment pay keeps it and its shifts are not added (the same money). A shift with no amount yet (no hours, or no
+   rate) is not a cost of 0: the event is listed in `missing`, and its line carries no % until the pay is known. */
+export function hostessCosts(asg = [], shifts = [], { from = PROFIT_FROM } = {}) {
+  const byTok = {}, rows = [], missing = {}, fromAsg = new Set();
+  for (const a of asg || []) {
+    const p = Number(a && a.pay) || 0; if (!p || a.status === 'proposed' || !a.date || String(a.date) < from) continue;
+    const t8 = String(a.event_token || '').slice(0, 8); byTok[t8] = r2((byTok[t8] || 0) + p); fromAsg.add(t8);
+    rows.push({ line: 'hostess', name: 'דיילות', day: String(a.date).slice(0, 10), ils: p, tok8: t8, verified: true, source: 'assignments' });
+  }
+  for (const s of shifts || []) {
+    const t8 = String((s && s.tok8) || ''); if (!t8 || fromAsg.has(t8) || !s.date || String(s.date) < from) continue;
+    const p = r2(s.amount); if (!(p > 0)) { missing[t8] = (missing[t8] || 0) + 1; continue; }
+    byTok[t8] = r2((byTok[t8] || 0) + p);
+    rows.push({ line: 'hostess', name: 'דיילות', day: String(s.date).slice(0, 10), ils: p, tok8: t8, verified: true, source: 'shifts' });
+  }
+  return { byTok, rows, missing };
+}
+
 export const vatIn = (gross) => r2((Number(gross) || 0) * VAT_PCT / (100 + VAT_PCT));
 
 export function payMethod(e) {
@@ -167,7 +187,7 @@ export function eventLine(ev) {
   const revenue = r2(ev.revenue), vat = vatIn(revenue), net = r2(revenue - vat);
   const costs = r2((Number(ev.fee) || 0) + (Number(ev.msgs_cost) || 0) + (Number(ev.calls_cost) || 0) + (Number(ev.hostess_pay) || 0) + (Number(ev.extra_cost) || 0));
   const profit = r2(net - costs);
-  return { ...ev, revenue, vat, net, margin: profit, profit, margin_pct: net > 0 ? Math.round(1000 * profit / net) / 10 : null };
+  return { ...ev, revenue, vat, net, margin: profit, profit, margin_pct: net > 0 && !ev.hostess_missing ? Math.round(1000 * profit / net) / 10 : null };   /* 29/12 no % while a hostess shift of the event has no pay yet */
 }
 /* events + what no event carries (ads, fixed costs, the WhatsApp/calls spend not tied to an event, income with no event) = the months */
 export function eventView(events, report) {

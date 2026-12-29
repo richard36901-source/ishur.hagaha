@@ -524,6 +524,8 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
   .pf-legend i{display:inline-block;width:.8rem;height:.8rem;border-radius:3px;border:1px solid var(--line);vertical-align:-.12rem;margin-inline-end:.3rem}
   .pf-legend b{color:var(--ink)}
   i.pf-top,tr.pf-top td.pf-pct b{background:rgba(15,76,53,.15)}
+  td.pf-pct small.pf-miss{color:#8a5a14;background:rgba(180,136,74,.15);border-radius:6px;padding:2px 8px;white-space:nowrap;cursor:help}
+  html[data-theme=dark] td.pf-pct small.pf-miss{color:#e2c48d;background:rgba(180,136,74,.2)}
   i.pf-ok,tr.pf-ok td.pf-pct b{background:rgba(15,76,53,.05)}
   i.pf-low,tr.pf-low td.pf-pct b{background:rgba(180,136,74,.15)}
   i.pf-weak,tr.pf-weak td.pf-pct b{background:rgba(168,64,47,.08)}
@@ -1653,7 +1655,8 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
       return { e: e, name: String(e.name || e.client || ''), date: String(e.date || ''), plan: String(e.plan || '') + (e.tier ? ' ' + e.tier : ''),
         sum: sum, cost: cost, other: other, vat: L ? Number(L.vat) || 0 : null, fee: L ? Number(L.fee) || 0 : null, net: net, profit: profit, pct: pct, band: b ? b.k : '', guests: Number(e.guests) || 0, tierN: isFinite(tierN) ? tierN : 0,
         confirmed: Number(e.confirmed) || 0, seats: Number(e.seats) || 0, pending: Number(e.pending) || 0, need_call: Number(e.need_call) || 0,
-        invoice: e.invoice ? 1 : 0, file: e.file_uploaded ? 1 : 0, hold: o.hold ? 1 : 0, done: !!o.done, cancelled: !!e.cancelled, sched: Number(e.scheduled) || 0, paidAt: String(e.paid_at || '') };
+        invoice: e.invoice ? 1 : 0, file: e.file_uploaded ? 1 : 0, hold: o.hold ? 1 : 0, done: !!o.done, cancelled: !!e.cancelled, sched: Number(e.scheduled) || 0, paidAt: String(e.paid_at || ''),
+        hmiss: L ? Number(L.hostess_missing) || 0 : 0 };   /* 29/12 hostess shifts of the event with no pay yet: no % is shown */
     }
     var KIND = { name: 'text', plan: 'text', date: 'date' };   /* every other column is a number */
     /* a new array in the asked order; an empty value goes last in both directions; equal rows keep the order they came in */
@@ -1872,7 +1875,7 @@ if(!/^[a-z-]+\.html(\?view=[a-z]+)?(#[a-z]+)?$/.test(h)||h==='admin.html')return
         '<td>' + pr.sum.toLocaleString('he-IL') + '</td>' +
         '<td>' + (hasLine ? (pr.cost ? pr.cost.toFixed(2) : '0') : '—') + '</td>' +
         '<td title="' + profitTip + '" style="font-weight:600;color:' + (!hasLine ? 'inherit' : pr.profit >= 0 ? '#0F4C35' : '#A8402F') + '">' + (hasLine ? pr.profit.toLocaleString('he-IL') : '—') + '</td>' +
-        '<td class="pf-pct">' + (band ? '<b dir="ltr">' + pr.pct + '%</b> <small>' + band.label + '</small>' : '—') + '</td>' +
+        '<td class="pf-pct">' + (pr.hmiss ? '<small class="pf-miss" title="לאירוע שובצו דיילות, והשכר שלהן עוד לא נרשם (שעות או תעריף). בלי השכר אין אחוז רווח אמיתי.">חסר שכר דיילות</small>' : band ? '<b dir="ltr">' + pr.pct + '%</b> <small>' + band.label + '</small>' : '—') + '</td>' +
         '<td>' + invPill + '</td>' +
         '<td>' + filePill + '</td>' +
         '<td>' + e.guests + '</td>' +
