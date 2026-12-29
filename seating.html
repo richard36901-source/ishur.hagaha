@@ -100,6 +100,42 @@
   .fsize{position:relative}
   .world{position:absolute;left:0;top:0;transform-origin:0 0;direction:rtl;
     background:linear-gradient(var(--grid) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/24px 24px}
+  /* 29/12 Richard: a background for the hall that the couple chooses. No data-bg = the look of always (the grid).
+     Tables, hall items and their text sit on their own opaque cards, so every floor keeps them readable. */
+  .world[data-bg=plain]{background:#F1ECE1}
+  .world[data-bg=parquet]{background:repeating-linear-gradient(90deg,rgba(90,60,25,.13) 0 2px,transparent 2px 96px),repeating-linear-gradient(0deg,rgba(90,60,25,.09) 0 1px,transparent 1px 24px),#E4CFA8}
+  .world[data-bg=stone]{background:linear-gradient(rgba(70,70,70,.16) 2px,transparent 2px) 0 0/120px 120px,linear-gradient(90deg,rgba(70,70,70,.16) 2px,transparent 2px) 0 0/120px 120px,#DEDCD6}
+  .world[data-bg=garden]{background:radial-gradient(rgba(40,90,40,.18) 1.5px,transparent 2px) 0 0/18px 18px,radial-gradient(rgba(255,255,255,.2) 1px,transparent 1.5px) 9px 9px/18px 18px,#BFD3A6}
+  .world[data-bg=pool]{background:repeating-linear-gradient(0deg,rgba(110,80,40,.13) 0 1.5px,transparent 1.5px 30px),#E6D6BA}
+  .world[data-bg=beach]{background:radial-gradient(rgba(150,110,50,.2) 1px,transparent 1.6px) 0 0/14px 14px,radial-gradient(rgba(255,255,255,.35) 1px,transparent 1.5px) 7px 9px/22px 22px,#ECDCB4}
+  .world[data-bg=classic]{background:repeating-linear-gradient(90deg,rgba(90,60,25,.13) 0 2px,transparent 2px 96px),repeating-linear-gradient(0deg,rgba(90,60,25,.09) 0 1px,transparent 1px 24px),#E9D7B3}
+  .world[data-bg=evening]{background:#1B2230}
+  .world[data-bg=image]{background:var(--floor)}
+  html[data-theme=dark] .world[data-bg=plain]{background:#1D201D}
+  html[data-theme=dark] .world[data-bg=parquet]{background:repeating-linear-gradient(90deg,rgba(0,0,0,.28) 0 2px,transparent 2px 96px),repeating-linear-gradient(0deg,rgba(0,0,0,.2) 0 1px,transparent 1px 24px),#3A2C1C}
+  html[data-theme=dark] .world[data-bg=stone]{background:linear-gradient(rgba(255,255,255,.07) 2px,transparent 2px) 0 0/120px 120px,linear-gradient(90deg,rgba(255,255,255,.07) 2px,transparent 2px) 0 0/120px 120px,#2B2D2E}
+  html[data-theme=dark] .world[data-bg=garden]{background:radial-gradient(rgba(150,200,140,.14) 1.5px,transparent 2px) 0 0/18px 18px,#1F3322}
+  html[data-theme=dark] .world[data-bg=pool]{background:repeating-linear-gradient(0deg,rgba(0,0,0,.25) 0 1.5px,transparent 1.5px 30px),#3A3024}
+  html[data-theme=dark] .world[data-bg=beach]{background:radial-gradient(rgba(255,230,170,.1) 1px,transparent 1.6px) 0 0/14px 14px,#3B3423}
+  html[data-theme=dark] .world[data-bg=classic]{background:repeating-linear-gradient(90deg,rgba(0,0,0,.28) 0 2px,transparent 2px 96px),repeating-linear-gradient(0deg,rgba(0,0,0,.2) 0 1px,transparent 1px 24px),#3A2C1C}
+  /* the scenery (drawn by the page, bgScene): at the edges and behind, under every table and hall item */
+  .scene{position:absolute;left:0;top:0;z-index:0;pointer-events:none;user-select:none;-webkit-user-select:none}
+  .scene svg{display:block}
+  html[data-theme=dark] .scene[data-s=garden],html[data-theme=dark] .scene[data-s=pool],html[data-theme=dark] .scene[data-s=beach],html[data-theme=dark] .scene[data-s=classic]{filter:brightness(.5) saturate(.8)}
+  /* our name, quiet, on every chosen background (the look of the inbox wallpaper: the gold line and dot over the serif name).
+     It lies under the tables and the hall items, so it is never over a name or a number. Not printed. */
+  .world[data-bg]::after{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='460' height='300'%3E%3Cg opacity='.07'%3E%3Cline x1='150' y1='112' x2='212' y2='112' stroke='%238A6D2F'/%3E%3Ccircle cx='230' cy='112' r='3' fill='%238A6D2F'/%3E%3Cline x1='248' y1='112' x2='310' y2='112' stroke='%238A6D2F'/%3E%3Ctext x='230' y='158' text-anchor='middle' font-family='Georgia%2CTimes New Roman%2Cserif' font-size='38' fill='%230F2E22'%3Eishur.io%3C/text%3E%3C/g%3E%3C/svg%3E") 30px 40px/460px 300px repeat}
+  .world[data-bg=evening]::after,html[data-theme=dark] .world[data-bg]::after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='460' height='300'%3E%3Cg opacity='.07'%3E%3Cline x1='150' y1='112' x2='212' y2='112' stroke='%23C7AE7A'/%3E%3Ccircle cx='230' cy='112' r='3' fill='%23C7AE7A'/%3E%3Cline x1='248' y1='112' x2='310' y2='112' stroke='%23C7AE7A'/%3E%3Ctext x='230' y='158' text-anchor='middle' font-family='Georgia%2CTimes New Roman%2Cserif' font-size='38' fill='%23F8F4EA'%3Eishur.io%3C/text%3E%3C/g%3E%3C/svg%3E")}
+  .bgimg{position:absolute;left:0;top:0;z-index:0;height:auto;max-width:none;pointer-events:none;user-select:none;-webkit-user-select:none}
+  .floor[data-bg] .hint{background:var(--card);border:1px solid var(--bdr);border-radius:8px;padding:.25rem .6rem;color:var(--ink2)}
+  .bg-sw{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin:0 0 .9rem}
+  .bg-sw button{display:flex;flex-direction:column;align-items:stretch;gap:.3rem;min-height:76px;padding:.35rem;border:1.5px solid var(--bdr);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:.82rem;cursor:pointer}
+  .bg-sw button[aria-pressed=true]{border-color:var(--green);box-shadow:0 0 0 2px var(--green)}
+  .bg-sw i{display:block;flex:1;min-height:36px;border-radius:6px;border:1px solid var(--bdr)}
+  .bg-sw i.world{position:relative;transform:none;overflow:hidden}.bg-sw i.world::after{background-size:92px 60px;background-position:center}
+  .bg-row{display:flex;align-items:center;gap:.6rem;margin:.5rem 0;font-size:.88rem}.bg-row span{flex:none;min-width:6.5rem}
+  .bg-row input[type=range]{flex:1;min-height:44px;accent-color:var(--green)}
+  .bg-up{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.2rem 0 .4rem}
   .tbl{position:absolute;z-index:2;background:var(--card);border:2px solid var(--bdr);border-radius:50%;box-shadow:0 4px 14px rgba(0,0,0,.08);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:box-shadow .15s,border-color .15s}
   .tbl.rect{border-radius:8px}
   .tbl.drag{box-shadow:0 14px 34px rgba(0,0,0,.22);z-index:5;border-color:var(--green)}
@@ -244,6 +280,10 @@
   /* ── the printed document: page 1 the whole hall, then who sits where, then the index for the door ── */
   @media print{
     @page land{size:A4 landscape;margin:10mm}
+    /* 29/12 Richard: our name also on paper: a very light grey pattern behind the pages (kept by the browser: print-color-adjust)
+       and one small line at the foot. Names and table numbers stay black on it, also on a black-and-white printer. */
+    #printDoc{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='460' height='300'%3E%3Cg opacity='.07'%3E%3Cline x1='150' y1='112' x2='212' y2='112' stroke='%23000'/%3E%3Ccircle cx='230' cy='112' r='3' fill='%23000'/%3E%3Cline x1='248' y1='112' x2='310' y2='112' stroke='%23000'/%3E%3Ctext x='230' y='158' text-anchor='middle' font-family='Georgia%2CTimes New Roman%2Cserif' font-size='38' fill='%23000'%3Eishur.io%3C/text%3E%3C/g%3E%3C/svg%3E") 0 0/92mm 60mm repeat;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .pp-brand{margin:5mm 0 0;font-size:8pt;color:#444;text-align:center}
     .pp-plan{break-after:page;page-break-after:always}
     .pp-plan.land{page:land}
     .pp-plan svg{display:block;width:100%;height:226mm;margin:0 auto}
@@ -258,12 +298,12 @@
     .pp-t ol{list-style:none;margin:0;padding:0}
     .pp-t li{display:flex;justify-content:space-between;gap:3mm;padding:1.1mm 2.5mm;border-top:.4pt solid #ddd;font-size:10pt}
     .pp-t li small{color:#555;white-space:nowrap}
-    .pp-t li.e{color:#888;font-size:9pt}
+    .pp-t li.e{color:#666;font-size:9pt}
     .pp-index{break-before:page;page-break-before:always}
     .pp-ix{columns:3;column-gap:7mm;font-size:9.5pt}
     .pp-ix div{display:flex;justify-content:space-between;gap:2mm;padding:.9mm 0;border-bottom:.4pt dotted #aaa;break-inside:avoid}
     .pp-ix div b{white-space:nowrap}
-    .pp-ix h4{margin:2.5mm 0 .5mm;font-size:10.5pt;color:#A8853C;break-after:avoid}
+    .pp-ix h4{margin:2.5mm 0 .5mm;font-size:10.5pt;color:#6B5320;break-after:avoid}
   }
 </style>
 <!-- 06/12 app mode: no scroll line (app session request) --><script>if(/[?&]app=1(&|$)/.test(location.search))document.documentElement.classList.add("in-app")</script><style>html.in-app{scrollbar-width:none}html.in-app::-webkit-scrollbar,html.in-app ::-webkit-scrollbar{display:none;width:0;height:0}</style>
@@ -289,6 +329,7 @@
   <span class="sp-grow only-desk"></span>
   <button type="button" class="ic-btn ic-btn-secondary ic-btn-sm only-desk" id="hallBtn">ייבוא מהאולם</button>
   <button type="button" class="ic-btn ic-btn-secondary ic-btn-sm only-desk" id="tplBtn">תבניות</button>
+  <button type="button" class="ic-btn ic-btn-secondary ic-btn-sm only-desk" id="bgBtn">רקע האולם</button>
   <button type="button" class="ic-btn ic-btn-primary ic-btn-sm only-desk" id="addRound"><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg><span>שולחן עגול</span></button>
   <button type="button" class="ic-btn ic-btn-secondary ic-btn-sm only-desk" id="addRect"><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg><span>שולחן ארוך</span></button>
   <button type="button" class="ic-btn ic-btn-secondary ic-btn-sm only-desk" id="addObj"><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg><span>חופה, בר, במה</span></button>
@@ -772,6 +813,7 @@
     world.style.width = WW + 'px'; world.style.height = WH + 'px'; world.style.transform = 'scale(' + Z + ')';
     $('fsize').style.width = Math.floor(WW * Z) + 'px'; $('fsize').style.height = Math.floor(WH * Z) + 'px';
     $('zVal').textContent = Math.round(Z * 100) + '%';
+    if (typeof bgScene === 'function' && BG && BG.style) bgScene();
   }
   function setZoom(z, user) { Z = Math.max(.3, Math.min(2, Math.round(z * 100) / 100)); if (user) zoomed = true; fitWorld(); }
   function zoomFit() { var e = extent(), cw = fscroll.clientWidth, ch = fscroll.clientHeight; if (!cw || !e.w) { setZoom(1); return; } setZoom(phone() ? Math.max(.5, Math.min(1, (cw - 4) / (e.w + 40))) : Math.min(1, (cw - 4) / (e.w + 40), (ch - 4) / (e.h + 40))); fscroll.scrollLeft = 0; fscroll.scrollTop = 0; }
@@ -1101,10 +1143,114 @@
     ask();
   }
   $('hallBtn').addEventListener('click', hallDialog);
+  /* ── 29/12 Richard: the hall's background. One of a few drawn floors, or a picture of the hall's own sketch under the
+     tables (how strong, how wide). Kept per event (worker venue.js, /api/hall-bg). Nothing chosen = the look of always.
+     The print and the downloaded picture stay without it. */
+  var BG = { style: '', op: .6, w: 1400, img: false }, bgUrl = '';
+  var BG_NAMES = [['', 'בלי רקע'], ['plain', 'חלק'], ['parquet', 'פרקט'], ['stone', 'אבן'], ['garden', 'גן ירוק'], ['pool', 'ליד הבריכה'], ['beach', 'חוף וחול'], ['classic', 'אולם ורחבת ריקודים'], ['evening', 'ערב עם אורות']];
+  function bgCall(body) { return fetch(CFG.endpoint('hall-bg'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ token: token }, body || {})) }); }
+  function bgPaint() {
+    var w = $('world'), fl = $('floor'), im = $('bgImg');
+    if (BG.style) { w.setAttribute('data-bg', BG.style); fl.setAttribute('data-bg', BG.style); } else { w.removeAttribute('data-bg'); fl.removeAttribute('data-bg'); }
+    if (BG.style === 'image' && bgUrl) {
+      if (!im) { im = document.createElement('img'); im.id = 'bgImg'; im.className = 'bgimg'; im.alt = ''; im.draggable = false; w.insertBefore(im, w.firstChild); }
+      if (im.getAttribute('src') !== bgUrl) im.src = bgUrl;
+      im.style.width = BG.w + 'px'; im.style.opacity = BG.op;
+    } else if (im) im.remove();
+    bgScene();
+  }
+  /* the scenery of a chosen background, drawn here as SVG (no photos, nothing from outside). It is sized to where the tables
+     are and keeps to the edges: greenery around a garden, a pool beside the tables, the sea below a beach, a dance floor
+     in the middle of a classic hall, soft light spots in an evening hall. */
+  var SCENIC = { garden: 1, pool: 1, beach: 1, classic: 1, evening: 1 }, sceneKey = '';
+  function bgScene() {
+    var w = $('world'), el = $('bgScene');
+    if (!SCENIC[BG.style]) { if (el) el.remove(); sceneKey = ''; return; }
+    var e = extent(), ph = phone();
+    /* at least what the screen shows, so the edges of the scene are the edges of the view */
+    var W = Math.round(Math.max(e.w + (ph ? 150 : 300), Math.min(2400, fscroll.clientWidth / Z))), H = Math.round(Math.max(e.h + (ph ? 170 : 240), Math.min(2000, fscroll.clientHeight / Z))), key = BG.style + ':' + W + ':' + H;
+    if (key === sceneKey && el) return;
+    sceneKey = key;
+    var rnd = (function (seed) { return function () { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }; })(7), s = '', i, x, y;
+    if (BG.style === 'garden') {
+      var bush = function (cx, cy, r) { var g = ['#5E8F4E', '#6FA35C', '#4F7F45', '#86B36E'], o = ''; for (var k = 0; k < 4; k++) o += '<circle cx="' + (cx + (rnd() - .5) * r).toFixed(0) + '" cy="' + (cy + (rnd() - .5) * r).toFixed(0) + '" r="' + (r * (.45 + rnd() * .3)).toFixed(0) + '" fill="' + g[k] + '"/>'; if (rnd() > .55) o += '<circle cx="' + cx + '" cy="' + cy + '" r="3.5" fill="' + (rnd() > .5 ? '#F3E3A0' : '#F6F1E7') + '"/>'; return o; };
+      for (x = 26; x < W; x += 64) { s += bush(x, 16, 26) + bush(x + 20, H - 16, 26); }
+      for (y = 70; y < H - 40; y += 64) { s += bush(14, y, 24) + bush(W - 14, y + 20, 24); }
+    } else if (BG.style === 'pool') {
+      var pw = ph ? 96 : 170, px = W - pw - 26, py = 46, phh = H - 92;
+      s += '<rect x="' + (px - 12) + '" y="' + (py - 12) + '" width="' + (pw + 24) + '" height="' + (phh + 24) + '" rx="34" fill="#F4EEE2" stroke="#D8CBB0"/>' +
+        '<rect x="' + px + '" y="' + py + '" width="' + pw + '" height="' + phh + '" rx="26" fill="#7CC4D8"/><rect x="' + (px + 8) + '" y="' + (py + 8) + '" width="' + (pw - 16) + '" height="' + (phh - 16) + '" rx="20" fill="#93D2E2"/>';
+      for (y = py + 40; y < py + phh - 20; y += 46) s += '<path d="M' + (px + 22) + ' ' + y + ' q' + ((pw - 44) / 4).toFixed(0) + ' -9 ' + ((pw - 44) / 2).toFixed(0) + ' 0 t' + ((pw - 44) / 2).toFixed(0) + ' 0" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2"/>';
+      for (y = py + 30; y < py + phh - 30; y += 120) s += '<rect x="' + (px - 58) + '" y="' + y + '" width="30" height="62" rx="6" fill="#fff" stroke="#D8CBB0"/><rect x="' + (px - 58) + '" y="' + y + '" width="30" height="16" rx="6" fill="#E7DCC6"/>';
+    } else if (BG.style === 'beach') {
+      var sy = H - (ph ? 70 : 96);
+      s += '<path d="M0 ' + sy + ' q' + (W / 8).toFixed(0) + ' -22 ' + (W / 4).toFixed(0) + ' 0 t' + (W / 4).toFixed(0) + ' 0 t' + (W / 4).toFixed(0) + ' 0 t' + (W / 4).toFixed(0) + ' 0 V' + H + ' H0 Z" fill="#F7F2E4"/>' +
+        '<path d="M0 ' + (sy + 12) + ' q' + (W / 8).toFixed(0) + ' -22 ' + (W / 4).toFixed(0) + ' 0 t' + (W / 4).toFixed(0) + ' 0 t' + (W / 4).toFixed(0) + ' 0 t' + (W / 4).toFixed(0) + ' 0 V' + H + ' H0 Z" fill="#8CCBD6"/>' +
+        '<path d="M0 ' + (sy + 44) + ' q' + (W / 8).toFixed(0) + ' -18 ' + (W / 4).toFixed(0) + ' 0 t' + (W / 4).toFixed(0) + ' 0 t' + (W / 4).toFixed(0) + ' 0 t' + (W / 4).toFixed(0) + ' 0 V' + H + ' H0 Z" fill="#6FB6C6"/>';
+      for (i = 0; i < 3; i++) { x = 26 + i * 8; y = 60 + i * Math.max(120, (sy - 160) / 3); s += '<circle cx="' + x + '" cy="' + y.toFixed(0) + '" r="20" fill="#E9A47C"/><path d="M' + x + ' ' + y.toFixed(0) + ' l20 0 M' + x + ' ' + y.toFixed(0) + ' l-10 17 M' + x + ' ' + y.toFixed(0) + ' l-10 -17" stroke="#fff" stroke-width="2"/>'; }
+      for (i = 0; i < 9; i++) s += '<circle cx="' + (40 + rnd() * (W - 80)).toFixed(0) + '" cy="' + (sy - 14 - rnd() * 26).toFixed(0) + '" r="3" fill="#fff" fill-opacity=".8"/>';
+    } else if (BG.style === 'classic') {
+      var dw = Math.round(Math.min(W * .34, 380)), dh = Math.round(Math.min(H * .4, 300)), dx = Math.round((W - dw) / 2), dy = Math.round((H - dh) / 2), c = 38;
+      s += '<rect x="8" y="8" width="' + (W - 16) + '" height="' + (H - 16) + '" rx="6" fill="none" stroke="#B89A5E" stroke-width="3"/><rect x="18" y="18" width="' + (W - 36) + '" height="' + (H - 36) + '" rx="4" fill="none" stroke="#B89A5E" stroke-opacity=".5"/>' +
+        '<defs><pattern id="bgChk" width="' + (c * 2) + '" height="' + (c * 2) + '" patternUnits="userSpaceOnUse"><rect width="' + (c * 2) + '" height="' + (c * 2) + '" fill="#F6F1E4"/><rect width="' + c + '" height="' + c + '" fill="#CDBB95"/><rect x="' + c + '" y="' + c + '" width="' + c + '" height="' + c + '" fill="#CDBB95"/></pattern></defs>' +
+        '<rect x="' + dx + '" y="' + dy + '" width="' + dw + '" height="' + dh + '" rx="4" fill="url(#bgChk)" stroke="#B89A5E" stroke-width="2"/>';
+    } else {
+      s += '<defs><radialGradient id="bgSpot"><stop offset="0" stop-color="#FFE3A6" stop-opacity=".34"/><stop offset=".55" stop-color="#FFD98A" stop-opacity=".1"/><stop offset="1" stop-color="#FFD98A" stop-opacity="0"/></radialGradient></defs>';
+      for (y = 110; y < H + 60; y += 250) for (x = 130 + ((y / 250 | 0) % 2) * 130; x < W + 60; x += 270) s += '<circle cx="' + x + '" cy="' + y + '" r="150" fill="url(#bgSpot)"/><circle cx="' + x + '" cy="' + y + '" r="2.5" fill="#FFE9BD" fill-opacity=".8"/>';
+    }
+    if (!el) { el = document.createElement('div'); el.id = 'bgScene'; el.className = 'scene'; el.setAttribute('aria-hidden', 'true'); w.insertBefore(el, w.firstChild); }
+    el.setAttribute('data-s', BG.style);
+    el.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' + s + '</svg>';
+  }
+  function bgTake(j) { if (j && j.ok) { BG.style = j.style || ''; BG.op = Number(j.op) || .6; BG.w = Number(j.w) || 1400; BG.img = !!j.img; } }
+  function bgFetchImg() {
+    if (!BG.img) { bgUrl = ''; return Promise.resolve(); }
+    return bgCall({ image: true }).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) { if (bgUrl) { try { URL.revokeObjectURL(bgUrl); } catch (e) {} } bgUrl = b ? URL.createObjectURL(b) : ''; }).catch(function () { bgUrl = ''; });
+  }
+  function bgLoad() { if (!token) return; bgCall().then(function (r) { return r.json(); }).then(function (j) { bgTake(j); return bgFetchImg(); }).then(bgPaint).catch(function () {}); }
+  function bgDialog() {
+    var d = IshurDialog.open({ id: 'bgDlg', title: 'רקע האולם', html: '' }), t = null;
+    function note(x) { var n = d.body.querySelector('#bgNote'); if (n) n.textContent = x; }
+    function save(body, quiet) { return bgCall(body).then(function (r) { return r.json(); }).then(function (j) { if (j && j.ok) { bgTake(j); bgPaint(); if (!quiet) draw('נשמר'); else note('נשמר'); } else note('לא נשמר כרגע. נסו שוב בעוד רגע.'); }).catch(function () { note('לא נשמר כרגע. נסו שוב בעוד רגע.'); }); }
+    function draw(msg) {
+      d.body.innerHTML = '<p class="sp-note" style="margin:0 0 .7rem">מה רואים מתחת לשולחנות בתצוגת האולם. השולחנות והשמות נשארים ברורים על כל רקע. בהדפסה הרקע לא מופיע.</p>' +
+        '<div class="bg-sw" id="bgSw" role="group" aria-label="סגנון הרצפה">' + BG_NAMES.map(function (x) { return '<button type="button" data-bg-pick="' + x[0] + '" aria-pressed="' + (BG.style === x[0]) + '"><i class="world"' + (x[0] ? ' data-bg="' + x[0] + '"' : '') + '></i>' + x[1] + '</button>'; }).join('') + '</div>' +
+        '<p style="margin:0 0 .3rem;font-weight:600;font-size:.92rem">העלאת שרטוט האולם</p>' +
+        '<p class="sp-note" style="margin:0 0 .4rem">תמונה של שרטוט האולם (JPG או PNG, עד 3MB). היא תוצג מתחת לשולחנות, וכך אפשר להניח אותם במקום האמיתי.</p>' +
+        '<div class="bg-up"><input type="file" class="hi-file" id="bgFile" accept="image/jpeg,image/png" aria-label="בחירת תמונה של שרטוט האולם">' +
+        (BG.img ? '<button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" data-bg-pick="image" aria-pressed="' + (BG.style === 'image') + '">הצגת השרטוט</button><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" id="bgDel">הסרת השרטוט</button>' : '') + '</div>' +
+        (BG.style === 'image' ? '<label class="bg-row"><span>עוצמת השרטוט</span><input type="range" id="bgOp" min="10" max="100" step="5" value="' + Math.round(BG.op * 100) + '"></label>' +
+          '<label class="bg-row"><span>גודל השרטוט</span><input type="range" id="bgW" min="400" max="3600" step="50" value="' + BG.w + '"></label>' : '') +
+        '<p class="sp-note" id="bgNote" role="status" style="margin:.4rem 0 0">' + (msg || '') + '</p>';
+    }
+    draw('');
+    d.body.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-bg-pick]'); if (b) { save({ style: b.getAttribute('data-bg-pick') }); return; }
+      if (e.target.closest('#bgDel')) { bgCall({ remove_image: true }).then(function (r) { return r.json(); }).then(function (j) { if (j && j.ok) { bgTake(j); bgUrl = ''; bgPaint(); draw('השרטוט הוסר'); } }).catch(function () { note('לא נשמר כרגע. נסו שוב בעוד רגע.'); }); }
+    });
+    d.body.addEventListener('input', function (e) {
+      if (e.target.id !== 'bgOp' && e.target.id !== 'bgW') return;
+      if (e.target.id === 'bgOp') BG.op = Number(e.target.value) / 100; else BG.w = Number(e.target.value);
+      bgPaint(); clearTimeout(t); t = setTimeout(function () { save({ op: BG.op, w: BG.w }, true); }, 600);
+    });
+    d.body.addEventListener('change', function (e) {
+      if (e.target.id !== 'bgFile') return;
+      var f = e.target.files && e.target.files[0]; if (!f) return;
+      if (!/^image\/(jpeg|png)$/.test(f.type) || f.size > 3 * 1024 * 1024) { note('אפשר להעלות תמונת JPG או PNG עד 3MB.'); e.target.value = ''; return; }
+      note('מעלים…');
+      var fd = new FormData(); fd.append('token', token); fd.append('file', f);
+      fetch(CFG.endpoint('hall-bg'), { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.ok) { note('התמונה לא נשמרה. אפשר להעלות JPG או PNG עד 3MB.'); return; }
+        bgTake(j); return bgFetchImg().then(function () { bgPaint(); draw('השרטוט הועלה. עכשיו אפשר להניח עליו את השולחנות.'); if (view !== 'canvas' && !phone()) setView('canvas'); });
+      }).catch(function () { note('התמונה לא נשמרה כרגע. נסו שוב בעוד רגע.'); });
+    });
+  }
+  $('bgBtn').addEventListener('click', bgDialog);
+  bgLoad();
 
   /* the phone's "more": everything the wide toolbar holds, one tap away */
   $('moreM').addEventListener('click', function () {
-    var L = [['addRect', 'plus', 'שולחן ארוך'], ['addObj', 'plus', 'חופה, בר, במה'], ['tplBtn', 'sliders', 'תבניות'], ['hallBtn', 'file', 'ייבוא שולחנות מהאולם'], ['auto', 'sparkle', 'שיבוץ אוטומטי למי שנשאר'], ['print', 'printer', 'הדפסה / PDF'], ['png', 'image', 'הורדת תמונה'], ['clear', 'trash', 'ניקוי']];
+    var L = [['addRect', 'plus', 'שולחן ארוך'], ['addObj', 'plus', 'חופה, בר, במה'], ['tplBtn', 'sliders', 'תבניות'], ['hallBtn', 'file', 'ייבוא שולחנות מהאולם'], ['bgBtn', 'image', 'רקע האולם'], ['auto', 'sparkle', 'שיבוץ אוטומטי למי שנשאר'], ['print', 'printer', 'הדפסה / PDF'], ['png', 'image', 'הורדת תמונה'], ['clear', 'trash', 'ניקוי']];
     var d = IshurDialog.open({ id: 'moreDlg', title: 'עוד פעולות', html: '<div class="more-l">' + L.map(function (x) { return '<button type="button" class="ic-go" data-do="' + x[0] + '">' + IshurIcons.svg(x[1]) + '<span>' + x[2] + '</span>' + IshurIcons.chev('go') + '</button>'; }).join('') + '</div>' });
     d.body.addEventListener('click', function (e) { var b = e.target.closest('[data-do]'); if (!b) return; d.close(); if (b.dataset.do === 'addRect') { var t = addTable('rect'); toast('שולחן ' + t.name + ' נוסף'); if (view === 'guests') setView('list'); } else $(b.dataset.do).click(); });
   });
@@ -1310,11 +1456,12 @@
     }).join('') + (left.length ? '<section class="pp-t"><h3><span>בלי שולחן</span><small data-noi18n>' + sum(left) + '</small></h3><ol>' + left.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'he'); }).map(function (g) { return '<li data-noi18n><span>' + esc(g.name) + '</span><small>' + g.party + '</small></li>'; }).join('') + '</ol></section>' : '');
     var letter = '', ix = guests.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'he'); }).map(function (g) {
       var L = (g.name.trim()[0] || '').toUpperCase(), h = L !== letter ? '<h4 data-noi18n>' + esc(L) + '</h4>' : ''; letter = L;
-      return h + '<div data-noi18n><span>' + esc(g.name) + (g.party > 1 ? ' (' + g.party + ')' : '') + '</span><b>' + (g.table ? esc(g.table) : '<span style="font-weight:400;color:#777">בלי שולחן</span>') + '</b></div>';
+      return h + '<div data-noi18n><span>' + esc(g.name) + (g.party > 1 ? ' (' + g.party + ')' : '') + '</span><b>' + (g.table ? esc(g.table) : '<span style="font-weight:400;color:#555">בלי שולחן</span>') + '</b></div>';
     }).join('');
     $('printDoc').innerHTML = '<section class="pp-plan' + (plan.w / plan.h > 1.15 ? ' land' : '') + '">' + head('') + tot + plan.svg.replace(' width="' + plan.w + '" height="' + plan.h + '"', '') + '</section>' +
       '<section class="pp-lists">' + head('<span>שולחנות</span>') + '<div class="pp-cols">' + lists + '</div></section>' +
-      (ix ? '<section class="pp-index">' + head('<span>אורחים לפי א-ב</span>') + '<div class="pp-ix">' + ix + '</div></section>' : '');
+      (ix ? '<section class="pp-index">' + head('<span>אורחים לפי א-ב</span>') + '<div class="pp-ix">' + ix + '</div></section>' : '') +
+      '<p class="pp-brand" data-noi18n>ishur.io · אישורי הגעה בוואטסאפ</p>';
   }
   $('print').addEventListener('click', function () { paintPrint(); setTimeout(function () { window.print(); }, 60); });
   window.addEventListener('beforeprint', paintPrint);
