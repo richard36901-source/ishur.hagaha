@@ -69,6 +69,9 @@ textarea:focus{outline:0;border-color:var(--pine)}
 [data-step=name] .go,[data-step=phone] .go,[data-step=areas] .go{margin-top:14px}
 [data-step=areas] .sub{margin-bottom:.7rem}[data-step=areas] h1{font-size:1.6rem}
 .go,.yn,.chips,.q2{flex:none}
+/* 29/12 one first choice: hostess, phone agent, or both */
+.yn.job{grid-template-columns:1fr;margin:0 0 14px}.yn.job label{min-height:50px}.q0{margin:0 0 8px;font-weight:600;color:var(--ink)}
+@media (min-width:520px){.yn.job{grid-template-columns:repeat(3,1fr)}}
 [data-step=areas] .chips{gap:5px}[data-step=areas] .chips label{min-height:46px;padding:3px 14px}[data-step=areas] h1{margin-bottom:.3rem}[data-step=areas] .sub{margin-bottom:.5rem}[data-step=areas] .q2{margin:12px 0 6px;font-size:1.05rem}[data-step=areas] .go{margin-top:10px;height:52px}
 .stage.long{margin-top:3vh}   /* under the field, so the keyboard never covers it */
 .hp{position:absolute;inset-inline-start:-9999px;width:1px;height:1px;overflow:hidden}
@@ -88,8 +91,10 @@ textarea:focus{outline:0;border-color:var(--pine)}
   </div>
   <form class="stage" id="f" novalidate>
     <section class="step on" data-step="name">
-      <h1>דרושות דיילות לאירועים</h1>
-      <p class="sub">מקבלים את האורחים בכניסה לאולם, בערבים. ארבע שאלות קצרות. איך קוראים לך?</p>
+      <h1>דרושות דיילות ומוקדניות</h1>
+      <p class="sub">באירועים בערבים, או בטלפון. ארבע שאלות קצרות. מה מתאים לך?</p>
+      <div class="yn job" id="job" role="radiogroup" aria-label="איזו עבודה מתאימה לך"><label><input type="radio" name="job" value="hostess" checked><span>דיילת באירועים</span></label><label><input type="radio" name="job" value="rep"><span>מוקדנית טלפונית</span></label><label><input type="radio" name="job" value="both"><span>שניהם</span></label></div>
+      <p class="q0">איך קוראים לך?</p>
       <input id="name" name="name" type="text" autocomplete="name" maxlength="60" placeholder="שם מלא" aria-label="שם מלא" enterkeyhint="next">
       <p class="need" id="eName" role="alert"></p>
       <button class="go" type="submit">המשך</button>
@@ -158,7 +163,9 @@ textarea:focus{outline:0;border-color:var(--pine)}
   var steps = [].slice.call(document.querySelectorAll('.step')), at = 0, Q = 4, busy = false;
   var NEED = { name: ['eName', 'נשמח לדעת איך קוראים לך.'], phone: ['ePhone', 'צריך מספר נייד ישראלי מלא, כדי שנוכל לחזור אליך.'], areas: ['eAreas', 'בוחרים לפחות אזור אחד.'], car: ['eCar', 'בוחרים כן או לא.'] };
   function carVal() { var c = document.querySelector('#car input:checked'); return c ? c.value : ''; }
-  function valid(k) { return k === 'name' ? $('name').value.trim().length >= 2 : k === 'phone' ? phoneOk($('phone').value) : k === 'areas' ? vals('areas').length > 0 : k === 'car' ? !!carVal() : true; }
+  function jobVal() { return (document.querySelector('input[name=job]:checked') || {}).value || 'hostess'; }
+  function valid(k) { if ((k === 'areas' || k === 'car') && jobVal() === 'rep') return true;   /* areas and a way to get there are for events */
+    return k === 'name' ? $('name').value.trim().length >= 2 : k === 'phone' ? phoneOk($('phone').value) : k === 'areas' ? vals('areas').length > 0 : k === 'car' ? !!carVal() : true; }
   function show(i) {
     steps.forEach(function (s, j) { s.classList.toggle('on', j === i); s.classList.toggle('past', j < i); s.setAttribute('aria-hidden', j === i ? 'false' : 'true'); });
     at = i; var done = i >= Q; $('f').classList.toggle('long', i === 2 || i === 3);
@@ -180,7 +187,8 @@ textarea:focus{outline:0;border-color:var(--pine)}
     if (k !== 'off') keep();
     if (at < Q - 1) { show(at + 1); return; }
     busy = true; var btn = $('send'); btn.disabled = true; btn.textContent = 'שולחים…';
-    var body = { name: $('name').value.trim(), phone: $('phone').value.trim(), areas: vals('areas'), car: carVal(), off: [].map.call(document.querySelectorAll('#cal button[aria-pressed=true]'), function (x) { return x.getAttribute('data-d'); }), note: $('note').value, website: $('website').value, src: src };
+    var job = jobVal();
+    var body = { roles: job === 'both' ? ['hostess', 'rep'] : [job], name: $('name').value.trim(), phone: $('phone').value.trim(), areas: vals('areas'), car: carVal(), off: [].map.call(document.querySelectorAll('#cal button[aria-pressed=true]'), function (x) { return x.getAttribute('data-d'); }), note: $('note').value, website: $('website').value, src: src };
     var base = ''; try { base = String(window.ISHUR_CONFIG.endpoint('callers') || ''); } catch (e2) {}
     var url = /\/api\/callers$/.test(base) ? base.replace(/\/api\/callers$/, '/api/hostess-apply') : 'https://go.ishur.io/api/hostess-apply';
     var tries = 0, again = function () { busy = false; btn.disabled = false; btn.textContent = 'שליחה שוב'; };

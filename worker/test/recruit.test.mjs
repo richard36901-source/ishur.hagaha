@@ -168,3 +168,46 @@ test('29/12 the weekly availability link: only a hostess on the list is recorded
   assert.deepEqual(JSON.parse(await env.RATE.get('hostunavail:' + P1)), ['2027-02-10'], 'filled again: free all week');
   assert.equal(posts.filter(t => /זמינות/.test(t)).length, 0, 'nothing is sent to anybody');
 });
+
+/* 29/12 one recruiting process for a hostess, a phone agent, or both */
+test('roles: the form keeps what she applied for; no roles = hostess', () => {
+  assert.deepEqual(parseApply({ ...FORM }).roles, ['hostess']);
+  assert.deepEqual(parseApply({ ...FORM, roles: ['rep'] }).roles, ['rep']);
+  assert.deepEqual(parseApply({ ...FORM, roles: ['rep', 'hostess', 'boss'] }).roles, ['hostess', 'rep']);
+  assert.deepEqual(parseApply({ ...FORM, roles: 'rep' }).roles, ['hostess']);
+});
+test('roles: "גויסה" enrolls an agent as a caller with no email, a hostess as staff, both as both; nothing is sent', async () => {
+  const env = mkEnv(), P2 = '972500000031', P3 = '972500000032';
+  await apply(env, { ...FORM, roles: ['rep'] });
+  await apply(env, { ...FORM, name: 'מאיה בדיקה', phone: P2, roles: ['hostess', 'rep'] }, '2.2.2.2');
+  await apply(env, { ...FORM, name: 'נועה בדיקה', phone: P3 }, '3.3.3.3');
+  assert.equal(await env.RATE.get('caller:' + P1), null, 'an applicant is not a caller yet');
+  let r = await cands(env, OWNER, { action: 'set', phone: P1, status: 'active' });
+  assert.deepEqual([r.ok, r.row.roles, r.row.caller, r.row.staff], [true, ['rep'], true, false]);
+  const c = JSON.parse(await env.RATE.get('caller:' + P1));
+  assert.deepEqual([c.name, c.email, c.active, c.from], ['דנה בדיקה', '', true, 'recruit']);
+  assert.equal(await env.RATE.get('staff:' + P1), null, 'an agent only: never on the hostess list');
+  r = await cands(env, OWNER, { action: 'set', phone: P2, status: 'active' });
+  assert.deepEqual([r.row.roles, r.row.caller, r.row.staff], [['hostess', 'rep'], true, true]);
+  assert.equal(JSON.parse(await env.RATE.get('staff:' + P2)).role, 'hostess'); assert.ok(await env.RATE.get('caller:' + P2));
+  r = await cands(env, OWNER, { action: 'set', phone: P3, status: 'active' });
+  assert.deepEqual([r.row.roles, r.row.caller, r.row.staff], [['hostess'], false, true]);
+  assert.equal(await env.RATE.get('caller:' + P3), null, 'a hostess only: never a caller');
+  /* the owner sets her email in the call-centre screen, later removes her: a note on her card changes neither */
+  await env.RATE.put('caller:' + P1, JSON.stringify({ ...c, email: 'dana@example.test' }));
+  await cands(env, OWNER, { action: 'set', phone: P1, team_note: 'מתחילה ביום ראשון' });
+  assert.equal(JSON.parse(await env.RATE.get('caller:' + P1)).email, 'dana@example.test', 'an existing caller is never overwritten');
+  await env.RATE.delete('caller:' + P1);
+  await cands(env, OWNER, { action: 'set', phone: P1, team_note: 'עזבה' });
+  assert.equal(await env.RATE.get('caller:' + P1), null, 'a removed caller does not come back with a note');
+  /* giving an active hostess the agent role enrolls her then */
+  r = await cands(env, OWNER, { action: 'set', phone: P3, roles: ['hostess', 'rep'] });
+  assert.ok(await env.RATE.get('caller:' + P3)); assert.deepEqual(r.row.roles, ['hostess', 'rep']);
+  const list = await cands(env, OWNER, { action: 'list' });
+  assert.deepEqual(list.jobs, { hostess: 'דיילת', rep: 'מוקדנית' }); assert.equal(list.rows.length, 3);
+});
+test('roles: an agent added in the call-centre screen is listed as recruited; an inactive one is not', async () => {
+  const env = mkEnv({ 'caller:972500000041': JSON.stringify({ name: 'שני בדיקה', email: '', active: true }), 'caller:972500000042': JSON.stringify({ name: 'לא פעילה', active: false }) });
+  const list = await cands(env, OWNER, { action: 'list' });
+  assert.deepEqual(list.rows.map(x => [x.name, x.status, x.roles, x.staff]), [['שני בדיקה', 'active', ['rep'], false]]);
+});
