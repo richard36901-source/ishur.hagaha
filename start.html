@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>מתחילים בלי רשימה · ishur.io</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0F4C35">
+<link rel="stylesheet" href="assets/fonts.css">
+<script src="config.js"></script>
+<script>
+  /* 29/12 "אין לי עדיין רשימה": a draft event. The visitor signs in with a code on WhatsApp, fills the event details,
+     types the guests here, and only a payment turns it into an event (worker/drafts.js). Nothing of the draft is ever
+     put in the address of the page: the session lives in this browser, the data comes from the server. */
+  (function () { try { var t = localStorage.getItem('ishur_theme'); if (!t && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) t = 'dark'; if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {} })();
+</script>
+<style>
+  :root{--green:#0F4C35;--green2:#0A3826;--green4:#F3F8F5;--ink:#111827;--ink2:#374151;--ink3:#6b7280;--bg:#f9fafb;--card:#fff;--bdr:#e5e7eb;--red:#b42318;--red-bg:#fef3f2;--red-bdr:#fecdca;--on:#fff}
+  html[data-theme=dark]{--green:#4FA37C;--green2:#A9D9BE;--green4:#17302A;--ink:#ECEFEA;--ink2:#C9CFC7;--ink3:#8E978F;--bg:#0F1613;--card:#151C18;--bdr:#2A332E;--red:#ff9a8f;--red-bg:#2a1512;--red-bdr:#5c2a24;--on:#0F1613}
+  *{margin:0;padding:0;box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{font-family:'Heebo',system-ui,sans-serif;color:var(--ink);background:var(--bg);line-height:1.55;-webkit-font-smoothing:antialiased;min-height:100vh}
+  .top{border-bottom:1px solid var(--bdr);background:var(--card)}
+  .top .in{max-width:720px;margin:0 auto;padding:14px 16px;display:flex;align-items:center;justify-content:space-between}
+  .logo{font-weight:700;color:var(--green);font-size:1.05rem;text-decoration:none;letter-spacing:.01em}
+  .steps{font-size:.8rem;color:var(--ink3)}
+  main{max-width:720px;margin:0 auto;padding:20px 16px 96px}
+  h1{font-size:1.45rem;font-weight:700;line-height:1.25;margin-bottom:6px}
+  h2{font-size:1.02rem;font-weight:600;margin:0 0 10px}
+  .lede{color:var(--ink2);font-size:.95rem;margin-bottom:18px}
+  .card{background:var(--card);border:1px solid var(--bdr);border-radius:8px;padding:16px;margin-bottom:14px}
+  label.f{display:block;font-size:.85rem;color:var(--ink2);margin-bottom:12px}
+  label.f span{display:block;margin-bottom:4px}
+  input[type=text],input[type=tel],input[type=date],input[type=number],select{width:100%;min-height:46px;border:1px solid var(--bdr);border-radius:8px;padding:10px 12px;font:inherit;font-size:1rem;color:var(--ink);background:var(--card)}
+  input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 18px;border-radius:8px;border:1px solid var(--green);background:var(--green);color:var(--on);font:inherit;font-weight:600;font-size:1rem;cursor:pointer;text-decoration:none}
+  .btn.wide{width:100%}
+  .btn.sec{background:transparent;color:var(--green)}
+  .btn.quiet{background:transparent;border-color:var(--bdr);color:var(--ink2);font-weight:500}
+  .btn[disabled]{opacity:.55;cursor:default}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .row>*{flex:1 1 140px}
+  .hint{font-size:.8rem;color:var(--ink3);margin-top:8px}
+  .soft{font-size:.88rem;color:var(--ink2);margin-top:10px;min-height:1.2em}
+  .soft a{color:var(--green);font-weight:600}
+  .banner{background:var(--red-bg);border:1px solid var(--red-bdr);color:var(--red);border-radius:8px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .banner b{font-weight:700}
+  .banner .btn{background:var(--red);border-color:var(--red);color:var(--on);min-height:44px}
+  .count{font-size:1.15rem;font-weight:700}
+  .count small{display:block;font-size:.8rem;font-weight:400;color:var(--ink3)}
+  .add{display:grid;grid-template-columns:1fr 1fr 84px;gap:8px}
+  .add .btn{grid-column:1/-1}
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th{text-align:start;font-weight:500;color:var(--ink3);font-size:.78rem;padding:6px 4px;border-bottom:1px solid var(--bdr)}
+  td{padding:8px 4px;border-bottom:1px solid var(--bdr);vertical-align:middle;word-break:break-word}
+  td.ph{direction:ltr;text-align:end;white-space:nowrap}
+  td.warn{color:var(--red)}
+  .x{min-width:44px;min-height:44px;border:0;background:transparent;color:var(--ink3);font:inherit;font-size:.82rem;cursor:pointer;border-radius:8px}
+  .list-wrap{max-height:420px;overflow:auto}
+  .opts{display:grid;gap:8px}
+  .opt{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:54px;padding:10px 14px;border:1px solid var(--bdr);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:1rem;text-align:start;cursor:pointer}
+  .opt small{display:block;color:var(--ink3);font-size:.8rem}
+  .opt[aria-pressed=true]{border-color:var(--green);background:var(--green4);box-shadow:inset 0 0 0 1px var(--green)}
+  .opt .p{font-weight:700;white-space:nowrap}
+  .best{border-color:var(--green)}
+  .best .tag{font-size:.8rem;color:var(--green);font-weight:600}
+  .best .nm{font-size:1.2rem;font-weight:700;margin:2px 0 6px}
+  .lines{font-size:.88rem;color:var(--ink2)}
+  .lines div{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+  .tick{display:flex;gap:10px;align-items:flex-start;font-size:.92rem;margin:14px 0}
+  .tick input{width:22px;height:22px;margin-top:2px;flex:none;accent-color:var(--green)}
+  .tick a{color:var(--green)}
+  .back{background:none;border:0;color:var(--ink3);font:inherit;font-size:.88rem;cursor:pointer;min-height:44px;padding:0 4px}
+  .test-tag{position:fixed;bottom:8px;left:8px;background:#111;color:#fff;font-size:11px;padding:2px 6px;border-radius:4px;z-index:9}
+  @media(min-width:760px){h1{font-size:1.7rem}.add{grid-template-columns:1.2fr 1fr 90px 140px}.add .btn{grid-column:auto}}
+</style>
+</head>
+<body>
+<header class="top"><div class="in"><a class="logo" href="/">ishur.io</a><span class="steps" id="stepTxt"></span></div></header>
+<main>
+
+  <!-- 1 · sign-in -->
+  <section id="v1" hidden>
+    <h1>אין לכם עדיין רשימה? מתחילים כאן</h1>
+    <p class="lede">נכנסים עם קוד שנשלח אליכם בוואטסאפ, ממלאים את פרטי האירוע ומקלידים את המוזמנים בקצב שלכם. משלמים רק כשהרשימה מוכנה.</p>
+    <div class="card">
+      <div id="askBox">
+        <label class="f"><span>שם מלא</span><input type="text" id="fName" autocomplete="name" maxlength="60"></label>
+        <label class="f"><span>טלפון נייד</span><input type="tel" id="fPhone" inputmode="tel" autocomplete="tel" placeholder="050-0000000" dir="ltr"></label>
+        <button class="btn wide" id="bSend" type="button">שלחו לי קוד</button>
+        <p class="hint">הקוד מגיע בהודעת וואטסאפ אחת מנועה, המספר של ishur.io. חזרתם לכאן שוב? אותו טלפון מחזיר אתכם לטיוטה שלכם.</p>
+      </div>
+      <div id="codeBox" hidden>
+        <label class="f"><span>הקוד שקיבלתם בוואטסאפ</span><input type="text" id="fCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr"></label>
+        <button class="btn wide" id="bLogin" type="button">כניסה</button>
+        <button class="back" id="bAgain" type="button">לא הגיע קוד? חזרה</button>
+      </div>
+      <p class="soft" id="m1" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- 2 · event details -->
+  <section id="v2" hidden>
+    <h1>פרטי האירוע</h1>
+    <p class="lede">אפשר לשנות הכול גם אחר כך.</p>
+    <div class="card">
+      <label class="f"><span>סוג האירוע</span><select id="fOcc"></select></label>
+      <div class="row">
+        <label class="f"><span id="lN1">שם</span><input type="text" id="fN1" maxlength="40"></label>
+        <label class="f" id="wN2"><span id="lN2">שם</span><input type="text" id="fN2" maxlength="40"></label>
+      </div>
+      <div class="row">
+        <label class="f"><span>תאריך האירוע</span><input type="date" id="fDate"></label>
+        <label class="f"><span>מקום האירוע</span><input type="text" id="fVenue" maxlength="80"></label>
+      </div>
+      <label class="f"><span>העלאת הזמנה (לא חובה)</span><input type="file" id="fImg" accept="image/*" hidden><button class="btn quiet" type="button" id="bImg">בחירת תמונה</button> <span class="hint" id="imgTxt"></span></label>
+      <button class="btn wide" id="bSetup" type="button">המשך לרשימה</button>
+      <p class="soft" id="m2" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- 3 · the list -->
+  <section id="v3" hidden>
+    <div class="banner" role="status"><span><b>לא שולם, השליחה לא יוצאת</b></span><button class="btn" type="button" id="bPayTop">לתשלום והפעלה</button></div>
+    <div class="card">
+      <p class="count" id="cnt">הקלדתם 0 רשומות<small id="cntSub"></small></p>
+    </div>
+    <div class="card">
+      <h2>הוספת מוזמן</h2>
+      <div class="add">
+        <input type="text" id="aName" placeholder="שם" maxlength="80" aria-label="שם המוזמן" enterkeyhint="next">
+        <input type="tel" id="aPhone" placeholder="טלפון" dir="ltr" inputmode="tel" aria-label="טלפון" enterkeyhint="next">
+        <input type="number" id="aCount" placeholder="כמה" min="1" max="99" value="1" inputmode="numeric" aria-label="כמה מוזמנים" enterkeyhint="done">
+        <button class="btn" type="button" id="bAdd">הוספת מוזמן</button>
+      </div>
+      <p class="hint">Enter מוסיף ועובר לשורה הבאה. אפשר גם להדביק כאן כמה שורות בבת אחת (שם, טלפון, כמות).</p>
+      <p class="hint"><input type="file" id="fFile" accept=".csv,.xlsx,.xls" hidden><button class="btn quiet" type="button" id="bFile">יש לכם קובץ אקסל? העלאה</button></p>
+      <p class="soft" id="m3" aria-live="polite"></p>
+    </div>
+    <div class="card" id="listCard" hidden>
+      <div class="list-wrap"><table><thead><tr><th>שם</th><th>טלפון</th><th>כמות</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+    </div>
+    <button class="btn wide" type="button" id="bPay">לתשלום והפעלה</button>
+    <p class="hint">טיוטה שלא שולמה נשמרת 3 חודשים מהעריכה האחרונה. הרשימה נשמרת אצלנו תוך כדי הקלדה, אפשר לצאת ולחזור מכל מכשיר.</p>
+    <p class="hint"><button class="back" type="button" id="bEdit">עריכת פרטי האירוע</button> · <button class="back" type="button" id="bDel">מחיקת הטיוטה</button></p>
+    <div class="card" id="delBox" hidden>
+      <p>למחוק את הטיוטה ואת כל הרשימה שהוקלדה? אי אפשר לשחזר.</p>
+      <div class="row" style="margin-top:10px"><button class="btn" type="button" id="bDelYes">כן, למחוק</button><button class="btn quiet" type="button" id="bDelNo">ביטול</button></div>
+    </div>
+  </section>
+
+  <!-- 4 · checkout -->
+  <section id="v4" hidden>
+    <button class="back" type="button" id="bBack">→ חזרה לרשימה</button>
+    <h1 id="coTitle">החבילה שמתאימה לרשימה שלכם</h1>
+    <p class="lede" id="coSub"></p>
+    <div id="coBody">
+      <div class="card">
+        <h2>רוצים שנתקשר למי שלא ענה בוואטסאפ?</h2>
+        <div class="opts" id="qCalls">
+          <button class="opt" type="button" data-calls="0" aria-pressed="true"><span>בלי שיחות<small>הודעות וואטסאפ בלבד</small></span></button>
+          <button class="opt" type="button" data-calls="1" aria-pressed="false"><span>שיחה אחת<small>סבב שיחות אחד למי שלא ענה</small></span></button>
+          <button class="opt" type="button" data-calls="3" aria-pressed="false"><span>3 סבבי שיחות<small>ממשיכים לנסות עד שיש תשובה</small></span></button>
+        </div>
+      </div>
+      <div class="card" id="hostCard">
+        <h2>להוסיף דיילות?</h2>
+        <div class="opts" id="qHost"></div>
+        <p class="hint">דיילות מקבלות את האורחים בכניסה לאירוע. נסיעות מחוץ לאזור המרכז נקבעות בהגדרת האירוע.</p>
+      </div>
+      <div class="card" id="designCard" hidden>
+        <label class="tick" style="margin:0"><input type="checkbox" id="fDesign"><span>להוסיף עיצוב הזמנה <b id="designP"></b><br><small class="hint" style="margin:0">לא העליתם הזמנה: נעצב אותה בשבילכם.</small></span></label>
+      </div>
+      <div class="card best">
+        <span class="tag">החבילה שהכי מתאימה לכם</span>
+        <p class="nm" id="bestNm"></p>
+        <div class="lines" id="bestLines"></div>
+      </div>
+      <div class="card" id="otherCard">
+        <h2>אפשר גם לבחור חבילה אחרת</h2>
+        <div class="opts" id="others"></div>
+      </div>
+      <p class="hint" id="freeTxt"></p>
+      <p class="hint">אחרי התשלום אפשר להוסיף מוזמנים מיד: 10 רשומות נוספות עלינו. מעבר לזה משדרגים חבילה ומשלמים רק את ההפרש.</p>
+      <p class="hint">המחירים כוללים מע״מ. תשלום אחד, בלי מנוי.</p>
+      <label class="tick"><input type="checkbox" id="fTerms"><span>קראתי את <a href="terms.html" target="_blank" rel="noopener">תנאי השימוש</a> ואני מסכים/ה להם</span></label>
+      <button class="btn wide" type="button" id="bGo" disabled>לתשלום והפעלה</button>
+    </div>
+    <p class="soft" id="m4" aria-live="polite"></p>
+  </section>
+
+  <!-- above 910 records / anything we could not do: a person continues on WhatsApp -->
+  <section id="vHelp" hidden>
+    <div class="card">
+      <h2 id="helpT">לרשימה בגודל כזה נכין לכם הצעה אישית</h2>
+      <p class="lede" id="helpS">כתבו לנו בוואטסאפ ונמשיך יחד. הרשימה שהקלדתם שמורה.</p>
+      <a class="btn wide" id="helpA" target="_blank" rel="noopener">המשך בוואטסאפ</a>
+      <p><button class="back" type="button" id="helpBack">→ חזרה לרשימה</button></p>
+    </div>
+  </section>
+</main>
+<span class="test-tag" id="testTag" hidden>TEST</span>
+
+<script>
+(function () {
+  var CFG = window.ISHUR_CONFIG || {}, $ = function (id) { return document.getElementById(id); };
+  var KEY = 'ishur_draft_session', session = '', D = null, rows = [], saveT = null, saving = false, dirty = false;
+  var sel = { calls: 0, hostesses: 0, design: false, option: '' }, price = null, phoneTyped = '';
+  try { session = localStorage.getItem(KEY) || ''; } catch (e) {}
+  if (/[?&]test=1/.test(location.search)) $('testTag').hidden = false;
+  var WA = CFG.waLink ? CFG.waLink('היי, התחלתי להקליד רשימת מוזמנים באתר ואשמח לעזרה') : 'https://wa.me/972559504499';
+  var HELP = 'לא הצלחנו להמשיך כרגע. נסו שוב בעוד רגע, או <a href="' + WA + '" target="_blank" rel="noopener">כתבו לנו בוואטסאפ</a> ונמשיך יחד.';
+  function base(op) { var e = CFG.endpoint ? CFG.endpoint('draft/' + op) : ''; return e || '/api/draft/' + op; }
+  function api(op, body) {
+    return fetch(base(op), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ session: session }, body || {})) })
+      .then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }, function () { return { ok: false, _status: r.status }; }); })
+      .catch(function () { return { ok: false, _status: 0 }; });
+  }
+  function upload(op, field, file) {
+    var fd = new FormData(); fd.append('session', session); fd.append(field, file);
+    return fetch(base(op), { method: 'POST', body: fd }).then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }, function () { return { ok: false, _status: r.status }; }); }).catch(function () { return { ok: false, _status: 0 }; });
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function msg(id, html) { $(id).innerHTML = html || ''; }
+  var VIEWS = ['v1', 'v2', 'v3', 'v4', 'vHelp'], STEP = { v1: 'שלב 1 מתוך 4', v2: 'שלב 2 מתוך 4', v3: 'שלב 3 מתוך 4', v4: 'שלב 4 מתוך 4', vHelp: '' };
+  function show(v) { VIEWS.forEach(function (x) { $(x).hidden = x !== v; }); $('stepTxt').textContent = STEP[v] || ''; window.scrollTo(0, 0); }
+  function signOut() { session = ''; try { localStorage.removeItem(KEY); } catch (e) {} show('v1'); }
+  function gone(j) { if (j && j._status === 403 && j.error === 'no-session') { signOut(); return true; } return false; }
+
+  /* ── 1 · the code ── */
+  function digits(v) { return String(v || '').replace(/\D/g, ''); }
+  $('bSend').onclick = function () {
+    var name = $('fName').value.trim(), ph = digits($('fPhone').value);
+    if (name.length < 2) { msg('m1', 'כתבו את השם המלא שלכם.'); $('fName').focus(); return; }
+    if (!/^(05\d{8}|9725\d{8})$/.test(ph)) { msg('m1', 'כתבו מספר נייד מלא, למשל 050-0000000.'); $('fPhone').focus(); return; }
+    phoneTyped = ph; $('bSend').disabled = true; msg('m1', 'שולחים…');
+    api('otp', { name: name, phone: ph }).then(function (j) {
+      $('bSend').disabled = false;
+      if (j.ok) { $('askBox').hidden = true; $('codeBox').hidden = false; msg('m1', 'שלחנו קוד בוואטסאפ.'); $('fCode').focus(); }
+      else if (j._status === 429) msg('m1', 'כבר שלחנו כמה קודים למספר הזה. הקוד האחרון עדיין בתוקף; אפשר גם <a href="' + WA + '" target="_blank" rel="noopener">לכתוב לנו בוואטסאפ</a>.');
+      else msg('m1', HELP);
+    });
+  };
+  $('bAgain').onclick = function () { $('askBox').hidden = false; $('codeBox').hidden = true; msg('m1', ''); };
+  function login() {
+    var code = digits($('fCode').value);
+    if (code.length !== 6) { msg('m1', 'הקוד הוא 6 ספרות.'); return; }
+    $('bLogin').disabled = true;
+    api('login', { phone: phoneTyped, code: code, name: $('fName').value.trim() }).then(function (j) {
+      $('bLogin').disabled = false;
+      if (j.ok && j.session) { session = j.session; try { localStorage.setItem(KEY, session); } catch (e) {} enter(j.draft); }
+      else if (j._status === 403) msg('m1', 'הקוד לא תואם. בדקו את ההודעה ונסו שוב.');
+      else msg('m1', HELP);
+    });
+  }
+  $('bLogin').onclick = login;
+  $('fCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
+  $('fPhone').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('bSend').click(); });
+
+  /* ── 2 · event details ── */
+  var OCC = (CFG.OCCASIONS || [{ value: 'wedding', label: 'חתונה', names: ['שם', 'שם'] }]);
+  $('fOcc').innerHTML = OCC.map(function (o) { return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>'; }).join('');
+  function occNames() { var o = OCC.filter(function (x) { return x.value === $('fOcc').value; })[0] || OCC[0]; var n = o.names || ['שם', null]; $('lN1').textContent = n[0] || 'שם'; $('wN2').hidden = !n[1]; $('lN2').textContent = n[1] || ''; }
+  $('fOcc').onchange = occNames;
+  $('bImg').onclick = function () { $('fImg').click(); };
+  $('fImg').onchange = function () { $('imgTxt').textContent = this.files[0] ? this.files[0].name : ''; };
+  function fillSetup(s) { s = s || {}; if (s.occasion) $('fOcc').value = s.occasion; occNames(); $('fN1').value = s.name1 || ''; $('fN2').value = s.name2 || ''; $('fDate').value = s.event_date || ''; $('fVenue').value = s.venue_name || ''; $('imgTxt').textContent = D && D.img ? 'ההזמנה שהעליתם שמורה' : ''; }
+  $('bSetup').onclick = function () {
+    $('bSetup').disabled = true; msg('m2', 'שומרים…');
+    var f = $('fImg').files[0];
+    api('setup', { setup: { occasion: $('fOcc').value, name1: $('fN1').value, name2: $('wN2').hidden ? '' : $('fN2').value, event_date: $('fDate').value, venue_name: $('fVenue').value } }).then(function (j) {
+      if (gone(j)) return;
+      if (!j.ok) { $('bSetup').disabled = false; msg('m2', j._status === 429 ? 'פתחתם היום כמה טיוטות. <a href="' + WA + '" target="_blank" rel="noopener">כתבו לנו בוואטסאפ</a> ונמשיך יחד.' : HELP); return; }
+      D = j.draft; rows = D.rows || [];
+      var next = function () { $('bSetup').disabled = false; msg('m2', ''); paint(); show('v3'); $('aName').focus(); };
+      if (f) upload('image', 'image', f).then(function (r) { if (r.ok) D.img = true; next(); }); else next();
+    });
+  };
+
+  /* ── 3 · the list ── */
+  function validPhone(p) { var d = digits(p); return /^(05\d{8}|9725\d{8})$/.test(d); }
+  function paint() {
+    var n = rows.length, bad = rows.filter(function (r) { return !validPhone(r.phone); }).length;
+    $('cnt').firstChild.nodeValue = 'הקלדתם ' + n + ' רשומות';
+    $('cntSub').textContent = bad ? bad + ' בלי טלפון נייד תקין: הן לא ייספרו ולא יקבלו הודעה' : (n ? 'רשומה = מספר טלפון אחד' : 'עוד לא הוספתם מוזמנים');
+    $('listCard').hidden = !n;
+    $('tb').innerHTML = rows.map(function (r, i) { return '<tr><td>' + esc(r.name) + '</td><td class="ph' + (validPhone(r.phone) ? '' : ' warn') + '">' + esc(r.phone) + '</td><td>' + esc(r.count) + '</td><td><button class="x" type="button" data-i="' + i + '" aria-label="הסרת ' + esc(r.name) + '">הסרה</button></td></tr>'; }).reverse().join('');
+  }
+  function save(clear) {
+    dirty = true; clearTimeout(saveT);
+    saveT = setTimeout(function push() {
+      if (saving) { saveT = setTimeout(push, 400); return; }
+      saving = true; dirty = false; msg('m3', 'שומרים…');
+      api('rows', { draft: { rows: rows }, clear: !!clear }).then(function (j) {
+        saving = false;
+        if (gone(j)) return;
+        if (j.ok) { msg('m3', 'נשמר'); if (j.draft) D = j.draft; }
+        else if (j._status === 422) { help(true); }
+        else msg('m3', 'השמירה מתעכבת, ננסה שוב בעוד רגע.'), dirty = true, saveT = setTimeout(push, 4000);
+      });
+    }, 700);
+  }
+  function parseLine(line) {
+    var parts = String(line).split(/[\t,;|]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+    if (parts.length === 1) { var m = parts[0].match(/^(.*?)[\s:]+([+\d][\d\-() ]{8,})\s*(\d{1,2})?$/); if (m) parts = [m[1], m[2], m[3] || '']; }
+    var name = '', phone = '', count = 1;
+    parts.forEach(function (p) { var d = digits(p); if (!phone && d.length >= 9 && /^[+\d\-() ]+$/.test(p)) phone = p; else if (/^\d{1,2}$/.test(p)) count = Math.max(1, Math.min(99, Number(p))); else if (!name) name = p; });
+    return name || phone ? { name: name, phone: phone, count: count } : null;
+  }
+  function addRows(list) {
+    var seen = {}; rows.forEach(function (r) { var d = digits(r.phone).replace(/^972/, '0'); if (d) seen[d] = 1; });
+    var added = 0, dup = 0;
+    list.forEach(function (r) { var d = digits(r.phone).replace(/^972/, '0'); if (d && seen[d]) { dup++; return; } if (d) seen[d] = 1; rows.push(r); added++; });
+    if (rows.length > 910) { rows.length = 910; help(true); }
+    paint(); if (added) save();
+    return { added: added, dup: dup };
+  }
+  function addOne() {
+    var name = $('aName').value.trim(), phone = $('aPhone').value.trim(), c = Math.max(1, Math.min(99, parseInt($('aCount').value, 10) || 1));
+    if (!name && !phone) { $('aName').focus(); return; }
+    if (!validPhone(phone)) { msg('m3', 'כתבו מספר נייד מלא, למשל 050-0000000.'); $('aPhone').focus(); return; }
+    var r = addRows([{ name: name, phone: phone, count: c }]);
+    if (r.dup) { msg('m3', 'המספר הזה כבר ברשימה.'); $('aPhone').focus(); $('aPhone').select(); return; }
+    $('aName').value = ''; $('aPhone').value = ''; $('aCount').value = '1'; $('aName').focus();
+  }
+  $('bAdd').onclick = addOne;
+  $('aName').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('aPhone').focus(); } });
+  $('aPhone').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addOne(); } });
+  $('aCount').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addOne(); } });
+  ['aName', 'aPhone'].forEach(function (id) {
+    $(id).addEventListener('paste', function (e) {
+      var t = (e.clipboardData || window.clipboardData).getData('text') || '';
+      if (!/\n/.test(t.trim())) return;
+      e.preventDefault();
+      var list = t.split(/\r?\n/).map(parseLine).filter(Boolean), r = addRows(list);
+      msg('m3', 'נוספו ' + r.added + ' שורות' + (r.dup ? ' · ' + r.dup + ' מספרים כפולים דולגו' : ''));
+    });
+  });
+  $('tb').addEventListener('click', function (e) { var b = e.target.closest('.x'); if (!b) return; rows.splice(Number(b.getAttribute('data-i')), 1); paint(); save(!rows.length); });
+  $('bFile').onclick = function () { $('fFile').click(); };
+  $('fFile').onchange = function () {
+    var f = this.files[0]; if (!f) return; this.value = ''; msg('m3', 'קוראים את הקובץ…');
+    var go = function () { upload('file', 'file', f).then(function (j) {
+      if (gone(j)) return;
+      if (j.ok && j.draft) { var before = rows.length; D = j.draft; rows = D.rows || []; paint(); msg('m3', 'נוספו ' + Math.max(0, rows.length - before) + ' שורות מהקובץ'); }
+      else if (j.error === 'too-many') help(true);
+      else msg('m3', 'לא הצלחנו לקרוא את הקובץ הזה. אפשר להקליד כאן, או <a href="' + WA + '" target="_blank" rel="noopener">לשלוח לנו אותו בוואטסאפ</a>.');
+    }); };
+    /* what was typed is saved first, so the file is added to it */
+    if (dirty || saving) { clearTimeout(saveT); api('rows', { draft: { rows: rows } }).then(go); } else go();
+  };
+  $('bEdit').onclick = function () { fillSetup(D && D.setup); show('v2'); };
+  $('bDel').onclick = function () { $('delBox').hidden = false; $('bDelYes').focus(); };
+  $('bDelNo').onclick = function () { $('delBox').hidden = true; };
+  $('bDelYes').onclick = function () { api('delete').then(function (j) { if (gone(j)) return; $('delBox').hidden = true; if (j.ok) { D = null; rows = []; paint(); fillSetup({}); show('v2'); } else msg('m3', HELP); }); };
+  function help(big) {
+    $('helpT').textContent = big ? 'לרשימה בגודל כזה נכין לכם הצעה אישית' : 'נמשיך יחד בוואטסאפ';
+    $('helpS').textContent = big ? 'מעל 910 רשומות אנחנו בונים הצעה מותאמת. כתבו לנו בוואטסאפ ונמשיך יחד. הרשימה שהקלדתם שמורה.' : 'כתבו לנו ונשלים את ההזמנה יחד. הרשימה שהקלדתם שמורה.';
+    $('helpA').href = WA; show('vHelp');
+  }
+  $('helpBack').onclick = function () { show('v3'); };
+
+  /* ── 4 · checkout ── */
+  function shekel(n) { return '₪' + Number(n).toLocaleString('he-IL'); }
+  function press(box, attr, val) { [].forEach.call(box.querySelectorAll('.opt'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute(attr)) === String(val)); }); }
+  function loadPrice(keepOption) {
+    msg('m4', '');
+    return api('price', { calls: sel.calls, hostesses: sel.hostesses, design: sel.design }).then(function (j) {
+      if (gone(j)) return;
+      if (!j.ok) { if (j.why === 'too-many') return help(true); if (j.why === 'empty') { show('v3'); msg('m3', 'הוסיפו לפחות מוזמן אחד עם טלפון נייד, ואז אפשר לעבור לתשלום.'); return; } $('coBody').hidden = true; msg('m4', HELP); return; }
+      price = j.price; $('coBody').hidden = false;
+      if (!keepOption || !price.options.some(function (o) { return o.key === sel.option; })) sel.option = price.recommended;
+      sel.hostesses = price.hostesses; sel.design = price.design;
+      paintPrice();
+    });
+  }
+  var HOST_HE = { 0: 'בלי דיילות', 1: 'דיילת אחת', 2: '2 דיילות', 3: '3 דיילות' };
+  var PLAN_SUB = { basic: 'הודעות וואטסאפ, בלי שיחות', pro: 'כולל סבב שיחות אחד למי שלא ענה', premium: 'כולל 3 סבבי שיחות למי שלא ענה' };
+  function paintPrice() {
+    var p = price, cur = p.options.filter(function (o) { return o.key === sel.option; })[0] || p.options[0];
+    $('coTitle').textContent = 'החבילה שמתאימה ל-' + p.n + ' רשומות';
+    $('coSub').textContent = 'חבילה של ' + p.tier + ' רשומות, ו-10 רשומות נוספות עלינו.';
+    press($('qCalls'), 'data-calls', sel.calls);
+    $('hostCard').hidden = !p.hostess_choices.length;
+    $('qHost').innerHTML = [0].concat(p.hostess_choices).map(function (h) { return '<button class="opt" type="button" data-h="' + h + '" aria-pressed="' + (h === p.hostesses) + '"><span>' + HOST_HE[h] + '</span></button>'; }).join('');
+    $('designCard').hidden = !p.design_offer; $('fDesign').checked = !!p.design; $('designP').textContent = p.design_offer ? '· ' + shekel(p.design_price) : '';
+    var isRec = cur.key === p.recommended;
+    document.querySelector('.best .tag').textContent = isRec ? 'החבילה שהכי מתאימה לכם' : 'החבילה שבחרתם';
+    $('bestNm').textContent = cur.name + ' · ' + shekel(cur.sum);
+    $('bestLines').innerHTML = (PLAN_SUB[cur.key.split(':')[0]] ? '<div><span>' + PLAN_SUB[cur.key.indexOf(':n') > 0 ? 'basic' : cur.key] + '</span><span></span></div>' : '') + cur.lines.map(function (l) { return '<div><span>' + esc(l.label) + '</span><span>' + (l.price ? shekel(l.price) : 'במתנה') + '</span></div>'; }).join('');
+    var rest = p.options.filter(function (o) { return o.key !== cur.key; });
+    $('otherCard').hidden = !rest.length;
+    $('others').innerHTML = rest.map(function (o) { return '<button class="opt" type="button" data-k="' + esc(o.key) + '" aria-pressed="false"><span>' + esc(o.name) + (o.key === p.recommended ? ' · המומלצת' : '') + '<small>' + esc(PLAN_SUB[o.key.indexOf(':n') > 0 ? 'basic' : o.key] || '') + '</small></span><span class="p">' + shekel(o.sum) + '</span></button>'; }).join('');
+    $('freeTxt').textContent = p.free_left > 0 ? 'נשארו לכם ' + p.free_left + ' רשומות נוספות בלי תשלום בחבילה הזו.' : 'הרשימה ממלאת את החבילה כולל 10 הרשומות שעלינו.';
+    $('bGo').textContent = 'לתשלום והפעלה · ' + shekel(cur.sum);
+    $('bGo').disabled = !$('fTerms').checked;
+  }
+  function toCheckout() {
+    var go = function () { show('v4'); $('coBody').hidden = true; msg('m4', 'מחשבים…'); loadPrice(false); };
+    if (dirty || saving) { clearTimeout(saveT); dirty = false; api('rows', { draft: { rows: rows } }).then(go); } else go();
+  }
+  $('bPay').onclick = toCheckout; $('bPayTop').onclick = toCheckout;
+  $('bBack').onclick = function () { show('v3'); };
+  $('qCalls').addEventListener('click', function (e) { var b = e.target.closest('.opt'); if (!b) return; sel.calls = Number(b.getAttribute('data-calls')); press($('qCalls'), 'data-calls', sel.calls); loadPrice(false); });
+  $('qHost').addEventListener('click', function (e) { var b = e.target.closest('.opt'); if (!b) return; sel.hostesses = Number(b.getAttribute('data-h')); loadPrice(false); });
+  $('fDesign').onchange = function () { sel.design = this.checked; loadPrice(true); };
+  $('others').addEventListener('click', function (e) { var b = e.target.closest('.opt'); if (!b) return; sel.option = b.getAttribute('data-k'); paintPrice(); });
+  $('fTerms').onchange = function () { $('bGo').disabled = !this.checked; };
+  $('bGo').onclick = function () {
+    if (!$('fTerms').checked) return;
+    $('bGo').disabled = true; msg('m4', 'מכינים את עמוד התשלום…');
+    api('checkout', { calls: sel.calls, hostesses: sel.hostesses, design: sel.design, option: sel.option, consent: true, consent_info: { ticked: true, sentence: 'קראתי את תנאי השימוש ואני מסכים/ה להם' } }).then(function (j) {
+      if (gone(j)) return;
+      if (j.ok && j.url) { location.href = j.url; return; }
+      $('bGo').disabled = false;
+      if (j.why === 'too-many') return help(true);
+      msg('m4', 'עמוד התשלום לא נפתח כרגע. נסו שוב בעוד רגע, או <a href="' + WA + '" target="_blank" rel="noopener">כתבו לנו בוואטסאפ</a> ונשלים את ההזמנה יחד.');
+    });
+  };
+
+  /* ── start ── */
+  function enter(d) { D = d || null; rows = (D && D.rows) || []; fillSetup(D && D.setup); if (D) { paint(); show('v3'); } else show('v2'); }
+  occNames();
+  if (session) api('get').then(function (j) { if (j.ok) enter(j.draft); else if (j._status === 403) signOut(); else { show('v1'); msg('m1', HELP); } }); else show('v1');
+  window.addEventListener('beforeunload', function (e) { if (dirty || saving) { e.preventDefault(); e.returnValue = ''; } });
+})();
+</script>
+</body>
+</html>

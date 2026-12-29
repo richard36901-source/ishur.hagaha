@@ -308,3 +308,12 @@ test('retention, fake clock: 3 months after the last edit an unpaid draft has ze
   assert.ok(e.RATE.m.get('draft:' + paid.id), 'a paid draft is never deleted by retention');
   assert.equal((await draftsTick(e, deps, t0 + 171 * DAY)).deleted, 1, 'the edited one goes 3 months after its own last edit');
 });
+
+test('off switch: DRAFT_FLOW=off sends no code and opens nothing', async () => {
+  const e = env({}, { DRAFT_FLOW: 'off' });
+  const before = calls.length;
+  const r = await api(e, 'otp', { name: 'דנה בדיקה', phone: PH });
+  assert.equal(r.status, 503);
+  assert.equal(calls.length, before, 'no request left the Worker');
+  assert.equal([...e.RATE.m.keys()].filter(k => k.startsWith('draft')).length, 0);
+});

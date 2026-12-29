@@ -25,7 +25,7 @@
    ========================================================================== */
 import { cleanDraft } from './gldraft.js';
 import { guestsFromRows, parseGuestFile, normPhone as parsePhone } from './parse.js';
-import { priceQuote, tierFor, recommendPlan, PLAN_HE, OCCASION_HE, coerceHostesses, pickBundle, HOSTESS_PRICE, purchaseCovered } from './paylink.js';
+import { priceQuote, tierFor, recommendPlan, PLAN_HE, OCCASION_HE, coerceHostesses, pickBundle, HOSTESS_PRICE, DESIGN_PRICE, purchaseCovered } from './paylink.js';
 import { sendLoginCode } from './account.js';
 import { ownOn, findByPhone, newItemId, leadFromRec } from './leads-own.js';
 import { writeChange } from './leads-sync.js';
@@ -90,7 +90,7 @@ export function priceOptions(d, n, { calls = 0, hostesses = 0, design = false } 
   if (!options.length) return null;
   const rec = ask(recommendPlan({ calls_rounds: calls }));
   const recommended = rec.ok && seen.has(keyOf(rec.quote)) ? keyOf(rec.quote) : options[0].key;
-  return { n, tier, free_left: Math.max(0, Math.min(FREE, tier + FREE - n)), hostesses: h, hostess_choices: allowed, design_offer: !d.img, design: !!design && !d.img, options, recommended };
+  return { n, tier, free_left: Math.max(0, Math.min(FREE, tier + FREE - n)), hostesses: h, hostess_choices: allowed, design_offer: !d.img, design: !!design && !d.img, design_price: DESIGN_PRICE, options, recommended };
 }
 
 /* ── the store ── */
@@ -144,6 +144,8 @@ export async function handleDraft(request, env, origin, url, deps, now = Date.no
   const no = (status, why) => deps.deny(status, why, origin), ok = o => deps.okJson({ ok: true, ...o }, origin);
   if (request.method !== 'POST') return no(404, 'unknown-route');
   if (!env.RATE || !env.ADMIN_KEY) return no(503, 'not-ready');
+  /* the off switch of the whole flow: DRAFT_FLOW=off (default on). Off = no code is sent, no draft opens, no payment link; the page hands over to WhatsApp */
+  if (String(env.DRAFT_FLOW || '').toLowerCase() === 'off') return no(503, 'off');
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   const multipart = /multipart\/form-data/i.test(request.headers.get('Content-Type') || '');
   let b = {}, form = null;
