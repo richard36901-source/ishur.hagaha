@@ -225,6 +225,8 @@ await page.context().close();
 page = await ctx(1440, 900, { admin: true }); await page.goto(base + '/next/vendors.html'); await page.waitForSelector('.vn-c[data-id]'); await page.waitForTimeout(600);
 const menu = await page.evaluate(() => [...document.querySelectorAll('a[href]')].filter(a => /(^|\/)vendors\.html$/.test(a.getAttribute('href'))).map(a => a.textContent.trim()));
 ok(menu.includes('ספקים') && menu.filter(x => x === 'ספקים').length === 1, 'office: the menu has ONE "ספקים" entry, in the sales group', JSON.stringify(menu));
+const edge = await page.evaluate(() => { const w = document.querySelector('.vn-wrap').getBoundingClientRect(), rail = [...document.querySelectorAll('body *')].filter(e => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return c.position === 'fixed' && r.height > 600 && r.width > 150 && r.width < 400 && r.right >= innerWidth - 1; })[0]; return { wrapRight: Math.round(w.right), railLeft: rail ? Math.round(rail.getBoundingClientRect().left) : null }; });
+ok(edge.railLeft !== null && edge.wrapRight <= edge.railLeft && await fits(page), 'office: at 1440 the content ends before the side rail starts', JSON.stringify(edge));
 /* add a vendor */
 await page.click('[data-act=add]'); const nv = '.vn-c[data-id=""]';
 await page.fill(nv + ' [data-v=name]', 'שמלות בדיקה'); await page.fill(nv + ' [data-v=contact]', 'רוני בדיקה'); await page.fill(nv + ' [data-v=phone]', '050-000-0209'); await page.click(nv + ' [data-act=save]'); await page.waitForTimeout(300);

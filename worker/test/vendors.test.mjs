@@ -295,3 +295,22 @@ test('through the Worker: the four routes answer, the switch holds, and a write 
   const logged = [...env.RATE.m.entries()].filter(([k, v]) => /^(change|chg)/.test(k) && String(v).includes('ספקים: ספק חדש'));
   assert.ok(logged.length >= 1, 'change log keys: ' + [...env.RATE.m.keys()].filter(k => !/^(user:|vendor|vip|kvm|meter)/.test(k)).join(' ').slice(0, 300));
 });
+
+test('through the Worker with the switch on: a public caller with no key gets the list, a request sheet answer and the photo', async () => {
+  const env = mkEnv('on'); const ctx = { waitUntil: p => p };
+  const call = async (path, body, method = 'POST') => worker.fetch(new Request('https://go.ishur.io' + path, { method, headers: { 'Content-Type': 'application/json', Origin: 'https://ishur.io' }, ...(body ? { body: JSON.stringify(body) } : {}) }), env, ctx);
+  const admin = async b => (await call('/api/vendors-admin', { admin_key: 'k', ...b })).json();
+  const a = await admin({ action: 'save', vendor: { name: 'סטודיו בדיקה', category: 'magnets', areas: ['מרכז'], phone: VPH[0], fee_pct: 10 } }); assert.equal(a.ok, true, JSON.stringify(a));
+  const id = a.row.id; assert.equal((await admin({ action: 'pkg', id, pkg: { title: 'חבילת בסיס', price: 2000 } })).ok, true);
+  const ph = await admin({ action: 'photo', id, data: JPG(500), w: 900, h: 600 }); assert.equal(ph.ok, true, JSON.stringify(ph));
+  assert.equal((await admin({ action: 'save', vendor: { id, status: 'active' } })).ok, true);
+  const r = await call('/api/vendors', { action: 'list' }); assert.equal(r.status, 200);
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'), 'https://ishur.io', 'the public answer carries the site origin');
+  const text = await r.text(), j = JSON.parse(text);
+  assert.equal(j.mode, 'on'); assert.equal(j.groups[0].vendors[0].id, id);
+  assert.ok(!text.includes(VPH[0]) && !text.includes('0' + VPH[0].slice(3)) && !/"phone"/.test(text), 'no vendor phone in the answer that goes through the Worker');
+  const url = new URL(j.groups[0].vendors[0].photos[0].url); assert.equal(url.origin, 'https://go.ishur.io');
+  const img = await call(url.pathname, null, 'GET'); assert.equal(img.status, 200); assert.equal(img.headers.get('Content-Type'), 'image/jpeg'); assert.equal((await img.arrayBuffer()).byteLength, 500);
+  assert.equal((await (await call('/api/vendors', { action: 'lead', vendor: id, date: '2027-03-14' })).json()).need, 'login', 'no session: the request asks to sign in');
+  assert.equal((await (await call('/api/vendor-join', { action: 'state' })).json()).open, true);
+});
