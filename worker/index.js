@@ -144,6 +144,7 @@ import { handleApp, answerHook as appAnswerHook, morningRun as appMorningRun } f
 /* 28/11 per-event old wording (terms.js): one event keeps the words it had before 26/11 */
 import { termsOf, applyTerms, termsQuote, handleEventTerms, termsText } from './terms.js';
 import { handleGuestDraft } from './gldraft.js';
+import { handleDraft, draftForPayment, draftPaid, importDraft, draftsTick } from './drafts.js';   /* 29/12 "אין לי עדיין רשימה": a draft event, activated only by payment */
 import { sendKind, wavePreview, callPreview } from './send-preview.js';
 import { setupSignoff, usable as signoffUsable, valuesFromRow as signoffValues } from './invite-signoff.js';   /* 21/12 Shalev: the parents' sign-off on a ברית / בריתה invitation */
 import { handleEventWording, wordingFor, checkWordings, waveOwn, kindOfWave, pick as pickWording, isTemplateError as isOwnTemplateError } from './event-wording.js';   /* 22/12: the event's own wording for the reminders, the extra send and the thank-you */
@@ -555,7 +556,7 @@ function salesDeps(env) {
 
 /* one place mints a server-priced Grow link from a structured quote:
    the admin pay link (v2) and the site's prefilled popup both come here */
-async function createQuoteLink(env, b, { src = 'admin' } = {}) {
+async function createQuoteLink(env, b, { src = 'admin', successUrl = 'https://ishur.io/thanks.html', draft = '', token = '' } = {}) {
   /* 12/11 הזמן חבר: a valid discount-mode code prices the package line at 80% and rides in cField3 */
   let refCode = REF.isCode(b.ref) ? String(b.ref).toLowerCase() : '';
   let refRec = refCode ? await refOf(env, refCode) : null;
@@ -571,12 +572,12 @@ async function createQuoteLink(env, b, { src = 'admin' } = {}) {
   const mk = await hookFetch(env, env.GROW_LINK_HOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
     sum: q.sum, description: q.description, token: '', kind: 'special', scope: 'all', label: q.description, n: q.records,
     name: q.name, phone: q.phone.replace(/^972/, '0'), email: String(b.email || 'noreply@ishur.io'),
-    successUrl: 'https://ishur.io/thanks.html', cancelUrl: 'https://ishur.io/',
+    successUrl, cancelUrl: 'https://ishur.io/',
     cField1, cField2: q.occasion, cField3: refCode ? 'ref:' + refCode : '',
   }) }).catch(() => null);
   let mj = null, mtxt = ''; try { mtxt = mk ? await mk.text() : ''; mj = JSON.parse(mtxt); } catch {}
   const link = mj && (mj.url || mj.link || (mj.data && mj.data.url));
-  if (env.RATE) await env.RATE.put('quote:' + id, JSON.stringify({ id, ...q, src, url: link || '', at: new Date().toISOString() }), { expirationTtl: 30 * 86400 }).catch(() => {});
+  if (env.RATE) await env.RATE.put('quote:' + id, JSON.stringify({ id, ...q, src, url: link || '', at: new Date().toISOString(), ...(draft && token ? { draft, token } : {}) }), { expirationTtl: 30 * 86400 }).catch(() => {});
   await logEvent(env, { area: 'תשלום', action: `קישור תשלום v2${src !== 'admin' ? ' (' + src + ')' : ''}: ${q.description} · ₪${q.sum}`, ok: !!link, review: !link, phone: q.phone, ref: 'q:' + id, detail: link ? String(link) : mtxt.slice(0, 200) }).catch(() => {});
   return { ok: !!link, url: link || '', id, q, mtxt };
 }
@@ -1045,7 +1046,9 @@ async function processGrowPayment(env, flat) {
     return new Response(ar.ok ? 'addon-applied' : 'addon-parked', { status: 200 });
   }
 
-  const token = (forced && /^[0-9a-f-]{36}$/.test(String(flat._token || ''))) ? String(flat._token) : ((await payTokenFor(env, ref)) || crypto.randomUUID());   /* 04/12 pay-direct: a retry of the same payment keeps its first token */
+  /* 29/12 drafts.js: a payment that opens a draft event takes the token the draft reserved (the quote minted from the draft, else the payer's own open draft) */
+  const dbind = (forced || (flat._simulated && !isStaging(env))) ? null : await draftForPayment(env, { purchase, phone, ref, paid: flat.paymentSum || flat.sum || flat.amount || flat.price || flat.transactionSum, quoteId: (readQuoteRef(flat) || {}).id || '', tokenRecord }).catch(async () => { try { await alert(env, 'טיוטה', 'תשלום הגיע אבל הקישור לטיוטה לא נבדק — האירוע נפתח בלי הרשימה שהוקלדה, לשייך ידנית', `ref=${ref}`, { oneoff: true }); } catch {} return null; });
+  const token = (forced && /^[0-9a-f-]{36}$/.test(String(flat._token || ''))) ? String(flat._token) : ((await payTokenFor(env, ref)) || (dbind && dbind.token) || crypto.randomUUID());   /* 04/12 pay-direct: a retry of the same payment keeps its first token */
   const isNewClient = env.RATE ? !(await env.RATE.get('client:' + phone)) : true;
   /* Richard 04/10: every payment, one line in Slack, at once */
   try {
@@ -1138,6 +1141,8 @@ async function processGrowPayment(env, flat) {
   /* paid → the client gets their personal upload link on WhatsApp, right now.
      claimlink:<phone> lets the service bot re-send it on request later. */
   if (ok) {
+    /* 29/12 drafts.js: the draft is paid (its lock is lifted) and its typed list goes in through the guest-file writer; the ten-minute job retries */
+    if (dbind && dbind.token === token) { try { await draftPaid(env, dbind.id, { ref }); await importDraft(env, dbind.id, draftDeps(env)); } catch (e) { await logEvent(env, { area: 'טיוטה', action: 'ייבוא הרשימה מהטיוטה נכשל בתשלום, ינוסה שוב', ok: false, review: true, phone, token, detail: String(e && e.message).slice(0, 200) }).catch(() => {}); } }
     /* verified referral: when this payer's lead carries referral:<code>, the
        referrer earns a tier credit. Never blocks the payment path. */
     try { await referralOnPaid(env, { flat, phone, name, token, sum, ref, purchase }); } catch (e) { await logEvent(env, { area: 'הפניות', action: 'ייחוס הפניה נכשל', ok: false, review: true, phone, token, detail: String(e && e.message).slice(0, 200) }).catch(() => {}); }
@@ -2716,6 +2721,22 @@ async function handleGuestFile(form, file, rec, token, env, origin, target, st) 
     st.written = true; return okJson({ ok: true, guests: guests.length, skipped: skipped.length }, origin);
 }
 
+/* 29/12 drafts.js: the typed list of a paid draft goes through handleGuestFile, behind the same one-upload lock as the page */
+async function draftGuestFile(env, token, rec, file) {
+  if (!env.HOOK_EVENTS) return { ok: false, why: 'not-configured' };
+  if (await env.RATE.get('uplock:' + token)) return { ok: false, why: 'upload-in-progress' };
+  await env.RATE.put('uplock:' + token, '1', { expirationTtl: 120 });
+  const st = { written: false }, form = new FormData(); form.set('confirm', '1');
+  try {
+    const res = await handleGuestFile(form, file, rec, token, env, '', env.HOOK_EVENTS, st);
+    const j = await res.json().catch(() => ({}));
+    return st.written ? { ok: true, guests: j.guests } : { ok: false, why: j.error || j.reason || String(res.status) };
+  } finally { if (!st.written) await env.RATE.delete('uplock:' + token).catch(() => {}); }
+}
+function draftDeps(env) {
+  return { okJson, deny, normPhone, overBudget, safeEqual, tokenRecord, logEvent, slackPost, alert, sendOtpTemplate, isTestPhone, sniffImage, MAX_IMAGE_BYTES, readSnapshot, createQuoteLink, guestFile: draftGuestFile,
+    tick: (request, info) => purchaseTick(env, request, info, consentDeps()) };
+}
 async function handleEventForm(form, rec, token, env, origin, target, url, request) {
   const file = form.get('file');
   if (file && typeof file === 'object' && file.arrayBuffer) {
@@ -2798,6 +2819,9 @@ async function handleEventForm(form, rec, token, env, origin, target, url, reque
     const mime = sniffImage(new Uint8Array(buf.slice(0, 16)));
     if (!mime) return deny(422, 'bad-image', origin);
     await env.RATE.put('img:' + token, buf, { expirationTtl: TOKEN_TTL, metadata: { mime } });
+    out.image_url = 'https://' + url.hostname + '/img/' + token;
+  } else if (env.RATE && form.get('draft_image') === '1' && await env.RATE.get('draftsetup:' + token).catch(() => null) && await env.RATE.get('img:' + token, { type: 'arrayBuffer' }).catch(() => null)) {
+    /* 29/12 drafts.js: the invitation uploaded in the draft was copied to img:<token> at payment; the setup keeps it */
     out.image_url = 'https://' + url.hostname + '/img/' + token;
   }
   /* Richard, 10/09: a video invitation. Stored like the image (KV holds up
@@ -13364,6 +13388,7 @@ const WORKER = {
     }
     if (String(event.cron || '').startsWith('5-55/10')) {
       ctx.waitUntil(booksTick(env, booksDeps()).catch(() => {}));   /* 22/12 books.js: after a money change, once the tab is 30 minutes old */
+      ctx.waitUntil(opsJob(env, 'draftsTick', () => draftsTick(env, draftDeps(env))).catch(() => {}));   /* 29/12 drafts.js: paid drafts into their event; unpaid drafts deleted 3 months after the last edit */
       if (String(env.LEADS_OWN || 'off') === 'on') ctx.waitUntil(opsJob(env, 'leadsOwnFold', () => import('./leads-own.js').then(m => m.fold(env))).catch(() => {}));   /* 19/12: the leads snapshot rebuilt from our own keys (not in the send cron) */
       ctx.waitUntil(opsJob(env, 'buildCalendarMonth', () => buildCalendarMonth(env, ilDate().slice(0, 7))).catch(() => {}));
       ctx.waitUntil(opsJob(env, 'auditMeta', async () => audit.refreshMeta(env, await readSnapshot(env, 'background'))).catch(() => {}));
@@ -16296,6 +16321,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
           return consentAppend(e, rec.token, { ...rec, actor: { kind: (a && a.kind) || 'client', label: actorLabel(a), via: (a && a.via) || '', session: (a && a.session) || '' }, where: consentWhere(rq, e), client: consentClean(body.client) }, { logEvent }); } });
     }
     /* 28/11 terms.js: the team keeps one event on the wording it had before 26/11 (or puts it back on the current one) */
+    if (url.pathname.startsWith('/api/draft/')) return handleDraft(request, env, origin, url, draftDeps(env));   /* 29/12 drafts.js: start.html */
     if (url.pathname === '/api/guest-draft' && request.method === 'POST') return handleGuestDraft(request, env, origin, { okJson, deny, tokenRecord, overBudget });   /* 02/12: the typed guest list, kept per event */
     if (url.pathname === '/api/event-terms' && request.method === 'POST') return handleEventTerms(request, env, origin, { okJson, deny, isAdmin, tokenRecord, logEvent });
     /* 28/11 consent.js: the client's tick (purchase, board) and the team's proof of it */

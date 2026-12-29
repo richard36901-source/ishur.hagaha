@@ -44,6 +44,7 @@ import { ilDayOf, addDays, closedFromPay } from './ops.js';
 import { recordChange } from './changes.js';
 import { readRefunds } from './refunds.js';   /* 16/12 */
 import { leadsBoardRoute, itemIdOf, storedLead, editLead } from './leads-sync.js';
+import { draftsOnBoard } from './drafts.js';   /* 29/12: the draft status + live count on the leads board */
 import { parseImage, SEND_KIND_HE } from './lead-quote.js';
 import { quickOutcome, quickCount } from './lead-quick.js';   /* 16/11 the leads screen ⇄ monday (board, changes, m<itemId>) */
 
@@ -948,7 +949,7 @@ export async function handleCrm(request, env, origin, url, d) {
           if (!d.triedReach) return json({ ok: false, error: 'no-send-dep' }, 500);
           return res(await d.triedReach(env, { id: b, who, store }));
         }
-        if (b && !c) { const ls = await leadsBoardRoute(env, { b, isPost, body, q, store, who, gql: d.mondayGql }); if (ls) return res(ls); }
+        if (b && !c) { const ls = await leadsBoardRoute(env, { b, isPost, body, q, store, who, gql: d.mondayGql }); if (ls) { if (b === 'board' && ls.body && ls.body.ok) ls.body = await draftsOnBoard(env, ls.body).catch(() => ls.body); return res(ls); } }
         /* 05/12 the update popup and the offer on a board row (m<itemId>) */
         /* 07/12 quick outcomes (lead-quick.js): one monday update, no status change, nothing sent; GET = the "לא ענה" count */
         if (b && itemIdOf(b) && c === 'quick') { if (!isPost) return json({ ok: true, ...(await quickCount(env, b)) }); return res(await quickOutcome(env, b, body, { gql: d.mondayGql, store, who, email: hdrUser })); }
