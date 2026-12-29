@@ -19,6 +19,7 @@
      startRecording(env, {id, repLeg, custLeg}) → {ok, status, detail}     both sides, one file
      playNotice(env, {id, repLeg, custLeg, url}) → {ok}                    optional: plays a file to the customer
      hangup(env, {id, leg, tag}) → {ok}
+     supervise(env, {id, to, from, leg, role, bucket}) → same shape as dialRep     optional: a manager listens ('monitor') or whispers to the rep
      verify(env, request, raw, now) → 'ok' | 'bad' | 'unconfigured'        the webhook's signature
      parse(raw, request) → [event]                                         provider payload → the core's events:
          { eventId, type, callId?, leg?, legId?, ... }
@@ -94,6 +95,15 @@ export const telnyx = {
   },
   async startRecording(env, o) { const r = await act(env, o.repLeg, 'record_start', { format: 'mp3', channels: 'dual', client_state: stateOf(o.id, 'r'), command_id: o.id + '-rec' }); return { ok: r.ok, status: r.status, detail: r.detail }; },
   async playNotice(env, o) { const r = await act(env, o.custLeg, 'playback_start', { audio_url: o.url, client_state: stateOf(o.id, 'c'), command_id: o.id + '-n' }); return { ok: r.ok }; },
+  /* 29/12 a manager joins a live call (the page "מוקד אנושי"): rings o.to and attaches it to the REP's leg. role 'monitor' = nobody
+     hears her, 'whisper' = only the rep hears her. Telnyx Dial: supervise_call_control_id + supervisor_role
+     (https://developers.telnyx.com/api-reference/call-commands/dial); its default role is 'barge', so the role is always sent.
+     No client_state on purpose: this leg's webhooks must not be read as the rep's or the customer's leg (its hangup would end the call). */
+  async supervise(env, o) {
+    const role = o.role === 'whisper' ? 'whisper' : 'monitor';
+    return legOf(await tx(env, '/calls', { connection_id: env.TELNYX_CC_APP_ID, to: o.to, from: o.from, timeout_secs: 25, time_limit_secs: MAX_CALL_S,
+      supervise_call_control_id: o.leg, supervisor_role: role, command_id: `${o.id}-s${role === 'whisper' ? 'w' : ''}${o.bucket || 0}`, ...(env.REP_CALLS_WEBHOOK_URL ? { webhook_url: env.REP_CALLS_WEBHOOK_URL } : {}) }));
+  },
   async hangup(env, o) { if (!o.leg) return { ok: false }; const r = await act(env, o.leg, 'hangup', { command_id: `${o.id}-h${o.tag || ''}` }); return { ok: r.ok }; },
   async verify(env, request, raw, now) {
     if (!env.TELNYX_PUBLIC_KEY) return 'unconfigured';

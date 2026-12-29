@@ -64,7 +64,7 @@ import { stream } from './evlog.js';
 import { keepCall } from './audit.js';
 import { loadCfg, writeSetting } from './cfg.js';
 import { telnyx } from './rep-provider-telnyx.js';
-import { addTalk } from './cc.js';
+import { addTalk, addStat } from './cc.js';
 
 /* the carriers. One more = one more file with the same interface (see rep-provider-telnyx.js) and one line here. */
 export const PROVIDERS = { telnyx };
@@ -193,6 +193,8 @@ async function finalize(env, c, d = {}) {
       recording: c.rec && c.rec.saved ? '/rec/' + c.id : '', recording_name: (c.rec && c.rec.name) || '', provider: c.provider, cost_usd: c.cost_usd == null ? null : c.cost_usd, cost_ils: c.cost_ils == null ? null : c.cost_ils, notice: c.notice || 'off', started_at: new Date(c.created).toISOString() },
     cost: c.cost_ils || 0 }).catch(() => {});
   if (dur && c.rep.phone) await addTalk(env, c.rep.phone, dur, c.ended_at).catch(() => {});   /* 24/12: the agent's talk clock (cc.js) */
+  /* 29/12 the manager's board: a call she placed that rang the customer and did not become a conversation */
+  if (!dur && c.steps && c.steps.dial_cust && c.rep.phone) await addStat(env, c.rep.phone, { miss: 1 }, c.ended_at).catch(() => {});
   /* 24/12: an incoming call from this customer rings the agent who last actually talked with them first (cc-inbound.js) */
   if (reason === 'answered' && c.rep.phone) await env.RATE.put('cclast:' + c.to, JSON.stringify({ phone: c.rep.phone, name: c.rep.name, at: c.ended_at }), { expirationTtl: 400 * 86400 }).catch(() => {});
   await env.RATE.delete('repopen:' + c.id).catch(() => {});

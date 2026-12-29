@@ -80,6 +80,7 @@ import { handleCallers } from './callers.js';
 import { crewRoute, crewDocRoute, crewCalRoute, accessOf as crewAccess } from './crew.js';   /* 04/12 the staff module: roles, availability, shifts, hours, earnings (crew.html) */
 import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from './rep-calls.js';
 import { handleCc, ccAutoOff } from './cc.js';
+import { boardAction as ccBoardAction } from './cc-board.js';
 import { handleApply as hostessApply, handleCands as hostessCands, handleWeek as hostessWeek, STATUS_HE as HCAND_HE } from './recruit.js';
 import { tryInbound, liveCalls, listenIn, ccSweep, inboundOn, configured as ccConfigured } from './cc-inbound.js';
 import { telnyx as telnyxProvider } from './rep-provider-telnyx.js';
@@ -12529,7 +12530,7 @@ async function handleShirCalls(request, env, origin) {
    ─────────────────────────────────────────────────────────────────────────── */
 /* 28/11 rep-calls.js: what the reps' recorded dial needs from here (the Shabbat rule, the event record, Slack, the journal) */
 const ccDeps = () => ({ okJson, deny, isAdmin, slackPost: (e, t, o) => slackPost(e, t, o), logEvent: (e, r) => logEvent(e, r),
-  rolesOf: (e, w) => staffRolesOf(e, w), live: e => liveCalls(e), listen: (e, id, phone) => listenIn(e, id, phone), inboundOn: e => inboundOn(e), configured: e => ccConfigured(e) });
+  rolesOf: (e, w) => staffRolesOf(e, w), live: e => liveCalls(e), listen: (e, id, phone) => listenIn(e, id, phone), inboundOn: e => inboundOn(e), configured: e => ccConfigured(e), board: (e, a, b, x) => ccBoardAction(e, a, b, x) });   /* 29/12 the page מוקד אנושי (cc-board.js) */
 /* 24/12 the call centre's incoming calls (cc-inbound.js): who is calling, the task and the lead note of a voicemail or a missed call */
 const ccInDeps = () => ({ shabbatHold: now => shabbatHold(now), slackPost: (e, t, o) => slackPost(e, t, o), alert: (e, w, t, x, o) => alert(e, w, t, x, o),
   dropRecording: (e, ref) => telnyxProvider.dropRecording(e, ref),
@@ -13122,7 +13123,7 @@ export const CHANGE_ROUTES = {
     details: b => ({ paused: b.paused }), revert: b => ({ possible: true, how: 'toggle', payload: { pause: !b.paused } }) },
   '/api/clarify': { kind: 'send', when: (b, j) => b.action !== 'get' && b.action !== 'count' && !!(j && j.changed), summary: b => `סבב הבהרה לאורחים: ${b.action === 'cancel' ? 'בוטל' : b.action === 'when' ? 'יום היציאה ' + (b.start || 'מיד') : 'הנוסח הוגש למטא'}` },
   '/api/hostess-cands': { kind: 'edit', when: (b, j) => b.action !== 'list' && !!(j && j.changed), summary: (b, j) => `גיוס דיילות: ${(j && j.row && j.row.name) || ''} · ${b.action === 'rate' ? 'דירוג ' + b.stars : b.action === 'unrate' ? 'דירוג נמחק' : b.status ? HCAND_HE[b.status] || b.status : 'עדכון פרטים'}`, details: b => ({ action: b.action, status: b.status, stars: b.stars }) },
-  '/api/cc': { kind: 'toggle', when: (b, j) => (b.action === 'avail' || b.action === 'inbound' || b.action === 'margin') && !!(j && j.changed), summary: (b, j) => (b.action === 'margin' ? `מוקד: מרווח תשלום לשיחה ${j.margin_min == null ? 'בוטל' : j.margin_min + ' דק׳'}` : b.action === 'inbound' ? `מוקד: שיחות נכנסות ${b.on === true ? 'הופעלו' : 'כובו'}` : `מוקד: ${(j && j.me && j.me.name) || ''} ${b.on === true ? 'זמינה' : 'לא זמינה'} לשיחות`), details: b => ({ action: b.action, on: b.on === true, minutes: b.minutes == null ? undefined : String(b.minutes) }) },
+  '/api/cc': { kind: 'toggle', when: (b, j) => ['avail', 'inbound', 'margin', 'routing', 'set', 'transcribe'].includes(b.action) && !!(j && j.changed), summary: (b, j) => (b.action === 'routing' ? 'מוקד: סדר הפניית השיחות הנכנסות עודכן' : b.action === 'set' ? `מוקד: ${b.name === 'whisper' ? 'לחישה לנציגה בשיחה חיה' : 'תמלול שיחות'} ${b.on === true ? 'הופעל' : 'כובה'}` : b.action === 'transcribe' ? 'מוקד: שיחה תומללה' : b.action === 'margin' ? `מוקד: מרווח תשלום לשיחה ${j.margin_min == null ? 'בוטל' : j.margin_min + ' דק׳'}` : b.action === 'inbound' ? `מוקד: שיחות נכנסות ${b.on === true ? 'הופעלו' : 'כובו'}` : `מוקד: ${(j && j.me && j.me.name) || ''} ${b.on === true ? 'זמינה' : 'לא זמינה'} לשיחות`), details: b => ({ action: b.action, on: b.on === true, minutes: b.minutes == null ? undefined : String(b.minutes), name: b.name ? String(b.name).slice(0, 20) : undefined, id: b.action === 'transcribe' ? String(b.id || '').slice(0, 40) : undefined }) },
   '/api/brain-toggle': { kind: 'toggle', when: b => typeof b.active === 'boolean', summary: b => `נועה AI (מענה אוטומטי ב-4499) ${b.active ? 'הודלקה' : 'כובתה'}`, details: b => ({ noa_ai: b.active }) },
   '/api/subevent': { kind: 'subevent', when: (b, j) => !j.existed, summary: (b, j) => `אירוע-בן נוצר: ${String(b.name || '').slice(0, 40)} (${b.kind}) לאירוע ${tok8(b.parent_token)}`,
     details: (b, j) => ({ parent: tok8(b.parent_token), sub: tok8(j.token), kind: b.kind, template: b.template, name: String(b.name || '').slice(0, 80) }) },
