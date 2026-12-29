@@ -73,12 +73,13 @@ const look = (p) => p.evaluate(() => {
   ok('computer, not an admin: no management group in the rail', g.mgShown === false);
   ok('computer, not an admin: no script errors', errs.length === 0, errs.join(' | ').slice(0, 300)); await ctx.close(); }
 { const { ctx, p, errs } = await open(390, 844, ['admin']); const g = await look(p);
-  ok('phone: the bottom bar is the four sections, tasks, more', g.barKids.join('|') === 'נתונים|מכירות|לקוחות|שליחות|משימות|עוד', g.barKids.join('|'));
+  /* 29/12 Richard ("הבר למטה כמו באינסטגרם"): five slots. Tasks left the bar and is the first row of "עוד" (next/assets/adminbar.js TASKS_IN_BAR; scripts/admin-app-feel-check.mjs) */
+  ok('phone: the bottom bar is the four sections and more', g.barKids.join('|') === 'נתונים|מכירות|לקוחות|שליחות|עוד', g.barKids.join('|'));
   ok('phone: no management group in the bar, no floating tab, no sideways scroll', g.mgShown === false && g.tabShown === false && g.sw <= g.vw, JSON.stringify([g.sw, g.vw]));
   ok('phone: "עוד" still holds the management pages', ['שליטה', 'המוח', 'צוות ומשמרות', 'משתמשים והרשאות'].every((x) => g.menu.includes(x)), g.menu.slice(0, 9).join('|'));
   await p.screenshot({ path: path.join(OUT, 'menu-390-admin.png') });
-  await p.tap('.ibar-in .tp-dock'); await p.waitForTimeout(300);
-  ok('phone: the tasks slot opens the panel', await p.evaluate(() => { const t = document.querySelector('aside.tp'); return !!t && !t.hidden; }));
+  await p.tap('.ibar-in > .ibar-more:not(.tp-dock)'); await p.waitForTimeout(450); await p.tap('.ibar-menu a.af-tasks'); await p.waitForTimeout(900);
+  ok('phone: the tasks row of "עוד" opens the tasks page', /\/next\/tasks\.html$/.test(new URL(p.url()).pathname), p.url());
   ok('phone: no script errors', errs.length === 0, errs.join(' | ').slice(0, 300)); await ctx.close(); }
 await b.close(); server.close();
 const bad = res.filter((x) => !x).length; console.log(`\n${res.length - bad}/${res.length} passed`); process.exit(bad ? 1 : 0);

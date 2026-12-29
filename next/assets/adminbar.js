@@ -34,6 +34,25 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     ops: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="5" rx="2.5"/><circle cx="8" cy="7.5" r="1.4" fill="currentColor" stroke="none"/><rect x="3" y="14" width="18" height="5" rx="2.5"/><circle cx="16" cy="16.5" r="1.4" fill="currentColor" stroke="none"/></svg>',
   };
 
+  /* 29/12 Richard: "הבר למטה אולי כמו באינסטגרם". The lit slot of the phone bar shows the full form of its icon (the outline
+     stays for the others and for the computer's rail). Keyed by the icon itself, so the list of sections is not touched.
+     The rising line and the three dots have nothing to fill: they get a heavier line / bigger dots. */
+  var SF = '<svg class="sf" viewBox="0 0 24 24" aria-hidden="true" ';
+  var icOn = [
+    [ic.ads, SF + 'fill="currentColor"><rect x="2.2" y="9.500" width="3.6" height="9.500" rx="1"/><rect x="8.200" y="3.500" width="3.600" height="15.500" rx="1"/><rect x="14.200" y="12.500" width="3.600" height="6.500" rx="1"/><rect x="1.500" y="19.100" width="21" height="1.900" rx=".95"/></svg>'],
+    [ic.sales, SF + 'fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>'],
+    [ic.people, SF + 'fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c1-3.300 3.600-5 6.500-5s5.500 1.700 6.500 5z"/><path fill="none" d="M16 4.800a3.500 3.500 0 0 1 0 6.400"/><path fill="none" d="M18.500 15.300c1.600.800 2.600 2.300 3 4.700"/></svg>'],
+    [ic.calls, ic.calls.replace('<svg ', '<svg class="sf" aria-hidden="true" ').replace('fill="none"', 'fill="currentColor"')],
+    [ic.host, SF + 'fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3.500" y="5" width="17" height="15.500" rx="2.500"/><path d="M3.500 10h17M8 3v4M16 3v4"/><path d="M9 15l2 2 4-4"/></svg>'],
+  ];
+  function solid(icon) { for (var i = 0; i < icOn.length; i++) if (icOn[i][0] === icon) return icOn[i][1]; return ''; }
+  var moreOn = SF + 'fill="currentColor"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg>';
+  /* 29/12 the phone bar has FIVE slots: four sections and "עוד". The tasks button, a sixth slot since 05/12, opens from the
+     first row of "עוד" and its count shows as a dot on "עוד". true = the tasks button is a slot of the bar again (six slots). */
+  var TASKS_IN_BAR = false;
+  if (TASKS_IN_BAR) document.documentElement.classList.add('ibar-t6');
+  var tasksIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 4.900M3.500 12l1.200 1.200L7 10.900M3.500 18l1.200 1.200L7 16.900"/></svg>';
+
   /* 16/11 (Richard: "שכל דבר יהיה במקום שלו"): five sections, each with its own chooser row under the bar.
      נתונים = every number (the old "היום" + כספים) · לידים = leads, pay links, script · לקוחות (+ משוב) ·
      שליחות ושיחות = the week board, inbox, call log, live floor · יומן = the one calendar.
@@ -245,35 +264,65 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     '.ibar-menu .mdr{border-top:1px solid rgba(199,174,122,.18);margin-top:.2rem}.ibar-menu .mdr summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 .8rem;font-size:.92rem;color:rgba(248,244,234,.85);cursor:pointer}.ibar-menu .mdr summary::-webkit-details-marker{display:none}.ibar-menu .mdr summary::after{content:"";width:.5rem;height:.5rem;border-inline-end:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);opacity:.7}.ibar-menu .mdr[open] summary::after{transform:rotate(-135deg)}.ibar-menu .mdr .mrow{padding-inline-start:1.4rem;min-height:44px;font-size:.86rem}html:not(.ibar-adm) .ibar-menu .mdr.adm{display:none}' +
     '.ibar-menu a{display:flex;align-items:center;gap:.5rem;min-height:44px;padding:0 .8rem;font-size:.86rem;color:rgba(248,244,234,.85);text-decoration:none;border-radius:6px}' +
     '.ibar-menu a:active,.ibar-menu a:hover{background:rgba(199,174,122,.12);color:#F8F4EA}' +
-    /* phone (≤768): an iOS-style bottom tab bar with the five sections (icon over a short label), "עוד" holds the rest;
-       the pills stay on top, clear of the notch; the rail's collapse does not apply */
+    /* 29/12 the phone's own pieces exist on the computer too, switched off: the full icon of a lit slot, the sheet's backdrop and handle, the dot of "עוד" */
+    '.ibar svg.sf,.ibar-shade,.ibar-grab,.af-dot,.ibar-menu .af-n{display:none}' +
+    /* phone (≤768): a bottom tab bar as in a phone app. 29/12 Richard: "כמו באינסטגרם… שירגיש אפליקציה, נוח, נייטיב":
+       five fixed slots (four sections + "עוד"), 56px high above the home bar, the icon first and a small label under it, the lit
+       slot = the full icon + a heavier label (nothing changes size, so nothing jumps), a see-through surface with a hairline on
+       top (solid where see-through is off). The row of parts on top is one segmented row that scrolls sideways. "עוד" is a
+       bottom sheet. The rail's collapse does not apply. The early half of this lives in next/assets/appfeel.js. */
     '@media (max-width:768px){' +
-      '.ibar{top:auto;left:0;width:auto;height:auto;padding-top:0;flex-direction:row;border-left:0;border-top:1px solid rgba(199,174,122,.28);padding-bottom:env(safe-area-inset-bottom);background:rgba(10,33,25,.96);transition:none}' +
-      '.ibar-in{flex-direction:row;gap:0;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);overflow:visible}' +
+      '.ibar{top:auto;left:0;width:auto;height:auto;padding-top:0;flex-direction:row;border-left:0;box-shadow:0 -.5px 0 rgba(199,174,122,.45);padding-bottom:env(safe-area-inset-bottom);background:rgba(10,33,25,.92);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);transition:none;view-transition-name:ibar}' +
+      '.ibar,.ibar-top,.ibar-menu{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}' +
+      '.ibar-in{flex-direction:row;gap:0;height:56px;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);overflow:visible}' +
       '.ibar-hd,.ibar-mg,.ibar-corner>:not(.ish-eye){display:none!important}' +
       '.ibar-more{display:flex;background:none;border:none;font:inherit;cursor:pointer}' +
-      '.ibar-in > a.np{display:none!important}' +
-      '.ibar-in > a,.ibar-more,html.ibar-c .ibar-in > a{flex:1 1 0;min-width:0;min-height:54px;justify-content:center;flex-direction:column;gap:.2rem;align-items:center;font-size:.66rem;font-weight:500;color:rgba(248,244,234,.6);padding:.4rem .1rem .3rem;border:0;border-radius:0;background:none;-webkit-tap-highlight-color:transparent}' +
-      '.ibar-in > a span,.ibar-more span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
-      '.ibar-in > a svg,.ibar-more svg{width:23px;height:23px}' +
-      '.ibar-in > a.on{color:#E2C98A;background:none}.ibar-in > a.on::before{display:none}' +
-      '.ibar-in > a:active,.ibar-more:active{opacity:.6}' +
+      '.ibar-in > a.np,html:not(.ibar-t6) .ibar-in > .tp-dock{display:none!important}' +
+      '.ibar-in > a,.ibar-in > .ibar-more,html.ibar-c .ibar-in > a{position:relative;flex:1 1 0;min-width:0;height:56px;min-height:56px;justify-content:center;flex-direction:column;gap:3px;align-items:center;font-size:.66rem;font-weight:500;line-height:1.15;color:rgba(248,244,234,.64);padding:0 .1rem;margin:0;border:0;border-radius:0;background:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform .12s ease,opacity .12s ease}' +
+      '.ibar-in > a span,.ibar-in > .ibar-more span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '.ibar-in > a svg,.ibar-in > .ibar-more svg{width:24px;height:24px}' +
+      '.ibar-in > a.on,.ibar-in > .ibar-more.on{color:#E2C98A;background:none;font-weight:700}.ibar-in > a.on::before{display:none}' +
+      '.ibar-in > .on svg.sf{display:block}.ibar-in > .on svg.sf ~ svg{display:none}' +
+      /* the finger gets an answer on the way down, not after the page starts to load */
+      '.ibar-in > .af-press{transform:scale(.92);opacity:.66}' +
+      '.ibar-in > a:hover{background:none}' +
       '.ibar .lf,html.ibar-c .ibar .lf{display:none}.ibar-in > a .ls,html.ibar-c .ibar-in > a .ls{display:inline}' +
-      '.ibar-in > a .ibar-dot,html.ibar-c .ibar-in > a .ibar-dot{top:4px;margin-top:0;inset-inline-end:calc(50% - 22px)}' +
-      '.ibar-top{position:fixed;top:0;left:0;right:0;min-height:0;padding:calc(.15rem + env(safe-area-inset-top)) calc(.75rem + env(safe-area-inset-right)) .15rem calc(.5rem + env(safe-area-inset-left));background:#0A2119;-webkit-backdrop-filter:none;backdrop-filter:none;border-bottom:1px solid rgba(199,174,122,.22)}' +
+      '.ibar-in > a .ibar-dot,html.ibar-c .ibar-in > a .ibar-dot,.ibar-in > .ibar-more .af-dot{position:absolute;top:4px;margin-top:0;inset-inline-end:calc(50% - 28px)}' +
+      '.ibar-in > .ibar-more .af-dot{display:block;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;border-radius:99px;background:#D8402F;color:#fff;font:700 10.5px/17px system-ui,sans-serif;font-style:normal;text-align:center;box-shadow:0 0 0 2px #0A2119}' +
+      'html.ibar-kb .ibar{display:none}html.ibar-kb body{padding-bottom:0!important}' +
+      /* the row of parts: one segmented row, the lit part always inside the screen (showOn below) */
+      '.ibar-top{position:fixed;top:0;left:0;right:0;min-height:0;padding:calc(.15rem + env(safe-area-inset-top)) calc(.6rem + env(safe-area-inset-right)) .15rem calc(.6rem + env(safe-area-inset-left));background:#0A2119;-webkit-backdrop-filter:none;backdrop-filter:none;border-bottom:1px solid rgba(199,174,122,.22);view-transition-name:ibar-top}' +
       'body:not(.has-sub) .ibar-top{display:none}' +
-      '.ibar-sub{padding:.35rem 0}' +
-      'body{padding-bottom:calc(58px + env(safe-area-inset-bottom))!important}' +
+      '.ibar-sub{gap:2px;margin:.15rem 0;padding:3px;border-radius:8px;background:rgba(248,244,234,.08);overscroll-behavior-x:contain}' +
+      '.ibar-sub a{flex:1 0 auto;justify-content:center;min-height:36px;padding:0 .85rem;font-size:.82rem;font-weight:500;border:0;border-radius:6px;color:rgba(248,244,234,.8);background:none;touch-action:manipulation}' +
+      '.ibar-sub a::after{content:"";position:absolute;top:-6px;bottom:-6px;left:0;right:0}' +   /* 36px to the eye, 48px to the finger */
+      '.ibar-sub a:hover{background:none}.ibar-sub a.on,.ibar-sub a.on:hover{background:#C7AE7A;color:#0A2119;font-weight:700}' +
+      '.ibar-sub .ibar-dot{top:2px;inset-inline-end:2px;box-shadow:none}' +
+      '.ibar-corner{margin-inline-start:.25rem}' +
+      'body{padding-bottom:calc(56px + env(safe-area-inset-bottom))!important}' +
       'body.has-sub{padding-top:calc(54px + env(safe-area-inset-top))!important}' +
       '.ux-toast,.wk-toast,[aria-live=polite][style*="position:fixed"]{bottom:calc(70px + env(safe-area-inset-bottom))!important}' +
-    '}';
+      /* "עוד": a sheet from the bottom, over the bar. A handle on top; it follows the finger down and the speed of the release decides. */
+      '.ibar-shade{display:block;position:fixed;top:0;right:0;bottom:0;left:0;z-index:61;background:rgba(0,0,0,.48);opacity:0;visibility:hidden;transition:opacity .24s ease,visibility 0s linear .24s;touch-action:none;-webkit-tap-highlight-color:transparent}' +
+      '.ibar-shade.on{opacity:1;visibility:visible;transition:opacity .24s ease}' +
+      '.ibar-menu{display:block;visibility:hidden;bottom:0;z-index:62;max-height:82vh;padding:0 .3rem calc(.6rem + env(safe-area-inset-bottom));border-width:1px 0 0;border-radius:8px 8px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.35);transform:translateY(100%);transition:transform .3s cubic-bezier(.32,.72,0,1),visibility 0s linear .3s;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;outline:0}' +
+      '.ibar-menu.on{visibility:visible;transform:translateY(0);transition:transform .3s cubic-bezier(.32,.72,0,1)}' +
+      '.ibar-menu.drag,.ibar-shade.drag{transition:none}' +
+      '.ibar-grab{display:flex;position:sticky;top:0;z-index:1;align-items:center;justify-content:center;height:30px;margin:0 -.3rem;background:#0F2E22;border-radius:8px 8px 0 0;touch-action:none;cursor:grab}' +
+      '.ibar-grab::before{content:"";width:36px;height:4px;border-radius:2px;background:rgba(248,244,234,.36)}' +
+      '.ibar-grab::after{content:"";position:absolute;left:0;right:0;top:0;height:44px}' +   /* the finger's target is 44px, the handle looks 30px */
+      '.ibar-menu .af-n{display:block;margin-inline-start:auto;min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:99px;background:#D8402F;color:#fff;font:700 11.5px/20px system-ui,sans-serif;font-style:normal;text-align:center}.ibar-menu .af-n:empty{display:none}' +
+    '}' +
+    '@media (max-width:768px) and (prefers-reduced-transparency:reduce){.ibar{background:#0A2119;-webkit-backdrop-filter:none;backdrop-filter:none}}' +
+    '@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){@media (max-width:768px){.ibar{background:#0A2119}}}' +
+    '@media (max-width:768px) and (prefers-reduced-motion:reduce){.ibar-menu,.ibar-menu.on,.ibar-shade,.ibar-shade.on{transition:none}.ibar-in > a,.ibar-in > .ibar-more{transition:none}.ibar-in > .af-press{transform:none}}';
 
   function link(item, current) {
     var a = document.createElement('a');
     a.href = rel(item.href);
     var external = /^https?:/.test(item.href);
     if (external) { a.target = '_blank'; a.rel = 'noopener'; a.className = 'ext'; }
-    a.innerHTML = item.icon + '<span class="lf">' + item.label + '</span><span class="ls">' + (item.short || item.label) + '</span>' +
+    a.innerHTML = solid(item.icon) + item.icon + '<span class="lf">' + item.label + '</span><span class="ls">' + (item.short || item.label) + '</span>' +
       (external ? ic.out.replace('<svg ', '<svg class="arrow" ') : '');
     if (!external && isOn(item)) {
       a.className = 'on';
@@ -436,18 +485,24 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     var more = document.createElement('button');
     more.type = 'button';
     more.className = 'ibar-more';
-    more.setAttribute('aria-haspopup', 'true');
-    more.innerHTML = ic.more + '<span>עוד</span>';
+    more.setAttribute('aria-haspopup', 'dialog'); more.setAttribute('aria-expanded', 'false'); more.setAttribute('aria-controls', 'ibarMore');
+    more.innerHTML = moreOn + ic.more + '<span>עוד</span>';
     inner.appendChild(more);
 
     var menu = document.createElement('div');
     menu.className = 'ibar-menu';
+    /* 29/12 the phone: "עוד" is a sheet from the bottom (a dialog: focus stays inside, Escape closes), with a handle to pull it down and a backdrop behind it */
+    menu.id = 'ibarMore'; menu.setAttribute('role', 'dialog'); menu.setAttribute('aria-modal', 'true'); menu.setAttribute('aria-label', 'עוד'); menu.tabIndex = -1;
+    var shade = document.createElement('div'); shade.className = 'ibar-shade'; shade.setAttribute('aria-hidden', 'true');
+    var grab = document.createElement('div'); grab.className = 'ibar-grab'; grab.setAttribute('aria-hidden', 'true'); menu.appendChild(grab);
+    var trow = null;   /* the tasks row (the bar has five slots): shown once the tasks panel is there for this person, with its count */
     /* 29/12 Richard: "בטלפון הכפתור של עוד מאוד מבולגן ומפוצץ… תעיף מה שלא צריך תחת דברים אחרים". It was ~30 flat rows.
        Now: the two sections that have no place in the bar (צוות, ניהול — each opens with its own row of parts on top), the account,
        the theme, and two closed drawers: system pages and the outside tools. Nothing was removed from the product. */
     (function () {
       var row = function (href, label, icon, adm, ext) { var a = document.createElement('a'); a.href = ext ? href : rel(href); if (ext) { a.target = '_blank'; a.rel = 'noopener'; } a.className = 'tl mrow' + (adm ? ' adm' : ''); a.innerHTML = (icon || '') + '<span></span>'; a.lastChild.textContent = label; if (!ext && keyOf(href) === HERE) a.style.color = '#C7AE7A'; return a; };
       var drawer = function (title, adm) { var d = document.createElement('details'); d.className = 'mdr' + (adm ? ' adm' : ''); var su = document.createElement('summary'); su.textContent = title; d.appendChild(su); d.addEventListener('click', function (e) { e.stopPropagation(); }); menu.appendChild(d); return d; };
+      if (!TASKS_IN_BAR) { trow = row('tasks.html', 'משימות', tasksIco, false); trow.classList.add('af-tasks'); trow.style.display = 'none'; var tn = document.createElement('i'); tn.className = 'af-n'; trow.appendChild(tn); menu.appendChild(trow); }
       menu.appendChild(row('crew.html', 'צוות, דיילות וגיוס', ic.host, true));
       menu.appendChild(row('admin.html?view=ctl', 'ניהול ושליטה', ic.ops, true));
       menu.appendChild(row('login.html', 'החשבון שלי · התנתקות', ic.people, false));
@@ -459,10 +514,58 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
       TOOLS.forEach(function (t) { if (t.group) { var g = document.createElement('div'); g.className = 'g'; g.textContent = t.group; out.appendChild(g); return; } out.appendChild(row(t.href, t.label, '', true, true)); });
     })();
 
-    more.addEventListener('click', function (e) {
-      e.stopPropagation();
-      menu.classList.toggle('on');
+    /* "עוד" is lit while its sheet is open, and on every page that has no slot of its own in the bar (צוות, ניהול, tasks, the system pages) */
+    var paintMore = function () { more.classList.toggle('on', menu.classList.contains('on') || !inner.querySelector(':scope > a.on:not(.np)')); };
+    var openSheet = function () {
+      if (menu.classList.contains('on')) return;
+      closeAcct(false); menu.classList.remove('drag'); shade.classList.remove('drag'); menu.style.transform = ''; shade.style.opacity = '';
+      menu.classList.add('on'); shade.classList.add('on'); more.setAttribute('aria-expanded', 'true'); paintMore();
+      try { menu.focus({ preventScroll: true }); } catch (e) { try { menu.focus(); } catch (e2) {} }
+    };
+    var closeSheet = function (back) {
+      if (!menu.classList.contains('on')) return;
+      menu.classList.remove('on', 'drag'); shade.classList.remove('on', 'drag'); menu.style.transform = ''; shade.style.opacity = '';
+      more.setAttribute('aria-expanded', 'false'); paintMore();
+      if (back) { try { more.focus({ preventScroll: true }); } catch (e) {} }
+    };
+    more.addEventListener('click', function (e) { e.stopPropagation(); if (menu.classList.contains('on')) closeSheet(false); else openSheet(); });
+    /* a press on the sheet's own surface (between rows, on the handle) is not a press outside it */
+    menu.addEventListener('click', function (e) { if (!(e.target.closest && e.target.closest('a,button,summary'))) e.stopPropagation(); });
+    document.addEventListener('keydown', function (e) {
+      if (!menu.classList.contains('on')) return;
+      if (e.key === 'Escape') { e.preventDefault(); closeSheet(true); return; }
+      if (e.key !== 'Tab') return;
+      var f = [].filter.call(menu.querySelectorAll('a[href],button,summary'), function (x) { var dt = x.closest('details:not([open])'); return x.offsetParent !== null && (!dt || (x.tagName === 'SUMMARY' && x.parentNode === dt)); });
+      if (!f.length) { e.preventDefault(); return; }
+      var ae = document.activeElement, inside = menu.contains(ae) && ae !== menu;
+      if (e.shiftKey && (!inside || ae === f[0])) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && (!inside || ae === f[f.length - 1])) { e.preventDefault(); f[0].focus(); }
     });
+    /* the handle: the sheet follows the finger down; on release a quick flick closes it, so does more than a third of the way; anything less springs back */
+    (function () {
+      var on = false, y0 = 0, dy = 0, v = 0, lastY = 0, lastT = 0, h = 1;
+      grab.addEventListener('pointerdown', function (e) {
+        if (!menu.classList.contains('on') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        on = true; y0 = lastY = e.clientY; lastT = e.timeStamp; dy = 0; v = 0; h = menu.offsetHeight || 1;
+        try { grab.setPointerCapture(e.pointerId); } catch (x) {}
+        menu.classList.add('drag'); shade.classList.add('drag'); e.preventDefault();
+      });
+      grab.addEventListener('pointermove', function (e) {
+        if (!on) return;
+        var dt = e.timeStamp - lastT; if (dt > 0) { v = .7 * ((e.clientY - lastY) / dt) + .3 * v; lastY = e.clientY; lastT = e.timeStamp; }
+        dy = Math.max(0, e.clientY - y0);
+        menu.style.transform = 'translateY(' + dy + 'px)'; shade.style.opacity = String(Math.max(0, 1 - dy / h));
+      });
+      var end = function (e) {
+        if (!on) return; on = false;
+        try { grab.releasePointerCapture(e.pointerId); } catch (x) {}
+        if (e.timeStamp - lastT > 90) v = 0;   /* the finger stood still before it lifted */
+        var shut = e.type !== 'pointercancel' && (v > .5 || (dy > h * .35 && v > -.2));
+        menu.classList.remove('drag'); shade.classList.remove('drag'); menu.style.transform = ''; shade.style.opacity = '';
+        if (shut) closeSheet(false);
+      };
+      grab.addEventListener('pointerup', end); grab.addEventListener('pointercancel', end);
+    })();
     /* the alerts and install rows follow the account entry: the account menu on the computer, "עוד" on the phone */
     var mq = window.matchMedia ? matchMedia('(max-width:768px)') : null;
     var seat = function () {
@@ -470,7 +573,51 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
       else amenu.appendChild(aslot);
     };
     seat(); if (mq) { if (mq.addEventListener) mq.addEventListener('change', seat); else if (mq.addListener) mq.addListener(seat); }
-    document.addEventListener('click', function () { menu.classList.remove('on'); });
+    document.addEventListener('click', function () { closeSheet(false); });
+    /* the dark area above the sheet closes it by its own listener too: Safari on the iPhone does not pass a press on a plain
+       element up to the document */
+    shade.addEventListener('click', function () { closeSheet(false); });
+    var isPhone = function () { return !!(mq && mq.matches); };
+    /* the tasks button of the bar (assets/teampanel.js puts it before "עוד") is the first row of the sheet on the phone; its count is copied to the row and to a dot on "עוד" */
+    var syncTasks = function () {
+      if (!trow) return;
+      var dk = inner.querySelector('.tp-dock'), dot = dk && dk.querySelector('.tp-dot'), n = dot ? dot.textContent : '', want = dk ? '' : 'none';
+      if (trow.style.display !== want) trow.style.display = want;
+      var tn = trow.querySelector('.af-n'); if (tn.textContent !== n) tn.textContent = n;
+      var md = more.querySelector('.af-dot');
+      if (n) { if (!md) { md = document.createElement('i'); md.className = 'af-dot'; md.setAttribute('aria-label', 'משימות ממתינות'); more.appendChild(md); } if (md.textContent !== n) md.textContent = n; }
+      else if (md) md.remove();
+    };
+    try { new MutationObserver(syncTasks).observe(inner, { childList: true, subtree: true, characterData: true }); } catch (e) {}
+    /* a slot answers the finger on the way down (a class, because :active waits on iOS) */
+    var pressed = null, unpress = function () { if (pressed) { pressed.classList.remove('af-press'); pressed = null; } };
+    inner.addEventListener('pointerdown', function (e) { var sl = e.target.closest && e.target.closest('.ibar-in > a, .ibar-in > .ibar-more'); if (!sl || !isPhone()) return; unpress(); pressed = sl; sl.classList.add('af-press'); });
+    ['pointerup', 'pointercancel'].forEach(function (ev) { document.addEventListener(ev, unpress, true); }); window.addEventListener('pageshow', unpress);
+    /* a tap on the slot of the page that is already open goes to its top (the window and whatever scrolls under the middle of the screen) */
+    var toTop = function () {
+      var how = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+      var up = function (x) { try { x.scrollTo({ top: 0, behavior: how }); } catch (e) { if (x === window) window.scrollTo(0, 0); else x.scrollTop = 0; } };
+      up(window);
+      var el = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+      while (el && el !== document.body && el !== document.documentElement) { if (el.scrollTop > 0) up(el); el = el.parentElement; }
+    };
+    inner.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('.ibar-in > a'); if (!a || !isPhone() || !a.classList.contains('on') || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      var u; try { u = new URL(a.href, location.href); } catch (x) { return; }
+      if (u.pathname !== location.pathname || u.search !== location.search || u.hash !== location.hash) return;   /* a part of the section is open: the slot opens the section's first page, as before */
+      e.preventDefault(); toTop();
+    });
+    /* the bar steps aside while the keyboard is open (the visible area is much shorter than the screen and a field has the focus) */
+    if (window.visualViewport) (function () {
+      var vv = window.visualViewport, fullH = window.innerHeight, fullW = window.innerWidth;
+      var kb = function () {
+        if (window.innerWidth !== fullW) { fullW = window.innerWidth; fullH = window.innerHeight; }
+        var ae = document.activeElement, typing = !!ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable) && !/^(checkbox|radio|button|submit|range|file|color)$/.test(ae.type || '');
+        if (!typing) fullH = Math.max(fullH, window.innerHeight);
+        document.documentElement.classList.toggle('ibar-kb', isPhone() && typing && fullH - vv.height > 120);
+      };
+      vv.addEventListener('resize', kb); document.addEventListener('focusin', kb); document.addEventListener('focusout', function () { setTimeout(kb, 60); });
+    })();
 
     nav.appendChild(inner);
     /* collapse the rail to icons only (desktop), remembered in this browser */
@@ -496,6 +643,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     var buildRow = function () {
       var old = top.querySelector('.ibar-sub'); if (old) old.remove();
       document.body.classList.toggle('has-sub', !!sec); document.body.classList.toggle('ibar-mgmt', sec === ADMIN);
+      try { var sm = JSON.parse(localStorage.getItem('ishur_af_sub') || '{}') || {}, sv = sec ? 1 : 0; if (sm[HERE] !== sv) { sm[HERE] = sv; localStorage.setItem('ishur_af_sub', JSON.stringify(sm)); } } catch (e) {}   /* next/assets/appfeel.js keeps the row's place before the first paint */
       if (!sec) return;
       var row = document.createElement('div'); row.className = 'ibar-sub';
       row.setAttribute('aria-label', sec.label);
@@ -503,6 +651,12 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
       top.insertBefore(row, corner);
     };
     buildRow();
+    /* the phone: the lit part of the row is brought to the middle of the row (the row scrolls sideways), without moving the page */
+    var showOn = function () {
+      var row = top.querySelector('.ibar-sub'), a = row && row.querySelector('a.on'); if (!a || !row.clientWidth || row.scrollWidth <= row.clientWidth) return;
+      var rr = row.getBoundingClientRect(), ar = a.getBoundingClientRect(), dx = (ar.left + ar.width / 2) - (rr.left + rr.width / 2);
+      if (Math.abs(dx) > 1) row.scrollLeft += dx;
+    };
     /* which part of the page is showing: body[data-sub] drives the page CSS below, and the chooser follows the #part */
     var page = (location.pathname.split('/').pop() || 'admin.html');
     if (page === 'leads-new.html') page = 'leads.html';   /* same in-page parts (list / script / pay links) */
@@ -517,7 +671,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
       if (k2 !== k && !document.querySelector('.ibar-sub a[data-k="' + k.replace(/["\\]/g, '') + '"]')) k = k2;
       var subs = [].slice.call(document.querySelectorAll('.ibar-sub a')), exact = subs.some(function (a) { return a.dataset.k === k; });   /* a page with its own inner tabs (the staff page): its entry stays lit on every inner tab */
       subs.forEach(function (a) { var on = exact ? a.dataset.k === k : a.dataset.k === HERE + '#'; a.className = on ? 'on' : ''; if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-      paintDots();
+      paintDots(); paintMore(); showOn();
       if (page === 'clients.html') { var tb = document.querySelector('.tab[data-tab="' + (h || 'clients') + '"]'); if (tb && tb.getAttribute('aria-selected') !== 'true') tb.click(); if (location.hash.slice(1) !== h) { try { history.replaceState(null, '', h ? '#' + h : location.pathname + location.search); } catch (e) {} } }
       if (page === 'leads.html') { var f = document.getElementById('pbfold'); if (f && (h === 'script' || h === 'paylink')) f.open = true; }
     };
@@ -529,6 +683,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     /* in the page before the first sync, so the current pill is found and marked */
     document.body.insertBefore(top, document.body.firstChild);
     document.body.insertBefore(nav, document.body.firstChild);
+    document.documentElement.classList.remove('af-ph', 'af-sub');   /* the bar is here: the place kept for it by next/assets/appfeel.js is its own now */
     syncSub();
     /* what waits for us: designs a client asked for and nobody sent yet (asked at most once every two minutes) */
     (function () {
@@ -540,7 +695,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
         if (!d || !d.ok) return; try { sessionStorage.setItem('ishur_dots', JSON.stringify({ t: Date.now(), dz: d.waiting || 0 })); } catch (e) {} show(d.waiting || 0);
       }).catch(function () {});
     })();
-    document.body.appendChild(menu);
+    document.body.appendChild(shade); document.body.appendChild(menu);
     document.body.appendChild(tmenu);
     document.body.appendChild(amenu);
     try { document.dispatchEvent(new CustomEvent('ishur:bar')); } catch (e) {}
