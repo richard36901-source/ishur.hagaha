@@ -178,7 +178,7 @@ export async function handleVendors(request, env, origin, d) {
     const key = `${v.id}:${now}`, date = isDay(b.date) && b.date >= today ? String(b.date) : '';
     const rec = { key, vendor: v.id, vendor_name: v.name, pkg: p ? p.id : '', pkg_title: p ? p.title : '', price: m.price, deposit: m.deposit, date, note: clean(b.note, 300), phone, name: who.name, t8: who.t8, state: 'new', team_note: '', book: '', at: new Date(now).toISOString() };
     await putJ(env, 'vlead:' + key, rec); await idxAdd(env, 'vleadidx', key);
-    if (d.slackPost) await d.slackPost(env, `*פנייה חדשה לספק:* ${v.name}${rec.pkg_title ? ' · ' + rec.pkg_title : ''}${date ? ' · ' + date.split('-').reverse().join('.') : ''}${who.name ? ' · ' + who.name : ''}\nלטיפול: https://ishur.io/next/vendors.html#leads`).catch(() => {});
+    if (d.slackPost) await d.slackPost(env, `*פנייה חדשה לספק:* ${v.name}${rec.pkg_title ? ' · ' + rec.pkg_title : ''}${date ? ' · ' + date.split('-').reverse().join('.') : ''}${who.name ? ' · ' + who.name : ''}\nלטיפול: https://ishur.io/next/vendors.html#leads`, { oneoff: true }).catch(() => {});
     return d.okJson({ ok: true, mode: 'on', sent: true }, origin);
   }
   return d.okJson({ ok: true, mode: 'on' }, origin);
@@ -213,7 +213,7 @@ export async function handleVendorJoin(request, env, origin, d) {
   const rec = { id, ...p, status: 'new', fee_pct: 0, deposit_fixed: 0, packages: [], portfolio: [], about: '', notes: '', agreement: '', consent_at: at, src: 'join', at, updated_at: at };
   if (flag) rec.flag = flag;
   await putJ(env, 'vendor:' + id, rec); await env.RATE.put('vendorph:' + p.phone, id); await idxAdd(env, 'vendoridx', id);
-  if (!flag && d.slackPost) await d.slackPost(env, `*ספק חדש מילא את טופס ההצטרפות:* ${rec.name} · ${CATS[rec.category]} · ${rec.areas.join(', ')}\nלאישור: https://ishur.io/next/vendors.html`).catch(() => {});
+  if (!flag && d.slackPost) await d.slackPost(env, `*ספק חדש מילא את טופס ההצטרפות:* ${rec.name} · ${CATS[rec.category]} · ${rec.areas.join(', ')}\nלאישור: https://ishur.io/next/vendors.html`, { oneoff: true }).catch(() => {});
   return d.okJson({ ok: true, open }, origin);
 }
 

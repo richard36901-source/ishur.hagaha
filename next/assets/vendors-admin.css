@@ -1,0 +1,55 @@
+/* 29/12 next/vendors.html (הספקים שלנו, the owner's screen). The colours and the card of next/recruits.html. */
+:root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--warn:#A8402F;--good:#2E7D5B;--rail:#F0EFE9;--gold:#A8853C}
+html[data-theme=dark]{--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;--paper:#131714;--card:#1A201C;--line:#2A322C;--pine:#7BC9A4;--warn:#E58C7C;--good:#6FC39B;--rail:#232A25;--gold:#C7AE7A}
+[hidden]{display:none!important}*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Heebo',sans-serif;font-size:15px;line-height:1.5}
+.vn-wrap{max-width:1100px;margin:0 auto;padding:1.2rem 16px 3rem}
+.vn-wrap h1{font-family:'Frank Ruhl Libre',serif;font-size:1.6rem;color:var(--pine);margin:0 0 .3rem}
+.vn-m{font-size:.84rem;color:var(--ink3);margin:0}.vn-empty{color:var(--ink3);font-size:.9rem;padding:1rem 0}
+.vn-gate{max-width:22rem;margin:4rem auto;text-align:center}
+.vn-link{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:.6rem .8rem;margin:.8rem 0}
+.vn-link code{font-size:.92rem;direction:ltr}
+.vn-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem;margin:.9rem 0}
+.vn-tab,.vn-chip{min-height:44px;padding:0 .7rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit;font:inherit;cursor:pointer}
+.vn-tab[aria-selected=true],.vn-chip[aria-pressed=true]{border-color:var(--pine);color:var(--pine);font-weight:600}
+.vn-bar{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin:.2rem 0 .8rem}
+.vn-bar .ic-btn{min-height:44px;margin-inline-start:auto}
+.vn-c{border:1px solid var(--line);border-radius:8px;background:var(--card);margin-bottom:.5rem;padding:.75rem .9rem}
+.vn-hd{display:flex;gap:.6rem;align-items:flex-start;justify-content:space-between}
+.vn-c h3{font-size:1.05rem;margin:0;line-height:1.25}
+.vn-sub{font-size:.84rem;color:var(--ink2);margin-top:.1rem}
+.vn-st{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:.15rem .55rem;font-size:.78rem;font-weight:600;white-space:nowrap}
+.vn-st.new,.vn-st.requested{color:var(--pine);border-color:var(--pine)}
+.vn-st.active,.vn-st.deposit-paid,.vn-st.done{color:#fff;background:var(--good);border-color:var(--good)}
+html[data-theme=dark] .vn-st.active,html[data-theme=dark] .vn-st.deposit-paid,html[data-theme=dark] .vn-st.done{color:#131714}
+.vn-st.paused,.vn-st.closed,.vn-st.cancelled{color:var(--ink3)}.vn-st.handled,.vn-st.vendor-confirmed,.vn-st.booked{color:var(--gold);border-color:var(--gold)}
+.vn-kpi{display:flex;gap:.9rem;flex-wrap:wrap;font-size:.84rem;color:var(--ink2);margin:.45rem 0 0}.vn-kpi b{color:var(--ink);font-variant-numeric:tabular-nums}
+.vn-warn{font-size:.84rem;color:var(--warn);margin-top:.4rem}
+.vn-acts{display:grid;grid-template-columns:repeat(2,1fr);gap:.4rem;margin-top:.65rem}
+.vn-acts>*{min-height:44px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit;font-size:.9rem;font-weight:500;text-decoration:none;cursor:pointer;padding:0 .4rem;text-align:center}
+.vn-acts select{appearance:none;-webkit-appearance:none;text-align-last:center}
+.vn-more{margin-top:.7rem;border-top:1px solid var(--line);padding-top:.8rem;display:grid;gap:.8rem}
+.vn-f{display:grid;gap:.6rem}
+.vn-f label,.vn-lab{display:block;font-size:.8rem;color:var(--ink3);margin-bottom:.15rem}
+.vn-c input[type=text],.vn-c input[type=tel],.vn-c input[type=number],.vn-c input[type=date],.vn-c input[type=url],.vn-c select.vn-in,.vn-c textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:inherit;font:inherit;padding:.5rem .7rem}
+.vn-c textarea{min-height:64px}
+.vn-row{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}
+.vn-ck{min-height:44px;display:inline-flex;align-items:center;gap:.35rem;padding:0 .7rem;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.vn-h4{font-size:.92rem;font-weight:600;margin:0 0 .4rem}
+.vn-pk{display:grid;grid-template-columns:1fr;gap:.4rem;border:1px dashed var(--line);border-radius:8px;padding:.6rem;margin-bottom:.4rem}
+.vn-pk .vn-money{font-size:.82rem;color:var(--ink2)}
+.vn-ph{display:grid;grid-template-columns:repeat(2,1fr);gap:.4rem}
+.vn-ph figure{margin:0;position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--rail);aspect-ratio:3/2}
+.vn-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.vn-ph button{position:absolute;inset-inline-end:4px;bottom:4px;min-height:36px}
+.vn-up{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 1rem;border:1px solid var(--pine);border-radius:8px;color:var(--pine);font-weight:600;cursor:pointer;margin-top:.5rem}
+.vn-up input{position:absolute;opacity:0;width:1px;height:1px}
+.vn-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;margin-bottom:.8rem}
+.vn-sum div{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:.7rem .8rem}
+.vn-sum b{display:block;font-size:1.25rem;font-variant-numeric:tabular-nums}.vn-sum span{font-size:.8rem;color:var(--ink3)}
+.vn-note{border:1px solid var(--line);border-radius:8px;background:var(--rail);padding:.7rem .9rem;margin-bottom:.8rem;font-weight:500}
+.vn-tbl{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.vn-tbl th,.vn-tbl td{text-align:start;padding:.55rem .7rem;border-bottom:1px solid var(--line);font-size:.9rem}
+.vn-tbl th{font-size:.78rem;color:var(--ink3);font-weight:500}.vn-tbl td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.vn-tbl tr:last-child td{border-bottom:0}
+@media (min-width:900px){.vn-acts{max-width:640px;grid-template-columns:repeat(4,1fr)}.vn-f.two{grid-template-columns:1fr 1fr}.vn-pk{grid-template-columns:2fr 1fr 1fr 3fr auto;align-items:end}.vn-pk .vn-money{grid-column:1/-1}.vn-ph{grid-template-columns:repeat(4,1fr)}.vn-tabs{max-width:640px}}

@@ -183,6 +183,8 @@
   <a class="home" href="index.html">חזרה לאתר</a>
 
   <p class="fine">הקישור האישי תקף לאירוע שלכם בלבד. החשבונית נשלחת אליכם בנפרד.</p>
+  <!-- 29/12 הספקים שלנו: one line, shown only after the Worker confirmed this buyer's payment (the claim box turns "ok") -->
+  <p class="fine" id="vendorsLine" hidden style="margin-top:.5rem">ללקוחות שלנו: <a href="vendors.html" style="color:inherit;text-decoration:underline;text-underline-offset:3px">הספקים שלנו</a><span id="vendorsLineSoon"> · בקרוב</span></p>
 </main>
 
 <script>
@@ -355,5 +357,6 @@
   wa.href = CFG.waLink(msg);
 })();
 </script>
+<script>(function(){var L=document.getElementById('vendorsLine'),o=new MutationObserver(function(){if(!document.querySelector('#claimBox .claim.ok'))return;o.disconnect();L.hidden=false;try{var u=String(window.ISHUR_CONFIG.endpoint('callers')||'').replace(/\/api\/callers$/,'/api/vendors');fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'state'})}).then(function(r){return r.json()}).then(function(j){if(j&&j.mode==='on')document.getElementById('vendorsLineSoon').hidden=true}).catch(function(){})}catch(e){}});o.observe(document.body,{childList:true,subtree:true})})();</script>
 </body>
 </html>
