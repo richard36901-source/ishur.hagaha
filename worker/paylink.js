@@ -18,11 +18,12 @@ export const HOSTESS_PRICE = { 1: 1790, 2: 1990 };
 /* config.js HOSTESS.travelFor: per booking, ₪250 for one hostess, ₪500 for two+ */
 export const travelFor = n => (n >= 2 ? 500 : 250);
 export const DESIGN_PRICE = 79;
-/* 29/12 ניהול אלכוהול באירוע (Richard): ₪590 on an event with our hostesses, ₪800 alone. Stored and charged like every price
-   here (the number that goes to Grow). The add-on exists only while ALCOHOL_ADDON is on: the callers drop it otherwise (alcohol.js). */
-export const ALCOHOL_PRICE = { with_hostess: 590, alone: 800 };
+/* 29/12 ניהול אלכוהול באירוע (Richard): ₪590, ONLY as an add-on to an order / event that has our hostesses. There is no
+   price without hostesses: priceQuote refuses it. Stored and charged like every price here (the number that goes to Grow).
+   The add-on exists only while ALCOHOL_ADDON is on: the callers drop it otherwise (alcohol.js). */
+export const ALCOHOL_PRICE = 590;
 export const ALCOHOL_LABEL = 'ניהול אלכוהול באירוע';
-export const alcoholPrice = withHostess => (withHostess ? ALCOHOL_PRICE.with_hostess : ALCOHOL_PRICE.alone);
+export const alcoholPrice = () => ALCOHOL_PRICE;
 /* worker ADDON_RATES (Shalev 10/09): 0.30/message + 20 per round; 2/AI call + 20 */
 export const RATES = { msg: 0.30, call: 2, base: 20 };
 /* plans that already include an AI call round (config.js ADDONS.calls.plans) */
@@ -97,6 +98,7 @@ export function priceQuote(b) {
   const travel = !!a.travel;
   if (travel && !h0) return { ok: false, why: 'travel-without-hostesses' };
   const design = !!a.design, extra_wave = !!a.extra_wave, alcohol = !!a.alcohol;
+  if (alcohol && !h0) return { ok: false, why: 'alcohol-without-hostesses' };
   const now = b.now || Date.now();
   if (b.bundle && BUNDLES[String(b.bundle)] && !bundleLive(BUNDLES[String(b.bundle)], now)) return { ok: false, why: 'bundle-off' };
 
@@ -113,7 +115,7 @@ export function priceQuote(b) {
     if (design) blines.push({ key: 'design', label: DESIGN_GIFT, price: 0 });
     if (travel) blines.push({ key: 'travel', label: 'נסיעות דיילות', price: bd.travel != null ? bd.travel : travelFor(hostesses) });
     if (extra_wave) blines.push({ key: 'wave', label: 'גל תזכורת שלישי', price: Math.ceil(RATES.msg * records + RATES.base) });
-    if (alcohol) blines.push({ key: 'alcohol', label: ALCOHOL_LABEL, price: alcoholPrice(true) });
+    if (alcohol) blines.push({ key: 'alcohol', label: ALCOHOL_LABEL, price: alcoholPrice() });
     const sum = blines.reduce((s2, l) => s2 + l.price, 0);
     const code = buildCode({ plan: bplan, records, design, hostesses, travel, extra_wave, calls: false, alcohol });
     return { ok: true, quote: { plan: bplan, records, design, hostesses, travel, extra_wave, calls: false, ...(alcohol ? { alcohol: true } : {}), no_calls: noCalls, bundle: bk, bundle_name: noCalls ? BUNDLE_NO_CALLS : bd.name, bundle_price: bd.total,
@@ -136,7 +138,7 @@ export function priceQuote(b) {
      those as an add-on to an existing event */
   if (extra_wave) lines.push({ key: 'wave', label: 'גל תזכורת שלישי', price: Math.ceil(RATES.msg * records + RATES.base) });
   if (calls) lines.push({ key: 'calls', label: 'שיחות AI למתלבטים', price: Math.ceil(RATES.call * records + RATES.base) });
-  if (alcohol) lines.push({ key: 'alcohol', label: ALCOHOL_LABEL, price: alcoholPrice(hostesses > 0) });
+  if (alcohol) lines.push({ key: 'alcohol', label: ALCOHOL_LABEL, price: alcoholPrice() });
   const sum = lines.reduce((s, l) => s + l.price, 0);
   const description = lines.map(l => l.label).join(' + ');
   const code = buildCode({ plan, records, design, hostesses, travel, extra_wave, calls, alcohol });

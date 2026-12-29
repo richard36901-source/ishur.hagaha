@@ -82,7 +82,7 @@ export function priceOptions(d, n, { calls = 0, hostesses = 0, design = false, a
   const allowed = hostessChoices(tier, now);
   const h = allowed.includes(Number(hostesses)) ? Number(hostesses) : 0;
   const ask = plan => priceQuote({ plan, records: tier, phone: d.phone, name: d.name || 'לקוח', occasion: (d.setup || {}).occasion || '', event_date: (d.setup || {}).event_date || '',
-    addons: { hostesses: h, design: !!design && !d.img, ...(alcoholOffer && alcohol ? { alcohol: true } : {}) }, no_calls: plan === 'basic' && h > 0, now });
+    addons: { hostesses: h, design: !!design && !d.img, ...(alcoholOffer && alcohol && h > 0 ? { alcohol: true } : {}) }, no_calls: plan === 'basic' && h > 0, now });
   const keyOf = q => q.plan + (q.no_calls ? ':n' : '');
   const options = [], seen = new Set();
   for (const plan of ['basic', 'pro', 'premium']) {
@@ -94,7 +94,8 @@ export function priceOptions(d, n, { calls = 0, hostesses = 0, design = false, a
   const rec = ask(recommendPlan({ calls_rounds: calls }));
   const recommended = rec.ok && seen.has(keyOf(rec.quote)) ? keyOf(rec.quote) : options[0].key;
   return { n, tier, free_left: Math.max(0, Math.min(FREE, tier + FREE - n)), hostesses: h, hostess_choices: allowed, design_offer: !d.img, design: !!design && !d.img, design_price: DESIGN_PRICE, options, recommended,
-    ...(alcoholOffer ? { alcohol_offer: true, alcohol: !!alcohol, alcohol_price: alcoholPrice(h > 0) } : {}) };
+    /* 29/12: the alcohol question exists only under a YES to hostesses; without hostesses it is not asked and not charged */
+    ...(alcoholOffer && h > 0 ? { alcohol_offer: true, alcohol: !!alcohol, alcohol_price: alcoholPrice() } : {}) };
 }
 
 /* ── the store ── */

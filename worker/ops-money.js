@@ -71,7 +71,7 @@ export function classifyPay(row, { parsePaidDesc = () => null } = {}) {
     if (pkg.hostess) { const h = Math.min(rest, HOSTESS_PRICE[pkg.hostess] || HOSTESS_PRICE[2] || 0); if (h > 0) { lines.push({ kind: 'hostess', ils: h, estimated: true }); rest -= h; } }
     if (/עיצוב|design/i.test(desc) && !/עיצוב[^·+]*במתנה/.test(desc)) { const d = Math.min(rest, DESIGN_PRICE); if (d > 0) { lines.push({ kind: 'design', ils: d, estimated: true }); rest -= d; } }
     /* 29/12 ניהול אלכוהול bought with the package: its list price is named as an add-on line (an estimate, like the two above) */
-    if (/ניהול אלכוהול/.test(desc)) { const a = Math.min(rest, alcoholPrice(!!pkg.hostess)); if (a > 0) { lines.push({ kind: 'addon', ils: a, estimated: true, alcohol: true }); rest -= a; } }
+    if (/ניהול אלכוהול/.test(desc)) { const a = Math.min(rest, alcoholPrice()); if (a > 0) { lines.push({ kind: 'addon', ils: a, estimated: true, alcohol: true }); rest -= a; } }
     lines.unshift({ kind: 'package', ils: r2(rest), estimated: lines.length > 0 });
   } else if (/^תוספת:\s*ניהול אלכוהול/.test(head)) lines.push({ kind: 'addon', ils: sum, estimated: false, alcohol: true });   /* 29/12 bought from the client board */
   else if (/דייל/.test(head)) lines.push({ kind: 'hostess', ils: sum, estimated: false });

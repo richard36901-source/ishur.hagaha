@@ -56,38 +56,43 @@ const post = async (e, path, body) => { const r = await worker.fetch(new Request
 const admin = (e, path, body) => post(e, path, { admin_key: 'k', ...body });
 const ipn = (e, flat) => post(e, '/api/grow-ipn?k=gk', flat);
 const rec = (e, k) => { const v = e.RATE.m.get(k); return v ? JSON.parse(v) : null; };
-const BOUGHT = { ['alcohol:' + T8]: JSON.stringify({ token: TOK, who: { name: 'דנה בדיקה', phone: PHONE }, at: '2026-12-01T10:00:00.000Z', sum: 800, ref: 'R-1', src: 'board' }), alcoholidx: JSON.stringify([T8]) };
+const BOUGHT = { ['alcohol:' + T8]: JSON.stringify({ token: TOK, who: { name: 'דנה בדיקה', phone: PHONE }, at: '2026-12-01T10:00:00.000Z', sum: 590, ref: 'R-1', src: 'board' }), alcoholidx: JSON.stringify([T8]) };
+const HOSTED = { ['hostess:' + TOK]: JSON.stringify({ n: 2, ref: 'R-H', at: '2026-11-20T10:00:00Z' }) };   /* the event already has our hostesses */
 const BEFORE_WINTER = Date.parse('2026-12-02T10:00:00+02:00'), AFTER_WINTER = Date.parse('2027-01-10T10:00:00+02:00');
 
 /* ── the price ── */
-test('price: 590 with our hostesses in the same purchase, 800 alone, on both sides of the winter-deal end', () => {
+test('price: 590, only with our hostesses in the same purchase, on both sides of the winter-deal end; refused without hostesses', () => {
   const base = { plan: 'premium', records: 100, name: 'דנה בדיקה', phone: '0500000101' };
   /* the two moments are on the two sides: the hostess purchase is a winter bundle before, list prices after */
   assert.ok(priceQuote({ ...base, addons: { hostesses: 2 }, now: BEFORE_WINTER }).quote.bundle); assert.equal(priceQuote({ ...base, addons: { hostesses: 2 }, now: AFTER_WINTER }).quote.bundle, undefined);
   for (const now of [BEFORE_WINTER, AFTER_WINTER]) {
-    const alone0 = priceQuote({ ...base, now }).quote, alone = priceQuote({ ...base, addons: { alcohol: true }, now }).quote;
-    assert.equal(alone.sum - alone0.sum, 800, 'alone: +800');
-    assert.deepEqual(alone.lines.find(l => l.key === 'alcohol'), { key: 'alcohol', label: 'ניהול אלכוהול באירוע', price: 800 });
-    assert.equal(alone.alcohol, true); assert.match(alone.code, /;alc:1$/); assert.match(alone.description, / \+ ניהול אלכוהול באירוע$/);
+    /* there is no alcohol management without our hostesses: no price, no quote */
+    assert.deepEqual(priceQuote({ ...base, addons: { alcohol: true }, now }), { ok: false, why: 'alcohol-without-hostesses' });
+    assert.deepEqual(priceQuote({ ...base, addons: { alcohol: true, hostesses: 0 }, now }), { ok: false, why: 'alcohol-without-hostesses' });
+    const plain = priceQuote({ ...base, now }).quote;
     const with0 = priceQuote({ ...base, addons: { hostesses: 2 }, now }).quote, withH = priceQuote({ ...base, addons: { hostesses: 2, alcohol: true }, now }).quote;
     assert.equal(withH.sum - with0.sum, 590, 'with hostesses: +590');
-    assert.equal(withH.lines.find(l => l.key === 'alcohol').price, 590);
+    assert.deepEqual(withH.lines.find(l => l.key === 'alcohol'), { key: 'alcohol', label: 'ניהול אלכוהול באירוע', price: 590 });
+    assert.equal(withH.alcohol, true); assert.match(withH.code, /;alc:1$/); assert.match(withH.description, / \+ ניהול אלכוהול באירוע$/);
+    for (const h of [1, 2, 3]) { const a = priceQuote({ ...base, records: 800, addons: { hostesses: h }, now }), b2 = priceQuote({ ...base, records: 800, addons: { hostesses: h, alcohol: true }, now }); if (a.ok) assert.equal(b2.quote.sum - a.quote.sum, 590, h + ' hostesses'); }
     /* a purchase without the add-on is byte-for-byte what it was: no key, no code part */
-    assert.equal('alcohol' in alone0, false); assert.doesNotMatch(alone0.code, /alc/); assert.doesNotMatch(with0.code, /alc/);
-    assert.equal(alone0.lines.some(l => l.key === 'alcohol'), false);
+    assert.equal('alcohol' in plain, false); assert.doesNotMatch(plain.code, /alc/); assert.doesNotMatch(with0.code, /alc/);
+    assert.equal(with0.lines.some(l => l.key === 'alcohol'), false);
   }
   assert.deepEqual(addonList({ alcohol: true }), ['ניהול אלכוהול']);
 });
 test('the code in the payment: alc:1 is read back, and it counts only when the paid sum covers it', () => {
-  const q = priceQuote({ plan: 'basic', records: 100, name: 'דנה בדיקה', phone: '0500000101', addons: { alcohol: true }, now: BEFORE_WINTER }).quote;
-  const plain = priceQuote({ plan: 'basic', records: 100, name: 'דנה בדיקה', phone: '0500000101', now: BEFORE_WINTER }).quote;
+  const q = priceQuote({ plan: 'basic', records: 100, name: 'דנה בדיקה', phone: '0500000101', addons: { hostesses: 2, alcohol: true }, now: BEFORE_WINTER }).quote;
+  const plain = priceQuote({ plan: 'basic', records: 100, name: 'דנה בדיקה', phone: '0500000101', addons: { hostesses: 2 }, now: BEFORE_WINTER }).quote;
   const back = readQuoteRef({ cField1: 'q:0123456789ab|' + q.code });
   assert.equal(back.code.alcohol, true);
   assert.equal('alcohol' in readQuoteRef({ cField1: 'q:0123456789ab|' + plain.code }).code, false);
   assert.equal(purchaseCovered(back.code, q.sum, BEFORE_WINTER).ok, true);
   /* a code with alc:1 added by hand, paid at the plain package price: refused */
   const forged = purchaseCovered(back.code, plain.sum, BEFORE_WINTER);
-  assert.equal(forged.ok, false); assert.ok(forged.expected > plain.sum + 700, 'the add-on is inside what the code must cover');
+  assert.equal(forged.ok, false); assert.ok(forged.expected > plain.sum + 500, 'the add-on is inside what the code must cover');
+  /* alc:1 on a code with no hostesses is not a purchase that exists: it is never covered */
+  assert.equal(purchaseCovered({ plan: 'basic', records: 100, hostesses: 0, alcohol: true }, 99999, BEFORE_WINTER).ok, false);
 });
 test('the switch: on only by the exact word, missing = off', () => {
   assert.equal(alcoholOn({ ALCOHOL_ADDON: 'on' }), true);
@@ -96,12 +101,16 @@ test('the switch: on only by the exact word, missing = off', () => {
 });
 
 /* ── the admin quote link and the package payment ── */
-test('/api/pay-link: the add-on is priced with the switch on and dropped with it off', async () => {
-  const body = { plan: 'basic', records: 100, addons: { alcohol: true }, name: 'דנה בדיקה', phone: '0500000101', occasion: 'wedding', event_date: EV_DATE };
+test('/api/pay-link: the add-on is priced with the switch on and dropped with it off; refused without hostesses', async () => {
+  {
+    const r = (await admin(env(), '/api/pay-link', { plan: 'basic', records: 100, addons: { alcohol: true }, name: 'דנה בדיקה', phone: '0500000101', occasion: 'wedding', event_date: EV_DATE }));
+    assert.equal(r.status, 400); assert.equal(r.body.ok, false); assert.equal(r.body.error, 'alcohol-without-hostesses'); assert.equal(hookBodies().length, 0, 'no link');
+  }
+  const body = { plan: 'basic', records: 100, addons: { hostesses: 2, alcohol: true }, name: 'דנה בדיקה', phone: '0500000101', occasion: 'wedding', event_date: EV_DATE };
   const on = env(), off = env({}, {});
   const a = (await admin(on, '/api/pay-link', body)).body, b = (await admin(off, '/api/pay-link', body)).body;
   assert.equal(a.ok, true); assert.equal(b.ok, true);
-  assert.equal(a.sum - b.sum, 800);
+  assert.equal(a.sum - b.sum, 590);
   const [ha, hb] = hookBodies();
   assert.match(ha.cField1, /;alc:1$/); assert.match(ha.description, /ניהול אלכוהול באירוע/);
   assert.doesNotMatch(hb.cField1, /alc/); assert.doesNotMatch(hb.description, /אלכוהול/);
@@ -109,13 +118,13 @@ test('/api/pay-link: the add-on is priced with the switch on and dropped with it
 });
 test('package payment with the add-on: alcohol:<tok8> is written with who, when, sum and ref; a plain package writes nothing', async () => {
   const e = env({}, { ALCOHOL_ADDON: 'on' }); e.RATE.m.delete('token:' + TOK);
-  const j = (await admin(e, '/api/pay-link', { plan: 'basic', records: 100, addons: { alcohol: true }, name: 'דנה בדיקה', phone: '0500000101', occasion: 'wedding', event_date: EV_DATE })).body;
+  const j = (await admin(e, '/api/pay-link', { plan: 'basic', records: 100, addons: { hostesses: 2, alcohol: true }, name: 'דנה בדיקה', phone: '0500000101', occasion: 'wedding', event_date: EV_DATE })).body;
   const h = hookBodies()[0];
   const r = await ipn(e, { paymentDesc: h.description, paymentSum: String(j.sum), asmachta: 'PK-1', payerPhone: '0500000101', fullName: 'דנה בדיקה', cField1: h.cField1 });
   assert.equal(r.text, 'ok');
   const token = e.RATE.m.get('grow:PK-1'); assert.match(token, /^[0-9a-f-]{36}$/);
   const a = rec(e, 'alcohol:' + token.slice(0, 8));
-  assert.equal(a.token, token); assert.equal(a.ref, 'PK-1'); assert.equal(a.sum, 800); assert.equal(a.src, 'package');
+  assert.equal(a.token, token); assert.equal(a.ref, 'PK-1'); assert.equal(a.sum, 590); assert.equal(a.src, 'package');
   assert.equal(a.who.phone, '972500000101'); assert.match(a.at, /^2026-12-02T/);
   assert.deepEqual(rec(e, 'alcoholidx'), [token.slice(0, 8)]);
   /* the same package without the add-on */
@@ -134,13 +143,14 @@ test('a payment whose code was given alc:1 by hand, paid at the plain price: no 
 });
 
 /* ── the board purchase ── */
-test('/api/addon-pay kind alcohol: 800 alone, 590 when the event has our hostesses, the link carries the event', async () => {
-  const e = env();
-  const q = (await post(e, '/api/addon-pay', { token: TOK, kind: 'alcohol', quote: true })).body;
-  assert.deepEqual({ ok: q.ok, price: q.price, desc: q.desc }, { ok: true, price: 800, desc: 'תוספת: ניהול אלכוהול באירוע · ' + T8 });
+test('/api/addon-pay kind alcohol: 590 for an event that has our hostesses, refused for one that has none; the link carries the event', async () => {
+  const none = env();
+  for (const quote of [true, false]) assert.deepEqual((await post(none, '/api/addon-pay', { token: TOK, kind: 'alcohol', quote })).body, { ok: false, why: 'no-hostesses' });
+  assert.equal(hookBodies().length, 0, 'no link for an event without hostesses');
+  const e2 = env(HOSTED);
+  const q = (await post(e2, '/api/addon-pay', { token: TOK, kind: 'alcohol', quote: true })).body;
+  assert.deepEqual({ ok: q.ok, price: q.price, desc: q.desc }, { ok: true, price: 590, desc: 'תוספת: ניהול אלכוהול באירוע · ' + T8 });
   assert.equal(hookBodies().length, 0, 'a quote makes no link');
-  const e2 = env({ ['hostess:' + TOK]: JSON.stringify({ n: 2, ref: 'R-H', at: '2026-11-20T10:00:00Z' }) });
-  assert.equal((await post(e2, '/api/addon-pay', { token: TOK, kind: 'alcohol', quote: true })).body.price, 590);
   const e3 = env({ ['hostessbook:' + TOK]: JSON.stringify({ n: 1, date: EV_DATE }) });
   assert.equal((await post(e3, '/api/addon-pay', { token: TOK, kind: 'alcohol', quote: true })).body.price, 590);
   const m = (await post(e2, '/api/addon-pay', { token: TOK, kind: 'alcohol' })).body;
@@ -157,27 +167,27 @@ test('/api/addon-pay kind alcohol is refused: switch off, 3 days or less to the 
   assert.deepEqual((await post(off, '/api/addon-pay', { token: TOK, kind: 'alcohol' })).body, { ok: false, why: 'off' });
   assert.deepEqual((await post(env({}, { ALCOHOL_ADDON: 'off' }), '/api/addon-pay', { token: TOK, kind: 'alcohol', quote: true })).body, { ok: false, why: 'off' });
   assert.equal(hookBodies().length, 0, 'no link while off');
-  const e = env();
+  const e = env(HOSTED);
   at('2027-02-26T10:00:00+02:00');   /* 3 days ahead: not offered */
   assert.equal((await post(e, '/api/addon-pay', { token: TOK, kind: 'alcohol' })).body.why, 'too-late');
   at('2027-02-25T10:00:00+02:00');   /* 4 days ahead: offered */
   assert.equal((await post(e, '/api/addon-pay', { token: TOK, kind: 'alcohol', quote: true })).body.ok, true);
-  assert.equal((await post(env(BOUGHT), '/api/addon-pay', { token: TOK, kind: 'alcohol' })).body.why, 'already-bought');
+  assert.equal((await post(env({ ...HOSTED, ...BOUGHT }), '/api/addon-pay', { token: TOK, kind: 'alcohol' })).body.why, 'already-bought');
   assert.equal((await post(e, '/api/addon-pay', { token: 'abcdef12-0000-4000-8000-0000000000bb', kind: 'alcohol' })).status, 404);
 });
 test('the Grow notice of a board purchase: the record is written once; a sum under the price switches nothing on', async () => {
-  const e = env();
+  const e = env(HOSTED);
   await post(e, '/api/addon-pay', { token: TOK, kind: 'alcohol' }); const h = hookBodies()[0];
-  const flat = { paymentDesc: h.description, paymentSum: '800', asmachta: 'AL-1', payerPhone: '0500000101', fullName: 'דנה בדיקה', cField1: h.cField1, cField2: 'alcohol:all' };
+  const flat = { paymentDesc: h.description, paymentSum: '590', asmachta: 'AL-1', payerPhone: '0500000101', fullName: 'דנה בדיקה', cField1: h.cField1, cField2: 'alcohol:all' };
   const tokens = () => [...e.RATE.m.keys()].filter(k => k.startsWith('token:')).length, n0 = tokens();
   assert.equal((await ipn(e, flat)).text, 'addon-applied');
   const a = rec(e, 'alcohol:' + T8);
-  assert.deepEqual({ token: a.token, sum: a.sum, ref: a.ref, src: a.src, who: a.who }, { token: TOK, sum: 800, ref: 'AL-1', src: 'board', who: { name: 'דנה בדיקה', phone: '972500000101' } });
+  assert.deepEqual({ token: a.token, sum: a.sum, ref: a.ref, src: a.src, who: a.who }, { token: TOK, sum: 590, ref: 'AL-1', src: 'board', who: { name: 'דנה בדיקה', phone: '972500000101' } });
   assert.deepEqual(rec(e, 'alcoholidx'), [T8]); assert.equal(tokens(), n0, 'no new event');
-  assert.equal(e.RATE.m.get('hostess:' + TOK), undefined, 'no regular hostess was bought');
+  assert.equal(e.RATE.m.get('hostess:' + TOK), HOSTED['hostess:' + TOK], 'the regular hostess record is not touched');
   assert.equal(graphSends().length, 0, 'no WhatsApp went out');
   /* a low sum */
-  const e2 = env();
+  const e2 = env(HOSTED);
   assert.equal((await ipn(e2, { ...flat, paymentSum: '10', asmachta: 'AL-2' })).text, 'addon-parked');
   assert.equal(e2.RATE.m.get('alcohol:' + T8), undefined);
 });
@@ -188,13 +198,18 @@ test('draft checkout price: the add-on is there only when offered; without the o
   const plain = priceOptions(d, 120, { calls: 0 }, BEFORE_WINTER);
   assert.deepEqual(priceOptions(d, 120, { calls: 0, alcohol: true }, BEFORE_WINTER), plain, 'not offered: asking for it changes nothing');
   assert.equal('alcohol_offer' in plain, false);
-  const offered = priceOptions(d, 120, { calls: 0 }, BEFORE_WINTER, { alcoholOffer: true });
-  assert.deepEqual({ o: offered.alcohol_offer, a: offered.alcohol, p: offered.alcohol_price }, { o: true, a: false, p: 800 });
-  assert.deepEqual(offered.options, plain.options);
-  const picked = priceOptions(d, 120, { calls: 0, alcohol: true }, BEFORE_WINTER, { alcoholOffer: true });
-  picked.options.forEach((o, i) => { assert.equal(o.sum - plain.options[i].sum, 800); assert.deepEqual(o.lines.at(-1), { label: 'ניהול אלכוהול באירוע', price: 800 }); });
-  const withH = priceOptions(d, 120, { calls: 0, hostesses: 1, alcohol: true }, BEFORE_WINTER, { alcoholOffer: true });
-  assert.equal(withH.alcohol_price, 590); assert.equal(withH.options[0].lines.at(-1).price, 590);
+  /* offered, but no hostesses chosen: the question is not asked, and asking for it anyway changes nothing */
+  const noHost = priceOptions(d, 120, { calls: 0 }, BEFORE_WINTER, { alcoholOffer: true });
+  assert.deepEqual(noHost, plain);
+  assert.deepEqual(priceOptions(d, 120, { calls: 0, alcohol: true }, BEFORE_WINTER, { alcoholOffer: true }), plain, 'alcohol without hostesses is never priced');
+  /* YES to hostesses: the second question appears, at 590 */
+  const host = priceOptions(d, 120, { calls: 0, hostesses: 1 }, BEFORE_WINTER);
+  const asked = priceOptions(d, 120, { calls: 0, hostesses: 1 }, BEFORE_WINTER, { alcoholOffer: true });
+  assert.deepEqual({ o: asked.alcohol_offer, a: asked.alcohol, p: asked.alcohol_price }, { o: true, a: false, p: 590 });
+  assert.deepEqual(asked.options, host.options);
+  const picked = priceOptions(d, 120, { calls: 0, hostesses: 1, alcohol: true }, BEFORE_WINTER, { alcoholOffer: true });
+  assert.equal(picked.alcohol, true); assert.ok(picked.options.length > 0);
+  picked.options.forEach((o, i) => { assert.equal(o.sum - host.options[i].sum, 590); assert.deepEqual(o.lines.at(-1), { label: 'ניהול אלכוהול באירוע', price: 590 }); });
 });
 
 /* ── rules of time ── */
@@ -232,9 +247,9 @@ test('normList: names cleaned, rows capped, counts bounded, ids kept or made', (
 test('/api/alcohol on the board: offer, list saved and read back, closed when the event starts, nothing while off', async () => {
   const off = env({}, {});
   assert.deepEqual((await post(off, '/api/alcohol', { token: TOK, action: 'get' })).body, { ok: true, on: false });
-  const e = env();
-  assert.deepEqual((await post(e, '/api/alcohol', { token: TOK, action: 'get' })).body, { ok: true, on: true, bought: false, offer: { price: 800, with_hostess: false, label: 'ניהול אלכוהול באירוע' } });
-  assert.equal((await post(env({ ['hostess:' + TOK]: JSON.stringify({ n: 1, ref: 'R' }) }), '/api/alcohol', { token: TOK })).body.offer.price, 590);
+  assert.deepEqual((await post(env(), '/api/alcohol', { token: TOK, action: 'get' })).body, { ok: true, on: true, bought: false, offer: null }, 'an event without our hostesses gets no offer');
+  const e = env(HOSTED);
+  assert.deepEqual((await post(e, '/api/alcohol', { token: TOK, action: 'get' })).body, { ok: true, on: true, bought: false, offer: { price: 590, with_hostess: true, label: 'ניהול אלכוהול באירוע' } });
   at('2027-02-27T10:00:00+02:00');
   assert.equal((await post(e, '/api/alcohol', { token: TOK })).body.offer, null, '2 days ahead: no offer');
   assert.equal((await post(e, '/api/alcohol', { token: TOK, action: 'list', items: [{ name: 'וודקה', count: 3 }] })).body.bought, false, 'no list without a purchase');
@@ -393,23 +408,23 @@ test('/api/bar: her own link opens her own event on its day, through the night, 
 /* ── admin chips and profit ── */
 test('the admin add-on list shows the purchase: paid from the board, included when it came with the package', () => {
   const a = classifyAddons({ alcohol: BOUGHT['alcohol:' + T8] }).find(x => x.kind === 'alcohol');
-  assert.deepEqual({ label: a.label, status: a.status, sum: a.sum, ref: a.ref }, { label: 'ניהול אלכוהול באירוע', status: 'paid', sum: 800, ref: 'R-1' });
+  assert.deepEqual({ label: a.label, status: a.status, sum: a.sum, ref: a.ref }, { label: 'ניהול אלכוהול באירוע', status: 'paid', sum: 590, ref: 'R-1' });
   const p = classifyAddons({ alcohol: JSON.stringify({ token: TOK, at: '2026-12-01T10:00:00Z', sum: 590, ref: 'PK', src: 'package' }) }).find(x => x.kind === 'alcohol');
   assert.deepEqual({ status: p.status, sum: p.sum, note: p.note }, { status: 'included', sum: null, note: '₪590 מתוך תשלום החבילה' });
   assert.equal(classifyAddons({}).some(x => x.kind === 'alcohol'), false);
 });
 test('profit: the alcohol payment is one add-on line, the alcohol hostess is one hostess cost, each counted once', async () => {
   const pay = (desc, sum, extra = {}) => ({ kind: 'pay', ts: Date.parse('2026-12-02T10:00:00+02:00'), data: { ipn: { paymentDesc: desc, paymentSum: String(sum), ...extra } } });
-  const board = classifyPay(pay('תוספת: ניהול אלכוהול באירוע · ' + T8, 800));
-  assert.deepEqual(board.lines, [{ kind: 'addon', ils: 800, estimated: false, alcohol: true }]);
-  assert.equal(board.lines.reduce((s, l) => s + l.ils, 0), 800, 'the lines add up to the payment');
+  const board = classifyPay(pay('תוספת: ניהול אלכוהול באירוע · ' + T8, 590));
+  assert.deepEqual(board.lines, [{ kind: 'addon', ils: 590, estimated: false, alcohol: true }]);
+  assert.equal(board.lines.reduce((s, l) => s + l.ils, 0), 590, 'the lines add up to the payment');
   {
-    const q = priceQuote({ plan: 'basic', records: 100, name: 'דנה בדיקה', phone: '0500000101', addons: { alcohol: true }, now: BEFORE_WINTER }).quote;
+    const q = priceQuote({ plan: 'basic', records: 100, name: 'דנה בדיקה', phone: '0500000101', addons: { hostesses: 2, alcohol: true }, now: BEFORE_WINTER }).quote;
     const pk = classifyPay(pay(q.description, q.sum), { parsePaidDesc });
     assert.equal(pk.lines.reduce((s, l) => s + l.ils, 0), q.sum, 'package + add-on = the payment');
-    assert.deepEqual(pk.lines.filter(l => l.alcohol), [{ kind: 'addon', ils: 800, estimated: true, alcohol: true }]);
+    assert.deepEqual(pk.lines.filter(l => l.alcohol), [{ kind: 'addon', ils: 590, estimated: true, alcohol: true }]);
   }
-  assert.deepEqual(alcoholIncome([{ tok8: T8, lines: board.lines }, { tok8: T8, lines: [{ kind: 'package', ils: 500 }] }, { lines: board.lines }]), { [T8]: 800 });
+  assert.deepEqual(alcoholIncome([{ tok8: T8, lines: board.lines }, { tok8: T8, lines: [{ kind: 'package', ils: 500 }] }, { lines: board.lines }]), { [T8]: 590 });
   /* her shift, by the existing rule: hours x 50 + 50 travel; the owners' own shifts cost nothing */
   const shifts = [{ tok8: T8, phone: HOST_A, date: EV_DATE, hours: 5.5, mode: 'hour', rate: 0, role: 'alcohol' }, { tok8: T8, phone: HOST_B, date: EV_DATE, hours: 6, mode: 'hour', rate: 0 }];
   const hc = hostessCosts([], shifts, { from: '2026-01-01' });
@@ -434,23 +449,26 @@ test('admin: the quote builder learns from the Worker whether the add-on is offe
   assert.equal((await post(env(), '/api/alcohol-admin', { admin_key: 'bad', action: 'state' })).status, 403);
 });
 
-test('admin quote builder: the alcohol line is 590 with hostesses and 800 alone, and is never sent while the add-on is off', () => {
+test('admin quote builder: the alcohol question exists only under hostesses, at 590, and is never sent without them or while the add-on is off', () => {
   const w = { Intl, Date, Promise, console }; w.window = w; w.self = w;
   vmScreens.runInNewContext(srcOf('config.js'), w); vmScreens.runInNewContext(srcOf('assets/paylink-gen.js'), w);
   const G = w.IshurPayLinkGen, cfg = w.ISHUR_CONFIG;
-  assert.ok(G && typeof G.payload === 'function' && typeof G.price === 'function', 'the builder exposes its pure halves');
-  const base = { plan: 'basic', records: 100, hostesses: 0, name: 'דנה בדיקה', phone: '0500000101', occasion: 'wedding', event_date: '', alcohol: true };
+  const base = { plan: 'basic', records: 100, hostesses: 2, name: 'דנה בדיקה', phone: '0500000101', occasion: 'wedding', event_date: '', alcohol: true };
   assert.equal(G.payload({ ...base, alcohol_on: false }, cfg).addons.alcohol, false, 'switch off: not sent');
   assert.equal(G.payload({ ...base, alcohol_on: true }, cfg).addons.alcohol, true);
+  assert.equal(G.payload({ ...base, alcohol_on: true, hostesses: 0 }, cfg).addons.alcohol, false, 'no hostesses: not sent');
   const line = s => (G.price(s, cfg).lines.find(l => /ניהול אלכוהול/.test(l.label)) || {}).price;
-  assert.equal(line({ ...base, alcohol_on: true }), 800);
-  assert.equal(line({ ...base, alcohol_on: true, hostesses: 2 }), 590);
+  assert.equal(line({ ...base, alcohol_on: true }), 590);
+  assert.equal(line({ ...base, alcohol_on: true, hostesses: 0 }), undefined);
   assert.equal(line({ ...base, alcohol_on: false }), undefined);
+  const html = s => G.render({ ...G.fresh(), ...s }, cfg);
+  assert.match(html({ ...base, alcohol_on: true }), /data-tg="alcohol"/); assert.match(html({ ...base, alcohol_on: true }), /להוסיף ניהול אלכוהול\?/);
+  assert.match(html({ ...base, alcohol_on: true }), /מה זה ניהול אלכוהול\?/);
+  assert.doesNotMatch(html({ ...base, alcohol_on: true, hostesses: 0 }), /אלכוהול/, 'without hostesses the builder does not ask');
+  assert.doesNotMatch(html({ ...base, alcohol_on: false }), /אלכוהול/);
   /* the preview equals the server's price */
-  for (const h of [0, 2]) {
-    const q = priceQuote({ plan: 'basic', records: 100, name: 'דנה בדיקה', phone: '0500000101', occasion: 'wedding', addons: { hostesses: h, alcohol: true } }).quote;
-    assert.equal(q.lines.find(l => l.key === 'alcohol').price, line({ ...base, alcohol_on: true, hostesses: h }), 'hostesses ' + h);
-  }
+  const q = priceQuote({ plan: 'basic', records: 100, name: 'דנה בדיקה', phone: '0500000101', occasion: 'wedding', addons: { hostesses: 2, alcohol: true } }).quote;
+  assert.equal(q.lines.find(l => l.key === 'alcohol').price, line({ ...base, alcohol_on: true }));
 });
 
 test('clients screen: an event that bought the add-on counts in "דורש שיבוץ" until its alcohol hostess is assigned', () => {

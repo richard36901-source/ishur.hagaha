@@ -17133,7 +17133,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         item = { label: u.label, n: u.tier, price: u.price };
         desc = `תוספת: ${u.label} · ${tok.slice(0, 8)}`;
         if (b.quote) return okJson({ ok: true, quote: true, price: u.price, cur: u.cur, desc }, origin);
-      } else if (kind === 'alcohol') {   /* 29/12 alcohol.js: 590 with our hostesses, 800 alone, more than 3 days ahead, switch on */
+      } else if (kind === 'alcohol') {   /* 29/12 alcohol.js: 590, only for an event with our hostesses, more than 3 days ahead, switch on */
         const al = await alcoholQuote(env, tok, alcoholDeps());
         if (!al.ok) return okJson({ ok: false, why: al.why }, origin);
         item = al.item; desc = al.desc;

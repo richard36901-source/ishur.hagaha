@@ -4,7 +4,7 @@
    A paid add-on: the couple brings the alcohol to the hall, ONE hostess of ours is responsible only for it until 00:00.
    She counts the bottles against the couple's list, hands them to the bar in stages, records every hand-out, counts what
    is left sealed at the end and gives it back. The couple sees: brought / opened / returned sealed, per drink.
-   Price (paylink.js ALCOHOL_PRICE): ₪590 on an event with our hostesses, ₪800 alone.
+   Price (paylink.js ALCOHOL_PRICE): ₪590, only on an order / event that has our hostesses (no price without them).
 
    Off switch: ALCOHOL_ADDON (wrangler.toml; missing = off). Off = nothing is offered and no payment link is made.
    An event that already paid keeps its list, its hostess and its bar sheet (the money was taken).
@@ -173,13 +173,13 @@ export async function alcoholQuote(env, token, d) {
   const ev = await d.eventOf(env, token).catch(() => null);
   if (!ev || !DAY.test(S(ev.date))) return { ok: false, why: 'no-date' };
   if (!offerable(ev, d.now ? d.now() : Date.now())) return { ok: false, why: 'too-late' };
-  const withHostess = await hasHostesses(env, token);
-  return { ok: true, with_hostess: withHostess, item: { label: ALCOHOL_LABEL, n: 1, price: alcoholPrice(withHostess) }, desc: boardDesc(token) };
+  if (!(await hasHostesses(env, token))) return { ok: false, why: 'no-hostesses' };   /* only for an event that has our hostesses */
+  return { ok: true, with_hostess: true, item: { label: ALCOHOL_LABEL, n: 1, price: alcoholPrice() }, desc: boardDesc(token) };
 }
 /* the Grow notice of a board purchase (index.js applyAddon). A sum below the lowest price is not this add-on: nothing is switched on. */
 export async function alcoholPaid(env, { token, ref, phone, name, sum, simulated }, d) {
   const paid = Number(S(sum).replace(/[^\d.]/g, '')) || 0;
-  if (paid + 1 < ALCOHOL_PRICE.with_hostess) {
+  if (paid + 1 < ALCOHOL_PRICE) {
     await d.logEvent(env, { area: 'תשלום', action: 'תשלום על ניהול אלכוהול נמוך מהמחיר: לא הופעל', ok: false, review: true, phone, token, ref, detail: `₪${sum}` }).catch(() => {});
     return { ok: false, why: 'sum-too-low' };
   }
@@ -202,7 +202,7 @@ export async function handleAlcoholBoard(request, env, origin, d) {
   const ev = await d.eventOf(env, token).catch(() => null);
   if (!rec) {
     const can = offerable(ev, now), withHostess = can ? await hasHostesses(env, token) : false;
-    return d.okJson({ ok: true, on: true, bought: false, offer: can ? { price: alcoholPrice(withHostess), with_hostess: withHostess, label: ALCOHOL_LABEL } : null }, origin);
+    return d.okJson({ ok: true, on: true, bought: false, offer: can && withHostess ? { price: alcoholPrice(), with_hostess: true, label: ALCOHOL_LABEL } : null }, origin);
   }
   const editable = listEditable(ev, now);
   if (S(b.action) === 'list') {
