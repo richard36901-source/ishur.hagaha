@@ -433,7 +433,7 @@ const ACTIONS = {
       for (const p of ppl) { av[p.pid] = await availOf(env, p.pid, today); avail[p.pid] = {}; for (let d = from; d <= to; d = addDays(d, 1)) { const x = availOn(av[p.pid], d); if (x.state !== 'free') avail[p.pid][d] = { state: x.state, ranges: x.ranges }; } }
       for (const s of shifts) s.flags = conflictsOf(s, { avail: av[s.pid], others: shifts });
       const days = []; for (let d = from; d <= to; d = addDays(d, 1)) days.push({ date: d, dow: dowOf(d), holiday: isNoContactDay(d), rep_closed: dowOf(d) === 6 || isNoContactDay(d) });
-      const out = { view, from, to, days, people: ppl.map(({ pid, role, name, phone, roles, unpaid }) => ({ pid, role, name, phone, roles, ...(unpaid ? { unpaid: true } : {}) })), shifts, avail };
+      const out = { view, from, to, days, people: ppl.map(({ pid, role, name, phone, roles, unpaid }) => ({ pid, role, name, phone, roles, ...(unpaid && seesPay ? { unpaid: true } : {}) })), shifts, avail };   /* the owners' mark goes only to who sees pay */
       if (view === 'team' && can(me.role, 'pay.rates')) { out.docs = {}; for (const p of ppl) { const d = await docMeta(env, p.pid); if (d) out.docs[p.pid] = d; } }
       if (view === 'team' && seesPay) { out.pay = {}; for (const p of ppl) out.pay[p.pid] = normPay(await kvJson(env, (p.role === 'rep' ? 'crewpay:' : 'hostpay:') + p.phone)); }
       return out;

@@ -235,6 +235,8 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     '.ibar-arow:hover,.ibar-arow:active{background:rgba(199,174,122,.12);color:#F8F4EA}.ibar-arow:focus-visible{outline:2px solid #C7AE7A;outline-offset:-2px}' +
     '.ibar-menu{display:none;position:fixed;z-index:61;left:0;right:0;bottom:calc(56px + env(safe-area-inset-bottom));background:#0F2E22;border:1px solid rgba(199,174,122,.4);border-radius:8px 8px 0 0;padding:.3rem;box-shadow:0 8px 30px rgba(0,0,0,.35);max-height:70vh;overflow:auto;direction:rtl;font-family:Heebo,system-ui,sans-serif}' +
     '.ibar-menu.on{display:block}' +
+    '.ibar-menu .mrow{display:flex;align-items:center;gap:.6rem;min-height:48px;font-size:.92rem}.ibar-menu .mrow svg{width:20px;height:20px;flex:none;opacity:.85}' +
+    '.ibar-menu .mdr{border-top:1px solid rgba(199,174,122,.18);margin-top:.2rem}.ibar-menu .mdr summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 .8rem;font-size:.92rem;color:rgba(248,244,234,.85);cursor:pointer}.ibar-menu .mdr summary::-webkit-details-marker{display:none}.ibar-menu .mdr summary::after{content:"";width:.5rem;height:.5rem;border-inline-end:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);opacity:.7}.ibar-menu .mdr[open] summary::after{transform:rotate(-135deg)}.ibar-menu .mdr .mrow{padding-inline-start:1.4rem;min-height:44px;font-size:.86rem}html:not(.ibar-adm) .ibar-menu .mdr.adm{display:none}' +
     '.ibar-menu a{display:flex;align-items:center;gap:.5rem;min-height:44px;padding:0 .8rem;font-size:.86rem;color:rgba(248,244,234,.85);text-decoration:none;border-radius:6px}' +
     '.ibar-menu a:active,.ibar-menu a:hover{background:rgba(199,174,122,.12);color:#F8F4EA}' +
     /* phone (≤768): an iOS-style bottom tab bar with the five sections (icon over a short label), "עוד" holds the rest;
@@ -434,8 +436,22 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
 
     var menu = document.createElement('div');
     menu.className = 'ibar-menu';
-    var mt = document.createElement('a'); mt.href = '#'; mt.className = 'tl'; mt.textContent = 'תצוגה כהה / בהירה'; mt.addEventListener('click', function (e) { e.preventDefault(); flipTheme(); }); menu.appendChild(mt);
-    fill(menu, true);
+    /* 29/12 Richard: "בטלפון הכפתור של עוד מאוד מבולגן ומפוצץ… תעיף מה שלא צריך תחת דברים אחרים". It was ~30 flat rows.
+       Now: the two sections that have no place in the bar (צוות, ניהול — each opens with its own row of parts on top), the account,
+       the theme, and two closed drawers: system pages and the outside tools. Nothing was removed from the product. */
+    (function () {
+      var row = function (href, label, icon, adm, ext) { var a = document.createElement('a'); a.href = ext ? href : rel(href); if (ext) { a.target = '_blank'; a.rel = 'noopener'; } a.className = 'tl mrow' + (adm ? ' adm' : ''); a.innerHTML = (icon || '') + '<span></span>'; a.lastChild.textContent = label; if (!ext && keyOf(href) === HERE) a.style.color = '#C7AE7A'; return a; };
+      var drawer = function (title, adm) { var d = document.createElement('details'); d.className = 'mdr' + (adm ? ' adm' : ''); var su = document.createElement('summary'); su.textContent = title; d.appendChild(su); d.addEventListener('click', function (e) { e.stopPropagation(); }); menu.appendChild(d); return d; };
+      menu.appendChild(row('crew.html', 'צוות, דיילות וגיוס', ic.host, true));
+      menu.appendChild(row('admin.html?view=ctl', 'ניהול ושליטה', ic.ops, true));
+      menu.appendChild(row('login.html', 'החשבון שלי · התנתקות', ic.people, false));
+      var mt = document.createElement('a'); mt.href = '#'; mt.className = 'tl mrow'; mt.innerHTML = moon + '<span>תצוגה כהה / בהירה</span>'; mt.addEventListener('click', function (e) { e.preventDefault(); flipTheme(); }); menu.appendChild(mt);
+      var sys = drawer('מערכת', true);
+      [{ href: 'live.html', label: 'לוג חי' }, { href: 'future.html', label: 'מה מתוכנן · שיחות חיות' }].forEach(function (t) { sys.appendChild(row(t.href, t.label, '', true)); });
+      var out = drawer('כלים חיצוניים', true);
+      EXTERNAL.forEach(function (t) { out.appendChild(row(t.href, t.label, '', true, true)); });
+      TOOLS.forEach(function (t) { if (t.group) { var g = document.createElement('div'); g.className = 'g'; g.textContent = t.group; out.appendChild(g); return; } out.appendChild(row(t.href, t.label, '', true, true)); });
+    })();
 
     more.addEventListener('click', function (e) {
       e.stopPropagation();
