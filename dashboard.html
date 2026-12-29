@@ -4887,8 +4887,8 @@
   .alc-row{display:grid;grid-template-columns:minmax(0,1fr) 6.2rem auto 44px;gap:.4rem;align-items:center;margin-bottom:.45rem}
   .alc-row input{width:100%;min-width:0;height:44px;padding:0 .6rem;border:1.5px solid var(--bdr);border-radius:8px;font:inherit;font-size:16px;background:var(--bg2,#fff);color:inherit}
   .alc-step{display:flex;align-items:center;border:1.5px solid var(--bdr);border-radius:8px;overflow:hidden}
-  .alc-step button{width:40px;height:41px;border:0;background:none;font:inherit;font-size:1.2rem;color:inherit;cursor:pointer}
-  .alc-step input{width:2.9rem;height:41px;border:0;border-radius:0;padding:0;text-align:center;font-variant-numeric:tabular-nums;background:none}
+  .alc-step button{width:44px;height:44px;border:0;background:none;font:inherit;font-size:1.2rem;color:inherit;cursor:pointer}
+  .alc-step input{width:2.9rem;height:44px;border:0;border-radius:0;padding:0;text-align:center;font-variant-numeric:tabular-nums;background:none}
   .alc-del{width:44px;height:44px;border:0;background:none;color:var(--ink3);font-size:1.1rem;cursor:pointer;border-radius:8px}
   .alc-quick{display:flex;gap:.35rem;flex-wrap:wrap;margin:.7rem 0 .2rem}
   .alc-quick button{min-height:44px;padding:0 .75rem;border:1.5px solid var(--bdr);border-radius:8px;background:none;font:inherit;font-size:.84rem;color:var(--ink2);cursor:pointer}
@@ -4905,6 +4905,8 @@
   .alc-ro{list-style:none;margin:0;padding:0;font-size:.9rem}
   .alc-ro li{display:flex;justify-content:space-between;gap:.8rem;padding:.45rem 0;border-bottom:1px solid var(--bdr)}
   .alc-ro li small{color:var(--ink3);margin-inline-start:.3rem}
+  .alc-what{font:inherit;font-size:.92rem;min-height:44px;padding:0;border:0;background:none;color:var(--green,#0F4C35);text-decoration:underline;cursor:pointer;text-align:start}
+  html[data-theme=dark] .alc-what{color:#8FD3AE}
   body.host-only #alcoholCard{display:none}
   @media (max-width:520px){.alc-row{grid-template-columns:minmax(0,1fr) 5rem;grid-template-areas:'n s' 'c d'}.alc-row .alc-n{grid-area:n}.alc-row .alc-s{grid-area:s}.alc-row .alc-step{grid-area:c;justify-self:start}.alc-row .alc-del{grid-area:d;justify-self:end}}
 </style>
@@ -4926,7 +4928,9 @@
     return c;
   }
   function head(t, sub) { return '<div class="alc-h"><span>' + t + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>'; }
-  var LINES = '<ul class="alc-lines"><li>דיילת אחת שלנו אחראית רק על האלכוהול, עד 00:00</li><li>סופרת את הבקבוקים שהבאתם ומוציאה לבר בשלבים</li><li>בסוף האירוע: מה נפתח, ומה חוזר אליכם סגור</li></ul>';
+  /* 29/12 (Richard): only for an event that has our hostesses (the Worker gives no offer otherwise). The question is short;
+     "מה זה ניהול אלכוהול?" opens the explanation in place. */
+  var LINES = '<ul class="alc-lines" id="alcWhat" hidden><li>דיילת אחת שלנו אחראית רק על האלכוהול, עד 00:00</li><li>סופרת את הבקבוקים שהבאתם בתחילת האירוע</li><li>מוציאה אותם לבר בשלבים, ומחזירה לכם את מה שנשאר סגור</li><li>למחרת מחכה לכם כאן סיכום: הובאו, נפתחו, חזרו</li></ul>';
   function paint() {
     var c = card(); if (!c || !S) return;
     if (S.summary) {
@@ -4946,7 +4950,9 @@
       c.innerHTML = head('רשימת האלכוהול', 'ניהול אלכוהול באירוע') + '<div class="alc-b" data-alc="closed">' + (items.length ? '<ul class="alc-ro">' + items.map(function (x) { return '<li><span>' + esc(x.name) + (x.size ? '<small>' + esc(x.size) + '</small>' : '') + '</span><b>' + esc(x.count) + '</b></li>'; }).join('') + '</ul>' : '') +
         '<p class="alc-note">הרשימה נסגרה עם תחילת האירוע. הסיכום (הובאו, נפתחו, חזרו סגורים) יופיע כאן בבוקר שאחרי.</p></div>';
     } else if (S.offer) {
-      c.innerHTML = head('ניהול אלכוהול באירוע') + '<div class="alc-b" data-alc="offer">' + LINES + '<div class="alc-buy"><div class="alc-price">' + nis(S.offer.price) + '<small>' + (S.offer.with_hostess ? 'תוספת לאירוע עם הדיילות שלנו' : 'כולל דיילת ייעודית') + '</small></div>' +
+      c.innerHTML = head('להוסיף ניהול אלכוהול? · ' + nis(S.offer.price)) + '<div class="alc-b" data-alc="offer">' +
+        '<button type="button" class="alc-what" data-alc="what" aria-expanded="false" aria-controls="alcWhat">מה זה ניהול אלכוהול?</button>' + LINES +
+        '<div class="alc-buy"><div class="alc-price">' + nis(S.offer.price) + '<small>תוספת לדיילות שהזמנתם</small></div>' +
         '<button type="button" class="ic-btn ic-btn-primary" data-alc="buy">להוספה לאירוע</button></div>' + (paidBack ? '<p class="alc-note" data-alc="wait">התשלום בדרך אלינו. הרשימה תיפתח כאן בעוד רגע.</p>' : '') + '</div>';
     } else { c.hidden = true; return; }
     c.hidden = false;
@@ -4981,6 +4987,7 @@
     var act = b.getAttribute('data-alc');
     if (act === 'add') { if (rows.length >= 60) return; rows.push({ id: '', name: '', size: '', count: 1 }); paintRows(); touch(); var ins = document.querySelectorAll('#alcRows .alc-n'); if (ins.length) ins[ins.length - 1].focus(); return; }
     if (act === 'save') { save(b); return; }
+    if (act === 'what') { var wl = document.getElementById('alcWhat'); if (wl) { wl.hidden = !wl.hidden; b.setAttribute('aria-expanded', String(!wl.hidden)); } return; }
     if (act === 'buy') { buy(b); }
   }
   function save(b) {
@@ -4998,12 +5005,14 @@
     fetch(CFG.endpoint('addon-pay'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: tok, kind: 'alcohol' }) })
       .then(function (r) { return r.json(); }).then(function (j) {
         if (j && j.ok && j.url) { location.href = j.url; return; }
-        if (j && (j.why === 'already-bought' || j.why === 'too-late' || j.why === 'off')) { load(); return; }
+        if (j && (j.why === 'already-bought' || j.why === 'too-late' || j.why === 'off' || j.why === 'no-hostesses')) { S = null; var cc = document.getElementById('alcoholCard'); if (cc) cc.hidden = true; load(); return; }
         wa(j);
       }).catch(function () { wa(null); });
   }
   function load() {
-    call({ action: 'get' }).then(function (j) {
+    /* live: 1 keeps assets/ux.js from answering this read with the tab's older copy: the list is edited and saved from here,
+       and an old copy would be saved over the new one (the 10/12 seating lesson) */
+    call({ action: 'get', live: 1 }).then(function (j) {
       if (!j || !j.ok || !j.on && !j.bought) return;
       S = j; if (j.bought && !dirty) rows = ((j.list && j.list.items) || []).map(function (x) { return { id: x.id, name: x.name, size: x.size, count: x.count }; });
       paint();

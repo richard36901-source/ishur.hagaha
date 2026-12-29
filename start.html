@@ -168,10 +168,18 @@
         <h2>להוסיף דיילות?</h2>
         <div class="opts" id="qHost"></div>
         <p class="hint">דיילות מקבלות את האורחים בכניסה לאירוע. נסיעות מחוץ לאזור המרכז נקבעות בהגדרת האירוע.</p>
-      </div>
-      <!-- 29/12 ניהול אלכוהול באירוע (worker/alcohol.js): shown only while the Worker offers it (switch ALCOHOL_ADDON) -->
-      <div class="card" id="alcCard" hidden>
-        <label class="tick" style="margin:0"><input type="checkbox" id="fAlc"><span>להוסיף ניהול אלכוהול באירוע <b id="alcP"></b><br><small class="hint" style="margin:0">דיילת אחת שלנו אחראית רק על האלכוהול שהבאתם, עד 00:00: סופרת, מוציאה לבר בשלבים, ומחזירה לכם את מה שנשאר סגור.</small></span></label>
+        <!-- 29/12 ניהול אלכוהול באירוע (worker/alcohol.js): a second question, only after a YES to hostesses and only while
+             the Worker offers it (switch ALCOHOL_ADDON). ₪590, no price without hostesses. -->
+        <div id="alcCard" hidden style="border-top:1px solid var(--bdr,#E3E1D8);margin-top:.9rem;padding-top:.9rem">
+          <label class="tick" style="margin:0"><input type="checkbox" id="fAlc"><span>להוסיף ניהול אלכוהול? <b id="alcP"></b></span></label>
+          <button type="button" class="back" id="alcWhatB" aria-expanded="false" aria-controls="alcWhat" style="min-height:44px;text-decoration:underline">מה זה ניהול אלכוהול?</button>
+          <ul class="hint" id="alcWhat" hidden style="margin:.2rem 0 0;padding-inline-start:1.2rem">
+            <li>דיילת אחת שלנו אחראית רק על האלכוהול, עד 00:00</li>
+            <li>סופרת את הבקבוקים שהבאתם בתחילת האירוע</li>
+            <li>מוציאה אותם לבר בשלבים, ומחזירה לכם את מה שנשאר סגור</li>
+            <li>למחרת אתם מקבלים סיכום: הובאו, נפתחו, חזרו</li>
+          </ul>
+        </div>
       </div>
       <div class="card" id="designCard" hidden>
         <label class="tick" style="margin:0"><input type="checkbox" id="fDesign"><span>להוסיף עיצוב הזמנה <b id="designP"></b><br><small class="hint" style="margin:0">לא העליתם הזמנה: נעצב אותה בשבילכם.</small></span></label>
@@ -390,7 +398,7 @@
     $('coSub').textContent = 'חבילה של ' + p.tier + ' רשומות, ו-10 רשומות נוספות עלינו.';
     press($('qCalls'), 'data-calls', sel.calls);
     $('hostCard').hidden = !p.hostess_choices.length;
-    $('alcCard').hidden = !p.alcohol_offer; if (p.alcohol_offer) { $('alcP').textContent = '₪' + p.alcohol_price; $('fAlc').checked = !!p.alcohol; }
+    $('alcCard').hidden = !p.alcohol_offer; if (p.alcohol_offer) { $('alcP').textContent = '· ' + shekel(p.alcohol_price); $('fAlc').checked = !!p.alcohol; }
     $('qHost').innerHTML = [0].concat(p.hostess_choices).map(function (h) { return '<button class="opt" type="button" data-h="' + h + '" aria-pressed="' + (h === p.hostesses) + '"><span>' + HOST_HE[h] + '</span></button>'; }).join('');
     $('designCard').hidden = !p.design_offer; $('fDesign').checked = !!p.design; $('designP').textContent = p.design_offer ? '· ' + shekel(p.design_price) : '';
     var isRec = cur.key === p.recommended;
@@ -414,6 +422,7 @@
   $('qHost').addEventListener('click', function (e) { var b = e.target.closest('.opt'); if (!b) return; sel.hostesses = Number(b.getAttribute('data-h')); loadPrice(false); });
   $('fDesign').onchange = function () { sel.design = this.checked; loadPrice(true); };
   $('fAlc').onchange = function () { sel.alcohol = this.checked; loadPrice(true); };
+  $('alcWhatB').onclick = function () { var w = $('alcWhat'); w.hidden = !w.hidden; this.setAttribute('aria-expanded', String(!w.hidden)); };
   $('others').addEventListener('click', function (e) { var b = e.target.closest('.opt'); if (!b) return; sel.option = b.getAttribute('data-k'); paintPrice(); });
   $('fTerms').onchange = function () { $('bGo').disabled = !this.checked; };
   $('bGo').onclick = function () {
