@@ -32,6 +32,7 @@
    §1 permissions · §2 Israel time · §3 availability · §4 conflicts · §5 hours and
    earnings (all pure, test/crew.test.mjs) · §6 I/O
    ========================================================================== */
+import { OWNER_PHONE } from './evlog.js';
 import { okJson, deny, isAdmin, kvPrefix } from './lib.js';
 import { normEmail, getUser, SEED_USERS } from './auth.js';
 import { rolesOf } from './roles.js';
@@ -309,7 +310,13 @@ export async function people(env) {
   const out = [];
   for (const [phone, v] of Object.entries(st)) { const x = pj(v); if (x && x.name && /^9725\d{8}$/.test(phone)) out.push({ pid: 'h' + phone, role: 'hostess', phone, name: String(x.name), g: x.g === 'm' ? 'm' : 'f' }); }
   for (const [phone, v] of Object.entries(ca)) { const x = pj(v); if (x && x.name && x.active !== false && /^9725\d{8}$/.test(phone)) out.push({ pid: 'r' + phone, role: 'rep', phone, name: String(x.name), g: 'f' }); }
-  return out.sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  /* 29/12 (Richard: "שלו מופיעה פעמיים… שהכל יהיה מסודר"): one human can be a hostess AND an agent. Each row says which roles the
+     same phone holds, so the screens show ONE person with her roles. `unpaid` = the owners (Richard's rule 29/12: their shifts cost 0). */
+  const roles = {}; for (const p of out) (roles[p.phone] = roles[p.phone] || []).push(p.role);
+  let unpaid = []; try { unpaid = JSON.parse((await env.RATE.get('cfg:unpaid_staff')) || '[]'); } catch {}
+  const free = new Set([OWNER_PHONE, ...(Array.isArray(unpaid) ? unpaid.map(String) : [])]);
+  for (const p of out) { p.roles = roles[p.phone]; if (free.has(p.phone)) p.unpaid = true; }
+  return out.sort((a, b) => a.name.localeCompare(b.name, 'he') || a.phone.localeCompare(b.phone) || a.role.localeCompare(b.role));
 }
 /* availability as stored + the dates the hostess screen (calendar.html) marked "cannot work" */
 async function availOf(env, pid, today) {
@@ -426,7 +433,7 @@ const ACTIONS = {
       for (const p of ppl) { av[p.pid] = await availOf(env, p.pid, today); avail[p.pid] = {}; for (let d = from; d <= to; d = addDays(d, 1)) { const x = availOn(av[p.pid], d); if (x.state !== 'free') avail[p.pid][d] = { state: x.state, ranges: x.ranges }; } }
       for (const s of shifts) s.flags = conflictsOf(s, { avail: av[s.pid], others: shifts });
       const days = []; for (let d = from; d <= to; d = addDays(d, 1)) days.push({ date: d, dow: dowOf(d), holiday: isNoContactDay(d), rep_closed: dowOf(d) === 6 || isNoContactDay(d) });
-      const out = { view, from, to, days, people: ppl.map(({ pid, role, name, phone }) => ({ pid, role, name, phone })), shifts, avail };
+      const out = { view, from, to, days, people: ppl.map(({ pid, role, name, phone, roles, unpaid }) => ({ pid, role, name, phone, roles, ...(unpaid ? { unpaid: true } : {}) })), shifts, avail };
       if (view === 'team' && can(me.role, 'pay.rates')) { out.docs = {}; for (const p of ppl) { const d = await docMeta(env, p.pid); if (d) out.docs[p.pid] = d; } }
       if (view === 'team' && seesPay) { out.pay = {}; for (const p of ppl) out.pay[p.pid] = normPay(await kvJson(env, (p.role === 'rep' ? 'crewpay:' : 'hostpay:') + p.phone)); }
       return out;

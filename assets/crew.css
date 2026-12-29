@@ -175,3 +175,10 @@ div.card[data-person][hidden]{display:none}
   div.card[data-person]>.rated,div.card[data-person]>.row.doc,div.card[data-person]>.m{margin-top:0}
   div.card[data-person]>details.rated[open]{grid-column:1/-1;grid-row:2}
 }
+
+/* 29/12 one person, two roles: the second role card hangs under the first */
+.card.p-first{margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0}
+.card.p-more{margin-top:0;border-top:0;border-top-left-radius:0;border-top-right-radius:0}
+.p-role{font-size:.95rem;color:var(--ink2,#5d6b64)}
+.p-chips{display:inline-flex;gap:.3rem;margin-inline-start:.4rem;vertical-align:middle}
+.p-chips span{font-size:.72rem;font-weight:600;padding:.1rem .45rem;border:1px solid var(--line);border-radius:8px}
