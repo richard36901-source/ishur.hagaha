@@ -3,7 +3,7 @@
 // in-memory KV with made-up people (fake names, fake phones). Covers: the jobs form for both roles, the recruiting area,
 // the weekly link by phone, the week board, attendance, payroll, and the top bar's "צוות" row.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { fileURLToPath } from 'node:url';
-import { crewRoute, crewDocRoute, ilEpoch, saveRepWeek, repWeekGrid } from '../worker/crew.js';
+import { crewRoute, crewDocRoute, ilEpoch, saveRepWeek, repWeekGrid, saveRepDefaults, formShifts } from '../worker/crew.js';
 import { handleApply, handleCands, handleWeek } from '../worker/recruit.js';
 import { rolesOf } from '../worker/roles.js';
 import { okJson, deny, isAdmin } from '../worker/lib.js';
@@ -44,7 +44,7 @@ await store.put(`stafflog:2027-01-10:${ilEpoch('2027-01-10', '23:40')}:${HILA}`,
 const EVENTS = [{ tok8: 'dddddddd', date: '2027-01-14', name: 'חתונת בדיקה', city: 'נתניה', time: '19:00', need: 2, assigned: [] }];
 
 const sent = [];   /* anything a route tried to send */
-const dC = { okJson, deny, isAdmin, rolesOf, now: () => NOW }, dA = { okJson, deny, slackPost: async (_e, t) => { sent.push(t); }, now: () => NOW }, dW = { okJson, deny, now: () => NOW, repWeek: saveRepWeek, repGrid: repWeekGrid };
+const dC = { okJson, deny, isAdmin, rolesOf, now: () => NOW, repDefaults: saveRepDefaults }, dA = { okJson, deny, slackPost: async (_e, t) => { sent.push(t); }, now: () => NOW, repShifts: formShifts }, dW = { okJson, deny, now: () => NOW, repWeek: saveRepWeek, repGrid: repWeekGrid };
 const INJECT = `<script>(function(){var q=new URLSearchParams(location.search),as=q.get('as');try{if(as){localStorage.setItem('ishur_calls_key','us.'+as);}}catch(e){}})();</script>`;
 const server = http.createServer(async (q, r) => {
   const u = new URL(q.url, 'http://x'); let p = decodeURIComponent(u.pathname);
@@ -95,7 +95,7 @@ await part('1 · recruiting for both roles', async () => {
   await t.shot('1-jobs-choice');
   await t.page.click('#job input[value=rep]', { force: true }); await t.page.fill('#name', 'רוני בדיקה'); await t.page.click('[data-step=name] .go');
   await t.page.fill('#phone', '050-0000031'); await t.page.click('[data-step=phone] .go'); await t.page.waitForSelector('[data-step=areas].on');
-  await t.page.click('[data-step=areas] .go'); await t.page.waitForSelector('[data-step=off].on'); await t.page.click('#send'); await t.page.waitForSelector('[data-step=done].on');
+  await t.page.click('[data-step=areas] .go'); await t.page.waitForSelector('[data-step=off].on'); await t.page.click('#wk button[data-w="0"][data-s=m]'); await t.page.click('#send'); await t.page.waitForSelector('[data-step=done].on');
   const rec = JSON.parse(store.m.get('hcand:' + NEW_REP) || '{}'); ok(rec.status === 'new' && J(rec.roles) === '["rep"]', 'an agent applies without areas or a car; her role is stored', J(rec.roles));
   ok(!store.m.get('caller:' + NEW_REP) && !store.m.get('staff:' + NEW_REP), 'an applicant is on no list yet'); await t.cx.close();
   for (const [w, h] of [[390, 844], [1440, 900]]) {
@@ -215,6 +215,53 @@ await part('5 · payroll', async () => {
     }
     ok(await narrow(t.page), `payroll ${w}: no sideways scroll`); await t.shot('5-payroll'); await t.cx.close();
   }
+});
+
+await part('8 · the form: availability by the role', async () => {
+  const fill = async (job, name, phone) => { const t = await open('/jobs'); await t.page.waitForSelector('#job'); await t.page.click(`#job input[value=${job}]`, { force: true }); await t.page.fill('#name', name); await t.page.click('[data-step=name] .go');
+    await t.page.fill('#phone', phone); await t.page.click('[data-step=phone] .go'); await t.page.waitForSelector('[data-step=areas].on');
+    if (job !== 'rep') { await t.page.click('#areas input[value="מרכז"]', { force: true }); await t.page.click('#car input[value=yes]', { force: true }); }
+    await t.page.click('[data-step=areas] .go'); await t.page.waitForSelector('[data-step=off].on'); await t.page.waitForTimeout(500);
+    ok(await t.page.evaluate(() => document.querySelector('#note').getBoundingClientRect().height >= 44), `${job}: the note field keeps its height`); return t; };
+  const vis = (t, s) => t.page.evaluate(q => { const e = document.querySelector(q); return !!e && e.getClientRects().length > 0; }, s);
+  const big = (t, s) => t.page.evaluate(q => [...document.querySelectorAll(q)].filter(e => e.getClientRects().length).every(e => e.getBoundingClientRect().height >= 44), s);
+  /* a hostess: as before */
+  let t = await fill('hostess', 'גלי בדיקה', '050-0000051');
+  ok(await vis(t, '#cal') && !(await vis(t, '#wk')) && !(await vis(t, '#hostT')) && /4 מתוך 4/.test(await txt(t.page, '#n')) && /לוחצים על תאריך שאת לא יכולה/.test(await txt(t.page, '#offSub')), 'hostess: the date cubes as before, no shifts grid, screen 4 of 4');
+  await t.page.click('#cal button[data-d="2027-01-14"]'); ok(!(await vis(t, '#pick3')) && await t.page.getAttribute('#cal button[data-d="2027-01-14"]', 'aria-pressed') === 'true', 'hostess: one tap marks the date, no extra question'); await t.page.waitForTimeout(500); await t.shot('8-jobs-hostess');
+  await t.page.click('#send'); await t.page.waitForSelector('[data-step=done].on'); let rec = JSON.parse(store.m.get('hcand:972500000051'));
+  ok(J(rec.off) === '["2027-01-14"]' && rec.rep_days === undefined && rec.off_parts === undefined, 'hostess: her dates are stored, nothing else', J([rec.off, rec.rep_days])); await t.cx.close();
+  /* an agent: shifts per weekday */
+  t = await fill('rep', 'ליה בדיקה', '050-0000052');
+  ok(await vis(t, '#wk') && !(await vis(t, '#cal')) && /מתי אפשר לעבוד בטלפון/.test(await txt(t.page, '#offH')) && /4 מתוך 4/.test(await txt(t.page, '#n')), 'agent: shifts per weekday, no event dates, screen 4 of 4');
+  const head = (await txt(t.page, '#wk')).replace(/\s+/g, ' '); ok(/בוקר\s*9–13/.test(head) && /צהריים\s*13–17/.test(head) && /ערב\s*17–21/.test(head) && /כל היום/.test(head), 'agent: the three shifts with their hours, and "כל היום"', head.slice(0, 80));
+  ok((await t.page.locator('#wk .dn').allTextContents()).join('') === 'א׳ב׳ג׳ד׳ה׳ו׳' && (await t.page.locator('#wk button[data-w="5"]').count()) === 1 && (await t.page.locator('#wk button[data-s]').count()) === 16, 'agent: Sunday to Thursday, Friday the morning only, no Saturday');
+  await t.page.click('#send'); ok(/בוחרים לפחות משמרת אחת/.test(await txt(t.page, '#eWk')) && await vis(t, '[data-step=off].on'), 'agent: nothing marked = a plain line, the form waits');
+  await t.page.click('#wk button[data-w="0"][data-s=m]'); await t.page.click('#wk button[data-all][data-w="1"]');
+  ok((await t.page.locator('#wk button[data-w="1"][aria-pressed=true]').count()) === 4 && /א׳: בוקר · ב׳: כל היום/.test(await txt(t.page, '#wkSum')) && (await txt(t.page, '#eWk')).trim() === '', 'agent: one tap per cell, "הכול" marks the day, the line under the grid says it', await txt(t.page, '#wkSum'));
+  ok(await big(t, '#wk button') && await narrow(t.page), 'agent: 44px targets, no sideways scroll'); await t.page.waitForTimeout(500); await t.shot('8-jobs-rep');
+  await t.page.click('#send'); await t.page.waitForSelector('[data-step=done].on'); rec = JSON.parse(store.m.get('hcand:972500000052'));
+  ok(J(rec.rep_days) === '{"0":["m"],"1":["m","n","e"]}' && J(rec.off) === '[]', 'agent: her shifts per weekday are stored', J(rec.rep_days)); await t.cx.close();
+  /* both: two blocks, and the part of a date */
+  t = await fill('both', 'שני בדיקה', '050-0000053');
+  ok(await vis(t, '#wk') && await vis(t, '#cal') && /זמינות לשיחות \(בוקר\/יום\)/.test(await txt(t.page, '#repT')) && /זמינות לאירועים \(ערב\)/.test(await txt(t.page, '#hostT')) && /4 מתוך 4/.test(await txt(t.page, '#n')), 'both: two named blocks on the same screen, screen 4 of 4');
+  await t.page.click('#wk button[data-w="2"][data-s=m]'); await t.page.click('#wk button[data-w="2"][data-s=n]'); await t.page.click('#wk button[data-all][data-w="3"]');
+  await t.page.click('#cal button[data-d="2027-01-19"]'); ok(await vis(t, '#pick3') && await t.page.evaluate(() => { const r = document.querySelector('#pick3').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }) && (await t.page.locator('#pick3 button').allTextContents()).join('|') === 'לא זמינה בבוקר|לא זמינה בערב|לא זמינה בכלל|זמינה' && await big(t, '#pick3 button'), 'both: a tap on a date asks, in sight: morning, evening or at all', (await t.page.locator('#pick3 button').allTextContents()).join('|'));
+  await t.page.waitForTimeout(500); await t.shot('8-jobs-both-choice');
+  await t.page.click('#pick3 button[data-p=m]'); await t.page.click('#cal button[data-d="2027-01-20"]'); await t.page.click('#pick3 button[data-p=e]'); await t.page.click('#cal button[data-d="2027-01-21"]'); await t.page.click('#pick3 button[data-p=all]');
+  const sm = await txt(t.page, '#offSum'); ok(/ג׳ 19\/01: לא זמינה בבוקר · ד׳ 20\/01: לא זמינה בערב · ה׳ 21\/01: לא זמינה בכלל/.test(sm) && !(await vis(t, '#pick3')), 'both: the line under the grid says each date in words', sm);
+  await t.page.click('#cal button[data-d="2027-01-21"]'); await t.page.click('#pick3 button.ok'); await t.page.click('#cal button[data-d="2027-01-21"]'); await t.page.click('#pick3 button[data-p=all]');
+  ok(await narrow(t.page) && await big(t, '#cal button'), 'both: 44px targets, no sideways scroll'); await t.page.waitForTimeout(500); await t.shot('8-jobs-both');
+  { const dk = await open('/jobs', { dark: true }); await dk.page.click('#job input[value=both]', { force: true }); await dk.page.fill('#name', 'שני בדיקה'); await dk.page.click('[data-step=name] .go'); await dk.page.fill('#phone', '050-0000054'); await dk.page.click('[data-step=phone] .go'); await dk.page.waitForSelector('[data-step=areas].on');
+    await dk.page.click('#areas input[value="מרכז"]', { force: true }); await dk.page.click('#car input[value=yes]', { force: true }); await dk.page.click('[data-step=areas] .go'); await dk.page.waitForSelector('[data-step=off].on'); await dk.page.click('#wk button[data-all][data-w="0"]'); await dk.page.click('#cal button[data-d="2027-01-14"]'); await dk.page.waitForTimeout(600); await dk.shot('8-jobs-both'); await dk.cx.close(); }
+  await t.page.click('#send'); await t.page.waitForSelector('[data-step=done].on'); rec = JSON.parse(store.m.get('hcand:972500000053'));
+  ok(J(rec.off_parts) === '{"2027-01-19":"m","2027-01-20":"e","2027-01-21":"all"}' && J(rec.off) === '["2027-01-20","2027-01-21"]' && J(rec.rep_days) === '{"2":["m","n"],"3":["m","n","e"]}', 'both: each part is stored; "not in the morning" is not an evening she cannot', J([rec.off_parts, rec.off, rec.rep_days])); await t.cx.close();
+  /* the recruits screen says it in words, and recruiting copies the agent part */
+  t = await open('/next/recruits.html?as=owner'); const card = '.r[data-phone="972500000053"]'; await t.page.waitForSelector(card); await t.page.click(card + ' [data-more]');
+  const a1 = (await txt(t.page, card + ' [data-avail=rep]')).replace(/\s+/g, ' '), a2 = (await txt(t.page, card + ' [data-avail=parts]')).replace(/\s+/g, ' ');
+  ok(/זמינות לשיחות/.test(a1) && /ג׳ בוקר, צהריים · ד׳ כל היום/.test(a1) && /לא זמינה: א׳, ב׳, ה׳/.test(a1) && /19\.01: לא זמינה בבוקר · 20\.01: לא זמינה בערב · 21\.01: לא זמינה בכלל/.test(a2), 'the recruits screen: her availability in words, per role', a1 + ' | ' + a2); await t.shot('8-recruits-details');
+  await t.page.click(card + ' [data-hire]'); await t.page.waitForSelector(card + ' .hire.done'); const av = JSON.parse(store.m.get('crewavail:r972500000053') || '{}');
+  ok(J(av.weekly) === '{"0":"off","1":"off","2":[{"from":"09:00","to":"17:00"}],"3":[{"from":"09:00","to":"21:00"}],"4":"off","5":"off","6":"off"}' && av.ex['2027-01-21'] === 'off' && J(av.ex['2027-01-19']) === '[{"from":"13:00","to":"17:00"}]', 'recruited: the agent part is her weekly pattern in the planner', J(av)); await t.cx.close();
 });
 
 await part('7 · one row in the back office; a hostess month marked paid', async () => {
