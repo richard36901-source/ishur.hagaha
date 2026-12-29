@@ -101,7 +101,7 @@ import { handleLeadStats } from './lead-stats.js';   /* 05/12 lead analytics: wh
 import { periodicReport, monthIncome, reportText, monthCut, ilDay as reportDay, reportHtml, reportPdfHtml, reportPdf, reportProfit } from './periodic-report.js';
 import { handleHostessPay, handleReceiptUpload, handleReceiptGet, syncShift, hostessDayMessages } from './hostess-pay.js';
 import { checkinUrl } from './staff.js';
-import { handleHallImport, handleHallLink, handleHallView, handleDoor } from './venue.js';   /* 29/12 halls: a file in, a link out, the door screen */
+import { handleHallImport, handleHallLink, handleHallView, handleDoor, saveFileTables, fileTablesWaiting } from './venue.js';   /* 29/12 halls: a file in, a link out, the door screen */
 import { META_PIXEL_ID, META_AD_ACCOUNT, META_CAMPAIGN_ID, META_OTHER_CAMPAIGNS, AD_BAD, adsHealth, adsHealthAlert, ADS_STATUS, adsHealthWatch, metaAds, capiEvent, capiPurchase, handleAdReports, crmEventsOn, capiSkip, keepLeadMatch, leadStageToMeta, capiLeadStage, boardStatusToMeta } from './ads.js';
 import { validateDesignBrief, createDesignItem, designItemName, isDesignPayment, designTokenOf } from './design.js';
 import { validateClientBrief, newFlow, addVersion, approveDesign, requestChanges, buyRound, grantPaidRound, markDone, roundsTotal, canRequestChanges, designRoundRef, DESIGN_ROUND_PRICE, DESIGN_ROUND_DESC, DESIGN_REF_MAX, DFILE_ID_RE } from './design.js';   /* 03/11 dashboard design flow */
@@ -2700,6 +2700,7 @@ async function handleGuestFile(form, file, rec, token, env, origin, target, st) 
 
     await env.RATE.put('uploaded:' + token, now, { expirationTtl: TOKEN_TTL });
     await env.RATE.delete('pend:' + token).catch(() => {});
+    await fileTables(env, token, guests, values, origin);   /* 29/12: a table column in the list */
     try { await noteList(env, token, guests, { file: file.name, merged: merge }); } catch {}   /* 28/11 consent.js: rows + hash of the list, for the consent record */
     if (merge) {
       await env.RATE.delete('addon:' + token).catch(() => {});
@@ -3001,6 +3002,7 @@ async function waGuestFile(env, from, doc) {
   }
   await env.RATE.put('uploaded:' + token, now, { expirationTtl: TOKEN_TTL });
   await env.RATE.delete('pend:' + token).catch(() => {});
+  await fileTables(env, token, guests, values, '');   /* 29/12: a table column in the list */
   await sendText(env, from, `הרשימה נקלטה! ${guests.length} מוזמנים נשמרו לאירוע 🎉${skipped.length ? ` (${skipped.length} שורות דולגו בגלל פרטים חסרים)` : ''}\nעוקבים אחרי הכל בלוח הבקרה: https://ishur.io/dashboard.html?t=${token}${await pinFor(env, normPhone(from)).then(p => p ? `\nלכניסה גם דרך האזור האישי באתר: מספר הטלפון שלכם וקוד ${p}` : '').catch(() => '')}`);
   await slackPost(env, `📎 רשימת מוזמנים נקלטה בוואטסאפ · ${rec.name || ''} ${phone} · ${guests.length} מוזמנים`, { quiet: true });
 }
@@ -9859,6 +9861,18 @@ async function guestOfEvent(env, tok, gid) {
   }
   return ids ? ids.includes(gid) : new RegExp('^G-' + tok.slice(0, 8) + '-L?\\d{1,6}$').test(gid);
 }
+/* 29/12: the uploaded list had a table column → the tables go in through the seating write, after the rows (venue.js saveFileTables) */
+async function fileTables(env, token, guests, values, origin) {
+  const pairs = guests.map((g, i) => (g.table ? { id: values[i][2], table: g.table } : null)).filter(Boolean);
+  if (!pairs.length) return;
+  const seat = async (tok, part) => {
+    const sr = await handleSeating(new Request('https://go.ishur.io/api/seating', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: tok, assignments: part }) }), env, origin);
+    let j = null; try { j = sr && sr.ok ? await sr.json() : null; } catch {}
+    return j && j.ok ? Number(j.updated) || 0 : 0;
+  };
+  const r = await saveFileTables(env, token, pairs, { seat }).catch(() => null);
+  await logEvent(env, { area: 'העלאה', action: 'הרשימה כללה עמודת שולחן', ok: true, token, detail: `${pairs.length} אורחים עם שולחן · ${r ? r.saved : 0} נשמרו${r && r.waiting ? ' · ' + r.waiting + ' ימתינו לפתיחת סידור ההושבה' : ''}` }).catch(() => {});
+}
 function venueDeps() { return { okJson, deny, overBudget, tokenRecord, parseGuestFile, kvPrefixPar, ilDate, logEvent, guestKnown: guestOfEvent, readSnapshot: e => readSnapshot(e, 'dashboard') }; }
 async function handleSeating(request, env, origin) {
   let body = {};
@@ -16381,7 +16395,10 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         return okJson({ ok: true, tables, groups, items, splits }, origin);
       }
       let plan = null; try { plan = JSON.parse(await env.RATE.get('seatplan:' + tok)); } catch {}
-      return okJson({ ok: true, tables: (plan && plan.tables) || [], groups: (plan && plan.groups) || {}, items: cleanItems(plan && plan.items), splits: cleanSplits(plan && plan.splits) }, origin);
+      /* 29/12: tables from the client's guest file that the sheet did not take yet (venue.js); the seating screen applies them, saves, and says so */
+      if (b.file_tables_done === true) { await env.RATE.delete('filetables:' + tok).catch(() => {}); return okJson({ ok: true }, origin); }
+      const ft = await fileTablesWaiting(env, tok);
+      return okJson({ ok: true, tables: (plan && plan.tables) || [], groups: (plan && plan.groups) || {}, items: cleanItems(plan && plan.items), splits: cleanSplits(plan && plan.splits), ...(ft.length ? { file_tables: ft } : {}) }, origin);
     }
     /* 22/11 round 7 Part B: the language the event's guest messages go out in (guest-lang.js), set on the board */
     if (url.pathname === '/api/guest-lang' && request.method === 'POST') {

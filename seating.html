@@ -433,7 +433,7 @@
   function setStatus(txt, cls) { var b = $('save'); b.textContent = txt; b.className = 'sp-state ' + (cls || ''); }
   /* 29/12 audit: one step back. Every change on this page ends in markDirty(), so the state before it is kept there (30 steps).
      Arrival marks are not part of it, and a guest added since stays. */
-  var undoStack = [], lastSnap = null;
+  var undoStack = [], lastSnap = null, fileTablesWait = false;
   function snapNow() { return JSON.stringify({ tables: tables, groups: groups, items: items, guests: guests.map(function (g) { return { id: g.id, of: g.of || '', name: g.name, party: g.party, status: g.status, scheduled: g.scheduled, table: g.table }; }) }); }
   function paintUndo() { var u = $('undo'); if (u) u.hidden = !undoStack.length; }
   function undo() {
@@ -1374,6 +1374,7 @@
       }
       failN = 0;
       if (planNow() !== planSent || unsaved().length) { clearTimeout(autoT); autoT = setTimeout(function () { $('save').click(); }, 600); return; }   /* more changed while this was on its way */
+      if (fileTablesWait) { fileTablesWait = false; postJson('seatplan', JSON.stringify({ token: token, file_tables_done: true })); }
       dirty = false; setStatus('נשמר ✓', 'ok'); $('save').disabled = true;
     });
   });
@@ -1412,6 +1413,9 @@
       groups = (p && p.groups && typeof p.groups === 'object') ? p.groups : {};
       items = ((p && Array.isArray(p.items)) ? p.items : []).map(function (o, i) { return { id: 'O' + i, kind: o.kind, label: String(o.label || ''), shape: o.shape, color: o.color, x: Number(o.x) || 0, y: Number(o.y) || 0, w: Number(o.w) || 140, h: Number(o.h) || 100 }; });
       applySplits(p.splits);
+      /* 29/12: tables from the client's own guest file that the sheet did not take yet (worker venue.js saveFileTables): applied here, saved by the page */
+      var ftN = 0, ftWait = !!(p && p.file_tables && p.file_tables.length);
+      if (ftWait) p.file_tables.forEach(function (x) { var g = byId(x.id); if (g && !g.table && x.table) { g.table = String(x.table).trim().slice(0, 12); ftN++; } });
       /* tables named in the sheet but missing from the map get a spot */
       var known = {}; tables.forEach(function (t) { known[t.name] = 1; });
       guests.forEach(function (g) { if (g.table && !known[g.table]) { known[g.table] = 1; var n = tables.length; tables.push({ id: 'T' + Date.now() + n, name: g.table, shape: 'round', x: 60 + (n % 5) * 150, y: 80 + Math.floor(n / 5) * 160, w: 120, h: 120 }); } });
@@ -1424,6 +1428,7 @@
       setView(phone() ? (v0 || 'list') : (v0 === 'list' ? 'list' : 'canvas'), true);
       if (phone() && view === 'canvas') zoomFit();
       lastSnap = snapNow(); undoStack = []; paintUndo();
+      if (ftN) { fileTablesWait = true; markDirty(); toast(ftN + ' אורחים שובצו לפי הקובץ שהעליתם'); } else if (ftWait) postJson('seatplan', JSON.stringify({ token: token, file_tables_done: true }));
       paintPrint(); guideOnce();
     }).catch(function () { $('sub').textContent = 'לא הצלחנו לטעון את האירוע'; var fl = $('floorLoad'); if (fl) fl.textContent = 'לא הצלחנו לטעון'; });
   }

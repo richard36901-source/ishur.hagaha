@@ -14,20 +14,15 @@
        doorxnew:<token>     = { <xid>: { n, c, t, by, at, del } }  the last minutes (list() lags its own writes)
    The arrival marks are the board's own: arrived:<token>:<guest id> (+ arrnew:<token>, arrivals.js).
    ========================================================================== */
-import { normPhone, isWaPhone, HDR_NAME, HDR_FIRST, HDR_LAST } from './parse.js';
+import { normPhone, isWaPhone, HDR_NAME, HDR_FIRST, HDR_LAST, tableName } from './parse.js';
+export { tableName };
 import { arrivedView, arrivedRecentOf, arrivedRecentPut } from './arrivals.js';
 
 const S = v => String(v ?? '').replace(/[\u200e\u200f]/g, '').trim();
 const HDR_TABLE = /(שולחן|table|tbl)/i;
 const HDR_SEATS = /(מקומות|כסאות|כיסאות|קיבולת|כמות|סועדים|מספר אנשים|seats|capacity|chairs|pax|size)/i;
-export const MAX_TABLES = 80, TABLE_NAME_MAX = 12;
+export const MAX_TABLES = 80;
 
-/* "שולחן 5", "5.0", " 5 " → "5" · a name stays a name, cut to what the seating map keeps */
-export function tableName(v) {
-  let t = S(v).replace(/\s+/g, ' ').replace(/^שולחן\s*(מס(פר|׳|')?\.?)?\s*/, '').replace(/^table\s*(no\.?|number|#)?\s*/i, '');
-  if (/^\d+\.0+$/.test(t)) t = t.replace(/\.0+$/, '');
-  return t.replace(/[<>"]/g, '').slice(0, TABLE_NAME_MAX);
-}
 /* the same person written two ways: spaces, quotes, upper/lower case */
 export const nameKey = v => S(v).replace(/["'׳״`.,]/g, '').replace(/\s+/g, ' ').toLowerCase();
 
@@ -137,6 +132,29 @@ export async function handleHallImport(request, env, origin, d) {
   const m = matchAssignments(guests, read.rows);
   return d.okJson({ ok: true, kind: 'assign', updates: m.updates.slice(0, 3000), not_found: m.not_found.slice(0, 300), not_found_n: m.not_found.length, repeats: m.repeats, no_table: read.no_table }, origin);
 }
+
+/* ── 1b. a table column in the client's own guest file (parse.js arrangeGuestColumns) ──
+   The rows are appended in the sheet's own 29 columns as always; the table is written after them by the seating write
+   (d.seat), which needs the new rows on the sheet. What could not be written yet waits in filetables:<token> and the
+   seating screen applies it the next time it opens (the seat plan read hands it over). Nothing is ever dropped silently. */
+export async function saveFileTables(env, token, pairs, d) {
+  const list = (pairs || []).filter(p => p && p.id && p.table).slice(0, 3000);
+  if (!list.length || !env.RATE) return { saved: 0, waiting: 0 };
+  await env.RATE.put('filetables:' + token, JSON.stringify(list), { expirationTtl: 60 * 86400 }).catch(() => {});
+  let saved = 0;
+  for (let i = 0; i < list.length; i += 400) {
+    const part = list.slice(i, i + 400); let ok = false;
+    for (let k = 0; k < 2 && !ok; k++) {
+      ok = (await d.seat(token, part).catch(() => 0)) === part.length;
+      if (!ok && k === 0) await new Promise(r => setTimeout(r, d.waitMs ?? 1500));
+    }
+    if (!ok) break;
+    saved += part.length;
+  }
+  if (saved === list.length) await env.RATE.delete('filetables:' + token).catch(() => {});
+  return { saved, waiting: list.length - saved };
+}
+export async function fileTablesWaiting(env, token) { const v = await kvJson(env, 'filetables:' + token); return Array.isArray(v) ? v.slice(0, 3000) : []; }
 
 /* ── 2. the hall's link ──────────────────────────────────────────────────── */
 export const HALL_ID_RE = /^[0-9a-f]{32}$/;
