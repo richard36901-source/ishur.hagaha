@@ -662,6 +662,13 @@
   }
   .gsearch:focus{outline:none;border-color:var(--green);background:var(--card)}
   .list-sum{padding:.5rem 1rem 0;font-size:.76rem;color:var(--ink3)}
+  /* 29/12 who the hostess wrote down at the door and was not on the list: read-only, hidden when empty */
+  .door-x{margin:.6rem 1rem 0;border:1px solid var(--bdr);border-radius:8px;background:var(--card);font-size:.84rem}
+  .door-x h3{margin:0;padding:.5rem .75rem;font-size:.84rem;font-weight:700;color:var(--ink)}
+  .door-x ul{list-style:none;margin:0;padding:0;max-height:13.5rem;overflow:auto}
+  .door-x li{display:flex;justify-content:space-between;gap:.75rem;padding:.45rem .75rem;border-top:1px solid var(--bdr);color:var(--ink)}
+  .door-x li span:last-child{color:var(--ink3);white-space:nowrap;font-variant-numeric:tabular-nums}
+  body.preview .door-x{display:none}
   
   
   
@@ -1022,6 +1029,7 @@
     <div class="filters" id="filters"></div>
     <div class="gsearch-w"><input class="gsearch" id="gsearch" type="search" placeholder="חיפוש לפי שם, טלפון או שולחן"></div>
     <p class="list-sum" id="listSum"></p>
+    <div class="door-x" id="doorX" hidden></div>
     <div class="seat-bar" id="seatBar" hidden>
       <span id="seatMsg">מי שאישרו הגעה יקבלו ביום האירוע הודעה עם מספר השולחן</span>
       <button type="button" class="ic-btn ic-btn-primary ic-btn-sm" id="seatSave" aria-label="שמירת שיבוץ שולחנות"><span class="sb-full">שמירת שיבוץ שולחנות</span><span class="sb-short">שמירת שיבוץ</span></button>
@@ -2465,6 +2473,16 @@
     walkinLocal = walkinLocal.filter(function (w) { return Date.now() - w.at < 15 * 60000; });
     walkinLocal.forEach(function (w) { if (!data.guests.some(function (x) { return x.id === w.g.id; })) data.guests.unshift(w.g); });
   }
+  function paintDoorX() {
+    var el = $('doorX'); if (!el) return;
+    var xs = (data && data.checkin && Array.isArray(data.checkin.extras)) ? data.checkin.extras : [];
+    if (demo || !xs.length) { el.hidden = true; el.innerHTML = ''; return; }
+    var n = xs.reduce(function (a, x) { return a + (Number(x.n) || 1); }, 0);
+    var hm = function (at) { try { return at ? new Date(Number(at)).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }) : ''; } catch (e) { return ''; } };
+    el.innerHTML = '<h3>הגיעו ולא היו ברשימה · <span dir="ltr">' + n + '</span></h3><ul>' + xs.map(function (x) { var c = Number(x.n) || 1;
+      return '<li><span>' + escH(x.name || 'אורח') + '</span><span>' + (c === 1 ? 'אדם אחד' : c + ' אנשים') + (x.table ? ' · שולחן ' + escH(x.table) : '') + (hm(x.at) ? ' · ' + hm(x.at) : '') + '</span></li>'; }).join('') + '</ul>';
+    el.hidden = false;
+  }
   function arrTotals() { var tot = 0, ppl = 0; (data.guests || []).forEach(function (x) { if (x.arrived) { tot += x.arrived; ppl++; } }); if (data.checkin) { data.checkin.arrived_total = tot; data.checkin.arrived_people = ppl; } }
   function openWalkin(name) {
     var box = document.createElement('div'); box.className = 'ic-dlg-bg kpad';
@@ -2506,6 +2524,7 @@
     fetch(CFG.endpoint('checkin'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, list: true }) })
       .then(function (r) { return r.json(); }).then(function (j) {
         ckBusy = false;
+        if (j && j.ok && Array.isArray(j.extras) && data.checkin) { data.checkin.extras = j.extras; paintDoorX(); }
         if (!j || !j.ok || !j.arrived || Date.now() - ckLastTap < 6000) return;
         var known = {}, changed = false, unknown = false;
         (data.guests || []).forEach(function (g) { if (!g.id) return; known[g.id] = 1; var n = j.arrived[g.id] || 0; if ((g.arrived || 0) !== n) { g.arrived = n; changed = true; } });
@@ -2567,6 +2586,7 @@
        it here too. Confirmed guests can still type a table in place. */
     var anyConfirmedNow = (data.guests || []).some(function (g) { return g.id; });
     /* 14/12 Richard: after the event the total of who arrived stays on the board */
+    paintDoorX();
     if (data.checkin && (data.checkin.enabled || data.checkin.arrived_total)) {
       var ckSum = $('listSum');
       if (ckSum) ckSum.insertAdjacentHTML('afterbegin', '<b style="color:var(--green2)">הגיעו ' + (data.checkin.arrived_total || 0) + ' אנשים (' + (data.checkin.arrived_people || 0) + ' רשומות)</b> · ');
