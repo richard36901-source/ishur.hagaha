@@ -20,7 +20,7 @@
 <link rel="preload" as="font" type="font/woff2" href="assets/fonts/heebo-latin-v28.woff2" crossorigin>
 <link rel="stylesheet" href="assets/fonts.css?v=f83c38c2">
 
-<script src="config.js?v=1f6e6657"></script>
+<script src="config.js?v=c670e5a6"></script>
 <script src="assets/icons.js?v=46073626"></script>
 <script src="assets/dialog.js?v=c79cf1fa"></script>
 <script src="assets/custom-buttons.js?v=17345588"></script>
@@ -4208,6 +4208,19 @@
       var same = x.t === curTier && x.p === curPlan;
       box.querySelector('#upPrice').textContent = same ? 'בחרו כמות או מסלול גבוהים יותר' : 'להשלמה: ₪' + x.diff;
       go.disabled = same || !x.diff;
+      /* 29/12 small-package prices: the Worker is the authority for the difference (a client who bought at the old list pays the new price minus what he paid) */
+      var seq = paint.n = (paint.n || 0) + 1;
+      if (!same && token && !(typeof demo !== 'undefined' && demo)) {
+        /* the local difference is not shown to a real client: a neutral line until the Worker answers; with no answer the sum is shown on the payment page (the Worker mints that link at its own price) */
+        box.querySelector('#upPrice').textContent = 'מחשבים את הסכום…'; go.disabled = true;
+        var soft = function () { if (seq !== paint.n) return; box.querySelector('#upPrice').textContent = 'הסכום להשלמה יוצג בעמוד התשלום'; go.disabled = false; };
+        fetch(CFG.endpoint('addon-pay'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, kind: 'upgrade', tier: x.t, plan: x.p, quote: true }) })
+          .then(function (r) { return r.json(); }).then(function (j) {
+            if (seq !== paint.n) return;
+            if (!j || !j.ok || !(j.price > 0)) return soft();
+            box.querySelector('#upPrice').textContent = 'להשלמה: ₪' + j.price; go.disabled = false;
+          }).catch(soft);
+      }
     };
     box.addEventListener('change', paint); paint();
     box.querySelector('#upX').addEventListener('click', function () { box.remove(); });

@@ -643,6 +643,14 @@ window.IshurPopup = (function () {
       }
     } catch (e) {}
 
+    /* 29/12 small-package prices: from the moment the 50 and 100 packages change, their fixed Grow pages (old sums) are
+       not used: the Worker prices the order and mints the link (config.js serverPriced) */
+    if (!url && !S.hostess && CFG.serverPriced && CFG.serverPriced(S.guests, S.plan)) {
+      var rc2 = ''; try { rc2 = (window.IshurRef && IshurRef.active()) ? IshurRef.code() : ''; } catch (e) {}
+      if (rc2) refTouch(fields, function () { payViaQuote(fields, { ref: rc2, design: false }); }); else payViaQuote(fields, { design: false });
+      return;
+    }
+
     var btn = $('pop-submit');
 
     if (!url) {
@@ -681,7 +689,7 @@ window.IshurPopup = (function () {
     try { if (window.IshurGuard && IshurGuard.stamp) body = IshurGuard.stamp(body); } catch (e) {}
     var wa = function () {
       IshurLead.track('quote_link_whatsapp', { guests: S.guests, plan: S.plan });
-      location.href = CFG.waLink('היי, רוצה לסגור ' + CFG.PLANS[S.plan].name + ' ל' + CFG.guestLabel(S.guests) + ' עם עיצוב הזמנה. אפשר קישור לתשלום?');
+      location.href = CFG.waLink('היי, רוצה לסגור ' + CFG.PLANS[S.plan].name + ' ל' + CFG.guestLabel(S.guests) + (opt.design === false ? '' : ' עם עיצוב הזמנה') + '. אפשר קישור לתשלום?');
     };
     fetch(CFG.endpoint('quote-from-site'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json(); })

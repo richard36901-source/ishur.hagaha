@@ -108,6 +108,7 @@ import { META_PIXEL_ID, META_AD_ACCOUNT, META_CAMPAIGN_ID, META_OTHER_CAMPAIGNS,
 import { validateDesignBrief, createDesignItem, designItemName, isDesignPayment, designTokenOf } from './design.js';
 import { validateClientBrief, newFlow, addVersion, approveDesign, requestChanges, buyRound, grantPaidRound, markDone, roundsTotal, canRequestChanges, designRoundRef, DESIGN_ROUND_PRICE, DESIGN_ROUND_DESC, DESIGN_REF_MAX, DFILE_ID_RE } from './design.js';   /* 03/11 dashboard design flow */
 import { priceQuote, readQuoteRef, purchaseCovered, descHasPackage, addonList, closeMessage, hostessesFor, buildCode, DESIGN_PRICE, HOSTESS_PRICE, BUNDLES as PL_BUNDLES, bundleLive, pickBundle } from './paylink.js';   /* 03/11 pay links v2 */
+import { PKG_PRICES, pkgPricesAt, listPaidFor, upgradePrice, listAfterUpgrade } from './paylink.js';   /* 29/12 small-package prices: the one dated table */
 import { salesInbound, salesTick, salesResume, sfEnabled, getState as sfState } from './salesflow.js';   /* 03/11 lead qualification flow (cfg sales_flow) */
 import { sfChatEnabled } from './salesflow.js';   /* 06/12 sales chat (cfg sales_chat, default off) */
 import { appCodeInbound } from './app-code-reply.js';   /* 06/12 the app's "אין לי קוד" button (cfg app_code_reply, default off) */
@@ -414,7 +415,7 @@ async function referralOnPaid(env, { flat, phone, name, token, sum, ref: ipnRef,
   if (a.ignored) { await logEvent(env, { area: 'הפניות', action: `הפניה לא נספרה (${a.ignored})`, ok: true, phone, token, ref: a.code }).catch(() => {}); return null; }
   await env.RATE.put('refdone:' + last9, a.code, { expirationTtl: REF_TTL });
   let parsed = null; try { parsed = parsePaidDesc(flat.paymentDesc || flat.description || flat.productName || ''); } catch {}
-  const ps = REF.packageSum({ purchase, parsed, sum, pkgPrices: PKG_PRICES });
+  const ps = REF.packageSum({ purchase, parsed, sum, pkgPrices: pkgPricesAt() });
   const rec = REF.newRecord({ code: a.code, ref: a.ref, friend: { phone, name, token }, sum_total: sum, sum_package: ps.sum_package, note: ps.note, ipnRef, via: a.via });
   await env.RATE.put('refrec:' + rec.id, JSON.stringify(rec), { expirationTtl: REF_TTL });
   await env.RATE.put('reffriend:' + token, rec.id, { expirationTtl: REF_TTL });   // friend token → record (invoice hook, ניהול אירוע)
@@ -564,6 +565,7 @@ async function createQuoteLink(env, b, { src = 'admin', successUrl = 'https://is
   let refRec = refCode ? await refOf(env, refCode) : null;
   if (refRec && refRec.mode !== 'discount') { /* commission: full price, still attributed */ }
   if (refCode && !refRec) refCode = '';
+  b = { ...b, now: undefined };   /* 29/12: the price list is picked by the server clock, never by a field of the request */
   const pq = priceQuote(refRec && refRec.mode === 'discount' ? { ...b, discount_pct: REF.PCT } : b);
   if (!pq.ok) return { ok: false, status: 400, why: pq.why };
   const q = pq.quote;
@@ -1075,7 +1077,10 @@ async function processGrowPayment(env, flat) {
       let bought = parsePaidDesc(flat.paymentDesc || flat.description || flat.productName || '');
       if (structured) bought = { ...(bought || { desc: String(flat.paymentDesc || '').slice(0, 80) }), tier: purchase.records, plan: purchase.plan,
         planText: { basic: 'בסיס', pro: 'פרמיום', premium: 'הכל כלול' }[purchase.plan] || '', hostess: purchase.hostesses || 0 };
-      if (bought) await env.RATE.put('paid:' + token, JSON.stringify({ ...bought, sum: String(sum || ''), at: new Date().toISOString() }), { expirationTtl: 400 * 86400 });
+      /* 29/12: which price list this package was paid at (old ₪50 or new ₪89): the upgrade difference reads it (paylink.js pkgCredit) */
+      const pkgLine = purchase && Array.isArray(purchase.lines) ? purchase.lines.find(x => x.key === 'pkg') : null;
+      if (bought) await env.RATE.put('paid:' + token, JSON.stringify({ ...bought, sum: String(sum || ''), at: new Date().toISOString(),
+        price_list: listPaidFor({ records: Number(bought.tier) || 0, plan: bought.plan, pkgPaid: pkgLine ? (pkgLine.list != null ? pkgLine.list : pkgLine.price) : null, sum }) }), { expirationTtl: 400 * 86400 });
       /* דיילות bought with the package: remembered per event (upload.html shows
          the travel step from this), and one loud Slack line so somebody books
          the hostesses. Never blocks the payment path. */
@@ -2057,8 +2062,7 @@ async function freeGuestLimit(env, token) {
   let bonus = 0; try { bonus = parseInt(await env.RATE.get('gaddbonus:' + token), 10) || 0; } catch {}
   return ADDON_RATES.freeGuests + Math.max(0, bonus);
 }
-/* package prices — mirrors config.js PRICE_TABLE; keep the two in sync */
-const PKG_PRICES = { 50: { basic: 50, pro: 95, premium: 140 }, 100: { basic: 99, pro: 149, premium: 199 }, 200: { basic: 199, pro: 279, premium: 339 }, 300: { basic: 299, pro: 379, premium: 449 }, 400: { basic: 399, pro: 489, premium: 559 }, 500: { basic: 499, pro: 589, premium: 669 }, 600: { basic: 599, pro: 699, premium: 789 }, 700: { basic: 699, pro: 819, premium: 919 }, 800: { basic: 799, pro: 929, premium: 1049 }, 900: { basic: 899, pro: 1049, premium: 1179 } };
+/* package prices: paylink.js holds the one dated table (pkgPricesAt); PKG_PRICES here is only the tiers and plans */
 const PLAN_RANK = { basic: 0, pro: 1, premium: 2 };
 const PLAN_HE = { basic: 'בסיס', pro: 'פרמיום', premium: 'הכל כלול' };
 /* Upgrade quote (Richard 12/10): a bigger tier and/or a higher plan, never
@@ -2073,9 +2077,9 @@ async function upgradeQuote(env, token, wantTier, wantPlan) {
   if (!PKG_PRICES[tier] || !(plan in PLAN_RANK)) return { ok: false, why: 'bad-package' };
   if (tier < curTier || PLAN_RANK[plan] < PLAN_RANK[curPlan]) return { ok: false, why: 'downgrade' };
   if (tier === curTier && plan === curPlan) return { ok: false, why: 'same' };
-  const tiersAsc = Object.keys(PKG_PRICES).map(Number).sort((x, y) => x - y);
-  const curRow = PKG_PRICES[curTier] || PKG_PRICES[tiersAsc.filter(t => t <= curTier).pop() || 50];
-  const price = Math.max(0, PKG_PRICES[tier][plan] - curRow[curPlan]);
+  /* 29/12: the target at the list in force now, minus the credit of the list the client bought at (paylink.js) */
+  let paidRec = null; try { paidRec = env.RATE ? JSON.parse(await env.RATE.get('paid:' + token) || 'null') : null; } catch {}
+  const price = upgradePrice({ paid: paidRec, curTier, curPlan, tier, plan });
   if (!price) return { ok: false, why: 'no-difference' };
   return { ok: true, cur: { tier: curTier, plan: curPlan }, tier, plan, price,
     label: `שדרוג חבילה ל-${tier} מוזמנים ${PLAN_HE[plan]}` };
@@ -2399,7 +2403,8 @@ async function applyAddon(env, { phone, name, sum, ref, addon, flat = {} }) {
         await env.RATE.put('addon:' + token, JSON.stringify({ n: tier - before, ref, at: new Date().toISOString(), before, after: tier }), { expirationTtl: 200 * 86400 });
       }
       let paid = null; try { paid = JSON.parse(await env.RATE.get('paid:' + token)) || null; } catch {}
-      paid = Object.assign(paid || { planText: '', desc: addon.desc }, { tier, plan: PLAN_HE[plan] });
+      const price_list = listAfterUpgrade({ paid, curTier: before, curPlan: beforePlan, tier, plan, sum });
+      paid = Object.assign(paid || { planText: '', desc: addon.desc }, { tier, plan: PLAN_HE[plan], price_list });
       await env.RATE.put('paid:' + token, JSON.stringify(paid), { expirationTtl: 400 * 86400 });
     }
     await logEvent(env, { area: 'תשלום', action: 'שדרוג חבילה נרכש', ok: !!okw, review: !okw, phone, token, ref,
@@ -16214,7 +16219,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       let guests = parseInt(String(b.guests || ''), 10) || 0;
       if (addonMode && !guests) { try { guests = Number(await tierWithPromo(env, String(b.token), 0)) || 0; } catch {} }
       let plan = /^(basic|pro|premium)$/.test(String(b.plan || '')) ? String(b.plan) : '';
-      const PRICES = { 50: { basic: 50, pro: 95, premium: 140 }, 100: { basic: 99, pro: 149, premium: 199 }, 200: { basic: 199, pro: 279, premium: 339 }, 300: { basic: 299, pro: 379, premium: 449 }, 400: { basic: 399, pro: 489, premium: 559 }, 500: { basic: 499, pro: 589, premium: 669 }, 600: { basic: 599, pro: 699, premium: 789 }, 700: { basic: 699, pro: 819, premium: 919 }, 800: { basic: 799, pro: 929, premium: 1049 }, 900: { basic: 899, pro: 1049, premium: 1179 } };
+      const PRICES = pkgPricesAt();   /* 29/12: the one dated table (paylink.js) */
       const PLAN_TEXT = { basic: 'בסיס', pro: 'פרמיום', premium: 'הכל כלול' };
       if (!addonMode && (!PRICES[guests] || !plan)) return okJson({ ok: false, why: 'bad-package' }, origin);
       /* Richard 03/11 (global): hostesses wanted → under 300 records one, 300+ two (paylink.hostessesFor) */

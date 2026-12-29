@@ -134,9 +134,12 @@ window.ISHUR_CONFIG = (function () {
      basic it was a free upgrade nobody had to think about; at ~55% of the gap
      it forces the real question — with calls or without — and once someone
      says "with", the last 70-130 for all three rounds is the easy yes. */
-  var PRICE_TABLE = {
-    50:  { basic: 50,  pro: 95,   premium: 140 },
-    100: { basic: 99,  pro: 149,  premium: 199 },
+  /* 29/12/2026 Richard: the 50 and 100 packages go up by themselves on Saturday evening 02/01/2027 at 20:00
+     Israel time. Two lists and one moment: the same as worker/paylink.js (SMALL_PRICES_FROM, PKG_PRICES_OLD,
+     PKG_PRICES_NEW); worker/test/small-prices.test.mjs fails when they differ. Every reader asks priceTable()
+     (or CFG.PRICE_TABLE, which answers with the list in force), so an open page changes at the moment too. */
+  var SMALL_PRICES_FROM = '2027-01-02T20:00:00+02:00';
+  var PRICE_TABLE_BIG = {
     200: { basic: 199, pro: 279,  premium: 339 },
     300: { basic: 299, pro: 379,  premium: 449 },
     400: { basic: 399, pro: 489,  premium: 559 },
@@ -146,6 +149,11 @@ window.ISHUR_CONFIG = (function () {
     800: { basic: 799, pro: 929,  premium: 1049 },
     900: { basic: 899, pro: 1049, premium: 1179 }
   };
+  function priceTableOf(small) { var t = { 50: small[50], 100: small[100] }; for (var k in PRICE_TABLE_BIG) t[k] = PRICE_TABLE_BIG[k]; return t; }
+  var PRICE_TABLE_OLD = priceTableOf({ 50: { basic: 50, pro: 95, premium: 140 }, 100: { basic: 99, pro: 149, premium: 199 } });
+  var PRICE_TABLE_NEW = priceTableOf({ 50: { basic: 89, pro: 129, premium: 169 }, 100: { basic: 129, pro: 179, premium: 229 } });
+  function smallPricesOn() { return Date.now() >= Date.parse(SMALL_PRICES_FROM); }
+  function priceTable() { return smallPricesOn() ? PRICE_TABLE_NEW : PRICE_TABLE_OLD; }
 
   /* ══ SPECIAL BUNDLES ═══ a dedicated link (?offer=<key>) that opens the order
      pre-filled and prices package + hostesses at one agreed number. The real
@@ -162,16 +170,22 @@ window.ISHUR_CONFIG = (function () {
     winter1990: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 2, guests: [50, 100, 200, 300, 400, 500, 600, 700], total: 1990, label: 'הכל כלול + 2 דיילות עד 700 רשומות', note: 'מבצע חורף', until: '2026-12-31T23:59:59+02:00' },
     winter1790: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 1, guests: [50, 100, 200, 300, 400, 500, 600, 700], total: 1790, label: 'הכל כלול + דיילת אחת עד 700 רשומות', note: 'מבצע חורף', until: '2026-12-31T23:59:59+02:00' },
     winter2390: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 2, guests: [800, 900], total: 2390, label: 'הכל כלול + 2 דיילות מעל 700 רשומות', note: 'מבצע חורף', until: '2026-12-31T23:59:59+02:00' },
-    winter2590: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 3, guests: [800, 900], total: 2590, label: 'הכל כלול + 3 דיילות עד 800 רשומות', note: 'מבצע חורף', until: '2026-12-31T23:59:59+02:00' }
+    winter2590: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 3, guests: [800, 900], total: 2590, label: 'הכל כלול + 3 דיילות עד 800 רשומות', note: 'מבצע חורף', until: '2026-12-31T23:59:59+02:00' },
+    /* 29/12 Richard: "מבצע תחילת שנה" = the winter deal again, same content and prices, 02/01/2027 00:00 to 31/01/2027
+       23:59:59; it starts and ends by itself (worker/paylink.js holds the same four). On 01/01 there is no deal. */
+    newyear1990: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 2, guests: [50, 100, 200, 300, 400, 500, 600, 700], total: 1990, label: 'הכל כלול + 2 דיילות עד 700 רשומות', note: 'מבצע תחילת שנה', from: '2027-01-02T00:00:00+02:00', until: '2027-01-31T23:59:59+02:00' },
+    newyear1790: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 1, guests: [50, 100, 200, 300, 400, 500, 600, 700], total: 1790, label: 'הכל כלול + דיילת אחת עד 700 רשומות', note: 'מבצע תחילת שנה', from: '2027-01-02T00:00:00+02:00', until: '2027-01-31T23:59:59+02:00' },
+    newyear2390: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 2, guests: [800, 900], total: 2390, label: 'הכל כלול + 2 דיילות מעל 700 רשומות', note: 'מבצע תחילת שנה', from: '2027-01-02T00:00:00+02:00', until: '2027-01-31T23:59:59+02:00' },
+    newyear2590: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 3, guests: [800, 900], total: 2590, label: 'הכל כלול + 3 דיילות עד 800 רשומות', note: 'מבצע תחילת שנה', from: '2027-01-02T00:00:00+02:00', until: '2027-01-31T23:59:59+02:00' },
   };
   function bundleFor(key) { return (key && BUNDLES[key]) || null; }
   /* a dated bundle stops applying the second its clock runs out (Richard 01/11:
      "after it ends we really do not discount") */
-  function bundleLive(b) { return !!b && (!b.until || Date.now() <= Date.parse(b.until)); }
+  function bundleLive(b) { return !!b && (!b.from || Date.now() >= Date.parse(b.from)) && (!b.until || Date.now() <= Date.parse(b.until)); }
   /* 03/11 20:20: the live bundle for a records tier + hostess count (any plan),
      the same order as worker/paylink.js pickBundle */
   function bundlePick(guests, n) {
-    var g = parseInt(guests, 10), order = ['vip1990', 'winter1990', 'winter1790', 'winter2390', 'winter2590'];
+    var g = parseInt(guests, 10), order = ['vip1990', 'winter1990', 'winter1790', 'winter2390', 'winter2590', 'newyear1990', 'newyear1790', 'newyear2390', 'newyear2590'];
     for (var i = 0; i < order.length; i++) { var b = BUNDLES[order[i]]; if (b && bundleLive(b) && b.hostesses === n && b.guests.indexOf(g) > -1) return b; }
     return null;
   }
@@ -463,6 +477,7 @@ window.ISHUR_CONFIG = (function () {
   }
   function hostessLink(guests, plan) {
     if (!guests || guests === 'custom' || !plan) return null;
+    if (serverPriced(guests, plan)) return null;   /* 29/12: the fixed package+hostess pages of 50/100 carry the old package sum */
     return HOSTESS_LINKS[guests + '_' + plan] || null;
   }
 
@@ -610,15 +625,23 @@ window.ISHUR_CONFIG = (function () {
 
   /* price for a guests+plan pair. null when there is no self-serve price. */
   function priceFor(guests, plan) {
-    var row = PRICE_TABLE[parseInt(guests, 10)];
+    var row = priceTable()[parseInt(guests, 10)];
     return row && row[plan] ? row[plan] : null;
   }
 
   /* payment link for a guests+plan pair. null routes the caller to WhatsApp. */
   function growLink(guests, plan) {
     if (!guests || guests === 'custom' || !plan) return null;
+    if (serverPriced(guests, plan)) return GROW_LINKS_SMALL_NEW[guests + '_' + plan] || null;
     return GROW_LINKS[guests + '_' + plan] || null;
   }
+  /* 29/12 small-package prices: the six fixed Grow pages of the 50 and 100 packages (and their six 80% pages) carry the
+     OLD sums inside Grow. From SMALL_PRICES_FROM they are not used any more: the order is priced by the Worker
+     (popup.js payViaQuote → /api/quote-from-site), so the sum is right with no change in Grow at that moment.
+     Richard may create new fixed pages at the new sums and paste them here; an empty entry = priced by the Worker. */
+  var GROW_LINKS_SMALL_NEW = { '50_basic': '', '50_pro': '', '50_premium': '', '100_basic': '', '100_pro': '', '100_premium': '' };
+  var GROW_LINKS_REF_SMALL_NEW = { '50_basic': '', '50_pro': '', '50_premium': '', '100_basic': '', '100_pro': '', '100_premium': '' };
+  function serverPriced(guests, plan) { return smallPricesOn() && (guests + '_' + plan) in GROW_LINKS_SMALL_NEW; }
 
   /* what a package already covers, versus what has to be bought */
   function addonState(key, plan, daysToEvent) {
@@ -673,7 +696,7 @@ window.ISHUR_CONFIG = (function () {
 
   /* cheapest price at a guest tier, for "החל מ-" copy on the pricing block */
   function fromPrice(plan) {
-    return PRICE_TABLE[50][plan];
+    return priceTable()[50][plan];
   }
 
   /* ══ PROMO CODES ══════════════════════════════════════════════════════════
@@ -883,7 +906,7 @@ window.ISHUR_CONFIG = (function () {
   }
   function refGrowLink(guests, plan, code) {
     if (!guests || guests === 'custom' || !plan) return null;
-    var u = GROW_LINKS_REF[guests + '_' + plan] || '';
+    var u = (serverPriced(guests, plan) ? GROW_LINKS_REF_SMALL_NEW : GROW_LINKS_REF)[guests + '_' + plan] || '';
     if (!u) return null;
     return u + (u.indexOf('?') > -1 ? '&' : '?') + 'cField3=' + encodeURIComponent('ref:' + code);
   }
@@ -1000,8 +1023,8 @@ window.ISHUR_CONFIG = (function () {
     PLANS: PLANS,
     PLAN_ORDER: PLAN_ORDER,
     GUEST_TIERS: GUEST_TIERS,
-    PRICE_TABLE: PRICE_TABLE,
-    GROW_LINKS: GROW_LINKS,
+    get PRICE_TABLE() { return priceTable(); }, SMALL_PRICES_FROM: SMALL_PRICES_FROM, smallPricesOn: smallPricesOn,
+    GROW_LINKS: GROW_LINKS, GROW_LINKS_SMALL_NEW: GROW_LINKS_SMALL_NEW, serverPriced: serverPriced,
     OCCASIONS: OCCASIONS,
     DEFAULT_PLAN: DEFAULT_PLAN,
     UPLOAD: UPLOAD,

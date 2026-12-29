@@ -58,7 +58,7 @@ const ipn = (e, flat) => post(e, '/api/grow-ipn?k=gk', flat);
 const rec = (e, k) => { const v = e.RATE.m.get(k); return v ? JSON.parse(v) : null; };
 const BOUGHT = { ['alcohol:' + T8]: JSON.stringify({ token: TOK, who: { name: 'דנה בדיקה', phone: PHONE }, at: '2026-12-01T10:00:00.000Z', sum: 590, ref: 'R-1', src: 'board' }), alcoholidx: JSON.stringify([T8]) };
 const HOSTED = { ['hostess:' + TOK]: JSON.stringify({ n: 2, ref: 'R-H', at: '2026-11-20T10:00:00Z' }) };   /* the event already has our hostesses */
-const BEFORE_WINTER = Date.parse('2026-12-02T10:00:00+02:00'), AFTER_WINTER = Date.parse('2027-01-10T10:00:00+02:00');
+const BEFORE_WINTER = Date.parse('2026-12-02T10:00:00+02:00'), AFTER_WINTER = Date.parse('2027-02-10T10:00:00+02:00');   /* 29/12 prices-small: 10/01 is now inside מבצע תחילת שנה (02-31/01/2027), so the list-price side moved to February */
 
 /* ── the price ── */
 test('price: 590, only with our hostesses in the same purchase, on both sides of the winter-deal end; refused without hostesses', () => {
