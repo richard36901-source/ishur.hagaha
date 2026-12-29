@@ -237,3 +237,15 @@ test('quotes with hostesses across the five days: 1790 on 31/12, list on 01/01, 
   assert.equal(q('premium', 100, at('2027-01-01'), { bundle: 'newyear1790', addons: { hostesses: 1 } }).why, 'bundle-off');
   assert.equal(q('premium', 100, at('2027-01-05'), { bundle: 'winter1790', addons: { hostesses: 1 } }).why, 'bundle-off');
 });
+
+/* start.html price step: the page shows only the sums /api/draft answers (drafts.js priceOptions) */
+test('start.html price step (priceOptions): 40 typed → the 50 package at 50/95/140 before and 89/129/169 after; 150 typed → 200 unchanged', async () => {
+  const { priceOptions } = await import('../drafts.js');
+  const d = { phone: '972500001234', name: 'דנה בדיקה', img: true };
+  const feb = T('2027-02-03T12:00:00+02:00'), jan1 = T('2027-01-01T12:00:00+02:00');
+  assert.deepEqual(priceOptions(d, 40, {}, jan1).options.map(o => o.sum), [50, 95, 140]);
+  assert.deepEqual(priceOptions(d, 40, {}, AFTER).options.map(o => o.sum), [89, 129, 169]);
+  assert.deepEqual(priceOptions(d, 90, {}, feb).options.map(o => o.sum), [129, 179, 229]);
+  assert.deepEqual(priceOptions(d, 150, {}, feb).options.map(o => o.sum), priceOptions(d, 150, {}, jan1).options.map(o => o.sum));
+  assert.deepEqual(priceOptions(d, 150, {}, feb).options.map(o => o.sum), [199, 279, 339]);
+});

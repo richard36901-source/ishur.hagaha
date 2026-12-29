@@ -477,6 +477,7 @@ window.ISHUR_CONFIG = (function () {
   }
   function hostessLink(guests, plan) {
     if (!guests || guests === 'custom' || !plan) return null;
+    if (serverPriced(guests, plan)) return null;   /* 29/12: the fixed package+hostess pages of 50/100 carry the old package sum */
     return HOSTESS_LINKS[guests + '_' + plan] || null;
   }
 
