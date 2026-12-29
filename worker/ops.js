@@ -448,7 +448,7 @@ export async function buildRealtime(env, d, now = Date.now(), pre = null) {
       next_tick_at: nextTick, pacer_pending_today: pending,
       sends: { will_run: sendsWhy === 'will-send', max: sendsWhy === 'will-send' ? Math.min(d.PACE_SENDS || 25, room) : 0, why: sendsWhy, send_window: sendWin },
       calls: { will_run: callsWhy === 'will-dial', callbacks: cbTake, dials_max: callsWhy === 'will-dial' ? Math.max(0, (d.PACE_CALLS || 6) - cbTake) : 0, why: callsWhy, call_window: callWin },
-      autoretry: { will_run: !paused && !offPacer && !offRetry && sendWin.open && !autoretryDone, done_today: !!autoretryDone, off: offRetry },
+      autoretry: { will_run: !paused && !offPacer && !offRetry && sendWin.open && autoretryDone !== '1', done_today: autoretryDone === '1', off: offRetry },
       event_day_due: dueEd, late_invites_waiting: lateN, holds: holdsN,
     },
     calls,

@@ -50,7 +50,9 @@ import { clientWaba, clientToken, clientOnPortfolio, clientPhoneId, isGuestPhone
 import { sendCtaUrl, sendReplyButtons, sendList, guestCapacity, guestCapScope, pinGuestPhone, guestPortfolioBudget } from './whatsapp.js';
 import { fitBatch, dynamicPace } from './budget.js';
 import * as tguard from './templateguard.js';
-import { eventDayMessageFor, eventDayOwner, edMarkKey, ED_MARK_TTL, dayBeforeAllowed, dayBeforeNotYet, dayBeforeDropped, dayBeforeSendDay, dayBeforeEarly, setFridayDayBefore, addrOnEventDay, addrDayCheck, ADDR_DAY_HE, navTarget, COMBO_NAMES, dayBeforeMessageFor, eventDayNeeded, eventStarted, retryDayAllowed, pastEventDayCutoff, eventDayOver, eventDayRetryAllowed, EVENT_DAY_CUTOFF_MIN } from './eventday.js';
+import { undeliveredByEvent } from './undelivered.js';   /* 29/12 the failed-guest scan, read in parallel */
+import { noteFailedFrom } from './failover.js';   /* 29/12 next attempt from the other guest number */
+import { eventDayMessageFor, eventDayOwner, edMarkKey, ED_MARK_TTL, dayBeforeAllowed, dayBeforeNotYet, dayBeforeDropped, dayBeforeSendDay, dayBeforeEarly, setFridayDayBefore, addrOnEventDay, addrDayCheck, ADDR_DAY_HE, navTarget, COMBO_NAMES, dayBeforeMessageFor, eventDayNeeded, eventStarted, retryDayAllowed, autoretryDue, pastEventDayCutoff, eventDayOver, eventDayRetryAllowed, EVENT_DAY_CUTOFF_MIN } from './eventday.js';
 import { giftActive, giftThanksWait, GIFT_THANKS_PROMO, giftView, giftKey, declineGiftText, eventDayGiftSlot, eventHasSeating, giftVariantName, giftButtonComponent, giftSlug, planGiftBlast, giftPageHtml, cleanLink, giftRoute, giftCountable, giftHitKey, giftStats, GIFT_HIT_TTL, GIFT_METHODS } from './gifts.js';
 import { waveNoteDeps } from './whatsapp.js';
 import { sendText, sendImage, sendTemplate, sendOtpTemplate, inviteText, parseInboundReply, extractInbound, findGuestByPhone, partyFromText, guestIntent, isQuestion, touchConversation, convPutOpts, guestsReady } from './whatsapp.js';
@@ -4413,6 +4415,8 @@ async function handleWaWebhook(request, env, url) {
                 let em = null; try { em = JSON.parse((await env.RATE.get('evmeta:' + m0.token)) || 'null'); } catch {}
                 edOk = !em || eventDayRetryAllowed({ date: em.date, time: em.time }, ilDate(), ilTime());
               }
+              /* 29/12 (Richard): "נכשל ממספר א → פעם הבאה ממספר ב" — remember which number this failed from; the next template to this guest avoids it */
+              if (m0 && st.recipient_id) await noteFailedFrom(env, normPhone(st.recipient_id), fpid);
               if (edOk) foRes = await failoverGuestSend(env, { wamid: st.id, code: String(err.code || ''), pid: fpid }, { shabbatHold, sendWindowState, isNoContactDay });
             }
           } catch {}
@@ -8980,8 +8984,11 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
      it only happened when someone ran /api/wave-retry by hand. */
   /* 03/11: auto:off:autoretry skips it WITHOUT burning autoretry:<day>, so switching it back on the same day still runs it */
   if (sendWin.open && await isOff(env, 'autoretry')) out.autoretry = { skipped: 'off:autoretry' };
-  else if (sendWin.open && !(await env.RATE.get('autoretry:' + today).catch(() => null))) {
-    await env.RATE.put('autoretry:' + today, '1', { expirationTtl: 86400 }).catch(() => {});
+  else if (sendWin.open && autoretryDue(await env.RATE.get('autoretry:' + today).catch(() => null), Date.now())) {
+    /* 29/12: while the slow part (the scan) runs the mark is 'run:<ms>'; a tick that was cut off there leaves that mark behind and
+       the retry starts again after 20 minutes, not tomorrow. The mark becomes '1' BEFORE anybody is reopened, so a guest is never
+       reopened twice on one day. */
+    await env.RATE.put('autoretry:' + today, 'run:' + Date.now(), { expirationTtl: 86400 }).catch(() => {});
     try {
       const raw = await snapshotCached(env, 'send').catch(() => null);
       /* 04/11: no (fresh) snapshot → nothing to retry against; un-burn the day so the next tick tries */
@@ -8993,18 +9000,20 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
       let n = 0, evs = 0;
       /* 25/11 Richard: no retry of a refused invitation on the day before the event or on its day */
       const evDate = {}; for (const e of (raw.events && raw.events.values) || []) evDate[String((e || [])[1] || '').trim()] = String(e[6] || '').slice(0, 10);
+      await env.RATE.put('autoretry:' + today, '1', { expirationTtl: 86400 }).catch(() => {});
+      const drop = [];
       for (const [token, ev] of Object.entries(by || {})) {
         if (!retryDayAllowed(evDate[token], today)) continue;
-        const list = (ev.list || []).filter(g => !g.dead);
+        const list = (ev.list || []).filter(g => g.kind !== 'dead');   /* 29/12: it tested g.dead, which no row has, so ~1,400 dead numbers were walked too */
         if (!list.length) continue;
         evs++;
-        const waves = new Set(list.map(g => g.wave));
         /* 02/11 decision D5 (integration default): 3 attempts per guest per wave
            for the wave's whole life — the daily retry reopens the guest but keeps
            the wfail:<…> strike count (it used to delete it: 3 a day, up to 9) */
-        for (const g of list) { n++; for (const k of [`wferr:${token}:${g.wave}:${g.phone}`, `gday:${g.phone}:${today}`]) await env.RATE.delete(k).catch(() => {}); }
-        for (const w of waves) await env.RATE.delete(`wave:${token}:${w}`).catch(() => {});
+        for (const g of list) { n++; drop.push(`wferr:${token}:${g.wave}:${g.phone}`, `gday:${g.phone}:${today}`); }
+        for (const w of new Set(list.map(g => g.wave))) drop.push(`wave:${token}:${w}`);
       }
+      for (let i = 0; i < drop.length; i += 40) await Promise.all(drop.slice(i, i + 40).map(k => env.RATE.delete(k).catch(() => {})));
       if (n) { await env.RATE.put('pacer:pending', today, { expirationTtl: 86400 }).catch(() => {}); await logEvent(env, { area: 'שליחה', action: `ניסיון חוזר אוטומטי: ${n} אורחים ב-${evs} אירועים`, ok: true }).catch(() => {}); }
       out.autoretry = { guests: n, events: evs };
     } catch (e) { out.autoretry = { error: String(e && e.message) }; }
@@ -10915,28 +10924,6 @@ async function staleSentByEvent(env, raw, now = Date.now(), { mark = false } = {
       (out[token] = out[token] || { name: String(e[34] || e[2] || '').trim() || token.slice(0, 8), list: [] }).list.push({ phone, name: names[phone] || '', wave, kind: 'stale', code: 'stale', sent_at: new Date(sentAt).toISOString() });
       if (mark) { await env.RATE.delete(k.name).catch(() => {}); await env.RATE.put(`wstale:${token}:${wave}:${phone}`, today, { expirationTtl: WSENT_TTL_S }).catch(() => {}); }
     }
-  }
-  return out;
-}
-async function undeliveredByEvent(env, raw) {
-  const out = {};
-  const fails = await kvPrefix(env, 'wfail:');
-  const dead = await kvPrefix(env, 'wdead:');
-  const names = {};
-  for (const g of (raw && raw.guests && raw.guests.values) || []) { const p = normPhone(g[4] || ''); if (p) names[p] = String(g[3] || '').trim(); }
-  const evName = {}; for (const e of (raw && raw.events && raw.events.values) || []) evName[String(e[1] || '').trim()] = String(e[34] || e[2] || '').trim();
-  const sentCache = {};
-  async function await_sent(env, token, wave, phone) { const k = `wsent:${token}:${wave}:${phone}`; if (!(k in sentCache)) sentCache[k] = !!(await env.RATE.get(k).catch(() => null)); return sentCache[k]; }
-  for (const [k, v] of Object.entries(dead)) { const [token, wave, phone] = k.split(':'); if (!(await await_sent(env, token, wave, phone))) (out[token] = out[token] || { name: evName[token] || token.slice(0, 8), list: [] }).list.push({ phone, name: names[phone] || '', wave, kind: 'dead', code: v }); }
-  for (const [k, v] of Object.entries(fails)) { const [token, wave, phone] = k.split(':'); if (dead[`${token}:${wave}:${phone}`]) continue; if (!(await await_sent(env, token, wave, phone))) (out[token] = out[token] || { name: evName[token] || token.slice(0, 8), list: [] }).list.push({ phone, name: names[phone] || '', wave, kind: 'retry', code: await env.RATE.get(`wferr:${token}:${wave}:${phone}`).catch(() => '') || '' }); }
-  /* Richard 21/10 (Hadar, 100 guests): a send refused by Meta's daily cap
-     (131048) left only wferr behind, so the retry list never saw it and the
-     wave closed over it. Count every wferr without a wsent as undelivered. */
-  const errs = await kvPrefix(env, 'wferr:');
-  for (const [k, v] of Object.entries(errs)) {
-    const [token, wave, phone] = k.split(':');
-    if (dead[`${token}:${wave}:${phone}`] || fails[`${token}:${wave}:${phone}`]) continue;
-    if (!(await await_sent(env, token, wave, phone))) (out[token] = out[token] || { name: evName[token] || token.slice(0, 8), list: [] }).list.push({ phone, name: names[phone] || '', wave, kind: 'held', code: v || '' });
   }
   return out;
 }
@@ -17487,7 +17474,9 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       const fresh = { asg: {}, unav: {} };   /* KV list() lags its own writes: what this request just wrote is laid over the listing */
       if (b.assign && /^[0-9a-f]{8}$/.test(String(b.assign.tok8 || '')) && /^9725\d{8}$/.test(String(b.assign.phone || ''))) {
         const k = 'hostassign:' + b.assign.tok8; const cur = new Set((await jget(k)) || []);
-        if (b.assign.on) { if (await env.RATE.get('staff:' + b.assign.phone)) cur.add(b.assign.phone); } else cur.delete(b.assign.phone);
+        /* 29/12 (Richard: "שלא יהיה אפשרות לשבץ דיילת למי שלא רכש"): a hostess goes only on an event that bought hostesses. Taking one off always works. */
+        const boughtHost = !b.assign.on || (await kvPrefixKeys(env, 'hostessbook:' + b.assign.tok8)).length > 0 || (await kvPrefixKeys(env, 'hostess:' + b.assign.tok8)).length > 0;
+        if (b.assign.on) { if (boughtHost && await env.RATE.get('staff:' + b.assign.phone)) cur.add(b.assign.phone); } else cur.delete(b.assign.phone);
         if (cur.size) await env.RATE.put(k, JSON.stringify([...cur].slice(0, 12)), { expirationTtl: 500 * 86400 }); else await env.RATE.delete(k);
         fresh.asg[b.assign.tok8] = [...cur].slice(0, 12);
         await hostessCalDirty(env);

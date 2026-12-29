@@ -88,6 +88,29 @@ export async function failoverBlocked(env, phone, deps = {}) {
 }
 
 /* KV keys */
+/* ── 29/12/26 (Richard): "שאם נמסר ממספר א ונכשל פעם הבאה זה שולח ממספר ב. זה החוק" ──
+   The next template to a guest whose last message FAILED from number A goes from the other
+   guest number, whatever the code was. This adds no attempt: it only chooses the number for an
+   attempt that the existing rules already allow (3 per wave, window, Shabbat, pause, opt-out,
+   daily room, held numbers). A dead number (wdead:, e.g. 131026) is still never sent again.
+   gfailpid:<phone> = the number the last failed message went out from, 30 days. A later
+   failure from B overwrites it, so the attempt after that goes from A again. Same kill switch. */
+export const LASTFAIL_TTL = 30 * 86400;
+export const lastFailKey = phone => 'gfailpid:' + String(phone || '').replace(/\D/g, '');
+export async function noteFailedFrom(env, phone, pid) {
+  if (!env || !env.RATE || !phone || !pid) return;
+  await env.RATE.put(lastFailKey(phone), String(pid), { expirationTtl: LASTFAIL_TTL }).catch(() => {});
+}
+export async function lastFailedFrom(env, phone) {
+  if (!env || !env.RATE || !phone || !failoverOn(env)) return '';
+  return String((await env.RATE.get(lastFailKey(phone)).catch(() => null)) || '');
+}
+/* which open number gets the template: not the one that failed last, when another one is open */
+export function avoidFailedNumber(open = [], failed = '') {
+  if (!failed) return '';
+  const other = open.filter(r => r && r.id !== String(failed));
+  return other.length ? other[0].id : '';
+}
 export const FO_TTL = 3 * 86400;
 export const foClaimKey = wamid => 'fo:' + wamid;          /* this message already failed over (or tried) */
 export const foChildKey = wamid => 'fochild:' + wamid;     /* this message IS a failover — never fail over again */

@@ -22,7 +22,7 @@ import { noteDailySend } from './wavenote.js';
 import { putLog } from './calendar-log.js';   /* 25/11 every log entry carries the calendar's metadata */
 import { toHebrewReply, trySendInGuestLang } from './guest-lang.js';
 import { applyGuestName } from './guest-name.js';
-import { failoverOn, failoverCode, failoverBlocked, codeOf, FO_TTL, foClaimKey, foChildKey, foSrcKey } from './failover.js';   /* 30/11 guest-number failover */   /* 26/11 the per-event guest-name switch */
+import { failoverOn, failoverCode, failoverBlocked, codeOf, FO_TTL, foClaimKey, foChildKey, foSrcKey, lastFailedFrom, avoidFailedNumber, noteFailedFrom } from './failover.js';   /* 30/11 guest-number failover */   /* 26/11 the per-event guest-name switch */
 /* index.js registers the event-name resolver (it owns the sheet snapshot); whatsapp.js stays import-free of index.js */
 export const waveNoteDeps = { eventName: null };
 import { capacity, numberState, rollingUsed, nextFreeAt, readHourBuckets, bumpHourBucket, cachedTiers, tierLimit, epochHour } from './budget.js';
@@ -185,6 +185,9 @@ export async function pickGuestPhone(env, { template = true, to = '', pinned = '
   if (template) {
     if (cap.remaining <= 0) return '';
     const open = cap.numbers.filter(r => !r.held && r.remaining > 0).sort((a, b) => a.used - b.used);
+    /* 29/12 (Richard): the last message to this guest failed from number A → this one goes from the other open number */
+    const alt = avoidFailedNumber(open, await lastFailedFrom(env, normPhone(to)));
+    if (alt) return alt;
     /* keep the thread on one number while that number has room */
     if (pin && open.some(r => r.id === pin)) return pin;
     return open.length ? open[0].id : '';
@@ -507,6 +510,10 @@ async function post(env, body, channel, ctx) {
           await env.RATE.put(foSrcKey(res.id), JSON.stringify({ to: String(body.to || ''), pid: phoneId, template: body.template,
             ctx: { token: c.token || '', wave: c.wave || '', occasion: c.occasion || '', who: c.who || '', name: c.name || '' } }), { expirationTtl: FO_TTL }).catch(() => {});
         }
+      }
+      if (res.ok && channel === 'guests' && isTmpl && !(ctx && (ctx.probe || ctx.preview || ctx.fo_only))) {
+        const was = await lastFailedFrom(env, normPhone(body.to));
+        if (was && was !== phoneId) try { await logEvent(env, { area: 'שליחה', action: 'ניסיון נוסף מהמספר השני (הקודם נכשל)', ok: true, phone: String(body.to || ''), token: ctx && ctx.token ? String(ctx.token) : '', detail: `${was} → ${phoneId}${ctx && ctx.wave ? ' · גל ' + ctx.wave : ''}` }); } catch {}
       }
       if (res.ok && channel === 'guests') { if (isTmpl) { if (!(ctx && ctx.probe)) await noteGuestTemplate(env, phoneId, body.to); if (!(await guestPinnedPhone(env, body.to))) await pinGuestPhone(env, body.to, phoneId); } if (res.id) await env.RATE.put('wamidpid:' + res.id, phoneId, { expirationTtl: 3 * 86400 }).catch(() => {}); }
       await putLog(env, logKey,

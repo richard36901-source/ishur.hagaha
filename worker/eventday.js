@@ -285,6 +285,11 @@ export async function dayBeforeMessageFor(env, ev, guest, deps, { date = '', tim
 /* 25/11 Richard: an invitation Meta refused (per-user marketing cap, experiment…) is tried again the next day,
    "רק אם זה לא יום לפני או אותו יום" — from the day before the event the day-before and event-day messages take over.
    An event without a readable date is retried as before. */
+/* may the daily retry start? not when it ran today ('1'), and not while another tick scans (a 'run:<ms>' mark younger than 20 minutes) */
+export function autoretryDue(mark, now) {
+  if (!mark) return true;
+  const m = /^run:(\d+)$/.exec(String(mark)); return !!m && now - Number(m[1]) > 20 * 60e3;
+}
 export function retryDayAllowed(eventDate, today) {
   const d = String(eventDate || '').slice(0, 10), t = String(today || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !/^\d{4}-\d{2}-\d{2}$/.test(t)) return true;
