@@ -48,9 +48,9 @@ for (const [tag, now, want] of [['before', FROM - 60e3, OLD], ['after', FROM + 6
     /* the screenshot: the price block in view, the scroll-in fades finished, the cookie bar out of the way (fixture only) */
     const shot = async (g) => {
       await cards(p, g);
-      await p.evaluate(() => { document.querySelectorAll('.fi').forEach((e) => { e.classList.add('in', 'show', 'visible'); e.style.opacity = '1'; e.style.transform = 'none'; }); document.querySelectorAll('[id*=cookie],[class*=cookie],[id*=consent],[class*=consent]').forEach((e) => { e.style.display = 'none'; }); const s = document.getElementById('pr-guests'); if (s) s.scrollIntoView({ block: 'start' }); window.scrollBy(0, -90); });
+      await p.evaluate(() => { document.querySelectorAll('.fi').forEach((e) => { e.classList.add('in', 'show', 'visible'); e.style.opacity = '1'; e.style.transform = 'none'; }); document.querySelectorAll('[id*=cookie],[class*=cookie],[id*=consent],[class*=consent]').forEach((e) => { e.style.display = 'none'; }); const sec = document.getElementById('pr-guests').closest('section'); sec.querySelectorAll('*').forEach((e) => { if (getComputedStyle(e).opacity !== '1') { e.style.transition = 'none'; e.style.animation = 'none'; e.style.opacity = '1'; e.style.transform = 'none'; } }); const s = document.getElementById('pr-guests'); if (s) s.scrollIntoView({ block: 'start' }); window.scrollBy(0, -90); });
       await p.clock.runFor(800);
-      await p.locator('.plan-opt').first().locator('xpath=..').screenshot({ path: path.join(OUT, `site-${tag}-${g}-${w}x${h}-TEST.png`), animations: 'disabled' });
+      await p.locator('section:has(#pr-guests)').first().screenshot({ path: path.join(OUT, `site-${tag}-${g}-${w}x${h}-TEST.png`), animations: 'disabled' });
     };
     await shot(50); await shot(100);
     ok(`site ${tag} ${w}px · no page errors`, errs.length === 0, errs.slice(0, 2).join(' | '));
