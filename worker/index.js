@@ -102,6 +102,7 @@ import { handleLeadStats } from './lead-stats.js';   /* 05/12 lead analytics: wh
 import { periodicReport, monthIncome, reportText, monthCut, ilDay as reportDay, reportHtml, reportPdfHtml, reportPdf, reportProfit } from './periodic-report.js';
 import { handleHostessPay, handleReceiptUpload, handleReceiptGet, syncShift, hostessDayMessages } from './hostess-pay.js';
 import { checkinUrl } from './staff.js';
+import { alcoholOn, grantAlcohol, alcoholQuote, alcoholPaid, isBoardDesc as isAlcoholDesc, alcoholJournal, handleAlcoholBoard, handleAlcoholAdmin, handleBar } from './alcohol.js';   /* 29/12 ניהול אלכוהול באירוע (off switch ALCOHOL_ADDON) */
 import { handleHallImport, handleHallLink, handleHallView, handleDoor, saveFileTables, fileTablesWaiting } from './venue.js';   /* 29/12 halls: a file in, a link out, the door screen */
 import { META_PIXEL_ID, META_AD_ACCOUNT, META_CAMPAIGN_ID, META_OTHER_CAMPAIGNS, AD_BAD, adsHealth, adsHealthAlert, ADS_STATUS, adsHealthWatch, metaAds, capiEvent, capiPurchase, handleAdReports, crmEventsOn, capiSkip, keepLeadMatch, leadStageToMeta, capiLeadStage, boardStatusToMeta } from './ads.js';
 import { validateDesignBrief, createDesignItem, designItemName, isDesignPayment, designTokenOf } from './design.js';
@@ -473,7 +474,7 @@ function looksIshur(flat, pages) {
   const dump = JSON.stringify(flat || {});
   const desc = String(flat.paymentDesc || flat.description || flat.productName || '');
   return (pages || []).some((id) => dump.includes(id)) ||
-    /מוזמנים|רשומות|דיילות|אישור/.test(desc) ||
+    /מוזמנים|רשומות|דיילות|אישור|ניהול אלכוהול/.test(desc) ||   /* 29/12 the board's alcohol add-on has none of the older words */
     dump.toLowerCase().includes('ishur') || dump.includes('אישורי הגעה');
 }
 
@@ -558,6 +559,7 @@ function salesDeps(env) {
    the admin pay link (v2) and the site's prefilled popup both come here */
 async function createQuoteLink(env, b, { src = 'admin', successUrl = 'https://ishur.io/thanks.html', draft = '', token = '' } = {}) {
   /* 12/11 הזמן חבר: a valid discount-mode code prices the package line at 80% and rides in cField3 */
+  if (b && b.addons && b.addons.alcohol && !alcoholOn(env)) b = { ...b, addons: { ...b.addons, alcohol: false } };   /* 29/12 alcohol.js: switch off = the add-on is never priced */
   let refCode = REF.isCode(b.ref) ? String(b.ref).toLowerCase() : '';
   let refRec = refCode ? await refOf(env, refCode) : null;
   if (refRec && refRec.mode !== 'discount') { /* commission: full price, still attributed */ }
@@ -658,6 +660,7 @@ async function grantPurchaseAddons(env, token, p, { ref, phone, sum }) {
   }
   if (p.extra_wave) { await env.RATE.put('extrasend:' + token, at, { expirationTtl: 200 * 86400 }); done.push('wave'); }
   if (p.calls) { await env.RATE.put('callsaddon:' + token, JSON.stringify({ ref, at, sum: '' }), { expirationTtl: 200 * 86400 }); done.push('calls'); }
+  if (p.alcohol) { const al = (p.lines || []).find(l => l && l.key === 'alcohol'); await grantAlcohol(env, { token, ref, phone, name: p.name || '', sum: al ? al.price : '', src: 'package' }, { dirty: hostessCalDirty }); done.push('alcohol'); }   /* 29/12 alcohol.js */
   if (p.id) await env.RATE.put('quotepaid:' + p.id, JSON.stringify({ token, ref, at }), { expirationTtl: 400 * 86400 }).catch(() => {});
   if (done.length) await logEvent(env, { area: 'תשלום', action: 'תוספות שנרכשו עם החבילה הופעלו', ok: true, phone, token, ref, detail: done.join(', ') + (p.id ? ' · quote ' + p.id : '') }).catch(() => {});
   return done;
@@ -2260,6 +2263,7 @@ function parseAddonDesc(desc) {
   const d = String(desc || '');
   const tokM = d.match(/·\s*([0-9a-f]{8})\s*$/);
   const tok8 = tokM ? tokM[1] : '';
+  if (isAlcoholDesc(d)) return { kind: 'alcohol', tok8, desc: d.slice(0, 80) };   /* 29/12 alcohol.js: bought from the client board */
   if (/תוספת:\s*(\d\s*)?דייל\S* לאירוע/.test(d)) return { kind: 'hostess', n: parseInt((d.match(/תוספת:\s*(\d)\s*דיילות/) || [])[1], 10) || 1, tok8, desc: d.slice(0, 80) };   /* 12/11: hostess bought from the client board */
   if (/נסיע/.test(d) && /דייל/.test(d)) return { kind: 'hostess_travel', tok8, desc: d.slice(0, 80) };
   if (/save the date/i.test(d)) return { kind: 'std', tok8, desc: d.slice(0, 80) };   /* 06/12 */
@@ -2304,7 +2308,7 @@ async function applyAddon(env, { phone, name, sum, ref, addon, flat = {} }) {
   /* an add-on is money too: same invoice-receipt, same terms, same WhatsApp */
   try {
     const inv = await createInvoice(env, { name, phone, sum, ref, payMethod: String(flat.paymentType || flat.paymentMethod || '').trim(),
-      taxId: String(flat.payerId || flat.taxId || '').trim(), hostess: addon.kind === 'hostess' ? addon.n || 1 : 0, plan: addon.kind === 'custom' ? String(addon.title || 'תשלום נוסף') : addon.kind === 'hostess' ? (addon.n > 1 ? addon.n + ' דיילות לאירוע' : 'דיילת לאירוע') : addon.kind === 'extrasend' ? 'שליחה נוספת' : addon.kind === 'upgrade' ? `שדרוג ל-${addon.tier} ${PLAN_HE[addon.plan]}` : `תוספת ${addon.n} מוזמנים`, tier: 0, occasion: ev.event_name || '' });
+      taxId: String(flat.payerId || flat.taxId || '').trim(), hostess: addon.kind === 'hostess' ? addon.n || 1 : 0, plan: addon.kind === 'custom' ? String(addon.title || 'תשלום נוסף') : addon.kind === 'alcohol' ? 'ניהול אלכוהול באירוע' : addon.kind === 'hostess' ? (addon.n > 1 ? addon.n + ' דיילות לאירוע' : 'דיילת לאירוע') : addon.kind === 'extrasend' ? 'שליחה נוספת' : addon.kind === 'upgrade' ? `שדרוג ל-${addon.tier} ${PLAN_HE[addon.plan]}` : `תוספת ${addon.n} מוזמנים`, tier: 0, occasion: ev.event_name || '' });
     if (inv.ok) {
       const email = String(flat.payerEmail || flat.email || '').trim();
       let wa = { ok: true, skipped: 'email' };
@@ -2316,8 +2320,8 @@ async function applyAddon(env, { phone, name, sum, ref, addon, flat = {} }) {
       await logEvent(env, { area: 'חשבוניות', action: `חשבונית ${inv.number} לתוספת הופקה`, ok: true, phone, token, ref,
         detail: `₪${sum} · ${email ? 'נשלחת למייל ' + email : 'אין מייל — ווצאפ ' + (wa.ok ? 'נשלח' : wa.error)} · ${inv.url}` });
       await logRow(env, 'invoices', { number: inv.number, kind: 'תוספת', name, phone, email, token: String(token).slice(0, 8),
-        plan: addon.kind === 'custom' ? String(addon.title || 'תשלום נוסף') : addon.kind === 'extrasend' ? 'שליחה נוספת' : addon.kind === 'upgrade' ? `שדרוג ל-${addon.tier} ${PLAN_HE[addon.plan]}` : `תוספת ${addon.n} מוזמנים`, sum, payMethod: String(flat.paymentType || '').trim(), ref, url: inv.url, wa: email ? '' : (wa.ok ? 'כן' : 'נכשל') });
-      if (env.RATE) await env.RATE.put('invoice:' + token + ':' + ref, JSON.stringify({ url: inv.url, number: inv.number, addon: true, at: new Date().toISOString(), kind: addon.kind === 'custom' ? String(addon.title || 'תשלום נוסף') : addon.kind === 'extrasend' ? 'שליחה נוספת' : addon.kind === 'upgrade' ? `שדרוג ל-${addon.tier}` : addon.kind === 'design' ? 'עיצוב הזמנה' : addon.kind === 'hostess' ? 'דיילות' : addon.kind === 'calls' ? 'סבב שיחות' : 'תוספת', sum: Number(sum) || null }), { expirationTtl: 400 * 86400 });
+        plan: addon.kind === 'custom' ? String(addon.title || 'תשלום נוסף') : addon.kind === 'alcohol' ? 'ניהול אלכוהול באירוע' : addon.kind === 'extrasend' ? 'שליחה נוספת' : addon.kind === 'upgrade' ? `שדרוג ל-${addon.tier} ${PLAN_HE[addon.plan]}` : `תוספת ${addon.n} מוזמנים`, sum, payMethod: String(flat.paymentType || '').trim(), ref, url: inv.url, wa: email ? '' : (wa.ok ? 'כן' : 'נכשל') });
+      if (env.RATE) await env.RATE.put('invoice:' + token + ':' + ref, JSON.stringify({ url: inv.url, number: inv.number, addon: true, at: new Date().toISOString(), kind: addon.kind === 'custom' ? String(addon.title || 'תשלום נוסף') : addon.kind === 'alcohol' ? 'ניהול אלכוהול' : addon.kind === 'extrasend' ? 'שליחה נוספת' : addon.kind === 'upgrade' ? `שדרוג ל-${addon.tier}` : addon.kind === 'design' ? 'עיצוב הזמנה' : addon.kind === 'hostess' ? 'דיילות' : addon.kind === 'calls' ? 'סבב שיחות' : 'תוספת', sum: Number(sum) || null }), { expirationTtl: 400 * 86400 });
       await sheetBatchWrite(env, [{ range: `אירועים!W${row}`, values: [[`${inv.number} · ${inv.url}`]] }]);
       await upsertClientRow(env, { clientId: 'C-' + String(phone).slice(-9), name, phone, token, eventName: ev.event_name || '', invoice: `${inv.number} · ${inv.url}` }).catch(() => {});
     } else if (inv.why !== 'not-configured') {
@@ -2331,6 +2335,7 @@ async function applyAddon(env, { phone, name, sum, ref, addon, flat = {} }) {
     await slackPost(env, `💳 *תשלום נוסף* · ${name || phone} · אירוע ${token.slice(0, 8)} · ${addon.title || ''} · ₪${sum}${flat._simulated ? ' · [בדיקה]' : ''}`, { oneoff: true });   /* oneoff: a payment */
     return { ok: true, kind: 'custom', token };
   }
+  if (addon.kind === 'alcohol') return alcoholPaid(env, { token, ref, phone, name, sum, simulated: !!flat._simulated }, { logEvent, slackSend, dirty: hostessCalDirty });   /* 29/12 alcohol.js */
   if (addon.kind === 'hostess') {
     /* the same hostess:<token> record the package path writes; travel is inside the sum (cField2) */
     const cf2 = String(flat.cField2 || flat.cfield2 || flat.customField2 || '');
@@ -9912,6 +9917,12 @@ async function fileTables(env, token, guests, values, origin) {
   const r = await saveFileTables(env, token, pairs, { seat }).catch(() => null);
   await logEvent(env, { area: 'העלאה', action: 'הרשימה כללה עמודת שולחן', ok: true, token, detail: `${pairs.length} אורחים עם שולחן · ${r ? r.saved : 0} נשמרו${r && r.waiting ? ' · ' + r.waiting + ' ימתינו לפתיחת סידור ההושבה' : ''}` }).catch(() => {});
 }
+/* 29/12 alcohol.js: the event's day, hour and name come from the sheet row, never from the page */
+function alcoholDeps() {
+  return { okJson, deny, isAdmin, access: crewAccess, overBudget, tokenRecord, logEvent, slackSend, syncShift, dirty: hostessCalDirty,
+    eventOf: async (e, token) => { const raw = await readSnapshot(e, 'dashboard').catch(() => null); const r = ((raw && raw.events && raw.events.values) || []).find(x => String((x || [])[1] || '').trim() === token); if (!r) return null;
+      const c = i => String(r[i] ?? '').trim(); return { date: c(6).slice(0, 10), time: c(36), name: c(34) || c(2), city: c(37), cancelled: c(27) === 'כן' }; } };
+}
 function venueDeps() { return { okJson, deny, overBudget, tokenRecord, parseGuestFile, kvPrefixPar, ilDate, logEvent, guestKnown: guestOfEvent, readSnapshot: e => readSnapshot(e, 'dashboard') }; }
 async function handleSeating(request, env, origin) {
   let body = {};
@@ -13197,6 +13208,8 @@ export const CHANGE_ROUTES = {
     details: (b, j) => ({ route: 'paylink-send', token: tok8(b.token), via: j.via, link_id: j.link && j.link.id, sum: j.link && j.link.sum, override: !!(j.link && j.link.override) }) },
   /* 29/12 the hall's link of an event (venue.js): made, switched off or on, phones shown or hidden, a new address */
   '/api/hall-link': { kind: 'toggle', when: (b, j) => !!(j && j.changed), summary: b => `קישור לאולם · אירוע ${tok8(b.token)} · ${({ create: 'נוצר', on: 'הופעל', off: 'כובה', phones: b.phones ? 'טלפונים מוצגים' : 'טלפונים מוסתרים', new: 'כתובת חדשה' })[b.action] || b.action}`, details: b => ({ route: 'hall-link', token: tok8(b.token), action: b.action }) },
+  /* 29/12 alcohol.js: the one alcohol hostess of an event, put on or taken off */
+  '/api/alcohol-admin': { kind: 'toggle', when: (b, j) => b.action === 'assign' && !!(j && j.changed), summary: b => `דיילת אלכוהול · אירוע ${String(b.tok8 || '').slice(0, 8)} · ${b.on ? 'שובצה' : 'הוסרה'}`, details: b => ({ route: 'alcohol-admin', token: String(b.tok8 || '').slice(0, 8), phone: String(b.phone || '').slice(-4), on: !!b.on }) },
   '/api/pause': { kind: 'pause', when: b => typeof b.paused === 'boolean', summary: b => (b.paused ? 'עצירה כללית הופעלה: כל השליחות הושהו' : 'עצירה כללית בוטלה: השליחות חזרו'),
     details: b => ({ paused: b.paused }), revert: b => ({ possible: true, how: 'toggle', payload: { pause: !b.paused } }) },
   '/api/clarify': { kind: 'send', when: (b, j) => b.action !== 'get' && b.action !== 'count' && !!(j && j.changed), summary: b => `סבב הבהרה לאורחים: ${b.action === 'cancel' ? 'בוטל' : b.action === 'when' ? 'יום היציאה ' + (b.start || 'מיד') : 'הנוסח הוגש למטא'}` },
@@ -16682,6 +16695,10 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     if (url.pathname === '/api/hall-link' && request.method === 'POST') return handleHallLink(request, env, origin, venueDeps());
     if (url.pathname === '/api/hall-view' && request.method === 'POST') return handleHallView(request, env, origin, venueDeps());
     if (url.pathname === '/api/door' && request.method === 'POST') return handleDoor(request, env, origin, venueDeps());
+    /* 29/12 alcohol.js: the couple's list and summary (board), the hostess's bar sheet, the alcohol hostess of an event (admin) */
+    if (url.pathname === '/api/alcohol' && request.method === 'POST') return handleAlcoholBoard(request, env, origin, alcoholDeps());
+    if (url.pathname === '/api/bar' && request.method === 'POST') return handleBar(request, env, origin, alcoholDeps());
+    if (url.pathname === '/api/alcohol-admin' && request.method === 'POST') return handleAlcoholAdmin(request, env, origin, alcoholDeps());
     if (url.pathname === '/api/staff-checkin' && request.method === 'POST') return handleCheckin(request, env, origin, { okJson, deny, overBudget, ilDate, ilTime, logEvent });
     if (url.pathname === '/api/staff-photo' && request.method === 'GET') return handleStaffPhoto(env, url);
     if (url.pathname === '/api/staff' && request.method === 'POST') return handleStaff(request, env, origin, { okJson, deny, isAdmin, normPhone, sendCtaUrl, logEvent });
@@ -17116,6 +17133,11 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         item = { label: u.label, n: u.tier, price: u.price };
         desc = `תוספת: ${u.label} · ${tok.slice(0, 8)}`;
         if (b.quote) return okJson({ ok: true, quote: true, price: u.price, cur: u.cur, desc }, origin);
+      } else if (kind === 'alcohol') {   /* 29/12 alcohol.js: 590 with our hostesses, 800 alone, more than 3 days ahead, switch on */
+        const al = await alcoholQuote(env, tok, alcoholDeps());
+        if (!al.ok) return okJson({ ok: false, why: al.why }, origin);
+        item = al.item; desc = al.desc;
+        if (b.quote) return okJson({ ok: true, quote: true, price: item.price, n: 1, desc }, origin);
       } else {
         const q = await addonQuote(env, tok);
         item = q.items[kind === 'extrasend' ? 'extrasend_' + scope : kind];
@@ -17609,7 +17631,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
           events.push({ tok8: x.tok8, date, name: x.client || x.buyer || 'אירוע ' + x.tok8, buyer: x.buyer || '', phone: x.phone || '', occasion: x.occasion || '', time: x.reception || x.time || '', city: x.city || '', venue: x.venue || '', need: x.n, state: x.state, assigned: pj(asg[x.tok8] || 'null') || [], board: x.board || '' }); }
         events.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0);
       } catch {}
-      return okJson({ ok: true, days, off: Object.fromEntries(Object.keys(off).map(k => [k, true])), events, staff }, origin);
+      const alcohol = await alcoholJournal(env).catch(() => null);   /* 29/12 alcohol.js: {tok8: {phone}}; the key is absent when no event bought it */
+      return okJson({ ok: true, days, off: Object.fromEntries(Object.keys(off).map(k => [k, true])), events, staff, ...(alcohol ? { alcohol } : {}) }, origin);
     }
     if (url.pathname === '/api/calendar' && request.method === 'POST') {
       let b = {};
