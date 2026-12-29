@@ -32,6 +32,9 @@ import { listRuns } from './ops-run.js';
 import { cronNext } from './automations.js';
 import { AUTOMATIONS } from './automations-registry.js';
 import { OUTCOMES } from './ops-calls.js';
+import { listPublic as listBoardSends } from './board-send.js';   /* 29/12 the sends added with the board's "+" */
+import { readReopens } from './undelivered.js';                    /* 29/12 who a retry reopened, per day */
+import { retryDayAllowed } from './eventday.js';
 
 /* ══ §1 pure ═══════════════════════════════════════════════════════════════ */
 export const PERIODS = ['today', 'week', 'month'];
@@ -98,6 +101,7 @@ export function cronFires(c, days) {
   return out;
 }
 
+export const RESEND_HE = 'שליחה חוזרת למי שנכשל';
 const PEND_REASON = { hold: 'החזקה (hold)', cap: 'מכסה', window: 'חלון סגור', queue: 'בתור', reopened: 'נכשל ונפתח לשליחה חוזרת', scheduled: 'מתוכנן' };
 const dominantPending = p => { const o = Object.entries(p || {}).filter(([k, v]) => k !== 'total' && v > 0).sort((a, b) => b[1] - a[1])[0]; return o ? PEND_REASON[o[0]] || o[0] : ''; };
 const WHY_SEND = { paused: 'עצירה כללית', 'off:d_pacer': 'הפייסר כבוי', cap: 'מכסה', 'wacap:guests': 'כל המספרים בתקרה', shabbat: 'שבת', 'friday-window': 'חלון שישי נסגר (13:00)', hours: 'חלון סגור', 'window-closed': 'חלון סגור' };
@@ -141,14 +145,30 @@ export function composePlan(inp) {
 
   /* ── guest sends: one entry per (day, event, type), merged from the audit, the rolled plan and the board ── */
   const M = {};
-  const slot = (day, tok8, type) => { const k = `${day}|${tok8}|${type}`; return M[k] = M[k] || { day, tok8, type, planned_n: 0, done_n: 0, failed_n: 0, of: null, held: false, dropped: false, from_day: '', pending: 0, reason_he: '', name: '' }; };
-  for (const s of inp.sends || []) { if (!cellOf[s.day]) continue; const e = slot(s.day, s.tok8, s.type); e.done_n += s.sent || 0; e.failed_n += s.failed || 0; }
+  const slot = (day, tok8, type) => { const k = `${day}|${tok8}|${type}`; return M[k] = M[k] || { day, tok8, type, planned_n: 0, done_n: 0, failed_n: 0, delivered_n: 0, of: null, held: false, dropped: false, from_day: '', pending: 0, reason_he: '', name: '' }; };
+  for (const s of inp.sends || []) { if (!cellOf[s.day]) continue; const e = slot(s.day, s.tok8, s.type); e.done_n += s.sent || 0; e.failed_n += s.failed || 0; e.delivered_n += s.delivered || 0; }
   for (const r of (inp.capacity && inp.capacity.days) || []) {
     if (!cellOf[r.day] || r.day < today) continue;
     for (const x of r.rolled || []) { const e = slot(r.day, x.tok8, x.type); e.planned_n += x.n || 0; e.name = e.name || x.event || ''; if (x.from_day && x.from_day < r.day) e.from_day = x.from_day; }
     for (const b of r.by_event || []) { if (b.dropped) { const e = slot(r.day, b.tok8, b.type); e.dropped = true; e.planned_n = Math.max(e.planned_n, b.count || 0); e.name = e.name || b.name; } else if (b.held) { const e = slot(r.day, b.tok8, b.type); e.held = true; e.planned_n = Math.max(e.planned_n, b.count || 0); e.name = e.name || b.name; } }
   }
   const lastCap = ((inp.capacity && inp.capacity.days) || []).map(r => r.day).sort().pop() || today;
+  /* 29/12 the sends added with the board's "+": their audit rows carry their own tag (bs-<id>) → their own rows, below */
+  const bsBy = {};
+  for (const k of Object.keys(M)) { const m = /^bs-(.+)$/.exec(M[k].type); if (m) { (bsBy[m[1]] = bsBy[m[1]] || {})[M[k].day] = M[k]; delete M[k]; } }
+  /* 29/12 (Richard: "כל שליחה שיוצאת תופיע שם"): the guests a retry reopened on a day (reopen:<day>, written by the step that
+     reopened them). Today they get a row even before the first of them is sent; a past day only gets the number beside the
+     sends that the journal shows (a day on which nothing left is not painted red after the fact). */
+  const evBy8 = {}; for (const e of inp.events || []) evBy8[String(e.token || '').slice(0, 8)] = e;
+  for (const [day, by] of Object.entries(inp.reopens || {})) {
+    if (!cellOf[day] || day > today) continue;
+    for (const [t8, ws] of Object.entries(by || {})) for (const [type, n] of Object.entries(ws || {})) {
+      if (!(n > 0) || !/^w[1-4]$/.test(type)) continue;
+      const k = `${day}|${t8}|${type}`;
+      if (!M[k] && day !== today) continue;
+      const e = slot(day, t8, type); e.resend_n = (e.resend_n || 0) + n;
+    }
+  }
   const boardTypes = [];
   for (const ev of (inp.board && inp.board.events) || []) for (const t of ev.types || []) boardTypes.push({ ev, t, tok8: ev.short, type: t.key });
   /* sub-events (שבת חתן): own block below — they have no due date, they run from the KV record (started_at / completed_at) */
@@ -165,6 +185,10 @@ export function composePlan(inp) {
     const p = t.pending || {}, pendLeft = Math.max(0, (p.total || 0) - (p.scheduled || 0));
     const failedN = typeof t.failed === 'object' ? (t.failed && t.failed.total) || 0 : t.failed || 0;
     const due = t.due || '';
+    const evDate = ev.date || (evBy8[tok8] || {}).date || '';
+    /* no retry record for today yet (the daily retry has not run, or the guest was reopened by a delivery failure): the
+       engine's own markers say who is open again. Only where the retry itself is allowed (not the event's day or the day before). */
+    if (/^w[1-4]$/.test(type) && cellOf[today] && due && due < today && (p.reopened || 0) > 0 && !(inp.reopens || {})[today] && !(evDate && (evDate < today || !retryDayAllowed(evDate, today)))) { const e = slot(today, tok8, type); if (!e.resend_n) { e.resend_n = p.reopened; e.resend_from_board = true; } }
     /* the audience is the "of" for every entry of this event+type; pending still open → the day entries are not finished */
     for (const k of Object.keys(M)) { const e = M[k]; if (e.tok8 !== tok8 || e.type !== type) continue; e.of = t.audience ?? e.of; e.total_sent = t.sent || 0; e.left = pendLeft; e.due = due; e.name = e.name || ev.name; if (pendLeft > 0 && e.day <= today) { e.pending = pendLeft; e.reopened = Math.min(pendLeft, p.reopened || 0); e.hold_now = !!(p.hold > 0 || ev.held); e.reason_he = dominantPending(p); } if (e.day < today && e.failed_n === 0 && failedN && !e.done_n) e.failed_n = failedN; }
     const seenDays = Object.values(M).filter(e => e.tok8 === tok8 && e.type === type && e.done_n > 0);
@@ -202,6 +226,9 @@ export function composePlan(inp) {
     const est = e.of == null ? 0 : Math.max(0, e.of - Math.max(g.sum, e.total_sent || 0));
     const pend = e.dropped ? 0 : trusted ? e.pending || 0 : est, neverSent = trusted ? Math.max(0, pend - (e.reopened || 0)) : est;
     const failTxt = e.failed_n ? `${e.failed_n} נכשלו` : '';
+    const dueDay = e.due || ((evBy8[e.tok8] || {}).waves || {})[e.type.slice(1)] || '';
+    const resend = (e.resend_n || 0) > 0 && !!dueDay && dueDay < d;
+    if (resend && e.resend_from_board && e.reason_he === PEND_REASON.reopened) e.reason_he = '';
     let status, reason = e.reason_he, at = ilAt(d, '09:00'), carry = 0, planned;
     /* today: the rolled n is what STILL goes out → the day's plan = sent so far + the rest */
     let remaining = 0;
@@ -212,6 +239,8 @@ export function composePlan(inp) {
       if (of != null && e.done_n > 0 && (e.total_sent || 0) < 0.9 * e.done_n) remaining = Math.min(remaining, Math.max(0, of - e.done_n));
       /* a handful left (retries, guests added since) is not a wave in progress: done, and the row says how many */
       if (!planKnows && e.done_n > 0 && remaining > 0 && !farShort(remaining, of)) { carry = remaining; remaining = 0; }
+      /* a wave whose own day is over and that has reopened guests today: the row IS the resend. Planned = who was reopened */
+      if (resend) { remaining = e.dropped ? 0 : Math.max(0, e.resend_n - e.done_n); carry = 0; }
       planned = e.done_n + remaining;
     } else planned = e.planned_n || (e.done_n && of) || e.done_n;
     if (c.past) {
@@ -246,7 +275,36 @@ export function composePlan(inp) {
       if (e.held) reason = 'מוחזק (hold)';
       else reason = [e.from_day ? `נדחה מ-${ddmm(e.from_day)} (מכסה)` : '', c.capacity && c.capacity.overflow > 0 ? `היום עמוס: ${c.capacity.planned} מתוכננות מול תקרה ${c.capacity.capacity}` : '', reason].filter(Boolean).join(' · ');
     }
-    push(d, { id: `send:${e.tok8}|${e.type}:${d}`, kind: 'send', type: e.type, event: { tok8: e.tok8, name: nameOf(e.tok8, e.name) }, label_he: sendLabel(e.type, e.tok8, e.name), planned_at: at, planned_n: planned || 0, done_n: e.done_n, failed_n: e.failed_n, remaining_n: remaining, of, total_sent: trusted ? e.total_sent ?? null : null, left: trusted ? e.left ?? null : null, carry_n: carry, status, reason_he: reason, deep_link: sendLink(e.tok8) });
+    const rs = resend ? { resend: true, wave_he: TYPE_HE[e.type] || e.type, due: dueDay } : {};
+    if (resend && c.past && status === 'done') planned = Math.max(planned || 0, e.done_n);
+    push(d, { id: `send:${e.tok8}|${e.type}:${d}`, kind: 'send', type: e.type, event: { tok8: e.tok8, name: nameOf(e.tok8, e.name) }, label_he: resend ? `${RESEND_HE} · ${e.resend_n} · ${nameOf(e.tok8, e.name)}` : sendLabel(e.type, e.tok8, e.name), ...rs, ...(resend && e.resend_from_board ? { resend_soft: true } : {}), resend_n: e.resend_n || 0, delivered_n: Math.max(0, e.delivered_n || 0), planned_at: at, planned_n: planned || 0, done_n: e.done_n, failed_n: e.failed_n, remaining_n: remaining, of, total_sent: trusted ? e.total_sent ?? null : null, left: trusted ? e.left ?? null : null, carry_n: carry, status, reason_he: reason, deep_link: sendLink(e.tok8) });
+  }
+
+  /* ── 29/12 the sends added with the board's "+" (board-send.js): what is planned comes from the record, what went out
+     (sent / delivered / failed) from the journal rows of that day, which carry the send's own tag ── */
+  for (const j of inp.board_sends || []) {
+    if (!j || j.state === 'cancelled') continue;
+    const slots = bsBy[j.id] || {}, openJ = j.state === 'scheduled' || j.state === 'waiting' || j.state === 'sending';
+    const show = new Set(Object.keys(slots));
+    if (openJ) show.add(j.day > today || today > j.last ? j.day : today);
+    else if (j.state === 'rejected' || j.state === 'missed') show.add(j.day);
+    else if (!show.size) show.add((j.ended_at && ilDayOf(Date.parse(j.ended_at))) || j.day);
+    const total = j.total || j.est || 0;
+    for (const day of [...show].sort()) {
+      if (!cellOf[day]) continue;
+      const sl = slots[day] || null, doneN = sl ? sl.done_n : 0, failN = sl ? sl.failed_n : 0, delN = sl ? Math.max(0, sl.delivered_n) : 0;
+      const before = Object.values(slots).reduce((a, x) => a + (x.day < day ? x.done_n : 0), 0);
+      let status, reason = '', planned = Math.max(total - before, doneN), needs = false;
+      const metaWait = j.kind === 'custom' && j.meta !== 'APPROVED' ? 'ממתין לאישור מטא' : '';
+      if (j.state === 'rejected') { status = 'missed'; reason = j.why_he || 'מטא לא אישרה את הנוסח'; needs = true; }
+      else if (j.state === 'missed') { status = 'missed'; reason = j.why_he || 'לא יצא'; needs = true; }
+      else if (!openJ) { status = 'done'; reason = j.why_he || ''; planned = sl ? doneN : j.reopen ? j.reopened_n || 0 : 0; }
+      else if (day > today) { status = 'waiting'; reason = metaWait; }
+      else if (day < today) { status = 'done'; planned = doneN; reason = 'ממשיך ביום השליחה הבא'; }
+      else { status = j.state === 'sending' ? 'in_progress' : 'waiting'; reason = metaWait || j.wait_he || (j.state === 'sending' ? '' : sendLaterToday ? '' : WHY_SEND[sendsWhy] || 'מחכה לחלון השליחה'); if (/עצור|כבויה/.test(reason)) needs = true; }
+      push(day, { id: `bs:${j.id}:${day}`, kind: 'send', type: 'board', event: { tok8: j.tok8, name: j.name || nameOf(j.tok8) }, label_he: `${j.kind_he} · ${j.who_he}`, planned_at: day === today && status !== 'done' && sendLaterToday ? todayStart() : ilAt(day, '09:00'),
+        planned_n: planned || 0, done_n: doneN, failed_n: failN, delivered_n: delN, status, reason_he: reason, needs_you: needs, self_heals: !needs && status !== 'done', deep_link: sendLink(j.tok8), manual: j });
+    }
   }
 
   /* ── sub-events (שבת חתן): one row today per started / scheduled sub-event, from its KV record + today's audit ── */
@@ -623,6 +681,8 @@ export async function gatherPlan(env, d, fns, { now = Date.now(), from, to, buil
     return by;
   });
   if (boardFresh) ms.send_board = 0;
+  /* 29/12: the added sends (by key, a handful) and the last week's reopen counts */
+  const [boardSends, reopens] = await Promise.all([timed('board_sends', () => listBoardSends(env)), timed('reopens', () => readReopens(env, dayList(from > addDays(today, -7) ? from : addDays(today, -7), today)))]);
   /* 22/12: the second reminder's day (wave 4, KV rem2:) reaches the audit typing through the board, which read it */
   for (const be of (board && board.events) || []) { const t4 = (be.types || []).find(x => x.key === 'w4'); const e = t4 && t4.due ? events.find(x => String(x.token || '').slice(0, 8) === be.short) : null; if (e) e.waves = { ...(e.waves || {}), 4: t4.due }; }
   const subTpl = new Set((subs || []).map(x => x.template).filter(Boolean));
@@ -645,7 +705,7 @@ export async function gatherPlan(env, d, fns, { now = Date.now(), from, to, buil
   const crons = PLAN_CRONS.map((c, i) => ({ ...c, name_he: CRON_HE[c.id] || NAME_HE[c.id] || c.id, runs: (runsRes[i] && runsRes[i].items) || [] }));
   return { today, now, events, sends, calls_done: callsDone, lead_sends: { by_day: leadByDay, billing_131042: !!bill }, capacity: cap && cap.ok ? cap : null, board, subs: subs || [], subrecs, call_rounds: rounds, rt,
     paused: !!paused, send_window: sendWin, call_window: callWin, sends_why: sendsWhy, next_tick_at: cronNext('*/10 * * * *', new Date(now)), crons, assignments: asg || [], isNoContactDay: d.isNoContactDay,
-    telnyx: telnyx || null, wave_rest: waveRest || {},
+    telnyx: telnyx || null, wave_rest: waveRest || {}, board_sends: boardSends || [], reopens: reopens || {},
     snapshot_ok: !!raw, audit_truncated: truncated, past_days_missing: pastMiss,
     sources: { snapshot: !!raw, capacity: !!(cap && cap.ok), send_board: !!board, send_board_age_s: boardHit ? Math.round((now - boardHit.at) / 1000) : null, send_board_marks_failed: board && board.marks ? board.marks.failed || 0 : null, call_rounds: !!rounds, realtime: !!rt, hostesses: !!asg, errors, ms } };
 }

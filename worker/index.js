@@ -50,7 +50,7 @@ import { clientWaba, clientToken, clientOnPortfolio, clientPhoneId, isGuestPhone
 import { sendCtaUrl, sendReplyButtons, sendList, guestCapacity, guestCapScope, pinGuestPhone, guestPortfolioBudget } from './whatsapp.js';
 import { fitBatch, dynamicPace } from './budget.js';
 import * as tguard from './templateguard.js';
-import { undeliveredByEvent } from './undelivered.js';   /* 29/12 the failed-guest scan, read in parallel */
+import { undeliveredByEvent, noteReopen } from './undelivered.js';   /* 29/12 the failed-guest scan, read in parallel */
 import { noteFailedFrom } from './failover.js';   /* 29/12 next attempt from the other guest number */
 import { eventDayMessageFor, eventDayOwner, edMarkKey, ED_MARK_TTL, dayBeforeAllowed, dayBeforeNotYet, dayBeforeDropped, dayBeforeSendDay, dayBeforeEarly, setFridayDayBefore, addrOnEventDay, addrDayCheck, ADDR_DAY_HE, navTarget, COMBO_NAMES, dayBeforeMessageFor, eventDayNeeded, eventStarted, retryDayAllowed, autoretryDue, pastEventDayCutoff, eventDayOver, eventDayRetryAllowed, EVENT_DAY_CUTOFF_MIN } from './eventday.js';
 import { giftActive, giftThanksWait, GIFT_THANKS_PROMO, giftView, giftKey, declineGiftText, eventDayGiftSlot, eventHasSeating, giftVariantName, giftButtonComponent, giftSlug, planGiftBlast, giftPageHtml, cleanLink, giftRoute, giftCountable, giftHitKey, giftStats, GIFT_HIT_TTL, GIFT_METHODS } from './gifts.js';
@@ -186,6 +186,7 @@ import { precomputePlans, TELNYX_PAY_URL } from './ops-plan.js';   /* 04/11 the 
 import { handleRaffle } from './raffle.js';
 import { handleMondayWebhook, reconcileLeads, editLead, autoCloseByPhone, autoCloseBackfill, boardLeads, storedLead } from './leads-sync.js';
 import { onBoardStatus } from './lead-status-log.js';   /* 16/11 leads screen ⇄ monday */
+import { handleBoardSend, runBoardSends } from './board-send.js';   /* 29/12 the send board's "+": an added send for a chosen day */
 import { handleClarify, runClarify } from './clarify.js';   /* 27/12 a paid clarification round to the guests */
 import { handleOneoff, drainOneoffs } from './oneoff.js';   /* 29/11 one-off guest sends run by the Worker itself */
 import { triedReach, leadForId, drainTriedReach, handleMondayReach, handleReachReply, remindCallbacks } from './tried-reach.js';   /* 25/11 "ניסינו להשיג" button (screen + monday) */
@@ -8860,6 +8861,16 @@ function clarifyDeps(env) {
     meta: async (e, path, body) => { const r = await fetch('https://graph.facebook.com/v21.0/' + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + e.WA_TOKEN_GUESTS, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); return r.json().catch(() => ({})); },
     eventFacts: async (e, token) => { const raw = await snapshotCached(e, 'send').catch(() => null); const ev = raw ? eventRowOf(raw, token) : null; return ev ? { gRows: (raw.guests && raw.guests.values) || [], date: String(ev[6] || '').trim().slice(0, 10) } : null; } };
 }
+/* 29/12 board-send.js deps: the same gates as the clarification round; the senders are the existing per-guest ones */
+function boardSendDeps(env) {
+  const c = clarifyDeps(env);
+  return { ...c, access: crewAccess, waba: clientWabaFor('guests'), now: () => ({ day: ilDate(), hm: ilHM(), ms: Date.now() }),
+    snapshot: e => snapshotCached(e, 'send'), paused: e => sendingPaused(e), blastsOff: e => isOff(e, 'manual_blasts'), isTestEventRow,
+    undelivered: (e, raw, token) => undeliveredByEvent(e, raw, token ? { only: token } : {}),
+    templateStatus: (e, name) => templateStatus(e, name),
+    resendInvitation: (e, phone, ctx) => resendInvitation(e, phone, { token: ctx.token, wave: ctx.wave }),
+    sendConfirmed: (e, token, gid, ctx) => sendConfirmedReminder(e, token, gid, { wave: ctx.wave }) };
+}
 async function runPacer(env, run = null, { part = 'all' } = {}) {
   if (!env.RATE) return { ok: false, why: 'no-kv' };
   /* 03/11 ops center kill switch: nothing below runs, not even the Slack flush */
@@ -8979,6 +8990,8 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
   /* 26/11 track-cancel: a client's scheduled cancel / postpone notice to the guests (guest-notice.js) — before the
      waves, inside the window, the cap and this tick's pace; it ignores hold: on purpose (the stop holds everything else) */
   out.clarify = await step('clarify', () => runClarify(env, { ...clarifyDeps(env), pace: Math.min(25, paceSends(env, PACE_SENDS)) })).catch(e => ({ ok: false, why: String(e && e.message) }));   /* 27/12: it checks the window itself; outside it only the Meta status is read */
+  /* 29/12 the send board's "+": added sends, on their day. It checks the window, the event and the capacity itself; outside the window only Meta's answer is read */
+  out.board_sends = await step('board_add', () => runBoardSends(env, { ...boardSendDeps(env), pace: Math.min(25, paceSends(env, PACE_SENDS)) })).catch(e => ({ ok: false, why: String(e && e.message) }));
   if (sendWin.open && !(await isOff(env, 'guest_notice'))) out.notices = await step('guest_notice', () => runGuestNotices(env, { ...guestNoticeDeps(env), pace: Math.min(25, paceSends(env, PACE_SENDS)) })   /* 25 like the sub-event slice: the main pass must not run long */).catch(e => ({ ok: false, error: String((e && e.message) || e) }));
   /* 22/10 Richard: guests whose invitation failed (130472/131049/131026, not
      yet 3 strikes) are retried automatically once per send day; before this
@@ -9012,6 +9025,7 @@ async function runPacer(env, run = null, { part = 'all' } = {}) {
            for the wave's whole life — the daily retry reopens the guest but keeps
            the wfail:<…> strike count (it used to delete it: 3 a day, up to 9) */
         for (const g of list) { n++; drop.push(`wferr:${token}:${g.wave}:${g.phone}`, `gday:${g.phone}:${today}`); }
+        await noteReopen(env, today, token, list).catch(() => {});   /* 29/12: the send board shows this resend on the day it leaves */
         for (const w of new Set(list.map(g => g.wave))) drop.push(`wave:${token}:${w}`);
       }
       for (let i = 0; i < drop.length; i += 40) await Promise.all(drop.slice(i, i + 40).map(k => env.RATE.delete(k).catch(() => {})));
@@ -11036,7 +11050,7 @@ export async function sendTableFollowup(env, token, gid) {
   if (wa.ok && env.RATE) await env.RATE.put(mk, new Date().toISOString(), { expirationTtl: 30 * 86400 }).catch(() => {});
   return wa.ok ? { ok: true } : { ok: false, error: wa.error || 'send-failed', stop: !!(wa.held || wa.permanent) };
 }
-export async function sendConfirmedReminder(env, token, gid) {
+export async function sendConfirmedReminder(env, token, gid, opts = {}) {
   if (await sendingPaused(env)) return { ok: false, error: 'paused', stop: true };
   if (!sendWindowState().open) return { ok: false, error: 'outside-hours', stop: true };
   const raw = await readSnapshot(env, 'send');
@@ -11062,7 +11076,7 @@ export async function sendConfirmedReminder(env, token, gid) {
   const party = Number(String(r[13] || '').trim()) || Number(String(r[5] || '').trim()) || 0;
   const said = party > 1 ? `מגיעים, ${party} אורחים` : 'מגיעים';
   const wa = await sendTemplate(env, phone, 'ishur_hazmana_shuv', [gname, occasion, hosts, date, time, venue, said], '', 'he', 'guests',
-    { occasion, wave: 'confirmed-reminder', token });
+    { occasion, wave: opts.wave || 'confirmed-reminder', token });
   if (wa.ok) await addEvCost(env, token, msgCost('ishur_hazmana_shuv'));
   return { ok: !!wa.ok, error: wa.error };
 }
@@ -11080,6 +11094,9 @@ async function resendInvitation(env, guestPhone, opts = {}) {
      another list they are on that has not gone out yet */
   const guest = await guestForReply(env, raw, phone);
   if (!guest) return { ok: false, why: 'not-a-guest' };
+  /* 29/12: a send added from the board is for ONE event: never the invitation of another list this phone is on */
+  if (opts.token && String(guest.token || '').trim() !== opts.token) return { ok: false, why: 'other-event' };
+  const waveTag = opts.wave || 'resend';
 
   const evRows = (raw.events && raw.events.values) || [];
   const ev = evRows.find(r => String((r || [])[1] || '').trim() === String(guest.token || '').trim());
@@ -11113,7 +11130,7 @@ async function resendInvitation(env, guestPhone, opts = {}) {
       : 'לא מגיעים';
     const wa = await sendTemplate(env, phone, 'ishur_hazmana_shuv',
       [gname, occasion, hosts, date, time, venue, said], '', 'he', 'guests',
-      { occasion, wave: 'resend', token: guest.token });
+      { occasion, wave: waveTag, token: guest.token });
     if (wa.ok) await addEvCost(env, guest.token, msgCost('ishur_hazmana_shuv'));
     return { ok: wa.ok, mode: 'no-buttons', rsvp, why: wa.error };
   }
@@ -11125,7 +11142,7 @@ async function resendInvitation(env, guestPhone, opts = {}) {
   const invTmpl = await styledTemplate(env, guest.token, 'text', baseInv).catch(() => baseInv);
   const wa = await sendTemplate(env, phone, invTmpl,
     [gname, occasion, hosts, date, time, venue], '', 'he', 'guests',
-    { occasion, wave: 'resend', token: guest.token });
+    { occasion, wave: waveTag, token: guest.token });
   if (wa.ok) await addEvCost(env, guest.token, msgCost(invTmpl));
   return { ok: wa.ok, mode: 'with-buttons', rsvp: rsvp || 'לא ענה', why: wa.error };
 }
@@ -13104,6 +13121,7 @@ async function brainWaProbe(env, pid) {
   return { ok: dec.ok, mode: 'health', keep_count: dec.keep_count, detail: holdDetail(dec.v) + (dec.why === 'refused-after-release' ? ` · נדחה ${hits} פעמים ב-24 שעות אחרי שחרור — נדרשת שליחה אמיתית שעברה או שחרור ידני` : '') };
 }
 export { liftGuestHolds as _liftGuestHolds, brainWaProbe as _brainWaProbe, waCapInfo as _waCapInfo };
+export { boardSendDeps as _boardSendDeps };
 export { runPacer as _runPacer, sendWave as _sendWave, drainPartyNudges as _drainPartyNudges, runShirDispatch as _runShirDispatch, runShirCallbacks as _runShirCallbacks };
 
 /* 03/11 ops center: every scheduled job → one ledger row (ops-run.js) AND the
@@ -13147,6 +13165,9 @@ export const CHANGE_ROUTES = {
   /* 23/12: every date moved on the send board, the waves' priority order, and a send date moved from a board */
   '/api/board-move': { kind: 'edit', when: b => !!b.type && !!b.date, summary: (b, j) => `${BOARD_ROW_HE[b.type] || 'שליחה'} של אירוע ${tok8(b.tok8)} → ${j && j.on_event_day ? 'ביום האירוע' : j && j.type === 'addr' ? 'יום לפני' : 'מועד חדש'} (${String(b.date).slice(0, 10)})`,
     details: (b, j) => ({ token: tok8(b.tok8), row: String(b.type), date: String(b.date).slice(0, 10), on_event_day: !!(j && j.on_event_day) }) },
+  /* 29/12 the send board's "+": an added send saved or cancelled (the lists and the preview are not changes) */
+  '/api/board-send': { kind: 'send', when: (b, j) => (b.action === 'create' || b.action === 'cancel') && !!(j && j.changed), summary: (b, j) => `שליחה ${b.action === 'cancel' ? 'בוטלה בלוח השליחות' : 'נוספה בלוח השליחות'}: ${String((j && j.job && (j.summary || [j.job.name, j.job.kind_short, j.job.who_he, j.job.day].join(' · '))) || '').slice(0, 200)}`,
+    details: (b, j) => ({ id: j && j.job && j.job.id, token: j && j.job && j.job.tok8, action: b.action, kind: j && j.job && j.job.kind, rule: j && j.job && j.job.rule, day: j && j.job && j.job.day, n: j && j.job && (j.job.total || j.job.est), template: (j && j.job && j.job.tmpl) || null }) },
   '/api/board-order': { kind: 'edit', when: b => Array.isArray(b.order), summary: (b, j) => `סדר העדיפות של האירועים בשליחה שונה (${((j && j.order) || []).length} אירועים)`, details: (b, j) => ({ order: ((j && j.order) || []).slice(0, 60) }) },
   '/api/send-date': { kind: 'edit', when: b => !!b.send && 'date' in b, summary: b => `${BOARD_ROW_HE[b.send] || 'שליחה'} של אירוע ${tok8(b.token)} → ${String(b.date || '').slice(0, 10) || 'חזרה לברירת המחדל'}`,
     details: b => ({ token: tok8(b.token), row: String(b.send), date: String(b.date || '').slice(0, 10) }) },
@@ -15013,6 +15034,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       return handleNoticeSchedule(request, env, origin, { ...guestNoticeDeps(env), who: async (rq, body) => actorLabel(await actorOf(env, rq, body, actorDeps())) });
     }
     if (url.pathname === '/api/clarify' && request.method === 'POST') return handleClarify(request, env, origin, clarifyDeps(env));   /* 27/12 */
+    if (url.pathname === '/api/board-send' && request.method === 'POST') return handleBoardSend(request, env, origin, boardSendDeps(env));   /* 29/12 the send board's "+" */
     if (url.pathname === '/api/client-notice-cancel' && request.method === 'POST') return handleNoticeCancel(request, env, origin, guestNoticeDeps(env));
     if (url.pathname === '/api/calls-addon-date' && request.method === 'POST') {
       return handleCallsAddonDate(request, env, origin, { okJson, deny, tokenRecord, overBudget, logEvent, clientStopOf, ilDate,
