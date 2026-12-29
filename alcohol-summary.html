@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>סיכום אלכוהול · ishur.io</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/fonts.css">
+<script src="config.js"></script>
+<style>
+  /* 29/12/26 ניהול אלכוהול באירוע: the one-page summary the couple can print. Opens from their board (dashboard.html), with the
+     board's own link id; the numbers come from the same answer the board shows (worker/alcohol.js, POST /api/alcohol).
+     Nothing is sent from here. Always printed on white. */
+  :root{--ink:#1B2420;--ink2:#4A554E;--ink3:#6F7B74;--bg:#F8F4EA;--card:#fff;--bdr:#E3E1D8;--green:#0F4C35;--gold:#A8853C}
+  @media (prefers-color-scheme:dark){:root{--ink:#ECEFEA;--ink2:#C9CFC7;--ink3:#97A098;--bg:#0C1210;--card:#151C18;--bdr:#2A332E;--green:#8FD3AE;--gold:#C7AE7A}}
+  *{margin:0;padding:0;box-sizing:border-box}[hidden]{display:none!important}
+  body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5;padding:1.2rem 14px 3rem}
+  .page{max-width:720px;margin:0 auto;background:var(--card);border:1px solid var(--bdr);border-radius:8px;padding:1.6rem 1.4rem}
+  .brand{font-size:.8rem;color:var(--gold);letter-spacing:.04em;margin-bottom:.3rem}
+  h1{font-family:'Frank Ruhl Libre',serif;font-size:1.5rem;font-weight:700;margin-bottom:.2rem}
+  .meta{color:var(--ink2);font-size:.95rem;margin-bottom:1.2rem}
+  table{width:100%;border-collapse:collapse;font-size:1rem}
+  th,td{padding:.6rem .5rem;border-bottom:1px solid var(--bdr);text-align:center;font-variant-numeric:tabular-nums}
+  th{font-size:.82rem;font-weight:500;color:var(--ink2)}
+  th:first-child,td:first-child{text-align:start}
+  td small{color:var(--ink3);margin-inline-start:.35rem}
+  tfoot td{font-weight:700;border-bottom:0;border-top:2px solid var(--ink)}
+  .note{margin-top:1.2rem;padding:.8rem .9rem;border:1px solid var(--bdr);border-radius:8px;font-size:.95rem}
+  .note b{display:block;font-size:.8rem;font-weight:500;color:var(--ink2);margin-bottom:.2rem}
+  .sig{margin-top:1.2rem;font-size:.82rem;color:var(--ink3)}
+  .acts{max-width:720px;margin:1rem auto 0;display:flex;gap:.6rem}
+  .acts button,.acts a{min-height:48px;padding:0 1.2rem;border-radius:8px;border:1.5px solid var(--bdr);background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}
+  .acts button{background:var(--green);border-color:transparent;color:var(--card)}
+  .wait{text-align:center;color:var(--ink2);padding:2.5rem 1rem}
+  @media print{:root{--ink:#000;--ink2:#333;--ink3:#555;--bg:#fff;--card:#fff;--bdr:#bbb;--green:#000;--gold:#555}body{padding:0}.page{border:0;padding:0;max-width:none}.acts{display:none}@page{margin:18mm}}
+</style>
+</head>
+<body>
+<div class="page">
+  <p class="brand">ishur.io · ניהול אלכוהול באירוע</p>
+  <h1 id="ttl">סיכום האלכוהול</h1>
+  <p class="meta" id="meta"></p>
+  <p class="wait" id="wait">טוען…</p>
+  <div id="body" hidden>
+    <table><thead><tr><th>משקה</th><th>הובאו</th><th>נפתחו</th><th>חזרו סגורים</th></tr></thead><tbody id="rows"></tbody>
+      <tfoot><tr><td>סך הכול</td><td id="tB"></td><td id="tO"></td><td id="tR"></td></tr></tfoot></table>
+    <div class="note" id="noteBox" hidden><b>הערת הדיילת</b><span id="noteT"></span></div>
+    <p class="sig" id="sig"></p>
+  </div>
+</div>
+<div class="acts" id="acts" hidden><button type="button" id="print">הדפסה</button><a id="back" href="dashboard.html">חזרה ללוח</a></div>
+<script>
+(function () {
+  var CFG = window.ISHUR_CONFIG, $ = function (id) { return document.getElementById(id); };
+  var tok = (new URLSearchParams(location.search).get('t') || '').trim();
+  function dmy(d) { return /^\d{4}-\d{2}-\d{2}/.test(String(d || '')) ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : ''; }
+  function cell(tr, text, small) { var td = document.createElement('td'); td.textContent = text; if (small) { var s = document.createElement('small'); s.textContent = small; td.appendChild(s); } tr.appendChild(td); }
+  if (!/^[0-9a-f-]{36}$/.test(tok) || !CFG) { $('wait').textContent = 'פותחים את הסיכום מלוח הבקרה של האירוע.'; return; }
+  $('back').href = 'dashboard.html?t=' + encodeURIComponent(tok);
+  fetch(CFG.endpoint('alcohol'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: tok, action: 'get' }) }).then(function (r) { return r.json(); }).then(function (j) {
+    $('acts').hidden = false;
+    if (!j || !j.ok || !j.summary) { $('print').hidden = true; $('wait').textContent = 'הסיכום יופיע כאן בבוקר שאחרי האירוע.'; return; }
+    var s = j.summary, t = s.total || {}, ev = j.event || {};
+    $('meta').textContent = [ev.name, dmy(ev.date)].filter(Boolean).join(' · ');
+    (s.rows || []).forEach(function (r) { var tr = document.createElement('tr'); cell(tr, r.name, r.size); cell(tr, r.brought); cell(tr, r.opened); cell(tr, r.returned); $('rows').appendChild(tr); });
+    $('tB').textContent = t.brought; $('tO').textContent = t.opened; $('tR').textContent = t.returned;
+    if (s.note) { $('noteT').textContent = s.note; $('noteBox').hidden = false; }
+    $('sig').textContent = 'נספר ונמסר על ידי הדיילת' + (s.by ? ' ' + s.by : '') + ' מצוות ishur.io.';
+    $('wait').hidden = true; $('body').hidden = false;
+  }).catch(function () { $('wait').textContent = 'הסיכום לא נטען כרגע. נסו שוב בעוד רגע.'; });
+  $('print').addEventListener('click', function () { window.print(); });
+})();
+</script>
+</body>
+</html>
