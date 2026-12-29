@@ -47,6 +47,25 @@ input:focus{outline:0;border-color:var(--pine);box-shadow:0 0 0 3px color-mix(in
 .cal em{grid-column:1/-1;font-style:normal;font-weight:700;font-size:.95rem;color:var(--pine);margin-top:4px}
 .cal button[aria-pressed=true]{background:var(--warn);border-color:var(--warn);color:#fff;text-decoration:line-through}
 .cal i{display:block}
+/* 29/12 night: the availability step follows the role. An agent marks shifts per weekday; both roles get two blocks */
+.cal button[data-p=m],.cal button[data-p=e]{background:var(--card);border-color:var(--warn);color:var(--warn);text-decoration:none;line-height:1.05;padding-top:2px}
+.cal button[data-p=m]::after,.cal button[data-p=e]::after{display:block;font-size:.62rem;font-weight:600}
+.cal button[data-p=m]::after{content:'בלי בוקר'}.cal button[data-p=e]::after{content:'בלי ערב'}
+.cal button.cur{box-shadow:0 0 0 3px color-mix(in srgb,var(--pine) 30%,transparent);border-color:var(--pine)}
+.wk{display:grid;grid-template-columns:2.4rem repeat(4,1fr);gap:6px;align-items:center;flex:none}
+.wk b{font-size:.78rem;font-weight:600;color:var(--ink2);text-align:center;line-height:1.2}.wk b small{display:block;font-weight:400;color:var(--ink3);font-size:.68rem;font-variant-numeric:tabular-nums;direction:ltr}
+.wk .dn{font-weight:700;color:var(--ink);font-size:1rem;text-align:start}
+.wk button{height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:transparent;font:inherit;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .1s ease-out,background-color .15s ease-out,border-color .15s ease-out}
+.wk button:active{transform:scale(.94)}
+.wk button[aria-pressed=true]{background:var(--pine);border-color:var(--pine);color:var(--paper)}
+.wk button.all{border-style:dashed;color:var(--ink3);font-weight:500;font-size:.8rem}.wk button.all[aria-pressed=true]{border-style:solid;color:var(--paper)}
+.blk{margin:16px 0 2px;font-size:1.1rem}.blk:first-of-type{margin-top:4px}.bsub{color:var(--ink2);font-size:.92rem;margin:0 0 .6rem;flex:none}
+.pick3{flex:none;position:sticky;bottom:0;z-index:2;margin-top:10px;padding:10px;border:1px solid var(--pine);border-radius:8px;background:var(--card);box-shadow:0 -8px 22px rgba(0,0,0,.14)}   /* stays in sight under the long calendar */
+.pick3 p{margin:0 0 8px;font-weight:600}.pick3 div{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pick3 button{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit;font-weight:500;font-size:.95rem;cursor:pointer}
+.pick3 button[aria-pressed=true]{background:var(--warn);border-color:var(--warn);color:#fff}.pick3 button.ok[aria-pressed=true]{background:var(--pine);border-color:var(--pine);color:var(--paper)}
+.sum{flex:none;margin:.6rem 0 0;font-size:.92rem;color:var(--ink2)}.sum:empty{display:none}
+.cal,.wk,#repBlock,#hostBlock{flex:none}
 textarea{width:100%;margin-top:14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:1rem;padding:10px 14px;resize:none}
 textarea:focus{outline:0;border-color:var(--pine)}
 [data-step=off] h1{font-size:1.6rem}[data-step=off] .sub{margin-bottom:.7rem}[data-step=off] .sub b{color:var(--ink)}[data-step=off] .go{margin-top:14px}
@@ -118,9 +137,22 @@ textarea:focus{outline:0;border-color:var(--pine)}
       <button class="go" type="submit">המשך</button>
     </section>
     <section class="step" data-step="off">
-      <h1>הזמינות שלך בחודש הקרוב</h1>
-      <p class="sub"><b id="span"></b> · לוחצים על תאריך שאת לא יכולה, והוא נצבע באדום.</p>
-      <div class="cal" id="cal" role="group" aria-label="תאריכים בחודש הקרוב"></div>
+      <h1 id="offH">הזמינות שלך בחודש הקרוב</h1>
+      <p class="sub" id="offSub"><b id="span"></b> · לוחצים על תאריך שאת לא יכולה, והוא נצבע באדום.</p>
+      <div id="repBlock" hidden>
+        <h2 class="q2 blk" id="repT" hidden>זמינות לשיחות (בוקר/יום)</h2>
+        <p class="bsub" id="repSub" hidden>בכל יום, לוחצים על המשמרות שאת יכולה.</p>
+        <div class="wk" id="wk" role="group" aria-label="משמרות לפי יום בשבוע"></div>
+        <p class="sum" id="wkSum" aria-live="polite"></p>
+        <p class="need" id="eWk" role="alert"></p>
+      </div>
+      <div id="hostBlock">
+        <h2 class="q2 blk" id="hostT" hidden>זמינות לאירועים (ערב)</h2>
+        <p class="bsub" id="hostSub" hidden><b id="span2"></b> · לוחצים על תאריך שאת לא יכולה, ובוחרים: בבוקר, בערב או בכלל.</p>
+        <div class="cal" id="cal" role="group" aria-label="תאריכים בחודש הקרוב"></div>
+        <div class="pick3" id="pick3" hidden><p id="pickT"></p><div><button type="button" data-p="m">לא זמינה בבוקר</button><button type="button" data-p="e">לא זמינה בערב</button><button type="button" data-p="all">לא זמינה בכלל</button><button type="button" class="ok" data-p="">זמינה</button></div></div>
+        <p class="sum" id="offSum" aria-live="polite"></p>
+      </div>
       <textarea id="note" maxlength="500" rows="2" placeholder="הערה, שאלה או משהו שתרצי לספר (לא חובה)" aria-label="הערה או שאלה"></textarea>
       <div class="hp" aria-hidden="true"><label for="website">אתר</label><input id="website" type="text" tabindex="-1" autocomplete="off"></div>
       <button class="go" id="send" type="submit">שליחה</button>
@@ -154,20 +186,59 @@ textarea:focus{outline:0;border-color:var(--pine)}
       var iso = x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2), m = x.getMonth();
       if (m !== lastM) { months.push(MON[m]); h += '<em>' + MON[m] + ' ' + x.getFullYear() + '</em>'; for (var j = 0; j < wd; j++) h += '<i></i>'; lastM = m; }
       h += '<button type="button" data-d="' + iso + '" aria-pressed="false" aria-label="' + x.getDate() + ' ב' + MON[m] + '">' + x.getDate() + '</button>'; }
-    $('cal').innerHTML = h; $('span').textContent = months.join(' – ');
-    $('cal').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); });
+    $('cal').innerHTML = h; $('span').textContent = $('span2').textContent = months.join(' – ');
+    /* a hostess: one tap = cannot that evening. Both roles: a tap opens three choices for that date (morning / evening / at all) */
+    var DN = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'], PW = { m: 'לא זמינה בבוקר', e: 'לא זמינה בערב', all: 'לא זמינה בכלל' }, cur = null;
+    function lab(b) { var p = b.getAttribute('data-d').split('-'); return DN[new Date(+p[0], +p[1] - 1, +p[2], 12).getDay()] + ' ' + p[2] + '/' + p[1]; }
+    function setP(b, p) { if (p) b.setAttribute('data-p', p); else b.removeAttribute('data-p'); b.setAttribute('aria-pressed', p ? 'true' : 'false'); }
+    function sum() { var both = jobVal() === 'both'; $('offSum').textContent = both ? [].map.call(document.querySelectorAll('#cal button[data-p]'), function (b) { return lab(b) + ': ' + PW[b.getAttribute('data-p')]; }).join(' · ') : ''; }
+    function pickFor(b) { [].forEach.call(document.querySelectorAll('#cal button.cur'), function (x) { x.classList.remove('cur'); }); cur = b; $('pick3').hidden = !b; if (!b) return; b.classList.add('cur'); $('pickT').textContent = lab(b) + ':';
+      var p = b.getAttribute('data-p') || ''; [].forEach.call($('pick3').querySelectorAll('button'), function (x) { x.setAttribute('aria-pressed', b.hasAttribute('data-p') && x.getAttribute('data-p') === p ? 'true' : 'false'); }); }
+    $('cal').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return;
+      if (jobVal() === 'both') { pickFor(b); return; }
+      setP(b, b.getAttribute('aria-pressed') === 'true' ? '' : 'all'); });
+    $('pick3').addEventListener('click', function (e) { var x = e.target.closest('button'); if (!x || !cur) return; setP(cur, x.getAttribute('data-p')); pickFor(null); sum(); });
+    window.__offSum = function () { pickFor(null); sum(); };
   })();
+  /* 29/12 night: an agent's week: the three shifts the planner has (the owner's hours), Sunday to Thursday, Friday the morning only */
+  var SHIFTS = [{ id: 'm', he: 'בוקר', from: '09:00', to: '13:00' }, { id: 'n', he: 'צהריים', from: '13:00', to: '17:00' }, { id: 'e', he: 'ערב', from: '17:00', to: '21:00' }], WD = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳'], WDL = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי'];
+  function wkHead() { var hh = function (x) { return x.from.slice(0, 2).replace(/^0/, '') + '–' + x.to.slice(0, 2).replace(/^0/, ''); }; [].forEach.call(document.querySelectorAll('#wk b[data-h]'), function (b, i) { b.innerHTML = SHIFTS[i].he + '<small>' + hh(SHIFTS[i]) + '</small>'; }); }
+  (function () {
+    var h = '<span></span><b data-h></b><b data-h></b><b data-h></b><b>כל היום</b>';
+    WD.forEach(function (d, i) { h += '<span class="dn">' + d + '</span>' + SHIFTS.map(function (s) { return i === 5 && s.id !== 'm' ? '<span></span>' : '<button type="button" data-w="' + i + '" data-s="' + s.id + '" aria-pressed="false" aria-label="יום ' + WDL[i] + ', ' + s.he + '">✓</button>'; }).join('') + (i === 5 ? '<span></span>' : '<button type="button" class="all" data-w="' + i + '" data-all aria-pressed="false" aria-label="יום ' + WDL[i] + ', כל היום">הכול</button>'); });
+    $('wk').innerHTML = h; wkHead();
+    function row(i) { return [].slice.call(document.querySelectorAll('#wk button[data-s][data-w="' + i + '"]')); }
+    function sync() { WD.forEach(function (d, i) { var a = document.querySelector('#wk button[data-all][data-w="' + i + '"]'); if (a) a.setAttribute('aria-pressed', row(i).every(function (b) { return b.getAttribute('aria-pressed') === 'true'; }) ? 'true' : 'false'); });
+      var parts = []; WD.forEach(function (d, i) { var on = row(i).filter(function (b) { return b.getAttribute('aria-pressed') === 'true'; }).map(function (b) { return b.getAttribute('data-s'); }); if (on.length) parts.push(d + ': ' + (on.length === 3 ? 'כל היום' : on.map(function (id) { return SHIFTS.filter(function (s) { return s.id === id; })[0].he; }).join(', '))); });
+      $('wkSum').textContent = parts.join(' · '); if (parts.length) $('eWk').textContent = ''; }
+    $('wk').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; var i = b.getAttribute('data-w');
+      if (b.hasAttribute('data-all')) { var to = b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'; row(i).forEach(function (x) { x.setAttribute('aria-pressed', to); }); }
+      else b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+      sync(); });
+  })();
+  function repDays() { var o = {}; [].forEach.call(document.querySelectorAll('#wk button[data-s][aria-pressed=true]'), function (b) { var i = b.getAttribute('data-w'); (o[i] = o[i] || []).push(b.getAttribute('data-s')); }); return o; }
+  var asked = false;
+  function askShifts() { if (asked) return; asked = true; try { fetch(applyUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ask: 'shifts' }) }).then(function (r) { return r.json(); }).then(function (j) { if (j && j.shifts && j.shifts.length === 3) { SHIFTS.forEach(function (s, i) { if (j.shifts[i] && j.shifts[i].id === s.id) { s.from = String(j.shifts[i].from); s.to = String(j.shifts[i].to); } }); wkHead(); } }).catch(function () {}); } catch (e) {} }
+  function applyUrl() { var base = ''; try { base = String(window.ISHUR_CONFIG.endpoint('callers') || ''); } catch (e2) {} return /\/api\/callers$/.test(base) ? base.replace(/\/api\/callers$/, '/api/hostess-apply') : 'https://go.ishur.io/api/hostess-apply'; }
+  /* the last screen, by the role chosen on the first */
+  function offMode() { var j = jobVal(), rep = j !== 'hostess', host = j !== 'rep', both = j === 'both';
+    $('repBlock').hidden = !rep; $('hostBlock').hidden = !host; ['repT', 'repSub', 'hostT', 'hostSub'].forEach(function (id) { $(id).hidden = !both; });
+    $('offH').textContent = both ? 'הזמינות שלך' : rep ? 'מתי אפשר לעבוד בטלפון?' : 'הזמינות שלך בחודש הקרוב';
+    $('offSub').hidden = both; if (!host) $('offSub').textContent = 'בכל יום, לוחצים על המשמרות שאת יכולה.'; else if (!both) { $('offSub').innerHTML = '<b id="span"></b> · לוחצים על תאריך שאת לא יכולה, והוא נצבע באדום.'; $('offSub').firstChild.textContent = $('span2').textContent; }
+    if (rep) askShifts(); window.__offSum(); }
   function vals(name) { return [].map.call(document.querySelectorAll('input[name=' + name + ']:checked'), function (i) { return i.value; }); }
   function phoneOk(v) { var d = v.replace(/\D/g, ''); if (d.indexOf('972') === 0) d = '0' + d.slice(3); return /^05\d{8}$/.test(d); }
   var src = ''; try { src = (new URLSearchParams(location.search).get('s') || '').slice(0, 40); } catch (e) {}
   var steps = [].slice.call(document.querySelectorAll('.step')), at = 0, Q = 4, busy = false;
-  var NEED = { name: ['eName', 'נשמח לדעת איך קוראים לך.'], phone: ['ePhone', 'צריך מספר נייד ישראלי מלא, כדי שנוכל לחזור אליך.'], areas: ['eAreas', 'בוחרים לפחות אזור אחד.'], car: ['eCar', 'בוחרים כן או לא.'] };
+  var NEED = { off: ['eWk', 'בוחרים לפחות משמרת אחת.'], name: ['eName', 'נשמח לדעת איך קוראים לך.'], phone: ['ePhone', 'צריך מספר נייד ישראלי מלא, כדי שנוכל לחזור אליך.'], areas: ['eAreas', 'בוחרים לפחות אזור אחד.'], car: ['eCar', 'בוחרים כן או לא.'] };
   function carVal() { var c = document.querySelector('#car input:checked'); return c ? c.value : ''; }
   function jobVal() { return (document.querySelector('input[name=job]:checked') || {}).value || 'hostess'; }
   function valid(k) { if ((k === 'areas' || k === 'car') && jobVal() === 'rep') return true;   /* areas and a way to get there are for events */
+    if (k === 'off') return jobVal() === 'hostess' || Object.keys(repDays()).length > 0;
     return k === 'name' ? $('name').value.trim().length >= 2 : k === 'phone' ? phoneOk($('phone').value) : k === 'areas' ? vals('areas').length > 0 : k === 'car' ? !!carVal() : true; }
   function show(i) {
     steps.forEach(function (s, j) { s.classList.toggle('on', j === i); s.classList.toggle('past', j < i); s.setAttribute('aria-hidden', j === i ? 'false' : 'true'); });
+    if (steps[i].getAttribute('data-step') === 'off') offMode();
     at = i; var done = i >= Q; $('f').classList.toggle('long', i === 2 || i === 3);
     $('top').style.visibility = done ? 'hidden' : 'visible'; $('back').hidden = i === 0 || done;
     $('prog').style.width = Math.round((Math.min(i, Q) + (done ? 0 : 1)) / Q * 100) + '%'; $('n').textContent = (Math.min(i, Q - 1) + 1) + ' מתוך ' + Q;
@@ -188,9 +259,11 @@ textarea:focus{outline:0;border-color:var(--pine)}
     if (at < Q - 1) { show(at + 1); return; }
     busy = true; var btn = $('send'); btn.disabled = true; btn.textContent = 'שולחים…';
     var job = jobVal();
-    var body = { roles: job === 'both' ? ['hostess', 'rep'] : [job], name: $('name').value.trim(), phone: $('phone').value.trim(), areas: vals('areas'), car: carVal(), off: [].map.call(document.querySelectorAll('#cal button[aria-pressed=true]'), function (x) { return x.getAttribute('data-d'); }), note: $('note').value, website: $('website').value, src: src };
-    var base = ''; try { base = String(window.ISHUR_CONFIG.endpoint('callers') || ''); } catch (e2) {}
-    var url = /\/api\/callers$/.test(base) ? base.replace(/\/api\/callers$/, '/api/hostess-apply') : 'https://go.ishur.io/api/hostess-apply';
+    var marked = [].slice.call(document.querySelectorAll('#cal button[aria-pressed=true]')), parts = {}; marked.forEach(function (x) { parts[x.getAttribute('data-d')] = x.getAttribute('data-p') || 'all'; });
+    var body = { roles: job === 'both' ? ['hostess', 'rep'] : [job], name: $('name').value.trim(), phone: $('phone').value.trim(), areas: vals('areas'), car: carVal(), off: job === 'rep' ? [] : marked.filter(function (x) { return x.getAttribute('data-p') !== 'm'; }).map(function (x) { return x.getAttribute('data-d'); }), note: $('note').value, website: $('website').value, src: src };
+    if (job !== 'hostess') body.rep_days = repDays();
+    if (job === 'both') body.off_parts = parts;
+    var url = applyUrl();
     var tries = 0, again = function () { busy = false; btn.disabled = false; btn.textContent = 'שליחה שוב'; };
     var send = function () {
       tries++;

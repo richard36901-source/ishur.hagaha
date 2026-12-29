@@ -39,6 +39,19 @@ export function cleanOff(list, today) {
   const max = new Date(Date.parse(today + 'T00:00:00Z') + 70 * 86400e3).toISOString().slice(0, 10);
   return [...new Set((Array.isArray(list) ? list : []).map(String).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x) && x >= today && x <= max && ![5, 6].includes(new Date(x + 'T00:00:00Z').getUTCDay())))].sort().slice(0, 40);
 }
+/* 29/12 night: an agent's daily availability from the form: {dow: [shift ids]} for Sunday (0) to Friday (5; Friday has the morning only) */
+const SH = ['m', 'n', 'e'];
+export function cleanRepDays(v) {
+  const out = {}; if (!v || typeof v !== 'object') return out;
+  for (let d = 0; d <= 5; d++) { const ids = SH.filter(id => (Array.isArray(v[d]) ? v[d].map(String) : []).includes(id) && (d < 5 || id === 'm')); if (ids.length) out[d] = ids; }
+  return out;
+}
+/* both roles: a date she cannot, and which part of it: 'm' the morning (calls), 'e' the evening (events), 'all' */
+export function cleanOffParts(v, today) {
+  const out = {}; if (!v || typeof v !== 'object') return out;
+  for (const date of cleanOff(Object.keys(v), today)) if (['m', 'e', 'all'].includes(v[date])) out[date] = v[date];
+  return out;
+}
 export function parseApply(b = {}) {
   const name = clean(b.name, 60), phone = normPhone(b.phone);
   if (name.length < 2) return { error: 'name' };
@@ -53,6 +66,8 @@ export async function handleApply(request, env, origin, d) {
   let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
   if (!env.RATE) return d.okJson({ ok: true }, origin);
   const now = d.now ? d.now() : Date.now();
+  /* the form asks once for the hours of the three shifts (the owner's settings); nothing is stored */
+  if (b.ask === 'shifts') return d.okJson({ ok: true, shifts: d.repShifts ? await d.repShifts(env).catch(() => null) : null }, origin);
   const p = parseApply(b);
   if (p.error) return d.okJson({ ok: false, field: p.error }, origin);
   const ip = request.headers.get('cf-connecting-ip') || 'x', hk = `hcandip:${ip}:${new Date(now).toISOString().slice(0, 13)}`;
@@ -60,6 +75,10 @@ export async function handleApply(request, env, origin, d) {
   if (seen >= 60) return d.okJson({ ok: true }, origin);
   await env.RATE.put(hk, String(seen + 1), { expirationTtl: 7200 }).catch(() => {});
   if (b.off != null) p.off = cleanOff(b.off, ilDay(now));
+  /* 29/12 night: the availability step follows the role. An agent: shifts per weekday. Both: also, per date, which part she cannot */
+  if (p.roles.includes('rep') && b.rep_days != null) p.rep_days = cleanRepDays(b.rep_days);
+  if (p.roles.length > 1 && b.off_parts != null) { p.off_parts = cleanOffParts(b.off_parts, ilDay(now)); p.off = Object.keys(p.off_parts).filter(x => p.off_parts[x] !== 'm'); }
+  if (!p.roles.includes('hostess')) p.off = [];
   const flag = clean(b.website, 50) ? 'hp' : seen >= 6 ? 'flood' : '';
   const old = pj(await env.RATE.get('hcand:' + p.phone).catch(() => null) || 'null');
   if (old && flag) return d.okJson({ ok: true }, origin);   /* a doubtful submission never overwrites a record */
@@ -133,6 +152,7 @@ const view = (r, sh, today, staff, wk, caller, rw) => { const mine = sh[r.phone]
     staff: !!staff, form: !!r.form, events: mine.filter(x => x.date < today).length, coming: mine.filter(x => x.date >= today).length, shifts: mine.slice(0, 40),
     ratings: r.ratings || [], stars: avgStars(r.ratings), calls: (r.contacts || []).length, last_call: ((r.contacts || [])[0] || {}).at || '',
     week: wk && wk.at ? { at: wk.at, week: wk.week || '', can: (wk.can || []).filter(x => x >= today), off: (wk.off || []).filter(x => x >= today) } : null,   /* 29/12 her answer to the weekly availability link */
+    rep_days: r.rep_days || null, off_parts: r.off_parts || null,
     rep_only: !!r.rep_only,   /* added in the call-centre screen, never filled the form: no recruiting status to change */
     rep_week: rw && rw.at ? { at: rw.at, shifts: Object.keys(rw.can || {}).filter(x => x >= today).reduce((n, x) => n + (rw.can[x] || []).length, 0) } : null,   /* an agent's answer: how many shifts she can */
     to_rate: mine.filter(x => x.date < today && !(r.ratings || []).some(q => q.tok8 === x.tok8)).slice(0, 3) }; };
@@ -233,6 +253,8 @@ export async function handleCands(request, env, origin, d) {
   await env.RATE.put('hcand:' + phone, JSON.stringify(rec));
   let st2 = active && jobs.includes('hostess') ? await enroll(env, rec, now) : st;
   let cl2 = active && jobs.includes('rep') && (was.status !== 'active' || was.jobs !== jobs.join()) ? await enrollRep(env, rec, now) : cl;
+  /* 29/12 night: what she answered in the form about shifts becomes her weekly pattern, so the planner starts with it (never over an existing one) */
+  if (cl2 && cl2 !== cl && rec.rep_days && d.repDefaults) await d.repDefaults(env, phone, rec.rep_days, rec.off_parts || {}, { now }).catch(() => null);
   /* 29/12 "ביטול" right after "סימון כגויסה": the tap is taken back whole, so she leaves the lists it put her on. Only a record
      that recruiting itself made in the last minutes goes: one that was there before (older, or made in another screen, or a
      caller who already has a sign-in) stays. A plain move back to candidates (no undo) never removes anybody. */

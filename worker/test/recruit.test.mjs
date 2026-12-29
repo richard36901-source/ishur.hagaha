@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { CHANGE_ROUTES } from '../index.js';
-import { parseApply, handleApply, handleCands, handleWeek, avgStars, cleanOff, enroll, STATUSES } from '../recruit.js';
+import { parseApply, handleApply, handleCands, handleWeek, avgStars, cleanOff, cleanRepDays, cleanOffParts, enroll, STATUSES } from '../recruit.js';
 import { rolesOf } from '../roles.js';
 import { okJson, deny, isAdmin } from '../lib.js';
 
@@ -279,4 +279,38 @@ test('29/12 "ביטול" after "סימון כגויסה": the fresh records recr
   await cands(env, OWNER, { action: 'set', phone: P3, status: 'active' });
   await cands(env, OWNER, { action: 'set', phone: P3, status: 'active', undo: true });
   assert.ok(await env.RATE.get('staff:' + P3));
+});
+
+test('29/12 night, availability by role: a hostess keeps her dates; an agent stores shifts per weekday; both store the part of each date; recruiting copies the agent part to her weekly pattern', async () => {
+  const { saveRepDefaults, formShifts, repDefaults, DEFAULT_SHIFTS } = await import('../crew.js');
+  assert.deepEqual(cleanRepDays({ 0: ['m', 'x', 'e'], 2: ['n'], 5: ['m', 'e'], 6: ['m'], 9: ['m'] }), { 0: ['m', 'e'], 2: ['n'], 5: ['m'] }, 'Friday: the morning only; no Saturday');
+  assert.deepEqual(cleanOffParts({ '2026-12-29': 'm', '2026-12-30': 'zzz', '2027-01-02': 'all', '2026-12-31': 'all', '2020-01-01': 'e' }, '2026-12-27'), { '2026-12-29': 'm', '2026-12-31': 'all' }, 'real coming weekdays, known parts');
+  const P2 = '972500000031', P3 = '972500000032', env = mkEnv();
+  const dA2 = { ...dA, repShifts: formShifts }, dC2 = { ...dC, repDefaults: saveRepDefaults };
+  const ap = async (body, ip) => (await handleApply(new Request('https://x/api/hostess-apply', { method: 'POST', headers: { 'cf-connecting-ip': ip }, body: JSON.stringify(body) }), env, '', dA2)).json();
+  const cd = async body => (await handleCands(new Request('https://x/api/hostess-cands', { method: 'POST', headers: { 'x-ishur-user': OWNER }, body: JSON.stringify({ admin_key: 'k', ...body }) }), env, '', dC2)).json();
+  /* the form asks for the hours once; nothing is stored */
+  const sh = await ap({ ask: 'shifts' }, '9.9.9.1'); assert.deepEqual(sh.shifts.map(s => [s.id, s.he, s.from, s.to]), [['m', 'בוקר', '09:00', '13:00'], ['n', 'צהריים', '13:00', '17:00'], ['e', 'ערב', '17:00', '21:00']]);
+  assert.equal([...env.RATE.m.keys()].filter(k => k.startsWith('hcand')).length, 0);
+  /* a hostess only: as before */
+  await ap({ ...FORM, off: ['2026-12-29'], rep_days: { 0: ['m'] }, off_parts: { '2026-12-30': 'm' } }, '9.9.9.2');
+  let rec = JSON.parse(await env.RATE.get('hcand:' + P1)); assert.deepEqual([rec.off, rec.rep_days, rec.off_parts], [['2026-12-29'], undefined, undefined]);
+  /* an agent only: shifts per weekday, no event dates */
+  await ap({ ...FORM, name: 'מאיה בדיקה', phone: P2, roles: ['rep'], off: ['2026-12-29'], rep_days: { 0: ['m', 'n', 'e'], 1: ['m'], 5: ['m'] } }, '9.9.9.3');
+  rec = JSON.parse(await env.RATE.get('hcand:' + P2)); assert.deepEqual([rec.rep_days, rec.off, rec.off_parts], [{ 0: ['m', 'n', 'e'], 1: ['m'], 5: ['m'] }, [], undefined]);
+  /* both: the part of each date; "not in the morning" is not an evening she cannot */
+  await ap({ ...FORM, name: 'נועה בדיקה', phone: P3, roles: ['hostess', 'rep'], rep_days: { 2: ['m', 'n'], 3: ['m', 'n', 'e'] }, off_parts: { '2026-12-29': 'm', '2026-12-30': 'e', '2026-12-31': 'all' } }, '9.9.9.4');
+  rec = JSON.parse(await env.RATE.get('hcand:' + P3)); assert.deepEqual([rec.off_parts, rec.off], [{ '2026-12-29': 'm', '2026-12-30': 'e', '2026-12-31': 'all' }, ['2026-12-30', '2026-12-31']]);
+  let r = await cd({ action: 'list' }); const row = r.rows.find(x => x.phone === P3); assert.deepEqual([row.rep_days, row.off_parts['2026-12-29']], [{ 2: ['m', 'n'], 3: ['m', 'n', 'e'] }, 'm']);
+  /* recruited: the weekly pattern the planner reads */
+  await cd({ action: 'set', phone: P3, status: 'active' });
+  const av = JSON.parse(await env.RATE.get('crewavail:r' + P3));
+  assert.deepEqual(av.weekly, { 0: 'off', 1: 'off', 2: [{ from: '09:00', to: '17:00' }], 3: [{ from: '09:00', to: '21:00' }], 4: 'off', 5: 'off', 6: 'off' });
+  assert.deepEqual(av.ex, { '2026-12-29': [{ from: '13:00', to: '17:00' }], '2026-12-30': [{ from: '09:00', to: '17:00' }], '2026-12-31': 'off' }, 'Tue 29/12 without the morning, Wed 30/12 without the evening, Thu 31/12 off');
+  /* a pattern that exists is never replaced */
+  await env.RATE.put('crewavail:r' + P2, JSON.stringify({ weekly: { 0: 'off' }, ex: {} }));
+  await cd({ action: 'set', phone: P2, status: 'active' }); assert.deepEqual(JSON.parse(await env.RATE.get('crewavail:r' + P2)).weekly, { 0: 'off' });
+  /* a hostess only: no agent record at all */
+  await cd({ action: 'set', phone: P1, status: 'active' }); assert.equal(await env.RATE.get('crewavail:r' + P1), null);
+  assert.deepEqual(repDefaults({ 0: ['e'] }, {}, { today: '2026-12-27', shifts: DEFAULT_SHIFTS }).weekly[0], [{ from: '17:00', to: '21:00' }]);
 });
