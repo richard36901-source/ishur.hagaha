@@ -161,7 +161,47 @@ export function dupGuestIds(rows) {
    Row 1 is treated as a header when its phone column is not a phone.
    Kept out: bad phones, landlines, duplicates — each with a reason, so the
    response can tell the client what was left behind. */
-export function guestsFromRows(rows) {
+/* 29/12/26 (Richard: "שיצוא של iPlan יוכל להיכנס אלינו כרשימת מוזמנים… שלא יתקשו עם אקסל"): a file from a hall's system
+   (iPlan, Seatup, any export) does not keep our three columns. Here the columns are FOUND: the phone column by its
+   content, the name by its header (שם / שם מלא, or שם פרטי + שם משפחה joined) or as the fullest text column, the count
+   by its header or as a column of small numbers. The rows come back as name | phone | count, so everything after this
+   point is unchanged. A file that already has the phone in column B is returned as it is. */
+const HDR_NAME = /^(שם( מלא| המוזמן| האורח| אורח)?|name|full ?name|guest( name)?)$/i, HDR_FIRST = /(שם פרטי|פרטי|first)/i, HDR_LAST = /(שם משפחה|משפחה|last|surname)/i;
+const HDR_PARTY = /(כמות|מוזמנים|אורחים|מגיעים|מספר אנשים|סועדים|מס'? ?מוזמנים|qty|guests|count|seats|party)/i, HDR_NOT_PARTY = /(שולחן|table|טלפון|phone|נייד|סטטוס|status)/i;
+export function arrangeGuestColumns(rows) {
+  if (!Array.isArray(rows) || rows.length < 1) return { rows, layout: 'as-is' };
+  const body = rows.slice(0, 400), width = Math.min(30, Math.max(0, ...body.map(r => (r || []).length)));
+  const cell = (r, c) => String((r || [])[c] ?? '').trim();
+  const phoneScore = c => { let n = 0, ok = 0; for (const r of body) { const v = cell(r, c); if (!v) continue; n++; if (isWaPhone(normPhone(v))) ok++; } return { n, ok, share: n ? ok / n : 0 }; };
+  const sc = []; for (let c = 0; c < width; c++) sc.push(phoneScore(c));
+  if (sc[1] && sc[1].ok >= 1 && sc[1].share >= 0.5) return { rows, layout: 'as-is' };
+  let pc = -1; for (let c = 0; c < width; c++) if (sc[c].ok >= 1 && sc[c].share >= 0.5 && (pc < 0 || sc[c].ok > sc[pc].ok)) pc = c;
+  if (pc < 0) return { rows, layout: 'as-is' };
+  /* the header row: the first of the top 6 rows whose phone cell holds words, not a number */
+  let h = -1; for (let i = 0; i < Math.min(6, rows.length); i++) { const v = cell(rows[i], pc); if (v && !/\d{5,}/.test(v)) { h = i; break; } if (isWaPhone(normPhone(v))) break; }
+  const head = h >= 0 ? (rows[h] || []).map(x => String(x ?? '').trim()) : [];
+  const find = re => { for (let c = 0; c < width; c++) if (c !== pc && head[c] && re.test(head[c])) return c; return -1; };
+  let first = find(HDR_FIRST), last = find(HDR_LAST), nameC = -1;
+  for (let c = 0; c < width; c++) if (c !== pc && head[c] && HDR_NAME.test(head[c])) { nameC = c; break; }
+  const textScore = c => { let n = 0; for (const r of body.slice(h + 1)) { const v = cell(r, c); if (v && !/^[\d\s.+()\-]+$/.test(v)) n++; } return n; };
+  if (nameC < 0 && (first < 0 || last < 0)) { let best = -1, bs = 0; for (let c = 0; c < width; c++) { if (c === pc) continue; const t = textScore(c); if (t > bs) { bs = t; best = c; } } nameC = best; first = last = -1; }
+  let partyC = -1; for (let c = 0; c < width; c++) if (c !== pc && head[c] && HDR_PARTY.test(head[c]) && !HDR_NOT_PARTY.test(head[c])) { partyC = c; break; }
+  if (partyC < 0 && !head.length) for (let c = 0; c < width; c++) { if (c === pc || c === nameC) continue; let n = 0, ok = 0; for (const r of body) { const v = cell(r, c); if (!v) continue; n++; if (/^\d{1,2}$/.test(v) && Number(v) >= 1 && Number(v) <= 30) ok++; } if (n >= 2 && ok / n >= 0.8) { partyC = c; break; } }
+  const headKey = head.join('|');
+  const out = [];
+  for (let i = h + 1; i < rows.length; i++) {
+    const r = rows[i] || [];
+    if (head.length && r.map(x => String(x ?? '').trim()).join('|') === headKey) continue;   /* the same header again on a later tab */
+    const name = nameC >= 0 ? cell(r, nameC) : [cell(r, first), cell(r, last)].filter(Boolean).join(' ');
+    const phone = cell(r, pc), party = partyC >= 0 ? cell(r, partyC).replace(/\.0+$/, '') : '';
+    if (!name && !phone) continue;
+    out.push([name, phone, party]);
+  }
+  return { rows: out, layout: 'found', cols: { name: nameC >= 0 ? nameC : [first, last], phone: pc, party: partyC, header_row: h } };
+}
+
+export function guestsFromRows(rows0) {
+  const rows = arrangeGuestColumns(rows0).rows;
   const guests = [], skipped = [], warnings = [], seen = new Set();
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i] || [];
