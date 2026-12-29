@@ -31,7 +31,7 @@ before(() => {
 after(() => { globalThis.fetch = realFetch; });
 beforeEach(() => { calls = []; sheet = { events: [], guests: [] }; });
 const env = (init = {}, extra = {}) => ({ ADMIN_KEY: 'k', APP_KEY: 'app', GROW_KEY: 'gk', HOOK_GROW: 'https://hook.test/grow', GROW_LINK_HOOK: 'https://hook.test/grow-link', HOOK_STATUS: 'https://hook.test/status', HOOK_EVENTS: 'https://hook.test/events',
-  SLACK_ALERT_HOOK: 'https://hook.test/slack', WA_PHONE_ID_CLIENT: 'N', WA_TOKEN: 'ct', LEADS_OWN: 'on', RATE: kv(init), ...extra });
+  SLACK_ALERT_HOOK: 'https://hook.test/slack', WA_PHONE_ID_CLIENT: 'N', WA_TOKEN: 'ct', LEADS_OWN: 'on', DRAFT_FLOW: 'on', RATE: kv(init), ...extra });
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
 let ipN = 0;
 const api = async (e, op, body, ip) => { const r = await worker.fetch(new Request('https://go.ishur.io/api/draft/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip || '10.9.' + (++ipN % 250) + '.1' }, body: JSON.stringify(body) }), e, ctx); return { status: r.status, j: await r.json().catch(() => ({})) }; };
@@ -374,4 +374,110 @@ test('after 31/12 (no winter bundle): the three calls answers still map to the t
     const p = priceOptions({ phone: P972, name: 'דנה בדיקה' }, 132, { calls }, now);
     assert.equal(p.recommended, plan); assert.equal(p.options.find(o => o.key === plan).sum, PKG_PRICES[200][plan]);
   }
+});
+
+/* ── review 29/12: the switch (default off), the belt fails open, repair, the real payment path, the size edge ── */
+const spy = e => { const seen = []; for (const f of ['get', 'put', 'delete', 'getWithMetadata']) { const o = e.RATE[f]; e.RATE[f] = async (k, ...a) => { seen.push(f + ' ' + k); return o(k, ...a); }; } return () => seen.filter(x => /draft/.test(x)); };
+const tickDeps = (e, more = {}) => ({ tokenRecord: async (en, tk) => JSON.parse(en.RATE.m.get('token:' + tk) || 'null'), readSnapshot: async () => ({ events: { values: sheet.events }, guests: { values: sheet.guests } }), logEvent: async () => {}, alert: async () => {},
+  guestFile: async (en, token, rec, file) => { const n = (await file.text()).trim().split('\r\n').length - 1; for (let i = 0; i < n; i++) { const g = Array(30).fill(''); g[28] = token; sheet.guests.push(g); } await en.RATE.put('uploaded:' + token, '1'); return { ok: true, guests: n }; }, ...more });
+const T1 = 'aaaaaaaa-0000-4000-8000-000000000001';
+const sendG = (e, token = T1) => sendTemplate(e, '972521000001', 'ishur_hazmana', ['א', 'ב', 'ג', 'ד', 'ה', 'ו'], '', 'he', 'guests', { token, wave: 1 });
+
+for (const [label, extra] of [['missing', { DRAFT_FLOW: undefined }], ['"off"', { DRAFT_FLOW: 'off' }]]) {
+  test('switch ' + label + ': routes answer off, and a payment, a guest send and the job touch no draft key', async () => {
+    const e = env({ ['draftlock:' + T1]: 'x', draftopen: '{"00000000000000000000000000000001":"972500001234"}', draftpend: '["00000000000000000000000000000001"]', 'draftby:972500001234': '00000000000000000000000000000001' }, { ...extra, WA_PHONE_ID_GUESTS: 'G', WA_TOKEN_GUESTS: 'gt' });
+    const touched = spy(e), n0 = calls.length;
+    for (const op of ['otp', 'login', 'get', 'setup', 'rows', 'price', 'checkout', 'delete', 'prefill']) { const r = await api(e, op, { name: 'דנה בדיקה', phone: PH, token: T1 }); assert.equal(r.status, 503, op); assert.equal(r.j.error, 'off'); }
+    assert.equal(calls.length, n0, 'no code was sent');
+    assert.equal(await ipn(e, { paymentDesc: '50 רשומות בסיס', paymentSum: '50', asmachta: 'OFF-1', payerPhone: PH, fullName: 'דנה בדיקה' }), 'ok');
+    assert.match(e.RATE.m.get('grow:OFF-1'), /^[0-9a-f-]{36}$/, 'a random token, as before the feature');
+    const r = await sendG(e); assert.notEqual(r.error, 'draft-unpaid');
+    assert.deepEqual(await draftsTick(e, tickDeps(e)), { ok: false, off: true });
+    assert.deepEqual((await draftsOnBoard(e, { ok: true, items: [{ phone: P972 }] })).items[0], { phone: P972 });
+    assert.deepEqual(touched(), [], 'no draft key was read or written');
+  });
+}
+
+test('the belt fails OPEN: a store read that throws does not hold a guest send', async () => {
+  const e = env({}, { WA_PHONE_ID_GUESTS: 'G', WA_TOKEN_GUESTS: 'gt' });
+  const T2 = 'aaaaaaaa-0000-4000-8000-000000000002', get = e.RATE.get; let threw = 0;
+  e.RATE.get = async (k, ...a) => { if (k === 'draftlock:' + T2) { threw++; throw new Error('KV down'); } return get(k, ...a); };
+  const r = await sendG(e, T2);
+  assert.equal(threw, 1); assert.notEqual(r.error, 'draft-unpaid');
+  await sendG(e, T2); assert.equal(threw, 2, 'a failed read is not remembered as "no lock"');
+});
+
+test('repair: the payment wrote the event but draftPaid threw; the next run lifts the lock and imports, sends are allowed', async () => {
+  const e = env({}, { WA_PHONE_ID_GUESTS: 'G', WA_TOKEN_GUESTS: 'gt' });
+  const c = await checkout(e, 23), token = c.d().token, put = e.RATE.put; let broke = 0;
+  e.RATE.put = async (k, v, o) => { if (k === 'draft:' + c.id && /"state":"paid"/.test(String(v)) && !broke) { broke++; throw new Error('KV write lost'); } return put(k, v, o); };
+  assert.equal(await ipn(e, { paymentDesc: c.q.description, paymentSum: String(c.q.sum), asmachta: 'DRF-REP', payerPhone: PH, fullName: 'דנה בדיקה', cField1: `q:${c.q.id}|${c.q.code}` }), 'ok');
+  assert.equal(broke, 1);
+  assert.ok(e.RATE.m.get('token:' + token), 'the event exists'); assert.equal(c.d().state, 'checkout'); assert.ok(e.RATE.m.get('draftlock:' + token), 'still locked');
+  assert.equal((await sendG(e, token)).error, 'draft-unpaid');
+  const t = await draftsTick(e, tickDeps(e));
+  assert.equal(t.repaired, 1);
+  assert.equal(e.RATE.m.get('draftlock:' + token), undefined); assert.equal(c.d().state, 'paid'); assert.equal(c.d().ref, 'DRF-REP');
+  assert.equal(sheet.guests.filter(g => g[28] === token).length, 23, 'the typed list was imported');
+  assert.notEqual((await sendG(e, token)).error, 'draft-unpaid');
+  await draftsTick(e, tickDeps(e, { guestFile: async () => { throw new Error('must not write twice'); } }));
+  assert.deepEqual([...e.RATE.m.keys()].filter(k => /^draft(rows|img|by|lock)?:/.test(k)), [], 'verified and cleaned');
+});
+
+test('repair: draftPaid marked the draft paid but the lock and the queue were not written; the next run finishes', async () => {
+  const e = env();
+  const c = await checkout(e, 9), token = c.d().token, del = e.RATE.delete, put = e.RATE.put; let on = true;
+  e.RATE.delete = async k => { if (on && k === 'draftlock:' + token) throw new Error('x'); return del(k); };
+  e.RATE.put = async (k, v, o) => { if (on && (k === 'draftpend' || k === 'draftopen')) throw new Error('x'); return put(k, v, o); };
+  assert.equal(await ipn(e, { paymentDesc: c.q.description, paymentSum: String(c.q.sum), asmachta: 'DRF-REP2', payerPhone: PH, fullName: 'דנה בדיקה', cField1: `q:${c.q.id}|${c.q.code}` }), 'ok');
+  on = false;
+  assert.equal(c.d().state, 'paid'); assert.ok(e.RATE.m.get('draftlock:' + token));
+  const t = await draftsTick(e, tickDeps(e));
+  assert.equal(t.repaired, 1); assert.equal(e.RATE.m.get('draftlock:' + token), undefined);
+  assert.equal(sheet.guests.filter(g => g[28] === token).length, 9);
+});
+
+test('real payment path: with no draft the token is random and no draft key is written; an underpaid draft link takes the random path', async () => {
+  const e = env(); const touched = spy(e);
+  assert.equal(await ipn(e, { paymentDesc: '100 רשומות פרמיום', paymentSum: String(PKG_PRICES[100].pro), asmachta: 'PLAIN-1', payerPhone: '0500001277', fullName: 'רון בדיקה' }), 'ok');
+  assert.match(e.RATE.m.get('grow:PLAIN-1'), /^[0-9a-f-]{36}$/);
+  assert.deepEqual(touched(), ['get draftby:972500001277'], 'one read by key, nothing written');
+  const e2 = env(); const c = await checkout(e2, 23, { calls: 3 });
+  await ipn(e2, { paymentDesc: c.q.description, paymentSum: '5', asmachta: 'DRF-LOW2', payerPhone: PH, fullName: 'דנה בדיקה', cField1: `q:${c.q.id}|${c.q.code}` });
+  const tk = e2.RATE.m.get('grow:DRF-LOW2');
+  if (tk) { assert.match(tk, /^[0-9a-f-]{36}$/); assert.notEqual(tk, c.d().token); }
+  assert.equal(e2.RATE.m.get('token:' + c.d().token), undefined); assert.equal(c.d().state, 'checkout'); assert.ok(e2.RATE.m.get('draftrows:' + c.id));
+});
+
+test('size edge: 300 typed, a 100 package bought through a normal site link → the draft is not adopted, nothing is lost, one info line', async () => {
+  const e = env();
+  const dr = await draftWith(e, 300), token = dr.d().token;
+  assert.equal(await ipn(e, { paymentDesc: '100 רשומות בסיס', paymentSum: String(PKG_PRICES[100].basic), asmachta: 'SITE-BIG', payerPhone: PH, fullName: 'דנה בדיקה' }), 'ok');
+  assert.notEqual(e.RATE.m.get('grow:SITE-BIG'), token); assert.match(e.RATE.m.get('grow:SITE-BIG'), /^[0-9a-f-]{36}$/);
+  assert.equal(dr.d().state, 'draft'); assert.equal(JSON.parse(e.RATE.m.get('draftrows:' + dr.id)).rows.length, 300, 'every typed row is still in the draft');
+  assert.ok(e.RATE.m.get('draftlock:' + token)); assert.equal(sheet.guests.length, 0);
+  const lines = calls.filter(c => c.u === 'https://hook.test/slack' && /הרשימה נשארה בטיוטה/.test(c.body));
+  assert.equal(lines.length, 1); assert.equal(/דנה|0500001234|972500001234/.test(lines[0].body), false, 'counts only');
+  const t = await draftsTick(e, tickDeps(e, { guestFile: async () => { throw new Error('nothing to import'); } }));
+  assert.equal(t.repaired, 0); assert.equal(t.waiting, 0);
+  /* 110 typed on a 100 package is inside the free 10: adopted */
+  const e2 = env(); const d2 = await draftWith(e2, 110);
+  assert.equal(await ipn(e2, { paymentDesc: '100 רשומות בסיס', paymentSum: String(PKG_PRICES[100].basic), asmachta: 'SITE-110', payerPhone: PH, fullName: 'דנה בדיקה' }), 'ok');
+  assert.equal(e2.RATE.m.get('grow:SITE-110'), d2.d().token);
+});
+
+test('a held import is tried once a day, with one red line in all', async () => {
+  const e = env();
+  const c = await checkout(e, 23);
+  await api(e, 'rows', { session: c.session, draft: { rows: rowsN(75) } });
+  assert.equal(await ipn(e, { paymentDesc: c.q.description, paymentSum: String(c.q.sum), asmachta: 'DRF-HOLD', payerPhone: PH, fullName: 'דנה בדיקה', cField1: `q:${c.q.id}|${c.q.code}` }), 'ok');
+  let tries = 0; const alerts = [];
+  const deps = tickDeps(e, { alert: async (...a) => { alerts.push(a); }, guestFile: async () => { tries++; return { ok: false, why: 'over-tier' }; } });
+  const t0 = Date.now();
+  for (let i = 1; i <= 150; i++) await draftsTick(e, deps, t0 + i * 600e3);   /* 25 hours of ten-minute runs */
+  assert.ok(tries <= 3, 'not every ten minutes: ' + tries + ' tries in 25 hours');
+  assert.ok(alerts.length <= 1); assert.equal(JSON.parse(e.RATE.m.get('draftrows:' + c.id)).rows.length, 75);
+  /* the client upgraded: the daily try imports the whole list */
+  await draftsTick(e, tickDeps(e), t0 + 3 * 86400e3);
+  assert.equal(sheet.guests.filter(g => g[28] === c.d().token).length, 75);
 });

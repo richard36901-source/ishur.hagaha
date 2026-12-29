@@ -30,6 +30,7 @@ async function wire(page, S) {
     let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch {}
     S.seen.push({ op, url: u.href, b });
     const J = (o, status = 200) => route.fulfill({ status, json: o });
+    if (S.off) return J({ ok: false, error: 'off' }, 503);
     if (S.down) return J({ ok: false, error: 'not-ready' }, 503);
     if (!/\/api\/draft\//.test(u.pathname)) return J({ ok: true });
     if (op === 'otp') return J({ ok: true });
@@ -201,6 +202,14 @@ async function design(p, label) {
   await shot(p2, '1-signin-down-390-light');
   ok(!p2.errs.length, 'no script errors (down)', p2.errs.join(' | '));
   await p2.context().close();
+}
+/* ── the flow switched off (production today): the page opens on the quiet WhatsApp handoff, no form ── */
+{
+  const S = store(); S.off = true; const p = await open(390, 844, 'light', S);
+  ok(await visible(p) === 'vHelp', 'switched off: the page opens on the WhatsApp handoff', await visible(p));
+  ok(!ERR_WORDS.test(await bodyText(p)) && (await p.getAttribute('#helpA', 'href')).includes('wa.me/972559504499') && !(await p.isVisible('#helpBack')) && !(await p.isVisible('#fPhone')), 'switched off: plain words, the WhatsApp link, no form');
+  ok(S.seen.length === 1 && !S.seen.some(x => x.op === 'otp'), 'switched off: one request, no code asked', S.seen.map(x => x.op).join(','));
+  await shot(p, '0-switched-off-390-light'); await p.context().close();
 }
 /* ── the setup step after the payment (upload.html): the draft's details fill the empty fields only ── */
 {

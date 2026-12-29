@@ -426,14 +426,16 @@ async function post(env, body, channel, ctx) {
   /* 29/12 drafts.js, the belt: an unpaid draft event has no token record, so no send path knows it. If one ever did,
      the guests number still refuses while draftlock:<token> exists. The lock is written before the token can exist,
      so "no lock" is remembered per isolate; "locked" is read again every time (the payment lifts it). */
-  if (channel === 'guests' && ctx && typeof ctx === 'object' && ctx.token && env.RATE && !NO_DRAFT_LOCK.has(ctx.token)) {
-    let locked = true; try { locked = !!(await env.RATE.get('draftlock:' + ctx.token)); } catch {}
+  if (channel === 'guests' && String(env.DRAFT_FLOW || '').toLowerCase() === 'on' && ctx && typeof ctx === 'object' && ctx.token && env.RATE && !NO_DRAFT_LOCK.has(ctx.token)) {
+    /* fails OPEN: a store read that throws does not hold a send (it would hold every paid event). The real gate is
+       structural, a draft has no token record; this lock is only the second belt. Off switch DRAFT_FLOW: no read at all. */
+    let locked = false, read = true; try { locked = !!(await env.RATE.get('draftlock:' + ctx.token)); } catch { read = false; }
     if (locked) {
       try { await logEvent(env, { area: 'שליחה', action: 'שליחה לאורחים של טיוטה שלא שולמה נחסמה', ok: false, review: true, token: String(ctx.token), detail: String((body.template || {}).name || body.type || '') }); } catch {}
       return { ok: false, error: 'draft-unpaid', held: true };
     }
     if (NO_DRAFT_LOCK.size > 5000) NO_DRAFT_LOCK.clear();
-    NO_DRAFT_LOCK.add(ctx.token);
+    if (read) NO_DRAFT_LOCK.add(ctx.token);
   }
   if (channel === 'guests' && !guestsReady(env)) {
     try {

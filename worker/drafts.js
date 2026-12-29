@@ -29,6 +29,7 @@ import { priceQuote, tierFor, recommendPlan, PLAN_HE, OCCASION_HE, coerceHostess
 import { sendLoginCode } from './account.js';
 import { ownOn, findByPhone, newItemId, leadFromRec } from './leads-own.js';
 import { writeChange } from './leads-sync.js';
+import { slackPost } from './slack.js';
 
 export const DRAFT_STATUS = 'טיוטה · לא שולם', DRAFT_STATUS_COLOR = '#e2445c';
 export const MAX_ROWS = 910, FREE = 10, KEEP_DAYS = 90, SLACK_AT = 5;
@@ -132,11 +133,15 @@ async function leadUnmark(env, phone, now) {
 /* the leads board answer: each lead with an open draft carries its live count and last edit (the status label and its
    colour are known to next/leads.html; the stored labels of the status manager are not touched) */
 export async function draftsOnBoard(env, body) {
-  if (!body || !Array.isArray(body.items) || !env.RATE) return body;
+  if (!draftsOn(env) || !body || !Array.isArray(body.items) || !env.RATE) return body;
   const open = (await kvJson(env, K.open)) || {}, by = {};
   for (const id of Object.keys(open).slice(0, 300)) { const d = await readDraft(env, id); if (d && (d.state === 'draft' || d.state === 'checkout')) by[d.phone] = { n: d.n || 0, typed: d.typed || 0, at: new Date(d.edit || d.at).toISOString(), state: d.state }; }
   return { ...body, items: body.items.map(l => (l && by[l.phone] ? { ...l, draft: by[l.phone], guests: by[l.phone].n } : l)) };
 }
+
+/* the switch of the whole flow. Off (or missing) = exactly as before the feature: no route, no key read at a payment,
+   at a guest send or in the ten-minute job. */
+export const draftsOn = env => String((env && env.DRAFT_FLOW) || '').toLowerCase() === 'on';
 
 /* ── routes: POST /api/draft/<op> ── */
 export async function handleDraft(request, env, origin, url, deps, now = Date.now()) {
@@ -144,8 +149,8 @@ export async function handleDraft(request, env, origin, url, deps, now = Date.no
   const no = (status, why) => deps.deny(status, why, origin), ok = o => deps.okJson({ ok: true, ...o }, origin);
   if (request.method !== 'POST') return no(404, 'unknown-route');
   if (!env.RATE || !env.ADMIN_KEY) return no(503, 'not-ready');
-  /* the off switch of the whole flow: DRAFT_FLOW=off (default on). Off = no code is sent, no draft opens, no payment link; the page hands over to WhatsApp */
-  if (String(env.DRAFT_FLOW || '').toLowerCase() === 'off') return no(503, 'off');
+  /* the off switch of the whole flow: DRAFT_FLOW=off (wrangler.toml; missing = off). Off = no code is sent, no draft opens, no payment link; the page hands over to WhatsApp */
+  if (!draftsOn(env)) return no(503, 'off');
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   const multipart = /multipart\/form-data/i.test(request.headers.get('Content-Type') || '');
   let b = {}, form = null;
@@ -307,7 +312,7 @@ export async function handleDraft(request, env, origin, url, deps, now = Date.no
    One shot: a draft that is already paid, or whose reserved token already belongs to another payment, is never reused.
    → { id, token } | null. Reads by key only; changes nothing. */
 export async function draftForPayment(env, { purchase, phone, ref, paid, quoteId, tokenRecord }, now = Date.now()) {
-  if (!env.RATE) return null;
+  if (!draftsOn(env) || !env.RATE) return null;
   const free = async d => {
     if (!d || !TOKEN_RE.test(String(d.token || ''))) return false;
     if (d.state === 'paid') return d.ref === ref;                      /* Grow retries the same payment after a failed write */
@@ -323,6 +328,12 @@ export async function draftForPayment(env, { purchase, phone, ref, paid, quoteId
   const id = await env.RATE.get(K.by(phone)).catch(() => null);
   const d = id ? await readDraft(env, id) : null;
   if (!d || d.phone !== phone || !(await free(d))) return null;
+  /* a normal site link bought a package smaller than what she typed (300 typed, 100 bought): the draft is NOT adopted.
+     The event opens as any purchase does, the typed list stays in her draft (start.html), one info line to the team. */
+  if ((d.n || 0) > Number(purchase.records) + FREE) {
+    try { await slackPost(env, `📝 *טיוטה בלי רשימה* · שולמה חבילה של ${purchase.records} רשומות, בטיוטה של אותו טלפון הוקלדו ${d.n} · הרשימה נשארה בטיוטה ולא נכנסה לאירוע`, { urgent: false, oneoff: true }); } catch {}
+    return null;
+  }
   /* the payment names the draft's own quote but its sum did not cover it (purchaseOf fell back to the words): not activated */
   if (quoteId && quoteId === d.quote) return null;
   /* a payment read by its words opens the draft only at the full list price of the package it names */
@@ -335,9 +346,9 @@ export async function draftForPayment(env, { purchase, phone, ref, paid, quoteId
 /* the payment was written: the draft is paid, its lock is lifted, and it waits for the import */
 export async function draftPaid(env, id, { ref }, now = Date.now()) {
   const d = await readDraft(env, id);
-  if (!d || d.state === 'paid') return d;
-  d.state = 'paid'; d.ref = ref; d.paid_at = now; d.tries = 0;
-  await saveDraft(env, d);
+  if (!d) return d;
+  /* every step can be run again: a step that failed the first time is finished by the ten-minute job (draftsTick) */
+  if (d.state !== 'paid') { d.state = 'paid'; d.ref = ref; d.paid_at = now; d.tries = 0; await saveDraft(env, d); }
   await env.RATE.put(K.setup(d.token), JSON.stringify({ setup: d.setup || {}, image: !!d.img }), { expirationTtl: 400 * DAY }).catch(() => {});
   await env.RATE.delete(K.lock(d.token)).catch(() => {});
   await env.RATE.delete(K.by(d.phone)).catch(() => {});
@@ -348,13 +359,18 @@ export async function draftPaid(env, id, { ref }, now = Date.now()) {
 const csvCell = v => { const s = String(v == null ? '' : v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 export function rowsCsv(rows) { return '\ufeff' + [HEADER, ...rows.map(r => [r.name, r.phone, r.count || 1])].map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n'; }
 
+const MAX_TRIES = 30;
 /* One import attempt. The list goes through the SAME writer as a guest-file upload (deps.guestFile = index.js
    handleGuestFile behind its one-upload lock). The draft is deleted only after the rows are seen in the sheet. */
 export async function importDraft(env, id, deps, now = Date.now()) {
   const d = await readDraft(env, id);
   if (!d || d.state !== 'paid') { await pendIndex(env, l => l.filter(x => x !== id)); return { ok: false, why: 'not-paid' }; }
+  await env.RATE.delete(K.lock(d.token)).catch(() => {});   /* a paid event is never left locked */
+  /* a held import (a list larger than the package, or 30 tries without success) is tried once a day, not every ten minutes */
+  if (d.held && now - (d.last_try || 0) < DAY * 1000) return { ok: false, why: 'held' };
   const fail = async (why, loud) => {
-    d.tries = (d.tries || 0) + 1; d.last_why = why;
+    d.tries = (d.tries || 0) + 1; d.last_why = why; d.last_try = now;
+    if (loud || d.tries >= MAX_TRIES) d.held = true;
     /* one red line: at once for a refusal that will not heal by itself, after an hour of waiting otherwise */
     if (!d.alerted && (loud || d.tries >= 6)) { d.alerted = true;
       await deps.alert(env, 'טיוטה ששולמה', `הרשימה שהוקלדה לפני התשלום עדיין לא נכנסה לאירוע ${d.token.slice(0, 8)} (${why}). הטיוטה שמורה, שום דבר לא נמחק.\n\n🔴 *נדרשת פעולה ממך:* לבדוק את האירוע במסך הלקוחות.`, `${d.n} רשומות`, { oneoff: true, important: true }).catch(() => {}); }
@@ -384,16 +400,26 @@ export async function importDraft(env, id, deps, now = Date.now()) {
 }
 /* the ten-minute job: paid drafts first, then the retention of unpaid ones (3 months after the last edit) */
 export async function draftsTick(env, deps, now = Date.now()) {
-  if (!env.RATE) return { ok: false };
-  const out = { imported: 0, waiting: 0, deleted: 0 };
+  if (!draftsOn(env) || !env.RATE) return { ok: false, off: !draftsOn(env) };
+  const out = { imported: 0, waiting: 0, deleted: 0, repaired: 0 };
   for (const id of ((await kvJson(env, K.pend)) || []).slice(0, 10)) { const r = await importDraft(env, id, deps, now).catch(() => ({ ok: false })); if (r.ok) out.imported++; else out.waiting++; }
-  const open = (await kvJson(env, K.open)) || {}; let n = 0;
-  for (const id of Object.keys(open)) {
-    if (n >= 40) break;
+  /* the open drafts, 25 a run: the window moves with the clock, so every draft is looked at without a stored cursor */
+  const ids = Object.keys((await kvJson(env, K.open)) || {}), WIN = 25, turns = Math.max(1, Math.ceil(ids.length / WIN));
+  const from = (Math.floor(now / 600000) % turns) * WIN;
+  for (const id of ids.slice(from, from + WIN)) {
     const d = await readDraft(env, id);
-    if (!d) { n++; await openIndex(env, m => { delete m[id]; }).catch(() => {}); await env.RATE.delete(K.rows(id)).catch(() => {}); await env.RATE.delete(K.img(id)).catch(() => {}); continue; }
-    if (d.state === 'paid' || now - (d.edit || d.at) < KEEP_DAYS * DAY * 1000) continue;
-    n++; await wipeDraft(env, d); out.deleted++;
+    if (!d) { await openIndex(env, m => { delete m[id]; }).catch(() => {}); await env.RATE.delete(K.rows(id)).catch(() => {}); await env.RATE.delete(K.img(id)).catch(() => {}); continue; }
+    /* repair: the payment wrote the event (its token record exists) but the draft was not marked paid, or a step of
+       draftPaid did not finish. Without this the 400-day lock would hold a paid event for ever. */
+    const rec = d.state === 'paid' ? { ref: d.ref } : (TOKEN_RE.test(String(d.token || '')) ? await deps.tokenRecord(env, d.token).catch(() => null) : null);
+    if (rec) {
+      try { await draftPaid(env, d.id, { ref: rec.ref || d.ref || '' }, now); out.repaired++;
+        await deps.logEvent(env, { area: 'טיוטה', action: 'טיוטה ששולמה הושלמה בתיקון (הנעילה הוסרה, הרשימה בתור לייבוא)', ok: true, review: true, phone: d.phone, token: d.token }).catch(() => {});
+        await importDraft(env, d.id, deps, now); } catch {}
+      continue;
+    }
+    if (now - (d.edit || d.at) < KEEP_DAYS * DAY * 1000) continue;
+    await wipeDraft(env, d); out.deleted++;
     try { await leadUnmark(env, d.phone, now); } catch {}
     await deps.logEvent(env, { area: 'טיוטה', action: `טיוטה שלא שולמה נמחקה אחרי ${KEEP_DAYS} יום בלי עריכה`, ok: true, phone: d.phone }).catch(() => {});
   }

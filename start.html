@@ -214,9 +214,12 @@
   function base(op) { var e = CFG.endpoint ? CFG.endpoint('draft/' + op) : ''; return e || '/api/draft/' + op; }
   function api(op, body) {
     return fetch(base(op), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ session: session }, body || {})) })
-      .then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }, function () { return { ok: false, _status: r.status }; }); })
+      .then(function (r) { return r.json().then(function (j) { j._status = r.status; if (r.status === 503 && j.error === 'off') closed(); return j; }, function () { return { ok: false, _status: r.status }; }); })
       .catch(function () { return { ok: false, _status: 0 }; });
   }
+  /* the flow is switched off (DRAFT_FLOW): one quiet screen with the WhatsApp link, nothing else */
+  var isClosed = false;
+  function closed() { isClosed = true; $('helpT').textContent = 'נשמח לפתוח לכם אירוע יחד'; $('helpS').textContent = 'כתבו לנו בוואטסאפ ונתחיל: נפתח את האירוע ונעזור עם רשימת המוזמנים.'; $('helpA').href = WA; $('helpBack').hidden = true; show('vHelp'); }
   function upload(op, field, file) {
     var fd = new FormData(); fd.append('session', session); fd.append(field, file);
     return fetch(base(op), { method: 'POST', body: fd }).then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }, function () { return { ok: false, _status: r.status }; }); }).catch(function () { return { ok: false, _status: 0 }; });
@@ -224,7 +227,7 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function msg(id, html) { $(id).innerHTML = html || ''; }
   var VIEWS = ['v1', 'v2', 'v3', 'v4', 'vHelp'], STEP = { v1: 'שלב 1 מתוך 4', v2: 'שלב 2 מתוך 4', v3: 'שלב 3 מתוך 4', v4: 'שלב 4 מתוך 4', vHelp: '' };
-  function show(v) { VIEWS.forEach(function (x) { $(x).hidden = x !== v; }); $('stepTxt').textContent = STEP[v] || ''; window.scrollTo(0, 0); }
+  function show(v) { if (isClosed) v = 'vHelp'; VIEWS.forEach(function (x) { $(x).hidden = x !== v; }); $('stepTxt').textContent = STEP[v] || ''; window.scrollTo(0, 0); }
   function signOut() { session = ''; try { localStorage.removeItem(KEY); } catch (e) {} show('v1'); }
   function gone(j) { if (j && j._status === 403 && j.error === 'no-session') { signOut(); return true; } return false; }
 
@@ -422,7 +425,8 @@
   /* ── start ── */
   function enter(d) { D = d || null; rows = (D && D.rows) || []; fillSetup(D && D.setup); if (D) { paint(); show('v3'); } else show('v2'); }
   occNames();
-  if (session) api('get').then(function (j) { if (j.ok) enter(j.draft); else if (j._status === 403) signOut(); else { show('v1'); msg('m1', HELP); } }); else show('v1');
+  /* one request on entry: it also tells the page when the flow is switched off */
+  api('get').then(function (j) { if (isClosed) return; if (j.ok) enter(j.draft); else if (j._status === 403 || !session) signOut(); else { show('v1'); msg('m1', HELP); } });
   window.addEventListener('beforeunload', function (e) { if (dirty || saving) { e.preventDefault(); e.returnValue = ''; } });
 })();
 </script>

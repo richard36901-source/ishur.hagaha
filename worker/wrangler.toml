@@ -75,6 +75,8 @@ VAPID_PUBLIC = "BGgQPNUDiuCW2VOXMgP36EXyvlZ7BaYtLeEVjQWRKqEssfAAeQ1lVKdFfcx69lPG
 # 01/11: second guests number 055-3089799 on the same WABA 1378764257421712 — doubles the daily 250 cap; the Worker spreads guest sends across all ids here.
 WA_PHONE_IDS_GUESTS = "1409632775565601"
 # 30/11 (Richard): a guest template that failed on one guest number is sent once from the other (failover.js). "off" disables.
+# 29/12 "אין לי עדיין רשימה" (worker/drafts.js, start.html): draft events before payment. Missing or anything but "on" = off (as before the feature).
+DRAFT_FLOW = "off"
 GUEST_FAILOVER = "on"
 # 11/11 (Richard): shared safety margin under the business cap 20 → 10 (budget.js guestBudgetMargin)
 GUEST_BUDGET_MARGIN = "10"
@@ -226,6 +228,8 @@ WA_PHONE_ID_CLIENT = "1218978741299669"
 VAPID_PUBLIC = "BGgQPNUDiuCW2VOXMgP36EXyvlZ7BaYtLeEVjQWRKqEssfAAeQ1lVKdFfcx69lPGphSFq1JW_CCY877xm-hlfkU"
 WA_PHONE_IDS_GUESTS = "1409632775565601"
 # 30/11 (Richard): a guest template that failed on one guest number is sent once from the other (failover.js). "off" disables.
+# 29/12 "אין לי עדיין רשימה" (worker/drafts.js, start.html): draft events before payment. Missing or anything but "on" = off (as before the feature).
+DRAFT_FLOW = "on"
 GUEST_FAILOVER = "on"
 GUEST_BUDGET_MARGIN = "10"
 ADMIN_PHONES = "972545764327,972526979535"
