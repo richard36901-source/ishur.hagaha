@@ -32,20 +32,20 @@ function world() {
     rows.push(r);
   }
   const m = new Map(), meta = new Map();
-  const kv = { m, get: async k => (m.has(k) ? m.get(k) : null), put: async (k, v, o) => { m.set(k, String(v)); if (o && o.metadata) meta.set(k, o.metadata); }, delete: async k => { m.delete(k); meta.delete(k); },
+  const kv = { m, get: async k => (m.has(k) ? m.get(k) : null), getWithMetadata: async k => ({ value: m.has(k) ? m.get(k) : null, metadata: meta.get(k) || null }), put: async (k, v, o) => { m.set(k, v instanceof ArrayBuffer ? v : String(v)); if (o && o.metadata) meta.set(k, o.metadata); }, delete: async k => { m.delete(k); meta.delete(k); },
     list: async ({ prefix }) => ({ keys: [...m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name, metadata: meta.get(name) })), list_complete: true }) };
   m.set('seatplan:' + T, JSON.stringify({ tables: [1, 2, 3, 4].map((n, i) => ({ name: String(n), shape: 'round', x: 60 + i * 170, y: 90, w: 120, h: 120, cap: n === 1 ? 10 : 20 })), groups: {}, items: [], splits: {} }));
   m.set('staffsid:' + SID, HP); m.set('staff:' + HP, JSON.stringify({ name: 'הילה בדיקה' })); m.set('staffsid:' + SID2, HP2); m.set('staff:' + HP2, JSON.stringify({ name: 'מור בדיקה' }));
   m.set('hostessbook:' + T, JSON.stringify({ date: today, name: 'דנה ואבי בדיקה' })); m.set('hostassign:' + T.slice(0, 8), JSON.stringify([HP, HP2]));
   const w = { ev, rows, kv, env: { RATE: kv }, calls: [], doorDown: false, outside: [] };
   w.snap = () => ({ events: { values: [ev] }, guests: { values: rows } });
-  w.deps = { okJson: o => new Response(JSON.stringify(o), { status: 200 }), deny: (s, e) => new Response(JSON.stringify({ ok: false, error: e }), { status: s }), overBudget: async () => false,
+  w.deps = { okJson: o => new Response(JSON.stringify(o), { status: 200 }), deny: (s, e) => new Response(JSON.stringify({ ok: false, error: e }), { status: s }), overBudget: async () => false, sniffImage: b => (b[0] === 0xFF && b[1] === 0xD8 ? 'image/jpeg' : b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : null),
     tokenRecord: async (e, t) => (t === T ? { phone: '972500000001' } : null), readSnapshot: async () => w.snap(), parseGuestFile, ilDate: () => today, logEvent: async () => {},
     kvPrefixPar: async (env, prefix) => { const o = {}; for (const [k, v] of m) if (k.startsWith(prefix)) o[k.slice(prefix.length)] = v; return o; },
     guestKnown: async (e, tok, gid) => rows.some(r => r[2] === gid) };
   return w;
 }
-const REAL = { '/api/hall-import': 'handleHallImport', '/api/hall-link': 'handleHallLink', '/api/hall-view': 'handleHallView', '/api/door': 'handleDoor' };
+const REAL = { '/api/hall-import': 'handleHallImport', '/api/hall-link': 'handleHallLink', '/api/hall-view': 'handleHallView', '/api/door': 'handleDoor', '/api/hall-bg': 'handleHallBg' };
 async function wire(ctx, w) {
   await ctx.route('**/*', async route => {
     const rq = route.request(), u = new URL(rq.url());
@@ -56,19 +56,45 @@ async function wire(ctx, w) {
     if (REAL[u.pathname]) {
       if (u.pathname === '/api/door' && w.doorDown) return route.abort('internetdisconnected');
       const res = await V[REAL[u.pathname]](new Request('https://go.test' + u.pathname, { method: 'POST', headers: { 'content-type': rq.headers()['content-type'] || 'application/json', 'CF-Connecting-IP': '1.1.1.1' }, body: rq.postDataBuffer() }), w.env, '', w.deps);
+      const ct = res.headers.get('Content-Type') || '';
+      if (/^image\//.test(ct)) { w.calls.push({ path: u.pathname, status: res.status, body: '(image)' }); return route.fulfill({ status: res.status, body: Buffer.from(await res.arrayBuffer()), headers: { ...H, 'Content-Type': ct } }); }
       const body = await res.text(); w.calls.push({ path: u.pathname, status: res.status, body });
       return route.fulfill({ status: res.status, body, headers: { ...H, 'Content-Type': 'application/json' } });
     }
     let b = {}; try { b = JSON.parse(rq.postData() || '{}'); } catch {}
     w.calls.push({ path: u.pathname, body: b });
     let j = { ok: true };
-    if (u.pathname === '/api/status') { j = buildDashboard(T, w.snap(), 0, { 1: 1 }); j.guests.forEach(g => { g.arrived = Number(w.kv.m.get('arrived:' + T + ':' + g.id)) || 0; }); j.checkin = { enabled: false, hostess: true, event_day: false, arrived_total: 0, arrived_people: 0 }; }
+    if (u.pathname === '/api/status') { j = buildDashboard(T, w.snap(), 0, { 1: 1 }); j.guests.forEach(g => { g.arrived = Number(w.kv.m.get('arrived:' + T + ':' + g.id)) || 0; }); j.checkin = { enabled: !!w.ckOn, hostess: true, event_day: !!w.ckOn, arrived_total: 0, arrived_people: 0, extras: w.ckOn ? await V.extrasForHosts(w.env, T) : [] }; }
     else if (u.pathname === '/api/seatplan') j = b.tables ? { ok: true } : { ok: true, ...JSON.parse(w.kv.m.get('seatplan:' + T)) };
     else if (u.pathname === '/api/seating') { (b.assignments || []).forEach(a => { const r = w.rows.find(x => x[2] === a.id); if (r) r[30] = a.table; }); j = { ok: true, updated: (b.assignments || []).length }; }
-    else if (u.pathname === '/api/checkin') j = { ok: true, arrived: {} };
+    else if (u.pathname === '/api/checkin') j = { ok: true, arrived: {}, extras: await V.extrasForHosts(w.env, T) };
     return route.fulfill({ status: 200, json: j, headers: H });
   });
 }
+const zlib = await import('node:zlib');
+/* a real PNG (a pale sketch with dark lines), so the browser draws it */
+function makePng(W, H) {
+  const raw = Buffer.alloc((W * 3 + 1) * H); for (let y = 0; y < H; y++) { raw[y * (W * 3 + 1)] = 0; for (let x = 0; x < W; x++) { const o = y * (W * 3 + 1) + 1 + x * 3, line = x % 40 < 2 || y % 40 < 2 || x < 4 || y < 4 || x > W - 5 || y > H - 5; raw[o] = line ? 40 : 235; raw[o + 1] = line ? 50 : 232; raw[o + 2] = line ? 60 : 225; } }
+  const crcT = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcT[n] = c >>> 0; }
+  const crc = b => { let c = 0xFFFFFFFF; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const chunk = (t, d) => { const len = Buffer.alloc(4); len.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+/* in the page: every table and hall item is an opaque card and its text reads on it (WCAG contrast) */
+const readable = () => {
+  const rgb = c => { const m = /rgba?\(([^)]+)\)/.exec(c); if (!m) return null; const a = m[1].split(/[, /]+/).map(Number); return { r: a[0], g: a[1], b: a[2], a: a.length > 3 ? a[3] : 1 }; };
+  const lum = c => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c.r) + .7152 * f(c.g) + .0722 * f(c.b); };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  let min = 99, opaque = true, n = 0;
+  document.querySelectorAll('#world .tbl').forEach(t => { const bg = rgb(getComputedStyle(t).backgroundColor); if (!bg || bg.a < 1) { opaque = false; return; }
+    t.querySelectorAll('.tn, .tc').forEach(e => { if (!e.textContent.trim()) return; const fg = rgb(getComputedStyle(e).color); n++; min = Math.min(min, ratio(fg, bg)); }); });
+  const im = document.getElementById('bgImg'), w = document.getElementById('world'), sc = document.getElementById('bgScene'), wm = getComputedStyle(w, '::after');
+  /* our name: drawn under the tables (z 0 against the tables' 2), never taking a tap */
+  const mark = wm.content !== 'none' && /ishur\.io/.test(decodeURIComponent(wm.backgroundImage)) && wm.zIndex === '0' && wm.pointerEvents === 'none' && [...document.querySelectorAll('#world .tbl')].every(t => Number(getComputedStyle(t).zIndex) > 0);
+  const scene = sc ? { s: sc.getAttribute('data-s'), n: sc.querySelectorAll('svg > *').length, z: getComputedStyle(sc).zIndex, pe: getComputedStyle(sc).pointerEvents, out: !!sc.querySelector('image, [href^=http], [src]') } : null;
+  return { mark, scene, min: Math.round(min * 100) / 100, opaque, n, bg: w.getAttribute('data-bg') || '', theme: document.documentElement.getAttribute('data-theme') || '', img: im ? { z: getComputedStyle(im).zIndex, op: getComputedStyle(im).opacity, nat: im.naturalWidth, pe: getComputedStyle(im).pointerEvents, w: Math.round(im.getBoundingClientRect().width) } : null };
+};
 const br = await chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch());
 const shot = (p, name, vp) => p.screenshot({ path: path.join(SHOTS, `${name}-${vp.width}x${vp.height}-TEST.png`) });
 const errs = [];
@@ -145,9 +171,74 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   ok(await p.locator('#stn').count() === 1 || await p.evaluate(() => !!document.querySelector('.g.sel, .g.pick, #seatDlg')), tag + 'Enter on a guest row opens the seating action');
   await p.keyboard.press('Escape'); await shot(p, 'seating-guests', vp); await p.close();
 
+  /* ── the hall's background (29/12 evening) ── */
+  for (const scheme of ['light', 'dark']) {
+    const cb = await br.newContext({ viewport: vp, colorScheme: scheme }); await wire(cb, w);
+    await cb.addInitScript(() => { try { localStorage.setItem('ishur_seat_guide', '1'); } catch (e) {} });
+    const b = await page(cb), st = tag + scheme + ': ';
+    await b.goto(base + '/seating.html?t=' + T); await b.waitForSelector('#list .g[data-id]', { state: 'attached', timeout: 15000 });
+    if (phone) await b.evaluate(() => { const r = document.querySelector('#viewSeg input[value="canvas"]'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); });
+    await b.waitForSelector('#world .tbl'); await b.waitForTimeout(400);
+    const openBg = async () => { if (phone) { await b.locator('#moreM').click(); await b.locator('[data-do="bgBtn"]').click(); } else await b.locator('#bgBtn').click(); await b.waitForSelector('#bgSw'); };
+    const shut = async () => { await b.keyboard.press('Escape'); await b.waitForSelector('#bgSw', { state: 'detached', timeout: 3000 }).catch(() => {}); await b.waitForTimeout(350); };
+    if (scheme === 'light') {
+      const r0 = await b.evaluate(readable);
+      ok(r0.bg === '' && !r0.img && !r0.mark && !r0.scene && !w.kv.m.has('hallbg:' + T), st + 'nothing chosen: the hall looks as always (no scenery, no mark) and nothing is kept', JSON.stringify(r0));
+    }
+    await openBg(); await b.waitForTimeout(500); await shot(b, 'seating-bg-dialog-' + scheme, vp); await shut();
+    for (const style of ['plain', 'parquet', 'stone', 'garden', 'pool', 'beach', 'classic', 'evening']) {
+      await openBg(); await b.locator('#bgSw [data-bg-pick="' + style + '"]').click();
+      await b.waitForFunction(x => document.getElementById('world').getAttribute('data-bg') === x, style, { timeout: 5000 }).catch(() => {});
+      await shut();
+      const r = await b.evaluate(readable);
+      const scenic = ['garden', 'pool', 'beach', 'classic', 'evening'].includes(style);
+      ok(r.bg === style && r.opaque && r.n >= 8 && r.min >= 4.5 && r.mark && JSON.parse(w.kv.m.get('hallbg:' + T) || '{}').style === style && (scenic ? r.scene && r.scene.s === style && r.scene.n >= 3 && r.scene.z === '0' && r.scene.pe === 'none' && !r.scene.out : !r.scene),
+        st + 'background "' + style + '": saved, ' + (scenic ? 'scenery drawn under the tables, ' : '') + 'our name quiet under the tables, every table an opaque card, text contrast ' + r.min + ' (4.5 or more)', JSON.stringify(r));
+      await shot(b, 'seating-bg-' + style + '-' + scheme, vp);
+    }
+    /* the hall's own sketch */
+    await openBg();
+    await b.setInputFiles('#bgFile', { name: 'not-a-picture-TEST.png', mimeType: 'image/png', buffer: Buffer.from('<svg onload=alert(1)>') }); await b.waitForTimeout(700);
+    ok(!w.kv.m.has('hallbgimg:' + T) && !/שגיאה|error/i.test(await b.locator('#bgNote').innerText()), st + 'a file that is not a picture is not kept, said in plain words', await b.locator('#bgNote').innerText());
+    await b.setInputFiles('#bgFile', { name: 'hall-sketch-TEST.png', mimeType: 'image/png', buffer: makePng(600, 400) });
+    await b.waitForSelector('#bgImg', { state: 'attached', timeout: 8000 }).catch(() => {}); await b.waitForFunction(() => { const i = document.getElementById('bgImg'); return i && i.naturalWidth > 0; }, null, { timeout: 5000 }).catch(() => {});
+    await b.waitForSelector('#bgOp');
+    await b.evaluate(() => { const s = document.getElementById('bgOp'); s.value = '35'; s.dispatchEvent(new Event('input', { bubbles: true })); }); await b.waitForTimeout(1100);
+    await shut();
+    const ri = await b.evaluate(readable);
+    ok(ri.bg === 'image' && ri.img && ri.img.nat === 600 && ri.img.z === '0' && ri.img.pe === 'none' && Number(ri.img.op) === .35 && ri.opaque && ri.min >= 4.5 && ri.mark && !ri.scene && JSON.parse(w.kv.m.get('hallbg:' + T)).op === .35 && w.kv.m.get('hallbgimg:' + T) instanceof ArrayBuffer,
+      st + 'the uploaded sketch lies under the tables at the chosen strength, saved; tables stay readable (' + ri.min + ')', JSON.stringify(ri));
+    await shot(b, 'seating-bg-sketch-' + scheme, vp);
+    ok(!(await b.content()).includes('hall-bg?') && !w.outside.some(u => /hall-bg/.test(u)), st + 'the picture travels by the token in the body, never in an address');
+    await b.reload(); await b.waitForSelector('#list .g[data-id]', { state: 'attached' }); await b.waitForFunction(() => { const i = document.getElementById('bgImg'); return i && i.naturalWidth > 0; }, null, { timeout: 8000 }).catch(() => {});
+    ok((await b.evaluate(readable)).img !== null, st + 'the sketch is there again after the page reloads');
+    await b.emulateMedia({ media: 'print' });
+    await b.emulateMedia({ media: 'screen', colorScheme: scheme });
+    if (!phone) { await b.evaluate(() => { window.print = () => {}; }); await b.locator('#print').click(); await b.waitForTimeout(600); }
+    await b.emulateMedia({ media: 'print' });
+    const pd = await b.locator('#printDoc').innerHTML();
+    /* on paper: the light grey pattern is kept, one small line at the foot, and every name and number is black enough on it for a black-and-white printer */
+    const pr = phone ? null : await b.evaluate(() => {
+      const d = document.getElementById('printDoc'), cs = getComputedStyle(d), svg = decodeURIComponent(cs.backgroundImage), op = Number((/opacity='([.\d]+)'/.exec(svg) || [])[1]);
+      const tint = Math.round(255 * (1 - op)), lum = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); };
+      let min = 99, n = 0; d.querySelectorAll('.pp-t li, .pp-t h3, .pp-ix *, .pp-tot, .pp-brand').forEach(e => { if (!e.textContent.trim() || e.children.length > 3) return; const m = /rgba?\(([^)]+)\)/.exec(getComputedStyle(e).color).pop().split(/[, ]+/).map(Number); const g = .2126 * lum(m[0]) + .7152 * lum(m[1]) + .0722 * lum(m[2]); n++; min = Math.min(min, (lum(tint) + .05) / (g + .05)); });
+      const f = d.querySelectorAll('.pp-brand');
+      return { mark: /ishur\.io/.test(svg), op, exact: cs.printColorAdjust || cs.webkitPrintColorAdjust, min: Math.round(min * 10) / 10, n, foot: f.length, footLast: d.lastElementChild === f[0], vis: d.offsetHeight > 0 };
+    });
+    ok(!(await b.locator('#world').isVisible()) && !pd.includes('bgImg') && !pd.includes('bgScene') && (phone || (pr.mark && pr.op > 0 && pr.op <= .08 && pr.exact === 'exact' && pr.foot === 1 && pr.footLast && pr.n > 20 && pr.min >= 4.5 && pr.vis)),
+      st + 'print: no scenery and no sketch' + (phone ? '' : '; a light grey ishur.io pattern that the browser keeps, one brand line at the foot, text contrast on the pattern ' + pr.min), JSON.stringify(pr));
+    if (!phone && scheme === 'light') { await b.pdf({ path: path.join(SHOTS, 'seating-print-TEST.pdf'), format: 'A4', printBackground: true }).catch(e => console.log('    pdf: ' + e.message)); await b.setViewportSize({ width: 794, height: 1123 }); await b.screenshot({ path: path.join(SHOTS, 'seating-print-794x1123-TEST.png'), fullPage: true }); await b.setViewportSize(vp); }
+    await b.emulateMedia({ media: 'screen', colorScheme: scheme });
+    await openBg(); await b.locator('#bgDel').click(); await b.waitForSelector('#bgImg', { state: 'detached', timeout: 5000 }).catch(() => {}); await shut();
+    const rd = await b.evaluate(readable);
+    ok(rd.bg === '' && !rd.img && !w.kv.m.has('hallbgimg:' + T), st + 'removing the sketch returns the look of always', JSON.stringify(rd));
+    await cb.close();
+  }
+
   /* ── the hall link ── */
   p = await page(ctx);
   await p.goto(base + '/dashboard.html?t=' + T); await p.waitForSelector('#hallLink', { state: 'attached', timeout: 20000 }); await p.waitForTimeout(1200);
+  ok(await p.evaluate(() => document.getElementById('doorX').hidden), tag + 'the board: no "not on the list" section while nobody was written at the door');
   await p.evaluate(() => { const b = document.getElementById('hallLink'); b.scrollIntoView({ block: 'center' }); b.click(); });
   await p.waitForSelector('#hlOn'); await shot(p, 'board-hall-link-off', vp);
   await p.locator('#hlOn').click(); await p.waitForSelector('#hlUrl');
@@ -163,6 +254,14 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   ok(!(await hp.content()).includes(T) && !w.calls.filter(c => c.path === '/api/hall-view').some(c => c.body.includes('aaaaaaaa')), tag + 'no board token and no guest id reach the hall page');
   const meta = await hp.evaluate(() => ({ robots: document.querySelector('meta[name=robots]').content, ref: document.querySelector('meta[name=referrer]').content }));
   ok(/noindex/.test(meta.robots) && meta.ref === 'no-referrer' && !hallOut.length, tag + 'noindex, no-referrer, the hall page asks nothing from outside but its own list', JSON.stringify(meta) + ' ' + hallOut.join(','));
+  const hm = await hp.evaluate(() => { const b = getComputedStyle(document.body), cards = [...document.querySelectorAll('.tile, .tb')].map(e => getComputedStyle(e).backgroundColor); return { mark: /ishur\.io/.test(decodeURIComponent(b.backgroundImage)), opaque: cards.length > 4 && cards.every(c => !/rgba\([^)]*,\s*0?\.\d+\)|transparent/.test(c)), line: getComputedStyle(document.querySelector('.brandline')).display }; });
+  ok(hm.mark && hm.opaque && hm.line === 'none', tag + 'the hall page: our name quiet behind the page, every list on an opaque card', JSON.stringify(hm));
+  await hp.emulateMedia({ media: 'print' });
+  const hpr = await hp.evaluate(() => ({ bg: getComputedStyle(document.body).backgroundImage, line: getComputedStyle(document.querySelector('.brandline')).display, txt: document.querySelector('.brandline').textContent, exact: getComputedStyle(document.body).printColorAdjust || getComputedStyle(document.body).webkitPrintColorAdjust, ink: getComputedStyle(document.querySelector('.tb li') || document.body).color }));
+  const hop = Number((/opacity='([.\d]+)'/.exec(decodeURIComponent(hpr.bg)) || [])[1]);
+  ok(/ishur\.io/.test(decodeURIComponent(hpr.bg)) && hop > 0 && hop <= .08 && hpr.exact === 'exact' && hpr.ink === 'rgb(0, 0, 0)' && hpr.line === 'block' && /^ishur\.io/.test(hpr.txt), tag + 'the hall page in print: a light grey pattern the browser keeps (' + hop + '), black names, one small brand line at the foot', JSON.stringify({ ...hpr, bg: '…' }));
+  if (!phone) { await hp.setViewportSize({ width: 794, height: 1123 }); await hp.screenshot({ path: path.join(SHOTS, 'hall-print-794x1123-TEST.png') }); await hp.setViewportSize(vp); }
+  await hp.emulateMedia({ media: 'screen' });
   await shot(hp, 'hall-tables', vp);
   await hp.fill('#q', 'נועה'); await hp.waitForTimeout(200);
   ok((await hp.locator('.tb li').count()) >= 1 && (await hp.locator('.tb li').allInnerTexts()).every(t => t.includes('נועה')), tag + 'the hall search finds a guest');
@@ -235,8 +334,26 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   ok(/סבתא לדוגמה/.test(await d2.locator('#out').innerText()), tag + 'the second phone sees the entry');
   await d1.fill('#q', ''); await d1.locator('[data-v="tables"]').click(); await d1.waitForSelector('#out .tb');
   ok((await d1.locator('#out .tb').allInnerTexts()).some(t => /שולחן 2/.test(t) && /הגיעו 2 מתוך/.test(t.replace(/\s+/g, ' '))), tag + 'the counters per table', (await d1.locator('#out .tb').allInnerTexts()).join(' | ').replace(/\s+/g, ' '));
-  ok(/^\d+$/.test((await d1.locator('#cA').innerText()).trim()) && Number(await d1.locator('#cA').innerText()) === 2 + 3 + 4 + 2, tag + 'the live counter: 2 + 3 + 4 marked and 2 not on the list', (await d1.locator('#cA').innerText()) + ' / ' + (await d1.locator('#cE').innerText()));
+  ok(/^\d+$/.test((await d1.locator('#cA').innerText()).trim()) && Number(await d1.locator('#cA').innerText()) === 2 + 3 + 4 && (await d1.locator('#cX').innerText()).trim() === '+2 לא ברשימה', tag + 'the live counter: 9 of the list arrived, and "+2 לא ברשימה" beside it', (await d1.locator('#cA').innerText()) + ' / ' + (await d1.locator('#cE').innerText()));
   await shot(d1, 'door-tables', vp);
+  /* 29/12 evening: the same count on the hall's page, and the hosts see the entry on their board */
+  const hl = await V.hallLinkApi(w.env, T, { action: 'on' });
+  const hp2 = await page(ctx); await hp2.goto(base + '/hall.html?h=' + hl.id); await hp2.waitForSelector('.tb', { timeout: 10000 });
+  ok((await hp2.locator('#tArr').innerText()).trim() === '9' && /\+2 לא ברשימה/.test(await hp2.locator('#tArrS').innerText()) && !/סבתא/.test(await hp2.locator('body').innerText()), tag + 'the hall page: 9 arrived and "+2 לא ברשימה" beside it, no walk-in name', await hp2.locator('#tArrS').innerText());
+  await shot(hp2, 'hall-walkins', vp); await hp2.close();
+  w.ckOn = true;
+  const ctxB = await br.newContext({ viewport: vp, colorScheme: phone ? 'dark' : 'light' }); await wire(ctxB, w);
+  await ctxB.addInitScript(() => { try { localStorage.setItem('ishur_tour_dashboard', '1'); localStorage.setItem('ishur_consent_v1', JSON.stringify({ choice: 'no', until: Date.now() + 864e5 })); localStorage.setItem('ishur_consent_ok:aaaaaaaa-2222-3333-4444-555555555555', '1'); } catch (e) {} });
+  const bp = await page(ctxB); await bp.goto(base + '/dashboard.html?t=' + T); await bp.waitForSelector('#doorX:not([hidden])', { timeout: 20000 }).catch(() => {});
+  const bx = await bp.locator('#doorX').innerText().catch(() => '');
+  ok(await bp.locator('#doorX').isVisible() && /הגיעו ולא היו ברשימה · 2/.test(bx.replace(/\s+/g, ' ')) && /סבתא לדוגמה/.test(bx) && /2 אנשים/.test(bx) && /\d\d:\d\d/.test(bx) && !/הילה/.test(bx) && await bp.locator('#doorX button, #doorX input, #doorX a').count() === 0, tag + 'the board: "הגיעו ולא היו ברשימה · 2" with name, count and time, read-only', bx.replace(/\s+/g, ' '));
+  await bp.evaluate(() => document.getElementById('doorX').scrollIntoView({ block: 'center' })); await bp.waitForTimeout(300);
+  await shot(bp, 'board-not-on-list', vp);
+  /* the hostess removes the entry: the section goes away on the next poll */
+  await d1.locator('[data-v="extra"]').click(); await d1.locator('#out button').filter({ hasText: 'הסרה' }).first().click(); await d1.waitForTimeout(1500);
+  await bp.waitForFunction(() => document.getElementById('doorX').hidden, null, { timeout: 12000 }).catch(() => {});
+  ok(await bp.evaluate(() => document.getElementById('doorX').hidden), tag + 'the board: the section hides again when the list is empty');
+  w.ckOn = false; await ctxB.close();
   /* the hostess page links to the door, and the old check-in page is as it was */
   const ctx3 = await br.newContext({ viewport: vp }); const sp = await page(ctx3);
   await ctx3.route('**/*', async route => { const u = new URL(route.request().url()); if (u.origin === base) return route.continue(); if (u.pathname === '/api/staff-checkin') return route.fulfill({ status: 200, json: { ok: true, name: 'הילה בדיקה', event: 'דנה ואבי בדיקה', today: [] }, headers: { 'Access-Control-Allow-Origin': '*' } }); return route.abort(); });
