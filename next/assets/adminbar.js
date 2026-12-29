@@ -60,7 +60,8 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     { href: 'admin.html?view=week', label: 'שליחות ושיחות', short: 'שליחות', icon: ic.calls, sub: [
       { href: 'admin.html?view=week', label: 'השבוע' },
       { href: 'inbox.html', label: 'אינבוקס' },
-      { href: 'admin.html?view=calls', label: 'יומן שיחות' } ] },   /* 28/11 Richard: 'מוקד חי' removed from the menu (the page file stays) */
+      { href: 'admin.html?view=calls', label: 'יומן שיחות' },
+      { href: 'humancc.html', label: 'מוקד אנושי' } ] },   /* 29/12 the human call centre, day to day (assets/humancc.js, worker/cc-board.js) */   /* 28/11 Richard: 'מוקד חי' removed from the menu (the page file stays) */
     /* 05/12 evening, Richard: staff and shifts left ניהול and became a section of its own, with the hostess screen inside it. On the phone it stays behind "עוד" (the bar has no room) */
     { href: 'crew.html', label: 'צוות', icon: ic.host, np: true, sub: [   /* 22/12 the back-office copy /next/crew.html: inside the installed app's area (scope /next/), so no address strip; /crew.html stays for the staff's own links */
       { href: 'crew.html', label: 'צוות ומשמרות' },
