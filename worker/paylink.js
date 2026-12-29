@@ -18,6 +18,12 @@ export const HOSTESS_PRICE = { 1: 1790, 2: 1990 };
 /* config.js HOSTESS.travelFor: per booking, ₪250 for one hostess, ₪500 for two+ */
 export const travelFor = n => (n >= 2 ? 500 : 250);
 export const DESIGN_PRICE = 79;
+/* 29/12 ניהול אלכוהול באירוע (Richard): ₪590, ONLY as an add-on to an order / event that has our hostesses. There is no
+   price without hostesses: priceQuote refuses it. Stored and charged like every price here (the number that goes to Grow).
+   The add-on exists only while ALCOHOL_ADDON is on: the callers drop it otherwise (alcohol.js). */
+export const ALCOHOL_PRICE = 590;
+export const ALCOHOL_LABEL = 'ניהול אלכוהול באירוע';
+export const alcoholPrice = () => ALCOHOL_PRICE;
 /* worker ADDON_RATES (Shalev 10/09): 0.30/message + 20 per round; 2/AI call + 20 */
 export const RATES = { msg: 0.30, call: 2, base: 20 };
 /* plans that already include an AI call round (config.js ADDONS.calls.plans) */
@@ -91,7 +97,8 @@ export function priceQuote(b) {
   if (!Number.isInteger(h0) || h0 < 0 || h0 > 3) return { ok: false, why: 'bad-hostesses' };
   const travel = !!a.travel;
   if (travel && !h0) return { ok: false, why: 'travel-without-hostesses' };
-  const design = !!a.design, extra_wave = !!a.extra_wave;
+  const design = !!a.design, extra_wave = !!a.extra_wave, alcohol = !!a.alcohol;
+  if (alcohol && !h0) return { ok: false, why: 'alcohol-without-hostesses' };
   const now = b.now || Date.now();
   if (b.bundle && BUNDLES[String(b.bundle)] && !bundleLive(BUNDLES[String(b.bundle)], now)) return { ok: false, why: 'bundle-off' };
 
@@ -108,9 +115,10 @@ export function priceQuote(b) {
     if (design) blines.push({ key: 'design', label: DESIGN_GIFT, price: 0 });
     if (travel) blines.push({ key: 'travel', label: 'נסיעות דיילות', price: bd.travel != null ? bd.travel : travelFor(hostesses) });
     if (extra_wave) blines.push({ key: 'wave', label: 'גל תזכורת שלישי', price: Math.ceil(RATES.msg * records + RATES.base) });
+    if (alcohol) blines.push({ key: 'alcohol', label: ALCOHOL_LABEL, price: alcoholPrice() });
     const sum = blines.reduce((s2, l) => s2 + l.price, 0);
-    const code = buildCode({ plan: bplan, records, design, hostesses, travel, extra_wave, calls: false });
-    return { ok: true, quote: { plan: bplan, records, design, hostesses, travel, extra_wave, calls: false, no_calls: noCalls, bundle: bk, bundle_name: noCalls ? BUNDLE_NO_CALLS : bd.name, bundle_price: bd.total,
+    const code = buildCode({ plan: bplan, records, design, hostesses, travel, extra_wave, calls: false, alcohol });
+    return { ok: true, quote: { plan: bplan, records, design, hostesses, travel, extra_wave, calls: false, ...(alcohol ? { alcohol: true } : {}), no_calls: noCalls, bundle: bk, bundle_name: noCalls ? BUNDLE_NO_CALLS : bd.name, bundle_price: bd.total,
       ...(co.note ? { note: co.note, hostesses_asked: h0 } : {}), name, phone, occasion, event_date,
       lines: blines, sum, description: blines.map(l => l.label).join(' + '), code } };
   }
@@ -130,14 +138,15 @@ export function priceQuote(b) {
      those as an add-on to an existing event */
   if (extra_wave) lines.push({ key: 'wave', label: 'גל תזכורת שלישי', price: Math.ceil(RATES.msg * records + RATES.base) });
   if (calls) lines.push({ key: 'calls', label: 'שיחות AI למתלבטים', price: Math.ceil(RATES.call * records + RATES.base) });
+  if (alcohol) lines.push({ key: 'alcohol', label: ALCOHOL_LABEL, price: alcoholPrice() });
   const sum = lines.reduce((s, l) => s + l.price, 0);
   const description = lines.map(l => l.label).join(' + ');
-  const code = buildCode({ plan, records, design, hostesses, travel, extra_wave, calls });
-  return { ok: true, quote: { plan, records, design, hostesses, travel, extra_wave, calls, name, phone, occasion, event_date, lines, sum, description, code } };
+  const code = buildCode({ plan, records, design, hostesses, travel, extra_wave, calls, alcohol });
+  return { ok: true, quote: { plan, records, design, hostesses, travel, extra_wave, calls, ...(alcohol ? { alcohol: true } : {}), name, phone, occasion, event_date, lines, sum, description, code } };
 }
 
 export function buildCode(q) {
-  return `pkg:${q.plan}:${q.records};design:${q.design ? 1 : 0};host:${q.hostesses || 0};travel:${q.travel ? 1 : 0};wave:${q.extra_wave ? 1 : 0};calls:${q.calls ? 1 : 0}`;
+  return `pkg:${q.plan}:${q.records};design:${q.design ? 1 : 0};host:${q.hostesses || 0};travel:${q.travel ? 1 : 0};wave:${q.extra_wave ? 1 : 0};calls:${q.calls ? 1 : 0}${q.alcohol ? ';alc:1' : ''}`;   /* alc rides only when bought: every older code stays as it was */
 }
 
 /* "q:<id>|pkg:basic:100;design:1;..." anywhere in the custom fields →
@@ -150,7 +159,7 @@ export function readQuoteRef(flat) {
   let code = null;
   if (pm) {
     const kv = {}; for (const part of pm[3].split(';').filter(Boolean)) { const [k, v] = part.split(':'); kv[k] = Number(v) || 0; }
-    code = { plan: pm[1], records: Number(pm[2]), design: !!kv.design, hostesses: Math.min(3, kv.host || 0), travel: !!kv.travel, extra_wave: !!kv.wave, calls: !!kv.calls };
+    code = { plan: pm[1], records: Number(pm[2]), design: !!kv.design, hostesses: Math.min(3, kv.host || 0), travel: !!kv.travel, extra_wave: !!kv.wave, calls: !!kv.calls, ...(kv.alc ? { alcohol: true } : {}) };
   }
   if (!idm && !code) return null;
   return { id: idm ? idm[1] : '', code };
@@ -169,7 +178,7 @@ export function purchaseCovered(p, paidRaw, now = Date.now()) {
     const sums = [];
     for (const at of [now, now - 30 * 86400e3]) for (const no_calls of [false, true]) {
       const r = priceQuote({ plan: p.plan, records: p.records, phone: '0500000000', name: 'xx', discount_pct: 20, no_calls, now: at,
-        addons: { hostesses: Number(p.hostesses) || 0, design: !!p.design, travel: !!p.travel, extra_wave: !!p.extra_wave, calls: !!p.calls } });
+        addons: { hostesses: Number(p.hostesses) || 0, design: !!p.design, travel: !!p.travel, extra_wave: !!p.extra_wave, calls: !!p.calls, alcohol: !!p.alcohol } });
       if (r.ok) sums.push(r.quote.sum);
     }
     if (sums.length) expected = Math.min(...sums);
@@ -189,6 +198,7 @@ export function addonList(q) {
   if (q.travel) out.push('נסיעות');
   if (q.extra_wave) out.push('גל שלישי');
   if (q.calls) out.push('שיחות AI');
+  if (q.alcohol) out.push('ניהול אלכוהול');
   return out;
 }
 

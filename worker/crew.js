@@ -376,6 +376,28 @@ export async function saveRepWeek(env, phone, picks, { now = Date.now(), week = 
   await env.RATE.put('repweek:' + phone, JSON.stringify(rec), { expirationTtl: 60 * 86400 });
   return rec;
 }
+/* 29/12 night (Richard: "מוקדנית ממלאת זמינות יומית, לא תאריכי אירועים"): the application form asks an agent which of the
+   three shifts she can work on each weekday. When she is recruited that answer becomes her weekly pattern here, so the planner
+   starts with it. days = {dow: ['m','n','e']} (0 = Sunday … 5 = Friday; a day with nothing = she cannot);
+   parts = {date: 'm' | 'e' | 'all'} = a date she marked "not in the morning / not in the evening / not at all". Pure. */
+export function repDefaults(days, parts, { today, shifts } = {}) {
+  const ids = d => SHIFT_IDS.filter(id => (Array.isArray((days || {})[d]) ? days[d] : []).includes(id));
+  const slot = list => (list.length ? list.map(id => shifts[id]) : 'off');
+  const raw = { weekly: {}, ex: {} };
+  for (let d = 0; d < 7; d++) raw.weekly[d] = d === 6 ? 'off' : slot(ids(d));
+  for (const date of Object.keys(parts || {}).filter(validDate).sort().slice(0, 60)) { if (date < today) continue; const p = parts[date], mine = ids(dowOf(date));
+    raw.ex[date] = p === 'all' ? 'off' : slot(mine.filter(id => (p === 'm' ? id !== 'm' : p === 'e' ? id !== 'e' : true))); }
+  return normAvail(raw, today);
+}
+/* written once: a pattern she or the team already set is never replaced */
+export async function saveRepDefaults(env, phone, days, parts, { now = Date.now() } = {}) {
+  if (!days || typeof days !== 'object' || await kvJson(env, 'crewavail:r' + phone)) return null;
+  const today = ilDay(now), cfg = normCfg(await kvJson(env, 'crewcfg')), a = repDefaults(days, parts, { today, shifts: cfg.shifts });
+  await saveAvail(env, 'r' + phone, a, today);
+  return a;
+}
+/* the three shifts with the owner's hours, for the public form (no person, no date) */
+export async function formShifts(env) { const cfg = normCfg(await kvJson(env, 'crewcfg')); return SHIFT_IDS.map(id => ({ id, he: SHIFT_HE[id], from: cfg.shifts[id].from, to: cfg.shifts[id].to })); }
 export async function repWeekGrid(env, dates, now = Date.now()) {
   const today = ilDay(now), cfg = normCfg(await kvJson(env, 'crewcfg'));
   return shiftGrid((Array.isArray(dates) ? dates : []).map(String).filter(validDate).filter(d => d >= today && d <= addDays(today, 13)).sort().slice(0, 14), cfg.shifts);
@@ -488,18 +510,22 @@ export async function attendance(env, ppl, from, ctx) {
 /* ── 29/12 payroll (Richard: "לסמן ששולם, מתי, איך, אסמכתה; כמה מגיע, כמה שולם, כמה פתוח") ──
    An agent's month is marked paid in one record, read by its key: crewpaid:<pid>:<YYYY-MM> = {amount, date, method, ref, at, by}.
    The amount is what she had earned at that moment; hours added later show as an open balance. A hostess keeps the
-   per-shift mark she always had (hostess-pay.js): here it is only added up. The owners (unpaid) are not in payroll. */
+   per-shift mark she always had (hostess-pay.js), added up here; since 29/12 evening her month can be marked paid in the
+   same record too, and what counts as paid is the larger of the two (the same money is never counted twice).
+   The owners (unpaid) are not in payroll. */
 export const PAY_METHODS = ['transfer', 'bit', 'cash', 'invoice'];
 export const PAY_METHOD_HE = { transfer: 'העברה', bit: 'ביט', cash: 'מזומן', invoice: 'כנגד חשבונית' };
 export const balanceOf = (owed, paid) => ({ owed: r2(owed), paid: r2(paid), open: r2(Math.max(0, owed - paid)) });
 const paidKey = (pid, month) => `crewpaid:${pid}:${month}`;
 const normPaid = v => (v && typeof v === 'object' && Number.isFinite(Number(v.amount)) ? { amount: r2(Number(v.amount)), date: validDate(v.date) ? v.date : '', method: PAY_METHODS.includes(v.method) ? v.method : 'transfer', method_he: PAY_METHOD_HE[PAY_METHODS.includes(v.method) ? v.method : 'transfer'], ref: String(v.ref || '').slice(0, 80), at: String(v.at || '') } : null);
+/* what counts as paid: an agent, her month mark; a hostess, her month mark or the shifts marked one by one, the larger */
+const paidSum = (p, paid, ctx) => Math.max(paid ? paid.amount : 0, p.role === 'rep' ? 0 : ((ctx.hostPay && ctx.hostPay.shifts) || []).filter(s => s.phone === p.phone && s.paid).reduce((n, s) => n + (Number(s.amount) || 0), 0));
 /* one row of the hours list, as payroll sees it (only ever called for who sees pay) */
 async function payrollOf(env, p, row, month, ctx) {
   if (p.unpaid) { delete row.pay; row.unpaid = true; return row; }
   if (!row.pay) return row;
-  if (p.role === 'rep') { const paid = normPaid(await kvJson(env, paidKey(p.pid, month))); if (paid) row.paid = paid; row.balance = balanceOf(row.pay.earned, paid ? paid.amount : 0); }
-  else { const sum = ((ctx.hostPay && ctx.hostPay.shifts) || []).filter(s => s.phone === p.phone && s.paid).reduce((n, s) => n + (Number(s.amount) || 0), 0); row.balance = balanceOf(row.pay.earned, sum); }
+  const paid = normPaid(await kvJson(env, paidKey(p.pid, month))); if (paid) row.paid = paid;
+  row.balance = balanceOf(row.pay.earned, paidSum(p, paid, ctx));
   return row;
 }
 
@@ -742,11 +768,11 @@ const ACTIONS = {
     else return { ok: false, error: 'no-calendar' };
     return { scope: want === 'me' ? 'me' : want, path: '/api/crew-cal/' + (await calToken(env, scope, b.reset === true)) + '.ics' };
   },
-  /* 29/12 an agent's month is marked paid (or the mark is taken off). Who sees pay may mark; the amount is the server's. */
+  /* 29/12 a month is marked paid (or the mark is taken off), for an agent and for a hostess. Who sees pay may mark; the amount is the server's. */
   'pay-mark': async (env, me, b, ctx) => {
     if (!can(me.role, 'pay.all', { managerSeesPay: ctx.cfg.manager_sees_pay })) return null;
     const pid = String(b.pid || ''), month = String(b.month || '');
-    if (!/^r9725\d{8}$/.test(pid) || !MONTH_RE.test(month) || month > ctx.today.slice(0, 7)) return { ok: false, error: 'bad-input' };
+    if (!/^[rh]9725\d{8}$/.test(pid) || !MONTH_RE.test(month) || month > ctx.today.slice(0, 7)) return { ok: false, error: 'bad-input' };
     const p = (await people(env)).find(x => x.pid === pid); if (!p) return { ok: false, error: 'not-found' };
     if (p.unpaid) return { ok: false, error: 'not-in-payroll' };
     const k = paidKey(pid, month);
@@ -760,7 +786,7 @@ const ACTIONS = {
     }
     const row = await monthOf(env, p, month, ctx, true); row.roles = p.roles;
     /* the record just written is laid over the read (a read right after a write can still be the old one at another edge) */
-    const paid = b.on === false ? null : normPaid(await kvJson(env, k)); if (paid) row.paid = paid; row.balance = balanceOf(row.pay.earned, paid ? paid.amount : 0);
+    const paid = b.on === false ? null : normPaid(await kvJson(env, k)); if (paid) row.paid = paid; row.balance = balanceOf(row.pay.earned, paidSum(p, paid, ctx));
     return { changed: true, person: row, month, name: p.name, paid_on: b.on !== false };
   },
   'cfg-set': async (env, me, b, ctx) => {

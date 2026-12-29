@@ -8,6 +8,12 @@
   var RATES = { msg: 0.30, call: 2, base: 20 };   /* worker ADDON_RATES */
   var PLAN_HE = { basic: 'בסיס', pro: 'פרמיום', premium: 'הכל כלול' };
   var CALLS_INCLUDED = { pro: 1, premium: 1 };
+  /* 29/12 ניהול אלכוהול באירוע (worker/paylink.js ALCOHOL_PRICE): ₪590, only as an add-on to a purchase with our hostesses.
+     The question appears under the hostess choice, only when hostesses were chosen and while the Worker says the add-on is on
+     (switch ALCOHOL_ADDON); the server prices and refuses it without hostesses. */
+  var ALCOHOL = 590;
+  var ALCOHOL_WHAT = 'דיילת אחת שלנו אחראית רק על האלכוהול, עד 00:00: סופרת את הבקבוקים בתחילת האירוע, מוציאה לבר בשלבים, מחזירה את מה שנשאר סגור, והלקוח מקבל סיכום.';
+  function alcoholLine(s, h) { return s.alcohol && s.alcohol_on && h ? { label: 'ניהול אלכוהול באירוע', price: ALCOHOL } : null; }
 
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function hostessPrices(cfg) {
@@ -38,6 +44,7 @@
       if (s.design) lines.push({ label: 'עיצוב ההזמנה במתנה', price: 0, incl: true });
       if (s.travel) lines.push({ label: 'נסיעות דיילות', price: b.travel != null ? b.travel : travelFor(cfg, h) });
       if (s.extra_wave) lines.push({ label: 'גל תזכורת שלישי', price: wave });
+      if (alcoholLine(s, h)) lines.push(alcoholLine(s, h));
       return { lines: lines, total: lines.reduce(function (a, l) { return a + l.price; }, 0), bundle: cfg.bundleKeyOf ? cfg.bundleKeyOf(b) : 'bundle', bundleTotal: b.total, plan: plan, hostesses: h, note: co.note };
     }
     if (!pt[s.plan]) return { lines: [], total: 0 };
@@ -48,6 +55,7 @@
     if (s.travel && h) lines.push({ label: 'נסיעות דיילות', price: travelFor(cfg, h) });
     if (s.extra_wave) lines.push({ label: 'גל תזכורת שלישי', price: wave });
     if (s.calls && !CALLS_INCLUDED[s.plan]) lines.push({ label: 'שיחות AI למתלבטים', price: Math.ceil(RATES.call * s.records + RATES.base) });
+    if (alcoholLine(s, h)) lines.push(alcoholLine(s, h));
     return { lines: lines, total: lines.reduce(function (a, l) { return a + l.price; }, 0), plan: s.plan, hostesses: h, note: co.note };
   }
   function phoneOk(p) { var d = String(p || '').replace(/\D/g, ''); return /^05\d{8}$/.test(d) || /^9725\d{8}$/.test(d); }
@@ -106,6 +114,8 @@
       '<div class="plg-f"><span class="lbl">תוספות</span><div class="plg-list">' +
         '<div class="plg-li">' + dd('hostesses', 'דיילות באירוע', s.hostesses, hostOpts, s.open === 'hostesses') + '<b>' + (inB ? money(pr.bundleTotal) : (s.hostesses && hp[s.hostesses] ? money(hp[s.hostesses]) : '')) + '</b></div>' +
         (pr.note ? '<div class="plg-li"><span class="plg-miss">' + esc(pr.note) + '</span></div>' : '') +
+        (s.alcohol_on && pr.hostesses ? '<span class="plg-br" aria-hidden="true"></span>' + tg('alcohol', 'להוסיף ניהול אלכוהול?', s.alcohol, money(ALCOHOL)) +
+          '<button type="button" class="plg-what" data-plg="alc-what" aria-expanded="' + (!!s.alc_what) + '">מה זה ניהול אלכוהול?</button>' + (s.alc_what ? '<div class="plg-li plg-whatb"><span>' + esc(ALCOHOL_WHAT) + '</span></div>' : '') : '') +
         tg('design', inB ? 'עיצוב ההזמנה במתנה' : 'עיצוב הזמנה', s.design, inB ? 'כלול · ' + money(0) : money(cfg.DESIGN_PRICE || 79)) +
         tg('travel', 'נסיעות (מחוץ למרכז)', s.travel && s.hostesses, s.hostesses ? money(inB && cfg.bundlePick(s.records, pr.hostesses).travel != null ? cfg.bundlePick(s.records, pr.hostesses).travel : travelFor(cfg, pr.hostesses || s.hostesses)) : 'רק עם דיילות', !s.hostesses, 'נסיעות מתווספות רק כשיש דיילות. בחרו קודם דיילות') +
         tg('extra_wave', 'גל תזכורת שלישי', s.extra_wave, money(wave)) +
@@ -147,6 +157,7 @@
     '.plg-sum{font-size:.86rem;display:flex;flex-direction:column;gap:.25rem}.plg-sum div{display:flex;justify-content:space-between;gap:1rem;color:var(--ink2,#4E5C55)}' +
     '.plg-sum .tot{color:var(--ink,#1B2620);font-weight:600;font-size:1rem;align-items:baseline;border-top:2px solid var(--ln);padding-top:.6rem;margin-top:.35rem;font-variant-numeric:tabular-nums}.plg-sum .tot span:last-child{font-family:Rubik,inherit;font-size:1.9rem;letter-spacing:-.02em}.plg-sum .note{font-size:.72rem;color:var(--ink3,#7F8C86)}' +
     '.plg-act{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}' +
+    '.plg-br{flex-basis:100%;height:0}.plg-tg[data-tg=alcohol]{min-height:44px}.plg-what{font:inherit;font-size:.78rem;min-height:44px;padding:0 .3rem;border:0;background:none;color:var(--b2);text-decoration:underline;cursor:pointer}.plg-whatb{flex-basis:100%;font-size:.8rem;color:var(--ink2,#4E5C55);line-height:1.5}' +
     'html[data-theme=dark] .plg-card{--b4:#1C2E25;--b2:#8FD3AE}' +
     '.plg-miss{font-size:.8rem;color:#A8402F}.plg-out{display:flex;flex-direction:column;gap:.5rem;padding-top:.9rem;border-top:1px solid var(--ln)}.plg-out .u{font-size:.8rem;direction:ltr;text-align:left;word-break:break-all;color:var(--ink2,#4E5C55);background:var(--b4);border-radius:var(--r);padding:.55rem .7rem}.plg-out .d{font-size:.8rem;color:var(--ink2,#4E5C55)}' +
     '.plg-saved{border-top:1px solid var(--ln);padding-top:1rem}.plg-saved h3{font-size:.95rem;margin:0 0 .5rem;display:flex;gap:.5rem;flex-wrap:wrap;align-items:baseline}.plg-saved h3 span{font-size:.72rem;font-weight:500;color:var(--ink3,#7F8C86)}' +
@@ -189,13 +200,13 @@
     '.plg-tg{display:inline-flex;width:auto;min-height:34px;padding:0 .7rem 0 .5rem;border:1px solid var(--ln)!important;border-radius:8px;gap:.4rem;font-size:.82rem;background:var(--card,#fff)}.plg-tg.on{border-color:var(--b)!important;background:var(--b4)}.plg-tg b{min-width:0;font-size:.78rem}.plg-tg .box{width:1rem;height:1rem;font-size:.65rem}' +
     '.plg-btn{height:38px}';
 
-  function fresh() { return { plan: 'basic', records: 100, hostesses: 0, no_calls: false, design: false, travel: false, extra_wave: false, calls: false, name: '', phone: '', occasion: '', event_date: '', open: '', busy: false, url: '', err: '' }; }
+  function fresh() { return { plan: 'basic', records: 100, hostesses: 0, no_calls: false, design: false, travel: false, extra_wave: false, calls: false, alcohol: false, alcohol_on: false, name: '', phone: '', occasion: '', event_date: '', open: '', busy: false, url: '', err: '' }; }
   function payload(s, cfg) {
     cfg = cfg || root.ISHUR_CONFIG || {};
     var pr = price(s, cfg), h = pr.hostesses != null ? pr.hostesses : (Number(s.hostesses) || 0), plan = pr.bundle ? pr.plan : s.plan;
     return { plan: plan, records: Number(s.records), name: String(s.name).trim(), phone: String(s.phone).trim(), occasion: s.occasion, event_date: s.event_date || '',
       no_calls: !!(pr.bundle && s.no_calls),
-      addons: { design: !!s.design, hostesses: h, travel: !!(s.travel && h), extra_wave: !!s.extra_wave, calls: !!(!pr.bundle && s.calls && !CALLS_INCLUDED[plan]) } };
+      addons: { design: !!s.design, hostesses: h, travel: !!(s.travel && h), extra_wave: !!s.extra_wave, calls: !!(!pr.bundle && s.calls && !CALLS_INCLUDED[plan]), alcohol: !!(s.alcohol && s.alcohol_on && h) } };
   }
 
   function mount(id, key) {
@@ -205,6 +216,8 @@
     var st = doc.createElement('style'); st.textContent = CSS + (doc.querySelector('link[href*="controls.css"]') ? CSS_IC : LEGACY); doc.head.appendChild(st);
     var BASE = cfg.endpoint('status').replace(/\/api\/status$/, '');
     var s = fresh();
+    root.fetch(BASE + '/api/alcohol-admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: key, action: 'state' }) })
+      .then(function (r) { return r.json(); }).then(function (j) { if (j && j.ok && j.on) { s.alcohol_on = true; draw(); } }).catch(function () {});
     function draw() { host.innerHTML = render(s, cfg); if (root.IshurDate && root.IshurDate.enhanceAll) { try { root.IshurDate.enhanceAll(host); } catch (e) {} } }
     function changed() { s.url = ''; s.err = ''; s.copied = false; }
     host.addEventListener('click', function (ev) {
@@ -213,11 +226,12 @@
       if (b.dataset.set) {
         var k = b.dataset.set, v = b.dataset.v;
         s[k] = (k === 'records' || k === 'hostesses') ? Number(v) : v;
-        if (k === 'hostesses' && !s.hostesses) { s.travel = false; s.no_calls = false; }
+        if (k === 'hostesses' && !s.hostesses) { s.travel = false; s.no_calls = false; s.alcohol = false; s.alc_what = false; }
         s.open = ''; changed(); draw(); return;
       }
       if (b.dataset.tg && b.getAttribute('aria-disabled') === 'true') { s.err = b.dataset.why || ''; draw(); return; }
       if (b.dataset.tg) { s[b.dataset.tg] = !s[b.dataset.tg]; changed(); draw(); return; }
+      if (b.dataset.plg === 'alc-what') { s.alc_what = !s.alc_what; draw(); return; }
       if (b.dataset.plg === 'copy') {
         var done = function () { s.copied = true; draw(); };
         if (root.navigator.clipboard && root.navigator.clipboard.writeText) root.navigator.clipboard.writeText(s.url).then(done, function () {});

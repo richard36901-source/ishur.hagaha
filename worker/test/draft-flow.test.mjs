@@ -449,7 +449,8 @@ test('real payment path: with no draft the token is random and no draft key is w
   assert.equal(e2.RATE.m.get('token:' + c.d().token), undefined); assert.equal(c.d().state, 'checkout'); assert.ok(e2.RATE.m.get('draftrows:' + c.id));
 });
 
-test('size edge: 300 typed, a 100 package bought through a normal site link → the draft is not adopted, nothing is lost, one info line', async () => {
+test('size edge: 300 typed, a 100 package bought through a normal site link → the draft is not adopted, nothing is lost, one info line', async (tc) => {
+  tc.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T10:00:00Z') });   /* 29/12: a fixed midday. Slack holds info lines 21:00-09:00, so this test failed every night */
   const e = env();
   const dr = await draftWith(e, 300), token = dr.d().token;
   assert.equal(await ipn(e, { paymentDesc: '100 רשומות בסיס', paymentSum: String(PKG_PRICES[100].basic), asmachta: 'SITE-BIG', payerPhone: PH, fullName: 'דנה בדיקה' }), 'ok');

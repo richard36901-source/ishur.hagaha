@@ -85,6 +85,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     { href: 'crew.html', label: 'צוות', icon: ic.host, np: true, sub: [   /* 22/12 the back-office copy /next/crew.html: inside the installed app's area (scope /next/), so no address strip; /crew.html stays for the staff's own links */
       /* 29/12 Richard: the staff area in the order the work goes: recruit, the team, the schedule, attendance, pay, the hostess calendar.
          The four middle ones are inner screens of the staff page (crew.html#...); every old address still opens. */
+      { href: 'crew.html', label: 'השבוע' },   /* 29/12 evening: the staff page shows no tab row of its own in the back office, so its opening screen lives here; it is also the entry that is lit on a screen with no entry of its own */
       { href: 'recruits.html', label: 'גיוס' },
       { href: 'crew.html#team', label: 'הצוות' },
       { href: 'crew.html#calendar', label: 'סידור עבודה' },

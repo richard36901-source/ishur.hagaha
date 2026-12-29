@@ -523,7 +523,7 @@ test('payroll: an agent\'s month is marked paid with date, method and reference;
   /* the manager: no amounts, and no marking, while the owner's switch is off */
   r = await call(st, MANAGER, { action: 'read', view: 'hours' }); assert.ok(!/balance|"paid"|"pay"|methods|unpaid/.test(r.text));
   assert.equal((await call(st, MANAGER, { action: 'pay-mark', pid: 'r' + DANA, month: '2027-01' })).status, 403);
-  for (const bad of [{ pid: 'h' + HILA }, { pid: 'r' + DANA, month: '2027-02' }, { pid: 'r' + DANA, month: 'x' }]) assert.equal((await call(st, OWNER, { action: 'pay-mark', month: '2027-01', ...bad })).j.error, 'bad-input');
+  for (const bad of [{ pid: 'x' + DANA }, { pid: 'r' + DANA, month: '2027-02' }, { pid: 'r' + DANA, month: 'x' }]) assert.equal((await call(st, OWNER, { action: 'pay-mark', month: '2027-01', ...bad })).j.error, 'bad-input');
   assert.equal((await call(st, OWNER, { action: 'pay-mark', pid: 'r' + MAYA, month: '2027-01' })).j.error, 'not-in-payroll');
   r = await call(st, OWNER, { action: 'pay-mark', pid: 'r' + DANA, month: '2027-01', date: '2027-01-12', method: 'bit', ref: '  אסמכתה 4471  ', amount: 9999 });
   assert.deepEqual([r.j.ok, r.j.changed, r.j.person.balance, r.j.person.paid.method_he, r.j.person.paid.ref, r.j.person.paid.date], [true, true, { owed: 275, paid: 275, open: 0 }, 'ביט', 'אסמכתה 4471', '2027-01-12']);
@@ -537,4 +537,23 @@ test('payroll: an agent\'s month is marked paid with date, method and reference;
   r = await call(st, MANAGER, { action: 'pay-mark', pid: 'r' + DANA, month: '2027-01', method: 'nope' }); assert.deepEqual([r.j.ok, r.j.person.paid.method_he, r.j.person.paid.date], [true, 'העברה', '2027-01-13']);
   for (const who of ['dana@x.co', SID_H]) assert.equal((await call(st, who, { action: 'pay-mark', pid: 'r' + DANA, month: '2027-01' })).status, 403);
   r = await call(st, 'dana@x.co', { action: 'read', view: 'hours' }); assert.ok(!/balance|methods/.test(r.text), 'her own screen is as it was');
+});
+
+test('29/12 payroll: a hostess month is marked paid like an agent\'s; shifts marked one by one are not counted twice; an owner hostess stays out', async () => {
+  const sh = (tok, phone, date, extra = {}) => ({ ['hostshift:' + tok + ':' + phone]: J({ date, name: 'אירוע בדיקה', city: 'חולון', mode: 'event', rate: 300, ...extra }) });
+  const st = world({ ...sh('aaaaaaaa', HILA, '2027-01-05'), ...sh('bbbbbbbb', HILA, '2027-01-08', { paid: { at: '2027-01-09T10:00:00Z', by: 'x' } }), ...sh('cccccccc', SHIR, '2027-01-06'),
+    hostshiftidx: J(['aaaaaaaa:' + HILA, 'bbbbbbbb:' + HILA, 'cccccccc:' + SHIR]), 'cfg:unpaid_staff': J([SHIR]), ['hostpay:' + HILA]: J({ mode: 'event', rate: 300 }), ['hostpay:' + SHIR]: J({ mode: 'event', rate: 300 }) });
+  let r = await call(st, OWNER, { action: 'read', view: 'hours' }), hila = r.j.people.find(x => x.pid === 'h' + HILA), shir = r.j.people.find(x => x.pid === 'h' + SHIR);
+  assert.deepEqual(hila.balance, { owed: 600, paid: 300, open: 300 }, 'one shift was marked paid in the hostess-pay screen'); assert.equal(hila.paid, undefined);
+  assert.deepEqual([shir.unpaid, shir.pay, shir.balance], [true, undefined, undefined]);
+  assert.equal((await call(st, OWNER, { action: 'pay-mark', pid: 'h' + SHIR, month: '2027-01' })).j.error, 'not-in-payroll');
+  r = await call(st, OWNER, { action: 'pay-mark', pid: 'h' + HILA, month: '2027-01', date: '2027-01-12', method: 'cash', ref: 'קבלה 12' });
+  assert.deepEqual([r.j.ok, r.j.person.balance, r.j.person.paid.method_he, r.j.person.paid.ref, r.j.person.paid.date], [true, { owed: 600, paid: 600, open: 0 }, 'מזומן', 'קבלה 12', '2027-01-12']);
+  assert.equal(JSON.parse(st.m.get('crewpaid:h' + HILA + ':2027-01')).amount, 600);
+  assert.equal(JSON.parse(st.m.get('hostshift:aaaaaaaa:' + HILA)).paid, undefined, 'the month mark writes no per-shift mark');
+  r = await call(st, OWNER, { action: 'read', view: 'hours' }); hila = r.j.people.find(x => x.pid === 'h' + HILA);
+  assert.deepEqual([hila.balance, hila.paid.amount], [{ owed: 600, paid: 600, open: 0 }, 600]);
+  r = await call(st, OWNER, { action: 'pay-mark', pid: 'h' + HILA, month: '2027-01', on: false });
+  assert.deepEqual([r.j.person.paid, r.j.person.balance], [undefined, { owed: 600, paid: 300, open: 300 }], 'the mark off: the per-shift mark still counts');
+  assert.equal((await call(st, MANAGER, { action: 'pay-mark', pid: 'h' + HILA, month: '2027-01' })).status, 403);
 });
