@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>הזמינות שלי לשבוע · ishur.io</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="128x128" href="/assets/favicon.png">
+<meta property="og:title" content="הזמינות שלי לשבוע">
+<meta property="og:description" content="מסמנים באילו ימים אפשר לעבוד השבוע. חצי דקה.">
+<meta property="og:image" content="https://ishur.io/assets/logo.png">
+<link rel="stylesheet" href="/assets/fonts.css">
+<script src="/config.js"></script>
+<style>
+/* 29/12 Richard: one link for the hostess group; each one marks the days she can work in the coming week. One screen. */
+:root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--good:#2E7D5B;--warn:#A8402F}
+@media (prefers-color-scheme:dark){:root{--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;--paper:#131714;--card:#1A201C;--line:#2A322C;--pine:#7BC9A4;--good:#6FC39B;--warn:#E58C7C}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Heebo',system-ui,sans-serif;font-size:17px;line-height:1.5;-webkit-font-smoothing:antialiased}
+main{max-width:460px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom))}
+.logo{display:block;width:56px;height:56px;margin:0 auto 6px}
+h1{font-size:1.6rem;line-height:1.2;letter-spacing:-.01em;margin:0 0 4px;text-align:center}
+.sub{color:var(--ink2);margin:0 0 18px;text-align:center}
+label.f{display:block;font-size:.9rem;color:var(--ink2);margin:0 0 6px}
+input[type=tel]{width:100%;height:52px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:1.15rem;padding:0 14px;text-align:left}
+input[type=tel]:focus-visible,.d:focus-visible,.go:focus-visible{outline:2px solid var(--pine);outline-offset:2px}
+h2{font-size:1rem;margin:20px 0 8px;color:var(--pine)}
+.days{display:grid;gap:8px}
+.d{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:52px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;padding:0 14px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .1s ease-out,background-color .15s ease-out,border-color .15s ease-out}
+.d:active{transform:scale(.98)}
+.d small{color:var(--ink3);font-size:.9rem}
+.d[aria-pressed=true]{background:var(--good);border-color:var(--good);color:#fff}
+.d[aria-pressed=true] small{color:#fff}
+@media (prefers-color-scheme:dark){.d[aria-pressed=true],.d[aria-pressed=true] small{color:#131714}}
+.go{width:100%;height:54px;border:0;border-radius:8px;background:var(--pine);color:var(--paper);font:inherit;font-weight:600;font-size:1.05rem;margin-top:20px;cursor:pointer}
+.go:active{transform:scale(.98)}.go:disabled{opacity:.6}
+.need{min-height:1.4em;margin:6px 0 0;color:var(--warn);font-size:.9rem}
+.fine{color:var(--ink3);font-size:.82rem;text-align:center;margin:12px 0 0}
+.done{text-align:center;padding-top:18vh}
+.tick{width:64px;height:64px;border-radius:50%;background:var(--good);color:#fff;font-size:2rem;line-height:64px;margin:0 auto 14px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <form id="f" novalidate>
+    <img class="logo" src="/assets/logo.png" alt="ishur.io" width="56" height="56">
+    <h1>הזמינות שלי לשבוע</h1>
+    <p class="sub" id="span"></p>
+    <label class="f" for="phone">הטלפון הנייד שלך</label>
+    <input id="phone" name="tel" type="tel" inputmode="tel" autocomplete="tel-national" dir="ltr" maxlength="16" placeholder="050-0000000">
+    <p class="need" id="ePhone" role="alert"></p>
+    <h2>באילו ימים אפשר לעבוד? לוחצים על כל יום שמתאים.</h2>
+    <div class="days" id="days" role="group" aria-label="ימי השבוע"></div>
+    <button class="go" id="send" type="submit">שליחה</button>
+    <p class="fine">יום שלא סומן נרשם כיום שאי אפשר. אפשר למלא שוב ולשנות עד תחילת השבוע.</p>
+  </form>
+  <section class="done" id="done" hidden aria-live="polite">
+    <div class="tick" aria-hidden="true">✓</div>
+    <h1>תודה, הזמינות נרשמה</h1>
+    <p class="sub" id="doneSub">נעדכן אותך כשיש אירוע שמתאים.</p>
+  </section>
+</main>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var DAY = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'מוצאי שבת'];
+  var iso = function (x) { return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); };
+  var dm = function (x) { return x.getDate() + '.' + (x.getMonth() + 1); };
+  /* the coming week, Sunday to Saturday night. On Sunday to Tuesday the current week is still the one to fill. */
+  var now = new Date(); now.setHours(12, 0, 0, 0);
+  var wd = now.getDay(), start = new Date(now.getTime() + (wd <= 2 ? -wd : 7 - wd) * 86400000), week = iso(start), h = '', first = null, last = null;
+  for (var i = 0; i < 7; i++) { var x = new Date(start.getTime() + i * 86400000); if (x.getTime() < now.getTime()) continue; if (!first) first = x; last = x;
+    h += '<button type="button" class="d" data-d="' + iso(x) + '" aria-pressed="false"><span>' + (i === 6 ? DAY[6] : 'יום ' + DAY[i]) + '</span><small>' + dm(x) + '</small></button>'; }
+  $('days').innerHTML = h; $('span').textContent = 'השבוע של ' + dm(first) + ' עד ' + dm(last);
+  $('days').addEventListener('click', function (e) { var b = e.target.closest('.d'); if (!b) return; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); });
+  function phoneOk(v) { var d = v.replace(/\D/g, ''); if (d.indexOf('972') === 0) d = '0' + d.slice(3); return /^05\d{8}$/.test(d); }
+  var KEEP = 'ishur_jobs_me', me = null;
+  try { me = JSON.parse(localStorage.getItem(KEEP) || 'null'); if (me && me.phone) $('phone').value = String(me.phone).slice(0, 16); } catch (e) {}
+  $('phone').addEventListener('input', function () { $('ePhone').textContent = ''; });
+  var busy = false;
+  $('f').addEventListener('submit', function (e) {
+    e.preventDefault(); if (busy) return;
+    if (!phoneOk($('phone').value)) { $('ePhone').textContent = 'צריך מספר נייד ישראלי מלא.'; $('phone').focus(); return; }
+    try { localStorage.setItem(KEEP, JSON.stringify(Object.assign({}, me || {}, { phone: $('phone').value.trim() }))); } catch (e1) {}
+    var all = [].map.call(document.querySelectorAll('.d'), function (b) { return b.getAttribute('data-d'); });
+    var can = [].map.call(document.querySelectorAll('.d[aria-pressed=true]'), function (b) { return b.getAttribute('data-d'); });
+    var body = { phone: $('phone').value.trim(), week: week, days: all, can: can };
+    var base = ''; try { base = String(window.ISHUR_CONFIG.endpoint('callers') || ''); } catch (e2) {}
+    var url = /\/api\/callers$/.test(base) ? base.replace(/\/api\/callers$/, '/api/hostess-week') : 'https://go.ishur.io/api/hostess-week';
+    busy = true; var btn = $('send'); btn.disabled = true; btn.textContent = 'שולחים…';
+    var tries = 0, send = function () {
+      tries++;
+      fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j && j.ok === false && j.field === 'phone') { busy = false; btn.disabled = false; btn.textContent = 'שליחה'; $('ePhone').textContent = 'צריך מספר נייד ישראלי מלא.'; return; }
+        if (j && j.ok && j.known === false) { busy = false; btn.disabled = false; btn.textContent = 'שליחה'; $('ePhone').textContent = 'המספר הזה לא מופיע אצלנו ברשימת הדיילות. בודקים שהוא הוקלד נכון.'; return; }
+        if (j && j.ok) { $('f').hidden = true; $('done').hidden = false; if (!can.length) $('doneSub').textContent = 'רשמנו שהשבוע אי אפשר. אפשר למלא שוב אם משהו משתנה.'; } else throw new Error('x');
+      }).catch(function () { if (tries < 2) setTimeout(send, 1500); else { busy = false; btn.disabled = false; btn.textContent = 'שליחה שוב'; } });
+    };
+    send();
+  });
+})();
+</script>
+</body>
+</html>

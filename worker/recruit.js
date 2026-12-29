@@ -67,6 +67,35 @@ export async function handleApply(request, env, origin, d) {
   return d.okJson({ ok: true }, origin);
 }
 
+/* 29/12 (Richard: "נשלח לקבוצת הוואטסאפ קישור שכל אחת תמלא זמינות שלה בכל שבוע, ולפי זה נתאם"): PUBLIC POST /api/hostess-week
+   {phone, week (the Sunday), days[] (the days the page showed), can[] (the days she can work)}. Only a hostess on the list
+   (staff:<phone>, role hostess) is recorded; the days she did not mark go to hostunavail:<phone> (the list the assignment
+   screen reads) and the days she marked come off it. hostweek:<phone> = {week, at, can[], off[]} is what the team sees.
+   Only days from today to 13 days ahead are taken. Nothing is sent to anybody. */
+export async function handleWeek(request, env, origin, d) {
+  let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
+  if (!env.RATE) return d.okJson({ ok: true }, origin);
+  const now = d.now ? d.now() : Date.now(), today = ilDay(now), max = ilDay(now + 13 * 86400e3);
+  const phone = normPhone(b.phone); if (!isIlMobile(phone)) return d.okJson({ ok: false, field: 'phone' }, origin);
+  const ip = request.headers.get('cf-connecting-ip') || 'x', hk = `hweekip:${ip}:${new Date(now).toISOString().slice(0, 13)}`;
+  const seen = Number(await env.RATE.get(hk).catch(() => 0)) || 0;
+  if (seen >= 40) return d.okJson({ ok: true }, origin);
+  await env.RATE.put(hk, String(seen + 1), { expirationTtl: 7200 }).catch(() => {});
+  const st = pj(await env.RATE.get('staff:' + phone).catch(() => null) || 'null');
+  if (!st || st.role !== 'hostess') return d.okJson({ ok: true, known: false }, origin);
+  const okDay = x => /^\d{4}-\d{2}-\d{2}$/.test(x) && x >= today && x <= max;
+  const days = [...new Set((Array.isArray(b.days) ? b.days : []).map(String).filter(okDay))].sort().slice(0, 14);
+  const can = [...new Set((Array.isArray(b.can) ? b.can : []).map(String).filter(x => days.includes(x)))].sort();
+  const off = days.filter(x => !can.includes(x));
+  if (!days.length) return d.okJson({ ok: true, known: true }, origin);
+  const uk = 'hostunavail:' + phone, cur = pj(await env.RATE.get(uk).catch(() => null) || 'null') || [];
+  const next = [...new Set([...cur.filter(x => !days.includes(x)), ...off])].sort().slice(-200);
+  if (next.length) await env.RATE.put(uk, JSON.stringify(next), { expirationTtl: 500 * 86400 }); else await env.RATE.delete(uk);
+  await env.RATE.put('hostweek:' + phone, JSON.stringify({ week: /^\d{4}-\d{2}-\d{2}$/.test(String(b.week || '')) ? b.week : days[0], at: new Date(now).toISOString(), can, off }), { expirationTtl: 60 * 86400 });
+  if (d.dirty) await d.dirty(env).catch(() => {});
+  return d.okJson({ ok: true, known: true }, origin);
+}
+
 /* her shifts, read through the index key (KV list() lags its own writes): {phone: [{tok8, date, name}]} newest first */
 async function shiftsOf(env, phones) {
   const want = new Set(phones), out = {};
@@ -76,11 +105,12 @@ async function shiftsOf(env, phones) {
   for (const k of Object.keys(out)) out[k].sort((a, c) => c.date.localeCompare(a.date));
   return out;
 }
-const view = (r, sh, today, staff) => { const mine = sh[r.phone] || [];
+const view = (r, sh, today, staff, wk) => { const mine = sh[r.phone] || [];
   return { phone: r.phone, name: r.name, city: r.city || '', areas: r.areas || [], days: r.days || [], off: (r.off || []).filter(x => x >= today), exp: r.exp || '', car: r.car === true ? true : r.car_asked ? false : null,   /* null = the form did not ask yet (before 27/12) */ note: r.note || '',
     status: STATUSES.includes(r.status) ? r.status : 'new', team_note: r.team_note || '', at: r.at || '', updated_at: r.updated_at || '', src: r.src || '', flag: r.flag || '',
     staff: !!staff, form: !!r.form, events: mine.filter(x => x.date < today).length, coming: mine.filter(x => x.date >= today).length, shifts: mine.slice(0, 40),
     ratings: r.ratings || [], stars: avgStars(r.ratings), calls: (r.contacts || []).length, last_call: ((r.contacts || [])[0] || {}).at || '',
+    week: wk && wk.at ? { at: wk.at, week: wk.week || '', can: (wk.can || []).filter(x => x >= today), off: (wk.off || []).filter(x => x >= today) } : null,   /* 29/12 her answer to the weekly availability link */
     to_rate: mine.filter(x => x.date < today && !(r.ratings || []).some(q => q.tok8 === x.tok8)).slice(0, 3) }; };
 /* 27/12 (Richard: "active = she is in the hostess list, no retyping"): becoming active writes the SAME record the hostess
    screen writes (staff:<phone> + staffsid:<sid>), with her areas, car and experience on it, and adds the dates she marked
@@ -117,7 +147,8 @@ export async function handleCands(request, env, origin, d) {
     const have = new Set(recs.map(r => r.phone));
     for (const [ph, st] of Object.entries(staff)) if (!have.has(ph)) recs.push(fromStaff(ph, st));
     const sh = await shiftsOf(env, recs.map(r => r.phone));
-    const rows = recs.map(r => view(r, sh, today, staff[r.phone])).sort((a, c) => String(c.at).localeCompare(String(a.at)));
+    const wk = {}; await Promise.all(Object.keys(staff).slice(0, 300).map(async ph => { const w = pj(await env.RATE.get('hostweek:' + ph).catch(() => null) || 'null'); if (w) wk[ph] = w; }));   /* read by key: list() lags */
+    const rows = recs.map(r => view(r, sh, today, staff[r.phone], wk[r.phone])).sort((a, c) => String(c.at).localeCompare(String(a.at)));
     const counts = {}; for (const s of STATUSES) counts[s] = rows.filter(r => r.status === s).length;
     return d.okJson({ ok: true, rows, counts, statuses: STATUS_HE, areas: AREAS, days: DAYS }, origin);
   }
@@ -148,5 +179,5 @@ export async function handleCands(request, env, origin, d) {
   rec.updated_at = new Date(now).toISOString();
   await env.RATE.put('hcand:' + phone, JSON.stringify(rec));
   const st2 = rec.status === 'active' && action === 'set' ? await enroll(env, rec, now) : st;
-  return d.okJson({ ok: true, changed: true, row: view(rec, await shiftsOf(env, [phone]), today, st2 && st2.role === 'hostess' ? st2 : null) }, origin);
+  return d.okJson({ ok: true, changed: true, row: view(rec, await shiftsOf(env, [phone]), today, st2 && st2.role === 'hostess' ? st2 : null, pj(await env.RATE.get('hostweek:' + phone).catch(() => null) || 'null')) }, origin);
 }

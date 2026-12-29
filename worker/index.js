@@ -78,7 +78,7 @@ import { handleCallers } from './callers.js';
 import { crewRoute, crewDocRoute, crewCalRoute, accessOf as crewAccess } from './crew.js';   /* 04/12 the staff module: roles, availability, shifts, hours, earnings (crew.html) */
 import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from './rep-calls.js';
 import { handleCc, ccAutoOff } from './cc.js';
-import { handleApply as hostessApply, handleCands as hostessCands, STATUS_HE as HCAND_HE } from './recruit.js';
+import { handleApply as hostessApply, handleCands as hostessCands, handleWeek as hostessWeek, STATUS_HE as HCAND_HE } from './recruit.js';
 import { tryInbound, liveCalls, listenIn, ccSweep, inboundOn, configured as ccConfigured } from './cc-inbound.js';
 import { telnyx as telnyxProvider } from './rep-provider-telnyx.js';
 import { findByPhone as ccLeadByPhone, addUpdate as ccLeadUpdate } from './leads-own.js';
@@ -17467,6 +17467,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     if (url.pathname === '/api/cc' && request.method === 'POST') return handleCc(request, env, origin, ccDeps());
     /* 27/12 hostess recruiting (recruit.js): the public form of ishur.io/jobs, and the workers area for managers */
     if (url.pathname === '/api/hostess-apply' && request.method === 'POST') return hostessApply(request, env, origin, { okJson, deny, slackPost: (e, t, o) => slackPost(e, t, o) });
+    if (url.pathname === '/api/hostess-week' && request.method === 'POST') return hostessWeek(request, env, origin, { okJson, deny, dirty: hostessCalDirty });   /* 29/12 the weekly availability link */
     if (url.pathname === '/api/hostess-cands' && request.method === 'POST') return hostessCands(request, env, origin, { okJson, deny, isAdmin, rolesOf: (e, w) => staffRolesOf(e, w) });
     if (url.pathname === '/api/team' && request.method === 'POST') return handleTeam(request, env, origin, { okJson, deny, isAdmin, slackSend, logEvent, listEvents: teamEvents, listLeads: teamLeads, ...taskDeps(env) });
     if (url.pathname === '/api/hostess-pay' && request.method === 'POST') return handleHostessPay(request, env, origin, { okJson, deny, isAdmin, kvPrefix, access: crewAccess });

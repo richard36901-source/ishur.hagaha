@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { CHANGE_ROUTES } from '../index.js';
-import { parseApply, handleApply, handleCands, avgStars, cleanOff, enroll, STATUSES } from '../recruit.js';
+import { parseApply, handleApply, handleCands, handleWeek, avgStars, cleanOff, enroll, STATUSES } from '../recruit.js';
 import { rolesOf } from '../roles.js';
 import { okJson, deny, isAdmin } from '../lib.js';
 
@@ -147,4 +147,24 @@ test('29/12 a call mark: the first one moves a new applicant to called, a later 
   const c = await cands(env, OWNER, { action: 'untouch', phone: P1 }); assert.equal(c.row.calls, 1);
   for (const s of ['called', 'talked', 'fit']) assert.equal((await cands(env, OWNER, { action: 'set', phone: P1, status: s })).row.status, s);
   assert.equal(JSON.parse(await env.RATE.get('staff:' + P1)), null, 'not on the hostess list before she is recruited');
+});
+
+test('29/12 the weekly availability link: only a hostess on the list is recorded; unmarked days go to her days off, marked ones come off; the team sees it', async () => {
+  const env = mkEnv(); let dirty = 0;
+  const week = async (body, ip = '7.7.7.7') => (await handleWeek(new Request('https://x/api/hostess-week', { method: 'POST', headers: { 'cf-connecting-ip': ip }, body: JSON.stringify(body) }), env, '', { okJson, deny, now: () => Date.parse('2026-12-27T12:00:00Z'), dirty: async () => { dirty++; } })).json();
+  const DAYS7 = ['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'];
+  assert.deepEqual(await week({ phone: '03-5551234', days: DAYS7, can: [] }), { ok: false, field: 'phone' });
+  assert.deepEqual(await week({ phone: P1, days: DAYS7, can: DAYS7 }), { ok: true, known: false }, 'not on the hostess list: nothing is written');
+  assert.equal(await env.RATE.get('hostunavail:' + P1), null); assert.equal(await env.RATE.get('hostweek:' + P1), null);
+  await apply(env, FORM); await cands(env, OWNER, { action: 'set', phone: P1, status: 'active' });
+  await env.RATE.put('hostunavail:' + P1, JSON.stringify(['2026-12-28', '2027-02-10']));
+  assert.deepEqual(await week({ phone: '050-1112233', week: '2026-12-27', days: [...DAYS7, '2026-12-01', '2027-03-01', 'x'], can: ['2026-12-28', '2026-12-31', '2027-03-01'] }), { ok: true, known: true });
+  assert.deepEqual(JSON.parse(await env.RATE.get('hostunavail:' + P1)), ['2026-12-27', '2026-12-29', '2026-12-30', '2027-01-01', '2027-01-02', '2027-02-10'], 'the marked days came off, the rest of the week went on, a far date is kept');
+  const w = JSON.parse(await env.RATE.get('hostweek:' + P1)); assert.deepEqual([w.week, w.can, w.off.length], ['2026-12-27', ['2026-12-28', '2026-12-31'], 5]);
+  assert.equal(dirty, 1);
+  const row = (await cands(env, OWNER, { action: 'list' })).rows.find(r => r.phone === P1);
+  assert.deepEqual(row.week.can, ['2026-12-28', '2026-12-31']); assert.ok(row.week.at);
+  await week({ phone: P1, days: DAYS7, can: DAYS7 });
+  assert.deepEqual(JSON.parse(await env.RATE.get('hostunavail:' + P1)), ['2027-02-10'], 'filled again: free all week');
+  assert.equal(posts.filter(t => /זמינות/.test(t)).length, 0, 'nothing is sent to anybody');
 });

@@ -77,6 +77,7 @@
   <p class="m">מועמדות: מי שמילאה את הטופס, לפי השלב שלה. אחרי שיחה לוחצים "חייגתי" ומעדכנים סטטוס. מי שמסומנת "גויסה" עוברת לרשימת הדיילות שלנו ואפשר לשבץ אותה.</p>
   <div class="link"><span>הקישור לפוסט:</span><code id="url">https://ishur.io/jobs</code><button class="ic-btn ic-btn-secondary ic-btn-sm" id="copy">העתקה</button></div>
   <div class="seg" id="seg" role="group" aria-label="איזו רשימה"></div>
+  <div class="link" id="wkBox" hidden><span>קישור הזמינות השבועי, לקבוצת הוואטסאפ:</span><code id="wkUrl">https://ishur.io/week</code><button class="ic-btn ic-btn-secondary ic-btn-sm" id="wkCopy">העתקה</button><span class="m" id="wkN"></span></div>
   <div class="tabs" id="tabs"></div>
   <div class="bar"><input id="q" type="search" placeholder="חיפוש לפי שם, טלפון, עיר או אזור" aria-label="חיפוש"></div>
   <div id="list"><p class="empty">טוען…</p></div>
@@ -97,6 +98,8 @@
     var S = D.statuses, isOpen = !!open[r.phone], todo = (r.to_rate || [])[0];
     var h = '<article class="r" data-phone="' + r.phone + '"><div class="hd"><div><h3>' + esc(r.name) + '</h3><div class="sub">' + esc((r.areas || []).join(' · ') || 'לא נבחר אזור') + (r.calls ? ' · חויג ' + (r.calls > 1 ? r.calls + ' פעמים, אחרון ' : '') + dm(r.last_call) : '') + '</div></div><span class="st ' + r.status + '">' + esc(S[r.status]) + '</span></div>';
     h += '<div class="kpi"><span>עבדה ב־<b>' + r.events + '</b> אירועים</span>' + (r.coming ? '<span><b>' + r.coming + '</b> בדרך</span>' : '') + (r.stars != null ? '<span class="stars">' + r.stars + ' ★</span>' : '') + (r.staff ? '<span>ברשימת הדיילות ✓</span>' : '') + '</div>';
+    /* 29/12 her answer to the weekly availability link */
+    if (r.status === 'active') h += '<div class="m" style="margin-top:.35rem">' + (r.week ? 'זמינות לשבוע (מילאה ' + dm(r.week.at) + '): ' + (r.week.can.length ? 'יכולה ב־' + r.week.can.map(dm).join(', ') : 'לא יכולה השבוע') : 'עוד לא מילאה זמינות לשבוע') + '</div>';
     if (r.flag) h += '<div class="m" style="color:var(--warn);margin-top:.4rem">לבדוק לפני שחוזרים אליה: ' + (r.flag === 'flood' ? 'הגיעו הרבה טפסים מאותה כתובת באותה שעה.' : 'הטופס מולא בצורה שנראית אוטומטית.') + ' <button class="ic-btn ic-btn-ghost ic-btn-sm" data-unflag>בדקתי, תקין</button></div>';
     /* the one thing that waits: how was she at the last event */
     if (todo) h += '<div class="ask"><div class="q">איך היא הייתה ב<b>' + esc(todo.name || 'אירוע') + '</b> (' + dm(todo.date) + ')?</div><div class="pick" role="group" aria-label="דירוג מ־1 עד 5">' + [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-quick="' + n + '" data-tok="' + todo.tok8 + '" aria-label="' + n + ' כוכבים">' + n + '★</button>'; }).join('') + '</div></div>';
@@ -119,7 +122,8 @@
     /* two lists: the applicants we still work on, and the hostesses who were recruited (active) */
     var isTeam = function (r) { return r.status === 'active'; }, nTeam = D.rows.filter(isTeam).length;
     $('seg').innerHTML = '<button class="tab" data-seg="cands" aria-pressed="' + (seg === 'cands') + '">מועמדות · ' + (D.rows.length - nTeam) + '</button><button class="tab" data-seg="team" aria-pressed="' + (seg === 'team') + '">הדיילות שלנו · ' + nTeam + '</button>';
-    $('tabs').hidden = seg === 'team';
+    $('tabs').hidden = seg === 'team'; $('wkBox').hidden = seg !== 'team';
+    $('wkN').textContent = D.rows.filter(function (r) { return isTeam(r) && r.week; }).length + ' מתוך ' + nTeam + ' מילאו';
     $('tabs').innerHTML = Object.keys(S).filter(function (k) { return k !== 'active'; }).map(function (k) { return '<button class="tab" data-tab="' + k + '" aria-pressed="' + (tab === k) + '">' + esc(S[k]) + ' · ' + (D.counts[k] || 0) + '</button>'; }).join('') + '<button class="tab" data-tab="" aria-pressed="' + (tab === '') + '">כל המועמדות · ' + (D.rows.length - nTeam) + '</button>';
     var t = $('q').value.trim().toLowerCase().replace(/-/g, '');
     var rows = D.rows.filter(function (r) { return (seg === 'team' ? isTeam(r) : !isTeam(r) && (!tab || r.status === tab)) && (!t || (r.name + ' ' + r.phone + ' 0' + r.phone.slice(3) + ' ' + r.city + ' ' + (r.areas || []).join(' ')).toLowerCase().indexOf(t) >= 0); });
@@ -130,7 +134,8 @@
   function save(phone, body, quiet) { body.phone = phone; return api(body).then(function (j) { if (j && j.ok && j.row) { put(j.row); if (!quiet) { paint(); } toast('נשמר.'); } else toast('השינוי לא נשמר. לנסות שוב.'); return j; }); }
   function vals(box, f) { return [].map.call(box.querySelectorAll('[data-f=' + f + ']:checked'), function (i) { return i.value; }); }
   document.addEventListener('DOMContentLoaded', function () {
-    if (location.hostname.indexOf('staging') === 0) $('url').textContent = 'https://staging.ishur.io/jobs';
+    if (location.hostname.indexOf('staging') === 0) { $('url').textContent = 'https://staging.ishur.io/jobs'; $('wkUrl').textContent = 'https://staging.ishur.io/week'; }
+    $('wkCopy').addEventListener('click', function () { var u = $('wkUrl').textContent; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast('הקישור הועתק.'); }, function () { toast(u); }); });
     $('main').hidden = false; load();
     $('copy').addEventListener('click', function () { var u = $('url').textContent; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast('הקישור הועתק.'); }, function () { toast(u); }); });
     $('tabs').addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (!b) return; tab = b.getAttribute('data-tab'); paint(); });
