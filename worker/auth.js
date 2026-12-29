@@ -52,7 +52,7 @@ export const MENU = [
   { id: 'clients', label: 'לקוחות', tabs: [
     { href: 'clients.html', label: 'לקוחות' }, { href: 'clients.html#designs', label: 'עיצובים' }, { href: 'admin.html?view=feedback', label: 'משוב' } ] },
   { id: 'sends', label: 'שליחות ושיחות', tabs: [
-    { href: 'admin.html?view=week', label: 'השבוע' }, { href: 'inbox.html', label: 'אינבוקס' }, { href: 'admin.html?view=calls', label: 'יומן שיחות' } ] },
+    { href: 'admin.html?view=week', label: 'השבוע' }, { href: 'inbox.html', label: 'אינבוקס' }, { href: 'admin.html?view=calls', label: 'יומן שיחות' }, { href: 'humancc.html', label: 'מוקד אנושי' } ] },
   { id: 'journal', label: 'צוות', tabs: [ { href: 'calendar.html', label: 'דיילות' } ] },   /* 05/12 evening, Richard: the hostess screen sits in the new צוות section (the staff page itself asks its own roles, worker/crew.js) */
   { id: 'control', label: 'שליטה', tabs: [], corner: true },
   { id: 'system', label: 'מערכת', tabs: [], corner: true },

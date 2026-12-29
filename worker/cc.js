@@ -26,6 +26,7 @@
      live   (manager) → {inbound, configured, calls: [...]}      the calls that are up now
      listen {id} (manager) → rings HER phone and joins it to the call, silent
      inbound {on: bool} (manager, or the bare admin key) → the switch of the incoming calls (KV ccset:inbound)
+     board · history · routing · set · supervise · transcript · transcribe (manager) → cc-board.js
    §1 pure (unit-tested in test/cc.test.mjs) · §2 I/O
    ========================================================================== */
 import { clock, closeShift, ilMonth, MAX_SHIFT_MS, normEmail, logShift } from './callers.js';
@@ -96,7 +97,23 @@ export async function agentOf(env, email) {
 export async function addTalk(env, phone, seconds, now = Date.now()) {
   const s = Math.max(0, Math.round(Number(seconds) || 0)); if (!env.RATE || !/^9725\d{8}$/.test(String(phone || ''))) return;
   const k = `cctalk:${phone}:${ilDay(now)}`, cur = pj(await env.RATE.get(k).catch(() => null)) || { s: 0, n: 0 };
-  await env.RATE.put(k, JSON.stringify({ s: (Number(cur.s) || 0) + s, n: (Number(cur.n) || 0) + 1 }), { expirationTtl: 3 * 365 * 86400 }).catch(() => {});
+  const next = { s: (Number(cur.s) || 0) + s, n: (Number(cur.n) || 0) + 1 };
+  await env.RATE.put(k, JSON.stringify(next), { expirationTtl: 3 * 365 * 86400, metadata: next }).catch(() => {});
+  await addStat(env, phone, { sec: s }, now);
+}
+/* 29/12 the manager's board (cc-board.js): what cctalk does not hold. ccstat:<phone>:<day> = {miss, max, last}:
+   calls that reached her and did not become a conversation, her longest call (seconds), the end of her last call. */
+export async function addStat(env, phone, { sec = 0, miss = 0 } = {}, now = Date.now()) {
+  if (!env.RATE || !/^9725\d{8}$/.test(String(phone || ''))) return;
+  const k = `ccstat:${phone}:${ilDay(now)}`, cur = pj(await env.RATE.get(k).catch(() => null)) || {};
+  const next = { miss: (Number(cur.miss) || 0) + (miss ? 1 : 0), max: Math.max(Number(cur.max) || 0, Math.round(Number(sec) || 0)), last: sec ? now : Number(cur.last) || 0 };
+  await env.RATE.put(k, JSON.stringify(next), { expirationTtl: 3 * 365 * 86400, metadata: next }).catch(() => {});
+}
+/* an incoming call nobody took (missed, or a voicemail): ccmiss:<day> = {n} */
+export async function addCentreMiss(env, now = Date.now()) {
+  if (!env.RATE) return;
+  const k = 'ccmiss:' + ilDay(now), cur = pj(await env.RATE.get(k).catch(() => null)) || {};
+  await env.RATE.put(k, JSON.stringify({ n: (Number(cur.n) || 0) + 1 }), { expirationTtl: 3 * 365 * 86400 }).catch(() => {});
 }
 async function talkDays(env, phone, month) {
   const out = {}, page = await env.RATE.list({ prefix: `cctalk:${phone}:${month}`, limit: 100 }).catch(() => null);
@@ -140,6 +157,8 @@ export async function handleCc(request, env, origin, d) {
         { oneoff: true, important: true }).catch(() => {});
       if (d.logEvent) await d.logEvent(env, { area: 'מוקד', action: `${agent.name} ${on ? 'הדליקה' : 'כיבתה'} זמינות לשיחות`, ok: true, detail: who }).catch(() => {});
     }
+    /* 29/12 the board tells "בהפסקה" (she turned herself off inside the answer hours today) from "לא במשמרת" */
+    if (changed) { if (on) await env.RATE.delete('ccoff:' + agent.phone).catch(() => {}); else await env.RATE.put('ccoff:' + agent.phone, JSON.stringify({ at: now }), { expirationTtl: 86400 }).catch(() => {}); }
     const fresh = on ? { open: { in: r.in } } : { open: null, shifts: r.closed ? [{ in: r.closed.in, out: r.closed.out }] : [] };
     return d.okJson({ ok: true, changed, me: await stateOf(env, agent, d, now, fresh) }, origin);
   }
@@ -147,6 +166,8 @@ export async function handleCc(request, env, origin, d) {
   const roles = who && d.rolesOf ? await d.rolesOf(env, who).catch(() => []) : [];
   const lead = roles.includes('admin') || roles.includes('dev') || roles.includes('owner');
   if (who && !lead) return d.okJson({ ok: false, error: 'admin-only', he: 'רק מנהל יכול לעשות את זה.' }, origin);
+  /* 29/12 the manager's page "מוקד אנושי" (cc-board.js): board, history, routing, switches, listen / whisper, transcript */
+  if (d.board) { const r = await d.board(env, action, b, { agent, who, now, d }); if (r) return d.okJson(r, origin); }
   /* 24/12 the paid margin around each call (minutes before + after): Richard's number. Empty = no "to pay" figure is shown. */
   if (action === 'margin') {
     const raw = String(b.minutes == null ? '' : b.minutes).trim(), n = Number(raw);
