@@ -102,7 +102,7 @@ import { handleLeadStats } from './lead-stats.js';   /* 05/12 lead analytics: wh
 import { periodicReport, monthIncome, reportText, monthCut, ilDay as reportDay, reportHtml, reportPdfHtml, reportPdf, reportProfit } from './periodic-report.js';
 import { handleHostessPay, handleReceiptUpload, handleReceiptGet, syncShift, hostessDayMessages } from './hostess-pay.js';
 import { checkinUrl } from './staff.js';
-import { handleHallImport, handleHallLink, handleHallView, handleDoor, saveFileTables, fileTablesWaiting } from './venue.js';   /* 29/12 halls: a file in, a link out, the door screen */
+import { handleHallImport, handleHallLink, handleHallView, handleDoor, saveFileTables, fileTablesWaiting, extrasForHosts, handleHallBg } from './venue.js';   /* 29/12 halls: a file in, a link out, the door screen */
 import { META_PIXEL_ID, META_AD_ACCOUNT, META_CAMPAIGN_ID, META_OTHER_CAMPAIGNS, AD_BAD, adsHealth, adsHealthAlert, ADS_STATUS, adsHealthWatch, metaAds, capiEvent, capiPurchase, handleAdReports, crmEventsOn, capiSkip, keepLeadMatch, leadStageToMeta, capiLeadStage, boardStatusToMeta } from './ads.js';
 import { validateDesignBrief, createDesignItem, designItemName, isDesignPayment, designTokenOf } from './design.js';
 import { validateClientBrief, newFlow, addVersion, approveDesign, requestChanges, buyRound, grantPaidRound, markDone, roundsTotal, canRequestChanges, designRoundRef, DESIGN_ROUND_PRICE, DESIGN_ROUND_DESC, DESIGN_REF_MAX, DFILE_ID_RE } from './design.js';   /* 03/11 dashboard design flow */
@@ -9912,7 +9912,7 @@ async function fileTables(env, token, guests, values, origin) {
   const r = await saveFileTables(env, token, pairs, { seat }).catch(() => null);
   await logEvent(env, { area: 'העלאה', action: 'הרשימה כללה עמודת שולחן', ok: true, token, detail: `${pairs.length} אורחים עם שולחן · ${r ? r.saved : 0} נשמרו${r && r.waiting ? ' · ' + r.waiting + ' ימתינו לפתיחת סידור ההושבה' : ''}` }).catch(() => {});
 }
-function venueDeps() { return { okJson, deny, overBudget, tokenRecord, parseGuestFile, kvPrefixPar, ilDate, logEvent, guestKnown: guestOfEvent, readSnapshot: e => readSnapshot(e, 'dashboard') }; }
+function venueDeps() { return { okJson, deny, overBudget, tokenRecord, sniffImage, parseGuestFile, kvPrefixPar, ilDate, logEvent, guestKnown: guestOfEvent, readSnapshot: e => readSnapshot(e, 'dashboard') }; }
 async function handleSeating(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -16680,6 +16680,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     /* 29/12 halls (venue.js): the hall's file read as a preview · the hall's read-only link · the door screen of our hostess */
     if (url.pathname === '/api/hall-import' && request.method === 'POST') return handleHallImport(request, env, origin, venueDeps());
     if (url.pathname === '/api/hall-link' && request.method === 'POST') return handleHallLink(request, env, origin, venueDeps());
+    if (url.pathname === '/api/hall-bg' && request.method === 'POST') return handleHallBg(request, env, origin, venueDeps());   /* 29/12 the hall view's background, per event */
     if (url.pathname === '/api/hall-view' && request.method === 'POST') return handleHallView(request, env, origin, venueDeps());
     if (url.pathname === '/api/door' && request.method === 'POST') return handleDoor(request, env, origin, venueDeps());
     if (url.pathname === '/api/staff-checkin' && request.method === 'POST') return handleCheckin(request, env, origin, { okJson, deny, overBudget, ilDate, ilTime, logEvent });
@@ -16936,7 +16937,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       if (b.list) {
         if (await overBudget(env, 'rl:checkinlist:' + tok, 20000, 3600)) return deny(429, 'slow-down', origin);
         const av = arrivedView(await kvPrefixPar(env, `arrived:${tok}:`), await arrivedRecentOf(env, tok));
-        return okJson({ ok: true, arrived: av.byId, total: av.total, people: av.people }, origin);
+        /* 29/12 Richard: the hosts see who the hostess wrote down at the door and was not on the list */
+        return okJson({ ok: true, arrived: av.byId, total: av.total, people: av.people, extras: await extrasForHosts(env, tok).catch(() => []) }, origin);
       }
       if (await overBudget(env, 'rl:checkin:' + tok, 2000, 3600)) return deny(429, 'slow-down', origin);
       const gid = String(b.guest_id || '').trim(); if (!gid || gid.length > 60) return deny(400, 'bad-guest', origin);
@@ -18100,7 +18102,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
           const av = arrivedView(arr, enabled ? await arrivedRecentOf(env, token) : {});
           let total = 0, people = 0;
           (snapshot.guests || []).forEach(g => { const v = av.byId[g.id] || 0; g.arrived = v; if (v) { total += v; people++; } });
-          snapshot.checkin = { enabled, hostess: hasHostess, event_day: evDate === today, arrived_total: total, arrived_people: people };
+          snapshot.checkin = { enabled, hostess: hasHostess, event_day: evDate === today, arrived_total: total, arrived_people: people, extras: enabled ? await extrasForHosts(env, token).catch(() => []) : [] };
         } catch { snapshot.checkin = { enabled: false }; }
         /* 03/11: linked sub-events → a small card on the parent board */
         try { const subs = await subsOf(env, token); snapshot.subevents = (await Promise.all(subs.map(s => getSub(env, s)))).filter(Boolean).map(r => ({ token: r.token, name: r.name, kind: r.kind, kind_he: (SUBEVENT_KINDS[r.kind] || {}).he || '' })); } catch { snapshot.subevents = []; }

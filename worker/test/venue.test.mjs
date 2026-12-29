@@ -124,7 +124,7 @@ test('the hall page: no board token, no guest id, no phone digits while the phon
   assert.ok(!txt.includes(TOK) && !txt.includes(TOK.slice(0, 8)), 'no board token and no guest id');
   assert.ok(!/\d{7,}/.test(txt.replace(/"at":"[^"]+"/, '')), 'no phone digits');
   assert.ok(!txt.includes('אורח אחר') && !txt.includes('טל לדוגמה') && !txt.includes('רון ניסיון'), 'only this event, only who is coming');
-  assert.deepEqual(j.totals, { invitations: 3, seats: 6, arrived: 2, arrived_invitations: 1 });
+  assert.deepEqual(j.totals, { invitations: 3, seats: 6, arrived: 2, arrived_invitations: 1, walkins: 0 });   /* 29/12 evening: walkins added beside the count (owner's rule) */
   assert.deepEqual(j.tables.map(t => [t.name, t.cap, t.seats, t.arrived, t.guests.length]), [['1', 10, 2, 0, 1], ['2', 12, 3, 2, 1], ['3', 8, 0, 0, 0]]);
   assert.deepEqual(j.no_table.map(g => g.name), ['נועה מבחן']);
   assert.equal(j.event.name, 'דנה ואבי בדיקה'); assert.equal(j.phones, false);
