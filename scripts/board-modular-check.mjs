@@ -596,7 +596,7 @@ ok(await p.evaluate(() => !document.querySelector('#kpis .kpi[data-f="bp-none"]'
 HIDE = false;
 /* the actions row of the guests section, in the order asked */
 const acts = await p.evaluate(() => Array.from(document.querySelectorAll('#guestsCard .gl-acts > a, #guestsCard .gl-acts > button')).map(e => e.id));
-ok(JSON.stringify(acts) === JSON.stringify(['seatingLink', 'budgetLink', 'lineupLink', 'qrLink', 'checklistLink', 'exportCsv', 'replaceLink']), 'guests actions: seating · budget · schedule · table QR · print list · export · replace list', acts.join(' '));
+ok(JSON.stringify(acts) === JSON.stringify(['seatingLink', 'budgetLink', 'lineupLink', 'qrLink', 'checklistLink', 'exportCsv', 'hallLink', 'replaceLink']), 'guests actions: seating · budget · schedule · table QR · print list · export · replace list', acts.join(' '));
 /* the venue tile note */
 const vn = await p.evaluate(() => { IshurBoard.open('status'); const n = document.getElementById('venueNote'), t = n && n.closest('.kpi'); return { text: n ? n.textContent : '', links: t ? t.querySelectorAll('a').length : -1, terms: /תקנון/.test(t ? t.textContent : '') }; });
 ok(vn.text === 'ההמלצה היא המלצה בלבד, ההחלטה באחריותכם.' && vn.links === 0 && !vn.terms, 'venue tile: exactly the sentence asked, no link, no mention of the terms', JSON.stringify(vn));
