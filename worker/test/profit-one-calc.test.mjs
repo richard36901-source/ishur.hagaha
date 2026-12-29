@@ -232,7 +232,8 @@ test('the Morning gap alert is important: it is posted to Slack, not only kept f
   assert.equal(slackImportant('⚠️ *כספים*\n\nMorning מול תשלומים: 2 פערים, ₪570', {}), false, 'only by its key: other money lines keep their class');
 });
 
-test('the Morning gap in strict Slack: posted when it opens, silent while it stays the same, posted again for another document, closed when gone', async () => {
+test('the Morning gap in strict Slack: posted when it opens, silent while it stays the same, posted again for another document, closed when gone', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T10:00:00Z') });   /* 29/12: a fixed midday. Slack holds info lines 21:00-09:00, so this test failed every night */
   const { alert, slackResolve } = await import('../slack.js'); const { morningGapKey } = await import('../ops-money.js');
   const posts = []; const real = globalThis.fetch;
   globalThis.fetch = async (u, init = {}) => { if (String(u) === 'https://hooks.test/slack') { posts.push(JSON.parse(init.body).text || ''); return new Response('ok'); } return new Response('{}'); };
