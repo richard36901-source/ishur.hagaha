@@ -127,7 +127,7 @@ export async function board(env, x = {}) {
   const prov = PROVIDERS[String(env.REP_CALLS_PROVIDER || 'telnyx')], outReady = !!(env.REP_CALLS_FROM && prov && !prov.missing(env).length);
   return { ok: true, at: now, in_hours: inHours(now),
     tiles: { connected: agents.filter(a => a.available).length, in_call: agents.filter(a => a.state === 'call').length, calls: agents.reduce((n, a) => n + a.answered, 0), talk_s: agents.reduce((n, a) => n + a.talk_s, 0), missed: Number((pj(missRec) || {}).n) || 0 },
-    agents: agents.map(({ phone, available, answered, ...a }) => a),
+    agents: agents.map(({ phone, available, ...a }) => a),
     waiting,
     routing: routingRows(agents, routing),
     numbers: { inbound: { number: localNum(env.CC_NUMBER), ready: configured(env), on: inOn }, outbound: { number: localNum(env.REP_CALLS_FROM), ready: outReady, on: !!outOn },

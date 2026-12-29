@@ -6,6 +6,7 @@ import http from 'node:http'; import fs from 'node:fs'; import path from 'node:p
 import { handleCc, ilDay } from '../worker/cc.js';
 import { boardAction } from '../worker/cc-board.js';
 import { okJson, deny, isAdmin } from '../worker/lib.js';
+import { rowFromAudit } from '../worker/calls-log.js';
 
 const root = new URL('..', import.meta.url).pathname, shots = process.argv[2] || '';
 const { chromium } = await import(process.env.PW_PATH || path.join(os.homedir(), '.ship-studio/playwright-env/node_modules/playwright/index.mjs'));
@@ -26,9 +27,11 @@ const seeded = () => kv({
   [`cctalk:${DANA}:${day}`]: J({ s: 760, n: 3 }), [`ccstat:${DANA}:${day}`]: J({ miss: 1, max: 421, last: NOW0 - 25 * 60e3 }), [`cctalk:${NOA}:${day}`]: J({ s: 4500, n: 9 }), [`ccstat:${NOA}:${day}`]: J({ miss: 0, max: 1900, last: NOW0 - 9 * 60e3 }),
   ['ccmiss:' + day]: J({ n: 2 }), ['recmeta:' + REP_ID.replace('ab', 'cd')]: J({ bytes: 2048 }) });
 const REC_ID = REP_ID.replace('ab', 'cd');
+/* the rows of the calls list go through the REAL mapper (calls-log.js rowFromAudit) from audit records with the fields the two
+   finalize paths write (rep-calls.js: an outgoing recorded call · cc-inbound.js: an incoming call nobody answered) */
 const CALLS = [
-  { id: REC_ID, ts: Date.now() - 50 * 60e3, agent: 'דנה בדיקה', kind: 'rep', name: 'ליד בדיקה', phone: '972500000555', duration_s: 421, answer: 'שיחה', recording: '/rec/' + REC_ID, recording_name: 'x.mp3', transcript: '' },
-  { id: 'in_abcdef12_0123456789ff', ts: Date.now() - 26 * 3600e3, agent: 'מוקד', kind: 'rep', name: '', phone: '972500000557', duration_s: 0, answer: 'שיחה שלא נענתה', recording: '', transcript: '' } ];
+  { ts: Date.now() - 50 * 60e3, phone: '972500000555', area: 'דנה בדיקה', detail: '', data: { call_id: REC_ID, agent: 'דנה בדיקה', kind: 'rep', rep_email: WHO.rep, customer_kind: 'lead', guest_name: 'ליד בדיקה', event_name: '', duration_s: 421, answer: 'שיחה', outcome: '', disconnection: '', recording: '/rec/' + REC_ID, recording_name: 'x.mp3', provider: 'telnyx' } },
+  { ts: Date.now() - 26 * 3600e3, phone: '972500000557', area: 'מוקד', data: { call_id: 'in_abcdef12_0123456789ff', agent: 'מוקד', kind: 'rep', direction: 'inbound', from: '972500000557', rep_email: '', customer_kind: 'unknown', guest_name: '', event_name: '', duration_s: 0, answer: 'שיחה שלא נענתה', outcome: '', disconnection: 'cc:missed', recording: '', recording_name: '', provider: 'telnyx' } } ].map(r => rowFromAudit(r));
 
 let store = kv(), tick = 0; const posts = [], carrier = [];
 const r2 = { get: async k => (k === 'rec/' + REC_ID ? { arrayBuffer: async () => new Uint8Array(2048).fill(7).buffer } : null), put: async () => {} };
@@ -95,7 +98,7 @@ console.log('a working day'); store = seeded(); posts.length = 0;
   const noa = rows.find(r => /^נועה/.test(r)), maya = rows.find(r => /^מאיה/.test(r)), dana = rows.find(r => /^דנה/.test(r));
   ok(/בשיחה 2:1\d/.test(noa) && /שיחה נכנסת · ליד בדיקה/.test(noa) && /9 שיחות היום/.test(noa) && /1:15 שעות/.test(noa), 'an incoming call: "בשיחה 2:13", who, calls and talk time today', noa);
   ok(/בשיחה 0:4\d|בשיחה 0:5\d/.test(maya) && /שיחה יוצאת · לקוח בדיקה/.test(maya) && /עוד לא דיברה היום/.test(maya), 'an outgoing recorded call counts as "בשיחה"', maya);
-  ok(/זמינה/.test(dana) && /זמינה מ-10:25/.test(dana) && /4 שיחות היום/.test(dana) && /12:40 דקות/.test(dana) && /שיחה אחרונה 11:35/.test(dana), 'available: since when, calls, talk time, last call', dana);
+  ok(/זמינה/.test(dana) && /זמינה מ-10:25/.test(dana) && /3 שיחות היום/.test(dana) && /12:40 דקות/.test(dana) && /שיחה אחרונה 11:35/.test(dana), 'available: since when, calls, talk time, last call', dana);
   ok(/לא במשמרת/.test(rows[3]), 'not on shift', rows[3]);
   ok((await txt(page, '#tConn')) === '2' && (await txt(page, '#tCall')) === '2' && (await txt(page, '#tCalls')) === '12' && /1:27 שעות/.test(await txt(page, '#tTalk')) && (await txt(page, '#tMiss')) === '2', 'tiles: 2 connected, 2 in a call, 12 calls, 1:27 hours, 2 not answered', await txt(page, '#tiles'));
   const t1 = await txt(page, '#agents .pill.call .hn'); await page.waitForTimeout(2100); const t2 = await txt(page, '#agents .pill.call .hn');
@@ -140,7 +143,7 @@ console.log('a working day'); store = seeded(); posts.length = 0;
 
   /* the calls, the recording and the transcript */
   const calls = await page.$$eval('#calls .callr', els => els.map(e => e.innerText.replace(/\s+/g, ' ')));
-  ok(calls.length === 2 && /ליד בדיקה/.test(calls[0]) && /יוצאת · דנה בדיקה · היום/.test(calls[0]) && /7:01 דקות/.test(calls[0]) && /050-000-0557/.test(calls[1]) && /שיחה שלא נענתה/.test(calls[1]) && /נכנסת/.test(calls[1]), 'the agents\' calls: direction, agent, when, length, result', calls.join(' | '));
+  ok(CALLS.every(c => c.kind === 'rep') && calls.length === 2 && /ליד בדיקה/.test(calls[0]) && /יוצאת · דנה בדיקה · היום/.test(calls[0]) && /7:01 דקות/.test(calls[0]) && /050-000-0557/.test(calls[1]) && /שיחה שלא נענתה/.test(calls[1]) && /נכנסת/.test(calls[1]), 'the agents\' calls: direction, agent, when, length, result', calls.join(' | '));
   ok(posts.some(b => b.route === 'calls-log' && b.kind === 'rep'), 'the list asks the calls log for the human calls only');
   await page.click('#calls .callr:nth-child(1)'); await page.waitForTimeout(700);
   let dr = await txt(page, '#calls .drawer');

@@ -51,7 +51,7 @@
   function agentRow(a) {
     var join = a.call && a.call.can_join && B.me.can_join;
     return '<div class="row agent"><div class="who"><b>' + esc(a.name) + '</b><span class="pill ' + a.state + '"><i></i>' + stateText(a) + '</span><span class="sub">' + subText(a) + '</span></div>'
-      + '<div class="facts"><span><b>' + a.calls + '</b> שיחות היום</span><span><b>' + dur(a.talk_s) + '</b> זמן שיחה</span><span>' + (a.last ? 'שיחה אחרונה <b>' + hm(a.last) + '</b>' : 'עוד לא דיברה היום') + '</span></div>'
+      + '<div class="facts"><span><b>' + a.answered + '</b> שיחות היום</span><span><b>' + dur(a.talk_s) + '</b> זמן שיחה</span><span>' + (a.last ? 'שיחה אחרונה <b>' + hm(a.last) + '</b>' : 'עוד לא דיברה היום') + '</span></div>'
       + (join ? '<div class="acts"><button class="ic-btn ic-btn-secondary ic-btn-sm" data-join="monitor" data-id="' + esc(a.call.id) + '">האזנה</button>'
         + (B.switches.whisper ? '<button class="ic-btn ic-btn-secondary ic-btn-sm" data-join="whisper" data-id="' + esc(a.call.id) + '">לחישה</button>' : '') + '</div>' : '') + '</div>';
   }
@@ -126,7 +126,7 @@
     if (!h || !h.ok) { $('history').innerHTML = '<p class="empty">הסיכום לא נטען. <button class="ic-btn ic-btn-secondary ic-btn-sm" id="histRetry">לנסות שוב</button></p>'; return; }
     if (!h.rows.length) { $('history').innerHTML = '<p class="empty">עוד אין נציגות במוקד.</p>'; return; }
     var cell = function (r) { return [r.calls, r.answered, r.missed, dur(r.talk_s), r.answered ? dur(r.avg_s) : '–', r.max_s ? dur(r.max_s) : '–']; };
-    var head = ['שיחות', 'נענו', 'לא נענו', 'זמן שיחה', 'שיחה ממוצעת', 'השיחה הארוכה'];
+    var head = ['צלצלו אליה', 'ענתה', 'לא ענתה', 'זמן שיחה', 'שיחה ממוצעת', 'השיחה הארוכה'];
     var html = '<div class="tblw"><table class="tbl"><thead><tr><th>נציגה</th>' + head.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr></thead><tbody>'
       + h.rows.map(function (r) { return '<tr><td>' + esc(r.name) + '</td>' + cell(r).map(function (x) { return '<td>' + x + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody>'
       + (h.rows.length > 1 ? '<tfoot><tr><td>סך הכול</td><td>' + h.total.calls + '</td><td>' + h.total.answered + '</td><td>' + h.total.missed + '</td><td>' + dur(h.total.talk_s) + '</td><td></td><td></td></tr></tfoot>' : '') + '</table></div>';
