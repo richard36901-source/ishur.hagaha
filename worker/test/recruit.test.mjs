@@ -248,3 +248,35 @@ test('weekly link: the lookup says her first name and roles; an agent taps shift
   for (let i = 0; i < 80; i++) await week({ phone: REP, lookup: true, days: DAYS7 }, '9.9.9.9');
   assert.deepEqual(await week({ phone: REP, lookup: true, days: DAYS7 }, '9.9.9.9'), { ok: true }, 'past the limit: a plain ok, nothing more');
 });
+
+test('29/12 "ביטול" after "סימון כגויסה": the fresh records recruiting made go; an older one, one from another screen, and a plain move back stay', async () => {
+  const P2 = '972500000031', P3 = '972500000032', P4 = '972500000033';
+  const old = new Date(dC.now() - 3600e3).toISOString();
+  const env = mkEnv({ ['caller:' + P4]: JSON.stringify({ name: 'שני בדיקה', email: '', active: true, at: old, from: 'recruit' }) });
+  await apply(env, { ...FORM, name: 'מאיה בדיקה', phone: P2, roles: ['hostess', 'rep'] }, '2.2.2.2');
+  await apply(env, { ...FORM, name: 'נועה בדיקה', phone: P3 }, '3.3.3.3');
+  await apply(env, { ...FORM, name: 'שני בדיקה', phone: P4, roles: ['rep'] }, '4.4.4.4');
+  /* both roles, then the undo: off both lists, back to her stage */
+  await cands(env, OWNER, { action: 'set', phone: P2, status: 'active' });
+  const sid = JSON.parse(await env.RATE.get('staff:' + P2)).sid; assert.ok(await env.RATE.get('caller:' + P2));
+  let r = await cands(env, OWNER, { action: 'set', phone: P2, status: 'new', undo: true });
+  assert.deepEqual([r.ok, r.row.status, r.row.staff, r.row.caller], [true, 'new', false, false]);
+  assert.deepEqual([await env.RATE.get('staff:' + P2), await env.RATE.get('staffsid:' + sid), await env.RATE.get('caller:' + P2)], [null, null, null]);
+  /* a plain move back to candidates removes nobody */
+  await cands(env, OWNER, { action: 'set', phone: P3, status: 'active' });
+  r = await cands(env, OWNER, { action: 'set', phone: P3, status: 'fit' });
+  assert.ok(await env.RATE.get('staff:' + P3), 'no undo flag: she stays on the list');
+  /* a caller record older than the window is not hers to take back */
+  await cands(env, OWNER, { action: 'set', phone: P4, status: 'active' });
+  await cands(env, OWNER, { action: 'set', phone: P4, status: 'new', undo: true });
+  assert.ok(await env.RATE.get('caller:' + P4), 'an older record stays');
+  /* a hostess the team added in another screen (no recruit mark) stays */
+  await env.RATE.put('staff:' + P1, JSON.stringify({ name: 'דנה בדיקה', role: 'hostess', sid: 'abc', at: new Date(dC.now()).toISOString() }));
+  await apply(env, FORM); await cands(env, OWNER, { action: 'set', phone: P1, status: 'active' });
+  await cands(env, OWNER, { action: 'set', phone: P1, status: 'new', undo: true });
+  assert.ok(await env.RATE.get('staff:' + P1), 'a record recruiting did not make stays');
+  /* undo with a status that is still active does nothing */
+  await cands(env, OWNER, { action: 'set', phone: P3, status: 'active' });
+  await cands(env, OWNER, { action: 'set', phone: P3, status: 'active', undo: true });
+  assert.ok(await env.RATE.get('staff:' + P3));
+});

@@ -154,6 +154,7 @@ export async function enroll(env, rec, now) {
 /* 29/12 an agent who was recruited: the SAME record the call-centre screen writes (caller:<phone>), with her name and active.
    No email yet, so she has no sign-in until the owner sets one there. An existing record is never touched (an email or an
    "inactive" the owner set stays). Nothing is sent to her. */
+const UNDO_MS = 10 * 60000;   /* how long "ביטול" may take back what "סימון כגויסה" wrote */
 export async function enrollRep(env, rec, now) {
   const k = 'caller:' + rec.phone, prev = pj(await env.RATE.get(k).catch(() => null) || 'null');
   if (prev) return prev;
@@ -230,7 +231,15 @@ export async function handleCands(request, env, origin, d) {
   if (active && jobs.includes('rep') && !cl && !lead) return d.okJson({ ok: false, error: 'admin-only', he: 'מוקדנית מגייסים רק בעלים או מנהלת.' }, origin);
   rec.updated_at = new Date(now).toISOString();
   await env.RATE.put('hcand:' + phone, JSON.stringify(rec));
-  const st2 = active && jobs.includes('hostess') ? await enroll(env, rec, now) : st;
-  const cl2 = active && jobs.includes('rep') && (was.status !== 'active' || was.jobs !== jobs.join()) ? await enrollRep(env, rec, now) : cl;
+  let st2 = active && jobs.includes('hostess') ? await enroll(env, rec, now) : st;
+  let cl2 = active && jobs.includes('rep') && (was.status !== 'active' || was.jobs !== jobs.join()) ? await enrollRep(env, rec, now) : cl;
+  /* 29/12 "ביטול" right after "סימון כגויסה": the tap is taken back whole, so she leaves the lists it put her on. Only a record
+     that recruiting itself made in the last minutes goes: one that was there before (older, or made in another screen, or a
+     caller who already has a sign-in) stays. A plain move back to candidates (no undo) never removes anybody. */
+  if (action === 'set' && b.undo === true && was.status === 'active' && rec.status !== 'active') {
+    const fresh = x => !!x && x.from === 'recruit' && now - new Date(x.at || 0).getTime() < UNDO_MS;
+    if (fresh(st) && st.role === 'hostess') { await env.RATE.delete('staff:' + phone); if (st.sid) await env.RATE.delete('staffsid:' + st.sid); st2 = null; }
+    if (fresh(cl) && !cl.email && lead) { await env.RATE.delete('caller:' + phone); cl2 = null; }
+  }
   return d.okJson({ ok: true, changed: true, row: view(rec, await shiftsOf(env, [phone]), today, st2 && st2.role === 'hostess' ? st2 : null, pj(await env.RATE.get('hostweek:' + phone).catch(() => null) || 'null'), cl2 && cl2.active !== false ? cl2 : null, pj(await env.RATE.get('repweek:' + phone).catch(() => null) || 'null')) }, origin);
 }

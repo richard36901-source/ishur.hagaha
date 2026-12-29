@@ -139,7 +139,7 @@
     $('wkN').textContent = D.rows.filter(function (r) { return isTeam(r) && (r.week || r.rep_week); }).length + ' מתוך ' + nTeam + ' מילאו';
     $('tabs').innerHTML = Object.keys(S).filter(function (k) { return k !== 'active'; }).map(function (k) { return '<button class="tab" data-tab="' + k + '" aria-pressed="' + (tab === k) + '">' + esc(S[k]) + ' · ' + (D.counts[k] || 0) + '</button>'; }).join('') + '<button class="tab" data-tab="" aria-pressed="' + (tab === '') + '">כל המועמדות · ' + (D.rows.length - nTeam) + '</button>';
     var t = $('q').value.trim().toLowerCase().replace(/-/g, ''), job = $('job').value;
-    var rows = D.rows.filter(function (r) { return (!job || (r.roles || ['hostess']).indexOf(job) >= 0) && (seg === 'team' ? isTeam(r) : !isTeam(r) && (!tab || r.status === tab)) && (!t || (r.name + ' ' + r.phone + ' 0' + r.phone.slice(3) + ' ' + r.city + ' ' + (r.areas || []).join(' ')).toLowerCase().indexOf(t) >= 0); });
+    var rows = D.rows.filter(function (r) { return (!job || (r.roles || ['hostess']).indexOf(job) >= 0) && (seg === 'team' ? isTeam(r) : just[r.phone] || !isTeam(r) && (!tab || r.status === tab)) && (!t || (r.name + ' ' + r.phone + ' 0' + r.phone.slice(3) + ' ' + r.city + ' ' + (r.areas || []).join(' ')).toLowerCase().indexOf(t) >= 0); });
     $('list').innerHTML = rows.length ? rows.map(rowHtml).join('') : '<p class="empty">' + (D.rows.length ? 'אין כאן אף אחת כרגע.' : 'עוד אף אחת לא מילאה את הטופס. מפרסמים את הקישור שלמעלה, ומי שממלאת מופיעה כאן.') + '</p>';
   }
   function load() { return api({ action: 'list' }).then(function (j) { if (j && j.ok === false && j.error === 'admin-only') { $('list').innerHTML = '<p class="empty">' + esc(j.he) + '</p>'; return; } if (j && j.ok) { D = j; paint(); } }); }
@@ -168,8 +168,8 @@
       if (hb) { var card = hb.closest('.r'), hp = card.getAttribute('data-phone'), cur = D.rows.filter(function (x) { return x.phone === hp; })[0]; if (!cur || hb.disabled) return; hb.disabled = true;
         if (hb.hasAttribute('data-hire')) { var was = cur.status;
           api({ action: 'set', phone: hp, status: 'active' }).then(function (j) { if (!(j && j.ok && j.row)) { hb.disabled = false; toast(j && j.he ? j.he : 'השינוי לא נשמר. לנסות שוב.'); return; }
-            put(j.row); just[hp] = { was: was, timer: setTimeout(function () { delete just[hp]; paint(); }, 6000) }; card.outerHTML = rowHtml(j.row); }); }
-        else { var to = hb.hasAttribute('data-unhire') && just[hp] ? just[hp].was : 'fit'; settle(hp); save(hp, { action: 'set', status: to }); }
+            put(j.row); just[hp] = { was: was, timer: setTimeout(function end() { var a = document.activeElement; /* never repaint under a note she is typing */ if (a && $('list').contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { just[hp].timer = setTimeout(end, 2000); return; } delete just[hp]; paint(); }, 6000) }; card.outerHTML = rowHtml(j.row); }); }
+        else { var un = hb.hasAttribute('data-unhire') && !!just[hp], to = un ? just[hp].was : 'fit'; settle(hp); save(hp, un ? { action: 'set', status: to, undo: true } : { action: 'set', status: to }); }
         return; }
       var box = e.target.closest('.r'); if (!box) return; var ph = box.dataset.phone, t;
       if (e.target.closest('[data-more]')) { open[ph] = !open[ph]; paint(); return; }
