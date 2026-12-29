@@ -104,7 +104,7 @@
   /* the guests card: in home only its buttons (seating, table codes, budget); in guests the list, print and replace */
   html.in-app[data-view=home] #guestsCard > :not(.card-h),
   html.in-app[data-view=home] #guestsCard .card-h > span:first-child,
-  html.in-app[data-view=home] #checklistLink,html.in-app[data-view=home] #replaceLink,html.in-app[data-view=home] #exportCsv,
+  html.in-app[data-view=home] #checklistLink,html.in-app[data-view=home] #replaceLink,html.in-app[data-view=home] #exportCsv,html.in-app[data-view=home] #exportVenue,
   html.in-app[data-view=guests] #seatingLink,html.in-app[data-view=guests] #qrLink,html.in-app[data-view=guests] #budgetLink,html.in-app[data-view=guests] #lineupLink{display:none!important}
   html.in-app[data-view=home] #guestsCard .gl-acts{width:100%;justify-content:center;flex-wrap:wrap;overflow:visible;row-gap:.5rem}
   /* 22/11 Richard ("aligning it properly"): in the app the four buttons sit in an even 2 x 2 grid, same width each */
@@ -1015,7 +1015,7 @@
 
   <!-- guests -->
   <section class="card" id="guestsCard">
-    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap"><span>המוזמנים</span><span class="gl-acts"><a class="ic-btn ic-btn-ghost ic-btn-sm" id="seatingLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-chair"/></svg>סידור הושבה</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="budgetLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-wallet"/></svg>תקציב</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="lineupLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-calendar"/></svg>לוז אירוע</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="qrLink" href="#" target="_blank" rel="noopener" title="ברקוד לכניסה: האורח סורק, מקליד שם או טלפון ורואה את השולחן שלו"><svg class="ic" aria-hidden="true"><use href="#ic-qr"/></svg>ברקוד שולחנות</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="checklistLink" href="#" title="רשימת מוזמנים לפי שולחן, עם ריבוע סימון למי שהגיע — להדפסה או PDF"><svg class="ic" aria-hidden="true"><use href="#ic-printer"/></svg>רשימה להדפסה</a><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" id="exportCsv" title="כל המוזמנים, הסטטוס והתשובות לשאלות, לקובץ שנפתח באקסל"><svg class="ic" aria-hidden="true"><use href="#ic-download"/></svg>ייצוא לאקסל</button><input type="file" id="listFile" accept=".csv,.xlsx,.xls" hidden><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" id="replaceLink"><svg class="ic" aria-hidden="true"><use href="#ic-refresh"/></svg>החלפת הרשימה</button> <span id="listMsg" style="font-size:.78rem;color:var(--ink3)"></span></span></div>
+    <div class="card-h" style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap"><span>המוזמנים</span><span class="gl-acts"><a class="ic-btn ic-btn-ghost ic-btn-sm" id="seatingLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-chair"/></svg>סידור הושבה</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="budgetLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-wallet"/></svg>תקציב</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="lineupLink" href="#"><svg class="ic" aria-hidden="true"><use href="#ic-calendar"/></svg>לוז אירוע</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="qrLink" href="#" target="_blank" rel="noopener" title="ברקוד לכניסה: האורח סורק, מקליד שם או טלפון ורואה את השולחן שלו"><svg class="ic" aria-hidden="true"><use href="#ic-qr"/></svg>ברקוד שולחנות</a><a class="ic-btn ic-btn-ghost ic-btn-sm" id="checklistLink" href="#" title="רשימת מוזמנים לפי שולחן, עם ריבוע סימון למי שהגיע — להדפסה או PDF"><svg class="ic" aria-hidden="true"><use href="#ic-printer"/></svg>רשימה להדפסה</a><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" id="exportCsv" title="כל המוזמנים, הסטטוס והתשובות לשאלות, לקובץ שנפתח באקסל"><svg class="ic" aria-hidden="true"><use href="#ic-download"/></svg>ייצוא לאקסל</button><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" id="exportVenue" title="רק מי שאישר הגעה, עם כמות המגיעים ומספר השולחן, מסודר לפי שולחנות. הקובץ שמעבירים לאולם או למערכת ההושבה שלו"><svg class="ic" aria-hidden="true"><use href="#ic-download"/></svg>קובץ לאולם</button><input type="file" id="listFile" accept=".csv,.xlsx,.xls" hidden><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" id="replaceLink"><svg class="ic" aria-hidden="true"><use href="#ic-refresh"/></svg>החלפת הרשימה</button> <span id="listMsg" style="font-size:.78rem;color:var(--ink3)"></span></span></div>
     <div class="filters" id="filters"></div>
     <div class="gsearch-w"><input class="gsearch" id="gsearch" type="search" placeholder="חיפוש לפי שם, טלפון או שולחן"></div>
     <p class="list-sum" id="listSum"></p>
@@ -2356,6 +2356,23 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
   (function () { var b = $('exportCsv'); if (b) b.addEventListener('click', function () { if (data && (data.guests || []).length) exportCsv(); }); })();
+  /* 29/12/26 Richard: "שנוכל להתממשק כמו שהם מתממשקים עם אולמות". Step 1 of the venue plan: the file a hall's seating system takes.
+     Only guests who confirmed, one row per invitation: full name, phone, how many arrive, table. Sorted by table, then by name;
+     guests without a table come last. Plain columns only, so an importer (iPlan, Seatup, the hall's own Excel) reads it as is. */
+  function venueRows(guests) {
+    var tnum = function (t) { var m = /\d+/.exec(String(t == null ? '' : t)); return m ? Number(m[0]) : Infinity; };
+    return (guests || []).filter(function (g) { return g && g.status === 'confirmed'; }).map(function (g) { return [String(g.name || '').trim(), String(g.phone || ''), Number(g.seats) > 0 ? Number(g.seats) : 1, String(g.table == null ? '' : g.table).trim()]; })
+      .sort(function (a, b) { return (tnum(a[3]) - tnum(b[3])) || String(a[3]).localeCompare(String(b[3]), 'he') || a[0].localeCompare(b[0], 'he'); });
+  }
+  function exportVenue() {
+    var cell = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var rows = venueRows(data.guests);
+    var csv = '\ufeff' + [['שם מלא', 'טלפון', 'מספר מגיעים', 'שולחן']].concat(rows).map(function (r) { return r.map(cell).join(','); }).join('\r\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'קובץ לאולם.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  window.__venueRows = venueRows;
+  (function () { var b = $('exportVenue'); if (b) b.addEventListener('click', function () { if (data && (data.guests || []).length) exportVenue(); }); })();
 
   /* 28/11 board-speed: a long list is drawn a screenful at a time. The first ROWS_STEP rows go in at once (1,200 guests
      used to mean 11,700 elements and a second of frozen page); the next ones are added as the list is scrolled towards
