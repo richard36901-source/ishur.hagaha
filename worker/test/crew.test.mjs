@@ -146,7 +146,7 @@ test('earnings: by the hour and by the event; "on track" adds what is still plan
   assert.deepEqual(earnings(null, [{ hours: 8 }], [{ hours: 8 }]), { mode: 'event', rate: 0, earned: 0, planned: 0, on_track: 0, estimate: false, missing_rate: true });
   assert.equal(earnings({ mode: 'hour', rate: 33.33 }, [{ hours: 1.5 }], []).earned, 50);
   assert.equal(stillAhead({ date: '2027-01-13', from: '12:00' }, '2027-01-13', '11:00'), true); assert.equal(stillAhead({ date: '2027-01-13', from: '10:00' }, '2027-01-13', '11:00'), false); assert.equal(stillAhead({ date: '2027-01-14', from: '08:00' }, '2027-01-13', '23:00'), true);
-  assert.deepEqual(normCfg(null), { manager_sees_pay: false, event_hours: 6 }); assert.deepEqual(normCfg({ manager_sees_pay: 'true', event_hours: 99 }), { manager_sees_pay: false, event_hours: 16 });
+  assert.deepEqual(normCfg(null), { manager_sees_pay: false, event_hours: 6, shifts: { m: { from: '09:00', to: '13:00' }, n: { from: '13:00', to: '17:00' }, e: { from: '17:00', to: '21:00' } } }); assert.deepEqual(normCfg({ manager_sees_pay: 'true', event_hours: 99 }), { manager_sees_pay: false, event_hours: 16, shifts: { m: { from: '09:00', to: '13:00' }, n: { from: '13:00', to: '17:00' }, e: { from: '17:00', to: '21:00' } } });   /* 29/12 crewcfg also holds the hours of the three call-centre shifts */
 });
 
 /* ── §6 the route, against a fake KV ── */
@@ -332,7 +332,7 @@ test('route: money — the owner sets rates and sees all; the manager sees hours
   r = await call(st, SID_H, { action: 'read', view: 'hours' }); assert.equal(r.j.mine.pay.on_track, 900); assert.ok(!r.text.includes('דנה') && !/\b55\b/.test(r.text), 'a hostess sees nobody else');
   r = await call(st, SID_S, { action: 'read', view: 'hours' }); assert.deepEqual([r.j.mine.hours, r.j.mine.pay.missing_rate], [0, true]); assert.ok(!/\b450\b/.test(r.text));
   assert.equal((await call(st, MANAGER, { action: 'read', view: 'settings' })).status, 403);
-  r = await call(st, OWNER, { action: 'cfg-set', cfg: { manager_sees_pay: true, event_hours: 7, junk: 1 } }); assert.deepEqual(r.j.cfg, { manager_sees_pay: true, event_hours: 7 });
+  r = await call(st, OWNER, { action: 'cfg-set', cfg: { manager_sees_pay: true, event_hours: 7, junk: 1 } }); assert.deepEqual(r.j.cfg, { manager_sees_pay: true, event_hours: 7, shifts: { m: { from: '09:00', to: '13:00' }, n: { from: '13:00', to: '17:00' }, e: { from: '17:00', to: '21:00' } } });
   r = await call(st, MANAGER, { action: 'read', view: 'hours' }); assert.equal(r.j.sees_pay, true); assert.equal(r.j.people.find(p => p.pid === 'r' + DANA).pay.earned, 220);
   assert.ok(r.j.me.can.includes('pay.all') && !r.j.me.can.includes('pay.rates'));
   assert.equal((await call(st, MANAGER, { action: 'rate-set', pid: 'r' + DANA, mode: 'hour', rate: 99 })).status, 403, 'seeing is not setting');

@@ -24,7 +24,8 @@
      crewavail:<pid>       {weekly:{0..6: 'off'|[{from,to}]}, ex:{date: 'on'|'off'|[{from,to}]}}
      crewshift:<YYYY-MM>   [{id, pid, date, from, to, note, by, at}]   planned rep shifts
      crewpay:<phone>       {mode:'hour'|'event', rate}                 a rep's pay rule
-     crewcfg               {manager_sees_pay:false, event_hours:6}
+     crewcfg               {manager_sees_pay:false, event_hours:6, shifts:{m,n,e: {from,to}}}
+     repweek:<phone>       {week, at, can:{date:[m|n|e]}}              an agent's answer to the weekly link (29/12)
      crewaudit:<YYYY-MM>   [{at, by, pid, date, was, now, reason}]     hand corrections
    pid = 'h'+phone (hostess) · 'r'+phone (rep).
    Month rule (as the existing screens): a rep shift belongs to the month it starts
@@ -276,7 +277,36 @@ export function earnings(pay, worked, planned, { eventHours = 0 } = {}) {
 }
 /* is a planned rep shift still ahead of now? (a later day of this month, or today and not started) */
 export const stillAhead = (s, today, nowHm) => s.date > today || (s.date === today && minOf(s.from) > minOf(nowHm));
-export const normCfg = c => ({ manager_sees_pay: !!(c && c.manager_sees_pay === true), event_hours: Math.max(1, Math.min(16, Number(c && c.event_hours) || 6)) });
+/* 29/12 (Richard: "לוח שבועי: בוקר / צהריים / ערב למוקד"): the three call-centre shifts of a day. The hours are the owner's
+   (crewcfg.shifts); a shift with bad hours falls back to its default. */
+export const SHIFT_IDS = ['m', 'n', 'e'];
+export const SHIFT_HE = { m: 'בוקר', n: 'צהריים', e: 'ערב' };
+export const DEFAULT_SHIFTS = { m: { from: '09:00', to: '13:00' }, n: { from: '13:00', to: '17:00' }, e: { from: '17:00', to: '21:00' } };
+export function normShifts(v) {
+  const out = {};
+  for (const id of SHIFT_IDS) { const x = v && v[id], from = normHm(x && x.from), to = normHm(x && x.to); out[id] = from && to && minOf(to) > minOf(from) ? { from, to } : { ...DEFAULT_SHIFTS[id] }; }
+  return out;
+}
+export const normCfg = c => ({ manager_sees_pay: !!(c && c.manager_sees_pay === true), event_hours: Math.max(1, Math.min(16, Number(c && c.event_hours) || 6)), shifts: normShifts(c && c.shifts) });
+/* which of the three shifts the phones are open for on a date: none on Saturday or a holiday; on Friday only one that ends by 13:00 */
+export function openShifts(date, shifts, isHoliday = isNoContactDay) {
+  const d = dowOf(date); if (d === 6 || isHoliday(date)) return [];
+  return SHIFT_IDS.filter(id => d !== 5 || minOf(shifts[id].to) <= FRIDAY_END);
+}
+export const shiftGrid = (dates, shifts, isHoliday = isNoContactDay) => ({ slots: SHIFT_IDS.map(id => ({ id, he: SHIFT_HE[id], from: shifts[id].from, to: shifts[id].to })), days: dates.map(date => ({ date, open: openShifts(date, shifts, isHoliday) })) });
+/* an agent's answer to the weekly link → one availability exception per date: the hours of the shifts she tapped, or "off"
+   when she tapped none. picks = {date: ['m','e']}. Only dates the phones are open on are written. Pure. → {avail, can} */
+export function planRepWeek(cur, picks, { today, shifts, isHoliday = isNoContactDay } = {}) {
+  let avail = normAvail(cur, today); const can = {};
+  for (const date of Object.keys(picks || {}).filter(validDate).sort().slice(0, 14)) {
+    if (date < today || date > addDays(today, 13)) continue;
+    const open = openShifts(date, shifts, isHoliday); if (!open.length) continue;
+    const mine = open.filter(id => (Array.isArray(picks[date]) ? picks[date] : []).map(String).includes(id));
+    const r = planAvail(avail, { date, value: mine.length ? mine.map(id => shifts[id]) : 'off' }, today);
+    if (r.ok) { avail = r.avail; can[date] = mine; }
+  }
+  return { avail, can };
+}
 
 /* ── §6 I/O ───────────────────────────────────────────────────────────────── */
 const pj = v => { try { return JSON.parse(v); } catch { return null; } };
@@ -332,6 +362,21 @@ async function saveAvail(env, pid, avail, today) {
     for (const d of off) delete a.ex[d];
   }
   await env.RATE.put('crewavail:' + pid, JSON.stringify(a), { expirationTtl: 3 * 365 * 86400 });
+}
+/* 29/12 the weekly link (recruit.js handleWeek), an agent's part. crewavail:r<phone> is what the planner already reads, so
+   nothing else changes; repweek:<phone> = {week, at, can:{date:[shift ids]}} is what the team sees ("she answered"). */
+export async function saveRepWeek(env, phone, picks, { now = Date.now(), week = '' } = {}) {
+  const today = ilDay(now), cfg = normCfg(await kvJson(env, 'crewcfg')), pid = 'r' + phone;
+  const plan = planRepWeek(await kvJson(env, 'crewavail:' + pid), picks, { today, shifts: cfg.shifts });
+  if (!Object.keys(plan.can).length) return null;
+  await saveAvail(env, pid, plan.avail, today);
+  const rec = { week: validDate(week) ? week : Object.keys(plan.can)[0], at: new Date(now).toISOString(), can: plan.can };
+  await env.RATE.put('repweek:' + phone, JSON.stringify(rec), { expirationTtl: 60 * 86400 });
+  return rec;
+}
+export async function repWeekGrid(env, dates, now = Date.now()) {
+  const today = ilDay(now), cfg = normCfg(await kvJson(env, 'crewcfg'));
+  return shiftGrid((Array.isArray(dates) ? dates : []).map(String).filter(validDate).filter(d => d >= today && d <= addDays(today, 13)).sort().slice(0, 14), cfg.shifts);
 }
 const monthsBetween = (from, to) => { const out = []; let m = from.slice(0, 7); while (m <= to.slice(0, 7) && out.length < 4) { out.push(m); const [y, mo] = m.split('-').map(Number); m = new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7); } return out; };
 async function repPlanned(env, from, to) {

@@ -101,7 +101,10 @@
     var h = '<article class="r" data-phone="' + r.phone + '"><div class="hd"><div><h3>' + esc(r.name) + (r.roles || ['hostess']).map(function (x) { return '<span class="jb">' + esc((D.jobs || {})[x] || '') + '</span>'; }).join('') + '</h3><div class="sub">' + esc((r.areas || []).join(' · ') || 'לא נבחר אזור') + (r.calls ? ' · חויג ' + (r.calls > 1 ? r.calls + ' פעמים, אחרון ' : '') + dm(r.last_call) : '') + '</div></div><span class="st ' + r.status + '">' + esc(S[r.status]) + '</span></div>';
     h += '<div class="kpi"><span>עבדה ב־<b>' + r.events + '</b> אירועים</span>' + (r.coming ? '<span><b>' + r.coming + '</b> בדרך</span>' : '') + (r.stars != null ? '<span class="stars">' + r.stars + ' ★</span>' : '') + (r.staff ? '<span>ברשימת הדיילות ✓</span>' : '') + (r.caller ? '<span>ברשימת המוקד ✓</span>' : '') + '</div>';
     /* 29/12 her answer to the weekly availability link */
-    if (r.status === 'active') h += '<div class="m" style="margin-top:.35rem">' + (r.week ? 'זמינות לשבוע (מילאה ' + dm(r.week.at) + '): ' + (r.week.can.length ? 'יכולה ב־' + r.week.can.map(dm).join(', ') : 'לא יכולה השבוע') : 'עוד לא מילאה זמינות לשבוע') + '</div>';
+    if (r.status === 'active') { var isH = (r.roles || ['hostess']).indexOf('hostess') >= 0, isR = (r.roles || []).indexOf('rep') >= 0, parts = [];
+      if (isH && r.week) parts.push('אירועים (מילאה ' + dm(r.week.at) + '): ' + (r.week.can.length ? 'יכולה ב־' + r.week.can.map(dm).join(', ') : 'לא יכולה השבוע'));
+      if (isR && r.rep_week) parts.push('מוקד (מילאה ' + dm(r.rep_week.at) + '): ' + (r.rep_week.shifts ? 'יכולה ב־' + r.rep_week.shifts + ' משמרות' : 'לא יכולה השבוע'));
+      h += '<div class="m" style="margin-top:.35rem">' + (parts.length ? 'זמינות לשבוע · ' + parts.join(' · ') : 'עוד לא מילאה זמינות לשבוע') + '</div>'; }
     if (r.flag) h += '<div class="m" style="color:var(--warn);margin-top:.4rem">לבדוק לפני שחוזרים אליה: ' + (r.flag === 'flood' ? 'הגיעו הרבה טפסים מאותה כתובת באותה שעה.' : 'הטופס מולא בצורה שנראית אוטומטית.') + ' <button class="ic-btn ic-btn-ghost ic-btn-sm" data-unflag>בדקתי, תקין</button></div>';
     /* the one thing that waits: how was she at the last event */
     if (todo) h += '<div class="ask"><div class="q">איך היא הייתה ב<b>' + esc(todo.name || 'אירוע') + '</b> (' + dm(todo.date) + ')?</div><div class="pick" role="group" aria-label="דירוג מ־1 עד 5">' + [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-quick="' + n + '" data-tok="' + todo.tok8 + '" aria-label="' + n + ' כוכבים">' + n + '★</button>'; }).join('') + '</div></div>';
@@ -126,7 +129,7 @@
     var isTeam = function (r) { return r.status === 'active'; }, nTeam = D.rows.filter(isTeam).length;
     $('seg').innerHTML = '<button class="tab" data-seg="cands" aria-pressed="' + (seg === 'cands') + '">מועמדות · ' + (D.rows.length - nTeam) + '</button><button class="tab" data-seg="team" aria-pressed="' + (seg === 'team') + '">הצוות שלנו · ' + nTeam + '</button>';
     $('tabs').hidden = seg === 'team'; $('wkBox').hidden = seg !== 'team';
-    $('wkN').textContent = D.rows.filter(function (r) { return isTeam(r) && r.week; }).length + ' מתוך ' + nTeam + ' מילאו';
+    $('wkN').textContent = D.rows.filter(function (r) { return isTeam(r) && (r.week || r.rep_week); }).length + ' מתוך ' + nTeam + ' מילאו';
     $('tabs').innerHTML = Object.keys(S).filter(function (k) { return k !== 'active'; }).map(function (k) { return '<button class="tab" data-tab="' + k + '" aria-pressed="' + (tab === k) + '">' + esc(S[k]) + ' · ' + (D.counts[k] || 0) + '</button>'; }).join('') + '<button class="tab" data-tab="" aria-pressed="' + (tab === '') + '">כל המועמדות · ' + (D.rows.length - nTeam) + '</button>';
     var t = $('q').value.trim().toLowerCase().replace(/-/g, ''), job = $('job').value;
     var rows = D.rows.filter(function (r) { return (!job || (r.roles || ['hostess']).indexOf(job) >= 0) && (seg === 'team' ? isTeam(r) : !isTeam(r) && (!tab || r.status === tab)) && (!t || (r.name + ' ' + r.phone + ' 0' + r.phone.slice(3) + ' ' + r.city + ' ' + (r.areas || []).join(' ')).toLowerCase().indexOf(t) >= 0); });
