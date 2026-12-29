@@ -133,6 +133,7 @@ const view = (r, sh, today, staff, wk, caller, rw) => { const mine = sh[r.phone]
     staff: !!staff, form: !!r.form, events: mine.filter(x => x.date < today).length, coming: mine.filter(x => x.date >= today).length, shifts: mine.slice(0, 40),
     ratings: r.ratings || [], stars: avgStars(r.ratings), calls: (r.contacts || []).length, last_call: ((r.contacts || [])[0] || {}).at || '',
     week: wk && wk.at ? { at: wk.at, week: wk.week || '', can: (wk.can || []).filter(x => x >= today), off: (wk.off || []).filter(x => x >= today) } : null,   /* 29/12 her answer to the weekly availability link */
+    rep_only: !!r.rep_only,   /* added in the call-centre screen, never filled the form: no recruiting status to change */
     rep_week: rw && rw.at ? { at: rw.at, shifts: Object.keys(rw.can || {}).filter(x => x >= today).reduce((n, x) => n + (rw.can[x] || []).length, 0) } : null,   /* an agent's answer: how many shifts she can */
     to_rate: mine.filter(x => x.date < today && !(r.ratings || []).some(q => q.tok8 === x.tok8)).slice(0, 3) }; };
 /* 27/12 (Richard: "active = she is in the hostess list, no retyping"): becoming active writes the SAME record the hostess

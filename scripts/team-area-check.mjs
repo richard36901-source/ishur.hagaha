@@ -106,11 +106,23 @@ await part('1 · recruiting for both roles', async () => {
       ok(/רוני בדיקה/.test(await txt(t.page, '#list')) && /מוקדנית/.test(await txt(t.page, '.r .jb')), 'the applicant shows with her role chip');
       await t.page.selectOption('#job', 'hostess'); ok(!/רוני בדיקה/.test(await txt(t.page, '#list')), 'the role filter hides an agent under "דיילות"');
       await t.page.selectOption('#job', 'rep'); ok(/רוני בדיקה/.test(await txt(t.page, '#list')), 'and shows her under "מוקדניות"'); await t.shot('1-recruits-applicants');
-      const before = sent.length;
-      const r = await (await handleCands(new Request('http://x/api/hostess-cands', { method: 'POST', headers: { 'x-ishur-user': WHO.owner }, body: J({ admin_key: 'k', action: 'set', phone: NEW_REP, status: 'active' }) }), env, '', dC)).json();
-      const c = JSON.parse(store.m.get('caller:' + NEW_REP) || 'null');
-      ok(r.ok && c && c.name === 'רוני בדיקה' && c.active === true && c.email === '' && !store.m.get('staff:' + NEW_REP), '"גויסה" enrolls an agent as a caller: name, active, no email, not a hostess', J(c));
-      ok(sent.length === before, 'enrolling sends nothing');
+      const before = sent.length, card = `.r[data-phone="${NEW_REP}"]`; let dialogs = 0; t.page.on('dialog', d => { dialogs++; d.dismiss(); });
+      ok(/סימון כגויסה/.test(await txt(t.page, card + ' [data-hire]')) && await t.page.evaluate(s => document.querySelector(s).getBoundingClientRect().height >= 44, card + ' [data-hire]'), 'every candidate card has one clear button "סימון כגויסה"');
+      await t.page.click(card + ' [data-hire]'); await t.page.waitForSelector(card + ' .hire.done');
+      let c = JSON.parse(store.m.get('caller:' + NEW_REP) || 'null');
+      ok(/עברה לצוות/.test(await txt(t.page, card + ' .hire.done')) && /ביטול/.test(await txt(t.page, card + ' [data-unhire]')) && !dialogs, 'one tap: a short line "עברה לצוות" with "ביטול", no browser dialog'); await t.shot('1-recruits-hired');
+      ok(JSON.parse(store.m.get('hcand:' + NEW_REP)).status === 'active' && c && c.name === 'רוני בדיקה' && c.active === true && c.email === '' && !store.m.get('staff:' + NEW_REP), 'the button enrolls an agent as a caller: name, active, no email, not a hostess', J(c));
+      await t.page.click(card + ' [data-unhire]'); await t.page.waitForSelector(card + ' [data-hire]'); ok(JSON.parse(store.m.get('hcand:' + NEW_REP)).status === 'new', '"ביטול" puts her back in the stage she was in');
+      await t.page.click(card + ' [data-hire]'); await t.page.waitForSelector(card + ' .hire.done'); await t.page.clock.runFor(6500); await t.page.waitForFunction(s => !document.querySelector(s), card);
+      ok(/הצוות שלנו · 6/.test(await txt(t.page, '#seg')), 'after a few seconds she leaves the applicants and is counted in the team', await txt(t.page, '#seg'));
+      await t.page.click('[data-seg=team]'); await t.page.waitForSelector(card + ' [data-back]'); ok(/החזרה למועמדות/.test(await txt(t.page, card + ' [data-back]')) && !(await t.page.locator(`.r[data-phone="${DANA}"] [data-back]`).count()), 'one already recruited has a quiet "החזרה למועמדות"; one who never filled the form has none');
+      /* both roles: the same button enrolls her to both lists */
+      const b4 = sent.length;
+      await handleApply(new Request('http://x/api/hostess-apply', { method: 'POST', headers: { 'cf-connecting-ip': '10.9.9.9' }, body: J({ roles: ['hostess', 'rep'], name: 'טל בדיקה', phone: '050-0000032', areas: ['מרכז'], car: true }) }), env, '', dA);
+      const applied = sent.length - b4;   /* her application tells the team; that is not the enrolling */
+      const t2 = await open('/next/recruits.html?as=owner', { w, h }); await t2.page.waitForSelector('.r[data-phone="972500000032"] [data-hire]'); t.page = t2.page; await t.page.click('.r[data-phone="972500000032"] [data-hire]'); await t.page.waitForSelector('.r[data-phone="972500000032"] .hire.done');
+      ok(!!store.m.get('caller:972500000032') && JSON.parse(store.m.get('staff:972500000032') || '{}').role === 'hostess', 'applied for both: the button enrolls her as a hostess and as an agent');
+      ok(sent.length === before + applied, 'enrolling sends nothing', J(sent.slice(before)).slice(0, 200));
     }
     await t.shot('1-recruits'); await t.cx.close();
   }
@@ -155,7 +167,7 @@ await part('3 · the week board', async () => {
       await t.page.click(`#cellCard [data-act=cell-host-on][data-pid="h${HILA}"]`); await t.page.waitForFunction(c => /הילה/.test((document.querySelector(c + ' .bn') || {}).textContent || ''), cell('2027-01-14', 'ev'));
       ok(JSON.parse(store.m.get('hostassign:dddddddd') || '[]').includes(HILA) && !!store.m.get('hostshift:dddddddd:' + HILA), 'event cell: the hostess is saved through hostassign: and her pay shift exists');
       await t.shot('3-board-assigned');
-      await t.page.click('label:has(input[name=calMode][value=month])'); await t.page.waitForSelector('.grid .cell'); await t.page.waitForSelector('.mev .mrow');
+      await t.page.evaluate(() => scrollTo(0, 0)); /* the open pick panel scrolled the page; the sticky bar would cover the switch */ await t.page.click('label:has(input[name=calMode][value=month])'); await t.page.waitForSelector('.grid .cell'); await t.page.waitForSelector('.mev .mrow');
       ok((await t.page.locator('.grid .cell').count()) === 42 && /חתונת בדיקה/.test(await txt(t.page, '.mev')) && /הילה/.test(await txt(t.page, '.mev')), 'month: the grid is kept, and the hostess events are listed with names', await txt(t.page, '.mev')); await t.shot('3-month');
       await t.page.click('label:has(input[name=calMode][value=week])'); await t.page.waitForSelector('[data-day] [data-act=shift-open]'); ok(/#calendar:list/.test(t.page.url()), 'the list by day is one tap away (#calendar:list)');
     }

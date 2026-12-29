@@ -37,6 +37,9 @@
   .tab{min-height:44px;padding:0 .9rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit;font:inherit;cursor:pointer}
   .tab[aria-pressed=true]{border-color:var(--pine);color:var(--pine);font-weight:600}
   .bar select{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit;font:inherit;padding:0 .7rem}
+  .hire{margin-top:.6rem}.hire .ic-btn-primary{min-height:44px;width:100%}
+  .hire.done{display:flex;align-items:center;justify-content:space-between;gap:.6rem;min-height:44px;padding:0 .7rem;border:1px solid var(--line);border-radius:8px;background:var(--rail)}
+  .hire.done b{color:var(--pine)}.hire.done .ic-btn,[data-back]{min-height:44px}
   .jb{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:.05rem .45rem;font-size:.74rem;font-weight:500;color:var(--ink2);margin-inline-start:.35rem;vertical-align:middle;white-space:nowrap}
   .bar input,.r select,.r input,.r textarea{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit;font:inherit;padding:0 .7rem}
   .bar input{flex:1 1 200px;min-width:0}
@@ -108,8 +111,12 @@
     if (r.flag) h += '<div class="m" style="color:var(--warn);margin-top:.4rem">לבדוק לפני שחוזרים אליה: ' + (r.flag === 'flood' ? 'הגיעו הרבה טפסים מאותה כתובת באותה שעה.' : 'הטופס מולא בצורה שנראית אוטומטית.') + ' <button class="ic-btn ic-btn-ghost ic-btn-sm" data-unflag>בדקתי, תקין</button></div>';
     /* the one thing that waits: how was she at the last event */
     if (todo) h += '<div class="ask"><div class="q">איך היא הייתה ב<b>' + esc(todo.name || 'אירוע') + '</b> (' + dm(todo.date) + ')?</div><div class="pick" role="group" aria-label="דירוג מ־1 עד 5">' + [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-quick="' + n + '" data-tok="' + todo.tok8 + '" aria-label="' + n + ' כוכבים">' + n + '★</button>'; }).join('') + '</div></div>';
+    /* 29/12 (Richard: "אין לי איך לסמן דיילת שגויסה"): one clear button; the line after it offers "ביטול" for a few seconds */
+    if (just[r.phone]) h += '<div class="hire done" role="status"><b>עברה לצוות</b><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" data-unhire>ביטול</button></div>';
+    else if (r.status !== 'active' && r.hcand !== false && !r.rep_only) h += '<div class="hire"><button type="button" class="ic-btn ic-btn-primary" data-hire>סימון כגויסה</button></div>';
     h += '<div class="acts"><a href="tel:+' + r.phone + '">חיוג</a><a target="_blank" rel="noopener" href="https://wa.me/' + r.phone + '">וואטסאפ</a><button type="button" data-touch>חייגתי ✓</button><select data-f="status" aria-label="שינוי סטטוס">' + Object.keys(S).map(function (k) { return '<option value="' + k + '"' + (k === r.status ? ' selected' : '') + '>' + esc(S[k]) + '</option>'; }).join('') + '</select></div>';
     h += '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-more style="margin-top:.4rem" aria-expanded="' + isOpen + '">' + (isOpen ? 'סגירת הפרטים' : 'כל הפרטים') + '</button>';
+    if (r.status === 'active' && !just[r.phone] && !r.rep_only) h += '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-back style="margin-top:.4rem">החזרה למועמדות</button>';
     if (!isOpen) return h + '</article>';
     h += '<div class="more"><div class="m" dir="auto">' + esc(fmtPhone(r.phone)) + ' · ' + (r.form ? 'מילאה את הטופס ' + dm(r.at) + (r.car === true ? ' · יש דרך להגיע' : r.car === false ? ' · אין דרך להגיע' : '') : 'נוספה ממסך הדיילות, לא מילאה את הטופס') + (r.src ? ' · מקור: ' + esc(r.src) : '') + '</div>';
     if ((r.off || []).length) h += '<div><div class="m">סימנה שהיא לא יכולה ב־</div>' + r.off.map(function (x) { return '<span class="st fired" style="margin-inline-end:.3rem">' + dm(x) + '</span>'; }).join('') + '</div>';
@@ -137,6 +144,8 @@
   }
   function load() { return api({ action: 'list' }).then(function (j) { if (j && j.ok === false && j.error === 'admin-only') { $('list').innerHTML = '<p class="empty">' + esc(j.he) + '</p>'; return; } if (j && j.ok) { D = j; paint(); } }); }
   function put(row) { for (var i = 0; i < D.rows.length; i++) if (D.rows[i].phone === row.phone) D.rows[i] = row; D.counts = {}; D.rows.forEach(function (r) { D.counts[r.status] = (D.counts[r.status] || 0) + 1; }); }
+  var just = {};   /* phone → {was, timer}: recruited a moment ago, the card stays in place with its "ביטול" */
+  function settle(ph) { if (just[ph]) { clearTimeout(just[ph].timer); delete just[ph]; } }
   function save(phone, body, quiet) { body.phone = phone; return api(body).then(function (j) { if (j && j.ok && j.row) { put(j.row); if (!quiet) { paint(); } toast('נשמר.'); } else toast(j && j.he ? j.he : 'השינוי לא נשמר. לנסות שוב.'); return j; }); }
   function vals(box, f) { return [].map.call(box.querySelectorAll('[data-f=' + f + ']:checked'), function (i) { return i.value; }); }
   document.addEventListener('DOMContentLoaded', function () {
@@ -155,6 +164,13 @@
       else if (f === 'team_note') save(ph, { action: 'set', team_note: el.value }, true);
     });
     $('list').addEventListener('click', function (e) {
+      var hb = e.target.closest('[data-hire],[data-unhire],[data-back]');
+      if (hb) { var card = hb.closest('.r'), hp = card.getAttribute('data-phone'), cur = D.rows.filter(function (x) { return x.phone === hp; })[0]; if (!cur || hb.disabled) return; hb.disabled = true;
+        if (hb.hasAttribute('data-hire')) { var was = cur.status;
+          api({ action: 'set', phone: hp, status: 'active' }).then(function (j) { if (!(j && j.ok && j.row)) { hb.disabled = false; toast(j && j.he ? j.he : 'השינוי לא נשמר. לנסות שוב.'); return; }
+            put(j.row); just[hp] = { was: was, timer: setTimeout(function () { delete just[hp]; paint(); }, 6000) }; card.outerHTML = rowHtml(j.row); }); }
+        else { var to = hb.hasAttribute('data-unhire') && just[hp] ? just[hp].was : 'fit'; settle(hp); save(hp, { action: 'set', status: to }); }
+        return; }
       var box = e.target.closest('.r'); if (!box) return; var ph = box.dataset.phone, t;
       if (e.target.closest('[data-more]')) { open[ph] = !open[ph]; paint(); return; }
       if (e.target.closest('[data-touch]')) { save(ph, { action: 'touch' }); return; }
