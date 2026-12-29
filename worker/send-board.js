@@ -109,6 +109,8 @@ export function phoneLabel(id, extra = {}) {
 function ilDay(ts) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(ts)); }
 export function typeOf({ template, wave, at }, ev) {
   const w = String(wave == null ? '' : wave);
+  /* 29/12: a send added from the board carries its own tag (board-send.js TAG), whatever template it used: it is its own row */
+  if (/^bs-[a-z0-9]+$/.test(w)) return w;
   if (w === '1' || w === '2' || w === '3' || w === '4') return 'w' + w;
   if (w === 'daybefore') return 'daybefore';
   if (w === 'seating') return 'table';

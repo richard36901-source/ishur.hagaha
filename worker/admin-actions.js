@@ -33,6 +33,7 @@ import { isNoContactDay, sendWindowState } from './shir.js';
 import { dateGuard, ilHM } from './send-plan.js';
 import { retryDayAllowed } from './eventday.js';
 import { normPhone, isIlMobile } from './lib.js';
+import { noteReopen } from './undelivered.js';
 
 const TOKEN_RE = /^[0-9a-f-]{36}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -92,7 +93,7 @@ async function stoppedWhy(env, token) {
   return hold || stop || inactive ? 'event-stopped' : '';
 }
 /* the event may get something new today → '' or the refusal */
-async function eventGate(env, ev, today) {
+export async function eventGate(env, ev, today) {
   if (!ev) return 'not-found';
   if (ev.cancelled) return 'event-cancelled';
   if (DATE_RE.test(ev.date) && ev.date < today) return 'event-passed';
@@ -133,6 +134,15 @@ export async function planRetry(env, raw, token, d, { today, now }) {
   const open = list.filter(g => g.kind !== 'dead'), dead = list.length - open.length;
   if (!open.length) return { error: 'nobody', dead };
   return { ev, open, dead, sendDay, waves: [...new Set(open.map(g => String(g.wave)))].sort() };
+}
+
+/* the reopen step itself (the same keys the daily retry drops). 29/12: also used by a board send to "only who failed",
+   and it leaves the day's count for the send board (undelivered.js noteReopen) */
+export async function applyRetry(env, token, p, today) {
+  for (const g of p.open) for (const k of [`wferr:${token}:${g.wave}:${g.phone}`, `gday:${g.phone}:${today}`]) await env.RATE.delete(k).catch(() => {});
+  for (const w of p.waves) await env.RATE.delete(`wave:${token}:${w}`).catch(() => {});
+  await env.RATE.put('pacer:pending', today, { expirationTtl: 86400 }).catch(() => {});
+  await noteReopen(env, p.sendDay || today, token, p.open).catch(() => {});
 }
 
 export async function handleAdminAction(request, env, origin, d) {
@@ -220,9 +230,7 @@ export async function handleAdminAction(request, env, origin, d) {
   if (p.error) return no(p.error, p.error === 'nobody' && p.dead ? { he: `אין למי: ${p.dead} מספרים שנפסלו סופית לא נשלחים שוב`, dead: p.dead } : {});
   if (!confirmed) return ask(`לשלוח שוב למי שלא קיבל ב${p.ev.name}?`,
     `${p.open.length} אורחים (גל ${p.waves.join(', ')}) חוזרים לתור. ההודעה יוצאת ${p.sendDay === today ? 'היום, בחלון השליחה' : 'ב-' + ddmm(p.sendDay) + ', כשחלון השליחה נפתח'}, לא בלילה ולא בשבת.` + (p.dead ? ` ${p.dead} מספרים שנפסלו סופית לא נשלחים שוב.` : ''));
-  for (const g of p.open) for (const k of [`wferr:${token}:${g.wave}:${g.phone}`, `gday:${g.phone}:${today}`]) await env.RATE.delete(k).catch(() => {});
-  for (const w of p.waves) await env.RATE.delete(`wave:${token}:${w}`).catch(() => {});
-  await env.RATE.put('pacer:pending', today, { expirationTtl: 86400 }).catch(() => {});
+  await applyRetry(env, token, p, today);
   await journal({ area: 'שליחה', action: 'שליחה חוזרת למי שנכשל נקבעה', detail: `${p.ev.name} · ${p.open.length} אורחים · גל ${p.waves.join(', ')}${p.dead ? ` · ${p.dead} פסולים לא נכללו` : ''}` });
   return d.okJson({ ok: true, applied: true, reopened: p.open.length, waves: p.waves, dead: p.dead, send_day: p.sendDay }, origin);
 }
