@@ -50,6 +50,7 @@
     <p class="err" id="err"></p>
   </div>
   <div class="card" id="done" hidden><p class="ok" id="okT"></p><p class="note" id="okN"></p><div class="row"><button class="big" id="again">חזרה</button></div></div>
+  <a class="big p" id="doorA" href="door.html" hidden style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-bottom:.9rem">רשימת הכניסה: סימון מי הגיע</a>
   <p class="note" id="crewL" hidden style="text-align:center;margin:0 0 .9rem"><a id="crewA" href="crew.html" style="color:var(--green);font-weight:600">האירועים, הזמינות והשעות שלי</a></p>
   <div class="card" id="logC" hidden><p style="font-size:.78rem;color:var(--gold);font-weight:600;letter-spacing:.08em;margin-bottom:.3rem">הדיווחים שלי היום</p><div id="log"></div></div>
 </main>
@@ -67,6 +68,7 @@
       if (!j || !j.ok) { $('bad').hidden = false; return; }
       $('hi').textContent = 'היי ' + String(j.name || '').split(' ')[0];
       $('crewA').href = 'crew.html?s=' + sid; $('crewL').hidden = false;
+      $('doorA').href = 'door.html?s=' + sid; $('doorA').hidden = !j.event;   /* 29/12: the door screen, on a day she has an event */
       $('evn').textContent = j.event ? 'האירוע היום: ' + j.event : 'דיווח נוכחות';
       $('logC').hidden = !(j.today || []).length;
       $('log').innerHTML = (j.today || []).map(function (x) { return '<div class="li"><span>' + (x.kind_he || '') + (x.photo ? '' : ' (בלי צילום)') + '</span><span>' + x.time + '</span></div>'; }).join('');

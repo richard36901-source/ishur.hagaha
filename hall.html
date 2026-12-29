@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>רשימת האירוע לאולם · ishur.io</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0F2E22">
+<link rel="stylesheet" href="assets/fonts.css?v=f83c38c2">
+<script src="config.js?v=1f6e6657"></script>
+<style>
+  /* 29/12/26 Richard ("שנוכל להתממשק עם אולמות"): the hall manager's page of one event. Read-only, no login: the address
+     holds a long random id that the hosts can switch off (worker/venue.js). No phones unless the hosts chose to show them.
+     Nothing from outside ishur.io loads here, and the address is never sent on (no-referrer). */
+  :root{--pine:#0F2E22;--green:#0F4C35;--gold:#A8853C;--gold2:#C7AE7A;--ink:#1B2420;--ink2:#4A554E;--ink3:#6F7B74;--bg:#F8F4EA;--card:#fff;--bdr:#E3E1D8;--okbg:#E7F1EA;--warn:#A8402F}
+  @media (prefers-color-scheme:dark){:root{--green:#4FA37C;--gold:#C7AE7A;--ink:#ECEFEA;--ink2:#C9CFC7;--ink3:#97A098;--bg:#0F1613;--card:#151C18;--bdr:#2A332E;--okbg:#1B2B23;--warn:#E08A78}}
+  *{margin:0;padding:0;box-sizing:border-box}[hidden]{display:none!important}
+  body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5;min-height:100vh;-webkit-text-size-adjust:100%}
+  header{background:var(--pine);color:#F8F4EA;padding:1rem 16px}
+  .hd{max-width:1080px;margin:0 auto;display:flex;align-items:flex-end;gap:1rem;flex-wrap:wrap}
+  .hd h1{font-family:'Frank Ruhl Libre',serif;font-size:1.35rem;line-height:1.25}
+  .hd p{font-size:.86rem;color:var(--gold2)}
+  .hd .by{margin-inline-start:auto;font-size:.76rem;color:rgba(248,244,234,.6)}
+  main{max-width:1080px;margin:0 auto;padding:1rem 16px 3rem}
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;margin-bottom:.9rem}
+  .tile{background:var(--card);border:1px solid var(--bdr);border-radius:8px;padding:.7rem .8rem}
+  .tile b{display:block;font-family:'Rubik',inherit;font-size:1.55rem;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums}
+  .tile span{font-size:.8rem;color:var(--ink2)}
+  .tile small{display:block;font-size:.74rem;color:var(--ink3)}
+  .bar{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-bottom:.8rem}
+  .bar input{flex:1 1 220px;min-width:0;font:inherit;font-size:1rem;height:48px;padding:0 .9rem;border:1.5px solid var(--bdr);border-radius:8px;background:var(--card);color:var(--ink)}
+  .bar input:focus-visible,.btn:focus-visible,.seg button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .seg{display:inline-flex;border:1.5px solid var(--bdr);border-radius:8px;overflow:hidden;background:var(--card)}
+  .seg button{font:inherit;font-size:.92rem;font-weight:600;min-height:44px;padding:0 .9rem;border:0;background:transparent;color:var(--ink2);cursor:pointer}
+  .seg button[aria-pressed="true"]{background:var(--pine);color:#F8F4EA}
+  .btn{font:inherit;font-size:.92rem;font-weight:600;min-height:48px;padding:0 1rem;border:1.5px solid var(--bdr);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
+  .upd{font-size:.78rem;color:var(--ink3);margin-inline-start:auto}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:.7rem;align-items:start}
+  .tb{background:var(--card);border:1px solid var(--bdr);border-radius:8px;overflow:hidden;break-inside:avoid}
+  .tb h2{display:flex;justify-content:space-between;align-items:baseline;gap:.6rem;font-family:'Rubik',inherit;font-size:1rem;font-weight:600;padding:.55rem .8rem;border-bottom:1px solid var(--bdr)}
+  .tb h2 small{font-family:'Heebo',inherit;font-size:.78rem;font-weight:400;color:var(--ink2);white-space:nowrap}
+  .tb.over h2 small{color:var(--warn);font-weight:600}
+  .tb ul,.az{list-style:none}
+  .tb li,.az li{display:flex;justify-content:space-between;gap:.6rem;padding:.4rem .8rem;border-top:1px solid var(--bdr);font-size:.94rem}
+  .tb li:first-child{border-top:0}
+  .tb li.in,.az li.in{background:var(--okbg)}
+  li .m{color:var(--ink2);font-size:.82rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+  li .ph{display:block;font-size:.78rem;color:var(--ink3);direction:ltr;text-align:right}
+  .tb .empty{padding:.5rem .8rem;font-size:.84rem;color:var(--ink3)}
+  .az{background:var(--card);border:1px solid var(--bdr);border-radius:8px;overflow:hidden;columns:2 320px;column-gap:0}
+  .az li{break-inside:avoid}
+  .az .lt{background:var(--bg);font-family:'Rubik',inherit;font-weight:600;color:var(--gold);padding:.25rem .8rem;font-size:.86rem}
+  .az b{font-family:'Rubik',inherit;font-weight:600}
+  .note{background:var(--card);border:1px solid var(--bdr);border-radius:8px;padding:1.2rem 1rem;color:var(--ink2);text-align:center}
+  .sk{height:92px;border-radius:8px;background:linear-gradient(90deg,var(--card),var(--bdr),var(--card));background-size:200% 100%;animation:sk 1.4s linear infinite}
+  @keyframes sk{to{background-position:-200% 0}}
+  @media (prefers-reduced-motion:reduce){.sk{animation:none}}
+  @media (max-width:560px){.tile b{font-size:1.3rem}.hd .by{display:none}.upd{flex-basis:100%;margin:0}}
+  @media print{
+    :root{--bg:#fff;--card:#fff;--ink:#000;--ink2:#222;--ink3:#444;--bdr:#bbb;--okbg:#fff;--gold:#000}
+    header{background:#fff;color:#000;border-bottom:2px solid #000}.hd p,.hd .by{color:#000}
+    .bar,.sk{display:none!important}body{font-size:11pt}
+    .grid{grid-template-columns:repeat(3,1fr);gap:6pt}.tb li,.az li{padding:2pt 6pt;font-size:10pt}
+  }
+</style>
+</head>
+<body>
+<header><div class="hd"><div><h1 id="evN">רשימת האירוע לאולם</h1><p id="evS"></p></div><span class="by">ishur.io · אישורי הגעה</span></div></header>
+<main>
+  <div class="note" id="off" hidden>הקישור הזה לא פעיל כרגע. אפשר לבקש קישור חדש מבעלי האירוע.</div>
+  <div id="app" hidden>
+    <div class="tiles">
+      <div class="tile"><b id="tSeats" dir="ltr">–</b><span>מקומות שאושרו</span><small id="tInv"></small></div>
+      <div class="tile"><b id="tArr" dir="ltr">–</b><span>הגיעו עד עכשיו</span><small id="tArrS"></small></div>
+      <div class="tile"><b id="tTbl" dir="ltr">–</b><span>שולחנות</span><small id="tNoT"></small></div>
+    </div>
+    <div class="bar">
+      <input type="search" id="q" placeholder="חיפוש אורח או שולחן" aria-label="חיפוש אורח או שולחן" autocomplete="off" enterkeyhint="search">
+      <div class="seg" role="group" aria-label="סדר הרשימה"><button type="button" data-v="tables" aria-pressed="true">לפי שולחן</button><button type="button" data-v="az" aria-pressed="false">לפי א-ב</button></div>
+      <button type="button" class="btn" id="print">הדפסה</button>
+      <span class="upd" id="upd" role="status"></span>
+    </div>
+    <div id="out"></div>
+  </div>
+  <div id="load"><div class="sk"></div></div>
+</main>
+<script>
+(function () {
+  var CFG = window.ISHUR_CONFIG, $ = function (i) { return document.getElementById(i); };
+  var hid = ((location.search.match(/[?&]h=([0-9a-f]{32})(&|$)/i) || [])[1] || '').toLowerCase();
+  var data = null, view = 'tables', timer = 0, missN = 0;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function tName(n) { return /^\d+$/.test(n) ? 'שולחן ' + n : n; }
+  function ppl(n) { return n === 1 ? 'מקום אחד' : n + ' מקומות'; }
+  function off() { clearInterval(timer); $('load').hidden = true; $('app').hidden = true; $('off').hidden = false; }
+  function row(g, withTable) {
+    var st = g.arrived >= g.seats && g.seats ? 'הגיעו' : g.arrived ? 'הגיעו ' + g.arrived + ' מתוך ' + g.seats : ppl(g.seats);
+    return '<li class="' + (g.arrived ? 'in' : '') + '"><span>' + esc(g.name) + (g.phone ? '<span class="ph">' + esc(g.phone) + '</span>' : '') + '</span><span class="m">' + (withTable ? (g.t ? '<b>' + esc(tName(g.t)) + '</b> · ' : 'בלי שולחן · ') : '') + st + '</span></li>';
+  }
+  function paint() {
+    if (!data) return;
+    var q = $('q').value.trim().toLowerCase(), hit = function (g, t) { return !q || g.name.toLowerCase().indexOf(q) >= 0 || (t && (t.toLowerCase() === q || tName(t).toLowerCase().indexOf(q) >= 0)) || (g.phone && q.replace(/\D/g, '').length >= 3 && g.phone.replace(/\D/g, '').indexOf(q.replace(/\D/g, '')) >= 0); };
+    var html = '';
+    if (view === 'tables') {
+      var cards = data.tables.map(function (t) {
+        var gs = t.guests.filter(function (g) { return hit(g, t.name); }); if (q && !gs.length) return '';
+        var over = t.cap && t.seats > t.cap;
+        return '<section class="tb' + (over ? ' over' : '') + '"><h2><span>' + esc(tName(t.name)) + '</span><small>' + (t.cap ? t.seats + ' מתוך ' + t.cap + ' מקומות' : ppl(t.seats)) + (t.arrived ? ' · הגיעו ' + t.arrived : '') + '</small></h2>' + (gs.length ? '<ul>' + gs.map(function (g) { return row(g); }).join('') + '</ul>' : '<p class="empty">עוד לא שובצו אורחים</p>') + '</section>';
+      }).join('');
+      var none = data.no_table.filter(function (g) { return hit(g, ''); });
+      if (none.length) cards += '<section class="tb"><h2><span>עוד בלי שולחן</span><small>' + ppl(none.reduce(function (a, g) { return a + g.seats; }, 0)) + '</small></h2><ul>' + none.map(function (g) { return row(g); }).join('') + '</ul></section>';
+      html = cards ? '<div class="grid">' + cards + '</div>' : '';
+    } else {
+      var all = []; data.tables.forEach(function (t) { t.guests.forEach(function (g) { all.push({ name: g.name, phone: g.phone, seats: g.seats, arrived: g.arrived, t: t.name }); }); });
+      data.no_table.forEach(function (g) { all.push({ name: g.name, phone: g.phone, seats: g.seats, arrived: g.arrived, t: '' }); });
+      all = all.filter(function (g) { return hit(g, g.t); }).sort(function (a, b) { return a.name.localeCompare(b.name, 'he'); });
+      var lt = '';
+      html = all.length ? '<ul class="az">' + all.map(function (g) { var c = g.name.charAt(0), h = c !== lt ? '<li class="lt">' + esc(c) + '</li>' : ''; lt = c; return h + row(g, true); }).join('') + '</ul>' : '';
+    }
+    $('out').innerHTML = html || '<div class="note">' + (q ? 'לא מצאנו אורח או שולחן כזה.' : 'עוד אין אורחים שאישרו הגעה.') + '</div>';
+  }
+  function fill(j) {
+    data = j; var e = j.event || {}, d = e.date ? e.date.split('-').reverse().join('.') : '';
+    $('evN').textContent = [e.occasion, e.name].filter(Boolean).join(' · ') || 'רשימת האירוע לאולם';
+    $('evS').textContent = [d, e.time, e.venue].filter(Boolean).join(' · ');
+    document.title = (e.name ? e.name + ' · ' : '') + 'רשימה לאולם';
+    var t = j.totals;
+    $('tSeats').textContent = t.seats; $('tInv').textContent = t.invitations + ' הזמנות';
+    $('tArr').textContent = t.arrived; $('tArrS').textContent = t.seats ? 'מתוך ' + t.seats + ' שאושרו' : '';
+    $('tTbl').textContent = j.tables.length;
+    var nt = j.no_table.reduce(function (a, g) { return a + g.seats; }, 0); $('tNoT').textContent = nt ? nt + ' מקומות עוד בלי שולחן' : 'כולם משובצים';
+    var now = new Date(); $('upd').textContent = 'מתעדכן לבד · עודכן ' + ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
+    $('load').hidden = true; $('off').hidden = true; $('app').hidden = false; paint();
+  }
+  function load() {
+    if (document.hidden && data) return;
+    fetch(CFG.endpoint('hall-view'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, referrerPolicy: 'no-referrer', body: JSON.stringify({ h: hid }) }).then(function (r) {
+      if (r.status === 404) { off(); return null; }
+      return r.ok ? r.json() : null;
+    }).then(function (j) {
+      if (j && j.ok) { missN = 0; fill(j); }
+      else if (j === null && !data && $('off').hidden && ++missN >= 3) { $('load').innerHTML = '<div class="note">הרשימה בדרך. העמוד ינסה שוב בעוד רגע.</div>'; }
+    }).catch(function () { if (data) $('upd').textContent = 'אין חיבור כרגע · מוצג המצב האחרון'; });
+  }
+  if (!hid) { off(); return; }
+  document.querySelector('.seg').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-v]'); if (!b) return; view = b.dataset.v;
+    Array.prototype.forEach.call(document.querySelectorAll('.seg button'), function (x) { x.setAttribute('aria-pressed', String(x === b)); }); paint();
+  });
+  $('q').addEventListener('input', paint);
+  $('print').addEventListener('click', function () { window.print(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+  load(); timer = setInterval(load, 30000);
+})();
+</script>
+</body>
+</html>
