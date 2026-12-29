@@ -86,6 +86,9 @@ export async function handleApply(request, env, origin, d) {
   const rec = { ...(old || {}), ...p, status: (old && old.status) || 'new', team_note: (old && old.team_note) || '', ratings: (old && old.ratings) || [],
     at: (old && old.at) || at, updated_at: at, src: clean(b.src, 40) || (old && old.src) || '', form: true };
   if (flag) rec.flag = flag; else delete rec.flag;
+  /* she applied again for another role: the answers of a role she no longer asks for do not stay */
+  if (!rec.roles.includes('rep')) delete rec.rep_days;
+  if (rec.roles.length < 2) delete rec.off_parts;
   await env.RATE.put('hcand:' + p.phone, JSON.stringify(rec));
   if (!old && !flag && d.slackPost) await d.slackPost(env, `🙋‍♀️ *${rec.roles.length > 1 ? 'מועמדת חדשה (דיילת ומוקדנית)' : rec.roles[0] === 'rep' ? 'מוקדנית חדשה' : 'דיילת חדשה'} השאירה פרטים:* ${rec.name}${rec.city ? ' · ' + rec.city : ''}${rec.areas.length ? ' · ' + rec.areas.join(', ') : ''} · <https://ishur.io/next/recruits.html|לרשימה>`, { oneoff: true }).catch(() => {});
   return d.okJson({ ok: true }, origin);
@@ -261,7 +264,7 @@ export async function handleCands(request, env, origin, d) {
   if (action === 'set' && b.undo === true && was.status === 'active' && rec.status !== 'active') {
     const fresh = x => !!x && x.from === 'recruit' && now - new Date(x.at || 0).getTime() < UNDO_MS;
     if (fresh(st) && st.role === 'hostess') { await env.RATE.delete('staff:' + phone); if (st.sid) await env.RATE.delete('staffsid:' + st.sid); st2 = null; }
-    if (fresh(cl) && !cl.email && lead) { await env.RATE.delete('caller:' + phone); cl2 = null; }
+    if (fresh(cl) && !cl.email && lead) { await env.RATE.delete('caller:' + phone); await env.RATE.delete('crewavail:r' + phone); cl2 = null; }   /* with the weekly pattern the same tap wrote from her form */
   }
   return d.okJson({ ok: true, changed: true, row: view(rec, await shiftsOf(env, [phone]), today, st2 && st2.role === 'hostess' ? st2 : null, pj(await env.RATE.get('hostweek:' + phone).catch(() => null) || 'null'), cl2 && cl2.active !== false ? cl2 : null, pj(await env.RATE.get('repweek:' + phone).catch(() => null) || 'null')) }, origin);
 }

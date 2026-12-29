@@ -221,7 +221,8 @@ await part('8 · the form: availability by the role', async () => {
   const fill = async (job, name, phone) => { const t = await open('/jobs'); await t.page.waitForSelector('#job'); await t.page.click(`#job input[value=${job}]`, { force: true }); await t.page.fill('#name', name); await t.page.click('[data-step=name] .go');
     await t.page.fill('#phone', phone); await t.page.click('[data-step=phone] .go'); await t.page.waitForSelector('[data-step=areas].on');
     if (job !== 'rep') { await t.page.click('#areas input[value="מרכז"]', { force: true }); await t.page.click('#car input[value=yes]', { force: true }); }
-    await t.page.click('[data-step=areas] .go'); await t.page.waitForSelector('[data-step=off].on'); await t.page.waitForTimeout(500); return t; };
+    await t.page.click('[data-step=areas] .go'); await t.page.waitForSelector('[data-step=off].on'); await t.page.waitForTimeout(500);
+    ok(await t.page.evaluate(() => document.querySelector('#note').getBoundingClientRect().height >= 44), `${job}: the note field keeps its height`); return t; };
   const vis = (t, s) => t.page.evaluate(q => { const e = document.querySelector(q); return !!e && e.getClientRects().length > 0; }, s);
   const big = (t, s) => t.page.evaluate(q => [...document.querySelectorAll(q)].filter(e => e.getClientRects().length).every(e => e.getBoundingClientRect().height >= 44), s);
   /* a hostess: as before */
@@ -251,6 +252,8 @@ await part('8 · the form: availability by the role', async () => {
   const sm = await txt(t.page, '#offSum'); ok(/ג׳ 19\/01: לא זמינה בבוקר · ד׳ 20\/01: לא זמינה בערב · ה׳ 21\/01: לא זמינה בכלל/.test(sm) && !(await vis(t, '#pick3')), 'both: the line under the grid says each date in words', sm);
   await t.page.click('#cal button[data-d="2027-01-21"]'); await t.page.click('#pick3 button.ok'); await t.page.click('#cal button[data-d="2027-01-21"]'); await t.page.click('#pick3 button[data-p=all]');
   ok(await narrow(t.page) && await big(t, '#cal button'), 'both: 44px targets, no sideways scroll'); await t.page.waitForTimeout(500); await t.shot('8-jobs-both');
+  { const dk = await open('/jobs', { dark: true }); await dk.page.click('#job input[value=both]', { force: true }); await dk.page.fill('#name', 'שני בדיקה'); await dk.page.click('[data-step=name] .go'); await dk.page.fill('#phone', '050-0000054'); await dk.page.click('[data-step=phone] .go'); await dk.page.waitForSelector('[data-step=areas].on');
+    await dk.page.click('#areas input[value="מרכז"]', { force: true }); await dk.page.click('#car input[value=yes]', { force: true }); await dk.page.click('[data-step=areas] .go'); await dk.page.waitForSelector('[data-step=off].on'); await dk.page.click('#wk button[data-all][data-w="0"]'); await dk.page.click('#cal button[data-d="2027-01-14"]'); await dk.page.waitForTimeout(600); await dk.shot('8-jobs-both'); await dk.cx.close(); }
   await t.page.click('#send'); await t.page.waitForSelector('[data-step=done].on'); rec = JSON.parse(store.m.get('hcand:972500000053'));
   ok(J(rec.off_parts) === '{"2027-01-19":"m","2027-01-20":"e","2027-01-21":"all"}' && J(rec.off) === '["2027-01-20","2027-01-21"]' && J(rec.rep_days) === '{"2":["m","n"],"3":["m","n","e"]}', 'both: each part is stored; "not in the morning" is not an evening she cannot', J([rec.off_parts, rec.off, rec.rep_days])); await t.cx.close();
   /* the recruits screen says it in words, and recruiting copies the agent part */

@@ -313,4 +313,13 @@ test('29/12 night, availability by role: a hostess keeps her dates; an agent sto
   /* a hostess only: no agent record at all */
   await cd({ action: 'set', phone: P1, status: 'active' }); assert.equal(await env.RATE.get('crewavail:r' + P1), null);
   assert.deepEqual(repDefaults({ 0: ['e'] }, {}, { today: '2026-12-27', shifts: DEFAULT_SHIFTS }).weekly[0], [{ from: '17:00', to: '21:00' }]);
+  /* she applies again for another role: the old role's answers do not stay */
+  const P4 = '972500000034', both = { ...FORM, name: 'טל בדיקה', phone: P4, roles: ['hostess', 'rep'], rep_days: { 0: ['m'] }, off_parts: { '2026-12-29': 'm', '2026-12-30': 'all' } };
+  await ap(both, '9.9.9.5'); await ap({ ...FORM, name: 'טל בדיקה', phone: P4, roles: ['hostess'], off: ['2026-12-31'] }, '9.9.9.5');
+  rec = JSON.parse(await env.RATE.get('hcand:' + P4)); assert.deepEqual([rec.rep_days, rec.off_parts, rec.off], [undefined, undefined, ['2026-12-31']], 'both → hostess');
+  await ap(both, '9.9.9.5'); await ap({ ...FORM, name: 'טל בדיקה', phone: P4, roles: ['rep'], rep_days: { 1: ['n'] } }, '9.9.9.5');
+  rec = JSON.parse(await env.RATE.get('hcand:' + P4)); assert.deepEqual([rec.rep_days, rec.off_parts, rec.off], [{ 1: ['n'] }, undefined, []], 'both → agent');
+  /* "ביטול" right after the hire takes the weekly pattern back too, so a later hire starts from her newest answer */
+  await cd({ action: 'set', phone: P4, status: 'active' }); assert.ok(await env.RATE.get('crewavail:r' + P4));
+  await cd({ action: 'set', phone: P4, status: 'new', undo: true }); assert.deepEqual([await env.RATE.get('caller:' + P4), await env.RATE.get('crewavail:r' + P4)], [null, null]);
 });
