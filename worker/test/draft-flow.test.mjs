@@ -317,3 +317,61 @@ test('off switch: DRAFT_FLOW=off sends no code and opens nothing', async () => {
   assert.equal(calls.length, before, 'no request left the Worker');
   assert.equal([...e.RATE.m.keys()].filter(k => k.startsWith('draft')).length, 0);
 });
+
+const mp = async (e, op, fields) => { const fd = new FormData(); for (const [k, v] of Object.entries(fields)) { if (v instanceof File) fd.append(k, v, v.name); else fd.append(k, v); }
+  const r = await worker.fetch(new Request('https://go.ishur.io/api/draft/' + op, { method: 'POST', headers: { 'CF-Connecting-IP': '10.8.' + (++ipN % 250) + '.1' }, body: fd }), e, ctx); return { status: r.status, j: await r.json().catch(() => ({})) }; };
+const csvFile = (lines, name = 'guests-test.csv') => new File(['שם,טלפון,כמות\n' + lines.join('\n')], name, { type: 'text/csv' });
+
+test('file upload: a CSV is added to the typed list, a number already there is not added twice, above 910 is refused', async () => {
+  const e = env();
+  const dr = await draftWith(e, 3);
+  const r = await mp(e, 'file', { session: dr.session, file: csvFile(['קובץ בדיקה א,0521000000,2', 'קובץ בדיקה ב,054-7000001,3', 'קובץ בדיקה ג,0547000002,1']) });
+  assert.equal(r.status, 200, JSON.stringify(r.j));
+  assert.equal(r.j.draft.n, 5, '3 typed + 2 new (one number was already typed)');
+  assert.equal(r.j.draft.rows.filter(x => x.name === 'קובץ בדיקה ב')[0].count, 3);
+  const big = await mp(e, 'file', { session: dr.session, file: csvFile(Array.from({ length: 910 }, (_, i) => 'גדול בדיקה ' + i + ',053' + String(1000000 + i) + ',1')) });
+  assert.equal(big.status, 422); assert.equal(big.j.error, 'too-many');
+  assert.equal(dr.d().n, 5, 'the stored list did not change');
+  assert.equal((await mp(e, 'file', { session: 'drf.bad', file: csvFile(['א,0521000009,1']) })).status, 403);
+  assert.equal((await mp(e, 'file', { session: dr.session, file: new File(['x'], 'list.exe') })).status, 422);
+});
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1]);
+test('invitation: stored with the draft, copied to the event at payment, the setup step can prefill it; no design offer', async () => {
+  const e = env();
+  const dr = await draftWith(e, 12);
+  assert.equal((await mp(e, 'image', { session: dr.session, image: new File(['not an image'], 'a.png') })).status, 422);
+  const up = await mp(e, 'image', { session: dr.session, image: new File([PNG], 'invite-test.png', { type: 'image/png' }) });
+  assert.equal(up.status, 200, JSON.stringify(up.j));
+  const pr = await api(e, 'price', { session: dr.session, calls: 0, design: true });
+  assert.equal(pr.j.price.design_offer, false); assert.equal(pr.j.price.design, false);
+  const token = dr.d().token;
+  assert.equal((await api(e, 'prefill', { token })).status, 404, 'before the payment the token opens nothing');
+  const co = await api(e, 'checkout', { session: dr.session, calls: 0, consent: true });
+  const q = JSON.parse(e.RATE.m.get('quote:' + dr.d().quote));
+  assert.equal(await ipn(e, { paymentDesc: q.description, paymentSum: String(co.j.sum), asmachta: 'DRF-IMG', payerPhone: PH, fullName: 'דנה בדיקה', cField1: `q:${q.id}|${q.code}` }), 'ok');
+  assert.ok(e.RATE.m.get('img:' + token), 'the invitation is on the event');
+  const pf = await api(e, 'prefill', { token });
+  assert.equal(pf.status, 200); assert.equal(pf.j.image, true); assert.equal(pf.j.setup.venue_name, 'אולם בדיקה'); assert.equal(pf.j.setup.name1, 'דנה');
+});
+
+test('after the payment the lead is no longer "טיוטה · לא שולם" and carries no draft line', async () => {
+  const e = env();
+  const c = await checkout(e, 8);
+  const before = await draftsOnBoard(e, { ok: true, items: [(x => x.lead || x)(JSON.parse([...e.RATE.m.entries()].filter(([k]) => k.startsWith('mlb:i:'))[0][1]))] });
+  assert.equal(before.items[0].status, DRAFT_STATUS); assert.equal(before.items[0].draft.n, 8);
+  assert.equal(await ipn(e, { paymentDesc: c.q.description, paymentSum: String(c.q.sum), asmachta: 'DRF-LEAD', payerPhone: PH, fullName: 'דנה בדיקה', cField1: `q:${c.q.id}|${c.q.code}` }), 'ok');
+  await new Promise(r => setTimeout(r, 50));
+  const lead = JSON.parse([...e.RATE.m.entries()].filter(([k]) => k.startsWith('mlb:i:'))[0][1]);
+  assert.notEqual((lead.lead || lead).status, DRAFT_STATUS, 'a paying client does not stay under the draft status');
+  const after = await draftsOnBoard(e, { ok: true, items: [lead.lead || lead] });
+  assert.equal(after.items[0].draft, undefined);
+});
+
+test('after 31/12 (no winter bundle): the three calls answers still map to the three real packages at list price', () => {
+  const now = Date.parse('2027-01-05T10:00:00Z');
+  for (const [calls, plan] of [[0, 'basic'], [1, 'pro'], [3, 'premium']]) {
+    const p = priceOptions({ phone: P972, name: 'דנה בדיקה' }, 132, { calls }, now);
+    assert.equal(p.recommended, plan); assert.equal(p.options.find(o => o.key === plan).sum, PKG_PRICES[200][plan]);
+  }
+});

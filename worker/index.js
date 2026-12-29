@@ -1044,7 +1044,7 @@ async function processGrowPayment(env, flat) {
   }
 
   /* 29/12 drafts.js: a payment that opens a draft event takes the token the draft reserved (the quote minted from the draft, else the payer's own open draft) */
-  const dbind = (forced || flat._simulated) ? null : await draftForPayment(env, { purchase, phone, ref, paid: flat.paymentSum || flat.sum || flat.amount || flat.price || flat.transactionSum, quoteId: (readQuoteRef(flat) || {}).id || '', tokenRecord }).catch(() => null);
+  const dbind = (forced || flat._simulated) ? null : await draftForPayment(env, { purchase, phone, ref, paid: flat.paymentSum || flat.sum || flat.amount || flat.price || flat.transactionSum, quoteId: (readQuoteRef(flat) || {}).id || '', tokenRecord }).catch(async () => { try { await alert(env, 'טיוטה', 'תשלום הגיע אבל הקישור לטיוטה לא נבדק — האירוע נפתח בלי הרשימה שהוקלדה, לשייך ידנית', `ref=${ref}`, { oneoff: true }); } catch {} return null; });
   const token = (forced && /^[0-9a-f-]{36}$/.test(String(flat._token || ''))) ? String(flat._token) : ((await payTokenFor(env, ref)) || (dbind && dbind.token) || crypto.randomUUID());   /* 04/12 pay-direct: a retry of the same payment keeps its first token */
   const isNewClient = env.RATE ? !(await env.RATE.get('client:' + phone)) : true;
   /* Richard 04/10: every payment, one line in Slack, at once */

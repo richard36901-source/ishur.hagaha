@@ -299,7 +299,7 @@
         else if (j._status === 422) { help(true); }
         else msg('m3', 'השמירה מתעכבת, ננסה שוב בעוד רגע.'), dirty = true, saveT = setTimeout(push, 4000);
       });
-    }, 700);
+    }, 1500);   /* one save in 1.5 s at most: the store takes one write a second per key */
   }
   function parseLine(line) {
     var parts = String(line).split(/[\t,;|]+/).map(function (x) { return x.trim(); }).filter(Boolean);
@@ -388,7 +388,7 @@
     var isRec = cur.key === p.recommended;
     document.querySelector('.best .tag').textContent = isRec ? 'החבילה שהכי מתאימה לכם' : 'החבילה שבחרתם';
     $('bestNm').textContent = cur.name + ' · ' + shekel(cur.sum);
-    $('bestLines').innerHTML = (PLAN_SUB[cur.key.split(':')[0]] ? '<div><span>' + PLAN_SUB[cur.key.indexOf(':n') > 0 ? 'basic' : cur.key] + '</span><span></span></div>' : '') + cur.lines.map(function (l) { return '<div><span>' + esc(l.label) + '</span><span>' + (l.price ? shekel(l.price) : 'במתנה') + '</span></div>'; }).join('');
+    $('bestLines').innerHTML = (PLAN_SUB[cur.key.split(':')[0]] ? '<div><span>' + PLAN_SUB[cur.key.indexOf(':n') > 0 ? 'basic' : cur.key] + '</span><span></span></div>' : '') + (cur.lines.length > 1 ? cur.lines : []).map(function (l) { return '<div><span>' + esc(l.label) + '</span><span>' + (l.price ? shekel(l.price) : 'במתנה') + '</span></div>'; }).join('');
     var rest = p.options.filter(function (o) { return o.key !== cur.key; });
     $('otherCard').hidden = !rest.length;
     $('others').innerHTML = rest.map(function (o) { return '<button class="opt" type="button" data-k="' + esc(o.key) + '" aria-pressed="false"><span>' + esc(o.name) + (o.key === p.recommended ? ' · המומלצת' : '') + '<small>' + esc(PLAN_SUB[o.key.indexOf(':n') > 0 ? 'basic' : o.key] || '') + '</small></span><span class="p">' + shekel(o.sum) + '</span></button>'; }).join('');

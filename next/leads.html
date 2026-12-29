@@ -728,7 +728,7 @@
     'לחייג שבוע הבא': '#4eccc6', 'דיילת': '#ff5ac4', 'כפילות': '#ffcb00', 'נשלח פרטים- לא לחייג': '#333333', 'חודש /חודשיים': '#563e3e', 'טיוטה · לא שולם': '#e2445c' };
   /* 29/12: a visitor who is typing a guest list before paying (start.html). The status is set by the server; the row shows the live count and the last edit */
   var DRAFT_ST = 'טיוטה · לא שולם';
-  function draftLine(l) { return l.draft ? 'טיוטה · לא שולם · הוקלדו ' + (l.draft.n || 0) + ' רשומות · נערך ' + (L.relTime(l.draft.at) || heTime(l.draft.at)) : ''; }
+  function draftLine(l) { return l.draft ? 'הוקלדו ' + (l.draft.n || 0) + ' רשומות · נערך ' + (L.relTime(l.draft.at) || heTime(l.draft.at)) : ''; }
   var OW_COLOR = { 'ריצארד': '#df2f4a', 'נועה': '#00c875', 'שלו': '#c4c4c4' };
   function inkOn(hex) { var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || ''); if (!m) return '#fff'; var lum = (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) / 255; return lum > 0.62 ? '#1B2620' : '#fff'; }
   function stStyle(s) { var c = ST_COLOR[String(s || '').trim()]; return c ? 'background:' + c + ';border-color:' + c + ';color:' + inkOn(c) : ''; }

@@ -202,6 +202,28 @@ async function design(p, label) {
   ok(!p2.errs.length, 'no script errors (down)', p2.errs.join(' | '));
   await p2.context().close();
 }
+/* ── the setup step after the payment (upload.html): the draft's details fill the empty fields only ── */
+{
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'he-IL' }); const p = await ctx.newPage(); const errs = [];
+  p.on('pageerror', e => errs.push(String(e)));
+  await p.route(/^https?:\/\/fonts\.(googleapis|gstatic)\.com\//, r => r.abort());
+  let asked = null;
+  await p.route(/\/api\//, async route => { const u = new URL(route.request().url());
+    if (/\/api\/draft\/prefill$/.test(u.pathname)) { asked = JSON.parse(route.request().postData()); await new Promise(r => setTimeout(r, 900)); return route.fulfill({ json: { ok: true, setup: { occasion: 'wedding', name1: 'דנה', name2: 'יואב', event_date: '2027-06-10', venue_name: 'אולם בדיקה' }, image: true } }); }
+    return route.fulfill({ json: { ok: true } }); });
+  await p.route(/\/img\//, r => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') }));
+  const T = 'cccccccc-0000-4000-8000-00000000d7af';
+  await p.goto(base + '/upload.html?t=' + T, { waitUntil: 'domcontentloaded' });
+  await p.evaluate(() => { const el = document.getElementById('f-name1'); el.value = 'נכתב ביד'; });
+  await p.waitForFunction(() => document.getElementById('f-venue').value !== '', null, { timeout: 8000 }).catch(() => {});
+  const v = await p.evaluate(() => ({ n1: document.getElementById('f-name1').value, n2: document.getElementById('f-name2').value, venue: document.getElementById('f-venue').value, date: document.getElementById('f-edate').value, chip: !document.getElementById('imgChip').hidden, thumb: document.getElementById('imgThumb').getAttribute('src') }));
+  ok(asked && asked.token === T && Object.keys(asked).length === 1, 'setup step: the prefill is asked by the event token only');
+  ok(v.venue === 'אולם בדיקה' && v.n2 === 'יואב' && v.date === '2027-06-10', 'setup step: empty fields are filled from the draft', JSON.stringify(v));
+  ok(v.n1 === 'נכתב ביד', 'setup step: a field already filled is not replaced', v.n1);
+  ok(v.chip && /\/img\//.test(v.thumb || ''), 'setup step: the invitation from the draft shows as uploaded', v.thumb);
+  ok(!errs.length, 'setup step: no script errors', errs.join(' | '));
+  await ctx.close();
+}
 await b.close(); server.close();
 console.log('\n' + (n - fail) + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
