@@ -235,6 +235,8 @@ export async function handleAlcoholAdmin(request, env, origin, d) {
   if (!d.isAdmin(env, b.admin_key)) return d.deny(403, 'bad-admin-key', origin);
   if (!env.RATE) return d.deny(503, 'kv-not-bound', origin);
   if (d.access) { const acc = await d.access(request, env, b.admin_key); if (!acc || !acc.lead) return d.deny(403, 'not-allowed', origin); }
+  /* the admin quote builder asks whether the add-on is offered now (the switch), so it shows the option only then */
+  if (S(b.action) === 'state') return d.okJson({ ok: true, on: alcoholOn(env) }, origin);
   const t8 = S(b.tok8), now = d.now ? d.now() : Date.now();
   if (!TOK8.test(t8)) return d.deny(400, 'bad-event', origin);
   const rec = await kvJson(env, 'alcohol:' + t8);
