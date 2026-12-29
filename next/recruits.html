@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1, viewport-fit=cover">
 <!-- 12/11 אדמין אחד · the duplicate (ishur.io/next/). Built from the live page; the live page is untouched. -->
 <meta name="robots" content="noindex">
-<title>ishur.io · גיוס דיילות</title>
+<title>ishur.io · גיוס</title>
 <link rel="icon" type="image/png" sizes="128x128" href="/assets/favicon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png?v=2">
 <link rel="manifest" href="/next/manifest.webmanifest">
@@ -19,7 +19,7 @@
 <script src="/next/assets/batch.js?v=2cb00e78"></script>
 <script src="/assets/ux.js?v=77c9bcfe"></script>
 <script src="/assets/askdlg.js?v=05c8fc51"></script>
-<script src="/next/assets/adminbar.js?v=f38da8db" defer></script>
+<script src="/next/assets/adminbar.js?v=0685e9e0" defer></script>
 <script src="/assets/guard.js?v=3d3ebda2"></script>
 <script src="/next/assets/lite.js?v=65326e61"></script>
 <style>
@@ -36,6 +36,11 @@
   .bar{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.8rem 0}
   .tab{min-height:44px;padding:0 .9rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit;font:inherit;cursor:pointer}
   .tab[aria-pressed=true]{border-color:var(--pine);color:var(--pine);font-weight:600}
+  .bar select{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit;font:inherit;padding:0 .7rem}
+  .hire{margin-top:.6rem}.hire .ic-btn-primary{min-height:44px;width:100%}
+  .hire.done{display:flex;align-items:center;justify-content:space-between;gap:.6rem;min-height:44px;padding:0 .7rem;border:1px solid var(--line);border-radius:8px;background:var(--rail)}
+  .hire.done b{color:var(--pine)}.hire.done .ic-btn,[data-back]{min-height:44px}
+  .jb{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:.05rem .45rem;font-size:.74rem;font-weight:500;color:var(--ink2);margin-inline-start:.35rem;vertical-align:middle;white-space:nowrap}
   .bar input,.r select,.r input,.r textarea{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit;font:inherit;padding:0 .7rem}
   .bar input{flex:1 1 200px;min-width:0}
   /* 27/12 Richard: easier, phone first. Each person is one card: who she is, where she stands, and the actions on the card itself. */
@@ -73,13 +78,13 @@
 <body>
 <div class="gate" id="gate" hidden><p class="empty">נדרשת כניסה. <a href="/next/login.html">לכניסה</a></p></div>
 <main class="wrap" id="main" hidden>
-  <h1>גיוס דיילות</h1>
-  <p class="m">מועמדות: מי שמילאה את הטופס, לפי השלב שלה. אחרי שיחה לוחצים "חייגתי" ומעדכנים סטטוס. מי שמסומנת "גויסה" עוברת לרשימת הדיילות שלנו ואפשר לשבץ אותה.</p>
+  <h1>גיוס</h1>
+  <p class="m">דיילות ומוקדניות שמילאו את הטופס, לפי השלב שלהן. אחרי שיחה לוחצים "חייגתי" ומעדכנים סטטוס. מי שמסומנת "גויסה" עוברת לצוות ואפשר לשבץ אותה.</p>
   <div class="link"><span>הקישור לפוסט:</span><code id="url">https://ishur.io/jobs</code><button class="ic-btn ic-btn-secondary ic-btn-sm" id="copy">העתקה</button></div>
   <div class="seg" id="seg" role="group" aria-label="איזו רשימה"></div>
   <div class="link" id="wkBox" hidden><span>קישור הזמינות השבועי, לקבוצת הוואטסאפ:</span><code id="wkUrl">https://ishur.io/week</code><button class="ic-btn ic-btn-secondary ic-btn-sm" id="wkCopy">העתקה</button><span class="m" id="wkN"></span></div>
   <div class="tabs" id="tabs"></div>
-  <div class="bar"><input id="q" type="search" placeholder="חיפוש לפי שם, טלפון, עיר או אזור" aria-label="חיפוש"></div>
+  <div class="bar"><input id="q" type="search" placeholder="חיפוש לפי שם, טלפון, עיר או אזור" aria-label="חיפוש"><select id="job" aria-label="תפקיד"><option value="">כל התפקידים</option><option value="hostess">דיילות</option><option value="rep">מוקדניות</option></select></div>
   <div id="list"><p class="empty">טוען…</p></div>
 </main>
 <script>
@@ -96,20 +101,28 @@
   function toast(t) { if (window.IshurUX && IshurUX.toast) IshurUX.toast(t); }
   function rowHtml(r) {
     var S = D.statuses, isOpen = !!open[r.phone], todo = (r.to_rate || [])[0];
-    var h = '<article class="r" data-phone="' + r.phone + '"><div class="hd"><div><h3>' + esc(r.name) + '</h3><div class="sub">' + esc((r.areas || []).join(' · ') || 'לא נבחר אזור') + (r.calls ? ' · חויג ' + (r.calls > 1 ? r.calls + ' פעמים, אחרון ' : '') + dm(r.last_call) : '') + '</div></div><span class="st ' + r.status + '">' + esc(S[r.status]) + '</span></div>';
-    h += '<div class="kpi"><span>עבדה ב־<b>' + r.events + '</b> אירועים</span>' + (r.coming ? '<span><b>' + r.coming + '</b> בדרך</span>' : '') + (r.stars != null ? '<span class="stars">' + r.stars + ' ★</span>' : '') + (r.staff ? '<span>ברשימת הדיילות ✓</span>' : '') + '</div>';
+    var h = '<article class="r" data-phone="' + r.phone + '"><div class="hd"><div><h3>' + esc(r.name) + (r.roles || ['hostess']).map(function (x) { return '<span class="jb">' + esc((D.jobs || {})[x] || '') + '</span>'; }).join('') + '</h3><div class="sub">' + esc((r.areas || []).join(' · ') || 'לא נבחר אזור') + (r.calls ? ' · חויג ' + (r.calls > 1 ? r.calls + ' פעמים, אחרון ' : '') + dm(r.last_call) : '') + '</div></div><span class="st ' + r.status + '">' + esc(S[r.status]) + '</span></div>';
+    h += '<div class="kpi"><span>עבדה ב־<b>' + r.events + '</b> אירועים</span>' + (r.coming ? '<span><b>' + r.coming + '</b> בדרך</span>' : '') + (r.stars != null ? '<span class="stars">' + r.stars + ' ★</span>' : '') + (r.staff ? '<span>ברשימת הדיילות ✓</span>' : '') + (r.caller ? '<span>ברשימת המוקד ✓</span>' : '') + '</div>';
     /* 29/12 her answer to the weekly availability link */
-    if (r.status === 'active') h += '<div class="m" style="margin-top:.35rem">' + (r.week ? 'זמינות לשבוע (מילאה ' + dm(r.week.at) + '): ' + (r.week.can.length ? 'יכולה ב־' + r.week.can.map(dm).join(', ') : 'לא יכולה השבוע') : 'עוד לא מילאה זמינות לשבוע') + '</div>';
+    if (r.status === 'active') { var isH = (r.roles || ['hostess']).indexOf('hostess') >= 0, isR = (r.roles || []).indexOf('rep') >= 0, parts = [];
+      if (isH && r.week) parts.push('אירועים (מילאה ' + dm(r.week.at) + '): ' + (r.week.can.length ? 'יכולה ב־' + r.week.can.map(dm).join(', ') : 'לא יכולה השבוע'));
+      if (isR && r.rep_week) parts.push('מוקד (מילאה ' + dm(r.rep_week.at) + '): ' + (r.rep_week.shifts ? 'יכולה ב־' + r.rep_week.shifts + ' משמרות' : 'לא יכולה השבוע'));
+      h += '<div class="m" style="margin-top:.35rem">' + (parts.length ? 'זמינות לשבוע · ' + parts.join(' · ') : 'עוד לא מילאה זמינות לשבוע') + '</div>'; }
     if (r.flag) h += '<div class="m" style="color:var(--warn);margin-top:.4rem">לבדוק לפני שחוזרים אליה: ' + (r.flag === 'flood' ? 'הגיעו הרבה טפסים מאותה כתובת באותה שעה.' : 'הטופס מולא בצורה שנראית אוטומטית.') + ' <button class="ic-btn ic-btn-ghost ic-btn-sm" data-unflag>בדקתי, תקין</button></div>';
     /* the one thing that waits: how was she at the last event */
     if (todo) h += '<div class="ask"><div class="q">איך היא הייתה ב<b>' + esc(todo.name || 'אירוע') + '</b> (' + dm(todo.date) + ')?</div><div class="pick" role="group" aria-label="דירוג מ־1 עד 5">' + [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-quick="' + n + '" data-tok="' + todo.tok8 + '" aria-label="' + n + ' כוכבים">' + n + '★</button>'; }).join('') + '</div></div>';
+    /* 29/12 (Richard: "אין לי איך לסמן דיילת שגויסה"): one clear button; the line after it offers "ביטול" for a few seconds */
+    if (just[r.phone]) h += '<div class="hire done" role="status"><b>עברה לצוות</b><button type="button" class="ic-btn ic-btn-ghost ic-btn-sm" data-unhire>ביטול</button></div>';
+    else if (r.status !== 'active' && r.hcand !== false && !r.rep_only) h += '<div class="hire"><button type="button" class="ic-btn ic-btn-primary" data-hire>סימון כגויסה</button></div>';
     h += '<div class="acts"><a href="tel:+' + r.phone + '">חיוג</a><a target="_blank" rel="noopener" href="https://wa.me/' + r.phone + '">וואטסאפ</a><button type="button" data-touch>חייגתי ✓</button><select data-f="status" aria-label="שינוי סטטוס">' + Object.keys(S).map(function (k) { return '<option value="' + k + '"' + (k === r.status ? ' selected' : '') + '>' + esc(S[k]) + '</option>'; }).join('') + '</select></div>';
     h += '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-more style="margin-top:.4rem" aria-expanded="' + isOpen + '">' + (isOpen ? 'סגירת הפרטים' : 'כל הפרטים') + '</button>';
+    if (r.status === 'active' && !just[r.phone] && !r.rep_only) h += '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-back style="margin-top:.4rem">החזרה למועמדות</button>';
     if (!isOpen) return h + '</article>';
     h += '<div class="more"><div class="m" dir="auto">' + esc(fmtPhone(r.phone)) + ' · ' + (r.form ? 'מילאה את הטופס ' + dm(r.at) + (r.car === true ? ' · יש דרך להגיע' : r.car === false ? ' · אין דרך להגיע' : '') : 'נוספה ממסך הדיילות, לא מילאה את הטופס') + (r.src ? ' · מקור: ' + esc(r.src) : '') + '</div>';
     if ((r.off || []).length) h += '<div><div class="m">סימנה שהיא לא יכולה ב־</div>' + r.off.map(function (x) { return '<span class="st fired" style="margin-inline-end:.3rem">' + dm(x) + '</span>'; }).join('') + '</div>';
     if (r.exp) h += '<div><div class="m">ניסיון</div>' + esc(r.exp) + '</div>';
     if (r.note) h += '<div><div class="m">מה שהיא כתבה</div>' + esc(r.note) + '</div>';
+    h += '<div><div class="m">תפקיד</div><div class="row">' + Object.keys(D.jobs || {}).map(function (x) { return '<label class="ck"><input type="checkbox" data-f="roles" value="' + x + '"' + ((r.roles || []).indexOf(x) >= 0 ? ' checked' : '') + '>' + esc(D.jobs[x]) + '</label>'; }).join('') + '</div></div>';
     h += '<div><div class="m">אזורים</div><div class="row">' + D.areas.map(function (a) { return '<label class="ck"><input type="checkbox" data-f="areas" value="' + esc(a) + '"' + ((r.areas || []).indexOf(a) >= 0 ? ' checked' : '') + '>' + esc(a) + '</label>'; }).join('') + '</div></div>';
     h += '<div><div class="m">הערה של הצוות</div><textarea data-f="team_note" maxlength="500">' + esc(r.team_note) + '</textarea></div>';
     h += '<div><div class="m">דירוגים</div>' + ((r.ratings || []).map(function (x) { return '<div class="rt"><span class="stars">' + stars(x.stars) + '</span><b>' + esc(x.event || 'אירוע') + '</b><span class="m">' + esc(x.date ? dm(x.date) : dm(x.at)) + '</span><span>' + esc(x.note) + '</span><button class="ic-btn ic-btn-ghost ic-btn-sm" data-unrate="' + x.id + '">מחיקה</button></div>'; }).join('') || '<div class="m">עוד אין דירוגים.</div>')
@@ -121,17 +134,19 @@
     var S = D.statuses;
     /* two lists: the applicants we still work on, and the hostesses who were recruited (active) */
     var isTeam = function (r) { return r.status === 'active'; }, nTeam = D.rows.filter(isTeam).length;
-    $('seg').innerHTML = '<button class="tab" data-seg="cands" aria-pressed="' + (seg === 'cands') + '">מועמדות · ' + (D.rows.length - nTeam) + '</button><button class="tab" data-seg="team" aria-pressed="' + (seg === 'team') + '">הדיילות שלנו · ' + nTeam + '</button>';
+    $('seg').innerHTML = '<button class="tab" data-seg="cands" aria-pressed="' + (seg === 'cands') + '">מועמדות · ' + (D.rows.length - nTeam) + '</button><button class="tab" data-seg="team" aria-pressed="' + (seg === 'team') + '">הצוות שלנו · ' + nTeam + '</button>';
     $('tabs').hidden = seg === 'team'; $('wkBox').hidden = seg !== 'team';
-    $('wkN').textContent = D.rows.filter(function (r) { return isTeam(r) && r.week; }).length + ' מתוך ' + nTeam + ' מילאו';
+    $('wkN').textContent = D.rows.filter(function (r) { return isTeam(r) && (r.week || r.rep_week); }).length + ' מתוך ' + nTeam + ' מילאו';
     $('tabs').innerHTML = Object.keys(S).filter(function (k) { return k !== 'active'; }).map(function (k) { return '<button class="tab" data-tab="' + k + '" aria-pressed="' + (tab === k) + '">' + esc(S[k]) + ' · ' + (D.counts[k] || 0) + '</button>'; }).join('') + '<button class="tab" data-tab="" aria-pressed="' + (tab === '') + '">כל המועמדות · ' + (D.rows.length - nTeam) + '</button>';
-    var t = $('q').value.trim().toLowerCase().replace(/-/g, '');
-    var rows = D.rows.filter(function (r) { return (seg === 'team' ? isTeam(r) : !isTeam(r) && (!tab || r.status === tab)) && (!t || (r.name + ' ' + r.phone + ' 0' + r.phone.slice(3) + ' ' + r.city + ' ' + (r.areas || []).join(' ')).toLowerCase().indexOf(t) >= 0); });
+    var t = $('q').value.trim().toLowerCase().replace(/-/g, ''), job = $('job').value;
+    var rows = D.rows.filter(function (r) { return (!job || (r.roles || ['hostess']).indexOf(job) >= 0) && (seg === 'team' ? isTeam(r) : just[r.phone] || !isTeam(r) && (!tab || r.status === tab)) && (!t || (r.name + ' ' + r.phone + ' 0' + r.phone.slice(3) + ' ' + r.city + ' ' + (r.areas || []).join(' ')).toLowerCase().indexOf(t) >= 0); });
     $('list').innerHTML = rows.length ? rows.map(rowHtml).join('') : '<p class="empty">' + (D.rows.length ? 'אין כאן אף אחת כרגע.' : 'עוד אף אחת לא מילאה את הטופס. מפרסמים את הקישור שלמעלה, ומי שממלאת מופיעה כאן.') + '</p>';
   }
   function load() { return api({ action: 'list' }).then(function (j) { if (j && j.ok === false && j.error === 'admin-only') { $('list').innerHTML = '<p class="empty">' + esc(j.he) + '</p>'; return; } if (j && j.ok) { D = j; paint(); } }); }
   function put(row) { for (var i = 0; i < D.rows.length; i++) if (D.rows[i].phone === row.phone) D.rows[i] = row; D.counts = {}; D.rows.forEach(function (r) { D.counts[r.status] = (D.counts[r.status] || 0) + 1; }); }
-  function save(phone, body, quiet) { body.phone = phone; return api(body).then(function (j) { if (j && j.ok && j.row) { put(j.row); if (!quiet) { paint(); } toast('נשמר.'); } else toast('השינוי לא נשמר. לנסות שוב.'); return j; }); }
+  var just = {};   /* phone → {was, timer}: recruited a moment ago, the card stays in place with its "ביטול" */
+  function settle(ph) { if (just[ph]) { clearTimeout(just[ph].timer); delete just[ph]; } }
+  function save(phone, body, quiet) { body.phone = phone; return api(body).then(function (j) { if (j && j.ok && j.row) { put(j.row); if (!quiet) { paint(); } toast('נשמר.'); } else toast(j && j.he ? j.he : 'השינוי לא נשמר. לנסות שוב.'); return j; }); }
   function vals(box, f) { return [].map.call(box.querySelectorAll('[data-f=' + f + ']:checked'), function (i) { return i.value; }); }
   document.addEventListener('DOMContentLoaded', function () {
     if (location.hostname.indexOf('staging') === 0) { $('url').textContent = 'https://staging.ishur.io/jobs'; $('wkUrl').textContent = 'https://staging.ishur.io/week'; }
@@ -140,14 +155,22 @@
     $('copy').addEventListener('click', function () { var u = $('url').textContent; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast('הקישור הועתק.'); }, function () { toast(u); }); });
     $('tabs').addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (!b) return; tab = b.getAttribute('data-tab'); paint(); });
     $('seg').addEventListener('click', function (e) { var b = e.target.closest('[data-seg]'); if (!b) return; seg = b.getAttribute('data-seg'); paint(); });
-    $('q').addEventListener('input', paint);
+    $('q').addEventListener('input', paint); $('job').addEventListener('change', paint);
     $('list').addEventListener('change', function (e) {
       var el = e.target, box = el.closest('.r'); if (!box || !el.dataset.f) return; var ph = box.dataset.phone, f = el.dataset.f;
       if (f === 'status') save(ph, { action: 'set', status: el.value });
       else if (f === 'areas') save(ph, { action: 'set', areas: vals(box, 'areas') }, true);
+      else if (f === 'roles') { var rs = vals(box, 'roles'); if (!rs.length) { el.checked = true; toast('צריך לפחות תפקיד אחד.'); return; } save(ph, { action: 'set', roles: rs }); }
       else if (f === 'team_note') save(ph, { action: 'set', team_note: el.value }, true);
     });
     $('list').addEventListener('click', function (e) {
+      var hb = e.target.closest('[data-hire],[data-unhire],[data-back]');
+      if (hb) { var card = hb.closest('.r'), hp = card.getAttribute('data-phone'), cur = D.rows.filter(function (x) { return x.phone === hp; })[0]; if (!cur || hb.disabled) return; hb.disabled = true;
+        if (hb.hasAttribute('data-hire')) { var was = cur.status;
+          api({ action: 'set', phone: hp, status: 'active' }).then(function (j) { if (!(j && j.ok && j.row)) { hb.disabled = false; toast(j && j.he ? j.he : 'השינוי לא נשמר. לנסות שוב.'); return; }
+            put(j.row); just[hp] = { was: was, timer: setTimeout(function end() { var a = document.activeElement; /* never repaint under a note she is typing */ if (a && $('list').contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { just[hp].timer = setTimeout(end, 2000); return; } delete just[hp]; paint(); }, 6000) }; card.outerHTML = rowHtml(j.row); }); }
+        else { var un = hb.hasAttribute('data-unhire') && !!just[hp], to = un ? just[hp].was : 'fit'; settle(hp); save(hp, un ? { action: 'set', status: to, undo: true } : { action: 'set', status: to }); }
+        return; }
       var box = e.target.closest('.r'); if (!box) return; var ph = box.dataset.phone, t;
       if (e.target.closest('[data-more]')) { open[ph] = !open[ph]; paint(); return; }
       if (e.target.closest('[data-touch]')) { save(ph, { action: 'touch' }); return; }

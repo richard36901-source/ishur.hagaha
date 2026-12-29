@@ -85,7 +85,7 @@ ok(posts.some(p => p[0] === 'cands' && p[1].action === 'touch') && /חויג, ל
 await page.click('[data-tab=called]'); await page.waitForSelector('.r');
 ok(/חויג/.test(await page.textContent('.r .sub')), 'area: the card says she was called', await page.textContent('.r .sub'));
 await page.selectOption('.r [data-f=status]', 'active'); await page.waitForTimeout(400);
-ok(posts.some(p => p[0] === 'cands' && p[1].action === 'set' && p[1].status === 'active') && /הדיילות שלנו · 1/.test(await page.textContent('#seg')) && /מועמדות · 0/.test(await page.textContent('#seg')) && !/גויסה/.test(await page.textContent('#tabs')), 'area: a recruited hostess leaves the applicants and is counted under הדיילות שלנו', await page.textContent('#seg'));
+ok(posts.some(p => p[0] === 'cands' && p[1].action === 'set' && p[1].status === 'active') && /הצוות שלנו · 1/.test(await page.textContent('#seg')) && /מועמדות · 0/.test(await page.textContent('#seg')) && !/גויסה/.test(await page.textContent('#tabs')), 'area: a recruited hostess leaves the applicants and is counted under הצוות שלנו (29/12: the list holds agents too)', await page.textContent('#seg'));
 await page.click('[data-seg=team]'); await page.waitForSelector('.r'); await page.click('.r [data-more]'); await page.waitForSelector('.r .more');
 ok(/לא יכולה ב/.test(await card()) && /מלצרות/.test(await card()) && await page.isVisible('.r [data-f=team_note]') && (await page.locator('.r [data-f=areas]').count()) === 8, 'area: "all the details" opens her dates, experience, areas and the team note');
 if (shots) await page.screenshot({ path: path.join(shots, 'recruits-open-390-TEST.png'), fullPage: true });
