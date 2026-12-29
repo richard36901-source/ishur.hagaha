@@ -35,10 +35,11 @@ export function buildShifts({ stored = {}, pay = {}, names = {}, log = [], month
   for (const [id, s] of Object.entries(stored)) {
     if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(String(s.date || '')) || (month && !s.date.startsWith(month))) continue;
     const [tok8, phone] = id.split(':'); const auto = clockFromLog(log, phone, s.date), def = normPay(pay[phone]);
-    const tin = normHm(s.in) || auto.in, tout = normHm(s.out) || auto.out;
+    /* 29/12 alcohol.js: a shift can carry default hours (def_in / def_out). The order: typed by hand, then her own reports, then the default. */
+    const tin = normHm(s.in) || auto.in || normHm(s.def_in), tout = normHm(s.out) || auto.out || normHm(s.def_out);
     const mode = s.mode === 'hour' || s.mode === 'event' ? s.mode : def.mode, rate = s.rate != null && s.rate !== '' ? normPay({ rate: s.rate }).rate : def.rate;
     const hours = hoursBetween(tin, tout);
-    out.push({ id, tok8, phone, name: names[phone] || '', date: s.date, event: String(s.name || ''), city: String(s.city || ''), in: tin, out: tout, in_manual: !!normHm(s.in), out_manual: !!normHm(s.out),
+    out.push({ id, tok8, phone, ...(s.role ? { role: String(s.role) } : {}), name: names[phone] || '', date: s.date, event: String(s.name || ''), city: String(s.city || ''), in: tin, out: tout, in_manual: !!normHm(s.in), out_manual: !!normHm(s.out),
       hours, mode, rate, amount: shiftAmount({ mode, rate, hours }), missing: mode === 'hour' && !hours ? 'hours' : !rate ? 'rate' : '', paid: s.paid && s.paid.at ? { at: s.paid.at, by: String(s.paid.by || '') } : null });
   }
   return out.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : x.name.localeCompare(y.name, 'he')));

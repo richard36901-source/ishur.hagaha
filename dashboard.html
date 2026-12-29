@@ -4872,6 +4872,175 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
 </script>
+<!-- ══ 29/12 ניהול אלכוהול באירוע (worker/alcohol.js): ONE self-contained block. It adds its own card before "שדרוגים ותוספות":
+     the offer (only while the Worker says so: switch on, event more than 3 days ahead), then "רשימת האלכוהול" of a client who
+     bought it, then the summary of the morning after. It reads nothing from the rest of this page's script but the token in the
+     address, and nothing here sends a message. ══ -->
+<style>
+  #alcoholCard .alc-h{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.85rem 1rem;border-bottom:1px solid var(--bdr);font-weight:600;font-size:.95rem}
+  #alcoholCard .alc-h small{font-weight:400;font-size:.78rem;color:var(--ink3)}
+  #alcoholCard .alc-b{padding:.9rem 1rem 1rem}
+  .alc-lines{list-style:none;margin:0 0 .9rem;padding:0;font-size:.88rem;color:var(--ink2);line-height:1.75}
+  .alc-lines li{padding-inline-start:.9rem;position:relative}
+  .alc-lines li::before{content:'';position:absolute;inset-inline-start:0;top:.72em;width:5px;height:5px;border-radius:50%;background:var(--gold,#A8853C)}
+  .alc-buy{display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap}
+  .alc-price{font-size:1.15rem;font-weight:600;font-variant-numeric:tabular-nums}
+  .alc-price small{display:block;font-size:.74rem;font-weight:400;color:var(--ink3)}
+  .alc-buy .ic-btn,.alc-foot .ic-btn{min-height:44px}
+  .alc-note{font-size:.8rem;color:var(--ink3);margin:.6rem 0 0;line-height:1.5}
+  .alc-row{display:grid;grid-template-columns:minmax(0,1fr) 6.2rem auto 44px;gap:.4rem;align-items:center;margin-bottom:.45rem}
+  .alc-row input{width:100%;min-width:0;height:44px;padding:0 .6rem;border:1.5px solid var(--bdr);border-radius:8px;font:inherit;font-size:16px;background:var(--bg2,#fff);color:inherit}
+  .alc-step{display:flex;align-items:center;border:1.5px solid var(--bdr);border-radius:8px;overflow:hidden}
+  .alc-step button{width:44px;height:44px;border:0;background:none;font:inherit;font-size:1.2rem;color:inherit;cursor:pointer}
+  .alc-step input{width:2.9rem;height:44px;border:0;border-radius:0;padding:0;text-align:center;font-variant-numeric:tabular-nums;background:none}
+  .alc-del{width:44px;height:44px;border:0;background:none;color:var(--ink3);font-size:1.1rem;cursor:pointer;border-radius:8px}
+  .alc-quick{display:flex;gap:.35rem;flex-wrap:wrap;margin:.7rem 0 .2rem}
+  .alc-quick button{min-height:44px;padding:0 .75rem;border:1.5px solid var(--bdr);border-radius:8px;background:none;font:inherit;font-size:.84rem;color:var(--ink2);cursor:pointer}
+  .alc-quick button small{color:var(--ink3);margin-inline-start:.3rem}
+  .alc-sub{font-size:.8rem;color:var(--ink3);margin:.9rem 0 0}
+  .alc-foot{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin-top:.9rem}
+  .alc-foot span{font-size:.82rem;color:var(--ink3)}
+  .alc-tbl{width:100%;border-collapse:collapse;font-size:.88rem}
+  .alc-tbl th,.alc-tbl td{padding:.5rem .4rem;border-bottom:1px solid var(--bdr);text-align:center;font-variant-numeric:tabular-nums}
+  .alc-tbl th{font-weight:500;font-size:.78rem;color:var(--ink3)}
+  .alc-tbl th:first-child,.alc-tbl td:first-child{text-align:start}
+  .alc-tbl td small{color:var(--ink3);margin-inline-start:.3rem}
+  .alc-tbl tfoot td{font-weight:600;border-bottom:0}
+  .alc-ro{list-style:none;margin:0;padding:0;font-size:.9rem}
+  .alc-ro li{display:flex;justify-content:space-between;gap:.8rem;padding:.45rem 0;border-bottom:1px solid var(--bdr)}
+  .alc-ro li small{color:var(--ink3);margin-inline-start:.3rem}
+  .alc-what{font:inherit;font-size:.92rem;min-height:44px;padding:0;border:0;background:none;color:var(--green,#0F4C35);text-decoration:underline;cursor:pointer;text-align:start}
+  html[data-theme=dark] .alc-what{color:#8FD3AE}
+  body.host-only #alcoholCard{display:none}
+  html.in-app #alcoholCard[data-state=offer],body.preview #alcoholCard[data-state=offer]{display:none!important}
+  @media (max-width:520px){.alc-row{grid-template-columns:minmax(0,1fr) 5rem;grid-template-areas:'n s' 'c d'}.alc-row .alc-n{grid-area:n}.alc-row .alc-s{grid-area:s}.alc-row .alc-step{grid-area:c;justify-self:start}.alc-row .alc-del{grid-area:d;justify-self:end}}
+</style>
+<script src="assets/alcohol-drinks.js"></script>
+<script>
+(function () {
+  var tok = (new URLSearchParams(location.search).get('t') || '').trim(), CFG = window.ISHUR_CONFIG;
+  if (!/^[0-9a-f-]{36}$/.test(tok) || !CFG) return;
+  var paidBack = /[?&]paid=alcohol(&|$)/.test(location.search), tries = 0, S = null, rows = [], dirty = false, saving = false;
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function call(body) { body.token = tok; return fetch(CFG.endpoint('alcohol'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }); }
+  function nis(n) { return '₪' + Number(n).toLocaleString('he-IL'); }
+  function card() {
+    var c = document.getElementById('alcoholCard'); if (c) return c;
+    var main = document.getElementById('main'), before = document.getElementById('addonsCard'); if (!main) return null;
+    c = document.createElement('section'); c.className = 'card'; c.id = 'alcoholCard'; c.setAttribute('data-v', 'home'); c.setAttribute('data-section', 'alcohol');
+    if (before && before.parentNode === main) main.insertBefore(c, before); else main.appendChild(c);
+    c.addEventListener('click', onClick); c.addEventListener('input', onInput);
+    return c;
+  }
+  /* 29/12 (Richard): the QUESTION sits right under the add-ons card, where the couple buys and upgrades hostesses; the
+     bought service (list, summary) stays above it. data-state lets the app and the preview hide the purchase like every other. */
+  function place(c, state) {
+    var main = document.getElementById('main'), ad = document.getElementById('addonsCard'); c.setAttribute('data-state', state);
+    if (!main || !ad || ad.parentNode !== main) return;
+    if (state === 'offer') { if (ad.nextSibling !== c) main.insertBefore(c, ad.nextSibling); } else if (c.nextSibling !== ad) main.insertBefore(c, ad);
+  }
+  function head(t, sub) { return '<div class="alc-h"><span>' + t + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>'; }
+  /* 29/12 (Richard): only for an event that has our hostesses (the Worker gives no offer otherwise). The question is short;
+     "מה זה ניהול אלכוהול?" opens the explanation in place. */
+  var LINES = '<ul class="alc-lines" id="alcWhat" hidden><li>דיילת אחת שלנו אחראית רק על האלכוהול, עד 00:00</li><li>סופרת את הבקבוקים שהבאתם בתחילת האירוע</li><li>מוציאה אותם לבר בשלבים, ומחזירה לכם את מה שנשאר סגור</li><li>למחרת מחכה לכם כאן סיכום: הובאו, נפתחו, חזרו</li></ul>';
+  function paint() {
+    var c = card(); if (!c || !S) return;
+    if (S.summary) {
+      var s = S.summary, t = s.total || {};
+      place(c, 'own');
+      c.innerHTML = head('ניהול אלכוהול באירוע', 'סיכום הערב') + '<div class="alc-b" data-alc="summary"><table class="alc-tbl"><thead><tr><th>משקה</th><th>הובאו</th><th>נפתחו</th><th>חזרו סגורים</th></tr></thead><tbody>' +
+        (s.rows || []).map(function (r) { return '<tr><td>' + esc(r.name) + (r.size ? '<small>' + esc(r.size) + '</small>' : '') + '</td><td>' + esc(r.brought) + '</td><td>' + esc(r.opened) + '</td><td>' + esc(r.returned) + '</td></tr>'; }).join('') +
+        '</tbody><tfoot><tr><td>סך הכול</td><td>' + esc(t.brought) + '</td><td>' + esc(t.opened) + '</td><td>' + esc(t.returned) + '</td></tr></tfoot></table>' +
+        (s.note ? '<p class="alc-note" data-alc="note">הערת הדיילת: ' + esc(s.note) + '</p>' : '') +
+        '<div class="alc-foot"><a class="ic-btn ic-btn-secondary" data-alc="print" href="alcohol-summary.html?t=' + encodeURIComponent(tok) + '" target="_blank" rel="noopener">סיכום להדפסה</a></div></div>';
+    } else if (S.bought && S.editable) {
+      place(c, 'own');
+      c.innerHTML = head('רשימת האלכוהול', 'ניהול אלכוהול באירוע') + '<div class="alc-b" data-alc="list"><p class="alc-note" style="margin:0 0 .8rem">מה אתם מביאים לאולם? הדיילת תספור מול הרשימה הזאת. אפשר לעדכן עד תחילת האירוע.</p><div id="alcRows"></div>' +
+        '<p class="alc-sub">הוספה מהירה</p><div class="alc-quick" id="alcQuick">' + (window.ISHUR_DRINKS || []).map(function (d, i) { return '<button type="button" data-q="' + i + '">' + esc(d[0]) + '<small>' + esc(d[1]) + '</small></button>'; }).join('') + '</div>' +
+        '<div class="alc-foot"><button type="button" class="ic-btn ic-btn-secondary" data-alc="add">משקה אחר</button><button type="button" class="ic-btn ic-btn-primary" data-alc="save">שמירת הרשימה</button><span id="alcMsg" role="status"></span></div></div>';
+      paintRows();
+    } else if (S.bought) {
+      var items = (S.list && S.list.items) || [];
+      place(c, 'own');
+      c.innerHTML = head('רשימת האלכוהול', 'ניהול אלכוהול באירוע') + '<div class="alc-b" data-alc="closed">' + (items.length ? '<ul class="alc-ro">' + items.map(function (x) { return '<li><span>' + esc(x.name) + (x.size ? '<small>' + esc(x.size) + '</small>' : '') + '</span><b>' + esc(x.count) + '</b></li>'; }).join('') + '</ul>' : '') +
+        '<p class="alc-note">הרשימה נסגרה עם תחילת האירוע. הסיכום (הובאו, נפתחו, חזרו סגורים) יופיע כאן בבוקר שאחרי.</p></div>';
+    } else if (S.offer) {
+      place(c, 'offer');
+      c.innerHTML = head('להוסיף ניהול אלכוהול? · ' + nis(S.offer.price)) + '<div class="alc-b" data-alc="offer">' +
+        '<button type="button" class="alc-what" data-alc="what" aria-expanded="false" aria-controls="alcWhat">מה זה ניהול אלכוהול?</button>' + LINES +
+        '<div class="alc-buy"><div class="alc-price">' + nis(S.offer.price) + '<small>תוספת לדיילות שהזמנתם</small></div>' +
+        '<button type="button" class="ic-btn ic-btn-primary" data-alc="buy">להוספה לאירוע</button></div>' + (paidBack ? '<p class="alc-note" data-alc="wait">התשלום בדרך אלינו. הרשימה תיפתח כאן בעוד רגע.</p>' : '') + '</div>';
+    } else { c.hidden = true; return; }
+    c.hidden = false;
+  }
+  function paintRows() {
+    var box = document.getElementById('alcRows'); if (!box) return;
+    box.innerHTML = rows.map(function (r, i) {
+      return '<div class="alc-row" data-i="' + i + '"><input class="alc-n" type="text" maxlength="40" value="' + esc(r.name) + '" placeholder="שם המשקה" aria-label="שם המשקה"><input class="alc-s" type="text" maxlength="14" value="' + esc(r.size) + '" placeholder="גודל" aria-label="גודל הבקבוק">' +
+        '<div class="alc-step"><button type="button" data-st="-1" aria-label="פחות">−</button><input class="alc-c" type="text" inputmode="numeric" maxlength="3" value="' + esc(r.count) + '" aria-label="כמות"><button type="button" data-st="1" aria-label="עוד">+</button></div>' +
+        '<button type="button" class="alc-del" data-del aria-label="הסרת ' + esc(r.name || 'השורה') + '">✕</button></div>';
+    }).join('') || '<p class="alc-note" style="margin:0 0 .4rem" data-alc="empty">עוד לא הוספתם משקאות. בחרו מהרשימה למטה או הוסיפו משקה אחר.</p>';
+  }
+  function msg(t) { var m = document.getElementById('alcMsg'); if (m) m.textContent = t; }
+  function touch() { dirty = true; msg('יש שינויים שלא נשמרו'); }
+  function onInput(e) {
+    var row = e.target.closest('.alc-row'); if (!row) return; var r = rows[Number(row.getAttribute('data-i'))]; if (!r) return;
+    if (e.target.classList.contains('alc-n')) r.name = e.target.value; else if (e.target.classList.contains('alc-s')) r.size = e.target.value;
+    else if (e.target.classList.contains('alc-c')) { var n = Math.max(0, Math.min(999, parseInt(String(e.target.value).replace(/\D/g, ''), 10) || 0)); r.count = n; }
+    touch();
+  }
+  function onClick(e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var row = b.closest('.alc-row');
+    if (row) { var i = Number(row.getAttribute('data-i')), r = rows[i]; if (!r) return;
+      if (b.hasAttribute('data-del')) { rows.splice(i, 1); paintRows(); touch(); return; }
+      if (b.hasAttribute('data-st')) { r.count = Math.max(0, Math.min(999, (Number(r.count) || 0) + Number(b.getAttribute('data-st')))); row.querySelector('.alc-c').value = r.count; touch(); }
+      return; }
+    if (b.hasAttribute('data-q')) { var d = (window.ISHUR_DRINKS || [])[Number(b.getAttribute('data-q'))]; if (!d || rows.length >= 60) return;
+      var have = rows.filter(function (x) { return x.name === d[0] && x.size === d[1]; })[0];
+      if (have) have.count = Math.min(999, (Number(have.count) || 0) + 1); else rows.push({ id: '', name: d[0], size: d[1], count: 1 });
+      paintRows(); touch(); return; }
+    var act = b.getAttribute('data-alc');
+    if (act === 'add') { if (rows.length >= 60) return; rows.push({ id: '', name: '', size: '', count: 1 }); paintRows(); touch(); var ins = document.querySelectorAll('#alcRows .alc-n'); if (ins.length) ins[ins.length - 1].focus(); return; }
+    if (act === 'save') { save(b); return; }
+    if (act === 'what') { var wl = document.getElementById('alcWhat'); if (wl) { wl.hidden = !wl.hidden; b.setAttribute('aria-expanded', String(!wl.hidden)); } return; }
+    if (act === 'buy') { buy(b); }
+  }
+  function save(b) {
+    if (saving) return; saving = true; b.disabled = true; msg('שומר…');
+    call({ action: 'list', items: rows }).then(function (j) {
+      saving = false; b.disabled = false;
+      if (j && j.ok && j.saved) { dirty = false; rows = (j.list.items || []).map(function (x) { return { id: x.id, name: x.name, size: x.size, count: x.count }; }); S.list = j.list; paintRows(); msg('נשמר'); }
+      else if (j && j.why === 'closed') { S.editable = false; S.list = j.list; paint(); }
+      else msg('לא נשמר עדיין. נסו שוב בעוד רגע.');
+    }).catch(function () { saving = false; b.disabled = false; msg('לא נשמר עדיין. נסו שוב בעוד רגע.'); });
+  }
+  function buy(b) {
+    b.disabled = true;
+    var wa = function (j) { location.href = CFG.waLink('היי, רציתי להוסיף לאירוע שלי ניהול אלכוהול' + (j && j.price ? ' (₪' + j.price + ')' : '') + '.'); };
+    fetch(CFG.endpoint('addon-pay'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: tok, kind: 'alcohol' }) })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (j && j.ok && j.url) { location.href = j.url; return; }
+        if (j && (j.why === 'already-bought' || j.why === 'too-late' || j.why === 'off' || j.why === 'no-hostesses')) { S = null; var cc = document.getElementById('alcoholCard'); if (cc) cc.hidden = true; load(); return; }
+        wa(j);
+      }).catch(function () { wa(null); });
+  }
+  function load() {
+    /* live: 1 keeps assets/ux.js from answering this read with the tab's older copy: the list is edited and saved from here,
+       and an old copy would be saved over the new one (the 10/12 seating lesson) */
+    call({ action: 'get', live: 1 }).then(function (j) {
+      if (!j || !j.ok || !j.on && !j.bought) return;
+      S = j; if (j.bought && !dirty) rows = ((j.list && j.list.items) || []).map(function (x) { return { id: x.id, name: x.name, size: x.size, count: x.count }; });
+      paint();
+      /* back from the payment page: the notice from Grow can take a few seconds */
+      if (paidBack && !j.bought && tries++ < 8) setTimeout(load, 4000);
+    }).catch(function () {});
+  }
+  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load); else load();
+})();
+</script>
+<!-- ══ end of the alcohol block ══ -->
 <!-- 28/11: the module sections, "מה נשלח לאורחים", the advanced settings and the "איך זה עובד" chat preview -->
 <script src="assets/board-modules.js?v=86d4b8ce"></script>
 <!-- reload-fix-0412 -->

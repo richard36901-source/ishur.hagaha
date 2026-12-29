@@ -15,7 +15,8 @@
   'use strict';
   if (root.IshurClientCard) return;
   var OVER_MS = 120000;   /* KV list() lags its own writes: the answer of a write wins over a read for two minutes */
-  var S = { state: 'none', ev: {}, staff: {}, over: {} };
+  var S = { state: 'none', ev: {}, staff: {}, over: {}, alc: {} };   /* alc (29/12 worker/alcohol.js): {tok8: {phone}} of the events that bought ניהול אלכוהול */
+  var ALC_MISSING = 'ניהול אלכוהול · חסרה דיילת';
   var CONFLICT_HE = { 'same-day': 'משובצת לאירוע נוסף באותו יום', unavailable: 'סימנה שהיא לא זמינה', overlap: 'כבר משובצת בשעות האלה', shabbat: 'שבת', holiday: 'חג או ערב חג' };
   var PHONE = /^9725\d{8}$/;
 
@@ -35,7 +36,8 @@
       if (!x || !/^[0-9a-f]{8}$/.test(String(x.tok8 || '')) || ev[x.tok8]) return;   /* the first row of an event is the one on its own date */
       ev[x.tok8] = { date: String(x.date || '').slice(0, 10), need: Math.max(0, Math.round(Number(x.need) || 0)), assigned: (Array.isArray(x.assigned) ? x.assigned : []).map(String), name: String(x.name || ''), city: String(x.city || '') };
     });
-    S.ev = ev; S.staff = staff; S.state = 'ok';
+    var alc = {}; if (j.alcohol && typeof j.alcohol === 'object') Object.keys(j.alcohol).forEach(function (t) { var a = j.alcohol[t]; if (/^[0-9a-f]{8}$/.test(t) && a) alc[t] = { phone: PHONE.test(String(a.phone || '')) ? String(a.phone) : '' }; });
+    S.ev = ev; S.staff = staff; S.alc = alc; S.state = 'ok';
     return true;
   }
   /* api(name, body) → fetch Response promise (the page's own caller). Never throws; a refusal (not a team lead) is remembered. */
@@ -60,9 +62,20 @@
   /* does this row still need a hostess? Past, cancelled and held events never do. → null | {missing, days, urgent, label} */
   function needs(e, fl, now) {
     var i = info(e, now);
-    if (!i || !i.missing || i.days === null || i.days < 0 || (e && e.cancelled) || (fl && fl.hold)) return null;
+    if (!i || i.days === null || i.days < 0 || (e && e.cancelled) || (fl && fl.hold)) return null;
+    var al = alcohol(e), alMiss = !!(al && al.missing);   /* 29/12: an event that bought ניהול אלכוהול needs its one alcohol hostess too */
+    if (!i.missing && !alMiss) return null;
     var urgent = i.days <= 7;
-    return { missing: i.missing, days: i.days, urgent: urgent, label: label(i.missing, urgent ? i.days : null) };
+    if (!i.missing) return { missing: 0, alcohol: true, days: i.days, urgent: urgent, label: urgent ? label(0, i.days).replace('חסרה דיילת', ALC_MISSING) : ALC_MISSING };
+    var out = { missing: i.missing, days: i.days, urgent: urgent, label: label(i.missing, urgent ? i.days : null) };
+    if (alMiss) { out.alcohol = true; out.label += ' + אלכוהול'; }
+    return out;
+  }
+  /* the alcohol add-on of this event. null = not bought (or not known). → {phone, name, missing} */
+  function alcohol(e) {
+    if (S.state !== 'ok' || !e || !e.token) return null;
+    var a = S.alc[String(e.token).slice(0, 8)]; if (!a) return null;
+    return { phone: a.phone, name: a.phone ? (S.staff[a.phone] || local(a.phone)) : '', missing: !a.phone };
   }
   function label(missing, days) {
     var base = missing > 1 ? 'חסרות ' + missing + ' דיילות' : 'חסרה דיילת';
@@ -143,8 +156,14 @@
     if (i.missing) return i.missing === 1 ? 'חסרה 1' : 'חסרות ' + i.missing;
     return 'שויכו ' + i.assigned.length + ' מתוך ' + i.need;
   }
-  /* the "דיילות" block of the card (inner HTML). '' = nothing to show */
+  /* the "דיילות" block of the card (inner HTML). '' = nothing to show. 29/12: with one more line when the event bought ניהול אלכוהול
+     (the alcohol hostess is assigned on the hostess calendar, where the day's staff is in view). */
   function hostBlock(e, now) {
+    var h = hostBlockOf(e, now), al = alcohol(e); if (!al) return h;
+    var d = String((info(e, now) || {}).date || '');
+    return h + '<p class="cc-line" data-host="alcohol"><span>' + (al.missing ? ALC_MISSING : 'ניהול אלכוהול · ' + esc(al.name)) + '</span><span aria-hidden="true"> · </span><a class="cc-link" href="calendar.html' + (validDate(d) ? '#d=' + d : '') + '">' + (al.missing ? 'שיבוץ ביומן הדיילות' : 'ביומן הדיילות') + '</a></p>';
+  }
+  function hostBlockOf(e, now) {
     var i = info(e, now); if (!i) return '';
     if (!i.need && !i.assigned.length) return '<p class="cc-line" data-host="none"><span>לא הוזמנו דיילות</span><span aria-hidden="true"> · </span><button type="button" class="cc-link" data-cc="host-add">הוספה</button></p>';
     var past = i.days !== null && i.days < 0, urgent = i.missing && i.days !== null && i.days <= 7 && !past;
@@ -237,6 +256,6 @@
     });
   }
 
-  root.IshurClientCard = { load: load, info: info, needs: needs, label: label, sortFirst: sortFirst, sortRows: sortRows, freeOf: freeOf, nextSend: nextSend, attention: attention, stripHost: stripHost, hostBlock: hostBlock,
+  root.IshurClientCard = { load: load, info: info, needs: needs, alcohol: alcohol, label: label, sortFirst: sortFirst, sortRows: sortRows, freeOf: freeOf, nextSend: nextSend, attention: attention, stripHost: stripHost, hostBlock: hostBlock,
     pick: pick, remove: remove, closePick: closePick, state: function () { return S.state; }, SEND_HE: SEND_HE, dmy: dmy, _take: take, _store: S };
 })(typeof window !== 'undefined' ? window : globalThis);

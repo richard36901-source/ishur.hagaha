@@ -120,7 +120,13 @@
     if (r.status === 'active' && !just[r.phone] && !r.rep_only) h += '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-back style="margin-top:.4rem">החזרה למועמדות</button>';
     if (!isOpen) return h + '</article>';
     h += '<div class="more"><div class="m" dir="auto">' + esc(fmtPhone(r.phone)) + ' · ' + (r.form ? 'מילאה את הטופס ' + dm(r.at) + (r.car === true ? ' · יש דרך להגיע' : r.car === false ? ' · אין דרך להגיע' : '') : 'נוספה ממסך הדיילות, לא מילאה את הטופס') + (r.src ? ' · מקור: ' + esc(r.src) : '') + '</div>';
-    if ((r.off || []).length) h += '<div><div class="m">סימנה שהיא לא יכולה ב־</div>' + r.off.map(function (x) { return '<span class="st fired" style="margin-inline-end:.3rem">' + dm(x) + '</span>'; }).join('') + '</div>';
+    /* 29/12 night: what she marked in the form, per role, in words */
+    if (r.rep_days) { var WDN = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳'], SHN = { m: 'בוקר', n: 'צהריים', e: 'ערב' }, can = [], no = [];
+      WDN.forEach(function (d, i) { var x = r.rep_days[i] || []; if (x.length) can.push(d + ' ' + (x.length === 3 ? 'כל היום' : x.map(function (k) { return SHN[k]; }).join(', '))); else if (i < 5) no.push(d); });
+      h += '<div data-avail="rep"><div class="m">זמינות לשיחות (מהטופס)</div><div>' + (can.length ? esc(can.join(' · ')) : 'לא סימנה אף משמרת') + (no.length && can.length ? '<span class="m"> · לא זמינה: ' + esc(no.join(', ')) + '</span>' : '') + '</div></div>'; }
+    if (r.off_parts && Object.keys(r.off_parts).length) { var PWN = { m: 'לא זמינה בבוקר', e: 'לא זמינה בערב', all: 'לא זמינה בכלל' };
+      h += '<div data-avail="parts"><div class="m">תאריכים שסימנה</div><div>' + Object.keys(r.off_parts).sort().map(function (x) { return dm(x) + ': ' + PWN[r.off_parts[x]]; }).join(' · ') + '</div></div>'; }
+    else if ((r.off || []).length) h += '<div data-avail="off"><div class="m">' + ((r.roles || []).indexOf('rep') >= 0 ? 'לא זמינה לאירועים (ערב) ב־' : 'סימנה שהיא לא יכולה ב־') + '</div>' + r.off.map(function (x) { return '<span class="st fired" style="margin-inline-end:.3rem">' + dm(x) + '</span>'; }).join('') + '</div>';
     if (r.exp) h += '<div><div class="m">ניסיון</div>' + esc(r.exp) + '</div>';
     if (r.note) h += '<div><div class="m">מה שהיא כתבה</div>' + esc(r.note) + '</div>';
     h += '<div><div class="m">תפקיד</div><div class="row">' + Object.keys(D.jobs || {}).map(function (x) { return '<label class="ck"><input type="checkbox" data-f="roles" value="' + x + '"' + ((r.roles || []).indexOf(x) >= 0 ? ' checked' : '') + '>' + esc(D.jobs[x]) + '</label>'; }).join('') + '</div></div>';
