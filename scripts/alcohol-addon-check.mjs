@@ -69,7 +69,7 @@ for (const [w, h, scheme] of [[390, 844, 'light'], [390, 844, 'dark'], [1440, 90
     if (pathname === '/api/addon-pay') return { ok: true, url: '#alc-pay', price: 590 };
     return undefined;
   });
-  const open = async (mode) => { S.mode = mode; const at = p.seen.length; await p.goto(base + '/dashboard.html?demo=1&preview=1&t=' + TOK, { waitUntil: 'load' }); await p.waitForSelector('#statusCard', { state: 'attached' }); for (let i = 0; i < 60 && !p.seen.slice(at).some(x => x.path === '/api/alcohol'); i++) await p.waitForTimeout(100); await p.waitForTimeout(500); };
+  const open = async (mode) => { S.mode = mode; const at = p.seen.length; await p.goto(base + '/dashboard.html?demo=1' + (S.preview ? '&preview=1' : '') + '&t=' + TOK, { waitUntil: 'load' }); await p.waitForSelector('#statusCard', { state: 'attached' }); for (let i = 0; i < 60 && !p.seen.slice(at).some(x => x.path === '/api/alcohol'); i++) await p.waitForTimeout(100); await p.waitForTimeout(500); };
   const cardShown = () => p.evaluate(() => { const c = document.getElementById('alcoholCard'); return !!c && !c.hidden && c.offsetParent !== null; });
 
   await open('off');
@@ -86,6 +86,8 @@ for (const [w, h, scheme] of [[390, 844, 'light'], [390, 844, 'dark'], [1440, 90
   ok(/^להוסיף ניהול אלכוהול\? · ₪590$/.test(offer.title) && offer.cards === 1, tag + ': one card: "להוסיף ניהול אלכוהול? · ₪590"', offer.title);
   ok(offer.what === 'מה זה ניהול אלכוהול?' && offer.hidden, tag + ': a small "מה זה ניהול אלכוהול?" button; the explanation is closed at first');
   ok(!/800/.test(offer.text) && /₪590/.test(offer.price), tag + ': the only price is ₪590', offer.price);
+  ok(await p.evaluate(() => { const a = document.getElementById('addonsCard'), c = document.getElementById('alcoholCard'); return !!a && a.nextElementSibling === c && c.getBoundingClientRect().top >= a.getBoundingClientRect().bottom - 1; }), tag + ': the question sits right under the add-ons card, where hostesses are bought and upgraded');
+  S.preview = true; await open('offer'); ok(!(await cardShown()), tag + ': in the preview view, where purchases are hidden, the question is hidden too'); S.preview = false; await open('offer');
   await p.click('#alcoholCard [data-alc="what"]');
   const what = await p.evaluate(() => { const w = document.getElementById('alcWhat'); return { open: !w.hidden && w.offsetParent !== null, n: w.querySelectorAll('li').length, t: w.innerText, ex: document.querySelector('#alcoholCard [data-alc="what"]').getAttribute('aria-expanded') }; });
   ok(what.open && what.n >= 3 && what.n <= 4 && what.ex === 'true' && /סופרת/.test(what.t) && /בשלבים/.test(what.t) && /סגור/.test(what.t) && /סיכום/.test(what.t), tag + ': it opens in place: 3-4 short lines (count, hand out in stages, return sealed, summary)', what.n + ' lines');
@@ -336,6 +338,44 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
   ok(!/ניהול אלכוהול · חסרה דיילת/.test(await p.evaluate(() => document.body.innerText)), tag + ': and the "missing" label is gone');
   await shot(p, 'calendar-assigned-' + tag);
   ok(!p.errs.length, tag + ': no page errors on the calendar', p.errs.slice(0, 2).join(' | '));
+  await ctx.close();
+}
+
+/* ───────── 6 · the admin quote builder (assets/paylink-gen.js, the real module on a bare test page) ───────── */
+console.log('\nthe admin quote builder');
+for (const [w, h, on] of [[390, 844, true], [1440, 900, true], [390, 844, false]]) {
+  const tag = w + 'x' + h + (on ? '' : ' · add-on off');
+  const ctx = await ctxOf(w, h, 'light'); let made = null;
+  const p = await pageOf(ctx, (pn, body) => {
+    if (pn === '/api/alcohol-admin') return { ok: true, on };
+    if (pn === '/api/pay-link' || pn === '/api/paylink') { made = body; return { ok: true, url: 'https://127.0.0.1/pay-TEST', sum: 0 }; }
+  });
+  await p.route(base + '/__plg-TEST.html', r => r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/controls.css"><link rel="stylesheet" href="/next/assets/ic-admin.css"></head><body style="margin:0;padding:16px"><div id="plg" style="max-width:560px;margin:0 auto"></div><script src="/config.js"></script><script src="/assets/paylink-gen.js"></script><script>IshurPayLinkGen.mount("plg", "test-key-TEST")</script></body></html>' }));
+  await p.goto(base + '/__plg-TEST.html', { waitUntil: 'load' }); await p.waitForSelector('#plg [data-dd="hostesses"]'); await p.waitForTimeout(400);
+  const asked = () => p.evaluate(() => !!document.querySelector('#plg [data-tg="alcohol"]'));
+  ok(!(await asked()), tag + ': with no hostesses in the quote the builder does not ask about alcohol');
+  await p.click('#plg [data-dd="hostesses"]'); await p.click('#plg [data-set="hostesses"][data-v="1"]'); await p.waitForTimeout(150);
+  if (!on) { ok(!(await asked()), tag + ': hostesses chosen, switch off: still no question'); ok(!p.errs.length, tag + ': no page errors', p.errs.slice(0, 2).join(' | ')); await ctx.close(); continue; }
+  const q = await p.evaluate(() => { const t = document.querySelector('#plg [data-tg="alcohol"]'), wb = document.querySelector('#plg [data-plg="alc-what"]'), hd = document.querySelector('#plg [data-dd="hostesses"]'); return { t: t ? t.innerText.replace(/\s+/g, ' ').trim() : '', wb: wb ? wb.textContent : '', open: !!document.querySelector('#plg .plg-whatb'), under: !!t && !!hd && t.getBoundingClientRect().top >= hd.getBoundingClientRect().bottom - 1, hT: t ? Math.round(t.getBoundingClientRect().height) : 0, hW: wb ? Math.round(wb.getBoundingClientRect().height) : 0, text: document.getElementById('plg').innerText }; });
+  ok(/להוסיף ניהול אלכוהול\?/.test(q.t) && /₪\s?590|590\s?₪/.test(q.t), tag + ': after hostesses are chosen the second question appears with ₪590', q.t);
+  ok(q.under, tag + ': it sits under the hostess choice');
+  ok(q.wb === 'מה זה ניהול אלכוהול?' && !q.open, tag + ': "מה זה ניהול אלכוהול?" is there, closed at first');
+  ok(q.hT >= 44 && q.hW >= 44, tag + ': both controls are 44px high or more', q.hT + ' / ' + q.hW);
+  ok(!/800/.test(q.text), tag + ': no ₪800 anywhere');
+  await p.click('#plg [data-plg="alc-what"]'); await p.waitForSelector('#plg .plg-whatb');
+  const wt = await p.textContent('#plg .plg-whatb');
+  ok(/סופר/.test(wt) && /בשלבים/.test(wt) && /סגור/.test(wt) && /סיכום/.test(wt), tag + ': the explanation opens in place (count, stages, sealed back, summary)', wt);
+  const sumOf = () => p.evaluate(() => { const t = document.querySelector('#plg .tot span:last-child'); return t ? Number(t.textContent.replace(/[^\d]/g, '')) : -1; });
+  const s0 = await sumOf(); await p.click('#plg [data-tg="alcohol"]'); await p.waitForTimeout(150); const s1 = await sumOf();
+  ok(s0 > 0 && s1 === s0 + 590, tag + ': ticking it adds exactly ₪590 to the quote total', s0 + ' → ' + s1);
+  await p.locator('#plg [data-tg="alcohol"]').scrollIntoViewIfNeeded(); await shot(p, 'builder-' + w + 'x' + h + '-light');
+  ok(await noScroll(p), tag + ': no sideways scroll');
+  await p.click('#plg [data-dd="hostesses"]'); await p.click('#plg [data-set="hostesses"][data-v="0"]'); await p.waitForTimeout(150);
+  ok(!(await asked()) && await sumOf() < s0, tag + ': back to no hostesses: the question and its ₪590 are gone', String(await sumOf()));
+  await p.click('#plg [data-dd="hostesses"]'); await p.click('#plg [data-set="hostesses"][data-v="1"]'); await p.waitForTimeout(150);
+  ok(await sumOf() === s0, tag + ': hostesses chosen again: asked again, not ticked', String(await sumOf()));
+  ok(!made, tag + ': no pay link was created by the check');
+  ok(!p.errs.length, tag + ': no page errors', p.errs.slice(0, 2).join(' | '));
   await ctx.close();
 }
 

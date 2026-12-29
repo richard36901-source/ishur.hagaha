@@ -114,7 +114,7 @@
       '<div class="plg-f"><span class="lbl">תוספות</span><div class="plg-list">' +
         '<div class="plg-li">' + dd('hostesses', 'דיילות באירוע', s.hostesses, hostOpts, s.open === 'hostesses') + '<b>' + (inB ? money(pr.bundleTotal) : (s.hostesses && hp[s.hostesses] ? money(hp[s.hostesses]) : '')) + '</b></div>' +
         (pr.note ? '<div class="plg-li"><span class="plg-miss">' + esc(pr.note) + '</span></div>' : '') +
-        (s.alcohol_on && pr.hostesses ? tg('alcohol', 'להוסיף ניהול אלכוהול?', s.alcohol, money(ALCOHOL)) +
+        (s.alcohol_on && pr.hostesses ? '<span class="plg-br" aria-hidden="true"></span>' + tg('alcohol', 'להוסיף ניהול אלכוהול?', s.alcohol, money(ALCOHOL)) +
           '<button type="button" class="plg-what" data-plg="alc-what" aria-expanded="' + (!!s.alc_what) + '">מה זה ניהול אלכוהול?</button>' + (s.alc_what ? '<div class="plg-li plg-whatb"><span>' + esc(ALCOHOL_WHAT) + '</span></div>' : '') : '') +
         tg('design', inB ? 'עיצוב ההזמנה במתנה' : 'עיצוב הזמנה', s.design, inB ? 'כלול · ' + money(0) : money(cfg.DESIGN_PRICE || 79)) +
         tg('travel', 'נסיעות (מחוץ למרכז)', s.travel && s.hostesses, s.hostesses ? money(inB && cfg.bundlePick(s.records, pr.hostesses).travel != null ? cfg.bundlePick(s.records, pr.hostesses).travel : travelFor(cfg, pr.hostesses || s.hostesses)) : 'רק עם דיילות', !s.hostesses, 'נסיעות מתווספות רק כשיש דיילות. בחרו קודם דיילות') +
@@ -157,7 +157,7 @@
     '.plg-sum{font-size:.86rem;display:flex;flex-direction:column;gap:.25rem}.plg-sum div{display:flex;justify-content:space-between;gap:1rem;color:var(--ink2,#4E5C55)}' +
     '.plg-sum .tot{color:var(--ink,#1B2620);font-weight:600;font-size:1rem;align-items:baseline;border-top:2px solid var(--ln);padding-top:.6rem;margin-top:.35rem;font-variant-numeric:tabular-nums}.plg-sum .tot span:last-child{font-family:Rubik,inherit;font-size:1.9rem;letter-spacing:-.02em}.plg-sum .note{font-size:.72rem;color:var(--ink3,#7F8C86)}' +
     '.plg-act{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}' +
-    '.plg-what{font:inherit;font-size:.78rem;min-height:34px;padding:0 .3rem;border:0;background:none;color:var(--b2);text-decoration:underline;cursor:pointer}.plg-whatb{flex-basis:100%;font-size:.8rem;color:var(--ink2,#4E5C55);line-height:1.5}' +
+    '.plg-br{flex-basis:100%;height:0}.plg-tg[data-tg=alcohol]{min-height:44px}.plg-what{font:inherit;font-size:.78rem;min-height:44px;padding:0 .3rem;border:0;background:none;color:var(--b2);text-decoration:underline;cursor:pointer}.plg-whatb{flex-basis:100%;font-size:.8rem;color:var(--ink2,#4E5C55);line-height:1.5}' +
     'html[data-theme=dark] .plg-card{--b4:#1C2E25;--b2:#8FD3AE}' +
     '.plg-miss{font-size:.8rem;color:#A8402F}.plg-out{display:flex;flex-direction:column;gap:.5rem;padding-top:.9rem;border-top:1px solid var(--ln)}.plg-out .u{font-size:.8rem;direction:ltr;text-align:left;word-break:break-all;color:var(--ink2,#4E5C55);background:var(--b4);border-radius:var(--r);padding:.55rem .7rem}.plg-out .d{font-size:.8rem;color:var(--ink2,#4E5C55)}' +
     '.plg-saved{border-top:1px solid var(--ln);padding-top:1rem}.plg-saved h3{font-size:.95rem;margin:0 0 .5rem;display:flex;gap:.5rem;flex-wrap:wrap;align-items:baseline}.plg-saved h3 span{font-size:.72rem;font-weight:500;color:var(--ink3,#7F8C86)}' +
@@ -226,7 +226,7 @@
       if (b.dataset.set) {
         var k = b.dataset.set, v = b.dataset.v;
         s[k] = (k === 'records' || k === 'hostesses') ? Number(v) : v;
-        if (k === 'hostesses' && !s.hostesses) { s.travel = false; s.no_calls = false; }
+        if (k === 'hostesses' && !s.hostesses) { s.travel = false; s.no_calls = false; s.alcohol = false; s.alc_what = false; }
         s.open = ''; changed(); draw(); return;
       }
       if (b.dataset.tg && b.getAttribute('aria-disabled') === 'true') { s.err = b.dataset.why || ''; draw(); return; }

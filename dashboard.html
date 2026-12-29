@@ -4908,6 +4908,7 @@
   .alc-what{font:inherit;font-size:.92rem;min-height:44px;padding:0;border:0;background:none;color:var(--green,#0F4C35);text-decoration:underline;cursor:pointer;text-align:start}
   html[data-theme=dark] .alc-what{color:#8FD3AE}
   body.host-only #alcoholCard{display:none}
+  html.in-app #alcoholCard[data-state=offer],body.preview #alcoholCard[data-state=offer]{display:none!important}
   @media (max-width:520px){.alc-row{grid-template-columns:minmax(0,1fr) 5rem;grid-template-areas:'n s' 'c d'}.alc-row .alc-n{grid-area:n}.alc-row .alc-s{grid-area:s}.alc-row .alc-step{grid-area:c;justify-self:start}.alc-row .alc-del{grid-area:d;justify-self:end}}
 </style>
 <script src="assets/alcohol-drinks.js"></script>
@@ -4927,6 +4928,13 @@
     c.addEventListener('click', onClick); c.addEventListener('input', onInput);
     return c;
   }
+  /* 29/12 (Richard): the QUESTION sits right under the add-ons card, where the couple buys and upgrades hostesses; the
+     bought service (list, summary) stays above it. data-state lets the app and the preview hide the purchase like every other. */
+  function place(c, state) {
+    var main = document.getElementById('main'), ad = document.getElementById('addonsCard'); c.setAttribute('data-state', state);
+    if (!main || !ad || ad.parentNode !== main) return;
+    if (state === 'offer') { if (ad.nextSibling !== c) main.insertBefore(c, ad.nextSibling); } else if (c.nextSibling !== ad) main.insertBefore(c, ad);
+  }
   function head(t, sub) { return '<div class="alc-h"><span>' + t + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>'; }
   /* 29/12 (Richard): only for an event that has our hostesses (the Worker gives no offer otherwise). The question is short;
      "מה זה ניהול אלכוהול?" opens the explanation in place. */
@@ -4935,21 +4943,25 @@
     var c = card(); if (!c || !S) return;
     if (S.summary) {
       var s = S.summary, t = s.total || {};
+      place(c, 'own');
       c.innerHTML = head('ניהול אלכוהול באירוע', 'סיכום הערב') + '<div class="alc-b" data-alc="summary"><table class="alc-tbl"><thead><tr><th>משקה</th><th>הובאו</th><th>נפתחו</th><th>חזרו סגורים</th></tr></thead><tbody>' +
         (s.rows || []).map(function (r) { return '<tr><td>' + esc(r.name) + (r.size ? '<small>' + esc(r.size) + '</small>' : '') + '</td><td>' + esc(r.brought) + '</td><td>' + esc(r.opened) + '</td><td>' + esc(r.returned) + '</td></tr>'; }).join('') +
         '</tbody><tfoot><tr><td>סך הכול</td><td>' + esc(t.brought) + '</td><td>' + esc(t.opened) + '</td><td>' + esc(t.returned) + '</td></tr></tfoot></table>' +
         (s.note ? '<p class="alc-note" data-alc="note">הערת הדיילת: ' + esc(s.note) + '</p>' : '') +
         '<div class="alc-foot"><a class="ic-btn ic-btn-secondary" data-alc="print" href="alcohol-summary.html?t=' + encodeURIComponent(tok) + '" target="_blank" rel="noopener">סיכום להדפסה</a></div></div>';
     } else if (S.bought && S.editable) {
+      place(c, 'own');
       c.innerHTML = head('רשימת האלכוהול', 'ניהול אלכוהול באירוע') + '<div class="alc-b" data-alc="list"><p class="alc-note" style="margin:0 0 .8rem">מה אתם מביאים לאולם? הדיילת תספור מול הרשימה הזאת. אפשר לעדכן עד תחילת האירוע.</p><div id="alcRows"></div>' +
         '<p class="alc-sub">הוספה מהירה</p><div class="alc-quick" id="alcQuick">' + (window.ISHUR_DRINKS || []).map(function (d, i) { return '<button type="button" data-q="' + i + '">' + esc(d[0]) + '<small>' + esc(d[1]) + '</small></button>'; }).join('') + '</div>' +
         '<div class="alc-foot"><button type="button" class="ic-btn ic-btn-secondary" data-alc="add">משקה אחר</button><button type="button" class="ic-btn ic-btn-primary" data-alc="save">שמירת הרשימה</button><span id="alcMsg" role="status"></span></div></div>';
       paintRows();
     } else if (S.bought) {
       var items = (S.list && S.list.items) || [];
+      place(c, 'own');
       c.innerHTML = head('רשימת האלכוהול', 'ניהול אלכוהול באירוע') + '<div class="alc-b" data-alc="closed">' + (items.length ? '<ul class="alc-ro">' + items.map(function (x) { return '<li><span>' + esc(x.name) + (x.size ? '<small>' + esc(x.size) + '</small>' : '') + '</span><b>' + esc(x.count) + '</b></li>'; }).join('') + '</ul>' : '') +
         '<p class="alc-note">הרשימה נסגרה עם תחילת האירוע. הסיכום (הובאו, נפתחו, חזרו סגורים) יופיע כאן בבוקר שאחרי.</p></div>';
     } else if (S.offer) {
+      place(c, 'offer');
       c.innerHTML = head('להוסיף ניהול אלכוהול? · ' + nis(S.offer.price)) + '<div class="alc-b" data-alc="offer">' +
         '<button type="button" class="alc-what" data-alc="what" aria-expanded="false" aria-controls="alcWhat">מה זה ניהול אלכוהול?</button>' + LINES +
         '<div class="alc-buy"><div class="alc-price">' + nis(S.offer.price) + '<small>תוספת לדיילות שהזמנתם</small></div>' +

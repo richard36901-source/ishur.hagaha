@@ -497,3 +497,18 @@ test('clients screen: an event that bought the add-on counts in "דורש שיב
   assert.equal(C2.needs({ token: full(tA), date: '2027-02-01' }, {}, NOW), null);
   assert.equal(C2.needs({ token: full(tC), date: '2026-12-25' }, {}, NOW).label, 'חסרה דיילת · עוד 3 ימים');
 });
+
+/* 29/12: no final quote, on any tier, plan, hostess count or date (bundle or list prices), carries the alcohol line with zero hostesses */
+test('price: an alcohol line never comes out with zero hostesses', async () => {
+  const { RECORD_TIERS } = await import('../paylink.js');
+  let withLine = 0;
+  for (const now of [Date.UTC(2026, 11, 29), Date.UTC(2027, 6, 1)]) for (const records of RECORD_TIERS) for (const plan of ['basic', 'pro', 'premium']) for (const hostesses of [0, 1, 2, 3]) for (const no_calls of [false, true]) {
+    const r = priceQuote({ plan, records, phone: '0500000001', name: 'דנה בדיקה', occasion: 'wedding', no_calls, now, addons: { hostesses, alcohol: true } });
+    if (!r.ok) { if (!hostesses) assert.equal(r.why, 'alcohol-without-hostesses'); continue; }
+    const line = r.quote.lines.filter(l => l.key === 'alcohol');
+    assert.ok(r.quote.hostesses > 0, `hostesses in the final quote · ${records}/${plan}/${hostesses}`);
+    assert.equal(line.length, 1); assert.equal(line[0].price, 590); assert.equal(r.quote.alcohol, true); withLine++;
+    assert.equal(readQuoteRef({ cField1: r.quote.code }).code.alcohol, true);
+  }
+  assert.ok(withLine > 20);
+});
