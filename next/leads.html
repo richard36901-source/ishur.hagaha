@@ -725,7 +725,10 @@
   /* the colour each status has on the board. The board answer carries them (colors.status); this copy (read 28/11) is only
      what shows before that answer, and for a label the board did not send a colour for */
   var ST_COLOR = { 'נשלח פרטים': '#fdab3d', 'סגר': '#00c875', 'לא ענה': '#df2f4a', 'לא רלוונטי': '#007eb5', 'שיחה חוזרת': '#9d50dd', 'חדש': '#c4c4c4', 'סגר במקום אחר': '#401694',
-    'לחייג שבוע הבא': '#4eccc6', 'דיילת': '#ff5ac4', 'כפילות': '#ffcb00', 'נשלח פרטים- לא לחייג': '#333333', 'חודש /חודשיים': '#563e3e' };
+    'לחייג שבוע הבא': '#4eccc6', 'דיילת': '#ff5ac4', 'כפילות': '#ffcb00', 'נשלח פרטים- לא לחייג': '#333333', 'חודש /חודשיים': '#563e3e', 'טיוטה · לא שולם': '#e2445c' };
+  /* 29/12: a visitor who is typing a guest list before paying (start.html). The status is set by the server; the row shows the live count and the last edit */
+  var DRAFT_ST = 'טיוטה · לא שולם';
+  function draftLine(l) { return l.draft ? 'טיוטה · לא שולם · הוקלדו ' + (l.draft.n || 0) + ' רשומות · נערך ' + (L.relTime(l.draft.at) || heTime(l.draft.at)) : ''; }
   var OW_COLOR = { 'ריצארד': '#df2f4a', 'נועה': '#00c875', 'שלו': '#c4c4c4' };
   function inkOn(hex) { var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || ''); if (!m) return '#fff'; var lum = (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) / 255; return lum > 0.62 ? '#1B2620' : '#fff'; }
   function stStyle(s) { var c = ST_COLOR[String(s || '').trim()]; return c ? 'background:' + c + ';border-color:' + c + ';color:' + inkOn(c) : ''; }
@@ -805,6 +808,7 @@
       if (!d.ok) { toast('הרשימה לא נטענה' + (d.error ? ': ' + d.error : '')); return; }
       leads = d.items || []; cursor = d.cursor || 0; held = {};
       if (d.statuses && d.statuses.length) STATUSES = d.statuses; if (d.owners && d.owners.length) OWNERS = d.owners;
+      if (STATUSES.indexOf(DRAFT_ST) < 0 && leads.some(function (l) { return l.status === DRAFT_ST; })) STATUSES = STATUSES.concat([DRAFT_ST]);
       var c = d.colors || {}, k; for (k in (c.status || {})) ST_COLOR[k] = c.status[k]; for (k in (c.owner || {})) OW_COLOR[k] = c.owner[k];
       mondayOk = d.monday === 'ok'; lastSync = Date.parse(d.synced_at || '') || 0;
       if (!loadedOnce && window.IshurPlaybook) IshurPlaybook.mount('sales', adminKey);
@@ -919,9 +923,9 @@
   function enteredAt(l) { var f = String(l.first_at || ''), c = String(l.created_at || ''); if (f.length > 10) return f; if (c.length > 10 && (!f || ilDay(c) === f)) return c; return f || c; }
   function enteredHe(l) { var t = enteredAt(l); return !t ? '—' : t.length > 10 ? heTime(t) : heDate(t); }
   function cbOn(l) { return l.callback && l.callback.he && l.callback.state !== 'past' ? l.callback : null; }
-  function subLine(l) { return [l.event || 'ללא סוג', entered(l) ? 'נכנס ' + heDate(entered(l)) : '', L.sourceKind(l.source)].filter(Boolean).join(' · '); }
+  function subLine(l) { if (l.draft) return draftLine(l); return [l.event || 'ללא סוג', entered(l) ? 'נכנס ' + heDate(entered(l)) : '', L.sourceKind(l.source)].filter(Boolean).join(' · '); }
   /* 07/12 Richard: one fixed line under every name, same slots in the same order: event · records · package (no funnel stage) */
-  function factsOf(l) { return [l.event || 'ללא סוג', l.guests != null && l.guests !== '' ? l.guests + ' רשומות' : '— רשומות', l.package || 'ללא חבילה'].join(' · '); }
+  function factsOf(l) { if (l.draft) return draftLine(l); return [l.event || 'ללא סוג', l.guests != null && l.guests !== '' ? l.guests + ' רשומות' : '— רשומות', l.package || 'ללא חבילה'].join(' · '); }
   function withCur(list, cur) { var a = list.slice(); if (cur && a.indexOf(cur) < 0) a.push(cur); return a; }
   /* a row's select carries only its current option; the full list is written when its menu opens ("im:open", assets/menu.js).
      With 200 rows and 12 statuses that is most of the table's HTML. */
