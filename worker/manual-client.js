@@ -13,7 +13,7 @@
    Afterwards: Save the Date (std:<token>) and self-registration messages (selfregpaid:<token>)
    switched on, and manual:<token> {paid, by, at, addons} remembers that it was opened by hand.
    ============================================================================ */
-import { PKG_PRICES, PLAN_HE, HOSTESS_PRICE, DESIGN_PRICE, RATES } from './paylink.js';
+import { PKG_PRICES, pkgPricesAt, PLAN_HE, HOSTESS_PRICE, DESIGN_PRICE, RATES } from './paylink.js';
 import { STD_PRICE } from './std.js';
 
 /* 07/12 Richard v2: how it was paid, the package sum, an invoice yes/no, each add-on free or paid, and the total paid.
@@ -33,7 +33,7 @@ export function manualCatalogTotal(records, plan, method, addons, addonPaid, hos
   if (method === 'none') return 0;
   const a = addons || {}, pp = addonPaid || {}, hv = Math.max(0, Math.min(3, parseInt(a.hostesses, 10) || 0));
   const prices = manualAddonPrices(records, hv);
-  let sum = hostessOnly ? 0 : (PKG_PRICES[records] && PKG_PRICES[records][plan]) || 0;
+  let sum = hostessOnly ? 0 : (pkgPricesAt()[records] && pkgPricesAt()[records][plan]) || 0;   /* 29/12: the list in force now */
   for (const k of MANUAL_ADDONS) { const on = k === 'hostesses' ? hv > 0 : k === 'travel' ? hv > 0 && !!a.travel : !!a[k]; if (on && pp[k] === true) sum += prices[k] || 0; }
   return Math.round(sum * 100) / 100;
 }

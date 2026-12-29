@@ -162,7 +162,7 @@ test('bundles: 300 records + hostesses → 2 hostesses, vip1990; under 300 → w
   o = buildOffer({ ...st, guests: 180 }, { now: NOW }); assert.equal(o.quote.bundle, 'winter1790'); assert.equal(o.quote.hostesses, 1); assert.equal(o.quote.sum, 1790);
   /* 03/11 20:20: above 700 the bundle is 2 hostesses ₪2,390 */
   o = buildOffer({ ...st, guests: 850 }, { now: NOW }); assert.equal(o.quote.bundle, 'winter2390'); assert.equal(o.quote.hostesses, 2); assert.equal(o.quote.sum, 2390);
-  const later = Date.parse('2027-01-05T08:00:00Z');   /* 16/12 Richard: the winter deal runs to 31/12 */
+  const later = Date.parse('2027-02-05T08:00:00Z');   /* 16/12 Richard: the winter deal runs to 31/12; 29/12: מבצע תחילת שנה runs 02/01-31/01, so 'no deal' is tested after it */
   o = buildOffer({ ...st, guests: 650 }, { now: later }); assert.equal(o.quote.bundle, undefined); assert.equal(o.quote.plan, 'basic'); assert.equal(o.quote.sum, 699 + 1990);
   assert.equal(priceQuote({ plan: 'basic', records: 200, phone: P, name: 'דנה', bundle: 'winter1790', addons: { hostesses: 1 } }).ok, true, 'paylink accepts the bundle it names');
   assert.equal(priceQuote({ plan: 'basic', records: 300, phone: P, name: 'דנה', bundle: 'winter1990', addons: { hostesses: 2 } }).quote.sum, 1990, '03/11 20:20: the rule picks the bundle, any plan → ₪1,990');

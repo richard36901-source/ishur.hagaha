@@ -20,7 +20,7 @@
      · "ריצארד" / "נציג" / "תתקשרו אליי" / a question we cannot read → stop,
        Slack "ליד מבקש אדם", reply once
    ========================================================================== */
-import { priceQuote, recommendPlan, fallbackPlan, hostessesFor, tierFor, siteLink, pickBundle, bundleLive, bundleTable, BUNDLES, BUNDLE_NO_CALLS, PLAN_HE, PKG_PRICES, HOSTESS_PRICE, DESIGN_PRICE } from './paylink.js';
+import { priceQuote, recommendPlan, fallbackPlan, hostessesFor, tierFor, siteLink, pickBundle, bundleLive, bundleTable, BUNDLES, BUNDLE_NO_CALLS, PLAN_HE, PKG_PRICES, pkgPricesAt, NEWYEAR_NAME, HOSTESS_PRICE, DESIGN_PRICE } from './paylink.js';
 import { clientHoursOpen } from './brain.js';
 
 export const SF_PREFIX = 'sf:';
@@ -147,7 +147,7 @@ export function offerText(q, link, { calls_rounds = 0, fallback = false, proof =
   const tail = `\n\n${OFFER_COPY.cta}\n${link}\n${OFFER_COPY.closing}`;
   if (q.bundle) {
     const b = BUNDLES[q.bundle] || {};
-    const deal = /^winter/.test(q.bundle) ? 'מבצע החורף' : 'המבצע';
+    const deal = /^winter/.test(q.bundle) ? 'מבצע החורף' : /^newyear/.test(q.bundle) ? NEWYEAR_NAME : 'המבצע';
     const what = q.no_calls ? `${BUNDLE_NO_CALLS} (${q.hostesses === 1 ? 'דיילת אחת' : q.hostesses + ' דיילות'})` : `${PLAN_HE[q.plan]} + ${q.hostesses === 1 ? 'דיילת אחת' : q.hostesses + ' דיילות'}`;
     /* price last, with the bundle label; the end date only when config has one */
     const price = `לפי מה שבחרתם, הכי משתלם לכם ${deal}: ${what} ב-${nis(q.sum)}.` + (q.design ? '\nועיצוב ההזמנה במתנה 🎁' : '') +
@@ -297,10 +297,11 @@ export function priceQuestion(text) {
 }
 const nis = n => '₪' + Number(n).toLocaleString('en-US');
 /* the one number a specific price question gets; null for a general "כמה עולה" */
-export function priceAnswer(kind, guests) {
+export function priceAnswer(kind, guests, now = Date.now()) {
   const tier = tierFor(guests);
-  const row = tier ? PKG_PRICES[tier] : null, rec = tier ? `ל-${tier} רשומות` : 'החל מ-50 רשומות';
-  const base = row || PKG_PRICES[50];
+  const LIST = pkgPricesAt(now);   /* 29/12: the list in force now */
+  const row = tier ? LIST[tier] : null, rec = tier ? `ל-${tier} רשומות` : 'החל מ-50 רשומות';
+  const base = row || LIST[50];
   if (kind === 'nocalls') return `בלי שיחות (חבילת בסיס) ${rec}: ${nis(base.basic)}.`;
   if (kind === 'calls') return `עם סבב שיחות למי שלא ענה (חבילת פרמיום) ${rec}: ${nis(base.pro)}.`;
   if (kind === 'calls3') return `עם 3 סבבי שיחות (חבילת הכל כלול) ${rec}: ${nis(base.premium)}.`;
@@ -719,7 +720,7 @@ async function chatReply(env, st, text, deps, now) {
     const q = asked || chatNextAsk(st);
     if (!q) return chatFinish(env, st, deps, now);
     st.ask = q; st.step = q === 'design' ? 2 : 1;
-    const r = await deliver(env, st, (priceAnswer(pq.kind, st.guests) || MSG.priceFirst) + '\n' + MSG_CHAT.back[q], 'price-' + pq.kind, deps, now);
+    const r = await deliver(env, st, (priceAnswer(pq.kind, st.guests, now) || MSG.priceFirst) + '\n' + MSG_CHAT.back[q], 'price-' + pq.kind, deps, now);
     await putState(env, st);
     return { handled: true, action: 'price-answer', kind: pq.kind, ...r };
   }
@@ -805,7 +806,7 @@ export async function salesInbound(env, ctx, depsIn) {
   const pq = priceQuestion(text);
   if (pq) {
     const g = parseGuests(text); if (g && !st.guests) st.guests = g;
-    const ans = priceAnswer(pq.kind, st.guests);
+    const ans = priceAnswer(pq.kind, st.guests, now);
     const tail = st.step === 1 ? MSG.backToQ1 : MSG.q2;
     const msg = ans ? ans + '\n' + tail : MSG.priceFirst + '\n' + tail;
     const r = await deliver(env, st, msg, 'price-' + pq.kind, deps, now);

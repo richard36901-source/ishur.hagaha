@@ -133,9 +133,12 @@ window.ISHUR_CONFIG = (function () {
      basic it was a free upgrade nobody had to think about; at ~55% of the gap
      it forces the real question — with calls or without — and once someone
      says "with", the last 70-130 for all three rounds is the easy yes. */
-  var PRICE_TABLE = {
-    50:  { basic: 50,  pro: 95,   premium: 140 },
-    100: { basic: 99,  pro: 149,  premium: 199 },
+  /* 29/12/2026 Richard: the 50 and 100 packages go up by themselves on Saturday evening 02/01/2027 at 20:00
+     Israel time. Two lists and one moment: the same as worker/paylink.js (SMALL_PRICES_FROM, PKG_PRICES_OLD,
+     PKG_PRICES_NEW); worker/test/small-prices.test.mjs fails when they differ. Every reader asks priceTable()
+     (or CFG.PRICE_TABLE, which answers with the list in force), so an open page changes at the moment too. */
+  var SMALL_PRICES_FROM = '2027-01-02T20:00:00+02:00';
+  var PRICE_TABLE_BIG = {
     200: { basic: 199, pro: 279,  premium: 339 },
     300: { basic: 299, pro: 379,  premium: 449 },
     400: { basic: 399, pro: 489,  premium: 559 },
@@ -145,6 +148,11 @@ window.ISHUR_CONFIG = (function () {
     800: { basic: 799, pro: 929,  premium: 1049 },
     900: { basic: 899, pro: 1049, premium: 1179 }
   };
+  function priceTableOf(small) { var t = { 50: small[50], 100: small[100] }; for (var k in PRICE_TABLE_BIG) t[k] = PRICE_TABLE_BIG[k]; return t; }
+  var PRICE_TABLE_OLD = priceTableOf({ 50: { basic: 50, pro: 95, premium: 140 }, 100: { basic: 99, pro: 149, premium: 199 } });
+  var PRICE_TABLE_NEW = priceTableOf({ 50: { basic: 89, pro: 129, premium: 169 }, 100: { basic: 129, pro: 179, premium: 229 } });
+  function smallPricesOn() { return Date.now() >= Date.parse(SMALL_PRICES_FROM); }
+  function priceTable() { return smallPricesOn() ? PRICE_TABLE_NEW : PRICE_TABLE_OLD; }
 
   /* ══ PAYMENT ═══ Grow links, keyed '<guests>_<plan>' ══════════════════════ */
 
@@ -538,7 +546,7 @@ window.ISHUR_CONFIG = (function () {
 
   /* price for a guests+plan pair. null when there is no self-serve price. */
   function priceFor(guests, plan) {
-    var row = PRICE_TABLE[parseInt(guests, 10)];
+    var row = priceTable()[parseInt(guests, 10)];
     return row && row[plan] ? row[plan] : null;
   }
 
@@ -596,7 +604,7 @@ window.ISHUR_CONFIG = (function () {
 
   /* cheapest price at a guest tier, for "החל מ-" copy on the pricing block */
   function fromPrice(plan) {
-    return PRICE_TABLE[50][plan];
+    return priceTable()[50][plan];
   }
 
   /* ══ PROMO CODES ══════════════════════════════════════════════════════════
@@ -858,7 +866,7 @@ window.ISHUR_CONFIG = (function () {
     PLANS: PLANS,
     PLAN_ORDER: PLAN_ORDER,
     GUEST_TIERS: GUEST_TIERS,
-    PRICE_TABLE: PRICE_TABLE,
+    get PRICE_TABLE() { return priceTable(); }, SMALL_PRICES_FROM: SMALL_PRICES_FROM, smallPricesOn: smallPricesOn,
     GROW_LINKS: GROW_LINKS,
     OCCASIONS: OCCASIONS,
     DEFAULT_PLAN: DEFAULT_PLAN,

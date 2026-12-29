@@ -1448,6 +1448,15 @@
       var x = pick(), go = box.querySelector('#upGo'), same = x.t === curTier && x.p === curPlan;
       box.querySelector('#upPrice').textContent = same ? 'בחרו כמות או מסלול גבוהים יותר' : 'להשלמה: ₪' + x.diff;
       go.disabled = same || !x.diff;
+      /* 29/12 small-package prices: the Worker is the authority for the difference (a client who bought at the old list pays the new price minus what he paid) */
+      var seq = paint.n = (paint.n || 0) + 1;
+      if (!same && token && !(typeof demo !== 'undefined' && demo)) {
+        fetch(CFG.endpoint('addon-pay'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, kind: 'upgrade', tier: x.t, plan: x.p, quote: true }) })
+          .then(function (r) { return r.json(); }).then(function (j) {
+            if (seq !== paint.n || !j || !j.ok || !(j.price > 0)) return;
+            box.querySelector('#upPrice').textContent = 'להשלמה: ₪' + j.price; go.disabled = false;
+          }).catch(function () {});
+      }
     };
     box.addEventListener('change', paint); paint();
     box.querySelector('#upX').addEventListener('click', function () { box.remove(); });

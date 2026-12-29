@@ -69,11 +69,11 @@ test('pricing rule: the smallest package where package + 10 free records covers 
 });
 test('design is offered only when no invitation was uploaded; hostess prices come from paylink.js', () => {
   const noImg = priceOptions({ phone: P972, name: 'דנה בדיקה', img: false }, 40, { design: true }, Date.parse('2027-02-01'));
-  assert.equal(noImg.design_offer, true); assert.equal(noImg.options[0].sum, 50 + 79);
+  assert.equal(noImg.design_offer, true); assert.equal(noImg.options[0].sum, 89 + 79);   /* 29/12: the 50 package is ₪89 from 02/01/2027 20:00 */
   const withImg = priceOptions({ phone: P972, name: 'דנה בדיקה', img: true }, 40, { design: true }, Date.parse('2027-02-01'));
-  assert.equal(withImg.design_offer, false); assert.equal(withImg.options[0].sum, 50);
+  assert.equal(withImg.design_offer, false); assert.equal(withImg.options[0].sum, 89);
   const h = priceOptions({ phone: P972, name: 'דנה בדיקה' }, 40, { hostesses: 1 }, Date.parse('2027-02-01'));
-  assert.equal(h.options[0].sum, 50 + 1790, 'list price of one hostess when no bundle is live');
+  assert.equal(h.options[0].sum, 89 + 1790, 'list price of one hostess when no bundle is live');
   const b = priceOptions({ phone: P972, name: 'דנה בדיקה' }, 40, { hostesses: 1, calls: 3 }, Date.parse('2026-12-29'));
   assert.ok(b.options.every(o => o.sum === 1790), 'the live bundle price, never an invented one');
 });

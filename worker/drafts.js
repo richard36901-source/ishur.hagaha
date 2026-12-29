@@ -25,7 +25,7 @@
    ========================================================================== */
 import { cleanDraft } from './gldraft.js';
 import { guestsFromRows, parseGuestFile, normPhone as parsePhone } from './parse.js';
-import { priceQuote, tierFor, recommendPlan, PLAN_HE, OCCASION_HE, coerceHostesses, pickBundle, HOSTESS_PRICE, DESIGN_PRICE, purchaseCovered } from './paylink.js';
+import { priceQuote, tierFor, recommendPlan, PLAN_HE, OCCASION_HE, coerceHostesses, pickBundle, HOSTESS_PRICE, DESIGN_PRICE, purchaseCovered, SMALL_PRICES_FROM, SMALL_PRICES_GRACE_END } from './paylink.js';
 import { sendLoginCode } from './account.js';
 import { ownOn, findByPhone, newItemId, leadFromRec } from './leads-own.js';
 import { writeChange } from './leads-sync.js';
@@ -338,8 +338,12 @@ export async function draftForPayment(env, { purchase, phone, ref, paid, quoteId
   if (quoteId && quoteId === d.quote) return null;
   /* a payment read by its words opens the draft only at the full list price of the package it names */
   if (purchase.source !== 'quote') {
-    const list = priceQuote({ plan: purchase.plan, records: purchase.records, phone: '0500000000', name: 'xx', now, addons: { hostesses: Number(purchase.hostesses) || 0, design: !!purchase.design, travel: !!purchase.travel } });
-    if (!list.ok || !purchaseCovered({ sum: list.quote.sum }, paid, now).ok) return null;
+    const listAt = at => priceQuote({ plan: purchase.plan, records: purchase.records, phone: '0500000000', name: 'xx', now: at, addons: { hostesses: Number(purchase.hostesses) || 0, design: !!purchase.design, travel: !!purchase.travel } });
+    const list = listAt(now);
+    let covered = list.ok && purchaseCovered({ sum: list.quote.sum }, paid, now).ok;
+    /* 29/12 small-package prices: until SMALL_PRICES_GRACE_END the old list price still opens the draft (a fixed Grow page or a link sent before the change) */
+    if (!covered && now >= Date.parse(SMALL_PRICES_FROM) && now <= Date.parse(SMALL_PRICES_GRACE_END)) { const old = listAt(Date.parse(SMALL_PRICES_FROM) - 1); covered = old.ok && purchaseCovered({ sum: old.quote.sum }, paid, now).ok; }
+    if (!covered) return null;
   }
   return { id: d.id, token: d.token };
 }

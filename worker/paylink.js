@@ -9,7 +9,58 @@
    Prices mirror config.js (PRICE_TABLE, HOSTESS.tiers, HOSTESS.travelFor,
    DESIGN_PRICE) and the worker's ADDON_RATES. Keep them in sync. */
 
-export const PKG_PRICES = { 50: { basic: 50, pro: 95, premium: 140 }, 100: { basic: 99, pro: 149, premium: 199 }, 200: { basic: 199, pro: 279, premium: 339 }, 300: { basic: 299, pro: 379, premium: 449 }, 400: { basic: 399, pro: 489, premium: 559 }, 500: { basic: 499, pro: 589, premium: 669 }, 600: { basic: 599, pro: 699, premium: 789 }, 700: { basic: 699, pro: 819, premium: 919 }, 800: { basic: 799, pro: 929, premium: 1049 }, 900: { basic: 899, pro: 1049, premium: 1179 } };
+/* 29/12/2026 Richard: the two small packages go up ("בסיס 89 לחבילת 50, וממשיכים משם"). The new list starts BY ITSELF
+   at SMALL_PRICES_FROM (Saturday evening 02/01/2027 20:00 Israel time); until then every screen and every check uses
+   the old list. This file is the Worker's ONE price table: index.js, manual-client.js, salesflow.js and drafts.js read
+   it through pkgPricesAt(). The browser copies (config.js, demo/config.js, assets/manual-create.js) carry the same two
+   tables and the same moment; test/small-prices.test.mjs fails when any copy differs. */
+export const SMALL_PRICES_FROM = '2027-01-02T20:00:00+02:00';
+/* A payment of the OLD sum for a 50/100 package still opens the event (and adopts a draft) until this moment: 30 days
+   after the change = one quote lifetime, the same look-back purchaseCovered always had. Never less than the old price. */
+export const SMALL_PRICES_GRACE_END = '2027-02-01T20:00:00+02:00';
+const BIG_TIERS = { 200: { basic: 199, pro: 279, premium: 339 }, 300: { basic: 299, pro: 379, premium: 449 }, 400: { basic: 399, pro: 489, premium: 559 }, 500: { basic: 499, pro: 589, premium: 669 }, 600: { basic: 599, pro: 699, premium: 789 }, 700: { basic: 699, pro: 819, premium: 919 }, 800: { basic: 799, pro: 929, premium: 1049 }, 900: { basic: 899, pro: 1049, premium: 1179 } };
+export const PKG_PRICES_OLD = { 50: { basic: 50, pro: 95, premium: 140 }, 100: { basic: 99, pro: 149, premium: 199 }, ...BIG_TIERS };
+export const PKG_PRICES_NEW = { 50: { basic: 89, pro: 129, premium: 169 }, 100: { basic: 129, pro: 179, premium: 229 }, ...BIG_TIERS };
+export const smallPricesOn = (now = Date.now()) => Number(now) >= Date.parse(SMALL_PRICES_FROM);
+/* the list price table in force at a moment */
+export const pkgPricesAt = (now = Date.now()) => (smallPricesOn(now) ? PKG_PRICES_NEW : PKG_PRICES_OLD);
+/* PKG_PRICES stays for every older reader: it always answers with the list in force at this moment (the server
+   clock), so no reader can hold a stale table. Code that prices at a given time calls pkgPricesAt(now). */
+export const PKG_PRICES = new Proxy({}, {
+  get: (_, k) => pkgPricesAt()[k], has: (_, k) => k in PKG_PRICES_NEW, ownKeys: () => Reflect.ownKeys(PKG_PRICES_NEW),
+  getOwnPropertyDescriptor: (_, k) => (k in PKG_PRICES_NEW ? { value: pkgPricesAt()[k], enumerable: true, configurable: true, writable: false } : undefined),
+});
+
+/* ── "pay only the difference" for a buyer of the old list ──
+   An upgrade costs list(target, now) minus the CREDIT of the package the client holds. The credit is the list price
+   that was in force for what he paid, never today's list for an old buyer (old ₪50 → 100 בסיס = 129 − 50 = 79, not 40).
+   paid:<token> carries price_list ('old' | 'new') from the purchase on; a row without it is read by its date, and an
+   event with no row at all is an old one (every purchase since the change writes the row). */
+const near = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 1;
+const rowOf = (T, tier) => T[tier] || T[Object.keys(T).map(Number).sort((x, y) => x - y).filter(t => t <= Number(tier)).pop() || 50];
+export function paidListOf(paid) {
+  if (paid && (paid.price_list === 'old' || paid.price_list === 'new')) return paid.price_list;
+  return paid && paid.at && Date.parse(paid.at) >= Date.parse(SMALL_PRICES_FROM) ? 'new' : 'old';
+}
+/* which list a fresh purchase was paid at: before the moment the old one; after it the new one, unless the money is
+   exactly the old price of that package (full or the 80% friend page): a fixed Grow page or an old quote still charged it */
+export function listPaidFor({ records, plan, pkgPaid = null, sum = null, now = Date.now() }) {
+  if (!smallPricesOn(now)) return 'old';
+  const o = (PKG_PRICES_OLD[records] || {})[plan], n = (PKG_PRICES_NEW[records] || {})[plan];
+  if (o == null || o === n) return 'new';
+  const v = Number(String(pkgPaid != null ? pkgPaid : sum == null ? '' : sum).replace(/[^\d.]/g, ''));
+  return near(v, o) || near(v, Math.round(o * 0.8)) ? 'old' : 'new';
+}
+export function pkgCredit(paid, tier, plan) { return rowOf(paidListOf(paid) === 'new' ? PKG_PRICES_NEW : PKG_PRICES_OLD, tier)[plan]; }
+export function upgradePrice({ paid = null, curTier, curPlan, tier, plan, now = Date.now() }) {
+  return Math.max(0, pkgPricesAt(now)[tier][plan] - pkgCredit(paid, curTier, curPlan));
+}
+/* after an upgrade was paid: the client now holds the target package. It counts at the new list only when the old
+   credit plus this payment reaches it (an upgrade link quoted before the change and paid after stays at the old list). */
+export function listAfterUpgrade({ paid = null, curTier, curPlan, tier, plan, sum }) {
+  const got = pkgCredit(paid, curTier, curPlan) + (Number(String(sum == null ? '' : sum).replace(/[^\d.]/g, '')) || 0);
+  return got + 1 >= PKG_PRICES_NEW[tier][plan] ? 'new' : paidListOf(paid);
+}
 export const RECORD_TIERS = Object.keys(PKG_PRICES).map(Number);
 export const PLAN_HE = { basic: 'בסיס', pro: 'פרמיום', premium: 'הכל כלול' };
 /* config.js HOSTESS.tiers list prices, used only when no bundle is live (after
@@ -33,13 +84,22 @@ export const OCCASION_LEGACY = { 'ברית / בריתה': 'brit' };
    ₪2,390 / 3 hostesses ₪2,590 (3 exist only above 700). */
 const UP_TO_700 = [50, 100, 200, 300, 400, 500, 600, 700], ABOVE_700 = [800, 900];
 const WINTER_END = '2026-12-31T23:59:59+02:00';   /* 16/12 Richard: the winter deal runs to 31/12 */
+/* 29/12 Richard: "מבצע תחילת שנה" = the winter deal again, same content and prices, 02/01/2027 00:00 to 31/01/2027
+   23:59:59 Israel time; it starts and ends by itself. On 01/01 there is no deal: list prices. */
+export const NEWYEAR_FROM = '2027-01-02T00:00:00+02:00', NEWYEAR_END = '2027-01-31T23:59:59+02:00';
+export const NEWYEAR_NAME = 'מבצע תחילת שנה';
 export const BUNDLES = {
   vip1990: { plan: 'premium', hostesses: 2, guests: [300, 400, 500], total: 1990, name: 'מבצע 1990 · הכל כלול + 2 דיילות' },
   winter1990: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 2, guests: UP_TO_700, total: 1990, name: 'מבצע 1990 · הכל כלול + 2 דיילות', until: WINTER_END },
   winter1790: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 1, guests: UP_TO_700, total: 1790, name: 'מבצע 1790 · הכל כלול + דיילת אחת', until: WINTER_END },
   winter2390: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 2, guests: ABOVE_700, total: 2390, name: 'מבצע 2390 · הכל כלול + 2 דיילות', until: WINTER_END },
   winter2590: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 3, guests: ABOVE_700, total: 2590, name: 'מבצע 2590 · הכל כלול + 3 דיילות', until: WINTER_END },
+  newyear1990: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 2, guests: UP_TO_700, total: 1990, name: NEWYEAR_NAME + ' 1990 · הכל כלול + 2 דיילות', from: NEWYEAR_FROM, until: NEWYEAR_END },
+  newyear1790: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 1, guests: UP_TO_700, total: 1790, name: NEWYEAR_NAME + ' 1790 · הכל כלול + דיילת אחת', from: NEWYEAR_FROM, until: NEWYEAR_END },
+  newyear2390: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 2, guests: ABOVE_700, total: 2390, name: NEWYEAR_NAME + ' 2390 · הכל כלול + 2 דיילות', from: NEWYEAR_FROM, until: NEWYEAR_END },
+  newyear2590: { plan: 'premium', anyPlan: true, travel: 250, hostesses: 3, guests: ABOVE_700, total: 2590, name: NEWYEAR_NAME + ' 2590 · הכל כלול + 3 דיילות', from: NEWYEAR_FROM, until: NEWYEAR_END },
 };
+export const BUNDLE_ORDER = ['vip1990', 'winter1990', 'winter1790', 'winter2390', 'winter2590', 'newyear1990', 'newyear1790', 'newyear2390', 'newyear2590'];
 export const BIG_FROM = 701;
 /* the hostess counts a records tier can take, and their bundle price */
 export function bundleTable(records) { return Number(records) >= BIG_FROM ? { 2: 2390, 3: 2590 } : { 1: 1790, 2: 1990 }; }
@@ -54,11 +114,10 @@ export function coerceHostesses(records, n) {
   return { n: 2, note: '3 דיילות רק מעל 700 רשומות: עודכן ל-2' };
 }
 export const BUNDLE_CAP = 2590;
-export const bundleLive = (b, now = Date.now()) => !!b && (!b.until || now <= Date.parse(b.until));
+export const bundleLive = (b, now = Date.now()) => !!b && (!b.from || now >= Date.parse(b.from)) && (!b.until || now <= Date.parse(b.until));
 /* the live bundle for records + hostess count; the dated winter deals first */
 export function pickBundle(records, hostesses, now = Date.now()) {
-  const order = ['vip1990', 'winter1990', 'winter1790', 'winter2390', 'winter2590'];
-  for (const k of order) { const b = BUNDLES[k]; if (bundleLive(b, now) && b.hostesses === hostesses && b.guests.includes(Number(records))) return k; }
+  for (const k of BUNDLE_ORDER) { const b = BUNDLES[k]; if (bundleLive(b, now) && b.hostesses === hostesses && b.guests.includes(Number(records))) return k; }
   return '';
 }
 export const BUNDLE_NO_CALLS = 'חבילה + דיילות, בלי שיחות';
@@ -79,6 +138,7 @@ export function priceQuote(b) {
   if (!PLAN_HE[plan]) return { ok: false, why: 'bad-plan' };
   const records = Number(b.records);
   if (!PKG_PRICES[records]) return { ok: false, why: 'bad-records' };
+  const LIST = pkgPricesAt(b.now || Date.now());   /* the list in force at the moment of pricing */
   const phone = ilPhone(b.phone);
   if (!phone) return { ok: false, why: 'bad-phone' };
   const name = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -121,8 +181,8 @@ export function priceQuote(b) {
 
   /* 12/11 הזמן חבר: discount_pct (20) takes the package line to 80%, whole shekels; add-ons stay at list */
   const dp = Math.max(0, Math.min(50, Number(b.discount_pct) || 0));
-  const pkgPrice = dp ? Math.round(PKG_PRICES[records][plan] * (100 - dp) / 100) : PKG_PRICES[records][plan];
-  const lines = [{ key: 'pkg', label: `${records} רשומות ${PLAN_HE[plan]}${dp ? ' · הנחת חבר' : ''}`, price: pkgPrice, ...(dp ? { list: PKG_PRICES[records][plan], discount_pct: dp } : {}) }];
+  const pkgPrice = dp ? Math.round(LIST[records][plan] * (100 - dp) / 100) : LIST[records][plan];
+  const lines = [{ key: 'pkg', label: `${records} רשומות ${PLAN_HE[plan]}${dp ? ' · הנחת חבר' : ''}`, price: pkgPrice, ...(dp ? { list: LIST[records][plan], discount_pct: dp } : {}) }];
   if (design) lines.push({ key: 'design', label: 'עיצוב הזמנה', price: DESIGN_PRICE });
   if (hostesses) lines.push({ key: 'host', label: hostesses === 1 ? 'דיילת אחת' : `${hostesses} דיילות`, price: HOSTESS_PRICE[hostesses] });
   if (travel) lines.push({ key: 'travel', label: 'נסיעות דיילות', price: travelFor(hostesses) });

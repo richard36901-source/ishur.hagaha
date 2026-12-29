@@ -80,7 +80,12 @@
   /* 07/12 v2: the catalog value of each add-on for a new event (mirrors worker/manual-client.js manualAddonPrices; the server recomputes) */
   var HOST_PRICE = { 1: 1790, 2: 1990 };
   /* 07/12 v3: the package catalog price (mirrors worker/paylink.js PKG_PRICES) for the prefill of "סכום ששולם" */
-  var PKG = { 50: { basic: 50, pro: 95, premium: 140 }, 100: { basic: 99, pro: 149, premium: 199 }, 200: { basic: 199, pro: 279, premium: 339 }, 300: { basic: 299, pro: 379, premium: 449 }, 400: { basic: 399, pro: 489, premium: 559 }, 500: { basic: 499, pro: 589, premium: 669 }, 600: { basic: 599, pro: 699, premium: 789 }, 700: { basic: 699, pro: 819, premium: 919 }, 800: { basic: 799, pro: 929, premium: 1049 }, 900: { basic: 899, pro: 1049, premium: 1179 } };
+  /* 29/12: two lists and one moment (the 50 and 100 packages go up on 02/01/2027 20:00 Israel time): the same as paylink.js; worker/test/small-prices.test.mjs compares */
+  var PKG_BIG = { 200: { basic: 199, pro: 279, premium: 339 }, 300: { basic: 299, pro: 379, premium: 449 }, 400: { basic: 399, pro: 489, premium: 559 }, 500: { basic: 499, pro: 589, premium: 669 }, 600: { basic: 599, pro: 699, premium: 789 }, 700: { basic: 699, pro: 819, premium: 919 }, 800: { basic: 799, pro: 929, premium: 1049 }, 900: { basic: 899, pro: 1049, premium: 1179 } };
+  var PKG_OLD_SMALL = { 50: { basic: 50, pro: 95, premium: 140 }, 100: { basic: 99, pro: 149, premium: 199 } };
+  var PKG_NEW_SMALL = { 50: { basic: 89, pro: 129, premium: 169 }, 100: { basic: 129, pro: 179, premium: 229 } };
+  var SMALL_PRICES_FROM = '2027-01-02T20:00:00+02:00';
+  function pkgRow(rec) { var sm = Date.now() >= Date.parse(SMALL_PRICES_FROM) ? PKG_NEW_SMALL : PKG_OLD_SMALL; return sm[rec] || PKG_BIG[rec]; }
   function addonPrice(id, records, host) {
     var n = Number(records) || 0;
     if (id === 'design') return 79; if (id === 'std') return 35;
@@ -143,7 +148,7 @@
         r.pay.wrap.hidden = !r.on() || none; if (none) r.pay.set('free');
         if (r.on() && r.pay.get() === 'paid') sum += v;
       });
-      if (!none && !ho) sum += (PKG[rec.value] && PKG[rec.value][plan.value]) || 0;
+      if (!none && !ho) sum += (pkgRow(rec.value) && pkgRow(rec.value)[plan.value]) || 0;
       if (!totalTouched) total.value = m ? String(Math.round(sum * 100) / 100) : '';
     }
     honly.input.addEventListener('change', refresh);
