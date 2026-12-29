@@ -60,8 +60,9 @@ for (const scheme of ['light', 'dark']) {
     ok(`${scheme}: month grid visible and fits the screen`, grid && grid.width <= 390 && grid.height > 200 && grid.y < 844, JSON.stringify(grid));
     const cells = await p.$$eval('#grid .cell[data-d]', (cs) => cs.map((c) => { const r = c.getBoundingClientRect(); return [r.width, r.height]; }));
     ok(`${scheme}: day cells ≥ 44px`, cells.length >= 28 && cells.every(([cw, ch]) => cw >= 44 && ch >= 44), JSON.stringify(cells[0]));
-    ok(`${scheme}: event days carry dots`, (await p.locator(`#grid .cell[data-d="${today}"] .dots i`).count()) >= 3);
-    ok(`${scheme}: today is selected and its 4 events are listed under the grid`, (await p.locator(`#grid .cell.pick[data-d="${today}"]`).count()) === 1 && (await p.locator('#agenda .ag-row').count()) === 4);
+    ok(`${scheme}: event days carry dots`, (await p.locator(`#grid .cell[data-d="${today}"] .dots i`).count()) === 2);   /* 29/12 Richard: only events that bought hostesses show here — the fixture has 2 of today's 4 */
+    ok(`${scheme}: today is selected and its 2 hostess events are listed under the grid`, (await p.locator(`#grid .cell.pick[data-d="${today}"]`).count()) === 1 && (await p.locator('#agenda .ag-row').count()) === 2);
+    ok(`${scheme}: an event that bought no hostess is not on this screen`, !/אירוסין מאיה|ברית לתינוק|בלי דיילת/.test(await p.locator('body').innerText()));
     const rowH = await p.$$eval('#agenda .ag-row', (rs) => rs.map((r) => r.getBoundingClientRect().height));
     ok(`${scheme}: agenda rows ≥ 44px`, rowH.every((x) => x >= 44), JSON.stringify(rowH));
     const navH = await p.$$eval('.nav button', (bs) => bs.map((x) => Math.min(x.getBoundingClientRect().width, x.getBoundingClientRect().height)));
@@ -102,7 +103,8 @@ for (const scheme of ['light', 'dark']) {
   const { ctx, p, errs } = await open(1440, 900, 'light');
   await p.screenshot({ path: path.join(OUT, `cal-1440x900-light${BEFORE ? '-before' : ''}.png`) });
   if (!BEFORE) {
-    ok('desktop: pills shown in the cells', (await p.locator(`#grid .cell[data-d="${today}"] .pill`).count()) === 4 && await p.locator(`#grid .cell[data-d="${today}"] .pill`).first().isVisible());
+    ok('desktop: pills shown in the cells', (await p.locator(`#grid .cell[data-d="${today}"] .pill`).count()) === 2 && await p.locator(`#grid .cell[data-d="${today}"] .pill`).first().isVisible());
+    ok('desktop: an event that bought no hostess is not on this screen', !/אירוסין מאיה|ברית לתינוק|יום הולדת 40|בלי דיילת/.test(await p.locator('body').innerText()));
     ok('desktop: no dots, no agenda', !(await p.locator('#grid .dots').first().isVisible().catch(() => false)) && !(await p.locator('#agenda').isVisible()));
     await p.locator(`#grid .cell[data-d="${d(3)}"]`).click(); await p.waitForTimeout(200);
     ok('desktop: a click on a day opens the dialog', await p.locator('#dlg').evaluate((x) => x.open));
