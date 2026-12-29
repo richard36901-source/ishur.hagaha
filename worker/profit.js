@@ -65,7 +65,7 @@ export function shiftPay(s, { hour = HOSTESS_HOUR, travel = HOSTESS_TRAVEL } = {
   return r2(h * (rate > 0 ? rate : hour) + travel);
 }
 export function hostessCosts(asg = [], shifts = [], { from = PROFIT_FROM, own = [], hour = HOSTESS_HOUR, travel = HOSTESS_TRAVEL } = {}) {
-  const byTok = {}, rows = [], missing = {}, fromAsg = new Set(), mine = new Set((own || []).map((p) => String(p || '').replace(/\D/g, '').slice(-9)).filter(Boolean));
+  const byTok = {}, rows = [], missing = {}, alcohol = {}, fromAsg = new Set(), mine = new Set((own || []).map((p) => String(p || '').replace(/\D/g, '').slice(-9)).filter(Boolean));
   for (const a of asg || []) {
     const p = Number(a && a.pay) || 0; if (!p || a.status === 'proposed' || !a.date || String(a.date) < from) continue;
     const t8 = String(a.event_token || '').slice(0, 8); byTok[t8] = r2((byTok[t8] || 0) + p); fromAsg.add(t8);
@@ -76,9 +76,20 @@ export function hostessCosts(asg = [], shifts = [], { from = PROFIT_FROM, own = 
     if (mine.has(String(s.phone || '').replace(/\D/g, '').slice(-9))) continue;   /* the owners work their own events unpaid */
     const p = shiftPay(s, { hour, travel }); if (p == null) { missing[t8] = (missing[t8] || 0) + 1; continue; }
     byTok[t8] = r2((byTok[t8] || 0) + p);
+    /* 29/12 ניהול אלכוהול (alcohol.js): the one alcohol hostess is a hostess cost like any other (same line, same rule, counted once);
+       her shift carries role 'alcohol', so the event's row can show what the add-on cost */
+    if (s.role === 'alcohol') alcohol[t8] = r2((alcohol[t8] || 0) + p);
     rows.push({ line: 'hostess', name: 'דיילות', day: String(s.date).slice(0, 10), ils: p, tok8: t8, verified: true, source: 'shifts' });
   }
-  return { byTok, rows, missing };
+  return { byTok, rows, missing, alcohol };
+}
+/* 29/12 the income of the alcohol add-on per event: the payment lines ops-money.js classifyPay marks `alcohol`. These ₪ are already
+   inside the revenue (an add-on payment, or a part of the package payment): this only names them, it never adds them a second time.
+   tokOf: the same payment → event matcher the fee uses. */
+export function alcoholIncome(entries = [], tokOf = null) {
+  const out = {};
+  for (const e of entries || []) { const t = (e && e.tok8) || (tokOf ? tokOf(e) : '') || ''; if (!t) continue; for (const l of e.lines || []) if (l && l.alcohol) out[t] = r2((out[t] || 0) + (Number(l.ils) || 0)); }
+  return out;
 }
 
 export const vatIn = (gross) => r2((Number(gross) || 0) * VAT_PCT / (100 + VAT_PCT));
@@ -192,7 +203,8 @@ export function asPnl(m) {
     shared: m.shared, shared_total: m.shared_total, open: m.open, open_why: m.open_why, unverified: m.unverified, fees_estimated: m.fees_estimated };
 }
 
-/* one event, by the same VAT rule. ev: {revenue (gross, net of refunds), fee, msgs_cost, calls_cost, hostess_pay, extra_cost} */
+/* one event, by the same VAT rule. ev: {revenue (gross, net of refunds), fee, msgs_cost, calls_cost, hostess_pay, extra_cost}
+   alcohol_income / alcohol_pay (29/12) ride along for the row: they are parts of revenue and hostess_pay, not added to either. */
 export function eventLine(ev) {
   const revenue = r2(ev.revenue), vat = vatIn(revenue), net = r2(revenue - vat);
   const costs = r2((Number(ev.fee) || 0) + (Number(ev.msgs_cost) || 0) + (Number(ev.calls_cost) || 0) + (Number(ev.hostess_pay) || 0) + (Number(ev.extra_cost) || 0));

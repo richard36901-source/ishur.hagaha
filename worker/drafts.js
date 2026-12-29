@@ -25,8 +25,9 @@
    ========================================================================== */
 import { cleanDraft } from './gldraft.js';
 import { guestsFromRows, parseGuestFile, normPhone as parsePhone } from './parse.js';
-import { priceQuote, tierFor, recommendPlan, PLAN_HE, OCCASION_HE, coerceHostesses, pickBundle, HOSTESS_PRICE, DESIGN_PRICE, purchaseCovered, SMALL_PRICES_FROM, SMALL_PRICES_GRACE_END } from './paylink.js';
+import { priceQuote, tierFor, recommendPlan, PLAN_HE, OCCASION_HE, coerceHostesses, pickBundle, HOSTESS_PRICE, DESIGN_PRICE, purchaseCovered, alcoholPrice, SMALL_PRICES_FROM, SMALL_PRICES_GRACE_END } from './paylink.js';
 import { sendLoginCode } from './account.js';
+import { alcoholOn, offerable as alcoholOfferable } from './alcohol.js';   /* 29/12 ניהול אלכוהול באירוע */
 import { ownOn, findByPhone, newItemId, leadFromRec } from './leads-own.js';
 import { writeChange } from './leads-sync.js';
 import { slackPost } from './slack.js';
@@ -74,13 +75,14 @@ export function hostessChoices(tier, now = Date.now()) {
   return [1, 2, 3].filter(h => coerceHostesses(tier, h).n === h && (pickBundle(tier, h, now) || HOSTESS_PRICE[h]));
 }
 /* the packages that exist for this count and these answers, each priced by paylink.js priceQuote */
-export function priceOptions(d, n, { calls = 0, hostesses = 0, design = false } = {}, now = Date.now()) {
+/* 29/12 alcohol (alcohol.js): priced only when the caller says the add-on is offered (switch on, event more than 3 days ahead) */
+export function priceOptions(d, n, { calls = 0, hostesses = 0, design = false, alcohol = false } = {}, now = Date.now(), { alcoholOffer = false } = {}) {
   const tier = pickTier(n);
   if (!tier) return null;
   const allowed = hostessChoices(tier, now);
   const h = allowed.includes(Number(hostesses)) ? Number(hostesses) : 0;
   const ask = plan => priceQuote({ plan, records: tier, phone: d.phone, name: d.name || 'לקוח', occasion: (d.setup || {}).occasion || '', event_date: (d.setup || {}).event_date || '',
-    addons: { hostesses: h, design: !!design && !d.img }, no_calls: plan === 'basic' && h > 0, now });
+    addons: { hostesses: h, design: !!design && !d.img, ...(alcoholOffer && alcohol && h > 0 ? { alcohol: true } : {}) }, no_calls: plan === 'basic' && h > 0, now });
   const keyOf = q => q.plan + (q.no_calls ? ':n' : '');
   const options = [], seen = new Set();
   for (const plan of ['basic', 'pro', 'premium']) {
@@ -91,7 +93,9 @@ export function priceOptions(d, n, { calls = 0, hostesses = 0, design = false } 
   if (!options.length) return null;
   const rec = ask(recommendPlan({ calls_rounds: calls }));
   const recommended = rec.ok && seen.has(keyOf(rec.quote)) ? keyOf(rec.quote) : options[0].key;
-  return { n, tier, free_left: Math.max(0, Math.min(FREE, tier + FREE - n)), hostesses: h, hostess_choices: allowed, design_offer: !d.img, design: !!design && !d.img, design_price: DESIGN_PRICE, options, recommended };
+  return { n, tier, free_left: Math.max(0, Math.min(FREE, tier + FREE - n)), hostesses: h, hostess_choices: allowed, design_offer: !d.img, design: !!design && !d.img, design_price: DESIGN_PRICE, options, recommended,
+    /* 29/12: the alcohol question exists only under a YES to hostesses; without hostesses it is not asked and not charged */
+    ...(alcoholOffer && h > 0 ? { alcohol_offer: true, alcohol: !!alcohol, alcohol_price: alcoholPrice() } : {}) };
 }
 
 /* ── the store ── */
@@ -279,15 +283,17 @@ export async function handleDraft(request, env, origin, url, deps, now = Date.no
     const r = readRows(await rowsOf(env, d.id));
     if (!r.n) return deps.okJson({ ok: false, why: 'empty' }, origin);
     if (r.n > MAX_ROWS) return deps.okJson({ ok: false, why: 'too-many' }, origin);
-    const sel = { calls: [0, 1, 3].includes(Number(b.calls)) ? Number(b.calls) : 0, hostesses: Number(b.hostesses) || 0, design: !!b.design };
-    const p = priceOptions(d, r.n, sel, now);
+    const evDate = String((d.setup || {}).event_date || '').slice(0, 10);
+    const alcoholOffer = alcoholOn(env) && (!/^\d{4}-\d{2}-\d{2}$/.test(evDate) || alcoholOfferable({ date: evDate }, now));   /* 29/12: switch on, and the event (when its date is known) is more than 3 days ahead */
+    const sel = { calls: [0, 1, 3].includes(Number(b.calls)) ? Number(b.calls) : 0, hostesses: Number(b.hostesses) || 0, design: !!b.design, alcohol: alcoholOffer && !!b.alcohol };
+    const p = priceOptions(d, r.n, sel, now, { alcoholOffer });
     if (!p) return deps.okJson({ ok: false, why: 'too-many' }, origin);
     if (op === 'price') return ok({ price: p });
     if (b.consent !== true) return no(400, 'no-consent');
     if (await deps.overBudget(env, 'rl:draftpay:' + d.id, 12, 3600)) return no(429, 'slow-down');
     const opt = p.options.find(o => o.key === String(b.option || '')) || p.options.find(o => o.key === p.recommended);
     const body = { plan: opt.plan, records: p.tier, phone: d.phone, name: d.name || 'לקוח', email: String(b.email || '').slice(0, 80), occasion: (d.setup || {}).occasion || '', event_date: (d.setup || {}).event_date || '',
-      no_calls: opt.plan === 'basic' && p.hostesses > 0, addons: { hostesses: p.hostesses, design: p.design, travel: false, extra_wave: false, calls: false } };
+      no_calls: opt.plan === 'basic' && p.hostesses > 0, addons: { hostesses: p.hostesses, design: p.design, travel: false, extra_wave: false, calls: false, ...(p.alcohol ? { alcohol: true } : {}) } };
     const q = await deps.createQuoteLink(env, body, { src: 'draft', draft: d.id, token: d.token });
     if (!q.ok || !q.url) { await deps.logEvent(env, { area: 'טיוטה', action: 'קישור תשלום לטיוטה לא נוצר', ok: false, review: true, phone, detail: String(q.why || 'no-link') }).catch(() => {}); return deps.okJson({ ok: false, why: 'no-link' }, origin); }
     d.state = 'checkout'; d.quote = q.id; d.quote_n = r.n; await touch();
@@ -338,7 +344,7 @@ export async function draftForPayment(env, { purchase, phone, ref, paid, quoteId
   if (quoteId && quoteId === d.quote) return null;
   /* a payment read by its words opens the draft only at the full list price of the package it names */
   if (purchase.source !== 'quote') {
-    const listAt = at => priceQuote({ plan: purchase.plan, records: purchase.records, phone: '0500000000', name: 'xx', now: at, addons: { hostesses: Number(purchase.hostesses) || 0, design: !!purchase.design, travel: !!purchase.travel } });
+    const listAt = at => priceQuote({ plan: purchase.plan, records: purchase.records, phone: '0500000000', name: 'xx', now: at, addons: { hostesses: Number(purchase.hostesses) || 0, design: !!purchase.design, travel: !!purchase.travel, ...(purchase.alcohol ? { alcohol: true } : {}) } });
     const list = listAt(now);
     let covered = list.ok && purchaseCovered({ sum: list.quote.sum }, paid, now).ok;
     /* 29/12 small-package prices: until SMALL_PRICES_GRACE_END the old list price still opens the draft (a fixed Grow page or a link sent before the change) */

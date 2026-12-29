@@ -376,6 +376,28 @@ export async function saveRepWeek(env, phone, picks, { now = Date.now(), week = 
   await env.RATE.put('repweek:' + phone, JSON.stringify(rec), { expirationTtl: 60 * 86400 });
   return rec;
 }
+/* 29/12 night (Richard: "מוקדנית ממלאת זמינות יומית, לא תאריכי אירועים"): the application form asks an agent which of the
+   three shifts she can work on each weekday. When she is recruited that answer becomes her weekly pattern here, so the planner
+   starts with it. days = {dow: ['m','n','e']} (0 = Sunday … 5 = Friday; a day with nothing = she cannot);
+   parts = {date: 'm' | 'e' | 'all'} = a date she marked "not in the morning / not in the evening / not at all". Pure. */
+export function repDefaults(days, parts, { today, shifts } = {}) {
+  const ids = d => SHIFT_IDS.filter(id => (Array.isArray((days || {})[d]) ? days[d] : []).includes(id));
+  const slot = list => (list.length ? list.map(id => shifts[id]) : 'off');
+  const raw = { weekly: {}, ex: {} };
+  for (let d = 0; d < 7; d++) raw.weekly[d] = d === 6 ? 'off' : slot(ids(d));
+  for (const date of Object.keys(parts || {}).filter(validDate).sort().slice(0, 60)) { if (date < today) continue; const p = parts[date], mine = ids(dowOf(date));
+    raw.ex[date] = p === 'all' ? 'off' : slot(mine.filter(id => (p === 'm' ? id !== 'm' : p === 'e' ? id !== 'e' : true))); }
+  return normAvail(raw, today);
+}
+/* written once: a pattern she or the team already set is never replaced */
+export async function saveRepDefaults(env, phone, days, parts, { now = Date.now() } = {}) {
+  if (!days || typeof days !== 'object' || await kvJson(env, 'crewavail:r' + phone)) return null;
+  const today = ilDay(now), cfg = normCfg(await kvJson(env, 'crewcfg')), a = repDefaults(days, parts, { today, shifts: cfg.shifts });
+  await saveAvail(env, 'r' + phone, a, today);
+  return a;
+}
+/* the three shifts with the owner's hours, for the public form (no person, no date) */
+export async function formShifts(env) { const cfg = normCfg(await kvJson(env, 'crewcfg')); return SHIFT_IDS.map(id => ({ id, he: SHIFT_HE[id], from: cfg.shifts[id].from, to: cfg.shifts[id].to })); }
 export async function repWeekGrid(env, dates, now = Date.now()) {
   const today = ilDay(now), cfg = normCfg(await kvJson(env, 'crewcfg'));
   return shiftGrid((Array.isArray(dates) ? dates : []).map(String).filter(validDate).filter(d => d >= today && d <= addDays(today, 13)).sort().slice(0, 14), cfg.shifts);

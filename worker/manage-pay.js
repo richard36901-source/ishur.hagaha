@@ -120,6 +120,8 @@ export function classifyAddons(rec = {}) {
       push({ kind: 'hostess', n: Number(h.n), label: hn(Number(h.n)), at: h.at || '', status: st, sum: st === 'paid' ? sumOf(h.ref) : null, ref: h.ref || '', src: 'hostess' });
     }
   }
+  const al = jparse(rec.alcohol);   /* 29/12 ניהול אלכוהול באירוע: bought from the board (its own payment) or inside the package payment */
+  if (al) push({ kind: 'alcohol', label: 'ניהול אלכוהול באירוע', at: al.at || '', status: al.src === 'package' ? 'included' : 'paid', sum: al.src === 'package' ? null : Number(al.sum) || null, ref: al.ref || '', src: 'alcohol', note: al.src === 'package' && Number(al.sum) ? '₪' + Number(al.sum) + ' מתוך תשלום החבילה' : '' });
   const ht = jparse(rec.hostesstravel);
   if (ht && Number(ht.paid) > 0) push({ kind: 'hostess_travel', n: Number(ht.paid), label: 'נסיעות דיילת', at: ht.at || '', status: 'paid', sum: Number(ht.lastSum) || null, src: 'hostesstravel' });
   const d = jparse(rec.design);
@@ -144,6 +146,7 @@ export async function readAddonKv(env, token) {
   const [mp, mc] = await Promise.all([g('msgaddon:' + token + ':postpone'), g('msgaddon:' + token + ':cancel')]);
   const rec = Object.fromEntries(keys.map((k, i) => [k === 'selfregpaid' ? 'selfreg' : k, vals[i]]));
   rec.msg = { postpone: mp, cancel: mc };
+  rec.alcohol = await g('alcohol:' + String(token).slice(0, 8));   /* 29/12 ניהול אלכוהול (alcohol.js): the purchase record is kept by the event's 8-character id */
   rec.invoices = [];
   try {
     const l = await env.RATE.list({ prefix: 'invoice:' + token, limit: 50 });   /* the same listing the board already makes (status-warm.js) */

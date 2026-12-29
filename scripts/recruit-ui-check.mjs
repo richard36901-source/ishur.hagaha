@@ -66,6 +66,20 @@ ok(await page.inputValue('#name') === 'דנה בדיקה' && await page.inputVal
 ok(await page.evaluate(() => document.querySelector('#name').autocomplete === 'name' && document.querySelector('#phone').autocomplete === 'tel-national' && document.querySelector('#name').name === 'name'), 'form: the fields carry the names a browser needs to offer its saved details');
 const fresh = await ctx(390, 844); await fresh.goto(base + '/jobs'); await fresh.waitForTimeout(400);
 ok(await fresh.inputValue('#name') === '' && await fresh.inputValue('#phone') === '', 'form: a new device starts empty');
+/* 29/12 night: the last screen follows the role chosen on the first */
+for (const [job, phone] of [['rep', '050-000-0061'], ['both', '050-000-0062']]) {
+  const f = await ctx(390, 844); await f.goto(base + '/jobs'); await f.waitForTimeout(400); await f.click(`#job input[value=${job}]`, { force: true }); await f.fill('#name', 'ליה בדיקה'); await f.click('.step.on .go'); await f.fill('#phone', phone); await f.click('.step.on .go'); await f.waitForTimeout(500);
+  if (job === 'both') { await f.click('#areas input[value="מרכז"]', { force: true }); await f.click('#car input[value=yes]', { force: true }); } await f.click('.step.on .go'); await f.waitForTimeout(600);
+  const seen = await f.evaluate(() => { const v = q => { const e = document.querySelector(q); return !!e && e.getClientRects().length > 0; }; return { step: document.querySelector('.step.on').getAttribute('data-step'), n: document.querySelector('#n').textContent, wk: v('#wk'), cal: v('#cal'), t1: v('#repT'), t2: v('#hostT'), small: [...document.querySelectorAll('#wk button')].filter(b => b.getBoundingClientRect().height < 44).length, wide: document.documentElement.scrollWidth > innerWidth + 1 }; });
+  ok(seen.step === 'off' && /4 מתוך 4/.test(seen.n) && seen.wk && seen.cal === (job === 'both') && seen.t1 === (job === 'both') && seen.t2 === (job === 'both') && !seen.small && !seen.wide, `form, ${job}: screen 4 of 4 shows the shifts per weekday${job === 'both' ? ' and the event dates, as two named blocks' : ', no event dates'}`, JSON.stringify(seen));
+  await f.click('#wk button[data-w="1"][data-s=n]');
+  if (job === 'both') { await f.click('#cal button:nth-of-type(3)'); await f.click('#pick3 button[data-p=m]'); await f.click('#cal button:nth-of-type(4)'); await f.click('#pick3 button[data-p=all]'); }
+  if (shots) { await f.waitForTimeout(400); await f.screenshot({ path: path.join(shots, `jobs-4-${job}-390-TEST.png`) }); }
+  const before = posts.length; await f.click('#send'); await f.waitForFunction(() => document.querySelector('.step.on').getAttribute('data-step') === 'done');
+  const b = posts.slice(before).filter(p => p[0] === 'apply' && p[1].name)[0][1], parts = Object.values(b.off_parts || {}).sort().join();
+  ok(JSON.stringify(b.rep_days) === '{"1":["n"]}' && (job === 'rep' ? b.off.length === 0 && b.off_parts === undefined : parts === 'all,m' && b.off.length === 1), `form, ${job}: what she marked is sent${job === 'both' ? '; a date without the morning only is not an evening she cannot' : ''}`, JSON.stringify([b.rep_days, b.off, b.off_parts]));
+  ok(!/שגיאה|נכשל|error/i.test(await f.evaluate(() => document.body.innerText)), `form, ${job}: no error wording`);
+}
 /* the workers area: phone first */
 row.to_rate = [{ tok8: 'bbbbbbbb', date: '2026-12-20', name: 'חתונת בדיקה ב' }];
 page = await ctx(390, 844); await page.goto(base + '/next/recruits.html'); await page.waitForSelector('.r');
