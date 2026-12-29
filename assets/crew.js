@@ -68,7 +68,11 @@
     if (/^\/next\//.test(location.pathname) && j.me.role !== 'owner' && j.me.role !== 'manager') { location.replace('/crew.html' + location.search + location.hash); return; }
     $('meName').textContent = j.me.name || ''; $('meRole').textContent = j.me.role_he || '';
     /* 05/12 Richard: for him and Shalev this is a back-office page like the others: the same rail and top row (no rail for a rep or a hostess) */
-    if (!sid && (j.me.role === 'owner' || j.me.role === 'manager') && !document.getElementById('cwBar')) { document.documentElement.classList.add('cw-adm'); var sb = document.createElement('script'); sb.id = 'cwBar'; sb.src = '/next/assets/adminbar.js'; document.head.appendChild(sb); }
+    if (!sid && (j.me.role === 'owner' || j.me.role === 'manager') && !document.getElementById('cwBar')) { document.documentElement.classList.add('cw-adm'); var sb = document.createElement('script'), bl = document.querySelector('link[rel="cw-bar"]'); sb.id = 'cwBar'; sb.src = (bl && bl.getAttribute('href')) || '/next/assets/adminbar.js';   /* 29/12 the stamped address the page carries */
+      sb.onerror = function () { document.documentElement.classList.remove('cw-adm'); };   /* no bar = her own tabs come back, never a page with no way around */
+      document.head.appendChild(sb); }
+    /* 29/12 evening, Richard: inside the back office the top row "צוות" is the only row; the settings sit behind a small gear */
+    var gr = $('gearRow'); if (gr) { gr.hidden = (j.me.screens || []).indexOf('settings') < 0; var ga = gr.querySelector('a'); if (S.view === 'settings') ga.setAttribute('aria-current', 'page'); else ga.removeAttribute('aria-current'); }
     var tabs = j.me.screens || [];
     $('tabs').innerHTML = tabs.map(function (v) { var t = TABS[v]; return '<a href="#' + v + '" data-tab="' + v + '"' + (v === S.view ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + t[1] + '"/></svg><span>' + t[0] + '</span></a>'; }).join('');
     $('tabs').hidden = tabs.length < 2; $('app').hidden = false; $('gate').hidden = true;
@@ -240,8 +244,8 @@
     var doc = p.doc ? '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="doc-open" data-pid="' + p.pid + '">ההסכם שלה</button>' : '';
     if (!j.sees_pay || !p.balance || p.pay.missing_rate) return doc ? '<div class="acts paybox">' + doc + '</div>' : '';
     var b = p.balance, h = '<div class="paybox"><div class="pay3"><div><span>מגיע לה</span><b class="num">' + ils(b.owed) + '</b></div><div><span>שולם</span><b class="num">' + ils(b.paid) + '</b></div><div class="' + (b.open > 0 ? 'open' : '') + '"><span>פתוח</span><b class="num">' + ils(b.open) + '</b></div></div>';
-    if (p.role !== 'rep') return h + '<p class="m">לדיילת מסמנים תשלום לכל אירוע, במסך תשלום הדיילות.</p>' + (doc ? '<div class="acts">' + doc + '</div>' : '') + '</div>';
-    if (p.paid) h += '<p class="m paid-line">שולם ' + ils(p.paid.amount) + ' ב־<span class="num">' + dm(p.paid.date) + '</span> · ' + esc(p.paid.method_he) + (p.paid.ref ? ' · אסמכתה ' + esc(p.paid.ref) : '') + (b.open > 0 ? '. נוספו שעות אחרי התשלום.' : '') + '</p>';
+    if (p.role !== 'rep') h += '<p class="m">אפשר לסמן את כל החודש כאן, או כל אירוע לחוד במסך תשלום הדיילות.</p>';
+    if (p.paid) h += '<p class="m paid-line">שולם ' + ils(p.paid.amount) + ' ב־<span class="num">' + dm(p.paid.date) + '</span> · ' + esc(p.paid.method_he) + (p.paid.ref ? ' · אסמכתה ' + esc(p.paid.ref) : '') + (b.open > 0 ? (p.role === 'rep' ? '. נוספו שעות אחרי התשלום.' : '. נוספו אירועים אחרי התשלום.') : '') + '</p>';
     h += '<div class="acts">' + (b.open > 0 ? '<button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="paid-open" data-pid="' + p.pid + '">' + (p.paid ? 'עדכון התשלום' : 'סימון החודש כשולם') + '</button>' : '') + (p.paid ? '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="paid-off" data-pid="' + p.pid + '">ביטול הסימון</button>' : '') + doc + '</div><div class="paidform"></div></div>';
     return h;
   }

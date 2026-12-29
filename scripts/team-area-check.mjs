@@ -217,17 +217,45 @@ await part('5 · payroll', async () => {
   }
 });
 
+await part('7 · one row in the back office; a hostess month marked paid', async () => {
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    const t = await open('/next/crew.html?as=owner', { w, h }); await t.page.waitForSelector('.ibar-sub a.on'); await t.page.waitForSelector('#view h1');
+    const vis = s => t.page.evaluate(q => { const e = document.querySelector(q); return !!e && e.getClientRects().length > 0; }, s);
+    ok(!(await vis('#tabs')) && (await t.page.locator('.ibar-sub').count()) === 1, `crew ${w}: one row only, the page's own tabs are not shown`);
+    const on = await t.page.evaluate(() => { const a = document.querySelector('.ibar-sub a.on'), r = a.getBoundingClientRect(); const top = document.querySelector('.ibar-top').getBoundingClientRect(); return { t: a.textContent.trim(), in: r.x >= top.x && r.right <= top.right }; });
+    await t.page.waitForTimeout(700);   /* the rail slides in */
+    ok(on.t === 'השבוע' && on.in, `crew ${w}: with no hash the row lights "השבוע", inside the screen`, J(on));
+    ok(/\/next\/assets\/adminbar\.js\?v=[0-9a-f]{8}$/.test(await t.page.evaluate(() => document.getElementById('cwBar').getAttribute('src'))), `crew ${w}: the bar is loaded with its version stamp`);
+    ok(await vis('.cw-gear') && await t.page.evaluate(() => { const r = document.querySelector('.cw-gear').getBoundingClientRect(); return r.width >= 44 && r.height >= 44; }), `crew ${w}: a small gear in the page header`); await t.shot('7-crew-week');
+    await t.page.click('.cw-gear'); await t.page.waitForSelector('#cfgShifts'); ok(/#settings/.test(t.page.url()) && await narrow(t.page), `crew ${w}: the gear opens the settings`); await t.shot('7-crew-settings');
+    await t.page.click('.ibar-sub a[href$="crew.html"]'); await t.page.waitForFunction(() => !document.querySelector('#cfgShifts') && /השבוע/.test((document.querySelector('#view h1') || {}).textContent || '')); await t.page.waitForSelector('.ibar-sub a.on'); ok(/היי|השבוע/.test(await txt(t.page, '#view')) && await narrow(t.page), `crew ${w}: "השבוע" in the row comes back to the opening screen`, t.page.url() + ' ' + (await txt(t.page, '#view')).slice(0, 80) + ' ' + await narrow(t.page));
+    await t.cx.close();
+    const m = await open('/next/crew.html?as=manager#team', { w, h }); await m.page.waitForSelector('.ibar-sub a.on'); ok(!(await m.page.evaluate(() => { const e = document.querySelector('.cw-gear'); return !!e && e.getClientRects().length > 0; })), `crew ${w}: a manager has no gear (no settings screen)`); await m.cx.close();
+    const r = await open('/crew.html?as=rep', { w, h }); await r.page.waitForSelector('#tabs a'); ok(await r.page.evaluate(() => document.querySelector('#tabs').getClientRects().length > 0 && !document.querySelector('.ibar-sub') && !(document.querySelector('.cw-gear') || { getClientRects: () => [] }).getClientRects().length), `crew ${w}: an agent keeps her own tabs, no bar, no gear`); await r.cx.close();
+    /* the hostess month */
+    const p = await open('/next/crew.html?as=owner#hours', { w, h }), d = `details[data-person="h${HILA}"]`; await p.page.waitForSelector(d); await p.page.click(d + ' > summary');
+    if (w === 390) {
+      const p3 = (await txt(p.page, d + ' .pay3')).replace(/\s+/g, ' '), owed = JSON.parse(store.m.get('hostpay:' + HILA)).rate; ok(/מגיע לה ₪450/.test(p3) && /פתוח ₪450/.test(p3) && owed === 450, 'a hostess: owed / paid / open for the month', p3);
+      await p.page.click(d + ' [data-act=paid-open]'); await p.page.selectOption(d + ' .pmth', 'cash'); await p.page.fill(d + ' .pref', 'קבלה 12'); await p.shot('7-hostess-paid-form');
+      await p.page.click(d + ' [data-act=paid-save]'); await p.page.waitForSelector(d + ' .paid-line');
+      const rec = JSON.parse(store.m.get('crewpaid:h' + HILA + ':2027-01') || '{}'); ok(rec.method === 'cash' && rec.ref === 'קבלה 12' && rec.amount === 450, 'a hostess month marked paid: date, method, reference, the server amount', J(rec));
+      const after = (await txt(p.page, d)).replace(/\s+/g, ' '); ok(/מזומן/.test(after) && /קבלה 12/.test(after) && /פתוח ₪0/.test(after), 'her row shows it paid and nothing open', after.slice(0, 220));
+    } else ok(/שולם ₪450/.test((await txt(p.page, d + ' .pay3')).replace(/\s+/g, ' ')) && await narrow(p.page), 'the mark is read back on the next visit');
+    await p.shot('7-hostess-paid'); await p.cx.close();
+  }
+});
+
 await part('6 · the top bar', async () => {
   const t = await open('/next/crew.html?as=owner#team', { w: 1440, h: 900 }); await t.page.waitForSelector('.ibar-sub a');
   const row = () => t.page.$$eval('.ibar-sub a', a => a.map(x => x.textContent.trim() + (x.classList.contains('on') ? '*' : '')).join('|'));
-  ok((await row()) === 'גיוס|הצוות*|סידור עבודה|נוכחות|שכר|דיילות', 'the צוות row: six parts in order, the open one lit', await row());
+  ok((await row()) === 'השבוע|גיוס|הצוות*|סידור עבודה|נוכחות|שכר|דיילות', 'the צוות row: the week first, then six parts in order, the open one lit', await row());
   const hrefs = await t.page.$$eval('.ibar-sub a', a => a.map(x => x.getAttribute('href')).join(' ')); ok(/recruits\.html/.test(hrefs) && /crew\.html#team/.test(hrefs) && /crew\.html#calendar/.test(hrefs) && /crew\.html#attend/.test(hrefs) && /crew\.html#hours/.test(hrefs) && /calendar\.html/.test(hrefs), 'each part points at its screen', hrefs);
-  for (const [hash, want] of [['calendar', 'סידור עבודה*'], ['calendar:host', 'סידור עבודה*'], ['attend', 'נוכחות*'], ['hours', 'שכר*'], ['avail:r' + DANA, null], ['week', null]]) {
+  for (const [hash, want] of [['calendar', 'סידור עבודה*'], ['calendar:host', 'סידור עבודה*'], ['attend', 'נוכחות*'], ['hours', 'שכר*'], ['avail:r' + DANA, 'השבוע*'], ['week', 'השבוע*'], ['settings', 'השבוע*']]) {
     await t.page.evaluate(x => { location.hash = '#' + x; }, hash); await t.page.waitForTimeout(350); const r = await row();
     ok(want ? r.includes(want) && r.split('*').length === 2 : !r.includes('*'), `#${hash.split(':r')[0]}: ${want ? 'lights ' + want.slice(0, -1) : 'old address still opens, no part lit'}`, r);
   }
   await t.page.click('.ibar-sub a[href*="#attend"]'); await t.page.waitForSelector('.att'); ok(/נוכחות\*/.test(await row()), 'a tap on a part opens its screen'); await t.shot('6-topbar');
-  await t.page.goto(base + '/next/recruits.html?as=owner'); await t.page.waitForSelector('.ibar-sub a'); ok(/^גיוס\*/.test(await row()), 'the recruiting page lights "גיוס"', await row()); await t.cx.close();
+  await t.page.goto(base + '/next/recruits.html?as=owner'); await t.page.waitForSelector('.ibar-sub a'); ok(/\|גיוס\*/.test(await row()), 'the recruiting page lights "גיוס"', await row()); await t.cx.close();
   const d = await open('/next/crew.html?as=owner#calendar', { w: 1440, h: 900, dark: true }); await d.page.waitForSelector('.bd.wide .bc'); await d.shot('3-board'); await d.cx.close();
 });
 ok(!errs.length, 'no script errors on any screen', errs.join(' | '));
