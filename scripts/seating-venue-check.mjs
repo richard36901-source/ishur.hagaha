@@ -260,7 +260,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   const hpr = await hp.evaluate(() => ({ bg: getComputedStyle(document.body).backgroundImage, line: getComputedStyle(document.querySelector('.brandline')).display, txt: document.querySelector('.brandline').textContent, exact: getComputedStyle(document.body).printColorAdjust || getComputedStyle(document.body).webkitPrintColorAdjust, ink: getComputedStyle(document.querySelector('.tb li') || document.body).color }));
   const hop = Number((/opacity='([.\d]+)'/.exec(decodeURIComponent(hpr.bg)) || [])[1]);
   ok(/ishur\.io/.test(decodeURIComponent(hpr.bg)) && hop > 0 && hop <= .08 && hpr.exact === 'exact' && hpr.ink === 'rgb(0, 0, 0)' && hpr.line === 'block' && /^ishur\.io/.test(hpr.txt), tag + 'the hall page in print: a light grey pattern the browser keeps (' + hop + '), black names, one small brand line at the foot', JSON.stringify({ ...hpr, bg: '…' }));
-  if (!phone) { await hp.setViewportSize({ width: 794, height: 1123 }); await hp.screenshot({ path: path.join(SHOTS, 'hall-print-794x1123-TEST.png') }); await hp.setViewportSize(vp); }
+  if (!phone) { await hp.setViewportSize({ width: 794, height: 1123 }); await hp.screenshot({ path: path.join(SHOTS, 'hall-print-794x1123-TEST.png') }); await hp.setViewportSize(vp); await hp.waitForTimeout(400); }
   await hp.emulateMedia({ media: 'screen' });
   await shot(hp, 'hall-tables', vp);
   await hp.fill('#q', 'נועה'); await hp.waitForTimeout(200);

@@ -1168,7 +1168,8 @@
     if (!SCENIC[BG.style]) { if (el) el.remove(); sceneKey = ''; return; }
     var e = extent(), ph = phone();
     /* at least what the screen shows, so the edges of the scene are the edges of the view */
-    var W = Math.round(Math.max(e.w + (ph ? 150 : 300), Math.min(2400, fscroll.clientWidth / Z))), H = Math.round(Math.max(e.h + (ph ? 170 : 240), Math.min(2000, fscroll.clientHeight / Z))), key = BG.style + ':' + W + ':' + H;
+    var poolW = ph ? 96 : 170;   /* the pool and its sunbeds stand clear of the last table */
+    var W = Math.round(Math.max(e.w + (BG.style === 'pool' ? poolW + 150 : (ph ? 150 : 300)), Math.min(2400, fscroll.clientWidth / Z))), H = Math.round(Math.max(e.h + (ph ? 170 : 240), Math.min(2000, fscroll.clientHeight / Z))), key = BG.style + ':' + W + ':' + H;
     if (key === sceneKey && el) return;
     sceneKey = key;
     var rnd = (function (seed) { return function () { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }; })(7), s = '', i, x, y;
@@ -1177,7 +1178,7 @@
       for (x = 26; x < W; x += 64) { s += bush(x, 16, 26) + bush(x + 20, H - 16, 26); }
       for (y = 70; y < H - 40; y += 64) { s += bush(14, y, 24) + bush(W - 14, y + 20, 24); }
     } else if (BG.style === 'pool') {
-      var pw = ph ? 96 : 170, px = W - pw - 26, py = 46, phh = H - 92;
+      var pw = poolW, px = W - pw - 26, py = 46, phh = H - 92;
       s += '<rect x="' + (px - 12) + '" y="' + (py - 12) + '" width="' + (pw + 24) + '" height="' + (phh + 24) + '" rx="34" fill="#F4EEE2" stroke="#D8CBB0"/>' +
         '<rect x="' + px + '" y="' + py + '" width="' + pw + '" height="' + phh + '" rx="26" fill="#7CC4D8"/><rect x="' + (px + 8) + '" y="' + (py + 8) + '" width="' + (pw - 16) + '" height="' + (phh - 16) + '" rx="20" fill="#93D2E2"/>';
       for (y = py + 40; y < py + phh - 20; y += 46) s += '<path d="M' + (px + 22) + ' ' + y + ' q' + ((pw - 44) / 4).toFixed(0) + ' -9 ' + ((pw - 44) / 2).toFixed(0) + ' 0 t' + ((pw - 44) / 2).toFixed(0) + ' 0" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2"/>';
