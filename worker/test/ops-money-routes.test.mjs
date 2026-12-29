@@ -34,7 +34,10 @@ const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
 const get = (e, path) => worker.fetch(new Request('https://go.ishur.io' + path, { headers: { 'X-Admin-Key': 'k' } }), e, ctx);
 const post = (e, path, body) => worker.fetch(new Request('https://go.ishur.io' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: 'k', ...body }) }), e, ctx);
 
-test('finance: sheet revenue, P&L months, per-event row, invoice pending, cached second time', async () => {
+test('finance: sheet revenue, P&L months, per-event row, invoice pending, cached second time', async (t) => {
+  /* 29/12 (Richard: "תתקן מה שצריך"): the fixture is dated Sept-Dec 2026 and the route reads the real clock; from 29/12 the 90-day window no longer
+     reached 2026-09 and the month lists differed. The clock is pinned to the fixture's own time; the assertions are unchanged. */
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T10:00:00Z') });
   const e = env({ 'adspend:2026-10': '1000', 'fixedcost:2026-10': JSON.stringify([{ name: 'Make', ils: 50 }]), 'evcost:c1c5fcf5': '3000' });
   const r = await (await get(e, '/api/ops/finance?range=90d')).json();
   assert.equal(r.ok, true, JSON.stringify(r).slice(0, 300));

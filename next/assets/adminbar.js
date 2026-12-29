@@ -160,7 +160,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
   var W = 224, WC = 64;
   var css = '' +
     ':root{--ibar-w:' + W + 'px}html.ibar-c{--ibar-w:' + WC + 'px}' +
-    '.ibar{position:fixed;top:0;right:0;bottom:0;width:var(--ibar-w);z-index:60;background:radial-gradient(120% 80% at 100% 0,#17402F,#0F2E22 55%,#0A2119);border-left:1px solid rgba(199,174,122,.28);display:flex;flex-direction:column;font-family:Heebo,system-ui,sans-serif;direction:rtl;transition:width .18s ease}' +
+    '.ibar{position:fixed;top:0;right:0;bottom:0;width:var(--ibar-w);z-index:60;padding-top:env(safe-area-inset-top);box-sizing:border-box;background:radial-gradient(120% 80% at 100% 0,#17402F,#0F2E22 55%,#0A2119);border-left:1px solid rgba(199,174,122,.28);display:flex;flex-direction:column;font-family:Heebo,system-ui,sans-serif;direction:rtl;transition:width .18s ease}' +
     '@media (prefers-reduced-motion:reduce){.ibar{transition:none}}' +
     '.ibar-in{flex:1;display:flex;flex-direction:column;gap:2px;padding:.6rem .55rem;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}' +
     '.ibar-in::-webkit-scrollbar{display:none}' +
@@ -188,7 +188,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     '.ibar-dot{position:absolute;top:50%;margin-top:-8.5px;inset-inline-end:.6rem;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:#D8402F;color:#fff;font:700 10.5px/17px system-ui,sans-serif;font-style:normal;text-align:center;box-shadow:0 0 0 2px #0A2119}' +
     '.ibar-sub .ibar-dot{top:-5px;margin-top:0;inset-inline-end:-5px}' +
     /* the top strip: the section parts (pills) + the corner icons */
-    '.ibar-top{position:sticky;top:0;z-index:59;display:flex;align-items:center;gap:.5rem;min-height:52px;padding:0 .9rem;background:rgba(10,33,25,.9);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border-bottom:1px solid rgba(199,174,122,.25);flex-shrink:0;direction:rtl;font-family:Heebo,system-ui,sans-serif}' +
+    '.ibar-top{position:sticky;top:0;z-index:59;display:flex;align-items:center;gap:.5rem;min-height:calc(52px + env(safe-area-inset-top));padding:env(safe-area-inset-top) .9rem 0;box-sizing:border-box;background:rgba(10,33,25,.9);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border-bottom:1px solid rgba(199,174,122,.25);flex-shrink:0;direction:rtl;font-family:Heebo,system-ui,sans-serif}' +
     '@media (prefers-reduced-transparency:reduce){.ibar-top{background:#0A2119;-webkit-backdrop-filter:none;backdrop-filter:none}}' +
     '.ibar-sub{flex:1 1 auto;min-width:0;display:flex;gap:.4rem;padding:.5rem 0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.ibar-sub::-webkit-scrollbar{display:none}' +
     '.ibar-sub a{flex:0 0 auto;position:relative;display:inline-flex;align-items:center;min-height:36px;padding:0 .95rem;font-size:.82rem;font-weight:600;border:1px solid rgba(199,174,122,.35);border-radius:8px;color:rgba(248,244,234,.85);background:rgba(248,244,234,.04);text-decoration:none;white-space:nowrap}' +
@@ -240,7 +240,7 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
     /* phone (≤768): an iOS-style bottom tab bar with the five sections (icon over a short label), "עוד" holds the rest;
        the pills stay on top, clear of the notch; the rail's collapse does not apply */
     '@media (max-width:768px){' +
-      '.ibar{top:auto;left:0;width:auto;height:auto;flex-direction:row;border-left:0;border-top:1px solid rgba(199,174,122,.28);padding-bottom:env(safe-area-inset-bottom);background:rgba(10,33,25,.96);transition:none}' +
+      '.ibar{top:auto;left:0;width:auto;height:auto;padding-top:0;flex-direction:row;border-left:0;border-top:1px solid rgba(199,174,122,.28);padding-bottom:env(safe-area-inset-bottom);background:rgba(10,33,25,.96);transition:none}' +
       '.ibar-in{flex-direction:row;gap:0;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);overflow:visible}' +
       '.ibar-hd,.ibar-mg,.ibar-corner>:not(.ish-eye){display:none!important}' +
       '.ibar-more{display:flex;background:none;border:none;font:inherit;cursor:pointer}' +

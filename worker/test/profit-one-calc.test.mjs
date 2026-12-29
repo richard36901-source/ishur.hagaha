@@ -122,7 +122,10 @@ const get = (e, path) => worker.fetch(new Request('https://go.ishur.io' + path, 
 const post = (e, path, body = {}) => worker.fetch(new Request('https://go.ishur.io' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: 'k', ...body }) }), e, ctx);
 const core = (m) => ({ month: m.month, revenue: m.revenue, vat: m.vat, net: m.net, fees: m.fees, costs: m.costs, profit: m.profit, shared_total: m.shared_total, lines: m.lines.map((l) => [l.line, l.name, l.ils]) });
 
-test('ONE fixture → finance screen, periodic report, per-event profit and the MCP finance tool: equal revenue, VAT, fees, every cost line and profit', async () => {
+test('ONE fixture → finance screen, periodic report, per-event profit and the MCP finance tool: equal revenue, VAT, fees, every cost line and profit', async (t) => {
+  /* 29/12 (Richard: "תתקן מה שצריך"): the fixture is dated Sept-Dec 2026 and the route reads the real clock; from 29/12 the 90-day window no longer
+     reached 2026-09 and the month lists differed. The clock is pinned to the fixture's own time; the assertions are unchanged. */
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T10:00:00Z') });
   const e = fixture();
   /* 1 · the ops finance screen */
   const fin = await (await get(e, '/api/ops/finance?range=90d')).json();
