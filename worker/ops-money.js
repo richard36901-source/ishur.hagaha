@@ -24,7 +24,8 @@ import { loadVexp, loadShare, monthFixedItems, callTopups, rowIls, isCallVendor,
 import { PROFIT_FROM, profitReport, asPnl, eventView, eventLine, vendorOf, monthsFrom, feeExVat, eventCostRows, hostessCosts, isHostessLabel } from './profit.js';   /* 22/12 the one profit calculation */
 import { loadFx, loadMetaWa, loadMetaAds, loadMorningCheck, runMorningCheck } from './profit-sources.js';
 import { fxOf, fxInfo, NO_FX, BAKED_USD, FLAT_OTHER, FX_FALLBACK } from './fx.js';
-import { readShifts } from './hostess-pay.js';   /* 29/12 the pay-clock shifts are the hostess cost of an event */
+import { readShifts } from './hostess-pay.js';
+import { OWNER_PHONE } from './evlog.js';   /* 29/12 the pay-clock shifts are the hostess cost of an event */
 import { callUsd } from './calls-log.js';   /* 22/12 every USD amount is priced by the Bank of Israel rate of its day */
 
 /* 22/12: no longer a rate anyone multiplies by. It is only the labelled fallback of fx.js (the table could not be read),
@@ -832,7 +833,9 @@ export async function profitInputs(env, d, { fresh = false } = {}) {
   /* 29/12: the hostess pay of an event = its assignment pay, else its pay-clock shifts (the rows of the pay screen). Before this only the
      assignment store was read, it was empty, and a ₪1,990 hostess event showed a 95% margin. A shift with no pay yet is `missing`, not 0. */
   const shiftRows = env.RATE && d.kvPrefix ? await readShifts(env, { kvPrefix: d.kvPrefix }).then((x) => x.shifts).catch(() => []) : [];
-  const hc = hostessCosts(asg, shiftRows), asgByTok = hc.byTok, hostessMissing = hc.missing;
+  /* Richard 29/12: his own shifts and Shalev's cost nothing. KV cfg:unpaid_staff = the phones whose shifts are not a cost (the owner is always one). */
+  const unpaid = env.RATE ? jp(await env.RATE.get('cfg:unpaid_staff').catch(() => null)) : null;
+  const hc = hostessCosts(asg, shiftRows, { own: [env.OWNER_PHONE || OWNER_PHONE, ...(Array.isArray(unpaid) ? unpaid : [])] }), asgByTok = hc.byTok, hostessMissing = hc.missing;
   for (const c of hc.rows) costs.push(c);
   /* 22/12 (Richard): the costs typed on an event (evextra:<tok8>) are a cost of the month of their day. A typed hostess row is not
      counted a second time over the assignment pay of the same event (profit.eventCostRows). */

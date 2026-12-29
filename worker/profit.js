@@ -52,11 +52,20 @@ export function eventCostRows(extras = [], assigned = {}) {
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 /* 29/12 the hostess pay of each event, from the two places it is kept. asg: the assignment rows with a typed `pay`
-   (hostess_assignments). shifts: the pay-clock shifts of the pay screen (hostess-pay.js readShifts: {tok8, date, amount, paid}).
-   An event with assignment pay keeps it and its shifts are not added (the same money). A shift with no amount yet (no hours, or no
-   rate) is not a cost of 0: the event is listed in `missing`, and its line carries no % until the pay is known. */
-export function hostessCosts(asg = [], shifts = [], { from = PROFIT_FROM } = {}) {
-  const byTok = {}, rows = [], missing = {}, fromAsg = new Set();
+   (hostess_assignments). shifts: the pay-clock shifts of the pay screen (hostess-pay.js readShifts: {tok8, phone, date, hours, mode, rate, amount}).
+   An event with assignment pay keeps it and its shifts are not added (the same money).
+   Richard 29/12: a shift of Richard or Shalev (`own` phones) costs nothing, the whole sum is profit. Any other hostess is paid by the
+   hour (her own rate, else HOSTESS_HOUR) plus HOSTESS_TRAVEL per shift; a sum typed per event is the whole pay as typed.
+   A shift paid by the hour with no hours yet is not a cost of 0: the event is listed in `missing`, and its line carries no %. */
+export const HOSTESS_HOUR = 50, HOSTESS_TRAVEL = 50;
+export function shiftPay(s, { hour = HOSTESS_HOUR, travel = HOSTESS_TRAVEL } = {}) {
+  const rate = Number(s && s.rate) || 0;
+  if (s && s.mode === 'event' && rate > 0) return r2(rate);
+  const h = Number(s && s.hours) || 0; if (!(h > 0)) return null;
+  return r2(h * (rate > 0 ? rate : hour) + travel);
+}
+export function hostessCosts(asg = [], shifts = [], { from = PROFIT_FROM, own = [], hour = HOSTESS_HOUR, travel = HOSTESS_TRAVEL } = {}) {
+  const byTok = {}, rows = [], missing = {}, fromAsg = new Set(), mine = new Set((own || []).map((p) => String(p || '').replace(/\D/g, '').slice(-9)).filter(Boolean));
   for (const a of asg || []) {
     const p = Number(a && a.pay) || 0; if (!p || a.status === 'proposed' || !a.date || String(a.date) < from) continue;
     const t8 = String(a.event_token || '').slice(0, 8); byTok[t8] = r2((byTok[t8] || 0) + p); fromAsg.add(t8);
@@ -64,7 +73,8 @@ export function hostessCosts(asg = [], shifts = [], { from = PROFIT_FROM } = {})
   }
   for (const s of shifts || []) {
     const t8 = String((s && s.tok8) || ''); if (!t8 || fromAsg.has(t8) || !s.date || String(s.date) < from) continue;
-    const p = r2(s.amount); if (!(p > 0)) { missing[t8] = (missing[t8] || 0) + 1; continue; }
+    if (mine.has(String(s.phone || '').replace(/\D/g, '').slice(-9))) continue;   /* the owners work their own events unpaid */
+    const p = shiftPay(s, { hour, travel }); if (p == null) { missing[t8] = (missing[t8] || 0) + 1; continue; }
     byTok[t8] = r2((byTok[t8] || 0) + p);
     rows.push({ line: 'hostess', name: 'דיילות', day: String(s.date).slice(0, 10), ils: p, tok8: t8, verified: true, source: 'shifts' });
   }

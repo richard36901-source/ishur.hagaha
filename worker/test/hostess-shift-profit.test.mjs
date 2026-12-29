@@ -3,31 +3,36 @@
    its assignment pay, else its shifts; a shift with no pay yet is "missing" (no %), never a cost of 0. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hostessCosts, eventLine, eventView, profitReport } from '../profit.js';
+import { hostessCosts, shiftPay, eventLine, eventView, profitReport } from '../profit.js';
 import { eventEconomics } from '../ops-money.js';
 import { buildShifts } from '../hostess-pay.js';
 
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
-test('shifts with an amount are the hostess cost of their event, on the day of the shift', () => {
-  const shifts = buildShifts({ stored: { 'aaaaaaaa:972500000001': { date: '2026-12-13', name: 'בדיקה א', in: '18:00', out: '23:00' }, 'aaaaaaaa:972500000002': { date: '2026-12-13', name: 'בדיקה א', mode: 'event', rate: 300 } },
-    pay: { '972500000001': { mode: 'hour', rate: 50 } } });
+test('a hostess is paid by the hour plus travel; a sum typed per event is the whole pay', () => {
+  const shifts = buildShifts({ stored: { 'aaaaaaaa:972500000001': { date: '2026-12-13', name: 'בדיקה א', in: '18:00', out: '23:00' }, 'aaaaaaaa:972500000002': { date: '2026-12-13', name: 'בדיקה א', mode: 'event', rate: 300 }, 'aaaaaaaa:972500000003': { date: '2026-12-13', name: 'בדיקה א', in: '18:00', out: '22:00' } },
+    pay: { '972500000003': { mode: 'hour', rate: 60 } } });
   const hc = hostessCosts([], shifts);
-  assert.deepEqual(plain(hc.byTok), { aaaaaaaa: 550 });
-  assert.deepEqual(plain(hc.missing), {});
-  assert.deepEqual(plain(hc.rows.map((r) => [r.line, r.day, r.ils, r.tok8, r.source])), [['hostess', '2026-12-13', 250, 'aaaaaaaa', 'shifts'], ['hostess', '2026-12-13', 300, 'aaaaaaaa', 'shifts']]);
-  assert.equal(shifts.reduce((t, s) => t + s.amount, 0), hc.byTok.aaaaaaaa, 'the sum the pay screen shows for the event');
+  assert.deepEqual(plain(hc.rows.map((r) => [r.line, r.day, r.ils, r.tok8, r.source])), [['hostess', '2026-12-13', 300, 'aaaaaaaa', 'shifts'], ['hostess', '2026-12-13', 300, 'aaaaaaaa', 'shifts'], ['hostess', '2026-12-13', 290, 'aaaaaaaa', 'shifts']]);
+  assert.deepEqual(plain(hc.byTok), { aaaaaaaa: 890 }); assert.deepEqual(plain(hc.missing), {});
+  assert.equal(shiftPay({ hours: 5 }), 300, '5 h x 50 + 50 travel'); assert.equal(shiftPay({ hours: 4, rate: 60, mode: 'hour' }), 290); assert.equal(shiftPay({ mode: 'event', rate: 300, hours: 9 }), 300); assert.equal(shiftPay({ hours: 0 }), null);
 });
 
-test('a shift with no hours or no rate is missing, not ₪0', () => {
+test('a shift by the hour with no hours yet is missing, not ₪0', () => {
   const shifts = buildShifts({ stored: { 'bbbbbbbb:972500000001': { date: '2026-12-13', name: 'בדיקה ב' }, 'bbbbbbbb:972500000002': { date: '2026-12-13', name: 'בדיקה ב' } }, pay: { '972500000001': { mode: 'hour', rate: 53 } } });
   const hc = hostessCosts([], shifts);
   assert.deepEqual(plain(hc.byTok), {}); assert.deepEqual(plain(hc.missing), { bbbbbbbb: 2 }); assert.equal(hc.rows.length, 0);
 });
 
+test('the owners work their own events unpaid: no cost and nothing missing, with or without hours', () => {
+  const shifts = buildShifts({ stored: { 'bbbbbbbb:972500000001': { date: '2026-12-13', name: 'בדיקה ב' }, 'bbbbbbbb:972500000002': { date: '2026-12-13', name: 'בדיקה ב', in: '18:00', out: '23:00' }, 'bbbbbbbb:972500000003': { date: '2026-12-13', name: 'בדיקה ב', in: '18:00', out: '20:00' } }, pay: { '972500000001': { mode: 'hour', rate: 53 } } });
+  const hc = hostessCosts([], shifts, { own: ['972500000001', '050-000-0002', '', null] });
+  assert.deepEqual(plain(hc.byTok), { bbbbbbbb: 150 }); assert.deepEqual(plain(hc.missing), {}); assert.equal(hc.rows.length, 1);
+});
+
 test('assignment pay wins: the shifts of the same event are not added or flagged; the start date filters both', () => {
   const asg = [{ event_token: 'cccccccc-1', date: '2026-12-10', pay: 400, status: 'done' }, { event_token: 'dddddddd-1', date: '2026-12-10', pay: 400, status: 'proposed' }, { event_token: 'eeeeeeee-1', date: '2026-08-01', pay: 400 }];
-  const shifts = [{ tok8: 'cccccccc', date: '2026-12-10', amount: 250 }, { tok8: 'cccccccc', date: '2026-12-10', amount: 0 }, { tok8: 'dddddddd', date: '2026-12-10', amount: 250 }, { tok8: 'ffffffff', date: '2026-08-01', amount: 250 }];
+  const shifts = [{ tok8: 'cccccccc', date: '2026-12-10', mode: 'event', rate: 250 }, { tok8: 'cccccccc', date: '2026-12-10' }, { tok8: 'dddddddd', date: '2026-12-10', mode: 'event', rate: 250 }, { tok8: 'ffffffff', date: '2026-08-01', mode: 'event', rate: 250 }];
   const hc = hostessCosts(asg, shifts);
   assert.deepEqual(plain(hc.byTok), { cccccccc: 400, dddddddd: 250 });
   assert.deepEqual(plain(hc.missing), {});
@@ -47,7 +52,7 @@ test('the event line: the pay lowers the profit; a missing pay leaves the line w
 
 test('events + what no event carries = the months, with the shift pay inside both', () => {
   const entries = [{ day: '2026-12-03', sum: 1990, ref: 'r1', source: 'grow', method: 'card', tok8: 'aaaaaaaa' }];
-  const hc = hostessCosts([], [{ tok8: 'aaaaaaaa', date: '2026-12-13', amount: 550 }]);
+  const hc = hostessCosts([], [{ tok8: 'aaaaaaaa', date: '2026-12-13', mode: 'event', rate: 550 }]);
   const rep = profitReport({ entries, costs: hc.rows, today: '2026-12-29' }), rep0 = profitReport({ entries, costs: [], today: '2026-12-29' });
   assert.equal(rep.total.profit, Math.round((rep0.total.profit - 550) * 100) / 100, 'the month carries the shift pay');
   const rows = eventEconomics([{ tok8: 'aaaaaaaa', token: 'aaaaaaaa-x', name: 'בדיקה א', date: '2026-12-13', plan: 'הכל כלול', paid: true, sum: 1990 }], { vat: true, hostessPay: hc.byTok });
