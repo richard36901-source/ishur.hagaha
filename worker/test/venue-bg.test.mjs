@@ -80,3 +80,25 @@ test('hall background: a picture is sniffed by its bytes, capped, kept per event
   assert.deepEqual([rm.style, rm.img], ['', false]); assert.ok(!kv.m.has('hallbgimg:' + TOK));
   assert.equal((await handleHallBg(post({ token: TOK, image: true }), env, '', d)).status, 404);
 });
+
+test('who + where: a chosen background, a removed sketch and a hall link change are recorded; reads, sliders and refusals are not', async () => {
+  const { CHANGE_ROUTES } = await import('../index.js');
+  const bg = CHANGE_ROUTES['/api/hall-bg'], hl = CHANGE_ROUTES['/api/hall-link'];
+  /* the wrapper asks twice: before the answer is read (an empty answer), then with the real one */
+  for (const j of [{}, { ok: true }]) {
+    assert.equal(bg.when({ token: 't', style: 'pool' }, j), true);
+    assert.equal(bg.when({ token: 't', style: '' }, j), true, 'back to no background is a change too');
+    assert.equal(bg.when({ token: 't', remove_image: true }, j), true);
+    assert.equal(bg.when({ token: 't' }, j), false, 'a read');
+    assert.equal(bg.when({ token: 't', image: true }, j), false, 'the picture read');
+    assert.equal(bg.when({ token: 't', op: .4 }, j), false, 'a slider move');
+    assert.equal(bg.when({}, j), false, 'an upload has no JSON body: it is logged by the route itself');
+  }
+  assert.match(bg.summary({ token: 'aaaaaaaa-1111', style: 'pool' }), /רקע האולם.*pool/);
+  assert.match(bg.summary({ token: 'aaaaaaaa-1111', remove_image: true }), /הוסר/);
+  assert.equal(hl.when({ action: 'create' }, {}), true, 'the first ask must not veto');
+  assert.equal(hl.when({ action: 'create' }, { ok: true, changed: true }), true);
+  assert.equal(hl.when({ action: 'on' }, { ok: true, changed: false }), false, 'nothing changed');
+  assert.equal(hl.when({ action: 'get' }, {}), false);
+  assert.equal(hl.when({}, {}), false);
+});

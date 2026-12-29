@@ -6777,7 +6777,7 @@ async function customTemplateSubmit(env, token, text, ev, buttons, extra) {
    event; /api/audit-export re-verifies the chain so an export can be shown
    as untampered. Kept 400 days. */
 const AUDIT_WHAT = {
-  '/api/hall-link': 'קישור לאולם', '/api/send-date': 'שינוי מועד שליחה', '/api/custom-template': 'נוסח הזמנה בהתאמה אישית', '/api/event-wording': 'נוסח אישי להודעה', '/api/seatplan': 'סידור הושבה',
+  '/api/hall-link': 'קישור לאולם', '/api/hall-bg': 'רקע האולם', '/api/send-date': 'שינוי מועד שליחה', '/api/custom-template': 'נוסח הזמנה בהתאמה אישית', '/api/event-wording': 'נוסח אישי להודעה', '/api/seatplan': 'סידור הושבה',
   '/api/media': 'תמונת/וידאו הזמנה', '/api/guest-edit': 'עריכת פרטי אורח', '/api/interest': 'התעניינות במתנות באשראי',
   '/api/checkin': 'סימון הגעה ביום האירוע', '/api/guest-rsvp': 'אורח ענה דרך הקישור', '/api/guest-add': 'הוספת אורח',
   '/api/addon-pay': 'רכישת תוספת/שדרוג', '/api/guests-upload': 'העלאת רשימת מוזמנים', '/api/settings': 'שמירת הגדרות האירוע',
@@ -13196,7 +13196,9 @@ export const CHANGE_ROUTES = {
   '/api/admin/paylink-send': { kind: 'blast', when: (b, j) => !!(j && j.ok && !j.duplicate), summary: (b, j) => `קישור תשלום נשלח ללקוח · אירוע ${tok8(b.token)} · ${String((j.link && j.link.title) || '').slice(0, 40)} · ₪${(j.link && j.link.sum) ?? '?'}`,
     details: (b, j) => ({ route: 'paylink-send', token: tok8(b.token), via: j.via, link_id: j.link && j.link.id, sum: j.link && j.link.sum, override: !!(j.link && j.link.override) }) },
   /* 29/12 the hall's link of an event (venue.js): made, switched off or on, phones shown or hidden, a new address */
-  '/api/hall-link': { kind: 'toggle', when: (b, j) => !!(j && j.changed), summary: b => `קישור לאולם · אירוע ${tok8(b.token)} · ${({ create: 'נוצר', on: 'הופעל', off: 'כובה', phones: b.phones ? 'טלפונים מוצגים' : 'טלפונים מוסתרים', new: 'כתובת חדשה' })[b.action] || b.action}`, details: b => ({ route: 'hall-link', token: tok8(b.token), action: b.action }) },
+  /* 29/12 evening: the wrapper asks `when` twice, first with an empty answer; "changed" may only veto once the real answer is here (the first version never recorded) */
+  '/api/hall-bg': { kind: 'edit', when: b => !!b && (typeof b.style === 'string' || b.remove_image === true), summary: b => `רקע האולם בסידור ההושבה · אירוע ${tok8(b.token)} · ${b.remove_image === true ? 'שרטוט האולם הוסר' : (b.style ? 'סגנון ' + b.style : 'בלי רקע')}`, details: b => ({ route: 'hall-bg', token: tok8(b.token), style: b.remove_image === true ? 'remove_image' : b.style }) },
+  '/api/hall-link': { kind: 'toggle', when: (b, j) => ['create', 'on', 'off', 'phones', 'new'].includes(b && b.action) && !(j && j.changed === false), summary: b => `קישור לאולם · אירוע ${tok8(b.token)} · ${({ create: 'נוצר', on: 'הופעל', off: 'כובה', phones: b.phones ? 'טלפונים מוצגים' : 'טלפונים מוסתרים', new: 'כתובת חדשה' })[b.action] || b.action}`, details: b => ({ route: 'hall-link', token: tok8(b.token), action: b.action }) },
   '/api/pause': { kind: 'pause', when: b => typeof b.paused === 'boolean', summary: b => (b.paused ? 'עצירה כללית הופעלה: כל השליחות הושהו' : 'עצירה כללית בוטלה: השליחות חזרו'),
     details: b => ({ paused: b.paused }), revert: b => ({ possible: true, how: 'toggle', payload: { pause: !b.paused } }) },
   '/api/clarify': { kind: 'send', when: (b, j) => b.action !== 'get' && b.action !== 'count' && !!(j && j.changed), summary: b => `סבב הבהרה לאורחים: ${b.action === 'cancel' ? 'בוטל' : b.action === 'when' ? 'יום היציאה ' + (b.start || 'מיד') : 'הנוסח הוגש למטא'}` },
