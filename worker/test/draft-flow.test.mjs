@@ -214,7 +214,8 @@ test('an underpaid sum does not activate the draft', async () => {
 test('the trap: a link not minted from the draft, paid by the same phone at list price, adopts her open draft', async () => {
   const e = env();
   const dr = await draftWith(e, 30);
-  assert.equal(await ipn(e, { paymentDesc: '50 רשומות בסיס', paymentSum: '50', asmachta: 'SITE-1', payerPhone: PH, fullName: 'דנה בדיקה' }), 'ok');
+  /* 29/12: "list price" = the list in force when the test runs (₪50 until 02/01/2027 20:00, ₪89 after; the old ₪50 inside the grace is proven in small-prices.test.mjs) */
+  assert.equal(await ipn(e, { paymentDesc: '50 רשומות בסיס', paymentSum: String(PKG_PRICES[50].basic), asmachta: 'SITE-1', payerPhone: PH, fullName: 'דנה בדיקה' }), 'ok');
   assert.equal(e.RATE.m.get('grow:SITE-1'), dr.d().token);
   assert.equal(sheet.guests.filter(g => g[28] === dr.d().token).length, 30);
   /* a phone with no draft: a random token as before */

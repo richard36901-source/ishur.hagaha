@@ -57,12 +57,90 @@ for (const [tag, now, want] of [['before', FROM - 60e3, OLD], ['after', FROM + 6
     await ctx.close();
   }
 }
+/* the order popup, submitted: before the moment the fixed Grow page is opened; after it the Worker prices the order
+   (POST /api/quote-from-site with records + plan, design off, the terms tick) and no fixed page is touched */
+for (const [tag, now, want] of [['before', FROM - 60e3, OLD], ['after', FROM + 60e3, NEW]]) {
+  for (const [g, plan] of [[50, 'basic'], [100, 'premium'], [200, 'pro']]) {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage();
+    await p.clock.install({ time: new Date(now) });
+    const grow = [], posts = [];
+    p.on('request', (r) => { if (/pay\.grow\.link/.test(r.url())) grow.push(r.url()); });
+    await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
+    await p.route(/\/api\//, (route) => { const u = route.request().url();
+      if (/quote-from-site/.test(u)) { const body = JSON.parse(route.request().postData() || '{}'); posts.push(body); return route.fulfill({ json: { ok: true, url: BASE + '/thanks.html?stub=1', sum: 0 } }); }
+      return route.fulfill({ json: { ok: true } }); });
+    await p.goto(BASE + `/index.html?plan=${plan}&guests=${g}&hostess=0&design=0&occasion=wedding&date=2027-03-15&name=%D7%93%D7%A0%D7%94%20%D7%91%D7%93%D7%99%D7%A7%D7%94&phone=0500001234`, { waitUntil: 'domcontentloaded' });
+    await p.clock.runFor(1500);
+    await p.waitForSelector('#order-modal.open', { timeout: 5000 }).catch(() => {});
+    await p.$eval('#pop-next', (el) => el.click()); await p.clock.runFor(600);
+    await p.$eval('#pop-next2', (el) => el.click()).catch(() => {}); await p.clock.runFor(400);
+    await p.$eval('#f-design-no', (el) => el.click()).catch(() => {}); await p.clock.runFor(200);
+    const tot = await p.$eval('#pop-total', (el) => el.textContent.replace(/\s+/g, ' '));
+    ok(`popup ${tag} · ${g} ${plan} · total ₪${want[g][plan]}`, new RegExp('₪\\s*' + want[g][plan] + '(?!\\d)').test(tot), tot.trim().slice(0, 60));
+    if (g === 50) await p.locator('#order-modal').screenshot({ path: path.join(OUT, `popup-${tag}-50-basic-1280x900-TEST.png`), animations: 'disabled' }).catch(() => {});
+    await p.$eval('#f-terms', (el) => { el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    await p.$eval('#pop-submit', (el) => el.click()); await p.clock.runFor(1500); await p.waitForTimeout(500);
+    const small = g !== 200;
+    if (tag === 'after' && small) {
+      const q = posts[0] || {};
+      ok(`popup after · ${g} ${plan} · the Worker prices it: one POST quote-from-site {records ${g}, plan ${plan}, design false, consent true}`, posts.length === 1 && q.records === g && q.plan === plan && q.design === false && q.hostesses === 0 && q.consent === true, JSON.stringify(q).slice(0, 150));
+      ok(`popup after · ${g} ${plan} · no fixed Grow page is opened, the browser follows the server link`, grow.length === 0 && /thanks\.html\?stub=1/.test(p.url()), p.url() + ' grow=' + grow.length);
+    } else {
+      ok(`popup ${tag} · ${g} ${plan} · the fixed Grow page is opened, no quote request`, grow.length >= 1 && posts.length === 0, 'grow=' + grow.length + ' posts=' + posts.length);
+    }
+    await ctx.close();
+  }
+}
+/* after the moment, the Worker gives no link (limit reached / link hook down): the client goes to WhatsApp, never to an old-sum page */
+{
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage();
+  await p.clock.install({ time: new Date(FROM + 60e3) });
+  const grow = [], wa = [];
+  p.on('request', (r) => { if (/pay\.grow\.link/.test(r.url())) grow.push(r.url()); if (/wa\.me|api\.whatsapp\.com/.test(r.url())) wa.push(r.url()); });
+  await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
+  await p.route(/\/api\//, (route) => route.fulfill({ json: /quote-from-site/.test(route.request().url()) ? { ok: false } : { ok: true } }));
+  await p.goto(BASE + '/index.html?plan=basic&guests=50&hostess=0&design=0&occasion=wedding&date=2027-03-15&name=%D7%93%D7%A0%D7%94%20%D7%91%D7%93%D7%99%D7%A7%D7%94&phone=0500001234', { waitUntil: 'domcontentloaded' });
+  await p.clock.runFor(1500); await p.waitForSelector('#order-modal.open', { timeout: 5000 }).catch(() => {});
+  await p.$eval('#pop-next', (el) => el.click()); await p.clock.runFor(600);
+  await p.$eval('#pop-next2', (el) => el.click()).catch(() => {}); await p.clock.runFor(400);
+  await p.$eval('#f-design-no', (el) => el.click()).catch(() => {});
+  await p.$eval('#f-terms', (el) => { el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await p.$eval('#pop-submit', (el) => el.click()); await p.clock.runFor(1500); await p.waitForTimeout(500);
+  ok('popup after · no server link → WhatsApp hand-off, no old-sum page, text without "עיצוב"', grow.length === 0 && wa.length >= 1 && !/%D7%A2%D7%99%D7%A6%D7%95%D7%91/.test(wa[0]), 'wa=' + wa.length + ' grow=' + grow.length);
+  await ctx.close();
+}
 /* a page that was opened before the moment and is still open after it */
 {
   const { p, ctx } = await open('/index.html', 1440, 900, FROM - 60e3);
   ok('open page, before: 50 = old', same(await cards(p, 50), OLD[50]));
   await p.clock.setFixedTime(new Date(FROM + 5000)); await cards(p, 100);
   ok('the same open page, after the moment: 50 = new', same(await cards(p, 50), NEW[50]));
+  await ctx.close();
+}
+/* the client board's upgrade dialog (dashboard.html#upgrade) after the moment, a client who bought 50 בסיס at the old ₪50:
+   the local difference (129 − 89 = 40) is never shown; the Worker's price (79) is; with no answer a neutral line */
+for (const [mode, w, h] of [['server', 1440, 900], ['server', 390, 844], ['down', 390, 844]]) {
+  const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: w < 700, isMobile: w < 700 });
+  await ctx.addInitScript(() => { try { localStorage.setItem('ishur_tour_dashboard', '1'); localStorage.setItem('ishur_consent_v1', JSON.stringify({ choice: 'no', until: Date.now() + 864e5 })); } catch (e) {} });
+  const p = await ctx.newPage(); const asks = []; const seen = [];
+  await p.clock.install({ time: new Date(FROM + 86400e3) });
+  await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
+  await p.route(/\/api\//, async (route) => { const u = new URL(route.request().url()); let body = {}; try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
+    if (u.pathname === '/api/status') return route.fulfill({ json: { ok: true, event: { name: 'דנה בדיקה', occasion: 'חתונה', date: '2027-03-15', event_date: '2027-03-15', plan: 'בסיס', guests_tier: '50', paid: true, venue: 'אולם בדיקה' }, guests: [], stats: {}, counts: {}, waves: [], sends: [] } });
+    if (u.pathname === '/api/addon-pay' && body.quote) { asks.push(body); if (mode === 'down') return route.fulfill({ status: 500, json: { ok: false } }); await new Promise((r) => setTimeout(r, 400)); return route.fulfill({ json: { ok: true, quote: true, price: 79, cur: 50, desc: 'שדרוג ל-100' } }); }
+    return route.fulfill({ json: { ok: false } }); });
+  await p.goto(BASE + '/dashboard.html?t=11111111-2222-4333-8444-555555555555#upgrade', { waitUntil: 'domcontentloaded' });
+  for (let i = 0; i < 20 && !(await p.$('#upT')); i++) { await p.clock.runFor(500); await p.waitForTimeout(100); }
+  if (!(await p.$('#upT'))) { ok(`upgrade dialog (${mode} ${w}px) opened in the fixture`, false, 'the stub board did not open the dialog'); await ctx.close(); continue; }
+  const read = async () => (await p.$eval('#upPrice', (el) => el.textContent)) + '|' + (await p.$eval('#upGo', (el) => el.disabled));
+  await p.$eval('#upT', (el) => { el.value = '100'; el.dispatchEvent(new Event('change', { bubbles: true })); }); seen.push(await read());
+  for (let i = 0; i < 12; i++) { await p.waitForTimeout(120); await p.clock.runFor(100); seen.push(await read()); }
+  const last = seen[seen.length - 1];
+  ok(`upgrade dialog (${mode} ${w}px) never shows the local ₪40`, !seen.some((x) => /₪\s*40(?!\d)/.test(x)), [...new Set(seen)].join(' → '));
+  ok(`upgrade dialog (${mode} ${w}px) asked the Worker for a quote {kind upgrade, tier 100, plan basic}`, asks.some((a) => a.kind === 'upgrade' && a.tier === 100 && a.plan === 'basic' && a.quote === true && a.token), JSON.stringify(asks[0] || {}).slice(0, 120));
+  if (mode === 'server') ok(`upgrade dialog (server ${w}px) shows the Worker's ₪79, button on`, /₪79\|false$/.test(last), last);
+  else ok('upgrade dialog (no answer) shows a neutral line with no number and no error word, button on', /יוצג בעמוד התשלום\|false$/.test(last) && !/₪|שגיאה|תקלה/.test(last), last);
+  await p.locator('.dpop').last().screenshot({ path: path.join(OUT, `upgrade-dialog-${mode}-${w}x${h}-TEST.png`) }).catch(() => {});
   await ctx.close();
 }
 /* deal dates in the browser copy */

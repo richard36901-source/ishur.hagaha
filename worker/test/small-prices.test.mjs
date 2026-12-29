@@ -249,3 +249,29 @@ test('start.html price step (priceOptions): 40 typed → the 50 package at 50/95
   assert.deepEqual(priceOptions(d, 150, {}, feb).options.map(o => o.sum), priceOptions(d, 150, {}, jan1).options.map(o => o.sum));
   assert.deepEqual(priceOptions(d, 150, {}, feb).options.map(o => o.sum), [199, 279, 339]);
 });
+
+/* the site popup's path for the 50 and 100 packages from the moment on: /api/quote-from-site with no add-on */
+test('/api/quote-from-site, plain package (no design, no hostess): ₪50 before, ₪89 after; 100 הכל כלול 199 → 229; 200 unchanged; a "now" in the request changes nothing', async (tc) => {
+  const sent = [];
+  const keep = globalThis.fetch;
+  globalThis.fetch = async (url, o) => { if (String(url) === 'https://hook.test/link') { sent.push(JSON.parse(o.body)); return new Response(JSON.stringify({ url: 'https://pay.grow.test/abc' })); } return new Response('{}'); };
+  tc.after(() => { globalThis.fetch = keep; });
+  const stamp = async () => { const nonce = 'n' + Math.random(), ts = String(Date.now()); const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`app|${nonce}|${ts}`)); return { app: 'x', nonce, stamp_ts: ts, sig: [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('') }; };
+  const ask = async (body) => { const e = { ...env(), APP_KEY: 'app', GROW_LINK_HOOK: 'https://hook.test/link' };
+    const r = await worker.fetch(new Request('https://go.ishur.io/api/quote-from-site', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://ishur.io', 'CF-Connecting-IP': '9.9.9.' + Math.floor(Math.random() * 250) }, body: JSON.stringify({ name: 'דנה בדיקה', phone: P, occasion: 'wedding', hostesses: 0, design: false, consent: true, consent_gate: 1, ...body, ...(await stamp()) }) }), e, ctx);
+    return r.json(); };
+  tc.mock.timers.enable({ apis: ['Date'], now: BEFORE });
+  let j = await ask({ plan: 'basic', records: 50 });
+  if (!j.ok) return assert.fail('the route did not mint a link in this fixture: ' + JSON.stringify(j));
+  assert.equal(j.sum, 50);
+  assert.equal((await ask({ plan: 'basic', records: 50, now: AFTER + 864e5 })).sum, 50, 'a request cannot pick the price list');
+  tc.mock.timers.setTime(AFTER);
+  assert.equal((await ask({ plan: 'basic', records: 50 })).sum, 89);
+  assert.equal((await ask({ plan: 'basic', records: 50, now: BEFORE - 864e5 })).sum, 89, 'a request cannot pick the old list');
+  assert.equal((await ask({ plan: 'pro', records: 50 })).sum, 129);
+  assert.equal((await ask({ plan: 'premium', records: 100 })).sum, 229);
+  assert.equal((await ask({ plan: 'basic', records: 100 })).sum, 129);
+  assert.equal((await ask({ plan: 'pro', records: 200 })).sum, 279);
+  assert.equal((await ask({ plan: 'basic', records: 50, consent: false })).error, 'no-consent');
+  assert.ok(sent.length >= 7);
+});

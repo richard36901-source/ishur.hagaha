@@ -135,8 +135,9 @@ test('v2: invoice ticked → the Morning helper is called with the total and the
 test('v3 pure: the prefill = package catalog price + paid add-ons; travel flat 250; ללא תשלום → 0', () => {
   assert.equal(manualCatalogTotal(200, 'pro', 'bit', {}, {}), 279);
   assert.equal(manualCatalogTotal(200, 'pro', 'bit', { design: true, calls: true }, { design: true, calls: false }), 279 + 79);
-  assert.equal(manualCatalogTotal(100, 'basic', 'cash', { hostesses: 2, travel: true }, { hostesses: true, travel: true }), 99 + 1990 + 250);
-  assert.equal(manualCatalogTotal(100, 'basic', 'cash', { hostesses: 1, travel: true }, { travel: true }), 99 + 250);
+  const b100 = Date.now() >= Date.parse('2027-01-02T20:00:00+02:00') ? 129 : 99;   /* 29/12: the 100 package is ₪99 until 02/01/2027 20:00, ₪129 after (both sides are pinned in small-prices.test.mjs) */
+  assert.equal(manualCatalogTotal(100, 'basic', 'cash', { hostesses: 2, travel: true }, { hostesses: true, travel: true }), b100 + 1990 + 250);
+  assert.equal(manualCatalogTotal(100, 'basic', 'cash', { hostesses: 1, travel: true }, { travel: true }), b100 + 250);
   assert.equal(manualCatalogTotal(200, 'pro', 'none', { design: true }, { design: true }), 0);
 });
 test('v3: a user who is not a manager is refused by the route (403), nothing created', async () => {
