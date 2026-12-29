@@ -310,3 +310,51 @@ test('undeliveredByEvent { only }: the same rule over one event\'s keys', async 
   assert.deepEqual(norm(one[TOK]), [`${P(1)}|1|held`, `${P(2)}|2|retry`, `${P(4)}|1|dead`]);
   assert.deepEqual(Object.keys(one), [TOK], 'the other event is not read');
 });
+
+test('the invitation sender\'s own limit (3 an hour per phone) and an unread list: nobody is marked failed, the send waits', async () => {
+  const w = world();
+  const { j } = await w.call({ action: 'create', tok8: 'aaaaaaaa', kind: 'invite', rule: 'all', day: TODAY });
+  w.d.resendInvitation = async (e, phone) => { w.sent.push(phone); return phone === P(1) ? { ok: false, why: 'too-many' } : { ok: true }; };
+  await tick(w);
+  let job = await readJob(w.env, j.job.id);
+  assert.equal(job.state, 'sending'); assert.equal(job.sent_n, 2); assert.equal(job.failed_n, 0);
+  assert.equal(w.env.RATE.m.has(`bsm:${j.job.id}:${P(1)}`), false, 'open again, without a strike');
+  w.d.resendInvitation = async () => ({ ok: false, why: 'reader-failed' });
+  await tick(w);
+  job = await readJob(w.env, j.job.id);
+  assert.equal(job.failed_n, 0); assert.equal(job.state, 'sending'); assert.equal(job.wait, 'window');
+  w.d.resendInvitation = async () => ({ ok: true });
+  await tick(w);
+  assert.equal((await readJob(w.env, j.job.id)).state, 'done');
+});
+
+/* ── the wiring in index.js: the real deps object, the real route, one real pacer step. fetch is closed: nothing may leave ── */
+test('index.js wiring: every dep board-send.js reads exists; /api/board-send answers through the Worker; a tick with the real deps runs', async () => {
+  const { default: worker, _boardSendDeps } = await import('../index.js');
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../board-send.js', import.meta.url), 'utf8');
+  const realFetch = globalThis.fetch, asked = [];
+  globalThis.fetch = async u => { asked.push(String(u)); return new Response('{}'); };
+  try {
+    const env = { ADMIN_KEY: 'k', RATE: kv(), WA_TOKEN_GUESTS: 't' };
+    const d = _boardSendDeps(env);
+    const used = [...new Set([...src.matchAll(/\bd\.([a-zA-Z]+)\(/g)].map(m => m[1]))];
+    assert.ok(used.length >= 15, 'the scan finds the deps: ' + used.length);
+    for (const n of used) assert.equal(typeof d[n], 'function', 'deps.' + n);
+    assert.equal(typeof d.waba, 'string'); assert.ok(d.waba);
+    const now = d.now(); assert.match(now.day, /^\d{4}-\d{2}-\d{2}$/); assert.match(now.hm, /^\d{2}:\d{2}$/);
+    const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
+    const post = (body, key = 'k') => worker.fetch(new Request('https://go.ishur.io/api/board-send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: key, ...body }) }), env, ctx);
+    assert.equal((await post({ action: 'list' }, 'wrong')).status, 403);
+    const r = await post({ action: 'list' });
+    assert.equal(r.status, 200); const j = await r.json();
+    assert.equal(j.ok, true); assert.deepEqual(j.jobs, []); assert.equal(j.off, false);
+    /* a job for a far day, straight in the KV: the real step reads it and leaves it alone */
+    await env.RATE.put('boardsend:t1test', JSON.stringify({ id: 't1test', token: TOK, name: 'x', kind: 'invite', rule: 'all', day: '2999-01-01', last: '2999-01-04', state: 'scheduled' }));
+    await env.RATE.put('boardsend:index', JSON.stringify(['t1test']));
+    const out = await runBoardSends(env, { ...d, pace: 25 });
+    assert.deepEqual(out, { ok: true, jobs: [{ id: 't1test', waiting: 'day' }] });
+    assert.equal((await (await post({ action: 'list' })).json()).jobs[0].state, 'scheduled');
+    assert.ok(!asked.some(u => /graph\.facebook\.com/.test(u)), 'nothing asked Meta: ' + asked.join(' '));
+  } finally { globalThis.fetch = realFetch; }
+});

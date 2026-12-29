@@ -306,7 +306,8 @@ export async function handleBoardSend(request, env, origin, d) {
 
 /* ── §5 the pacer step (every 10 minutes) ────────────────────────────────── */
 const FINAL_SKIP = new Set(['opted-out', 'wrong-number', 'not-a-guest', 'other-event', 'event-passed', 'cancelled', 'no-phone', 'not-confirmed', 'event-not-found']);
-const STOP_WHY = new Set(['paused', 'outside-hours']);
+const STOP_WHY = new Set(['paused', 'outside-hours', 'reader-failed', 'snapshot-stale']);   /* nothing left, and the next guest would get the same answer: the tick stops */
+const LATER_WHY = new Set(['too-many']);   /* resendInvitation's own limit, 3 an hour per phone: this guest waits for a later tick, no strike */
 async function sendOne(env, d, job, g) {
   const ctx = { token: job.token, wave: TAG(job.id) };
   if (job.kind === 'custom') {
@@ -316,11 +317,11 @@ async function sendOne(env, d, job, g) {
   }
   if (job.kind === 'confirmed') {
     const r = await d.sendConfirmed(env, job.token, g.gid, ctx) || {};
-    return { ok: !!r.ok, skip: !!r.skip, stop: !!r.stop, error: String(r.error || '') };
+    return { ok: !!r.ok, skip: !!r.skip, stop: !!r.stop || STOP_WHY.has(String(r.error || '')), error: String(r.error || '') };
   }
   const r = await d.resendInvitation(env, g.phone, ctx) || {};
   const why = String(r.why || r.error || '');
-  return { ok: !!r.ok, skip: !r.ok && FINAL_SKIP.has(why), stop: !r.ok && STOP_WHY.has(why), error: why };
+  return { ok: !!r.ok, skip: !r.ok && FINAL_SKIP.has(why), stop: !r.ok && STOP_WHY.has(why), later: !r.ok && LATER_WHY.has(why), error: why };
 }
 
 export async function runBoardSends(env, d) {
@@ -418,6 +419,7 @@ export async function runBoardSends(env, d) {
       if (res.unknown) { failed++; cap.left--; await env.RATE.put(mk, 'unknown', MARK_TTL).catch(() => {}); await d.logEvent(env, { area: 'שליחה', action: 'שליחה מהלוח לאורח נקטעה, לא ינסה שוב', ok: false, review: true, token: job.token, phone: g.phone, detail: res.error }).catch(() => {}); continue; }
       if (res.ok) { sent++; cap.left--; await env.RATE.put(mk, '1', MARK_TTL).catch(() => {}); if (!gd) await env.RATE.put(`gday:${g.phone}:${now.day}`, job.token, { expirationTtl: 86400 }).catch(() => {}); continue; }
       if (res.skip) { skipped++; await env.RATE.put(mk, 'skip', MARK_TTL).catch(() => {}); continue; }
+      if (res.later) { await env.RATE.delete(mk).catch(() => {}); open++; continue; }
       if (res.stop) {
         /* the sender refused before anything left (pause, hours, the number is held): this guest is open again */
         await env.RATE.delete(mk).catch(() => {}); open++; cut = true; cutWhy = 'window';

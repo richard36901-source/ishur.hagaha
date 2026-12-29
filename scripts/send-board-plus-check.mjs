@@ -103,7 +103,7 @@ try {
   const d = await open(1440, 900);
   const todayCol = d.locator(`section[data-day="${TODAY}"]`);
   const rowTxt = (await todayCol.locator('.wk-it').allInnerTexts()).join(' | ');
-  ok('A1 today shows "שליחה חוזרת למי שנכשל · 25"', /שליחה חוזרת למי שנכשל · 25/.test(rowTxt), rowTxt);
+  ok('A1 today shows "שליחה חוזרת למי שנכשל · 25"', /שליחה חוזרת למי שנכשל\s·\s25/.test(rowTxt), rowTxt);
   ok('A2 the row has planned 25, sent 10, delivered 8, failed 1', /10\s*נשלחו מתוך 25/.test(rowTxt) && /נמסרו 8/.test(rowTxt) && /נכשלו 1/.test(rowTxt), rowTxt);
   ok('A3 the wave\'s own day still shows the wave, not a resend', !/שליחה חוזרת/.test((await d.locator(`section[data-day="${add(TODAY, -2)}"]`).allInnerTexts()).join(' ')));
   ok('A4 the "+" button is there', await d.locator('.wk-add').isVisible());
@@ -170,7 +170,7 @@ try {
 
   /* ── D. phone: the same flow with a chosen guest, light and dark ── */
   const m = await open(390, 844);
-  ok('D1 phone: today\'s resend row is visible', /שליחה חוזרת למי שנכשל · 25/.test(await m.locator(`section[data-day="${TODAY}"]`).innerText()));
+  ok('D1 phone: today\'s resend row is visible', /שליחה חוזרת למי שנכשל\s·\s25/.test(await m.locator(`section[data-day="${TODAY}"]`).innerText()));
   ok('D2 phone: no sideways scroll', await m.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await shot(m, 'board-390x844-light');
   await m.locator('.wk-add').click();

@@ -277,7 +277,7 @@ export function composePlan(inp) {
     }
     const rs = resend ? { resend: true, wave_he: TYPE_HE[e.type] || e.type, due: dueDay } : {};
     if (resend && c.past && status === 'done') planned = Math.max(planned || 0, e.done_n);
-    push(d, { id: `send:${e.tok8}|${e.type}:${d}`, kind: 'send', type: e.type, event: { tok8: e.tok8, name: nameOf(e.tok8, e.name) }, label_he: resend ? `${RESEND_HE} · ${e.resend_n} · ${nameOf(e.tok8, e.name)}` : sendLabel(e.type, e.tok8, e.name), ...rs, resend_n: e.resend_n || 0, delivered_n: Math.max(0, e.delivered_n || 0), planned_at: at, planned_n: planned || 0, done_n: e.done_n, failed_n: e.failed_n, remaining_n: remaining, of, total_sent: trusted ? e.total_sent ?? null : null, left: trusted ? e.left ?? null : null, carry_n: carry, status, reason_he: reason, deep_link: sendLink(e.tok8) });
+    push(d, { id: `send:${e.tok8}|${e.type}:${d}`, kind: 'send', type: e.type, event: { tok8: e.tok8, name: nameOf(e.tok8, e.name) }, label_he: resend ? `${RESEND_HE} · ${e.resend_n} · ${nameOf(e.tok8, e.name)}` : sendLabel(e.type, e.tok8, e.name), ...rs, ...(resend && e.resend_from_board ? { resend_soft: true } : {}), resend_n: e.resend_n || 0, delivered_n: Math.max(0, e.delivered_n || 0), planned_at: at, planned_n: planned || 0, done_n: e.done_n, failed_n: e.failed_n, remaining_n: remaining, of, total_sent: trusted ? e.total_sent ?? null : null, left: trusted ? e.left ?? null : null, carry_n: carry, status, reason_he: reason, deep_link: sendLink(e.tok8) });
   }
 
   /* ── 29/12 the sends added with the board's "+" (board-send.js): what is planned comes from the record, what went out

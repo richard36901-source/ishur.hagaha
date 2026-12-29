@@ -38,8 +38,12 @@ export async function noteReopen(env, day, token, list) {
   if (!Object.keys(add).length) return null;
   let rec = null; try { rec = JSON.parse((await env.RATE.get(REOPEN_KEY(day))) || 'null'); } catch {}
   rec = rec && rec.by ? rec : { by: {} };
-  const t8 = String(token).slice(0, 8), cur = rec.by[t8] = rec.by[t8] || {};
-  for (const [w, n] of Object.entries(add)) cur[w] = (cur[w] || 0) + n;
+  /* a guest is counted once a day per wave, however many times the step runs (a pacer tick that was cut repeats it) */
+  const t8 = String(token).slice(0, 8), seen = new Set(((rec.p = rec.p || {})[t8]) || []);
+  for (const g of list || []) { const w = String((g && g.wave) || ''); if (/^[1-4]$/.test(w) && g.phone) seen.add(w + ':' + g.phone); else if (/^[1-4]$/.test(w)) seen.add(w + ':?' + seen.size); }
+  rec.p[t8] = [...seen];
+  const cur = rec.by[t8] = {};
+  for (const k of seen) { const w = 'w' + k[0]; cur[w] = (cur[w] || 0) + 1; }
   rec.at = new Date().toISOString();
   await env.RATE.put(REOPEN_KEY(day), JSON.stringify(rec), { expirationTtl: 40 * 86400 }).catch(() => {});
   return rec;

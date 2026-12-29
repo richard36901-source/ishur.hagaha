@@ -340,7 +340,7 @@
   }
   /* 29/12: what a row is called. A wave that goes out again to the guests it failed for says so, with how many */
   function rowLabel(it) {
-    if (it.kind === 'send' && it.resend) return 'שליחה חוזרת למי שנכשל · ' + num(it.resend_n);
+    if (it.kind === 'send' && it.resend) return 'שליחה חוזרת למי שנכשל\u00A0·\u00A0' + num(it.resend_n);   /* the number never wraps alone */
     var k = it.kind === 'send' ? it.type : it.kind;
     return SHORT[k] || it.label_he || '';
   }

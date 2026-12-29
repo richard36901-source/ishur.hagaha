@@ -13120,6 +13120,7 @@ async function brainWaProbe(env, pid) {
   return { ok: dec.ok, mode: 'health', keep_count: dec.keep_count, detail: holdDetail(dec.v) + (dec.why === 'refused-after-release' ? ` · נדחה ${hits} פעמים ב-24 שעות אחרי שחרור — נדרשת שליחה אמיתית שעברה או שחרור ידני` : '') };
 }
 export { liftGuestHolds as _liftGuestHolds, brainWaProbe as _brainWaProbe, waCapInfo as _waCapInfo };
+export { boardSendDeps as _boardSendDeps };
 export { runPacer as _runPacer, sendWave as _sendWave, drainPartyNudges as _drainPartyNudges, runShirDispatch as _runShirDispatch, runShirCallbacks as _runShirCallbacks };
 
 /* 03/11 ops center: every scheduled job → one ledger row (ops-run.js) AND the

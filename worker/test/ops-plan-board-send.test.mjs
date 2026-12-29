@@ -94,9 +94,22 @@ test('a send added with "+": on its day, with Meta\'s state, cancellable; then i
   assert.equal(day(ok, TOMORROW).find(i => i.type === 'board').manual.meta_he, 'מאושר');
 });
 
-test('noteReopen adds up per event and wave; readReopens returns the days that have a record', async () => {
+test('noteReopen counts a guest once per day and wave; readReopens returns the days that have a record', async () => {
   const m = new Map(), env = { RATE: { get: async k => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); } } };
-  await noteReopen(env, TODAY, TOK, [{ wave: '1' }, { wave: '1' }, { wave: 2 }, { wave: 'x' }]);
-  await noteReopen(env, TODAY, TOK, [{ wave: '1' }]);
+  const A = [{ wave: '1', phone: '972500001001' }, { wave: '1', phone: '972500001002' }, { wave: 2, phone: '972500001003' }, { wave: 'x', phone: '972500001004' }];
+  await noteReopen(env, TODAY, TOK, A);
+  await noteReopen(env, TODAY, TOK, A);   /* the tick was cut and the step ran again: the same guests are not counted twice */
+  await noteReopen(env, TODAY, TOK, [{ wave: '1', phone: '972500001009' }]);
   assert.deepEqual(await readReopens(env, [YEST, TODAY]), { [TODAY]: { aaaaaaaa: { w1: 3, w2: 1 } } });
+});
+
+test('the brain\'s "stuck" check: a send that waits for Meta or for its turn is not stuck; one that is going out and stops is', async () => {
+  const { stuckCandidates } = await import('../brain.js');
+  const row = (state, extra = {}) => ({ id: 'bs:x:' + TODAY, kind: 'send', type: 'board', status: state === 'sending' ? 'in_progress' : 'waiting', planned_n: 25, done_n: 0, planned_at: new Date(NOW - 36e5).toISOString(), manual: { state }, ...extra });
+  const cand = st => stuckCandidates({ days: [{ items: [st] }] }, { sendOpen: true, now: NOW }).length;
+  assert.equal(cand(row('waiting')), 0); assert.equal(cand(row('scheduled')), 0); assert.equal(cand(row('sending')), 1);
+  assert.equal(cand({ id: 'send:a|w1:' + TODAY, kind: 'send', type: 'w1', status: 'waiting', planned_n: 25, done_n: 0, planned_at: new Date(NOW - 36e5).toISOString(), resend: true, resend_soft: true }), 0);
+  const p = composePlan(INPUT());
+  assert.equal(resendRow(p).resend_soft, true, 'a row made from the markers alone says so');
+  assert.ok(!resendRow(composePlan(INPUT({ reopens: { [TODAY]: { aaaaaaaa: { w1: 25 } } } }))).resend_soft);
 });
