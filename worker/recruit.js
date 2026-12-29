@@ -16,8 +16,10 @@
    ========================================================================== */
 import { normPhone, isIlMobile, kvPrefix } from './lib.js';
 
-export const STATUSES = ['new', 'active', 'irrelevant', 'fired'];
-export const STATUS_HE = { new: 'השאירה פרטים', active: 'פעילה', irrelevant: 'לא רלוונטית', fired: 'פוטרה' };
+/* 29/12 (Richard: "סטטוסים כמו לידים, שנדע עם מי דיברנו ומי מתאימה, ולהפריד מהדיילות שכבר גויסו"): the steps of an applicant
+   (new → called → talked → fit), then active = recruited, she moves to the team list. irrelevant / fired close a record. */
+export const STATUSES = ['new', 'called', 'talked', 'fit', 'active', 'irrelevant', 'fired'];
+export const STATUS_HE = { new: 'השאירה פרטים', called: 'חויג, לא ענתה', talked: 'דיברנו', fit: 'מתאימה', active: 'גויסה', irrelevant: 'לא רלוונטית', fired: 'פוטרה' };
 export const AREAS = ['צפון', 'חיפה והקריות', 'שרון', 'מרכז', 'שפלה', 'ירושלים והסביבה', 'דרום', 'אילת'];   /* north to south */
 export const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'מוצ״ש'];
 const ilDay = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(ms));
@@ -78,11 +80,27 @@ const view = (r, sh, today, staff) => { const mine = sh[r.phone] || [];
   return { phone: r.phone, name: r.name, city: r.city || '', areas: r.areas || [], days: r.days || [], off: (r.off || []).filter(x => x >= today), exp: r.exp || '', car: r.car === true ? true : r.car_asked ? false : null,   /* null = the form did not ask yet (before 27/12) */ note: r.note || '',
     status: STATUSES.includes(r.status) ? r.status : 'new', team_note: r.team_note || '', at: r.at || '', updated_at: r.updated_at || '', src: r.src || '', flag: r.flag || '',
     staff: !!staff, form: !!r.form, events: mine.filter(x => x.date < today).length, coming: mine.filter(x => x.date >= today).length, shifts: mine.slice(0, 40),
-    ratings: r.ratings || [], stars: avgStars(r.ratings) }; };
+    ratings: r.ratings || [], stars: avgStars(r.ratings), calls: (r.contacts || []).length, last_call: ((r.contacts || [])[0] || {}).at || '',
+    to_rate: mine.filter(x => x.date < today && !(r.ratings || []).some(q => q.tok8 === x.tok8)).slice(0, 3) }; };
+/* 27/12 (Richard: "active = she is in the hostess list, no retyping"): becoming active writes the SAME record the hostess
+   screen writes (staff:<phone> + staffsid:<sid>), with her areas, car and experience on it, and adds the dates she marked
+   to hostunavail:<phone> (the list the assignment screen reads). Nothing is sent to her here: the report link goes out
+   from the hostess screen, or with the monthly link. A hostess who is already there keeps her record; only details are added. */
+const hex = n => Array.from(crypto.getRandomValues(new Uint8Array(n / 2)), x => x.toString(16).padStart(2, '0')).join('');
+export async function enroll(env, rec, now) {
+  const k = 'staff:' + rec.phone, prev = pj(await env.RATE.get(k).catch(() => null) || 'null');
+  if (prev && prev.role && prev.role !== 'hostess') return prev;   /* the number belongs to somebody of the team: left alone */
+  const st = { ...(prev || {}), name: (prev && prev.name) || rec.name, role: 'hostess', g: (prev && prev.g) || 'f', sid: (prev && prev.sid) || hex(12), at: (prev && prev.at) || new Date(now).toISOString(),
+    areas: rec.areas || [], car: !!rec.car, exp: rec.exp || '', from: (prev && prev.from) || (prev ? '' : 'recruit') };
+  await env.RATE.put(k, JSON.stringify(st)); await env.RATE.put('staffsid:' + st.sid, rec.phone);
+  const off = (rec.off || []).filter(x => x >= ilDay(now));
+  if (off.length) { const uk = 'hostunavail:' + rec.phone, cur = pj(await env.RATE.get(uk).catch(() => null) || 'null') || []; await env.RATE.put(uk, JSON.stringify([...new Set([...cur, ...off])].sort().slice(-200)), { expirationTtl: 500 * 86400 }); }
+  return st;
+}
 /* a hostess who was added in the hostess screen and never filled the form */
 const fromStaff = (phone, st) => ({ phone, name: String(st.name || '').slice(0, 60), status: 'active', at: st.at || '', ratings: [] });
 
-/* MANAGER: POST /api/hostess-cands {action: list | set | rate | unrate} */
+/* MANAGER: POST /api/hostess-cands {action: list | set | touch | untouch | rate | unrate} */
 export async function handleCands(request, env, origin, d) {
   let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
   if (!d.isAdmin(env, b.admin_key || request.headers.get('x-admin-key') || '')) return d.deny(403, 'bad-admin-key', origin);
@@ -115,6 +133,12 @@ export async function handleCands(request, env, origin, d) {
     if (b.name != null && clean(b.name, 60).length >= 2) rec.name = clean(b.name, 60);
     if (b.city != null) rec.city = clean(b.city, 40);
     if (b.flag === '') delete rec.flag;
+  } else if (action === 'touch') {
+    /* one tap after a call: when and who. The first call moves a new applicant to "called"; a later status is never moved back. */
+    rec.contacts = [{ at: new Date(now).toISOString(), by: who, kind: 'call' }, ...(rec.contacts || [])].slice(0, 50);
+    if ((rec.status || 'new') === 'new') rec.status = 'called';
+  } else if (action === 'untouch') {
+    rec.contacts = (rec.contacts || []).slice(1);
   } else if (action === 'rate') {
     const stars = Math.floor(Number(b.stars)); if (!(stars >= 1 && stars <= 5)) return d.okJson({ ok: false, error: 'bad-stars' }, origin);
     rec.ratings = [{ id: 'r' + now.toString(36), at: new Date(now).toISOString(), by: who, tok8: /^[0-9a-f]{8}$/.test(String(b.tok8 || '')) ? b.tok8 : '', event: clean(b.event, 80), date: /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || '')) ? b.date : '', stars, note: clean(b.note, 300) }, ...(rec.ratings || [])].slice(0, 200);
@@ -123,5 +147,6 @@ export async function handleCands(request, env, origin, d) {
   } else return d.deny(400, 'unknown-action', origin);
   rec.updated_at = new Date(now).toISOString();
   await env.RATE.put('hcand:' + phone, JSON.stringify(rec));
-  return d.okJson({ ok: true, changed: true, row: view(rec, await shiftsOf(env, [phone]), today, st) }, origin);
+  const st2 = rec.status === 'active' && action === 'set' ? await enroll(env, rec, now) : st;
+  return d.okJson({ ok: true, changed: true, row: view(rec, await shiftsOf(env, [phone]), today, st2 && st2.role === 'hostess' ? st2 : null) }, origin);
 }

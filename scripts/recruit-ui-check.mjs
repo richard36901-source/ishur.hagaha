@@ -14,8 +14,8 @@ async function ctx(w, h) { const cx = await browser.newContext({ viewport: { wid
     const H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Key' }; if (rq.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: H, body: '{}' });
     let b = null; try { b = JSON.parse(rq.postData() || 'null'); } catch (e) {} let out = { ok: true };
     if (u.pathname === '/api/hostess-apply') { posts.push(['apply', b]); out = { ok: true }; }
-    if (u.pathname === '/api/hostess-cands') { posts.push(['cands', b]); if (b.action === 'set' && b.status) row.status = b.status; if (b.action === 'rate') { row.ratings = [{ id: 'r1', at: '2026-12-27T12:00:00Z', tok8: b.tok8, event: b.event, date: b.date, stars: b.stars, note: b.note }]; row.stars = b.stars; }
-      out = b.action === 'list' ? { ok: true, rows: [row], counts: { new: row.status === 'new' ? 1 : 0, active: row.status === 'active' ? 1 : 0, irrelevant: 0, fired: 0 }, statuses: { new: 'השאירה פרטים', active: 'פעילה', irrelevant: 'לא רלוונטית', fired: 'פוטרה' }, areas: ['צפון', 'חיפה והקריות', 'שרון', 'מרכז', 'שפלה', 'ירושלים והסביבה', 'דרום', 'אילת'], days: ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'מוצ״ש'] } : { ok: true, changed: true, row }; }
+    if (u.pathname === '/api/hostess-cands') { posts.push(['cands', b]); if (b.action === 'set' && b.status) row.status = b.status; if (b.action === 'touch') { row.calls = (row.calls || 0) + 1; row.last_call = '2026-12-29T09:00:00Z'; if (row.status === 'new') row.status = 'called'; } if (b.action === 'rate') { row.ratings = [{ id: 'r1', at: '2026-12-27T12:00:00Z', tok8: b.tok8, event: b.event, date: b.date, stars: b.stars, note: b.note }]; row.stars = b.stars; } if (b.action === 'set' && b.status === 'active') row.staff = true;
+      out = b.action === 'list' ? { ok: true, rows: [row], counts: Object.fromEntries(['new', 'called', 'talked', 'fit', 'active', 'irrelevant', 'fired'].map(k => [k, row.status === k ? 1 : 0])), statuses: { new: 'השאירה פרטים', called: 'חויג, לא ענתה', talked: 'דיברנו', fit: 'מתאימה', active: 'גויסה', irrelevant: 'לא רלוונטית', fired: 'פוטרה' }, areas: ['צפון', 'חיפה והקריות', 'שרון', 'מרכז', 'שפלה', 'ירושלים והסביבה', 'דרום', 'אילת'], days: ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'מוצ״ש'] } : { ok: true, changed: true, row }; }
     if (u.pathname === '/api/staff') { posts.push(['staff', b]); row.staff = true; out = { ok: true }; }
     if (u.pathname === '/api/auth/me') out = { ok: true, user: { email: 't@example.test', name: 'בודק', role: 'owner', roles: ['admin'], pages: 'all' } };
     return route.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify(out) }); });
@@ -66,18 +66,35 @@ ok(await page.inputValue('#name') === 'דנה בדיקה' && await page.inputVal
 ok(await page.evaluate(() => document.querySelector('#name').autocomplete === 'name' && document.querySelector('#phone').autocomplete === 'tel-national' && document.querySelector('#name').name === 'name'), 'form: the fields carry the names a browser needs to offer its saved details');
 const fresh = await ctx(390, 844); await fresh.goto(base + '/jobs'); await fresh.waitForTimeout(400);
 ok(await fresh.inputValue('#name') === '' && await fresh.inputValue('#phone') === '', 'form: a new device starts empty');
-/* the workers area */
-page = await ctx(1280, 900); await page.goto(base + '/next/recruits.html'); await page.waitForSelector('.r');
-ok(/דנה בדיקה/.test(await page.textContent('.r')) && /עבדה ב־2 אירועים · 1 בדרך/.test(await page.textContent('.r')) && /השאירה פרטים · 1/.test(await page.textContent('#tabs')), 'area: the applicant shows with events worked and the status count');
-await page.click('.r summary'); if (shots) await page.screenshot({ path: path.join(shots, 'recruits-1280-TEST.png') });
-await page.selectOption('[data-r=shift]', '0'); await page.selectOption('[data-r=stars]', '4'); await page.fill('[data-r=note]', 'הגיעה בזמן'); await page.click('[data-rate]'); await page.waitForSelector('.rt');
-ok(posts.some(p => p[0] === 'cands' && p[1].action === 'rate' && p[1].stars === 4 && p[1].tok8 === 'bbbbbbbb' && p[1].event === 'חתונת בדיקה ב' && p[1].date === '2026-12-20') && /חתונת בדיקה ב/.test(await page.textContent('.rt')), 'area: a rating on an event she worked is saved and listed');
-await page.selectOption('[data-f=status]', 'active'); await page.waitForTimeout(400);
-ok(posts.some(p => p[0] === 'cands' && p[1].action === 'set' && p[1].status === 'active') && /פעילה · 1/.test(await page.textContent('#tabs')), 'area: the status change is saved and she moves to פעילה', await page.textContent('#tabs'));
-await page.click('[data-tab=active]'); await page.waitForSelector('.r'); if (!(await page.isVisible('[data-enroll]'))) await page.click('.r summary');
-ok(await page.isVisible('[data-enroll]'), 'area: an active applicant who is not on the hostess list gets the add button');
-await page.click('[data-enroll]'); await page.waitForTimeout(500);
-ok(posts.some(p => p[0] === 'staff' && p[1].act === 'add' && p[1].phone === '972501112233' && p[1].name === 'דנה בדיקה') && !(await page.isVisible('[data-enroll]')), 'area: the button adds her through the existing staff route, then goes away');
-ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'area: no sideways scroll');
+/* the workers area: phone first */
+row.to_rate = [{ tok8: 'bbbbbbbb', date: '2026-12-20', name: 'חתונת בדיקה ב' }];
+page = await ctx(390, 844); await page.goto(base + '/next/recruits.html'); await page.waitForSelector('.r');
+const card = () => page.textContent('.r');
+ok(/דנה בדיקה/.test(await card()) && /עבדה ב־2 אירועים/.test(await card()) && /1 בדרך/.test(await card()) && /השאירה פרטים · 1/.test(await page.textContent('#tabs')), 'area: the card shows who she is, events worked, events coming, and the status count');
+ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.r .acts > *, .r .pick button, #tabs .tab')].every(e => e.getBoundingClientRect().height >= 44)), 'area: at 390 nothing scrolls sideways and every action is at least 44px high');
+ok(await page.evaluate(() => { const a = [...document.querySelectorAll('.r .acts > *')]; return a.length === 4 && a[0].getAttribute('href') === 'tel:+972501112233' && a[1].getAttribute('href') === 'https://wa.me/972501112233' && a[2].hasAttribute('data-touch') && a[3].tagName === 'SELECT'; }), 'area: call, WhatsApp, the call mark and the status are on the card itself, no opening needed');   /* 29/12 the call mark was added */
+if (shots) await page.screenshot({ path: path.join(shots, 'recruits-390-TEST.png'), fullPage: true });
+ok(/איך היא הייתה ב/.test(await card()) && /חתונת בדיקה ב/.test(await page.textContent('.ask')), 'area: the card asks about the event she worked and was not rated for');
+row.to_rate = [];
+await page.click('.ask [data-quick="4"]'); await page.waitForTimeout(400);
+ok(posts.some(p => p[0] === 'cands' && p[1].action === 'rate' && p[1].stars === 4 && p[1].tok8 === 'bbbbbbbb' && p[1].event === 'חתונת בדיקה ב' && p[1].date === '2026-12-20') && !(await page.isVisible('.ask')) && /4 ★/.test(await card()), 'area: one tap rates that event; the question goes away and the average shows');
+row.staff = false;
+/* 29/12: one tap after a call marks it and moves a new applicant to "called"; the recruited ones live in their own list */
+await page.click('.r [data-touch]'); await page.waitForTimeout(400);
+ok(posts.some(p => p[0] === 'cands' && p[1].action === 'touch') && /חויג, לא ענתה · 1/.test(await page.textContent('#tabs')) && /השאירה פרטים · 0/.test(await page.textContent('#tabs')), 'area: "חייגתי" records the call and she moves to חויג', await page.textContent('#tabs'));
+await page.click('[data-tab=called]'); await page.waitForSelector('.r');
+ok(/חויג/.test(await page.textContent('.r .sub')), 'area: the card says she was called', await page.textContent('.r .sub'));
+await page.selectOption('.r [data-f=status]', 'active'); await page.waitForTimeout(400);
+ok(posts.some(p => p[0] === 'cands' && p[1].action === 'set' && p[1].status === 'active') && /הדיילות שלנו · 1/.test(await page.textContent('#seg')) && /מועמדות · 0/.test(await page.textContent('#seg')) && !/גויסה/.test(await page.textContent('#tabs')), 'area: a recruited hostess leaves the applicants and is counted under הדיילות שלנו', await page.textContent('#seg'));
+await page.click('[data-seg=team]'); await page.waitForSelector('.r'); await page.click('.r [data-more]'); await page.waitForSelector('.r .more');
+ok(/לא יכולה ב/.test(await card()) && /מלצרות/.test(await card()) && await page.isVisible('.r [data-f=team_note]') && (await page.locator('.r [data-f=areas]').count()) === 8, 'area: "all the details" opens her dates, experience, areas and the team note');
+if (shots) await page.screenshot({ path: path.join(shots, 'recruits-open-390-TEST.png'), fullPage: true });
+await page.click('.r [data-manual="5"]'); await page.waitForTimeout(300);
+ok(!posts.some(p => p[0] === 'cands' && p[1].action === 'rate' && p[1].stars === 5), 'area: a typed rating without an event name is not sent');
+await page.fill('.r [data-r=event]', 'אירוע בדיקה ג'); await page.click('.r [data-manual="5"]'); await page.waitForTimeout(400);
+ok(posts.some(p => p[0] === 'cands' && p[1].action === 'rate' && p[1].stars === 5 && p[1].event === 'אירוע בדיקה ג'), 'area: a rating for an event typed by hand is saved');
+ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'area: no sideways scroll with the details open');
+const wide = await ctx(1280, 900); await wide.goto(base + '/next/recruits.html'); await wide.waitForSelector('#seg .tab'); await wide.click('[data-seg=team]'); await wide.waitForSelector('.r');   /* 29/12 she was recruited above, so she is in the team list */
+ok(await wide.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'area: fits a wide screen too'); if (shots) await wide.screenshot({ path: path.join(shots, 'recruits-1280-TEST.png') });
 ok(!errs.length, 'no script errors', errs.join(' | '));
 await browser.close(); server.close(); console.log(`\n${n - fail} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

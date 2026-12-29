@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { CHANGE_ROUTES } from '../index.js';
-import { parseApply, handleApply, handleCands, avgStars, cleanOff, STATUSES } from '../recruit.js';
+import { parseApply, handleApply, handleCands, avgStars, cleanOff, enroll, STATUSES } from '../recruit.js';
 import { rolesOf } from '../roles.js';
 import { okJson, deny, isAdmin } from '../lib.js';
 
@@ -65,7 +65,7 @@ test('the workers area: worked events come from real shifts (past only); existin
   assert.equal(l.rows.length, 2); const a = l.rows.find(r => r.phone === P1), m = l.rows.find(r => r.phone === P2);
   assert.deepEqual([a.events, a.coming, a.staff, a.form, a.status], [2, 1, false, true, 'new']); assert.equal(a.shifts[0].date, '2027-01-05');
   assert.deepEqual([m.name, m.events, m.staff, m.form, m.status], ['מיכל בדיקה', 1, true, false, 'active']);
-  assert.deepEqual(l.counts, { new: 1, active: 1, irrelevant: 0, fired: 0 }); assert.deepEqual(Object.keys(l.statuses), STATUSES);
+  assert.deepEqual(l.counts, { new: 1, called: 0, talked: 0, fit: 0, active: 1, irrelevant: 0, fired: 0 });   /* 29/12 Richard: the applicant steps were added */ assert.deepEqual(Object.keys(l.statuses), STATUSES);
   assert.equal((await cands(env, OWNER, { action: 'set', phone: P1, status: 'boss' })).error, 'bad-status');
   assert.equal((await cands(env, OWNER, { action: 'set', phone: P1, status: 'fired', areas: ['צפון', 'x'], team_note: 'איחרה פעמיים' })).row.status, 'fired');
   assert.equal((await cands(env, OWNER, { action: 'rate', phone: P1, stars: 9 })).error, 'bad-stars');
@@ -105,4 +105,46 @@ test('27/12 the dates she cannot work: real Sunday-to-Thursday dates in the comi
   const env = mkEnv(); await apply(env, { ...FORM, off: ['2027-01-05', '2026-12-30', '2027-01-02'], note: 'אפשר רק אחרי 18:00?' });
   const r = JSON.parse(env.RATE.m.get('hcand:' + P1)); assert.deepEqual(r.off, ['2026-12-30', '2027-01-05']); assert.equal(r.note, 'אפשר רק אחרי 18:00?');
   const l = await cands(env, OWNER, { action: 'list' }); assert.deepEqual(l.rows[0].off, ['2026-12-30', '2027-01-05']); assert.equal(l.rows[0].note, 'אפשר רק אחרי 18:00?');
+});
+
+test('27/12 active = she is on the hostess list with her details and her dates, once, and nothing is sent to her', async () => {
+  const env = mkEnv(); posts.length = 0;
+  await apply(env, { ...FORM, off: ['2026-12-30', '2027-01-05'] });
+  assert.equal(env.RATE.m.has('staff:' + P1), false, 'an applicant is not a hostess yet');
+  const r = await cands(env, OWNER, { action: 'set', phone: P1, status: 'active' });
+  const st = JSON.parse(env.RATE.m.get('staff:' + P1));
+  assert.deepEqual([st.name, st.role, st.g, st.areas, st.car, st.exp, st.from], ['דנה בדיקה', 'hostess', 'f', ['מרכז', 'שפלה'], true, 'מלצרות', 'recruit']);
+  assert.match(st.sid, /^[0-9a-f]{12}$/); assert.equal(env.RATE.m.get('staffsid:' + st.sid), P1); assert.equal(st.link_sent_at, undefined, 'no link was sent');
+  assert.deepEqual(JSON.parse(env.RATE.m.get('hostunavail:' + P1)), ['2026-12-30', '2027-01-05']); assert.equal(r.row.staff, true);
+  /* a second change keeps the same record and the same personal link; a new area reaches the hostess list */
+  await cands(env, OWNER, { action: 'set', phone: P1, areas: ['צפון'] });
+  const st2 = JSON.parse(env.RATE.m.get('staff:' + P1)); assert.equal(st2.sid, st.sid); assert.equal(st2.at, st.at); assert.deepEqual(st2.areas, ['צפון']);
+  assert.equal([...env.RATE.m.keys()].filter(k => k.startsWith('staff:9725')).length, 1, 'one record, not two');
+  assert.equal((await cands(env, OWNER, { action: 'list' })).rows.length, 1, 'one row in the recruiting area');
+  /* a hostess who was already on the list keeps her name, link and dates; only details are added */
+  const P2 = '972502223344'; env.RATE.m.set('staff:' + P2, JSON.stringify({ name: 'מיכל בדיקה', role: 'hostess', g: 'f', sid: 'aaaaaaaaaaaa', at: '2026-11-01T00:00:00Z', link_sent_at: '2026-12-01T00:00:00Z' })); env.RATE.m.set('hostunavail:' + P2, JSON.stringify(['2027-01-10']));
+  await apply(env, { ...FORM, name: 'מיכל ב', phone: '0502223344', off: ['2027-01-12'] }, '4.4.4.4'); await cands(env, OWNER, { action: 'set', phone: P2, status: 'active' });
+  const m = JSON.parse(env.RATE.m.get('staff:' + P2)); assert.deepEqual([m.name, m.sid, m.link_sent_at, m.from], ['מיכל בדיקה', 'aaaaaaaaaaaa', '2026-12-01T00:00:00Z', '']); assert.deepEqual(JSON.parse(env.RATE.m.get('hostunavail:' + P2)), ['2027-01-10', '2027-01-12']);
+  /* a number of the team is never turned into a hostess */
+  env.RATE.m.set('staff:972503334455', JSON.stringify({ name: 'בעלים', role: 'owner' })); assert.equal((await enroll(env, { phone: '972503334455', name: 'x' }, Date.now())).role, 'owner');
+  /* not relevant / let go does not write a hostess record */
+  await apply(env, { ...FORM, phone: '0506667788' }, '5.5.5.5'); await cands(env, OWNER, { action: 'set', phone: '972506667788', status: 'irrelevant' }); assert.equal(env.RATE.m.has('staff:972506667788'), false);
+});
+test('27/12 the event she still has to be rated for: a past shift with no rating, until it is rated', async () => {
+  const env = mkEnv({ hostshiftidx: JSON.stringify(['aaaaaaaa:' + P1, 'cccccccc:' + P1]), ['hostshift:aaaaaaaa:' + P1]: JSON.stringify({ date: '2026-12-10', name: 'חתונת בדיקה א' }), ['hostshift:cccccccc:' + P1]: JSON.stringify({ date: '2027-01-05', name: 'חתונת בדיקה ג' }) });
+  await apply(env, FORM);
+  let row = (await cands(env, OWNER, { action: 'list' })).rows[0]; assert.deepEqual(row.to_rate.map(x => x.tok8), ['aaaaaaaa'], 'only the past one');
+  row = (await cands(env, OWNER, { action: 'rate', phone: P1, stars: 5, tok8: 'aaaaaaaa', event: 'חתונת בדיקה א', date: '2026-12-10' })).row; assert.deepEqual(row.to_rate, []); assert.equal(row.stars, 5);
+});
+
+test('29/12 a call mark: the first one moves a new applicant to called, a later status stays, and the count shows', async () => {
+  const env = mkEnv(); await apply(env, FORM);
+  const a = await cands(env, OWNER, { action: 'touch', phone: P1 });
+  assert.deepEqual([a.row.status, a.row.calls, !!a.row.last_call], ['called', 1, true]);
+  await cands(env, OWNER, { action: 'set', phone: P1, status: 'fit' });
+  const b2 = await cands(env, OWNER, { action: 'touch', phone: P1 });
+  assert.deepEqual([b2.row.status, b2.row.calls], ['fit', 2]);
+  const c = await cands(env, OWNER, { action: 'untouch', phone: P1 }); assert.equal(c.row.calls, 1);
+  for (const s of ['called', 'talked', 'fit']) assert.equal((await cands(env, OWNER, { action: 'set', phone: P1, status: s })).row.status, s);
+  assert.equal(JSON.parse(await env.RATE.get('staff:' + P1)), null, 'not on the hostess list before she is recruited');
 });
