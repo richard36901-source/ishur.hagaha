@@ -420,3 +420,62 @@ test('profit: the alcohol payment is one add-on line, the alcohol hostess is one
   assert.deepEqual(hostessCosts([], shifts, { from: '2026-01-01', own: [HOST_A] }).alcohol, {}, 'an owner works it unpaid');
   assert.deepEqual(hostessCosts([], [shifts[1]], { from: '2026-01-01' }).alcohol, {});
 });
+
+// ── the screens: the admin quote builder asks for the switch, and the clients screen counts the missing alcohol hostess ──
+import { readFileSync as readSrc } from 'node:fs';
+import vmScreens from 'node:vm';
+const srcOf = p => readSrc(new URL('../../' + p, import.meta.url), 'utf8');
+
+test('admin: the quote builder learns from the Worker whether the add-on is offered (action state), and only an admin may ask', async () => {
+  assert.deepEqual((await admin(env(), '/api/alcohol-admin', { action: 'state' })).body, { ok: true, on: true });
+  assert.deepEqual((await admin(env({}, { ALCOHOL_ADDON: 'off' }), '/api/alcohol-admin', { action: 'state' })).body, { ok: true, on: false });
+  const noVar = env({}, {});
+  assert.equal((await admin(noVar, '/api/alcohol-admin', { action: 'state' })).body.on, false, 'a missing switch is off');
+  assert.equal((await post(env(), '/api/alcohol-admin', { admin_key: 'bad', action: 'state' })).status, 403);
+});
+
+test('admin quote builder: the alcohol line is 590 with hostesses and 800 alone, and is never sent while the add-on is off', () => {
+  const w = { Intl, Date, Promise, console }; w.window = w; w.self = w;
+  vmScreens.runInNewContext(srcOf('config.js'), w); vmScreens.runInNewContext(srcOf('assets/paylink-gen.js'), w);
+  const G = w.IshurPayLinkGen, cfg = w.ISHUR_CONFIG;
+  assert.ok(G && typeof G.payload === 'function' && typeof G.price === 'function', 'the builder exposes its pure halves');
+  const base = { plan: 'basic', records: 100, hostesses: 0, name: 'דנה בדיקה', phone: '0500000101', occasion: 'wedding', event_date: '', alcohol: true };
+  assert.equal(G.payload({ ...base, alcohol_on: false }, cfg).addons.alcohol, false, 'switch off: not sent');
+  assert.equal(G.payload({ ...base, alcohol_on: true }, cfg).addons.alcohol, true);
+  const line = s => (G.price(s, cfg).lines.find(l => /ניהול אלכוהול/.test(l.label)) || {}).price;
+  assert.equal(line({ ...base, alcohol_on: true }), 800);
+  assert.equal(line({ ...base, alcohol_on: true, hostesses: 2 }), 590);
+  assert.equal(line({ ...base, alcohol_on: false }), undefined);
+  /* the preview equals the server's price */
+  for (const h of [0, 2]) {
+    const q = priceQuote({ plan: 'basic', records: 100, name: 'דנה בדיקה', phone: '0500000101', occasion: 'wedding', addons: { hostesses: h, alcohol: true } }).quote;
+    assert.equal(q.lines.find(l => l.key === 'alcohol').price, line({ ...base, alcohol_on: true, hostesses: h }), 'hostesses ' + h);
+  }
+});
+
+test('clients screen: an event that bought the add-on counts in "דורש שיבוץ" until its alcohol hostess is assigned', () => {
+  const w = { Intl, Date, Promise }; w.window = w; vmScreens.runInNewContext(srcOf('assets/client-card.js'), w);
+  const C = w.IshurClientCard, NOW = Date.parse('2026-12-22T10:00:00Z');
+  const tA = 'aaaa0001', tB = 'aaaa0002', tC = 'aaaa0003', full = t => t + '-0000-4000-8000-000000000000';
+  const J = { ok: true, staff: [{ phone: HOST_A, name: 'נועה בדיקה' }, { phone: HOST_B, name: 'מיכל בדיקה' }], events: [
+    { tok8: tA, date: '2027-02-01', need: 0, assigned: [] },             /* alcohol alone, nobody yet */
+    { tok8: tB, date: '2027-02-01', need: 1, assigned: [HOST_B] },      /* hostesses complete, alcohol hostess assigned */
+    { tok8: tC, date: '2026-12-25', need: 2, assigned: [HOST_B] }],     /* one regular hostess missing and the alcohol one, in 3 days */
+    alcohol: { [tA]: { phone: '' }, [tB]: { phone: HOST_A }, [tC]: { phone: '' } } };
+  assert.equal(C._take(J), true);
+  const a = C.needs({ token: full(tA), date: '2027-02-01' }, {}, NOW);
+  assert.equal(a.label, 'ניהול אלכוהול · חסרה דיילת'); assert.equal(a.missing, 0); assert.equal(a.alcohol, true);
+  assert.equal(C.needs({ token: full(tB), date: '2027-02-01' }, {}, NOW), null, 'everything assigned: not in the chip');
+  const c = C.needs({ token: full(tC), date: '2026-12-25' }, {}, NOW);
+  assert.equal(c.missing, 1); assert.equal(c.urgent, true); assert.match(c.label, /^חסרה דיילת · עוד 3 ימים \+ אלכוהול$/);
+  assert.equal(C.needs({ token: full(tA), date: '2027-02-01' }, { hold: true }, NOW), null, 'a held event is not chased');
+  assert.equal(C.needs({ token: full(tA), date: '2027-02-01', cancelled: true }, {}, NOW), null);
+  assert.equal(C.alcohol({ token: full(tB) }).name, 'נועה בדיקה');
+  assert.equal(C.alcohol({ token: 'bbbb0009-0000-4000-8000-000000000000' }), null, 'an event that did not buy it');
+  assert.match(C.hostBlock({ token: full(tA), date: '2027-02-01' }, NOW), /ניהול אלכוהול · חסרה דיילת/);
+  /* an answer of the Worker without the alcohol field (switch off, nothing bought) changes nothing */
+  const C2 = (() => { const x = { Intl, Date, Promise }; x.window = x; vmScreens.runInNewContext(srcOf('assets/client-card.js'), x); return x.IshurClientCard; })();
+  C2._take({ ok: true, staff: J.staff, events: J.events });
+  assert.equal(C2.needs({ token: full(tA), date: '2027-02-01' }, {}, NOW), null);
+  assert.equal(C2.needs({ token: full(tC), date: '2026-12-25' }, {}, NOW).label, 'חסרה דיילת · עוד 3 ימים');
+});
