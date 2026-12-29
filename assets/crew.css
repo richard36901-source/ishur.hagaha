@@ -182,3 +182,81 @@ div.card[data-person][hidden]{display:none}
 .p-role{font-size:.95rem;color:var(--ink2,#5d6b64)}
 .p-chips{display:inline-flex;gap:.3rem;margin-inline-start:.4rem;vertical-align:middle}
 .p-chips span{font-size:.72rem;font-weight:600;padding:.1rem .45rem;border:1px solid var(--line);border-radius:8px}
+
+/* ── 29/12 the week board (סידור עבודה): the three call-centre shifts and the events, day by day ── */
+.bd table{width:100%;border-collapse:separate;border-spacing:4px;table-layout:fixed}
+.bd th{font-weight:500;font-size:.74rem;color:var(--ink3);text-align:center;line-height:1.25;padding:.15rem 0;vertical-align:middle}
+.bd th b{display:block;font-size:.84rem;color:var(--ink);font-weight:600}
+.bd th small{display:block;font-size:.7rem}
+.bd th.today b{color:var(--pine)}
+.bd td{padding:0;vertical-align:top;height:1px}
+.bc{appearance:none;font:inherit;color:inherit;width:100%;height:100%;min-height:56px;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:.3rem;cursor:pointer;display:flex;flex-direction:column;align-items:stretch;gap:.2rem;text-align:start;-webkit-tap-highlight-color:transparent;transition:border-color .15s ease-out,background-color .15s ease-out}
+.bc:active{background:var(--rail)}
+.bc:focus-visible{outline:2px solid var(--pine);outline-offset:1px}
+.bc.today{border-color:var(--pine)}
+.bc.sel{box-shadow:inset 0 0 0 1px var(--pine);border-color:var(--pine)}
+.bc.off{background:var(--rail);cursor:default}
+.bc:disabled{cursor:default;color:inherit;opacity:1}
+.bc:disabled:not(.off){opacity:.6}
+.bn,.ba{display:block;border-radius:5px;padding:.12rem .35rem;font-size:.8rem;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bn{background:var(--pine);color:var(--paper);font-weight:600}
+.bn.h{background:transparent;color:var(--ink);border:1px solid var(--gold)}
+.bn.w{box-shadow:inset 0 -2px 0 var(--warn)}
+.bn small{display:block;font-weight:400;font-size:.68rem;opacity:.85}
+.ba{border:1px dashed var(--line);color:var(--ink3)}
+.be{display:flex;flex-direction:column;gap:.15rem}
+.be b{font-size:.76rem;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.bm{font-size:.72rem;color:var(--warn);font-weight:600;line-height:1.25}
+.bx{font-size:.76rem;color:var(--ink3);text-align:center;margin:auto 0}
+.bx.need{color:var(--ink2)}
+.bkey{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.5rem 0 .8rem}
+.bkey .bn,.bkey .ba{display:inline-block}
+.bd.wide{display:none}
+.bd.narrow th[scope=row]{width:3.1rem}
+@media (min-width:800px){.bd.wide{display:block}.bd.narrow{display:none}.bd.wide th[scope=row]{width:5.2rem}.bc{min-height:72px}.cw-adm .cw-wrap:has(.bd){max-width:1100px}}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:.8rem;padding:.45rem 0;border-top:1px solid var(--line)}
+.prow.no b{color:var(--ink3);font-weight:500}
+.prow.in b{color:var(--pine)}
+.pev{font-size:.92rem;margin:.9rem 0 .2rem}
+/* the month: its events, with who works them */
+.mev{padding:.2rem .95rem}
+.mrow{appearance:none;font:inherit;color:inherit;background:none;border:0;border-top:1px solid var(--line);width:100%;display:flex;gap:.8rem;align-items:flex-start;text-align:start;padding:.55rem 0;min-height:48px;cursor:pointer}
+.mrow:first-child{border-top:0}
+.mrow .md{flex:none;width:4.2rem;color:var(--ink2);font-size:.86rem}
+.mrow .mn{min-width:0;font-size:.9rem}
+.mrow .mw{display:block;font-size:.84rem;color:var(--ink2)}
+
+/* ── 29/12 attendance ── */
+.att summary{display:flex;align-items:center;justify-content:space-between;gap:.8rem;cursor:pointer;min-height:44px}
+.att-flag{flex:none;font-size:.78rem;font-weight:600;color:var(--warn);border:1px solid var(--warn);border-radius:6px;padding:.15rem .5rem}
+.att-day{border-top:1px solid var(--line);padding:.7rem 0 .5rem;margin-top:.6rem}
+.att-h{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+.att-line{margin:.3rem 0 .45rem;font-size:.92rem;line-height:1.6}
+.att-bar{height:10px;border-radius:5px;background:var(--rail);border:1px solid var(--line);overflow:hidden}
+.att-bar i{display:block;height:100%;background:var(--pine)}
+.att-key{display:flex;justify-content:space-between;gap:.6rem;font-size:.76rem;margin-top:.2rem}
+.att-low{margin:.45rem 0 0;color:var(--warn);font-weight:600;font-size:.88rem}
+.att-log{margin-top:.5rem}
+.att-log summary{display:inline-flex;min-height:44px;align-items:center;color:var(--ink2);font-size:.84rem;text-decoration:underline;cursor:pointer}
+.att-log ul{list-style:none;margin:.2rem 0 0;padding:0;font-size:.86rem}
+.att-log li{padding:.35rem 0;border-top:1px solid var(--line);line-height:1.5;overflow-wrap:anywhere}
+.att-dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem .8rem;margin:.5rem 0 0}
+@media (min-width:560px){.att-dl{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.att-dl dt{font-size:.74rem;color:var(--ink3)}
+.att-dl dd{margin:0;font-weight:600}
+/* ── 29/12 payroll ── */
+.paychip{display:inline-block;margin-top:.25rem;font-size:.76rem;font-weight:600;border-radius:6px;padding:.1rem .5rem;border:1px solid var(--line)}
+.paychip.open{color:var(--warn);border-color:var(--warn)}
+.paychip.done{color:var(--pine);border-color:var(--pine)}
+.paybox{border-top:1px solid var(--line);margin-top:.7rem;padding-top:.7rem}
+.pay3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+.pay3>div{border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem;background:var(--rail)}
+.pay3 span{display:block;font-size:.74rem;color:var(--ink3)}
+.pay3 b{font-size:1.05rem}
+.pay3 .open b{color:var(--warn)}
+.paid-line{margin:.6rem 0 0}
+.p-chips span.on{border-color:var(--pine);color:var(--pine)}
+.tile.warn .v{color:var(--warn)}
+.shrow{align-items:end}
+.shrow b{align-self:center}
+.f3{display:grid;grid-template-columns:4.2rem 1fr 1fr;gap:.6rem}

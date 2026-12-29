@@ -21,6 +21,7 @@ const EXPECT = {
   'avail.any':       [1, 1, 0, 0],
   'hours.all':       [1, 1, 0, 0],
   'hours.fix':       [1, 1, 0, 0],
+  'attend.view':     [1, 1, 0, 0],   // 29/12 the attendance tab
   'pay.all':         [1, 0, 0, 0],
   'pay.rates':       [1, 0, 0, 0],
   'settings.owner':  [1, 0, 0, 0],
@@ -41,11 +42,13 @@ test('permissions: an unknown role or action is always refused', () => {
   for (const a of ACTION_IDS) { assert.equal(can('designer', a), false); assert.equal(can('', a), false); assert.equal(can(undefined, a), false); assert.equal(can('__proto__', a), false); }
   for (const r of ROLES) { assert.equal(can(r, 'nope'), false); assert.equal(can(r, 'toString'), false); assert.equal(can(r, 'constructor'), false); assert.equal(can(r, ''), false); }
 });
-test('screens: each role gets only its own tabs, five at most', () => {
-  assert.deepEqual(SCREENS.owner, ['week', 'calendar', 'team', 'hours', 'settings']);
-  assert.deepEqual(SCREENS.manager, ['week', 'calendar', 'team', 'hours']);
+/* 29/12 the rule changed on purpose (Richard asked for an attendance tab for the leads): the owner has six tabs, the
+   manager five; the staff still have three */
+test('screens: each role gets only its own tabs; the staff three, the leads one more for attendance', () => {
+  assert.deepEqual(SCREENS.owner, ['week', 'calendar', 'attend', 'team', 'hours', 'settings']);
+  assert.deepEqual(SCREENS.manager, ['week', 'calendar', 'attend', 'team', 'hours']);
   assert.deepEqual(SCREENS.rep, ['week', 'avail', 'hours']); assert.deepEqual(SCREENS.hostess, ['week', 'avail', 'hours']);
-  for (const r of ROLES) assert.ok(SCREENS[r].length <= 5);
+  for (const r of ROLES) assert.ok(SCREENS[r].length <= 6);
   assert.ok(!permsOf('manager').includes('pay.all') && permsOf('manager', { managerSeesPay: true }).includes('pay.all'));
 });
 
@@ -195,14 +198,14 @@ test('route: who is asking is decided by the channel — link = hostess, Google 
 });
 test('route: every action is checked server-side for every role (the matrix of the route itself)', async () => {
   /* what each role may call at all; 200 = allowed (the answer may still be ok:false for bad input), 403 = refused */
-  const ALLOW = { read: ['owner', 'manager', 'rep', 'hostess'], 'avail-set': ['owner', 'manager', 'rep', 'hostess'], clock: ['rep'], 'shift-set': ['owner', 'manager'], 'shift-del': ['owner', 'manager'], 'plan-build': ['owner', 'manager'], 'plan-save': ['owner', 'manager'], 'cal-link': ['owner', 'manager', 'rep', 'hostess'], 'host-assign': ['owner', 'manager'], 'host-plan': ['owner', 'manager'], 'host-plan-save': ['owner', 'manager'], fix: ['owner', 'manager'], 'rate-set': ['owner'], 'cfg-set': ['owner'] };
+  const ALLOW = { 'pay-mark': ['owner'] /* 29/12; the manager only while the owner's pay switch is on (tested below) */, read: ['owner', 'manager', 'rep', 'hostess'], 'avail-set': ['owner', 'manager', 'rep', 'hostess'], clock: ['rep'], 'shift-set': ['owner', 'manager'], 'shift-del': ['owner', 'manager'], 'plan-build': ['owner', 'manager'], 'plan-save': ['owner', 'manager'], 'cal-link': ['owner', 'manager', 'rep', 'hostess'], 'host-assign': ['owner', 'manager'], 'host-plan': ['owner', 'manager'], 'host-plan-save': ['owner', 'manager'], fix: ['owner', 'manager'], 'rate-set': ['owner'], 'cfg-set': ['owner'] };
   assert.deepEqual([...ROUTE_ACTIONS].sort(), Object.keys(ALLOW).sort());
   const WHO = { owner: OWNER, manager: MANAGER, rep: 'dana@x.co', hostess: SID_H };
   for (const action of ROUTE_ACTIONS) for (const role of ROLES) {
     const r = await call(world(), WHO[role], { action, pid: 'r' + MAYA, on: true, patch: { dow: 1, value: 'off' } });
     assert.equal(r.status, ALLOW[action].includes(role) ? 200 : 403, `${role} → ${action}`);
   }
-  const views = { week: ROLES, avail: ROLES, hours: ROLES, calendar: ['owner', 'manager'], team: ['owner', 'manager'], settings: ['owner'], nope: [] };
+  const views = { week: ROLES, avail: ROLES, hours: ROLES, calendar: ['owner', 'manager'], attend: ['owner', 'manager'], team: ['owner', 'manager'], settings: ['owner'], nope: [] };
   for (const [view, ok] of Object.entries(views)) for (const role of ROLES) assert.equal((await call(world(), WHO[role], { action: 'read', view, pid: 'r' + MAYA })).status, ok.includes(role) ? 200 : 403, `${role} → view ${view}`);
   assert.deepEqual([(await call(world(), OWNER, { action: 'delete-all' })).status, (await call(world(), OWNER, { action: 'constructor' })).j.error], [400, 'unknown-action']);
 });
@@ -462,4 +465,76 @@ test('hostess plan route: a proposal saves nothing; saving goes through the hand
   assert.deepEqual([r.j.saved, r.j.skipped], [1, 3], 'the day off, the past date and the rep are skipped');
   assert.deepEqual(JSON.parse(st.m.get('hostassign:aaaaaaaa')), [HILA]); assert.deepEqual(JSON.parse(st.m.get('hostassign:dddddddd')), [SHIR]); assert.equal(JSON.parse(st.m.get('hostshift:dddddddd:' + SHIR)).date, '2027-01-25');
   assert.equal((await call(st, 'dana@x.co', { action: 'host-plan', events: ev })).status, 403); assert.equal((await call(st, SID_H, { action: 'host-plan-save', assign: [] })).status, 403);
+});
+
+/* ── 29/12 the team area: the week board, attendance, payroll ── */
+import { attendance, lowTalk, balanceOf, PAY_METHODS, openShifts, normShifts } from '../crew.js';
+test('board: the calendar read carries the three shifts and who ANSWERED the weekly link; an assignment through it refuses an event that bought no hostess', async () => {
+  const st = world({ ['repweek:' + DANA]: J({ week: '2027-01-10', at: 'x', can: { '2027-01-14': ['m', 'zz'], '2027-02-20': ['e'] } }), ['hostweek:' + HILA]: J({ week: '2027-01-10', at: 'x', can: ['2027-01-14'], off: ['2027-01-15'] }),
+    'crewcfg': J({ shifts: { m: { from: '08:00', to: '12:00' } } }), 'hostessbook:dddddddd-1': J({ date: '2027-01-14', n: 1 }) });
+  let r = await call(st, MANAGER, { action: 'read', view: 'calendar', from: '2027-01-10', to: '2027-01-16' });
+  assert.deepEqual(r.j.slots.map(x => [x.id, x.he, x.from, x.to]), [['m', 'בוקר', '08:00', '12:00'], ['n', 'צהריים', '13:00', '17:00'], ['e', 'ערב', '17:00', '21:00']]);
+  assert.deepEqual(r.j.said, { ['r' + DANA]: { '2027-01-14': ['m'] }, ['h' + HILA]: { '2027-01-14': ['day'], '2027-01-15': [] } });
+  assert.equal((await call(st, 'dana@x.co', { action: 'read', view: 'calendar' })).status, 403);
+  r = await call(st, MANAGER, { action: 'host-assign', pid: 'h' + HILA, tok8: 'eeeeeeee', date: '2027-01-15', name: 'אירוע בדיקה', on: true, bought_only: true });
+  assert.deepEqual([r.j.ok, r.j.error], [false, 'not-bought']); assert.equal(st.m.get('hostassign:eeeeeeee'), undefined);
+  r = await call(st, MANAGER, { action: 'host-assign', pid: 'h' + HILA, tok8: 'dddddddd', date: '2027-01-14', name: 'חתונת בדיקה', on: true, bought_only: true });
+  assert.equal(r.j.ok, true); assert.deepEqual(JSON.parse(st.m.get('hostassign:dddddddd')), [HILA]); assert.ok(st.m.get('hostshift:dddddddd:' + HILA), 'the pay clock shift is written by the same writer as always');
+  /* the owner changes one setting: the shift hours he set stay */
+  r = await call(st, OWNER, { action: 'cfg-set', cfg: { manager_sees_pay: true } }); assert.deepEqual(r.j.cfg.shifts.m, { from: '08:00', to: '12:00' });
+  assert.deepEqual(openShifts('2027-01-15', normShifts(null)), ['m'], 'Friday'); assert.deepEqual(openShifts('2027-01-16', normShifts(null)), []);
+});
+test('attendance: an agent\'s day in plain numbers, the "mostly without calls" mark, worded actions only; a hostess\'s reports; nobody but the leads', async () => {
+  assert.deepEqual([lowTalk(3601, 900), lowTalk(3600, 0), lowTalk(7200, 1800), lowTalk(7200, 1799)], [true, false, false, true]);
+  const st = world({ ['cctalk:' + DANA + ':2027-01-12']: J({ s: 6900, n: 23 }), ['cctalk:' + MAYA + ':2027-01-12']: J({ s: 600, n: 4 }) });
+  const put = (day, hm, phone, out) => { const tin = ilEpoch(day, hm); return st.put(`callshiftlog:2027-01:${phone}:${tin}`, '1', { metadata: { in: tin, out: tin + out * 60000, by: 'x' } }); };
+  await put('2027-01-12', '10:00', DANA, 220); await put('2027-01-12', '09:00', MAYA, 180);
+  const act = (day, hm, u, a, m) => { const ts = ilEpoch(day, hm); return st.put(`act:${day}:${ts}:${Math.random().toString(16).slice(2, 10)}`, '1', { metadata: { u, a, p: '/api/x', ...(m ? { m: 1, t: 'abcd1234' } : {}) } }); };
+  await act('2027-01-12', '10:05', 'dana@x.co', 'סימנה ליד כ"לא רלוונטי"', true); await act('2027-01-12', '10:20', 'dana@x.co', '/api/leads', false); await act('2027-01-12', '11:00', 'dana@x.co', 'עדכנה תשובה של אורח: מגיעים 2', true);
+  await act('2027-01-12', '10:30', 'maya@x.co', 'משהו של מאיה', true);
+  await st.put(`stafflog:2027-01-10:${ilEpoch('2027-01-10', '17:52')}:${HILA}`, '1', { metadata: { n: 'הילה', k: 'arrive', t: '17:52', at: '17:52', x: 'דיווח עם צילום חי', tok: 'aaaaaaaa-rest', ev: 'חתונת בדיקה', img: 1, lat: 32.08, lon: 34.78, acc: 12 } });
+  await st.put(`stafflog:2027-01-10:${ilEpoch('2027-01-10', '23:40')}:${HILA}`, '1', { metadata: { n: 'הילה', k: 'leave', t: '23:30', at: '23:40', x: 'יצאתי ב 23:30', tok: 'aaaaaaaa-rest', ev: 'חתונת בדיקה' } });
+  await call(st, OWNER, { action: 'host-assign', pid: 'h' + HILA, tok8: 'aaaaaaaa', date: '2027-01-10', name: 'חתונת בדיקה', city: 'אשדוד', on: true });
+  await call(st, OWNER, { action: 'host-assign', pid: 'h' + SHIR, tok8: 'aaaaaaaa', date: '2027-01-10', name: 'חתונת בדיקה', city: 'אשדוד', on: true });
+  const r = await call(st, MANAGER, { action: 'read', view: 'attend', from: '2027-01-12' });
+  assert.deepEqual([r.j.from, r.j.to, r.j.dates.length], ['2027-01-10', '2027-01-16', 7]);
+  const dana = r.j.reps.find(x => x.pid === 'r' + DANA), d = dana.days['2027-01-12'];
+  assert.deepEqual([d.avail, d.talk, d.calls, d.acts, d.low, d.shifts], [13200, 6900, 23, 3, false, [{ from: '10:00', to: '13:40' }]]);
+  assert.deepEqual(d.log, [{ t: '10:05', a: 'סימנה ליד כ"לא רלוונטי"' }, { t: '11:00', a: 'עדכנה תשובה של אורח: מגיעים 2' }], 'only the worded rows, never a route name');
+  assert.ok(!J(d).includes('/api/') && !J(d).includes('מאיה'));
+  const maya = r.j.reps.find(x => x.pid === 'r' + MAYA).days['2027-01-12']; assert.deepEqual([maya.avail, maya.talk, maya.low, maya.acts], [10800, 600, true, 1]);
+  assert.deepEqual(Object.keys(dana.days), ['2027-01-12'], 'a day with nothing is not listed'); assert.deepEqual(dana.tot, { avail: 13200, talk: 6900, calls: 23, acts: 3 });
+  const hila = r.j.hosts.find(x => x.pid === 'h' + HILA).events[0];
+  assert.deepEqual([hila.date, hila.event, hila.arrive, hila.leave, hila.located], ['2027-01-10', 'חתונת בדיקה', '17:52', '23:30', true]);
+  assert.match(hila.photo, /^\/api\/staff-photo\?d=2027-01-10&ts=\d+&p=972500000021&sig=[0-9a-f]{32}$/); assert.equal(hila.tech.length, 2); assert.deepEqual([hila.tech[0].lat, hila.tech[0].acc], [32.08, 12]);
+  const shir = r.j.hosts.find(x => x.pid === 'h' + SHIR).events[0]; assert.deepEqual([shir.arrive, shir.leave, shir.located, shir.photo, shir.tech], ['', '', false, '', []], 'assigned, reported nothing');
+  assert.ok(!/\bip\b/i.test(r.text), 'no device address anywhere');
+  for (const who of ['dana@x.co', SID_H]) assert.equal((await call(st, who, { action: 'read', view: 'attend' })).status, 403);
+});
+test('payroll: an agent\'s month is marked paid with date, method and reference; owed / paid / open; the owners are not in it; amounts only for who sees pay', async () => {
+  assert.deepEqual(balanceOf(475, 300), { owed: 475, paid: 300, open: 175 }); assert.deepEqual(balanceOf(100, 150).open, 0); assert.deepEqual(PAY_METHODS, ['transfer', 'bit', 'cash', 'invoice']);
+  const st = world({ ['crewpay:' + DANA]: J({ mode: 'hour', rate: 50 }), ['crewpay:' + MAYA]: J({ mode: 'hour', rate: 60 }), 'cfg:unpaid_staff': J([MAYA]) });
+  const put = (day, hm, phone, mins) => { const tin = ilEpoch(day, hm); return st.put(`callshiftlog:2027-01:${phone}:${tin}`, '1', { metadata: { in: tin, out: tin + mins * 60000, by: 'x' } }); };
+  await put('2027-01-11', '10:00', DANA, 330); await put('2027-01-11', '10:00', MAYA, 120);
+  let r = await call(st, OWNER, { action: 'read', view: 'hours' }), dana = r.j.people.find(x => x.pid === 'r' + DANA), maya = r.j.people.find(x => x.pid === 'r' + MAYA);
+  assert.deepEqual(dana.balance, { owed: 275, paid: 0, open: 275 }); assert.equal(dana.paid, undefined); assert.deepEqual(dana.roles, ['rep']);
+  assert.deepEqual([maya.unpaid, maya.pay, maya.balance, maya.hours], [true, undefined, undefined, 2], 'an owner: hours yes, payroll no');
+  assert.deepEqual(r.j.methods.map(m => m.he), ['העברה', 'ביט', 'מזומן', 'כנגד חשבונית']);
+  /* the manager: no amounts, and no marking, while the owner's switch is off */
+  r = await call(st, MANAGER, { action: 'read', view: 'hours' }); assert.ok(!/balance|"paid"|"pay"|methods|unpaid/.test(r.text));
+  assert.equal((await call(st, MANAGER, { action: 'pay-mark', pid: 'r' + DANA, month: '2027-01' })).status, 403);
+  for (const bad of [{ pid: 'h' + HILA }, { pid: 'r' + DANA, month: '2027-02' }, { pid: 'r' + DANA, month: 'x' }]) assert.equal((await call(st, OWNER, { action: 'pay-mark', month: '2027-01', ...bad })).j.error, 'bad-input');
+  assert.equal((await call(st, OWNER, { action: 'pay-mark', pid: 'r' + MAYA, month: '2027-01' })).j.error, 'not-in-payroll');
+  r = await call(st, OWNER, { action: 'pay-mark', pid: 'r' + DANA, month: '2027-01', date: '2027-01-12', method: 'bit', ref: '  אסמכתה 4471  ', amount: 9999 });
+  assert.deepEqual([r.j.ok, r.j.changed, r.j.person.balance, r.j.person.paid.method_he, r.j.person.paid.ref, r.j.person.paid.date], [true, true, { owed: 275, paid: 275, open: 0 }, 'ביט', 'אסמכתה 4471', '2027-01-12']);
+  const rec = JSON.parse(st.m.get('crewpaid:r' + DANA + ':2027-01')); assert.deepEqual([rec.amount, rec.by], [275, OWNER], 'the amount is the server\'s, never the request\'s');
+  /* she works two more hours after the payment: they show as open */
+  await put('2027-01-12', '10:00', DANA, 120);
+  r = await call(st, OWNER, { action: 'read', view: 'hours' }); assert.deepEqual(r.j.people.find(x => x.pid === 'r' + DANA).balance, { owed: 375, paid: 275, open: 100 });
+  r = await call(st, OWNER, { action: 'pay-mark', pid: 'r' + DANA, month: '2027-01', on: false }); assert.deepEqual([r.j.person.paid, r.j.person.balance.open], [undefined, 375]); assert.equal(st.m.get('crewpaid:r' + DANA + ':2027-01'), undefined);
+  /* the switch on: the manager sees and marks */
+  await call(st, OWNER, { action: 'cfg-set', cfg: { manager_sees_pay: true } });
+  r = await call(st, MANAGER, { action: 'pay-mark', pid: 'r' + DANA, month: '2027-01', method: 'nope' }); assert.deepEqual([r.j.ok, r.j.person.paid.method_he, r.j.person.paid.date], [true, 'העברה', '2027-01-13']);
+  for (const who of ['dana@x.co', SID_H]) assert.equal((await call(st, who, { action: 'pay-mark', pid: 'r' + DANA, month: '2027-01' })).status, 403);
+  r = await call(st, 'dana@x.co', { action: 'read', view: 'hours' }); assert.ok(!/balance|methods/.test(r.text), 'her own screen is as it was');
 });

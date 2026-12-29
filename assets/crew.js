@@ -20,9 +20,9 @@
   var DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'], DAY1 = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
   var MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   var TABS = { week: ['השבוע', 'M4 5h16v15H4zM4 9h16M8 3v4M16 3v4'], avail: ['זמינות', 'M5 12l4 4 10-10'], hours: ['שעות ושכר', 'M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z'],
-    calendar: ['שיבוץ', 'M4 5h16v15H4zM4 9h16M9 13h2M13 13h2M9 16h2'], team: ['צוות', 'M9 11a3 3 0 100-6 3 3 0 000 6zM3 19c0-3 3-5 6-5s6 2 6 5M17 11a2.5 2.5 0 100-5M21 19c0-2-1.5-3.6-4-4.4'], settings: ['הגדרות', 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'] };
+    calendar: ['שיבוץ', 'M4 5h16v15H4zM4 9h16M9 13h2M13 13h2M9 16h2'], attend: ['נוכחות', 'M9 12l2 2 4-4M12 3a9 9 0 100 18 9 9 0 000-18z'], team: ['צוות', 'M9 11a3 3 0 100-6 3 3 0 000 6zM3 19c0-3 3-5 6-5s6 2 6 5M17 11a2.5 2.5 0 100-5M21 19c0-2-1.5-3.6-4-4.4'], settings: ['הגדרות', 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'] };
   var FLAG = { overlap: 'כבר משובצת בשעות האלה', shabbat: 'שבת או שישי אחרי 13:00', holiday: 'חג או ערב חג', unavailable: 'סומן "לא זמינה"', 'same-day': 'אירוע נוסף באותו יום' };
-  var SOFT = { closed: 'המוקד סגור עכשיו. פתוח שוב ביום ראשון.', 'bad-hours': 'שעת הסיום צריכה להיות אחרי שעת ההתחלה', 'too-long': 'משמרת עד 12 שעות', 'past-date': 'אפשר לשנות רק מהיום והלאה', 'bad-date': 'צריך לבחור תאריך', 'bad-range': 'צריך שעת התחלה ושעת סיום', 'reason-required': 'צריך לכתוב סיבה לתיקון', future: 'אי אפשר לדווח שעות שעוד לא היו', 'unknown-shift': 'המשמרת כבר לא קיימת, רעננו', 'unknown-person': 'האדם הזה כבר לא ברשימה', 'too-many': 'יותר מדי תאריכים, מוחקים ישנים קודם' };
+  var SOFT = { closed: 'המוקד סגור עכשיו. פתוח שוב ביום ראשון.', 'bad-hours': 'שעת הסיום צריכה להיות אחרי שעת ההתחלה', 'too-long': 'משמרת עד 12 שעות', 'past-date': 'אפשר לשנות רק מהיום והלאה', 'bad-date': 'צריך לבחור תאריך', 'bad-range': 'צריך שעת התחלה ושעת סיום', 'reason-required': 'צריך לכתוב סיבה לתיקון', future: 'אי אפשר לדווח שעות שעוד לא היו', 'unknown-shift': 'המשמרת כבר לא קיימת, רעננו', 'unknown-person': 'האדם הזה כבר לא ברשימה', 'too-many': 'יותר מדי תאריכים, מוחקים ישנים קודם', 'no-rate': 'קודם מגדירים לה תעריף, במסך הצוות', 'nothing-to-pay': 'אין סכום לתשלום בחודש הזה', 'not-in-payroll': 'בעלים לא מקבלים שכר מכאן', 'not-bought': 'האירוע הזה לא הזמין דיילות' };
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function first(n) { return String(n || '').split(' ')[0]; }
@@ -85,6 +85,7 @@
     if (S.view === 'avail' && S.arg) b.pid = S.arg;
     if (S.view === 'hours' && S.month) b.month = S.month;
     if (S.view === 'calendar' && S.calFrom) { b.from = S.calFrom; b.to = addDays(S.calFrom, S.calMode === 'month' ? 41 : 6); }
+    if (S.view === 'attend' && S.attFrom) b.from = S.attFrom;
     if (S.view === 'team') { b.from = S.today || undefined; b.to = S.today || undefined; }
     return b;
   }
@@ -233,14 +234,30 @@
     return '<h2>תיקוני שעות</h2><div class="card">' + list.map(function (a) { var was = a.was ? (a.was.in || '—') + '–' + (a.was.out || '—') : 'לא דווח', now = a.now ? (a.now.in || '—') + '–' + (a.now.out || '—') : 'הוסר';
       return '<div class="row" style="padding:.35rem 0;align-items:flex-start"><div><b class="num">' + dm(a.date) + '</b> <span dir="ltr" class="hm">' + esc(was) + '</span> ← <span dir="ltr" class="hm">' + esc(now) + '</span><div class="m">' + esc(a.reason || '') + (withBy && a.name ? ' · ' + esc(a.name) : '') + (withBy && a.by ? ' · תיקון של ' + esc(String(a.by).split('@')[0]) : '') + '</div></div></div>'; }).join('') + '</div>';
   }
+  /* 29/12 payroll: role chips, what is owed / paid / open, the "paid" mark for an agent's month, the agreement one tap away */
+  function roleChips(p) { var rs = p.roles && p.roles.length ? p.roles : [p.role]; return '<span class="p-chips" style="margin-inline:0 .4rem">' + rs.map(function (r) { return '<span' + (r === p.role ? ' class="on"' : '') + '>' + (r === 'rep' ? 'מוקדנית' : 'דיילת') + '</span>'; }).join('') + '</span>'; }
+  function payBox(p, j) {
+    var doc = p.doc ? '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="doc-open" data-pid="' + p.pid + '">ההסכם שלה</button>' : '';
+    if (!j.sees_pay || !p.balance || p.pay.missing_rate) return doc ? '<div class="acts paybox">' + doc + '</div>' : '';
+    var b = p.balance, h = '<div class="paybox"><div class="pay3"><div><span>מגיע לה</span><b class="num">' + ils(b.owed) + '</b></div><div><span>שולם</span><b class="num">' + ils(b.paid) + '</b></div><div class="' + (b.open > 0 ? 'open' : '') + '"><span>פתוח</span><b class="num">' + ils(b.open) + '</b></div></div>';
+    if (p.role !== 'rep') return h + '<p class="m">לדיילת מסמנים תשלום לכל אירוע, במסך תשלום הדיילות.</p>' + (doc ? '<div class="acts">' + doc + '</div>' : '') + '</div>';
+    if (p.paid) h += '<p class="m paid-line">שולם ' + ils(p.paid.amount) + ' ב־<span class="num">' + dm(p.paid.date) + '</span> · ' + esc(p.paid.method_he) + (p.paid.ref ? ' · אסמכתה ' + esc(p.paid.ref) : '') + (b.open > 0 ? '. נוספו שעות אחרי התשלום.' : '') + '</p>';
+    h += '<div class="acts">' + (b.open > 0 ? '<button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="paid-open" data-pid="' + p.pid + '">' + (p.paid ? 'עדכון התשלום' : 'סימון החודש כשולם') + '</button>' : '') + (p.paid ? '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="paid-off" data-pid="' + p.pid + '">ביטול הסימון</button>' : '') + doc + '</div><div class="paidform"></div></div>';
+    return h;
+  }
+  function paidForm(p, j) {
+    return '<div class="form"><div class="f2"><label>תאריך התשלום<input type="date" class="pd" max="' + S.today + '" value="' + S.today + '"></label><label>איך שולם<select class="pmth">' + (j.methods || []).map(function (m) { return '<option value="' + m.id + '">' + m.he + '</option>'; }).join('') + '</select></label></div>' +
+      '<label>אסמכתה (לא חובה)<input type="text" class="pref" maxlength="80" placeholder="מספר העברה, שם החשבונית"></label><div class="acts"><button class="ic-btn ic-btn-primary ic-btn-sm" data-act="paid-save" data-pid="' + p.pid + '">שמירה: שולם ' + ils(p.balance.owed) + '</button><button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="paid-cancel">ביטול</button></div></div>';
+  }
   function hoursView(j) {
     S.month = j.month; var h = '<h1>' + (j.mine ? 'שעות ושכר' : 'שעות הצוות') + '</h1>' + monthBar(j.month);
     if (j.mine) return h + payTiles(j.mine.pay, j.mine.hours) + '<div class="card">' + rowsTable(j.mine, false) + '</div>' + auditList(j.audit, false);
     var names = {}, tot = { h: 0, e: 0, t: 0, no: 0 }; j.people.forEach(function (p) { names[p.pid] = p.name; tot.h += p.hours; if (p.pay) { if (p.pay.missing_rate) tot.no++; else { tot.e += p.pay.earned; tot.t += p.pay.on_track; } } });
-    if (j.people.length) h += '<div class="tiles">' + tile('סך השעות החודש', hrs(tot.h), j.people.length + ' בצוות') + (j.sees_pay ? tile('שכר עד היום', ils(tot.e), 'צפי לסוף החודש ' + ils(tot.t) + (tot.no ? ' · ' + tot.no + ' בלי תעריף' : '')) : '') + '</div>';
+    var open = 0, paidSum = 0; j.people.forEach(function (p) { if (p.balance && p.pay && !p.pay.missing_rate) { open += p.balance.open; paidSum += p.balance.paid; } });
+    if (j.people.length) h += '<div class="tiles">' + tile('סך השעות החודש', hrs(tot.h), j.people.length + ' בצוות') + (j.sees_pay ? tile('שכר עד היום', ils(tot.e), 'צפי לסוף החודש ' + ils(tot.t) + (tot.no ? ' · ' + tot.no + ' בלי תעריף' : '')) + tile('פתוח לתשלום', ils(open), 'שולם עד היום ' + ils(paidSum), '', open > 0 ? 'warn' : '') : '') + '</div>';
     h += j.people.length ? j.people.map(function (p) {
-      return '<details class="card" data-person="' + p.pid + '"><summary><div><h3>' + esc(p.name) + '</h3><div class="m">' + (p.role === 'rep' ? 'מוקדנית' : 'דיילת') + ' · ' + p.shifts + ' משמרות</div></div><div style="text-align:end"><div class="big">' + hrs(p.hours) + '</div>' + (p.pay && !p.pay.missing_rate ? '<div class="m num">' + ils(p.pay.earned) + ' · בדרך ל־' + ils(p.pay.on_track) + '</div>' : p.pay ? '<div class="m st-off">אין תעריף</div>' : '') + '</div></summary>' +
-        rowsTable(p, can('hours.fix')) + (can('hours.fix') && p.role === 'rep' ? '<div class="acts"><button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="fix-open" data-pid="' + p.pid + '" data-i="-1">הוספת משמרת שלא דווחה</button></div>' : '') + '<div class="fixbox"></div></details>';
+      return '<details class="card" data-person="' + p.pid + '"><summary><div><h3>' + esc(p.name) + '</h3><div class="m">' + roleChips(p) + p.shifts + ' משמרות</div></div><div style="text-align:end"><div class="big">' + hrs(p.hours) + '</div>' + (p.pay && !p.pay.missing_rate ? '<div class="m num">' + ils(p.pay.earned) + ' · בדרך ל־' + ils(p.pay.on_track) + '</div>' : p.pay ? '<div class="m st-off">אין תעריף</div>' : p.unpaid ? '<div class="m">בעלים · לא בשכר</div>' : '') + (p.balance && !p.pay.missing_rate && p.balance.owed > 0 ? '<div class="paychip ' + (p.balance.open > 0 ? 'open' : 'done') + '">' + (p.balance.open > 0 ? 'פתוח ' + ils(p.balance.open) : 'שולם') + '</div>' : '') + '</div></summary>' +
+        payBox(p, j) + rowsTable(p, can('hours.fix')) + (can('hours.fix') && p.role === 'rep' ? '<div class="acts"><button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="fix-open" data-pid="' + p.pid + '" data-i="-1">הוספת משמרת שלא דווחה</button></div>' : '') + '<div class="fixbox"></div></details>';
     }).join('') : '<p class="empty">עוד אין אנשי צוות, אז אין שעות להציג. מוסיפים מוקדנית במסך המוקד ודיילת במסך הדיילות.</p>';
     if (!j.sees_pay && j.people.length) h += '<p class="m">סכומי השכר גלויים לבעלים בלבד.</p>';
     return h + auditList((j.audit || []).map(function (a) { return Object.assign({}, a, { name: names[a.pid] || '' }); }), true);
@@ -266,15 +283,19 @@
     var reps = j.people.filter(function (p) { return p.role === 'rep'; }), hosts = j.people.filter(function (p) { return p.role === 'hostess'; });
     var host = S.arg === 'host'; S.calKind = host ? 'host' : 'rep';   /* 05/12 Richard: two kinds of planning, call-centre reps and hostesses, one at a time */
     var month = S.calMode === 'month', title = month ? monthHe(addDays(j.from, 10).slice(0, 7)) : dm(j.from) + '–' + dm(addDays(j.from, 6));
-    var h = '<h1>שיבוץ משמרות</h1><div class="mon"><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-act="cal-nav" data-n="-1" aria-label="הקודם">›</button><b class="num">' + title + '</b><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-act="cal-nav" data-n="1" aria-label="הבא">‹</button></div>' +
-      '<div class="row" style="margin-bottom:.55rem">' + seg('calKind', S.calKind, [['rep', 'מוקדניות'], ['host', 'דיילות']]) + '</div><div class="row" style="margin-bottom:.7rem">' + seg('calMode', S.calMode, [['week', 'שבוע'], ['month', 'חודש']]) + '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="cal-today">היום</button></div>';
+    /* 29/12 Richard: the week as ONE board (#calendar): the three call-centre shifts and the events, day by day. The list by day
+       (#calendar:list, #calendar:host) and the month stay one tap away. */
+    var board = !month && !S.arg, modeSeg = seg('calMode', month ? 'month' : board ? 'board' : 'week', [['board', 'לוח'], ['week', 'רשימה'], ['month', 'חודש']]);
+    var h = '<h1>' + (board || month ? 'סידור עבודה' : 'שיבוץ משמרות') + '</h1><div class="mon"><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-act="cal-nav" data-n="-1" aria-label="הקודם">›</button><b class="num">' + title + '</b><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-act="cal-nav" data-n="1" aria-label="הבא">‹</button></div>' +
+      '<div class="row" style="margin-bottom:.7rem">' + modeSeg + '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="cal-today">היום</button></div>' + (board || month ? '' : '<div class="row" style="margin-bottom:.55rem">' + seg('calKind', S.calKind, [['rep', 'מוקדניות'], ['host', 'דיילות']]) + '</div>');
+    if (board) return h + boardView(j);
     if (month) {
       var mid = addDays(j.from, 10).slice(0, 7);
       h += '<div class="grid">' + DAY1.map(function (d) { return '<div class="wd">' + d + '</div>'; }).join('') + j.days.map(function (d) {
-        var ss = j.shifts.filter(function (s) { return s.date === d.date && (s.kind === 'rep') !== host; }), r = host ? 0 : ss.length, ho = host ? ss.length : 0, warn = ss.some(function (s) { return (s.flags || []).length; });
+        var ss = j.shifts.filter(function (s) { return s.date === d.date; }), r = ss.filter(function (s) { return s.kind === 'rep'; }).length, ho = ss.length - r, warn = ss.some(function (s) { return (s.flags || []).length; });
         return '<button class="cell' + (d.date.slice(0, 7) !== mid ? ' out' : '') + (d.date === S.today ? ' today' : '') + (d.rep_closed ? ' closed' : '') + '" data-act="cal-day" data-date="' + d.date + '" aria-label="' + dm(d.date) + '"><span class="dn">' + Number(d.date.slice(8)) + '</span>' + (r ? '<span class="ct">' + r + ' מוקד</span>' : '') + (ho ? '<span class="ct">' + ho + ' דיילות</span>' : '') + (warn ? '<span class="ct w">לבדוק</span>' : '') + '</button>';
       }).join('') + '</div><p class="m" style="margin-top:.6rem">לחיצה על יום פותחת את השבוע שלו.</p>';
-      return h;
+      return h + monthEvents(j, mid, names);
     }
     /* 05/12 night, Richard: the week is built for him from the workers' availability, with a priority per worker; he edits by hand after, and copies the whole week as text for the workers' group */
     h += '<div class="row planbar" style="margin-bottom:.7rem;flex-wrap:wrap;gap:.5rem;justify-content:flex-start">' + (host ? (j.people.some(function (x) { return x.role === 'hostess'; }) ? '<button class="ic-btn ic-btn-primary ic-btn-sm" data-act="hplan-open">שיבוץ אוטומטי לדיילות</button>' : '') : !reps.length ? '' : '<button class="ic-btn ic-btn-primary ic-btn-sm" data-act="plan-open">שיבוץ אוטומטי לשבוע</button>') +
@@ -303,6 +324,107 @@
     if (!reps.length && !hosts.length) h += '<p class="empty">עוד אין אנשי צוות לשבץ. מוסיפים מוקדנית במסך המוקד ודיילת במסך הדיילות.</p>';
     return h;
   }
+  /* the month's events with the hostesses' names (hostesses are booked more than a week ahead) */
+  function monthEvents(j, mid, names) {
+    var by = {}, keys = [];
+    j.shifts.filter(function (s) { return s.kind === 'hostess' && s.date.slice(0, 7) === mid; }).forEach(function (s) { var k = s.date + '|' + (s.tok8 || s.name); if (!by[k]) { by[k] = { date: s.date, tok8: s.tok8, name: s.name || 'אירוע', city: s.city || '', who: [], need: 0 }; keys.push(k); } by[k].who.push(first(names[s.pid])); });
+    (S.evOk ? S.events : []).forEach(function (e) { if (e.date.slice(0, 7) !== mid || !(e.need > 0 || (e.assigned || []).length)) return; var k = e.date + '|' + e.tok8; if (!by[k]) { by[k] = { date: e.date, tok8: e.tok8, name: e.name || 'אירוע', city: e.city || '', who: [], need: 0 }; keys.push(k); } by[k].need = Number(e.need) || 0; });
+    keys.sort();
+    return '<h2>אירועים ב' + monthHe(mid) + '</h2>' + (keys.length ? '<div class="card mev">' + keys.map(function (k) { var e = by[k], miss = Math.max(0, e.need - e.who.length);
+      return '<button class="mrow" data-act="cal-day" data-date="' + e.date + '"><span class="md"><b>' + DAY1[dowOf(e.date)] + '</b> <span class="num">' + dm(e.date) + '</span></span><span class="mn"><b>' + esc(e.name) + '</b>' + (e.city ? '<span class="m"> · ' + esc(e.city) + '</span>' : '') + '<span class="mw">' + (e.who.length ? esc(e.who.join(', ')) : '') + (miss && e.date >= S.today ? '<span class="st-off">' + (e.who.length ? ' · ' : '') + missHe(miss) + '</span>' : !e.who.length ? '<span class="m">בלי דיילת</span>' : '') + '</span></span></button>'; }).join('') + '</div>' : '<p class="empty">אין אירועים עם דיילות בחודש הזה.</p>');
+  }
+
+  /* ── the week board ── */
+  function minOf(hm) { var m = /^(\d\d):(\d\d)$/.exec(String(hm || '')); return m ? +m[1] * 60 + +m[2] : -1; }
+  function slotOfShift(s, slots) {   /* the row a shift sits in: the slot it shares the most time with */
+    var best = '', top = 0; slots.forEach(function (sl) { var o = Math.min(minOf(s.to), minOf(sl.to)) - Math.max(minOf(s.from), minOf(sl.from)); if (o > top) { top = o; best = sl.id; } });
+    return best || (minOf(s.from) < minOf(slots[0].from) ? slots[0].id : slots[slots.length - 1].id);
+  }
+  function openOn(d, sl) { return !d.rep_closed && !(d.dow === 5 && minOf(sl.to) > 13 * 60); }
+  /* why an agent cannot take this shift ('' = she can) and whether she said so herself */
+  function repState(j, p, d, sl) {
+    var a = (j.avail[p.pid] || {})[d.date], said = ((j.said || {})[p.pid] || {})[d.date];
+    if (j.shifts.some(function (s) { return s.kind === 'rep' && s.pid === p.pid && s.date === d.date && minOf(s.from) < minOf(sl.to) && minOf(sl.from) < minOf(s.to); })) return { no: 'כבר משובצת בשעות האלה' };
+    if (a && a.state === 'off') return { no: 'סימנה שהיא לא זמינה' };
+    if (a && a.state === 'ranges' && !a.ranges.some(function (r) { return minOf(r.from) <= minOf(sl.from) && minOf(r.to) >= minOf(sl.to); })) return { no: 'זמינה רק ' + a.ranges.map(span).join(', ') };
+    return { no: '', said: !!(said && said.indexOf(sl.id) >= 0) || !!(a && a.state === 'ranges') };
+  }
+  function hostState(j, p, date, tok8) {
+    var a = (j.avail[p.pid] || {})[date], said = ((j.said || {})[p.pid] || {})[date];
+    if (j.shifts.some(function (s) { return s.kind === 'hostess' && s.pid === p.pid && s.date === date && s.tok8 !== tok8; })) return { no: 'משובצת לאירוע אחר באותו יום' };
+    if (a && a.state === 'off') return { no: 'סימנה שהיא לא זמינה' };
+    return { no: '', said: !!(said && said.length) };
+  }
+  function dayEvents(j, date) {
+    var evs = (S.evOk ? S.events : []).filter(function (e) { return e.date === date && (e.need > 0 || (e.assigned || []).length); }).map(function (e) { return { tok8: e.tok8, name: e.name || 'אירוע', city: e.city || '', time: e.time || '', need: Number(e.need) || 0 }; });
+    j.shifts.forEach(function (s) { if (s.kind === 'hostess' && s.date === date && !evs.some(function (e) { return e.tok8 === s.tok8; })) evs.push({ tok8: s.tok8, name: s.name || 'אירוע', city: s.city || '', time: '', need: 0 }); });
+    evs.forEach(function (e) { e.who = j.shifts.filter(function (s) { return s.kind === 'hostess' && s.date === date && s.tok8 === e.tok8; }); e.miss = Math.max(0, e.need - e.who.length); });
+    return evs;
+  }
+  function cellHtml(j, d, row, names) {
+    var past = d.date < S.today, inner = '', cls = 'bc', off = false;
+    if (row === 'ev') {
+      var evs = dayEvents(j, d.date), hosts = j.people.filter(function (p) { return p.role === 'hostess'; });
+      inner = evs.map(function (e) { return '<span class="be"><b>' + esc(e.name) + '</b>' + e.who.map(function (s) { return '<span class="bn h">' + esc(first(names[s.pid])) + '</span>'; }).join('') + (e.miss && !past ? '<span class="bm">' + missHe(e.miss) + '</span>' : '') + '</span>'; }).join('');
+      if (!past && evs.some(function (e) { return e.miss; })) inner += hosts.filter(function (p) { var st = hostState(j, p, d.date, ''); return !st.no && st.said; }).map(function (p) { return '<span class="ba">' + esc(first(p.name)) + '</span>'; }).join('');
+      if (!evs.length) { off = true; inner = '<span class="bx">—</span>'; }
+    } else {
+      var sl = j.slots.filter(function (x) { return x.id === row; })[0], mine = j.shifts.filter(function (s) { return s.kind === 'rep' && s.date === d.date && slotOfShift(s, j.slots) === row; });
+      if (!openOn(d, sl) && !mine.length) { off = true; inner = '<span class="bx">סגור</span>'; }
+      else {
+        inner = mine.map(function (s) { var own = s.from !== sl.from || s.to !== sl.to; return '<span class="bn' + ((s.flags || []).length ? ' w' : '') + '">' + esc(first(names[s.pid])) + (own ? '<small dir="ltr">' + esc(span(s)) + '</small>' : '') + '</span>'; }).join('');
+        if (!past) inner += j.people.filter(function (p) { if (p.role !== 'rep') return false; var st = repState(j, p, d, sl); return !st.no && st.said; }).map(function (p) { return '<span class="ba">' + esc(first(p.name)) + '</span>'; }).join('');
+        if (!inner) inner = '<span class="bx' + (past ? '' : ' need') + '">' + (past ? '—' : 'פנוי') + '</span>';
+      }
+    }
+    var label = 'יום ' + DAYS[d.dow] + ' ' + dm(d.date) + ' · ' + (row === 'ev' ? 'אירועים' : j.slots.filter(function (x) { return x.id === row; })[0].he);
+    return '<button class="' + cls + (d.date === S.today ? ' today' : '') + (off ? ' off' : '') + (S.cell && S.cell.date === d.date && S.cell.row === row ? ' sel' : '') + '" data-act="cell" data-date="' + d.date + '" data-row="' + row + '" aria-label="' + esc(label) + '"' + (off || past ? ' disabled' : '') + '>' + inner + '</button>';
+  }
+  function boardView(j) {
+    var names = {}; j.people.forEach(function (p) { names[p.pid] = p.name; });
+    var days = j.days.slice(0, 7), rows = j.slots.map(function (sl) { return { id: sl.id, he: sl.he, sub: sl.from + '–' + sl.to }; }).concat([{ id: 'ev', he: 'אירועים', sub: 'דיילות' }]);
+    var reps = j.people.some(function (p) { return p.role === 'rep'; }), hosts = j.people.some(function (p) { return p.role === 'hostess'; });
+    var h = '<div class="row planbar" style="margin-bottom:.7rem;flex-wrap:wrap;gap:.5rem;justify-content:flex-start"><button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="week-copy">העתקת הלו״ז לקבוצה</button><button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="avail-msg">קישור הזמינות לקבוצה</button>' +
+      (reps ? '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="plan-open">שיבוץ אוטומטי למוקד</button>' : '') + (hosts ? '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="hplan-open">שיבוץ אוטומטי לדיילות</button>' : '') + '</div><div id="planBox"></div>';
+    if (!reps && !hosts) return h + '<p class="empty">עוד אין אנשי צוות לשבץ. מגייסים במסך הגיוס, ואז משבצים כאן.</p>';
+    var rh = function (r) { return '<th scope="row"><b>' + r.he + '</b><small dir="ltr">' + r.sub + '</small></th>'; }, dh = function (d) { return '<b>' + DAY1[d.dow] + '</b><small class="num">' + dm(d.date) + '</small>'; };
+    /* wide: the days are the columns. narrow (a phone): the days are the rows, so nothing scrolls sideways. */
+    h += '<div class="bd wide"><table><thead><tr><th></th>' + days.map(function (d) { return '<th scope="col"' + (d.date === S.today ? ' class="today"' : '') + '>' + dh(d) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr>' + rh(r) + days.map(function (d) { return '<td>' + cellHtml(j, d, r.id, names) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+    h += '<div class="bd narrow"><table><thead><tr><th></th>' + rows.map(function (r) { return '<th scope="col"><b>' + r.he + '</b></th>'; }).join('') + '</tr></thead><tbody>' +
+      days.map(function (d) { return '<tr><th scope="row"' + (d.date === S.today ? ' class="today"' : '') + '>' + dh(d) + '</th>' + rows.map(function (r) { return '<td>' + cellHtml(j, d, r.id, names) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+    h += '<p class="m bkey"><span class="bn">משובצת</span><span class="ba">סימנה שיכולה</span><span class="m">לוחצים על משבצת כדי לשבץ</span></p><div id="cellBox">' + (S.cell ? cellPanel(j, S.cell) : '') + '</div>';
+    return h;
+  }
+  function pRow(name, sub, btn, cls) { return '<div class="prow' + (cls ? ' ' + cls : '') + '"><div><b>' + esc(name) + '</b>' + (sub ? '<div class="m">' + esc(sub) + '</div>' : '') + '</div>' + (btn || '') + '</div>'; }
+  function cellPanel(j, c) {
+    var d = j.days.filter(function (x) { return x.date === c.date; })[0]; if (!d) return '';
+    var names = {}; j.people.forEach(function (p) { names[p.pid] = p.name; });
+    var h = '<div class="card" id="cellCard"><div class="row"><h3>יום ' + DAYS[d.dow] + ' <span class="num m">' + dm(d.date) + '</span> · ', close = '<button class="ic-btn ic-btn-ghost ic-btn-sm" data-act="cell-close">סגירה</button>';
+    if (c.row !== 'ev') {
+      var sl = j.slots.filter(function (x) { return x.id === c.row; })[0], mine = j.shifts.filter(function (s) { return s.kind === 'rep' && s.date === d.date && slotOfShift(s, j.slots) === c.row; });
+      h += sl.he + ' <span class="hm m" dir="ltr">' + sl.from + '–' + sl.to + '</span></h3>' + close + '</div>';
+      h += mine.map(function (s) { return pRow(names[s.pid] || '', 'משובצת ' + span(s) + (flagsHe(s.flags) ? ' · ' + flagsHe(s.flags) : ''), '<button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="cell-rep-off" data-id="' + esc(s.id) + '" data-date="' + s.date + '">הסרה</button>', 'in'); }).join('');
+      var yes = '', maybe = '', no = '';
+      j.people.filter(function (p) { return p.role === 'rep' && !mine.some(function (s) { return s.pid === p.pid; }); }).forEach(function (p) { var st = repState(j, p, d, sl), b = '<button class="ic-btn ' + (st.said ? 'ic-btn-primary' : 'ic-btn-secondary') + ' ic-btn-sm" data-act="cell-rep-on" data-pid="' + p.pid + '" data-date="' + d.date + '" data-from="' + sl.from + '" data-to="' + sl.to + '">שיבוץ</button>';
+        if (st.no) no += pRow(p.name, st.no, '<button class="ic-btn ic-btn-secondary ic-btn-sm" disabled>שיבוץ</button>', 'no'); else if (st.said) yes += pRow(p.name, 'סימנה שיכולה', b); else maybe += pRow(p.name, 'לא מילאה זמינות', b); });
+      h += yes + maybe + no; if (!mine.length && !yes && !maybe && !no) h += '<p class="empty">עוד אין מוקדניות בצוות.</p>';
+    } else {
+      h += 'אירועים</h3>' + close + '</div>';
+      if (!S.evOk) h += '<p class="m">רשימת האירועים עוד נטענת.</p>';
+      dayEvents(j, d.date).forEach(function (e) {
+        h += '<h4 class="pev">' + esc(e.name) + ' <span class="m">' + esc([e.city, e.time].filter(Boolean).join(' · ')) + (e.need ? ' · ' + e.who.length + ' מתוך ' + e.need + ' דיילות' : '') + '</span></h4>';
+        h += e.who.map(function (s) { return pRow(names[s.pid] || '', 'משובצת', '<button class="ic-btn ic-btn-secondary ic-btn-sm" data-act="cell-host-off" data-pid="' + s.pid + '" data-tok8="' + esc(e.tok8) + '" data-date="' + d.date + '" data-name="' + esc(e.name) + '">הסרה</button>', 'in'); }).join('');
+        if (!e.miss) { h += '<p class="m">' + (e.need ? 'האירוע משובץ במלואו.' : 'האירוע לא הזמין דיילות.') + '</p>'; return; }
+        var yes = '', maybe = '', no = '';
+        j.people.filter(function (p) { return p.role === 'hostess' && !e.who.some(function (s) { return s.pid === p.pid; }); }).forEach(function (p) { var st = hostState(j, p, d.date, e.tok8), b = '<button class="ic-btn ' + (st.said ? 'ic-btn-primary' : 'ic-btn-secondary') + ' ic-btn-sm" data-act="cell-host-on" data-pid="' + p.pid + '" data-tok8="' + esc(e.tok8) + '" data-date="' + d.date + '" data-name="' + esc(e.name) + '" data-city="' + esc(e.city) + '">שיבוץ</button>';
+          if (st.no) no += pRow(p.name, st.no, '<button class="ic-btn ic-btn-secondary ic-btn-sm" disabled>שיבוץ</button>', 'no'); else if (st.said) yes += pRow(p.name, 'סימנה שיכולה', b); else maybe += pRow(p.name, 'לא מילאה זמינות', b); });
+        h += yes + maybe + no;
+      });
+    }
+    return h + '</div>';
+  }
+
   var PRIO = [[1, 'פחות משמרות'], [2, 'רגיל'], [3, 'יותר משמרות']];
   function planForm(c, j) {
     var reps = j.people.filter(function (p) { return p.role === 'rep'; }), rows = c.slots.concat([{ from: '', to: '', count: 1 }]).slice(0, 4);
@@ -419,11 +541,45 @@
     var c = j.cfg || {};
     return '<h1>הגדרות צוות</h1><div class="card row"><div><h3>המנהלת רואה סכומי שכר</h3><div class="m">כשזה כבוי היא רואה שעות ומשמרות בלבד. תעריפים קובע רק הבעלים.</div></div><label class="ic-switch"><input type="checkbox" id="cfgPay"' + (c.manager_sees_pay ? ' checked' : '') + ' aria-label="המנהלת רואה סכומי שכר"><i></i></label></div>' +
       '<div class="card"><h3>אורך אירוע להערכת שכר</h3><div class="m">לדיילת בשכר שעתי, אירוע שעוד לא היה מחושב לפי מספר השעות הזה.</div><div class="form"><div class="f2"><label>שעות<input type="number" id="cfgHours" min="1" max="16" step="1" inputmode="numeric" value="' + (c.event_hours || 6) + '"></label><div style="align-self:end"><button class="ic-btn ic-btn-secondary" data-act="cfg-hours">שמירה</button></div></div></div></div>' +
+      '<div class="card" id="cfgShifts"><h3>שעות המשמרות במוקד</h3><div class="m">שלוש המשמרות שבלוח השבועי ובקישור הזמינות.</div><div class="form">' + [['m', 'בוקר'], ['n', 'צהריים'], ['e', 'ערב']].map(function (x) { var v = (c.shifts || {})[x[0]] || {}; return '<div class="f3 shrow" data-id="' + x[0] + '"><b>' + x[1] + '</b><label>מ־<input type="time" class="sf" value="' + esc(v.from || '') + '"></label><label>עד<input type="time" class="st" value="' + esc(v.to || '') + '"></label></div>'; }).join('') + '<div class="acts"><button class="ic-btn ic-btn-secondary" data-act="cfg-shifts">שמירה</button></div></div></div>' +
       '<h2>מי רואה מה</h2><div class="card"><div class="scroll"><table class="tbl"><thead><tr><th>תפקיד</th><th>מסכים</th><th>שכר</th></tr></thead><tbody>' +
-      '<tr><td>בעלים</td><td>הכול</td><td>רואה וקובע</td></tr><tr><td>מנהלת</td><td>השבוע, שיבוץ, צוות, שעות</td><td>' + (c.manager_sees_pay ? 'רואה' : 'לא רואה') + '</td></tr><tr><td>מוקדנית</td><td>המשמרות, הזמינות והשעות שלה</td><td>רק שלה</td></tr><tr><td>דיילת</td><td>האירועים, הזמינות והשעות שלה</td><td>רק שלה</td></tr></tbody></table></div></div>';
+      '<tr><td>בעלים</td><td>הכול</td><td>רואה וקובע</td></tr><tr><td>מנהלת</td><td>השבוע, שיבוץ, נוכחות, צוות, שעות</td><td>' + (c.manager_sees_pay ? 'רואה' : 'לא רואה') + '</td></tr><tr><td>מוקדנית</td><td>המשמרות, הזמינות והשעות שלה</td><td>רק שלה</td></tr><tr><td>דיילת</td><td>האירועים, הזמינות והשעות שלה</td><td>רק שלה</td></tr></tbody></table></div></div>';
   }
 
-  var VIEWS = { week: weekView, avail: availView, hours: hoursView, calendar: calView, team: teamView, settings: settingsView };
+  /* ── נוכחות (29/12): one week. An agent: available, on calls, calls, actions, per day. A hostess: her reports per event. ── */
+  function dur(sec) { var m = Math.round((Number(sec) || 0) / 60); return Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2); }
+  function attendView(j) {
+    S.attFrom = j.from; var now = j.from === weekStart(S.today);
+    var h = '<h1>נוכחות</h1><div class="mon"><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-act="att-nav" data-n="-1" aria-label="השבוע הקודם">›</button><b class="num">' + dm(j.from) + '–' + dm(j.to) + '</b><button class="ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-act="att-nav" data-n="1" aria-label="השבוע הבא"' + (now ? ' disabled' : '') + '>‹</button></div>';
+    h += '<h2>מוקד</h2>';
+    var reps = j.reps || [];
+    if (!reps.length) h += '<p class="empty">עוד אין מוקדניות בצוות.</p>';
+    reps.forEach(function (r) {
+      var days = j.dates.filter(function (d) { return r.days[d]; }), low = days.filter(function (d) { return r.days[d].low; }).length;
+      h += '<details class="card att" data-person="' + r.pid + '"' + (reps.length === 1 ? ' open' : '') + '><summary><div><h3>' + esc(r.name) + '</h3><div class="m">' + (days.length ? 'זמינה ' + dur(r.tot.avail) + ' שעות · בשיחות ' + dur(r.tot.talk) + ' · ' + r.tot.calls + ' שיחות · ' + r.tot.acts + ' פעולות' : 'לא הייתה במשמרת בשבוע הזה') + '</div></div>' + (low ? '<span class="att-flag">' + (low === 1 ? 'יום אחד' : low + ' ימים') + ' כמעט בלי שיחות</span>' : '') + '</summary>';
+      if (!r.login) h += '<p class="m">עוד אין לה כניסה למערכת, ולכן אין פעולות להציג. מגדירים במסך המוקד.</p>';
+      days.forEach(function (d) { var x = r.days[d], pct = x.avail ? Math.min(100, Math.round(x.talk / x.avail * 100)) : 0;
+        h += '<div class="att-day"><div class="att-h"><b>יום ' + DAYS[dowOf(d)] + ' <span class="num m">' + dm(d) + '</span></b><span class="m hm" dir="ltr">' + x.shifts.map(function (sft) { return esc(sft.from + '–' + (sft.to || 'עכשיו')); }).join(', ') + '</span></div>' +
+          '<p class="att-line">' + (x.open ? 'זמינה כבר ' : 'הייתה זמינה ') + '<b class="num">' + dur(x.avail) + '</b> שעות · בשיחות <b class="num">' + dur(x.talk) + '</b> · <b class="num">' + x.calls + '</b> שיחות · <b class="num">' + x.acts + '</b> פעולות</p>' +
+          (x.avail ? '<div class="att-bar" role="img" aria-label="' + pct + ' אחוז מהזמן בשיחות"><i style="width:' + pct + '%"></i></div><div class="m att-key"><span>בשיחות ' + pct + '%</span><span>זמינה בלי שיחה ' + (100 - pct) + '%</span></div>' : '') +
+          (x.low ? '<p class="att-low">רוב המשמרת בלי שיחות</p>' : '') +
+          (x.log.length ? '<details class="att-log"><summary>מה עשתה במערכת (' + x.log.length + ')</summary><ul>' + x.log.map(function (a) { return '<li><span class="num hm" dir="ltr">' + esc(a.t) + '</span> ' + esc(a.a) + '</li>'; }).join('') + '</ul></details>' : '') + '</div>'; });
+      h += '</details>';
+    });
+    h += '<h2>דיילות</h2>';
+    var hosts = j.hosts || [], base = /^https?:/.test(API) ? API.replace(/\/api\/crew.*$/, '') : location.origin, KIND = { arrive: 'הגעה', chuppah: 'חופה', leave: 'עזיבה', note: 'הערה' };
+    if (!hosts.length) h += '<p class="empty">אין אירועים עם דיילות בשבוע הזה.</p>';
+    hosts.forEach(function (p) {
+      h += '<div class="card att" data-person="' + p.pid + '"><h3>' + esc(p.name) + '</h3>' + p.events.map(function (e) {
+        var none = !e.arrive && !e.leave && !e.tech.length;
+        return '<div class="att-day"><div class="att-h"><b>' + esc(e.event || 'אירוע') + '</b><span class="m">יום ' + DAYS[dowOf(e.date)] + ' <span class="num">' + dm(e.date) + '</span>' + (e.city ? ' · ' + esc(e.city) : '') + '</span></div>' +
+          (none ? '<p class="att-low">לא דיווחה הגעה</p>' : '<dl class="att-dl"><div><dt>הגיעה</dt><dd class="num">' + (e.arrive ? esc(e.arrive) : '<span class="st-off">לא דיווחה</span>') + '</dd></div><div><dt>אישרה מיקום</dt><dd>' + (e.located ? 'כן' : 'לא') + '</dd></div><div><dt>עזבה</dt><dd class="num">' + (e.leave ? esc(e.leave) : '—') + '</dd></div><div><dt>תמונה</dt><dd>' + (e.photo ? '<a class="link" href="' + esc(base + e.photo) + '" target="_blank" rel="noopener">לצפייה</a>' : 'אין') + '</dd></div></dl>' +
+            '<details class="att-log"><summary>פרטים טכניים</summary><ul>' + e.tech.map(function (t) { return '<li>' + esc(KIND[t.kind] || 'דיווח') + ' · דיווחה על <span class="num">' + esc(t.said || '—') + '</span> · התקבל ב־<span class="num">' + esc(t.received || '—') + '</span>' + (t.lat != null ? ' · מיקום <span dir="ltr" class="num">' + esc(t.lat + ', ' + t.lon) + '</span>' + (t.acc != null ? ' (דיוק ' + esc(t.acc) + ' מ׳)' : '') : ' · בלי מיקום') + (t.text ? '<div class="m">' + esc(t.text) + '</div>' : '') + '</li>'; }).join('') + '</ul></details>') + '</div>'; }).join('') + '</div>';
+    });
+    return h;
+  }
+
+  var VIEWS = { week: weekView, avail: availView, hours: hoursView, calendar: calView, attend: attendView, team: teamView, settings: settingsView };
 
   /* ── actions ── */
   function personOf(pid) { return ((S.last && S.last.people) || []).filter(function (p) { return p.pid === pid; })[0]; }
@@ -455,9 +611,24 @@
       return busy(b, api(body)).then(function (x) { if (!x || said(x)) return; toast('התיקון נשמר'); load(false).then(function () { var d = document.querySelector('[data-person="' + pp.pid + '"]'); if (d) d.open = true; }); });
     }
     if (act === 'cal-past') { S.calPast = true; return repaint('calendar'); }
-    if (act === 'cal-nav') { S.calPast = false; var n = Number(b.dataset.n); if (S.calMode === 'month') { var mid = addDays(S.calFrom, 10).slice(0, 7); S.calFrom = weekStart(monthAdd(mid, n) + '-01'); } else S.calFrom = addDays(S.calFrom, 7 * n); return load(true); }
+    if (act === 'att-nav') { S.attFrom = addDays(S.attFrom || weekStart(S.today), 7 * Number(b.dataset.n)); return load(true); }
+    if (act === 'paid-open' || act === 'paid-cancel') { var pbx = b.closest('.paybox').querySelector('.paidform'), pp = (j.people || []).filter(function (x) { return x.pid === b.dataset.pid; })[0]; pbx.innerHTML = act === 'paid-open' && pp ? paidForm(pp, j) : ''; return; }
+    if (act === 'paid-save' || act === 'paid-off') { var bx = b.closest('.paybox'), body = { action: 'pay-mark', pid: b.dataset.pid, month: j.month, on: act === 'paid-save' };
+      if (act === 'paid-off') { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'לבטל את הסימון?'; return; } }
+      else { body.date = bx.querySelector('.pd').value; body.method = bx.querySelector('.pmth').value; body.ref = bx.querySelector('.pref').value; }
+      return busy(b, api(body)).then(function (x) { if (!x || said(x)) return; j.people = j.people.map(function (q) { return q.pid === x.person.pid ? Object.assign({}, x.person, { doc: q.doc }) : q; }); S.openPerson = x.person.pid; $('view').innerHTML = hoursView(j); var d = $('view').querySelector('details[data-person="' + x.person.pid + '"]'); if (d) d.open = true; toast(act === 'paid-save' ? 'נרשם: שולם' : 'הסימון בוטל'); }); }
+    if (act === 'cfg-shifts') { var sh = {}, bad = false; [].forEach.call(document.querySelectorAll('#cfgShifts .shrow'), function (r) { var f = r.querySelector('.sf').value, t = r.querySelector('.st').value; if (!f || !t || t <= f) bad = true; sh[r.dataset.id] = { from: f, to: t }; });
+      if (bad) return toast('שעת הסיום צריכה להיות אחרי שעת ההתחלה');
+      return busy(b, api({ action: 'cfg-set', cfg: { shifts: sh } })).then(function (x) { if (!x || said(x)) return; j.cfg = x.cfg; $('view').innerHTML = settingsView(j); toast('נשמר'); }); }
+    if (act === 'cell') { S.cell = { date: b.dataset.date, row: b.dataset.row }; repaint('calendar'); var cc = $('cellCard'); if (cc) cc.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+    if (act === 'cell-close') { S.cell = null; return repaint('calendar'); }
+    if (act === 'cell-rep-on') return busy(b, api({ action: 'shift-set', pid: b.dataset.pid, date: b.dataset.date, from: b.dataset.from, to: b.dataset.to })).then(function (x) { if (!x) return; if (x.error === 'confirm' || x.error === 'conflict') return toast('לא שובצה: ' + flagsHe(x.conflicts)); if (said(x)) return; toast('שובצה'); load(false); });
+    if (act === 'cell-rep-off') return busy(b, api({ action: 'shift-del', id: b.dataset.id, date: b.dataset.date })).then(function (x) { if (!x || said(x)) return; toast('הוסרה'); load(false); });
+    if (act === 'cell-host-on' || act === 'cell-host-off') { var hon = act === 'cell-host-on';
+      return busy(b, api({ action: 'host-assign', pid: b.dataset.pid, tok8: b.dataset.tok8, date: b.dataset.date, name: b.dataset.name, city: b.dataset.city || '', on: hon, bought_only: true })).then(function (x) { if (!x) return; if (x.error === 'confirm') return toast('לא שובצה: ' + flagsHe(x.conflicts)); if (said(x)) return; toast(hon ? 'שובצה' : 'הוסרה'); S.events = null; loadEvents(); load(false); }); }
+    if (act === 'cal-nav') { S.calPast = false; S.cell = null; var n = Number(b.dataset.n); if (S.calMode === 'month') { var mid = addDays(S.calFrom, 10).slice(0, 7); S.calFrom = weekStart(monthAdd(mid, n) + '-01'); } else S.calFrom = addDays(S.calFrom, 7 * n); return load(true); }
     if (act === 'cal-today') { S.calFrom = S.calMode === 'month' ? weekStart(S.today.slice(0, 7) + '-01') : weekStart(S.today); return load(true); }
-    if (act === 'cal-day') { S.calMode = 'week'; S.calFrom = weekStart(b.dataset.date); return load(true); }
+    if (act === 'cal-day') { S.calMode = 'week'; S.cell = null; S.calFrom = weekStart(b.dataset.date); if (S.arg) { location.hash = '#calendar'; return; } return load(true); }
     if (act === 'shift-open') { var slot = b.closest('[data-day]').querySelector('.slot'); slot.innerHTML = shiftForm(b.dataset.date, j); return; }
     if (act === 'slot-close') { b.closest('.slot').innerHTML = ''; return; }
     if (act === 'plan-open') return busy(b, api({ action: 'plan-build', from: j.from, cfg: true })).then(function (r) { if (!r || said(r)) return; var box = $('planBox'); if (box) { box.innerHTML = planForm(r, j); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
@@ -487,7 +658,7 @@
     }
     if (act === 'plan-save') { if (!S.plan || !S.plan.shifts.length) return; return busy(b, api({ action: 'plan-save', shifts: S.plan.shifts })).then(function (r) { if (!r || said(r)) return; S.plan = null; toast('נשמרו ' + r.saved + ' משמרות' + (r.skipped ? ' · ' + r.skipped + ' דולגו' : '')); load(false); }); }
     if (act === 'week-copy') { var wt = weekText(j); if (!wt) return toast('אין שיבוץ בשבוע הזה'); return copyText(wt, 'הלו״ז הועתק. מדביקים אותו בקבוצה'); }
-    if (act === 'avail-msg') return copyText('היי, נא לעדכן זמינות לשבוע הבא (מתי לא יכולות) עד יום חמישי:\n' + location.origin + '/crew#avail\nדיילות: דרך הקישור האישי שלכן, בלשונית "זמינות".', 'ההודעה הועתקה. מדביקים אותה בקבוצה');
+    if (act === 'avail-msg') return copyText('היי, נא לסמן זמינות לשבוע הבא עד יום חמישי:\n' + location.origin.replace('//go.', '//') + '/week', 'ההודעה הועתקה. מדביקים אותה בקבוצה');   /* 29/12 one link for everybody: the weekly page by phone */
     if (act === 'shift-save') {
       var sl = b.closest('.slot'), sb = { action: 'shift-set', pid: sl.querySelector('.sp').value, date: b.dataset.date, from: sl.querySelector('.sf').value, to: sl.querySelector('.st').value, note: sl.querySelector('.sn').value };
       var send = function (btn) { return busy(btn, api(sb)).then(function (x) {
@@ -525,8 +696,12 @@
     var t = e.target, j = S.last;
     if (t.name && /^w[0-6]$/.test(t.name)) { var d = Number(t.name.slice(1)); $('wh' + d).hidden = t.value !== 'hours'; if (t.value !== 'hours') availPatch(null, { dow: d, value: t.value === 'off' ? 'off' : null }); return; }
     if (t.name === 'exKind') { $('exHours').hidden = t.value !== 'hours'; return; }
-    if (t.name === 'calKind') { location.hash = t.value === 'host' ? '#calendar:host' : '#calendar'; return; }
-    if (t.name === 'calMode') { S.calMode = t.value; S.calFrom = t.value === 'month' ? weekStart((S.calFrom > S.today ? S.calFrom : S.today).slice(0, 7) + '-01') : weekStart(S.today); load(true); return; }
+    if (t.name === 'calKind') { location.hash = t.value === 'host' ? '#calendar:host' : '#calendar:list'; return; }
+    if (t.name === 'calMode') { var was = S.calMode; S.cell = null; S.calMode = t.value === 'month' ? 'month' : 'week';
+      if (t.value === 'month') S.calFrom = weekStart((S.calFrom > S.today ? S.calFrom : S.today).slice(0, 7) + '-01'); else if (was === 'month') S.calFrom = weekStart(S.today);
+      if (t.value === 'week' && !S.arg) { location.hash = '#calendar:list'; return; }   /* the list by day */
+      if (t.value === 'board' && S.arg) { location.hash = '#calendar'; return; }
+      load(true); return; }
     if (t.classList && t.classList.contains('docf')) {
       var f = t.files && t.files[0]; if (!f) return;
       if (f.size > 5 * 1024 * 1024) { t.value = ''; return toast('הקובץ גדול מדי (עד 5MB)'); }

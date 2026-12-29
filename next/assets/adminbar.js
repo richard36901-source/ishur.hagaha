@@ -63,9 +63,14 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
       { href: 'admin.html?view=calls', label: 'יומן שיחות' } ] },   /* 28/11 Richard: 'מוקד חי' removed from the menu (the page file stays) */
     /* 05/12 evening, Richard: staff and shifts left ניהול and became a section of its own, with the hostess screen inside it. On the phone it stays behind "עוד" (the bar has no room) */
     { href: 'crew.html', label: 'צוות', icon: ic.host, np: true, sub: [   /* 22/12 the back-office copy /next/crew.html: inside the installed app's area (scope /next/), so no address strip; /crew.html stays for the staff's own links */
-      { href: 'crew.html', label: 'צוות ומשמרות' },
-      { href: 'calendar.html', label: 'דיילות' },
-      { href: 'recruits.html', label: 'גיוס דיילות' } ] },   /* 27/12 the form of ishur.io/jobs and the workers area (worker/recruit.js) */
+      /* 29/12 Richard: the staff area in the order the work goes: recruit, the team, the schedule, attendance, pay, the hostess calendar.
+         The four middle ones are inner screens of the staff page (crew.html#...); every old address still opens. */
+      { href: 'recruits.html', label: 'גיוס' },
+      { href: 'crew.html#team', label: 'הצוות' },
+      { href: 'crew.html#calendar', label: 'סידור עבודה' },
+      { href: 'crew.html#attend', label: 'נוכחות' },
+      { href: 'crew.html#hours', label: 'שכר' },
+      { href: 'calendar.html', label: 'דיילות' } ] },   /* 27/12 the form of ishur.io/jobs and the workers area (worker/recruit.js) */
     /* 16/11 Richard: ONE journal with layers (sends, costs and profit, hostesses) and filters, instead of a calendar per subject */
     /* 16/11 evening, Richard: this screen is only hostesses now (events with and without a hostess, assignment, availability); sends live under שליחות ושיחות */
   ];
@@ -507,6 +512,8 @@ try { sessionStorage.setItem('ishur_in', '1'); } catch (e) {}   /* 09/12 the per
       var k = hereFull();
       var now = secNow();
       if (now !== sec) { sec = now; buildRow(); var tops = inner.querySelectorAll(':scope > a:not(.ibar-brand)'); INTERNAL.forEach(function (i, ix) { if (!tops[ix]) return; var on = i === sec; tops[ix].classList.toggle('on', on); if (on) tops[ix].setAttribute('aria-current', 'page'); else tops[ix].removeAttribute('aria-current'); }); var ma = mg.querySelector('a'); if (ma) { ma.classList.toggle('on', sec === ADMIN); if (sec === ADMIN) ma.setAttribute('aria-current', 'page'); else ma.removeAttribute('aria-current'); } }
+      var k2 = HERE + '#' + h.split(':')[0];   /* 29/12 an inner screen with an argument (crew.html#calendar:host, #avail:<person>) lights its screen's entry */
+      if (k2 !== k && !document.querySelector('.ibar-sub a[data-k="' + k.replace(/["\\]/g, '') + '"]')) k = k2;
       var subs = [].slice.call(document.querySelectorAll('.ibar-sub a')), exact = subs.some(function (a) { return a.dataset.k === k; });   /* a page with its own inner tabs (the staff page): its entry stays lit on every inner tab */
       subs.forEach(function (a) { var on = exact ? a.dataset.k === k : a.dataset.k === HERE + '#'; a.className = on ? 'on' : ''; if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
       paintDots();

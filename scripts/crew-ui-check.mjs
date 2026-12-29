@@ -99,12 +99,14 @@ const PAGES = [
   ['rep', '?as=rep', 'avail', ['הזמינות שלי', 'value="10:00"', 'value="15:00"', '19/01', 'data-act="ex-add"'], 'week,avail,hours'],
   ['rep', '?as=rep', 'hours', ['שעות החודש', '9 <small>שעות</small> 30 <small>דקות</small>', '₪475', '₪50 לשעה', 'בדרך ל', '₪875', 'תיקוני שעות', 'שכחה לצאת מהמשמרת'], 'week,avail,hours'],
   ['manager', '?as=manager', 'week', ['השבוע', 'במשמרת עכשיו', 'דנה לדוגמה', 'מאיה לדוגמה', 'הילה לדוגמה', 'בר מצווה לוי', 'href="#calendar"'], 'week,calendar,team,hours'],
-  ['manager', '?as=manager', 'calendar', ['שיבוץ משמרות', 'data-act="shift-open"', 'data-act="shift-del"', 'שבת: אין משמרות מוקד', 'name="calMode"', 'name="calKind"'], 'week,calendar,team,hours'],
+  /* 29/12: #calendar is now the week board; the list by day these lines check moved to #calendar:list, same assertions */
+  ['manager', '?as=manager', 'calendar', ['סידור עבודה', 'data-act="cell"', 'data-row="m"', 'data-row="ev"', 'name="calMode"', 'בוקר', 'צהריים', 'ערב', 'אירועים', '09:00–13:00'], 'week,calendar,team,hours'],
+  ['manager', '?as=manager', 'calendar:list', ['שיבוץ משמרות', 'data-act="shift-open"', 'data-act="shift-del"', 'שבת: אין משמרות מוקד', 'name="calMode"', 'name="calKind"'], 'week,calendar,team,hours'],
   ['manager', '?as=manager', 'calendar:host', ['שיבוץ משמרות', 'חתונת פרץ', 'data-act="host-on"', 'name="calKind"'], 'week,calendar,team,hours'],
   ['manager', '?as=manager', 'team', ['הצוות', 'דנה לדוגמה', 'מוקדנית', 'דיילת', 'href="#avail:r' + DANA + '"', '050-000-0011'], 'week,calendar,team,hours'],
   ['manager', '?as=manager', 'hours', ['שעות הצוות', 'דנה לדוגמה', '9 <small>שעות</small> 30 <small>דקות</small>', 'data-act="fix-open"', 'סכומי השכר גלויים לבעלים בלבד', 'תיקוני שעות'], 'week,calendar,team,hours'],
   ['owner', '?as=owner', 'week', ['השבוע', 'במשמרת עכשיו'], 'week,calendar,team,hours,settings'],
-  ['owner', '?as=owner', 'calendar', ['שיבוץ משמרות', 'data-act="shift-open"'], 'week,calendar,team,hours,settings'],
+  ['owner', '?as=owner', 'calendar:list', ['שיבוץ משמרות', 'data-act="shift-open"'], 'week,calendar,team,hours,settings'],
   ['owner', '?as=owner', 'team', ['הצוות', 'data-act="rate-save"', 'value="50"', 'value="450"'], 'week,calendar,team,hours,settings'],
   ['owner', '?as=owner', 'hours', ['שעות הצוות', '₪475', 'בדרך ל־₪875', '₪900'], 'week,calendar,team,hours,settings'],
   ['owner', '?as=owner', 'settings', ['הגדרות צוות', 'id="cfgPay"', 'id="cfgHours"', 'מי רואה מה'], 'week,calendar,team,hours,settings'],
@@ -160,7 +162,7 @@ else {
   await t.page.goto(`${base}/crew.html?s=${SID}#hours`); await t.page.waitForSelector('.tiles'); await t.shot('hostess-hours');
   await t.page.goto(`${base}/crew.html?s=${SID}#week`); await t.page.waitForSelector('.cw-main'); await t.shot('hostess-week'); await t.cx.close();
   /* manager: plan a shift, hit a clash, confirm a "not available", remove, correct hours */
-  t = await open('?as=manager', 'calendar'); await t.page.waitForSelector('[data-day] [data-act=shift-open]'); ok(!/חתונת פרץ/.test(await t.page.textContent('#view')), 'manager: the rep planning shows no hostess events'); await t.page.check('input[name=calKind][value=host]', { force: true }); await t.page.waitForFunction(() => /חתונת פרץ/.test(document.getElementById('view').textContent)); ok(!(await t.page.$('[data-act=shift-open]')), 'manager: the hostess planning shows the events and no rep shifts'); await t.page.check('input[name=calKind][value=rep]', { force: true }); await t.page.waitForSelector('[data-day] [data-act=shift-open]'); await t.shot('manager-calendar');
+  t = await open('?as=manager', 'calendar:list'); await t.page.waitForSelector('[data-day] [data-act=shift-open]'); ok(!/חתונת פרץ/.test(await t.page.textContent('#view')), 'manager: the rep planning shows no hostess events'); await t.page.check('input[name=calKind][value=host]', { force: true }); await t.page.waitForFunction(() => /חתונת פרץ/.test(document.getElementById('view').textContent)); ok(!(await t.page.$('[data-act=shift-open]')), 'manager: the hostess planning shows the events and no rep shifts'); await t.page.check('input[name=calKind][value=rep]', { force: true }); await t.page.waitForSelector('[data-day] [data-act=shift-open]'); await t.shot('manager-calendar');
   const day = d => `[data-day="${d}"]`;
   await t.page.click(day('2027-01-14') + ' [data-act=shift-open]'); await t.page.fill(day('2027-01-14') + ' .sf', '13:00'); await t.page.fill(day('2027-01-14') + ' .st', '15:00'); await t.page.click('[data-act=shift-save]');
   await t.page.waitForFunction(() => /לא נשמר/.test((document.querySelector('.slot .note') || {}).textContent || ''));
@@ -168,7 +170,7 @@ else {
   await t.page.fill(day('2027-01-14') + ' .sf', '14:00'); await t.page.fill(day('2027-01-14') + ' .st', '16:00'); await t.page.click('[data-act=shift-save]');
   await t.page.waitForFunction(() => /14:00–16:00/.test(document.querySelector('[data-day="2027-01-14"]').textContent));
   ok(JSON.parse(store.m.get('crewshift:2027-01')).length === 5, 'manager: a free slot is saved and shows on the day');
-  await t.page.goto(`${base}/crew.html?as=manager#calendar`); await t.page.waitForSelector(day('2027-01-14')); await t.page.click('[data-act=cal-nav][data-n="1"]'); await t.page.waitForSelector(day('2027-01-19'));
+  await t.page.goto(`${base}/crew.html?as=manager#calendar:list`); await t.page.waitForSelector(day('2027-01-14')); await t.page.click('[data-act=cal-nav][data-n="1"]'); await t.page.waitForSelector(day('2027-01-19'));
   ok(/סומן "לא זמינה"/.test(await t.page.textContent(day('2027-01-19'))), 'manager: a shift on a day she marked off carries its warning');
   await t.page.click(day('2027-01-19') + ' [data-act=shift-open]'); await t.page.fill(day('2027-01-19') + ' .sf', '13:00'); await t.page.fill(day('2027-01-19') + ' .st', '15:00'); await t.page.click('[data-act=shift-save]');
   await t.page.waitForSelector('.slot [data-yes]'); ok(JSON.parse(store.m.get('crewshift:2027-01')).length === 5, 'manager: "not available" asks before saving'); await t.shot('manager-confirm');
@@ -204,7 +206,7 @@ else {
   t = await open('?as=manager', 'hours'); ok(/₪/.test(await t.page.textContent('#view')), 'manager: amounts appear once the owner allowed it'); await t.cx.close();
 /* 05/12 night: the automatic week plan, the week as text for the group */
 {
-  store = await world(); const t = await open('?as=owner', 'calendar'); await t.page.waitForSelector('[data-act=plan-open]');
+  store = await world(); const t = await open('?as=owner', 'calendar:list'); await t.page.waitForSelector('[data-act=plan-open]');
   const before = JSON.parse(store.m.get('crewshift:2027-01') || '[]').length;
   await t.page.click('[data-act=plan-open]'); await t.page.waitForSelector('#planCard .pw');
   ok((await t.page.locator('#planCard .pslot').count()) >= 2 && (await t.page.locator('#planCard .pw').count()) >= 1, 'auto plan: the form shows the daily shifts and a priority per rep');
@@ -230,7 +232,7 @@ else {
   const href = await t.page.getAttribute('#calCard a[href^="webcal:"]', 'href'); ok(/\/api\/crew-cal\/[0-9a-f]{32}\.ics$/.test(href), 'rep: her calendar address is shown');
   const toks = [...store.m.keys()].filter(k => k.startsWith('crewcal:')); ok(toks.length === 1 && /^r9725\d{8}$/.test(store.m.get(toks[0])), 'rep: the address belongs to her own shifts only');
   ok(!t.errs.length, 'rep calendar: no errors', t.errs.join(' | ')); await t.cx.close();
-  t = await open('?as=manager', 'calendar'); await t.page.waitForSelector('[data-act=cal-link][data-scope=rep]'); await t.page.click('[data-act=cal-link][data-scope=rep]'); await t.page.waitForSelector('#calCard');
+  t = await open('?as=manager', 'calendar:list'); await t.page.waitForSelector('[data-act=cal-link][data-scope=rep]'); await t.page.click('[data-act=cal-link][data-scope=rep]'); await t.page.waitForSelector('#calCard');
   ok([...store.m.values()].includes('all:rep'), 'manager: the reps team calendar gets its own address'); ok(!t.errs.length, 'manager calendar: no errors', t.errs.join(' | ')); await t.cx.close();
 }
 /* 05/12: the automatic plan for hostesses, by event */

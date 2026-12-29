@@ -40,6 +40,7 @@ import { rolesOf } from './roles.js';
 import { closeShift, hoursOf, MAX_SHIFT_MS, ilMonth, clock, logShift } from './callers.js';
 import { normPay, normHm, hoursBetween, payData, syncShift } from './hostess-pay.js';
 import { isNoContactDay } from './shir.js';
+import { staffPhotoPath } from './staff.js';
 
 /* ── §1 permissions ───────────────────────────────────────────────────────── */
 export const ROLES = ['owner', 'manager', 'rep', 'hostess'];
@@ -61,6 +62,7 @@ const P = {
   'avail.any':       { owner: 1, manager: 1 },
   'hours.all':       { owner: 1, manager: 1 },
   'hours.fix':       { owner: 1, manager: 1 },
+  'attend.view':     { owner: 1, manager: 1 },   /* 29/12 the attendance tab */
   'pay.all':         { owner: 1, manager: 'cfg' },
   'pay.rates':       { owner: 1 },
   'settings.owner':  { owner: 1 },
@@ -73,10 +75,10 @@ export function can(role, action, opts = {}) {
   if (v === 'cfg') return !!(opts && opts.managerSeesPay === true);
   return v === 1;
 }
-/* the tabs each role gets, in order (five at most) */
+/* the tabs each role gets, in order (29/12: the leads got the attendance tab, so the owner has six) */
 export const SCREENS = {
-  owner:   ['week', 'calendar', 'team', 'hours', 'settings'],
-  manager: ['week', 'calendar', 'team', 'hours'],
+  owner:   ['week', 'calendar', 'attend', 'team', 'hours', 'settings'],
+  manager: ['week', 'calendar', 'attend', 'team', 'hours'],
   rep:     ['week', 'avail', 'hours'],
   hostess: ['week', 'avail', 'hours'],
 };
@@ -431,6 +433,76 @@ export async function monthOf(env, person, month, ctx, withPay) {
   return out;
 }
 
+/* ── 29/12 attendance (Richard: "נוכחות: כמה הייתה זמינה, כמה דיברה, מה עשתה; דיילת: מתי הגיעה, מיקום, תמונה") ──
+   One week, read only. An agent's day: how long her shift was open (callshiftlog + the open shift), how long she talked
+   and how many calls (cctalk, kept per day), how many actions she did in the system and the worded ones (act: rows of
+   her user). A hostess's event: her reports (stafflog). No address of a device is kept anywhere, so none is shown. */
+export const LOW_TALK = 0.25, LOW_TALK_MIN_S = 3600;
+/* "most of the shift without calls": she was available more than an hour and talked less than a quarter of it. Pure. */
+export const lowTalk = (availS, talkS) => availS > LOW_TALK_MIN_S && talkS < availS * LOW_TALK;
+async function actsOfDay(env, day) {
+  const by = {}; let cursor;
+  for (let i = 0; i < 5; i++) { const page = await env.RATE.list({ prefix: 'act:' + day + ':', cursor, limit: 1000 }).catch(() => null); if (!page) break;
+    for (const k of page.keys || []) { const m = k.metadata || {}; if (!m.u) continue; const row = by[m.u] = by[m.u] || { n: 0, log: [] }; row.n++; if (m.m && row.log.length < 60) row.log.push({ t: ilHm(Number(k.name.split(':')[2]) || 0), a: String(m.a || '').slice(0, 240) }); }
+    if (page.list_complete) break; cursor = page.cursor; }
+  return by;
+}
+export async function attendance(env, ppl, from, ctx) {
+  const { now, today } = ctx, to = addDays(from, 6), dates = []; for (let i = 0; i < 7; i++) dates.push(addDays(from, i));
+  const live = dates.filter(d => d <= today);
+  const acts = {}; await Promise.all(live.map(async d => { acts[d] = await actsOfDay(env, d); }));
+  const logs = []; for (const m of monthsBetween(from, to)) logs.push(...await repWorked(env, m));
+  const reps = [];
+  for (const p of ppl.filter(x => x.role === 'rep')) {
+    const rec = (await kvJson(env, 'caller:' + p.phone)) || {}, email = normEmail(rec.email || ''), open = await kvJson(env, 'callshift:' + p.phone), days = {}, tot = { avail: 0, talk: 0, calls: 0, acts: 0 };
+    const mine = logs.filter(s => s.phone === p.phone).map(s => { const c = closeShift(s.in, s.out); return { in: c.in, out: c.out, ms: c.ms }; });
+    if (open && Number(open.in)) mine.push({ in: Number(open.in), out: 0, ms: Math.min(Math.max(0, now - Number(open.in)), MAX_SHIFT_MS), open: true });
+    await Promise.all(live.map(async d => {
+      const sh = mine.filter(s => ilDay(s.in) === d).sort((a, b) => a.in - b.in), talk = (await kvJson(env, `cctalk:${p.phone}:${d}`)) || {}, a = (email && acts[d][email]) || { n: 0, log: [] };
+      const avail = Math.round(sh.reduce((n, s) => n + s.ms, 0) / 1000), t = Math.max(0, Math.round(Number(talk.s) || 0)), calls = Math.max(0, Math.round(Number(talk.n) || 0));
+      if (!sh.length && !t && !calls && !a.n) return;
+      days[d] = { avail, talk: t, calls, acts: a.n, low: lowTalk(avail, t), open: sh.some(s => s.open), shifts: sh.map(s => ({ from: ilHm(s.in), to: s.out ? ilHm(s.out) : '' })), log: a.log.slice().sort((x, y) => (x.t < y.t ? -1 : 1)) };
+      tot.avail += avail; tot.talk += t; tot.calls += calls; tot.acts += a.n;
+    }));
+    reps.push({ pid: p.pid, name: p.name, login: !!email, days, tot });
+  }
+  /* hostesses: every event she was put on in the week, with what she reported (or that she did not) */
+  const reports = {}; await Promise.all(live.map(async d => { const page = await env.RATE.list({ prefix: 'stafflog:' + d + ':', limit: 1000 }).catch(() => null);
+    for (const k of (page && page.keys) || []) { const q = k.name.split(':'), m = k.metadata || {}; (reports[q[3]] = reports[q[3]] || []).push({ day: q[1], ts: Number(q[2]) || 0, k: String(m.k || 'note'), t: String(m.t || m.at || ''), at: String(m.at || ''), x: String(m.x || ''), tok8: String(m.tok || '').slice(0, 8), ev: String(m.ev || ''), img: !!m.img, lat: m.lat ?? null, lon: m.lon ?? null, acc: m.acc ?? null }); } }));
+  const shifts = await hostessShifts(env, from, to), hosts = [];
+  for (const p of ppl.filter(x => x.role === 'hostess')) {
+    const mine = (reports[p.phone] || []).sort((a, b) => a.ts - b.ts), events = [], seen = new Set();
+    const rowOf = async (date, tok8, name, city) => {
+      const rs = mine.filter(r => r.day === date && (!tok8 || !r.tok8 || r.tok8 === tok8)), arr = rs.find(r => r.k === 'arrive'), lv = rs.filter(r => r.k === 'leave').pop(), pic = rs.find(r => r.img && r.k === 'arrive') || rs.find(r => r.img);
+      const loc = rs.find(r => r.lat != null && r.lon != null && r.k === 'arrive') || rs.find(r => r.lat != null && r.lon != null);
+      return { date, tok8, event: name, city, arrive: arr ? arr.t : '', leave: lv ? lv.t : '', located: !!loc, photo: pic ? await staffPhotoPath(env, pic.day, pic.ts, p.phone) : '',
+        tech: rs.map(r => ({ kind: r.k, said: r.t, received: r.at, text: r.x, ...(r.lat != null && r.lon != null ? { lat: r.lat, lon: r.lon, acc: r.acc } : {}) })) };
+    };
+    for (const s of shifts.filter(x => x.pid === p.pid && x.date <= today).sort((a, b) => (a.date < b.date ? -1 : 1))) { seen.add(s.date + s.tok8); events.push(await rowOf(s.date, s.tok8, s.name, s.city)); }
+    for (const r of mine) { const k = r.day + r.tok8; if (seen.has(k) || [...seen].some(x => x.startsWith(r.day))) continue; seen.add(k); events.push(await rowOf(r.day, r.tok8, r.ev, '')); }
+    if (events.length) hosts.push({ pid: p.pid, name: p.name, events: events.sort((a, b) => (a.date < b.date ? -1 : 1)) });
+  }
+  return { from, to, dates, reps, hosts };
+}
+
+/* ── 29/12 payroll (Richard: "לסמן ששולם, מתי, איך, אסמכתה; כמה מגיע, כמה שולם, כמה פתוח") ──
+   An agent's month is marked paid in one record, read by its key: crewpaid:<pid>:<YYYY-MM> = {amount, date, method, ref, at, by}.
+   The amount is what she had earned at that moment; hours added later show as an open balance. A hostess keeps the
+   per-shift mark she always had (hostess-pay.js): here it is only added up. The owners (unpaid) are not in payroll. */
+export const PAY_METHODS = ['transfer', 'bit', 'cash', 'invoice'];
+export const PAY_METHOD_HE = { transfer: 'העברה', bit: 'ביט', cash: 'מזומן', invoice: 'כנגד חשבונית' };
+export const balanceOf = (owed, paid) => ({ owed: r2(owed), paid: r2(paid), open: r2(Math.max(0, owed - paid)) });
+const paidKey = (pid, month) => `crewpaid:${pid}:${month}`;
+const normPaid = v => (v && typeof v === 'object' && Number.isFinite(Number(v.amount)) ? { amount: r2(Number(v.amount)), date: validDate(v.date) ? v.date : '', method: PAY_METHODS.includes(v.method) ? v.method : 'transfer', method_he: PAY_METHOD_HE[PAY_METHODS.includes(v.method) ? v.method : 'transfer'], ref: String(v.ref || '').slice(0, 80), at: String(v.at || '') } : null);
+/* one row of the hours list, as payroll sees it (only ever called for who sees pay) */
+async function payrollOf(env, p, row, month, ctx) {
+  if (p.unpaid) { delete row.pay; row.unpaid = true; return row; }
+  if (!row.pay) return row;
+  if (p.role === 'rep') { const paid = normPaid(await kvJson(env, paidKey(p.pid, month))); if (paid) row.paid = paid; row.balance = balanceOf(row.pay.earned, paid ? paid.amount : 0); }
+  else { const sum = ((ctx.hostPay && ctx.hostPay.shifts) || []).filter(s => s.phone === p.phone && s.paid).reduce((n, s) => n + (Number(s.amount) || 0), 0); row.balance = balanceOf(row.pay.earned, sum); }
+  return row;
+}
+
 /* after a correction: that person's month with the change already in it (KV list() lags its own writes) */
 async function freshMonth(env, me, pid, month, ctx) {
   const p = (await people(env)).find(x => x.pid === pid); if (!p) return null;
@@ -467,8 +539,17 @@ const ACTIONS = {
         const mine = await monthOf(env, me, month, ctx, can(me.role, 'pay.own'));
         return { view, month, mine, audit: log.filter(a => a.pid === me.pid).map(({ at, date, was, now, reason }) => ({ at, date, was, now, reason })) }; }
       if (!can(me.role, 'hours.all')) return null;
-      const ppl = await people(env), list = []; for (const p of ppl) list.push(await monthOf(env, p, month, ctx, seesPay));
-      return { view, month, people: list, audit: log.slice(-100).reverse(), sees_pay: seesPay };
+      const ppl = await people(env), list = [], owner = can(me.role, 'pay.rates');
+      for (const p of ppl) { const row = await monthOf(env, p, month, ctx, seesPay); row.roles = p.roles;
+        if (seesPay) await payrollOf(env, p, row, month, ctx);
+        if (owner && await docMeta(env, p.pid)) row.doc = true;   /* the agreement is the owner's to open */
+        list.push(row); }
+      return { view, month, people: list, audit: log.slice(-100).reverse(), sees_pay: seesPay, ...(seesPay ? { methods: PAY_METHODS.map(id => ({ id, he: PAY_METHOD_HE[id] })) } : {}) };
+    }
+    if (view === 'attend') {
+      if (!can(me.role, 'attend.view')) return null;
+      const from = weekStart(validDate(b.from) && b.from <= today ? b.from : today);
+      return { view, ...(await attendance(env, await people(env), from, ctx)) };
     }
     if (view === 'calendar' || view === 'team') {
       if (!lead) return null;
@@ -479,6 +560,13 @@ const ACTIONS = {
       for (const s of shifts) s.flags = conflictsOf(s, { avail: av[s.pid], others: shifts });
       const days = []; for (let d = from; d <= to; d = addDays(d, 1)) days.push({ date: d, dow: dowOf(d), holiday: isNoContactDay(d), rep_closed: dowOf(d) === 6 || isNoContactDay(d) });
       const out = { view, from, to, days, people: ppl.map(({ pid, role, name, phone, roles, unpaid }) => ({ pid, role, name, phone, roles, ...(unpaid && seesPay ? { unpaid: true } : {}) })), shifts, avail };   /* the owners' mark goes only to who sees pay */
+      /* 29/12 the week board: the three shifts with the owner's hours, and who ANSWERED the weekly link for which day
+         (no exception on a day means "free" in the planner, so only an answer can say "she said she can") */
+      if (view === 'calendar') { out.slots = shiftGrid([], cfg.shifts).slots; out.said = {};
+        await Promise.all(ppl.map(async p => { const w = await kvJson(env, (p.role === 'rep' ? 'repweek:' : 'hostweek:') + p.phone); if (!w || !w.can) return; const m = {};
+          if (p.role === 'rep') { for (const [date, ids] of Object.entries(w.can)) if (date >= from && date <= to && Array.isArray(ids)) m[date] = ids.filter(id => SHIFT_IDS.includes(id)); }
+          else { for (const date of Array.isArray(w.can) ? w.can : []) if (date >= from && date <= to) m[date] = ['day']; for (const date of Array.isArray(w.off) ? w.off : []) if (date >= from && date <= to) m[date] = []; }
+          if (Object.keys(m).length) out.said[p.pid] = m; })); }
       if (view === 'team' && can(me.role, 'pay.rates')) { out.docs = {}; for (const p of ppl) { const d = await docMeta(env, p.pid); if (d) out.docs[p.pid] = d; } }
       if (view === 'team' && seesPay) { out.pay = {}; for (const p of ppl) out.pay[p.pid] = normPay(await kvJson(env, (p.role === 'rep' ? 'crewpay:' : 'hostpay:') + p.phone)); }
       return out;
@@ -589,6 +677,9 @@ const ACTIONS = {
     if (!/^h9725\d{8}$/.test(pid) || !TOK8_RE.test(tok8) || !validDate(date)) return { ok: false, error: 'bad-input' };
     const phone = pid.slice(1); if (!(await env.RATE.get('staff:' + phone).catch(() => null))) return { ok: false, error: 'unknown-person' };
     const k = 'hostassign:' + tok8, cur = new Set((await kvJson(env, k)) || []);
+    /* 29/12 (Richard: "שלא יהיה אפשרות לשבץ דיילת למי שלא רכש"): the week board asks for the same rule the hostess screen
+       has (index.js /api/journal-hostess): a hostess goes only on an event that bought hostesses */
+    if (on && !cur.has(phone) && b.bought_only === true && !Object.keys(await kvPrefix(env, 'hostessbook:' + tok8)).length && !Object.keys(await kvPrefix(env, 'hostess:' + tok8)).length) return { ok: false, error: 'not-bought' };
     if (on && !cur.has(phone)) {
       const others = await hostessShifts(env, date, date);
       const flags = conflictsOf({ kind: 'hostess', id: tok8 + ':' + phone, pid, date, from: '', to: '' }, { avail: await availOf(env, pid, ctx.today), others });
@@ -650,6 +741,27 @@ const ACTIONS = {
     else if (me.pid && PID_RE.test(me.pid) && can(me.role, 'avail.own')) scope = me.pid;
     else return { ok: false, error: 'no-calendar' };
     return { scope: want === 'me' ? 'me' : want, path: '/api/crew-cal/' + (await calToken(env, scope, b.reset === true)) + '.ics' };
+  },
+  /* 29/12 an agent's month is marked paid (or the mark is taken off). Who sees pay may mark; the amount is the server's. */
+  'pay-mark': async (env, me, b, ctx) => {
+    if (!can(me.role, 'pay.all', { managerSeesPay: ctx.cfg.manager_sees_pay })) return null;
+    const pid = String(b.pid || ''), month = String(b.month || '');
+    if (!/^r9725\d{8}$/.test(pid) || !MONTH_RE.test(month) || month > ctx.today.slice(0, 7)) return { ok: false, error: 'bad-input' };
+    const p = (await people(env)).find(x => x.pid === pid); if (!p) return { ok: false, error: 'not-found' };
+    if (p.unpaid) return { ok: false, error: 'not-in-payroll' };
+    const k = paidKey(pid, month);
+    if (b.on === false) await env.RATE.delete(k);
+    else {
+      const row = await monthOf(env, p, month, ctx, true);
+      if (row.pay.missing_rate) return { ok: false, error: 'no-rate' };
+      if (!(row.pay.earned > 0)) return { ok: false, error: 'nothing-to-pay' };
+      const date = validDate(b.date) && b.date <= ctx.today ? b.date : ctx.today;
+      await env.RATE.put(k, JSON.stringify({ amount: row.pay.earned, date, method: PAY_METHODS.includes(b.method) ? b.method : 'transfer', ref: String(b.ref || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80), at: new Date(ctx.now).toISOString(), by: String(me.email || me.name || '').slice(0, 80) }), { expirationTtl: 7 * 365 * 86400 });
+    }
+    const row = await monthOf(env, p, month, ctx, true); row.roles = p.roles;
+    /* the record just written is laid over the read (a read right after a write can still be the old one at another edge) */
+    const paid = b.on === false ? null : normPaid(await kvJson(env, k)); if (paid) row.paid = paid; row.balance = balanceOf(row.pay.earned, paid ? paid.amount : 0);
+    return { changed: true, person: row, month, name: p.name, paid_on: b.on !== false };
   },
   'cfg-set': async (env, me, b, ctx) => {
     if (!can(me.role, 'settings.owner')) return null;
