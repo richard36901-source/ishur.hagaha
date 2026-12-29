@@ -299,10 +299,15 @@
         gate('המפתח לא נכון'); return null; } return r.json(); }).catch(function () { return null; });
   }
   function nameOf(ph) { var x = (H.staff || []).filter(function (s) { return s.phone === ph; })[0]; return x ? x.name : fmtPhone(ph); }
-  function kindOf(e) { return e.assigned && e.assigned.length ? 'ev-h' : e.need ? 'ev-m' : 'ev-n'; }
-  function evLabel(e) { return e.assigned && e.assigned.length ? e.name + ' · ' + e.assigned.map(nameOf).join(', ') : e.need ? e.name + ' · ' + e.need + ' דיילות, לא שובצו' : e.name + ' · בלי דיילת'; }
+  /* 29/12 ניהול אלכוהול (worker/alcohol.js): H.alcohol = {tok8: {phone}} of the events that bought it. One hostess, responsible only for the alcohol. */
+  var ALC_MISSING = 'ניהול אלכוהול · חסרה דיילת';
+  function alcOf(e) { return (H.alcohol && e && H.alcohol[e.tok8]) || null; }
+  function alcMiss(e) { var a = alcOf(e); return !!(a && !a.phone); }
+  function kindOf(e) { if (alcMiss(e)) return 'ev-m'; return e.assigned && e.assigned.length ? 'ev-h' : e.need ? 'ev-m' : alcOf(e) ? 'ev-h' : 'ev-n'; }
+  function evLabel(e) { var a = alcOf(e), base = evLabel0(e); if (!a) return base; if (!(e.need > 0) && !(e.assigned || []).length) base = e.name; return base + ' · ' + (a.phone ? 'אלכוהול: ' + nameOf(a.phone) : ALC_MISSING); }
+  function evLabel0(e) { return e.assigned && e.assigned.length ? e.name + ' · ' + e.assigned.map(nameOf).join(', ') : e.need ? e.name + ' · ' + e.need + ' דיילות, לא שובצו' : e.name + ' · בלי דיילת'; }
   /* 29/12 Richard: "אני לא רוצה לראות כאן בדיילות מי שלא רכש. זה מבלבל" — this screen shows only events that bought hostesses (or already have one assigned, so she can be taken off) */
-  function hasHost(e) { return e.need > 0 || (e.assigned || []).length > 0; }
+  function hasHost(e) { return e.need > 0 || (e.assigned || []).length > 0 || !!alcOf(e); }   /* 29/12: or the event bought ניהול אלכוהול */
   function byDay() { var m = {}; (H.events || []).filter(hasHost).forEach(function (e) { (m[e.date] = m[e.date] || []).push(e); }); return m; }
 
   function paint() {
@@ -370,19 +375,28 @@
         kv('דיילות', e.need ? e.need + ' נרכשו' + (e.state === 'bought' ? ' · ממתין לפרטי האירוע' : '') : 'לא נרכשו') +
         /* 16/12 Richard: "אל תציג שיבוץ דיילות באירוע שאין בו דיילות". The names show only when hostesses were bought, or when one is already assigned (so she can be taken off). */
         (!(e.need > 0) && !(e.assigned || []).length ? '' : st.length ? '<p class="as-h">שיבוץ לאירוע · ' + (e.assigned || []).length + ' מתוך ' + (e.need || (e.assigned || []).length) + '</p><div class="acts" style="display:flex;gap:.35rem;flex-wrap:wrap;margin:.2rem 0 .4rem">' + st.map(function (s) { var on = (e.assigned || []).indexOf(s.phone) >= 0, na = (s.unavail || []).indexOf(iso) >= 0; return '<button class="ic-btn ic-btn-sm ' + (on ? 'ic-btn-primary' : 'ic-btn-secondary') + ' hbtn" data-as="' + e.tok8 + '|' + s.phone + '" aria-pressed="' + on + '"' + (na && !on ? ' disabled title="לא זמינה ביום הזה"' : '') + '>' + (on ? '✓ ' : '+ ') + esc(s.name) + (na ? ' · לא זמינה' : '') + '</button>'; }).join('') + '</div>' : '<p class="empty" style="padding:.3rem 0;text-align:start">מוסיפים דיילות בתחתית המסך כדי לשבץ.</p>') +
+        (function () { var al = alcOf(e); if (!al) return '';   /* 29/12 the one alcohol hostess: never one of the event's regular hostesses */
+          return '<p class="as-h" data-alc-h>' + (al.phone ? 'ניהול אלכוהול · ' + esc(nameOf(al.phone)) + ' · מגיעה שעה לפני האירוע, עד 00:00' : ALC_MISSING) + '</p><div class="acts" style="display:flex;gap:.35rem;flex-wrap:wrap;margin:.2rem 0 .4rem">' +
+            st.map(function (s) { var on = al.phone === s.phone, reg = (e.assigned || []).indexOf(s.phone) >= 0, na = (s.unavail || []).indexOf(iso) >= 0; return '<button class="ic-btn ic-btn-sm ' + (on ? 'ic-btn-primary' : 'ic-btn-secondary') + ' hbtn" data-al="' + e.tok8 + '|' + s.phone + '" aria-pressed="' + on + '"' + ((reg || na) && !on ? ' disabled title="' + (reg ? 'משובצת לאירוע כדיילת רגילה' : 'לא זמינה ביום הזה') + '"' : '') + '>' + (on ? '✓ ' : '+ ') + esc(s.name) + ' · אלכוהול</button>'; }).join('') + '</div>'; })() +
         (safe ? '<a class="ic-btn ic-btn-sm ic-btn-secondary hbtn" href="' + esc(safe) + '" target="_blank" rel="noopener">ללוח הבקרה של הלקוח <svg class="ic-chev ic-chev-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></a>' : '');
     }).join('') : '<p class="empty">אין אירועים ביום הזה.</p>';
     if (st.length) h += '<div class="av-box"><h3>מי זמינה ביום הזה</h3><p class="as-h">זה לא שיבוץ. לחיצה מסמנת זמינה או לא זמינה.</p><div class="acts" style="display:flex;gap:.35rem;flex-wrap:wrap">' + st.map(function (s) { var na = (s.unavail || []).indexOf(iso) >= 0; return '<button class="ic-btn ic-btn-sm ic-btn-ghost hbtn av-b' + (na ? ' av-no' : '') + '" data-av="' + s.phone + '" aria-pressed="' + !na + '">' + esc(s.name) + ' · ' + (na ? 'לא זמינה' : 'זמינה') + '</button>'; }).join('') + '</div></div>';
     h += '<div style="display:flex;gap:.5rem;justify-content:space-between;margin-top:1rem;flex-wrap:wrap"><button class="ic-btn ic-btn-sm ic-btn-secondary hbtn" id="dOff" data-on="' + (off ? '0' : '1') + '">' + (off ? 'ביטול "אין דיילות ביום הזה"' : 'סימון: אין דיילות ביום הזה') + '</button><button class="ic-btn ic-btn-sm ic-btn-secondary hbtn" id="dX">סגירה</button></div>';
     $('dlg').innerHTML = h; if (!$('dlg').open) $('dlg').showModal();
   }
-  function setH(d) { if (d && d.ok) { H = d; paint(); } }
+  var hashDay = (/[#&]d=(\d{4}-\d{2}-\d{2})/.exec(location.hash) || [])[1] || '';   /* 29/12 a link from the clients screen opens its day once */
+  function setH(d) { if (d && d.ok) { H = d; if (hashDay) { month = hashDay.slice(0, 7); pick = hashDay; } paint(); if (hashDay) { var hd = hashDay; hashDay = ''; if (PS === 'ok') loadPay(); dayDlg(hd); } } }
   $('grid').addEventListener('click', function (e) { var c = e.target.closest('.cell[data-d]'); if (!c) return; if (PHONE.matches) pickDay(c.dataset.d); else dayDlg(c.dataset.d); });
   $('grid').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { var c = e.target.closest('.cell[data-d]'); if (c) { e.preventDefault(); if (PHONE.matches) pickDay(c.dataset.d); else dayDlg(c.dataset.d); } } });
   $('hNeed').addEventListener('click', function (e) { if (e.target.closest('[data-more]')) { needAll = true; paint(); return; } var b = e.target.closest('[data-open]'); if (b) { month = b.dataset.open.slice(0, 7); pick = b.dataset.open; paint(); if (PS === 'ok') loadPay(); dayDlg(b.dataset.open); } });
   $('dlg').addEventListener('click', function (e) {
     if (e.target === $('dlg') || e.target.closest('#dX,[data-x]')) { $('dlg').close(); openDay = null; return; }
     var a = e.target.closest('[data-as]'); if (a) { a.disabled = true; var p = a.dataset.as.split('|'); var ev = (H.events || []).filter(function (x) { return x.tok8 === p[0] && x.date === openDay; })[0] || {}; api('journalHostess', { assign: { tok8: p[0], phone: p[1], on: a.getAttribute('aria-pressed') !== 'true', date: openDay, name: ev.name || '', city: ev.city || '' } }).then(function (d) { setH(d); if (d && d.ok) toast(a.getAttribute('aria-pressed') !== 'true' ? 'שובצה' : 'השיבוץ הוסר'); if (PS === 'ok') loadPay(); }); return; }
+    var al = e.target.closest('[data-al]'); if (al) { al.disabled = true; var q = al.dataset.al.split('|'), on = al.getAttribute('aria-pressed') !== 'true', evA = (H.events || []).filter(function (x) { return x.tok8 === q[0]; })[0] || {};
+      api('alcohol-admin', { action: 'assign', tok8: q[0], phone: q[1], on: on, date: openDay, name: evA.name || '', city: evA.city || '' }).then(function (d) {
+        if (d && d.alcohol !== undefined) { H.alcohol = d.alcohol || {}; paint(); }
+        if (d && d.ok) toast(on ? 'שובצה לניהול האלכוהול' : 'השיבוץ הוסר'); else toast(d && d.why === 'regular-hostess' ? 'היא כבר דיילת רגילה באירוע הזה' : 'לא נשמר, נסו שוב');
+        if (openDay) dayDlg(openDay); if (PS === 'ok') loadPay(); }); return; }
     var v = e.target.closest('[data-av]'); if (v) { v.disabled = true; api('journalHostess', { set_avail: { phone: v.dataset.av, date: openDay, on: v.getAttribute('aria-pressed') !== 'true' } }).then(setH); return; }
     var o = e.target.closest('#dOff'); if (o) { o.disabled = true; api('journalHostess', { set_off: { date: openDay, on: o.dataset.on === '1' } }).then(setH); }
   });
@@ -402,7 +416,7 @@
   function nis(n) { return '₪' + (Math.round(Number(n) * 100) / 100).toLocaleString('he-IL'); }
   /* a second tap within a few seconds = yes (as on the staff page): the button itself asks */
   function sure(b, ask) { if (b.dataset.sure === '1') return true; b.dataset.sure = '1'; b.dataset.was = b.textContent; b.textContent = ask; setTimeout(function () { if (b.isConnected && b.dataset.sure === '1') { b.dataset.sure = ''; b.textContent = b.dataset.was; } }, 3500); return false; }
-  function needList() { var today = ilToday(); return (H.events || []).filter(function (e) { return e.need && e.date >= today && (e.assigned || []).length < e.need; }); }
+  function needList() { var today = ilToday(); return (H.events || []).filter(function (e) { return e.date >= today && ((e.need && (e.assigned || []).length < e.need) || alcMiss(e)); }); }
   /* who is looking: the staff route says what she may do (pay.all = sees amounts, pay.rates = sets rates). No answer = not known, and the server still decides. */
   function loadMe() {
     return fetch(CFG.endpoint('crew'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: adminKey, action: 'read', view: 'week' }) }).then(function (r) { return r.json(); })
@@ -439,7 +453,7 @@
       return '<details class="hc pay" data-ph="' + esc(t.phone) + '"' + (open ? ' open' : '') + '><summary><span class="who"><b>' + esc(t.name) + '</b><span class="m">' + (t.shifts === 1 ? 'אירוע אחד' : t.shifts + ' אירועים') + (t.hours ? ' · ' + t.hours + ' שעות' : '') + '</span></span><span class="tot"><b>' + nis(t.total) + '</b>' + (t.due ? '<span class="m st-off">לתשלום ' + nis(t.due) + '</span>' : '<span class="m st-ok">' + (t.total ? 'שולם הכול' : 'עוד אין סכום') + '</span>') + '</span></summary>' +
         by[t.phone].map(function (s) {
           var note = s.missing === 'hours' ? 'חסרות שעות' : s.missing === 'rate' ? 'חסר תעריף' : '';
-          return '<div class="ps' + (rates ? '' : ' ro') + '" data-id="' + esc(s.id) + '"><div class="ps-h"><span><b>' + dmy(s.date) + '</b> · ' + esc(s.event) + (s.hours ? ' <span class="m">· ' + s.hours + ' שעות</span>' : '') + '</span><b class="amt">' + (s.amount ? nis(s.amount) : '<span class="m">' + note + '</span>') + '</b></div>' +
+          return '<div class="ps' + (rates ? '' : ' ro') + '" data-id="' + esc(s.id) + '"><div class="ps-h"><span><b>' + dmy(s.date) + '</b> · ' + esc(s.event) + (s.role === 'alcohol' ? ' · אלכוהול' : '') + (s.hours ? ' <span class="m">· ' + s.hours + ' שעות</span>' : '') + '</span><b class="amt">' + (s.amount ? nis(s.amount) : '<span class="m">' + note + '</span>') + '</b></div>' +
             '<label>הגעה<input type="time" class="pin" data-f="in" value="' + esc(s.in) + '"></label><label>עזיבה<input type="time" class="pin" data-f="out" value="' + esc(s.out) + '"></label>' +
             (rates ? '<label>שכר לפי<select class="pin" data-f="mode"><option value="hour"' + (s.mode === 'hour' ? ' selected' : '') + '>שעה</option><option value="event"' + (s.mode === 'event' ? ' selected' : '') + '>אירוע</option></select></label><label>תעריף (₪)<input type="number" inputmode="decimal" class="pin" data-f="rate" min="0" step="1" value="' + (s.rate || '') + '" placeholder="עוד לא נקבע"></label>'
               : '<div class="ps-note">' + (s.rate ? nis(s.rate) + (s.mode === 'hour' ? ' לשעה' : ' לאירוע') : 'עוד לא נקבע תעריף') + '</div>') +
