@@ -62,7 +62,17 @@
     '.wk-tn{font-size:.72rem;color:var(--wk-mute);margin:.2rem 0 .15rem;direction:ltr;text-align:right}' +
     '.wk-pl{list-style:none;margin:0;padding:0;font-size:.8rem}.wk-pl li{display:flex;justify-content:space-between;gap:.6rem;padding:.3rem 0;border-bottom:1px solid var(--line,#E3E1D8)}.wk-pl li span:last-child{color:var(--wk-mute);white-space:nowrap}' +
     '.wk-tabs{display:flex;gap:.3rem;flex-wrap:wrap;margin:.3rem 0 .4rem}' +
-    '.wk-a{display:inline-flex;align-items:center;gap:.25rem;margin-top:.8rem;color:var(--gold,#A8853C)}';
+    '.wk-a{display:inline-flex;align-items:center;gap:.25rem;margin-top:.8rem;color:var(--gold,#A8853C)}' +
+    /* 29/12 the "+" (an added send) and the rows of a resend */
+    '.wk-add{margin-inline-start:auto}.wk-dh{align-items:center}.wk-dh>b{flex:1}.wk-dadd{flex:none;width:44px;height:44px;margin:-.5rem -.35rem -.5rem 0;display:inline-flex;align-items:center;justify-content:center;border:0;background:none;color:var(--wk-mute);cursor:pointer;border-radius:8px}.wk-dadd:hover,.wk-dadd:focus-visible{color:var(--gold,#A8853C);background:rgba(168,133,60,.1);outline:none}.wk-lh{align-items:center}.wk-lh .wk-dadd{margin:-.4rem 0}' +
+    '.wk-cnt{display:block;font-size:.68rem;color:var(--wk-mute);font-variant-numeric:tabular-nums}' +
+    '.wk-meta{display:inline-block;font-size:.66rem;font-weight:600;border-radius:6px;padding:.05rem .4rem;margin-top:.15rem}.wk-meta.wait{background:rgba(138,90,0,.12);color:var(--wk-wait)}.wk-meta.ok{background:rgba(46,125,91,.12);color:var(--wk-ok)}.wk-meta.bad{background:rgba(168,64,47,.12);color:var(--wk-bad)}' +
+    '.wk-bs{display:grid;gap:.55rem}.wk-bsq{font-size:1rem;font-weight:600;margin:.1rem 0 0}.wk-bsstep{font-size:.74rem;color:var(--wk-mute);margin:0}.wk-bscrumb{font-size:.8rem;color:var(--wk-mute);margin:0}' +
+    '.wk-bsl{display:grid;gap:.4rem;max-height:44vh;overflow:auto;padding:2px}.wk-bsdays{display:flex;flex-wrap:wrap;gap:.35rem}.wk-bsdays .ic-chip{min-height:44px;padding:.2rem .7rem;cursor:pointer;font:inherit;font-size:.82rem}' +
+    '.wk-bssum{border:1px solid var(--line,#E3E1D8);border-inline-start:3px solid var(--gold,#A8853C);border-radius:8px;padding:.6rem .75rem;font-weight:600;font-size:.9rem;line-height:1.45;background:var(--wk-rail)}.wk-bssum small{display:block;font-weight:400;font-size:.76rem;color:var(--wk-mute);margin-top:.25rem}' +
+    '.wk-bserr{color:var(--wk-bad);font-size:.82rem;margin:0}.wk-bsf{position:sticky;bottom:-1rem;display:flex;gap:.5rem;justify-content:flex-end;flex-wrap:wrap;background:var(--card,#fff);padding:.7rem 0 1rem;margin-top:.2rem;border-top:1px solid var(--line,#E3E1D8)}' +
+    '.wk-bsg{display:flex;align-items:center;gap:.55rem;min-height:44px;padding:0 .3rem;border-bottom:1px solid var(--line,#E3E1D8);cursor:pointer;font-size:.86rem}.wk-bsg input{width:18px;height:18px;flex:none;margin:0}.wk-bsg small{color:var(--wk-mute);margin-inline-start:auto;direction:ltr}.wk-bsg em{font-style:normal;font-size:.7rem;color:var(--wk-bad)}' +
+    '.wk-bsok{display:flex;gap:.6rem;align-items:flex-start}.wk-bsok svg{flex:none;color:var(--wk-ok);margin-top:.15rem}';
   /* 29/11: view + bucket tabs = .ic-chip, the pager = .ic-btn secondary sm (the one chevron), rows = .ic-go, a month day =
      .ic-tile, the detail sheet = .ic-dlg-bg / .ic-dlg / .ic-dlg-x (assets/controls.css). A page that does not load
      controls.css (the retired admin.html) keeps the old look below. */
@@ -86,6 +96,7 @@
   var BUCKET_HE = { read: 'נקרא', delivered: 'נמסר', no_status: 'נשלח', failed: 'נכשל', pending: 'ממתין', answered: 'ענו', skipped: 'דילוג', dropped: 'דולג', unknown: 'לא ידוע' };
 
   var opt = {}, root = null, plan = null, boards = {}, texts = {}, medias = {}, flow = null;
+  var bs = { ok: false, off: false, jobs: [] };   /* 29/12 the sends added with "+" (POST /api/board-send); ok = this person may add */
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function stamp(b) { return window.IshurGuard ? IshurGuard.stamp(b) : b; }
   function post(path, body) {
@@ -185,6 +196,16 @@
       return { c: it.status === 'missed' ? 'bad' : 'plan', t: it.status === 'missed' ? (r || 'לא קרה') : 'ממתין' + (it.time_hm ? ' · ' + it.time_hm : '') };
     }
     if (it._pend) return { c: 'wait', t: '↪ הועבר לכאן · מתעדכן…' };
+    /* 29/12: a send added with "+": its own states */
+    if (it.type === 'board' && it.manual) {
+      var mj = it.manual;
+      if (mj.state === 'rejected') return { c: 'bad', t: 'בוטל: מטא לא אישרה את הנוסח' };
+      if (mj.state === 'missed') return { c: 'bad', t: r || 'לא יצא' };
+      if (mj.state === 'done') return { c: 'ok', t: mj.reopen ? 'בוצע · חזרו לתור של הגל' : 'בוצע', f: it.failed_n ? it.failed_n + ' נכשלו' : '' };
+      if (mj.state === 'sending') return { c: 'run', t: 'בתהליך' };
+      if (mj.state === 'waiting') return { c: 'wait', t: 'יוצא אחרי אישור מטא' };
+      return { c: /עצור|כבויה/.test(r) ? 'wait' : 'plan', t: /עצור|כבויה|מכסה|חלון/.test(r) ? r : 'מתוזמן' };
+    }
     if (it._note) return { c: 'mute', t: it._note };
     /* 22/12 Richard: a day on which the messages went out is green; what is left (a few retries / new guests) is said next to it */
     if (it.status === 'done') return { c: 'ok', t: '✓ יצא' + (/\(השלמות\)/.test(r) ? ' · השלמות' : '') + (it.carry_n ? ' · ' + num(it.carry_n) + (/מוחזקים/.test(r) ? ' מוחזקים' : ' ממשיכים ביום השליחה הבא') : ''), f: it.failed_n ? it.failed_n + ' נכשלו' : '' };
@@ -252,12 +273,12 @@
     (plan.days || []).forEach(function (day, di) {
       var gs = dayItems(day); if (!gs.length) return; any = true;
       var isOld = weekOff === 0 && day.past, h0 = h; if (isOld) { oldN++; h = ''; }
-      h += '<div class="wk-lh' + (day.today ? ' today' : '') + '"><b>' + esc(day.dow_he) + (day.today ? ' · היום' : '') + '</b><span>' + esc(dm(day.day)) + '</span></div>';
+      h += '<div class="wk-lh' + (day.today ? ' today' : '') + '"><b>' + esc(day.dow_he) + (day.today ? ' · היום' : '') + '</b><span>' + esc(dm(day.day)) + '</span>' + dayAdd(day) + '</div>';
       gs.forEach(function (g) {
         g.items.forEach(function (it) {
           var st = statusOf(it, day), kindKey = it.kind === 'send' ? it.type : it.kind;
           h += '<button type="button" class="wk-lr wk-it ic-go" data-d="' + di + '" data-id="' + esc(it.id) + '"><span class="wk-li">' + (it.kind === 'call' ? '📞' : it.kind === 'send' || it.kind === 'lead_sends' ? '💬' : '•') + '</span>' +
-            '<span class="wk-ln">' + esc(g.name || (it.event && it.event.name) || '') + '</span><span class="wk-lt">' + esc(SHORT[kindKey] || it.label_he || '') + '</span>' +
+            '<span class="wk-ln">' + esc(g.name || (it.event && it.event.name) || '') + '</span><span class="wk-lt">' + esc(rowLabel(it)) + '</span>' +
             '<span class="wk-lq">' + (it.done_n ? num(it.done_n) + ' / ' : '') + num(nOf(it)) + '</span><span class="wk-s ' + st.c + '">' + esc(st.t) + (st.f ? ' · <span class="wk-s bad">' + esc(st.f) + '</span>' : '') + '</span></button>';
         });
       });
@@ -290,7 +311,7 @@
     var h = evs.map(function (it) { return '<p class="wk-tn">● ' + esc(it.label_he || (it.event && it.event.name) || '') + (it.reason_he ? ' · ' + esc(it.reason_he) : '') + '</p>'; }).join('');
     h += its.length ? '<div class="wk-list">' + its.map(function (it) {
       var st = statusOf(it, day), kindKey = it.kind === 'send' ? it.type : it.kind;
-      return '<button type="button" class="wk-lr ic-go" data-id="' + esc(it.id) + '"><span class="wk-li">' + (it.kind === 'call' ? '📞' : '💬') + '</span><span class="wk-ln">' + esc(it.kind === 'lead_sends' ? 'לידים · נועה' : (it.event && it.event.name) || '') + '</span><span class="wk-lt">' + esc(SHORT[kindKey] || it.label_he || '') + '</span>' +
+      return '<button type="button" class="wk-lr ic-go" data-id="' + esc(it.id) + '"><span class="wk-li">' + (it.kind === 'call' ? '📞' : '💬') + '</span><span class="wk-ln">' + esc(it.kind === 'lead_sends' ? 'לידים · נועה' : (it.event && it.event.name) || '') + '</span><span class="wk-lt">' + esc(rowLabel(it)) + '</span>' +
         '<span class="wk-lq">' + (it.done_n ? num(it.done_n) + ' / ' : '') + num(nOf(it)) + '</span><span class="wk-s ' + st.c + '">' + esc(st.t) + (st.f ? ' · <span class="wk-s bad">' + esc(st.f) + '</span>' : '') + '</span></button>';
     }).join('') + '</div>' : '<p class="wk-note">אין שליחות או שיחות ביום הזה.</p>';
     var cap = d && d.capacity; if (cap && cap.capacity) h += '<p class="wk-note">' + num(cap.planned) + ' הודעות מתוך תקרה ' + num(cap.capacity) + '</p>';
@@ -317,6 +338,47 @@
     var its = (day.items || []).filter(function (it) { return it.kind === 'send' || it.kind === 'call'; });
     return its.length > 0 && its.every(function (it) { return it.status === 'done' || it.status === 'missed'; });
   }
+  /* 29/12: what a row is called. A wave that goes out again to the guests it failed for says so, with how many */
+  function rowLabel(it) {
+    if (it.kind === 'send' && it.resend) return 'שליחה חוזרת למי שנכשל · ' + num(it.resend_n);
+    var k = it.kind === 'send' ? it.type : it.kind;
+    return SHORT[k] || it.label_he || '';
+  }
+  function cntHtml(it, st) {
+    if (it.kind !== 'send' || !(it.done_n > 0)) return '';
+    var a = []; if (it.delivered_n != null) a.push('נמסרו ' + num(it.delivered_n)); if (it.failed_n && !(st && st.f)) a.push('נכשלו ' + num(it.failed_n));
+    return a.length ? '<span class="wk-cnt">' + a.join(' · ') + '</span>' : '';
+  }
+  function metaHtml(it) {
+    var mj = it.type === 'board' && it.manual; if (!mj || !mj.meta_he) return '';
+    return '<span class="wk-meta ' + (mj.meta === 'APPROVED' ? 'ok' : mj.meta === 'REJECTED' ? 'bad' : 'wait') + '">מטא: ' + esc(mj.meta_he) + '</span>';
+  }
+  /* the plan is computed every few minutes; the list of added sends is read by key and is always current. So a send that
+     was just added shows at once, a cancelled one leaves at once, and a row's state is the newest of the two. */
+  function getJobs() {
+    return post('board-send', { action: 'list' }).then(function (r) { if (r && r.ok) { bs.ok = true; bs.off = !!r.off; bs.jobs = r.jobs || []; } });
+  }
+  function mergeJobs() {
+    if (!plan || !bs.ok) return;
+    var byId = {}; bs.jobs.forEach(function (j) { byId[j.id] = j; });
+    var seen = {};
+    (plan.days || []).forEach(function (d) {
+      d.items = (d.items || []).filter(function (it) {
+        if (it._ghost) return false;
+        var m = /^bs:([a-z0-9]+):/.exec(it.id || ''); if (!m) return true;
+        if (!byId[m[1]]) return false;
+        it.manual = byId[m[1]]; seen[m[1]] = 1; return true;
+      });
+    });
+    bs.jobs.forEach(function (j) {
+      if (seen[j.id]) return;
+      var d = (plan.days || []).filter(function (x) { return x.day === j.day; })[0]; if (!d) return;
+      d.items.push({ _ghost: true, id: 'bs:' + j.id + ':' + j.day, kind: 'send', type: 'board', event: { tok8: j.tok8, name: j.name }, label_he: j.kind_he + ' · ' + j.who_he,
+        planned_n: j.total || j.est || 0, done_n: j.sent_n || 0, failed_n: j.failed_n || 0, status: j.state === 'done' ? 'done' : j.state === 'sending' ? 'in_progress' : j.state === 'rejected' || j.state === 'missed' ? 'missed' : 'waiting', reason_he: j.wait_he || j.why_he || '', manual: j });
+    });
+  }
+  function dayAdd(day) { return bs.ok && !bs.off && !day.past && day.dow_he !== 'שבת' ? '<button type="button" class="wk-dadd" data-add="' + esc(day.day) + '" aria-label="' + esc('הוספת שליחה ליום ' + day.dow_he + ' ' + dm(day.day)) + '" title="הוספת שליחה ליום הזה">' + PLUS + '</button>' : ''; }
+  var PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
   function render() {
     if (!root) return;
     if (!plan) { root.innerHTML = '<div class="wk-empty">לא הצלחתי לטעון את השבוע. רענון בעוד רגע.</div>'; return; }
@@ -329,14 +391,15 @@
     /* RTL: earlier is on the right and its arrow points right; later is on the left and points left */
     var html = '<div class="wk-nav"><div class="wk-seg" role="tablist">' + [['week', 'שבוע'], ['list', 'רשימה'], ['month', 'חודש']].map(function (v) { return '<button type="button" class="ic-chip' + (view === v[0] ? ' is-on' : '') + '" role="tab" data-view="' + v[0] + '" aria-selected="' + (view === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
       '<div class="wk-pager"><button type="button" class="wk-arr ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-w="-1" aria-label="' + (isM ? 'חודש קודם' : 'שבוע קודם') + '">' + CH_R + '</button><span class="wk-ttl"><b>' + esc(title) + '</b>' + (rangeTxt ? '<small>' + esc(rangeTxt) + '</small>' : '') + '</span><button type="button" class="wk-arr ic-btn ic-btn-secondary ic-btn-sm ic-btn-icon" data-w="1" aria-label="' + (isM ? 'חודש הבא' : 'שבוע הבא') + '">' + CH_L + '</button></div>' +
-      (off ? '<button type="button" class="wk-arr txt ic-btn ic-btn-secondary ic-btn-sm" data-w="0">היום</button>' : '') + '</div>';
+      (off ? '<button type="button" class="wk-arr txt ic-btn ic-btn-secondary ic-btn-sm" data-w="0">היום</button>' : '') +
+      (bs.ok ? '<button type="button" class="wk-add ic-btn ic-btn-primary" data-add=""' + (bs.off ? ' disabled title="הוספת שליחות כבויה במסך האוטומציות"' : '') + '>' + PLUS + 'הוספת שליחה</button>' : '') + '</div>';
     var noteHtml = '<p class="wk-note">' + (live ? '● חי ' + esc(hm(live.at)) + ' · ' : '') + 'תכנון עודכן ' + esc(hm(plan.at)) + '</p>';
     if (view === 'list') { root.innerHTML = html + listHtml() + noteHtml; return; }
     if (isM) { root.innerHTML = html + monthHtml(mo) + noteHtml; return; }
     html += '<div class="wk-grid">';
     (plan.days || []).forEach(function (day, di) {
       var cls = 'wk-day' + (day.today ? ' today' : '') + (day.past ? ' past' : '');
-      html += '<section data-day="' + esc(day.day) + '" class="' + cls + '" aria-label="' + esc(day.dow_he + ' ' + dm(day.day)) + '"><div class="wk-dh"><b>' + esc(day.dow_he) + (day.today ? ' · היום' : '') + '</b><span>' + esc(dm(day.day)) + '</span></div>';   /* 12/11 Richard: no 'today is done' line — green cards already say it */
+      html += '<section data-day="' + esc(day.day) + '" class="' + cls + '" aria-label="' + esc(day.dow_he + ' ' + dm(day.day)) + '"><div class="wk-dh"><b>' + esc(day.dow_he) + (day.today ? ' · היום' : '') + '</b><span>' + esc(dm(day.day)) + '</span>' + dayAdd(day) + '</div>';   /* 12/11 Richard: no 'today is done' line — green cards already say it */
       var cap = day.capacity;
       if (day.today && live && live.cap && live.cap.limit) html += '<div class="wk-cap">● עכשיו: ' + num(live.cap.used) + ' מתוך ' + num(live.cap.limit) + ' יצאו ב-24 שעות · נשארו ' + num(live.cap.remaining) + '</div>';
       else if (cap && cap.capacity) html += '<div class="wk-cap' + (cap.overflow > 0 ? ' over' : '') + '">' + num(cap.planned) + ' הודעות מתוך תקרה ' + num(cap.capacity) + (cap.overflow > 0 ? ' · ' + num(cap.overflow) + ' עוברות למחר' : '') + '</div>';
@@ -358,6 +421,8 @@
           var why = '', r = String(it.reason_he || ''), m = /נדחה מ-(\d{1,2}\/\d{1,2})/.exec(r), ev = info[g.tok8] || {};
           if (it._pend) why = 'הועבר ידנית לכאן';
           else if (m) why = 'נדחה מ-' + m[1] + ' בגלל המכסה';
+          else if (it.resend) why = 'ההודעה מ-' + dm(it.due) + ' לא הגיעה אליהם';
+          else if (it.type === 'board') why = 'נוספה ידנית' + (it.manual && it.manual.by ? ' · ' + String(it.manual.by).split(' (')[0] : '');
           else if (/^w[123]$/.test(it.type)) { var wd = (ev.waves || {})[it.type.slice(1)]; why = !wd || wd === day.day ? 'מתוכנן בגיליון' : wd > day.day ? 'הועבר ל-' + dm(wd) + ' · מתעדכן' : 'המשך מ-' + dm(wd); }
           else if (it.type === 'daybefore') why = 'יום לפני האירוע';
           else if (it.type === 'table' || it.type === 'eventday') why = 'יום האירוע';
@@ -369,8 +434,8 @@
               /* Richard 09/11 (second note): the big number is TODAY — sent of what should go out today; the whole wave in small print */
               ? '<b>' + num(it.done_n) + '</b> נשלחו מתוך ' + num(Math.max(it.planned_n || 0, it.done_n || 0))   /* the whole wave only in the click-through sheet */
               : '<b>' + num(it.done_n) + '</b> נשלחו מתוך ' + num(Math.max(it.planned_n || 0, it.done_n || 0) || it.of || 0);
-          var movable = it.kind === 'send' && /^w[123]$/.test(it.type) && it.status !== 'done';
-          html += '<button type="button" class="wk-it ic-go' + (it._pend ? ' pend' : '') + '"' + (movable ? ' draggable="true" data-move="' + esc(it.event.tok8 + '|' + it.type) + '"' : '') + ' data-d="' + di + '" data-id="' + esc(it.id) + '"><span class="wk-t">' + (it.kind === 'call' ? '📞 ' : it.kind === 'send' ? '💬 ' : '') + esc(SHORT[kindKey] || it.label_he) + '</span>' + (why ? '<span class="wk-why">' + esc(why) + '</span>' : '') + '<div class="wk-n">' + n + '</div><span class="wk-s ' + st.c + '">' + esc(st.t) + (st.f ? ' · <span class="wk-s bad">' + esc(st.f) + '</span>' : '') + '</span></button>';
+          var movable = it.kind === 'send' && /^w[123]$/.test(it.type) && it.status !== 'done' && !it.resend;
+          html += '<button type="button" class="wk-it ic-go' + (it._pend ? ' pend' : '') + '"' + (movable ? ' draggable="true" data-move="' + esc(it.event.tok8 + '|' + it.type) + '"' : '') + ' data-d="' + di + '" data-id="' + esc(it.id) + '"><span class="wk-t">' + (it.kind === 'call' ? '📞 ' : it.kind === 'send' ? '💬 ' : '') + esc(rowLabel(it)) + '</span>' + (why ? '<span class="wk-why">' + esc(why) + '</span>' : '') + '<div class="wk-n">' + n + '</div>' + cntHtml(it, st) + metaHtml(it) + '<span class="wk-s ' + st.c + '">' + esc(st.t) + (st.f ? ' · <span class="wk-s bad">' + esc(st.f) + '</span>' : '') + '</span></button>';
         });
         html += '</div>';
       });
@@ -427,10 +492,13 @@
     if (!day) return; var it = (day.items || []).filter(function (x) { return x.id === id; })[0]; if (!it) return;
     var kindKey = it.kind === 'send' ? it.type : it.kind;
     var st = statusOf(it, day);
-    var title = (SHORT[kindKey] || it.label_he) + (it.event && it.event.name && it.kind !== 'lead_sends' ? ' · ' + it.event.name : '');
+    if (it.type === 'board' && it.manual) { openJob(it, day, st); return; }
+    var title = rowLabel(it) + (it.event && it.event.name && it.kind !== 'lead_sends' ? ' · ' + it.event.name : '');
     var kv = '<dl class="wk-kv"><dt>יום</dt><dd>' + esc(day.dow_he + ' ' + dm(day.day)) + (it.time_hm ? ' · ' + esc(it.time_hm) : '') + '</dd>' +
       (it.total_sent != null && it.of ? '<dt>בסך הכל</dt><dd>' + num(it.total_sent) + ' מתוך ' + num(it.of) + (it.left != null ? ' · נשארו ' + num(it.left) : '') + '</dd>' : '') + '<dt>' + (it.kind === 'call' ? 'חויגו' : 'נשלחו היום') + '</dt><dd>' + num(it.done_n) + (it.planned_n ? ' מתוך ' + num(it.planned_n) : '') + (it.of && it.of !== it.planned_n ? ' (קהל ' + num(it.of) + ')' : '') + '</dd>' +
+      (it.kind === 'send' && it.delivered_n != null && it.done_n ? '<dt>נמסרו</dt><dd>' + num(it.delivered_n) + '</dd>' : '') +
       (it.failed_n ? '<dt>נכשלו</dt><dd>' + num(it.failed_n) + '</dd>' : '') +
+      (it.resend ? '<dt>שליחה חוזרת</dt><dd>' + num(it.resend_n) + ' אורחים שההודעה מ-' + esc(dm(it.due)) + ' לא הגיעה אליהם</dd>' : '') +
       (it.kind === 'call' ? '<dt>ענו</dt><dd>' + num(it.answered || 0) + '</dd>' : '') +
       '<dt>מצב</dt><dd>' + esc(st.t + (st.f ? ' · ' + st.f : '')) + '</dd>' + (it.reason_he ? '<dt>למה</dt><dd>' + esc(it.reason_he) + '</dd>' : '') + '</dl>';
     var bd = sheet(title, kv + '<div class="wk-more"><p class="wk-note">טוען נוסח ונמענים…</p></div>');
@@ -539,6 +607,165 @@
       }
     });
   }
+  /* ── 29/12 the "+": an added send, in three short steps (event → message and day → who), a summary line before saving ── */
+  function openJob(it, day, st) {
+    var j = it.manual;
+    var kv = '<dl class="wk-kv"><dt>אירוע</dt><dd>' + esc(j.name) + '</dd><dt>הודעה</dt><dd>' + esc(j.kind_he) + '</dd><dt>למי</dt><dd>' + esc(j.who_he) + '</dd>' +
+      '<dt>יום</dt><dd>' + esc(day.dow_he + ' ' + dm(day.day)) + '</dd><dt>מתוכנן</dt><dd>' + num(it.planned_n) + '</dd><dt>נשלחו</dt><dd>' + num(it.done_n) + '</dd>' +
+      (it.delivered_n != null ? '<dt>נמסרו</dt><dd>' + num(it.delivered_n) + '</dd>' : '') + '<dt>נכשלו</dt><dd>' + num(it.failed_n) + '</dd>' +
+      '<dt>מצב</dt><dd>' + esc(st.t) + '</dd>' + (j.meta_he ? '<dt>אישור מטא</dt><dd>' + esc(j.meta_he) + '</dd>' : '') +
+      (j.why_he || it.reason_he ? '<dt>למה</dt><dd>' + esc(j.why_he || it.reason_he) + '</dd>' : '') +
+      (j.by ? '<dt>נוספה על ידי</dt><dd>' + esc(String(j.by).split(' (')[0]) + (j.at ? ' · ' + esc(dm(String(j.at).slice(0, 10))) + ' ' + esc(hm(j.at)) : '') + '</dd>' : '') + '</dl>';
+    var body = kv + (j.text ? '<div class="wk-h">הנוסח</div>' + bubble({ body: j.text }) : '') +
+      (j.can_cancel ? '<p class="wk-bserr" data-err hidden></p><div class="wk-bsf"><button type="button" class="ic-btn ic-btn-danger" data-cancel>ביטול השליחה</button></div>' : '');
+    var bd = sheet(j.kind_short + ' · ' + j.name, body), btn = bd.querySelector('[data-cancel]');
+    if (!btn) return;
+    var armed = false;
+    btn.addEventListener('click', function () {
+      if (!armed) { armed = true; btn.textContent = 'לבטל את השליחה? לחיצה נוספת מבטלת'; return; }
+      btn.disabled = true; btn.textContent = 'מבטל…';
+      post('board-send', { action: 'cancel', id: j.id }).then(function (r) {
+        if (r && r.ok) { bs.jobs = bs.jobs.filter(function (x) { return x.id !== j.id; }); mergeJobs(); render(); bd.parentNode.querySelector('header button').click(); return; }
+        var e = bd.querySelector('[data-err]'); e.hidden = false; e.textContent = (r && r.he) || 'הביטול לא נשמר. נסו שוב'; btn.disabled = false; btn.textContent = 'ביטול השליחה'; armed = false;
+      });
+    });
+  }
+  function openAdd(presetDay) {
+    var S = { step: 1, preset: presetDay || '', day: '', events: null, ev: null, info: null, kind: '', text: '', rule: '', ids: {}, q: '', pv: null, err: '', busy: false, moved: false };
+    var bd = sheet('הוספת שליחה', '<div class="wk-bs"><p class="wk-note">טוען…</p></div>'), box = bd.querySelector('.wk-bs');
+    var closeIt = function () { var x = bd.parentNode.querySelector('header button'); if (x) x.click(); };
+    var DOWS = ["א'", "ב'", "ג'", "ד'", "ה'", "ו'", 'שבת'];
+    var dayName = function (iso) { var d = new Date(iso + 'T12:00:00Z'); return 'יום ' + DOWS[d.getUTCDay()] + ' ' + dm(iso); };
+    var msgOf = function (k) { return ((S.info && S.info.messages) || []).filter(function (m) { return m.key === k; })[0] || null; };
+    var idList = function () { return Object.keys(S.ids).filter(function (k) { return S.ids[k]; }); };
+    var step2ok = function () { return !!(S.kind && S.day && (S.kind !== 'custom' || S.text.trim().length >= 20)); };
+    var pickDay = function () {
+      var m = msgOf(S.kind), days = (m && m.days) || []; S.moved = false;
+      if (days.indexOf(S.day) >= 0) return;
+      if (S.preset && days.indexOf(S.preset) >= 0) { S.day = S.preset; return; }
+      S.day = days[0] || ''; S.moved = !!(S.preset && S.day);
+    };
+    var head = function (n, q, crumb) { return '<p class="wk-bsstep">שלב ' + n + ' מתוך 3</p>' + (crumb ? '<p class="wk-bscrumb">' + esc(crumb) + '</p>' : '') + '<h3 class="wk-bsq">' + esc(q) + '</h3>'; };
+    var guestsHtml = function () {
+      var q = S.q.trim(), one = S.rule === 'one';
+      var list = ((S.info && S.info.guests) || []).filter(function (g) { return !q || String(g.name).indexOf(q) >= 0 || String(g.tail).indexOf(q) >= 0; });
+      if (!list.length) return '<p class="wk-note">לא נמצא אורח</p>';
+      return list.slice(0, 300).map(function (g) {
+        return '<label class="wk-bsg"><input type="' + (one ? 'radio' : 'checkbox') + '" name="wk-bsg" data-g="' + esc(g.id) + '"' + (S.ids[g.id] ? ' checked' : '') + '><span>' + esc(g.name) + '</span>' + (g.failed ? '<em>נכשלה</em>' : '') + '<small>' + esc(g.tail) + '</small></label>';
+      }).join('') + (list.length > 300 ? '<p class="wk-note">מוצגים 300 הראשונים. חפשו בשם כדי לצמצם</p>' : '');
+    };
+    var sumHtml = function () {
+      if (S.err) return '<p class="wk-bserr">' + esc(S.err) + '</p>';
+      if (S.pv) return '<div class="wk-bssum" data-sum>' + esc(S.pv.summary) + '<small>' + esc(S.pv.note || '') + '</small></div>';
+      return '<div class="wk-bssum" data-sum><small>' + (S.rule ? (S.rule === 'pick' || S.rule === 'one') && !idList().length ? 'בחרו אורח מהרשימה' : 'בודק…' : 'בחרו למי לשלוח') + '</small></div>';
+    };
+    var drawSum = function () {
+      var el = box.querySelector('[data-sumbox]'); if (el) el.innerHTML = sumHtml();
+      var sv = box.querySelector('[data-save]'); if (sv) { sv.disabled = !S.pv || S.busy; sv.textContent = S.busy ? 'שומר…' : 'שמירה'; }
+    };
+    var seq = 0;
+    var preview = function () {
+      S.pv = null; S.err = ''; var my = ++seq;
+      if (!S.rule || ((S.rule === 'pick' || S.rule === 'one') && !idList().length)) { drawSum(); return; }
+      drawSum();
+      post('board-send', { action: 'preview', tok8: S.ev.tok8, kind: S.kind, rule: S.rule, day: S.day, text: S.text, ids: idList() }).then(function (r) {
+        if (my !== seq) return;
+        if (r && r.ok) S.pv = r; else S.err = (r && r.he) || 'לא הצלחתי לבדוק. נסו שוב בעוד רגע';
+        drawSum();
+      });
+    };
+    var draw = function () {
+      var h = '';
+      if (S.step === 1) {
+        h = head(1, 'לאיזה אירוע?', S.preset ? 'שליחה ל' + dayName(S.preset) : '');
+        if (!S.events) h += '<p class="wk-note">טוען אירועים…</p>';
+        else if (!S.events.length) h += '<p class="wk-note">אין אירוע פתוח שאפשר לשלוח לו.</p>';
+        else {
+          var q = S.q.trim();
+          if (S.events.length > 8) h += '<input class="ic-input" type="search" data-q placeholder="חיפוש אירוע" value="' + esc(S.q) + '" aria-label="חיפוש אירוע">';
+          h += '<div class="wk-bsl" data-list>' + S.events.filter(function (e) { return !q || String(e.name).indexOf(q) >= 0; }).map(function (e) {
+            return '<button type="button" class="ic-opt" data-ev="' + esc(e.tok8) + '"><b>' + esc(e.name) + '</b><span>' + esc([e.occasion, 'אירוע ' + dm(e.date)].filter(Boolean).join(' · ')) + '</span></button>';
+          }).join('') + '</div>';
+        }
+        if (S.err) h += '<p class="wk-bserr">' + esc(S.err) + '</p>';
+      } else if (S.step === 2) {
+        h = head(2, 'איזו הודעה?', S.ev.name);
+        h += '<div class="wk-bsl">' + ((S.info && S.info.messages) || []).map(function (m) {
+          return '<button type="button" class="ic-opt" data-kind="' + esc(m.key) + '" aria-pressed="' + (S.kind === m.key) + '"' + (m.days && m.days.length ? '' : ' disabled') + '><b>' + esc(m.he) + '</b><span>' + esc(m.days && m.days.length ? m.note : 'אין יום פתוח להודעה הזו לפני האירוע') + '</span></button>';
+        }).join('') + '</div>';
+        if (S.kind === 'custom') h += '<label class="ic-field"><span class="ic-label">הנוסח</span><textarea class="ic-textarea" data-text maxlength="900" rows="5" placeholder="מה לכתוב לאורחים">' + esc(S.text) + '</textarea><p class="ic-hint" data-cnt></p></label>';
+        if (S.kind) {
+          var m2 = msgOf(S.kind);
+          h += '<h3 class="wk-bsq">באיזה יום?</h3><div class="wk-bsdays">' + ((m2 && m2.days) || []).slice(0, 14).map(function (d) {
+            return '<button type="button" class="ic-chip' + (S.day === d ? ' is-on' : '') + '" data-day="' + d + '" aria-pressed="' + (S.day === d) + '">' + esc(dayName(d).replace('יום ', '')) + '</button>';
+          }).join('') + '</div>' + (S.moved ? '<p class="ic-hint">' + (S.kind === 'custom' ? 'נוסח חדש צריך אישור של מטא, ולכן אפשר לתזמן אותו רק ממחר. נבחר היום הקרוב.' : 'היום שנבחר לא פתוח להודעה הזו. נבחר היום הקרוב.') + '</p>' : '');
+        }
+        h += '<div class="wk-bsf"><button type="button" class="ic-btn ic-btn-secondary" data-back>חזרה</button><button type="button" class="ic-btn ic-btn-primary" data-next' + (step2ok() ? '' : ' disabled') + '>המשך</button></div>';
+      } else if (S.step === 3) {
+        var c = (S.info && S.info.counts) || {}, m3 = msgOf(S.kind);
+        h = head(3, 'למי לשלוח?', [S.ev.name, m3 && m3.short, dayName(S.day)].filter(Boolean).join(' · '));
+        var o = function (k, t, sub, dis) { return '<button type="button" class="ic-opt" data-rule="' + k + '" aria-pressed="' + (S.rule === k) + '"' + (dis ? ' disabled' : '') + '><b>' + esc(t) + '</b><span>' + esc(sub) + '</span></button>'; };
+        h += '<div class="wk-bsl">' + o('all', 'כל האורחים', num(c.all) + ' אורחים' + (c.declined ? ' · בלי ' + num(c.declined) + ' שענו שלא מגיעים' : ''), !c.all) +
+          o('failed', 'רק מי שההודעה אליו נכשלה', c.failed ? num(c.failed) + ' אורחים' + (c.dead ? ' · ' + num(c.dead) + ' מספרים שנפסלו סופית לא מקבלים' : '') : 'אין כרגע אורחים שההודעה אליהם נכשלה', !c.failed) +
+          o('pick', 'אורחים שאבחר', 'סימון מהרשימה') + o('one', 'אורח אחד', 'בחירה מהרשימה') + '</div>';
+        if (S.rule === 'pick' || S.rule === 'one') h += '<input class="ic-input" type="search" data-q placeholder="חיפוש לפי שם" value="' + esc(S.q) + '" aria-label="חיפוש אורח"><div class="wk-bsl" data-list>' + guestsHtml() + '</div>';
+        h += '<div data-sumbox>' + sumHtml() + '</div>';
+        h += '<div class="wk-bsf"><button type="button" class="ic-btn ic-btn-secondary" data-back>חזרה</button><button type="button" class="ic-btn ic-btn-primary" data-save disabled>שמירה</button></div>';
+      } else {
+        h = '<div class="wk-bsok"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><div><h3 class="wk-bsq">השליחה נשמרה</h3><p class="wk-note">' +
+          (S.done.kind === 'custom' ? 'הנוסח נשלח לאישור מטא. על הלוח היא מסומנת "ממתין לאישור" ויוצאת רק אחרי שהנוסח אושר.' : 'היא על הלוח, ביום שלה, ויוצאת בחלון השליחה.') + ' אפשר לבטל אותה מהלוח עד שהיא מתחילה לצאת.</p></div></div>' +
+          '<div class="wk-bssum">' + esc(S.doneSum) + '</div><div class="wk-bsf"><button type="button" class="ic-btn ic-btn-primary" data-close>סגירה</button></div>';
+      }
+      box.innerHTML = h;
+      var cnt = box.querySelector('[data-cnt]'); if (cnt) cnt.textContent = S.text.trim().length + ' מתוך 900 תווים · לפחות 20 · בלי קישורים חיצוניים';
+      if (S.step === 3) drawSum();
+    };
+    box.addEventListener('click', function (e) {
+      var t;
+      if ((t = e.target.closest('[data-ev]'))) {
+        S.ev = S.events.filter(function (x) { return x.tok8 === t.dataset.ev; })[0]; S.err = ''; S.q = ''; box.innerHTML = '<p class="wk-note">טוען את האירוע…</p>';
+        post('board-send', { action: 'event', tok8: S.ev.tok8 }).then(function (r) {
+          if (!r || !r.ok) { S.err = (r && r.he) || 'לא הצלחתי לטעון את האירוע. נסו שוב'; S.step = 1; draw(); return; }
+          S.info = r; S.kind = ''; S.rule = ''; S.ids = {}; S.pv = null; S.step = 2; draw();
+        });
+        return;
+      }
+      if ((t = e.target.closest('[data-kind]'))) { S.kind = t.dataset.kind; pickDay(); draw(); if (S.kind === 'custom') { var ta = box.querySelector('[data-text]'); if (ta) ta.focus(); } return; }
+      if ((t = e.target.closest('[data-day]'))) { S.day = t.dataset.day; S.moved = false; draw(); return; }
+      if (e.target.closest('[data-back]')) { S.err = ''; S.q = ''; S.step -= 1; draw(); return; }
+      if (e.target.closest('[data-next]')) { if (!step2ok()) return; S.step = 3; S.q = ''; draw(); preview(); return; }
+      if ((t = e.target.closest('[data-rule]'))) { if (S.rule !== t.dataset.rule) S.ids = {}; S.rule = t.dataset.rule; S.q = ''; draw(); preview(); return; }
+      if (e.target.closest('[data-close]')) { closeIt(); return; }
+      if (e.target.closest('[data-save]')) {
+        if (!S.pv || S.busy) return; S.busy = true; drawSum();
+        post('board-send', { action: 'create', tok8: S.ev.tok8, kind: S.kind, rule: S.rule, day: S.day, text: S.text, ids: idList() }).then(function (r) {
+          S.busy = false;
+          if (!r || !r.ok || !r.job) { S.pv = null; S.err = (r && r.he) || 'השליחה לא נשמרה. נסו שוב בעוד רגע'; drawSum(); return; }
+          bs.jobs.push(r.job); mergeJobs(); render();
+          S.done = r.job; S.doneSum = r.summary || ''; S.step = 4; draw();
+        });
+      }
+    });
+    box.addEventListener('input', function (e) {
+      var t = e.target;
+      if (t.matches('[data-text]')) { S.text = t.value; var c = box.querySelector('[data-cnt]'); if (c) c.textContent = S.text.trim().length + ' מתוך 900 תווים · לפחות 20 · בלי קישורים חיצוניים'; var n = box.querySelector('[data-next]'); if (n) n.disabled = !step2ok(); return; }
+      if (t.matches('[data-q]')) {
+        S.q = t.value; var l = box.querySelector('[data-list]'); if (!l) return;
+        if (S.step === 1) { var q = S.q.trim(); l.innerHTML = S.events.filter(function (x) { return !q || String(x.name).indexOf(q) >= 0; }).map(function (x) { return '<button type="button" class="ic-opt" data-ev="' + esc(x.tok8) + '"><b>' + esc(x.name) + '</b><span>' + esc([x.occasion, 'אירוע ' + dm(x.date)].filter(Boolean).join(' · ')) + '</span></button>'; }).join('') || '<p class="wk-note">לא נמצא אירוע</p>'; }
+        else l.innerHTML = guestsHtml();
+        return;
+      }
+    });
+    box.addEventListener('change', function (e) {
+      var t = e.target; if (!t.matches('[data-g]')) return;
+      if (S.rule === 'one') S.ids = {};
+      S.ids[t.dataset.g] = t.checked; preview();
+    });
+    post('board-send', { action: 'events' }).then(function (r) {
+      if (!r || !r.ok) { S.events = []; S.err = (r && r.he) || 'לא הצלחתי לטעון את האירועים. נסו שוב בעוד רגע'; } else S.events = r.events || [];
+      draw();
+    });
+  }
   /* 18/11 (Richard): when the board was last refreshed, when the next refresh is due, and a button to refresh now */
   var fr = { last: 0, next: 0, busy: false, ok: true };
   function frBar() {
@@ -564,15 +791,15 @@
   }
   function load() {
     fr.busy = true; frTick();
-    return Promise.all([getPlan().then(function (p) { fr.ok = !!(p && p.ok); if (p && p.ok) { plan = p; fr.last = Date.now(); } return plan ? loadInfo() : null; }), getLive()])
-      .then(function () { applyPending(); render(); }, render)
+    return Promise.all([getPlan().then(function (p) { fr.ok = !!(p && p.ok); if (p && p.ok) { plan = p; fr.last = Date.now(); } return plan ? loadInfo() : null; }), getLive(), getJobs()])
+      .then(function () { applyPending(); mergeJobs(); render(); }, render)
       .then(function () { fr.busy = false; fr.next = Date.now() + 60000; frTick(); });
   }
   function refreshNow() { if (fr.busy) return Promise.resolve(); wantFresh = true; return load().then(function () { wantFresh = false; }, function () { wantFresh = false; }); }
   /* paging: draw from memory now; go to the network only when what we hold is older than a minute */
   function page() {
     if (!store) return load();
-    plan = buildWeek(); applyPending(); render();
+    plan = buildWeek(); applyPending(); mergeJobs(); render();
     loadInfo().then(render, function () {});
     if (Date.now() - store.t > 60000) load();
   }
@@ -589,6 +816,7 @@
         wireDnd();
         root.addEventListener('click', function (e) {
           var v = e.target.closest('.wk-seg [data-view]'); if (v) {   /* scoped: the admin page has its own data-view ancestors */ view = v.dataset.view; try { localStorage.setItem('wk_view', view); } catch (x) {} page(); return; }
+          var ad = e.target.closest('[data-add]'); if (ad) { if (!ad.disabled) openAdd(ad.dataset.add); return; }
           var c = e.target.closest('[data-goday]');
           if (c) { openDay(c.dataset.goday); return; }
           var a = e.target.closest('.wk-arr'); if (!a) return; var w = Number(a.dataset.w);
