@@ -166,7 +166,7 @@ export function dupGuestIds(rows) {
    content, the name by its header (שם / שם מלא, or שם פרטי + שם משפחה joined) or as the fullest text column, the count
    by its header or as a column of small numbers. The rows come back as name | phone | count, so everything after this
    point is unchanged. A file that already has the phone in column B is returned as it is. */
-const HDR_NAME = /^(שם( מלא| המוזמן| האורח| אורח)?|name|full ?name|guest( name)?)$/i, HDR_FIRST = /(שם פרטי|פרטי|first)/i, HDR_LAST = /(שם משפחה|משפחה|last|surname)/i;
+export const HDR_NAME = /^(שם( מלא| המוזמן| האורח| אורח)?|name|full ?name|guest( name)?)$/i, HDR_FIRST = /(שם פרטי|פרטי|first)/i, HDR_LAST = /(שם משפחה|משפחה|last|surname)/i;
 const HDR_PARTY = /(כמות|מוזמנים|אורחים|מגיעים|מספר אנשים|סועדים|מס'? ?מוזמנים|qty|guests|count|seats|party)/i, HDR_NOT_PARTY = /(שולחן|table|טלפון|phone|נייד|סטטוס|status)/i;
 export function arrangeGuestColumns(rows) {
   if (!Array.isArray(rows) || rows.length < 1) return { rows, layout: 'as-is' };

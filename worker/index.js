@@ -101,6 +101,7 @@ import { handleLeadStats } from './lead-stats.js';   /* 05/12 lead analytics: wh
 import { periodicReport, monthIncome, reportText, monthCut, ilDay as reportDay, reportHtml, reportPdfHtml, reportPdf, reportProfit } from './periodic-report.js';
 import { handleHostessPay, handleReceiptUpload, handleReceiptGet, syncShift, hostessDayMessages } from './hostess-pay.js';
 import { checkinUrl } from './staff.js';
+import { handleHallImport, handleHallLink, handleHallView, handleDoor } from './venue.js';   /* 29/12 halls: a file in, a link out, the door screen */
 import { META_PIXEL_ID, META_AD_ACCOUNT, META_CAMPAIGN_ID, META_OTHER_CAMPAIGNS, AD_BAD, adsHealth, adsHealthAlert, ADS_STATUS, adsHealthWatch, metaAds, capiEvent, capiPurchase, handleAdReports, crmEventsOn, capiSkip, keepLeadMatch, leadStageToMeta, capiLeadStage, boardStatusToMeta } from './ads.js';
 import { validateDesignBrief, createDesignItem, designItemName, isDesignPayment, designTokenOf } from './design.js';
 import { validateClientBrief, newFlow, addVersion, approveDesign, requestChanges, buyRound, grantPaidRound, markDone, roundsTotal, canRequestChanges, designRoundRef, DESIGN_ROUND_PRICE, DESIGN_ROUND_DESC, DESIGN_REF_MAX, DFILE_ID_RE } from './design.js';   /* 03/11 dashboard design flow */
@@ -6748,7 +6749,7 @@ async function customTemplateSubmit(env, token, text, ev, buttons, extra) {
    event; /api/audit-export re-verifies the chain so an export can be shown
    as untampered. Kept 400 days. */
 const AUDIT_WHAT = {
-  '/api/send-date': 'שינוי מועד שליחה', '/api/custom-template': 'נוסח הזמנה בהתאמה אישית', '/api/event-wording': 'נוסח אישי להודעה', '/api/seatplan': 'סידור הושבה',
+  '/api/hall-link': 'קישור לאולם', '/api/send-date': 'שינוי מועד שליחה', '/api/custom-template': 'נוסח הזמנה בהתאמה אישית', '/api/event-wording': 'נוסח אישי להודעה', '/api/seatplan': 'סידור הושבה',
   '/api/media': 'תמונת/וידאו הזמנה', '/api/guest-edit': 'עריכת פרטי אורח', '/api/interest': 'התעניינות במתנות באשראי',
   '/api/checkin': 'סימון הגעה ביום האירוע', '/api/guest-rsvp': 'אורח ענה דרך הקישור', '/api/guest-add': 'הוספת אורח',
   '/api/addon-pay': 'רכישת תוספת/שדרוג', '/api/guests-upload': 'העלאת רשימת מוזמנים', '/api/settings': 'שמירת הגדרות האירוע',
@@ -9840,6 +9841,25 @@ async function handleOtpSend(request, env, origin) {
    engine sends each confirmed guest their table number (stage 4).
    ─────────────────────────────────────────────────────────────────────────── */
 const SEAT_SAVES_PER_HOUR = 1500;   /* 10/12: the seating page saves by itself after every change; 30 and 60 an hour ran out in minutes */
+/* 06/12 security review, one place since 29/12 (the board's check-in and the door screen): is this id a guest of THIS event,
+   by the sheet the board reads. The event's id list is kept a minute (a door full of taps is one read); an id that is not on it
+   reads the sheet again (a guest added a moment ago), at most 30 times an hour. If the sheet cannot be read on the event day the
+   last list (kept 12 h) still answers, and with no list at all only an id built for this event (G-<its first 8>-…) is taken. */
+async function guestOfEvent(env, tok, gid) {
+  let kept = null; try { kept = JSON.parse(await env.RATE.get('ciids:' + tok) || 'null'); } catch { kept = null; }
+  let ids = kept && Array.isArray(kept.ids) ? kept.ids : null;
+  const fresh = !!ids && Date.now() - (Number(kept.at) || 0) < 60000;
+  if (!fresh || !ids.includes(gid)) {
+    const raw = ids && ids.includes(gid) ? await readSnapshot(env, 'dashboard').catch(() => null)   /* a known guest, the list is only old */
+      : ids && fresh && await overBudget(env, 'rl:checkinmiss:' + tok, 30, 3600) ? null : await readSnapshot(env, 'dashboard').catch(() => null);
+    if (raw && raw.guests && Array.isArray(raw.guests.values)) {
+      ids = raw.guests.values.filter(r => String((r || [])[28] || '').trim() === tok).map(r => String(r[2] || '').trim()).filter(Boolean);
+      await env.RATE.put('ciids:' + tok, JSON.stringify({ at: Date.now(), ids }), { expirationTtl: 12 * 3600 }).catch(() => {});
+    } else if (ids && !fresh) await env.RATE.put('ciids:' + tok, JSON.stringify({ at: Date.now(), ids }), { expirationTtl: 12 * 3600 }).catch(() => {});   /* the sheet is out of reach: asked again in a minute, not on every tap */
+  }
+  return ids ? ids.includes(gid) : new RegExp('^G-' + tok.slice(0, 8) + '-L?\\d{1,6}$').test(gid);
+}
+function venueDeps() { return { okJson, deny, overBudget, tokenRecord, parseGuestFile, kvPrefixPar, ilDate, logEvent, guestKnown: guestOfEvent, readSnapshot: e => readSnapshot(e, 'dashboard') }; }
 async function handleSeating(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -13118,6 +13138,8 @@ export const CHANGE_ROUTES = {
   /* 29/11 manage-pay: a payment link sent to a client from "ניהול לקוח" (refusals and repeats of the same click are not changes) */
   '/api/admin/paylink-send': { kind: 'blast', when: (b, j) => !!(j && j.ok && !j.duplicate), summary: (b, j) => `קישור תשלום נשלח ללקוח · אירוע ${tok8(b.token)} · ${String((j.link && j.link.title) || '').slice(0, 40)} · ₪${(j.link && j.link.sum) ?? '?'}`,
     details: (b, j) => ({ route: 'paylink-send', token: tok8(b.token), via: j.via, link_id: j.link && j.link.id, sum: j.link && j.link.sum, override: !!(j.link && j.link.override) }) },
+  /* 29/12 the hall's link of an event (venue.js): made, switched off or on, phones shown or hidden, a new address */
+  '/api/hall-link': { kind: 'toggle', when: (b, j) => !!(j && j.changed), summary: b => `קישור לאולם · אירוע ${tok8(b.token)} · ${({ create: 'נוצר', on: 'הופעל', off: 'כובה', phones: b.phones ? 'טלפונים מוצגים' : 'טלפונים מוסתרים', new: 'כתובת חדשה' })[b.action] || b.action}`, details: b => ({ route: 'hall-link', token: tok8(b.token), action: b.action }) },
   '/api/pause': { kind: 'pause', when: b => typeof b.paused === 'boolean', summary: b => (b.paused ? 'עצירה כללית הופעלה: כל השליחות הושהו' : 'עצירה כללית בוטלה: השליחות חזרו'),
     details: b => ({ paused: b.paused }), revert: b => ({ possible: true, how: 'toggle', payload: { pause: !b.paused } }) },
   '/api/clarify': { kind: 'send', when: (b, j) => b.action !== 'get' && b.action !== 'count' && !!(j && j.changed), summary: b => `סבב הבהרה לאורחים: ${b.action === 'cancel' ? 'בוטל' : b.action === 'when' ? 'יום היציאה ' + (b.start || 'מיד') : 'הנוסח הוגש למטא'}` },
@@ -16587,6 +16609,11 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       await env.RATE.put('refpend:' + phone, code, { expirationTtl: 30 * 86400 });
       return okJson({ ok: true }, origin);
     }
+    /* 29/12 halls (venue.js): the hall's file read as a preview · the hall's read-only link · the door screen of our hostess */
+    if (url.pathname === '/api/hall-import' && request.method === 'POST') return handleHallImport(request, env, origin, venueDeps());
+    if (url.pathname === '/api/hall-link' && request.method === 'POST') return handleHallLink(request, env, origin, venueDeps());
+    if (url.pathname === '/api/hall-view' && request.method === 'POST') return handleHallView(request, env, origin, venueDeps());
+    if (url.pathname === '/api/door' && request.method === 'POST') return handleDoor(request, env, origin, venueDeps());
     if (url.pathname === '/api/staff-checkin' && request.method === 'POST') return handleCheckin(request, env, origin, { okJson, deny, overBudget, ilDate, ilTime, logEvent });
     if (url.pathname === '/api/staff-photo' && request.method === 'GET') return handleStaffPhoto(env, url);
     if (url.pathname === '/api/staff' && request.method === 'POST') return handleStaff(request, env, origin, { okJson, deny, isAdmin, normPhone, sendCtaUrl, logEvent });
@@ -16845,24 +16872,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       }
       if (await overBudget(env, 'rl:checkin:' + tok, 2000, 3600)) return deny(429, 'slow-down', origin);
       const gid = String(b.guest_id || '').trim(); if (!gid || gid.length > 60) return deny(400, 'bad-guest', origin);
-      /* 06/12 security review: any string became a KV key. The id must be a guest of THIS event, by the sheet the board reads.
-         The event's id list is kept a minute (a door full of taps is one read); an id that is not on it reads the sheet again
-         (a guest added a moment ago), at most 30 times an hour. If the sheet cannot be read on the event day the last list
-         (kept 12 h) still answers, and with no list at all only an id built for this event (G-<its first 8>-…) is taken. */
-      {
-        let kept = null; try { kept = JSON.parse(await env.RATE.get('ciids:' + tok) || 'null'); } catch { kept = null; }
-        let ids = kept && Array.isArray(kept.ids) ? kept.ids : null;
-        const fresh = !!ids && Date.now() - (Number(kept.at) || 0) < 60000;
-        if (!fresh || !ids.includes(gid)) {
-          const raw = ids && ids.includes(gid) ? await readSnapshot(env, 'dashboard').catch(() => null)   /* a known guest, the list is only old */
-            : ids && fresh && await overBudget(env, 'rl:checkinmiss:' + tok, 30, 3600) ? null : await readSnapshot(env, 'dashboard').catch(() => null);
-          if (raw && raw.guests && Array.isArray(raw.guests.values)) {
-            ids = raw.guests.values.filter(r => String((r || [])[28] || '').trim() === tok).map(r => String(r[2] || '').trim()).filter(Boolean);
-            await env.RATE.put('ciids:' + tok, JSON.stringify({ at: Date.now(), ids }), { expirationTtl: 12 * 3600 }).catch(() => {});
-          } else if (ids && !fresh) await env.RATE.put('ciids:' + tok, JSON.stringify({ at: Date.now(), ids }), { expirationTtl: 12 * 3600 }).catch(() => {});   /* the sheet is out of reach: asked again in a minute, not on every tap */
-        }
-        if (ids ? !ids.includes(gid) : !new RegExp('^G-' + tok.slice(0, 8) + '-L?\\d{1,6}$').test(gid)) return deny(404, 'unknown-guest', origin);
-      }
+      if (!(await guestOfEvent(env, tok, gid))) return deny(404, 'unknown-guest', origin);   /* 06/12 security review: the id must be a guest of THIS event */
       const n = Math.max(0, Math.min(99, parseInt(b.arrived, 10) || 0));
       const key = `arrived:${tok}:${gid}`;
       if (n > 0) await env.RATE.put(key, String(n), { expirationTtl: 120 * 86400 }); else await env.RATE.delete(key).catch(() => {});

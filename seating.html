@@ -287,6 +287,7 @@
   <button type="button" class="ic-btn ic-btn-secondary ic-btn-sm only-desk" id="viewBtn" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#ic-clipboard"/></svg><span id="viewBtnT">תצוגת רשימה</span></button>
   <button type="button" class="ic-btn ic-btn-ghost ic-btn-sm only-desk" id="sideBtn">הסתרת רשימת האורחים</button>
   <span class="sp-grow only-desk"></span>
+  <button type="button" class="ic-btn ic-btn-secondary ic-btn-sm only-desk" id="hallBtn">ייבוא מהאולם</button>
   <button type="button" class="ic-btn ic-btn-secondary ic-btn-sm only-desk" id="tplBtn">תבניות</button>
   <button type="button" class="ic-btn ic-btn-primary ic-btn-sm only-desk" id="addRound"><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg><span>שולחן עגול</span></button>
   <button type="button" class="ic-btn ic-btn-secondary ic-btn-sm only-desk" id="addRect"><svg class="ic" aria-hidden="true"><use href="#ic-plus"/></svg><span>שולחן ארוך</span></button>
@@ -1033,9 +1034,77 @@
     var still = guests.filter(function (g) { return !g.table; }).length;
     toast(still ? still + ' אורחים לא נכנסו, צריך עוד שולחן' : 'כולם משובצים');
   });
+  /* ── 29/12 Richard ("שנוכל להתממשק עם אולמות"): a file from the hall. The Worker reads it and answers with a preview
+        (venue.js, nothing is written there); what the client approves is applied HERE, so "ביטול" and the page's own save cover it. ── */
+  function freeSpot(w, h) {
+    var all = tables.concat(items), k = tables.length + 1, x = 60 + (k % 5) * 150, y = 80 + Math.floor(k / 5) * 160;
+    var busy = function (px, py) { return all.some(function (a) { return px < a.x + a.w + 16 && px + w + 16 > a.x && py < a.y + a.h + 16 && py + h + 16 > a.y; }); };
+    for (var i = 0; i < 400 && busy(x, y); i++) { x = 60 + (i % 5) * (w + 40); y = 80 + Math.floor(i / 5) * 160; }
+    return [x, y];
+  }
+  function hallTable(name, cap) { var xy = freeSpot(120, 120), t = { id: 'T' + Date.now() + tables.length, name: name, shape: 'round', x: xy[0], y: xy[1], w: 120, h: 120, capManual: cap || 0 }; tables.push(t); return t; }
+  function hallDialog() {
+    var d = IshurDialog.open({ id: 'hallDlg', title: 'ייבוא מהאולם', html: '', foot: '<button type="button" class="ic-btn ic-btn-ghost" id="hiBack" hidden>קובץ אחר</button><button type="button" class="ic-btn ic-btn-primary" id="hiGo" hidden></button>' });
+    var back = d.foot.querySelector('#hiBack'), go = d.foot.querySelector('#hiGo'), apply = null;
+    function ask(note) {
+      back.hidden = go.hidden = true; apply = null;
+      d.body.innerHTML = '<p class="sp-note" style="margin:0 0 .6rem">קובץ אקסל או CSV שקיבלתם מהאולם. שני סוגים נקראים, בכל סדר עמודות:</p>' +
+        '<ul class="sp-note" style="margin:0 0 .8rem;padding-inline-start:1.1rem"><li>רשימת שולחנות: מספר או שם השולחן, וכמה מקומות.</li><li>סידור הושבה: שם או טלפון של האורח, והשולחן שלו.</li></ul>' +
+        '<input type="file" class="hi-file" id="hiFile" accept=".csv,.xlsx,.xls" aria-label="בחירת קובץ מהאולם">' +
+        '<p class="sp-note" id="hiMsg" role="status" style="margin:.6rem 0 0">' + (note || 'לפני כל שינוי תראו בדיוק מה ייכנס.') + '</p>';
+    }
+    function showTables(j) {
+      var fresh = [], upd = [], same = 0, room = Math.max(0, 80 - tables.length);
+      j.tables.forEach(function (x) { var t = tableByName(x.name); if (!t) fresh.push(x); else if (x.cap && capOf(t) !== x.cap) upd.push(x); else same++; });
+      var over = Math.max(0, fresh.length - room) + (j.more || 0); fresh = fresh.slice(0, room);
+      d.body.innerHTML = '<p class="hi-sum" id="hiSum">' + fresh.length + ' שולחנות חדשים, ' + upd.length + ' יעודכנו</p>' +
+        '<p class="sp-note" style="margin:0">' + (same ? same + ' כבר קיימים כאן בלי שינוי. ' : '') + (over ? over + ' לא ייכנסו: אפשר עד 80 שולחנות. ' : '') + 'אורחים שכבר שובצו נשארים במקומם.</p>' +
+        '<ul class="hi-list">' + fresh.concat(upd).map(function (x) { return '<li><span data-noi18n>' + esc(tName({ name: x.name })) + '</span><small>' + (x.cap ? x.cap + ' מקומות' : 'מספר המקומות לא צוין') + (tableByName(x.name) ? ' · עדכון' : ' · חדש') + '</small></li>'; }).join('') + '</ul>';
+      back.hidden = false; go.hidden = !(fresh.length + upd.length); go.textContent = 'הוספה לסידור';
+      apply = function () {
+        fresh.forEach(function (x) { hallTable(x.name, x.cap); });
+        upd.forEach(function (x) { var t = tableByName(x.name); if (t) t.capManual = x.cap; });
+        markDirty(); repaint(); d.close(); if (phone()) setView('list');
+        toast(fresh.length + ' שולחנות נוספו, ' + upd.length + ' עודכנו');
+      };
+    }
+    function showAssign(j) {
+      var ch = [], same = 0, miss = {};
+      j.updates.forEach(function (u) { var g = byId(u.id); if (!g) return; if (g.table === u.table) { same++; return; } ch.push({ g: g, table: u.table }); if (!tableByName(u.table)) miss[u.table] = 1; });
+      var missN = Object.keys(miss), nf = j.not_found_n || 0;
+      d.body.innerHTML = '<p class="hi-sum" id="hiSum">' + ch.length + ' יעודכנו, ' + nf + ' לא נמצאו</p>' +
+        '<p class="sp-note" style="margin:0">' + (same ? same + ' כבר יושבים בשולחן שבקובץ. ' : '') + (missN.length ? missN.length + ' שולחנות שעוד לא קיימים כאן ייפתחו. ' : '') + (j.no_table ? j.no_table + ' שורות בלי שולחן דולגו. ' : '') + (j.repeats ? j.repeats + ' שורות כפולות דולגו. ' : '') + 'התאמה לפי טלפון, ואם אין טלפון לפי שם זהה.</p>' +
+        (nf ? '<p class="td-sec" style="margin-top:.8rem">לא נמצאו ברשימה שלכם</p><ul class="hi-list" id="hiMiss">' + j.not_found.map(function (x) { return '<li><span data-noi18n>' + esc(x.name || ('טלפון שמסתיים ב-' + x.last4)) + '</span><small>' + (x.why === 'several' ? 'כמה אורחים באותו שם · ' : '') + 'שולחן <span data-noi18n>' + esc(x.table) + '</span></small></li>'; }).join('') + '</ul>' + (nf > j.not_found.length ? '<p class="sp-note" style="margin:.3rem 0 0">ועוד ' + (nf - j.not_found.length) + '.</p>' : '') : '');
+      back.hidden = false; go.hidden = !ch.length; go.textContent = ch.length === 1 ? 'עדכון אורח אחד' : 'עדכון ' + ch.length + ' אורחים';
+      apply = function () {
+        var room = Math.max(0, 80 - tables.length), skipped = 0;
+        missN.forEach(function (n) { if (room > 0) { hallTable(n, 0); room--; } });
+        ch.forEach(function (c) { if (tableByName(c.table)) c.g.table = c.table; else skipped++; });
+        markDirty(); repaint(); d.close();
+        toast((ch.length - skipped) + ' אורחים עודכנו' + (skipped ? ', ' + skipped + ' נשארו בלי שינוי (אפשר עד 80 שולחנות)' : '') + '. אפשר לבטל בחץ למעלה');
+      };
+    }
+    d.body.addEventListener('change', function (e) {
+      if (e.target.id !== 'hiFile' || !e.target.files || !e.target.files[0]) return;
+      var f = e.target.files[0], msg = d.body.querySelector('#hiMsg');
+      if (f.size > 4 * 1024 * 1024 || !/\.(csv|xlsx|xls)$/i.test(f.name)) { msg.textContent = 'אפשר להעלות קובץ אקסל או CSV, עד 4MB.'; e.target.value = ''; return; }
+      msg.textContent = 'קוראים את הקובץ…'; e.target.disabled = true;
+      var fd = new FormData(); fd.append('token', token); fd.append('file', f);
+      fetch(CFG.endpoint('hall-import'), { method: 'POST', body: fd }).then(function (r) { return r.json(); }).catch(function () { return null; }).then(function (j) {
+        if (j && j.ok && j.kind === 'tables') return showTables(j);
+        if (j && j.ok && j.kind === 'assign') return showAssign(j);
+        ask(j && j.error === 'no-table-column' ? 'לא מצאנו בקובץ עמודת שולחן. צריך כותרת כמו "שולחן" או "מספר שולחן" מעל העמודה.' : j && (j.error === 'unreadable' || j.error === 'bad-file') ? 'לא הצלחנו לקרוא את הקובץ הזה. שמרו אותו כאקסל (xlsx) או CSV ונסו שוב.' : 'הקובץ לא נקרא כרגע. נסו שוב בעוד רגע.');
+      });
+    });
+    back.addEventListener('click', function () { ask(); });
+    go.addEventListener('click', function () { if (apply) apply(); });
+    ask();
+  }
+  $('hallBtn').addEventListener('click', hallDialog);
+
   /* the phone's "more": everything the wide toolbar holds, one tap away */
   $('moreM').addEventListener('click', function () {
-    var L = [['addRect', 'plus', 'שולחן ארוך'], ['addObj', 'plus', 'חופה, בר, במה'], ['tplBtn', 'sliders', 'תבניות'], ['auto', 'sparkle', 'שיבוץ אוטומטי למי שנשאר'], ['print', 'printer', 'הדפסה / PDF'], ['png', 'image', 'הורדת תמונה'], ['clear', 'trash', 'ניקוי']];
+    var L = [['addRect', 'plus', 'שולחן ארוך'], ['addObj', 'plus', 'חופה, בר, במה'], ['tplBtn', 'sliders', 'תבניות'], ['hallBtn', 'file', 'ייבוא שולחנות מהאולם'], ['auto', 'sparkle', 'שיבוץ אוטומטי למי שנשאר'], ['print', 'printer', 'הדפסה / PDF'], ['png', 'image', 'הורדת תמונה'], ['clear', 'trash', 'ניקוי']];
     var d = IshurDialog.open({ id: 'moreDlg', title: 'עוד פעולות', html: '<div class="more-l">' + L.map(function (x) { return '<button type="button" class="ic-go" data-do="' + x[0] + '">' + IshurIcons.svg(x[1]) + '<span>' + x[2] + '</span>' + IshurIcons.chev('go') + '</button>'; }).join('') + '</div>' });
     d.body.addEventListener('click', function (e) { var b = e.target.closest('[data-do]'); if (!b) return; d.close(); if (b.dataset.do === 'addRect') { var t = addTable('rect'); toast('שולחן ' + t.name + ' נוסף'); if (view === 'guests') setView('list'); } else $(b.dataset.do).click(); });
   });
