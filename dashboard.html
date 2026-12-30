@@ -861,6 +861,21 @@
   .tbl-in:disabled{opacity:.55;cursor:default}
   .tbl-chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
   .row-m{display:flex;justify-content:flex-end}
+  /* 30/12 guest-delete: the ⋯ is a 44px touch target (the row keeps its height); "מחיקה" is the menu's last line, in red text */
+  .rows.has-more{--gl-m:44px}.rows .row-m .more-c{width:44px;min-width:44px;height:44px;margin-block:-4px}
+  .gmenu .gm-sep{height:1px;margin:.15rem .3rem;background:var(--bdr)}
+  .gmenu .gm-del{color:var(--ic-danger)}
+  html[data-theme=dark] .gmenu .gm-del{color:#E79A88}
+  .gdel-row{display:flex;align-items:center;gap:.7rem;min-height:56px;padding:.5rem 1rem;border-bottom:1px solid var(--bdr)}
+  .gdel-row:last-child{border-bottom:none}
+  .gdel-row .gd-n{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+  .gdel-row .gd-w{display:block;margin-top:.1rem;font-size:.74rem;line-height:1.4;color:var(--ink3)}
+  .gdel-row .gd-late{display:inline-block;margin-top:.2rem}
+  .gdel-row .ic-btn{flex:0 0 auto}
+  .gdel-used{color:var(--ink2)}   /* plain ink: red is kept for the final confirm button */
+  .gdel-toast{position:fixed;z-index:1200;bottom:calc(1rem + env(safe-area-inset-bottom,0px));inset-inline:0;width:fit-content;margin-inline:auto;display:flex;align-items:center;gap:.6rem;box-sizing:border-box;max-width:calc(100vw - 1.5rem);padding:.3rem .4rem;padding-inline-start:.9rem;border-radius:8px;background:var(--ink,#1B2420);color:var(--card,#fff);font-size:.86rem;line-height:1.35;box-shadow:0 8px 28px rgba(0,0,0,.25)}
+  .gdel-toast span{min-width:0;overflow-wrap:anywhere}
+  .gdel-toast button{flex:0 0 auto;min-height:44px;min-width:44px;padding:0 .8rem;border:1px solid currentColor;border-radius:8px;background:none;color:inherit;font:inherit;font-weight:600;cursor:pointer}
   /* the seating bar: the sentence wraps, the save button is one compact line at its end */
   .seat-bar{display:flex;align-items:center;gap:.6rem;padding:.45rem 1rem;background:var(--green4);border-bottom:1px solid var(--bdr);font-size:.8rem;line-height:1.4}
   .seat-bar>#seatMsg{flex:1 1 0;min-width:0}
@@ -2271,6 +2286,9 @@
     if (recs('scheduled', t.scheduled)) opts.push({ k: 'scheduled', l: 'מתוזמן לשליחה', n: recs('scheduled', t.scheduled) });   /* 29/11: nothing sent yet */
     if (!bpOn()) opts.push({ k: 'declined', l: 'לא מגיעים', n: recs('declined', t.declined) });
     opts.push({ k: 'failed', l: 'נכשלו', n: recs('failed', 0) });
+    /* 30/12 guest-delete: guests the client (or the team) took off the list. The chip exists only while there are any. */
+    var gdN = (data.guest_delete && data.guest_delete.n) || 0;
+    if (gdN > 0) opts.push({ k: 'deleted', l: 'מחוקים', n: gdN }); else if (filter === 'deleted') filter = 'all';
     /* 25/11 הגדרות מתקדמות: one chip per follow-up question that is on */
     fqSteps().forEach(function (st) {
       opts.push({ k: 'fq-' + st.key, l: FQ_CHIP[st.key] || st.label, n: list.filter(function (g) { return fqMatch(g, 'fq-' + st.key); }).length });
@@ -2544,6 +2562,7 @@
 
   function renderRows() {
     walkinMerge();
+    if (filter === 'deleted') { renderDeleted(); return; }
     var needle = query.trim().toLowerCase();
     var list = (data.guests || []).filter(function (g) {
       if (filter === 'failed') { if (!notReached(g)) return false; }
@@ -2640,6 +2659,115 @@
     }
   }
 
+  /* ══ 30/12 guest-delete (Richard): a client takes a guest off his own list ════════════════════════
+     ⋯ → "מחיקה" → "are you sure" in the board's dialog → the row leaves the list and a 6-second toast offers to take it
+     back. The guest is never erased: the worker marks the row (POST /api/guest-delete) and keeps who did it, when and
+     from where. The "מחוקים" chip lists them with "שחזור". Nothing here shows error wording to the client. */
+  var gdList = null, gdBusy = false, gdToastEl = null, gdToastT = null;
+  function gdPost(body) {
+    body.token = token;
+    return fetch(CFG.endpoint('guest-delete'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(window.IshurGuard ? IshurGuard.stamp(body) : body) })
+      .then(function (r) { return r.json()['catch'](function () { return null; }).then(function (j) { return j || { ok: false, status: r.status }; }); })
+      ['catch'](function () { return { ok: false }; });
+  }
+  function gdSetN(n) { data.guest_delete = data.guest_delete || { on: true, n: 0 }; data.guest_delete.n = Math.max(0, Number(n) || 0); }
+  function gdToastOff() { clearTimeout(gdToastT); if (gdToastEl) { gdToastEl.remove(); gdToastEl = null; } }
+  /* our own toast with one action (ux.js toasts carry text only) */
+  function gdToast(text, act, cb, ms) {
+    gdToastOff();
+    var el = document.createElement('div'); el.className = 'gdel-toast'; el.setAttribute('role', 'status');
+    var sp = document.createElement('span'); sp.textContent = text; el.appendChild(sp);
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = act; el.appendChild(b);
+    b.addEventListener('click', function () { gdToastOff(); cb(); });
+    document.body.appendChild(el); gdToastEl = el;
+    /* a first-time visitor still has the cookie bar at the bottom: the toast and its button sit above it, never under it */
+    var bar = document.getElementById('ishur-consent'), cr = bar && bar.offsetHeight ? bar.getBoundingClientRect() : null;
+    if (cr && cr.top < window.innerHeight && cr.bottom > window.innerHeight - 80) el.style.bottom = Math.round(window.innerHeight - cr.top + 12) + 'px';
+    gdToastT = setTimeout(gdToastOff, ms || 6000);
+  }
+  function gdWhen(iso) {
+    var d = new Date(iso); if (!iso || isNaN(d)) return '';
+    try {
+      var p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+      return p.day + '/' + p.month + ' ' + p.hour + ':' + p.minute;
+    } catch (e) { return ''; }
+  }
+  function gdBy(x) { var w = gdWhen(x.at); return (x.by === 'team' ? 'נמחק על ידי הצוות' : x.by === 'you' ? 'נמחק על ידכם' : 'נמחק מהרשימה') + (w ? ' ב-' + w : ''); }
+  function askDelete(gid) {
+    var g = (data.guests || []).filter(function (x) { return x.id === gid; })[0]; if (!g) return;
+    if (demo) { IshurUX.toast('במצב הדגמה לא מוחקים מוזמנים'); return; }
+    var nm = g.name || 'הרשומה';
+    var d = IshurDialog.open({ id: 'gdelDlg', title: 'למחוק את ' + nm + ' מהרשימה?',
+      html: '<p style="margin:0;font-size:.92rem;line-height:1.55">לא יישלחו אליו עוד הודעות. אפשר לשחזר מ"מחוקים".</p><p class="gdel-used" hidden style="margin:.5rem 0 0;font-size:.86rem;line-height:1.5">הרשומה כבר נוצלה בחבילה.</p>',
+      foot: '<button type="button" class="ic-btn ic-btn-secondary" data-n>ביטול</button><button type="button" class="ic-btn ic-btn-danger" data-y>מחיקה</button>' });
+    var yes = d.foot.querySelector('[data-y]');
+    d.foot.querySelector('[data-n]').onclick = d.close;
+    /* the line about the package shows only when it is true for this guest (he was already sent a message) */
+    gdPost({ action: 'delete', guest_id: gid, dry: true }).then(function (j) { var u = d.body && d.body.querySelector('.gdel-used'); if (u && j && j.ok && j.used > 0) u.hidden = false; });
+    yes.onclick = function () {
+      if (gdBusy) return; gdBusy = true; yes.disabled = true; yes.textContent = 'מוחק…';
+      gdPost({ action: 'delete', guest_id: gid }).then(function (j) {
+        gdBusy = false;
+        if (!j || !j.ok || !j.changed) { yes.disabled = false; yes.textContent = 'מחיקה'; IshurUX.toast(j && j.status === 429 ? 'רגע, נסו שוב בעוד כמה דקות' : 'לא נמחק, נסו שוב'); return; }
+        d.close();
+        var at = (data.guests || []).indexOf(g); if (at > -1) data.guests.splice(at, 1);
+        gdSetN(j.n); gdList = null; normalize(data); render();
+        gdToast(nm + ' נמחק מהרשימה', 'ביטול מחיקה', function () { gdRestore(gid, nm, function () { if (at > -1 && (data.guests || []).indexOf(g) < 0) data.guests.splice(Math.min(at, data.guests.length), 0, g); }); });
+        setTimeout(reloadData, 6500);   /* the numbers of the whole board from the server, after the undo window */
+      });
+    };
+  }
+  function gdRestore(gid, nm, putBack, btn) {
+    if (gdBusy) return; gdBusy = true; if (btn) { btn.disabled = true; btn.textContent = 'משחזר…'; }
+    gdPost({ action: 'restore', guest_id: gid }).then(function (j) {
+      gdBusy = false;
+      if (!j || !j.ok || !j.changed) {
+        if (btn) { btn.disabled = false; btn.textContent = 'שחזור'; }
+        IshurUX.toast(j && j.error === 'duplicate' ? 'המספר הזה כבר ברשימה' : j && j.error === 'full' ? 'אין כרגע מקום פנוי בחבילה לשחזור' : j && j.status === 429 ? 'רגע, נסו שוב בעוד כמה דקות' : 'לא שוחזר, נסו שוב');
+        return;
+      }
+      gdSetN(j.n); gdList = null; if (putBack) putBack();
+      if (!data.guest_delete.n && filter === 'deleted') filter = 'all';
+      normalize(data); render();
+      IshurUX.toast((nm || 'הרשומה') + ' חזר לרשימה');
+      reloadData();
+    });
+  }
+  function renderDeleted() {
+    var box = $('rows'), sumEl = $('listSum');
+    box.classList.remove('has-tbl', 'has-more', 'has-ck'); rowsMore = null; walkinBar(0);
+    var sb = $('seatBar'); if (sb) sb.hidden = true;
+    if (!gdList) {
+      if (sumEl) sumEl.textContent = '';
+      box.innerHTML = window.IshurSkeleton ? IshurSkeleton.rows(3) : '<div class="empty">טוען…</div>';
+      if (renderDeleted._busy) return; renderDeleted._busy = true;
+      gdPost({ action: 'list' }).then(function (j) {
+        renderDeleted._busy = false;
+        if (!j || !j.ok) { if (filter === 'deleted') box.innerHTML = '<div class="empty">הרשימה לא נטענה כרגע. <button type="button" class="ic-btn ic-btn-secondary ic-btn-sm" id="gdAgain">לנסות שוב</button></div>'; var a = $('gdAgain'); if (a) a.onclick = renderDeleted; return; }
+        gdList = j.deleted || []; gdSetN(j.n);
+        if (!gdList.length && filter === 'deleted') filter = 'all';
+        renderFilters(); renderRows();
+      });
+      return;
+    }
+    var needle = query.trim().toLowerCase();
+    var list = gdList.filter(function (x) { return !needle || String(x.name || '').toLowerCase().indexOf(needle) > -1; });
+    if (sumEl) sumEl.textContent = list.length ? list.length + ' רשומות מחוקות · לא נשלחות אליהן הודעות ואינן נספרות' : '';
+    if (!list.length) { box.innerHTML = '<div class="empty">' + (needle ? 'לא נמצא מוזמן מחוק שמתאים לחיפוש.' : 'אין רשומות מחוקות.') + '</div>'; return; }
+    box.innerHTML = list.map(function (x) {
+      return '<div class="gdel-row"><span class="gd-n">' + (x.name ? escH(x.name) : '<span style="color:var(--ink3)">ללא שם</span>') +
+        '<span class="gd-w">' + escH(gdBy(x)) + '</span>' +
+        (x.late ? '<span class="ic-chip ic-chip-wait gd-late">ענה אחרי המחיקה</span>' : '') + '</span>' +
+        '<button type="button" class="ic-btn ic-btn-secondary" data-gdr="' + escH(x.id) + '">שחזור</button></div>';
+    }).join('');
+  }
+  $('rows').addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-gdr]'); if (!b) return;
+    e.preventDefault();
+    var x = (gdList || []).filter(function (y) { return y.id === b.dataset.gdr; })[0];
+    gdRestore(b.dataset.gdr, x && x.name, null, b);
+  });
+
   /* ── seating: collect edits, save in one call ── */
   var seatDirty = {};
   /* ⋯ in the table column: the host marks a guest coming (with a count) or not coming */
@@ -2658,6 +2786,8 @@
       } else
       menu.innerHTML = '<button type="button" class="ic-menu-i" data-do="yes">✓ מגיעים</button><button type="button" class="ic-menu-i" data-do="maybe">' + TT('? אולי') + '</button><button type="button" class="ic-menu-i" data-do="no">✕ לא מגיעים</button>';   /* 25/11: undecided too */
       if (window.IshurMods) menu.insertAdjacentHTML('beforeend', IshurMods.controlsHtml(cur, 'gm'));   /* 28/11: the questions that are on (shuttle / food / own) */
+      /* 30/12 guest-delete: the last line of the menu, in red text; the red button comes only on the final confirm */
+      if (data.guest_delete && data.guest_delete.on) menu.insertAdjacentHTML('beforeend', '<span class="gm-sep" role="separator"></span><button type="button" class="ic-menu-i gm-del" data-do="del">מחיקה</button>');
       menu.hidden = false; place(btn);
     }
     function askCount(btn) {
@@ -2776,6 +2906,7 @@
       if (b.dataset.do === 'yes') askCount(menu._btn);
       else if (b.dataset.do === 'no') save('לא מגיע', 0, b);
       else if (b.dataset.do === 'maybe') save('מתלבט', 0, b);
+      else if (b.dataset.do === 'del') { menu.hidden = true; askDelete(cur); }
       else if (b.dataset.do === 'save') save('מגיע', Math.max(1, Math.min(30, parseInt(menu.querySelector('.gm-n').value, 10) || 1)), b);
     });
     document.addEventListener('click', function (e) { var path = e.composedPath ? e.composedPath() : []; if (!menu.hidden && !path.includes(menu) && !(e.target.closest && e.target.closest('.more'))) menu.hidden = true; });
