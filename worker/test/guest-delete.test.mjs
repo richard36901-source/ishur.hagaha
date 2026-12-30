@@ -5,7 +5,7 @@
 // Fake KV, fake sheet, fake Meta / Retell / Telnyx. Nothing here reaches a network. Fake names and phones only.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { CHANGE_ROUTES, sendTableFollowup, sendConfirmedReminder, _runDailyEngine, _resendInvitation, _drainPartyNudges, _runShirDispatch } from '../index.js';
+import worker, { CHANGE_ROUTES, sendTableFollowup, sendConfirmedReminder, _runDailyEngine, _resendInvitation, _drainPartyNudges, _runShirDispatch, _drainCallRounds } from '../index.js';
 import { handleGuestDelete, lateAnswer, findDeletedByPhone, usedDeleted, deletedRows, deletedCount, parseMark, markOf, rowContacted, uaFamily, guestDeleteOn, readDel } from '../guest-delete.js';
 import { withAccepted } from '../consent.js';
 import { findGuestByPhone } from '../whatsapp.js';
@@ -261,6 +261,20 @@ test('call rounds: a guest waiting for a call is deleted → the dialer does not
   const rung = calls.filter(c => /create-phone-call/.test(c.u)).map(c => String(c.b.to_number || '').replace(/\D/g, ''));
   assert.ok(!rung.includes(P(2)), 'the deleted guest was not rung');
   assert.deepEqual(rung, [P(1)], 'control: the live guest was rung · ' + J(dsp).slice(0, 300));
+});
+
+test('a call round stored for named guests, and a single named call, then one guest is deleted: the real drain opens the round for the live guest only', async () => {
+  world([gRow(1, { w1: '2026-12-10' }), gRow(2, { w1: '2026-12-10' })], [evRow({ date: plus(5), w1: '2026-12-10' })]);
+  for (const r of snapshot.guests.values) r[4] = '972' + r[4].slice(1);
+  const env = env0({ ['callround:' + TOK]: J({ at: ilDay(), guest_ids: [gid(1), gid(2)], scope: 'open' }), ['callone:' + gid(2)]: J({ token: TOK, at: ilDay(), note: 'בדיקה' }) }, { RETELL_KEY: 'r', SHIR_FROM: '+972550000000' });
+  assert.equal((await _drainCallRounds(env, { dry: true, only: TOK })).jobs[0].would_flag, 2, 'before the delete the round is for both');
+  assert.equal((await del(env, 2)).j.changed, true);
+  const dry = await _drainCallRounds(env, { dry: true, only: TOK });
+  assert.equal(dry.jobs[0].would_flag, 1, 'after it, for one: ' + J(dry));
+  const live = await _drainCallRounds(env, {});
+  assert.equal(rowOf(1)[21], 'נדרשת שיחה', 'the live guest waits for a call'); assert.equal(rowOf(2)[21], '', 'the deleted guest does not: ' + J(live).slice(0, 300));
+  assert.equal(env.RATE.peek('callone:' + gid(2)), null, 'the single named call for him is dropped, not opened');
+  assert.equal(env.RATE.peek('callforce:' + gid(2)), null);
 });
 
 test('every other selector of "the guests of this event": clarify round, postponement notice, SMS fallback, hostess-only confirm, the phone lookup', async () => {
