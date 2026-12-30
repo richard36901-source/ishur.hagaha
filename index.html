@@ -1968,9 +1968,9 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
 <!-- NAV -->
 <style>/* 16/11 Richard: the personal area, one tap from every page top */.nav-acts{display:flex;align-items:center;gap:.6rem}.nav-acc{height:38px;padding:0 .9rem;display:inline-flex;align-items:center;gap:.4rem;border:1px solid currentColor;border-radius:6px;color:var(--green-t);font-family:'Heebo',sans-serif;font-size:.82rem;font-weight:500;text-decoration:none;white-space:nowrap;transition:background .2s}.nav-acc:hover{background:rgba(15,76,53,.07)}#nav.sc .nav-acc{color:#F8F4EA;border-color:rgba(248,244,234,.55)}#nav.sc .nav-acc:hover{background:rgba(248,244,234,.1)}.nav-acc:active{transform:scale(.97)}@media (max-width:560px){.nav-acc{width:38px;padding:0;justify-content:center}.nav-acc span{display:none}}</style>
 <style>/* 16/11: the add-on cards keep their button at the bottom, whatever the text length */.pr-addons-g .pr-addon{display:flex;flex-direction:column}.pr-addons-g .pr-addon > .btn{margin-top:auto!important;align-self:flex-start}.pr-addons-g .pr-addon > .fine{margin-bottom:1rem}
-.vend-roll{height:132px;overflow:hidden;border:1px solid var(--bdr);border-radius:8px;background:var(--bg);-webkit-mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent)}
-.vend-roll ul{list-style:none;margin:0;padding:0;animation:vendRoll 18s linear infinite}
-.vend-roll li{height:36px;line-height:36px;text-align:center;font-size:.9rem;font-weight:500;color:var(--ink)}
+.vend-roll{height:124px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 78%,transparent);mask-image:linear-gradient(#000 78%,transparent)}
+.vend-roll ul{list-style:none;margin:0;padding:0;animation:vendRoll 20s linear infinite}
+.vend-roll li{height:31px;line-height:30px;box-sizing:border-box;text-align:start;font-size:.84rem;color:var(--ink2);border-bottom:1px dashed var(--bdr)}   /* the same row as the hostess price lines, without a price; later each row gets a price button that opens the vendor's page */
 .vend-roll:hover ul{animation-play-state:paused}
 @keyframes vendRoll{to{transform:translateY(-50%)}}
 @media (prefers-reduced-motion:reduce){.vend-roll{height:auto;-webkit-mask-image:none;mask-image:none}.vend-roll ul{animation:none;display:flex;flex-wrap:wrap;gap:.1rem .7rem;justify-content:center;padding:.4rem}.vend-roll li{height:auto;line-height:1.7}.vend-roll li:nth-child(n+9){display:none}}
