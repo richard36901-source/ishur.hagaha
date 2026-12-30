@@ -3,7 +3,7 @@
 // Worker code in this process (fake KV, the Grow link hook stubbed), so the sums on screen are checked against the real price.
 // Usage: node scripts/alcohol-site-check.mjs [shots-dir]      Fake names and phones only; screenshots are named -TEST.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import os from 'node:os';
+import os from 'node:os'; import { mock } from 'node:test';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { chromium } = await import(process.env.PLAYWRIGHT_PATH || path.join(os.homedir(), '.ship-studio/playwright-env/node_modules/playwright/index.mjs'));
 const shots = process.argv[2] || ''; if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -20,7 +20,9 @@ globalThis.fetch = async (u, init = {}) => {
 function kv() { const m = new Map(Object.entries(withAccepted({}))); return { m, get: async k => m.has(k) ? m.get(k) : null, put: async (k, v) => { m.set(k, String(v)); }, delete: async k => { m.delete(k); }, list: async ({ prefix = '' } = {}) => ({ keys: [...m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })), list_complete: true }), getWithMetadata: async () => ({ value: null }) }; }
 const envOf = sw => ({ ADMIN_KEY: 'k', GROW_KEY: 'gk', GROW_LINK_HOOK: 'https://hook.test/grow-link', HOOK_STATUS: 'https://hook.test/status', SLACK_HOOK: 'https://hook.test/slack', SLACK_ALERT_HOOK: 'https://hook.test/slack', ALCOHOL_ADDON: sw, RATE: kv() });
 const wctx = { waitUntil: () => {}, passThroughOnException: () => {} };
-const viaWorker = async (env, pn, body) => { const r = await worker.fetch(new Request('https://go.ishur.io' + pn, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '9.9.9.9' }, body: JSON.stringify(body) }), env, wctx); return r.json(); };
+let PIN = 0;   /* a pinned clock for the Worker (and, in the page, p.clock.setFixedTime): only Date is pinned, and only while the Worker answers */
+const viaWorker = async (env, pn, body) => { if (PIN) mock.timers.enable({ apis: ['Date'], now: PIN }); try { return await viaWorker0(env, pn, body); } finally { if (PIN) mock.timers.reset(); } };
+const viaWorker0 = async (env, pn, body) => { const r = await worker.fetch(new Request('https://go.ishur.io' + pn, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '9.9.9.9' }, body: JSON.stringify(body) }), env, wctx); return r.json(); };
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((q, r) => { const p = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (!p.startsWith(root) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream' }); r.end(fs.readFileSync(p)); });
@@ -34,8 +36,9 @@ const b = await chromium.launch({ channel: 'chrome' });
 async function open(w, h, scheme, sw) {
   const env = envOf(sw); hooks = [];
   const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, hasTouch: w < 700, isMobile: w < 700, deviceScaleFactor: 2, locale: 'he-IL', timezoneId: 'Asia/Jerusalem' });
-  await ctx.addInitScript(s => { try { localStorage.setItem('ishur_theme', s); localStorage.setItem('ishur_consent_v1', JSON.stringify({ choice: 'essential', until: Date.now() + 864e5 })); } catch (e) {} }, scheme);
+  await ctx.addInitScript(s => { try { localStorage.setItem('ishur_theme', s); localStorage.setItem('ishur_consent_v1', JSON.stringify({ choice: 'essential', until: Date.now() + 800 * 864e5 })); } catch (e) {} }, scheme);   /* the cookie bar was answered (privacy choice: essential only), also under a pinned later clock */
   const p = await ctx.newPage(); p.errs = []; p.seen = []; p.paid = '';
+  if (PIN) await p.clock.setFixedTime(new Date(PIN));
   p.on('pageerror', e => p.errs.push(String(e)));
   await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
   await p.route(/^https:\/\/pay\.grow\.link\//, r => { p.paid = r.request().url(); return r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>TEST</title><p id="paidpage">TEST payment page</p>' }); });
@@ -49,6 +52,8 @@ async function open(w, h, scheme, sw) {
   await p.waitForFunction(() => window.IshurPopup && document.getElementById('addon-alcohol'));
   await p.waitForFunction(() => performance.getEntriesByType('resource').some(e => /\/api\/alcohol/.test(e.name)), null, { timeout: 8000 }).catch(() => {});
   await p.waitForTimeout(500);
+  /* the site fades its sections in: show them before a picture is taken */
+  await p.addStyleTag({ content: '.fi{opacity:1!important;transform:none!important;transition:none!important}' });
   return { p, ctx };
 }
 const shot = async (p, name) => { if (shots) await p.screenshot({ path: path.join(shots, name + '-TEST.png') }); };
@@ -165,6 +170,42 @@ for (const [w, h, scheme] of [[390, 844, 'light'], [390, 844, 'dark'], [1440, 90
     ok(!p.errs.length, 'no page errors', p.errs.slice(0, 2).join(' | '));
     await ctx.close();
   }
+}
+console.log('\nlist prices (clock pinned to 10/02/2027, after both bundles end)');
+{
+  PIN = Date.parse('2027-02-10T10:00:00+02:00');
+  const { p, ctx } = await open(390, 844, 'light', 'on');
+  await p.evaluate(() => { const s = document.getElementById('pr-guests'); s.value = '100'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+  await p.click('#addon-alcohol-go'); await p.waitForFunction(() => IshurPopup.state.step === 1); await toStep3(p, '100');
+  await dateCity(p, 'תל אביב'); await linkReady(p, true);
+  const sent = p.seen.filter(x => x.path === '/api/hostess-check').pop().b, hk = hooks[hooks.length - 1], tot = await totalOf(p);
+  const plain = await viaWorker(envOf('on'), '/api/hostess-check', { ...sent, alcohol: false, link: false });
+  ok(!plain.bundle, 'on that date the Worker prices by the list, no bundle', JSON.stringify(plain.bundle || null));
+  ok(tot === plain.total + 590 && hk.sum === tot && /;alc:1$/.test(hk.cField2), 'list price: the total on screen = package + hostesses + 590 = the minted link', tot + ' = ' + plain.total + ' + 590 · link ' + hk.sum);
+  await p.locator('#f-alcohol-row').scrollIntoViewIfNeeded(); await shot(p, 'site-popup-list-price-390x844-light');
+  await p.click('#f-alcohol-no'); await linkReady(p, false);
+  ok(await totalOf(p) === plain.total && hooks[hooks.length - 1].sum === plain.total, 'and without it: exactly the list total', String(await totalOf(p)));
+  ok(!p.errs.length, 'no page errors', p.errs.slice(0, 2).join(' | '));
+  await ctx.close(); PIN = 0;
+}
+console.log('\nthe Worker cannot mint a link');
+{
+  const { p, ctx } = await open(390, 844, 'light', 'on');
+  let wa = ''; await p.route(/^https:\/\/(wa\.me|api\.whatsapp\.com)\//, r => { wa = decodeURIComponent(r.request().url()); return r.fulfill({ contentType: 'text/html', body: '<p id="wapage">TEST</p>' }); });
+  await p.unroute(/\/api\//);
+  await p.route(/\/api\//, async route => { const u = new URL(route.request().url()); let body = {}; try { body = JSON.parse(route.request().postData() || '{}'); } catch {}
+    if (u.pathname === '/api/hostess-check') { const e = envOf('on'); delete e.GROW_LINK_HOOK; return route.fulfill({ json: await viaWorker(e, u.pathname, body) }); }
+    if (u.pathname === '/api/alcohol') return route.fulfill({ json: { ok: true, on: true, price: 590 } });
+    return route.fulfill({ json: { ok: true } }); });
+  await p.evaluate(() => { const s = document.getElementById('pr-guests'); s.value = '100'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+  await p.click('#addon-alcohol-go'); await p.waitForFunction(() => IshurPopup.state.step === 1); await toStep3(p, '100');
+  await dateCity(p, 'תל אביב');
+  await p.waitForFunction(() => IshurPopup.state.hostessWa === true, null, { timeout: 30000 });
+  ok(await p.evaluate(() => IshurPopup.state.hostessPay === '' && IshurPopup.state.alcohol === true), 'no link was minted: the page holds no payment address');
+  await p.evaluate(() => { const t = document.getElementById('f-terms'); if (t && !t.checked) t.click(); });
+  await p.click('#pop-submit'); await p.waitForSelector('#wapage', { timeout: 10000 }).catch(() => {});
+  ok(/wa\.me|whatsapp/.test(wa) && /ניהול אלכוהול/.test(wa) && !p.paid, 'pay hands off to WhatsApp with the alcohol words, never to a payment page', wa.slice(0, 200));
+  await ctx.close();
 }
 console.log('\nthe Worker does not answer');
 {

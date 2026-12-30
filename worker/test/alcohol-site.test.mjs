@@ -112,7 +112,7 @@ test('payment of the site order: the package opens and alcohol:<tok8> is granted
     assert.equal(r.text, 'ok', clock + ' ' + guests);
     const token = e.RATE.m.get('grow:' + ref); assert.match(token, /^[0-9a-f-]{36}$/);
     const a = JSON.parse(e.RATE.m.get('alcohol:' + token.slice(0, 8)));
-    assert.equal(a.token, token); assert.equal(a.ref, ref); assert.equal(a.src, 'package'); assert.equal(a.who.phone, '972500000101');
+    assert.equal(a.token, token); assert.equal(a.ref, ref); assert.equal(a.src, 'package'); assert.equal(a.sum, 590); assert.match(a.at, /^20\d\d-/); assert.equal(a.who.phone, '972500000101');
     assert.equal(JSON.parse(e.RATE.m.get('hostess:' + token)).n, j.n, 'the hostesses are granted with it');
     assert.deepEqual(JSON.parse(e.RATE.m.get('alcoholidx')), [token.slice(0, 8)]);
   }
@@ -126,3 +126,17 @@ test('payment of the site order: the package opens and alcohol:<tok8> is granted
   await post(e3, '/api/grow-ipn?k=gk', { paymentDesc: h3.description, paymentSum: String(j3.total - 590), asmachta: 'ST-LOW', payerPhone: '0500000101', fullName: 'דנה בדיקה', cField1: h3.cField1, cField2: h3.cField2 });
   assert.equal([...e3.RATE.m.keys()].some(k => k.startsWith('alcohol:')), false, 'a payment that does not cover the add-on does not grant it');
 });
+
+test('3 hostesses are not reachable from the site route (it gives 1 or 2); priceQuote prices 3 hostesses + alcohol with the same 590', () => {
+  const now = Date.parse(CLOCKS[0]);
+  const q = a => priceQuote({ plan: 'premium', records: 800, phone: '0500000101', name: 'דנה בדיקה', occasion: 'wedding', now, addons: { hostesses: 3, alcohol: a } });
+  assert.equal(q(true).ok, true); assert.equal(q(true).quote.hostesses, 3); assert.equal(q(true).quote.sum - q(false).quote.sum, 590);
+});
+
+test('the Worker cannot mint the link: no url comes back, so the page has nothing to pay through but its WhatsApp handoff', async () => {
+  mock.timers.setTime(Date.parse(CLOCKS[0])); calls = [];
+  const e = env('on'); delete e.GROW_LINK_HOOK;
+  const j = (await post(e, '/api/hostess-check', order({ alcohol: true }))).body;
+  assert.equal(j.ok, true); assert.equal(j.url, ''); assert.equal(j.alcohol, true); assert.equal(hookBodies().length, 0);
+});
+

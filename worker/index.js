@@ -663,7 +663,7 @@ async function grantPurchaseAddons(env, token, p, { ref, phone, sum }) {
   }
   if (p.extra_wave) { await env.RATE.put('extrasend:' + token, at, { expirationTtl: 200 * 86400 }); done.push('wave'); }
   if (p.calls) { await env.RATE.put('callsaddon:' + token, JSON.stringify({ ref, at, sum: '' }), { expirationTtl: 200 * 86400 }); done.push('calls'); }
-  if (p.alcohol) { const al = (p.lines || []).find(l => l && l.key === 'alcohol'); await grantAlcohol(env, { token, ref, phone, name: p.name || '', sum: al ? al.price : '', src: 'package' }, { dirty: hostessCalDirty }); done.push('alcohol'); }   /* 29/12 alcohol.js */
+  if (p.alcohol) { const al = (p.lines || []).find(l => l && l.key === 'alcohol'); await grantAlcohol(env, { token, ref, phone, name: p.name || '', sum: al ? al.price : alcoholPrice(), src: 'package' }, { dirty: hostessCalDirty }); done.push('alcohol'); }   /* 29/12 alcohol.js */
   if (p.id) await env.RATE.put('quotepaid:' + p.id, JSON.stringify({ token, ref, at }), { expirationTtl: 400 * 86400 }).catch(() => {});
   if (done.length) await logEvent(env, { area: 'תשלום', action: 'תוספות שנרכשו עם החבילה הופעלו', ok: true, phone, token, ref, detail: done.join(', ') + (p.id ? ' · quote ' + p.id : '') }).catch(() => {});
   return done;
