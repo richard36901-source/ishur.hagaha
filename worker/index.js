@@ -108,7 +108,7 @@ import { handleHallImport, handleHallLink, handleHallView, handleDoor, saveFileT
 import { META_PIXEL_ID, META_AD_ACCOUNT, META_CAMPAIGN_ID, META_OTHER_CAMPAIGNS, AD_BAD, adsHealth, adsHealthAlert, ADS_STATUS, adsHealthWatch, metaAds, capiEvent, capiPurchase, handleAdReports, crmEventsOn, capiSkip, keepLeadMatch, leadStageToMeta, capiLeadStage, boardStatusToMeta } from './ads.js';
 import { validateDesignBrief, createDesignItem, designItemName, isDesignPayment, designTokenOf } from './design.js';
 import { validateClientBrief, newFlow, addVersion, approveDesign, requestChanges, buyRound, grantPaidRound, markDone, roundsTotal, canRequestChanges, designRoundRef, DESIGN_ROUND_PRICE, DESIGN_ROUND_DESC, DESIGN_REF_MAX, DFILE_ID_RE } from './design.js';   /* 03/11 dashboard design flow */
-import { priceQuote, readQuoteRef, purchaseCovered, descHasPackage, addonList, closeMessage, hostessesFor, buildCode, DESIGN_PRICE, HOSTESS_PRICE, BUNDLES as PL_BUNDLES, bundleLive, pickBundle } from './paylink.js';   /* 03/11 pay links v2 */
+import { priceQuote, readQuoteRef, purchaseCovered, descHasPackage, addonList, closeMessage, hostessesFor, buildCode, DESIGN_PRICE, HOSTESS_PRICE, BUNDLES as PL_BUNDLES, bundleLive, pickBundle, alcoholPrice } from './paylink.js';   /* 03/11 pay links v2 */
 import { PKG_PRICES, pkgPricesAt, listPaidFor, upgradePrice, listAfterUpgrade } from './paylink.js';   /* 29/12 small-package prices: the one dated table */
 import { salesInbound, salesTick, salesResume, sfEnabled, getState as sfState } from './salesflow.js';   /* 03/11 lead qualification flow (cfg sales_flow) */
 import { sfChatEnabled } from './salesflow.js';   /* 06/12 sales chat (cfg sales_chat, default off) */
@@ -16289,15 +16289,19 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         const tr = await tokenRecord(env, String(b.token));
         if (tr) { if (!phone) phone = normPhone(tr.phone || ''); if (!name) name = String(tr.name || '').trim().slice(0, 60); }
       }
-      const listTotal = addonMode ? hostessPrice + travel : PRICES[guests][plan] + hostessPrice + travel + designPrice;
-      const total = bundleOn ? bundle.total + travel : listTotal;
+      /* 30/12 alcohol.js: the site's order may carry ניהול אלכוהול. Only on a package order (this route always has hostesses), only
+         while ALCOHOL_ADDON is on, always the one price on top of whatever the hostess order costs. */
+      const withAlcohol = !addonMode && b.alcohol === true && alcoholOn(env);
+      const alcSum = withAlcohol ? alcoholPrice() : 0;
+      const listTotal = addonMode ? hostessPrice + travel : PRICES[guests][plan] + hostessPrice + travel + designPrice + alcSum;
+      const total = bundleOn ? bundle.total + travel + alcSum : listTotal;
       /* Richard 05/10: the Grow title says "כולל דיילת/2 דיילות", travel
          is inside the sum and travels in cField2 (read back at payment).
          parsePaidDesc reads tier / plan / hostesses from the same words, so a
          bundle keeps them and only adds its tag at the end. */
-      const desc = addonMode ? `תוספת: ${n === 1 ? 'דיילת לאירוע' : n + ' דיילות לאירוע'} · ${String(b.token).slice(0, 8)}` : `${guests} רשומות ${PLAN_TEXT[plan]} כולל ${n === 1 ? 'דיילת' : n + ' דיילות'}${bundleOn ? ' · מבצע ' + bundleKey : ''}${withDesign ? (bundleOn ? ' + עיצוב הזמנה במתנה' : ' + עיצוב הזמנה') : ''}`;
-      /* a design order carries the structured code (paylink.js) so the IPN grants it */
-      const pkgCode = withDesign ? '|' + buildCode({ plan, records: guests, design: true, hostesses: n, travel: travel > 0, extra_wave: false, calls: false }) : '';
+      const desc = addonMode ? `תוספת: ${n === 1 ? 'דיילת לאירוע' : n + ' דיילות לאירוע'} · ${String(b.token).slice(0, 8)}` : `${guests} רשומות ${PLAN_TEXT[plan]} כולל ${n === 1 ? 'דיילת' : n + ' דיילות'}${bundleOn ? ' · מבצע ' + bundleKey : ''}${withDesign ? (bundleOn ? ' + עיצוב הזמנה במתנה' : ' + עיצוב הזמנה') : ''}${withAlcohol ? ' + ניהול אלכוהול' : ''}`;
+      /* a design or alcohol order carries the structured code (paylink.js) so the IPN grants it */
+      const pkgCode = (withDesign || withAlcohol) ? '|' + buildCode({ plan, records: guests, design: withDesign, hostesses: n, travel: travel > 0, extra_wave: false, calls: false, alcohol: withAlcohol }) : '';
       let payUrl = '';
       /* two-step from the page: first call answers availability + price at once
          (no Grow round-trip), the second (link:true) mints the payment link */
@@ -16318,7 +16322,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
         detail: `${date} · ${city} · ${n} דיילות · נסיעות ${travel} · סה"כ ${total}${payUrl ? ' · קישור נוצר' : ' · בלי קישור'}${calNote ? ' · ' + calNote : ''}` }).catch(() => {});
       if (available && env.GROW_LINK_HOOK && b.link !== false && !payUrl) await slackSend(env, `⚠️ *דיילות: לא נוצר קישור תשלום* · ${name || phone || '?'} · ${date} · ${city} · ₪${total} — הלקוח יופנה לוואטסאפ, לבדוק את Make (ishur - addon payment link)`, { urgent: true, oneoff: true }).catch(() => {});   /* oneoff: one hostess request */
       if (!available) await slackSend(env, `📅 *דיילות: תאריך תפוס* · ${name || phone || '?'} · ${date} · ${city} · ${guests} רשומות — הלקוח קיבל "אין דיילת פנויה"`, { urgent: true, oneoff: true }).catch(() => {});   /* oneoff: one hostess request */
-      return okJson({ ok: true, available, n, travel, center, total, hostess_price: hostessPrice, package_price: addonMode ? 0 : PRICES[guests][plan], addon: addonMode, design_price: withDesign ? designPrice : null, url: payUrl, desc, cal: calNote || 'ok',
+      return okJson({ ok: true, available, n, travel, center, total, hostess_price: hostessPrice, package_price: addonMode ? 0 : PRICES[guests][plan], addon: addonMode, design_price: withDesign ? designPrice : null, url: payUrl, desc, cal: calNote || 'ok', alcohol_on: alcoholOn(env), ...(withAlcohol ? { alcohol: true, alcohol_price: alcSum } : {}),
         ...(bundleOn ? { bundle: { key: bundleKey, list_total: listTotal, total } } : {}) }, origin);
     }
     /* the client's navigation link (Waze / Google Maps), sent in the day-before

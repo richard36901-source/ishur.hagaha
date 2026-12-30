@@ -2289,7 +2289,10 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
           <p>דיילת אחת שלנו אחראית רק על האלכוהול, עד 00:00: סופרת את הבקבוקים שהבאתם, מעבירה לבר בשלבים, מחזירה לכם את הסגורים ומוסרת סיכום בסוף האירוע.</p>
           <table><tr><td>תוספת להזמנה עם דיילות</td><td>₪590</td></tr></table>
           <p class="fine">רק יחד עם דיילות באירוע. המחיר כולל מע״מ.</p>
-          <a class="btn btn-green" href="#" data-wa="היי, אשמח לפרטים על ניהול אלכוהול באירוע" target="_blank" rel="noopener">לפרטים בוואטסאפ</a>
+          <!-- 30/12 Richard: while the Worker says the add-on is on (assets/popup.js asks /api/alcohol), the button opens the order
+               with hostesses + alcohol chosen; otherwise the WhatsApp link stays, as before -->
+          <button type="button" class="btn btn-green" id="addon-alcohol-go" hidden>הוסיפו דיילות וניהול אלכוהול</button>
+          <a class="btn btn-green" id="addon-alcohol-wa" href="#" data-wa="היי, אשמח לפרטים על ניהול אלכוהול באירוע" target="_blank" rel="noopener">לפרטים בוואטסאפ</a>
         </div>
         <div class="pr-addon" id="addon-gifts">
           <h4>מתנות באשראי <span class="soon">בקרוב</span></h4>
@@ -3177,6 +3180,21 @@ window.addEventListener('load',()=>{
               <p class="ferr" id="e-hcity" aria-live="polite"></p>
             </div>
             <p class="addon-q-avail" id="f-hostess-avail" hidden aria-live="polite"></p>
+            <!-- 30/12 ניהול אלכוהול: a second question, only under a YES to hostesses and only while the Worker offers it -->
+            <div id="f-alcohol-row" hidden style="margin-top:.8rem;padding-top:.8rem;border-top:1px solid var(--bdr)">
+              <div class="addon-q-t">להוסיף ניהול אלכוהול? · <span id="f-alcohol-price">₪590</span></div>
+              <button type="button" class="addon-q-skip" id="f-alcohol-what" aria-expanded="false" aria-controls="f-alcohol-info" style="margin-top:0;min-height:44px">מה זה ניהול אלכוהול?</button>
+              <ul class="addon-q-d" id="f-alcohol-info" hidden style="margin:0 0 .5rem;padding-inline-start:1.2rem">
+                <li>דיילת אחת שלנו אחראית רק על האלכוהול, עד 00:00</li>
+                <li>סופרת את הבקבוקים שהבאתם בתחילת האירוע</li>
+                <li>מוציאה אותם לבר בשלבים, ומחזירה לכם את מה שנשאר סגור</li>
+                <li>למחרת אתם מקבלים סיכום: הובאו, נפתחו, חזרו</li>
+              </ul>
+              <div class="addon-q-opts" role="radiogroup" aria-label="ניהול אלכוהול">
+                <button type="button" class="addon-q-opt" id="f-alcohol-yes" role="radio" aria-checked="false">כן, להוסיף <b>₪590</b></button>
+                <button type="button" class="addon-q-opt" id="f-alcohol-no" role="radio" aria-checked="true">לא, בלי</button>
+              </div>
+            </div>
             <button type="button" class="addon-q-skip" id="f-hostess-skip">להמשיך בלי דיילות</button>
           </div>
           <div class="addon-q-note">נסיעות כלולות במרכז (מבאר שבע עד הרצליה, כולל בית שמש). מחוץ למרכז: תוספת נסיעות 250 ₪ לדיילת אחת, 500 ₪ ל-2 דיילות, לפי כתובת האירוע.</div>
@@ -3258,7 +3276,7 @@ window.addEventListener('load',()=>{
 <script src="assets/theme3.js?v=02608264"></script>
 <script>if(window.IshurTheme)IshurTheme.bind(document.getElementById('navTheme'),true);</script>
 <script src="assets/select.js?v=8ebfbff4"></script>
-<script src="assets/popup.js?v=4ab37748"></script>
+<script src="assets/popup.js?v=31f558fd"></script>
 <script>
 /* 06/12 accessibility: the event cards and the accordion head work with Enter and Space and say their state. No change to the look. */
 (function(){
