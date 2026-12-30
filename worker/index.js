@@ -192,6 +192,7 @@ import { handleRaffle } from './raffle.js';
 import { handleMondayWebhook, reconcileLeads, editLead, autoCloseByPhone, autoCloseBackfill, boardLeads, storedLead } from './leads-sync.js';
 import { onBoardStatus } from './lead-status-log.js';   /* 16/11 leads screen ⇄ monday */
 import { handleBoardSend, runBoardSends } from './board-send.js';   /* 29/12 the send board's "+": an added send for a chosen day */
+import { handleGuestDelete, lateAnswer, findDeletedByPhone, usedDeleted, deletedCount, guestDeleteOn, isDeletedRow } from './guest-delete.js';   /* 30/12 a client takes a guest off the list: a reversible mark, a trail, 'מחוקים' */
 import { handleClarify, runClarify } from './clarify.js';   /* 27/12 a paid clarification round to the guests */
 import { handleOneoff, drainOneoffs } from './oneoff.js';   /* 29/11 one-off guest sends run by the Worker itself */
 import { triedReach, leadForId, drainTriedReach, handleMondayReach, handleReachReply, remindCallbacks } from './tried-reach.js';   /* 25/11 "ניסינו להשיג" button (screen + monday) */
@@ -2659,7 +2660,10 @@ async function handleGuestFile(form, file, rec, token, env, origin, target, st) 
     }
     /* the tier counts invitations, i.e. distinct phone numbers — a family on
        one number is one invitation, exactly as the waves dedupe them */
-    const billable = countBillable(guests) + (merge ? mergeBase : 0);
+    /* 30/12 guest-delete.js: deleted guests we had already written to still hold their place, unless they are on the list again */
+    const heldPhones = new Set(guests.map(g => normPhone(g.phone)).filter(Boolean));
+    if (merge) for (const g of ((capSnap && capSnap.guests && capSnap.guests.values) || [])) { if (String(g[28] || '').trim() === token) { const p = normPhone(g[4] || ''); if (p) heldPhones.add(p); } }
+    const billable = countBillable(guests) + (merge ? mergeBase : 0) + usedDeleted((capSnap && capSnap.guests && capSnap.guests.values) || [], token, { have: heldPhones, normPhone });
     /* Shalev, 10/09: up to 10 guests over the package are free */
     if (tierNum && billable > tierNum + await freeGuestLimit(env, String(rec.token || token || ''))) {
       await slackPost(env, `📈 *חריגת מכסה בהעלאה* · ${rec.name || ''}: ${billable} רשומות מול חבילת ${tierNum} — ההעלאה נחסמה והוצעה הגדלה`, { key: 'over_quota:' + String(rec.token || rec.phone || ''), level: billable, action: 'להציע הגדלה; ההעלאה חסומה עד אז' });
@@ -3002,7 +3006,7 @@ async function waGuestFile(env, from, doc) {
   const evRow = snap ? ((snap.events && snap.events.values) || [])
     .find(r => String(r[1] || '').trim() === token) : null;
   const tierNum = await tierWithPromo(env, token, tierOf(evRow));
-  const billable = countBillable(guests);
+  const billable = countBillable(guests) + usedDeleted((snap && snap.guests && snap.guests.values) || [], token, { have: new Set(guests.map(g => normPhone(g.phone)).filter(Boolean)), normPhone });   /* 30/12: see guest-delete.js */
   if (tierNum && billable > tierNum) {
     await sendText(env, from, `הרשימה כוללת ${billable} רשומות, והחבילה שנרכשה מכסה עד ${tierNum}. אפשר להגדיל את החבילה בקלות, פשוט כתבו לנו כאן ונשלח קישור.`);
     await slackPost(env, `📈 *הזדמנות הגדלה* · ${rec.name || ''} ${phone}: שלח ${billable} רשומות מול חבילת ${tierNum}`, { key: 'over_quota:' + String(phone || ''), level: billable, action: 'להציע הגדלה' });
@@ -4904,6 +4908,12 @@ async function handleWaWebhook(request, env, url) {
     /* a client can also be a guest at somebody else's event: on Shir's line
        the guest row wins, on Noa's line the client wins */
     const guest = raw && (ch === 'guests' || !isClient) ? await guestForReply(env, raw, from) : null;
+    /* 30/12 guest-delete.js: this phone is only on a row the client deleted. The answer to a message that had already
+       gone out is kept; the guest stays deleted and nothing is sent back (no thanks, no "כמה תהיו?", no gift link). */
+    if (ch === 'guests' && !guest && raw && parsed.kind !== 'mistake') {
+      const delG = findDeletedByPhone(raw, from, normPhone);
+      if (delG) { await lateAnswer(env, { writeReply: writeGuestReply, logEvent }, delG, parsed, textOf(parsed)).catch(() => {}); continue; }
+    }
 
     /* Separation rule on WhatsApp (Richard 06/09): Noa's number never runs
        guest logic, Shir's number never runs service logic. Each side points
@@ -6789,7 +6799,7 @@ async function customTemplateSubmit(env, token, text, ev, buttons, extra) {
    as untampered. Kept 400 days. */
 const AUDIT_WHAT = {
   '/api/hall-link': 'קישור לאולם', '/api/hall-bg': 'רקע האולם', '/api/send-date': 'שינוי מועד שליחה', '/api/custom-template': 'נוסח הזמנה בהתאמה אישית', '/api/event-wording': 'נוסח אישי להודעה', '/api/seatplan': 'סידור הושבה',
-  '/api/media': 'תמונת/וידאו הזמנה', '/api/guest-edit': 'עריכת פרטי אורח', '/api/interest': 'התעניינות במתנות באשראי',
+  '/api/media': 'תמונת/וידאו הזמנה', '/api/guest-edit': 'עריכת פרטי אורח', '/api/guest-delete': 'מוזמן ברשימה (מחיקה / שחזור)', '/api/interest': 'התעניינות במתנות באשראי',
   '/api/checkin': 'סימון הגעה ביום האירוע', '/api/guest-rsvp': 'אורח ענה דרך הקישור', '/api/guest-add': 'הוספת אורח',
   '/api/addon-pay': 'רכישת תוספת/שדרוג', '/api/guests-upload': 'העלאת רשימת מוזמנים', '/api/settings': 'שמירת הגדרות האירוע',
   '/api/cancel': 'ביטול', '/api/referral': 'הפניית חבר', '/api/design-flow': 'עיצוב הזמנה · לוח בקרה',
@@ -6811,7 +6821,7 @@ const consentDeps = () => ({ okJson, deny, cors, isAdmin, checkStamp, overBudget
 /* The board's changes a client can make. Until the client accepted the terms on the board's sheet they are refused,
    like the board's data (/api/status), so the sheet can not be skipped. Pages guests or the setup wizard also use
    (rsvp, check-in, the upload, payments, the design brief) are not here. */
-const BOARD_CHANGES = new Set(['/api/guest-add', '/api/guest-edit', '/api/send-date', '/api/event-change', '/api/venue-commit', '/api/giftlinks', '/api/navlink', '/api/preview-messages', '/api/client-stop', '/api/calls-addon-date', '/api/event-wording']);
+const BOARD_CHANGES = new Set(['/api/guest-add', '/api/guest-edit', '/api/guest-delete', '/api/send-date', '/api/event-change', '/api/venue-commit', '/api/giftlinks', '/api/navlink', '/api/preview-messages', '/api/client-stop', '/api/calls-addon-date', '/api/event-wording']);
 /* → a 428 answer when this board call comes from a client who has not accepted yet; null for the team, an admin key,
    the review demo event, and an app build from before the sheet existed (it has no way to show it; ?cg=1 marks a build that has). */
 async function consentBlock(env, request, url, token, body, origin) {
@@ -6837,7 +6847,7 @@ async function auditClient(env, request, path, body) {
   const clean = {}; Object.keys(body).forEach(k => { if (!/^(sig|nonce|stamp_ts|app|admin_key|board_session)$/.test(k)) clean[k] = body[k]; });   /* 25/11: the client's session token is never stored, its short id is (actor) */
   let prev = ''; try { prev = (await env.RATE.get('auditlast:' + token)) || ''; } catch {}
   const rec = {
-    at: new Date(now).toISOString(), ts: now, path, what: (path === '/api/guest-add' && body.query ? 'בדיקת מכסה להוספת אורחים' : (AUDIT_WHAT[path] || path.replace('/api/', ''))) + (body.action ? ' · ' + String(body.action).slice(0, 30) : '') + (body.name ? ' · ' + String(body.name).slice(0, 40) : '') + (body.phone ? ' · ' + String(body.phone).slice(0, 16) : '') + (body.seats || body.party ? ' · ' + (body.seats || body.party) + ' מקומות' : '') + (body.date ? ' · ' + String(body.date).slice(0, 10) : '') + (body.send ? ' · ' + body.send : '') + (body.gid || body.guest_id ? ' · ' + (body.gid || body.guest_id) : ''),
+    at: new Date(now).toISOString(), ts: now, path, what: (path === '/api/guest-add' && body.query ? 'בדיקת מכסה להוספת אורחים' : path === '/api/guest-delete' && body.dry === true ? 'בדיקה לפני מחיקת מוזמן (לא נמחק דבר)' : path === '/api/guest-delete' && body.action === 'list' ? 'צפייה ברשימת המחוקים' : (AUDIT_WHAT[path] || path.replace('/api/', ''))) + (body.action ? ' · ' + String(body.action).slice(0, 30) : '') + (body.name ? ' · ' + String(body.name).slice(0, 40) : '') + (body.phone ? ' · ' + String(body.phone).slice(0, 16) : '') + (body.seats || body.party ? ' · ' + (body.seats || body.party) + ' מקומות' : '') + (body.date ? ' · ' + String(body.date).slice(0, 10) : '') + (body.send ? ' · ' + body.send : '') + (body.gid || body.guest_id ? ' · ' + (body.gid || body.guest_id) : ''),
     token, ip: request.headers.get('cf-connecting-ip') || '', country: request.headers.get('cf-ipcountry') || '',
     ua: String(request.headers.get('user-agent') || '').slice(0, 240), body: JSON.stringify(clean).slice(0, 4000), prev,
     actor: actorLabel(actor), actor_kind: actor ? (actor.kind === 'staff' ? 'admin-on-client' : 'client') : 'client',
@@ -7151,7 +7161,7 @@ async function drainPartyNudges(env) {
     /* Richard 22/10: the sheet is the truth. Only "מגיע" with no count (0/1
        default) is asked; anyone who meanwhile said מתלבט / לא מגיע / a number is left alone. */
     const gid = k.name.slice('awaitparty:'.length);
-    const row = gRowsPN.find(g => String(g[2] || '').trim() === gid);
+    const row = gRowsPN.find(g => String(g[2] || '').trim() === gid && !isDeletedRow(g));   /* 30/12: a guest the client deleted is not asked */
     const rsvpNow = row ? String(row[15] || '').trim() : '';
     const partyNow = row ? Number(row[13]) || 0 : 0;   /* 01/12: N, the count column */
     if (!row || rsvpNow !== 'מגיע' || partyNow > 1) { await env.RATE.delete(k.name).catch(() => {}); continue; }
@@ -7170,9 +7180,18 @@ function b_isAdminish(f) { return !!(f && f.preview_checkin); }
 /* the guest an incoming answer belongs to: the event that actually wrote to this number (whatsapp.js
    findGuestByPhone, preferContacted). The KV marks are read only when the phone is on more than one list —
    a late invitation leaves a wsent: mark but no send date on the row. */
+function guestDeleteDeps() {
+  return { okJson, deny, tokenRecord, overBudget, logEvent, normPhone, actorLabel, changeOrigin, isAdmin,
+    readSnapshot: e => readSnapshot(e, 'write'),
+    /* false from the writer with KV present = the batch waits in the outbox and the snapshot is already patched (snapshot.js) */
+    sheetWrite: async (e, data) => (!e.BRAIN_HOOK ? 'failed' : (await sheetBatchWrite(e, data)) ? 'ok' : e.RATE ? 'queued' : 'failed'),
+    actorOf: (e, rq, body) => actorOf(e, rq, body, actorDeps()),
+    wasSent: async (e, t, p) => { for (const w of [1, 2, 3]) if (await e.RATE.get(`wsent:${t}:${w}:${p}`).catch(() => null)) return true; return false; },
+    room: async (e, t, ev) => ({ cap: Number(await tierWithPromo(e, t, tierOf(ev))) || 0, free: await freeGuestLimit(e, t) }) };
+}
 async function guestForReply(env, raw, phone) {
   const p = normPhone(phone), toks = new Set();
-  for (const r of (raw && raw.guests && raw.guests.values) || []) if (normPhone(r[4]) === p) { const t = String(r[28] || '').trim(); if (t) toks.add(t); }
+  for (const r of (raw && raw.guests && raw.guests.values) || []) if (normPhone(r[4]) === p && !isDeletedRow(r)) { const t = String(r[28] || '').trim(); if (t) toks.add(t); }
   const sent = new Set();
   if (toks.size > 1 && env.RATE) {
     for (const t of toks) for (const w of [1, 2, 3]) { if (await env.RATE.get(`wsent:${t}:${w}:${p}`).catch(() => null)) { sent.add(t); break; } }
@@ -13260,6 +13279,10 @@ export const CHANGE_ROUTES = {
   '/api/board-order': { kind: 'edit', when: b => Array.isArray(b.order), summary: (b, j) => `סדר העדיפות של האירועים בשליחה שונה (${((j && j.order) || []).length} אירועים)`, details: (b, j) => ({ order: ((j && j.order) || []).slice(0, 60) }) },
   '/api/send-date': { kind: 'edit', when: b => !!b.send && 'date' in b, summary: b => `${BOARD_ROW_HE[b.send] || 'שליחה'} של אירוע ${tok8(b.token)} → ${String(b.date || '').slice(0, 10) || 'חזרה לברירת המחדל'}`,
     details: b => ({ token: tok8(b.token), row: String(b.send), date: String(b.date || '').slice(0, 10) }) },
+  /* 30/12 guest-delete.js: a guest taken off an event's list, or put back (by the client or by the team). The wrapper asks `when` first with an empty answer: only the real answer may veto */
+  '/api/guest-delete': { kind: 'edit', when: (b, j) => !!b && ['delete', 'restore'].includes(b.action) && b.dry !== true && !(j && j.changed === false),   /* written with includes(): calls-not-connected.test.mjs finds another route by the first "action === restore" text in this file */
+    summary: (b, j) => `${b.action !== 'delete' ? 'מוזמן שוחזר לרשימה' : 'מוזמן נמחק מהרשימה'} · אירוע ${tok8(b.token)} · ${((j && (j.deleted || j.restored)) || []).map(x => x.name || x.id).slice(0, 6).join(', ')}${j && j.by === 'staff' ? ' · בידי הצוות' : ' · בידי הלקוח'}`,
+    details: (b, j) => ({ token: tok8(b.token), action: b.action, ids: ((j && (j.deleted || j.restored)) || []).map(x => x.id).slice(0, 50), actor: (j && j.by) || '', where: (j && j.where) || '' }) },
   '/api/custom-template': { kind: 'template', when: b => b.action === 'set', summary: b => `נוסח הזמנה אישי הוגש למטא לאירוע ${tok8(b.token)}`, details: (b, j) => ({ token: tok8(b.token), status: (j.custom && j.custom.status) || null, chars: String(b.text || '').length }) },
 };
 /* 23/12 Richard: "שנדע מי שינה ומאיפה". Who = the signed-in person (x-ishur-user, set only by the sign-in gate);
@@ -16884,6 +16907,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
        said yes at the grocery. Same write path as a WhatsApp reply. */
     /* Richard 21/10: the host fixes a guest's name or phone from the list.
        Direct cell writes (D = name, E = phone), same path as seating. */
+    /* 30/12 Richard: the client takes a guest off the list (a reversible mark, never an erase), sees the deleted ones, puts one back */
+    if (url.pathname === '/api/guest-delete' && request.method === 'POST') return handleGuestDelete(request, env, origin, guestDeleteDeps());
     if (url.pathname === '/api/guest-edit' && request.method === 'POST') {
       let b = {};
       try { b = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -17059,7 +17084,9 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       const gRows = ((raw && raw.guests && raw.guests.values) || []).filter(g => String(g[28] || '').trim() === tok);
       const ev = ((raw && raw.events && raw.events.values) || []).find(r => String(r[1] || '').trim() === tok);
       const cap = await tierWithPromo(env, tok, tierOf(ev));
-      const tier = { cap, used: gRows.length, left: cap ? Math.max(0, cap - gRows.length) : 0 };
+      /* 30/12 guest-delete.js: a deleted guest we had already written to keeps the place (delete-and-replace buys no free sends) */
+      const heldDel = usedDeleted((raw && raw.guests && raw.guests.values) || [], tok, { have: new Set(gRows.map(g => normPhone(g[4] || '')).filter(Boolean)), normPhone });
+      const tier = { cap, used: gRows.length + heldDel, left: cap ? Math.max(0, cap - gRows.length - heldDel) : 0 };
       const mode = b.mode === 'tier' && tier.left > 0 ? 'tier' : 'free';
       if (b.query) return okJson({ ok: true, used, left: Math.max(0, LIMIT - used), limit: LIMIT, bonus, tier }, origin);
       if (b.mode === 'tier' && tier.left <= 0) return okJson({ ok: false, error: 'tier-full', used, left: Math.max(0, LIMIT - used), limit: LIMIT, tier }, origin);
@@ -18012,6 +18039,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       /* 12/11 security: the id the board puts in the links it hands to GUESTS (group RSVP link, table QR) */
       if (snapshot && snapshot.ok) snapshot.pub = await pubIdOf(env, token);
       /* 25/11 track-board: opened by the team → the board shows "מצב צוות · <name>" (attribution only) */
+      /* 30/12 guest-delete.js: the board shows "מחיקה" while the switch is on, and the "מחוקים" chip while there are any (details on demand) */
+      if (snapshot && snapshot.ok) { const delN = deletedCount((raw && raw.guests && raw.guests.values) || [], token); if (delN || guestDeleteOn(env)) snapshot.guest_delete = { on: guestDeleteOn(env), n: delN }; }
       if (snapshot && snapshot.ok) snapshot.viewer = boardActor(await actorOf(env, request, stampFields, actorDeps()).catch(() => null));
       if (snapshot && snapshot.ok && env.RATE) snapshot.venue = await venueFor(env, token, snapshot.totals || {});   /* 20/11 venue-commit.js */
       /* 20/11 package.js. Only the app asks for it ({app:1}): five KV reads the web board does not need on every refresh */

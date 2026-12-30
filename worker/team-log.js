@@ -45,7 +45,7 @@ const RSVP_HE = { 'מגיע': 'מגיע', 'לא מגיע': 'לא מגיע', 'מ�
 export function rsvpHe(r) { const v = String(r == null ? '' : r).trim(); return v ? (RSVP_HE[v] || v) : 'מתלבט/ת'; }
 
 /* the routes describe() has words for — the ONLY ones whose request/response are cloned and read after the handler */
-const DESCRIBED = new Set(['/api/answers-log', '/api/guest-rsvp', '/api/guest-edit', '/api/guest-add', '/api/send-date', '/api/event-flag', '/api/skip', '/api/block-phone', '/api/guest-card', '/api/inbox/send']);
+const DESCRIBED = new Set(['/api/answers-log', '/api/guest-rsvp', '/api/guest-edit', '/api/guest-delete', '/api/guest-add', '/api/send-date', '/api/event-flag', '/api/skip', '/api/block-phone', '/api/guest-card', '/api/inbox/send']);
 export function describedPath(path, changeRoutes = {}) { const p = String(path || '').split('?')[0]; return DESCRIBED.has(p) || Object.prototype.hasOwnProperty.call(changeRoutes, p); }
 /* names = { event: 'החתונה של …', guest(idOrPhone) → 'דנה כהן' } */
 export function describe(path, b = {}, j = {}, names = {}, changeRoutes = {}) {
@@ -60,6 +60,10 @@ export function describe(path, b = {}, j = {}, names = {}, changeRoutes = {}) {
     case '/api/guest-rsvp':
       return `סימון ${gname}: ${RSVP_HE[j.outcome || b.outcome] || 'מגיע'}${j.party ? ` (${j.party})` : ''}${ev}`;
     case '/api/guest-edit': return `עריכת פרטי האורח ${gname}${ev}`;
+    case '/api/guest-delete': {   /* 30/12 guest-delete.js */
+      const names = ((j.deleted || j.restored) || []).map(x => x.name || x.id).slice(0, 4).join(', ');
+      return j.changed && (b.action === 'delete' || b.action === 'restore') ? `${b.action === 'restore' ? 'שחזור מוזמן שנמחק' : 'מחיקת מוזמן מהרשימה'}: ${names}${ev}` : '';
+    }
     case '/api/guest-add': return `הוספת אורח: ${String(b.name || '').trim() || 'אורח'}${ev}`;
     case '/api/send-date': {
       const n = SEND_N[String(b.send || '')] || '';

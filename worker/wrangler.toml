@@ -77,6 +77,7 @@ WA_PHONE_IDS_GUESTS = "1409632775565601"
 # 30/11 (Richard): a guest template that failed on one guest number is sent once from the other (failover.js). "off" disables.
 # 29/12 "אין לי עדיין רשימה" (worker/drafts.js, start.html): draft events before payment. Missing or anything but "on" = off (as before the feature).
 DRAFT_FLOW = "off"
+GUEST_DELETE = "on"   # 30/12 guest-delete.js: the client (and the team) can take a guest off the list and put it back. off or missing = no new delete, no "מחיקה" on the board; guests already deleted stay out and can still be restored
 ALCOHOL_ADDON = "on"   # 29/12 ניהול אלכוהול באירוע (alcohol.js): off = not offered anywhere, no payment link. Missing = off. An event that already paid keeps its list and its bar sheet
 GUEST_FAILOVER = "on"
 # 11/11 (Richard): shared safety margin under the business cap 20 → 10 (budget.js guestBudgetMargin)
@@ -185,6 +186,7 @@ subrequests = 50000
 cpu_ms = 120000
 
 [env.staging.vars]
+GUEST_DELETE = "on"   # 30/12 guest-delete.js
 STAGING = "1"
 VENDORS = "on"   # 29/12 vendors.js: open on staging only
 STAGING_ALLOWLIST = "972545764327,972526979535"

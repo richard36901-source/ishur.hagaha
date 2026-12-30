@@ -72,7 +72,7 @@ const DISPUTE_PATHS = new Set(['/api/send-date', '/api/custom-template', '/api/e
 const DISPUTE_TEXT = /דחה את האירוע|ביטל|החזיר|החליף את רשימת|קובץ תוספת|הוסיף מוזמן|ערך פרטי אורח|הגדרות מתקדמות|תבנית בהתאמה|כפתור העצירה|עצירת הלקוח|מועד שליחה|אישר אורח ידנית|תיקן\/ה תשובת/;
 const PATH_HE = {
   '/api/send-date': 'שינוי מועד שליחה', '/api/custom-template': 'נוסח הזמנה בהתאמה אישית', '/api/seatplan': 'סידור הושבה',
-  '/api/media': 'תמונת/וידאו הזמנה', '/api/guest-edit': 'עריכת פרטי אורח', '/api/guest-add': 'הוספת אורח', '/api/guest-rsvp': 'עדכון תשובת אורח',
+  '/api/media': 'תמונת/וידאו הזמנה', '/api/guest-edit': 'עריכת פרטי אורח', '/api/guest-add': 'הוספת אורח', '/api/guest-rsvp': 'עדכון תשובת אורח', '/api/guest-delete': 'מחיקה / שחזור של מוזמן',
   '/api/addon-pay': 'רכישת תוספת/שדרוג', '/api/event-settings': 'שינוי הגדרות האירוע', '/api/event-change': 'שינוי באירוע (דחייה / ביטול / החזרה)',
   '/api/client-stop': 'עצירת השליחות (כפתור העצירה)', '/api/design-flow': 'עיצוב הזמנה', '/api/checkin': 'סימון הגעה ביום האירוע',
   '/api/referral': 'הפניית חבר', '/api/interest': 'התעניינות במתנות באשראי', '/api/event': 'שמירת פרטי האירוע',
@@ -86,6 +86,7 @@ export const CHANGE_IF = {
   '/api/send-date': ALWAYS, '/api/custom-template': ALWAYS, '/api/event-change': ALWAYS, '/api/client-stop': ALWAYS, '/api/guest-edit': ALWAYS,
   '/api/guest-rsvp': ALWAYS, '/api/addon-pay': ALWAYS, '/api/seatplan': ALWAYS, '/api/media': ALWAYS, '/api/venue-commit': ALWAYS, '/api/account/board-pin': ALWAYS,
   '/api/guest-add': b => !b.query,
+  '/api/guest-delete': b => (b.action === 'delete' || b.action === 'restore') && b.dry !== true,
   '/api/event-settings': b => !!(b.settings && typeof b.settings === 'object'),
   '/api/invite-style': b => b.style !== undefined,
   '/api/guest-lang': b => !!b.mode,
@@ -354,7 +355,7 @@ export const TOPICS = {
   wording: { he: 'נוסח וסגנון ההזמנה', paths: ['/api/custom-template', '/api/invite-style', '/api/media', '/api/design-flow'], text: /נוסח|תבנית בהתאמה|סגנון/ },
   settings: { he: 'הגדרות האירוע', paths: ['/api/event-settings', '/api/guest-lang', '/api/giftlinks', '/api/venue-commit', '/api/account/board-pin'], text: /הגדרות מתקדמות/ },
   event: { he: 'תאריך האירוע, דחייה, ביטול ועצירה', paths: ['/api/event-change', '/api/client-stop'], text: /דחה את האירוע|ביטל|החזיר|כפתור העצירה|עצירת הלקוח/ },
-  guests: { he: 'רשימת המוזמנים ותשובות', paths: ['/api/guest-add', '/api/guest-edit', '/api/guest-rsvp', '/api/seatplan'], kinds: ['upload'], text: /מוזמן|רשימת|אורח/ },
+  guests: { he: 'רשימת המוזמנים ותשובות', paths: ['/api/guest-add', '/api/guest-edit', '/api/guest-delete', '/api/guest-rsvp', '/api/seatplan'], kinds: ['upload'], text: /מוזמן|רשימת|אורח/ },
   money: { he: 'תשלומים ותוספות', paths: ['/api/addon-pay'], kinds: ['payment', 'invoice'], text: /תשלום|תוספת|חשבונית/ },
 };
 export function inTopic(e, topic) {

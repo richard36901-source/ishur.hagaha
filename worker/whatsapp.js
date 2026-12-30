@@ -1078,6 +1078,7 @@ export function findGuestByPhone(raw, phone, todayIso, opts = {}) {
   for (const r of gRows) {
     if (normPhone(r[4]) !== p) continue;
     const token = String(r[28] || '').trim();
+    if (/^removed-del:/.test(token)) continue;   /* 30/12 guest-delete.js: a row the client deleted is nobody's guest (a live row always wins; the late answer is kept by index.js) */
     const date = dates[token] || '';
     const upcoming = date >= todayIso;
     const cand = {
