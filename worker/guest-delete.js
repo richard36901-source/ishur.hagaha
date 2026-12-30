@@ -104,7 +104,7 @@ async function whoWhere(env, request, b, d) {
   return {
     by: staff ? 'staff' : 'client', actor,
     via: !staff && a ? a.via || '' : '', session: !staff && a ? a.session || '' : '', staff: staff ? ((a && a.kind === 'staff' && (a.email || a.name)) || og.by || '') : '',
-    where: staff && (admin || /next\/|admin|clients/.test(og.page)) ? 'admin' : Number(b.app) === 1 ? 'app' : 'board',
+    where: staff && (admin || /next\/|admin|clients/.test(og.page)) ? 'admin' : (b.from_app === true || Number(b.app) === 1) ? 'app' : 'board',
     page: og.page || '', ip: og.ip || '', country: og.country || '', ua: uaFamily(og.ua),
   };
 }
@@ -186,6 +186,8 @@ export async function handleGuestDelete(request, env, origin, d) {
     if (i < 0) { skipped.push({ id: gid, why: gRows.some(r => cell(r, 2) === gid && cell(r, 28) === tok) ? 'already' : 'unknown' }); continue; }
     const r = gRows[i], phone = norm(cell(r, 4)), m = parseMark(r[28]);
     if (phone && livePhones.has(phone)) { skipped.push({ id: gid, why: 'duplicate' }); continue; }
+    /* never two live rows on one guest id (answers and tables are written by id) */
+    if (gRows.some(x => cell(x, 2) === gid && cell(x, 28) === tok)) { skipped.push({ id: gid, why: 'duplicate' }); continue; }
     /* a place that was freed may have been taken since: the same ceiling as an upload (package + the free extras) */
     if (!m.used && room.cap && held + 1 > room.cap + (room.free || 0)) { skipped.push({ id: gid, why: 'full' }); continue; }
     if (!m.used) held++;

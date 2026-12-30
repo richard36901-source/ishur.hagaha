@@ -4033,6 +4033,8 @@ async function runShirCallbacks(env, { max = 3, force = false } = {}) {
        missed call and the ring back, the guest may have answered on WhatsApp */
     const hit = snap ? inboundLookup(snap, r.phone, today, { prefer: r.why === 'guest-rang-noa' || r.why === 'noa-ring' ? 'client' : 'guest' })
       : { caller_kind: 'unknown', phone: r.phone, name: '' };
+    /* 30/12 guest-delete.js: a guest the client took off the list is nobody's guest any more. He is not rung back, by Shir or by Noa. */
+    if (hit.caller_kind !== 'guest' && hit.caller_kind !== 'client' && findDeletedByPhone(snap, r.phone, normPhone)) { await cbqClear(env, r.phone); skipped++; continue; }
     const meta = inboundMetadata(hit, { callback: true });
     const target = {
       kind: 'callback', phone: r.phone, hit,

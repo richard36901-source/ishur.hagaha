@@ -2665,7 +2665,7 @@
      from where. The "מחוקים" chip lists them with "שחזור". Nothing here shows error wording to the client. */
   var gdList = null, gdBusy = false, gdToastEl = null, gdToastT = null;
   function gdPost(body) {
-    body.token = token;
+    body.token = token; if (/[?&]app=1(&|$)/.test(location.search)) body.from_app = true;   /* inside the app the trail says "האפליקציה" */
     return fetch(CFG.endpoint('guest-delete'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(window.IshurGuard ? IshurGuard.stamp(body) : body) })
       .then(function (r) { return r.json()['catch'](function () { return null; }).then(function (j) { return j || { ok: false, status: r.status }; }); })
       ['catch'](function () { return { ok: false }; });

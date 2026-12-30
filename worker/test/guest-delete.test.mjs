@@ -17,7 +17,9 @@ import { smsFallbackTick } from '../sms-fallback.js';
 import { confirmHostOnlyGuests } from '../hostonly.js';
 import { describe as teamDescribe, describedPath } from '../team-log.js';
 import { CHANGE_IF } from '../client-file.js';
-import { shabbatHold } from '../index.js';
+import { shabbatHold, _runShirCallbacks } from '../index.js';
+import { parentGuests } from '../subevent.js';
+import { handleBtnMap } from '../btn-map.js';
 
 const TOK = 'aaaaaaaa-1111-4222-8333-444444444444', TOK2 = 'bbbbbbbb-1111-4222-8333-444444444444';
 const T8 = 'aaaaaaaa';
@@ -297,6 +299,64 @@ test('every other selector of "the guests of this event": clarify round, postpon
   assert.equal(findDeletedByPhone(snapshot, P(2), np).guest_id, gid(2)); assert.equal(findDeletedByPhone(snapshot, P(2), np).token, TOK);
 });
 
+test('jobs that keep a phone or a guest id, not a row: a reopened wave (retry), a ring-back waiting in the queue, the own-buttons send, a sub-event of the event', async () => {
+  /* (1) a retry: the wave is open again (no wave: flag) and both guests carry a failure strike from the first attempt */
+  const W = '44444444-4444-4444-8444-444444444444';
+  world([gRow(1, { tok: W }), gRow(2, { tok: W })], [evRow({ tok: W, date: plus(10), w1: ilDay() })]);
+  const env = env0({ ['token:' + W]: J({ phone: '972509999999', name: 'לקוח בדיקה' }), [`wfail:${W}:1:${P(1)}`]: '1', [`wfail:${W}:1:${P(2)}`]: '1', [`wferr:${W}:1:${P(2)}`]: '131026' });
+  assert.equal((await post(env, '/api/guest-delete', { token: W, action: 'delete', guest_id: 'G-44444444-2' })).j.changed, true);
+  sent = [];
+  const res = await _runDailyEngine(env, false, null, { force: true });
+  assert.equal(res.ok, true, J(res).slice(0, 200));
+  assert.ok(toPhone(1).some(m => m.type === 'template'), 'the retry reaches the live guest: ' + sent.map(m => m.to).join(','));
+  assert.deepEqual(toPhone(2), [], 'and not the deleted one');
+
+  /* (2) he rang Shir's line before the delete; the ring-back was waiting. After the delete nobody rings him, by Shir or by Noa */
+  world([gRow(1, { w1: '2026-12-10' }), gRow(2, { w1: '2026-12-10' })], [evRow({ date: plus(5), w1: '2026-12-10' })]);
+  for (const r of snapshot.guests.values) r[4] = '972' + r[4].slice(1);
+  const cb = n => J({ phone: P(n), at: Date.now() - 20 * 60e3, why: 'missed', tries: 0 });
+  const e2 = env0({ ['cbq:' + P(1)]: cb(1), ['cbq:' + P(2)]: cb(2) }, { RETELL_KEY: 'r', SHIR_FROM: '+972550000000', NOA_FROM: '+972550000001', NOA_INBOUND_AGENT: 'agent_noa', SHIR_INBOUND_AGENT: 'agent_shir' });
+  assert.equal((await del(e2, 2)).j.changed, true);
+  calls = [];
+  const rb = await _runShirCallbacks(e2, { max: 3, force: true });
+  const rung = calls.filter(c => /create-phone-call/.test(c.u)).map(c => String(c.b.to_number || '').replace(/\D/g, ''));
+  assert.deepEqual(rung, [P(1)], 'only the live guest is rung back · ' + J(rb));
+  assert.equal(e2.RATE.peek('cbq:' + P(2)), null, 'the waiting ring-back of the deleted guest is dropped');
+
+  /* (3) the send of the event's own buttons to one guest id (what a scheduled one-off runs per item) */
+  const d3 = { isAdmin: (e, k) => k === 'k', deny: (st, er) => new Response(J({ ok: false, error: er }), { status: st }), okJson: o => new Response(J(o)), logEvent: async () => {}, readSnapshot: async () => snapshot,
+    sendTemplate: async (e, to) => { sent.push({ to }); return { ok: true }; }, templateApproved: async () => true, normPhone: p => String(p || '').replace(/\D/g, '').replace(/^0/, '972'), now: () => new Date(NOW) };
+  await e2.RATE.put('btnmap:' + TOK, J({ template: 'ishur_parts_demo', buttons: { 'מגיע/ה': { rsvp: 'מגיע', part: null }, 'לא מגיע/ה': { rsvp: 'לא מגיע', part: null } } }));
+  sent = [];
+  const bm = async n => (await handleBtnMap(new Request('https://x/api/btnmap', { method: 'POST', body: J({ admin_key: 'k', token: TOK, action: 'send', guest_id: gid(n), dry: false }) }), e2, '', d3)).json();
+  assert.equal((await bm(2)).error, 'unknown-guest');
+  assert.deepEqual(sent.filter(m => m.to === P(2)), []);
+  const live3 = await bm(1);
+  assert.ok(live3.sent || live3.ok, 'control: the live guest is sent the buttons: ' + J(live3));
+
+  /* (4) a sub-event (שבת חתן) takes its guests from the parent event's rows when it runs */
+  assert.deepEqual(parentGuests(snapshot, TOK, d3.normPhone).map(g => g.id), [gid(1)]);
+});
+
+test('real /api/status: the deleted guest leaves the list and the totals, the board gets guest_delete {on, n}; with the switch off there is no "on"', async () => {
+  world([gRow(1, { rsvp: 'מגיע', party: '2' }), gRow(2, { rsvp: 'מגיע', party: '4' }), gRow(3)]);
+  const env = env0();
+  const st = async (e = env) => (await post(e, '/api/status', { token: TOK })).j;
+  const a = await st();
+  assert.equal(a.guests.length, 3); assert.equal(a.totals.confirmed_seats, 6); assert.deepEqual(a.guest_delete, { on: true, n: 0 });
+  assert.equal((await del(env, 2)).j.changed, true);
+  const b = await st();
+  assert.deepEqual(b.guests.map(g => g.id), [gid(1), gid(3)], 'the next status call already shows it (no stale copy)');
+  assert.equal(b.totals.invitations, 2); assert.equal(b.totals.confirmed, 1); assert.equal(b.totals.confirmed_seats, 2);
+  assert.deepEqual(b.guest_delete, { on: true, n: 1 });
+  assert.ok(!J(b).includes('אורח בדיקה 2'), 'his name is nowhere in the board data');
+  /* switch off: an event with nothing deleted gets no flag at all; one with a deleted guest keeps the chip, without "on" */
+  const off = env0({}, { GUEST_DELETE: 'off' });
+  assert.deepEqual((await st(off)).guest_delete, { on: false, n: 1 });
+  world([gRow(1)]);
+  assert.equal((await st(env0({}, { GUEST_DELETE: 'off' }))).guest_delete, undefined);
+});
+
 /* ── 4. an answer that arrives after the delete ────────────────────────────── */
 test('real webhook: a deleted guest presses "מגיע" on the invitation he already had → the answer is stored, he stays deleted, NOTHING is sent back; the list shows "ענה אחרי המחיקה"', async () => {
   world([gRow(1, { w1: '2026-12-10' }), gRow(2, { w1: '2026-12-10' })]);
@@ -397,6 +457,29 @@ test('restore is refused quietly when the phone is on the list again, and when a
   twin[4] = local(8);   /* another person took the freed place: 2 live rows on a package of 2, 10 free extras → room for 10 more */
   assert.equal((await restore(env, 2)).j.changed, true, 'inside the package + the free extras the restore goes through');
 });
+test('restore never makes two live rows on one guest id, and a new guest added after a delete never takes the deleted guest\'s id', async () => {
+  world([gRow(1), gRow(2)]);
+  const env = env0();
+  await del(env, 2);
+  const add = await post(env, '/api/guest-add', { token: TOK, name: 'נועם בדיקה', phone: '0500001777', party: 2 });
+  assert.equal(add.j.ok, true, J(add.j));
+  const added = snapshot.guests.values.find(r => r[3] === 'נועם בדיקה') || sheetWrites.find(x => x && x.name === 'נועם בדיקה') || {};
+  const newId = added[2] || added.guest_id || add.j.guest_id || '';
+  assert.ok(newId && newId !== gid(2), 'the new guest has his own id: ' + newId);
+  /* a row that somehow holds the same id (an old import): the restore is refused quietly */
+  const twin = gRow(2); twin[3] = 'כפיל בדיקה'; twin[4] = local(55); snapshot.guests.values.push(twin);
+  const r = await restore(env, 2);
+  assert.deepEqual([r.j.ok, r.j.changed, r.j.error], [false, false, 'duplicate']);
+  assert.equal(snapshot.guests.values.filter(x => x[2] === gid(2) && x[28] === TOK).length, 1);
+});
+test('where: inside the app the trail says "האפליקציה"', async () => {
+  world([gRow(1)]);
+  const env = env0();
+  await del(env, 1, { from_app: true });
+  assert.equal(JSON.parse(env.RATE.peek(`gdel:${TOK}:${gid(1)}`)).where, 'app');
+  assert.ok(env.RATE.keys('evlog:').map(k => JSON.parse(env.RATE.peek(k))).some(x => /מהאפליקציה/.test(x.detail)));
+});
+
 test('restore, the ceiling (module, fake room): package 2 + 0 extras, both places live → "full"; a place that stayed used is never refused', async () => {
   const mk = (rows, room) => { const env = { RATE: kv({ ['token:' + TOK]: '{}' }), GUEST_DELETE: 'on' }; const writes = [];
     const d = { okJson: o => new Response(J(o)), deny: (s, e) => new Response(J({ ok: false, error: e }), { status: s }), tokenRecord: async () => ({}), overBudget: async () => false, logEvent: async () => {}, normPhone: p => String(p || '').replace(/\D/g, ''),

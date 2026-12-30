@@ -167,6 +167,7 @@ for (const v of [{ width: 390, height: 844, scheme: 'light' }, { width: 390, hei
   await p.waitForFunction(() => { const c = document.querySelector('#filters [data-f="deleted"]'); return c && /· 2/.test(c.textContent); }, null, { timeout: 10000 }).catch(() => {});
   ok(sd.j.by === 'staff' && /מחוקים · 2/.test(await chip(p).textContent()), 'after a reload the chip counts both deleted guests', await chip(p).textContent());
   ok(await row(p, 'יואב בדיקה').count() === 0 && await row(p, 'מיכל בדיקה').count() === 0, 'neither is in the list');
+  await p.waitForFunction(() => /3 רשומות/.test(document.getElementById('listSum').textContent), null, { timeout: 5000 }).catch(() => {});   /* the list is painted a moment after the chips */
   ok(/3 רשומות/.test(await p.locator('#listSum').textContent()), 'and the list counts 3 records, not 5', (await p.locator('#listSum').textContent()).trim());
   await chip(p).evaluate(el => el.scrollIntoView({ block: 'center' }));
   await chip(p).click();
