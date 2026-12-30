@@ -43,9 +43,9 @@ test('the switch: missing, empty, unknown and "soon" are all soon; only "on" ope
   assert.deepEqual([undefined, '', 'soon', 'ON ', 'yes', 'join', 'on'].map(v => vendorsMode({ VENDORS: v })), ['soon', 'soon', 'soon', 'on', 'soon', 'join', 'on']);
   assert.equal(vendorsMode({}), 'soon'); assert.equal(vendorsMode(null), 'soon');
 });
-test('wrangler.toml: production is "soon", staging is "on"', () => {
+test('wrangler.toml: production is "join" (30/12 Richard: the join form is open; the public page stays "soon"), staging is "on"', () => {
   const t = fs.readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8'), at = t.indexOf('[env.staging.vars]');
-  assert.match(t.slice(0, at), /^VENDORS = "soon"/m); assert.match(t.slice(at), /^VENDORS = "on"/m); assert.equal((t.match(/^VENDORS = /gm) || []).length, 2);
+  assert.match(t.slice(0, at), /^VENDORS = "join"/m); assert.match(t.slice(at), /^VENDORS = "on"/m); assert.equal((t.match(/^VENDORS = /gm) || []).length, 2);
 });
 test('money rule: the deposit is part of the listed price, never on top of it', () => {
   assert.deepEqual(depositOf({ fee_pct: 10 }, { price: 2000 }), { price: 2000, deposit: 200, balance: 1800 });
