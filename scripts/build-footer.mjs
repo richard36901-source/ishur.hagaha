@@ -75,6 +75,8 @@ ${cols.join('\n')}
 </footer>
 <!-- FOOTER:END -->`;
 
+// 30/12/2026 (Richard): the events column lists all nine event types, in the order of the home page grid (.event-grid)
+const EVENTS = [['hatuna', 'חתונה'], ['bar-mitzvah', 'בר מצווה'], ['bat-mitzvah', 'בת מצווה'], ['brit', 'ברית/ה'], ['yom-huledet', 'יום הולדת'], ['hina', 'חינה'], ['halaka', 'חלאקה'], ['hafrashat-hala', 'הפרשת חלה'], ['erua-iski', 'אירוע עסקי']];
 // ── index.html: the full footer ──
 const CITIES = [['tel-aviv', 'תל אביב'], ['jerusalem', 'ירושלים'], ['haifa', 'חיפה'], ['rishon-lezion', 'ראשון לציון'], ['petah-tikva', 'פתח תקווה'], ['netanya', 'נתניה'], ['beer-sheva', 'באר שבע'], ['ramat-gan', 'רמת גן']];
 const HOME = frame('sf', 4, [
@@ -82,7 +84,7 @@ const HOME = frame('sf', 4, [
   `<div class="sf-apps"><span class="sf-apps-t">האפליקציה שלנו</span><a href="https://apps.apple.com/il/app/id6837931770" target="_blank" rel="noopener" aria-label="הורדה מהאפסטור"><img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/he-il" alt="Download on the App Store" height="40"></a><span class="sf-soon">אנדרואיד · בקרוב</span></div>`,
 ], [
   col('שירותים', [a('dayalot.html', 'דיילות לאירוע'), a('sidurei-hoshava.html', 'סידורי הושבה'), a('shihot.html', 'שיחות למוזמנים'), a('kishur-kvutza.html', 'קישור לקבוצה'), a('matanot.html', 'מתנות באשראי'), a('hashvaa.html', 'השוואת מחירים')]),
-  col('אירועים', [a('hatuna.html', 'חתונה'), a('bar-mitzvah.html', 'בר/בת מצווה')]),
+  col('אירועים', EVENTS.map(([s, t]) => a(s + '.html', t))),
   col('ערים', CITIES.map(([s, t]) => a(s + '.html', t))),
   col('מידע', [a('faq.html', 'שאלות נפוצות'), a('terms.html', 'תנאי שימוש'), a('terms.html#privacy', 'פרטיות'), a('negishut.html', 'הצהרת נגישות'), `<li><a href="#" data-wa target="_blank" rel="noopener">${WA_SVG}וואטסאפ</a></li>`]),
 ], '© 2026 אישורי הגעה · ishur.io · כל הזכויות שמורות');
@@ -90,10 +92,10 @@ const HOME = frame('sf', 4, [
 // ── the 15 landing pages (events, cities, services): their own link set ──
 const LANDING = frame('sf', 3, [logo], [
   col('שירותים', [a('dayalot.html', 'דיילות'), a('sidurei-hoshava.html', 'סידורי הושבה'), a('shihot.html', 'שיחות למוזמנים'), a('kishur-kvutza.html', 'קישור לקבוצה'), a('matanot.html', 'מתנות באשראי'), a('hashvaa.html', 'השוואת מחירים')]),
-  col('אירועים', [a('hatuna.html', 'חתונה'), a('bar-mitzvah.html', 'בר/בת מצווה')]),
+  col('אירועים', EVENTS.map(([s, t]) => a(s + '.html', t))),
   col('מידע', [a('https://ishur.io/', 'דף הבית'), a('faq.html', 'שאלות נפוצות'), a('terms.html', 'תנאי שימוש'), a('negishut.html', 'הצהרת נגישות')]),
 ], '© 2026 אישורי הגעה · ishur.io');
-const LANDING_PAGES = ['hatuna', 'bar-mitzvah', 'dayalot', 'sidurei-hoshava', 'shihot', 'kishur-kvutza', 'matanot', ...CITIES.map(c => c[0])];
+const LANDING_PAGES = [...EVENTS.map(e => e[0]), 'dayalot', 'sidurei-hoshava', 'shihot', 'kishur-kvutza', 'matanot', ...CITIES.map(c => c[0])];
 
 // ── faq.html, hashvaa.html: the small footer inside the page column, on the page's light surface ──
 const FAQ = frame('sf sf--plain', 2, [logo], [
@@ -115,9 +117,13 @@ for (const [file, html] of Object.entries(PAGES)) {
   const re = OLD.find(r => r.test(src));
   if (!re) throw new Error(file + ': no footer found');
   src = src.replace(re, () => html);
-  src = src.replace(/<style id="sf-css">[\s\S]*?<\/style>\n?/, '');
-  if (!src.includes('</head>')) throw new Error(file + ': no </head>');
-  src = src.replace('</head>', () => CSS + '\n</head>');
+  /* 30/12: a page that already carries the footer style keeps it where it is (running again changes nothing) */
+  const SF = /<style id="sf-css">[\s\S]*?<\/style>/;
+  if (SF.test(src)) src = src.replace(SF, () => CSS);
+  else {
+    if (!src.includes('</head>')) throw new Error(file + ': no </head>');
+    src = src.replace('</head>', () => CSS + '\n</head>');
+  }
   writeFileSync(ROOT + file, src);
   n++;
 }

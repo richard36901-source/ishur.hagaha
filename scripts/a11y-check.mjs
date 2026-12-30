@@ -46,7 +46,7 @@ const API = {
 /* ── the pages. kind: site = marketing and legal · guest = what an invited guest opens · client = the client area
       (checked in the state a visitor without a session sees; the signed-in board is NOT covered here) ── */
 const CITIES = ['tel-aviv', 'jerusalem', 'haifa', 'rishon-lezion', 'petah-tikva', 'netanya', 'beer-sheva', 'ramat-gan'];
-const LANDING = ['hatuna', 'bar-mitzvah', 'dayalot', 'sidurei-hoshava', 'shihot', 'kishur-kvutza', 'matanot', ...CITIES];
+const LANDING = ['hatuna', 'bar-mitzvah', 'bat-mitzvah', 'brit', 'yom-huledet', 'hina', 'halaka', 'hafrashat-hala', 'erua-iski', 'dayalot', 'sidurei-hoshava', 'shihot', 'kishur-kvutza', 'matanot', ...CITIES];
 const FOOTER_PAGES = ['index', 'faq', 'hashvaa', ...LANDING];
 const PAGES = [
   { f: 'index.html', kind: 'site', dialogs: true },
