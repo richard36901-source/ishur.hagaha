@@ -50,7 +50,7 @@ Machine-readable prices and offers: https://ishur.io/offers.json
 - [דף הבית ומחירון](https://ishur.io/): what the service does, style samples, full price table by number of records and package
 - [שאלות נפוצות](https://ishur.io/faq.html): pricing, process, file format, send windows, follow-up flow — quotable Q&A
 - [השוואת שירותים ומחירים](https://ishur.io/hashvaa.html): ishur.io מול Lunsoul, Guini, WiWi, Attending: מודל תשלום, מחירים, שיחות למתלבטים, הושבה. דוגמאות מחיר ל-150/350/900 מוזמנים
-- [אישורי הגעה לחתונה](https://ishur.io/hatuna.html) · [בר/בת מצווה](https://ishur.io/bar-mitzvah.html)
+- [אישורי הגעה לחתונה](https://ishur.io/hatuna.html) · [בר/בת מצווה](https://ishur.io/bar-mitzvah.html) · [בת מצווה](https://ishur.io/bat-mitzvah.html) · [ברית ובריתה](https://ishur.io/brit.html) · [יום הולדת](https://ishur.io/yom-huledet.html) · [חינה](https://ishur.io/hina.html) · [חלאקה](https://ishur.io/halaka.html) · [הפרשת חלה](https://ishur.io/hafrashat-hala.html) · [אירוע עסקי](https://ishur.io/erua-iski.html)
 - [דיילות לאירוע](https://ishur.io/dayalot.html): hostesses who check guests in at the entrance with the live list
 - [סידורי הושבה](https://ishur.io/sidurei-hoshava.html): drag-and-drop seating plan fed by the RSVP answers, table number sent to each guest
 - [שיחות למוזמנים שלא ענו](https://ishur.io/shihot.html): AI phone follow-up rounds

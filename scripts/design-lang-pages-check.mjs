@@ -52,7 +52,7 @@ function api(pth) {
 }
 
 /* ── the pages. kind: site | admin. open(p): popups / steps to show before measuring. min: components that must be counted ── */
-const LANDING = ['hatuna', 'bar-mitzvah', 'tel-aviv', 'jerusalem', 'haifa', 'rishon-lezion', 'petah-tikva', 'ramat-gan', 'netanya', 'beer-sheva', 'dayalot', 'hashvaa', 'kishur-kvutza', 'matanot', 'shihot', 'sidurei-hoshava'];
+const LANDING = ['hatuna', 'bar-mitzvah', 'bat-mitzvah', 'brit', 'yom-huledet', 'hina', 'halaka', 'hafrashat-hala', 'erua-iski', 'tel-aviv', 'jerusalem', 'haifa', 'rishon-lezion', 'petah-tikva', 'ramat-gan', 'netanya', 'beer-sheva', 'dayalot', 'hashvaa', 'kishur-kvutza', 'matanot', 'shihot', 'sidurei-hoshava'];
 /* 29/11 (Richard): the main site is not touched — restored to its 14:00 version; only admin pages are held to the design language */
 const PAGES = [
   ...['clients', 'leads', 'inbox', 'admin', 'automations', 'calendar', 'team', 'client-file', 'brain', 'live', 'future', 'users', 'report', 'ad-report', 'floor', 'login', 'leads-new'].map((s) => ({ f: 'next/' + s + '.html', kind: 'admin', min: 1 })),
