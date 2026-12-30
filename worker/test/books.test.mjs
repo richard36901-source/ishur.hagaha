@@ -259,7 +259,8 @@ function envOf(more = {}) {
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} };
 const call = (e, body, key = 'k') => worker.fetch(new Request('https://go.ishur.io/api/books', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ admin_key: key, ...body }) }), e, ctx);
 
-test('through the Worker: /api/books is admin-only; its preview equals /api/ops/profit of the same data and writes nothing', async () => {
+test('through the Worker: /api/books is admin-only; its preview equals /api/ops/profit of the same data and writes nothing', async (tc) => {
+  tc.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T10:00:00Z') });   /* 30/12 clock pin: envOf() seeds 130 read days back from today, the calculation starts on the fixed 2026-09-01; from 11/01/2027 the days no longer covered it */
   sheet = { calls: [], tabs: ['אירועים'] };
   const e = envOf({ BRAIN_HOOK: 'https://hook.test/brain' });
   assert.equal((await call(e, { action: 'preview' }, 'wrong')).status, 403);
@@ -283,7 +284,8 @@ test('through the Worker: /api/books is admin-only; its preview equals /api/ops/
   assert.ok(!fresh.some((k) => /^(books:|cfg:|vexp:|payday|invoice:|evextra)/.test(k)), 'only the caches of the reads: ' + fresh.join(' '));
 });
 
-test('through the Worker: write needs the confirm word and a sheet; it creates its two tabs once, rewrites them whole, and never writes over a tab it did not create', async () => {
+test('through the Worker: write needs the confirm word and a sheet; it creates its two tabs once, rewrites them whole, and never writes over a tab it did not create', async (tc) => {
+  tc.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T10:00:00Z') });   /* 30/12 clock pin: envOf() seeds 130 read days back from today, the calculation starts on the fixed 2026-09-01; from 11/01/2027 the days no longer covered it */
   sheet = { calls: [], tabs: ['אירועים'] };
   const noHook = envOf();
   assert.deepEqual(await (await call(noHook, { action: 'write' })).json(), { ok: false, error: 'confirm-required', confirm: 'books' });
@@ -308,7 +310,8 @@ test('through the Worker: write needs the confirm word and a sheet; it creates i
   assert.deepEqual([refused.ok, refused.error, refused.tab], [false, 'tab-exists-not-ours', 'סיכום']); assert.equal(sheet.written, undefined);
 });
 
-test('through the Worker: the automatic write is off until switched on; a money change marks the tab; verify reads the summary back', async () => {
+test('through the Worker: the automatic write is off until switched on; a money change marks the tab; verify reads the summary back', async (tc) => {
+  tc.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T10:00:00Z') });   /* 30/12 clock pin: envOf() seeds 130 read days back from today, the calculation starts on the fixed 2026-09-01; from 11/01/2027 the days no longer covered it */
   sheet = { calls: [], tabs: [] };
   const e = envOf({ BRAIN_HOOK: 'https://hook.test/brain' });
   const st = await (await call(e, { action: 'status' })).json();

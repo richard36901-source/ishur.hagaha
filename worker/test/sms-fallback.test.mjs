@@ -229,7 +229,8 @@ test('the link opens for its guest: name and the PUBLIC event id — never the e
   for (const g of ['Zz9Zz9Zz', '', TOK, key + 'x'.repeat(20)]) assert.equal((await post(e, '/api/rsvp-g', { g, answer: 'yes' })).status, 404);
   assert.equal(hookBodies.length, 0);
 });
-test('coming / not coming / maybe go through the SAME writer a WhatsApp answer uses, labelled SMS — and the dialer drops the guest', async () => {
+test('coming / not coming / maybe go through the SAME writer a WhatsApp answer uses, labelled SMS — and the dialer drops the guest', async (tc) => {
+  tc.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T10:00:00Z') });   /* 30/12 clock pin: the fixture event is on 2027-01-20 and the link refuses an answer after the event; a week after the SMS (TUE_NOON), before the event */
   SNAP = snap([gRow(1, { call: 'נדרשת שיחה' })]); hookBodies = [];
   const e = wEnv(); const key = await mintGuestKey(e, { token: TOK, guest_id: 'G-aaaaaaaa-1', phone: P(1) });
   const yes = await (await post(e, '/api/rsvp-g', { g: key, answer: 'yes', party: 3 })).json();
