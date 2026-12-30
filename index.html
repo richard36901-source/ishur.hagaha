@@ -1968,6 +1968,12 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
 <!-- NAV -->
 <style>/* 16/11 Richard: the personal area, one tap from every page top */.nav-acts{display:flex;align-items:center;gap:.6rem}.nav-acc{height:38px;padding:0 .9rem;display:inline-flex;align-items:center;gap:.4rem;border:1px solid currentColor;border-radius:6px;color:var(--green-t);font-family:'Heebo',sans-serif;font-size:.82rem;font-weight:500;text-decoration:none;white-space:nowrap;transition:background .2s}.nav-acc:hover{background:rgba(15,76,53,.07)}#nav.sc .nav-acc{color:#F8F4EA;border-color:rgba(248,244,234,.55)}#nav.sc .nav-acc:hover{background:rgba(248,244,234,.1)}.nav-acc:active{transform:scale(.97)}@media (max-width:560px){.nav-acc{width:38px;padding:0;justify-content:center}.nav-acc span{display:none}}</style>
 <style>/* 16/11: the add-on cards keep their button at the bottom, whatever the text length */.pr-addons-g .pr-addon{display:flex;flex-direction:column}.pr-addons-g .pr-addon > .btn{margin-top:auto!important;align-self:flex-start}.pr-addons-g .pr-addon > .fine{margin-bottom:1rem}
+.vend-roll{height:132px;overflow:hidden;border:1px solid var(--bdr);border-radius:8px;background:var(--bg);-webkit-mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent)}
+.vend-roll ul{list-style:none;margin:0;padding:0;animation:vendRoll 18s linear infinite}
+.vend-roll li{height:36px;line-height:36px;text-align:center;font-size:.9rem;font-weight:500;color:var(--ink)}
+.vend-roll:hover ul{animation-play-state:paused}
+@keyframes vendRoll{to{transform:translateY(-50%)}}
+@media (prefers-reduced-motion:reduce){.vend-roll{height:auto;-webkit-mask-image:none;mask-image:none}.vend-roll ul{animation:none;display:flex;flex-wrap:wrap;gap:.1rem .7rem;justify-content:center;padding:.4rem}.vend-roll li{height:auto;line-height:1.7}.vend-roll li:nth-child(n+9){display:none}}
 /* 30/12 Richard: four add-on cards side by side as standing rectangles, so the page stays short. Wide: four columns. Phone: one swipe row. */
 @media(min-width:980px){.pr-addons{max-width:1180px}.pr-addons-g{grid-template-columns:repeat(4,1fr)}.pr-addons-g .pr-addon{min-height:400px}.pr-addons-g .pr-addon > .btn{align-self:stretch;text-align:center;justify-content:center}}
 @media(max-width:639px){.pr-addons-g{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:.7rem;padding-bottom:.5rem;-webkit-overflow-scrolling:touch;scrollbar-width:none}.pr-addons-g::-webkit-scrollbar{display:none}.pr-addons-g .pr-addon{flex:0 0 78%;scroll-snap-align:start;min-height:380px}.pr-addons-g .pr-addon > .btn{align-self:stretch;text-align:center;justify-content:center}}
@@ -2310,6 +2316,8 @@ footer.sf a:focus-visible{outline:2px solid var(--sf-hi);outline-offset:2px;bord
         <div class="pr-addon" id="addon-vendors">
           <h4>הספקים שלנו <span class="soon">בקרוב</span></h4>
           <p>גישה לספקים האקסקלוסיביים שלנו, במחירים אקסקלוסיביים, רק ללקוחות ishur.</p>
+          <!-- 30/12 Richard: a small rolling list inside the card, so the range of vendors is visible -->
+          <div class="vend-roll" aria-label="סוגי הספקים: צלמי סטילס, צלמי וידאו, צלמי מגנטים, שמלות כלה, איפור ושיער, די־ג׳יי, עיצוב ופרחים ועוד"><ul aria-hidden="true"><li>צלמי סטילס</li><li>צלמי וידאו</li><li>צלמי מגנטים</li><li>שמלות כלה</li><li>איפור ושיער</li><li>די־ג׳יי</li><li>עיצוב ופרחים</li><li>ועוד ספקים בדרך</li><li>צלמי סטילס</li><li>צלמי וידאו</li><li>צלמי מגנטים</li><li>שמלות כלה</li><li>איפור ושיער</li><li>די־ג׳יי</li><li>עיצוב ופרחים</li><li>ועוד ספקים בדרך</li></ul></div>
           <p class="fine">ספקים לאירוע שבחרנו אחד אחד. המחיר שמופיע הוא המחיר הסופי, וההזמנה נעשית דרכנו.</p>
           <a class="btn btn-green" href="vendors.html">עדכנו אותי כשזה נפתח</a>
         </div>
