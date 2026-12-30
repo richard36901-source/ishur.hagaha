@@ -194,6 +194,8 @@ const viewList = l => ({ items: ((l && l.items) || []).map(x => ({ id: x.id, nam
 export async function handleAlcoholBoard(request, env, origin, d) {
   if (!env.RATE) return d.deny(503, 'kv-not-bound', origin);
   let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
+  /* 30/12: the marketing site asks whether the add-on is offered (no token, no data: the switch and the price only) */
+  if (b.action === 'state' && !b.token) return d.okJson({ ok: true, on: alcoholOn(env), price: alcoholPrice() }, origin);
   const token = S(b.token).trim();
   if (!TOKEN.test(token) || !(await d.tokenRecord(env, token))) return d.deny(404, 'unknown-token', origin);
   const t8 = token.slice(0, 8), now = d.now ? d.now() : Date.now(), on = alcoholOn(env);

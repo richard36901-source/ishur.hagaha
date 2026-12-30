@@ -16,6 +16,10 @@
 window.IshurPopup = (function () {
 
   var CFG = window.ISHUR_CONFIG;
+  /* 30/12 alcohol management: off until the Worker says otherwise (see the end of this file) */
+  var ALC = { on: false, price: 590 };
+  function alcOn() { return !!ALC.on; }
+  function alcPrice() { return ALC.price; }
   var REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ══ springs ══════════════════════════════════════════════════════════════
@@ -336,7 +340,9 @@ window.IshurPopup = (function () {
       t.hidden = false;
       t.className = 'pop-total' + (pr.applies ? ' cut' : '');
       var hTravel = withHost && S.hostessTravel ? S.hostessTravel : 0;
-      var total = pr.final + (withHost ? hPrice : 0) + hTravel + dPrice;
+      /* 30/12 alcohol management: one price on top of any hostess order (bundle or list), only with hostesses */
+      var aPrice = withHost && S.alcohol && alcOn() ? alcPrice() : 0;
+      var total = pr.final + (withHost ? hPrice : 0) + hTravel + dPrice + aPrice;
       /* special bundle: one agreed number for package + hostesses, the table
          total struck through beside it; travel outside the centre stays on top */
       var bun = bunPick;
@@ -349,14 +355,15 @@ window.IshurPopup = (function () {
         t.className = 'pop-total cut';
         t.innerHTML = '<span class="pt-l">' + CFG.PLANS[S.plan].name + ' · ' + CFG.guestLabel(S.guests) + ' · ' + hTier.label +
                       ' <em class="pt-save">' + (bun.note || 'מחיר מיוחד') + (wasTotal > bun.total ? ' · חסכתם ₪' + (wasTotal - bun.total) : '') + (bun.anyPlan ? ' · כל חבילה עם דיילות = ' + CFG.PLANS[bun.plan].name + ' ב-₪' + bun.total : '') + (bun.until ? ' · עד ' + new Date(bun.until).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' }) : '') + '</em>' +
-                      (hTravel ? '<br><small>+ נסיעות ₪' + hTravel + '</small>' : '') + (S.design ? '<br><small>עיצוב ההזמנה במתנה</small>' : '') + '</span>' +
-                      '<span class="pt-v">' + (wasTotal > bun.total ? '<s>₪' + wasTotal + '</s> ' : '') + '₪' + (Math.min(bun.total, wasTotal) + hTravel) + '</span>';
+                      (hTravel ? '<br><small>+ נסיעות ₪' + hTravel + '</small>' : '') + (S.design ? '<br><small>עיצוב ההזמנה במתנה</small>' : '') + (aPrice ? '<br><small>+ ניהול אלכוהול ₪' + aPrice + '</small>' : '') + '</span>' +
+                      '<span class="pt-v">' + (wasTotal > bun.total ? '<s>₪' + wasTotal + '</s> ' : '') + '₪' + (Math.min(bun.total, wasTotal) + hTravel + aPrice) + '</span>';
         return;
       }
       t.innerHTML = '<span class="pt-l">' + CFG.PLANS[S.plan].name + ' · ' +
                     CFG.guestLabel(S.guests) +
                     (withHost ? ' · ' + hTier.label : '') +
                     (S.design ? ' · עיצוב הזמנה' : '') +
+                    (aPrice ? ' · ניהול אלכוהול' : '') +
 
                     (pr.applies ? ' <em class="pt-save">חסכתם ₪' + pr.saved + '</em>' + refTagHtml() : '') +
                     '</span>' +
@@ -602,7 +609,7 @@ window.IshurPopup = (function () {
     var url = S.hostess ? S.hostessPay : CFG.growLink(S.guests, S.plan);
     if (S.hostess && !url) {
       IshurLead.track('hostess_pay_whatsapp', { guests: S.guests, plan: S.plan, city: S.hCity, date: S.hDate });
-      location.href = CFG.waLink('היי, רוצה לסגור ' + CFG.PLANS[S.plan].name + ' ל' + CFG.guestLabel(S.guests) + ' עם ' + ((CFG.hostessTier(S.guests) || {}).label || 'דיילות') + ' לאירוע ב-' + (S.hCity || '') + ' בתאריך ' + (S.hDate || '') + '. אפשר קישור לתשלום?');
+      location.href = CFG.waLink('היי, רוצה לסגור ' + CFG.PLANS[S.plan].name + ' ל' + CFG.guestLabel(S.guests) + ' עם ' + ((CFG.hostessTier(S.guests) || {}).label || 'דיילות') + (S.alcohol ? ' וניהול אלכוהול' : '') + ' לאירוע ב-' + (S.hCity || '') + ' בתאריך ' + (S.hDate || '') + '. אפשר קישור לתשלום?');
       return;
     }
 
@@ -799,6 +806,7 @@ window.IshurPopup = (function () {
     /* a special bundle link: remembered for the price line and for the server */
     S.bundle = (pre && pre.offer && CFG.bundleFor) ? CFG.bundleFor(pre.offer) : null;
     S.bundleKey = S.bundle ? pre.offer : '';
+    S.alcohol = !!(pre && pre.hostess && pre.alcohol); S.alcoholAsked = S.alcohol;   /* 30/12: the alcohol card opens with both chosen */
     if (pre && pre.hostess) {
       S.hostess = true;
       S.hostessLocked = !!pre.hostessLocked;
@@ -820,6 +828,7 @@ window.IshurPopup = (function () {
       if (pre.hDate && window.__setHDate) window.__setHDate(pre.hDate);
       if (pre.hCity && $('f-hcity')) $('f-hcity').value = pre.hCity;
       var ex0 = $('f-hostess-extra'); if (ex0) ex0.hidden = !S.hostess;
+      if (window.__paintAlcohol) window.__paintAlcohol();
       var dy0 = $('f-design-yes'), dn0 = $('f-design-no');
       if (dy0) dy0.setAttribute('aria-checked', S.design ? 'true' : 'false');
       if (dn0) dn0.setAttribute('aria-checked', S.design ? 'false' : 'true');
@@ -1042,13 +1051,37 @@ window.IshurPopup = (function () {
          the pay button stays dim until both are in and the date is free */
       var ex = $('f-hostess-extra');
       if (ex) ex.hidden = !S.hostess;
-      if (!S.hostess) { S.hostessPay = ''; S.hostessTravel = 0; S.hostessAvail = null; S.hostessTries = 0; S.hostessWa = false; clearError('hdate'); clearError('hcity'); setAvail(''); }
+      if (!S.hostess) { S.alcohol = false; S.hostessPay = ''; S.hostessTravel = 0; S.hostessAvail = null; S.hostessTries = 0; S.hostessWa = false; clearError('hdate'); clearError('hcity'); setAvail(''); }
       else hostessCheck();
+      paintAlcohol();
       IshurLead.track('hostess_toggle', { on: S.hostess, guests: S.guests || '' });
       updateTotal();
       paintPayBtn();
     }
     window.__setHost = setHost;
+    /* 30/12 ניהול אלכוהול (worker/alcohol.js): the second question under a YES to hostesses. It exists only while the Worker
+       says the add-on is on; the hostess link is minted again on every change, so the sum paid always matches the screen. */
+    function paintAlcohol() {
+      var row = $('f-alcohol-row'); if (!row) return;
+      var show = alcOn() && S.hostess; row.hidden = !show;
+      if (!show && !alcOn()) S.alcohol = false;
+      var y = $('f-alcohol-yes'), nn = $('f-alcohol-no'), pp = $('f-alcohol-price');
+      if (y) { y.setAttribute('aria-checked', S.alcohol ? 'true' : 'false'); var yb = y.querySelector('b'); if (yb) yb.textContent = '₪' + alcPrice(); }
+      if (nn) nn.setAttribute('aria-checked', S.alcohol ? 'false' : 'true');
+      if (pp) pp.textContent = '₪' + alcPrice();
+    }
+    function setAlcohol(on) {
+      S.alcohol = !!on && alcOn() && S.hostess;
+      IshurLead.track('alcohol_toggle', { on: S.alcohol, guests: S.guests || '' });
+      paintAlcohol(); hostessCheck(); updateTotal(); paintPayBtn();
+    }
+    window.__paintAlcohol = function () { paintAlcohol(); updateTotal(); };
+    (function () {
+      var y = $('f-alcohol-yes'), nn = $('f-alcohol-no'), w = $('f-alcohol-what');
+      if (y) y.addEventListener('click', function () { setAlcohol(true); });
+      if (nn) nn.addEventListener('click', function () { setAlcohol(false); });
+      if (w) w.addEventListener('click', function () { var i = $('f-alcohol-info'); if (!i) return; i.hidden = !i.hidden; w.setAttribute('aria-expanded', String(!i.hidden)); });
+    })();
     window.__hostessReady = function (quiet) { return hostessReady(quiet); };
     window.__hostessCheck = function () { if (S.hostess) hostessCheck(); paintPayBtn(); };
     /* 03/11 design yes/no (shown on prefill links) */
@@ -1163,13 +1196,14 @@ window.IshurPopup = (function () {
       updateTotal();
       var seq = ++hostessSeq;
       setAvail(MSG.hcheck, 'wait'); paintPayBtn();
-      var body = { design: !!S.design, offer: S.bundleKey || S.bundleAuto || '', date: S.hDate, city: S.hCity, guests: S.guests, plan: S.plan, name: ($('f-name') && $('f-name').value) || S.name || '', phone: ($('f-phone') && $('f-phone').value) || S.phone || '', occasion: S.occasion || '' };
+      var body = { design: !!S.design, alcohol: !!(S.alcohol && alcOn()), offer: S.bundleKey || S.bundleAuto || '', date: S.hDate, city: S.hCity, guests: S.guests, plan: S.plan, name: ($('f-name') && $('f-name').value) || S.name || '', phone: ($('f-phone') && $('f-phone').value) || S.phone || '', occasion: S.occasion || '' };
       var call = function (withLink) { return fetch(CFG.endpoint('hostess-check'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ link: withLink }, body)) }).then(function (r) { return r.json(); }); };
       /* step 1: availability + price, fast. step 2: the link, quietly. */
       S.hostessPending = true;
       call(false)
         .then(function (j) {
           if (seq !== hostessSeq) return null;
+          if (j && j.ok && S.alcohol && j.alcohol !== true) { S.alcohol = false; if (j.alcohol_on === false) ALC.on = false; paintAlcohol(); }   /* the Worker did not take the add-on: the total follows it */
           if (j && j.ok && j.available) {
             S.hostessAvail = true; S.hostessTravel = Number(j.travel) || 0; setAvail(availText(), 'ok'); paintPayBtn(); updateTotal();
             return call(true);
@@ -1183,6 +1217,8 @@ window.IshurPopup = (function () {
           S.hostessAvail = !!j.available;
           if (j.available) {
             S.hostessTravel = Number(j.travel) || 0; S.hostessPay = j.url || '';
+            /* never a link whose sum differs from the screen: asked with alcohol and minted without (or the reverse) = no link, WhatsApp takes over */
+            if (!!S.alcohol !== (j.alcohol === true)) { if (S.alcohol) { S.alcohol = false; paintAlcohol(); hostessCheck(); return; } S.hostessPay = ''; }
             if (!S.hostessPay) { hostessSoft(true); return; }
             S.hostessTries = 0;
             setAvail(availText(), 'ok');
@@ -1267,6 +1303,30 @@ window.IshurPopup = (function () {
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
+
+  /* 30/12 ניהול אלכוהול: the site learns the switch from the Worker (ALCOHOL_ADDON), never from a constant in the page.
+     On: the alcohol card's button opens the order with hostesses + alcohol chosen, and the popup asks the second question.
+     Off, or no answer: the card keeps its WhatsApp link and the popup does not mention it. */
+  function alcoholCard() {
+    var go = document.getElementById('addon-alcohol-go'), wa = document.getElementById('addon-alcohol-wa');
+    if (go) go.hidden = !ALC.on; if (wa) wa.hidden = !!ALC.on && !!go;
+    if (window.__paintAlcohol) window.__paintAlcohol();
+    if (S.alcohol && S.hostess && window.__hostessCheck) window.__hostessCheck();   /* a link minted before the answer came did not carry it */
+  }
+  (function () {
+    var go = document.getElementById('addon-alcohol-go');
+    if (go) go.addEventListener('click', function () {
+      var sel = document.getElementById('pr-guests');
+      try { IshurLead.track('addon_alcohol_click', { guests: sel ? sel.value : '' }); } catch (e) {}
+      openPopup('addon-alcohol', { guests: (sel && sel.value !== 'custom') ? sel.value : '', hostess: true, alcohol: true });
+    });
+    try {
+      fetch(CFG.endpoint('alcohol'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'state' }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { ALC.on = !!(j && j.ok && j.on); if (j && Number(j.price) > 0) ALC.price = Number(j.price); alcoholCard(); })
+        .catch(function () {});
+    } catch (e) {}
+  })();
 
   return { open: openPopup, close: closePopup, state: S, spring: spring, project: project };
 })();
