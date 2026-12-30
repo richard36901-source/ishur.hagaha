@@ -189,7 +189,8 @@ test('the daily alert of the check goes to Slack (alert), never through a WhatsA
   assert.equal(/sendText|sendClient|sendTemplate|sendReplyButtons|waSend/.test(block), false);
 });
 
-test('the ops finance screen draws the one calculation, and says so instead of drawing the older numbers when it is missing', async () => {
+test('the ops finance screen draws the one calculation, and says so instead of drawing the older numbers when it is missing', async (tc) => {
+  tc.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T10:00:00Z') });   /* 30/12 clock pin: the same fixture and 90-day window as the first route test above; 2026-10 left the window by itself */
   let mod; try { mod = await import('../../assets/ops/lazy/finance.js'); } catch (e) { assert.fail('finance.js does not load outside a browser: ' + e.message); }
   const e = fixture(), fin = await (await get(e, '/api/ops/finance?range=90d')).json();
   const d = mod.withProfit(fin), oct = fin.profit.months.find((m) => m.month === '2026-10');

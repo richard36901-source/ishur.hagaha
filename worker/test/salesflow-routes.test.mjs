@@ -54,7 +54,8 @@ test('the IPN of a site-prefill payment grants the design and keeps the package'
   assert.ok(e.RATE.m.get('quotepaid:' + r.id), 'quote marked paid');
 });
 
-test('/api/hostess-check: 300 records → 2 hostesses; a design order carries the pkg code, free inside a bundle', async () => {
+test('/api/hostess-check: 300 records → 2 hostesses; a design order carries the pkg code, free inside a bundle', async (tc) => {
+  tc.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T10:00:00Z') });   /* 30/12 clock pin: winter1990 / winter1790 are live to 31/12/2026 only; the route reads the real clock */
   hook = []; const e = env();
   const d = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10);
   let j = await (await post(e, '/api/hostess-check', { date: d, city: 'תל אביב', guests: '300', plan: 'basic', link: false })).json();

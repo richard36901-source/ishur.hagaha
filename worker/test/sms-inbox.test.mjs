@@ -41,7 +41,8 @@ const env0 = (extra = {}) => ({ ADMIN_KEY: 'k', APP_KEY: 'app', HOOK_STATUS: 'ht
     ['log:' + P(1) + ':' + WA_TS]: JSON.stringify({ dir: 'out', type: 'template', text: 'הזמנה לחתונה', ok: true, ch: 'guests', id: 'wamid.T1', status: 'failed', error: '131026', tmpl: 'ishur_hazmana', at: new Date(WA_TS).toISOString() }),
     ['conv:' + P(1)]: JSON.stringify({ phone: P(1), msgs: 1, first_ts: WA_TS, last_ts: WA_TS, last_dir: 'out', last_text: 'הזמנה לחתונה', ch: ['guests'] }), ...extra }) });
 
-test('PASS CONDITION: one fallback run for one fake guest stores ONE SMS record, and the thread API returns it (channel sms, sender, text, time) followed by the link answer', async () => {
+test('PASS CONDITION: one fallback run for one fake guest stores ONE SMS record, and the thread API returns it (channel sms, sender, text, time) followed by the link answer', async (tc) => {
+  tc.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T10:00:00Z') });   /* 30/12 clock pin: the fixture event is on 2027-01-20 and the link refuses an answer after the event; a week after the SMS (TUE_NOON), before the event */
   SNAP = snap([gRow(1, 'רותם בדיקה')]);
   const e = env0(), f = telnyx();
   const r = await smsFallbackTick(e, TOK, { now: TUE_NOON, shabbatHold, allowTest: true, raw: SNAP, fetch: f });
@@ -73,7 +74,8 @@ test('PASS CONDITION: one fallback run for one fake guest stores ONE SMS record,
   assert.ok(link.ts > sms.ts, 'the answer comes after the SMS');
 });
 
-test('the SMS and the link answer never look like a WhatsApp message that came in: no 24-hour window, no "waiting for an answer", the WhatsApp lines unchanged', async () => {
+test('the SMS and the link answer never look like a WhatsApp message that came in: no 24-hour window, no "waiting for an answer", the WhatsApp lines unchanged', async (tc) => {
+  tc.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T10:00:00Z') });   /* 30/12 clock pin: the fixture event is on 2027-01-20 and the link refuses an answer after the event; a week after the SMS (TUE_NOON), before the event */
   SNAP = snap([gRow(1)]);
   const e = env0(), f = telnyx();
   await smsFallbackTick(e, TOK, { now: TUE_NOON, shabbatHold, allowTest: true, raw: SNAP, fetch: f });

@@ -33,7 +33,9 @@ const slackTexts = () => calls.filter(c => c.u === 'https://hook.test/slack').ma
 const tokenOf = (e, ref) => e.RATE.m.get('grow:' + ref);
 
 /* ── pricing ── */
-test('priceQuote: sum from the tables, human description, machine code', () => {
+test('priceQuote: sum from the tables, human description, machine code', (tc) => {
+  /* 30/12 clock pin (Richard: "תתקן מה שצריך"): this test is about the winter deal (to 31/12/2026) and the list before 02/01/2027; it read the real clock and failed by itself from 01/01. Tue 12:00 Israel inside the deal; the assertions are unchanged. */
+  tc.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T10:00:00Z') });
   const r = priceQuote({ plan: 'basic', records: 100, addons: { design: true, hostesses: 2 }, name: 'דנה כהן', phone: '050-1234567', occasion: 'wedding' });
   assert.equal(r.ok, true);
   /* Richard 03/11 20:20: hostesses → the bundle (הכל כלול + 2 דיילות ₪1,990), design free */
@@ -49,7 +51,8 @@ test('priceQuote: sum from the tables, human description, machine code', () => {
   assert.equal(t.quote.calls, false);
   assert.equal(priceQuote({ plan: 'basic', records: 200, addons: { calls: true }, name: 'אבי', phone: '0521111111' }).quote.sum, 199 + Math.ceil(2 * 200 + 20));
 });
-test('priceQuote: refuses what it cannot price or trust', () => {
+test('priceQuote: refuses what it cannot price or trust', (tc) => {
+  tc.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T10:00:00Z') });   /* 30/12 clock pin: the 3-hostess line needs the winter deal, the ₪99 line the list before 02/01/2027 */
   const base = { plan: 'basic', records: 100, name: 'דנה', phone: '0501234567' };
   assert.equal(priceQuote({ ...base, plan: 'gold' }).why, 'bad-plan');
   assert.equal(priceQuote({ ...base, records: 150 }).why, 'bad-records');
@@ -64,7 +67,8 @@ test('priceQuote: refuses what it cannot price or trust', () => {
 });
 
 /* ── /api/pay-link ── */
-test('/api/pay-link structured: stores quote:<id> for 30 days and sends q:<id>|code in cField1', async () => {
+test('/api/pay-link structured: stores quote:<id> for 30 days and sends q:<id>|code in cField1', async (tc) => {
+  tc.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T10:00:00Z') });   /* 30/12 clock pin: the ₪1,990 and its wording are the winter deal (to 31/12/2026) */
   const e = env();
   const j = await (await post(e, '/api/pay-link', { admin_key: 'k', plan: 'basic', records: 100, addons: { design: true, hostesses: 2 }, name: 'דנה כהן', phone: '0501234567', occasion: 'wedding', event_date: '2026-12-20', sum: 5 })).json();
   assert.equal(j.ok, true); assert.equal(j.url, 'https://pay.grow.link/TEST-LINK'); assert.equal(j.sum, 1990);
