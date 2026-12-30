@@ -103,7 +103,7 @@ import { periodicReport, monthIncome, reportText, monthCut, ilDay as reportDay, 
 import { handleHostessPay, handleReceiptUpload, handleReceiptGet, syncShift, hostessDayMessages } from './hostess-pay.js';
 import { checkinUrl } from './staff.js';
 import { alcoholOn, grantAlcohol, alcoholQuote, alcoholPaid, isBoardDesc as isAlcoholDesc, alcoholJournal, handleAlcoholBoard, handleAlcoholAdmin, handleBar } from './alcohol.js';   /* 29/12 ניהול אלכוהול באירוע (off switch ALCOHOL_ADDON) */
-import { handleHallImport, handleHallLink, handleHallView, handleDoor, saveFileTables, fileTablesWaiting } from './venue.js';   /* 29/12 halls: a file in, a link out, the door screen */
+import { handleHallImport, handleHallLink, handleHallView, handleDoor, saveFileTables, fileTablesWaiting, extrasForHosts, handleHallBg } from './venue.js';   /* 29/12 halls: a file in, a link out, the door screen */
 import { META_PIXEL_ID, META_AD_ACCOUNT, META_CAMPAIGN_ID, META_OTHER_CAMPAIGNS, AD_BAD, adsHealth, adsHealthAlert, ADS_STATUS, adsHealthWatch, metaAds, capiEvent, capiPurchase, handleAdReports, crmEventsOn, capiSkip, keepLeadMatch, leadStageToMeta, capiLeadStage, boardStatusToMeta } from './ads.js';
 import { validateDesignBrief, createDesignItem, designItemName, isDesignPayment, designTokenOf } from './design.js';
 import { validateClientBrief, newFlow, addVersion, approveDesign, requestChanges, buyRound, grantPaidRound, markDone, roundsTotal, canRequestChanges, designRoundRef, DESIGN_ROUND_PRICE, DESIGN_ROUND_DESC, DESIGN_REF_MAX, DFILE_ID_RE } from './design.js';   /* 03/11 dashboard design flow */
@@ -6787,7 +6787,7 @@ async function customTemplateSubmit(env, token, text, ev, buttons, extra) {
    event; /api/audit-export re-verifies the chain so an export can be shown
    as untampered. Kept 400 days. */
 const AUDIT_WHAT = {
-  '/api/hall-link': 'קישור לאולם', '/api/send-date': 'שינוי מועד שליחה', '/api/custom-template': 'נוסח הזמנה בהתאמה אישית', '/api/event-wording': 'נוסח אישי להודעה', '/api/seatplan': 'סידור הושבה',
+  '/api/hall-link': 'קישור לאולם', '/api/hall-bg': 'רקע האולם', '/api/send-date': 'שינוי מועד שליחה', '/api/custom-template': 'נוסח הזמנה בהתאמה אישית', '/api/event-wording': 'נוסח אישי להודעה', '/api/seatplan': 'סידור הושבה',
   '/api/media': 'תמונת/וידאו הזמנה', '/api/guest-edit': 'עריכת פרטי אורח', '/api/interest': 'התעניינות במתנות באשראי',
   '/api/checkin': 'סימון הגעה ביום האירוע', '/api/guest-rsvp': 'אורח ענה דרך הקישור', '/api/guest-add': 'הוספת אורח',
   '/api/addon-pay': 'רכישת תוספת/שדרוג', '/api/guests-upload': 'העלאת רשימת מוזמנים', '/api/settings': 'שמירת הגדרות האירוע',
@@ -9928,7 +9928,7 @@ function alcoholDeps() {
     eventOf: async (e, token) => { const raw = await readSnapshot(e, 'dashboard').catch(() => null); const r = ((raw && raw.events && raw.events.values) || []).find(x => String((x || [])[1] || '').trim() === token); if (!r) return null;
       const c = i => String(r[i] ?? '').trim(); return { date: c(6).slice(0, 10), time: c(36), name: c(34) || c(2), city: c(37), cancelled: c(27) === 'כן' }; } };
 }
-function venueDeps() { return { okJson, deny, overBudget, tokenRecord, parseGuestFile, kvPrefixPar, ilDate, logEvent, guestKnown: guestOfEvent, readSnapshot: e => readSnapshot(e, 'dashboard') }; }
+function venueDeps() { return { okJson, deny, overBudget, tokenRecord, sniffImage, parseGuestFile, kvPrefixPar, ilDate, logEvent, guestKnown: guestOfEvent, readSnapshot: e => readSnapshot(e, 'dashboard') }; }
 async function handleSeating(request, env, origin) {
   let body = {};
   try { body = await request.json(); } catch { return deny(400, 'bad-json', origin); }
@@ -13212,7 +13212,9 @@ export const CHANGE_ROUTES = {
   '/api/admin/paylink-send': { kind: 'blast', when: (b, j) => !!(j && j.ok && !j.duplicate), summary: (b, j) => `קישור תשלום נשלח ללקוח · אירוע ${tok8(b.token)} · ${String((j.link && j.link.title) || '').slice(0, 40)} · ₪${(j.link && j.link.sum) ?? '?'}`,
     details: (b, j) => ({ route: 'paylink-send', token: tok8(b.token), via: j.via, link_id: j.link && j.link.id, sum: j.link && j.link.sum, override: !!(j.link && j.link.override) }) },
   /* 29/12 the hall's link of an event (venue.js): made, switched off or on, phones shown or hidden, a new address */
-  '/api/hall-link': { kind: 'toggle', when: (b, j) => !!(j && j.changed), summary: b => `קישור לאולם · אירוע ${tok8(b.token)} · ${({ create: 'נוצר', on: 'הופעל', off: 'כובה', phones: b.phones ? 'טלפונים מוצגים' : 'טלפונים מוסתרים', new: 'כתובת חדשה' })[b.action] || b.action}`, details: b => ({ route: 'hall-link', token: tok8(b.token), action: b.action }) },
+  /* 29/12 evening: the wrapper asks `when` twice, first with an empty answer; "changed" may only veto once the real answer is here (the first version never recorded) */
+  '/api/hall-bg': { kind: 'edit', when: b => !!b && (typeof b.style === 'string' || b.remove_image === true), summary: b => `רקע האולם בסידור ההושבה · אירוע ${tok8(b.token)} · ${b.remove_image === true ? 'שרטוט האולם הוסר' : (b.style ? 'סגנון ' + b.style : 'בלי רקע')}`, details: b => ({ route: 'hall-bg', token: tok8(b.token), style: b.remove_image === true ? 'remove_image' : b.style }) },
+  '/api/hall-link': { kind: 'toggle', when: (b, j) => ['create', 'on', 'off', 'phones', 'new'].includes(b && b.action) && !(j && j.changed === false), summary: b => `קישור לאולם · אירוע ${tok8(b.token)} · ${({ create: 'נוצר', on: 'הופעל', off: 'כובה', phones: b.phones ? 'טלפונים מוצגים' : 'טלפונים מוסתרים', new: 'כתובת חדשה' })[b.action] || b.action}`, details: b => ({ route: 'hall-link', token: tok8(b.token), action: b.action }) },
   /* 29/12 alcohol.js: the one alcohol hostess of an event, put on or taken off */
   '/api/alcohol-admin': { kind: 'toggle', when: (b, j) => b.action === 'assign' && !!(j && j.changed), summary: b => `דיילת אלכוהול · אירוע ${String(b.tok8 || '').slice(0, 8)} · ${b.on ? 'שובצה' : 'הוסרה'}`, details: b => ({ route: 'alcohol-admin', token: String(b.tok8 || '').slice(0, 8), phone: String(b.phone || '').slice(-4), on: !!b.on }) },
   '/api/pause': { kind: 'pause', when: b => typeof b.paused === 'boolean', summary: b => (b.paused ? 'עצירה כללית הופעלה: כל השליחות הושהו' : 'עצירה כללית בוטלה: השליחות חזרו'),
@@ -16698,6 +16700,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     /* 29/12 halls (venue.js): the hall's file read as a preview · the hall's read-only link · the door screen of our hostess */
     if (url.pathname === '/api/hall-import' && request.method === 'POST') return handleHallImport(request, env, origin, venueDeps());
     if (url.pathname === '/api/hall-link' && request.method === 'POST') return handleHallLink(request, env, origin, venueDeps());
+    if (url.pathname === '/api/hall-bg' && request.method === 'POST') return handleHallBg(request, env, origin, venueDeps());   /* 29/12 the hall view's background, per event */
     if (url.pathname === '/api/hall-view' && request.method === 'POST') return handleHallView(request, env, origin, venueDeps());
     if (url.pathname === '/api/door' && request.method === 'POST') return handleDoor(request, env, origin, venueDeps());
     /* 29/12 alcohol.js: the couple's list and summary (board), the hostess's bar sheet, the alcohol hostess of an event (admin) */
@@ -16958,7 +16961,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       if (b.list) {
         if (await overBudget(env, 'rl:checkinlist:' + tok, 20000, 3600)) return deny(429, 'slow-down', origin);
         const av = arrivedView(await kvPrefixPar(env, `arrived:${tok}:`), await arrivedRecentOf(env, tok));
-        return okJson({ ok: true, arrived: av.byId, total: av.total, people: av.people }, origin);
+        /* 29/12 Richard: the hosts see who the hostess wrote down at the door and was not on the list */
+        return okJson({ ok: true, arrived: av.byId, total: av.total, people: av.people, extras: await extrasForHosts(env, tok).catch(() => []) }, origin);
       }
       if (await overBudget(env, 'rl:checkin:' + tok, 2000, 3600)) return deny(429, 'slow-down', origin);
       const gid = String(b.guest_id || '').trim(); if (!gid || gid.length > 60) return deny(400, 'bad-guest', origin);
@@ -18128,7 +18132,7 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
           const av = arrivedView(arr, enabled ? await arrivedRecentOf(env, token) : {});
           let total = 0, people = 0;
           (snapshot.guests || []).forEach(g => { const v = av.byId[g.id] || 0; g.arrived = v; if (v) { total += v; people++; } });
-          snapshot.checkin = { enabled, hostess: hasHostess, event_day: evDate === today, arrived_total: total, arrived_people: people };
+          snapshot.checkin = { enabled, hostess: hasHostess, event_day: evDate === today, arrived_total: total, arrived_people: people, extras: enabled ? await extrasForHosts(env, token).catch(() => []) : [] };
         } catch { snapshot.checkin = { enabled: false }; }
         /* 03/11: linked sub-events → a small card on the parent board */
         try { const subs = await subsOf(env, token); snapshot.subevents = (await Promise.all(subs.map(s => getSub(env, s)))).filter(Boolean).map(r => ({ token: r.token, name: r.name, kind: r.kind, kind_he: (SUBEVENT_KINDS[r.kind] || {}).he || '' })); } catch { snapshot.subevents = []; }

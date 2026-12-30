@@ -192,14 +192,15 @@ export async function handleHallLink(request, env, origin, d) {
 }
 
 /* what the hall's manager sees: confirmed guests (and anybody who arrived), by table. No guest ids, no token, phones only when the event's switch is on. */
-export function buildHallView(raw, tok, { phones = false, arrived = {}, plan = null } = {}) {
+export function buildHallView(raw, tok, { phones = false, arrived = {}, plan = null, extras = [] } = {}) {
   const ev = ((raw && raw.events && raw.events.values) || []).find(r => S((r || [])[1]) === tok);
   if (!ev || S(ev[27]) === 'כן') return null;
   const c = i => S(ev[i]);
   const caps = {}; for (const t of (plan && plan.tables) || []) if (t && t.name) caps[S(t.name)] = Number(t.cap) || 0;
   const splits = (plan && plan.splits) || {};
   const tables = new Map(), put = (tn, g) => { if (!tables.has(tn)) tables.set(tn, { name: tn, cap: caps[tn] || 0, seats: 0, arrived: 0, guests: [] }); const t = tables.get(tn); t.guests.push(g); t.seats += g.seats; t.arrived += g.arrived; };
-  const tot = { invitations: 0, seats: 0, arrived: 0, arrived_invitations: 0 };
+  /* 29/12 Richard: one meaning for "הגיעו" everywhere: listed guests who arrived. Somebody who is not on the list is counted beside it (walkins), never inside it. */
+  const tot = { invitations: 0, seats: 0, arrived: 0, arrived_invitations: 0, walkins: (extras || []).reduce((a, x) => a + (Number(x && x.n) || 0), 0) };
   for (const g of ((raw.guests && raw.guests.values) || [])) {
     if (S((g || [])[28]) !== tok || !S(g[2])) continue;
     const id = S(g[2]), arr = Number(arrived[id]) || 0, coming = S(g[15]) === 'מגיע';
@@ -240,7 +241,7 @@ export async function handleHallView(request, env, origin, d) {
   const raw = await d.readSnapshot(env).catch(() => null);
   if (!raw) return d.deny(503, 'try-again', origin);
   const av = arrivedView(await d.kvPrefixPar(env, `arrived:${tok}:`), await arrivedRecentOf(env, tok));
-  const view = buildHallView(raw, tok, { phones: !!rec.phones, arrived: av.byId, plan: await kvJson(env, 'seatplan:' + tok) });
+  const view = buildHallView(raw, tok, { phones: !!rec.phones, arrived: av.byId, plan: await kvJson(env, 'seatplan:' + tok), extras: await doorExtras(env, tok) });
   if (!view) return d.deny(404, 'not-found', origin);
   return d.okJson(view, origin);
 }
@@ -283,6 +284,8 @@ export async function doorExtras(env, tok) {
   }
   return extrasView(listed, await kvJson(env, 'doorxnew:' + tok));
 }
+/* what the hosts see on their board: a name, how many, when. Nothing about who wrote it. */
+export async function extrasForHosts(env, tok) { return (await doorExtras(env, tok)).slice(0, 300).map(x => ({ name: x.name, n: x.n, at: x.at, ...(x.table ? { table: x.table } : {}) })); }
 async function extraRecent(env, tok, id, m) {
   const now = Date.now(), cur = (await kvJson(env, 'doorxnew:' + tok)) || {}, next = {};
   for (const [k, v] of Object.entries(cur)) if (v && now - (Number(v.w) || 0) <= X_RECENT_MS) next[k] = v;
@@ -354,4 +357,59 @@ export async function handleDoor(request, env, origin, d) {
     out.caps = {}; for (const t of (plan && plan.tables) || []) if (t && t.name) out.caps[S(t.name)] = Number(t.cap) || 0;
   }
   return d.okJson(out, origin);
+}
+
+/* ── 4. the hall's background (Richard 29/12, seen in a hall's system) ─────────────────────────────────────────────
+   The couple chooses what lies under the tables in the hall view: one of a few drawn floors and scenes (garden, pool side,
+   beach, a classic hall with a dance floor, an evening hall: all drawn by the page, no photos), or a picture of the
+   hall's own sketch (jpg/png, sniffed by its first bytes, 3 MB at most), with how strong it shows and how wide it is.
+   Off by default: no key = today's look. KV: hallbg:<token> = { style, op, w, img, at } · hallbgimg:<token> = the picture.
+   POST JSON { token }                      → the state
+        JSON { token, style?, op?, w? }     → save        JSON { token, remove_image:true } → the picture is deleted
+        JSON { token, image:true }          → the picture's bytes (private, by the board token in the body, never in an address)
+        multipart token + file              → a new picture; the style becomes 'image' */
+export const BG_STYLES = ['', 'plain', 'parquet', 'stone', 'garden', 'pool', 'beach', 'classic', 'evening', 'image'];
+export const BG_MAX_BYTES = 3 * 1024 * 1024;
+const bgClean = r => { const o = r && typeof r === 'object' ? r : {}; const img = !!o.img; let style = BG_STYLES.includes(o.style) ? o.style : ''; if (style === 'image' && !img) style = '';
+  return { style, op: Math.max(.1, Math.min(1, Number(o.op) || .6)), w: Math.max(400, Math.min(3600, Math.round(Number(o.w)) || 1400)), img }; };
+export async function handleHallBg(request, env, origin, d) {
+  if (!env.RATE) return d.deny(503, 'kv-not-bound', origin);
+  const multi = /multipart\/form-data/i.test(request.headers.get('Content-Type') || '');
+  let b = {}, file = null;
+  if (multi) { let fd; try { fd = await request.formData(); } catch { return d.deny(400, 'bad-form', origin); } b = { token: fd.get('token') }; file = fd.get('file'); if (!file || typeof file === 'string') return d.deny(400, 'no-file', origin); }
+  else { try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); } }
+  const tok = S(b.token);
+  if (!/^[0-9a-f-]{36}$/.test(tok) || !(await d.tokenRecord(env, tok))) return d.deny(404, 'unknown-token', origin);
+  const cur = bgClean(await kvJson(env, 'hallbg:' + tok));
+  const put = async next => { const v = bgClean(next); await env.RATE.put('hallbg:' + tok, JSON.stringify({ ...v, at: new Date().toISOString() })); return d.okJson({ ok: true, ...v }, origin); };
+  if (file) {
+    if (await d.overBudget(env, 'rl:hallbgup:' + tok, 20, 3600)) return d.deny(429, 'slow-down', origin);
+    if (file.size > BG_MAX_BYTES) return d.deny(413, 'too-big', origin);
+    const buf = await file.arrayBuffer();
+    if (buf.byteLength > BG_MAX_BYTES) return d.deny(413, 'too-big', origin);
+    const mime = d.sniffImage(new Uint8Array(buf.slice(0, 16)));
+    if (!mime) return d.deny(415, 'not-an-image', origin);
+    await env.RATE.put('hallbgimg:' + tok, buf, { metadata: { mime } });
+    if (d.logEvent) await d.logEvent(env, { area: 'לוח לקוח', action: 'סידור הושבה: הועלה שרטוט האולם כרקע', ok: true, token: tok }).catch(() => {});
+    return put({ ...cur, style: 'image', img: true });
+  }
+  if (b.image === true) {
+    const hit = cur.img ? await env.RATE.getWithMetadata('hallbgimg:' + tok, 'arrayBuffer').catch(() => null) : null;
+    if (!hit || !hit.value) return d.deny(404, 'no-image', origin);
+    const mime = d.sniffImage(new Uint8Array(hit.value.slice(0, 16)));
+    if (!mime) return d.deny(404, 'no-image', origin);
+    const h = new Headers(d.okJson({}, origin).headers); h.set('Content-Type', mime); h.set('Cache-Control', 'private, no-store'); h.set('X-Content-Type-Options', 'nosniff'); h.set('Content-Security-Policy', "default-src 'none'; sandbox");
+    return new Response(hit.value, { headers: h });
+  }
+  if (b.remove_image === true) {
+    if (await d.overBudget(env, 'rl:hallbg:' + tok, 600, 3600)) return d.deny(429, 'slow-down', origin);
+    await env.RATE.delete('hallbgimg:' + tok).catch(() => {});
+    return put({ ...cur, img: false, style: cur.style === 'image' ? '' : cur.style });
+  }
+  if (b.style !== undefined || b.op !== undefined || b.w !== undefined) {
+    if (await d.overBudget(env, 'rl:hallbg:' + tok, 600, 3600)) return d.deny(429, 'slow-down', origin);
+    if (b.style !== undefined && !BG_STYLES.includes(b.style)) return d.deny(400, 'bad-style', origin);
+    return put({ ...cur, ...(b.style !== undefined ? { style: b.style } : {}), ...(b.op !== undefined ? { op: b.op } : {}), ...(b.w !== undefined ? { w: b.w } : {}) });
+  }
+  return d.okJson({ ok: true, ...cur }, origin);
 }
