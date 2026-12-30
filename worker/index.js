@@ -82,6 +82,7 @@ import { handleRepCall, handleTelnyxVoice, handleRepVoice, repCallsDaily } from 
 import { handleCc, ccAutoOff } from './cc.js';
 import { boardAction as ccBoardAction } from './cc-board.js';
 import { handleApply as hostessApply, handleCands as hostessCands, handleWeek as hostessWeek, STATUS_HE as HCAND_HE } from './recruit.js';
+import { handleVendors, handleVendorImg, handleVendorJoin, handleVendorsAdmin, adminChanged as vendorsChanged } from './vendors.js';   /* 29/12 הספקים שלנו, behind the switch VENDORS */
 import { tryInbound, liveCalls, listenIn, ccSweep, inboundOn, configured as ccConfigured } from './cc-inbound.js';
 import { telnyx as telnyxProvider } from './rep-provider-telnyx.js';
 import { findByPhone as ccLeadByPhone, addUpdate as ccLeadUpdate } from './leads-own.js';
@@ -9851,6 +9852,10 @@ function esignDeps(env) {
     base: isStaging(env) ? 'https://staging.ishur.io' : 'https://ishur.io' };
 }
 /* 12/11 personal-area: what account.js needs from here (same pattern as raffle / crm deps) */
+function vendorDeps() {
+  return { okJson, deny, isAdmin, rolesOf: (e, w) => staffRolesOf(e, w), slackPost: (e, t, o) => slackPost(e, t, o), sniffImage, MAX_IMAGE_BYTES,
+    sessionPhone: (e, s) => verifyAcctSession(e, s, safeEqual), eventsOf: async (e, phone) => eventsForPhone(await readSnapshot(e, 'dashboard').then(r => withDemo(e, r)), phone) };
+}
 function accountDeps() {
   return { okJson, deny, normPhone, overBudget, memOver, otpAttemptAllowed, safeEqual, tokenRecord, referralSummary: async (e, t) => referralSummary(e, t, await tokenRecord(e, t)), readSnapshot: (e, cls) => readSnapshot(e, cls).then(r => withDemo(e, r)), eventsForPhone, allPaidEvents, logEvent, slackSend,
     sendOtpTemplate, sendText, sendEmail: sendPlainEmail, today: () => ilDate() };
@@ -13223,6 +13228,8 @@ export const CHANGE_ROUTES = {
   /* 29/12 payroll: an agent's month marked paid, or the mark taken off (the other /api/crew actions are planning, not money) */
   '/api/crew': { kind: 'edit', when: b => b.action === 'pay-mark' /* body only: changeWrap asks once with an empty answer; a refusal is ok:false and is dropped there */, summary: (b, j) => `שכר: ${(j && j.name) || ''} · ${String(b.month || '')} · ${j && j.paid_on ? 'סומן כשולם ₪' + ((j.person && j.person.paid && j.person.paid.amount) ?? '?') + ' (' + ((j.person && j.person.paid && j.person.paid.method_he) || '') + ')' : 'הסימון "שולם" הוסר'}`, details: b => ({ action: b.action, pid: b.pid, month: b.month, on: b.on !== false }) },
   '/api/hostess-cands': { kind: 'edit', when: (b, j) => b.action !== 'list' && !!(j && j.changed), summary: (b, j) => `גיוס דיילות: ${(j && j.row && j.row.name) || ''} · ${b.action === 'rate' ? 'דירוג ' + b.stars : b.action === 'unrate' ? 'דירוג נמחק' : b.status ? HCAND_HE[b.status] || b.status : 'עדכון פרטים'}`, details: b => ({ action: b.action, status: b.status, stars: b.stars }) },
+  /* 29/12 vendors.js: every change the owner makes to a vendor, a vendor request or a booking (a list or a repeat that changes nothing is not a change) */
+  '/api/vendors-admin': { kind: 'edit', when: vendorsChanged, summary: (b, j) => `ספקים: ${(j && j.log) || b.action}`, details: b => ({ action: b.action, id: b.id || b.key || b.lead || (b.vendor && b.vendor.id) || '', state: b.state || (b.vendor && b.vendor.status) || '' }) },
   '/api/cc': { kind: 'toggle', when: (b, j) => (['avail', 'inbound', 'margin', 'routing', 'set', 'transcribe'].includes(b.action) && !!(j && j.changed)) || (b.action === 'supervise' && !!(j && j.ok)), summary: (b, j) => (b.action === 'supervise' ? `מוקד: מנהל הצטרף לשיחה חיה (${b.mode === 'whisper' ? 'לחישה' : 'האזנה'})` : b.action === 'routing' ? 'מוקד: סדר הפניית השיחות הנכנסות עודכן' : b.action === 'set' ? `מוקד: ${b.name === 'whisper' ? 'לחישה לנציגה בשיחה חיה' : 'תמלול שיחות'} ${b.on === true ? 'הופעל' : 'כובה'}` : b.action === 'transcribe' ? 'מוקד: שיחה תומללה' : b.action === 'margin' ? `מוקד: מרווח תשלום לשיחה ${j.margin_min == null ? 'בוטל' : j.margin_min + ' דק׳'}` : b.action === 'inbound' ? `מוקד: שיחות נכנסות ${b.on === true ? 'הופעלו' : 'כובו'}` : `מוקד: ${(j && j.me && j.me.name) || ''} ${b.on === true ? 'זמינה' : 'לא זמינה'} לשיחות`), details: b => ({ action: b.action, on: b.on === true, minutes: b.minutes == null ? undefined : String(b.minutes), name: b.name ? String(b.name).slice(0, 20) : undefined, id: b.action === 'transcribe' || b.action === 'supervise' ? String(b.id || '').slice(0, 40) : undefined, mode: b.action === 'supervise' ? (b.mode === 'whisper' ? 'whisper' : 'monitor') : undefined }) },
   '/api/brain-toggle': { kind: 'toggle', when: b => typeof b.active === 'boolean', summary: b => `נועה AI (מענה אוטומטי ב-4499) ${b.active ? 'הודלקה' : 'כובתה'}`, details: b => ({ noa_ai: b.active }) },
   '/api/subevent': { kind: 'subevent', when: (b, j) => !j.existed, summary: (b, j) => `אירוע-בן נוצר: ${String(b.name || '').slice(0, 40)} (${b.kind}) לאירוע ${tok8(b.parent_token)}`,
@@ -17565,6 +17572,11 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     if (url.pathname === '/api/hostess-apply' && request.method === 'POST') return hostessApply(request, env, origin, { okJson, deny, slackPost: (e, t, o) => slackPost(e, t, o), repShifts: crewFormShifts });
     if (url.pathname === '/api/hostess-week' && request.method === 'POST') return hostessWeek(request, env, origin, { okJson, deny, dirty: hostessCalDirty, repWeek: crewRepWeek, repGrid: crewRepGrid });   /* 29/12 the weekly availability link */
     if (url.pathname === '/api/hostess-cands' && request.method === 'POST') return hostessCands(request, env, origin, { okJson, deny, isAdmin, rolesOf: (e, w) => staffRolesOf(e, w), repDefaults: crewRepDefaults });
+    /* 29/12 הספקים שלנו (vendors.js). The switch VENDORS (soon | join | on) is enforced inside each handler; the back office always works */
+    if (url.pathname === '/api/vendors' && request.method === 'POST') return handleVendors(request, env, origin, vendorDeps());
+    if (url.pathname.startsWith('/api/vendor-img/') && request.method === 'GET') return handleVendorImg(env, url.pathname);
+    if (url.pathname === '/api/vendor-join' && request.method === 'POST') return handleVendorJoin(request, env, origin, vendorDeps());
+    if (url.pathname === '/api/vendors-admin' && request.method === 'POST') return handleVendorsAdmin(request, env, origin, vendorDeps());
     if (url.pathname === '/api/team' && request.method === 'POST') return handleTeam(request, env, origin, { okJson, deny, isAdmin, slackSend, logEvent, listEvents: teamEvents, listLeads: teamLeads, ...taskDeps(env) });
     if (url.pathname === '/api/hostess-pay' && request.method === 'POST') return handleHostessPay(request, env, origin, { okJson, deny, isAdmin, kvPrefix, access: crewAccess });
     if (url.pathname === '/api/hostess-receipt' && request.method === 'POST') return handleReceiptUpload(request, env, origin, { okJson, deny, adminKeyOk: payKeyOk });

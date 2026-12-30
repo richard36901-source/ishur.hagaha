@@ -90,6 +90,7 @@ ADMIN_PHONES = "972545764327,972526979535"
 # Flip to "on" only after `npx wrangler email sending enable ishur.io` and after
 # approving the first `plan` output on outreach.html.
 OUTREACH_ENABLED = "off"
+VENDORS = "soon"   # 29/12 הספקים שלנו (vendors.js): soon = the public page says "בקרוב", nothing else is open · join = also the vendor join form · on = open
 # 28/11 "ניסינו להשיג": the Button column on the leads board 18432553641 (created 28/11). The monday webhook route ignores every other column.
 # The webhook itself is registered once after deploy: POST /api/leads-monday {admin_key, webhook:"reach-register"} (tried-reach.js). TRIED_REACH="off" stops the sends.
 MONDAY_REACH_COLUMN = "button_mm9hewj3"
@@ -185,6 +186,7 @@ cpu_ms = 120000
 
 [env.staging.vars]
 STAGING = "1"
+VENDORS = "on"   # 29/12 vendors.js: open on staging only
 STAGING_ALLOWLIST = "972545764327,972526979535"
 SHEET_ID = "1QAfl1gneL7yQ6KRHWmYa3keHV2IR2EfV0OvMQZCPl5M"   # RSVP - SEND · STAGING (copy 12/11/26)
 HOOK_STATUS = "kv:stg:snapshot"   # 18/11: the demo sheet lives in the staging KV (scripts/staging-seed.mjs), no Make scenario

@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>הספקים שלנו · ishur.io</title>
+<meta name="description" content="ספקים לאירוע שבחרנו אחד אחד, ללקוחות ishur.">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="128x128" href="/assets/favicon.png">
+<link rel="stylesheet" href="/assets/fonts.css">
+<script>(function(){try{var t=localStorage.getItem('ishur_theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+<script src="/config.js"></script>
+<style>
+/* 29/12 הספקים שלנו. One page, two states: "soon" (a calm line and one optional button) and "on" (categories, up to three
+   vendors each, fixed prices, "בדיקת תאריך"). The state comes from the Worker (the switch VENDORS); with no answer it is "soon".
+   No vendor phone and no link to a vendor anywhere: every request goes to the ishur team. */
+:root{--ink:#1B2620;--ink2:#4E5C55;--ink3:#7F8C86;--paper:#FBFAF7;--card:#fff;--line:#E1E4DE;--pine:#0F4C35;--on-pine:#FBFAF7;--gold:#A8853C;--rail:#F0EFE9;--ease:cubic-bezier(.22,1,.36,1)}
+html[data-theme=dark]{--ink:#E8EBE7;--ink2:#C2C9C1;--ink3:#8D968C;--paper:#131714;--card:#1A201C;--line:#2A322C;--pine:#7BC9A4;--on-pine:#131714;--gold:#C7AE7A;--rail:#232A25}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html{overflow-x:clip}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Heebo',system-ui,sans-serif;font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased;min-height:100dvh}
+.wrap{max-width:1080px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 20px max(28px,env(safe-area-inset-bottom))}
+.mark{font-family:'Frank Ruhl Libre',serif;font-weight:700;font-size:1.15rem;color:var(--pine);text-decoration:none;letter-spacing:.01em;display:inline-flex;min-height:44px;align-items:center}
+.mark span{color:var(--gold)}
+h1{font-family:'Frank Ruhl Libre',serif;font-weight:700;font-size:clamp(2rem,7vw,2.8rem);line-height:1.1;letter-spacing:-.01em;margin:0;color:var(--ink)}
+.lead{color:var(--ink2);margin:.7rem 0 0;max-width:34rem}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 1.3rem;border:1px solid var(--pine);border-radius:8px;background:var(--pine);color:var(--on-pine);font:inherit;font-weight:600;cursor:pointer;transition:transform .1s ease-out,opacity .15s ease-out}
+.btn:active{transform:scale(.97)}.btn[disabled]{opacity:.6;cursor:default}
+.btn.quiet{background:transparent;color:var(--pine)}
+.field{width:100%;height:52px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:1.05rem;padding:0 14px}
+textarea.field{height:auto;min-height:84px;padding:10px 14px;resize:vertical}
+.field:focus{outline:0;border-color:var(--pine);box-shadow:0 0 0 3px color-mix(in srgb,var(--pine) 18%,transparent)}
+label.l{display:block;font-size:.88rem;font-weight:500;color:var(--ink2);margin:.9rem 0 .3rem}
+.say{font-size:.92rem;color:var(--ink2);margin:.6rem 0 0;min-height:1.4em}
+
+/* soon */
+.soon{min-height:calc(100dvh - 120px);display:flex;flex-direction:column;justify-content:center;max-width:30rem;margin:0 auto;padding:2rem 0 4rem}
+.tag{display:inline-block;align-self:flex-start;border:1px solid var(--line);border-radius:8px;padding:.15rem .6rem;font-size:.8rem;font-weight:600;color:var(--gold);margin-bottom:1rem}
+.soon .lead+.lead{margin-top:.35rem}
+.tell{margin-top:2rem;border-top:1px solid var(--line);padding-top:1.4rem}
+.tell .btn{width:100%}
+.row2{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:.5rem}
+.done-line{display:flex;gap:.6rem;align-items:center;font-weight:600;color:var(--pine)}
+.done-line i{flex:none;width:26px;height:26px;border-radius:50%;background:var(--pine);color:var(--on-pine);display:grid;place-items:center;font-style:normal;font-size:.85rem}
+
+/* on */
+.head{padding:1.6rem 0 .4rem}
+.tools{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:1.2rem 0 .4rem}
+.cats{display:flex;gap:.4rem;overflow-x:auto;scrollbar-width:none;flex:1 1 auto;margin:0 -20px;padding:0 20px}.cats::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:44px;padding:0 1rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink2);font:inherit;font-weight:500;cursor:pointer}
+.chip[aria-pressed=true]{border-color:var(--pine);color:var(--pine);font-weight:600}
+select.field.area{width:auto;height:44px;font-size:.95rem;padding:0 .7rem}
+.how{display:grid;gap:.5rem;margin:1rem 0 0;padding:0;list-style:none;color:var(--ink2);font-size:.92rem}
+.how li{display:flex;gap:.6rem}.how b{flex:none;color:var(--gold);font-variant-numeric:tabular-nums}
+@media (min-width:760px){.how{grid-template-columns:repeat(3,1fr);gap:1.4rem}}
+.grp{margin-top:2rem}.grp h2{font-size:1.15rem;margin:0 0 .7rem}
+.grid{display:grid;gap:14px}
+@media (min-width:760px){.grid{grid-template-columns:repeat(3,1fr)}}
+.v{border:1px solid var(--line);border-radius:8px;background:var(--card);overflow:hidden;display:flex;flex-direction:column}
+.gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;background:var(--rail);aspect-ratio:3/2}.gal::-webkit-scrollbar{display:none}
+.gal img{flex:none;width:100%;height:100%;object-fit:cover;scroll-snap-align:start;display:block}
+.gal.none{display:grid;place-items:center;color:var(--ink3);font-size:.9rem}
+.dots{font-size:.78rem;color:var(--ink3);text-align:center;padding:.3rem 0 0}
+.vb{padding:.9rem 1rem 1rem;display:flex;flex-direction:column;flex:1}
+.v h3{font-size:1.1rem;margin:0;line-height:1.25}.v .where{font-size:.85rem;color:var(--ink3);margin-top:.1rem}
+.v .about{font-size:.92rem;color:var(--ink2);margin:.5rem 0 0}
+.pk{list-style:none;margin:.8rem 0 0;padding:0;border-top:1px solid var(--line)}
+.pk li{padding:.65rem 0;border-bottom:1px solid var(--line)}
+.pk .t{display:flex;justify-content:space-between;gap:.8rem;font-weight:600}.pk .t b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pk .inc{font-size:.88rem;color:var(--ink2);margin-top:.1rem}
+.pk .split{font-size:.82rem;color:var(--ink3);margin-top:.2rem}
+.v .btn{margin-top:auto;width:100%}.v .pk{margin-bottom:1rem}
+.empty{color:var(--ink3);padding:1.2rem 0}
+.fine{font-size:.82rem;color:var(--ink3);margin:2.5rem 0 0;max-width:40rem}
+
+dialog{border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0;width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+dialog::backdrop{background:rgba(10,16,13,.55)}
+.dl{padding:1.2rem 1.2rem 1.3rem}
+.dl h2{font-family:'Frank Ruhl Libre',serif;font-size:1.4rem;margin:0 0 .2rem}
+.dl .m{font-size:.9rem;color:var(--ink2);margin:0}
+.dl .acts{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:1.1rem}
+.x{position:absolute;inset-inline-end:6px;top:6px;width:44px;height:44px;border:0;background:none;color:var(--ink3);font-size:1.4rem;cursor:pointer;border-radius:8px}
+@media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="mark" href="/" aria-label="ishur.io" dir="ltr">ishur<span>.</span>io</a>
+
+  <!-- state "soon": also what shows before the Worker answers, and when it does not answer -->
+  <main class="soon" id="soon">
+    <span class="tag">בקרוב</span>
+    <h1>הספקים שלנו</h1>
+    <p class="lead">ספקים לאירוע שבחרנו אחד אחד, רק ללקוחות ishur.</p>
+    <p class="lead">המחיר שמופיע הוא המחיר הסופי, וההזמנה נעשית דרכנו.</p>
+    <div class="tell" id="tell">
+      <button class="btn" id="tellBtn" type="button">עדכנו אותי כשזה נפתח</button>
+      <div id="tellLogin" hidden></div>
+      <p class="done-line" id="tellDone" hidden><i aria-hidden="true">✓</i><span>רשמנו. נעדכן אתכם כשזה נפתח.</span></p>
+      <p class="say" id="tellSay" aria-live="polite"></p>
+    </div>
+  </main>
+
+  <!-- state "on" -->
+  <main id="on" hidden>
+    <div class="head">
+      <h1>הספקים שלנו</h1>
+      <p class="lead">ספקים לאירוע שבחרנו אחד אחד. המחיר שמופיע הוא המחיר הסופי.</p>
+      <ol class="how">
+        <li><b>1</b><span>בוחרים ספק וחבילה, ומבקשים בדיקת תאריך.</span></li>
+        <li><b>2</b><span>אנחנו בודקים מול הספק וחוזרים אליכם.</span></li>
+        <li><b>3</b><span>מקדמת ההזמנה משולמת ל־ishur והיא חלק מהמחיר. את היתרה משלמים לספק.</span></li>
+      </ol>
+    </div>
+    <div class="tools">
+      <div class="cats" id="cats" role="group" aria-label="סוג הספק"></div>
+      <select class="field area" id="area" aria-label="אזור"><option value="">כל הארץ</option></select>
+    </div>
+    <div id="groups"></div>
+    <p class="fine">מציגים עד שלושה ספקים בכל קטגוריה, והסדר מתחלף כל יום. אין לנו ספק בלעדי.</p>
+  </main>
+</div>
+
+<dialog id="dlg" aria-labelledby="dT">
+  <button class="x" type="button" id="dX" aria-label="סגירה">×</button>
+  <form class="dl" id="dForm" novalidate>
+    <h2 id="dT">בדיקת תאריך</h2>
+    <p class="m" id="dWho"></p>
+    <div id="dAsk">
+      <label class="l" for="dPkg">חבילה</label>
+      <select class="field" id="dPkg"></select>
+      <label class="l" for="dDate">תאריך האירוע</label>
+      <input class="field" id="dDate" type="date">
+      <label class="l" for="dNote">משהו שחשוב שנדע (לא חובה)</label>
+      <textarea class="field" id="dNote" maxlength="300" rows="3"></textarea>
+      <div id="dLogin" hidden></div>
+      <p class="say" id="dSay" aria-live="polite"></p>
+      <div class="acts"><button class="btn" id="dSend" type="submit">שליחת הבקשה</button><button class="btn quiet" type="button" id="dCancel">ביטול</button></div>
+    </div>
+    <div id="dDone" hidden>
+      <p class="done-line" style="margin-top:1rem"><i aria-hidden="true">✓</i><span>הבקשה אצלנו.</span></p>
+      <p class="m" style="margin-top:.5rem">נבדוק מול הספק שהתאריך פנוי ונחזור אליכם בוואטסאפ. עד אז לא משלמים דבר.</p>
+      <div class="acts" style="grid-template-columns:1fr"><button class="btn" type="button" id="dOk">סגירה</button></div>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var SKEY = 'ishur_acct_session';   /* the same sign-in as the personal area */
+  function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function ils(n) { return '₪' + Number(n || 0).toLocaleString('he-IL'); }
+  var BASE = 'https://go.ishur.io'; try { var c = String(window.ISHUR_CONFIG.endpoint('callers') || ''); if (/\/api\/callers$/.test(c)) BASE = c.replace(/\/api\/callers$/, ''); } catch (e) {}
+  function post(path, body) { return fetch(BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.__s = r.status; return j; }); }); }
+  function api(body) { body.session = ls(SKEY) || ''; return post('/api/vendors', body).catch(function () { return null; }); }
+  var CALM = 'לא הסתדר כרגע. אפשר לנסות שוב בעוד רגע.';
+
+  /* the existing sign-in of the client pages: phone → a code on WhatsApp → session. Drawn inside `box`; `then` runs once signed in. */
+  function login(box, say, then) {
+    box.hidden = false;
+    box.innerHTML = '<label class="l" for="lgP">הנייד שרשום אצלנו לאירוע</label><div class="row2"><input class="field" id="lgP" type="tel" inputmode="tel" autocomplete="tel-national" dir="ltr" maxlength="16" placeholder="050-0000000"><button class="btn" type="button" id="lgGo">שלחו לי קוד</button></div>'
+      + '<div id="lgC" hidden><label class="l" for="lgCode">הקוד שקיבלתם בוואטסאפ</label><div class="row2"><input class="field" id="lgCode" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6" placeholder="6 ספרות"><button class="btn" type="button" id="lgOk">אישור</button></div></div>';
+    var P = box.querySelector('#lgP'), go = box.querySelector('#lgGo'), C = box.querySelector('#lgCode'), ok = box.querySelector('#lgOk'), busy = false;
+    function phone() { var d = P.value.replace(/\D/g, ''); if (d.indexOf('972') === 0) d = '0' + d.slice(3); return /^05\d{8}$/.test(d) ? d : ''; }
+    go.addEventListener('click', function () {
+      if (busy) return; var ph = phone(); if (!ph) { say.textContent = 'צריך מספר נייד ישראלי מלא.'; P.focus(); return; }
+      busy = true; go.disabled = true; say.textContent = 'שולחים קוד…';
+      post('/api/account/otp', { phone: ph }).then(function (j) {
+        busy = false; go.disabled = false;
+        if (j && j.ok) { box.querySelector('#lgC').hidden = false; say.textContent = 'שלחנו קוד בוואטסאפ.'; C.focus(); go.textContent = 'קוד חדש'; }
+        else if (j && j.__s === 404) say.textContent = 'האזור הזה פתוח כרגע ללקוחות ishur. המספר הזה לא רשום אצלנו לאירוע.';
+        else if (j && j.__s === 429) say.textContent = 'ביקשתם כמה קודים ברצף. אפשר לנסות שוב בעוד שעה.';
+        else say.textContent = CALM;
+      }).catch(function () { busy = false; go.disabled = false; say.textContent = CALM; });
+    });
+    ok.addEventListener('click', function () {
+      if (busy) return; var ph = phone(), code = C.value.replace(/\D/g, ''); if (!ph || code.length !== 6) { say.textContent = 'הקוד הוא 6 ספרות.'; C.focus(); return; }
+      busy = true; ok.disabled = true;
+      post('/api/account/login', { phone: ph, code: code }).then(function (j) {
+        busy = false; ok.disabled = false;
+        if (j && j.ok && j.session) { ls(SKEY, j.session); box.hidden = true; box.innerHTML = ''; say.textContent = ''; then(); }
+        else say.textContent = 'הקוד לא מתאים. אפשר לבדוק שוב או לבקש קוד חדש.';
+      }).catch(function () { busy = false; ok.disabled = false; say.textContent = CALM; });
+    });
+    P.focus();
+  }
+
+  /* ── soon: one optional button ── */
+  function tellDone() { $('tellBtn').hidden = true; $('tellLogin').hidden = true; $('tellDone').hidden = false; $('tellSay').textContent = ''; }
+  function tell() {
+    var b = $('tellBtn'); b.disabled = true;
+    api({ action: 'interest' }).then(function (j) {
+      b.disabled = false;
+      if (j && j.saved) return tellDone();
+      if (j && j.need === 'login') { ls(SKEY, null); b.hidden = true; login($('tellLogin'), $('tellSay'), tell); return; }
+      $('tellSay').textContent = CALM;
+    });
+  }
+  $('tellBtn').addEventListener('click', tell);
+
+  /* ── on ── */
+  var D = null, cat = '', eventDate = '', cur = null;
+  function card(v) {
+    var ph = v.photos || [], g = ph.length ? '<div class="gal" tabindex="0" aria-label="תמונות של ' + esc(v.name) + '">' + ph.map(function (p, i) { return '<img loading="lazy" decoding="async" src="' + esc(p.url) + '" alt="' + esc(p.alt || v.name) + '"' + (p.w && p.h ? ' width="' + p.w + '" height="' + p.h + '"' : '') + '>'; }).join('') + '</div>' + (ph.length > 1 ? '<div class="dots">' + ph.length + ' תמונות, גוללים הצידה</div>' : '') : '<div class="gal none">התמונות בדרך</div>';
+    var pk = (v.packages || []).map(function (p) { return '<li><div class="t"><span>' + esc(p.title) + '</span><b>' + ils(p.price) + '</b></div>' + (p.includes ? '<div class="inc">' + esc(p.includes) + '</div>' : '') + (p.deposit > 0 ? '<div class="split">מתוך זה ' + ils(p.deposit) + ' מקדמת הזמנה ל־ishur, ו־' + ils(p.balance) + ' לספק.</div>' : '') + '</li>'; }).join('');
+    return '<article class="v" data-id="' + esc(v.id) + '">' + g + '<div class="vb"><h3>' + esc(v.name) + '</h3><div class="where">' + esc((v.areas || []).join(' · ')) + '</div>' + (v.about ? '<p class="about">' + esc(v.about) + '</p>' : '') + '<ul class="pk">' + pk + '</ul><button class="btn" type="button" data-ask>בדיקת תאריך</button></div></article>';
+  }
+  function paint() {
+    if (!D) return;
+    var gs = D.groups || []; if (!gs.some(function (g) { return g.cat === cat; })) cat = gs.length ? gs[0].cat : '';
+    $('cats').innerHTML = gs.map(function (g) { return '<button class="chip" type="button" data-cat="' + esc(g.cat) + '" aria-pressed="' + (g.cat === cat) + '">' + esc(g.he) + '</button>'; }).join('');
+    $('cats').hidden = gs.length < 2;
+    var a = $('area'), keep = D.area || ''; a.innerHTML = '<option value="">כל הארץ</option>' + (D.areas || []).map(function (x) { return '<option' + (x === keep ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); a.hidden = (D.areas || []).length < 2;
+    var g = gs.filter(function (x) { return x.cat === cat; })[0];
+    $('groups').innerHTML = !g ? '<p class="empty">הספקים הראשונים בדרך. שווה לחזור בקרוב.</p>' : '<section class="grp"><h2>' + esc(g.he) + '</h2>' + (g.vendors.length ? '<div class="grid">' + g.vendors.map(card).join('') + '</div>' : '<p class="empty">עוד אין לנו ספק בקטגוריה הזאת באזור שבחרתם. אפשר לבחור "כל הארץ".</p>') + '</section>';
+  }
+  function load(area) { return api({ action: 'list', area: area || '' }).then(function (j) { if (j && j.mode === 'on' && j.groups) { D = j; paint(); } }); }
+  $('cats').addEventListener('click', function (e) { var b = e.target.closest('[data-cat]'); if (!b) return; cat = b.getAttribute('data-cat'); paint(); });
+  $('area').addEventListener('change', function () { load($('area').value); });
+  function find(id) { var out = null; (D.groups || []).forEach(function (g) { g.vendors.forEach(function (v) { if (v.id === id) out = v; }); }); return out; }
+  $('groups').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-ask]'); if (!b) return; cur = find(b.closest('.v').getAttribute('data-id')); if (!cur) return;
+    $('dWho').textContent = cur.name; $('dPkg').innerHTML = (cur.packages || []).map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.title) + ' · ' + ils(p.price) + '</option>'; }).join('');
+    $('dDate').value = eventDate || ''; $('dDate').min = new Date().toISOString().slice(0, 10); $('dNote').value = ''; $('dSay').textContent = ''; $('dAsk').hidden = false; $('dDone').hidden = true; $('dLogin').hidden = true; $('dSend').hidden = false; $('dSend').disabled = false;
+    $('dlg').showModal();
+  });
+  function close() { $('dlg').close(); }
+  $('dX').addEventListener('click', close); $('dCancel').addEventListener('click', close); $('dOk').addEventListener('click', close);
+  function send() {
+    var b = $('dSend'); if (!cur || b.disabled) return;
+    if (!$('dDate').value) { $('dSay').textContent = 'בוחרים את תאריך האירוע.'; $('dDate').focus(); return; }
+    b.disabled = true; $('dSay').textContent = '';
+    api({ action: 'lead', vendor: cur.id, pkg: $('dPkg').value, date: $('dDate').value, note: $('dNote').value }).then(function (j) {
+      b.disabled = false;
+      if (j && j.sent) { $('dAsk').hidden = true; $('dDone').hidden = false; return; }
+      if (j && j.need === 'login') { ls(SKEY, null); b.hidden = true; $('dSay').textContent = 'כדי שנדע למי לחזור, מזדהים פעם אחת.'; login($('dLogin'), $('dSay'), function () { b.hidden = false; api({ action: 'state' }).then(function (s) { if (s && s.event_date && !$('dDate').value) $('dDate').value = s.event_date; }); send(); }); return; }
+      $('dSay').textContent = CALM;
+    });
+  }
+  $('dForm').addEventListener('submit', function (e) { e.preventDefault(); send(); });
+
+  /* the state: the Worker decides. No answer, or anything but "on", leaves the page as it opened: "soon". */
+  api({ action: 'state' }).then(function (j) {
+    if (!j) return;
+    if (j.mode === 'on') { eventDate = j.event_date || ''; $('soon').hidden = true; $('on').hidden = false; load(''); return; }
+    if (j.interested) tellDone();
+  });
+})();
+</script>
+</body>
+</html>

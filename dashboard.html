@@ -1242,6 +1242,10 @@
   <section class="card" id="addonsCard">
     <div class="card-h" id="addonsHead"><span>שדרוגים ותוספות</span></div>
     <div id="addonsBody"><div id="addons"></div></div>
+    <!-- 29/12 הספקים שלנו: ONE quiet row to vendors.html, one self-contained block. Shown only on a real paid board
+         (never in the demo); the "בקרוב" tag stays until the Worker says the switch VENDORS is "on". -->
+    <a class="ic-go" id="vendorsRow" href="vendors.html" hidden style="border-top:1px solid var(--bdr,#E1E4DE);padding:.3rem 1rem"><span style="flex:1 1 auto;font-weight:600">הספקים שלנו</span><small id="vendorsSoon" style="font-size:.74rem;color:var(--ink3,#7F8C86);border:1px solid var(--bdr,#E1E4DE);border-radius:8px;padding:.05rem .45rem">בקרוב</small><svg class="ic-chev ic-chev-go" aria-hidden="true"><use href="#ic-chevron"/></svg></a>
+    <script>(function(){var n=0,t=setInterval(function(){var b=window.__ishurBoard;if(!b&&++n<120)return;clearInterval(t);if(!b||b.demo||!b.token)return;var d=b.data&&b.data()||{};if(d.viewer&&d.viewer.staff)return;document.getElementById('vendorsRow').hidden=false;try{var u=String(window.ISHUR_CONFIG.endpoint('callers')||'').replace(/\/api\/callers$/,'/api/vendors');fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'state'})}).then(function(r){return r.json()}).then(function(j){if(j&&j.mode==='on')document.getElementById('vendorsSoon').hidden=true}).catch(function(){})}catch(e){}},500)})();</script>
   </section>
 
 
