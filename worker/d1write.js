@@ -290,3 +290,24 @@ export function d1Call(env, c) {
   } catch { return false; }
 }
 /* ══ end (b) ══ */
+
+/* ══ (c) messages ══════════════════════════════════════════════════════════
+   log:<phone>:<ts> (calendar-log.js putLog, the one log writer) → one row of `messages`, id = "<phone>:<ts>".
+   The delivery-status rewrite puts the same key again → the same row. A delete marks the row (deleted_at). */
+const MSG_COLS = ['phone', 'token', 'line', 'direction', 'kind', 'body', 'status', 'at', 'day', 'wa_id', 'who', 'tmpl', 'extra', 'at_ms', 'deleted_at'];
+const SQL_MSG = `INSERT INTO messages (id, ${MSG_COLS.join(', ')}) VALUES (?, ${MSG_COLS.map(() => '?').join(', ')})
+  ON CONFLICT(id) DO UPDATE SET ${MSG_COLS.map(c => `${c}=excluded.${c}`).join(', ')} WHERE messages.at_ms IS NULL OR excluded.at_ms >= messages.at_ms`;
+const SQL_MSG_DEL = `INSERT INTO messages (id, phone, direction, at, day, at_ms, deleted_at) VALUES (?, ?, '', ?, ?, ?, ?)
+  ON CONFLICT(id) DO UPDATE SET deleted_at=excluded.deleted_at, at_ms=excluded.at_ms WHERE messages.at_ms IS NULL OR excluded.at_ms >= messages.at_ms`;
+const MSG_KNOWN = new Set(['dir', 'type', 'ch', 'text', 'status', 'at', 'id', 'who', 'tmpl', 'tok']);
+family('messages', ['log'], (op, rest, iso) => {
+  const m = /^(\d{5,20}):(\d{10,14})$/.exec(rest); if (!m) return null;
+  const ts = Number(m[2]);
+  if (op.del) return { sql: SQL_MSG_DEL, args: [rest, m[1], new Date(ts).toISOString(), ilDay(ts), op.t, iso] };
+  const r = pj(op.v); if (!r || typeof r !== 'object') return null;
+  const extra = {}; for (const [k, v] of Object.entries(r)) if (!MSG_KNOWN.has(k) && v !== undefined && v !== null && v !== '') extra[k] = v;
+  const at = nz(r.at) || new Date(ts).toISOString();
+  return { sql: SQL_MSG, args: [rest, m[1], nz(r.tok), nz(r.ch), String(r.dir || ''), nz(r.type), fit(r.text == null ? null : String(r.text)), nz(r.status), at, ilDay(ts), nz(r.id), nz(r.who), nz(r.tmpl),
+    Object.keys(extra).length ? fit(JSON.stringify(extra)) : null, op.t, null] };
+});
+/* ══ end (c) ══ */
