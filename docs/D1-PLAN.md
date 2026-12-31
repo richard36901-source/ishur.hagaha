@@ -128,3 +128,24 @@ The KV side is what saves money. kvmeter's `kvmeter:<day>` top prefixes pick the
   - The hash memo is per isolate. Suppose isolate A writes a change and the row is reverted in the sheet before isolate A refreshes again. Isolate B, whose memo still says "unchanged", does not rewrite it. That row stays stale in D1 until the nightly full pass, and the same holds for a delete followed by a revive. The nightly `drift` number shows exactly these cases.
   - Isolates also re-write each other's rows, because each one learns D1's state only from its own passes or a cold load. The write estimate above is therefore a lower bound; ×2–3 still leaves it under 5% of the included writes.
   - Side finding, not changed here: `noteHookWrite` in snapshot.js patches party into column 16, while sheetsdirect.js `CALL_COLS` and the boards use column 13.
+
+## Gate 1 as built (feat/d1-gate1, 31/12/2026)
+
+Richard approved on 31/12: "start the full move to D1", after the main workbook reached Google's 20M-cell limit.
+
+- **Production database:** `ishur-main`, id `323e7896-0fd6-454f-93c4-4a67f8f38774`, region EEUR. Migration `0001_init.sql` is applied: 9 tables, 19 indexes, 0 rows.
+- **Binding:** `DB` in the top-level `wrangler.toml`. The flag `cfg:d1_mirror` is NOT set in production. The binding alone does nothing.
+- **With the binding and the flag off:** one KV read of the flag per isolate per 5 minutes. No D1 query, no copy of the rows, no extra sheet read by the 19:00 cron. Tests: `worker/test/d1mirror-scale.test.mjs`.
+- **Turn on (the lead, after promote):**
+  1. Backfill first, with the flag still off: `POST https://go.ishur.io/api/d1-mirror {"admin_key":…, "action":"reconcile", "quiet":true}`. Expect `ok: true` and counts equal to the sheet. Run it a second time and expect `clean: true`.
+  2. `cd worker && npx wrangler kv key put --binding RATE "cfg:d1_mirror" '{"value":"on"}' --remote`
+  3. `{"action":"status"}` shows `flag: true` within 5 minutes, then `refresh` runs.
+- **Turn off:** `npx wrangler kv key delete --binding RATE "cfg:d1_mirror" --remote`. Each isolate stops within 60 seconds. Nothing reads D1, so nothing else changes.
+- **Changed in the code:**
+  - The row hash is a synchronous 64-bit hash (`c1:` prefix), not SHA-1. 11,100 awaited digests took 0.2 to 1.3 s on every refresh that saw a change; the reader waits 2 s at most. Rows stored with the old hash are rewritten once (staging: 119 rows on the first pass after the deploy).
+  - The upsert writes nothing when D1 already holds the same hash, so two isolates do not pay twice for one change.
+  - `mirror_runs` gets a `reconcile` row with the verdict (`clean`, `drift`, counts before and after). `status` returns the last 14 as `reconciles`. This is the evidence for gate 2.
+  - The 19:00 cron reads the flag before the sheet, and reads the sheet fresh (`probe`).
+- **Cost at 11,100 guests and 80 events:** see the report `.sdlc/d1-gate1/REPORT.md`. About 1.4M rows written and 0.1 to 2B rows read a month, about 20 MB. All inside the included amounts: $0.
+- **Also in this branch:** `worker/sheetcells.js`, the daily cell count of the main workbook with a P0 alert over 85% of 20,000,000 cells (key `sheet_cells`), and `POST /api/sheet-cells`.
+

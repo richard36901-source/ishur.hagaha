@@ -30,7 +30,8 @@ import { CENTER_CITIES } from './travel-zone.js';
 import { handleTmplCreate } from './tmpl-create.js';
 import { handleStdText, WABA as STD_WABA } from './std-staff.js';   /* 07/12 Save the Date wording from staff */
 import { applyBtnMap, listParts as btnListParts, btnMapOf, putPart as btnPutPart, hideUnchosen as btnHideUnchosen, handleBtnMap, validateButtons, buttonsComponent, onCustomTemplateStatus, handleGuestChoice } from './btn-map.js';
-import { handleD1Mirror, reconcile as d1Reconcile } from './d1mirror.js';   /* 26/11 D1 phase 1: sheet mirror (staging only, DB binding) */
+import { checkSheetCells, handleSheetCells } from './sheetcells.js';   /* 31/12: the main workbook's cell count, once a day; P0 over 85% of Google's 20M */
+import { handleD1Mirror, reconcileNightly as d1ReconcileNightly } from './d1mirror.js';   /* 26/11 D1 phase 1: sheet mirror (DB binding + KV cfg:d1_mirror; production bound 31/12, flag off by default) */
 import * as audit from './audit.js';
 import { parseGuestFile, guestsFromRows, nextGuestSeq, reidPlan, dupGuestIds } from './parse.js';
 import { buildDashboard, buildCallQueue, callOutcome, buildBizStats, planKeyOf, isTestEventRow, planMaxCallTries } from './dashboard.js';
@@ -13381,6 +13382,8 @@ const WORKER = {
           await env.RATE.put('billcheck:' + ilDate(), '1', { expirationTtl: 2 * 86400 }).catch(() => {});
           await checkBilling(env).catch(() => {});
         }
+        /* 31/12 sheetcells.js: how full is the main workbook (Google stops saving at 20M cells; that was the 30/12 outage). Once a day by its own KV record. */
+        await checkSheetCells(env, { alert, resolve: slackResolve }).catch(() => {});
         if (!env.RATE) return;
         const last = await env.RATE.get('engine:lastrun').catch(() => null);
         const age = last ? (Date.now() - Date.parse(JSON.parse(last).at || 0)) / 36e5 : 999;
@@ -13409,8 +13412,8 @@ const WORKER = {
     if (String(event.cron || '').startsWith('0 19 ')) {
       ctx.waitUntil(opsJob(env, 'auditDailyRoot', async () => { const day = ilDate().replace(/-/g, ''); const r = await audit.dailyRoot(env, day); await slackPost(env, `🔏 *עוגן יומן ביקורת* · ${ilDate()} · ${r.count} רשומות\nroot: \`${r.root}\``, { oneoff: true }).catch(() => {}); return r; }).catch(() => {}));
     }
-    /* 26/11 D1 phase 1: nightly sheet-vs-D1 reconcile → Slack. Only where the DB binding exists (staging) and cfg:d1_mirror is on. */
-    if (env.DB && String(event.cron || '').startsWith('0 19 ')) ctx.waitUntil((async () => d1Reconcile(env, await readSnapshot(env, 'background'), { slackPost }))().catch(() => {}));   /* not an opsJob: staging-only, never throws, posts its own Slack line */
+    /* 26/11 D1 phase 1: nightly sheet-vs-D1 reconcile → Slack. Only with the DB binding AND cfg:d1_mirror on; with the flag off it reads the flag and stops (no sheet read, no D1). */
+    if (env.DB && String(event.cron || '').startsWith('0 19 ')) ctx.waitUntil(d1ReconcileNightly(env, { readSnapshot, slackPost }).catch(() => {}));   /* not an opsJob: never throws, posts its own Slack line */
     if (String(event.cron || '').startsWith('0 17 ') || String(event.cron || '').startsWith('0 18 ') || String(event.cron || '').startsWith('0 19 ')) {
       const ilHour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hour12: false }).format(new Date(event.scheduledTime || Date.now())));
       if (ilHour === 20) {
@@ -14713,6 +14716,9 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
     }
     if (url.pathname === '/api/tmpl-create' && request.method === 'POST') {   /* 26/11: submit a template to Meta (tmpl-create.js) */
       return handleTmplCreate(request, env, origin, { isAdmin, deny, okJson, logEvent, headerHandle: (u, tok) => metaHeaderHandle(env, u, '1084149031015902', tok) });
+    }
+    if (url.pathname === '/api/sheet-cells' && request.method === 'POST') {   /* 31/12 the workbook's cell count: the last daily reading, or run:true to read it now (sheetcells.js) */
+      return handleSheetCells(request, env, origin, { isAdmin, deny, okJson, alert, resolve: slackResolve });
     }
     if (url.pathname === '/api/d1-mirror' && request.method === 'POST') {   /* 26/11 D1 phase 1: status / sync / reconcile of the sheet mirror (d1mirror.js) */
       return handleD1Mirror(request, env, origin, { isAdmin, deny, okJson, readSnapshot, slackPost });

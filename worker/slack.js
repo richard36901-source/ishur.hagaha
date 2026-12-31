@@ -161,7 +161,7 @@ async function defaultInfoNotify(env, cand) {
    anything that needs HIS decision are not on this list. */
 export const TECH_ALERT_KEYS = ['pacer_crash', 'pacer_sub_crash', 'pacer_calls_crash', 'pacer_failed', 'tmplguard_crash', 'wa_webhook_error', 'sheet_write_plan',
   'backup_fail', 'backup_r2_fail', 'backup_state_fail', 'engine_crash', 'dup_guest_id', 'client_stuck_check', 'channel_health', 'call_queue_stuck', 'promoorder_fail',
-  'paid_recovered', 'paid_sweep_crash'];   /* 17/12 pay-recover.js: a lost payment that was put right by itself, and a crash of the sweep. "Not recovered" is never held: it goes to Slack */
+  'paid_recovered', 'paid_sweep_crash', 'sheet_cells_check'];   /* 31/12 sheetcells.js: the daily cell count could not be read (the full-workbook alert itself, sheet_cells, is never held) */   /* 17/12 pay-recover.js: a lost payment that was put right by itself, and a crash of the sweep. "Not recovered" is never held: it goes to Slack */
 export const TECH_ESCALATE_MS = 2 * 3600e3, TECH_FRESH_MS = 24 * 3600e3;
 /* true = keep this alert out of Slack */
 export async function techAlertHold(env, key, rec = {}, now = Date.now()) {
@@ -214,6 +214,8 @@ export function slackImportant(text, opts = {}) {
   /* 22/12 Richard: a gap between Morning's documents and the payment rows is an alert, so it reaches Slack itself.
      On its first morning (22/12) it was classed "info" and only reached the notifications centre and the next digest. */
   if (/^morning_gap(:|$)/.test(k)) return true;
+  /* 31/12 sheetcells.js: the main workbook is over 85% of Google's 20M cells. On 30/12 it filled up and saving stopped; this must reach Slack itself */
+  if (k === 'sheet_cells') return true;
   const head = String(text || '').split('\n')[0];
   if (/131042|הפייסר|בהחזקה|131047|תקרה|קיבולת|תבנית|קוד אימות/.test(head)) return false;
   return IMPORTANT_RE.test(head);
