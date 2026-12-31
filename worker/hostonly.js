@@ -19,7 +19,7 @@ export function confirmHostOnlyGuests(raw, tokens) {
   for (const g of raw.guests.values) {
     if (!Array.isArray(g) || !tokens.has(String(g[28] || '').trim()) || String(g[15] || '').trim()) continue;
     while (g.length < 16) g.push('');
-    g[15] = 'מגיע'; n++;
+    g[15] = 'מגיע'; g.hostAuto = true; n++;   /* 31/12: the board shows no status for this guest (nobody answered) */
   }
   return n;
 }

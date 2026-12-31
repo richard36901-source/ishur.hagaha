@@ -236,6 +236,8 @@ export function buildDashboard(token, raw, refCount = 0, sent = {}) {
         /* came in through the public RSVP link (Richard 17/09): counted and
            seatable, but no messages or calls until the client unlocks them */
         self: /נרשם מהקישור/.test(g(24)),
+        /* 31/12 Richard: a hostess-only guest counted as מגיע by rule (hostonly.js), not by an answer: the board shows no status */
+        ...(r.hostAuto ? { auto: true } : {}),
         /* the phone round, for the send board's results line */
         tries: Number(g(29)) || 0,
         call_ans: g(22),

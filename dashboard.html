@@ -1390,6 +1390,7 @@
     return '';
   }
   function sendBadge(g) {
+    if (g.auto) return '';   /* 31/12 hostess-only: nothing was sent, nobody answered: no status on the row */
     var afterInvite = data.sends && data.sends.some(function (x) { return x.key === 'invite' && (x.status === 'sent' || x.status === 'passed'); });
     if (!g.sent || g.sent === 'none') return '<span class="sendst none"></span>';   /* Richard 11/11: never paint "לא נשלח" on a guest row — blank, not red */
     if (g.sent === 'sent' || g.status === 'confirmed' || g.status === 'declined' || g.status === 'undecided') {
@@ -1415,7 +1416,7 @@
   /* 29/11 Richard: on an event with its own answer buttons a guest's status reads as the button they chose
      ("מגיעים לכותל"), never "אישרו". → { t, raw (our own words: translate) } | null (the page's own word). */
   function statusWord(g) { var C = window.IshurChoices, t = C && data ? C.statusText(data, g) : null; return t ? { t: t, raw: /^מגיעים( · בלי בחירה)?$/.test(t) } : null; }
-  function statusLabel(g) { var w = statusWord(g); return w ? w.t : (STATUS[g.status] || STATUS.pending).label; }
+  function statusLabel(g) { if (g.auto) return ''; var w = statusWord(g); return w ? w.t : (STATUS[g.status] || STATUS.pending).label; }
   var STATUS = {
     confirmed: { label: 'אישרו', pill: 'yes' },
     declined:  { label: 'לא מגיעים', pill: 'no' },
@@ -2639,7 +2640,7 @@
       var fq = bpLine(g) + fqLine(g);   /* 28/11: the part chosen with the event's own button; 25/11: the follow-up answers on their own full-width line under the row */
       return '<div class="row' + (g.self ? ' self' : '') + (fq ? ' has-fq' : '') + '">' + ck +
              '<span class="row-n' + (g.id && !over ? ' editable' : '') + '"' + (g.id ? ' data-gid="' + esc(g.id) + '" title="לחיצה לעריכת שם וטלפון"' : '') + '>' + (g.name ? escH(g.name) : '<span style="color:var(--ink3)">ללא שם</span>') + (g.self ? ' <span class="self-tag" title="נרשם דרך הקישור לקבוצה. הודעות ותזכורות אליו נפתחות בתוספת">מהקישור</span>' : '') + '<br><span class="row-p">' + escH(g.phone || '') + '</span></span>' +
-             '<span class="row-st"><span class="ic-chip ic-chip-' + st.pill + ' pill ' + st.pill + '"' + (st.own ? ' data-noi18n' : '') + '>' + st.label + '</span>' +
+             '<span class="row-st">' + (g.auto ? '' : '<span class="ic-chip ic-chip-' + st.pill + ' pill ' + st.pill + '"' + (st.own ? ' data-noi18n' : '') + '>' + st.label + '</span>') +
              sendBadge(g) + '</span>' +
              '<span class="row-s">' + (g.seats ? escH(g.seats) : '—') + '</span>' + tbl + '</div>' + fq;
     };
