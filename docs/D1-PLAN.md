@@ -161,7 +161,7 @@ Switch: KV `cfg:d1_dual` = `{"value":"on"}` and the `DB` binding. Default off. M
 | (b) calls | `shirtry:<guest>:<day>` | `marks` (fam `shirtry`). A state of the day, never a `calls` row |
 | | `recmeta:<call_id>` + the end-of-call webhook (`d1Call`) | `calls`: one row per call, two writers merged with COALESCE |
 | (c) messages | `log:<phone>:<ts>` | `messages`: id = `<phone>:<ts>`; the status rewrite updates the row; a delete sets `deleted_at` |
-| (d) answers | every `call_result` at `sheetHookFetch`; a batch write of column P or N | `answers_history`: one row per write, `dedupe` unique. `token` = the first 8 characters. `confirmed` = 1 when the writer answered JSON |
+| (d) answers | every `call_result` at `sheetHookFetch`; a batch write of column P or N | `answers_history`: one row per write, `dedupe` unique. `token` = the first 8 characters. `confirmed` = 1 only when the direct sheet writer answered JSON (0 on the Make path and for batch writes). A handler that runs twice stamps a new time and makes a second row: it is a history of writes |
 | | `rsvpfinal:<guest>` | `marks` (fam `rsvpfinal`) |
 | (e) team | `teamnote:` `teamissue:` | `team_items`: id = the KV key, the document in `raw` |
 

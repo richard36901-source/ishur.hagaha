@@ -70,7 +70,7 @@ test('answers: a batch correction of column P (not a call_result) is noted too, 
     await noteSheetWrite(env, [{ range: 'אורחים!P3', values: [['']] }, { range: 'אורחים!N3', values: [['']] }]);   /* the same correction replayed inside the minute */
     await d1Drain(env);
     const rows = db.rows('SELECT guest_id, rsvp, party, method, confirmed FROM answers_history').map(x => ({ ...x }));
-    assert.deepEqual(rows, [{ guest_id: `G-${T8}-2`, rsvp: '', party: null, method: 'manual', confirmed: 1 }]);
+    assert.deepEqual(rows, [{ guest_id: `G-${T8}-2`, rsvp: '', party: null, method: 'manual', confirmed: 0 }]);
   } finally { globalThis.fetch = realFetch; }
 });
 

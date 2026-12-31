@@ -357,12 +357,13 @@ export function d1AnswerFromHook(env, bodyText, res) {
     return d1Answer(env, { guest_id: String(b.guest_id).trim(), rsvp: b.rsvp, party: b.party, answer: b.answer, call_status: b.call_status === '__keep__' ? null : b.call_status, ts: b.ts, confirmed: json });
   } catch { return false; }
 }
-/* a batchUpdate that wrote column P (answer) or N (party) of guest rows: [{guest_id, rsvp, party}] as snapshot.js resolved them */
+/* a batchUpdate that wrote column P (answer) or N (party) of guest rows: [{guest_id, rsvp, party}] as snapshot.js resolved them.
+   confirmed is 0: snapshot.js notes the write when it was sent OR queued in the outbox for a replay, and cannot tell which. */
 export function d1SheetAnswers(env, list, now = Date.now()) {
   const by = new Map();                                                             /* one batch may carry P and N of a row as two ranges */
   for (const x of list || []) { if (!x || !x.guest_id) continue; const c = by.get(x.guest_id) || {}; by.set(x.guest_id, { guest_id: x.guest_id, rsvp: x.rsvp !== undefined ? x.rsvp : c.rsvp, party: x.party !== undefined ? x.party : c.party }); }
   let n = 0;
-  for (const x of by.values()) if (d1Answer(env, { ...x, method: 'manual', answer: 'עדכון ידני', confirmed: true, ts: new Date(now).toISOString(),
+  for (const x of by.values()) if (d1Answer(env, { ...x, method: 'manual', answer: 'עדכון ידני', confirmed: false, ts: new Date(now).toISOString(),
     dedupe: `sb|${x.guest_id}|${x.rsvp === undefined ? '~' : x.rsvp}|${x.party === undefined ? '~' : x.party}|${Math.floor(now / 60000)}` })) n++;
   return n;
 }

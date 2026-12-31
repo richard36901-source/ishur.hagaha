@@ -13367,8 +13367,9 @@ const WORKER = {
     const inner = { waitUntil: p => { const q = Promise.resolve(p).catch(() => {}); jobs.push(q); ctx.waitUntil(q); } };
     /* 31/12 D1 gate 2: a cron run may send for minutes, so the queue of copies is written every 5 s and once more at the
        end. Nothing at all without the DB binding; with it and the switch off, d1Drain returns at once. */
-    const d1Tick = installD1Dual(env, setKvTap) ? setInterval(() => { d1Drain(env); }, 5000) : null;
-    try { return await WORKER.scheduledMain(event, env, inner); } finally { await Promise.allSettled(jobs); if (d1Tick) { clearInterval(d1Tick); await d1Drain(env, { stats: true }); } await endInvocation(env, meter, { force: true }).catch(() => {}); }
+    /* each timed drain is held (and given to ctx.waitUntil), so a batch that a tick started is finished before the run ends */
+    const d1Ticks = []; const d1Tick = installD1Dual(env, setKvTap) ? setInterval(() => { const p = d1Drain(env); d1Ticks.push(p); try { ctx.waitUntil(p); } catch {} }, 5000) : null;
+    try { return await WORKER.scheduledMain(event, env, inner); } finally { await Promise.allSettled(jobs); if (d1Tick) { clearInterval(d1Tick); await Promise.allSettled(d1Ticks); await d1Drain(env, { stats: true }); } await endInvocation(env, meter, { force: true }).catch(() => {}); }
   },
   /* the morning run: reports (and, next stage, the guest sending waves) */
   async scheduledMain(event, env, ctx) {
