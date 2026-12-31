@@ -127,7 +127,7 @@ The KV side is what saves money. kvmeter's `kvmeter:<day>` top prefixes pick the
   - Unnamed columns keep their letters until the headers are confirmed.
   - The hash memo is per isolate. Suppose isolate A writes a change and the row is reverted in the sheet before isolate A refreshes again. Isolate B, whose memo still says "unchanged", does not rewrite it. That row stays stale in D1 until the nightly full pass, and the same holds for a delete followed by a revive. The nightly `drift` number shows exactly these cases.
   - Isolates also re-write each other's rows, because each one learns D1's state only from its own passes or a cold load. The write estimate above is therefore a lower bound; ×2–3 still leaves it under 5% of the included writes.
-  - Side finding, not changed here: `noteHookWrite` in snapshot.js patches party into column 16, while sheetsdirect.js `CALL_COLS` and the boards use column 13.
+  - Side finding of 26/11, closed: `noteHookWrite` in snapshot.js patched the party count into column 16. It was fixed on 01/12 (it now writes column 13, as sheetsdirect.js `CALL_COLS` and the boards do). Gate 2 added a test that pins it (worker/test/d1write-answers.test.mjs).
 
 ## Gate 1 as built (feat/d1-gate1, 31/12/2026)
 
@@ -148,4 +148,37 @@ Richard approved on 31/12: "start the full move to D1", after the main workbook 
   - The 19:00 cron reads the flag before the sheet, and reads the sheet fresh (`probe`).
 - **Cost at 11,100 guests and 80 events:** see the report `.sdlc/d1-gate1/REPORT.md`. About 1.4M rows written and 0.1 to 2B rows read a month, about 20 MB. All inside the included amounts: $0.
 - **Also in this branch:** `worker/sheetcells.js`, the daily cell count of the main workbook with a P0 alert over 85% of 20,000,000 cells (key `sheet_cells`), and `POST /api/sheet-cells`.
+
+## Gate 2 as built (feat/d1-gate2, 31/12/2026)
+
+Switch: KV `cfg:d1_dual` = `{"value":"on"}` and the `DB` binding. Default off. Module: worker/d1write.js. Migration: worker/d1/migrations/0002_dual_write.sql (additive; applied to `ishur-staging` on 31/12, not to `ishur-main`).
+
+**How a write is copied.** The KV families are not instrumented at each write site. kvmeter.js already wraps `env.RATE` for the whole Worker. Its `put` and `delete` now tell d1write.js about the call after KV took it. d1write.js puts `{key, value, expiry, time}` in a queue in memory (at most 5,000 rows). `d1Drain` writes the queue with `db.batch` (100 statements, 3 s wait): after every response (`ctx.waitUntil`), after every background job of a request, every 5 s in a cron run and at its end. Two writes are not KV and are noted by hand: the answer written to the guest row, and the end-of-call record.
+
+| Family | Source | D1 |
+|---|---|---|
+| (a) sends | `wsent:` `wfail:` `wferr:` `wdead:` `wst:` `<token>:<wave>:<phone>`, `wamid:<id>` | `sends`: one row per (token, wave, phone); one column set per marker (`sent`, `fail`, `err`, `dead`, `dlv`, each with `_ms` and `_exp`), `wa_id`; `status`, `code`, `tries` derived |
+| (b) calls | `shirtry:<guest>:<day>` | `marks` (fam `shirtry`). A state of the day, never a `calls` row |
+| | `recmeta:<call_id>` + the end-of-call webhook (`d1Call`) | `calls`: one row per call, two writers merged with COALESCE |
+| (c) messages | `log:<phone>:<ts>` | `messages`: id = `<phone>:<ts>`; the status rewrite updates the row; a delete sets `deleted_at` |
+| (d) answers | every `call_result` at `sheetHookFetch`; a batch write of column P or N | `answers_history`: one row per write, `dedupe` unique. `token` = the first 8 characters. `confirmed` = 1 when the writer answered JSON |
+| | `rsvpfinal:<guest>` | `marks` (fam `rsvpfinal`) |
+| (e) team | `teamnote:` `teamissue:` | `team_items`: id = the KV key, the document in `raw` |
+
+**Rules that the tests hold.** Switch off: one memoised read of the flag per isolate per 5 minutes, zero D1 queries. A D1 fault (throw, reject, hang) never reaches the KV write, the send or the call: the copy starts after KV answered, waits 3 s at most, is tried twice, then is counted as failed; three failed batches open a 60 s breaker (rows counted as dropped). Every value carries the time of its KV write and replaces only an older value, so a replay or two isolates in the wrong order end in the same single row. Nothing is logged.
+
+**Changes to this plan.**
+- `guests.rsvp` is NOT dual-written. The mirror owns the guests row. A second writer would leave D1 wrong after a failed sheet write with the row hash unchanged, and the mirror would never heal it.
+- `shirtry:` is not folded into `calls`. It is a per-day lock with deletes, so it is a `marks` row.
+- One `status` column cannot hold five markers. Each marker has its own columns; `status` is derived.
+- The entry condition of gate 2 (a week of clean production nights of the mirror) is not met: gate 1 went live on 31/12. The code ships with the switch off. Turn it on in production only after 7 clean nights.
+
+**Counters and the nightly diff.** `dual_stats` holds written / failed / dropped per family per Israel day. With the switch on, the nightly job (after the mirror check) samples 3 events (nearest to today) and a moving window of 10 guests each. It compares the guest row in the sheet with D1, and D1 with KV for `wsent`, `wdead`, `wst` (waves 1 and 2), `shirtry` of today, `rsvpfinal`, and the newest 20 messages, 10 team items and 10 calls of the day. KV is read by key only, at most 300 reads. Rows younger than 10 minutes are not judged. A value that only KV holds is `kv_only` (written before the switch), not a difference. Slack gets a line only for a difference, a failed or dropped write, or a check that failed. The verdict is a `mirror_runs` row of kind `dualdiff`. By hand: `POST /api/d1-mirror {"action":"dual-status"}` and `{"action":"dual-diff"}`.
+
+**Backfill plan (not built).** Per event, when it is next read in gate 3, never in bulk:
+1. The reader finds no `marks` row `backfill:<token>`.
+2. A background job reads KV by keys made from the guest list of that event: `wsent`, `wdead`, `wst` for each wave the event has sent, and `rsvpfinal` per guest. It reads at most 400 keys per invocation and keeps a cursor in the `marks` row.
+3. It writes them with time 1, so a real write always wins.
+4. Until the row says `done`, the reader of that event stays on KV.
+Cost: about 13 keys per guest. 11,100 guests = about 145,000 KV reads once (inside the plan; $0.07 at list price) and about 60,000 D1 rows. `log:` keys cannot be made from the guest list. Do not backfill them: the messages reader falls back to KV for a conversation that started before the switch date, until the KV entries expire (400 days). `shirtry:` needs no backfill (2 days). Team items: one pass over `teamissueidx` (an index the Worker already keeps), under 500 reads.
 
