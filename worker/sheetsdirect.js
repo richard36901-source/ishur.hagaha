@@ -35,6 +35,7 @@
      · Every row write confirms the id cell at that row right before writing.
    ========================================================================== */
 import { parseSa, signedJwt, PROD_SHEET_ID } from './gsheets.js';
+import { d1AnswerFromHook } from './d1write.js';   /* 31/12 D1 gate 2: every call_result that the sheet took is also noted for answers_history */
 
 const API = 'https://sheets.googleapis.com/v4/';
 const RW_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
@@ -173,7 +174,9 @@ export async function sheetHookFetch(env, url, init = {}, fetcher = fetch) {
   const body = init && typeof init.body === 'string' && init.body.trim().startsWith('{') ? init.body : null;
   if ((isBrain || isEvents) && body !== null && await directOn(env)) {
     const r = await (isBrain ? brainDirect(env, body, fetcher) : eventsDirect(env, body, fetcher)).catch(() => respond(502, '{"error":"direct"}'));
-    if (r) return r;
+    if (r) { if (isEvents) d1AnswerFromHook(env, body, r); return r; }
   }
-  return fetcher(url, init);
+  const r = await fetcher(url, init);
+  if (isEvents && body !== null) d1AnswerFromHook(env, body, r);   /* 31/12 D1 gate 2: the answer that was just written, noted for D1 (a queue push; nothing without DB + cfg:d1_dual) */
+  return r;
 }

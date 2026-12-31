@@ -311,3 +311,59 @@ family('messages', ['log'], (op, rest, iso) => {
     Object.keys(extra).length ? fit(JSON.stringify(extra)) : null, op.t, null] };
 });
 /* ══ end (c) ══ */
+
+/* ══ (d) answers ═══════════════════════════════════════════════════════════
+   The answer itself lives in the guest row of the sheet, so it is noted where the Worker writes it:
+     · sheetsdirect.js sheetHookFetch, the one door of every call_result (a call, a WhatsApp reply, the link, the team)
+     · snapshot.js noteSheetWrite, a batch that wrote column P or N (the corrections and reopen routes)
+   → one row of `answers_history` per write; `dedupe` makes a replay a no-op.
+   rsvpfinal:<guest> (the final-answer marker; deleted on a correction) → `marks`. */
+const SQL_ANSWER = `INSERT OR IGNORE INTO answers_history (token, guest_id, rsvp, party, method, source_id, who, at, day, dedupe, answer, call_status, confirmed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+family('answers', ['rsvpfinal'], (op, rest) => {
+  if (!rest) return null;
+  return { sql: SQL_MARK, args: ['rsvpfinal', rest, rest, null, op.del ? null : String(op.v), op.t, op.del ? null : op.exp] };
+});
+family('answers', ['@answer'], op => {
+  const a = op.a;   /* token = the first 8 characters of the event token, as in the guest id */
+  return { sql: SQL_ANSWER, args: [tok8Of(a.guest_id) || String(a.token || '').slice(0, 8), String(a.guest_id), a.rsvp == null ? null : String(a.rsvp), int(a.party), nz(a.method), nz(a.source_id), nz(a.who), a.at, ilDay(Date.parse(a.at) || op.t), a.dedupe, nz(a.answer), a.call_status == null ? null : String(a.call_status), a.confirmed ? 1 : 0] };
+});
+/* An answer written to the guest row. a: {guest_id, rsvp, party, answer, call_status, ts, method, source_id, who, token, confirmed}.
+   '__keep__' means "this cell was not written". Nothing is noted when neither the answer nor the party count was written. */
+export function d1Answer(env, a) {
+  try {
+    if (!env || !env.DB || !a || !a.guest_id) return false;
+    const keep = v => v === '__keep__' || v === undefined;
+    if (keep(a.rsvp) && keep(a.party)) return false;
+    const s = stateOf(env.DB); const t = Date.now();
+    /* every sender stamps ts as an ISO instant; anything else (a dd/mm text would be read as mm/dd) is not trusted */
+    const at = /^\d{4}-\d{2}-\d{2}T/.test(String(a.ts || '')) && Number.isFinite(Date.parse(a.ts)) ? new Date(Date.parse(a.ts)).toISOString() : new Date(t).toISOString();
+    const rsvp = keep(a.rsvp) ? null : String(a.rsvp == null ? '' : a.rsvp), party = keep(a.party) ? null : a.party;
+    const label = String(a.answer || '');
+    const method = a.method || (/וואטסאפ/.test(label) ? 'wa' : /SMS|קישור/i.test(label) ? 'link' : null);
+    return enqueue(s, { fam: 'answer', t, a: { ...a, rsvp, party, at, method,
+      /* the caller's own timestamp is part of the key: the same write replayed (an outbox retry, a second isolate) is one row */
+      dedupe: a.dedupe || `${a.guest_id}|${at}|${rsvp == null ? '~' : rsvp}|${party == null ? '~' : party}` } });
+  } catch { return false; }
+}
+/* sheetsdirect.js sheetHookFetch: the one door of every call_result. bodyText is what was sent, res the writer's answer.
+   Nothing is noted unless the writer answered 200. 'confirmed' = it answered JSON (a row was written); a bare text
+   "Accepted" is what the door answers when the guest row was not found. */
+export function d1AnswerFromHook(env, bodyText, res) {
+  try {
+    if (!env || !env.DB || !res || res.status !== 200 || typeof bodyText !== 'string' || bodyText.indexOf('call_result') < 0) return false;
+    if (flagMemo(stateOf(env.DB), Date.now()) === false) return false;
+    const b = pj(bodyText); if (!b || b.event_type !== 'call_result' || !b.guest_id) return false;
+    let json = false; try { json = /json/i.test(String(res.headers.get('Content-Type') || '')); } catch {}
+    return d1Answer(env, { guest_id: String(b.guest_id).trim(), rsvp: b.rsvp, party: b.party, answer: b.answer, call_status: b.call_status === '__keep__' ? null : b.call_status, ts: b.ts, confirmed: json });
+  } catch { return false; }
+}
+/* a batchUpdate that wrote column P (answer) or N (party) of guest rows: [{guest_id, rsvp, party}] as snapshot.js resolved them */
+export function d1SheetAnswers(env, list, now = Date.now()) {
+  const by = new Map();                                                             /* one batch may carry P and N of a row as two ranges */
+  for (const x of list || []) { if (!x || !x.guest_id) continue; const c = by.get(x.guest_id) || {}; by.set(x.guest_id, { guest_id: x.guest_id, rsvp: x.rsvp !== undefined ? x.rsvp : c.rsvp, party: x.party !== undefined ? x.party : c.party }); }
+  let n = 0;
+  for (const x of by.values()) if (d1Answer(env, { ...x, method: 'manual', answer: 'עדכון ידני', confirmed: true, ts: new Date(now).toISOString(),
+    dedupe: `sb|${x.guest_id}|${x.rsvp === undefined ? '~' : x.rsvp}|${x.party === undefined ? '~' : x.party}|${Math.floor(now / 60000)}` })) n++;
+  return n;
+}
+/* ══ end (d) ══ */

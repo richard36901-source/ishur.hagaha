@@ -57,6 +57,7 @@
    ========================================================================== */
 
 import { readSnapshotDirect } from './gsheets.js';
+import { d1SheetAnswers } from './d1write.js';
 import { mirrorAfterRefresh } from './d1mirror.js';   /* 26/11 D1 phase 1: mirror of the sheet as read (no-op without the DB binding) */
 
 export const K = {
@@ -205,6 +206,14 @@ export async function noteSheetWrite(env, data) {
   const st = stateOf(env);
   /* a row past the end of what we hold is an append — the cache cannot know it */
   const e = st.entry;
+  /* 31/12 D1 gate 2: a batch that wrote the answer (P) or the party count (N) of guest rows is an answer too (the
+     corrections and reopen routes write this way, not through call_result). The guest id comes from the row this
+     isolate already holds; no read. Nothing without DB + cfg:d1_dual. */
+  if (env.DB && e) { try {
+    const hit = [];
+    for (const o of ops) { if (o.k !== 'guests' || !(15 in o.cells || 13 in o.cells)) continue; const row = (((e.raw || {}).guests || {}).values || [])[o.row]; const id = row ? String(row[2] || '').trim() : ''; if (id) hit.push({ guest_id: id, rsvp: 15 in o.cells ? o.cells[15] : undefined, party: 13 in o.cells ? o.cells[13] : undefined }); }
+    if (hit.length) d1SheetAnswers(env, hit);
+  } catch {} }
   if (!e || ops.some(o => !Array.isArray(((e.raw || {})[o.k] || {}).values) || o.row >= e.raw[o.k].values.length)) await markSnapDirty(env, 'all');
   await addPatch(env, ops);
 }
