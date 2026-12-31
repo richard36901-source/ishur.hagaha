@@ -367,3 +367,21 @@ export function d1SheetAnswers(env, list, now = Date.now()) {
   return n;
 }
 /* ══ end (d) ══ */
+
+/* ══ (e) team items ════════════════════════════════════════════════════════
+   teamnote:<ts>:<id> (teamnotes.js) and teamissue:<id> (teamissues.js) → one row of `team_items`, id = the KV key,
+   with the whole document in `raw`. */
+const TEAM_COLS = ['kind', 'type', 'title', 'text', 'status', 'event_token', 'opener', 'assignee', 'at', 'done_at', 'raw', 'at_ms', 'exp', 'deleted_at'];
+const SQL_TEAM = `INSERT INTO team_items (id, ${TEAM_COLS.join(', ')}) VALUES (?, ${TEAM_COLS.map(() => '?').join(', ')})
+  ON CONFLICT(id) DO UPDATE SET ${TEAM_COLS.map(c => `${c}=excluded.${c}`).join(', ')} WHERE team_items.at_ms IS NULL OR excluded.at_ms >= team_items.at_ms`;
+const SQL_TEAM_DEL = `INSERT INTO team_items (id, kind, at, at_ms, deleted_at) VALUES (?, ?, ?, ?, ?)
+  ON CONFLICT(id) DO UPDATE SET deleted_at=excluded.deleted_at, at_ms=excluded.at_ms WHERE team_items.at_ms IS NULL OR excluded.at_ms >= team_items.at_ms`;
+family('team', ['teamnote', 'teamissue'], (op, _rest, iso) => {
+  const kind = op.p === 'teamnote' ? 'note' : 'issue';
+  if (op.del) return { sql: SQL_TEAM_DEL, args: [op.k, kind, iso, op.t, iso] };
+  const r = pj(op.v); if (!r || typeof r !== 'object') return null;
+  const ev = r.event && typeof r.event === 'object' ? r.event : null;
+  return { sql: SQL_TEAM, args: [op.k, kind, nz(r.type), nz(r.title), fit(r.text == null ? null : String(r.text)), nz(r.status), nz(ev ? ev.t8 : r.invoice_token), nz(r.opener), nz(r.assignee),
+    nz(r.at) || nz(r.created_at) || iso, nz(r.done_at) || (r.status === 'done' || r.status === 'closed' ? nz(r.updated_at) : null), fit(op.v), op.t, op.exp, null] };
+});
+/* ══ end (e) ══ */
