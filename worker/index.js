@@ -31,7 +31,7 @@ import { handleTmplCreate } from './tmpl-create.js';
 import { handleStdText, WABA as STD_WABA } from './std-staff.js';   /* 07/12 Save the Date wording from staff */
 import { applyBtnMap, listParts as btnListParts, btnMapOf, putPart as btnPutPart, hideUnchosen as btnHideUnchosen, handleBtnMap, validateButtons, buttonsComponent, onCustomTemplateStatus, handleGuestChoice } from './btn-map.js';
 import { checkSheetCells, handleSheetCells } from './sheetcells.js';   /* 31/12: the main workbook's cell count, once a day; P0 over 85% of Google's 20M */
-import { installD1Dual, d1Drain, d1Ctx } from './d1write.js';   /* 31/12 D1 gate 2: what the Worker writes to KV / the sheet is also copied to D1 (DB binding + KV cfg:d1_dual, off by default) */
+import { installD1Dual, d1Drain, d1Ctx, d1Call } from './d1write.js';   /* 31/12 D1 gate 2: what the Worker writes to KV / the sheet is also copied to D1 (DB binding + KV cfg:d1_dual, off by default) */
 import { handleD1Mirror, reconcileNightly as d1ReconcileNightly } from './d1mirror.js';   /* 26/11 D1 phase 1: sheet mirror (DB binding + KV cfg:d1_mirror; production bound 31/12, flag off by default) */
 import * as audit from './audit.js';
 import { parseGuestFile, guestsFromRows, nextGuestSeq, reidPlan, dupGuestIds } from './parse.js';
@@ -3499,6 +3499,11 @@ async function processRetellEvent(env, body) {
     /* 22/10: the recording and the full transcript are kept by us (Retell
        deletes them), and the live log shows them in Hebrew. */
     const kept = await audit.keepCall(env, c0, { kind: meta0.kind, token: meta0.token, event_name: (c0.retell_llm_dynamic_variables || {}).event_name || '', outcome: action.result ? action.result.rsvp : '' }).catch(() => null);
+    /* 31/12 D1 gate 2: what only this webhook knows about the call (the guest, the answer, why it ended) joins the kept
+       record in D1 calls. A queue push; nothing without DB + cfg:d1_dual. */
+    d1Call(env, { call_id: action.call_id || c0.call_id, token: meta0.token, guest_id: meta0.guest_id || action.guest_id, kind: meta0.kind || 'guest',
+      started_at: c0.start_timestamp ? new Date(c0.start_timestamp).toISOString() : '', duration_ms: c0.start_timestamp && c0.end_timestamp ? c0.end_timestamp - c0.start_timestamp : null,
+      rsvp: action.result && action.result.rsvp !== '__keep__' ? action.result.rsvp : '', party: action.party_size, disconnection_reason: c0.disconnection_reason, summary: ca0.call_summary });
     /* Richard 22/10: the line says who was called and for which event */
     const dv0 = c0.retell_llm_dynamic_variables || {};
     const gName0 = String(dv0.guest_name || dv0.lead_name || dv0.caller_name || dv0.name || '').trim();

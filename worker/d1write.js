@@ -259,3 +259,34 @@ family('sends', ['wamid'], (op, rest, iso) => {
   return { sql: SQL_WA, args: [String(m.token), String(m.wave || 1), String(m.phone), iso, ilDay(op.t), rest, op.t] };
 });
 /* ══ end (a) ══ */
+
+/* ══ (b) calls ═════════════════════════════════════════════════════════════
+   shirtry:<guest>:<day> ('1' = rung today, 'skip'; deleted when the try is given back) → `marks`. It is a state of
+   the day, NOT a call: it never makes a `calls` row.
+   recmeta:<call_id> (audit.keepCall: the kept record of every call) and d1Call (the end-of-call webhook: the guest,
+   the answer, why it ended) → one row of `calls`. Two writers, one row: each keeps what the other wrote. */
+const CALL_COLS = ['token', 'guest_id', 'phone', 'agent', 'kind', 'started_at', 'day', 'duration_ms', 'outcome', 'rsvp', 'party', 'disconnection_reason', 'recording_key', 'summary'];
+const SQL_CALL = `INSERT INTO calls (call_id, ${CALL_COLS.join(', ')}) VALUES (?, ${CALL_COLS.map(() => '?').join(', ')})
+  ON CONFLICT(call_id) DO UPDATE SET ${CALL_COLS.map(c => `${c}=COALESCE(excluded.${c}, calls.${c})`).join(', ')}`;
+family('calls', ['shirtry'], (op, rest) => {
+  const m = /^(.+):(\d{4}-\d{2}-\d{2})$/.exec(rest); if (!m) return null;
+  return { sql: SQL_MARK, args: ['shirtry', rest, m[1], m[2], op.del ? null : String(op.v), op.t, op.del ? null : op.exp] };
+});
+family('calls', ['recmeta'], (op, rest, iso) => {
+  if (op.del || !rest) return null;
+  const r = pj(op.v); if (!r) return null;
+  const started = nz(r.at) || iso;
+  return { sql: SQL_CALL, args: [rest, nz(r.token), null, nz(r.phone), nz(r.agent), null, started, ilDay(Date.parse(started) || op.t), int(r.duration_ms), nz(r.outcome), null, null, null, Number(r.bytes) > 0 ? 'rec/' + rest : null, null] };
+});
+family('calls', ['@call'], (op, _rest, iso) => {
+  const c = op.c; const started = nz(c.started_at) || iso;
+  return { sql: SQL_CALL, args: [String(c.call_id), nz(c.token), nz(c.guest_id), nz(c.phone), nz(c.agent), nz(c.kind), started, ilDay(Date.parse(started) || op.t), int(c.duration_ms), nz(c.outcome), nz(c.rsvp), int(c.party), nz(c.disconnection_reason), nz(c.recording_key), nz(c.summary) == null ? null : String(c.summary).slice(0, 1000)] };
+});
+/* index.js, end of a call. c: {call_id, token, guest_id, kind, started_at, duration_ms, rsvp, party, disconnection_reason, summary} */
+export function d1Call(env, c) {
+  try {
+    if (!env || !env.DB || !c || !c.call_id) return false;
+    return enqueue(stateOf(env.DB), { fam: 'call', t: Date.now(), c });
+  } catch { return false; }
+}
+/* ══ end (b) ══ */
