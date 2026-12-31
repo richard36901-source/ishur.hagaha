@@ -31,6 +31,7 @@ import { handleTmplCreate } from './tmpl-create.js';
 import { handleStdText, WABA as STD_WABA } from './std-staff.js';   /* 07/12 Save the Date wording from staff */
 import { applyBtnMap, listParts as btnListParts, btnMapOf, putPart as btnPutPart, hideUnchosen as btnHideUnchosen, handleBtnMap, validateButtons, buttonsComponent, onCustomTemplateStatus, handleGuestChoice } from './btn-map.js';
 import { checkSheetCells, handleSheetCells } from './sheetcells.js';   /* 31/12: the main workbook's cell count, once a day; P0 over 85% of Google's 20M */
+import { installD1Dual, d1Drain, d1Ctx } from './d1write.js';   /* 31/12 D1 gate 2: what the Worker writes to KV / the sheet is also copied to D1 (DB binding + KV cfg:d1_dual, off by default) */
 import { handleD1Mirror, reconcileNightly as d1ReconcileNightly } from './d1mirror.js';   /* 26/11 D1 phase 1: sheet mirror (DB binding + KV cfg:d1_mirror; production bound 31/12, flag off by default) */
 import * as audit from './audit.js';
 import { parseGuestFile, guestsFromRows, nextGuestSeq, reidPlan, dupGuestIds } from './parse.js';
@@ -40,7 +41,7 @@ import { logRow, logUpdate, flushSheetLogs, readTabTail, readTabAll, upsertClien
 import { proxy as evProxy, appendTab, sheetId } from './evlog.js';
 import { installStagingGuard, wrapEmail, isStaging, isAllowedPhone } from './staging-guard.js';
 import { warmStatus, boardFast, timed } from './status-warm.js';   /* 28/11 board-speed: the board's KV reads start together */
-import { meterEnv, beginInvocation, endInvocation, dailyRollup } from './kvmeter.js';   /* 25/11 the KV bill: every KV call counted by prefix, no extra reads */   /* dev-staging 12/11: staging never reaches a real guest */
+import { meterEnv, beginInvocation, endInvocation, dailyRollup, setKvTap } from './kvmeter.js';   /* 25/11 the KV bill: every KV call counted by prefix, no extra reads */   /* dev-staging 12/11: staging never reaches a real guest */
 import { createInvoice, createCreditInvoice, token as morningToken, invoiceTerms, HOSTESS_TERMS } from './invoice.js';
 import { handleRefund, readRefunds, refundByTok8, refundsOf, refundView } from './refunds.js';   /* 16/12 refunds */
 import { safeCallParty, invitedFromCall } from './shir.js';   /* 23/11 headcount guard */
@@ -13359,7 +13360,10 @@ const WORKER = {
     installStagingGuard(env); env = meterEnv(wrapEmail(env));
     const jobs = []; const meter = beginInvocation(env, 'cron ' + String(event.cron || ''));
     const inner = { waitUntil: p => { const q = Promise.resolve(p).catch(() => {}); jobs.push(q); ctx.waitUntil(q); } };
-    try { return await WORKER.scheduledMain(event, env, inner); } finally { await Promise.allSettled(jobs); await endInvocation(env, meter, { force: true }).catch(() => {}); }
+    /* 31/12 D1 gate 2: a cron run may send for minutes, so the queue of copies is written every 5 s and once more at the
+       end. Nothing at all without the DB binding; with it and the switch off, d1Drain returns at once. */
+    const d1Tick = installD1Dual(env, setKvTap) ? setInterval(() => { d1Drain(env); }, 5000) : null;
+    try { return await WORKER.scheduledMain(event, env, inner); } finally { await Promise.allSettled(jobs); if (d1Tick) { clearInterval(d1Tick); await d1Drain(env, { stats: true }); } await endInvocation(env, meter, { force: true }).catch(() => {}); }
   },
   /* the morning run: reports (and, next stage, the guest sending waves) */
   async scheduledMain(event, env, ctx) {
@@ -13574,12 +13578,15 @@ const WORKER = {
     /* 19/12 leads-own.js: with LEADS_OWN on, code gated on the monday token keeps working when the token is gone (monday is never called) */
     if (String(env.LEADS_OWN || 'off') === 'on' && !env.MONDAY_API_TOKEN) env = { ...env, MONDAY_API_TOKEN: 'own-mode' };
     installStagingGuard(env); env = meterEnv(wrapEmail(env));
+    /* 31/12 D1 gate 2: the copies queued by this request are written after the answer went out (ctx.waitUntil), and
+       again after every background job of the request. Without the DB binding ctx is the very same object. */
+    if (installD1Dual(env, setKvTap)) ctx = d1Ctx(env, ctx);
     /* 07/12 ipguard.js: blocked IPs and honeypot traps, before anything else */
     { const gd = { slack: (e, t, o) => slackPost(e, t, { oneoff: true, ...(o || {}) }), audit: (e, r) => logEvent(e, r) };
       const gr = await ipGuard(request, env, gd).catch(() => null); if (gr) return gr;
       if (await bodyHasFakeKey(request).catch(() => false)) { const g2 = await ipGuard(new Request(request.url + (request.url.includes('?') ? '&' : '?') + 'k=' + IP_FAKE_KEY, { method: 'GET', headers: request.headers }), env, gd).catch(() => null); if (g2) return g2; } }
     const meter = beginInvocation(env, request.method + ' ' + new URL(request.url).pathname.replace(/[0-9a-f-]{20,}|\d{6,}/gi, '#'));
-    const done = () => { const p = endInvocation(env, meter).catch(() => {}); try { ctx.waitUntil(p); } catch {} };
+    const done = () => { const p = endInvocation(env, meter).catch(() => {}); try { ctx.waitUntil(p); } catch {} if (env.DB) { try { ctx.waitUntil(d1Drain(env)); } catch {} } };
     try {
       { const og = await mcpOauthRoute(request, env, ctx, mcpOauthDeps()); if (og) return hardenResponse(og); }   /* 16/12 MCP sign-in (mcp-oauth.js): /authorize, /oauth/*, and /mcp with the token resolver; null = not its path, or the server is off */
       { const mr = await mcpRoute(request, env, ctx, mcpDeps()); if (mr) return hardenResponse(mr); }   /* 15/12 MCP (mcp.js): its own sign-in, so it answers before the back-office gate; null = not an MCP path */

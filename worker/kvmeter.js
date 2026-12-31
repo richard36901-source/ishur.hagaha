@@ -46,7 +46,7 @@ function makeMeter(raw) {
     iso: Math.random().toString(36).slice(2, 10),
     tot: newTotals(ilDay()),
     frames: new Set(),
-    lastFlush: Date.now(), dirty: false,
+    lastFlush: Date.now(), dirty: false, tap: null,
   };
   const bump = (op, key) => {
     const p = prefixOf(key);
@@ -68,8 +68,10 @@ function makeMeter(raw) {
     get(k, o) { if (o === undefined) { const w = live('g:' + k); if (w) return w; } bump('get', k); return raw.get(k, o); },
     getWithMetadata(k, o) { bump('get', k); return raw.getWithMetadata(k, o); },
     list(o) { const w = warm.size ? live(listKey(o)) : null; if (w) return w; bump('list', o && o.prefix); return raw.list(o); },
-    put(k, v, o) { drop(k); bump('put', k); return raw.put(k, v, o); },
-    delete(k) { drop(k); bump('del', k); return raw.delete(k); },
+    /* 31/12 D1 gate 2 (d1write.js): st.tap, when set, is told about every put / delete AFTER the KV call was made, with
+       the call's own promise. It is synchronous and guarded: the caller gets exactly the promise KV returned. */
+    put(k, v, o) { drop(k); bump('put', k); const p = raw.put(k, v, o); if (st.tap) { try { st.tap('put', k, v, o, p); } catch {} } return p; },
+    delete(k) { drop(k); bump('del', k); const p = raw.delete(k); if (st.tap) { try { st.tap('delete', k, undefined, undefined, p); } catch {} } return p; },
     [WARM](gets, lists) {
       for (const k of gets || []) if (!live('g:' + k)) { bump('get', k); keep('g:' + k, Promise.resolve().then(() => raw.get(k))); }
       for (const o of lists || []) { const lk = listKey(o); if (!live(lk)) { bump('list', o && o.prefix); keep(lk, Promise.resolve().then(() => raw.list(o))); } }
@@ -84,6 +86,13 @@ export function meterEnv(env) {
   let m = WRAPS.get(env.RATE);
   if (!m) { m = makeMeter(env.RATE); WRAPS.set(env.RATE, m); WRAPS.set(m.proxy, m); }
   return { ...env, RATE: m.proxy };
+}
+/* one observer of the wrapped namespace's writes, set once per isolate (make() is called only the first time). No meter → false. */
+export function setKvTap(env, make) {
+  const m = env && env.RATE ? WRAPS.get(env.RATE) : null;
+  if (!m) return false;
+  if (!m.st.tap) m.st.tap = make();
+  return true;
 }
 export const meterOf = env => (env && env.RATE ? WRAPS.get(env.RATE) || null : null);
 export const rawKv = env => (env && env.RATE && env.RATE[RAW]) || (env && env.RATE) || null;
