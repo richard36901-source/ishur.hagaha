@@ -385,3 +385,147 @@ family('team', ['teamnote', 'teamissue'], (op, _rest, iso) => {
     nz(r.at) || nz(r.created_at) || iso, nz(r.done_at) || (r.status === 'done' || r.status === 'closed' ? nz(r.updated_at) : null), fit(op.v), op.t, op.exp, null] };
 });
 /* ══ end (e) ══ */
+
+/* ══ the nightly sample diff ═══════════════════════════════════════════════ */
+/* The size of the sample is set by the Worker's limit of 1,000 subrequests per invocation, which the nightly cron
+   shares with its other jobs: 3 events × 10 guests × (2 waves × 3 markers + 2 marks) = 240 KV reads, plus at most
+   40 for the rows checked from the D1 side. MAX_KV_READS stops the diff whatever the arguments. The window of guests
+   moves every night, so an event of 300 guests is covered in a month. */
+export const SAMPLE_EVENTS = 3, SAMPLE_GUESTS = 10, SETTLE_MS = 10 * 60e3, MAX_KV_READS = 300, MAX_KV_ERRORS = 5;
+const DIFF_WAVES = ['1', '2'];
+const MISS = Symbol('kv-read-failed');
+const digits = v => String(v || '').replace(/\D/g, '');
+const normPhone = v => { const d = digits(v); return d.startsWith('972') ? d : d.startsWith('0') ? '972' + d.slice(1) : d; };
+function eventDay(v) {
+  const s = String(v || '').trim(); let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = /^(\d{1,2})[./](\d{1,2})[./](\d{2,4})/.exec(s); if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  return '';
+}
+/* the events nearest to today (the ones being sent and called now), at most n */
+export function sampleEvents(raw, today, n = SAMPLE_EVENTS) {
+  const out = [];
+  for (const r of (raw && raw.events && raw.events.values) || []) {
+    const token = String((r || [])[1] || '').trim(); const d = eventDay((r || [])[6]);
+    if (!token || !d || String(r[27] || '').trim()) continue;
+    out.push({ token, day: d, dist: Math.abs(Date.parse(d) - Date.parse(today)) / 86400e3 });
+  }
+  return out.sort((a, b) => a.dist - b.dist || (a.token < b.token ? -1 : 1)).slice(0, n);
+}
+const live = (v, exp, nowS) => (v != null && (exp == null || exp > nowS) ? String(v) : null);
+
+/* Compares D1 with its sources for a sample: a few events, a window of their guests, a few of today's rows.
+   KV is read by known keys only (never list()). The output holds counts and guest ids, never a phone or a text.
+   kv_only = KV has a value D1 does not: written before the switch (no backfill yet) or a lost copy.
+   diff    = D1 holds something KV / the sheet does not say. */
+export async function dualDiff(env, raw, { now = Date.now(), events = SAMPLE_EVENTS, guests = SAMPLE_GUESTS, maxKv = MAX_KV_READS } = {}) {
+  maxKv = Math.min(Number(maxKv) || MAX_KV_READS, MAX_KV_READS);
+  const fams = {}; const F = f => fams[f] || (fams[f] = { checked: 0, match: 0, diff: 0, kv_only: 0 });
+  const examples = []; const ex = (fam, what, id) => { if (examples.length < 12) examples.push({ fam, what, id: String(id).slice(0, 60) }); };
+  /* a read that failed, or that the cap refused, is MISS: the value is not judged (never counted as a difference) */
+  let kvReads = 0, kvErrors = 0, capped = false;
+  const kget = async k => { if (kvReads >= maxKv) { capped = true; return MISS; } kvReads++; try { return await env.RATE.get(k); } catch { kvErrors++; return MISS; } };
+  const nowS = Math.floor(now / 1000), today = ilDay(now), settled = now - SETTLE_MS;
+  const cmp = (fam, kv, d1, d1Ms, id, what) => {
+    if (kv === MISS) return;
+    const f = F(fam);
+    if (d1Ms != null && d1Ms > settled) return;                                     /* too fresh: the other side may not have it yet */
+    f.checked++;
+    if ((kv == null ? null : String(kv)) === (d1 == null ? null : String(d1))) f.match++;
+    else if (d1 == null) f.kv_only++;
+    else { f.diff++; ex(fam, what, id); }
+  };
+  const picked = sampleEvents(raw, today, events);
+  const gAll = (raw && raw.guests && raw.guests.values) || [];
+  const all = async (sql, ...a) => ((await env.DB.prepare(sql).bind(...a).all()) || {}).results || [];
+  for (const ev of picked) {
+    const rows = gAll.filter(g => String((g || [])[28] || '').trim() === ev.token && String(g[2] || '').trim());
+    const start = rows.length > guests ? (Math.floor(now / 86400e3) * guests) % rows.length : 0;       /* another window each night */
+    const win = rows.length > guests ? [...rows.slice(start), ...rows.slice(0, start)].slice(0, guests) : rows;
+    /* the guest row: sheet vs D1 (the mirror's work), field by field */
+    const d1g = new Map((await all('SELECT key, rsvp, party, sent, call_status FROM guests WHERE token = ? AND deleted_at IS NULL', ev.token)).map(r => [r.key, r]));
+    for (const g of win) {
+      const id = String(g[2]).trim(); const d = d1g.get(id); const f = F('guests');
+      for (const [name, i, isInt] of [['rsvp', 15], ['party', 13, 1], ['sent', 8], ['call_status', 21]]) {
+        f.checked++;
+        const sv = String(g[i] == null ? '' : g[i]); const want = isInt ? (/^-?\d+$/.test(sv.trim()) ? String(Number(sv.trim())) : '') : sv;
+        const have = d ? String(d[name] == null ? '' : d[name]) : null;
+        if (have === want) f.match++; else { f.diff++; ex('guests', name, id); }
+      }
+    }
+    /* sends: the five markers of waves 1 to 3 */
+    const d1s = new Map((await all('SELECT * FROM sends WHERE token = ?', ev.token)).map(r => [r.wave + '|' + r.phone, r]));
+    const d1m = new Map((await all("SELECT fam, k, value, at_ms, exp FROM marks WHERE (fam = 'rsvpfinal' OR (fam = 'shirtry' AND day = ?)) AND guest_id IN (SELECT key FROM guests WHERE token = ?)", today, ev.token)).map(r => [r.fam + ':' + r.k, r]));
+    const d1a = new Map((await all('SELECT guest_id, rsvp, MAX(at) AS at FROM answers_history WHERE token = ? AND rsvp IS NOT NULL GROUP BY guest_id', ev.token.slice(0, 8))).map(r => [r.guest_id, r]));
+    for (const g of win) {
+      if (kvReads + DIFF_WAVES.length * 3 + 2 > maxKv) { capped = true; break; }
+      const id = String(g[2]).trim(), phone = normPhone(g[4]);
+      if (phone) for (const w of DIFF_WAVES) {
+        const d = d1s.get(w + '|' + phone) || {};
+        const [ks, kd, kt] = await Promise.all([kget(`wsent:${ev.token}:${w}:${phone}`), kget(`wdead:${ev.token}:${w}:${phone}`), kget(`wst:${ev.token}:${w}:${phone}`)]);
+        cmp('sends', ks, live(d.sent, d.sent_exp, nowS), d.sent_ms, id, 'wsent:' + w);
+        cmp('sends', kd, live(d.dead, d.dead_exp, nowS), d.dead_ms, id, 'wdead:' + w);
+        cmp('sends', kt, live(d.dlv, d.dlv_exp, nowS), d.dlv_ms, id, 'wst:' + w);
+      }
+      const [kt, kf] = await Promise.all([kget(`shirtry:${id}:${today}`), kget('rsvpfinal:' + id)]);
+      const mt = d1m.get(`shirtry:${id}:${today}`) || {}, mf = d1m.get('rsvpfinal:' + id) || {};
+      cmp('calls', kt, live(mt.value, mt.exp, nowS), mt.at_ms, id, 'shirtry');
+      cmp('answers', kf, live(mf.value, mf.exp, nowS), mf.at_ms, id, 'rsvpfinal');
+      /* the newest answer D1 saw written for this guest must be the answer on the row (a hand edit in the sheet shows here too) */
+      const a = d1a.get(id);
+      if (a && Date.parse(a.at) < settled) { const f = F('answers'); f.checked++; if (String(a.rsvp) === String(g[15] == null ? '' : g[15]).trim()) f.match++; else { f.diff++; ex('answers', 'history-vs-sheet', id); } }
+    }
+  }
+  /* rows that have no key derivable from the sheet: D1 → KV, a few of the newest settled rows */
+  for (const r of await all('SELECT id, body, status, deleted_at, at_ms FROM messages WHERE day = ? AND at_ms < ? ORDER BY at_ms DESC LIMIT 20', today, settled)) {
+    const v = await kget('log:' + r.id); if (v === MISS) continue;
+    const f = F('messages'); f.checked++;
+    const k = pj(v);
+    const same = r.deleted_at ? !k : !!k && String(k.text == null ? '' : k.text) === String(r.body == null ? '' : r.body) && String(k.status || '') === String(r.status || '');
+    if (same) f.match++; else { f.diff++; ex('messages', k ? 'field' : 'missing-in-kv', rowHashId(r.id)); }
+  }
+  for (const r of await all('SELECT id, status, deleted_at, exp FROM team_items WHERE at_ms < ? ORDER BY at_ms DESC LIMIT 10', settled)) {
+    if (r.exp != null && r.exp <= nowS) continue;
+    const v = await kget(r.id); if (v === MISS) continue;
+    const f = F('team'); f.checked++;
+    const k = pj(v);
+    if (r.deleted_at ? !k : !!k && String(k.status || '') === String(r.status || '')) f.match++; else { f.diff++; ex('team', k ? 'status' : 'missing-in-kv', r.id); }
+  }
+  for (const r of await all("SELECT call_id, duration_ms FROM calls WHERE day = ? AND recording_key IS NOT NULL ORDER BY started_at DESC LIMIT 10", today)) {
+    const v = await kget('recmeta:' + r.call_id); if (v === MISS) continue;
+    const f = F('calls'); f.checked++;
+    const k = pj(v);
+    if (k && Number(k.duration_ms || 0) === Number(r.duration_ms || 0)) f.match++; else { f.diff++; ex('calls', k ? 'duration' : 'missing-in-kv', r.call_id); }
+  }
+  const total = Object.values(fams).reduce((n, f) => n + f.diff, 0);
+  /* a night on which KV did not answer is a check that did not run, not a list of differences */
+  return { ok: kvErrors <= MAX_KV_ERRORS, ...(kvErrors > MAX_KV_ERRORS ? { error: 'kv-read-failed' } : {}), events: picked.map(e => e.token.slice(0, 8)), kv_reads: kvReads, kv_errors: kvErrors, capped, fams, diff: total, kv_only: Object.values(fams).reduce((n, f) => n + f.kv_only, 0), examples };
+}
+/* a message id is <phone>:<ts>: the diff names it without the phone */
+function rowHashId(id) { const s = String(id); let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return 'm' + (h >>> 0).toString(16) + ':' + s.split(':').pop(); }
+
+export function dualDiffText(rep, counters) {
+  const he = { guests: 'אורחים (גיליון)', sends: 'שליחות', calls: 'שיחות', answers: 'תשובות', messages: 'הודעות', team: 'משימות צוות' };
+  const lines = Object.entries(rep.fams || {}).filter(([, f]) => f.diff).map(([k, f]) => `⚠️ ${he[k] || k}: ${f.diff} הבדלים מתוך ${f.checked} שנבדקו`);
+  const bad = (counters || []).filter(c => c.failed || c.dropped).map(c => `⚠️ ${he[c.fam] || c.fam}: ${c.failed} כתיבות נכשלו, ${c.dropped} לא נוסו`);
+  return `🗄️ *D1 · כתיבה כפולה · בדיקת לילה*\n${[...lines, ...bad].join('\n')}` + (rep.error ? `\nהבדיקה נכשלה` : '');
+}
+
+/* The nightly step (and the hand route). Runs only with the switch on. Never throws. Slack only when something is wrong:
+   a difference, a failed or dropped write today, or a check that could not run. */
+export async function dualNightly(env, raw, deps = {}) {
+  try {
+    if (!env || !env.DB || !env.RATE) return { ok: false, skipped: 'no-db' };
+    if (!deps.ignoreFlag && !(await dualOn(env))) return { ok: false, skipped: 'off' };
+    await d1Drain(env, { stats: true });
+    let rep;
+    try { rep = await dualDiff(env, raw, deps); } catch (e) { rep = { ok: false, error: String((e && e.message) || e).slice(0, 200), fams: {}, diff: 0, kv_only: 0, examples: [] }; }
+    const today = ilDay(deps.now || Date.now());
+    let counters = []; try { counters = ((await env.DB.prepare('SELECT fam, written, failed, dropped FROM dual_stats WHERE day = ?').bind(today).all()) || {}).results || []; } catch {}
+    rep.counters = counters;
+    rep.problem = !rep.ok ? 'failed' : rep.diff ? 'diff' : counters.some(c => c.failed || c.dropped) ? 'lost-writes' : '';
+    try { await env.DB.prepare('INSERT INTO mirror_runs (at, kind, upserted, deleted, ms, note) VALUES (?, ?, 0, 0, 0, ?)').bind(new Date().toISOString(), 'dualdiff', JSON.stringify({ ok: rep.ok, problem: rep.problem, diff: rep.diff, kv_only: rep.kv_only, kv_reads: rep.kv_reads, events: rep.events, fams: rep.fams, counters, examples: rep.examples, error: rep.error })).run(); } catch {}
+    rep.posted = false;
+    if (rep.problem && deps.slackPost && !deps.quiet) { try { await deps.slackPost(env, dualDiffText(rep, counters), { oneoff: true }); rep.posted = true; } catch {} }
+    return rep;
+  } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; }
+}

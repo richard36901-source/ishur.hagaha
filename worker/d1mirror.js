@@ -46,6 +46,7 @@
    reports 'delete-guard' — a broken read must never wipe the mirror.
    ========================================================================== */
 
+import { dualNightly, dualStatus } from './d1write.js';
 export const FLAG_KEY = 'cfg:d1_mirror';
 const FLAG_MEMO_MS = 60e3;                  /* an ON answer: the off switch takes effect within a minute */
 const FLAG_OFF_MEMO_MS = 300e3;             /* an OFF answer: one KV read per isolate per 5 minutes (a snapshot is 5 minutes old at most) */
@@ -315,7 +316,12 @@ export async function reconcileNightly(env, deps = {}) {
     if (!(await mirrorOn(env))) return { ok: false, skipped: 'off' };
     const raw = await deps.readSnapshot(env, 'probe').catch(() => null) || await deps.readSnapshot(env, 'background').catch(() => null);
     if (!raw) { await say('הגיליון לא נקרא'); return { ok: false, skipped: 'no-snapshot', posted: true }; }
-    return await reconcile(env, raw, { slackPost: deps.slackPost, onlyProblems: true, dual: deps.dual });
+    const rep = await reconcile(env, raw, { slackPost: deps.slackPost, onlyProblems: true });
+    /* 31/12 gate 2: with cfg:d1_dual on, the sample diff of the dual-written families runs after the mirror was healed.
+       Off = one memoised flag read, no query, no new column touched (production may not have migration 0002 yet). */
+    const dual = await dualNightly(env, raw, { slackPost: deps.slackPost, now: deps.now });
+    if (dual && !dual.skipped) rep.dual = dual;
+    return rep;
   } catch (e) { const error = String((e && e.message) || e).slice(0, 300); await say('שגיאה'); return { ok: false, error, posted: true }; }
 }
 
@@ -339,11 +345,14 @@ export async function status(env) {
 export async function handleD1Mirror(request, env, origin, d) {
   let b = {}; try { b = await request.json(); } catch { return d.deny(400, 'bad-json', origin); }
   if (!d.isAdmin(env, b.admin_key)) return d.deny(403, 'bad-admin-key', origin);
-  const action = ['status', 'sync', 'reconcile'].includes(b.action) ? b.action : 'status';
+  const action = ['status', 'sync', 'reconcile', 'dual-status', 'dual-diff'].includes(b.action) ? b.action : 'status';
   if (action === 'status') return d.okJson(await status(env), origin);
+  if (action === 'dual-status') return d.okJson(await dualStatus(env), origin);   /* 31/12 gate 2: switch, queue, per-family counters, last diffs */
   if (!env.DB) return d.deny(503, 'not-configured', origin);
   const raw = await d.readSnapshot(env, 'background').catch(() => null);
   if (!raw) return d.okJson({ ok: false, error: 'no-snapshot' }, origin);
+  /* gate 2 by hand: the sample diff of D1 against KV and the sheet. Runs with the switch off too (to look before turning it on); Slack only on a problem, never with quiet */
+  if (action === 'dual-diff') return d.okJson(await dualNightly(env, raw, { slackPost: d.slackPost, ignoreFlag: true, quiet: b.quiet !== false }), origin);
   if (action === 'sync') return d.okJson(await mirrorSnapshot(env, copyTabs(raw), { force: !!b.full }), origin);
   return d.okJson(await reconcile(env, raw, { slackPost: d.slackPost, ignoreFlag: true, quiet: !!b.quiet }), origin);
 }
