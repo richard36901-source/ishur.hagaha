@@ -149,6 +149,17 @@ binding = "BROWSER"
 # database_id = "REPLACE_WITH_ID_FROM_ops-d1-setup.sh"
 # migrations_dir = "migrations"
 
+# 31/12 D1 gate 1 (docs/D1-PLAN.md, worker/d1mirror.js): the PRODUCTION sheet mirror. Richard 31/12: "start the full move to D1".
+# The binding alone changes nothing: the mirror runs only when KV cfg:d1_mirror = {"value":"on"} (default: absent = OFF).
+# With the flag off each isolate reads that one KV key at most once per 5 minutes and never touches D1.
+# Nothing reads D1 in production. Off switch: delete cfg:d1_mirror (takes effect within 5 minutes per isolate).
+#   npx wrangler d1 migrations apply ishur-main --remote
+[[d1_databases]]
+binding = "DB"
+database_name = "ishur-main"
+database_id = "323e7896-0fd6-454f-93c4-4a67f8f38774"
+migrations_dir = "d1/migrations"
+
 # 03/11 change log: every `wrangler deploy` (and deploy.sh) first writes
 # build-info.json {version_tag, commit, branch, date, commits since the last
 # deploy}; the Worker bundles it and logs `deploy:<version>` (changes.js).
@@ -279,8 +290,8 @@ database_name = "ishur-app-staging"
 database_id = "e1b353f2-1230-4f01-992c-94bd38009494"
 migrations_dir = "migrations-app"
 
-# 26/11 D1 phase 1 (docs/D1-PLAN.md, worker/d1mirror.js): the sheet mirror. STAGING ONLY until Richard approves gate 1.
-# Nothing reads it in production; the mirror runs only with this binding AND KV cfg:d1_mirror = {"value":"on"}.
+# 26/11 D1 phase 1 (docs/D1-PLAN.md, worker/d1mirror.js): the sheet mirror, staging database (production: ishur-main, top of file).
+# The mirror runs only with this binding AND KV cfg:d1_mirror = {"value":"on"}.
 #   npx wrangler d1 migrations apply ishur-staging --remote --env staging
 [[env.staging.d1_databases]]
 binding = "DB"
