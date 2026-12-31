@@ -200,7 +200,10 @@ test('flag ON: the nightly cron reads the sheet fresh, reconciles, posts one lin
   const r2 = await reconcileNightly(e, deps);
   assert.equal(r2.clean, true);
   assert.deepEqual(classes, ['probe', 'probe']);
-  assert.equal(posts.length, 2); assert.match(posts[1], /✅ guests: גיליון 11100 · D1 לפני 11100 · אחרי 11100/);
+  /* 31/12 gate 2 part A (Richard: a Slack line only when something is wrong): the backfill night posts (counts did not match
+     before the pass), the clean night does not. Was: one line every night. */
+  assert.equal(posts.length, 1); assert.match(posts[0], /⚠️ guests: גיליון 11100 · D1 לפני 0 · אחרי 11100/);
+  assert.equal(r1.posted, true); assert.equal(r2.posted, false); assert.equal(r2.problem, '');
   const st = await status(e);
   assert.equal(st.reconciles.length, 2);
   const last = JSON.parse(st.reconciles[0].note);
@@ -210,7 +213,7 @@ test('flag ON: the nightly cron reads the sheet fresh, reconciles, posts one lin
   const r3 = await reconcileNightly(e, { readSnapshot: async (_e, cls) => (cls === 'probe' ? null : s), slackPost: async () => {} });
   assert.equal(r3.clean, true);
   const r4 = await reconcileNightly(e, { readSnapshot: async () => { throw new Error('sheet down'); }, slackPost: async () => {} });
-  assert.deepEqual(r4, { ok: false, skipped: 'no-snapshot' });
+  assert.deepEqual(r4, { ok: false, skipped: 'no-snapshot', posted: true });   /* part A: a night that could not be checked says so */
 });
 
 /* ── D1 fails: the snapshot reader (boards, sends, dialer) must get the sheet exactly as if D1 were not there ── */

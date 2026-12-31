@@ -263,6 +263,22 @@ export function reconcileText(rep) {
   return `🗄️ *מראת D1 · בדיקת לילה*\n${TABLES.map(line).join('\n')}` + (rep.mirror.ok ? '' : `\nהמעבר נכשל: ${rep.mirror.error || rep.mirror.skipped || ''}`);
 }
 
+/* When is a night a problem (and worth a Slack line)? '' = clean enough.
+   · the pass failed, or a count does not match after it        → always
+   · a count did not match BEFORE the pass                      → the incremental path lost or kept a row
+   · drift above DRIFT_ALERT rows                               → the incremental path is behind
+   The threshold: the nightly read is a fresh one, and D1 was written from a read that can be 5 minutes older in another
+   isolate (gate-1 note). Real volume is about 8,000 changed guest rows a day over a 10-hour day = 13 a minute, so 5
+   minutes is about 65 rows. 100 leaves room for that and is still under 1% of the 12,180 rows. */
+export const DRIFT_ALERT = 100;
+export function reconcileProblem(rep) {
+  if (!rep || !rep.mirror || !rep.mirror.ok) return 'failed';
+  if (!rep.ok) return 'count-mismatch';
+  if (rep.before && TABLES.some(t => !rep.before[t].match)) return 'count-mismatch-before';
+  if (rep.drift > DRIFT_ALERT) return 'drift';
+  return '';
+}
+
 /* the nightly full pass + counts → Slack. deps.slackPost(env, text, opts) injected (tests, index.js). */
 export async function reconcile(env, raw, deps = {}) {
   if (!env || !env.DB) return { ok: false, skipped: 'no-db' };
@@ -275,12 +291,16 @@ export async function reconcile(env, raw, deps = {}) {
   const c = await counts(env, copy);
   const drift = TABLES.reduce((n, t) => n + ((mirror.tabs && mirror.tabs[t]) ? mirror.tabs[t].upserted + mirror.tabs[t].deleted : 0), 0);
   const rep = { ok: mirror.ok && TABLES.every(t => c[t].match), clean: mirror.ok && drift === 0 && TABLES.every(t => before[t].match), drift, mirror, before, counts: c };
+  rep.problem = reconcileProblem(rep);
   /* 31/12 gate evidence: the verdict of every reconcile is kept in D1 itself (status shows the last 10 runs), so "a week of clean nights" can be read back */
   try {
     await env.DB.prepare('INSERT INTO mirror_runs (at, kind, upserted, deleted, ms, note) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(new Date().toISOString(), 'reconcile', 0, 0, mirror.ms || 0, JSON.stringify({ ok: rep.ok, clean: rep.clean, drift, before: Object.fromEntries(TABLES.map(t => [t, [before[t].sheet, before[t].d1]])), after: Object.fromEntries(TABLES.map(t => [t, [c[t].sheet, c[t].d1]])) })).run();
+      .bind(new Date().toISOString(), 'reconcile', 0, 0, mirror.ms || 0, JSON.stringify({ ok: rep.ok, clean: rep.clean, drift, problem: rep.problem, before: Object.fromEntries(TABLES.map(t => [t, [before[t].sheet, before[t].d1]])), after: Object.fromEntries(TABLES.map(t => [t, [c[t].sheet, c[t].d1]])) })).run();
   } catch {}
-  if (deps.slackPost && !deps.quiet) { try { await deps.slackPost(env, reconcileText(rep), { oneoff: true }); } catch {} }
+  /* 31/12 gate 2, part A (Richard: a line only when something is wrong): the nightly job passes onlyProblems, so a clean
+     night stays in mirror_runs / status and Slack hears nothing. A hand run from the route still answers with its line. */
+  rep.posted = false;
+  if (deps.slackPost && !deps.quiet && (!deps.onlyProblems || rep.problem)) { try { await deps.slackPost(env, reconcileText(rep), { oneoff: true }); rep.posted = true; } catch {} }
   return rep;
 }
 
@@ -288,12 +308,15 @@ export async function reconcile(env, raw, deps = {}) {
    the mirror on) does no sheet read and no D1 query here. 'probe' = a fresh read of the sheet: the refresh hook mirrors
    it first, so the "before" counts measure the incremental path on current data. Never throws. */
 export async function reconcileNightly(env, deps = {}) {
+  /* a night that could not be checked at all is a problem too: before part A every night posted, so silence meant "broken" */
+  const say = async why => { try { if (deps.slackPost) await deps.slackPost(env, `🗄️ *מראת D1 · בדיקת לילה*\nהבדיקה לא רצה: ${why}`, { oneoff: true }); } catch {} };
   try {
     if (!env || !env.DB) return { ok: false, skipped: 'no-db' };
     if (!(await mirrorOn(env))) return { ok: false, skipped: 'off' };
     const raw = await deps.readSnapshot(env, 'probe').catch(() => null) || await deps.readSnapshot(env, 'background').catch(() => null);
-    return await reconcile(env, raw, { slackPost: deps.slackPost });
-  } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 300) }; }
+    if (!raw) { await say('הגיליון לא נקרא'); return { ok: false, skipped: 'no-snapshot', posted: true }; }
+    return await reconcile(env, raw, { slackPost: deps.slackPost, onlyProblems: true, dual: deps.dual });
+  } catch (e) { const error = String((e && e.message) || e).slice(0, 300); await say('שגיאה'); return { ok: false, error, posted: true }; }
 }
 
 export async function status(env) {
