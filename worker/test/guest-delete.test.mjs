@@ -516,3 +516,20 @@ test('guardrails: several at once with one call (≤ 50), a rate limit of 60 cha
   for (let i = 0; i < 61; i++) last = await post(env, '/api/guest-delete', { token: TOK, action: i % 2 ? 'restore' : 'delete', guest_id: gid(3) });
   assert.equal(last.status, 429, 'the 63rd change of the hour is refused');
 });
+
+/* ── 31/12 (found at a real host, 6 days before the event): a name without a phone put on a table from the seating
+   screen is a seat on the map, not one of the 10 free extra guests. The comment in /api/guest-add always said "the
+   add-a-guest allowance is not used", but the allowance check ran first and refused with "limit". ─────────────── */
+test('seating: a name-only seat is added when the 10 free extras are used up, and the counter does not move', async () => {
+  world([gRow(1), gRow(2)], [evRow({ tier: '2' })]);
+  const env = env0({ ['gadd:' + TOK]: '10' });
+  const full = await post(env, '/api/guest-add', { token: TOK, name: 'אורח עם טלפון בדיקה', phone: '0500001888', party: 1 });
+  assert.equal(full.j.ok, false); assert.equal(full.j.error, 'limit', 'a guest WITH a phone is still refused when the extras are used up');
+  const seat = await post(env, '/api/guest-add', { token: TOK, walkin: true, seat_only: true, name: 'שם בלי טלפון בדיקה', party: 2, table: '7' });
+  assert.equal(seat.status, 200, J(seat.j)); assert.equal(seat.j.ok, true, J(seat.j));
+  const w = sheetWrites.find(x => x && x.event_type === 'guests_file' && /שם בלי טלפון בדיקה/.test(String(x.append_body || '')));
+  assert.ok(w, 'the row went to the sheet writer');
+  const row = JSON.parse(w.append_body).values[0];
+  assert.equal(row[4], '', 'no phone on the row, so no send can reach it'); assert.equal(row[5], '2');
+  assert.equal(env.RATE.peek('gadd:' + TOK), '10', 'the free-extras counter is untouched');
+});

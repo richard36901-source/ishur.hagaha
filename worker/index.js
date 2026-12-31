@@ -17092,7 +17092,8 @@ location.href='x-safari-'+u;setTimeout(function(){if(!left)location.href=u},1500
       const mode = b.mode === 'tier' && tier.left > 0 ? 'tier' : 'free';
       if (b.query) return okJson({ ok: true, used, left: Math.max(0, LIMIT - used), limit: LIMIT, bonus, tier }, origin);
       if (b.mode === 'tier' && tier.left <= 0) return okJson({ ok: false, error: 'tier-full', used, left: Math.max(0, LIMIT - used), limit: LIMIT, tier }, origin);
-      if (mode === 'free' && used >= LIMIT) return okJson({ ok: false, error: 'limit', used, left: 0, limit: LIMIT, tier }, origin);
+      /* 31/12: a walk-in / name-only seat does not use the allowance (see the block below), so it is not refused by it */
+      if (!b.walkin && mode === 'free' && used >= LIMIT) return okJson({ ok: false, error: 'limit', used, left: 0, limit: LIMIT, tier }, origin);
       const name = String(b.name || '').replace(/[<>]/g, '').trim().slice(0, 60);   /* 12/11 security: a name is text, never markup */
       const newGuestId = async () => 'G-' + tok.slice(0, 8) + '-' + await claimGuestSeq(env, tok.slice(0, 8), '', nextGuestSeq((raw && raw.guests && raw.guests.values) || [], tok.slice(0, 8)));   /* 24/11: a removed guest keeps its id, so count from the highest, not from the live rows */
       /* 13/12 (Richard, at the door of the first event with our hostesses): a guest who came and is not on the list is
